@@ -217,13 +217,27 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
 
   const buildSingerSlots = (count: number): SingerSlot[] => {
     const slots: SingerSlot[] = [];
+    const usedPlayerIds = new Set<string>();
+    const usedMicIds = new Set<string>();
+
     for (let i = 0; i < count; i++) {
-      const player = players[i % Math.max(1, players.length)] || { id: `p${i + 1}`, name: `Player ${i + 1}` };
-      const defaultMic = mics[i % Math.max(1, mics.length)] || { id: `mic-${i + 1}`, color: '#06B6D4' };
+      const availablePlayer = players.find((p) => !usedPlayerIds.has(String(p.id)));
+      const player = availablePlayer || {
+        id: `p-${Date.now()}-${i}`,
+        name: `Player ${i + 1}`,
+      };
+      usedPlayerIds.add(String(player.id));
+
+      const availableMic =
+        (player.assignedMicId && !usedMicIds.has(player.assignedMicId) && mics.find((m) => m.id === player.assignedMicId)) ||
+        mics.find((m) => !usedMicIds.has(m.id)) ||
+        mics[i % Math.max(1, mics.length)] || { id: `mic-${i + 1}`, color: '#06B6D4' };
+      usedMicIds.add(availableMic.id);
+
       slots.push({
         slotId: `slot-${Date.now()}-${i}`,
         playerId: String(player.id),
-        micId: player.assignedMicId || defaultMic.id,
+        micId: availableMic.id,
         trackNumber: (i % 2) + 1,
       });
     }
@@ -245,14 +259,26 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
 
   const handleAddSinger = () => {
     const nextIdx = singerSlots.length;
-    const player = players[nextIdx % Math.max(1, players.length)] || { id: `p${nextIdx + 1}`, name: `Player ${nextIdx + 1}` };
-    const defaultMic = mics[nextIdx % Math.max(1, mics.length)] || { id: `mic-${nextIdx + 1}`, color: '#06B6D4' };
+    const usedPlayerIds = new Set(singerSlots.map((s) => s.playerId));
+    const usedMicIds = new Set(singerSlots.map((s) => s.micId));
+
+    const availablePlayer = players.find((p) => !usedPlayerIds.has(String(p.id)));
+    const player = availablePlayer || {
+      id: `p-${Date.now()}-${nextIdx}`,
+      name: `Player ${nextIdx + 1}`,
+    };
+
+    const availableMic =
+      (player.assignedMicId && !usedMicIds.has(player.assignedMicId) && mics.find((m) => m.id === player.assignedMicId)) ||
+      mics.find((m) => !usedMicIds.has(m.id)) ||
+      mics[nextIdx % Math.max(1, mics.length)] || { id: `mic-${nextIdx + 1}`, color: '#06B6D4' };
+
     setSingerSlots([
       ...singerSlots,
       {
         slotId: `slot-${Date.now()}-${nextIdx}`,
         playerId: String(player.id),
-        micId: player.assignedMicId || defaultMic.id,
+        micId: availableMic.id,
         trackNumber: (nextIdx % 2) + 1,
       },
     ]);
@@ -668,7 +694,7 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
                         P{idx + 1}
                       </div>
 
-                      {/* Player Select */}
+                      {/* Player Select (Disallow duplicate player selections) */}
                       <div className="flex-1 min-w-0">
                         <select
                           value={slot.playerId}
@@ -689,11 +715,22 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
                           }}
                           className="w-full bg-aura-card border border-aura-border rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:border-cyan-400 truncate"
                         >
-                          {players.map((p) => (
-                            <option key={String(p.id)} value={String(p.id)}>
-                              {p.name}
+                          {players
+                            .filter(
+                              (p) =>
+                                String(p.id) === slot.playerId ||
+                                !singerSlots.some((s) => s.slotId !== slot.slotId && s.playerId === String(p.id))
+                            )
+                            .map((p) => (
+                              <option key={String(p.id)} value={String(p.id)}>
+                                {p.name}
+                              </option>
+                            ))}
+                          {!players.some((p) => String(p.id) === slot.playerId) && (
+                            <option value={slot.playerId}>
+                              {`Player ${idx + 1}`}
                             </option>
-                          ))}
+                          )}
                         </select>
                       </div>
 

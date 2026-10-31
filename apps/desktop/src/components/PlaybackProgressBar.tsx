@@ -10,6 +10,7 @@ interface PlaybackProgressBarProps {
   onSeek: (targetMs: number) => void;
   onTogglePlay?: () => void;
   className?: string;
+  getCurrentMs?: () => number;
 }
 
 interface SingingSegment {
@@ -41,17 +42,50 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
   onSeek,
   onTogglePlay,
   className = '',
+  getCurrentMs,
 }) => {
   const barRef = useRef<HTMLDivElement | null>(null);
+  const needleRef = useRef<HTMLDivElement | null>(null);
+  const blackoutRef = useRef<HTMLDivElement | null>(null);
+  const timeTextRef = useRef<HTMLSpanElement | null>(null);
   const leaveTimerRef = useRef<number | null>(null);
   const [isHovered, setIsHovered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const isDraggingRef = useRef(false);
+  isDraggingRef.current = isDragging;
   const [isHoveringControls, setIsHoveringControls] = useState(false);
   const [hoverPosition, setHoverPosition] = useState<{ x: number; ms: number } | null>(null);
 
   const duration = Math.max(totalDurationMs, 1000);
   const progressRatio = Math.min(1, Math.max(0, currentMs / duration));
   const progressPercent = progressRatio * 100;
+
+  // Real-time animation frame loop to guarantee 60/120 FPS progress bar movement without React render starvation
+  useEffect(() => {
+    let animId: number;
+    const updateTick = () => {
+      if (!isDraggingRef.current) {
+        const ms = getCurrentMs ? getCurrentMs() : currentMs;
+        const dur = Math.max(totalDurationMs, 1000);
+        const ratio = Math.min(1, Math.max(0, ms / dur));
+        const pct = `${(ratio * 100).toFixed(3)}%`;
+
+        if (needleRef.current) {
+          needleRef.current.style.left = pct;
+        }
+        if (blackoutRef.current) {
+          blackoutRef.current.style.width = pct;
+        }
+        if (timeTextRef.current) {
+          timeTextRef.current.textContent = formatTime(ms);
+        }
+      }
+      animId = requestAnimationFrame(updateTick);
+    };
+
+    animId = requestAnimationFrame(updateTick);
+    return () => cancelAnimationFrame(animId);
+  }, [getCurrentMs, currentMs, totalDurationMs]);
 
   // Extract singing segments from song lines
   const singingSegments = useMemo<SingingSegment[]>(() => {
@@ -152,9 +186,21 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
     const targetMs = getMsFromEvent(e);
     onSeek(targetMs);
 
+    const dur = Math.max(totalDurationMs, 1000);
+    const ratio = Math.min(1, Math.max(0, targetMs / dur));
+    const pct = `${(ratio * 100).toFixed(3)}%`;
+    if (needleRef.current) needleRef.current.style.left = pct;
+    if (blackoutRef.current) blackoutRef.current.style.width = pct;
+    if (timeTextRef.current) timeTextRef.current.textContent = formatTime(targetMs);
+
     const onMouseMove = (moveEvent: MouseEvent) => {
       const nextMs = getMsFromEvent(moveEvent);
       onSeek(nextMs);
+      const nextRatio = Math.min(1, Math.max(0, nextMs / dur));
+      const nextPct = `${(nextRatio * 100).toFixed(3)}%`;
+      if (needleRef.current) needleRef.current.style.left = nextPct;
+      if (blackoutRef.current) blackoutRef.current.style.width = nextPct;
+      if (timeTextRef.current) timeTextRef.current.textContent = formatTime(nextMs);
     };
 
     const onMouseUp = () => {
@@ -250,7 +296,7 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
               )}
             </button>
           )}
-          <span className="text-xs font-mono font-bold text-white tracking-wide">
+          <span ref={timeTextRef} className="text-xs font-mono font-bold text-white tracking-wide">
             {formatTime(currentMs)}
           </span>
           <span className="text-xs text-white/30">/</span>
@@ -327,6 +373,7 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
 
           {/* Linear Past Blackout: Strongly greys/blacks out everything before the current playhead linearly with time */}
           <div
+            ref={blackoutRef}
             style={{ width: `${progressPercent}%` }}
             className="absolute top-0 bottom-0 left-0 bg-black/80 backdrop-grayscale pointer-events-none z-10 border-r border-cyan-300"
           />
@@ -342,6 +389,7 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
 
         {/* Playhead Needle Cursor (Clean 1.5px glowing vertical indicator, NO circular bubble) */}
         <div
+          ref={needleRef}
           style={{ left: `${progressPercent}%` }}
           className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full pointer-events-none z-20 transition-[height,box-shadow] duration-150 ${
             showControls

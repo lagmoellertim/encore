@@ -43,6 +43,21 @@ interface Particle {
   color: string;
 }
 
+interface PitchHistoryPoint {
+  ms: number;
+  pitch: number;
+  isHit: boolean;
+  clarity: number;
+}
+
+interface HittingSingerInfo {
+  singerIndex: number;
+  color: string;
+  playerName: string;
+  orbX: number;
+  orbY: number;
+}
+
 const DEFAULT_SINGER1: ActiveSinger = {
   player: { id: 1, name: 'Player 1' },
   mic: { id: 'mic-1', name: 'Microphone 1', color: '#06B6D4', deviceId: '', deviceName: '', channel: 1 },
@@ -173,6 +188,8 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   const hasFinishedRef = useRef(false);
 
   const particlesRef = useRef<Particle[]>([]);
+  const pitchHistoryRef = useRef<Map<string, PitchHistoryPoint[]>>(new Map());
+  const currentHittingSingersRef = useRef<Map<string, HittingSingerInfo[]>>(new Map());
 
   // Canvas size auto-fit
   useEffect(() => {
@@ -482,15 +499,21 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         localMs = lastTickMsRef.current + elapsed - liveOffsetRef.current;
         currentMsRef.current = localMs;
 
+        // Clear active hitting singers for this frame
+        currentHittingSingersRef.current.clear();
+
         // Process pitch tracking & scoring for each singer
         const stats = currentStatsRef.current;
+        const canvas = canvasRef.current;
+        const cursorX = canvas ? canvas.width * 0.25 : 0;
+
         for (let i = 0; i < normalizedSingers.length; i++) {
           const singer = normalizedSingers[i];
           const st = stats[i];
           if (!st) continue;
 
           // Find active note for this singer at localMs
-          let activeNote = null;
+          let activeNote: (typeof song.lines)[0]['notes'][0] | null = null;
           for (const line of song.lines) {
             if (localMs >= line.start_ms && localMs <= line.end_ms) {
               if (song.is_duet && singer.trackNumber > 0 && line.player && line.player !== singer.trackNumber) {
@@ -510,6 +533,8 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
           const pitch =
             (micPitchRefs?.current && micPitchRefs.current[singer.mic.id]) ||
             (i === 0 ? activePitchP1Ref.current : i === 1 ? activePitchP2Ref.current : null);
+
+          let isHit = false;
 
           if (activeNote) {
             const isGolden = activeNote.note_type === 'Golden' || activeNote.note_type === 'RapGolden';
@@ -532,6 +557,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
             }
 
             if (match) {
+              isHit = true;
               st.c++;
               if (st.c > st.maxC) st.maxC = st.c;
 
@@ -546,9 +572,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
                 st.s += (9000 / totalReg) * (delta / 125);
               }
 
-              const canvas = canvasRef.current;
               if (canvas) {
-                const cursorX = canvas.width * 0.25;
                 const pitchY = pitchToY(activeNote.pitch, canvas.height, minPitch, maxPitch);
                 particlesRef.current.push({
                   x: cursorX,
@@ -560,15 +584,73 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
                   color: isGolden ? '#F59E0B' : singer.mic.color || '#06B6D4',
                 });
               }
+
+              // Register hitting singer for multi-singer feedback on note capsules and lasers
+              const noteKey = `${activeNote.start_ms}_${activeNote.pitch}`;
+              const orbY = canvas
+                ? pitchToY(
+                    octaveTolerance
+                      ? activeNote.pitch
+                      : pitch
+                      ? pitch.semitone
+                      : activeNote.pitch,
+                    canvas.height,
+                    minPitch,
+                    maxPitch
+                  )
+                : 0;
+              const orbX =
+                cursorX +
+                (normalizedSingers.length > 1
+                  ? (i - (normalizedSingers.length - 1) / 2) * 12
+                  : 0);
+
+              const hitList = currentHittingSingersRef.current.get(noteKey) || [];
+              hitList.push({
+                singerIndex: i,
+                color: singer.mic.color || '#06B6D4',
+                playerName: singer.player.name || `P${i + 1}`,
+                orbX,
+                orbY,
+              });
+              currentHittingSingersRef.current.set(noteKey, hitList);
             } else {
               st.c = 0;
             }
           }
+
+          // Record pitch history sample for trail visualization
+          if (pitch && pitch.clarity > 0.35) {
+            let histPitch = pitch.semitone;
+            if (octaveTolerance && activeNote) {
+              const diff = histPitch - activeNote.pitch;
+              const oct = Math.round(diff / 12);
+              histPitch = histPitch - oct * 12;
+            }
+            const singerKey = singer.mic.id || `singer-${i}`;
+            let hist = pitchHistoryRef.current.get(singerKey);
+            if (!hist) {
+              hist = [];
+              pitchHistoryRef.current.set(singerKey, hist);
+            }
+            hist.push({
+              ms: localMs,
+              pitch: histPitch,
+              isHit,
+              clarity: pitch.clarity,
+            });
+
+            // Keep only points from past 4.5 seconds
+            const cutoff = localMs - 4500;
+            while (hist.length > 0 && hist[0].ms < cutoff) {
+              hist.shift();
+            }
+          }
         }
 
-        // Throttle React DOM UI updates to ~30 FPS (every 33ms) so React 18 can cleanly commit without render starvation
+        // Throttle React DOM UI updates to ~15 FPS (every 66ms) so React 18 never starves or lags
         const now = performance.now();
-        if (now - lastUiUpdateRef.current >= 33) {
+        if (now - lastUiUpdateRef.current >= 66) {
           lastUiUpdateRef.current = now;
           setCurrentMs(localMs);
           setSingerStatsList(stats.map((s) => ({ ...s })));
@@ -686,6 +768,9 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         const isPast = note.end_ms <= ms;
         const isCurrent = ms >= note.start_ms && ms < note.end_ms;
         const isGolden = note.note_type === 'Golden' || note.note_type === 'RapGolden';
+        const noteKey = `${note.start_ms}_${note.pitch}`;
+        const activeHitters = isCurrent ? currentHittingSingersRef.current.get(noteKey) : undefined;
+        const hasHitters = Boolean(activeHitters && activeHitters.length > 0);
 
         // Draw Tone Height Bubble Capsule
         ctx.save();
@@ -712,9 +797,42 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         }
         ctx.fill();
 
-        // Crisp bubble stroke
-        ctx.strokeStyle = isCurrent ? '#FFFFFF' : 'rgba(255, 255, 255, 0.4)';
-        ctx.lineWidth = isCurrent ? 2 : 1;
+        // Multi-Singer Hit Progress Fills: When players lock onto the note, fill sung segment with singer colors
+        if (isCurrent && hasHitters && activeHitters) {
+          const sungWidth = Math.max(0, Math.min(noteWidth, playheadX - noteX));
+          if (sungWidth > 0) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(noteX, noteY - bubbleHeight / 2, noteWidth, bubbleHeight, bubbleHeight / 2);
+            ctx.clip();
+
+            const stripeHeight = bubbleHeight / activeHitters.length;
+            activeHitters.forEach((hitter, hIdx) => {
+              const stripeY = noteY - bubbleHeight / 2 + hIdx * stripeHeight;
+              ctx.fillStyle = hitter.color;
+              ctx.shadowColor = hitter.color;
+              ctx.shadowBlur = 12;
+              ctx.fillRect(noteX, stripeY, sungWidth, stripeHeight);
+
+              // Shimmer overlay on active edge
+              const edgeX = noteX + sungWidth;
+              const shimmer = ctx.createLinearGradient(edgeX - 12, stripeY, edgeX, stripeY);
+              shimmer.addColorStop(0, 'rgba(255,255,255,0)');
+              shimmer.addColorStop(1, 'rgba(255,255,255,0.8)');
+              ctx.fillStyle = shimmer;
+              ctx.fillRect(edgeX - 12, stripeY, 12, stripeHeight);
+            });
+            ctx.restore();
+          }
+        }
+
+        // Crisp bubble stroke with glow pulse when hit
+        ctx.strokeStyle = hasHitters ? '#FFFFFF' : isCurrent ? '#FFFFFF' : 'rgba(255, 255, 255, 0.4)';
+        ctx.lineWidth = hasHitters ? 3 : isCurrent ? 2 : 1;
+        if (hasHitters) {
+          ctx.shadowColor = '#FFFFFF';
+          ctx.shadowBlur = 12;
+        }
         ctx.stroke();
         ctx.restore();
 
@@ -724,11 +842,102 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         ctx.font = 'bold 12px Plus Jakarta Sans, sans-serif';
         const label = song.is_duet ? `[${isP1 ? track1Label : track2Label}] ${note.lyric.trim()}` : note.lyric.trim();
         ctx.fillText(label, noteX + 6, noteY - bubbleHeight / 2 - 5);
+
+        // If multiple singers are hitting, show active hit badge above note
+        if (hasHitters && activeHitters && activeHitters.length > 0) {
+          const hitBadge = `★ ${activeHitters.map((h) => `P${h.singerIndex + 1}`).join('+')}`;
+          ctx.font = 'bold 10px monospace';
+          ctx.fillStyle = '#FDE047';
+          ctx.shadowColor = '#F59E0B';
+          ctx.shadowBlur = 8;
+          ctx.fillText(hitBadge, noteX + noteWidth - 36, noteY - bubbleHeight / 2 - 5);
+        }
         ctx.restore();
       }
     }
 
-    // 2. Draw Tone Height Bubbles for all active singers (Arbitrary Singers Support)
+    // 2. Draw Sung Pitch History Ribbon (Trails behind playhead needle for past 4.5 seconds)
+    pitchHistoryRef.current.forEach((pts, singerKey) => {
+      if (!pts || pts.length < 2) return;
+      const singer = normalizedSingers.find((s) => (s.mic.id || '') === singerKey) || normalizedSingers[0];
+      const sColor = singer.mic.color || '#06B6D4';
+
+      // Group into contiguous segments (pause threshold <= 180ms)
+      const segments: PitchHistoryPoint[][] = [];
+      let curSeg: PitchHistoryPoint[] = [];
+      for (let i = 0; i < pts.length; i++) {
+        const pt = pts[i];
+        if (curSeg.length > 0) {
+          const prev = curSeg[curSeg.length - 1];
+          if (pt.ms - prev.ms > 180) {
+            segments.push(curSeg);
+            curSeg = [];
+          }
+        }
+        curSeg.push(pt);
+      }
+      if (curSeg.length > 0) segments.push(curSeg);
+
+      // Render smooth trailing ribbon for each segment
+      segments.forEach((seg) => {
+        if (seg.length < 2) return;
+
+        ctx.save();
+        ctx.beginPath();
+        for (let k = 0; k < seg.length; k++) {
+          const pt = seg[k];
+          const px = playheadX + (pt.ms - ms) * pixelsPerMs;
+          const py = pitchToY(pt.pitch, height, minPitch, maxPitch);
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+
+        ctx.strokeStyle = `${sColor}CC`;
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.shadowColor = sColor;
+        ctx.shadowBlur = 8;
+        ctx.stroke();
+        ctx.restore();
+
+        // Glistening hit beads on note centers for hit pitch points
+        seg.forEach((pt) => {
+          if (pt.isHit) {
+            const px = playheadX + (pt.ms - ms) * pixelsPerMs;
+            const py = pitchToY(pt.pitch, height, minPitch, maxPitch);
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.shadowColor = sColor;
+            ctx.shadowBlur = 6;
+            ctx.fill();
+            ctx.restore();
+          }
+        });
+      });
+    });
+
+    // 3. Draw Connecting Hit Lasers from Singer Tone Height Orbs to Target Notes
+    currentHittingSingersRef.current.forEach((hitters) => {
+      hitters.forEach((hitter) => {
+        if (!currentActiveNote) return;
+        const targetY = pitchToY(currentActiveNote.pitch, height, minPitch, maxPitch);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(hitter.orbX, hitter.orbY);
+        ctx.lineTo(playheadX, targetY);
+        ctx.strokeStyle = hitter.color;
+        ctx.lineWidth = 2.5;
+        ctx.shadowColor = hitter.color;
+        ctx.shadowBlur = 10;
+        ctx.stroke();
+        ctx.restore();
+      });
+    });
+
+    // 4. Draw Tone Height Bubbles for all active singers (Arbitrary Singers Support)
     normalizedSingers.forEach((singer, sIdx) => {
       const pitch =
         (micPitchRefs?.current && micPitchRefs.current[singer.mic.id]) ||
@@ -749,7 +958,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
 
       const orbY = pitchToY(displayPitch, height, minPitch, maxPitch);
       const color = singer.mic.color || '#06B6D4';
-      const orbX = playheadX + (normalizedSingers.length > 1 ? (sIdx - (normalizedSingers.length - 1) / 2) * 10 : 0);
+      const orbX = playheadX + (normalizedSingers.length > 1 ? (sIdx - (normalizedSingers.length - 1) / 2) * 12 : 0);
 
       ctx.save();
       // Outer glowing halo
@@ -772,13 +981,29 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
       ctx.fillStyle = '#FFFFFF';
       ctx.fill();
 
-      // Singer badge (P1, P2, P3...) if multiple singers
-      if (normalizedSingers.length > 1) {
-        ctx.font = 'bold 9px monospace';
-        ctx.fillStyle = '#FFFFFF';
-        ctx.textAlign = 'center';
-        ctx.fillText(`P${sIdx + 1}`, orbX, orbY - 12);
-      }
+      // Player nametag pill beside tone height orb e.g. [P1 Tim ✓]
+      const isCurrentlyHitting = currentActiveNote && Math.abs(displayPitch - currentActiveNote.pitch) <= (octaveTolerance ? 1 : 1);
+      ctx.font = 'bold 9px monospace';
+      const nameText = `P${sIdx + 1} ${singer.player.name}${isCurrentlyHitting ? ' ✓' : ''}`;
+      const textWidth = ctx.measureText(nameText).width;
+      const pillW = textWidth + 12;
+      const pillH = 16;
+      const pillX = orbX + 14;
+      const pillY = orbY - pillH / 2;
+
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, pillW, pillH, 8);
+      ctx.fillStyle = isCurrentlyHitting ? color : 'rgba(0, 0, 0, 0.75)';
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(nameText, pillX + 6, orbY);
+
       ctx.restore();
     });
 
@@ -933,6 +1158,8 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
 
   const handleRestart = () => {
     hasFinishedRef.current = false;
+    pitchHistoryRef.current.clear();
+    currentHittingSingersRef.current.clear();
     currentStatsRef.current = normalizedSingers.map(() => ({
       s: 0, c: 0, maxC: 0, hit: 0, tot: 0, gHit: 0, gTot: 0,
     }));
@@ -1216,6 +1443,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
           isPlaying={isPlaying}
           onSeek={handleSeek}
           onTogglePlay={() => setIsPlaying((prev) => !prev)}
+          getCurrentMs={() => currentMsRef.current}
         />
       </div>
 
@@ -1418,6 +1646,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
                 isPlaying={isPlaying}
                 onSeek={handleSeek}
                 onTogglePlay={() => setIsPlaying(true)}
+                getCurrentMs={() => currentMsRef.current}
                 className="px-0 py-0"
               />
             </div>
