@@ -222,13 +222,13 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
     <div
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className={`w-full max-w-6xl mx-auto px-6 select-none relative z-30 group ${className}`}
+      className={`w-full max-w-6xl mx-auto select-none relative z-30 group ${className}`}
     >
       {/* Floating Control Toolbar (Fade in above bar on hover, high z-index so buttons are directly clickable) */}
       <div
         onMouseEnter={() => setIsHoveringControls(true)}
         onMouseLeave={() => setIsHoveringControls(false)}
-        className={`absolute -top-11 left-6 right-6 flex items-center justify-between transition-all duration-200 z-40 ${
+        className={`absolute -top-11 left-0 right-0 flex items-center justify-between transition-all duration-200 z-40 ${
           showControls
             ? 'opacity-100 translate-y-0 pointer-events-auto'
             : 'opacity-0 translate-y-2 pointer-events-none'
@@ -291,17 +291,17 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
         </div>
       </div>
 
-      {/* Interactive Scrubbing Bar (Hairline 3px at rest, expands to 6px on hover) */}
+      {/* Interactive Scrubbing Bar (Hairline 4px at rest, expands to 8px on hover) */}
       <div
         ref={barRef}
         onMouseMove={handleMouseMove}
         onMouseDown={handleMouseDown}
-        className="relative w-full h-4 flex items-center cursor-pointer"
+        className="relative w-full h-5 flex items-center cursor-pointer"
       >
         {/* Track Line Container */}
         <div
-          className={`relative w-full rounded-full bg-slate-900/90 border border-white/10 overflow-hidden transition-all duration-200 ${
-            showControls ? 'h-2 border-white/25 shadow-inner' : 'h-[3px]'
+          className={`relative w-full rounded-full bg-slate-800/80 border border-white/20 overflow-hidden transition-all duration-200 ${
+            showControls ? 'h-2 border-white/35 shadow-inner' : 'h-[4px]'
           }`}
         >
           {/* Base Layer: Singing Segments (Vocals heatmap in vibrant full color) */}
@@ -311,7 +311,7 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
 
             let baseColor = 'bg-cyan-400';
             if (seg.hasGolden) {
-              baseColor = 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.5)]';
+              baseColor = 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.6)]';
             } else if (song.is_duet && seg.player === 2) {
               baseColor = 'bg-pink-400';
             }
@@ -328,7 +328,7 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
           {/* Linear Past Blackout: Strongly greys/blacks out everything before the current playhead linearly with time */}
           <div
             style={{ width: `${progressPercent}%` }}
-            className="absolute top-0 bottom-0 left-0 bg-black/85 backdrop-grayscale pointer-events-none z-10 transition-[width] duration-75 border-r border-cyan-400"
+            className="absolute top-0 bottom-0 left-0 bg-black/80 backdrop-grayscale pointer-events-none z-10 transition-[width] duration-75 border-r border-cyan-300"
           />
 
           {/* Hover Ghost Needle (Only shown while hovering on track) */}
@@ -340,13 +340,13 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
           )}
         </div>
 
-        {/* Playhead Needle Indicator (Sleek vertical line cursor, NO circular bubble) */}
+        {/* Playhead Needle Cursor (Clean 1.5px glowing vertical indicator, NO circular bubble) */}
         <div
           style={{ left: `${progressPercent}%` }}
           className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full pointer-events-none transition-all duration-75 z-20 ${
             showControls
-              ? 'w-1 h-3.5 bg-white shadow-[0_0_8px_#22d3ee] ring-1 ring-cyan-400'
-              : 'w-0.5 h-2.5 bg-cyan-300 shadow-[0_0_4px_#22d3ee]'
+              ? 'w-1.5 h-4 bg-white shadow-[0_0_8px_#22d3ee] ring-1 ring-cyan-400'
+              : 'w-1 h-3 bg-cyan-300 shadow-[0_0_6px_#22d3ee]'
           }`}
         />
 

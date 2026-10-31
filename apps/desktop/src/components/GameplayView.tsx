@@ -1165,15 +1165,27 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
       </div>
 
       {/* Main Highway Canvas */}
-      <div className="flex-1 w-full h-full relative z-10">
+      <div className="flex-1 w-full min-h-0 relative z-10">
         <canvas
           ref={canvasRef}
           className="w-full h-full block"
         />
       </div>
 
+      {/* Interactive Playback & Progress Timeline Bar */}
+      <div className="w-full flex-shrink-0 z-30 px-6 py-1.5">
+        <PlaybackProgressBar
+          currentMs={currentMs}
+          totalDurationMs={song.total_duration_ms || summary.duration_ms || 180000}
+          song={song}
+          isPlaying={isPlaying}
+          onSeek={handleSeek}
+          onTogglePlay={() => setIsPlaying((prev) => !prev)}
+        />
+      </div>
+
       {/* Bottom Karaoke Lyrics Bar */}
-      <div className="relative min-h-[148px] bg-gradient-to-t from-black via-black/95 to-transparent px-8 pt-3 pb-8 flex flex-col justify-center items-center text-center z-20">
+      <div className="flex-shrink-0 min-h-[130px] bg-gradient-to-t from-black via-black/95 to-transparent px-8 py-3 flex flex-col justify-center items-center text-center z-20">
         {!song.is_duet ? (
           // Solo / Battle Mode
           soloStatus?.activeLine ? (
@@ -1261,18 +1273,6 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
             )}
           </div>
         )}
-
-        {/* Pinned Playback Progress Bar at the very bottom edge (NEVER interferes with lyrics text!) */}
-        <div className="absolute bottom-1.5 left-0 right-0 z-30 pointer-events-auto">
-          <PlaybackProgressBar
-            currentMs={currentMs}
-            totalDurationMs={song.total_duration_ms || summary.duration_ms || 180000}
-            song={song}
-            isPlaying={isPlaying}
-            onSeek={handleSeek}
-            onTogglePlay={() => setIsPlaying((prev) => !prev)}
-          />
-        </div>
       </div>
 
       {/* Full-Screen Controller & Keyboard Pause Menu Overlay */}
