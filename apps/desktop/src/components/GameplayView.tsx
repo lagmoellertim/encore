@@ -70,6 +70,12 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   const videogapMsRef = useRef(initialVideogapMs);
   videogapMsRef.current = initialVideogapMs;
 
+  // Master song & audio track duration (full audio length, NOT just up to the last note)
+  const initialDuration = summary.duration_ms || song.total_duration_ms || 180000;
+  const [masterDurationMs, setMasterDurationMs] = useState(initialDuration);
+  const masterDurationMsRef = useRef(initialDuration);
+  masterDurationMsRef.current = masterDurationMs;
+
   // High-precision master clock references
   const lastTickMsRef = useRef(0);
   const lastTickTimestampRef = useRef(performance.now());
@@ -181,6 +187,10 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
               console.log('[GameplayView] setting rustVideoStreamUrl:', session.video_stream_url);
               setRustVideoStreamUrl(session.video_stream_url);
             }
+            if (session.duration_ms && session.duration_ms > 0) {
+              setMasterDurationMs(session.duration_ms);
+              masterDurationMsRef.current = session.duration_ms;
+            }
             setPlaybackLoaded(true);
             lastTickMsRef.current = 0;
             lastTickTimestampRef.current = performance.now();
@@ -198,6 +208,10 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     listenPlaybackTick((state) => {
       lastTickMsRef.current = state.position_ms;
       lastTickTimestampRef.current = performance.now();
+      if (state.duration_ms && state.duration_ms > 0 && Math.abs(state.duration_ms - masterDurationMsRef.current) > 1000) {
+        setMasterDurationMs(state.duration_ms);
+        masterDurationMsRef.current = state.duration_ms;
+      }
       if (state.finished) {
         finishMatch();
       }
@@ -231,7 +245,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   currentMsRef.current = currentMs;
 
   const handleSeek = useCallback((targetMs: number) => {
-    const totalDur = song.total_duration_ms || summary.duration_ms || 180000;
+    const totalDur = masterDurationMsRef.current;
     const clamped = Math.max(0, Math.min(totalDur, targetMs));
     seekMediaPlayback(clamped).catch((e) => {
       console.warn('Failed to seek media playback:', e);
@@ -241,7 +255,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     currentMsRef.current = clamped;
     lastUiUpdateRef.current = 0;
     setCurrentMs(clamped);
-  }, [song, summary]);
+  }, []);
 
   // Live Sync Nudge Hotkeys: '[' (-100ms) and ']' (+100ms), and Arrow Keys for Seeking
   useEffect(() => {
@@ -589,11 +603,12 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         }
 
         // Check completion:
-        // 1. Audio has ended or reached within 200ms of audio duration
-        // 2. Or localMs has exceeded the song total notes duration + 2500ms
-        const isDurationExceeded = song.total_duration_ms > 0 && localMs > song.total_duration_ms + 2500;
+        // Wait until the audio file has actually finished playing (reported by CPAL), or localMs reaches the full audio duration.
+        // Never cut off early at the last vocal note, allowing players to hear the full outro.
+        const audioTotal = masterDurationMsRef.current;
+        const isAudioCompleted = audioTotal > 0 && localMs >= audioTotal;
 
-        if (isDurationExceeded) {
+        if (isAudioCompleted) {
           finishMatch();
           return;
         }
@@ -1194,7 +1209,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
       <div className="w-full flex-shrink-0 z-30 px-6 py-1.5">
         <PlaybackProgressBar
           currentMs={currentMs}
-          totalDurationMs={song.total_duration_ms || summary.duration_ms || 180000}
+          totalDurationMs={masterDurationMs}
           song={song}
           isPlaying={isPlaying}
           onSeek={handleSeek}
@@ -1390,7 +1405,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
               <span className="text-xs font-bold text-white mb-1.5 block">Skip & Timeline Navigation</span>
               <PlaybackProgressBar
                 currentMs={currentMs}
-                totalDurationMs={song.total_duration_ms || summary.duration_ms || 180000}
+                totalDurationMs={masterDurationMs}
                 song={song}
                 isPlaying={isPlaying}
                 onSeek={handleSeek}
