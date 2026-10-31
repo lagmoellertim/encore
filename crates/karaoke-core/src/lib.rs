@@ -1,0 +1,223 @@
+pub mod alignment;
+pub mod pitch;
+pub mod scoring;
+pub mod ultarstar_format {
+    pub use crate::ultrastar::*;
+}
+pub mod ultrastar;
+
+pub use pitch::{match_pitch, PitchDetector, PitchResult};
+pub use scoring::{RatingGrade, ScoreCalculator, ScoreStats};
+pub use ultrastar::{
+    calculate_beat_to_ms, decode_song_bytes, parse_ultrastar_txt, serialize_to_ultrastar_txt, Line,
+    Note, NoteType, Song, SongHeader,
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE_ULTRASTAR_SONG: &str = r#"#TITLE:Aura Anthem
+#ARTIST:Rust Stars
+#MP3:aura_anthem.mp3
+#BPM:120.00
+#GAP:1000
+#COVER:cover.jpg
+#VIDEO:video.mp4
+#VIDEOGAP:0.5
+#GENRE:Synthwave
+#YEAR:2026
+#LANGUAGE:English
+: 0 4 60 Hel-
+: 4 4 62 lo 
+: 8 8 64 World
+- 18
+* 20 8 67 Shin-
+: 28 8 65 ing
+E
+"#;
+
+    #[test]
+    fn test_parse_ultrastar_txt() {
+        let song = parse_ultrastar_txt(SAMPLE_ULTRASTAR_SONG).expect("Failed to parse song");
+
+        assert_eq!(song.header.title, "Aura Anthem");
+        assert_eq!(song.header.artist, "Rust Stars");
+        assert_eq!(song.header.bpm, 120.0);
+        assert_eq!(song.header.gap, 1000.0);
+        assert_eq!(song.header.cover, Some("cover.jpg".to_string()));
+        assert_eq!(song.lines.len(), 2);
+
+        // Check line 1
+        let line1 = &song.lines[0];
+        assert_eq!(line1.notes.len(), 3);
+        assert_eq!(line1.notes[0].lyric, "Hel-");
+        assert_eq!(line1.notes[0].pitch, 60);
+        assert_eq!(line1.notes[0].start_beat, 0);
+        assert_eq!(line1.notes[0].duration_beats, 4);
+
+        // GAP is 1000ms. At BPM 120, 1 beat = 15000 / 120 = 125ms.
+        // Beat 0 starts at 1000ms.
+        // Beat 4 starts at 1000 + 4*125 = 1500ms.
+        assert_eq!(line1.notes[0].start_ms, 1000.0);
+        assert_eq!(line1.notes[0].end_ms, 1500.0);
+        assert_eq!(line1.notes[0].duration_ms, 500.0);
+        // Verify trailing space was preserved!
+        assert_eq!(line1.notes[1].lyric, "lo ");
+
+        // Check golden note in line 2
+        let line2 = &song.lines[1];
+        assert_eq!(line2.notes.len(), 2);
+        assert_eq!(line2.notes[0].note_type, NoteType::Golden);
+        assert_eq!(line2.notes[0].lyric, "Shin-");
+    }
+
+    #[test]
+    fn test_lyric_spaces_preservation() {
+        let txt = r#"#TITLE:Space Test
+#ARTIST:Test
+#BPM:120
+#GAP:0
+: 0 4 60 Try 
+: 4 4 62 to 
+: 8 4 64 cool 
+: 12 4 60 it 
+: 16 4 60 girl
+E
+"#;
+        let song = parse_ultrastar_txt(txt).unwrap();
+        let lyrics: String = song.lines[0].notes.iter().map(|n| n.lyric.as_str()).collect();
+        assert_eq!(lyrics, "Try to cool it girl");
+    }
+
+    #[test]
+    fn test_roundtrip_serialization() {
+        let song = parse_ultrastar_txt(SAMPLE_ULTRASTAR_SONG).expect("Failed to parse");
+        let serialized = serialize_to_ultrastar_txt(&song);
+        let song_reparsed = parse_ultrastar_txt(&serialized).expect("Failed to reparsed");
+
+        assert_eq!(song.header.title, song_reparsed.header.title);
+        assert_eq!(song.header.artist, song_reparsed.header.artist);
+        assert_eq!(song.lines.len(), song_reparsed.lines.len());
+        assert_eq!(song.lines[0].notes.len(), song_reparsed.lines[0].notes.len());
+    }
+
+    #[test]
+    fn test_pitch_detection_sine_waves() {
+        let sample_rate = 44100;
+        let detector = PitchDetector::new(sample_rate);
+
+        // Generate synthetic sine wave of 440 Hz (A4)
+        let freq_a4 = 440.0f32;
+        let n_samples = 2048;
+        let buffer_a4: Vec<f32> = (0..n_samples)
+            .map(|i| {
+                let t = i as f32 / sample_rate as f32;
+                (2.0 * std::f32::consts::PI * freq_a4 * t).sin()
+            })
+            .collect();
+
+        let result = detector.detect_pitch(&buffer_a4).expect("Pitch detection should find A4");
+        assert!((result.frequency - 440.0).abs() < 2.0, "Frequency should be close to 440Hz, got {}", result.frequency);
+        assert_eq!(result.semitone, 69, "A4 is MIDI 69");
+        assert_eq!(result.note_name, "A4");
+        assert!(result.clarity > 0.85);
+
+        // Generate synthetic sine wave of 261.63 Hz (C4)
+        let freq_c4 = 261.63f32;
+        let buffer_c4: Vec<f32> = (0..n_samples)
+            .map(|i| {
+                let t = i as f32 / sample_rate as f32;
+                (2.0 * std::f32::consts::PI * freq_c4 * t).sin()
+            })
+            .collect();
+
+        let result_c4 = detector.detect_pitch(&buffer_c4).expect("Pitch detection should find C4");
+        assert!((result_c4.frequency - 261.63).abs() < 2.0, "Frequency should be close to 261.63Hz, got {}", result_c4.frequency);
+        assert_eq!(result_c4.semitone, 60, "C4 is MIDI 60");
+        assert_eq!(result_c4.note_name, "C4");
+    }
+
+    #[test]
+    fn test_pitch_matching_and_octave_tolerance() {
+        // Direct match
+        let (is_match, diff) = match_pitch(60, 60, false, 1);
+        assert!(is_match);
+        assert_eq!(diff, 0);
+
+        // Tolerance within 1 semitone
+        let (is_match, _) = match_pitch(61, 60, false, 1);
+        assert!(is_match);
+
+        // Non-match without octave tolerance
+        let (is_match, _) = match_pitch(48, 60, false, 1);
+        assert!(!is_match);
+
+        // Match with octave tolerance (singing 1 octave lower: C3 vs C4)
+        let (is_match, diff) = match_pitch(48, 60, true, 1);
+        assert!(is_match, "Should match octave lower");
+        assert_eq!(diff, 0);
+
+        // Match with octave tolerance (singing 1 octave higher: C5 vs C4)
+        let (is_match, diff) = match_pitch(72, 60, true, 1);
+        assert!(is_match, "Should match octave higher");
+        assert_eq!(diff, 0);
+    }
+
+    #[test]
+    fn test_duet_parsing() {
+        let duet_txt = r#"#TITLE:Duet Stars
+#ARTIST:Alice & Bob
+#DUETARTISTP1:Alice
+#DUETARTISTP2:Bob
+#BPM:120.0
+#GAP:0
+P1
+: 0 4 60 Hello 
+: 4 4 62 world
+- 8
+P2
+: 10 4 64 Hi 
+: 14 4 67 there
+E
+"#;
+        let song = parse_ultrastar_txt(duet_txt).expect("Parse duet song");
+        assert!(song.is_duet);
+        assert_eq!(song.header.p1_name, Some("Alice".to_string()));
+        assert_eq!(song.header.p2_name, Some("Bob".to_string()));
+        assert_eq!(song.lines.len(), 2);
+        assert_eq!(song.lines[0].player, 1);
+        assert_eq!(song.lines[1].player, 2);
+        assert_eq!(song.lines_for_player(1).len(), 1);
+        assert_eq!(song.lines_for_player(2).len(), 1);
+    }
+
+    #[test]
+    fn test_decode_song_bytes_iso8859() {
+        // Encoded in ISO-8859-1 with German umlauts (Mädchen)
+        let iso_bytes = [0x4d, 0xe4, 0x64, 0x63, 0x68, 0x65, 0x6e]; // M ä d c h e n
+        let decoded = decode_song_bytes(&iso_bytes);
+        assert_eq!(decoded, "Mädchen");
+    }
+
+    #[test]
+    fn test_scoring_system() {
+        let song = parse_ultrastar_txt(SAMPLE_ULTRASTAR_SONG).expect("Failed to parse");
+        let mut scoring = ScoreCalculator::new(&song);
+
+        // Total regular beats in song: line 1 has 4 + 4 + 8 = 16 beats. line 2 has 8 regular = 24 total regular beats.
+        // Golden beats: line 2 has 8 beats.
+        // If player hits every beat:
+        for _ in 0..24 {
+            scoring.record_sample(true, false, false, 1.0);
+        }
+        for _ in 0..8 {
+            scoring.record_sample(true, true, false, 1.0);
+        }
+
+        let stats = scoring.get_stats();
+        assert_eq!(stats.current_score, 10000, "Perfect score should be 10,000");
+        assert_eq!(stats.rating, RatingGrade::Superstar);
+        assert_eq!(stats.accuracy, 100.0);
+    }
+}

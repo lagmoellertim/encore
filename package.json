@@ -1,0 +1,11 @@
+{
+  "name": "karaoke-ai-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "cargo run --bin aura-karaoke",
+    "build": "cd apps/desktop && npm run build && cargo build --release",
+    "test": "cargo test --workspace",
+    "dev:frontend": "cd apps/desktop && npm run dev"
+  }
+}

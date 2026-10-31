@@ -1,0 +1,1460 @@
+import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
+import { Play, Pause, LogOut, Flame, Swords, Crown, RotateCcw, Mic } from 'lucide-react';
+import { Song, SongSummary, PitchResult, ScoreStats, PlayerConfig, MatchResults } from '../types';
+import { getMediaUrl } from '../services/api';
+import { ControllerHints, ControllerHintItem } from './ControllerHints';
+import { useGameInput } from '../hooks/useGameInput';
+
+interface GameplayViewProps {
+  song: Song;
+  summary: SongSummary;
+  latestPitchP1: PitchResult | null;
+  latestPitchP2: PitchResult | null;
+  isMultiplayer: boolean;
+  p1Config: PlayerConfig;
+  p2Config?: PlayerConfig;
+  onFinishMatch: (results: MatchResults) => void;
+  onExit: () => void;
+  octaveTolerance?: boolean;
+}
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+export const GameplayView: React.FC<GameplayViewProps> = ({
+  song,
+  summary,
+  latestPitchP1,
+  latestPitchP2,
+  isMultiplayer,
+  p1Config,
+  p2Config,
+  onFinishMatch,
+  onExit,
+  octaveTolerance = true,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const vocalsAudioRef = useRef<HTMLAudioElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  // Resolved media URLs
+  const [audioSrc, setAudioSrc] = useState<string | null>(null);
+  const [vocalsSrc, setVocalsSrc] = useState<string | null>(null);
+  const [vocalVolume, setVocalVolume] = useState<number>(0.5);
+  const [videoSrc, setVideoSrc] = useState<string | null>(null);
+  const [bgCoverSrc, setBgCoverSrc] = useState<string | null>(null);
+  const [audioLoaded, setAudioLoaded] = useState(false);
+
+  // Game state
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [currentMs, setCurrentMs] = useState(0);
+  const [liveOffsetMs, setLiveOffsetMs] = useState(0);
+  const [syncToast, setSyncToast] = useState<string | null>(null);
+  const liveOffsetRef = useRef(0);
+  liveOffsetRef.current = liveOffsetMs;
+
+  // Player 1 stats
+  const [scoreP1, setScoreP1] = useState(0);
+  const [comboP1, setComboP1] = useState(0);
+  const [maxComboP1, setMaxComboP1] = useState(0);
+  const [notesHitP1, setNotesHitP1] = useState(0);
+  const [totalNotesP1, setTotalNotesP1] = useState(0);
+  const [goldenHitP1, setGoldenHitP1] = useState(0);
+  const [totalGoldenP1, setTotalGoldenP1] = useState(0);
+
+  // Player 2 stats (if multiplayer)
+  const [scoreP2, setScoreP2] = useState(0);
+  const [comboP2, setComboP2] = useState(0);
+  const [maxComboP2, setMaxComboP2] = useState(0);
+  const [notesHitP2, setNotesHitP2] = useState(0);
+  const [totalNotesP2, setTotalNotesP2] = useState(0);
+  const [goldenHitP2, setGoldenHitP2] = useState(0);
+  const [totalGoldenP2, setTotalGoldenP2] = useState(0);
+
+  const latestPitchP1Ref = useRef(latestPitchP1);
+  latestPitchP1Ref.current = latestPitchP1;
+  const latestPitchP2Ref = useRef(latestPitchP2);
+  latestPitchP2Ref.current = latestPitchP2;
+
+  const currentStatsRef = useRef({
+    s1: 0, c1: 0, maxC1: 0, hit1: 0, tot1: 0, gHit1: 0, gTot1: 0,
+    s2: 0, c2: 0, maxC2: 0, hit2: 0, tot2: 0, gHit2: 0, gTot2: 0,
+  });
+  const hasFinishedRef = useRef(false);
+
+  const particlesRef = useRef<Particle[]>([]);
+
+  // Guide synth for fallback
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const activeOscRef = useRef<OscillatorNode | null>(null);
+  const gainNodeRef = useRef<GainNode | null>(null);
+
+  // Canvas size auto-fit
+  useEffect(() => {
+    const updateSize = () => {
+      const canvas = canvasRef.current;
+      if (!canvas || !canvas.parentElement) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        canvas.width = rect.width;
+        canvas.height = rect.height;
+      }
+    };
+
+    updateSize();
+    window.addEventListener('resize', updateSize);
+    return () => window.removeEventListener('resize', updateSize);
+  }, []);
+
+  // Resolve media paths (audio, video, cover)
+  useEffect(() => {
+    let active = true;
+
+    if (summary.mp3) {
+      getMediaUrl(summary.mp3).then((url) => {
+        if (active && url) setAudioSrc(url);
+      });
+    }
+
+    const rawVocals = summary.vocals || song.header.vocals;
+    const rawBacking = summary.mp3 || song.header.mp3;
+    const hasDistinctVocals = rawVocals && rawVocals !== rawBacking;
+
+    if (hasDistinctVocals) {
+      getMediaUrl(rawVocals).then((url) => {
+        if (active && url) setVocalsSrc(url);
+      });
+    } else {
+      setVocalsSrc(null);
+    }
+
+    if (summary.video) {
+      getMediaUrl(summary.video).then((url) => {
+        if (active && url) setVideoSrc(url);
+      });
+    }
+
+    if (summary.cover) {
+      getMediaUrl(summary.cover).then((url) => {
+        if (active && url) setBgCoverSrc(url);
+      });
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [summary]);
+
+  // Handle Play / Pause for media
+  useEffect(() => {
+    const audio = audioRef.current;
+    const vocals = vocalsAudioRef.current;
+    const video = videoRef.current;
+
+    if (isPlaying) {
+      if (audio && audioLoaded) {
+        if (vocals) {
+          vocals.currentTime = audio.currentTime;
+          vocals.volume = vocalVolume;
+          audio.play().catch((e) => console.warn('Audio play failed:', e));
+          vocals.play().catch(() => {});
+        } else {
+          audio.play().catch((e) => console.warn('Audio play failed:', e));
+        }
+      }
+      if (video) {
+        video.play().catch(() => {});
+      }
+    } else {
+      if (audio) audio.pause();
+      if (vocals) vocals.pause();
+      if (video) video.pause();
+    }
+  }, [isPlaying, audioLoaded]);
+
+  // Sync vocal guide volume
+  useEffect(() => {
+    if (vocalsAudioRef.current) {
+      vocalsAudioRef.current.volume = vocalVolume;
+    }
+  }, [vocalVolume]);
+
+  // Live Sync Nudge Hotkeys: '[' (-100ms) and ']' (+100ms)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === '[' || e.key === '{') {
+        setLiveOffsetMs((prev) => {
+          const next = prev - 100;
+          setSyncToast(`Sync: ${next >= 0 ? '+' : ''}${next}ms`);
+          return next;
+        });
+      } else if (e.key === ']' || e.key === '}') {
+        setLiveOffsetMs((prev) => {
+          const next = prev + 100;
+          setSyncToast(`Sync: ${next >= 0 ? '+' : ''}${next}ms`);
+          return next;
+        });
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Clear sync toast after 1.8 seconds
+  useEffect(() => {
+    if (syncToast) {
+      const timer = setTimeout(() => setSyncToast(null), 1800);
+      return () => clearTimeout(timer);
+    }
+  }, [syncToast]);
+
+  // Robust pitch range calculation: NEVER arbitrarily clamp to 30 or 100!
+  const { minPitch, maxPitch } = useMemo(() => {
+    let min = Infinity;
+    let max = -Infinity;
+
+    song.lines.forEach((l) =>
+      l.notes.forEach((n) => {
+        if (n.pitch < min) min = n.pitch;
+        if (n.pitch > max) max = n.pitch;
+      })
+    );
+
+    if (!isFinite(min) || !isFinite(max) || min === max) {
+      min = song.min_pitch !== 0 ? song.min_pitch : 0;
+      max = song.max_pitch !== 0 ? song.max_pitch : 12;
+      if (min === max) {
+        min = 0;
+        max = 12;
+      }
+    }
+
+    // Add 2 semitones margin above and below
+    return { minPitch: min - 2, maxPitch: max + 2 };
+  }, [song]);
+
+  // Scoring weights
+  const { totalRegularBeatsP1, totalGoldenBeatsP1, totalRegularBeatsP2, totalGoldenBeatsP2 } = useMemo(() => {
+    let reg1 = 0, gold1 = 0, reg2 = 0, gold2 = 0;
+
+    song.lines.forEach((l) => {
+      const isForP1 = !song.is_duet || l.player === 1;
+      const isForP2 = !song.is_duet || l.player === 2;
+
+      l.notes.forEach((n) => {
+        const isGolden = n.note_type === 'Golden' || n.note_type === 'RapGolden';
+        const isFreestyle = n.note_type === 'Freestyle';
+
+        if (isForP1) {
+          if (isGolden) gold1 += n.duration_beats;
+          else if (!isFreestyle) reg1 += n.duration_beats;
+        }
+
+        if (isForP2) {
+          if (isGolden) gold2 += n.duration_beats;
+          else if (!isFreestyle) reg2 += n.duration_beats;
+        }
+      });
+    });
+
+    return {
+      totalRegularBeatsP1: Math.max(reg1, 1),
+      totalGoldenBeatsP1: Math.max(gold1, 1),
+      totalRegularBeatsP2: Math.max(reg2, 1),
+      totalGoldenBeatsP2: Math.max(gold2, 1),
+    };
+  }, [song]);
+
+  // Fallback AudioContext synth
+  useEffect(() => {
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const gain = ctx.createGain();
+      gain.gain.value = 0.05;
+      gain.connect(ctx.destination);
+      audioContextRef.current = ctx;
+      gainNodeRef.current = gain;
+    } catch (e) {
+      console.warn('AudioContext error:', e);
+    }
+
+    return () => {
+      if (audioContextRef.current) {
+        audioContextRef.current.close();
+      }
+    };
+  }, []);
+
+  const updateGuideTone = (freq: number | null) => {
+    if (audioLoaded) {
+      freq = null;
+    }
+
+    const ctx = audioContextRef.current;
+    const gain = gainNodeRef.current;
+    if (!ctx || !gain) return;
+
+    if (freq === null) {
+      if (activeOscRef.current) {
+        try {
+          activeOscRef.current.stop();
+          activeOscRef.current.disconnect();
+        } catch (e) {}
+        activeOscRef.current = null;
+      }
+    } else {
+      if (!activeOscRef.current) {
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        osc.connect(gain);
+        osc.start();
+        activeOscRef.current = osc;
+      } else {
+        activeOscRef.current.frequency.setTargetAtTime(freq, ctx.currentTime, 0.03);
+      }
+    }
+  };
+
+  const pitchToY = (pitch: number, height: number, minP: number, maxP: number) => {
+    const padding = 55;
+    const availableHeight = height - padding * 2;
+    const range = Math.max(maxP - minP, 1);
+    const normalized = (pitch - minP) / range;
+    return height - padding - normalized * availableHeight;
+  };
+
+  const calculateRating = (score: number) => {
+    if (score < 2000) return 'Tone Deaf';
+    if (score < 4000) return 'Amateur';
+    if (score < 6000) return 'Wannabe';
+    if (score < 7500) return 'Hopeful';
+    if (score < 8500) return 'Rising Star';
+    if (score < 9200) return 'Lead Singer';
+    return 'Superstar';
+  };
+
+  const finishMatch = useCallback(() => {
+    if (hasFinishedRef.current) return;
+    hasFinishedRef.current = true;
+
+    updateGuideTone(null);
+    if (audioRef.current) audioRef.current.pause();
+    if (vocalsAudioRef.current) vocalsAudioRef.current.pause();
+    if (videoRef.current) videoRef.current.pause();
+
+    const stats = currentStatsRef.current;
+    const finalScore1 = Math.min(Math.round(stats.s1), 10000);
+    const acc1 = stats.tot1 > 0 ? (stats.hit1 / stats.tot1) * 100 : 0;
+    const stats1: ScoreStats = {
+      score: finalScore1,
+      combo: stats.c1,
+      maxCombo: stats.maxC1,
+      notesHit: stats.hit1,
+      totalNotes: stats.tot1,
+      goldenHit: stats.gHit1,
+      totalGolden: stats.gTot1,
+      accuracy: Math.round(acc1 * 10) / 10,
+      rating: calculateRating(finalScore1),
+    };
+
+    let stats2: ScoreStats | undefined = undefined;
+    if (isMultiplayer) {
+      const finalScore2 = Math.min(Math.round(stats.s2), 10000);
+      const acc2 = stats.tot2 > 0 ? (stats.hit2 / stats.tot2) * 100 : 0;
+      stats2 = {
+        score: finalScore2,
+        combo: stats.c2,
+        maxCombo: stats.maxC2,
+        notesHit: stats.hit2,
+        totalNotes: stats.tot2,
+        goldenHit: stats.gHit2,
+        totalGolden: stats.gTot2,
+        accuracy: Math.round(acc2 * 10) / 10,
+        rating: calculateRating(finalScore2),
+      };
+    }
+
+    onFinishMatch({
+      isMultiplayer,
+      p1: stats1,
+      p2: stats2,
+      p1Config,
+      p2Config,
+    });
+  }, [isMultiplayer, onFinishMatch, p1Config, p2Config]);
+
+  // Main Game Animation Frame Loop
+  useEffect(() => {
+    let animationFrameId: number;
+    let lastTimestamp = performance.now();
+    let localMs = 0;
+
+    let s1 = currentStatsRef.current.s1;
+    let c1 = currentStatsRef.current.c1;
+    let maxC1 = currentStatsRef.current.maxC1;
+    let hit1 = currentStatsRef.current.hit1;
+    let tot1 = currentStatsRef.current.tot1;
+    let gHit1 = currentStatsRef.current.gHit1;
+    let gTot1 = currentStatsRef.current.gTot1;
+
+    let s2 = currentStatsRef.current.s2;
+    let c2 = currentStatsRef.current.c2;
+    let maxC2 = currentStatsRef.current.maxC2;
+    let hit2 = currentStatsRef.current.hit2;
+    let tot2 = currentStatsRef.current.tot2;
+    let gHit2 = currentStatsRef.current.gHit2;
+    let gTot2 = currentStatsRef.current.gTot2;
+
+    const loop = (timestamp: number) => {
+      const delta = timestamp - lastTimestamp;
+      lastTimestamp = timestamp;
+
+      if (isPlaying) {
+        const audio = audioRef.current;
+        const video = videoRef.current;
+
+        if (audio && !audio.paused && audio.duration > 0) {
+          localMs = (audio.currentTime * 1000) - liveOffsetRef.current;
+          if (vocalsAudioRef.current && !vocalsAudioRef.current.paused && !vocalsAudioRef.current.ended) {
+            if (Math.abs(vocalsAudioRef.current.currentTime - audio.currentTime) > 0.25) {
+              vocalsAudioRef.current.currentTime = audio.currentTime;
+            }
+          }
+          if (video && !video.paused && !video.ended) {
+            const expectedVideoTime = Math.max(0, audio.currentTime + ((song.header.videogap || 0) / 1000));
+            if (expectedVideoTime < (video.duration || Infinity) - 0.25 && Math.abs(video.currentTime - expectedVideoTime) > 0.25) {
+              video.currentTime = expectedVideoTime;
+            }
+          }
+        } else {
+          localMs += delta;
+        }
+
+        setCurrentMs(localMs);
+
+        // Find active notes
+        let activeNoteP1 = null;
+        let activeNoteP2 = null;
+
+        for (const line of song.lines) {
+          if (localMs >= line.start_ms && localMs <= line.end_ms) {
+            for (const note of line.notes) {
+              if (localMs >= note.start_ms && localMs < note.end_ms) {
+                if (!song.is_duet || line.player === 1) {
+                  activeNoteP1 = note;
+                }
+                if (!song.is_duet || line.player === 2) {
+                  activeNoteP2 = note;
+                }
+              }
+            }
+          }
+        }
+
+        // Guide tone if no real audio
+        const guideTarget = activeNoteP1 || activeNoteP2;
+        if (guideTarget && !audioLoaded) {
+          const freq = 440 * Math.pow(2, (guideTarget.pitch - 69) / 12);
+          updateGuideTone(freq);
+        } else {
+          updateGuideTone(null);
+        }
+
+        // --- CHECK PLAYER 1 ---
+        const pitch1 = latestPitchP1Ref.current;
+        if (activeNoteP1) {
+          const isGolden = activeNoteP1.note_type === 'Golden' || activeNoteP1.note_type === 'RapGolden';
+          const isFreestyle = activeNoteP1.note_type === 'Freestyle';
+
+          if (isGolden) gTot1++;
+          else if (!isFreestyle) tot1++;
+
+          let match1 = false;
+          if (isFreestyle) {
+            match1 = true;
+          } else if (pitch1 && pitch1.clarity > 0.45) {
+            const diff = pitch1.semitone - activeNoteP1.pitch;
+            if (octaveTolerance) {
+              const mod = ((diff % 12) + 12) % 12;
+              match1 = mod === 0 || mod === 1 || mod === 11;
+            } else {
+              match1 = Math.abs(diff) <= 1;
+            }
+          }
+
+          if (match1) {
+            c1++;
+            if (c1 > maxC1) maxC1 = c1;
+            if (isGolden) {
+              gHit1++;
+              s1 += (1000 / totalGoldenBeatsP1) * (delta / 125);
+            } else {
+              hit1++;
+              s1 += (9000 / totalRegularBeatsP1) * (delta / 125);
+            }
+
+            const canvas = canvasRef.current;
+            if (canvas) {
+              const cursorX = canvas.width * 0.25;
+              const pitchY = pitchToY(activeNoteP1.pitch, canvas.height, minPitch, maxPitch);
+              particlesRef.current.push({
+                x: cursorX,
+                y: pitchY,
+                vx: (Math.random() - 0.5) * 5,
+                vy: (Math.random() - 0.5) * 5,
+                life: 1.0,
+                maxLife: 20 + Math.random() * 15,
+                color: isGolden ? '#F59E0B' : '#06B6D4',
+              });
+            }
+          } else {
+            c1 = 0;
+          }
+
+          setScoreP1(Math.min(Math.round(s1), 10000));
+          setComboP1(c1);
+          setMaxComboP1(maxC1);
+          setNotesHitP1(hit1);
+          setTotalNotesP1(tot1);
+          setGoldenHitP1(gHit1);
+          setTotalGoldenP1(gTot1);
+        }
+
+        // --- CHECK PLAYER 2 ---
+        const pitch2 = latestPitchP2Ref.current;
+        if (isMultiplayer && activeNoteP2) {
+          const isGolden = activeNoteP2.note_type === 'Golden' || activeNoteP2.note_type === 'RapGolden';
+          const isFreestyle = activeNoteP2.note_type === 'Freestyle';
+
+          if (isGolden) gTot2++;
+          else if (!isFreestyle) tot2++;
+
+          let match2 = false;
+          if (isFreestyle) {
+            match2 = true;
+          } else if (pitch2 && pitch2.clarity > 0.45) {
+            const diff = pitch2.semitone - activeNoteP2.pitch;
+            if (octaveTolerance) {
+              const mod = ((diff % 12) + 12) % 12;
+              match2 = mod === 0 || mod === 1 || mod === 11;
+            } else {
+              match2 = Math.abs(diff) <= 1;
+            }
+          }
+
+          if (match2) {
+            c2++;
+            if (c2 > maxC2) maxC2 = c2;
+            if (isGolden) {
+              gHit2++;
+              s2 += (1000 / totalGoldenBeatsP2) * (delta / 125);
+            } else {
+              hit2++;
+              s2 += (9000 / totalRegularBeatsP2) * (delta / 125);
+            }
+
+            const canvas = canvasRef.current;
+            if (canvas) {
+              const cursorX = canvas.width * 0.25;
+              const pitchY = pitchToY(activeNoteP2.pitch, canvas.height, minPitch, maxPitch);
+              particlesRef.current.push({
+                x: cursorX,
+                y: pitchY,
+                vx: (Math.random() - 0.5) * 5,
+                vy: (Math.random() - 0.5) * 5,
+                life: 1.0,
+                maxLife: 20 + Math.random() * 15,
+                color: isGolden ? '#F59E0B' : '#EC4899',
+              });
+            }
+          } else {
+            c2 = 0;
+          }
+
+          setScoreP2(Math.min(Math.round(s2), 10000));
+          setComboP2(c2);
+          setMaxComboP2(maxC2);
+          setNotesHitP2(hit2);
+          setTotalNotesP2(tot2);
+          setGoldenHitP2(gHit2);
+          setTotalGoldenP2(gTot2);
+        }
+
+        currentStatsRef.current = {
+          s1, c1, maxC1, hit1, tot1, gHit1, gTot1,
+          s2, c2, maxC2, hit2, tot2, gHit2, gTot2,
+        };
+
+        // Check completion:
+        // 1. Audio has ended or reached within 200ms of audio duration (if audio is present)
+        // 2. Or localMs has exceeded the song total notes duration + 2500ms
+        const isAudioEnded = audio && audio.duration > 0 && (audio.ended || audio.currentTime >= audio.duration - 0.2);
+        const isDurationExceeded = localMs > song.total_duration_ms + 2500;
+
+        if (isAudioEnded || isDurationExceeded) {
+          finishMatch();
+          return;
+        }
+      }
+
+      renderCanvas(localMs);
+      animationFrameId = requestAnimationFrame(loop);
+    };
+
+    animationFrameId = requestAnimationFrame(loop);
+
+    return () => {
+      cancelAnimationFrame(animationFrameId);
+      updateGuideTone(null);
+    };
+  }, [
+    isPlaying,
+    song,
+    isMultiplayer,
+    audioLoaded,
+    minPitch,
+    maxPitch,
+    totalRegularBeatsP1,
+    totalGoldenBeatsP1,
+    totalRegularBeatsP2,
+    totalGoldenBeatsP2,
+    finishMatch,
+  ]);
+
+  const renderCanvas = (ms: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const width = canvas.width;
+    const height = canvas.height;
+
+    // Clear transparently so background is visible
+    ctx.clearRect(0, 0, width, height);
+
+    // Calculate lane sizes
+    const laneCount = maxPitch - minPitch + 1;
+    const laneHeight = (height - 110) / Math.max(laneCount, 1);
+    const bubbleHeight = Math.max(14, Math.min(laneHeight * 0.85, 24));
+
+    // Semitone Lanes
+    for (let p = minPitch; p <= maxPitch; p++) {
+      const y = pitchToY(p, height, minPitch, maxPitch);
+      const isC = p % 12 === 0;
+
+      ctx.beginPath();
+      ctx.strokeStyle = isC ? 'rgba(139, 92, 246, 0.35)' : 'rgba(255, 255, 255, 0.05)';
+      ctx.lineWidth = isC ? 1.5 : 1;
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+      ctx.stroke();
+
+      if (isC) {
+        ctx.fillStyle = 'rgba(139, 92, 246, 0.7)';
+        ctx.font = '10px JetBrains Mono';
+        ctx.fillText(`C${Math.floor(p / 12) - 1}`, 12, y - 3);
+      }
+    }
+
+    // Playhead line
+    const playheadX = width * 0.25;
+    const pixelsPerMs = 0.28;
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(playheadX, 20);
+    ctx.lineTo(playheadX, height - 20);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Find active note for snap alignment
+    let currentActiveNote = null;
+    for (const line of song.lines) {
+      if (ms >= line.start_ms && ms <= line.end_ms) {
+        for (const note of line.notes) {
+          if (ms >= note.start_ms && ms < note.end_ms) {
+            currentActiveNote = note;
+            break;
+          }
+        }
+      }
+    }
+
+    // 1. Draw Target Tone Height Bubbles (Notes)
+    for (const line of song.lines) {
+      if (line.end_ms < ms - 2000 || line.start_ms > ms + 6000) continue;
+
+      const isP1 = line.player === 1;
+
+      for (const note of line.notes) {
+        const noteX = playheadX + (note.start_ms - ms) * pixelsPerMs;
+        const noteWidth = Math.max(note.duration_ms * pixelsPerMs, 16);
+        const noteY = pitchToY(note.pitch, height, minPitch, maxPitch);
+
+        if (noteX + noteWidth < 0 || noteX > width) continue;
+
+        const isPast = note.end_ms <= ms;
+        const isCurrent = ms >= note.start_ms && ms < note.end_ms;
+        const isGolden = note.note_type === 'Golden' || note.note_type === 'RapGolden';
+
+        // Draw Tone Height Bubble Capsule
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(noteX, noteY - bubbleHeight / 2, noteWidth, bubbleHeight, bubbleHeight / 2);
+
+        if (isGolden) {
+          const goldGrad = ctx.createLinearGradient(noteX, noteY, noteX + noteWidth, noteY);
+          goldGrad.addColorStop(0, '#F59E0B');
+          goldGrad.addColorStop(0.5, '#FEF08A');
+          goldGrad.addColorStop(1, '#D97706');
+          ctx.fillStyle = goldGrad;
+          ctx.shadowColor = '#F59E0B';
+          ctx.shadowBlur = isCurrent ? 20 : 10;
+        } else if (song.is_duet) {
+          if (isP1) {
+            ctx.fillStyle = isCurrent ? '#06B6D4' : isPast ? 'rgba(6, 182, 212, 0.4)' : '#0284C7';
+            ctx.shadowColor = '#06B6D4';
+            ctx.shadowBlur = isCurrent ? 18 : 8;
+          } else {
+            ctx.fillStyle = isCurrent ? '#EC4899' : isPast ? 'rgba(236, 72, 153, 0.4)' : '#BE185D';
+            ctx.shadowColor = '#EC4899';
+            ctx.shadowBlur = isCurrent ? 18 : 8;
+          }
+        } else {
+          ctx.fillStyle = isCurrent ? '#10B981' : isPast ? 'rgba(139, 92, 246, 0.35)' : '#8B5CF6';
+          ctx.shadowColor = isCurrent ? '#10B981' : '#8B5CF6';
+          ctx.shadowBlur = isCurrent ? 18 : 8;
+        }
+        ctx.fill();
+
+        // Crisp bubble stroke
+        ctx.strokeStyle = isCurrent ? '#FFFFFF' : 'rgba(255, 255, 255, 0.4)';
+        ctx.lineWidth = isCurrent ? 2 : 1;
+        ctx.stroke();
+        ctx.restore();
+
+        // Syllable text over bubble
+        ctx.save();
+        ctx.fillStyle = isCurrent ? '#FFFFFF' : 'rgba(255, 255, 255, 0.9)';
+        ctx.font = 'bold 12px Plus Jakarta Sans, sans-serif';
+        const label = song.is_duet ? `[${isP1 ? p1Config.name : (p2Config?.name || 'P2')}] ${note.lyric.trim()}` : note.lyric.trim();
+        ctx.fillText(label, noteX + 6, noteY - bubbleHeight / 2 - 5);
+        ctx.restore();
+      }
+    }
+
+    // 2. Draw Player 1 Tone Height Bubble (Cyan Singing Orb)
+    const pitch1 = latestPitchP1Ref.current;
+    if (pitch1 && pitch1.clarity > 0.4) {
+      let displayPitch = pitch1.semitone;
+      if (octaveTolerance) {
+        if (currentActiveNote) {
+          const diff = displayPitch - currentActiveNote.pitch;
+          const octaves = Math.round(diff / 12);
+          displayPitch = displayPitch - octaves * 12;
+        } else {
+          while (displayPitch < minPitch) displayPitch += 12;
+          while (displayPitch > maxPitch) displayPitch -= 12;
+        }
+      }
+
+      const p1Y = pitchToY(displayPitch, height, minPitch, maxPitch);
+
+      ctx.save();
+      // Outer glowing halo
+      ctx.beginPath();
+      ctx.arc(playheadX, p1Y, 14, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(6, 182, 212, 0.25)';
+      ctx.fill();
+
+      // Main tone bubble
+      ctx.beginPath();
+      ctx.arc(playheadX, p1Y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#06B6D4';
+      ctx.shadowColor = '#06B6D4';
+      ctx.shadowBlur = 24;
+      ctx.fill();
+
+      // Core highlight
+      ctx.beginPath();
+      ctx.arc(playheadX - 2, p1Y - 2, 3, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 3. Draw Player 2 Tone Height Bubble (Pink Singing Orb)
+    const pitch2 = latestPitchP2Ref.current;
+    if (isMultiplayer && pitch2 && pitch2.clarity > 0.4) {
+      let displayPitch = pitch2.semitone;
+      if (octaveTolerance) {
+        if (currentActiveNote) {
+          const diff = displayPitch - currentActiveNote.pitch;
+          const octaves = Math.round(diff / 12);
+          displayPitch = displayPitch - octaves * 12;
+        } else {
+          while (displayPitch < minPitch) displayPitch += 12;
+          while (displayPitch > maxPitch) displayPitch -= 12;
+        }
+      }
+
+      const p2Y = pitchToY(displayPitch, height, minPitch, maxPitch);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(playheadX + 4, p2Y, 14, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(236, 72, 153, 0.25)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(playheadX + 4, p2Y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#EC4899';
+      ctx.shadowColor = '#EC4899';
+      ctx.shadowBlur = 24;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(playheadX + 2, p2Y - 2, 3, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 4. Draw Particles
+    for (let i = particlesRef.current.length - 1; i >= 0; i--) {
+      const p = particlesRef.current[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life++;
+      const progress = p.life / p.maxLife;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(4 * (1 - progress), 1), 0, Math.PI * 2);
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = Math.max(1.0 - progress, 0);
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 10;
+      ctx.fill();
+      ctx.restore();
+
+      if (p.life >= p.maxLife) {
+        particlesRef.current.splice(i, 1);
+      }
+    }
+  };
+
+  const PREVIEW_WINDOW_MS = 5000;
+
+  const getLinePreviewText = (line: (typeof song.lines)[0]) => {
+    return line.notes
+      .map((n) => {
+        let t = n.lyric;
+        if (t === '~' || t === '=') return '';
+        if (t.startsWith('~') || t.startsWith('=')) return t.slice(1);
+        return t;
+      })
+      .join('');
+  };
+
+  const renderLyricNote = (
+    note: (typeof song.lines)[0]['notes'][0],
+    isCurrent: boolean,
+    isPast: boolean,
+    isP2 = false
+  ) => {
+    let text = note.lyric;
+    if (text === '~' || text === '=') {
+      text = '';
+    } else if (text.startsWith('~') || text.startsWith('=')) {
+      text = text.slice(1);
+    }
+
+    const isGolden = note.note_type === 'Golden' || note.note_type === 'RapGolden';
+
+    let highlightClass = 'text-white/40 font-medium';
+    if (isCurrent) {
+      if (isGolden) {
+        highlightClass =
+          'text-yellow-300 font-black drop-shadow-[0_0_16px_rgba(250,204,21,0.95)] underline decoration-yellow-400 decoration-4 underline-offset-8';
+      } else if (isP2) {
+        highlightClass =
+          'text-pink-400 font-black drop-shadow-[0_0_16px_rgba(236,72,153,0.95)] underline decoration-pink-400 decoration-4 underline-offset-8';
+      } else {
+        highlightClass =
+          'text-aura-accentCyan font-black drop-shadow-[0_0_16px_rgba(6,182,212,0.95)] underline decoration-aura-accentCyan decoration-4 underline-offset-8';
+      }
+    } else if (isPast) {
+      highlightClass = 'text-white font-bold opacity-90';
+    }
+
+    return (
+      <span
+        key={`${note.start_beat}-${note.pitch}`}
+        className={`inline whitespace-pre-wrap transition-all duration-75 ${highlightClass}`}
+      >
+        {text}
+      </span>
+    );
+  };
+
+  const getLineStatus = (lines: typeof song.lines, timeMs: number) => {
+    if (!lines || lines.length === 0) {
+      return { activeLine: null, nextLine: null, isInstrumental: false, secondsLeft: 0 };
+    }
+
+    let activeIdx = -1;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const next = lines[i + 1];
+      const gracePeriodMs = 150;
+      const lineDoneTime = next
+        ? Math.min(line.end_ms + gracePeriodMs, next.start_ms)
+        : line.end_ms + gracePeriodMs;
+
+      if (timeMs < lineDoneTime) {
+        activeIdx = i;
+        break;
+      }
+    }
+
+    if (activeIdx === -1) {
+      return { activeLine: null, nextLine: null, isInstrumental: false, secondsLeft: 0 };
+    }
+
+    const currentLine = lines[activeIdx];
+    const upcomingLine = lines[activeIdx + 1] || null;
+
+    const msUntilCurrent = currentLine.start_ms - timeMs;
+    if (msUntilCurrent > PREVIEW_WINDOW_MS) {
+      return {
+        activeLine: null,
+        nextLine: currentLine,
+        isInstrumental: true,
+        secondsLeft: Math.ceil(msUntilCurrent / 1000),
+      };
+    }
+
+    let nextLineToShow: typeof currentLine | null = null;
+    if (upcomingLine) {
+      // Show next sentence if it starts within 5 seconds of the end of the current sentence
+      const msGapFromCurrentEnd = upcomingLine.start_ms - currentLine.end_ms;
+      if (msGapFromCurrentEnd <= 5000) {
+        nextLineToShow = upcomingLine;
+      }
+    }
+
+    return {
+      activeLine: currentLine,
+      nextLine: nextLineToShow,
+      isInstrumental: false,
+      secondsLeft: 0,
+    };
+  };
+
+  const soloStatus = useMemo(() => {
+    if (song.is_duet) return null;
+    return getLineStatus(song.lines, currentMs);
+  }, [song.lines, song.is_duet, currentMs]);
+
+  const duetP1Status = useMemo(() => {
+    if (!song.is_duet) return null;
+    const p1Lines = song.lines.filter((l) => l.player === 1);
+    return getLineStatus(p1Lines, currentMs);
+  }, [song.lines, song.is_duet, currentMs]);
+
+  const duetP2Status = useMemo(() => {
+    if (!song.is_duet) return null;
+    const p2Lines = song.lines.filter((l) => l.player === 2);
+    return getLineStatus(p2Lines, currentMs);
+  }, [song.lines, song.is_duet, currentMs]);
+
+  const scoreDiff = scoreP1 - scoreP2;
+
+  const [pauseMenuIdx, setPauseMenuIdx] = useState(0);
+
+  const handleRestart = () => {
+    hasFinishedRef.current = false;
+    currentStatsRef.current = {
+      s1: 0, c1: 0, maxC1: 0, hit1: 0, tot1: 0, gHit1: 0, gTot1: 0,
+      s2: 0, c2: 0, maxC2: 0, hit2: 0, tot2: 0, gHit2: 0, gTot2: 0,
+    };
+    if (audioRef.current) {
+      audioRef.current.currentTime = 0;
+      audioRef.current.play().catch(() => {});
+    }
+    if (vocalsAudioRef.current) {
+      vocalsAudioRef.current.currentTime = 0;
+      vocalsAudioRef.current.play().catch(() => {});
+    }
+    if (videoRef.current) {
+      videoRef.current.currentTime = 0;
+      videoRef.current.play().catch(() => {});
+    }
+    setCurrentMs(0);
+    setScoreP1(0);
+    setScoreP2(0);
+    setComboP1(0);
+    setComboP2(0);
+    setIsPlaying(true);
+  };
+
+  useGameInput({
+    onStart: () => {
+      setIsPlaying((prev) => !prev);
+    },
+    onCancel: () => {
+      if (isPlaying) {
+        setIsPlaying(false);
+        setPauseMenuIdx(0);
+      } else {
+        onExit();
+      }
+    },
+    onNavigate: (dir) => {
+      if (!isPlaying) {
+        if (dir === 'up') setPauseMenuIdx((prev) => Math.max(prev - 1, 0));
+        if (dir === 'down') setPauseMenuIdx((prev) => Math.min(prev + 1, 2));
+      }
+    },
+    onConfirm: () => {
+      if (!isPlaying) {
+        if (pauseMenuIdx === 0) setIsPlaying(true);
+        else if (pauseMenuIdx === 1) handleRestart();
+        else if (pauseMenuIdx === 2) onExit();
+      }
+    },
+    onActionX: () => {
+      handleRestart();
+    },
+  });
+
+  const gameplayHints: ControllerHintItem[] = !isPlaying
+    ? [
+        { gamepadBtn: 'A', keyboardKey: 'Enter', label: 'Select' },
+        { gamepadBtn: 'Start', keyboardKey: 'Space', label: 'Resume' },
+        { gamepadBtn: 'X', keyboardKey: 'R', label: 'Restart' },
+        { gamepadBtn: 'B', keyboardKey: 'Esc', label: 'Exit to Songs' },
+        { gamepadBtn: 'D-Pad', keyboardKey: '↑/↓', label: 'Navigate' },
+      ]
+    : [
+        { gamepadBtn: 'Start', keyboardKey: 'Space', label: 'Pause' },
+        { gamepadBtn: 'X', keyboardKey: 'R', label: 'Restart' },
+        { gamepadBtn: 'B', keyboardKey: 'Esc', label: 'Pause / Exit' },
+      ];
+
+  return (
+    <div className="relative w-full h-full flex flex-col bg-[#07090F] select-none overflow-hidden">
+      {/* Live Sync Nudge Toast Overlay */}
+      {syncToast && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-black/85 border border-aura-accent/60 px-5 py-2.5 rounded-full text-aura-accent font-mono font-bold text-sm shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95 pointer-events-none">
+          ⚡ {syncToast}
+        </div>
+      )}
+      {/* Real Audio Player (Invisible) */}
+      {audioSrc && (
+        <audio
+          ref={audioRef}
+          src={audioSrc}
+          preload="auto"
+          onCanPlay={() => setAudioLoaded(true)}
+          onEnded={finishMatch}
+          onSeeking={() => {
+            if (vocalsAudioRef.current && audioRef.current) {
+              vocalsAudioRef.current.currentTime = audioRef.current.currentTime;
+            }
+          }}
+          onError={(e) => {
+            console.warn('Audio tag playback error:', e);
+            setAudioLoaded(false);
+          }}
+        />
+      )}
+
+      {/* Guide Vocals Audio Player (Invisible) */}
+      {vocalsSrc && (
+        <audio
+          ref={vocalsAudioRef}
+          src={vocalsSrc}
+          preload="auto"
+          onEnded={finishMatch}
+        />
+      )}
+
+      {/* Background Layer: Video or Cover Art */}
+      <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+        {videoSrc ? (
+          <video
+            ref={videoRef}
+            src={videoSrc}
+            muted
+            playsInline
+            className="w-full h-full object-cover opacity-40 blur-[1px]"
+          />
+        ) : bgCoverSrc ? (
+          <img
+            src={bgCoverSrc}
+            alt="background"
+            className="w-full h-full object-cover opacity-20 blur-md scale-105"
+          />
+        ) : null}
+
+        {/* Ambient Dark Gradient Overlay */}
+        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/50 to-black/80" />
+      </div>
+
+      {/* Top HUD Overlay */}
+      <div className="absolute top-0 left-0 right-0 z-20 px-8 py-4 flex items-center justify-between bg-gradient-to-b from-black/90 via-black/60 to-transparent">
+        {/* Left: Player 1 Status */}
+        <div className="flex items-center space-x-4">
+          <div className="w-11 h-11 rounded-2xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center font-bold text-cyan-300 shadow-lg">
+            P1
+          </div>
+          <div>
+            <div className="flex items-center space-x-2">
+              <span className="text-sm font-black text-cyan-300">{p1Config.name}</span>
+              {comboP1 > 2 && (
+                <span className="text-[10px] bg-cyan-500/30 text-cyan-200 px-2 py-0.5 rounded-full font-mono font-bold">
+                  {comboP1}x Streak
+                </span>
+              )}
+            </div>
+            <div className="text-2xl font-black font-mono text-white tracking-tight">
+              {scoreP1.toLocaleString()} <span className="text-xs text-slate-400 font-normal">pts</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Center: Song info or Battle Leader */}
+        <div className="flex flex-col items-center">
+          {isMultiplayer ? (
+            <div className="flex items-center space-x-2 px-4 py-1.5 rounded-full bg-aura-card border border-aura-border shadow-lg">
+              <Swords className="w-4 h-4 text-aura-gold" />
+              <span className="text-xs font-black font-mono">
+                {scoreDiff > 50
+                  ? `${p1Config.name} +${scoreDiff} Leading`
+                  : scoreDiff < -50
+                  ? `${p2Config?.name || 'P2'} +${Math.abs(scoreDiff)} Leading`
+                  : 'Tied Match!'}
+              </span>
+            </div>
+          ) : (
+            <div className="text-center">
+              <h2 className="text-sm font-black text-white truncate max-w-xs">{song.header.title}</h2>
+              <p className="text-[11px] font-semibold text-aura-accent truncate">{song.header.artist}</p>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Player 2 Status or Controls */}
+        <div className="flex items-center space-x-5">
+          {isMultiplayer && p2Config && (
+            <div className="flex items-center space-x-4 text-right">
+              <div>
+                <div className="flex items-center justify-end space-x-2">
+                  {comboP2 > 2 && (
+                    <span className="text-[10px] bg-pink-500/30 text-pink-200 px-2 py-0.5 rounded-full font-mono font-bold">
+                      {comboP2}x Streak
+                    </span>
+                  )}
+                  <span className="text-sm font-black text-pink-300">{p2Config.name}</span>
+                </div>
+                <div className="text-2xl font-black font-mono text-white tracking-tight">
+                  {scoreP2.toLocaleString()} <span className="text-xs text-slate-400 font-normal">pts</span>
+                </div>
+              </div>
+              <div className="w-11 h-11 rounded-2xl bg-pink-500/20 border border-pink-400/40 flex items-center justify-center font-bold text-pink-300 shadow-lg">
+                P2
+              </div>
+            </div>
+          )}
+
+          {/* Dual-Track Vocal Guide / Instrumental Balance Slider */}
+          {vocalsSrc && (
+            <div className="flex items-center space-x-2 bg-black/60 px-3.5 py-1.5 rounded-full border border-white/15 backdrop-blur-md shadow-lg mr-2">
+              <Mic className="w-3.5 h-3.5 text-aura-accent" />
+              <span className="text-[11px] font-bold text-white/80">Vocals</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={vocalVolume}
+                onChange={(e) => setVocalVolume(parseFloat(e.target.value))}
+                className="w-20 sm:w-28 accent-aura-accent cursor-pointer h-1.5 rounded-lg bg-white/20"
+                title={`Guide Vocal Volume: ${Math.round(vocalVolume * 100)}%`}
+              />
+              <span className="text-[10px] font-mono text-aura-muted w-7 text-right">
+                {Math.round(vocalVolume * 100)}%
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center space-x-2 border-l border-white/10 pl-5">
+            <button
+              onClick={() => setIsPlaying(!isPlaying)}
+              className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-all backdrop-blur-md"
+            >
+              {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
+            </button>
+
+            <button
+              onClick={onExit}
+              className="p-2.5 rounded-xl bg-white/10 hover:bg-red-500/20 hover:text-red-400 text-white transition-all backdrop-blur-md"
+              title="Exit Song"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Highway Canvas */}
+      <div className="flex-1 w-full h-full relative z-10">
+        <canvas
+          ref={canvasRef}
+          className="w-full h-full block"
+        />
+      </div>
+
+      {/* Bottom Karaoke Lyrics Bar */}
+      <div className="min-h-[140px] bg-gradient-to-t from-black via-black/95 to-transparent px-8 py-4 flex flex-col justify-center items-center text-center z-20">
+        {!song.is_duet ? (
+          // Solo / Battle Mode
+          soloStatus?.activeLine ? (
+            <div className="flex flex-col items-center justify-center max-w-4xl w-full min-h-[96px]">
+              <div className="text-3xl md:text-4xl font-extrabold tracking-normal text-white drop-shadow-md text-center leading-relaxed whitespace-pre-wrap select-none">
+                {soloStatus.activeLine.notes.map((note) => {
+                  const isPast = note.end_ms <= currentMs;
+                  const isCurrent = currentMs >= note.start_ms && currentMs < note.end_ms;
+                  return renderLyricNote(note, isCurrent, isPast, false);
+                })}
+              </div>
+
+              {/* Next sentence preview: constant height placeholder to eliminate layout jumps */}
+              <div
+                className={`mt-2 text-base md:text-lg font-medium whitespace-pre-wrap text-center tracking-wide min-h-[1.75rem] transition-opacity duration-200 ${
+                  soloStatus.nextLine
+                    ? 'text-slate-400/80 opacity-100'
+                    : 'opacity-0 select-none pointer-events-none'
+                }`}
+              >
+                {soloStatus.nextLine ? getLinePreviewText(soloStatus.nextLine) : '\u00A0'}
+              </div>
+            </div>
+          ) : soloStatus?.isInstrumental ? (
+            <div className="flex flex-col items-center justify-center min-h-[96px] space-y-1.5">
+              <p className="text-aura-accentCyan font-semibold text-lg flex items-center space-x-2">
+                <span className="animate-pulse">♪</span>
+                <span>Instrumental Break</span>
+                <span className="text-xs bg-cyan-500/20 text-cyan-300 px-2.5 py-0.5 rounded-full font-mono font-bold">
+                  {soloStatus.secondsLeft}s
+                </span>
+                <span className="animate-pulse">♪</span>
+              </p>
+              {soloStatus.nextLine && (
+                <p className="text-sm text-slate-400/80 font-medium whitespace-pre-wrap min-h-[1.25rem]">
+                  {getLinePreviewText(soloStatus.nextLine)}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center justify-center min-h-[96px]">
+              <p className="text-slate-500 font-medium text-lg italic">♪ Outro ♪</p>
+            </div>
+          )
+        ) : (
+          // Duet Mode: Dual lines or simultaneous singing
+          <div className="flex flex-col items-center max-w-5xl w-full space-y-2">
+            {duetP1Status?.activeLine && (
+              <div className="flex items-center space-x-3 w-full justify-center">
+                <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 flex-shrink-0">
+                  {p1Config.name}
+                </span>
+                <div className="text-2xl md:text-3xl font-extrabold text-white text-center whitespace-pre-wrap select-none">
+                  {duetP1Status.activeLine.notes.map((note) => {
+                    const isPast = note.end_ms <= currentMs;
+                    const isCurrent = currentMs >= note.start_ms && currentMs < note.end_ms;
+                    return renderLyricNote(note, isCurrent, isPast, false);
+                  })}
+                </div>
+              </div>
+            )}
+            {duetP2Status?.activeLine && (
+              <div className="flex items-center space-x-3 w-full justify-center">
+                <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-pink-500/20 text-pink-300 border border-pink-500/30 flex-shrink-0">
+                  {p2Config?.name || 'Player 2'}
+                </span>
+                <div className="text-2xl md:text-3xl font-extrabold text-white text-center whitespace-pre-wrap select-none">
+                  {duetP2Status.activeLine.notes.map((note) => {
+                    const isPast = note.end_ms <= currentMs;
+                    const isCurrent = currentMs >= note.start_ms && currentMs < note.end_ms;
+                    return renderLyricNote(note, isCurrent, isPast, true);
+                  })}
+                </div>
+              </div>
+            )}
+            {!duetP1Status?.activeLine && !duetP2Status?.activeLine && (
+              <div className="flex flex-col items-center space-y-1">
+                <p className="text-slate-500 font-medium text-lg italic">♪ Instrumental Break ♪</p>
+                {(duetP1Status?.nextLine || duetP2Status?.nextLine) && (
+                  <p className="text-sm text-slate-500 whitespace-pre-wrap">
+                    {getLinePreviewText((duetP1Status?.nextLine || duetP2Status?.nextLine)!)}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Full-Screen Controller & Keyboard Pause Menu Overlay */}
+      {!isPlaying && (
+        <div className="absolute inset-0 z-50 bg-black/85 backdrop-blur-md flex flex-col items-center justify-center p-6 animate-in fade-in duration-200">
+          <div className="bg-aura-card/95 border border-aura-border rounded-3xl p-8 max-w-md w-full text-center shadow-2xl relative overflow-hidden flex flex-col items-center">
+            <div className="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center text-aura-accentCyan mb-3 shadow-lg">
+              <Pause className="w-6 h-6 fill-current" />
+            </div>
+            <h2 className="text-2xl font-black text-white tracking-wider mb-1">STAGE PAUSED</h2>
+            <p className="text-xs font-semibold text-aura-accent mb-6 truncate max-w-xs">
+              {song.header.title} — {song.header.artist}
+            </p>
+
+            {vocalsSrc && (
+              <div className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 mb-3 text-left">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <Mic className="w-4 h-4 text-aura-accent" />
+                    <span>Vocal Guide / Backing Balance</span>
+                  </span>
+                  <span className="text-xs font-bold text-aura-accent font-mono">
+                    {vocalVolume === 0 ? 'Pure Instrumental' : vocalVolume === 1 ? 'Full Vocals' : `${Math.round(vocalVolume * 100)}%`}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={vocalVolume}
+                  onChange={(e) => setVocalVolume(parseFloat(e.target.value))}
+                  className="w-full accent-aura-accent cursor-pointer h-2 rounded-lg bg-white/20"
+                />
+                <div className="flex justify-between text-[10px] text-white/40 mt-1">
+                  <span>0% (Karaoke Backing)</span>
+                  <span>50% (Guide Assist)</span>
+                  <span>100% (Original)</span>
+                </div>
+              </div>
+            )}
+
+            {/* Sync Calibration Nudge in Pause Menu */}
+            <div className="w-full bg-white/5 border border-white/10 rounded-2xl p-3.5 mb-5 text-left">
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-xs font-bold text-white">Audio Sync Calibration</span>
+                <span className="text-xs font-bold font-mono text-aura-accent">
+                  {liveOffsetMs >= 0 ? `+${liveOffsetMs}ms` : `${liveOffsetMs}ms`}
+                </span>
+              </div>
+              <div className="flex items-center space-x-1.5">
+                <button
+                  type="button"
+                  onClick={() => setLiveOffsetMs((prev) => prev - 500)}
+                  className="flex-1 py-1.5 bg-white/5 hover:bg-white/15 rounded-lg text-xs font-mono text-white transition-colors"
+                >
+                  -0.5s
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLiveOffsetMs((prev) => prev - 100)}
+                  className="flex-1 py-1.5 bg-white/5 hover:bg-white/15 rounded-lg text-xs font-mono text-white transition-colors"
+                >
+                  -0.1s
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLiveOffsetMs((prev) => prev + 100)}
+                  className="flex-1 py-1.5 bg-white/5 hover:bg-white/15 rounded-lg text-xs font-mono text-white transition-colors"
+                >
+                  +0.1s
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLiveOffsetMs((prev) => prev + 500)}
+                  className="flex-1 py-1.5 bg-white/5 hover:bg-white/15 rounded-lg text-xs font-mono text-white transition-colors"
+                >
+                  +0.5s
+                </button>
+                {liveOffsetMs !== 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setLiveOffsetMs(0)}
+                    className="px-2 py-1.5 text-xs text-white/50 hover:text-white underline font-medium"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+              <p className="text-[10px] text-white/40 mt-1.5">
+                💡 Shortcut: Press <kbd className="px-1 py-0.5 bg-white/10 rounded font-mono text-[9px] text-white">[</kbd> and <kbd className="px-1 py-0.5 bg-white/10 rounded font-mono text-[9px] text-white">]</kbd> keys during gameplay to nudge sync live.
+              </p>
+            </div>
+
+            <div className="flex flex-col space-y-3 w-full mb-6">
+              <button
+                onClick={() => setIsPlaying(true)}
+                className={`w-full py-3.5 px-6 rounded-2xl font-bold text-sm transition-all flex items-center justify-center space-x-3 ${
+                  pauseMenuIdx === 0
+                    ? 'bg-gradient-to-r from-aura-accent to-aura-accentPink text-white shadow-lg shadow-aura-accent/30 ring-2 ring-aura-accentCyan scale-[1.02]'
+                    : 'bg-white/5 border border-white/10 text-slate-300 hover:text-white'
+                }`}
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>Resume Singing</span>
+              </button>
+
+              <button
+                onClick={handleRestart}
+                className={`w-full py-3.5 px-6 rounded-2xl font-bold text-sm transition-all flex items-center justify-center space-x-3 ${
+                  pauseMenuIdx === 1
+                    ? 'bg-gradient-to-r from-aura-accent to-aura-accentPink text-white shadow-lg shadow-aura-accent/30 ring-2 ring-aura-accentCyan scale-[1.02]'
+                    : 'bg-white/5 border border-white/10 text-slate-300 hover:text-white'
+                }`}
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Restart Song</span>
+              </button>
+
+              <button
+                onClick={onExit}
+                className={`w-full py-3.5 px-6 rounded-2xl font-bold text-sm transition-all flex items-center justify-center space-x-3 ${
+                  pauseMenuIdx === 2
+                    ? 'bg-red-500/30 border border-red-500 text-red-200 ring-2 ring-red-400 scale-[1.02]'
+                    : 'bg-white/5 border border-white/10 text-slate-300 hover:text-red-400'
+                }`}
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Exit to Song Library</span>
+              </button>
+            </div>
+
+            <ControllerHints hints={gameplayHints} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,9 @@
+{
+  "id": "usdb-downloader",
+  "name": "USDB & YouTube Downloader",
+  "version": "1.0.0",
+  "author": "AuraKaraoke Community",
+  "description": "UltraStar Song Database search & YouTube media downloader (yt-dlp)",
+  "entrypoint": "plugin.py",
+  "capabilities": ["song_search", "song_download"]
+}
