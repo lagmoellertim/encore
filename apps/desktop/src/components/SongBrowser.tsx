@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Search, Play, Star, Clock, Music2, Disc3, FolderOpen, Users, User, Swords, Loader2, Video, Sparkles, Wand2 } from 'lucide-react';
-import { SongSummary, Song } from '../types';
+import { Search, Play, Star, Clock, Music2, Disc3, FolderOpen, Users, User, Swords, Loader2, Video, Sparkles, Wand2, ArrowLeftRight, Mic } from 'lucide-react';
+import { SongSummary, Song, MicConfig, PlayerConfig, ActiveSinger } from '../types';
 import { loadSongDetails, openFolderDialog, addLibraryFolder, getMediaUrl } from '../services/api';
 import { ControllerHints, ControllerHintItem } from './ControllerHints';
 import { useGameInput } from '../hooks/useGameInput';
@@ -8,7 +8,9 @@ import { AiSyncModal } from './AiSyncModal';
 
 interface SongBrowserProps {
   songs: SongSummary[];
-  onStartSong: (song: Song, summary: SongSummary, isMultiplayer: boolean, p1Name: string, p2Name: string) => void;
+  mics: MicConfig[];
+  players: PlayerConfig[];
+  onStartSong: (song: Song, summary: SongSummary, singers: ActiveSinger[]) => void;
   onRefreshLibrary: () => void;
 }
 
@@ -45,6 +47,8 @@ const SongThumbnail: React.FC<{ coverPath?: string; title: string }> = ({ coverP
 
 export const SongBrowser: React.FC<SongBrowserProps> = ({
   songs,
+  mics,
+  players,
   onStartSong,
   onRefreshLibrary,
 }) => {
@@ -57,10 +61,12 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
   const [importingFolder, setImportingFolder] = useState(false);
   const [importNotice, setImportNotice] = useState<string | null>(null);
 
-  // Multiplayer launch config
+  // Player & Microphone assignment for the selected song
   const [isMultiplayer, setIsMultiplayer] = useState(false);
-  const [p1Name, setP1Name] = useState('Player 1');
-  const [p2Name, setP2Name] = useState('Player 2');
+  const [selectedP1Id, setSelectedP1Id] = useState<string>('');
+  const [selectedP2Id, setSelectedP2Id] = useState<string>('');
+  const [p1MicId, setP1MicId] = useState<string>('');
+  const [p2MicId, setP2MicId] = useState<string>('');
 
   // Keyboard & Gamepad Grid Navigation
   const [focusedIndex, setFocusedIndex] = useState(0);
@@ -168,8 +174,6 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
         const song = filteredSongs[focusedIndex];
         setSelectedSong(song);
         setIsMultiplayer(true);
-        setP1Name(song.p1_name || 'Player 1');
-        setP2Name(song.p2_name || 'Player 2');
       }
     },
     onActionY: () => {
@@ -212,8 +216,16 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
   const handleOpenSongModal = async (song: SongSummary) => {
     setSelectedSong(song);
     setIsMultiplayer(song.is_duet);
-    setP1Name(song.p1_name || 'Player 1');
-    setP2Name(song.p2_name || 'Player 2');
+
+    const firstPlayerId = String(players[0]?.id || 'p1');
+    const secondPlayerId = String(players[1]?.id || firstPlayerId);
+    setSelectedP1Id(firstPlayerId);
+    setSelectedP2Id(secondPlayerId);
+
+    const firstMicId = players[0]?.assignedMicId || mics[0]?.id || 'mic-1';
+    const secondMicId = players[1]?.assignedMicId || mics[1]?.id || firstMicId;
+    setP1MicId(firstMicId);
+    setP2MicId(secondMicId);
 
     if (song.cover) {
       const url = await getMediaUrl(song.cover);
@@ -227,7 +239,18 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
     setLoadingSong(true);
     try {
       const fullSong = await loadSongDetails(summary.path);
-      onStartSong(fullSong, summary, isMultiplayer, p1Name, p2Name);
+      const p1 = players.find((p) => String(p.id) === String(selectedP1Id)) || players[0] || { id: 'p1', name: 'Player 1' };
+      const m1 = mics.find((m) => m.id === p1MicId) || mics[0] || { id: 'mic-1', name: 'Microphone 1', color: '#06B6D4', deviceId: '', deviceName: '', channel: 1 };
+
+      const singers: ActiveSinger[] = [{ player: p1, mic: m1, trackNumber: 1 }];
+
+      if (isMultiplayer) {
+        const p2 = players.find((p) => String(p.id) === String(selectedP2Id)) || players[1] || { id: 'p2', name: 'Player 2' };
+        const m2 = mics.find((m) => m.id === p2MicId) || mics[1] || mics[0] || { id: 'mic-2', name: 'Microphone 2', color: '#EC4899', deviceId: '', deviceName: '', channel: 2 };
+        singers.push({ player: p2, mic: m2, trackNumber: 2 });
+      }
+
+      onStartSong(fullSong, summary, singers);
       setSelectedSong(null);
     } catch (e) {
       console.error('Error loading song:', e);
@@ -541,36 +564,175 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
               </div>
             </div>
 
-            {/* Multiplayer Name Inputs */}
-            {isMultiplayer && (
-              <div className="bg-aura-bg/70 border border-aura-border p-4 rounded-2xl mb-6 space-y-3">
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                  Player Names & Colors
+            {/* Player & Microphone Assignment */}
+            <div className="bg-aura-bg/70 border border-aura-border p-4 rounded-2xl mb-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center space-x-2">
+                  <Mic className="w-4 h-4 text-aura-accent" />
+                  <span>Singers & Microphones</span>
                 </div>
+                {isMultiplayer && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const tmp = p1MicId;
+                      setP1MicId(p2MicId);
+                      setP2MicId(tmp);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-[10px] font-bold flex items-center space-x-1.5 transition-all"
+                    title="Swap physical microphones between players"
+                  >
+                    <ArrowLeftRight className="w-3 h-3 text-cyan-400" />
+                    <span>Swap Mics</span>
+                  </button>
+                )}
+              </div>
+
+              {!isMultiplayer ? (
+                /* Solo Singer Setup */
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <span className="text-[10px] text-cyan-400 font-bold block mb-1">Player 1 (Cyan)</span>
-                    <input
-                      type="text"
-                      value={p1Name}
-                      onChange={(e) => setP1Name(e.target.value)}
-                      placeholder="Player 1"
-                      className="w-full bg-aura-card border border-cyan-500/40 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"
-                    />
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                      Singer
+                    </label>
+                    <select
+                      value={selectedP1Id}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setSelectedP1Id(nextId);
+                        const player = players.find((p) => String(p.id) === nextId);
+                        if (player?.assignedMicId) setP1MicId(player.assignedMicId);
+                      }}
+                      className="w-full bg-aura-card border border-aura-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"
+                    >
+                      {players.map((p) => (
+                        <option key={String(p.id)} value={String(p.id)}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
+
                   <div>
-                    <span className="text-[10px] text-pink-400 font-bold block mb-1">Player 2 (Pink)</span>
-                    <input
-                      type="text"
-                      value={p2Name}
-                      onChange={(e) => setP2Name(e.target.value)}
-                      placeholder="Player 2"
-                      className="w-full bg-aura-card border border-pink-500/40 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-pink-400"
-                    />
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                      Microphone
+                    </label>
+                    <div className="flex items-center space-x-2">
+                      <div
+                        style={{
+                          backgroundColor: mics.find((m) => m.id === p1MicId)?.color || '#06B6D4',
+                        }}
+                        className="w-3.5 h-3.5 rounded-full flex-shrink-0 ring-1 ring-white/30"
+                      />
+                      <select
+                        value={p1MicId}
+                        onChange={(e) => setP1MicId(e.target.value)}
+                        className="w-full bg-aura-card border border-aura-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"
+                      >
+                        {mics.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} ({m.channel === 0 ? 'Mix' : `Ch ${m.channel}`})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              ) : (
+                /* Duet / 2-Player Battle Setup */
+                <div className="space-y-3">
+                  {/* Singer 1 (Track 1) */}
+                  <div className="p-3 rounded-xl bg-white/5 border border-white/10 space-y-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300 block">
+                      {selectedSong.p1_name ? `Track 1: ${selectedSong.p1_name}` : 'Singer 1 (Track 1)'}
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={selectedP1Id}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          setSelectedP1Id(nextId);
+                          const player = players.find((p) => String(p.id) === nextId);
+                          if (player?.assignedMicId) setP1MicId(player.assignedMicId);
+                        }}
+                        className="w-full bg-aura-card border border-aura-border rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+                      >
+                        {players.map((p) => (
+                          <option key={String(p.id)} value={String(p.id)}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+
+                      <div className="flex items-center space-x-2">
+                        <div
+                          style={{
+                            backgroundColor: mics.find((m) => m.id === p1MicId)?.color || '#06B6D4',
+                          }}
+                          className="w-3.5 h-3.5 rounded-full flex-shrink-0 ring-1 ring-white/30"
+                        />
+                        <select
+                          value={p1MicId}
+                          onChange={(e) => setP1MicId(e.target.value)}
+                          className="w-full bg-aura-card border border-aura-border rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+                        >
+                          {mics.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name} ({m.channel === 0 ? 'Mix' : `Ch ${m.channel}`})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Singer 2 (Track 2) */}
+                  <div className="p-3 rounded-xl bg-white/5 border border-white/10 space-y-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-pink-300 block">
+                      {selectedSong.p2_name ? `Track 2: ${selectedSong.p2_name}` : 'Singer 2 (Track 2)'}
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={selectedP2Id}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          setSelectedP2Id(nextId);
+                          const player = players.find((p) => String(p.id) === nextId);
+                          if (player?.assignedMicId) setP2MicId(player.assignedMicId);
+                        }}
+                        className="w-full bg-aura-card border border-aura-border rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-pink-400"
+                      >
+                        {players.map((p) => (
+                          <option key={String(p.id)} value={String(p.id)}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+
+                      <div className="flex items-center space-x-2">
+                        <div
+                          style={{
+                            backgroundColor: mics.find((m) => m.id === p2MicId)?.color || '#EC4899',
+                          }}
+                          className="w-3.5 h-3.5 rounded-full flex-shrink-0 ring-1 ring-white/30"
+                        />
+                        <select
+                          value={p2MicId}
+                          onChange={(e) => setP2MicId(e.target.value)}
+                          className="w-full bg-aura-card border border-aura-border rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-pink-400"
+                        >
+                          {mics.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name} ({m.channel === 0 ? 'Mix' : `Ch ${m.channel}`})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
 
             <div className="flex items-center space-x-3">
               <button
@@ -610,7 +772,9 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
             setAiSyncSong(null);
             try {
               const full = await loadSongDetails(s.path);
-              onStartSong(full, s, false, 'Player 1', 'Player 2');
+              const p1 = players[0] || { id: 'p1', name: 'Player 1' };
+              const m1 = mics[0] || { id: 'mic-1', name: 'Microphone 1', color: '#06B6D4', deviceId: '', deviceName: '', channel: 1 };
+              onStartSong(full, s, [{ player: p1, mic: m1, trackNumber: 1 }]);
             } catch (e) {
               console.warn('Could not launch auto-synced song:', e);
             }

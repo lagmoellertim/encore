@@ -3,6 +3,7 @@ use cpal::StreamConfig;
 use crossbeam_channel::Sender;
 use karaoke_core::{PitchDetector, PitchResult};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -24,24 +25,59 @@ pub struct PlayerPitchEvent {
 pub struct AudioDeviceInfo {
     pub id: String,
     pub name: String,
+    pub display_name: String,
     pub default: bool,
+    pub max_channels: u16,
 }
 
 pub fn list_input_devices() -> Result<Vec<AudioDeviceInfo>, anyhow::Error> {
     let host = cpal::default_host();
     let default_device_name = host.default_input_device().and_then(|d| d.name().ok());
 
-    let mut devices = Vec::new();
+    let mut raw_devices = Vec::new();
+    let mut name_counts = HashMap::new();
+
     for (idx, device) in host.input_devices()?.enumerate() {
         if let Ok(name) = device.name() {
-            let is_default = default_device_name.as_ref() == Some(&name);
-            devices.push(AudioDeviceInfo {
-                id: format!("input_{}_{}", idx, name),
-                name,
-                default: is_default,
-            });
+            *name_counts.entry(name.clone()).or_insert(0) += 1;
+            let max_channels = device
+                .default_input_config()
+                .map(|c| c.channels())
+                .unwrap_or_else(|_| {
+                    device
+                        .supported_input_configs()
+                        .ok()
+                        .and_then(|mut configs| configs.next().map(|c| c.channels()))
+                        .unwrap_or(1)
+                });
+            raw_devices.push((idx, name, max_channels));
         }
     }
+
+    let mut seen_counts: HashMap<String, usize> = HashMap::new();
+    let mut devices = Vec::new();
+
+    for (idx, name, max_channels) in raw_devices {
+        let is_default = default_device_name.as_ref() == Some(&name);
+        let total = *name_counts.get(&name).unwrap_or(&1);
+
+        let display_name = if total > 1 {
+            let count = seen_counts.entry(name.clone()).or_insert(0);
+            *count += 1;
+            format!("{} ({})", name, *count)
+        } else {
+            name.clone()
+        };
+
+        devices.push(AudioDeviceInfo {
+            id: format!("input_{}_{}", idx, name),
+            name,
+            display_name,
+            default: is_default,
+            max_channels,
+        });
+    }
+
     Ok(devices)
 }
 
@@ -61,16 +97,31 @@ impl MicPitchStream {
 }
 
 pub fn start_mic_pitch_tracking(
-    device_name: Option<&str>,
-    channel_route: ChannelRoute,
+    device_id: Option<&str>,
+    channel: Option<u32>,
     pitch_sender: Sender<PitchResult>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let host = cpal::default_host();
-    let device = match device_name {
-        Some(name) => host
-            .input_devices()?
-            .find(|d| d.name().map(|n| n == name).unwrap_or(false))
-            .ok_or_else(|| anyhow::anyhow!("Input device '{}' not found", name))?,
+    let device = match device_id {
+        Some(target_id) => {
+            let mut found = None;
+            for (idx, d) in host.input_devices()?.enumerate() {
+                if let Ok(name) = d.name() {
+                    let id = format!("input_{}_{}", idx, name);
+                    if id == target_id || name == target_id {
+                        found = Some(d);
+                        break;
+                    }
+                }
+            }
+            match found {
+                Some(d) => d,
+                None => host
+                    .input_devices()?
+                    .find(|d| d.name().map(|n| n == target_id).unwrap_or(false))
+                    .ok_or_else(|| anyhow::anyhow!("Input device '{}' not found", target_id))?,
+            }
+        }
         None => host
             .default_input_device()
             .ok_or_else(|| anyhow::anyhow!("No default input device available"))?,
@@ -80,6 +131,8 @@ pub fn start_mic_pitch_tracking(
     let sample_rate = default_config.sample_rate().0;
     let channels = default_config.channels() as usize;
     let config: StreamConfig = default_config.into();
+
+    let target_channel = channel.unwrap_or(0); // 0 = all/mixdown, 1..N = 1-indexed channel
 
     let running = Arc::new(AtomicBool::new(true));
     let running_clone = running.clone();
@@ -103,18 +156,20 @@ pub fn start_mic_pitch_tracking(
 
                 if channels == 1 {
                     sample_accumulator.extend_from_slice(data);
-                } else {
+                } else if target_channel == 0 {
+                    // Mixdown of all channels
                     for chunk in data.chunks_exact(channels) {
-                        let sample = match channel_route {
-                            ChannelRoute::LeftOnly => chunk[0],
-                            ChannelRoute::RightOnly => {
-                                if chunk.len() > 1 {
-                                    chunk[1]
-                                } else {
-                                    chunk[0]
-                                }
-                            }
-                            ChannelRoute::All => chunk.iter().sum::<f32>() / channels as f32,
+                        let sample = chunk.iter().sum::<f32>() / channels as f32;
+                        sample_accumulator.push(sample);
+                    }
+                } else {
+                    // Extract specific 1-indexed channel (e.g. 1 -> index 0, 2 -> index 1)
+                    let ch_idx = (target_channel as usize).saturating_sub(1);
+                    for chunk in data.chunks_exact(channels) {
+                        let sample = if ch_idx < chunk.len() {
+                            chunk[ch_idx]
+                        } else {
+                            chunk[0]
                         };
                         sample_accumulator.push(sample);
                     }

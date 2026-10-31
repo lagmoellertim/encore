@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { Play, Pause, LogOut, Flame, Swords, Crown, RotateCcw, Mic } from 'lucide-react';
-import { Song, SongSummary, PitchResult, ScoreStats, PlayerConfig, MatchResults } from '../types';
+import { Song, SongSummary, PitchResult, ScoreStats, PlayerConfig, MatchResults, ActiveSinger } from '../types';
 import {
   getMediaUrl,
   startMediaPlayback,
@@ -19,12 +19,14 @@ import { useGameInput } from '../hooks/useGameInput';
 interface GameplayViewProps {
   song: Song;
   summary: SongSummary;
+  singers?: ActiveSinger[];
+  micPitchRefs?: React.MutableRefObject<Record<string, PitchResult | null>>;
   pitchP1Ref?: React.MutableRefObject<PitchResult | null>;
   pitchP2Ref?: React.MutableRefObject<PitchResult | null>;
   latestPitchP1?: PitchResult | null;
   latestPitchP2?: PitchResult | null;
-  isMultiplayer: boolean;
-  p1Config: PlayerConfig;
+  isMultiplayer?: boolean;
+  p1Config?: PlayerConfig;
   p2Config?: PlayerConfig;
   onFinishMatch: (results: MatchResults) => void;
   onExit: () => void;
@@ -41,14 +43,28 @@ interface Particle {
   color: string;
 }
 
+const DEFAULT_SINGER1: ActiveSinger = {
+  player: { id: 1, name: 'Player 1' },
+  mic: { id: 'mic-1', name: 'Microphone 1', color: '#06B6D4', deviceId: '', deviceName: '', channel: 1 },
+  trackNumber: 1,
+};
+
+const DEFAULT_SINGER2: ActiveSinger = {
+  player: { id: 2, name: 'Player 2' },
+  mic: { id: 'mic-2', name: 'Microphone 2', color: '#EC4899', deviceId: '', deviceName: '', channel: 2 },
+  trackNumber: 2,
+};
+
 export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   song,
   summary,
+  singers,
+  micPitchRefs,
   pitchP1Ref,
   pitchP2Ref,
   latestPitchP1,
   latestPitchP2,
-  isMultiplayer,
+  isMultiplayer = false,
   p1Config,
   p2Config,
   onFinishMatch,
@@ -56,6 +72,29 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   octaveTolerance = true,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const singer1 = useMemo<ActiveSinger>(() => {
+    return (
+      singers?.find((s) => s.trackNumber === 1) ||
+      singers?.[0] ||
+      (p1Config ? { player: p1Config, mic: DEFAULT_SINGER1.mic, trackNumber: 1 } : DEFAULT_SINGER1)
+    );
+  }, [singers, p1Config]);
+
+  const singer2 = useMemo<ActiveSinger | undefined>(() => {
+    return (
+      singers?.find((s) => s.trackNumber === 2) ||
+      (singers && singers.length > 1 ? singers[1] : undefined) ||
+      (p2Config ? { player: p2Config, mic: DEFAULT_SINGER2.mic, trackNumber: 2 } : undefined)
+    );
+  }, [singers, p2Config]);
+
+  const isMulti = Boolean((singers && singers.length > 1) || isMultiplayer);
+
+  const p1Color = singer1.mic.color || '#06B6D4';
+  const p2Color = singer2?.mic?.color || '#EC4899';
+  const p1Name = singer1.player.name || 'Player 1';
+  const p2Name = singer2?.player?.name || 'Player 2';
 
   // Resolved media & stream URLs
   const [rustVideoStreamUrl, setRustVideoStreamUrl] = useState<string | null>(null);
@@ -213,7 +252,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         masterDurationMsRef.current = state.duration_ms;
       }
       if (state.finished) {
-        finishMatch();
+        finishMatchRef.current();
       }
     }).then((unlisten) => {
       unlistenTicks = unlisten;
@@ -387,7 +426,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     };
 
     let stats2: ScoreStats | undefined = undefined;
-    if (isMultiplayer) {
+    if (isMulti) {
       const finalScore2 = Math.min(Math.round(stats.s2), 10000);
       const acc2 = stats.tot2 > 0 ? (stats.hit2 / stats.tot2) * 100 : 0;
       stats2 = {
@@ -404,13 +443,20 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     }
 
     onFinishMatch({
-      isMultiplayer,
+      isMultiplayer: isMulti,
+      singers: [
+        { player: singer1.player, mic: singer1.mic, stats: stats1, trackNumber: 1 },
+        ...(singer2 && stats2 ? [{ player: singer2.player, mic: singer2.mic, stats: stats2, trackNumber: 2 }] : []),
+      ],
       p1: stats1,
       p2: stats2,
-      p1Config,
-      p2Config,
+      p1Config: singer1.player,
+      p2Config: singer2?.player,
     });
-  }, [isMultiplayer, onFinishMatch, p1Config, p2Config]);
+  }, [isMulti, onFinishMatch, singer1, singer2]);
+
+  const finishMatchRef = useRef(finishMatch);
+  finishMatchRef.current = finishMatch;
 
   // Main Game Animation Frame Loop
   useEffect(() => {
@@ -469,7 +515,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         }
 
         // --- CHECK PLAYER 1 ---
-        const pitch1 = activePitchP1Ref.current;
+        const pitch1 = (micPitchRefs?.current && micPitchRefs.current[singer1.mic.id]) || activePitchP1Ref.current;
         if (activeNoteP1) {
           const isGolden = activeNoteP1.note_type === 'Golden' || activeNoteP1.note_type === 'RapGolden';
           const isFreestyle = activeNoteP1.note_type === 'Freestyle';
@@ -512,7 +558,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
                 vy: (Math.random() - 0.5) * 5,
                 life: 1.0,
                 maxLife: 20 + Math.random() * 15,
-                color: isGolden ? '#F59E0B' : '#06B6D4',
+                color: isGolden ? '#F59E0B' : p1Color,
               });
             }
           } else {
@@ -521,8 +567,8 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         }
 
         // --- CHECK PLAYER 2 ---
-        const pitch2 = activePitchP2Ref.current;
-        if (isMultiplayer && activeNoteP2) {
+        const pitch2 = singer2 ? ((micPitchRefs?.current && micPitchRefs.current[singer2.mic.id]) || activePitchP2Ref.current) : null;
+        if (isMulti && activeNoteP2) {
           const isGolden = activeNoteP2.note_type === 'Golden' || activeNoteP2.note_type === 'RapGolden';
           const isFreestyle = activeNoteP2.note_type === 'Freestyle';
 
@@ -564,7 +610,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
                 vy: (Math.random() - 0.5) * 5,
                 life: 1.0,
                 maxLife: 20 + Math.random() * 15,
-                color: isGolden ? '#F59E0B' : '#EC4899',
+                color: isGolden ? '#F59E0B' : p2Color,
               });
             }
           } else {
@@ -591,7 +637,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
           setGoldenHitP1(gHit1);
           setTotalGoldenP1(gTot1);
 
-          if (isMultiplayer) {
+          if (isMulti) {
             setScoreP2(Math.min(Math.round(s2), 10000));
             setComboP2(c2);
             setMaxComboP2(maxC2);
@@ -609,7 +655,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         const isAudioCompleted = audioTotal > 0 && localMs >= audioTotal;
 
         if (isAudioCompleted) {
-          finishMatch();
+          finishMatchRef.current();
           return;
         }
       }
@@ -634,7 +680,6 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     totalGoldenBeatsP1,
     totalRegularBeatsP2,
     totalGoldenBeatsP2,
-    finishMatch,
   ]);
 
   const renderCanvas = (ms: number) => {
@@ -730,18 +775,13 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
           ctx.shadowColor = '#F59E0B';
           ctx.shadowBlur = isCurrent ? 20 : 10;
         } else if (song.is_duet) {
-          if (isP1) {
-            ctx.fillStyle = isCurrent ? '#06B6D4' : isPast ? 'rgba(6, 182, 212, 0.4)' : '#0284C7';
-            ctx.shadowColor = '#06B6D4';
-            ctx.shadowBlur = isCurrent ? 18 : 8;
-          } else {
-            ctx.fillStyle = isCurrent ? '#EC4899' : isPast ? 'rgba(236, 72, 153, 0.4)' : '#BE185D';
-            ctx.shadowColor = '#EC4899';
-            ctx.shadowBlur = isCurrent ? 18 : 8;
-          }
+          const col = isP1 ? p1Color : p2Color;
+          ctx.fillStyle = isCurrent ? col : isPast ? `${col}66` : `${col}CC`;
+          ctx.shadowColor = col;
+          ctx.shadowBlur = isCurrent ? 18 : 8;
         } else {
-          ctx.fillStyle = isCurrent ? '#10B981' : isPast ? 'rgba(139, 92, 246, 0.35)' : '#8B5CF6';
-          ctx.shadowColor = isCurrent ? '#10B981' : '#8B5CF6';
+          ctx.fillStyle = isCurrent ? p1Color : isPast ? `${p1Color}66` : `${p1Color}CC`;
+          ctx.shadowColor = p1Color;
           ctx.shadowBlur = isCurrent ? 18 : 8;
         }
         ctx.fill();
@@ -756,14 +796,14 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         ctx.save();
         ctx.fillStyle = isCurrent ? '#FFFFFF' : 'rgba(255, 255, 255, 0.9)';
         ctx.font = 'bold 12px Plus Jakarta Sans, sans-serif';
-        const label = song.is_duet ? `[${isP1 ? p1Config.name : (p2Config?.name || 'P2')}] ${note.lyric.trim()}` : note.lyric.trim();
+        const label = song.is_duet ? `[${isP1 ? p1Name : p2Name}] ${note.lyric.trim()}` : note.lyric.trim();
         ctx.fillText(label, noteX + 6, noteY - bubbleHeight / 2 - 5);
         ctx.restore();
       }
     }
 
-    // 2. Draw Player 1 Tone Height Bubble (Cyan Singing Orb)
-    const pitch1 = activePitchP1Ref.current;
+    // 2. Draw Player 1 Tone Height Bubble (Singer 1 Orb)
+    const pitch1 = (micPitchRefs?.current && micPitchRefs.current[singer1.mic.id]) || activePitchP1Ref.current;
     if (pitch1 && pitch1.clarity > 0.4) {
       let displayPitch = pitch1.semitone;
       if (octaveTolerance) {
@@ -783,14 +823,14 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
       // Outer glowing halo
       ctx.beginPath();
       ctx.arc(playheadX, p1Y, 14, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(6, 182, 212, 0.25)';
+      ctx.fillStyle = `${p1Color}40`;
       ctx.fill();
 
       // Main tone bubble
       ctx.beginPath();
       ctx.arc(playheadX, p1Y, 8, 0, Math.PI * 2);
-      ctx.fillStyle = '#06B6D4';
-      ctx.shadowColor = '#06B6D4';
+      ctx.fillStyle = p1Color;
+      ctx.shadowColor = p1Color;
       ctx.shadowBlur = 24;
       ctx.fill();
 
@@ -802,9 +842,9 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
       ctx.restore();
     }
 
-    // 3. Draw Player 2 Tone Height Bubble (Pink Singing Orb)
-    const pitch2 = activePitchP2Ref.current;
-    if (isMultiplayer && pitch2 && pitch2.clarity > 0.4) {
+    // 3. Draw Player 2 Tone Height Bubble (Singer 2 Orb)
+    const pitch2 = singer2 ? ((micPitchRefs?.current && micPitchRefs.current[singer2.mic.id]) || activePitchP2Ref.current) : null;
+    if (isMulti && pitch2 && pitch2.clarity > 0.4) {
       let displayPitch = pitch2.semitone;
       if (octaveTolerance) {
         if (currentActiveNote) {
@@ -822,13 +862,13 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
       ctx.save();
       ctx.beginPath();
       ctx.arc(playheadX + 4, p2Y, 14, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(236, 72, 153, 0.25)';
+      ctx.fillStyle = `${p2Color}40`;
       ctx.fill();
 
       ctx.beginPath();
       ctx.arc(playheadX + 4, p2Y, 8, 0, Math.PI * 2);
-      ctx.fillStyle = '#EC4899';
-      ctx.shadowColor = '#EC4899';
+      ctx.fillStyle = p2Color;
+      ctx.shadowColor = p2Color;
       ctx.shadowBlur = 24;
       ctx.fill();
 
@@ -880,7 +920,8 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     note: (typeof song.lines)[0]['notes'][0],
     isCurrent: boolean,
     isPast: boolean,
-    isP2 = false
+    isP2 = false,
+    color = isP2 ? p2Color : p1Color
   ) => {
     let text = note.lyric;
     if (text === '~' || text === '=') {
@@ -891,26 +932,23 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
 
     const isGolden = note.note_type === 'Golden' || note.note_type === 'RapGolden';
 
-    let highlightClass = 'text-white/40 font-medium';
-    if (isCurrent) {
-      if (isGolden) {
-        highlightClass =
-          'text-yellow-300 font-black drop-shadow-[0_0_16px_rgba(250,204,21,0.95)] underline decoration-yellow-400 decoration-4 underline-offset-8';
-      } else if (isP2) {
-        highlightClass =
-          'text-pink-400 font-black drop-shadow-[0_0_16px_rgba(236,72,153,0.95)] underline decoration-pink-400 decoration-4 underline-offset-8';
-      } else {
-        highlightClass =
-          'text-aura-accentCyan font-black drop-shadow-[0_0_16px_rgba(6,182,212,0.95)] underline decoration-aura-accentCyan decoration-4 underline-offset-8';
-      }
-    } else if (isPast) {
-      highlightClass = 'text-white font-bold opacity-90';
-    }
-
     return (
       <span
         key={`${note.start_beat}-${note.pitch}`}
-        className={`inline whitespace-pre-wrap transition-all duration-75 ${highlightClass}`}
+        style={
+          isCurrent
+            ? isGolden
+              ? { color: '#FACC15', textDecorationColor: '#FACC15', filter: 'drop-shadow(0 0 16px rgba(250,204,21,0.95))' }
+              : { color, textDecorationColor: color, filter: `drop-shadow(0 0 16px ${color})` }
+            : {}
+        }
+        className={`inline whitespace-pre-wrap transition-all duration-75 ${
+          isCurrent
+            ? 'font-black underline decoration-4 underline-offset-8'
+            : isPast
+            ? 'text-white font-bold opacity-90'
+            : 'text-white/40 font-medium'
+        }`}
       >
         {text}
       </span>
@@ -1095,14 +1133,20 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
       <div className="absolute top-0 left-0 right-0 z-20 px-8 py-4 flex items-center justify-between bg-gradient-to-b from-black/90 via-black/60 to-transparent">
         {/* Left: Player 1 Status */}
         <div className="flex items-center space-x-4">
-          <div className="w-11 h-11 rounded-2xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center font-bold text-cyan-300 shadow-lg">
+          <div
+            style={{ backgroundColor: `${p1Color}33`, borderColor: `${p1Color}66`, color: p1Color }}
+            className="w-11 h-11 rounded-2xl border flex items-center justify-center font-black shadow-lg"
+          >
             P1
           </div>
           <div>
             <div className="flex items-center space-x-2">
-              <span className="text-sm font-black text-cyan-300">{p1Config.name}</span>
+              <span style={{ color: p1Color }} className="text-sm font-black">{p1Name}</span>
               {comboP1 > 2 && (
-                <span className="text-[10px] bg-cyan-500/30 text-cyan-200 px-2 py-0.5 rounded-full font-mono font-bold">
+                <span
+                  style={{ backgroundColor: `${p1Color}40`, color: '#FFFFFF' }}
+                  className="text-[10px] px-2 py-0.5 rounded-full font-mono font-bold"
+                >
                   {comboP1}x Streak
                 </span>
               )}
@@ -1115,14 +1159,14 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
 
         {/* Center: Song info or Battle Leader */}
         <div className="flex flex-col items-center">
-          {isMultiplayer ? (
+          {isMulti ? (
             <div className="flex items-center space-x-2 px-4 py-1.5 rounded-full bg-aura-card border border-aura-border shadow-lg">
               <Swords className="w-4 h-4 text-aura-gold" />
               <span className="text-xs font-black font-mono">
                 {scoreDiff > 50
-                  ? `${p1Config.name} +${scoreDiff} Leading`
+                  ? `${p1Name} +${scoreDiff} Leading`
                   : scoreDiff < -50
-                  ? `${p2Config?.name || 'P2'} +${Math.abs(scoreDiff)} Leading`
+                  ? `${p2Name} +${Math.abs(scoreDiff)} Leading`
                   : 'Tied Match!'}
               </span>
             </div>
@@ -1136,22 +1180,28 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
 
         {/* Right: Player 2 Status or Controls */}
         <div className="flex items-center space-x-5">
-          {isMultiplayer && p2Config && (
+          {isMulti && (
             <div className="flex items-center space-x-4 text-right">
               <div>
                 <div className="flex items-center justify-end space-x-2">
                   {comboP2 > 2 && (
-                    <span className="text-[10px] bg-pink-500/30 text-pink-200 px-2 py-0.5 rounded-full font-mono font-bold">
+                    <span
+                      style={{ backgroundColor: `${p2Color}40`, color: '#FFFFFF' }}
+                      className="text-[10px] px-2 py-0.5 rounded-full font-mono font-bold"
+                    >
                       {comboP2}x Streak
                     </span>
                   )}
-                  <span className="text-sm font-black text-pink-300">{p2Config.name}</span>
+                  <span style={{ color: p2Color }} className="text-sm font-black">{p2Name}</span>
                 </div>
                 <div className="text-2xl font-black font-mono text-white tracking-tight">
                   {scoreP2.toLocaleString()} <span className="text-xs text-slate-400 font-normal">pts</span>
                 </div>
               </div>
-              <div className="w-11 h-11 rounded-2xl bg-pink-500/20 border border-pink-400/40 flex items-center justify-center font-bold text-pink-300 shadow-lg">
+              <div
+                style={{ backgroundColor: `${p2Color}33`, borderColor: `${p2Color}66`, color: p2Color }}
+                className="w-11 h-11 rounded-2xl border flex items-center justify-center font-black shadow-lg"
+              >
                 P2
               </div>
             </div>
@@ -1227,7 +1277,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
                 {soloStatus.activeLine.notes.map((note) => {
                   const isPast = note.end_ms <= currentMs;
                   const isCurrent = currentMs >= note.start_ms && currentMs < note.end_ms;
-                  return renderLyricNote(note, isCurrent, isPast, false);
+                  return renderLyricNote(note, isCurrent, isPast, false, p1Color);
                 })}
               </div>
 
@@ -1268,28 +1318,34 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
           <div className="flex flex-col items-center max-w-5xl w-full space-y-2">
             {duetP1Status?.activeLine && (
               <div className="flex items-center space-x-3 w-full justify-center">
-                <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 flex-shrink-0">
-                  {p1Config.name}
+                <span
+                  style={{ backgroundColor: `${p1Color}33`, borderColor: `${p1Color}66`, color: p1Color }}
+                  className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full border flex-shrink-0"
+                >
+                  {p1Name}
                 </span>
                 <div className="text-2xl md:text-3xl font-extrabold text-white text-center whitespace-pre-wrap select-none">
                   {duetP1Status.activeLine.notes.map((note) => {
                     const isPast = note.end_ms <= currentMs;
                     const isCurrent = currentMs >= note.start_ms && currentMs < note.end_ms;
-                    return renderLyricNote(note, isCurrent, isPast, false);
+                    return renderLyricNote(note, isCurrent, isPast, false, p1Color);
                   })}
                 </div>
               </div>
             )}
             {duetP2Status?.activeLine && (
               <div className="flex items-center space-x-3 w-full justify-center">
-                <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-pink-500/20 text-pink-300 border border-pink-500/30 flex-shrink-0">
-                  {p2Config?.name || 'Player 2'}
+                <span
+                  style={{ backgroundColor: `${p2Color}33`, borderColor: `${p2Color}66`, color: p2Color }}
+                  className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full border flex-shrink-0"
+                >
+                  {p2Name}
                 </span>
                 <div className="text-2xl md:text-3xl font-extrabold text-white text-center whitespace-pre-wrap select-none">
                   {duetP2Status.activeLine.notes.map((note) => {
                     const isPast = note.end_ms <= currentMs;
                     const isCurrent = currentMs >= note.start_ms && currentMs < note.end_ms;
-                    return renderLyricNote(note, isCurrent, isPast, true);
+                    return renderLyricNote(note, isCurrent, isPast, true, p2Color);
                   })}
                 </div>
               </div>

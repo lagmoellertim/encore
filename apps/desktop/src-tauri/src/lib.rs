@@ -41,8 +41,14 @@ pub struct SongSummary {
     pub needs_sync: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MicPitchEvent {
+    pub mic_id: String,
+    pub pitch: PitchResult,
+}
+
 pub struct AppState {
-    pub active_mics: Mutex<HashMap<u8, MicPitchStream>>,
+    pub active_mics: Mutex<HashMap<String, MicPitchStream>>,
     pub plugin_host: PluginHost,
     pub library_paths: Mutex<Vec<PathBuf>>,
     pub media_player: Arc<tokio::sync::Mutex<Option<MediaPlaybackManager>>>,
@@ -91,32 +97,38 @@ fn get_audio_devices() -> Result<Vec<AudioDeviceInfo>, String> {
 }
 
 #[tauri::command]
-fn start_player_mic(
+fn start_mic_stream(
     app: AppHandle,
     state: State<'_, AppState>,
-    player: u8,
-    device_name: Option<String>,
-    channel_route: Option<ChannelRoute>,
+    mic_id: String,
+    device_id: Option<String>,
+    channel: Option<u32>,
 ) -> Result<(), String> {
     let mut mics = state.active_mics.lock().map_err(|e| e.to_string())?;
 
-    if let Some(old) = mics.remove(&player) {
+    if let Some(old) = mics.remove(&mic_id) {
         old.stop();
     }
 
-    let route = channel_route.unwrap_or(ChannelRoute::All);
     let (tx, rx) = unbounded::<PitchResult>();
-    let stream = start_mic_pitch_tracking(device_name.as_deref(), route, tx)
+    let stream = start_mic_pitch_tracking(device_id.as_deref(), channel, tx)
         .map_err(|e| e.to_string())?;
-    mics.insert(player, stream);
+    mics.insert(mic_id.clone(), stream);
 
     let app_clone = app.clone();
+    let mic_id_clone = mic_id.clone();
     std::thread::spawn(move || {
         while let Ok(pitch) = rx.recv() {
-            let event = PlayerPitchEvent { player, pitch: pitch.clone() };
-            let _ = app_clone.emit("player_pitch_detected", &event);
-            if player == 1 {
+            let event = MicPitchEvent {
+                mic_id: mic_id_clone.clone(),
+                pitch: pitch.clone(),
+            };
+            let _ = app_clone.emit("mic_pitch_detected", &event);
+            if mic_id_clone == "mic-1" || mic_id_clone == "1" {
+                let _ = app_clone.emit("player_pitch_detected", &PlayerPitchEvent { player: 1, pitch: pitch.clone() });
                 let _ = app_clone.emit("pitch_detected", pitch);
+            } else if mic_id_clone == "mic-2" || mic_id_clone == "2" {
+                let _ = app_clone.emit("player_pitch_detected", &PlayerPitchEvent { player: 2, pitch });
             }
         }
     });
@@ -125,12 +137,34 @@ fn start_player_mic(
 }
 
 #[tauri::command]
-fn stop_player_mic(state: State<'_, AppState>, player: u8) -> Result<(), String> {
+fn stop_mic_stream(state: State<'_, AppState>, mic_id: String) -> Result<(), String> {
     let mut mics = state.active_mics.lock().map_err(|e| e.to_string())?;
-    if let Some(stream) = mics.remove(&player) {
+    if let Some(stream) = mics.remove(&mic_id) {
         stream.stop();
     }
     Ok(())
+}
+
+#[tauri::command]
+fn start_player_mic(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    player: u8,
+    device_name: Option<String>,
+    channel_route: Option<ChannelRoute>,
+) -> Result<(), String> {
+    let mic_id = format!("mic-{}", player);
+    let channel = match channel_route {
+        Some(ChannelRoute::LeftOnly) => Some(1),
+        Some(ChannelRoute::RightOnly) => Some(2),
+        _ => Some(0),
+    };
+    start_mic_stream(app, state, mic_id, device_name, channel)
+}
+
+#[tauri::command]
+fn stop_player_mic(state: State<'_, AppState>, player: u8) -> Result<(), String> {
+    stop_mic_stream(state, format!("mic-{}", player))
 }
 
 #[tauri::command]
@@ -887,6 +921,8 @@ pub fn run() {
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             get_audio_devices,
+            start_mic_stream,
+            stop_mic_stream,
             start_microphone,
             stop_microphone,
             start_player_mic,

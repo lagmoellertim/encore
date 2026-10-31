@@ -112,6 +112,11 @@ export interface PitchResult {
   note_name: string;
 }
 
+export interface MicPitchEvent {
+  mic_id: string;
+  pitch: PitchResult;
+}
+
 export interface PlayerPitchEvent {
   player: number;
   pitch: PitchResult;
@@ -120,15 +125,33 @@ export interface PlayerPitchEvent {
 export interface AudioDeviceInfo {
   id: string;
   name: string;
+  display_name: string;
   default: boolean;
+  max_channels: number;
+}
+
+export interface MicConfig {
+  id: string; // e.g. "mic-1"
+  name: string; // e.g. "Cyan Wireless"
+  deviceId: string; // Unique Device ID from AudioDeviceInfo.id
+  deviceName: string; // Interface display name
+  channel: number; // 0 = all/mixdown, 1..100+ = 1-indexed channel
+  color: string; // Hex color code e.g. "#06B6D4"
 }
 
 export interface PlayerConfig {
-  id: number;
+  id: number | string;
   name: string;
-  color: string;
-  micDevice: string;
-  channelRoute: ChannelRoute;
+  color?: string;
+  assignedMicId?: string;
+  micDevice?: string;
+  channelRoute?: ChannelRoute;
+}
+
+export interface ActiveSinger {
+  player: PlayerConfig;
+  mic: MicConfig;
+  trackNumber: number; // 1 for P1 / Solo, 2 for P2, etc.
 }
 
 export interface PluginManifest {
@@ -163,8 +186,16 @@ export interface ScoreStats {
   rating: string;
 }
 
+export interface PlayerMatchResult {
+  player: PlayerConfig;
+  mic: MicConfig;
+  stats: ScoreStats;
+  trackNumber: number;
+}
+
 export interface MatchResults {
   isMultiplayer: boolean;
+  singers?: PlayerMatchResult[];
   p1: ScoreStats;
   p2?: ScoreStats;
   p1Config: PlayerConfig;

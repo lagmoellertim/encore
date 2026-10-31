@@ -11,10 +11,21 @@ import {
   PitchResult,
   MatchResults,
   PlayerConfig,
-  ChannelRoute,
+  MicConfig,
+  ActiveSinger,
 } from './types';
-import { fetchSongLibrary, startPlayerMic, stopAllMics } from './services/api';
+import { fetchSongLibrary, startIndividualMic, stopAllMics } from './services/api';
 import { useGameInput } from './hooks/useGameInput';
+
+const DEFAULT_MICS: MicConfig[] = [
+  { id: 'mic-1', name: 'Microphone 1', deviceId: '', deviceName: 'Default Interface', channel: 1, color: '#06B6D4' },
+  { id: 'mic-2', name: 'Microphone 2', deviceId: '', deviceName: 'Default Interface', channel: 2, color: '#EC4899' },
+];
+
+const DEFAULT_PLAYERS: PlayerConfig[] = [
+  { id: 1, name: 'Player 1', assignedMicId: 'mic-1' },
+  { id: 2, name: 'Player 2', assignedMicId: 'mic-2' },
+];
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'library' | 'downloader'>('library');
@@ -27,7 +38,39 @@ export function App() {
   const [gameState, setGameState] = useState<'browsing' | 'playing' | 'results'>('browsing');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
-  // Multiplayer config
+  // Mics and Players pools with localStorage persistence
+  const [mics, setMics] = useState<MicConfig[]>(() => {
+    try {
+      const saved = localStorage.getItem('aura_mics');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.warn('Failed to load mics from localStorage:', e);
+    }
+    return DEFAULT_MICS;
+  });
+
+  const [players, setPlayers] = useState<PlayerConfig[]>(() => {
+    try {
+      const saved = localStorage.getItem('aura_players');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.warn('Failed to load players from localStorage:', e);
+    }
+    return DEFAULT_PLAYERS;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('aura_mics', JSON.stringify(mics));
+  }, [mics]);
+
+  useEffect(() => {
+    localStorage.setItem('aura_players', JSON.stringify(players));
+  }, [players]);
+
+  // Active singers for the current round
+  const [activeSingers, setActiveSingers] = useState<ActiveSinger[]>([]);
+
+  // Multiplayer config (legacy compat)
   const [isMultiplayer, setIsMultiplayer] = useState(false);
   const [p1Config, setP1Config] = useState<PlayerConfig>({
     id: 1,
@@ -50,11 +93,11 @@ export function App() {
   const [latestPitchP2, setLatestPitchP2] = useState<PitchResult | null>(null);
   const pitchP1Ref = useRef<PitchResult | null>(null);
   const pitchP2Ref = useRef<PitchResult | null>(null);
+  const micPitchRefs = useRef<Record<string, PitchResult | null>>({});
+  const activeMicCleanupsRef = useRef<Record<string, () => void>>({});
+
   const [latencyOffset, setLatencyOffset] = useState(0);
   const [octaveTolerance, setOctaveTolerance] = useState(true);
-
-  const cleanupP1Ref = useRef<(() => void) | null>(null);
-  const cleanupP2Ref = useRef<(() => void) | null>(null);
 
   useGameInput({
     enabled: gameState === 'browsing' && !isSettingsOpen,
@@ -80,47 +123,60 @@ export function App() {
   };
 
   const stopActiveMics = () => {
-    if (cleanupP1Ref.current) {
-      cleanupP1Ref.current();
-      cleanupP1Ref.current = null;
-    }
-    if (cleanupP2Ref.current) {
-      cleanupP2Ref.current();
-      cleanupP2Ref.current = null;
-    }
+    Object.values(activeMicCleanupsRef.current).forEach((cleanup) => {
+      try {
+        cleanup();
+      } catch (e) {
+        console.warn('Error cleaning up mic stream:', e);
+      }
+    });
+    activeMicCleanupsRef.current = {};
+    micPitchRefs.current = {};
+    pitchP1Ref.current = null;
+    pitchP2Ref.current = null;
     stopAllMics();
     setMicActive(false);
     setLatestPitchP1(null);
     setLatestPitchP2(null);
   };
 
-  const startMicsForGameplay = async (multiplayer: boolean) => {
+  const startMicsForGameplay = async (singers: ActiveSinger[]) => {
     stopActiveMics();
+    setActiveSingers(singers);
 
-    // Start Player 1 Mic
-    const cleanup1 = await startPlayerMic(
-      1,
-      p1Config.micDevice || undefined,
-      p1Config.channelRoute,
-      (pitch) => {
-        pitchP1Ref.current = pitch;
-        if (isSettingsOpen) setLatestPitchP1(pitch);
+    // Collect unique mics
+    const uniqueMics = new Map<string, MicConfig>();
+    for (const singer of singers) {
+      if (singer.mic && singer.mic.id) {
+        uniqueMics.set(singer.mic.id, singer.mic);
       }
-    );
-    cleanupP1Ref.current = cleanup1;
+    }
 
-    // Start Player 2 Mic if multiplayer
-    if (multiplayer) {
-      const cleanup2 = await startPlayerMic(
-        2,
-        p2Config.micDevice || undefined,
-        p2Config.channelRoute,
-        (pitch) => {
-          pitchP2Ref.current = pitch;
-          if (isSettingsOpen) setLatestPitchP2(pitch);
-        }
-      );
-      cleanupP2Ref.current = cleanup2;
+    if (uniqueMics.size === 0 && mics.length > 0) {
+      uniqueMics.set(mics[0].id, mics[0]);
+    }
+
+    for (const mic of uniqueMics.values()) {
+      try {
+        const cleanup = await startIndividualMic(
+          mic.id,
+          mic.deviceId || undefined,
+          mic.channel,
+          (pitch) => {
+            micPitchRefs.current[mic.id] = pitch;
+            if (mic.id === mics[0]?.id) {
+              pitchP1Ref.current = pitch;
+              setLatestPitchP1(pitch);
+            } else if (mic.id === mics[1]?.id) {
+              pitchP2Ref.current = pitch;
+              setLatestPitchP2(pitch);
+            }
+          }
+        );
+        activeMicCleanupsRef.current[mic.id] = cleanup;
+      } catch (err) {
+        console.warn(`Failed to start mic ${mic.name} (${mic.id}):`, err);
+      }
     }
 
     setMicActive(true);
@@ -130,36 +186,39 @@ export function App() {
     if (micActive) {
       stopActiveMics();
     } else {
-      const cleanup = await startPlayerMic(
-        1,
-        p1Config.micDevice || undefined,
-        p1Config.channelRoute,
-        (pitch) => setLatestPitchP1(pitch)
-      );
-      cleanupP1Ref.current = cleanup;
-      setMicActive(true);
+      const primaryMic = mics[0] || DEFAULT_MICS[0];
+      try {
+        const cleanup = await startIndividualMic(
+          primaryMic.id,
+          primaryMic.deviceId || undefined,
+          primaryMic.channel,
+          (pitch) => {
+            micPitchRefs.current[primaryMic.id] = pitch;
+            pitchP1Ref.current = pitch;
+            setLatestPitchP1(pitch);
+          }
+        );
+        activeMicCleanupsRef.current[primaryMic.id] = cleanup;
+        setMicActive(true);
+      } catch (e) {
+        console.warn('Failed to start navbar mic:', e);
+      }
     }
   };
 
-  const handleStartSong = async (
+  const handleStartSong = (
     song: Song,
     summary: SongSummary,
-    multiplayer: boolean,
-    p1Name: string,
-    p2Name: string
+    singers: ActiveSinger[]
   ) => {
-    const updatedP1 = { ...p1Config, name: p1Name };
-    const updatedP2 = { ...p2Config, name: p2Name };
-
-    setP1Config(updatedP1);
-    setP2Config(updatedP2);
-    setIsMultiplayer(multiplayer);
+    setIsMultiplayer(singers.length > 1);
     setCurrentSong(song);
     setCurrentSummary(summary);
+    setActiveSingers(singers);
     setGameState('playing');
 
     // Initialize microphones concurrently without blocking song start
-    startMicsForGameplay(multiplayer).catch((err) => console.warn('Mic start warning:', err));
+    startMicsForGameplay(singers).catch((err) => console.warn('Mic start warning:', err));
   };
 
   const handleFinishMatch = (results: MatchResults) => {
@@ -198,13 +257,15 @@ export function App() {
           <GameplayView
             song={currentSong}
             summary={currentSummary}
+            singers={activeSingers}
+            micPitchRefs={micPitchRefs}
             pitchP1Ref={pitchP1Ref}
             pitchP2Ref={pitchP2Ref}
             latestPitchP1={latestPitchP1}
             latestPitchP2={latestPitchP2}
             isMultiplayer={isMultiplayer}
-            p1Config={p1Config}
-            p2Config={p2Config}
+            p1Config={activeSingers[0]?.player || p1Config}
+            p2Config={activeSingers[1]?.player || p2Config}
             onFinishMatch={handleFinishMatch}
             onExit={handleExitSong}
             octaveTolerance={octaveTolerance}
@@ -216,7 +277,7 @@ export function App() {
             onPlayAgain={() => {
               if (currentSong && currentSummary) {
                 setGameState('playing');
-                startMicsForGameplay(isMultiplayer).catch((err) => console.warn('Mic start warning:', err));
+                startMicsForGameplay(activeSingers).catch((err) => console.warn('Mic start warning:', err));
               }
             }}
             onBackToLibrary={() => {
@@ -227,6 +288,8 @@ export function App() {
         ) : activeTab === 'library' ? (
           <SongBrowser
             songs={songs}
+            mics={mics}
+            players={players}
             onStartSong={handleStartSong}
             onRefreshLibrary={loadSongs}
           />
@@ -239,19 +302,14 @@ export function App() {
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
-        p1Mic={p1Config.micDevice}
-        onSelectP1Mic={(dev) => setP1Config({ ...p1Config, micDevice: dev })}
-        p1Channel={p1Config.channelRoute}
-        onSelectP1Channel={(r) => setP1Config({ ...p1Config, channelRoute: r })}
-        p2Mic={p2Config.micDevice}
-        onSelectP2Mic={(dev) => setP2Config({ ...p2Config, micDevice: dev })}
-        p2Channel={p2Config.channelRoute}
-        onSelectP2Channel={(r) => setP2Config({ ...p2Config, channelRoute: r })}
+        mics={mics}
+        onChangeMics={setMics}
+        players={players}
+        onChangePlayers={setPlayers}
         latencyOffset={latencyOffset}
         onChangeLatency={setLatencyOffset}
         octaveTolerance={octaveTolerance}
         onToggleOctaveTolerance={setOctaveTolerance}
-        latestPitch={latestPitchP1}
         onLibraryUpdated={loadSongs}
       />
     </div>

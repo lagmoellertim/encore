@@ -4,6 +4,7 @@ import {
   Song,
   SongSummary,
   AudioDeviceInfo,
+  MicPitchEvent,
   PluginManifest,
   SongSearchResult,
   PitchResult,
@@ -307,10 +308,52 @@ export async function fetchAudioDevices(): Promise<AudioDeviceInfo[]> {
     }
   }
   return [
-    { id: "default_mic", name: "Default System Microphone", default: true },
-    { id: "usb_mic_1", name: "USB Microphone 1 (Player 1 / Left)", default: false },
-    { id: "usb_mic_2", name: "USB Microphone 2 (Player 2 / Right)", default: false }
+    { id: "default_mic", name: "Default System Microphone", display_name: "Default System Microphone", default: true, max_channels: 2 },
+    { id: "usb_mic_1", name: "USB Audio Device", display_name: "USB Audio Device (1)", default: false, max_channels: 2 },
+    { id: "usb_mic_2", name: "USB Audio Device", display_name: "USB Audio Device (2)", default: false, max_channels: 8 }
   ];
+}
+
+export async function startIndividualMic(
+  micId: string,
+  deviceId?: string,
+  channel: number = 0,
+  onPitch?: (p: PitchResult) => void
+): Promise<() => void> {
+  if (isTauri()) {
+    try {
+      await invoke('start_mic_stream', {
+        micId,
+        deviceId: deviceId || null,
+        channel: channel || 0,
+      });
+
+      const unlisten = await listen<MicPitchEvent>('mic_pitch_detected', (event) => {
+        if (event.payload.mic_id === micId && onPitch) {
+          onPitch(event.payload.pitch);
+        }
+      });
+
+      return () => {
+        unlisten();
+        invoke('stop_mic_stream', { micId }).catch(() => {});
+      };
+    } catch (e) {
+      console.warn(`Failed to start mic stream for ${micId}:`, e);
+    }
+  }
+  return () => {};
+}
+
+export async function listenAllMicPitches(
+  callback: (event: MicPitchEvent) => void
+): Promise<() => void> {
+  if (isTauri()) {
+    return await listen<MicPitchEvent>('mic_pitch_detected', (e) => {
+      callback(e.payload);
+    });
+  }
+  return () => {};
 }
 
 export async function startPlayerMic(
