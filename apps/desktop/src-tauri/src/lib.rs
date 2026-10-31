@@ -759,10 +759,27 @@ async fn start_media_playback(
         old.stop().await;
     }
 
+    let resolved_video_path = video_path_or_url.map(|v| {
+        let is_stream = v.starts_with("rtsp://")
+            || v.starts_with("rtmp://")
+            || v.starts_with("srt://")
+            || v.starts_with("http://")
+            || v.starts_with("https://");
+        if !is_stream && !v.starts_with('/') {
+            if let Some(parent) = Path::new(&backing_path).parent() {
+                let candidate = parent.join(&v);
+                if candidate.is_file() {
+                    return candidate.to_string_lossy().to_string();
+                }
+            }
+        }
+        v
+    });
+
     let manager = MediaPlaybackManager::start(
         backing_path,
         vocals_path,
-        video_path_or_url,
+        resolved_video_path,
         videogap_ms,
         initial_vocal_volume.unwrap_or(0.5),
         start_ms.unwrap_or(0.0),

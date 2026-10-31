@@ -142,8 +142,19 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
 
     const backingPath = summary.mp3 || song.header.mp3 || '';
     const vocalsPath = hasDistinctVocals ? rawVocals : undefined;
-    const videoPathOrUrl = summary.video || song.header.video;
+    const songFolder = summary.path ? summary.path.substring(0, summary.path.lastIndexOf('/')) : '';
+    const rawVideo = summary.video || song.header.video;
+    const videoPathOrUrl = rawVideo
+      ? (rawVideo.startsWith('/') || rawVideo.includes('://') || !songFolder ? rawVideo : `${songFolder}/${rawVideo}`)
+      : undefined;
     const videogapMs = videogapMsRef.current;
+
+    console.log('[GameplayView] Initializing media playback:', {
+      backingPath,
+      vocalsPath,
+      videoPathOrUrl,
+      videogapMs,
+    });
 
     if (backingPath) {
       startMediaPlayback({
@@ -156,7 +167,9 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
       })
         .then((session) => {
           if (active) {
+            console.log('[GameplayView] media session initialized:', session);
             if (session.video_stream_url) {
+              console.log('[GameplayView] setting rustVideoStreamUrl:', session.video_stream_url);
               setRustVideoStreamUrl(session.video_stream_url);
             }
             setPlaybackLoaded(true);
@@ -165,7 +178,7 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
           }
         })
         .catch((e) => {
-          console.warn('Failed to start Rust media playback:', e);
+          console.warn('[GameplayView] Failed to start Rust media playback:', e);
           setPlaybackLoaded(true);
         });
     } else {

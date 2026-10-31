@@ -569,7 +569,16 @@ impl MediaPlaybackManager {
         // the hardware-accelerated Rust VideoEngine and streamed over WebSocket to WebGL Canvas.
         let video = if let Some(ref v_src) = video_path_or_url {
             let gap = videogap_ms.unwrap_or(0.0);
-            crate::video::VideoEngine::start(v_src.clone(), gap, start_ms, clock).await.ok()
+            match crate::video::VideoEngine::start(v_src.clone(), gap, start_ms, clock).await {
+                Ok(engine) => {
+                    tracing::info!("VideoEngine successfully started: {}", engine.stream_url());
+                    Some(engine)
+                }
+                Err(e) => {
+                    tracing::error!("Failed to start VideoEngine for '{}': {:#}", v_src, e);
+                    None
+                }
+            }
         } else {
             None
         };

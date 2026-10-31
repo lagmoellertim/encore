@@ -138,12 +138,6 @@ impl VideoEngine {
 
         cmd.arg("-i")
             .arg(&self.source)
-            .arg("-flags")
-            .arg("low_delay")
-            .arg("-fflags")
-            .arg("nobuffer")
-            .arg("-probesize")
-            .arg("32")
             // Fix frame rate strictly to 30 fps and resize/pad cleanly to 720p 16:9
             .arg("-vf")
             .arg("fps=30,scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2")
@@ -156,10 +150,33 @@ impl VideoEngine {
             .arg("-an")
             .arg("pipe:1")
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
 
         let mut child = cmd.spawn().context("Failed to spawn FFmpeg video process")?;
         let stdout = child.stdout.take().context("Failed to open FFmpeg stdout")?;
+        let stderr = child.stderr.take();
+
+        if let Some(err_stream) = stderr {
+            tokio::spawn(async move {
+                let mut reader = tokio::io::BufReader::new(err_stream);
+                let mut line = String::new();
+                use tokio::io::AsyncBufReadExt;
+                while let Ok(n) = reader.read_line(&mut line).await {
+                    if n == 0 {
+                        break;
+                    }
+                    let trimmed = line.trim();
+                    if trimmed.contains("Error")
+                        || trimmed.contains("failed")
+                        || trimmed.contains("No such file")
+                    {
+                        tracing::warn!("FFmpeg: {}", trimmed);
+                    }
+                    line.clear();
+                }
+            });
+        }
+
         *killer = Some(child);
 
         let tx = self.frame_tx.clone();

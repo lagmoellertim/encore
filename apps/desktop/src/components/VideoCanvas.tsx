@@ -43,7 +43,7 @@ function initWebGL(canvas: HTMLCanvasElement) {
     alpha: false,
     antialias: false,
     depth: false,
-    preserveDrawingBuffer: false,
+    preserveDrawingBuffer: true,
     powerPreference: 'high-performance',
   }) as WebGLRenderingContext | null;
 
@@ -197,6 +197,11 @@ export const VideoCanvas: React.FC<VideoCanvasProps> = ({
       ws.binaryType = 'arraybuffer';
       wsRef.current = ws;
 
+      let frameCount = 0;
+      ws.onopen = () => {
+        console.log('[VideoCanvas] Connected to video WebSocket:', wsUrl);
+      };
+
       ws.onmessage = async (event: MessageEvent) => {
         if (!isSubscribed) return;
 
@@ -209,13 +214,18 @@ export const VideoCanvas: React.FC<VideoCanvasProps> = ({
             return;
           }
 
+          frameCount++;
+          if (frameCount === 1 || frameCount % 120 === 0) {
+            console.log(`[VideoCanvas] Decoded frame #${frameCount}: ${bitmap.width}x${bitmap.height}`);
+          }
+
           // If a pending bitmap was waiting and wasn't rendered yet, close it now
           if (pendingBitmapRef.current && pendingBitmapRef.current !== activeBitmapRef.current) {
             pendingBitmapRef.current.close();
           }
           pendingBitmapRef.current = bitmap;
-        } catch {
-          // Ignore corrupt frame errors
+        } catch (err) {
+          console.warn('[VideoCanvas] Failed to decode image frame:', err);
         }
       };
 
