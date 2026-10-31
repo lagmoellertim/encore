@@ -68,6 +68,10 @@ pub fn decode_audio_file<P: AsRef<Path>>(path: P) -> Result<DecodedAudio> {
     let mut sample_buf = None;
     let mut all_samples = Vec::new();
 
+    if let Some(n_frames) = track.codec_params.n_frames {
+        all_samples.reserve((n_frames * 2) as usize);
+    }
+
     loop {
         let packet = match format.next_packet() {
             Ok(packet) => packet,
@@ -99,11 +103,14 @@ pub fn decode_audio_file<P: AsRef<Path>>(path: P) -> Result<DecodedAudio> {
                     buf.copy_interleaved_ref(decoded);
                     let samples = buf.samples();
                     if channels == 1 {
+                        all_samples.reserve(samples.len() * 2);
                         for &s in samples {
                             all_samples.push(s);
                             all_samples.push(s);
                         }
-                    } else if channels >= 2 {
+                    } else if channels == 2 {
+                        all_samples.extend_from_slice(samples);
+                    } else if channels > 2 {
                         let ch = channels as usize;
                         for frame in samples.chunks(ch) {
                             all_samples.push(frame[0]);
@@ -131,6 +138,24 @@ pub fn decode_audio_file<P: AsRef<Path>>(path: P) -> Result<DecodedAudio> {
         samples: all_samples,
         duration_ms,
     })
+}
+
+#[derive(Clone)]
+pub struct AudioClock {
+    pub current_frame: Arc<AtomicUsize>,
+    pub sample_rate: u32,
+    pub is_playing: Arc<AtomicBool>,
+}
+
+impl AudioClock {
+    pub fn get_position_ms(&self) -> f64 {
+        let frame = self.current_frame.load(Ordering::Relaxed);
+        (frame as f64 / self.sample_rate as f64) * 1000.0
+    }
+
+    pub fn is_playing(&self) -> bool {
+        self.is_playing.load(Ordering::Relaxed)
+    }
 }
 
 pub struct AudioPlaybackEngine {
@@ -180,7 +205,8 @@ impl AudioPlaybackEngine {
         let current_frame = Arc::new(AtomicUsize::new(initial_frame.min(total_frames)));
 
         let vocal_gain = Arc::new(AtomicU32::new(initial_vocal_volume.clamp(0.0, 1.0).to_bits()));
-        let is_playing = Arc::new(AtomicBool::new(true));
+        // Initially paused until both audio and video engines are ready
+        let is_playing = Arc::new(AtomicBool::new(false));
         let is_finished = Arc::new(AtomicBool::new(false));
 
         let current_frame_cb = Arc::clone(&current_frame);
@@ -275,6 +301,14 @@ impl AudioPlaybackEngine {
         }
     }
 
+    pub fn clock(&self) -> AudioClock {
+        AudioClock {
+            current_frame: Arc::clone(&self.current_frame),
+            sample_rate: self.sample_rate,
+            is_playing: Arc::clone(&self.is_playing),
+        }
+    }
+
     pub fn play(&self) {
         self.is_playing.store(true, Ordering::SeqCst);
     }
@@ -345,13 +379,17 @@ impl MediaPlaybackManager {
         };
 
         let audio = AudioPlaybackEngine::new(backing, vocals, initial_vocal_volume, start_ms)?;
+        let clock = audio.clock();
 
         let video = if let Some(v_src) = video_path_or_url {
             let gap = videogap_ms.unwrap_or(0.0);
-            crate::video::VideoEngine::start(v_src, gap, start_ms).await.ok()
+            crate::video::VideoEngine::start(v_src, gap, start_ms, clock).await.ok()
         } else {
             None
         };
+
+        // Start playback in unison once both audio stream and video loopback are prepared
+        audio.play();
 
         Ok(Self { audio, video })
     }
@@ -397,6 +435,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_device_info() {
+        let host = cpal::default_host();
+        if let Some(device) = host.default_output_device() {
+            println!("Default output device: {}", device.name().unwrap_or_default());
+            if let Ok(config) = device.default_output_config() {
+                println!("Default output config: sample_rate={}, channels={}", config.sample_rate().0, config.channels());
+            }
+        }
+    }
+
+    #[test]
     fn test_decode_bohemian_rhapsody() {
         let path = "../../songs/Queen - Bohemian Rhapsody/audio.mp3";
         if Path::new(path).exists() {
@@ -404,6 +453,13 @@ mod tests {
             assert!(decoded.samples.len() > 1000);
             assert_eq!(decoded.channels, 2);
             assert!(decoded.duration_ms > 10000.0);
+        }
+
+        let wav_path = "../../songs/Im the one/instrumental.wav";
+        if Path::new(wav_path).exists() {
+            let start = std::time::Instant::now();
+            let decoded = decode_audio_file(wav_path).expect("Failed to decode instrumental.wav");
+            println!("Decoded instrumental.wav in {:?}, duration: {}s", start.elapsed(), decoded.duration_ms / 1000.0);
         }
     }
 }

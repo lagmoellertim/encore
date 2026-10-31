@@ -101,11 +101,6 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
 
   const particlesRef = useRef<Particle[]>([]);
 
-  // Guide synth for fallback
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const activeOscRef = useRef<OscillatorNode | null>(null);
-  const gainNodeRef = useRef<GainNode | null>(null);
-
   // Canvas size auto-fit
   useEffect(() => {
     const updateSize = () => {
@@ -288,58 +283,6 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
     };
   }, [song]);
 
-  // Fallback AudioContext synth
-  useEffect(() => {
-    try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      const ctx = new AudioCtx();
-      const gain = ctx.createGain();
-      gain.gain.value = 0.05;
-      gain.connect(ctx.destination);
-      audioContextRef.current = ctx;
-      gainNodeRef.current = gain;
-    } catch (e) {
-      console.warn('AudioContext error:', e);
-    }
-
-    return () => {
-      if (audioContextRef.current) {
-        audioContextRef.current.close();
-      }
-    };
-  }, []);
-
-  const updateGuideTone = (freq: number | null) => {
-    if (playbackLoaded) {
-      freq = null;
-    }
-
-    const ctx = audioContextRef.current;
-    const gain = gainNodeRef.current;
-    if (!ctx || !gain) return;
-
-    if (freq === null) {
-      if (activeOscRef.current) {
-        try {
-          activeOscRef.current.stop();
-          activeOscRef.current.disconnect();
-        } catch (e) {}
-        activeOscRef.current = null;
-      }
-    } else {
-      if (!activeOscRef.current) {
-        const osc = ctx.createOscillator();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, ctx.currentTime);
-        osc.connect(gain);
-        osc.start();
-        activeOscRef.current = osc;
-      } else {
-        activeOscRef.current.frequency.setTargetAtTime(freq, ctx.currentTime, 0.03);
-      }
-    }
-  };
-
   const pitchToY = (pitch: number, height: number, minP: number, maxP: number) => {
     const padding = 55;
     const availableHeight = height - padding * 2;
@@ -362,7 +305,6 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
     if (hasFinishedRef.current) return;
     hasFinishedRef.current = true;
 
-    updateGuideTone(null);
     stopMediaPlayback().catch(() => {});
 
     const stats = currentStatsRef.current;
@@ -432,13 +374,15 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
       const delta = timestamp - lastTimestamp;
       lastTimestamp = timestamp;
 
+      if (!playbackLoaded) {
+        renderCanvas(0);
+        animationFrameId = requestAnimationFrame(loop);
+        return;
+      }
+
       if (isPlaying) {
-        if (playbackLoaded) {
-          const elapsed = Math.max(0, performance.now() - lastTickTimestampRef.current);
-          localMs = lastTickMsRef.current + elapsed - liveOffsetRef.current;
-        } else {
-          localMs += delta;
-        }
+        const elapsed = Math.max(0, performance.now() - lastTickTimestampRef.current);
+        localMs = lastTickMsRef.current + elapsed - liveOffsetRef.current;
 
         setCurrentMs(localMs);
 
@@ -459,15 +403,6 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
               }
             }
           }
-        }
-
-        // Guide tone if no real audio
-        const guideTarget = activeNoteP1 || activeNoteP2;
-        if (guideTarget && !playbackLoaded) {
-          const freq = 440 * Math.pow(2, (guideTarget.pitch - 69) / 12);
-          updateGuideTone(freq);
-        } else {
-          updateGuideTone(null);
         }
 
         // --- CHECK PLAYER 1 ---
@@ -614,7 +549,6 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
 
     return () => {
       cancelAnimationFrame(animationFrameId);
-      updateGuideTone(null);
     };
   }, [
     isPlaying,
@@ -1053,6 +987,15 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
       {syncToast && (
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-black/85 border border-aura-accent/60 px-5 py-2.5 rounded-full text-aura-accent font-mono font-bold text-sm shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95 pointer-events-none">
           ⚡ {syncToast}
+        </div>
+      )}
+
+      {/* Loading Overlay while Rust decodes stems & prepares video */}
+      {!playbackLoaded && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/90 backdrop-blur-md">
+          <div className="w-14 h-14 border-4 border-aura-accent border-t-transparent rounded-full animate-spin mb-4 shadow-lg shadow-aura-accent/20" />
+          <h2 className="text-2xl font-black text-white tracking-wide">Loading Song & Media...</h2>
+          <p className="text-xs text-aura-muted font-mono mt-1.5">Synchronizing high-precision Rust audio and video</p>
         </div>
       )}
       {/* Background Layer: Rust Synced Video Stream or Cover Art */}
