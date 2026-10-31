@@ -1,8 +1,9 @@
 use crossbeam_channel::unbounded;
 use karaoke_ai_sync::{AutoSyncPipeline, AutoSyncResult, LrcLibClient, LrcLibResponse};
 use karaoke_audio::{
-    list_input_devices, start_mic_pitch_tracking, AudioDeviceInfo, ChannelRoute, MediaPlaybackManager,
-    MicPitchStream, PlaybackState, PlayerPitchEvent,
+    list_input_devices, start_mic_pitch_tracking_with_aec,
+    AudioDeviceInfo, ChannelRoute, EchoCalibrationResult, EchoCancellerConfig,
+    MediaPlaybackManager, MicPitchStream, PlaybackState, PlayerPitchEvent, SpeakerReferenceBuffer,
 };
 use karaoke_core::{decode_song_bytes, parse_ultrastar_txt, PitchResult, Song};
 use karaoke_plugin_host::{PluginHost, PluginManifest, SongDownloadResult, SongSearchResult};
@@ -52,6 +53,8 @@ pub struct AppState {
     pub plugin_host: PluginHost,
     pub library_paths: Mutex<Vec<PathBuf>>,
     pub media_player: Arc<tokio::sync::Mutex<Option<MediaPlaybackManager>>>,
+    pub speaker_reference: Arc<SpeakerReferenceBuffer>,
+    pub echo_config: Mutex<EchoCancellerConfig>,
 }
 
 fn get_config_file_path() -> PathBuf {
@@ -111,8 +114,15 @@ fn start_mic_stream(
     }
 
     let (tx, rx) = unbounded::<PitchResult>();
-    let stream = start_mic_pitch_tracking(device_id.as_deref(), channel, tx)
-        .map_err(|e| e.to_string())?;
+    let echo_cfg = state.echo_config.lock().map(|c| c.clone()).unwrap_or_default();
+    let stream = start_mic_pitch_tracking_with_aec(
+        device_id.as_deref(),
+        channel,
+        tx,
+        Some(Arc::clone(&state.speaker_reference)),
+        Some(echo_cfg),
+    )
+    .map_err(|e| e.to_string())?;
     mics.insert(mic_id.clone(), stream);
 
     let app_clone = app.clone();
@@ -810,13 +820,14 @@ async fn start_media_playback(
         v
     });
 
-    let manager = MediaPlaybackManager::start(
+    let manager = MediaPlaybackManager::start_with_reference(
         backing_path,
         vocals_path,
         resolved_video_path,
         videogap_ms,
         initial_vocal_volume.unwrap_or(0.5),
         start_ms.unwrap_or(0.0),
+        Some(Arc::clone(&state.speaker_reference)),
     )
     .await
     .map_err(|e| format!("Failed to start media playback: {:#}", e))?;
@@ -905,15 +916,56 @@ async fn get_media_playback_state(state: State<'_, AppState>) -> Result<Option<P
     Ok(lock.as_ref().map(|p| p.state()))
 }
 
+#[tauri::command]
+fn get_echo_cancellation_settings(state: State<'_, AppState>) -> Result<EchoCancellerConfig, String> {
+    state.echo_config.lock().map(|c| c.clone()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_echo_cancellation_settings(
+    state: State<'_, AppState>,
+    config: EchoCancellerConfig,
+) -> Result<(), String> {
+    let mut cfg_lock = state.echo_config.lock().map_err(|e| e.to_string())?;
+    *cfg_lock = config.clone();
+
+    // Propagate to any active microphone streams
+    if let Ok(mics) = state.active_mics.lock() {
+        for stream in mics.values() {
+            stream.update_echo_config(config.clone());
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn run_room_echo_calibration(
+    state: State<'_, AppState>,
+    _mic_id: Option<String>,
+) -> Result<EchoCalibrationResult, String> {
+    let result = karaoke_audio::calibrate_room_acoustics(Arc::clone(&state.speaker_reference)).await;
+
+    // Update stored echo configuration with calibrated values
+    if let Ok(mut cfg) = state.echo_config.lock() {
+        cfg.manual_delay_ms = Some(result.delay_ms);
+        cfg.dynamic_gate_coupling = result.coupling_ratio.max(0.20);
+    }
+
+    Ok(result)
+}
+
 pub fn run() {
     let plugins_dir = get_default_plugins_dir();
     let initial_paths = load_saved_library_paths();
 
+    let speaker_reference = Arc::new(SpeakerReferenceBuffer::new(44100, 2.0));
     let state = AppState {
         active_mics: Mutex::new(HashMap::new()),
         plugin_host: PluginHost::new(plugins_dir),
         library_paths: Mutex::new(initial_paths),
         media_player: Arc::new(tokio::sync::Mutex::new(None)),
+        speaker_reference,
+        echo_config: Mutex::new(EchoCancellerConfig::default()),
     };
 
     tauri::Builder::default()
@@ -947,7 +999,10 @@ pub fn run() {
             seek_media_playback,
             stop_media_playback,
             set_media_vocal_volume,
-            get_media_playback_state
+            get_media_playback_state,
+            get_echo_cancellation_settings,
+            set_echo_cancellation_settings,
+            run_room_echo_calibration
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

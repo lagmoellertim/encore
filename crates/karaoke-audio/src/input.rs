@@ -1,3 +1,4 @@
+use crate::echo_canceller::{AcousticEchoCanceller, EchoCancellerConfig, SpeakerReferenceBuffer};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::StreamConfig;
 use crossbeam_channel::Sender;
@@ -84,6 +85,7 @@ pub fn list_input_devices() -> Result<Vec<AudioDeviceInfo>, anyhow::Error> {
 pub struct MicPitchStream {
     running: Arc<AtomicBool>,
     _thread: Option<std::thread::JoinHandle<()>>,
+    canceller: Option<Arc<parking_lot::Mutex<AcousticEchoCanceller>>>,
 }
 
 impl MicPitchStream {
@@ -94,12 +96,28 @@ impl MicPitchStream {
     pub fn stop(&self) {
         self.running.store(false, Ordering::SeqCst);
     }
+
+    pub fn update_echo_config(&self, config: EchoCancellerConfig) {
+        if let Some(ref c) = self.canceller {
+            c.lock().update_config(config);
+        }
+    }
 }
 
 pub fn start_mic_pitch_tracking(
     device_id: Option<&str>,
     channel: Option<u32>,
     pitch_sender: Sender<PitchResult>,
+) -> Result<MicPitchStream, anyhow::Error> {
+    start_mic_pitch_tracking_with_aec(device_id, channel, pitch_sender, None, None)
+}
+
+pub fn start_mic_pitch_tracking_with_aec(
+    device_id: Option<&str>,
+    channel: Option<u32>,
+    pitch_sender: Sender<PitchResult>,
+    reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
+    echo_config: Option<EchoCancellerConfig>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let host = cpal::default_host();
     let device = match device_id {
@@ -137,6 +155,14 @@ pub fn start_mic_pitch_tracking(
     let running = Arc::new(AtomicBool::new(true));
     let running_clone = running.clone();
 
+    let canceller_arc = reference_buffer.map(|ref_buf| {
+        Arc::new(parking_lot::Mutex::new(AcousticEchoCanceller::new(
+            ref_buf,
+            echo_config.unwrap_or_default(),
+        )))
+    });
+    let canceller_cb = canceller_arc.clone();
+
     let (ready_tx, ready_rx) = crossbeam_channel::bounded::<Result<(), String>>(1);
 
     let thread = std::thread::spawn(move || {
@@ -154,13 +180,15 @@ pub fn start_mic_pitch_tracking(
                     return;
                 }
 
+                let mut mono_chunk = Vec::with_capacity(data.len() / channels.max(1));
+
                 if channels == 1 {
-                    sample_accumulator.extend_from_slice(data);
+                    mono_chunk.extend_from_slice(data);
                 } else if target_channel == 0 {
                     // Mixdown of all channels
                     for chunk in data.chunks_exact(channels) {
                         let sample = chunk.iter().sum::<f32>() / channels as f32;
-                        sample_accumulator.push(sample);
+                        mono_chunk.push(sample);
                     }
                 } else {
                     // Extract specific 1-indexed channel (e.g. 1 -> index 0, 2 -> index 1)
@@ -171,14 +199,35 @@ pub fn start_mic_pitch_tracking(
                         } else {
                             chunk[0]
                         };
-                        sample_accumulator.push(sample);
+                        mono_chunk.push(sample);
                     }
+                }
+
+                // Process through Acoustic Echo Canceller if active
+                let mut is_bleed = false;
+                if let Some(ref c_lock) = canceller_cb {
+                    let mut cleaned = vec![0.0f32; mono_chunk.len()];
+                    let mut c = c_lock.lock();
+                    let (_, bleed) = c.process_samples(&mono_chunk, &mut cleaned);
+                    sample_accumulator.extend_from_slice(&cleaned);
+                    is_bleed = bleed;
+                } else {
+                    sample_accumulator.extend_from_slice(&mono_chunk);
                 }
 
                 while sample_accumulator.len() >= WINDOW_SIZE {
                     let window = &sample_accumulator[..WINDOW_SIZE];
-                    if let Some(result) = pitch_detector.detect_pitch(window) {
-                        let _ = pitch_sender.try_send(result);
+                    if !is_bleed {
+                        if let Some(result) = pitch_detector.detect_pitch(window) {
+                            let is_echo = if let Some(ref c_lock) = canceller_cb {
+                                c_lock.lock().is_pitch_echo(result.semitone, result.clarity)
+                            } else {
+                                false
+                            };
+                            if !is_echo {
+                                let _ = pitch_sender.try_send(result);
+                            }
+                        }
                     }
                     sample_accumulator.drain(..HOP_SIZE);
                 }
@@ -211,6 +260,7 @@ pub fn start_mic_pitch_tracking(
         Ok(Ok(())) => Ok(MicPitchStream {
             running,
             _thread: Some(thread),
+            canceller: canceller_arc,
         }),
         Ok(Err(err)) => Err(anyhow::anyhow!("Failed to start microphone: {}", err)),
         Err(_) => Err(anyhow::anyhow!("Audio thread initialization failed")),

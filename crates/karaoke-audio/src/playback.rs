@@ -13,6 +13,8 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
+use crate::echo_canceller::SpeakerReferenceBuffer;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlaybackState {
     pub position_ms: f64,
@@ -335,6 +337,7 @@ pub struct AudioPlaybackEngine {
     is_playing: Arc<AtomicBool>,
     is_finished: Arc<AtomicBool>,
     backing: StreamingAudio,
+    reference_buffer: Arc<SpeakerReferenceBuffer>,
 }
 
 impl Drop for AudioPlaybackEngine {
@@ -352,6 +355,16 @@ impl AudioPlaybackEngine {
         vocals: Option<StreamingAudio>,
         initial_vocal_volume: f32,
         start_ms: f64,
+    ) -> Result<Self> {
+        Self::new_with_reference(backing, vocals, initial_vocal_volume, start_ms, None)
+    }
+
+    pub fn new_with_reference(
+        backing: StreamingAudio,
+        vocals: Option<StreamingAudio>,
+        initial_vocal_volume: f32,
+        start_ms: f64,
+        reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
     ) -> Result<Self> {
         let host = cpal::default_host();
         let device = host
@@ -380,24 +393,34 @@ impl AudioPlaybackEngine {
         let backing_cb = backing.clone();
         let vocals_cb = vocals;
 
+        let reference_buffer = reference_buffer.unwrap_or_else(|| {
+            Arc::new(SpeakerReferenceBuffer::new(sample_rate, 1.5))
+        });
+        let reference_cb = Arc::clone(&reference_buffer);
+
         let running = Arc::new(AtomicBool::new(true));
         let running_thread = Arc::clone(&running);
 
         let (ready_tx, ready_rx) = crossbeam_channel::bounded::<Result<(), String>>(1);
 
         let thread = std::thread::spawn(move || {
+            let mut ref_mono_batch = Vec::with_capacity(512);
+
             let stream_res = device.build_output_stream(
                 &config,
                 move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
+                    ref_mono_batch.clear();
                     let b_lock = backing_cb.samples.read();
                     let v_lock = vocals_cb.as_ref().map(|v| v.samples.read());
+                    let is_active = is_playing_cb.load(Ordering::Relaxed);
 
                     for frame in data.chunks_mut(2) {
-                        if !is_playing_cb.load(Ordering::Relaxed) {
+                        if !is_active {
                             frame[0] = 0.0;
                             if frame.len() > 1 {
                                 frame[1] = 0.0;
                             }
+                            ref_mono_batch.push(0.0);
                             continue;
                         }
 
@@ -429,15 +452,21 @@ impl AudioPlaybackEngine {
                             if frame.len() > 1 {
                                 frame[1] = out_r;
                             }
+                            ref_mono_batch.push((out_l + out_r) * 0.5);
                         } else {
                             frame[0] = 0.0;
                             if frame.len() > 1 {
                                 frame[1] = 0.0;
                             }
+                            ref_mono_batch.push(0.0);
                             if backing_cb.is_finished.load(Ordering::Relaxed) {
                                 is_finished_cb.store(true, Ordering::SeqCst);
                             }
                         }
+                    }
+
+                    if is_active && !ref_mono_batch.is_empty() {
+                        reference_cb.push_samples(&ref_mono_batch);
                     }
                 },
                 |err| {
@@ -473,10 +502,15 @@ impl AudioPlaybackEngine {
                 is_playing,
                 is_finished,
                 backing,
+                reference_buffer,
             }),
             Ok(Err(e)) => Err(anyhow::anyhow!("Failed to build audio output stream: {}", e)),
             Err(_) => Err(anyhow::anyhow!("Audio playback thread failed to start")),
         }
+    }
+
+    pub fn reference_buffer(&self) -> Arc<SpeakerReferenceBuffer> {
+        Arc::clone(&self.reference_buffer)
     }
 
     pub fn clock(&self) -> AudioClock {
@@ -549,6 +583,27 @@ impl MediaPlaybackManager {
         initial_vocal_volume: f32,
         start_ms: f64,
     ) -> Result<Self> {
+        Self::start_with_reference(
+            backing_path,
+            vocals_path,
+            video_path_or_url,
+            videogap_ms,
+            initial_vocal_volume,
+            start_ms,
+            None,
+        )
+        .await
+    }
+
+    pub async fn start_with_reference(
+        backing_path: String,
+        vocals_path: Option<String>,
+        video_path_or_url: Option<String>,
+        videogap_ms: Option<f64>,
+        initial_vocal_volume: f32,
+        start_ms: f64,
+        reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
+    ) -> Result<Self> {
         // Open streaming audio decoders (returns in < 10ms with initial buffer, rest streams in background)
         let bp = backing_path.clone();
         let backing_fut = tokio::task::spawn_blocking(move || open_audio_stream(&bp));
@@ -562,7 +617,13 @@ impl MediaPlaybackManager {
         let backing = backing_res.context("Failed to open backing audio stream")??;
         let vocals = vocals_res.unwrap_or(None);
 
-        let audio = AudioPlaybackEngine::new(backing, vocals, initial_vocal_volume, start_ms)?;
+        let audio = AudioPlaybackEngine::new_with_reference(
+            backing,
+            vocals,
+            initial_vocal_volume,
+            start_ms,
+            reference_buffer,
+        )?;
         let clock = audio.clock();
 
         // All video sources (local files and live streams alike) are decoded by
@@ -586,6 +647,10 @@ impl MediaPlaybackManager {
         audio.play();
 
         Ok(Self { audio, video })
+    }
+
+    pub fn reference_buffer(&self) -> Arc<SpeakerReferenceBuffer> {
+        self.audio.reference_buffer()
     }
 
     pub fn video_stream_url(&self) -> Option<String> {

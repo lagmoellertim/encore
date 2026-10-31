@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Mic, FolderOpen, Trash2, Plus, Volume2, Users, Sliders, Check, Music, Sparkles } from 'lucide-react';
-import { AudioDeviceInfo, MicConfig, PlayerConfig, PitchResult } from '../types';
+import { X, Mic, FolderOpen, Trash2, Plus, Volume2, Users, Sliders, Check, Music, Sparkles, ShieldCheck, Activity, Radio } from 'lucide-react';
+import { AudioDeviceInfo, MicConfig, PlayerConfig, PitchResult, EchoCancellerConfig, EchoCalibrationResult } from '../types';
 import {
   fetchAudioDevices,
   getLibraryFolders,
@@ -8,6 +8,9 @@ import {
   removeLibraryFolder,
   openFolderDialog,
   startIndividualMic,
+  getEchoCancellationSettings,
+  setEchoCancellationSettings,
+  runRoomEchoCalibration,
 } from '../services/api';
 import { ControllerHints, ControllerHintItem } from './ControllerHints';
 import { useGameInput } from '../hooks/useGameInput';
@@ -60,14 +63,49 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [livePitch, setLivePitch] = useState<PitchResult | null>(null);
   const activeTestCleanupRef = useRef<(() => void) | null>(null);
 
+  // Acoustic Echo Cancellation & Speaker Bleed Compensation
+  const [echoConfig, setEchoConfig] = useState<EchoCancellerConfig>({
+    enabled: true,
+    aggressiveness: 1.0,
+    dynamic_gate_coupling: 0.35,
+  });
+  const [calibrationResult, setCalibrationResult] = useState<EchoCalibrationResult | null>(null);
+  const [isCalibrating, setIsCalibrating] = useState(false);
+
   useEffect(() => {
     if (isOpen) {
       loadDevices();
       loadFolders();
+      getEchoCancellationSettings().then(setEchoConfig).catch(console.warn);
     } else {
       stopTestingMic();
     }
   }, [isOpen]);
+
+  const handleUpdateEchoConfig = async (patch: Partial<EchoCancellerConfig>) => {
+    const next = { ...echoConfig, ...patch };
+    setEchoConfig(next);
+    await setEchoCancellationSettings(next);
+  };
+
+  const handleRunCalibration = async () => {
+    setIsCalibrating(true);
+    try {
+      const res = await runRoomEchoCalibration(testingMicId || undefined);
+      setCalibrationResult(res);
+      const nextConfig: EchoCancellerConfig = {
+        ...echoConfig,
+        manual_delay_ms: Math.round(res.delay_ms * 10) / 10,
+        dynamic_gate_coupling: Math.round(res.coupling_ratio * 100) / 100,
+      };
+      setEchoConfig(nextConfig);
+      await setEchoCancellationSettings(nextConfig);
+    } catch (e) {
+      console.warn('Echo calibration failed:', e);
+    } finally {
+      setIsCalibrating(false);
+    }
+  };
 
   const stopTestingMic = () => {
     if (activeTestCleanupRef.current) {
@@ -518,6 +556,102 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                   );
                 })}
+              </div>
+
+              {/* Speaker Bleed & Acoustic Echo Compensation Card */}
+              <div className="bg-aura-bg/90 border border-cyan-500/30 rounded-2xl p-4.5 space-y-4 shadow-xl">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400">
+                      <ShieldCheck className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-black text-white uppercase tracking-wider flex items-center space-x-2">
+                        <span>Speaker Bleed Compensation (AEC)</span>
+                        <span className="text-[10px] bg-cyan-500/20 text-cyan-300 font-bold px-2 py-0.5 rounded-full">
+                          Real-Time NLMS
+                        </span>
+                      </h4>
+                      <p className="text-[11px] text-slate-400">
+                        Cancels speaker music bleeding into your microphones and prevents false notes during loud songs.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Master Toggle */}
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateEchoConfig({ enabled: !echoConfig.enabled })}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none cursor-pointer ${
+                      echoConfig.enabled ? 'bg-cyan-500' : 'bg-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        echoConfig.enabled ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {echoConfig.enabled && (
+                  <div className="pt-2 border-t border-white/10 space-y-3.5">
+                    {/* Aggressiveness Presets */}
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">
+                        Bleed Suppression Strength
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[
+                          { label: 'Subtle', val: 0.6, desc: 'Quiet rooms' },
+                          { label: 'Balanced', val: 1.0, desc: 'Standard speakers' },
+                          { label: 'Aggressive', val: 1.6, desc: 'Loud party audio' },
+                        ].map((mode) => (
+                          <button
+                            key={mode.label}
+                            type="button"
+                            onClick={() => handleUpdateEchoConfig({ aggressiveness: mode.val })}
+                            className={`p-2 rounded-xl text-left border transition-all cursor-pointer ${
+                              Math.abs(echoConfig.aggressiveness - mode.val) < 0.1
+                                ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-sm shadow-cyan-500/20'
+                                : 'bg-black/20 border-white/10 text-slate-400 hover:text-white hover:bg-white/5'
+                            }`}
+                          >
+                            <div className="text-xs font-bold">{mode.label}</div>
+                            <div className="text-[10px] text-slate-400 opacity-80">{mode.desc}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Room Calibration & Delay Row */}
+                    <div className="bg-black/30 border border-white/10 rounded-xl p-3 flex flex-col md:flex-row items-center justify-between gap-3">
+                      <div>
+                        <span className="text-xs font-bold text-white flex items-center space-x-1.5">
+                          <Activity className="w-3.5 h-3.5 text-cyan-400" />
+                          <span>Acoustic Room Sync</span>
+                        </span>
+                        <p className="text-[11px] text-slate-400">
+                          {calibrationResult
+                            ? calibrationResult.description
+                            : echoConfig.manual_delay_ms
+                            ? `Custom delay: ${echoConfig.manual_delay_ms}ms (${Math.round(echoConfig.dynamic_gate_coupling * 100)}% coupling)`
+                            : 'Auto-adapting in real-time. Or click calibrate to pinpoint room acoustics.'}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleRunCalibration}
+                        disabled={isCalibrating}
+                        className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 text-white font-bold text-xs flex items-center space-x-1.5 shadow-md shadow-cyan-500/25 active:scale-95 transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
+                      >
+                        <Sparkles className={`w-3.5 h-3.5 ${isCalibrating ? 'animate-spin' : ''}`} />
+                        <span>{isCalibrating ? 'Playing Chirp & Measuring...' : 'Calibrate Room'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
