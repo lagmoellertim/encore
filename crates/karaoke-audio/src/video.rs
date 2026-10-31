@@ -1,11 +1,13 @@
 use anyhow::{Context, Result};
+use futures_util::SinkExt;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
 use tokio::process::Command;
 use tokio::sync::broadcast;
+use tokio_tungstenite::tungstenite::Message;
 
 use crate::playback::AudioClock;
 
@@ -51,56 +53,33 @@ impl VideoEngine {
 
         let ffmpeg_killer = Arc::new(tokio::sync::Mutex::new(None));
 
-        // Spawn HTTP streaming loopback server
+        // Spawn WebSocket loopback server
         let running_srv = Arc::clone(&running);
         let tx_srv = frame_tx.clone();
         let latest_srv = Arc::clone(&latest_frame);
 
         tokio::spawn(async move {
             while running_srv.load(Ordering::Relaxed) {
-                if let Ok((mut socket, _)) = listener.accept().await {
+                if let Ok((socket, _)) = listener.accept().await {
                     let mut rx = tx_srv.subscribe();
                     let latest = Arc::clone(&latest_srv);
                     tokio::spawn(async move {
-                        // Read initial HTTP request line
-                        let mut req_buf = [0u8; 1024];
-                        let _ = socket.read(&mut req_buf).await;
-
-                        let header = "HTTP/1.1 200 OK\r\n\
-                                      Content-Type: multipart/x-mixed-replace; boundary=frame\r\n\
-                                      Access-Control-Allow-Origin: *\r\n\
-                                      Cache-Control: no-cache, no-store, must-revalidate\r\n\
-                                      Connection: close\r\n\r\n";
-                        if socket.write_all(header.as_bytes()).await.is_err() {
-                            return;
-                        }
-
-                        // Send the latest cached frame immediately so the video doesn't show blank
-                        let cached_frame = latest.read().ok().and_then(|g| g.clone());
-                        if let Some(frame) = cached_frame {
-                            let part_header = format!(
-                                "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
-                                frame.len()
-                            );
-                            let _ = socket.write_all(part_header.as_bytes()).await;
-                            let _ = socket.write_all(&frame).await;
-                            let _ = socket.write_all(b"\r\n").await;
-                        }
-
-                        // Stream paced frames in real time
-                        while let Ok(frame) = rx.recv().await {
-                            let part_header = format!(
-                                "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
-                                frame.len()
-                            );
-                            if socket.write_all(part_header.as_bytes()).await.is_err() {
-                                break;
+                        if let Ok(mut ws_stream) = tokio_tungstenite::accept_async(socket).await {
+                            // Send the latest cached frame immediately so the video doesn't show blank
+                            let cached_frame = latest.read().ok().and_then(|g| g.clone());
+                            if let Some(frame) = cached_frame {
+                                let msg = Message::Binary((*frame).clone().into());
+                                if ws_stream.send(msg).await.is_err() {
+                                    return;
+                                }
                             }
-                            if socket.write_all(&frame).await.is_err() {
-                                break;
-                            }
-                            if socket.write_all(b"\r\n").await.is_err() {
-                                break;
+
+                            // Stream paced frames in real time over WebSocket
+                            while let Ok(frame) = rx.recv().await {
+                                let msg = Message::Binary((*frame).clone().into());
+                                if ws_stream.send(msg).await.is_err() {
+                                    break;
+                                }
                             }
                         }
                     });
@@ -128,7 +107,7 @@ impl VideoEngine {
     }
 
     pub fn stream_url(&self) -> String {
-        format!("http://127.0.0.1:{}/video_feed", self.port)
+        format!("ws://127.0.0.1:{}/video_ws", self.port)
     }
 
     pub async fn spawn_ffmpeg(&self, start_ms: f64) -> Result<()> {
@@ -159,6 +138,12 @@ impl VideoEngine {
 
         cmd.arg("-i")
             .arg(&self.source)
+            .arg("-flags")
+            .arg("low_delay")
+            .arg("-fflags")
+            .arg("nobuffer")
+            .arg("-probesize")
+            .arg("32")
             // Fix frame rate strictly to 30 fps and resize/pad cleanly to 720p 16:9
             .arg("-vf")
             .arg("fps=30,scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2")
@@ -167,7 +152,7 @@ impl VideoEngine {
             .arg("-vcodec")
             .arg("mjpeg")
             .arg("-q:v")
-            .arg("5")
+            .arg("3")
             .arg("-an")
             .arg("pipe:1")
             .stdout(Stdio::piped())
@@ -217,13 +202,13 @@ impl VideoEngine {
                     // If ahead of audio clock, wait until audio catches up
                     if audio_ms < target_audio_ms {
                         let diff = target_audio_ms - audio_ms;
-                        let sleep_ms = diff.clamp(2.0, 25.0) as u64;
+                        let sleep_ms = diff.clamp(1.0, 20.0) as u64;
                         tokio::time::sleep(tokio::time::Duration::from_millis(sleep_ms)).await;
                         continue;
                     }
 
-                    // If behind audio by more than 120ms, drop frame to catch up immediately
-                    if audio_ms > target_audio_ms + 120.0 {
+                    // If behind audio by more than 80ms, drop frame to catch up immediately
+                    if audio_ms > target_audio_ms + 80.0 {
                         frame_idx += 1;
                         break;
                     }

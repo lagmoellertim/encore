@@ -12,6 +12,7 @@ import {
   listenPlaybackTick,
 } from '../services/api';
 import { ControllerHints, ControllerHintItem } from './ControllerHints';
+import { VideoCanvas } from './VideoCanvas';
 import { useGameInput } from '../hooks/useGameInput';
 
 interface GameplayViewProps {
@@ -53,8 +54,6 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
 
   // Resolved media & stream URLs
   const [rustVideoStreamUrl, setRustVideoStreamUrl] = useState<string | null>(null);
-  const [localVideoUrl, setLocalVideoUrl] = useState<string | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
   const [bgCoverSrc, setBgCoverSrc] = useState<string | null>(null);
   const [hasVocalsTrack, setHasVocalsTrack] = useState(false);
   const [vocalVolume, setVocalVolume] = useState<number>(0.5);
@@ -146,18 +145,6 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
     const videoPathOrUrl = summary.video || song.header.video;
     const videogapMs = videogapMsRef.current;
 
-    // Load local video file with native GPU hardware acceleration if available
-    if (videoPathOrUrl) {
-      getMediaUrl(videoPathOrUrl).then((url) => {
-        if (active && url) {
-          const isLive = url.startsWith('rtsp://') || url.startsWith('rtmp://') || url.startsWith('srt://');
-          if (!isLive) {
-            setLocalVideoUrl(url);
-          }
-        }
-      });
-    }
-
     if (backingPath) {
       startMediaPlayback({
         backingPath,
@@ -203,18 +190,12 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
     };
   }, [summary, song]);
 
-  // Handle Play / Pause for Rust media and hardware video
+  // Handle Play / Pause for Rust media
   useEffect(() => {
     if (isPlaying) {
       resumeMediaPlayback().catch(() => {});
-      if (videoRef.current && videoRef.current.paused) {
-        videoRef.current.play().catch(() => {});
-      }
     } else {
       pauseMediaPlayback().catch(() => {});
-      if (videoRef.current && !videoRef.current.paused) {
-        videoRef.current.pause();
-      }
     }
   }, [isPlaying]);
 
@@ -411,27 +392,6 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
         localMs = lastTickMsRef.current + elapsed - liveOffsetRef.current;
 
         setCurrentMs(localMs);
-
-        // Smoothly lock native video element to master audio clock
-        if (videoRef.current) {
-          const video = videoRef.current;
-          const targetSec = Math.max(0, (localMs + videogapMsRef.current) / 1000);
-          const diff = video.currentTime - targetSec;
-
-          if (video.paused && !video.ended) {
-            video.play().catch(() => {});
-          }
-
-          if (Math.abs(diff) > 0.4) {
-            video.currentTime = targetSec;
-          } else if (diff > 0.02) {
-            video.playbackRate = 0.95;
-          } else if (diff < -0.02) {
-            video.playbackRate = 1.05;
-          } else {
-            video.playbackRate = 1.0;
-          }
-        }
 
         // Find active notes
         let activeNoteP1 = null;
@@ -1047,20 +1007,11 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
       )}
       {/* Background Layer: Hardware-Accelerated Local Video, Rust Stream, or Cover Art */}
       <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
-        {localVideoUrl ? (
-          <video
-            ref={videoRef}
-            src={localVideoUrl}
+        {rustVideoStreamUrl ? (
+          <VideoCanvas
+            wsUrl={rustVideoStreamUrl}
+            isPlaying={isPlaying}
             className="w-full h-full object-cover opacity-50 blur-[1px]"
-            muted
-            playsInline
-            disablePictureInPicture
-          />
-        ) : rustVideoStreamUrl ? (
-          <img
-            src={rustVideoStreamUrl}
-            alt="background video"
-            className="w-full h-full object-cover opacity-40 blur-[1px]"
           />
         ) : bgCoverSrc ? (
           <img

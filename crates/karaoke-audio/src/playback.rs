@@ -565,19 +565,11 @@ impl MediaPlaybackManager {
         let audio = AudioPlaybackEngine::new(backing, vocals, initial_vocal_volume, start_ms)?;
         let clock = audio.clock();
 
-        // For local video files (mp4, webm, mov, mkv), WebKit natively plays them with 60fps GPU acceleration.
-        // We only spin up the FFmpeg loopback video engine for live streams or unsupported remote sources!
+        // All video sources (local files and live streams alike) are decoded by
+        // the hardware-accelerated Rust VideoEngine and streamed over WebSocket to WebGL Canvas.
         let video = if let Some(ref v_src) = video_path_or_url {
-            let is_browser_video = v_src.ends_with(".mp4")
-                || v_src.ends_with(".webm")
-                || v_src.ends_with(".mov")
-                || v_src.ends_with(".m4v");
-            if !is_browser_video {
-                let gap = videogap_ms.unwrap_or(0.0);
-                crate::video::VideoEngine::start(v_src.clone(), gap, start_ms, clock).await.ok()
-            } else {
-                None
-            }
+            let gap = videogap_ms.unwrap_or(0.0);
+            crate::video::VideoEngine::start(v_src.clone(), gap, start_ms, clock).await.ok()
         } else {
             None
         };
