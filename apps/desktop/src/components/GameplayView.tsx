@@ -13,6 +13,7 @@ import {
 } from '../services/api';
 import { ControllerHints, ControllerHintItem } from './ControllerHints';
 import { VideoCanvas } from './VideoCanvas';
+import { PlaybackProgressBar } from './PlaybackProgressBar';
 import { useGameInput } from '../hooks/useGameInput';
 
 interface GameplayViewProps {
@@ -217,7 +218,22 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
     setMediaVocalVolume(vol).catch(() => {});
   };
 
-  // Live Sync Nudge Hotkeys: '[' (-100ms) and ']' (+100ms)
+  // Interactive Seeking / Skipping
+  const currentMsRef = useRef(0);
+  currentMsRef.current = currentMs;
+
+  const handleSeek = useCallback((targetMs: number) => {
+    const totalDur = song.total_duration_ms || summary.duration_ms || 180000;
+    const clamped = Math.max(0, Math.min(totalDur, targetMs));
+    seekMediaPlayback(clamped).catch((e) => {
+      console.warn('Failed to seek media playback:', e);
+    });
+    lastTickMsRef.current = clamped;
+    lastTickTimestampRef.current = performance.now();
+    setCurrentMs(clamped);
+  }, [song, summary]);
+
+  // Live Sync Nudge Hotkeys: '[' (-100ms) and ']' (+100ms), and Arrow Keys for Seeking
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === '[' || e.key === '{') {
@@ -232,11 +248,15 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
           setSyncToast(`Sync: ${next >= 0 ? '+' : ''}${next}ms`);
           return next;
         });
+      } else if (e.key === 'ArrowLeft') {
+        handleSeek(currentMsRef.current - 5000);
+      } else if (e.key === 'ArrowRight') {
+        handleSeek(currentMsRef.current + 5000);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [handleSeek]);
 
   // Clear sync toast after 1.8 seconds
   useEffect(() => {
@@ -1152,6 +1172,16 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
         />
       </div>
 
+      {/* Interactive Playback & Progress Timeline Bar (Shows singing lines vs instrumental sections) */}
+      <PlaybackProgressBar
+        currentMs={currentMs}
+        totalDurationMs={song.total_duration_ms || summary.duration_ms || 180000}
+        song={song}
+        isPlaying={isPlaying}
+        onSeek={handleSeek}
+        onTogglePlay={() => setIsPlaying((prev) => !prev)}
+      />
+
       {/* Bottom Karaoke Lyrics Bar */}
       <div className="min-h-[140px] bg-gradient-to-t from-black via-black/95 to-transparent px-8 py-4 flex flex-col justify-center items-center text-center z-20">
         {!song.is_duet ? (
@@ -1333,6 +1363,20 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
               <p className="text-[10px] text-white/40 mt-1.5">
                 💡 Shortcut: Press <kbd className="px-1 py-0.5 bg-white/10 rounded font-mono text-[9px] text-white">[</kbd> and <kbd className="px-1 py-0.5 bg-white/10 rounded font-mono text-[9px] text-white">]</kbd> keys during gameplay to nudge sync live.
               </p>
+            </div>
+
+            {/* Timeline & Progress Bar in Pause Menu */}
+            <div className="w-full bg-white/5 border border-white/10 rounded-2xl p-3.5 mb-5 text-left">
+              <span className="text-xs font-bold text-white mb-1.5 block">Skip & Timeline Navigation</span>
+              <PlaybackProgressBar
+                currentMs={currentMs}
+                totalDurationMs={song.total_duration_ms || summary.duration_ms || 180000}
+                song={song}
+                isPlaying={isPlaying}
+                onSeek={handleSeek}
+                onTogglePlay={() => setIsPlaying(true)}
+                className="px-0 py-0"
+              />
             </div>
 
             <div className="flex flex-col space-y-3 w-full mb-6">
