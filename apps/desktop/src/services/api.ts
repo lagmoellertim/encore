@@ -12,6 +12,8 @@ import {
   LrcLibLyrics,
   AutoSyncResult,
   AutoSyncProgress,
+  MediaSessionInfo,
+  PlaybackState,
 } from '../types';
 
 export { isTauri, convertFileSrc };
@@ -488,3 +490,71 @@ export async function startAutoSync(
     }
   }
 }
+
+export async function startMediaPlayback(params: {
+  backingPath: string;
+  vocalsPath?: string;
+  videoPathOrUrl?: string;
+  videogapMs?: number;
+  initialVocalVolume?: number;
+  startMs?: number;
+}): Promise<MediaSessionInfo> {
+  if (isTauri()) {
+    return await invoke<MediaSessionInfo>('start_media_playback', {
+      backingPath: params.backingPath,
+      vocalsPath: params.vocalsPath,
+      videoPathOrUrl: params.videoPathOrUrl,
+      videogapMs: params.videogapMs,
+      initialVocalVolume: params.initialVocalVolume,
+      startMs: params.startMs,
+    });
+  }
+  return { duration_ms: 30000 };
+}
+
+export async function pauseMediaPlayback(): Promise<void> {
+  if (isTauri()) {
+    await invoke('pause_media_playback');
+  }
+}
+
+export async function resumeMediaPlayback(): Promise<void> {
+  if (isTauri()) {
+    await invoke('resume_media_playback');
+  }
+}
+
+export async function seekMediaPlayback(positionMs: number): Promise<void> {
+  if (isTauri()) {
+    await invoke('seek_media_playback', { positionMs });
+  }
+}
+
+export async function stopMediaPlayback(): Promise<void> {
+  if (isTauri()) {
+    await invoke('stop_media_playback');
+  }
+}
+
+export async function setMediaVocalVolume(volume: number): Promise<void> {
+  if (isTauri()) {
+    await invoke('set_media_vocal_volume', { volume });
+  }
+}
+
+export async function getMediaPlaybackState(): Promise<PlaybackState | null> {
+  if (isTauri()) {
+    return await invoke<PlaybackState | null>('get_media_playback_state');
+  }
+  return null;
+}
+
+export async function listenPlaybackTick(callback: (state: PlaybackState) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await listen<PlaybackState>('playback-tick', (event) => {
+      callback(event.payload);
+    });
+  }
+  return () => {};
+}
+

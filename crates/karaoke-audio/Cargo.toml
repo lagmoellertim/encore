@@ -9,6 +9,8 @@ license.workspace = true
 karaoke-core = { path = "../karaoke-core" }
 cpal = "0.15"
 crossbeam-channel = "0.5"
+symphonia = { version = "0.5.4", features = ["mp3", "wav", "ogg", "flac", "pcm"] }
+tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

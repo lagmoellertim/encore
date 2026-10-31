@@ -170,3 +170,17 @@ export interface MatchResults {
   p1Config: PlayerConfig;
   p2Config?: PlayerConfig;
 }
+
+export interface MediaSessionInfo {
+  video_stream_url?: string;
+  duration_ms: number;
+}
+
+export interface PlaybackState {
+  position_ms: number;
+  duration_ms: number;
+  is_playing: boolean;
+  finished: boolean;
+  vocal_volume: number;
+}
+

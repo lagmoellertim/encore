@@ -1,16 +1,22 @@
 use crossbeam_channel::unbounded;
 use karaoke_ai_sync::{AutoSyncPipeline, AutoSyncResult, LrcLibClient, LrcLibResponse};
 use karaoke_audio::{
-    list_input_devices, start_mic_pitch_tracking, AudioDeviceInfo, ChannelRoute, MicPitchStream,
-    PlayerPitchEvent,
+    list_input_devices, start_mic_pitch_tracking, AudioDeviceInfo, ChannelRoute, MediaPlaybackManager,
+    MicPitchStream, PlaybackState, PlayerPitchEvent,
 };
 use karaoke_core::{decode_song_bytes, parse_ultrastar_txt, PitchResult, Song};
 use karaoke_plugin_host::{PluginHost, PluginManifest, SongDownloadResult, SongSearchResult};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MediaSessionInfo {
+    pub video_stream_url: Option<String>,
+    pub duration_ms: f64,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SongSummary {
@@ -39,6 +45,7 @@ pub struct AppState {
     pub active_mics: Mutex<HashMap<u8, MicPitchStream>>,
     pub plugin_host: PluginHost,
     pub library_paths: Mutex<Vec<PathBuf>>,
+    pub media_player: Arc<tokio::sync::Mutex<Option<MediaPlaybackManager>>>,
 }
 
 fn get_config_file_path() -> PathBuf {
@@ -736,6 +743,117 @@ async fn start_auto_sync(
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn start_media_playback(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    backing_path: String,
+    vocals_path: Option<String>,
+    video_path_or_url: Option<String>,
+    videogap_ms: Option<f64>,
+    initial_vocal_volume: Option<f32>,
+    start_ms: Option<f64>,
+) -> Result<MediaSessionInfo, String> {
+    let mut player_lock = state.media_player.lock().await;
+    if let Some(mut old) = player_lock.take() {
+        old.stop().await;
+    }
+
+    let manager = MediaPlaybackManager::start(
+        backing_path,
+        vocals_path,
+        video_path_or_url,
+        videogap_ms,
+        initial_vocal_volume.unwrap_or(0.5),
+        start_ms.unwrap_or(0.0),
+    )
+    .await
+    .map_err(|e| format!("Failed to start media playback: {:#}", e))?;
+
+    let video_stream_url = manager.video_stream_url();
+    let state_init = manager.state();
+    let duration_ms = state_init.duration_ms;
+
+    *player_lock = Some(manager);
+    drop(player_lock);
+
+    let player_arc = Arc::clone(&state.media_player);
+    let app_handle = app.clone();
+
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(tokio::time::Duration::from_millis(16));
+        loop {
+            interval.tick().await;
+            let lock = player_arc.lock().await;
+            if let Some(player) = lock.as_ref() {
+                let s = player.state();
+                let _ = app_handle.emit("playback-tick", &s);
+                if s.finished {
+                    break;
+                }
+            } else {
+                break;
+            }
+        }
+    });
+
+    Ok(MediaSessionInfo {
+        video_stream_url,
+        duration_ms,
+    })
+}
+
+#[tauri::command]
+async fn pause_media_playback(state: State<'_, AppState>) -> Result<(), String> {
+    let lock = state.media_player.lock().await;
+    if let Some(player) = lock.as_ref() {
+        player.pause();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn resume_media_playback(state: State<'_, AppState>) -> Result<(), String> {
+    let lock = state.media_player.lock().await;
+    if let Some(player) = lock.as_ref() {
+        player.play();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn seek_media_playback(state: State<'_, AppState>, position_ms: f64) -> Result<(), String> {
+    let lock = state.media_player.lock().await;
+    if let Some(player) = lock.as_ref() {
+        player.seek(position_ms).await.map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn stop_media_playback(state: State<'_, AppState>) -> Result<(), String> {
+    let mut lock = state.media_player.lock().await;
+    if let Some(mut player) = lock.take() {
+        player.stop().await;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_media_vocal_volume(state: State<'_, AppState>, volume: f32) -> Result<(), String> {
+    let lock = state.media_player.lock().await;
+    if let Some(player) = lock.as_ref() {
+        player.set_vocal_volume(volume);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_media_playback_state(state: State<'_, AppState>) -> Result<Option<PlaybackState>, String> {
+    let lock = state.media_player.lock().await;
+    Ok(lock.as_ref().map(|p| p.state()))
+}
+
 pub fn run() {
     let plugins_dir = get_default_plugins_dir();
     let initial_paths = load_saved_library_paths();
@@ -744,6 +862,7 @@ pub fn run() {
         active_mics: Mutex::new(HashMap::new()),
         plugin_host: PluginHost::new(plugins_dir),
         library_paths: Mutex::new(initial_paths),
+        media_player: Arc::new(tokio::sync::Mutex::new(None)),
     };
 
     tauri::Builder::default()
@@ -768,7 +887,14 @@ pub fn run() {
             search_plugin,
             download_with_plugin,
             fetch_lrclib_lyrics,
-            start_auto_sync
+            start_auto_sync,
+            start_media_playback,
+            pause_media_playback,
+            resume_media_playback,
+            seek_media_playback,
+            stop_media_playback,
+            set_media_vocal_volume,
+            get_media_playback_state
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

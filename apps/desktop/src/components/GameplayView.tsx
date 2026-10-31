@@ -1,7 +1,16 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { Play, Pause, LogOut, Flame, Swords, Crown, RotateCcw, Mic } from 'lucide-react';
 import { Song, SongSummary, PitchResult, ScoreStats, PlayerConfig, MatchResults } from '../types';
-import { getMediaUrl } from '../services/api';
+import {
+  getMediaUrl,
+  startMediaPlayback,
+  pauseMediaPlayback,
+  resumeMediaPlayback,
+  seekMediaPlayback,
+  stopMediaPlayback,
+  setMediaVocalVolume,
+  listenPlaybackTick,
+} from '../services/api';
 import { ControllerHints, ControllerHintItem } from './ControllerHints';
 import { useGameInput } from '../hooks/useGameInput';
 
@@ -41,17 +50,17 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
   octaveTolerance = true,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const vocalsAudioRef = useRef<HTMLAudioElement | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Resolved media URLs
-  const [audioSrc, setAudioSrc] = useState<string | null>(null);
-  const [vocalsSrc, setVocalsSrc] = useState<string | null>(null);
-  const [vocalVolume, setVocalVolume] = useState<number>(0.5);
-  const [videoSrc, setVideoSrc] = useState<string | null>(null);
+  // Resolved media & stream URLs
+  const [rustVideoStreamUrl, setRustVideoStreamUrl] = useState<string | null>(null);
   const [bgCoverSrc, setBgCoverSrc] = useState<string | null>(null);
-  const [audioLoaded, setAudioLoaded] = useState(false);
+  const [hasVocalsTrack, setHasVocalsTrack] = useState(false);
+  const [vocalVolume, setVocalVolume] = useState<number>(0.5);
+  const [playbackLoaded, setPlaybackLoaded] = useState(false);
+
+  // High-precision master clock references
+  const lastTickMsRef = useRef(0);
+  const lastTickTimestampRef = useRef(performance.now());
 
   // Game state
   const [isPlaying, setIsPlaying] = useState(true);
@@ -114,33 +123,9 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
     return () => window.removeEventListener('resize', updateSize);
   }, []);
 
-  // Resolve media paths (audio, video, cover)
+  // Initialize Rust Master Media Playback (Audio + Video stream)
   useEffect(() => {
     let active = true;
-
-    if (summary.mp3) {
-      getMediaUrl(summary.mp3).then((url) => {
-        if (active && url) setAudioSrc(url);
-      });
-    }
-
-    const rawVocals = summary.vocals || song.header.vocals;
-    const rawBacking = summary.mp3 || song.header.mp3;
-    const hasDistinctVocals = rawVocals && rawVocals !== rawBacking;
-
-    if (hasDistinctVocals) {
-      getMediaUrl(rawVocals).then((url) => {
-        if (active && url) setVocalsSrc(url);
-      });
-    } else {
-      setVocalsSrc(null);
-    }
-
-    if (summary.video) {
-      getMediaUrl(summary.video).then((url) => {
-        if (active && url) setVideoSrc(url);
-      });
-    }
 
     if (summary.cover) {
       getMediaUrl(summary.cover).then((url) => {
@@ -148,44 +133,74 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
       });
     }
 
+    const rawVocals = summary.vocals || song.header.vocals;
+    const rawBacking = summary.mp3 || song.header.mp3;
+    const hasDistinctVocals = Boolean(rawVocals && rawVocals !== rawBacking);
+    setHasVocalsTrack(hasDistinctVocals);
+
+    const backingPath = summary.mp3 || song.header.mp3 || '';
+    const vocalsPath = hasDistinctVocals ? rawVocals : undefined;
+    const videoPathOrUrl = summary.video || song.header.video;
+    const videogapMs = song.header.videogap ? song.header.videogap : undefined;
+
+    if (backingPath) {
+      startMediaPlayback({
+        backingPath,
+        vocalsPath,
+        videoPathOrUrl,
+        videogapMs,
+        initialVocalVolume: vocalVolume,
+        startMs: 0,
+      })
+        .then((session) => {
+          if (active) {
+            if (session.video_stream_url) {
+              setRustVideoStreamUrl(session.video_stream_url);
+            }
+            setPlaybackLoaded(true);
+            lastTickMsRef.current = 0;
+            lastTickTimestampRef.current = performance.now();
+          }
+        })
+        .catch((e) => {
+          console.warn('Failed to start Rust media playback:', e);
+          setPlaybackLoaded(true);
+        });
+    } else {
+      setPlaybackLoaded(true);
+    }
+
+    let unlistenTicks: (() => void) | undefined;
+    listenPlaybackTick((state) => {
+      lastTickMsRef.current = state.position_ms;
+      lastTickTimestampRef.current = performance.now();
+      if (state.finished) {
+        finishMatch();
+      }
+    }).then((unlisten) => {
+      unlistenTicks = unlisten;
+    });
+
     return () => {
       active = false;
+      if (unlistenTicks) unlistenTicks();
+      stopMediaPlayback().catch(() => {});
     };
-  }, [summary]);
+  }, [summary, song]);
 
-  // Handle Play / Pause for media
+  // Handle Play / Pause for Rust media
   useEffect(() => {
-    const audio = audioRef.current;
-    const vocals = vocalsAudioRef.current;
-    const video = videoRef.current;
-
     if (isPlaying) {
-      if (audio && audioLoaded) {
-        if (vocals) {
-          vocals.currentTime = audio.currentTime;
-          vocals.volume = vocalVolume;
-          audio.play().catch((e) => console.warn('Audio play failed:', e));
-          vocals.play().catch(() => {});
-        } else {
-          audio.play().catch((e) => console.warn('Audio play failed:', e));
-        }
-      }
-      if (video) {
-        video.play().catch(() => {});
-      }
+      resumeMediaPlayback().catch(() => {});
     } else {
-      if (audio) audio.pause();
-      if (vocals) vocals.pause();
-      if (video) video.pause();
+      pauseMediaPlayback().catch(() => {});
     }
-  }, [isPlaying, audioLoaded]);
+  }, [isPlaying]);
 
-  // Sync vocal guide volume
-  useEffect(() => {
-    if (vocalsAudioRef.current) {
-      vocalsAudioRef.current.volume = vocalVolume;
-    }
-  }, [vocalVolume]);
+  const handleVocalVolumeChange = (vol: number) => {
+    setVocalVolume(vol);
+    setMediaVocalVolume(vol).catch(() => {});
+  };
 
   // Live Sync Nudge Hotkeys: '[' (-100ms) and ']' (+100ms)
   useEffect(() => {
@@ -295,7 +310,7 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
   }, []);
 
   const updateGuideTone = (freq: number | null) => {
-    if (audioLoaded) {
+    if (playbackLoaded) {
       freq = null;
     }
 
@@ -348,9 +363,7 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
     hasFinishedRef.current = true;
 
     updateGuideTone(null);
-    if (audioRef.current) audioRef.current.pause();
-    if (vocalsAudioRef.current) vocalsAudioRef.current.pause();
-    if (videoRef.current) videoRef.current.pause();
+    stopMediaPlayback().catch(() => {});
 
     const stats = currentStatsRef.current;
     const finalScore1 = Math.min(Math.round(stats.s1), 10000);
@@ -420,22 +433,9 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
       lastTimestamp = timestamp;
 
       if (isPlaying) {
-        const audio = audioRef.current;
-        const video = videoRef.current;
-
-        if (audio && !audio.paused && audio.duration > 0) {
-          localMs = (audio.currentTime * 1000) - liveOffsetRef.current;
-          if (vocalsAudioRef.current && !vocalsAudioRef.current.paused && !vocalsAudioRef.current.ended) {
-            if (Math.abs(vocalsAudioRef.current.currentTime - audio.currentTime) > 0.25) {
-              vocalsAudioRef.current.currentTime = audio.currentTime;
-            }
-          }
-          if (video && !video.paused && !video.ended) {
-            const expectedVideoTime = Math.max(0, audio.currentTime + ((song.header.videogap || 0) / 1000));
-            if (expectedVideoTime < (video.duration || Infinity) - 0.25 && Math.abs(video.currentTime - expectedVideoTime) > 0.25) {
-              video.currentTime = expectedVideoTime;
-            }
-          }
+        if (playbackLoaded) {
+          const elapsed = Math.max(0, performance.now() - lastTickTimestampRef.current);
+          localMs = lastTickMsRef.current + elapsed - liveOffsetRef.current;
         } else {
           localMs += delta;
         }
@@ -463,7 +463,7 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
 
         // Guide tone if no real audio
         const guideTarget = activeNoteP1 || activeNoteP2;
-        if (guideTarget && !audioLoaded) {
+        if (guideTarget && !playbackLoaded) {
           const freq = 440 * Math.pow(2, (guideTarget.pitch - 69) / 12);
           updateGuideTone(freq);
         } else {
@@ -596,12 +596,11 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
         };
 
         // Check completion:
-        // 1. Audio has ended or reached within 200ms of audio duration (if audio is present)
+        // 1. Audio has ended or reached within 200ms of audio duration
         // 2. Or localMs has exceeded the song total notes duration + 2500ms
-        const isAudioEnded = audio && audio.duration > 0 && (audio.ended || audio.currentTime >= audio.duration - 0.2);
-        const isDurationExceeded = localMs > song.total_duration_ms + 2500;
+        const isDurationExceeded = song.total_duration_ms > 0 && localMs > song.total_duration_ms + 2500;
 
-        if (isAudioEnded || isDurationExceeded) {
+        if (isDurationExceeded) {
           finishMatch();
           return;
         }
@@ -621,7 +620,7 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
     isPlaying,
     song,
     isMultiplayer,
-    audioLoaded,
+    playbackLoaded,
     minPitch,
     maxPitch,
     totalRegularBeatsP1,
@@ -992,18 +991,10 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
       s1: 0, c1: 0, maxC1: 0, hit1: 0, tot1: 0, gHit1: 0, gTot1: 0,
       s2: 0, c2: 0, maxC2: 0, hit2: 0, tot2: 0, gHit2: 0, gTot2: 0,
     };
-    if (audioRef.current) {
-      audioRef.current.currentTime = 0;
-      audioRef.current.play().catch(() => {});
-    }
-    if (vocalsAudioRef.current) {
-      vocalsAudioRef.current.currentTime = 0;
-      vocalsAudioRef.current.play().catch(() => {});
-    }
-    if (videoRef.current) {
-      videoRef.current.currentTime = 0;
-      videoRef.current.play().catch(() => {});
-    }
+    seekMediaPlayback(0).catch(() => {});
+    resumeMediaPlayback().catch(() => {});
+    lastTickMsRef.current = 0;
+    lastTickTimestampRef.current = performance.now();
     setCurrentMs(0);
     setScoreP1(0);
     setScoreP2(0);
@@ -1064,44 +1055,12 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
           ⚡ {syncToast}
         </div>
       )}
-      {/* Real Audio Player (Invisible) */}
-      {audioSrc && (
-        <audio
-          ref={audioRef}
-          src={audioSrc}
-          preload="auto"
-          onCanPlay={() => setAudioLoaded(true)}
-          onEnded={finishMatch}
-          onSeeking={() => {
-            if (vocalsAudioRef.current && audioRef.current) {
-              vocalsAudioRef.current.currentTime = audioRef.current.currentTime;
-            }
-          }}
-          onError={(e) => {
-            console.warn('Audio tag playback error:', e);
-            setAudioLoaded(false);
-          }}
-        />
-      )}
-
-      {/* Guide Vocals Audio Player (Invisible) */}
-      {vocalsSrc && (
-        <audio
-          ref={vocalsAudioRef}
-          src={vocalsSrc}
-          preload="auto"
-          onEnded={finishMatch}
-        />
-      )}
-
-      {/* Background Layer: Video or Cover Art */}
+      {/* Background Layer: Rust Synced Video Stream or Cover Art */}
       <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
-        {videoSrc ? (
-          <video
-            ref={videoRef}
-            src={videoSrc}
-            muted
-            playsInline
+        {rustVideoStreamUrl ? (
+          <img
+            src={rustVideoStreamUrl}
+            alt="background video"
             className="w-full h-full object-cover opacity-40 blur-[1px]"
           />
         ) : bgCoverSrc ? (
@@ -1183,7 +1142,7 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
           )}
 
           {/* Dual-Track Vocal Guide / Instrumental Balance Slider */}
-          {vocalsSrc && (
+          {hasVocalsTrack && (
             <div className="flex items-center space-x-2 bg-black/60 px-3.5 py-1.5 rounded-full border border-white/15 backdrop-blur-md shadow-lg mr-2">
               <Mic className="w-3.5 h-3.5 text-aura-accent" />
               <span className="text-[11px] font-bold text-white/80">Vocals</span>
@@ -1193,7 +1152,7 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
                 max={1}
                 step={0.05}
                 value={vocalVolume}
-                onChange={(e) => setVocalVolume(parseFloat(e.target.value))}
+                onChange={(e) => handleVocalVolumeChange(parseFloat(e.target.value))}
                 className="w-20 sm:w-28 accent-aura-accent cursor-pointer h-1.5 rounded-lg bg-white/20"
                 title={`Guide Vocal Volume: ${Math.round(vocalVolume * 100)}%`}
               />
@@ -1333,7 +1292,7 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
               {song.header.title} — {song.header.artist}
             </p>
 
-            {vocalsSrc && (
+            {hasVocalsTrack && (
               <div className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 mb-3 text-left">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-white flex items-center gap-1.5">
@@ -1350,7 +1309,7 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
                   max={1}
                   step={0.05}
                   value={vocalVolume}
-                  onChange={(e) => setVocalVolume(parseFloat(e.target.value))}
+                  onChange={(e) => handleVocalVolumeChange(parseFloat(e.target.value))}
                   className="w-full accent-aura-accent cursor-pointer h-2 rounded-lg bg-white/20"
                 />
                 <div className="flex justify-between text-[10px] text-white/40 mt-1">
