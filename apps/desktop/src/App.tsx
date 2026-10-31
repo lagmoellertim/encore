@@ -48,6 +48,8 @@ export function App() {
   const [micActive, setMicActive] = useState(false);
   const [latestPitchP1, setLatestPitchP1] = useState<PitchResult | null>(null);
   const [latestPitchP2, setLatestPitchP2] = useState<PitchResult | null>(null);
+  const pitchP1Ref = useRef<PitchResult | null>(null);
+  const pitchP2Ref = useRef<PitchResult | null>(null);
   const [latencyOffset, setLatencyOffset] = useState(0);
   const [octaveTolerance, setOctaveTolerance] = useState(true);
 
@@ -100,7 +102,10 @@ export function App() {
       1,
       p1Config.micDevice || undefined,
       p1Config.channelRoute,
-      (pitch) => setLatestPitchP1(pitch)
+      (pitch) => {
+        pitchP1Ref.current = pitch;
+        if (isSettingsOpen) setLatestPitchP1(pitch);
+      }
     );
     cleanupP1Ref.current = cleanup1;
 
@@ -110,7 +115,10 @@ export function App() {
         2,
         p2Config.micDevice || undefined,
         p2Config.channelRoute,
-        (pitch) => setLatestPitchP2(pitch)
+        (pitch) => {
+          pitchP2Ref.current = pitch;
+          if (isSettingsOpen) setLatestPitchP2(pitch);
+        }
       );
       cleanupP2Ref.current = cleanup2;
     }
@@ -190,6 +198,8 @@ export function App() {
           <GameplayView
             song={currentSong}
             summary={currentSummary}
+            pitchP1Ref={pitchP1Ref}
+            pitchP2Ref={pitchP2Ref}
             latestPitchP1={latestPitchP1}
             latestPitchP2={latestPitchP2}
             isMultiplayer={isMultiplayer}

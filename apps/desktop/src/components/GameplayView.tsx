@@ -19,8 +19,10 @@ import { useGameInput } from '../hooks/useGameInput';
 interface GameplayViewProps {
   song: Song;
   summary: SongSummary;
-  latestPitchP1: PitchResult | null;
-  latestPitchP2: PitchResult | null;
+  pitchP1Ref?: React.MutableRefObject<PitchResult | null>;
+  pitchP2Ref?: React.MutableRefObject<PitchResult | null>;
+  latestPitchP1?: PitchResult | null;
+  latestPitchP2?: PitchResult | null;
   isMultiplayer: boolean;
   p1Config: PlayerConfig;
   p2Config?: PlayerConfig;
@@ -39,9 +41,11 @@ interface Particle {
   color: string;
 }
 
-export const GameplayView: React.FC<GameplayViewProps> = ({
+export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   song,
   summary,
+  pitchP1Ref,
+  pitchP2Ref,
   latestPitchP1,
   latestPitchP2,
   isMultiplayer,
@@ -77,6 +81,7 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
   const [syncToast, setSyncToast] = useState<string | null>(null);
   const liveOffsetRef = useRef(0);
   liveOffsetRef.current = liveOffsetMs;
+  const lastUiUpdateRef = useRef(0);
 
   // Player 1 stats
   const [scoreP1, setScoreP1] = useState(0);
@@ -96,10 +101,13 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
   const [goldenHitP2, setGoldenHitP2] = useState(0);
   const [totalGoldenP2, setTotalGoldenP2] = useState(0);
 
-  const latestPitchP1Ref = useRef(latestPitchP1);
-  latestPitchP1Ref.current = latestPitchP1;
-  const latestPitchP2Ref = useRef(latestPitchP2);
-  latestPitchP2Ref.current = latestPitchP2;
+  const fallbackPitchP1Ref = useRef<PitchResult | null>(null);
+  fallbackPitchP1Ref.current = latestPitchP1 ?? null;
+  const activePitchP1Ref = pitchP1Ref || fallbackPitchP1Ref;
+
+  const fallbackPitchP2Ref = useRef<PitchResult | null>(null);
+  fallbackPitchP2Ref.current = latestPitchP2 ?? null;
+  const activePitchP2Ref = pitchP2Ref || fallbackPitchP2Ref;
 
   const currentStatsRef = useRef({
     s1: 0, c1: 0, maxC1: 0, hit1: 0, tot1: 0, gHit1: 0, gTot1: 0,
@@ -230,6 +238,8 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
     });
     lastTickMsRef.current = clamped;
     lastTickTimestampRef.current = performance.now();
+    currentMsRef.current = clamped;
+    lastUiUpdateRef.current = 0;
     setCurrentMs(clamped);
   }, [song, summary]);
 
@@ -423,8 +433,7 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
       if (isPlaying) {
         const elapsed = Math.max(0, performance.now() - lastTickTimestampRef.current);
         localMs = lastTickMsRef.current + elapsed - liveOffsetRef.current;
-
-        setCurrentMs(localMs);
+        currentMsRef.current = localMs;
 
         // Find active notes
         let activeNoteP1 = null;
@@ -446,7 +455,7 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
         }
 
         // --- CHECK PLAYER 1 ---
-        const pitch1 = latestPitchP1Ref.current;
+        const pitch1 = activePitchP1Ref.current;
         if (activeNoteP1) {
           const isGolden = activeNoteP1.note_type === 'Golden' || activeNoteP1.note_type === 'RapGolden';
           const isFreestyle = activeNoteP1.note_type === 'Freestyle';
@@ -495,18 +504,10 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
           } else {
             c1 = 0;
           }
-
-          setScoreP1(Math.min(Math.round(s1), 10000));
-          setComboP1(c1);
-          setMaxComboP1(maxC1);
-          setNotesHitP1(hit1);
-          setTotalNotesP1(tot1);
-          setGoldenHitP1(gHit1);
-          setTotalGoldenP1(gTot1);
         }
 
         // --- CHECK PLAYER 2 ---
-        const pitch2 = latestPitchP2Ref.current;
+        const pitch2 = activePitchP2Ref.current;
         if (isMultiplayer && activeNoteP2) {
           const isGolden = activeNoteP2.note_type === 'Golden' || activeNoteP2.note_type === 'RapGolden';
           const isFreestyle = activeNoteP2.note_type === 'Freestyle';
@@ -555,20 +556,37 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
           } else {
             c2 = 0;
           }
-
-          setScoreP2(Math.min(Math.round(s2), 10000));
-          setComboP2(c2);
-          setMaxComboP2(maxC2);
-          setNotesHitP2(hit2);
-          setTotalNotesP2(tot2);
-          setGoldenHitP2(gHit2);
-          setTotalGoldenP2(gTot2);
         }
 
         currentStatsRef.current = {
           s1, c1, maxC1, hit1, tot1, gHit1, gTot1,
           s2, c2, maxC2, hit2, tot2, gHit2, gTot2,
         };
+
+        // Throttle React DOM UI updates to ~30 FPS (every 33ms) so React 18 can cleanly commit without render starvation
+        const now = performance.now();
+        if (now - lastUiUpdateRef.current >= 33) {
+          lastUiUpdateRef.current = now;
+          setCurrentMs(localMs);
+
+          setScoreP1(Math.min(Math.round(s1), 10000));
+          setComboP1(c1);
+          setMaxComboP1(maxC1);
+          setNotesHitP1(hit1);
+          setTotalNotesP1(tot1);
+          setGoldenHitP1(gHit1);
+          setTotalGoldenP1(gTot1);
+
+          if (isMultiplayer) {
+            setScoreP2(Math.min(Math.round(s2), 10000));
+            setComboP2(c2);
+            setMaxComboP2(maxC2);
+            setNotesHitP2(hit2);
+            setTotalNotesP2(tot2);
+            setGoldenHitP2(gHit2);
+            setTotalGoldenP2(gTot2);
+          }
+        }
 
         // Check completion:
         // 1. Audio has ended or reached within 200ms of audio duration
@@ -730,7 +748,7 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
     }
 
     // 2. Draw Player 1 Tone Height Bubble (Cyan Singing Orb)
-    const pitch1 = latestPitchP1Ref.current;
+    const pitch1 = activePitchP1Ref.current;
     if (pitch1 && pitch1.clarity > 0.4) {
       let displayPitch = pitch1.semitone;
       if (octaveTolerance) {
@@ -770,7 +788,7 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
     }
 
     // 3. Draw Player 2 Tone Height Bubble (Pink Singing Orb)
-    const pitch2 = latestPitchP2Ref.current;
+    const pitch2 = activePitchP2Ref.current;
     if (isMultiplayer && pitch2 && pitch2.clarity > 0.4) {
       let displayPitch = pitch2.semitone;
       if (octaveTolerance) {
@@ -1425,4 +1443,4 @@ export const GameplayView: React.FC<GameplayViewProps> = ({
       )}
     </div>
   );
-};
+});

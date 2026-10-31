@@ -328,7 +328,7 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
           {/* Linear Past Blackout: Strongly greys/blacks out everything before the current playhead linearly with time */}
           <div
             style={{ width: `${progressPercent}%` }}
-            className="absolute top-0 bottom-0 left-0 bg-black/80 backdrop-grayscale pointer-events-none z-10 transition-[width] duration-75 border-r border-cyan-300"
+            className="absolute top-0 bottom-0 left-0 bg-black/80 backdrop-grayscale pointer-events-none z-10 border-r border-cyan-300"
           />
 
           {/* Hover Ghost Needle (Only shown while hovering on track) */}
@@ -343,7 +343,7 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
         {/* Playhead Needle Cursor (Clean 1.5px glowing vertical indicator, NO circular bubble) */}
         <div
           style={{ left: `${progressPercent}%` }}
-          className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full pointer-events-none transition-all duration-75 z-20 ${
+          className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full pointer-events-none z-20 transition-[height,box-shadow] duration-150 ${
             showControls
               ? 'w-1.5 h-4 bg-white shadow-[0_0_8px_#22d3ee] ring-1 ring-cyan-400'
               : 'w-1 h-3 bg-cyan-300 shadow-[0_0_6px_#22d3ee]'

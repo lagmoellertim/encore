@@ -798,7 +798,7 @@ async fn start_media_playback(
     let app_handle = app.clone();
 
     tokio::spawn(async move {
-        let mut interval = tokio::time::interval(tokio::time::Duration::from_millis(16));
+        let mut interval = tokio::time::interval(tokio::time::Duration::from_millis(40));
         loop {
             interval.tick().await;
             let lock = player_arc.lock().await;
