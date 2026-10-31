@@ -148,9 +148,10 @@ export function App() {
     setIsMultiplayer(multiplayer);
     setCurrentSong(song);
     setCurrentSummary(summary);
-
-    await startMicsForGameplay(multiplayer);
     setGameState('playing');
+
+    // Initialize microphones concurrently without blocking song start
+    startMicsForGameplay(multiplayer).catch((err) => console.warn('Mic start warning:', err));
   };
 
   const handleFinishMatch = (results: MatchResults) => {
@@ -204,8 +205,8 @@ export function App() {
             summary={currentSummary}
             onPlayAgain={() => {
               if (currentSong && currentSummary) {
-                startMicsForGameplay(isMultiplayer);
                 setGameState('playing');
+                startMicsForGameplay(isMultiplayer).catch((err) => console.warn('Mic start warning:', err));
               }
             }}
             onBackToLibrary={() => {
