@@ -83,7 +83,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
 
   return (
     <div className="flex-1 flex flex-col items-center justify-center p-8 bg-gradient-to-b from-[#0F131E] to-aura-bg select-none overflow-y-auto">
-      <div className={`w-full ${isMulti ? 'max-w-3xl' : 'max-w-xl'} bg-aura-card border border-aura-border rounded-3xl p-8 shadow-2xl flex flex-col items-center text-center relative overflow-hidden animate-in fade-in zoom-in-95 duration-300`}>
+      <div className={`w-full ${singers.length > 2 ? 'max-w-5xl' : isMulti ? 'max-w-3xl' : 'max-w-xl'} bg-aura-card border border-aura-border rounded-3xl p-8 shadow-2xl flex flex-col items-center text-center relative overflow-hidden animate-in fade-in zoom-in-95 duration-300`}>
         {/* Glow */}
         <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-80 bg-aura-accent/20 rounded-full blur-3xl pointer-events-none"></div>
 
@@ -109,12 +109,13 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         <h2 className="text-xl font-bold text-white truncate max-w-md">{summary.title}</h2>
         <p className="text-xs font-semibold text-aura-accent truncate mt-0.5">{summary.artist}</p>
 
-        {/* Multiplayer Split Card or Solo View */}
+        {/* Multiplayer Split Card or Solo View (Arbitrary Singers Support) */}
         {isMulti && singers.length > 1 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full my-6 text-left">
+          <div className={`grid grid-cols-1 ${singers.length === 2 ? 'md:grid-cols-2' : singers.length === 3 ? 'md:grid-cols-3' : 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'} gap-4 w-full my-6 text-left`}>
             {singers.map((s) => {
               const color = s.mic.color || '#06B6D4';
               const isWinner = s.stats.score === highestScore && !isTied;
+              const rank = sortedSingers.findIndex((item) => item.player.id === s.player.id && item.trackNumber === s.trackNumber) + 1;
 
               return (
                 <div
@@ -131,11 +132,15 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                         style={{ backgroundColor: color }}
                         className="w-3 h-3 rounded-full ring-2 ring-white/20"
                       />
-                      <span style={{ color }} className="text-sm font-black">{s.player.name}</span>
+                      <span style={{ color }} className="text-sm font-black truncate max-w-[130px]">{s.player.name}</span>
                     </div>
-                    {isWinner && <Crown className="w-5 h-5 text-amber-400 fill-amber-400" />}
+                    {isWinner ? (
+                      <Crown className="w-5 h-5 text-amber-400 fill-amber-400 flex-shrink-0" />
+                    ) : (
+                      <span className="text-xs font-mono font-bold text-slate-500">#{rank}</span>
+                    )}
                   </div>
-                  <div className="text-4xl font-black font-mono text-white">{s.stats.score.toLocaleString()}</div>
+                  <div className="text-3xl font-black font-mono text-white">{s.stats.score.toLocaleString()}</div>
                   <div className="text-[10px] uppercase font-bold text-slate-400 mt-1 mb-4">Final Score</div>
 
                   <div className="space-y-2 text-xs">

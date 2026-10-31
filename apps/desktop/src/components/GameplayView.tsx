@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { Play, Pause, LogOut, Flame, Swords, Crown, RotateCcw, Mic } from 'lucide-react';
-import { Song, SongSummary, PitchResult, ScoreStats, PlayerConfig, MatchResults, ActiveSinger } from '../types';
+import { Song, SongSummary, PitchResult, ScoreStats, PlayerConfig, MatchResults, ActiveSinger, PlayerMatchResult } from '../types';
 import {
   getMediaUrl,
   startMediaPlayback,
@@ -73,28 +73,39 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const singer1 = useMemo<ActiveSinger>(() => {
-    return (
-      singers?.find((s) => s.trackNumber === 1) ||
-      singers?.[0] ||
-      (p1Config ? { player: p1Config, mic: DEFAULT_SINGER1.mic, trackNumber: 1 } : DEFAULT_SINGER1)
-    );
-  }, [singers, p1Config]);
+  const normalizedSingers = useMemo<ActiveSinger[]>(() => {
+    if (singers && singers.length > 0) return singers;
+    if (p1Config) {
+      const res: ActiveSinger[] = [{
+        player: p1Config,
+        mic: { id: 'mic-1', name: 'Microphone 1', color: p1Config.color || '#06B6D4', deviceId: '', deviceName: '', channel: 1 },
+        trackNumber: 1,
+      }];
+      if (isMultiplayer && p2Config) {
+        res.push({
+          player: p2Config,
+          mic: { id: 'mic-2', name: 'Microphone 2', color: p2Config.color || '#EC4899', deviceId: '', deviceName: '', channel: 2 },
+          trackNumber: 2,
+        });
+      }
+      return res;
+    }
+    return [DEFAULT_SINGER1];
+  }, [singers, p1Config, p2Config, isMultiplayer]);
 
-  const singer2 = useMemo<ActiveSinger | undefined>(() => {
-    return (
-      singers?.find((s) => s.trackNumber === 2) ||
-      (singers && singers.length > 1 ? singers[1] : undefined) ||
-      (p2Config ? { player: p2Config, mic: DEFAULT_SINGER2.mic, trackNumber: 2 } : undefined)
-    );
-  }, [singers, p2Config]);
-
-  const isMulti = Boolean((singers && singers.length > 1) || isMultiplayer);
+  const singer1 = normalizedSingers[0] || DEFAULT_SINGER1;
+  const singer2 = normalizedSingers[1];
+  const isMulti = normalizedSingers.length > 1;
 
   const p1Color = singer1.mic.color || '#06B6D4';
   const p2Color = singer2?.mic?.color || '#EC4899';
   const p1Name = singer1.player.name || 'Player 1';
   const p2Name = singer2?.player?.name || 'Player 2';
+
+  const track1Singers = useMemo(() => normalizedSingers.filter((s) => s.trackNumber === 1), [normalizedSingers]);
+  const track2Singers = useMemo(() => normalizedSingers.filter((s) => s.trackNumber === 2), [normalizedSingers]);
+  const track1Label = track1Singers.length > 0 ? track1Singers.map((s) => s.player.name).join(' & ') : (summary.p1_name || song.header.p1_name || 'Part 1');
+  const track2Label = track2Singers.length > 0 ? track2Singers.map((s) => s.player.name).join(' & ') : (summary.p2_name || song.header.p2_name || 'Part 2');
 
   // Resolved media & stream URLs
   const [rustVideoStreamUrl, setRustVideoStreamUrl] = useState<string | null>(null);
@@ -128,23 +139,29 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   liveOffsetRef.current = liveOffsetMs;
   const lastUiUpdateRef = useRef(0);
 
-  // Player 1 stats
-  const [scoreP1, setScoreP1] = useState(0);
-  const [comboP1, setComboP1] = useState(0);
-  const [maxComboP1, setMaxComboP1] = useState(0);
-  const [notesHitP1, setNotesHitP1] = useState(0);
-  const [totalNotesP1, setTotalNotesP1] = useState(0);
-  const [goldenHitP1, setGoldenHitP1] = useState(0);
-  const [totalGoldenP1, setTotalGoldenP1] = useState(0);
+  interface LiveSingerStats {
+    s: number;
+    c: number;
+    maxC: number;
+    hit: number;
+    tot: number;
+    gHit: number;
+    gTot: number;
+  }
 
-  // Player 2 stats (if multiplayer)
-  const [scoreP2, setScoreP2] = useState(0);
-  const [comboP2, setComboP2] = useState(0);
-  const [maxComboP2, setMaxComboP2] = useState(0);
-  const [notesHitP2, setNotesHitP2] = useState(0);
-  const [totalNotesP2, setTotalNotesP2] = useState(0);
-  const [goldenHitP2, setGoldenHitP2] = useState(0);
-  const [totalGoldenP2, setTotalGoldenP2] = useState(0);
+  // Live singer scoring states (Arbitrary Singers Support)
+  const [singerStatsList, setSingerStatsList] = useState<LiveSingerStats[]>(() =>
+    normalizedSingers.map(() => ({ s: 0, c: 0, maxC: 0, hit: 0, tot: 0, gHit: 0, gTot: 0 }))
+  );
+  const currentStatsRef = useRef<LiveSingerStats[]>(
+    normalizedSingers.map(() => ({ s: 0, c: 0, maxC: 0, hit: 0, tot: 0, gHit: 0, gTot: 0 }))
+  );
+
+  const scoreP1 = Math.min(Math.round(singerStatsList[0]?.s || 0), 10000);
+  const comboP1 = singerStatsList[0]?.c || 0;
+  const scoreP2 = Math.min(Math.round(singerStatsList[1]?.s || 0), 10000);
+  const comboP2 = singerStatsList[1]?.c || 0;
+  const scoreDiff = scoreP1 - scoreP2;
 
   const fallbackPitchP1Ref = useRef<PitchResult | null>(null);
   fallbackPitchP1Ref.current = latestPitchP1 ?? null;
@@ -153,11 +170,6 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   const fallbackPitchP2Ref = useRef<PitchResult | null>(null);
   fallbackPitchP2Ref.current = latestPitchP2 ?? null;
   const activePitchP2Ref = pitchP2Ref || fallbackPitchP2Ref;
-
-  const currentStatsRef = useRef({
-    s1: 0, c1: 0, maxC1: 0, hit1: 0, tot1: 0, gHit1: 0, gTot1: 0,
-    s2: 0, c2: 0, maxC2: 0, hit2: 0, tot2: 0, gHit2: 0, gTot2: 0,
-  });
   const hasFinishedRef = useRef(false);
 
   const particlesRef = useRef<Particle[]>([]);
@@ -410,50 +422,41 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
 
     stopMediaPlayback().catch(() => {});
 
-    const stats = currentStatsRef.current;
-    const finalScore1 = Math.min(Math.round(stats.s1), 10000);
-    const acc1 = stats.tot1 > 0 ? (stats.hit1 / stats.tot1) * 100 : 0;
-    const stats1: ScoreStats = {
-      score: finalScore1,
-      combo: stats.c1,
-      maxCombo: stats.maxC1,
-      notesHit: stats.hit1,
-      totalNotes: stats.tot1,
-      goldenHit: stats.gHit1,
-      totalGolden: stats.gTot1,
-      accuracy: Math.round(acc1 * 10) / 10,
-      rating: calculateRating(finalScore1),
-    };
-
-    let stats2: ScoreStats | undefined = undefined;
-    if (isMulti) {
-      const finalScore2 = Math.min(Math.round(stats.s2), 10000);
-      const acc2 = stats.tot2 > 0 ? (stats.hit2 / stats.tot2) * 100 : 0;
-      stats2 = {
-        score: finalScore2,
-        combo: stats.c2,
-        maxCombo: stats.maxC2,
-        notesHit: stats.hit2,
-        totalNotes: stats.tot2,
-        goldenHit: stats.gHit2,
-        totalGolden: stats.gTot2,
-        accuracy: Math.round(acc2 * 10) / 10,
-        rating: calculateRating(finalScore2),
+    const statsArray = currentStatsRef.current;
+    const playerResults: PlayerMatchResult[] = normalizedSingers.map((singer, idx) => {
+      const st = statsArray[idx] || { s: 0, c: 0, maxC: 0, hit: 0, tot: 0, gHit: 0, gTot: 0 };
+      const finalScore = Math.min(Math.round(st.s), 10000);
+      const acc = st.tot > 0 ? (st.hit / st.tot) * 100 : 0;
+      const scoreStats: ScoreStats = {
+        score: finalScore,
+        combo: st.c,
+        maxCombo: st.maxC,
+        notesHit: st.hit,
+        totalNotes: st.tot,
+        goldenHit: st.gHit,
+        totalGolden: st.gTot,
+        accuracy: Math.round(acc * 10) / 10,
+        rating: calculateRating(finalScore),
       };
-    }
+      return {
+        player: singer.player,
+        mic: singer.mic,
+        trackNumber: singer.trackNumber,
+        stats: scoreStats,
+      };
+    });
 
     onFinishMatch({
-      isMultiplayer: isMulti,
-      singers: [
-        { player: singer1.player, mic: singer1.mic, stats: stats1, trackNumber: 1 },
-        ...(singer2 && stats2 ? [{ player: singer2.player, mic: singer2.mic, stats: stats2, trackNumber: 2 }] : []),
-      ],
-      p1: stats1,
-      p2: stats2,
-      p1Config: singer1.player,
-      p2Config: singer2?.player,
+      isMultiplayer: normalizedSingers.length > 1,
+      singers: playerResults,
+      p1: playerResults[0]?.stats || {
+        score: 0, combo: 0, maxCombo: 0, notesHit: 0, totalNotes: 0, goldenHit: 0, totalGolden: 0, accuracy: 0, rating: 'Tone Deaf',
+      },
+      p2: playerResults[1]?.stats,
+      p1Config: normalizedSingers[0]?.player || { id: 1, name: 'Player 1' },
+      p2Config: normalizedSingers[1]?.player,
     });
-  }, [isMulti, onFinishMatch, singer1, singer2]);
+  }, [normalizedSingers, onFinishMatch]);
 
   const finishMatchRef = useRef(finishMatch);
   finishMatchRef.current = finishMatch;
@@ -463,22 +466,6 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     let animationFrameId: number;
     let lastTimestamp = performance.now();
     let localMs = 0;
-
-    let s1 = currentStatsRef.current.s1;
-    let c1 = currentStatsRef.current.c1;
-    let maxC1 = currentStatsRef.current.maxC1;
-    let hit1 = currentStatsRef.current.hit1;
-    let tot1 = currentStatsRef.current.tot1;
-    let gHit1 = currentStatsRef.current.gHit1;
-    let gTot1 = currentStatsRef.current.gTot1;
-
-    let s2 = currentStatsRef.current.s2;
-    let c2 = currentStatsRef.current.c2;
-    let maxC2 = currentStatsRef.current.maxC2;
-    let hit2 = currentStatsRef.current.hit2;
-    let tot2 = currentStatsRef.current.tot2;
-    let gHit2 = currentStatsRef.current.gHit2;
-    let gTot2 = currentStatsRef.current.gTot2;
 
     const loop = (timestamp: number) => {
       const delta = timestamp - lastTimestamp;
@@ -495,157 +482,96 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         localMs = lastTickMsRef.current + elapsed - liveOffsetRef.current;
         currentMsRef.current = localMs;
 
-        // Find active notes
-        let activeNoteP1 = null;
-        let activeNoteP2 = null;
+        // Process pitch tracking & scoring for each singer
+        const stats = currentStatsRef.current;
+        for (let i = 0; i < normalizedSingers.length; i++) {
+          const singer = normalizedSingers[i];
+          const st = stats[i];
+          if (!st) continue;
 
-        for (const line of song.lines) {
-          if (localMs >= line.start_ms && localMs <= line.end_ms) {
-            for (const note of line.notes) {
-              if (localMs >= note.start_ms && localMs < note.end_ms) {
-                if (!song.is_duet || line.player === 1) {
-                  activeNoteP1 = note;
-                }
-                if (!song.is_duet || line.player === 2) {
-                  activeNoteP2 = note;
+          // Find active note for this singer at localMs
+          let activeNote = null;
+          for (const line of song.lines) {
+            if (localMs >= line.start_ms && localMs <= line.end_ms) {
+              if (song.is_duet && singer.trackNumber > 0 && line.player && line.player !== singer.trackNumber) {
+                continue;
+              }
+              for (const note of line.notes) {
+                if (localMs >= note.start_ms && localMs < note.end_ms) {
+                  activeNote = note;
+                  break;
                 }
               }
+              if (activeNote) break;
+            }
+          }
+
+          // Pitch input for this singer
+          const pitch =
+            (micPitchRefs?.current && micPitchRefs.current[singer.mic.id]) ||
+            (i === 0 ? activePitchP1Ref.current : i === 1 ? activePitchP2Ref.current : null);
+
+          if (activeNote) {
+            const isGolden = activeNote.note_type === 'Golden' || activeNote.note_type === 'RapGolden';
+            const isFreestyle = activeNote.note_type === 'Freestyle';
+
+            if (isGolden) st.gTot++;
+            else if (!isFreestyle) st.tot++;
+
+            let match = false;
+            if (isFreestyle) {
+              match = true;
+            } else if (pitch && pitch.clarity > 0.45) {
+              const diff = pitch.semitone - activeNote.pitch;
+              if (octaveTolerance) {
+                const mod = ((diff % 12) + 12) % 12;
+                match = mod === 0 || mod === 1 || mod === 11;
+              } else {
+                match = Math.abs(diff) <= 1;
+              }
+            }
+
+            if (match) {
+              st.c++;
+              if (st.c > st.maxC) st.maxC = st.c;
+
+              const totalReg = (singer.trackNumber === 2 ? totalRegularBeatsP2 : totalRegularBeatsP1) || 100;
+              const totalGold = (singer.trackNumber === 2 ? totalGoldenBeatsP2 : totalGoldenBeatsP1) || 20;
+
+              if (isGolden) {
+                st.gHit++;
+                st.s += (1000 / totalGold) * (delta / 125);
+              } else {
+                st.hit++;
+                st.s += (9000 / totalReg) * (delta / 125);
+              }
+
+              const canvas = canvasRef.current;
+              if (canvas) {
+                const cursorX = canvas.width * 0.25;
+                const pitchY = pitchToY(activeNote.pitch, canvas.height, minPitch, maxPitch);
+                particlesRef.current.push({
+                  x: cursorX,
+                  y: pitchY,
+                  vx: (Math.random() - 0.5) * 5,
+                  vy: (Math.random() - 0.5) * 5,
+                  life: 1.0,
+                  maxLife: 20 + Math.random() * 15,
+                  color: isGolden ? '#F59E0B' : singer.mic.color || '#06B6D4',
+                });
+              }
+            } else {
+              st.c = 0;
             }
           }
         }
-
-        // --- CHECK PLAYER 1 ---
-        const pitch1 = (micPitchRefs?.current && micPitchRefs.current[singer1.mic.id]) || activePitchP1Ref.current;
-        if (activeNoteP1) {
-          const isGolden = activeNoteP1.note_type === 'Golden' || activeNoteP1.note_type === 'RapGolden';
-          const isFreestyle = activeNoteP1.note_type === 'Freestyle';
-
-          if (isGolden) gTot1++;
-          else if (!isFreestyle) tot1++;
-
-          let match1 = false;
-          if (isFreestyle) {
-            match1 = true;
-          } else if (pitch1 && pitch1.clarity > 0.45) {
-            const diff = pitch1.semitone - activeNoteP1.pitch;
-            if (octaveTolerance) {
-              const mod = ((diff % 12) + 12) % 12;
-              match1 = mod === 0 || mod === 1 || mod === 11;
-            } else {
-              match1 = Math.abs(diff) <= 1;
-            }
-          }
-
-          if (match1) {
-            c1++;
-            if (c1 > maxC1) maxC1 = c1;
-            if (isGolden) {
-              gHit1++;
-              s1 += (1000 / totalGoldenBeatsP1) * (delta / 125);
-            } else {
-              hit1++;
-              s1 += (9000 / totalRegularBeatsP1) * (delta / 125);
-            }
-
-            const canvas = canvasRef.current;
-            if (canvas) {
-              const cursorX = canvas.width * 0.25;
-              const pitchY = pitchToY(activeNoteP1.pitch, canvas.height, minPitch, maxPitch);
-              particlesRef.current.push({
-                x: cursorX,
-                y: pitchY,
-                vx: (Math.random() - 0.5) * 5,
-                vy: (Math.random() - 0.5) * 5,
-                life: 1.0,
-                maxLife: 20 + Math.random() * 15,
-                color: isGolden ? '#F59E0B' : p1Color,
-              });
-            }
-          } else {
-            c1 = 0;
-          }
-        }
-
-        // --- CHECK PLAYER 2 ---
-        const pitch2 = singer2 ? ((micPitchRefs?.current && micPitchRefs.current[singer2.mic.id]) || activePitchP2Ref.current) : null;
-        if (isMulti && activeNoteP2) {
-          const isGolden = activeNoteP2.note_type === 'Golden' || activeNoteP2.note_type === 'RapGolden';
-          const isFreestyle = activeNoteP2.note_type === 'Freestyle';
-
-          if (isGolden) gTot2++;
-          else if (!isFreestyle) tot2++;
-
-          let match2 = false;
-          if (isFreestyle) {
-            match2 = true;
-          } else if (pitch2 && pitch2.clarity > 0.45) {
-            const diff = pitch2.semitone - activeNoteP2.pitch;
-            if (octaveTolerance) {
-              const mod = ((diff % 12) + 12) % 12;
-              match2 = mod === 0 || mod === 1 || mod === 11;
-            } else {
-              match2 = Math.abs(diff) <= 1;
-            }
-          }
-
-          if (match2) {
-            c2++;
-            if (c2 > maxC2) maxC2 = c2;
-            if (isGolden) {
-              gHit2++;
-              s2 += (1000 / totalGoldenBeatsP2) * (delta / 125);
-            } else {
-              hit2++;
-              s2 += (9000 / totalRegularBeatsP2) * (delta / 125);
-            }
-
-            const canvas = canvasRef.current;
-            if (canvas) {
-              const cursorX = canvas.width * 0.25;
-              const pitchY = pitchToY(activeNoteP2.pitch, canvas.height, minPitch, maxPitch);
-              particlesRef.current.push({
-                x: cursorX,
-                y: pitchY,
-                vx: (Math.random() - 0.5) * 5,
-                vy: (Math.random() - 0.5) * 5,
-                life: 1.0,
-                maxLife: 20 + Math.random() * 15,
-                color: isGolden ? '#F59E0B' : p2Color,
-              });
-            }
-          } else {
-            c2 = 0;
-          }
-        }
-
-        currentStatsRef.current = {
-          s1, c1, maxC1, hit1, tot1, gHit1, gTot1,
-          s2, c2, maxC2, hit2, tot2, gHit2, gTot2,
-        };
 
         // Throttle React DOM UI updates to ~30 FPS (every 33ms) so React 18 can cleanly commit without render starvation
         const now = performance.now();
         if (now - lastUiUpdateRef.current >= 33) {
           lastUiUpdateRef.current = now;
           setCurrentMs(localMs);
-
-          setScoreP1(Math.min(Math.round(s1), 10000));
-          setComboP1(c1);
-          setMaxComboP1(maxC1);
-          setNotesHitP1(hit1);
-          setTotalNotesP1(tot1);
-          setGoldenHitP1(gHit1);
-          setTotalGoldenP1(gTot1);
-
-          if (isMulti) {
-            setScoreP2(Math.min(Math.round(s2), 10000));
-            setComboP2(c2);
-            setMaxComboP2(maxC2);
-            setNotesHitP2(hit2);
-            setTotalNotesP2(tot2);
-            setGoldenHitP2(gHit2);
-            setTotalGoldenP2(gTot2);
-          }
+          setSingerStatsList(stats.map((s) => ({ ...s })));
         }
 
         // Check completion:
@@ -796,16 +722,20 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         ctx.save();
         ctx.fillStyle = isCurrent ? '#FFFFFF' : 'rgba(255, 255, 255, 0.9)';
         ctx.font = 'bold 12px Plus Jakarta Sans, sans-serif';
-        const label = song.is_duet ? `[${isP1 ? p1Name : p2Name}] ${note.lyric.trim()}` : note.lyric.trim();
+        const label = song.is_duet ? `[${isP1 ? track1Label : track2Label}] ${note.lyric.trim()}` : note.lyric.trim();
         ctx.fillText(label, noteX + 6, noteY - bubbleHeight / 2 - 5);
         ctx.restore();
       }
     }
 
-    // 2. Draw Player 1 Tone Height Bubble (Singer 1 Orb)
-    const pitch1 = (micPitchRefs?.current && micPitchRefs.current[singer1.mic.id]) || activePitchP1Ref.current;
-    if (pitch1 && pitch1.clarity > 0.4) {
-      let displayPitch = pitch1.semitone;
+    // 2. Draw Tone Height Bubbles for all active singers (Arbitrary Singers Support)
+    normalizedSingers.forEach((singer, sIdx) => {
+      const pitch =
+        (micPitchRefs?.current && micPitchRefs.current[singer.mic.id]) ||
+        (sIdx === 0 ? activePitchP1Ref.current : sIdx === 1 ? activePitchP2Ref.current : null);
+      if (!pitch || pitch.clarity <= 0.4) return;
+
+      let displayPitch = pitch.semitone;
       if (octaveTolerance) {
         if (currentActiveNote) {
           const diff = displayPitch - currentActiveNote.pitch;
@@ -817,67 +747,40 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         }
       }
 
-      const p1Y = pitchToY(displayPitch, height, minPitch, maxPitch);
+      const orbY = pitchToY(displayPitch, height, minPitch, maxPitch);
+      const color = singer.mic.color || '#06B6D4';
+      const orbX = playheadX + (normalizedSingers.length > 1 ? (sIdx - (normalizedSingers.length - 1) / 2) * 10 : 0);
 
       ctx.save();
       // Outer glowing halo
       ctx.beginPath();
-      ctx.arc(playheadX, p1Y, 14, 0, Math.PI * 2);
-      ctx.fillStyle = `${p1Color}40`;
+      ctx.arc(orbX, orbY, 14, 0, Math.PI * 2);
+      ctx.fillStyle = `${color}40`;
       ctx.fill();
 
       // Main tone bubble
       ctx.beginPath();
-      ctx.arc(playheadX, p1Y, 8, 0, Math.PI * 2);
-      ctx.fillStyle = p1Color;
-      ctx.shadowColor = p1Color;
+      ctx.arc(orbX, orbY, 8, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.shadowColor = color;
       ctx.shadowBlur = 24;
       ctx.fill();
 
       // Core highlight
       ctx.beginPath();
-      ctx.arc(playheadX - 2, p1Y - 2, 3, 0, Math.PI * 2);
+      ctx.arc(orbX - 2, orbY - 2, 3, 0, Math.PI * 2);
       ctx.fillStyle = '#FFFFFF';
       ctx.fill();
-      ctx.restore();
-    }
 
-    // 3. Draw Player 2 Tone Height Bubble (Singer 2 Orb)
-    const pitch2 = singer2 ? ((micPitchRefs?.current && micPitchRefs.current[singer2.mic.id]) || activePitchP2Ref.current) : null;
-    if (isMulti && pitch2 && pitch2.clarity > 0.4) {
-      let displayPitch = pitch2.semitone;
-      if (octaveTolerance) {
-        if (currentActiveNote) {
-          const diff = displayPitch - currentActiveNote.pitch;
-          const octaves = Math.round(diff / 12);
-          displayPitch = displayPitch - octaves * 12;
-        } else {
-          while (displayPitch < minPitch) displayPitch += 12;
-          while (displayPitch > maxPitch) displayPitch -= 12;
-        }
+      // Singer badge (P1, P2, P3...) if multiple singers
+      if (normalizedSingers.length > 1) {
+        ctx.font = 'bold 9px monospace';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.fillText(`P${sIdx + 1}`, orbX, orbY - 12);
       }
-
-      const p2Y = pitchToY(displayPitch, height, minPitch, maxPitch);
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(playheadX + 4, p2Y, 14, 0, Math.PI * 2);
-      ctx.fillStyle = `${p2Color}40`;
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(playheadX + 4, p2Y, 8, 0, Math.PI * 2);
-      ctx.fillStyle = p2Color;
-      ctx.shadowColor = p2Color;
-      ctx.shadowBlur = 24;
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(playheadX + 2, p2Y - 2, 3, 0, Math.PI * 2);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fill();
       ctx.restore();
-    }
+    });
 
     // 4. Draw Particles
     for (let i = particlesRef.current.length - 1; i >= 0; i--) {
@@ -1026,25 +929,21 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     return getLineStatus(p2Lines, currentMs);
   }, [song.lines, song.is_duet, currentMs]);
 
-  const scoreDiff = scoreP1 - scoreP2;
-
   const [pauseMenuIdx, setPauseMenuIdx] = useState(0);
 
   const handleRestart = () => {
     hasFinishedRef.current = false;
-    currentStatsRef.current = {
-      s1: 0, c1: 0, maxC1: 0, hit1: 0, tot1: 0, gHit1: 0, gTot1: 0,
-      s2: 0, c2: 0, maxC2: 0, hit2: 0, tot2: 0, gHit2: 0, gTot2: 0,
-    };
+    currentStatsRef.current = normalizedSingers.map(() => ({
+      s: 0, c: 0, maxC: 0, hit: 0, tot: 0, gHit: 0, gTot: 0,
+    }));
     seekMediaPlayback(0).catch(() => {});
     resumeMediaPlayback().catch(() => {});
     lastTickMsRef.current = 0;
     lastTickTimestampRef.current = performance.now();
     setCurrentMs(0);
-    setScoreP1(0);
-    setScoreP2(0);
-    setComboP1(0);
-    setComboP2(0);
+    setSingerStatsList(normalizedSingers.map(() => ({
+      s: 0, c: 0, maxC: 0, hit: 0, tot: 0, gHit: 0, gTot: 0,
+    })));
     setIsPlaying(true);
   };
 
@@ -1129,85 +1028,138 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         <div className="absolute inset-0 bg-gradient-to-t from-black via-black/50 to-black/80" />
       </div>
 
-      {/* Top HUD Overlay */}
-      <div className="absolute top-0 left-0 right-0 z-20 px-8 py-4 flex items-center justify-between bg-gradient-to-b from-black/90 via-black/60 to-transparent">
-        {/* Left: Player 1 Status */}
-        <div className="flex items-center space-x-4">
-          <div
-            style={{ backgroundColor: `${p1Color}33`, borderColor: `${p1Color}66`, color: p1Color }}
-            className="w-11 h-11 rounded-2xl border flex items-center justify-center font-black shadow-lg"
-          >
-            P1
-          </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <span style={{ color: p1Color }} className="text-sm font-black">{p1Name}</span>
-              {comboP1 > 2 && (
-                <span
-                  style={{ backgroundColor: `${p1Color}40`, color: '#FFFFFF' }}
-                  className="text-[10px] px-2 py-0.5 rounded-full font-mono font-bold"
-                >
-                  {comboP1}x Streak
-                </span>
-              )}
-            </div>
-            <div className="text-2xl font-black font-mono text-white tracking-tight">
-              {scoreP1.toLocaleString()} <span className="text-xs text-slate-400 font-normal">pts</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Center: Song info or Battle Leader */}
-        <div className="flex flex-col items-center">
-          {isMulti ? (
-            <div className="flex items-center space-x-2 px-4 py-1.5 rounded-full bg-aura-card border border-aura-border shadow-lg">
-              <Swords className="w-4 h-4 text-aura-gold" />
-              <span className="text-xs font-black font-mono">
-                {scoreDiff > 50
-                  ? `${p1Name} +${scoreDiff} Leading`
-                  : scoreDiff < -50
-                  ? `${p2Name} +${Math.abs(scoreDiff)} Leading`
-                  : 'Tied Match!'}
-              </span>
-            </div>
-          ) : (
-            <div className="text-center">
-              <h2 className="text-sm font-black text-white truncate max-w-xs">{song.header.title}</h2>
-              <p className="text-[11px] font-semibold text-aura-accent truncate">{song.header.artist}</p>
-            </div>
-          )}
-        </div>
-
-        {/* Right: Player 2 Status or Controls */}
-        <div className="flex items-center space-x-5">
-          {isMulti && (
-            <div className="flex items-center space-x-4 text-right">
-              <div>
-                <div className="flex items-center justify-end space-x-2">
-                  {comboP2 > 2 && (
-                    <span
-                      style={{ backgroundColor: `${p2Color}40`, color: '#FFFFFF' }}
-                      className="text-[10px] px-2 py-0.5 rounded-full font-mono font-bold"
-                    >
-                      {comboP2}x Streak
-                    </span>
-                  )}
-                  <span style={{ color: p2Color }} className="text-sm font-black">{p2Name}</span>
-                </div>
-                <div className="text-2xl font-black font-mono text-white tracking-tight">
-                  {scoreP2.toLocaleString()} <span className="text-xs text-slate-400 font-normal">pts</span>
-                </div>
-              </div>
+      {/* Top HUD Overlay (Supports Arbitrary Many Singers) */}
+      <div className="absolute top-0 left-0 right-0 z-20 px-8 py-3.5 flex items-center justify-between bg-gradient-to-b from-black/90 via-black/60 to-transparent">
+        {normalizedSingers.length <= 2 ? (
+          <>
+            {/* Left: Player 1 Status */}
+            <div className="flex items-center space-x-4">
               <div
-                style={{ backgroundColor: `${p2Color}33`, borderColor: `${p2Color}66`, color: p2Color }}
+                style={{ backgroundColor: `${p1Color}33`, borderColor: `${p1Color}66`, color: p1Color }}
                 className="w-11 h-11 rounded-2xl border flex items-center justify-center font-black shadow-lg"
               >
-                P2
+                P1
+              </div>
+              <div>
+                <div className="flex items-center space-x-2">
+                  <span style={{ color: p1Color }} className="text-sm font-black">{p1Name}</span>
+                  {comboP1 > 2 && (
+                    <span
+                      style={{ backgroundColor: `${p1Color}40`, color: '#FFFFFF' }}
+                      className="text-[10px] px-2 py-0.5 rounded-full font-mono font-bold"
+                    >
+                      {comboP1}x Streak
+                    </span>
+                  )}
+                </div>
+                <div className="text-2xl font-black font-mono text-white tracking-tight">
+                  {scoreP1.toLocaleString()} <span className="text-xs text-slate-400 font-normal">pts</span>
+                </div>
               </div>
             </div>
-          )}
 
-          {/* Dual-Track Vocal Guide / Instrumental Balance Slider */}
+            {/* Center: Song info or Battle Leader */}
+            <div className="flex flex-col items-center">
+              {isMulti ? (
+                <div className="flex items-center space-x-2 px-4 py-1.5 rounded-full bg-aura-card border border-aura-border shadow-lg">
+                  <Swords className="w-4 h-4 text-aura-gold" />
+                  <span className="text-xs font-black font-mono">
+                    {scoreDiff > 50
+                      ? `${p1Name} +${scoreDiff} Leading`
+                      : scoreDiff < -50
+                      ? `${p2Name} +${Math.abs(scoreDiff)} Leading`
+                      : 'Tied Match!'}
+                  </span>
+                </div>
+              ) : (
+                <div className="text-center">
+                  <h2 className="text-sm font-black text-white truncate max-w-xs">{song.header.title}</h2>
+                  <p className="text-[11px] font-semibold text-aura-accent truncate">{song.header.artist}</p>
+                </div>
+              )}
+            </div>
+
+            {/* Right: Player 2 Status */}
+            {isMulti && (
+              <div className="flex items-center space-x-4 text-right">
+                <div>
+                  <div className="flex items-center justify-end space-x-2">
+                    {comboP2 > 2 && (
+                      <span
+                        style={{ backgroundColor: `${p2Color}40`, color: '#FFFFFF' }}
+                        className="text-[10px] px-2 py-0.5 rounded-full font-mono font-bold"
+                      >
+                        {comboP2}x Streak
+                      </span>
+                    )}
+                    <span style={{ color: p2Color }} className="text-sm font-black">{p2Name}</span>
+                  </div>
+                  <div className="text-2xl font-black font-mono text-white tracking-tight">
+                    {scoreP2.toLocaleString()} <span className="text-xs text-slate-400 font-normal">pts</span>
+                  </div>
+                </div>
+                <div
+                  style={{ backgroundColor: `${p2Color}33`, borderColor: `${p2Color}66`, color: p2Color }}
+                  className="w-11 h-11 rounded-2xl border flex items-center justify-center font-black shadow-lg"
+                >
+                  P2
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          /* Multi-Singer Party Bar (3+ singers) */
+          <div className="flex items-center space-x-2.5 max-w-4xl overflow-x-auto py-1 pr-4 custom-scrollbar">
+            {normalizedSingers.map((singer, idx) => {
+              const st = singerStatsList[idx];
+              const score = Math.min(Math.round(st?.s || 0), 10000);
+              const combo = st?.c || 0;
+              const color = singer.mic.color || '#06B6D4';
+              const highestScore = Math.max(...singerStatsList.map((s) => Math.min(Math.round(s.s), 10000)));
+              const isLeader = score === highestScore && score > 0;
+
+              return (
+                <div
+                  key={`${singer.player.id}-${idx}`}
+                  style={{
+                    borderColor: isLeader ? `${color}80` : 'rgba(255,255,255,0.12)',
+                    backgroundColor: isLeader ? `${color}15` : 'rgba(0,0,0,0.5)',
+                  }}
+                  className="flex items-center space-x-2 px-2.5 py-1.5 rounded-xl backdrop-blur-md border shadow-md flex-shrink-0"
+                >
+                  <div
+                    style={{ backgroundColor: `${color}33`, color }}
+                    className="w-7 h-7 rounded-lg flex items-center justify-center font-black text-xs relative flex-shrink-0"
+                  >
+                    P{idx + 1}
+                    {isLeader && <Crown className="w-3.5 h-3.5 text-amber-400 absolute -top-1.5 -right-1.5" />}
+                  </div>
+                  <div className="text-left leading-tight">
+                    <div className="flex items-center space-x-1">
+                      <span style={{ color }} className="text-xs font-bold truncate max-w-[85px]">
+                        {singer.player.name}
+                      </span>
+                      {combo > 2 && (
+                        <span
+                          style={{ backgroundColor: `${color}40` }}
+                          className="text-[9px] px-1 py-0.2 rounded font-mono font-bold text-white"
+                        >
+                          {combo}x
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-sm font-black font-mono text-white">
+                      {score.toLocaleString()} <span className="text-[9px] text-slate-400 font-normal">pts</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Global Controls & Vocal Balance */}
+        <div className="flex items-center space-x-3 flex-shrink-0">
           {hasVocalsTrack && (
             <div className="flex items-center space-x-2 bg-black/60 px-3.5 py-1.5 rounded-full border border-white/15 backdrop-blur-md shadow-lg mr-2">
               <Mic className="w-3.5 h-3.5 text-aura-accent" />
@@ -1219,7 +1171,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
                 step={0.05}
                 value={vocalVolume}
                 onChange={(e) => handleVocalVolumeChange(parseFloat(e.target.value))}
-                className="w-20 sm:w-28 accent-aura-accent cursor-pointer h-1.5 rounded-lg bg-white/20"
+                className="w-16 sm:w-24 accent-aura-accent cursor-pointer h-1.5 rounded-lg bg-white/20"
                 title={`Guide Vocal Volume: ${Math.round(vocalVolume * 100)}%`}
               />
               <span className="text-[10px] font-mono text-aura-muted w-7 text-right">
@@ -1322,7 +1274,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
                   style={{ backgroundColor: `${p1Color}33`, borderColor: `${p1Color}66`, color: p1Color }}
                   className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full border flex-shrink-0"
                 >
-                  {p1Name}
+                  {track1Label}
                 </span>
                 <div className="text-2xl md:text-3xl font-extrabold text-white text-center whitespace-pre-wrap select-none">
                   {duetP1Status.activeLine.notes.map((note) => {
@@ -1339,7 +1291,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
                   style={{ backgroundColor: `${p2Color}33`, borderColor: `${p2Color}66`, color: p2Color }}
                   className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full border flex-shrink-0"
                 >
-                  {p2Name}
+                  {track2Label}
                 </span>
                 <div className="text-2xl md:text-3xl font-extrabold text-white text-center whitespace-pre-wrap select-none">
                   {duetP2Status.activeLine.notes.map((note) => {

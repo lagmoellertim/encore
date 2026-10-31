@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Search, Play, Star, Clock, Music2, Disc3, FolderOpen, Users, User, Swords, Loader2, Video, Sparkles, Wand2, ArrowLeftRight, Mic } from 'lucide-react';
+import { Search, Play, Star, Clock, Music2, Disc3, FolderOpen, Users, User, Swords, Loader2, Video, Sparkles, Wand2, ArrowLeftRight, Mic, Plus, Trash2 } from 'lucide-react';
 import { SongSummary, Song, MicConfig, PlayerConfig, ActiveSinger } from '../types';
 import { loadSongDetails, openFolderDialog, addLibraryFolder, getMediaUrl } from '../services/api';
 import { ControllerHints, ControllerHintItem } from './ControllerHints';
@@ -61,12 +61,15 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
   const [importingFolder, setImportingFolder] = useState(false);
   const [importNotice, setImportNotice] = useState<string | null>(null);
 
-  // Player & Microphone assignment for the selected song
-  const [isMultiplayer, setIsMultiplayer] = useState(false);
-  const [selectedP1Id, setSelectedP1Id] = useState<string>('');
-  const [selectedP2Id, setSelectedP2Id] = useState<string>('');
-  const [p1MicId, setP1MicId] = useState<string>('');
-  const [p2MicId, setP2MicId] = useState<string>('');
+  // Player & Microphone assignment for the selected song (Arbitrary Singers Support)
+  interface SingerSlot {
+    slotId: string;
+    playerId: string;
+    micId: string;
+    trackNumber: number; // 1 = Part 1, 2 = Part 2, 0 = All/Unison
+  }
+
+  const [singerSlots, setSingerSlots] = useState<SingerSlot[]>([]);
 
   // Keyboard & Gamepad Grid Navigation
   const [focusedIndex, setFocusedIndex] = useState(0);
@@ -110,9 +113,10 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
 
   const navigateGrid = (dir: 'up' | 'down' | 'left' | 'right') => {
     if (selectedSong) {
-      // In modal: Left/Right toggles solo vs battle mode
-      if (dir === 'left' || dir === 'right') {
-        setIsMultiplayer((prev) => !prev);
+      if (dir === 'left' && singerSlots.length > 1) {
+        setSingerSlots((prev) => prev.slice(0, prev.length - 1));
+      } else if (dir === 'right') {
+        handleAddSinger();
       }
       return;
     }
@@ -169,11 +173,9 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
     },
     onActionX: () => {
       if (selectedSong) {
-        setIsMultiplayer((prev) => !prev);
+        setSingerSlots((prev) => (prev.length === 1 ? buildSingerSlots(2) : buildSingerSlots(1)));
       } else if (filteredSongs[focusedIndex]) {
-        const song = filteredSongs[focusedIndex];
-        setSelectedSong(song);
-        setIsMultiplayer(true);
+        handleOpenSongModal(filteredSongs[focusedIndex]);
       }
     },
     onActionY: () => {
@@ -213,19 +215,25 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
         { gamepadBtn: 'D-Pad', keyboardKey: 'Arrows', label: 'Navigate' },
       ];
 
+  const buildSingerSlots = (count: number): SingerSlot[] => {
+    const slots: SingerSlot[] = [];
+    for (let i = 0; i < count; i++) {
+      const player = players[i % Math.max(1, players.length)] || { id: `p${i + 1}`, name: `Player ${i + 1}` };
+      const defaultMic = mics[i % Math.max(1, mics.length)] || { id: `mic-${i + 1}`, color: '#06B6D4' };
+      slots.push({
+        slotId: `slot-${Date.now()}-${i}`,
+        playerId: String(player.id),
+        micId: player.assignedMicId || defaultMic.id,
+        trackNumber: (i % 2) + 1,
+      });
+    }
+    return slots;
+  };
+
   const handleOpenSongModal = async (song: SongSummary) => {
     setSelectedSong(song);
-    setIsMultiplayer(song.is_duet);
-
-    const firstPlayerId = String(players[0]?.id || 'p1');
-    const secondPlayerId = String(players[1]?.id || firstPlayerId);
-    setSelectedP1Id(firstPlayerId);
-    setSelectedP2Id(secondPlayerId);
-
-    const firstMicId = players[0]?.assignedMicId || mics[0]?.id || 'mic-1';
-    const secondMicId = players[1]?.assignedMicId || mics[1]?.id || firstMicId;
-    setP1MicId(firstMicId);
-    setP2MicId(secondMicId);
+    const count = song.is_duet ? 2 : 1;
+    setSingerSlots(buildSingerSlots(count));
 
     if (song.cover) {
       const url = await getMediaUrl(song.cover);
@@ -235,22 +243,63 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
     }
   };
 
+  const handleAddSinger = () => {
+    const nextIdx = singerSlots.length;
+    const player = players[nextIdx % Math.max(1, players.length)] || { id: `p${nextIdx + 1}`, name: `Player ${nextIdx + 1}` };
+    const defaultMic = mics[nextIdx % Math.max(1, mics.length)] || { id: `mic-${nextIdx + 1}`, color: '#06B6D4' };
+    setSingerSlots([
+      ...singerSlots,
+      {
+        slotId: `slot-${Date.now()}-${nextIdx}`,
+        playerId: String(player.id),
+        micId: player.assignedMicId || defaultMic.id,
+        trackNumber: (nextIdx % 2) + 1,
+      },
+    ]);
+  };
+
+  const handleRemoveSinger = (slotId: string) => {
+    if (singerSlots.length <= 1) return;
+    setSingerSlots(singerSlots.filter((s) => s.slotId !== slotId));
+  };
+
+  const handleSwapMics = () => {
+    if (singerSlots.length < 2) return;
+    const micIds = singerSlots.map((s) => s.micId);
+    const rotated = [...micIds.slice(1), micIds[0]];
+    setSingerSlots(
+      singerSlots.map((slot, idx) => ({
+        ...slot,
+        micId: rotated[idx],
+      }))
+    );
+  };
+
   const handlePlaySong = async (summary: SongSummary) => {
     setLoadingSong(true);
     try {
       const fullSong = await loadSongDetails(summary.path);
-      const p1 = players.find((p) => String(p.id) === String(selectedP1Id)) || players[0] || { id: 'p1', name: 'Player 1' };
-      const m1 = mics.find((m) => m.id === p1MicId) || mics[0] || { id: 'mic-1', name: 'Microphone 1', color: '#06B6D4', deviceId: '', deviceName: '', channel: 1 };
+      const activeSingers: ActiveSinger[] = singerSlots.map((slot, idx) => {
+        const p = players.find((pl) => String(pl.id) === String(slot.playerId)) || {
+          id: slot.playerId || `p${idx + 1}`,
+          name: `Player ${idx + 1}`,
+        };
+        const m = mics.find((mc) => mc.id === slot.micId) || mics[idx % Math.max(1, mics.length)] || {
+          id: `mic-${idx + 1}`,
+          name: `Microphone ${idx + 1}`,
+          color: '#06B6D4',
+          deviceId: '',
+          deviceName: 'Default Interface',
+          channel: (idx % 2) + 1,
+        };
+        return {
+          player: p,
+          mic: m,
+          trackNumber: slot.trackNumber,
+        };
+      });
 
-      const singers: ActiveSinger[] = [{ player: p1, mic: m1, trackNumber: 1 }];
-
-      if (isMultiplayer) {
-        const p2 = players.find((p) => String(p.id) === String(selectedP2Id)) || players[1] || { id: 'p2', name: 'Player 2' };
-        const m2 = mics.find((m) => m.id === p2MicId) || mics[1] || mics[0] || { id: 'mic-2', name: 'Microphone 2', color: '#EC4899', deviceId: '', deviceName: '', channel: 2 };
-        singers.push({ player: p2, mic: m2, trackNumber: 2 });
-      }
-
-      onStartSong(fullSong, summary, singers);
+      onStartSong(fullSong, summary, activeSingers);
       setSelectedSong(null);
     } catch (e) {
       console.error('Error loading song:', e);
@@ -522,159 +571,147 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
               </div>
             )}
 
-            {/* Game Mode Selector */}
-            <div className="mb-6">
+            {/* Quick Game Mode Presets */}
+            <div className="mb-5">
               <label className="text-xs font-bold uppercase tracking-wider text-slate-300 block mb-2">
-                Choose Game Mode
+                Singer Mode
               </label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setIsMultiplayer(false)}
-                  className={`p-3.5 rounded-2xl border text-left flex items-center space-x-3 transition-all ${
-                    !isMultiplayer
-                      ? 'bg-aura-accent/20 border-aura-accent text-white shadow-md shadow-aura-accent/20'
-                      : 'bg-aura-bg border-aura-border text-slate-400 hover:text-white'
+                  onClick={() => setSingerSlots(buildSingerSlots(1))}
+                  className={`p-2.5 rounded-xl border text-center transition-all ${
+                    singerSlots.length === 1
+                      ? 'bg-aura-accent/20 border-aura-accent text-white shadow-md'
+                      : 'bg-aura-bg/80 border-aura-border text-slate-400 hover:text-white'
                   }`}
                 >
-                  <User className="w-5 h-5 text-aura-accent" />
-                  <div>
-                    <div className="text-sm font-bold">Solo Singer</div>
-                    <div className="text-[10px] text-slate-400">1 Player Practice / Score</div>
-                  </div>
+                  <User className="w-4 h-4 mx-auto mb-1 text-aura-accent" />
+                  <div className="text-xs font-bold">Solo (1)</div>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setIsMultiplayer(true)}
-                  className={`p-3.5 rounded-2xl border text-left flex items-center space-x-3 transition-all ${
-                    isMultiplayer
+                  onClick={() => setSingerSlots(buildSingerSlots(2))}
+                  className={`p-2.5 rounded-xl border text-center transition-all ${
+                    singerSlots.length === 2
                       ? 'bg-gradient-to-r from-blue-500/20 to-pink-500/20 border-pink-500 text-white shadow-md'
-                      : 'bg-aura-bg border-aura-border text-slate-400 hover:text-white'
+                      : 'bg-aura-bg/80 border-aura-border text-slate-400 hover:text-white'
                   }`}
                 >
-                  <Swords className="w-5 h-5 text-pink-400" />
-                  <div>
-                    <div className="text-sm font-bold">
-                      {selectedSong.is_duet ? '2-Player Duet' : '2-Player Battle'}
-                    </div>
-                    <div className="text-[10px] text-slate-400">Head-to-Head 2 Mics</div>
-                  </div>
+                  <Swords className="w-4 h-4 mx-auto mb-1 text-pink-400" />
+                  <div className="text-xs font-bold">{selectedSong.is_duet ? 'Duet (2)' : 'Battle (2)'}</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSingerSlots(buildSingerSlots(Math.max(3, singerSlots.length)))}
+                  className={`p-2.5 rounded-xl border text-center transition-all ${
+                    singerSlots.length >= 3
+                      ? 'bg-purple-500/20 border-purple-500 text-purple-200 shadow-md'
+                      : 'bg-aura-bg/80 border-aura-border text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Users className="w-4 h-4 mx-auto mb-1 text-purple-400" />
+                  <div className="text-xs font-bold">Party ({singerSlots.length >= 3 ? singerSlots.length : '3+'})</div>
                 </button>
               </div>
             </div>
 
-            {/* Player & Microphone Assignment */}
-            <div className="bg-aura-bg/70 border border-aura-border p-4 rounded-2xl mb-6 space-y-4">
+            {/* Singers & Microphones List (Arbitrary Singers) */}
+            <div className="bg-aura-bg/70 border border-aura-border p-4 rounded-2xl mb-6 space-y-3 text-left">
               <div className="flex items-center justify-between">
                 <div className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center space-x-2">
                   <Mic className="w-4 h-4 text-aura-accent" />
-                  <span>Singers & Microphones</span>
+                  <span>Active Singers ({singerSlots.length})</span>
                 </div>
-                {isMultiplayer && (
+                <div className="flex items-center space-x-2">
+                  {singerSlots.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={handleSwapMics}
+                      className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-[10px] font-bold flex items-center space-x-1.5 transition-all"
+                      title="Rotate microphone assignments between singers"
+                    >
+                      <ArrowLeftRight className="w-3 h-3 text-cyan-400" />
+                      <span>Swap Mics</span>
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => {
-                      const tmp = p1MicId;
-                      setP1MicId(p2MicId);
-                      setP2MicId(tmp);
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-[10px] font-bold flex items-center space-x-1.5 transition-all"
-                    title="Swap physical microphones between players"
+                    onClick={handleAddSinger}
+                    className="px-2.5 py-1 rounded-lg bg-aura-accent/20 hover:bg-aura-accent/30 text-aura-accent hover:text-white text-[10px] font-bold flex items-center space-x-1 border border-aura-accent/30 transition-all"
                   >
-                    <ArrowLeftRight className="w-3 h-3 text-cyan-400" />
-                    <span>Swap Mics</span>
+                    <Plus className="w-3 h-3" />
+                    <span>Add Singer</span>
                   </button>
-                )}
+                </div>
               </div>
 
-              {!isMultiplayer ? (
-                /* Solo Singer Setup */
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                      Singer
-                    </label>
-                    <select
-                      value={selectedP1Id}
-                      onChange={(e) => {
-                        const nextId = e.target.value;
-                        setSelectedP1Id(nextId);
-                        const player = players.find((p) => String(p.id) === nextId);
-                        if (player?.assignedMicId) setP1MicId(player.assignedMicId);
-                      }}
-                      className="w-full bg-aura-card border border-aura-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"
+              {/* Scrollable list of singer slots */}
+              <div className="max-h-56 overflow-y-auto space-y-2 pr-1 custom-scrollbar">
+                {singerSlots.map((slot, idx) => {
+                  const assignedMic = mics.find((m) => m.id === slot.micId) || mics[idx % Math.max(1, mics.length)];
+                  const micColor = assignedMic?.color || '#06B6D4';
+
+                  return (
+                    <div
+                      key={slot.slotId}
+                      className="p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center space-x-2.5"
                     >
-                      {players.map((p) => (
-                        <option key={String(p.id)} value={String(p.id)}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                      Microphone
-                    </label>
-                    <div className="flex items-center space-x-2">
+                      {/* Avatar Badge with Singer Number & Mic Color */}
                       <div
-                        style={{
-                          backgroundColor: mics.find((m) => m.id === p1MicId)?.color || '#06B6D4',
-                        }}
-                        className="w-3.5 h-3.5 rounded-full flex-shrink-0 ring-1 ring-white/30"
-                      />
-                      <select
-                        value={p1MicId}
-                        onChange={(e) => setP1MicId(e.target.value)}
-                        className="w-full bg-aura-card border border-aura-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"
+                        style={{ backgroundColor: `${micColor}33`, borderColor: `${micColor}66`, color: micColor }}
+                        className="w-7 h-7 rounded-lg border flex items-center justify-center font-black text-xs flex-shrink-0"
+                        title={`Singer ${idx + 1}`}
                       >
-                        {mics.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name} ({m.channel === 0 ? 'Mix' : `Ch ${m.channel}`})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                /* Duet / 2-Player Battle Setup */
-                <div className="space-y-3">
-                  {/* Singer 1 (Track 1) */}
-                  <div className="p-3 rounded-xl bg-white/5 border border-white/10 space-y-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300 block">
-                      {selectedSong.p1_name ? `Track 1: ${selectedSong.p1_name}` : 'Singer 1 (Track 1)'}
-                    </span>
-                    <div className="grid grid-cols-2 gap-2">
-                      <select
-                        value={selectedP1Id}
-                        onChange={(e) => {
-                          const nextId = e.target.value;
-                          setSelectedP1Id(nextId);
-                          const player = players.find((p) => String(p.id) === nextId);
-                          if (player?.assignedMicId) setP1MicId(player.assignedMicId);
-                        }}
-                        className="w-full bg-aura-card border border-aura-border rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
-                      >
-                        {players.map((p) => (
-                          <option key={String(p.id)} value={String(p.id)}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
+                        P{idx + 1}
+                      </div>
 
-                      <div className="flex items-center space-x-2">
-                        <div
-                          style={{
-                            backgroundColor: mics.find((m) => m.id === p1MicId)?.color || '#06B6D4',
+                      {/* Player Select */}
+                      <div className="flex-1 min-w-0">
+                        <select
+                          value={slot.playerId}
+                          onChange={(e) => {
+                            const newPlayerId = e.target.value;
+                            const pl = players.find((p) => String(p.id) === newPlayerId);
+                            setSingerSlots((prev) =>
+                              prev.map((s) =>
+                                s.slotId === slot.slotId
+                                  ? {
+                                      ...s,
+                                      playerId: newPlayerId,
+                                      micId: pl?.assignedMicId || s.micId,
+                                    }
+                                  : s
+                              )
+                            );
                           }}
-                          className="w-3.5 h-3.5 rounded-full flex-shrink-0 ring-1 ring-white/30"
+                          className="w-full bg-aura-card border border-aura-border rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:border-cyan-400 truncate"
+                        >
+                          {players.map((p) => (
+                            <option key={String(p.id)} value={String(p.id)}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Microphone Select with Color Swatch */}
+                      <div className="flex-[1.2] min-w-0 flex items-center space-x-1.5">
+                        <div
+                          style={{ backgroundColor: micColor }}
+                          className="w-3 h-3 rounded-full flex-shrink-0 ring-1 ring-white/30"
                         />
                         <select
-                          value={p1MicId}
-                          onChange={(e) => setP1MicId(e.target.value)}
-                          className="w-full bg-aura-card border border-aura-border rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+                          value={slot.micId}
+                          onChange={(e) => {
+                            const newMicId = e.target.value;
+                            setSingerSlots((prev) =>
+                              prev.map((s) => (s.slotId === slot.slotId ? { ...s, micId: newMicId } : s))
+                            );
+                          }}
+                          className="w-full bg-aura-card border border-aura-border rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:border-cyan-400 truncate"
                         >
                           {mics.map((m) => (
                             <option key={m.id} value={m.id}>
@@ -683,55 +720,42 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
                           ))}
                         </select>
                       </div>
-                    </div>
-                  </div>
 
-                  {/* Singer 2 (Track 2) */}
-                  <div className="p-3 rounded-xl bg-white/5 border border-white/10 space-y-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-pink-300 block">
-                      {selectedSong.p2_name ? `Track 2: ${selectedSong.p2_name}` : 'Singer 2 (Track 2)'}
-                    </span>
-                    <div className="grid grid-cols-2 gap-2">
-                      <select
-                        value={selectedP2Id}
-                        onChange={(e) => {
-                          const nextId = e.target.value;
-                          setSelectedP2Id(nextId);
-                          const player = players.find((p) => String(p.id) === nextId);
-                          if (player?.assignedMicId) setP2MicId(player.assignedMicId);
-                        }}
-                        className="w-full bg-aura-card border border-aura-border rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-pink-400"
-                      >
-                        {players.map((p) => (
-                          <option key={String(p.id)} value={String(p.id)}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
+                      {/* Track / Part Select (if duet) */}
+                      {selectedSong.is_duet && (
+                        <div className="w-28 flex-shrink-0">
+                          <select
+                            value={slot.trackNumber}
+                            onChange={(e) => {
+                              const newTrack = parseInt(e.target.value, 10);
+                              setSingerSlots((prev) =>
+                                prev.map((s) => (s.slotId === slot.slotId ? { ...s, trackNumber: newTrack } : s))
+                              );
+                            }}
+                            className="w-full bg-aura-card border border-aura-border rounded-lg px-2 py-1 text-[11px] text-white focus:outline-none focus:border-cyan-400"
+                          >
+                            <option value={1}>{selectedSong.p1_name ? `P1: ${selectedSong.p1_name}` : 'Part 1 (P1)'}</option>
+                            <option value={2}>{selectedSong.p2_name ? `P2: ${selectedSong.p2_name}` : 'Part 2 (P2)'}</option>
+                            <option value={0}>All Parts</option>
+                          </select>
+                        </div>
+                      )}
 
-                      <div className="flex items-center space-x-2">
-                        <div
-                          style={{
-                            backgroundColor: mics.find((m) => m.id === p2MicId)?.color || '#EC4899',
-                          }}
-                          className="w-3.5 h-3.5 rounded-full flex-shrink-0 ring-1 ring-white/30"
-                        />
-                        <select
-                          value={p2MicId}
-                          onChange={(e) => setP2MicId(e.target.value)}
-                          className="w-full bg-aura-card border border-aura-border rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-pink-400"
+                      {/* Remove Button */}
+                      {singerSlots.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSinger(slot.slotId)}
+                          className="p-1 rounded-md text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors flex-shrink-0"
+                          title="Remove Singer"
                         >
-                          {mics.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.name} ({m.channel === 0 ? 'Mix' : `Ch ${m.channel}`})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
-                  </div>
-                </div>
-              )}
+                  );
+                })}
+              </div>
             </div>
 
             <div className="flex items-center space-x-3">
@@ -750,9 +774,11 @@ export const SongBrowser: React.FC<SongBrowserProps> = ({
                 <span>
                   {loadingSong
                     ? 'Preparing Stage...'
-                    : isMultiplayer
-                    ? 'Start 2-Player Match!'
-                    : 'Sing Solo!'}
+                    : singerSlots.length === 1
+                    ? 'Sing Solo!'
+                    : selectedSong.is_duet
+                    ? `Start Duet (${singerSlots.length} Singers)!`
+                    : `Start Party Battle (${singerSlots.length} Singers)!`}
                 </span>
               </button>
             </div>
