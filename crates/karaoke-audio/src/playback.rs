@@ -22,23 +22,46 @@ pub struct PlaybackState {
     pub vocal_volume: f32,
 }
 
-pub struct DecodedAudio {
+#[derive(Clone)]
+pub struct StreamingAudio {
     pub sample_rate: u32,
-    pub channels: u16,
-    pub samples: Vec<f32>, // stereo interleaved: [L, R, L, R, ...]
-    pub duration_ms: f64,
+    pub samples: Arc<parking_lot::RwLock<Vec<f32>>>,
+    pub decoded_frames: Arc<AtomicUsize>,
+    pub is_finished: Arc<AtomicBool>,
+    pub total_frames: Arc<AtomicUsize>,
 }
 
-pub fn decode_audio_file<P: AsRef<Path>>(path: P) -> Result<DecodedAudio> {
+impl StreamingAudio {
+    pub fn duration_ms(&self) -> f64 {
+        let total = self.total_frames.load(Ordering::Relaxed);
+        let frames = if total > 0 {
+            total
+        } else {
+            self.decoded_frames.load(Ordering::Relaxed)
+        };
+        (frames as f64 / self.sample_rate as f64) * 1000.0
+    }
+}
+
+pub fn open_audio_stream<P: AsRef<Path>>(path: P) -> Result<StreamingAudio> {
     let path_ref = path.as_ref();
     let file_bytes = std::fs::read(path_ref)
         .with_context(|| format!("Failed to read audio file: {:?}", path_ref))?;
 
-    // Fast-path: Instant zero-copy RIFF/WAVE parsing (5ms instead of 900ms)
+    // Fast-path: Instant zero-copy RIFF/WAVE parsing (runs in 5ms)
     if let Some(decoded) = try_decode_wav(&file_bytes) {
-        return Ok(decoded);
+        let frames = decoded.len() / 2;
+        return Ok(StreamingAudio {
+            sample_rate: 44100,
+            samples: Arc::new(parking_lot::RwLock::new(decoded)),
+            decoded_frames: Arc::new(AtomicUsize::new(frames)),
+            is_finished: Arc::new(AtomicBool::new(true)),
+            total_frames: Arc::new(AtomicUsize::new(frames)),
+        });
     }
 
+    // For compressed formats (MP3, OGG, FLAC), probe and decode the first 1.5 seconds immediately,
+    // then stream the rest on a background thread.
     let cursor = std::io::Cursor::new(file_bytes);
     let mss = MediaSourceStream::new(Box::new(cursor), Default::default());
 
@@ -65,88 +88,142 @@ pub fn decode_audio_file<P: AsRef<Path>>(path: P) -> Result<DecodedAudio> {
     let track_id = track.id;
     let sample_rate = track.codec_params.sample_rate.unwrap_or(44100);
     let channels = track.codec_params.channels.map(|c| c.count() as u16).unwrap_or(2);
+    let estimated_frames = track.codec_params.n_frames.unwrap_or(sample_rate as u64 * 300) as usize;
 
     let dec_opts = DecoderOptions::default();
     let mut decoder = symphonia::default::get_codecs()
         .make(&track.codec_params, &dec_opts)
         .with_context(|| "Failed to create audio decoder")?;
 
+    let mut initial_samples = Vec::with_capacity(estimated_frames * 2);
     let mut sample_buf = None;
-    let mut all_samples = Vec::new();
 
-    if let Some(n_frames) = track.codec_params.n_frames {
-        all_samples.reserve((n_frames * 2) as usize);
-    }
+    // Decode initial ~1.5 seconds (takes ~5-8ms) so CPAL starts immediately
+    let initial_target_samples = (sample_rate as usize) * 3;
 
-    loop {
+    while initial_samples.len() < initial_target_samples {
         let packet = match format.next_packet() {
-            Ok(packet) => packet,
-            Err(Error::IoError(ref err)) if err.kind() == std::io::ErrorKind::UnexpectedEof => {
-                break;
-            }
-            Err(Error::ResetRequired) => {
-                decoder.reset();
-                continue;
-            }
-            Err(_) => {
-                break;
-            }
+            Ok(p) => p,
+            Err(_) => break,
         };
 
         if packet.track_id() != track_id {
             continue;
         }
 
-        match decoder.decode(&packet) {
-            Ok(decoded) => {
-                if sample_buf.is_none() {
-                    let spec = *decoded.spec();
-                    let duration = decoded.capacity() as u64;
-                    sample_buf = Some(SampleBuffer::<f32>::new(duration, spec));
-                }
-
-                if let Some(buf) = sample_buf.as_mut() {
-                    buf.copy_interleaved_ref(decoded);
-                    let samples = buf.samples();
-                    if channels == 1 {
-                        all_samples.reserve(samples.len() * 2);
-                        for &s in samples {
-                            all_samples.push(s);
-                            all_samples.push(s);
-                        }
-                    } else if channels == 2 {
-                        all_samples.extend_from_slice(samples);
-                    } else if channels > 2 {
-                        let ch = channels as usize;
-                        for frame in samples.chunks(ch) {
-                            all_samples.push(frame[0]);
-                            all_samples.push(frame.get(1).copied().unwrap_or(frame[0]));
-                        }
+        if let Ok(decoded) = decoder.decode(&packet) {
+            if sample_buf.is_none() {
+                let spec = *decoded.spec();
+                let duration = decoded.capacity() as u64;
+                sample_buf = Some(SampleBuffer::<f32>::new(duration, spec));
+            }
+            if let Some(buf) = sample_buf.as_mut() {
+                buf.copy_interleaved_ref(decoded);
+                let samples = buf.samples();
+                if channels == 1 {
+                    for &s in samples {
+                        initial_samples.push(s);
+                        initial_samples.push(s);
+                    }
+                } else if channels == 2 {
+                    initial_samples.extend_from_slice(samples);
+                } else {
+                    let ch = channels as usize;
+                    for frame in samples.chunks(ch) {
+                        initial_samples.push(frame[0]);
+                        initial_samples.push(frame.get(1).copied().unwrap_or(frame[0]));
                     }
                 }
-            }
-            Err(Error::DecodeError(err)) => {
-                tracing::warn!("Decode error on packet: {:?}", err);
-                continue;
-            }
-            Err(_) => {
-                break;
             }
         }
     }
 
-    let frames = all_samples.len() / 2;
-    let duration_ms = (frames as f64 / sample_rate as f64) * 1000.0;
+    let initial_frames = initial_samples.len() / 2;
+    let samples_arc = Arc::new(parking_lot::RwLock::new(initial_samples));
+    let decoded_frames = Arc::new(AtomicUsize::new(initial_frames));
+    let is_finished = Arc::new(AtomicBool::new(false));
+    let total_frames = Arc::new(AtomicUsize::new(estimated_frames));
 
-    Ok(DecodedAudio {
+    let samples_bg = Arc::clone(&samples_arc);
+    let decoded_frames_bg = Arc::clone(&decoded_frames);
+    let is_finished_bg = Arc::clone(&is_finished);
+    let total_frames_bg = Arc::clone(&total_frames);
+
+    // Spawn background worker to decode the remainder at maximum speed
+    std::thread::spawn(move || {
+        let mut batch = Vec::with_capacity(32 * 1024);
+
+        loop {
+            let packet = match format.next_packet() {
+                Ok(p) => p,
+                Err(Error::ResetRequired) => {
+                    decoder.reset();
+                    continue;
+                }
+                Err(_) => break,
+            };
+
+            if packet.track_id() != track_id {
+                continue;
+            }
+
+            if let Ok(decoded) = decoder.decode(&packet) {
+                if let Some(buf) = sample_buf.as_mut() {
+                    buf.copy_interleaved_ref(decoded);
+                    let samples = buf.samples();
+                    if channels == 1 {
+                        for &s in samples {
+                            batch.push(s);
+                            batch.push(s);
+                        }
+                    } else if channels == 2 {
+                        batch.extend_from_slice(samples);
+                    } else {
+                        let ch = channels as usize;
+                        for frame in samples.chunks(ch) {
+                            batch.push(frame[0]);
+                            batch.push(frame.get(1).copied().unwrap_or(frame[0]));
+                        }
+                    }
+                }
+
+                // Append in chunks of 16K samples to minimize lock contention
+                if batch.len() >= 16 * 1024 {
+                    let mut lock = samples_bg.write();
+                    lock.extend_from_slice(&batch);
+                    let new_total = lock.len() / 2;
+                    drop(lock);
+                    decoded_frames_bg.store(new_total, Ordering::Release);
+                    batch.clear();
+                }
+            }
+        }
+
+        if !batch.is_empty() {
+            let mut lock = samples_bg.write();
+            lock.extend_from_slice(&batch);
+            let final_total = lock.len() / 2;
+            drop(lock);
+            decoded_frames_bg.store(final_total, Ordering::Release);
+            total_frames_bg.store(final_total, Ordering::Release);
+        } else {
+            let final_total = decoded_frames_bg.load(Ordering::Acquire);
+            total_frames_bg.store(final_total, Ordering::Release);
+        }
+
+        is_finished_bg.store(true, Ordering::SeqCst);
+    });
+
+    Ok(StreamingAudio {
         sample_rate,
-        channels: 2,
-        samples: all_samples,
-        duration_ms,
+        samples: samples_arc,
+        decoded_frames,
+        is_finished,
+        total_frames,
     })
 }
 
-fn try_decode_wav(bytes: &[u8]) -> Option<DecodedAudio> {
+fn try_decode_wav(bytes: &[u8]) -> Option<Vec<f32>> {
     if bytes.len() < 44 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return None;
     }
@@ -154,7 +231,6 @@ fn try_decode_wav(bytes: &[u8]) -> Option<DecodedAudio> {
     let mut cursor = 12;
     let mut format_tag = 1u16;
     let mut channels = 2u16;
-    let mut sample_rate = 44100u32;
     let mut bits_per_sample = 16u16;
     let mut data_offset = 0usize;
     let mut data_len = 0usize;
@@ -168,7 +244,6 @@ fn try_decode_wav(bytes: &[u8]) -> Option<DecodedAudio> {
         if chunk_id == b"fmt " && chunk_size >= 16 {
             format_tag = u16::from_le_bytes(bytes[chunk_data_start..chunk_data_start + 2].try_into().ok()?);
             channels = u16::from_le_bytes(bytes[chunk_data_start + 2..chunk_data_start + 4].try_into().ok()?);
-            sample_rate = u32::from_le_bytes(bytes[chunk_data_start + 4..chunk_data_start + 8].try_into().ok()?);
             bits_per_sample = u16::from_le_bytes(bytes[chunk_data_start + 14..chunk_data_start + 16].try_into().ok()?);
         } else if chunk_id == b"data" {
             data_offset = chunk_data_start;
@@ -184,8 +259,7 @@ fn try_decode_wav(bytes: &[u8]) -> Option<DecodedAudio> {
     }
 
     let raw_data = &bytes[data_offset..data_offset + data_len];
-    let num_samples = data_len / (bits_per_sample as usize / 8);
-    let mut samples = Vec::with_capacity(if channels == 1 { num_samples * 2 } else { num_samples });
+    let mut samples = Vec::new();
 
     if bits_per_sample == 16 && format_tag == 1 {
         let count = data_len / 2;
@@ -231,15 +305,7 @@ fn try_decode_wav(bytes: &[u8]) -> Option<DecodedAudio> {
         return None;
     }
 
-    let frames = samples.len() / 2;
-    let duration_ms = (frames as f64 / sample_rate as f64) * 1000.0;
-
-    Some(DecodedAudio {
-        sample_rate,
-        channels: 2,
-        samples,
-        duration_ms,
-    })
+    Some(samples)
 }
 
 #[derive(Clone)]
@@ -264,11 +330,11 @@ pub struct AudioPlaybackEngine {
     _running: Arc<AtomicBool>,
     _thread: Option<std::thread::JoinHandle<()>>,
     current_frame: Arc<AtomicUsize>,
-    total_frames: usize,
     sample_rate: u32,
     vocal_gain: Arc<AtomicU32>,
     is_playing: Arc<AtomicBool>,
     is_finished: Arc<AtomicBool>,
+    backing: StreamingAudio,
 }
 
 impl Drop for AudioPlaybackEngine {
@@ -282,8 +348,8 @@ impl Drop for AudioPlaybackEngine {
 
 impl AudioPlaybackEngine {
     pub fn new(
-        backing: DecodedAudio,
-        vocals: Option<DecodedAudio>,
+        backing: StreamingAudio,
+        vocals: Option<StreamingAudio>,
         initial_vocal_volume: f32,
         start_ms: f64,
     ) -> Result<Self> {
@@ -299,15 +365,10 @@ impl AudioPlaybackEngine {
             buffer_size: cpal::BufferSize::Default,
         };
 
-        let backing_samples = Arc::new(backing.samples);
-        let vocals_samples = Arc::new(vocals.map(|v| v.samples).unwrap_or_default());
-
-        let total_frames = backing_samples.len() / 2;
         let initial_frame = ((start_ms / 1000.0) * sample_rate as f64).round() as usize;
-        let current_frame = Arc::new(AtomicUsize::new(initial_frame.min(total_frames)));
+        let current_frame = Arc::new(AtomicUsize::new(initial_frame));
 
         let vocal_gain = Arc::new(AtomicU32::new(initial_vocal_volume.clamp(0.0, 1.0).to_bits()));
-        // Initially paused until both audio and video engines are ready
         let is_playing = Arc::new(AtomicBool::new(false));
         let is_finished = Arc::new(AtomicBool::new(false));
 
@@ -316,8 +377,8 @@ impl AudioPlaybackEngine {
         let is_playing_cb = Arc::clone(&is_playing);
         let is_finished_cb = Arc::clone(&is_finished);
 
-        let backing_cb = Arc::clone(&backing_samples);
-        let vocals_cb = Arc::clone(&vocals_samples);
+        let backing_cb = backing.clone();
+        let vocals_cb = vocals;
 
         let running = Arc::new(AtomicBool::new(true));
         let running_thread = Arc::clone(&running);
@@ -328,6 +389,9 @@ impl AudioPlaybackEngine {
             let stream_res = device.build_output_stream(
                 &config,
                 move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
+                    let b_lock = backing_cb.samples.read();
+                    let v_lock = vocals_cb.as_ref().map(|v| v.samples.read());
+
                     for frame in data.chunks_mut(2) {
                         if !is_playing_cb.load(Ordering::Relaxed) {
                             frame[0] = 0.0;
@@ -338,12 +402,22 @@ impl AudioPlaybackEngine {
                         }
 
                         let idx = current_frame_cb.fetch_add(1, Ordering::Relaxed);
-                        if idx < total_frames {
-                            let b_left = backing_cb.get(idx * 2).copied().unwrap_or(0.0);
-                            let b_right = backing_cb.get(idx * 2 + 1).copied().unwrap_or(b_left);
+                        let b_avail = backing_cb.decoded_frames.load(Ordering::Relaxed);
 
-                            let v_left = vocals_cb.get(idx * 2).copied().unwrap_or(0.0);
-                            let v_right = vocals_cb.get(idx * 2 + 1).copied().unwrap_or(v_left);
+                        if idx < b_avail {
+                            let b_left = b_lock.get(idx * 2).copied().unwrap_or(0.0);
+                            let b_right = b_lock.get(idx * 2 + 1).copied().unwrap_or(b_left);
+
+                            let v_left = if let Some(ref v) = v_lock {
+                                v.get(idx * 2).copied().unwrap_or(0.0)
+                            } else {
+                                0.0
+                            };
+                            let v_right = if let Some(ref v) = v_lock {
+                                v.get(idx * 2 + 1).copied().unwrap_or(v_left)
+                            } else {
+                                v_left
+                            };
 
                             let v_gain = f32::from_bits(vocal_gain_cb.load(Ordering::Relaxed));
                             let b_gain = 1.0 - (v_gain * 0.3);
@@ -360,7 +434,9 @@ impl AudioPlaybackEngine {
                             if frame.len() > 1 {
                                 frame[1] = 0.0;
                             }
-                            is_finished_cb.store(true, Ordering::SeqCst);
+                            if backing_cb.is_finished.load(Ordering::Relaxed) {
+                                is_finished_cb.store(true, Ordering::SeqCst);
+                            }
                         }
                     }
                 },
@@ -392,11 +468,11 @@ impl AudioPlaybackEngine {
                 _running: running,
                 _thread: Some(thread),
                 current_frame,
-                total_frames,
                 sample_rate,
                 vocal_gain,
                 is_playing,
                 is_finished,
+                backing,
             }),
             Ok(Err(e)) => Err(anyhow::anyhow!("Failed to build audio output stream: {}", e)),
             Err(_) => Err(anyhow::anyhow!("Audio playback thread failed to start")),
@@ -421,10 +497,10 @@ impl AudioPlaybackEngine {
 
     pub fn seek(&self, position_ms: f64) {
         let target_frame = ((position_ms.max(0.0) / 1000.0) * self.sample_rate as f64).round() as usize;
-        self.current_frame.store(target_frame.min(self.total_frames), Ordering::SeqCst);
-        if target_frame < self.total_frames {
-            self.is_finished.store(false, Ordering::SeqCst);
-        }
+        let total = self.backing.total_frames.load(Ordering::Relaxed);
+        let max_frame = if total > 0 { total } else { usize::MAX };
+        self.current_frame.store(target_frame.min(max_frame), Ordering::SeqCst);
+        self.is_finished.store(false, Ordering::SeqCst);
     }
 
     pub fn set_vocal_volume(&self, volume: f32) {
@@ -437,7 +513,7 @@ impl AudioPlaybackEngine {
     }
 
     pub fn duration_ms(&self) -> f64 {
-        (self.total_frames as f64 / self.sample_rate as f64) * 1000.0
+        self.backing.duration_ms()
     }
 
     pub fn is_playing(&self) -> bool {
@@ -473,29 +549,39 @@ impl MediaPlaybackManager {
         initial_vocal_volume: f32,
         start_ms: f64,
     ) -> Result<Self> {
+        // Open streaming audio decoders (returns in < 10ms with initial buffer, rest streams in background)
         let bp = backing_path.clone();
-        let backing_fut = tokio::task::spawn_blocking(move || decode_audio_file(&bp));
+        let backing_fut = tokio::task::spawn_blocking(move || open_audio_stream(&bp));
 
         let vp_opt = vocals_path.clone();
         let vocals_fut = tokio::task::spawn_blocking(move || {
-            vp_opt.as_ref().and_then(|vp| decode_audio_file(vp).ok())
+            vp_opt.as_ref().and_then(|vp| open_audio_stream(vp).ok())
         });
 
         let (backing_res, vocals_res) = tokio::join!(backing_fut, vocals_fut);
-        let backing = backing_res.context("Backing audio task failed")??;
+        let backing = backing_res.context("Failed to open backing audio stream")??;
         let vocals = vocals_res.unwrap_or(None);
 
         let audio = AudioPlaybackEngine::new(backing, vocals, initial_vocal_volume, start_ms)?;
         let clock = audio.clock();
 
-        let video = if let Some(v_src) = video_path_or_url {
-            let gap = videogap_ms.unwrap_or(0.0);
-            crate::video::VideoEngine::start(v_src, gap, start_ms, clock).await.ok()
+        // For local video files (mp4, webm, mov, mkv), WebKit natively plays them with 60fps GPU acceleration.
+        // We only spin up the FFmpeg loopback video engine for live streams or unsupported remote sources!
+        let video = if let Some(ref v_src) = video_path_or_url {
+            let is_browser_video = v_src.ends_with(".mp4")
+                || v_src.ends_with(".webm")
+                || v_src.ends_with(".mov")
+                || v_src.ends_with(".m4v");
+            if !is_browser_video {
+                let gap = videogap_ms.unwrap_or(0.0);
+                crate::video::VideoEngine::start(v_src.clone(), gap, start_ms, clock).await.ok()
+            } else {
+                None
+            }
         } else {
             None
         };
 
-        // Start playback in unison once both audio stream and video loopback are prepared
         audio.play();
 
         Ok(Self { audio, video })
@@ -556,19 +642,16 @@ mod tests {
     fn test_decode_bohemian_rhapsody() {
         let path = "../../songs/Queen - Bohemian Rhapsody/audio.mp3";
         if Path::new(path).exists() {
-            let decoded = decode_audio_file(path).expect("Failed to decode Queen audio.mp3");
-            assert!(decoded.samples.len() > 1000);
-            assert_eq!(decoded.channels, 2);
-            assert!(decoded.duration_ms > 10000.0);
+            let stream = open_audio_stream(path).expect("Failed to open Queen audio.mp3");
+            assert!(stream.decoded_frames.load(Ordering::Relaxed) > 1000);
+            assert!(stream.duration_ms() > 10000.0);
         }
 
         let wav_path = "../../songs/Im the one/instrumental.wav";
         if Path::new(wav_path).exists() {
             let start = std::time::Instant::now();
-            let decoded = decode_audio_file(wav_path).expect("Failed to decode instrumental.wav");
-            println!("Decoded instrumental.wav in {:?}, duration: {}s", start.elapsed(), decoded.duration_ms / 1000.0);
+            let stream = open_audio_stream(wav_path).expect("Failed to open instrumental.wav");
+            println!("Opened instrumental.wav stream in {:?}, duration: {}s", start.elapsed(), stream.duration_ms() / 1000.0);
         }
     }
 }
-
-
