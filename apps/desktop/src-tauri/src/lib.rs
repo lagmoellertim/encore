@@ -1191,13 +1191,13 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 mcp::run_stdio_mcp(handle, state_stdio).await;
             });
-        }
-
-        #[cfg(debug_assertions)]
-        {
-            tauri::async_runtime::spawn(async move {
-                mcp::run_http_mcp(handle_http, state_http, 4000).await;
-            });
+        } else {
+            #[cfg(debug_assertions)]
+            {
+                tauri::async_runtime::spawn(async move {
+                    mcp::run_http_mcp(handle_http, state_http, 4000).await;
+                });
+            }
         }
 
         Ok(())

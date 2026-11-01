@@ -317,9 +317,19 @@ async fn query_webdriver_screenshot() -> Result<(String, Vec<u8>), String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
 
-    let mut stream = TcpStream::connect("127.0.0.1:4445")
-        .await
-        .map_err(|e| format!("Could not connect to embedded WebDriver on 127.0.0.1:4445: {}", e))?;
+    let mut stream = None;
+    for _ in 0..15 {
+        if let Ok(s) = TcpStream::connect("127.0.0.1:4445").await {
+            stream = Some(s);
+            break;
+        }
+        tokio::time::sleep(tokio::time::Duration::from_millis(300)).await;
+    }
+
+    let mut stream = match stream {
+        Some(s) => s,
+        None => return Err("Could not connect to embedded WebDriver on 127.0.0.1:4445 after 4.5s".into()),
+    };
 
     let req_body = r#"{"capabilities":{"alwaysMatch":{}}}"#;
     let req = format!(

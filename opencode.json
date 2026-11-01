@@ -9,7 +9,10 @@
     "servers": {
       "aurakaraoke": {
         "type": "local",
-        "command": ["./target/debug/aura-karaoke", "--mcp"]
+        "command": [
+          "/Users/lagmoellertim/Projects/karaoke_ai/target/debug/aura-karaoke",
+          "--mcp"
+        ]
       }
     }
   },
