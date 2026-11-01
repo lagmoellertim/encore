@@ -317,9 +317,15 @@ async fn query_webdriver_screenshot() -> Result<(String, Vec<u8>), String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
 
+    let port: u16 = std::env::var("TAURI_WEBDRIVER_PORT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(4445);
+    let addr = format!("127.0.0.1:{}", port);
+
     let mut stream = None;
     for _ in 0..15 {
-        if let Ok(s) = TcpStream::connect("127.0.0.1:4445").await {
+        if let Ok(s) = TcpStream::connect(&addr).await {
             stream = Some(s);
             break;
         }
@@ -328,12 +334,13 @@ async fn query_webdriver_screenshot() -> Result<(String, Vec<u8>), String> {
 
     let mut stream = match stream {
         Some(s) => s,
-        None => return Err("Could not connect to embedded WebDriver on 127.0.0.1:4445 after 4.5s".into()),
+        None => return Err(format!("Could not connect to embedded WebDriver on {} after 4.5s", addr)),
     };
 
     let req_body = r#"{"capabilities":{"alwaysMatch":{}}}"#;
     let req = format!(
-        "POST /session HTTP/1.1\r\nHost: 127.0.0.1:4445\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        "POST /session HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        addr,
         req_body.len(),
         req_body
     );
@@ -347,13 +354,14 @@ async fn query_webdriver_screenshot() -> Result<(String, Vec<u8>), String> {
     let parsed: serde_json::Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
     let session_id = parsed["value"]["sessionId"].as_str().ok_or("No sessionId in WebDriver response")?;
 
-    let mut stream2 = TcpStream::connect("127.0.0.1:4445")
+    let mut stream2 = TcpStream::connect(&addr)
         .await
-        .map_err(|e| format!("Could not reconnect to WebDriver: {}", e))?;
+        .map_err(|e| format!("Could not reconnect to WebDriver on {}: {}", addr, e))?;
 
     let req2 = format!(
-        "GET /session/{}/screenshot HTTP/1.1\r\nHost: 127.0.0.1:4445\r\nConnection: close\r\n\r\n",
-        session_id
+        "GET /session/{}/screenshot HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+        session_id,
+        addr
     );
     stream2.write_all(req2.as_bytes()).await.map_err(|e| e.to_string())?;
 

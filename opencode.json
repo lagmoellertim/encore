@@ -10,8 +10,8 @@
       "aurakaraoke": {
         "type": "local",
         "command": [
-          "/Users/lagmoellertim/Projects/karaoke_ai/target/debug/aura-karaoke",
-          "--mcp"
+          "node",
+          "./scripts/aurakaraoke-mcp-daemon.mjs"
         ]
       }
     }

@@ -961,11 +961,11 @@ async fn start_media_playback(
         vocals_path,
         resolved_video_path,
         videogap_ms,
-        initial_vocal_volume.unwrap_or(0.5),
+        initial_vocal_volume.unwrap_or(if std::env::var("AURA_MUTE").map(|v| v == "1").unwrap_or(false) { 0.0 } else { 0.5 }),
         start_ms.unwrap_or(0.0),
         Some(Arc::clone(&state.speaker_reference)),
         Some(Arc::clone(&state.mic_monitor)),
-        mic_vol,
+        if std::env::var("AURA_MUTE").map(|v| v == "1").unwrap_or(false) { 0.0 } else { mic_vol },
         pitch_shift_semitones,
     )
     .await
@@ -1169,8 +1169,22 @@ pub fn run() {
     };
 
     let is_mcp_stdio = std::env::args().any(|a| a == "--mcp");
+    let is_headless = std::env::args().any(|a| a == "--headless") || std::env::var("AURA_HEADLESS").map(|v| v == "1" || v == "true").unwrap_or(false);
+    let is_muted = std::env::args().any(|a| a == "--no-audio" || a == "--mute") || std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false);
+
+    let mcp_port: u16 = std::env::var("AURA_MCP_PORT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(4000);
+
     let state_stdio = state.clone();
     let state_http = state.clone();
+
+    if is_muted {
+        // Mute master monitor and output gain
+        state.mic_playback_volume.store(0.0f32.to_bits(), std::sync::atomic::Ordering::SeqCst);
+        state.mic_monitor.set_master_volume(0.0);
+    }
 
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init());
@@ -1184,8 +1198,15 @@ pub fn run() {
     }
 
     builder = builder.setup(move |app| {
+        use tauri::Manager;
         let handle = app.handle().clone();
         let handle_http = app.handle().clone();
+
+        if is_headless {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.hide();
+            }
+        }
 
         if is_mcp_stdio {
             tauri::async_runtime::spawn(async move {
@@ -1195,7 +1216,7 @@ pub fn run() {
             #[cfg(debug_assertions)]
             {
                 tauri::async_runtime::spawn(async move {
-                    mcp::run_http_mcp(handle_http, state_http, 4000).await;
+                    mcp::run_http_mcp(handle_http, state_http, mcp_port).await;
                 });
             }
         }
