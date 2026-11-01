@@ -22,3 +22,5 @@ tokio = { workspace = true }
 crossbeam-channel = "0.5"
 anyhow = { workspace = true }
 tracing = { workspace = true }
+tauri-plugin-wdio = "1"
+tauri-plugin-wdio-webdriver = "1"
