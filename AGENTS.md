@@ -28,7 +28,7 @@ To ensure development remains reliable, predictable, and bisectable, all AI assi
    - For backend/Rust changes: run `cargo test --workspace` (must pass 100%).
    - For frontend/desktop changes:
      - Run `npm --prefix apps/desktop run build` (must pass with 0 errors).
-     - Run `./scripts/test-tauri-ui.sh` or drive via Playwright MCP (`tools.playwright.*`) to verify that the **full application with DevTools** launches, responds to navigation keys, and reports **0 console errors**. Never test just an isolated frontend mock.
+     - Run `./scripts/test-tauri-ui.sh` or drive via native MCP (`tools.aurakaraoke.*`) to verify that the **full application** launches, responds to navigation keys, and reports **0 console errors**. Never test just an isolated frontend mock.
 3. **Immediate Commit After Verification**:
    - As soon as a changeset is verified, **commit it immediately** using conventional commit format:
      - `feat(<scope>): <concise description>`
@@ -41,9 +41,15 @@ To ensure development remains reliable, predictable, and bisectable, all AI assi
 
 ## 3. Interactive Agentic Development via Native MCP
 
-AuraKaraoke includes an **embedded native Rust Model Context Protocol (MCP) server** directly inside the desktop binary (`src/mcp/`). This allows AI agents to directly inspect, control, and test the running application:
+AuraKaraoke includes an **embedded native Rust Model Context Protocol (MCP) server** directly inside the desktop binary (`src/mcp/`), backed by a **resilient, worktree-isolated, self-healing daemon** (`scripts/aurakaraoke-mcp-daemon.mjs`):
 
+* **Key Architectural Features**:
+  * **Always Connected**: The MCP daemon stays online in OpenCode 100% of the time over stdio. Quitting the game never breaks the agent's connection.
+  * **On-Demand Auto-Launch**: Calling any tool automatically starts the native desktop binary if not already running.
+  * **Silent & Headless by Default**: Auto-launched instances run with `AURA_HEADLESS=1` (invisible window, zero OS focus stealing, active GPU rendering) and `AURA_MUTE=1` (silent speakers, active clock), allowing agents to test without disrupting the user.
+  * **Worktree & Branch Isolated**: Binary path resolves from `process.cwd()` and derives deterministic ports (`4000 + hash`, `4445 + hash`), allowing parallel worktrees to operate simultaneously with zero collision.
 * **Available MCP Tools (`tools.aurakaraoke.*`)**:
+  * `aurakaraoke_take_screenshot`: Capture a 1080p Retina screenshot (3600×2160) of the live window directly through the embedded driver without external screen recording permissions.
   * `aurakaraoke_get_library`: Query parsed UltraStar library songs with fuzzy search and metadata.
   * `aurakaraoke_get_playback_state`: Inspect Symphonia playback clock, track position, duration, and volumes.
   * `aurakaraoke_get_audio_devices`: List host physical audio input devices detected by CPAL.
@@ -53,8 +59,8 @@ AuraKaraoke includes an **embedded native Rust Model Context Protocol (MCP) serv
   * `aurakaraoke_inject_pitch`: Inject synthetic pitch packets into the scoring/highway engine for automated DSP regression testing.
   * `aurakaraoke_record_voice_sample`: Trigger 5.0-second 48 kHz voice debug WAV capture.
 * **Transports**:
-  * **Stdio**: `cargo run --bin aura-karaoke -- --mcp` (configured in `opencode.json`).
-  * **HTTP/JSON-RPC Loopback**: Active on `http://127.0.0.1:4000/mcp` whenever the app is running in debug mode.
+  * **Stdio**: `node ./scripts/aurakaraoke-mcp-daemon.mjs` (registered in `opencode.json`).
+  * **HTTP/JSON-RPC Loopback**: Active on `http://127.0.0.1:4000/mcp` (or worktree-derived port) whenever the app is running in debug mode.
 
 ---
 

@@ -10,6 +10,13 @@ Always read and strictly follow **`AGENTS.md`**.
 - Screen Specifications: `docs/screens/*.md`
 - DSP Math & Engineering Architecture: `docs/ARCHITECTURE_AND_LEARNINGS.md`
 
+## Native MCP Tooling (`tools.aurakaraoke.*`)
+When developing or testing in OpenCode, prefer calling native AuraKaraoke MCP tools:
+- `aurakaraoke_take_screenshot`: Takes a pixel-perfect 1080p Retina frame of the live window.
+- `aurakaraoke_get_library`: Queries real UltraStar library songs directly from memory.
+- `aurakaraoke_send_key`: Dispatches keyboard and D-pad events into the running webview.
+- `aurakaraoke_inject_pitch`: Injects synthetic pitch packets to test scoring & highway behavior headlessly.
+
 ## Mandatory Workflow: Atomic Changeset & Commit Protocol
 1. Break tasks into small, self-contained units of work.
 2. Run `./scripts/verify.sh` before committing to verify Rust tests and TypeScript/Vite builds.
