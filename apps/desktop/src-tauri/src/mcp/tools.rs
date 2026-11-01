@@ -8,6 +8,16 @@ pub fn list_tools() -> Vec<crate::mcp::protocol::McpTool> {
     use crate::mcp::protocol::McpTool;
     vec![
         McpTool {
+            name: "aurakaraoke_take_screenshot".into(),
+            description: "Capture a full-resolution 1080p Retina screenshot of the live AuraKaraoke native desktop window directly through the embedded driver, saving to disk and returning image data.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Optional output file path (defaults to temporary directory)" }
+                }
+            }),
+        },
+        McpTool {
             name: "aurakaraoke_get_library".into(),
             description: "List real scanned UltraStar songs from the local music library, with optional title/artist search filtering.".into(),
             input_schema: json!({
@@ -98,9 +108,38 @@ pub async fn call_tool(
     app: &AppHandle,
     state: &AppState,
 ) -> crate::mcp::protocol::McpCallResult {
-    use crate::mcp::protocol::McpCallResult;
+    use crate::mcp::protocol::{McpCallResult, McpContent};
 
     match name {
+        "aurakaraoke_take_screenshot" => {
+            let custom_path = args.get("path").and_then(|v| v.as_str());
+            let out_path = match custom_path {
+                Some(p) => std::path::PathBuf::from(p),
+                None => std::path::PathBuf::from("/var/folders/xh/8mw04jcd0_g64xd_xd6dntdw0000gp/T/opencode/aurakaraoke_mcp_screenshot.png"),
+            };
+
+            match query_webdriver_screenshot().await {
+                Ok((b64, bytes)) => {
+                    if let Err(e) = std::fs::write(&out_path, &bytes) {
+                        return McpCallResult::error(format!("Failed to write screenshot file: {}", e));
+                    }
+                    McpCallResult {
+                        content: vec![
+                            McpContent::Text {
+                                text: format!("Native desktop screenshot captured successfully: {}", out_path.display()),
+                            },
+                            McpContent::Image {
+                                data: b64,
+                                mime_type: "image/png".into(),
+                            },
+                        ],
+                        is_error: false,
+                    }
+                }
+                Err(e) => McpCallResult::error(format!("Screenshot capture failed: {}", e)),
+            }
+        }
+
         "aurakaraoke_get_library" => {
             let query = args.get("query").and_then(|v| v.as_str()).map(|s| s.to_lowercase());
             let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
@@ -272,4 +311,54 @@ pub async fn call_tool(
 
         _ => McpCallResult::error(format!("Unknown tool: '{}'", name)),
     }
+}
+
+async fn query_webdriver_screenshot() -> Result<(String, Vec<u8>), String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpStream;
+
+    let mut stream = TcpStream::connect("127.0.0.1:4445")
+        .await
+        .map_err(|e| format!("Could not connect to embedded WebDriver on 127.0.0.1:4445: {}", e))?;
+
+    let req_body = r#"{"capabilities":{"alwaysMatch":{}}}"#;
+    let req = format!(
+        "POST /session HTTP/1.1\r\nHost: 127.0.0.1:4445\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        req_body.len(),
+        req_body
+    );
+    stream.write_all(req.as_bytes()).await.map_err(|e| e.to_string())?;
+
+    let mut resp = Vec::new();
+    stream.read_to_end(&mut resp).await.map_err(|e| e.to_string())?;
+    let resp_str = String::from_utf8_lossy(&resp);
+
+    let body = resp_str.split("\r\n\r\n").nth(1).ok_or("Invalid HTTP response from WebDriver")?;
+    let parsed: serde_json::Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
+    let session_id = parsed["value"]["sessionId"].as_str().ok_or("No sessionId in WebDriver response")?;
+
+    let mut stream2 = TcpStream::connect("127.0.0.1:4445")
+        .await
+        .map_err(|e| format!("Could not reconnect to WebDriver: {}", e))?;
+
+    let req2 = format!(
+        "GET /session/{}/screenshot HTTP/1.1\r\nHost: 127.0.0.1:4445\r\nConnection: close\r\n\r\n",
+        session_id
+    );
+    stream2.write_all(req2.as_bytes()).await.map_err(|e| e.to_string())?;
+
+    let mut resp2 = Vec::new();
+    stream2.read_to_end(&mut resp2).await.map_err(|e| e.to_string())?;
+    let resp_str2 = String::from_utf8_lossy(&resp2);
+
+    let body2 = resp_str2.split("\r\n\r\n").nth(1).ok_or("Invalid HTTP response for screenshot")?;
+    let parsed2: serde_json::Value = serde_json::from_str(body2).map_err(|e| e.to_string())?;
+    let b64 = parsed2["value"].as_str().ok_or("No base64 screenshot data in response")?;
+
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(b64)
+        .map_err(|e| format!("Failed to decode base64 screenshot: {}", e))?;
+
+    Ok((b64.to_string(), bytes))
 }

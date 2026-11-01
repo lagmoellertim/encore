@@ -1177,9 +1177,10 @@ pub fn run() {
 
     #[cfg(debug_assertions)]
     {
-        builder = builder
-            .plugin(tauri_plugin_wdio::init())
-            .plugin(tauri_plugin_wdio_webdriver::init());
+        if !is_mcp_stdio {
+            builder = builder.plugin(tauri_plugin_wdio::init());
+        }
+        builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
     }
 
     builder = builder.setup(move |app| {
