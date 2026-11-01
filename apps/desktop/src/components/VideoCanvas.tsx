@@ -10,8 +10,10 @@ const VERTEX_SHADER_SRC = `
   attribute vec2 a_position;
   attribute vec2 a_texCoord;
   varying vec2 v_texCoord;
+  uniform vec2 u_scale;
+
   void main() {
-    gl_Position = vec4(a_position, 0.0, 1.0);
+    gl_Position = vec4(a_position * u_scale, 0.0, 1.0);
     v_texCoord = a_texCoord;
   }
 `;
@@ -20,8 +22,26 @@ const FRAGMENT_SHADER_SRC = `
   precision mediump float;
   varying vec2 v_texCoord;
   uniform sampler2D u_image;
+  uniform float u_blur;
+  uniform float u_brightness;
+
   void main() {
-    gl_FragColor = texture2D(u_image, v_texCoord);
+    if (u_blur > 0.0) {
+      // 9-tap soft blur for ambient aspect-ratio gradient fill
+      vec2 offset = vec2(1.0 / 160.0, 1.0 / 90.0) * u_blur;
+      vec4 col = texture2D(u_image, v_texCoord) * 0.22;
+      col += texture2D(u_image, v_texCoord + vec2(-offset.x, -offset.y)) * 0.09;
+      col += texture2D(u_image, v_texCoord + vec2(0.0, -offset.y)) * 0.12;
+      col += texture2D(u_image, v_texCoord + vec2(offset.x, -offset.y)) * 0.09;
+      col += texture2D(u_image, v_texCoord + vec2(-offset.x, 0.0)) * 0.12;
+      col += texture2D(u_image, v_texCoord + vec2(offset.x, 0.0)) * 0.12;
+      col += texture2D(u_image, v_texCoord + vec2(-offset.x, offset.y)) * 0.09;
+      col += texture2D(u_image, v_texCoord + vec2(0.0, offset.y)) * 0.12;
+      col += texture2D(u_image, v_texCoord + vec2(offset.x, offset.y)) * 0.09;
+      gl_FragColor = vec4(col.rgb * u_brightness, 1.0);
+    } else {
+      gl_FragColor = vec4(texture2D(u_image, v_texCoord).rgb * u_brightness, 1.0);
+    }
   }
 `;
 
@@ -68,7 +88,6 @@ function initWebGL(canvas: HTMLCanvasElement) {
   gl.useProgram(program);
 
   // Quad covering [-1, 1] screen space with UVs [0, 1]
-  // Y coordinates for UVs are flipped because WebGL textures are sampled bottom-up
   const positionBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
   gl.bufferData(
@@ -91,6 +110,10 @@ function initWebGL(canvas: HTMLCanvasElement) {
   gl.enableVertexAttribArray(aTexCoord);
   gl.vertexAttribPointer(aTexCoord, 2, gl.FLOAT, false, FSIZE * 4, FSIZE * 2);
 
+  const uScaleLoc = gl.getUniformLocation(program, 'u_scale');
+  const uBlurLoc = gl.getUniformLocation(program, 'u_blur');
+  const uBrightnessLoc = gl.getUniformLocation(program, 'u_brightness');
+
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -98,7 +121,7 @@ function initWebGL(canvas: HTMLCanvasElement) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
-  return { gl, texture };
+  return { gl, texture, uScaleLoc, uBlurLoc, uBrightnessLoc };
 }
 
 export const VideoCanvas: React.FC<VideoCanvasProps> = ({
@@ -129,13 +152,55 @@ export const VideoCanvas: React.FC<VideoCanvasProps> = ({
       const nextBitmap = pendingBitmapRef.current;
       if (nextBitmap && nextBitmap !== activeBitmapRef.current) {
         if (webglCtx) {
-          const { gl, texture } = webglCtx;
+          const { gl, texture, uScaleLoc, uBlurLoc, uBrightnessLoc } = webglCtx;
           gl.viewport(0, 0, canvas.width, canvas.height);
           gl.bindTexture(gl.TEXTURE_2D, texture);
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, nextBitmap);
-          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+          const canvasAspect = canvas.width / canvas.height;
+          const videoAspect = nextBitmap.width / nextBitmap.height;
+          const hasAspectMismatch = Math.abs(canvasAspect - videoAspect) > 0.01;
+
+          if (hasAspectMismatch) {
+            // Pass 1: Ambient background to fill borders with matching soft video gradient
+            gl.uniform2f(uScaleLoc, 1.0, 1.0);
+            gl.uniform1f(uBlurLoc, 4.5);
+            gl.uniform1f(uBrightnessLoc, 0.7);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+            // Pass 2: Crisp, unblurred video preserving true aspect ratio in the center
+            const fgXScale = canvasAspect > videoAspect ? videoAspect / canvasAspect : 1.0;
+            const fgYScale = canvasAspect > videoAspect ? 1.0 : canvasAspect / videoAspect;
+            gl.uniform2f(uScaleLoc, fgXScale, fgYScale);
+            gl.uniform1f(uBlurLoc, 0.0);
+            gl.uniform1f(uBrightnessLoc, 1.0);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          } else {
+            // Perfect match: single sharp pass
+            gl.uniform2f(uScaleLoc, 1.0, 1.0);
+            gl.uniform1f(uBlurLoc, 0.0);
+            gl.uniform1f(uBrightnessLoc, 1.0);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          }
         } else if (ctx2d) {
-          ctx2d.drawImage(nextBitmap, 0, 0, canvas.width, canvas.height);
+          const canvasAspect = canvas.width / canvas.height;
+          const videoAspect = nextBitmap.width / nextBitmap.height;
+          const hasAspectMismatch = Math.abs(canvasAspect - videoAspect) > 0.01;
+
+          if (hasAspectMismatch) {
+            ctx2d.save();
+            ctx2d.filter = 'blur(28px) brightness(0.7) saturate(1.2)';
+            ctx2d.drawImage(nextBitmap, 0, 0, canvas.width, canvas.height);
+            ctx2d.restore();
+
+            const targetW = canvasAspect > videoAspect ? canvas.height * videoAspect : canvas.width;
+            const targetH = canvasAspect > videoAspect ? canvas.height : canvas.width / videoAspect;
+            const ox = (canvas.width - targetW) / 2;
+            const oy = (canvas.height - targetH) / 2;
+            ctx2d.drawImage(nextBitmap, ox, oy, targetW, targetH);
+          } else {
+            ctx2d.drawImage(nextBitmap, 0, 0, canvas.width, canvas.height);
+          }
         }
 
         // Close old active bitmap to free GPU memory

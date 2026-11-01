@@ -100,3 +100,10 @@ To add a new downloader or database plugin:
    }
    ```
 3. Implement JSON-RPC 2.0 on standard input/output for the `search` and `download` methods.
+
+---
+
+## Developer & AI Agent Documentation
+
+- **[AGENTS.md](AGENTS.md)**: Fast onboarding guide, architecture map, core invariants, and in-game diagnostic playbooks for AI agents and contributors.
+- **[docs/ARCHITECTURE_AND_LEARNINGS.md](docs/ARCHITECTURE_AND_LEARNINGS.md)**: Deep technical manual covering McLeod Pitch Method (MPM) DSP mathematics, human vocal tract physiology, latency compensation, and engineering post-mortems.

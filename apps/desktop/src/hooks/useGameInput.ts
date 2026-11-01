@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { gameSound } from '../audio/gameAudio';
 
 export type InputType = 'keyboard' | 'gamepad';
 
@@ -15,6 +16,7 @@ export interface GameInputHandlers {
   onStart?: () => void; // Start / Menu / F1
   onSelect?: () => void; // Select / View / P
   enabled?: boolean;
+  suppressSound?: boolean;
 }
 
 // Global active input type listener so hints update everywhere
@@ -26,6 +28,20 @@ function setGlobalInputType(type: InputType) {
     globalInputType = type;
     inputTypeListeners.forEach((fn) => fn(type));
   }
+  if (typeof document !== 'undefined') {
+    if (type === 'gamepad') {
+      document.body.classList.add('cursor-none');
+    } else {
+      document.body.classList.remove('cursor-none');
+    }
+  }
+}
+
+// Ensure moving mouse restores cursor
+if (typeof window !== 'undefined') {
+  window.addEventListener('mousemove', () => {
+    document.body.classList.remove('cursor-none');
+  }, { passive: true });
 }
 
 export function useActiveInputType(): InputType {
@@ -105,6 +121,12 @@ export function useGameInput(handlers: GameInputHandlers) {
 
       if (handlersRef.current.enabled === false) return;
 
+      // 1. NEVER intercept OS or browser modifier key combinations!
+      // (Cmd+Q, Cmd+W, Ctrl+Q, Ctrl+W, Cmd+R, Cmd+Shift+R, Alt+F4, etc.)
+      if (e.metaKey || e.ctrlKey || e.altKey) {
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       const isInput =
         target &&
@@ -119,83 +141,190 @@ export function useGameInput(handlers: GameInputHandlers) {
         return;
       }
 
+      const h = handlersRef.current;
+
       switch (e.key) {
         case 'ArrowUp':
+        case 'w':
+        case 'W':
         case 'KeyW':
-          handlersRef.current.onNavigate?.('up');
-          e.preventDefault();
+          if (h.onNavigate) {
+            if (!h.suppressSound) gameSound.playNavigate();
+            h.onNavigate('up');
+            e.preventDefault();
+          }
           break;
+
         case 'ArrowDown':
+        case 's':
+        case 'S':
         case 'KeyS':
-          handlersRef.current.onNavigate?.('down');
-          e.preventDefault();
+          if (h.onNavigate) {
+            if (!h.suppressSound) gameSound.playNavigate();
+            h.onNavigate('down');
+            e.preventDefault();
+          }
           break;
+
         case 'ArrowLeft':
+        case 'a':
+        case 'A':
         case 'KeyA':
-          handlersRef.current.onNavigate?.('left');
-          e.preventDefault();
+          if (h.onNavigate) {
+            if (!h.suppressSound) gameSound.playNavigate();
+            h.onNavigate('left');
+            e.preventDefault();
+          }
           break;
+
         case 'ArrowRight':
+        case 'd':
+        case 'D':
         case 'KeyD':
-          handlersRef.current.onNavigate?.('right');
-          e.preventDefault();
+          if (h.onNavigate) {
+            if (!h.suppressSound) gameSound.playNavigate();
+            h.onNavigate('right');
+            e.preventDefault();
+          }
           break;
+
         case 'Enter':
+        case ' ':
         case 'Space':
-          handlersRef.current.onConfirm?.();
-          e.preventDefault();
+          if (h.onConfirm) {
+            if (!h.suppressSound) gameSound.playConfirm();
+            h.onConfirm();
+            e.preventDefault();
+          }
           break;
+
         case 'Escape':
         case 'Backspace':
-          handlersRef.current.onCancel?.();
-          e.preventDefault();
+          if (h.onCancel) {
+            if (!h.suppressSound) gameSound.playCancel();
+            h.onCancel();
+            e.preventDefault();
+          }
           break;
+
+        // Action X: Shuffle / Surprise Me ('r'/'R'), Mode Toggle ('m'/'M'), 'Tab', 'x'/'X'
+        case 'r':
+        case 'R':
+        case 'KeyR':
+        case 'x':
+        case 'X':
+        case 'KeyX':
         case 'Tab':
+        case 'm':
+        case 'M':
         case 'KeyM':
-          handlersRef.current.onActionX?.();
-          e.preventDefault();
+          if (h.onActionX) {
+            h.onActionX();
+            e.preventDefault();
+          }
           break;
+
+        // Action Y: Search ('/'), Find ('f'/'F'), Game Y ('y'/'Y')
         case '/':
         case 'Slash':
+        case 'f':
+        case 'F':
         case 'KeyF':
-          handlersRef.current.onActionY?.();
-          e.preventDefault();
+        case 'y':
+        case 'Y':
+        case 'KeyY':
+          if (h.onActionY) {
+            h.onActionY();
+            e.preventDefault();
+          }
           break;
+
+        // Previous Tab / Primary Sort Left (L1 / 'q' / '[')
+        case 'q':
+        case 'Q':
         case 'KeyQ':
         case '[':
-          handlersRef.current.onPrevTab?.();
-          e.preventDefault();
+        case 'BracketLeft':
+          if (h.onPrevTab) {
+            if (!h.suppressSound) gameSound.playTabSwitch();
+            h.onPrevTab();
+            e.preventDefault();
+          }
           break;
+
+        // Next Tab / Primary Sort Right (R1 / 'e' / ']')
+        case 'e':
+        case 'E':
         case 'KeyE':
         case ']':
-          handlersRef.current.onNextTab?.();
-          e.preventDefault();
+        case 'BracketRight':
+          if (h.onNextTab) {
+            if (!h.suppressSound) gameSound.playTabSwitch();
+            h.onNextTab();
+            e.preventDefault();
+          }
           break;
+
+        // Sub-Playlist Prev (L2 / '1' / PageUp / '-')
+        case '1':
+        case 'Digit1':
         case 'PageUp':
-          handlersRef.current.onPageUp?.();
-          e.preventDefault();
+        case '-':
+        case 'Minus':
+          if (h.onPageUp) {
+            if (!h.suppressSound) gameSound.playTabSwitch();
+            h.onPageUp();
+            e.preventDefault();
+          }
           break;
+
+        // Sub-Playlist Next (R2 / '2' / PageDown / '=')
+        case '2':
+        case 'Digit2':
         case 'PageDown':
-          handlersRef.current.onPageDown?.();
-          e.preventDefault();
+        case '=':
+        case 'Equal':
+          if (h.onPageDown) {
+            if (!h.suppressSound) gameSound.playTabSwitch();
+            h.onPageDown();
+            e.preventDefault();
+          }
           break;
+
+        // Settings / Start (Start / 'F1' / 'p')
         case 'F1':
-          handlersRef.current.onStart?.();
-          e.preventDefault();
-          break;
-        case 'F2':
+        case 'p':
+        case 'P':
         case 'KeyP':
-          handlersRef.current.onSelect?.();
-          e.preventDefault();
+          if (h.onStart) {
+            h.onStart();
+            e.preventDefault();
+          }
           break;
+
+        // Select / View ('F2' / '`')
+        case 'F2':
+        case '`':
+        case 'Backquote':
+          if (h.onSelect) {
+            h.onSelect();
+            e.preventDefault();
+          }
+          break;
+
         default:
           break;
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
+    const handleMouseDown = () => {
+      setGlobalInputType('keyboard');
+    };
+    window.addEventListener('mousedown', handleMouseDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('mousedown', handleMouseDown);
     };
   }, []);
 
@@ -240,6 +369,7 @@ export function useGameInput(handlers: GameInputHandlers) {
           if (currentDir) {
             if (rep.direction !== currentDir) {
               // Initial press
+              if (!handlersRef.current.suppressSound) gameSound.playNavigate();
               handlersRef.current.onNavigate?.(currentDir);
               rep.direction = currentDir;
               rep.startTime = now;
@@ -249,6 +379,7 @@ export function useGameInput(handlers: GameInputHandlers) {
               const elapsed = now - rep.startTime;
               if (elapsed > INITIAL_REPEAT_DELAY_MS) {
                 if (now - rep.lastRepeatTime > REPEAT_INTERVAL_MS) {
+                  if (!handlersRef.current.suppressSound) gameSound.playNavigate();
                   handlersRef.current.onNavigate?.(currentDir);
                   rep.lastRepeatTime = now;
                 }
@@ -261,20 +392,23 @@ export function useGameInput(handlers: GameInputHandlers) {
           // Discrete Action Buttons (edge-triggered: on press only)
           const prev = prevButtonsRef.current;
 
-          const checkButton = (btnIdx: number, callback?: () => void) => {
+          const checkButton = (btnIdx: number, callback?: () => void, sfx?: () => void) => {
             const active = isPressed(btnIdx);
             if (active && !prev[btnIdx]) {
+              if (!handlersRef.current.suppressSound && sfx) {
+                sfx();
+              }
               callback?.();
             }
             prev[btnIdx] = active;
           };
 
-          checkButton(0, handlersRef.current.onConfirm); // A / Cross
-          checkButton(1, handlersRef.current.onCancel); // B / Circle
+          checkButton(0, handlersRef.current.onConfirm, () => gameSound.playConfirm()); // A / Cross
+          checkButton(1, handlersRef.current.onCancel, () => gameSound.playCancel()); // B / Circle
           checkButton(2, handlersRef.current.onActionX); // X / Square
           checkButton(3, handlersRef.current.onActionY); // Y / Triangle
-          checkButton(4, handlersRef.current.onPrevTab); // LB / L1
-          checkButton(5, handlersRef.current.onNextTab); // RB / R1
+          checkButton(4, handlersRef.current.onPrevTab, () => gameSound.playTabSwitch()); // LB / L1
+          checkButton(5, handlersRef.current.onNextTab, () => gameSound.playTabSwitch()); // RB / R1
           checkButton(6, handlersRef.current.onPageUp); // LT / L2
           checkButton(7, handlersRef.current.onPageDown); // RT / R2
           checkButton(8, handlersRef.current.onSelect); // Select / Share

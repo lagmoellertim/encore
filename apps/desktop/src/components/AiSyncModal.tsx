@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, Wand2, Music, CheckCircle2, AlertCircle, Loader2, X, Play, RefreshCw, FileText } from 'lucide-react';
+import { Sparkles, Wand2, Music, CheckCircle2, AlertCircle, Loader2, X, Play, RefreshCw, FileText, Info } from 'lucide-react';
 import { SongSummary, AutoSyncProgress, AutoSyncResult } from '../types';
 import { fetchLrcLibLyrics, startAutoSync } from '../services/api';
 
@@ -42,10 +42,10 @@ export const AiSyncModal: React.FC<AiSyncModalProps> = ({
       if (res) {
         if (res.syncedLyrics) {
           setLyrics(res.syncedLyrics);
-          setLyricsStatus('✓ Timed lyrics found on LRCLIB (99%+ accuracy)');
+          setLyricsStatus('Timed lyrics found on LRCLIB (99%+ accuracy)');
         } else if (res.plainLyrics) {
           setLyrics(res.plainLyrics);
-          setLyricsStatus('✓ Plain lyrics found on LRCLIB');
+          setLyricsStatus('Plain lyrics found on LRCLIB');
         } else {
           setLyricsStatus('No lyrics found on LRCLIB. You can paste custom lyrics below.');
         }
@@ -180,8 +180,9 @@ export const AiSyncModal: React.FC<AiSyncModalProps> = ({
               rows={6}
               className="w-full bg-black/40 border border-white/10 rounded-lg p-2.5 text-xs text-white/90 font-mono focus:outline-none focus:border-aura-accent resize-none"
             />
-            <p className="text-[11px] text-white/40">
-              💡 Reference lyrics mode performs phoneme alignment and pitch tracking to ensure 99%+ lyric wording and timing accuracy.
+            <p className="text-[11px] text-white/50 flex items-center">
+              <Info className="w-3.5 h-3.5 mr-1 text-cyan-400 flex-shrink-0" />
+              <span>Reference lyrics mode performs phoneme alignment and pitch tracking to ensure 99%+ lyric wording and timing accuracy.</span>
             </p>
           </div>
 

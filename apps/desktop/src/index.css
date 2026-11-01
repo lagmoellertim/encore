@@ -25,3 +25,17 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #8B5CF6;
 }
+
+@keyframes floatVinyl {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-6px) rotate(3deg); }
+}
+
+@keyframes spinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.perspective-stage {
+  perspective: 1200px;
+}

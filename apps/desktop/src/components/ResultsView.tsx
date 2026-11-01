@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Trophy, RotateCcw, Home, Star, Target, Zap, Award, Crown, Swords } from 'lucide-react';
-import { MatchResults, SongSummary } from '../types';
+import { Trophy, RotateCcw, Home, Star, Target, Zap, Award, Crown, Swords, Gauge } from 'lucide-react';
+import { MatchResults, SongSummary, PITCH_DIFFICULTY_CONFIGS } from '../types';
 import { ControllerHints, ControllerHintItem } from './ControllerHints';
 import { useGameInput } from '../hooks/useGameInput';
 
@@ -82,8 +82,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-center p-8 bg-gradient-to-b from-[#0F131E] to-aura-bg select-none overflow-y-auto">
-      <div className={`w-full ${singers.length > 2 ? 'max-w-5xl' : isMulti ? 'max-w-3xl' : 'max-w-xl'} bg-aura-card border border-aura-border rounded-3xl p-8 shadow-2xl flex flex-col items-center text-center relative overflow-hidden animate-in fade-in zoom-in-95 duration-300`}>
+    <div className="flex-1 flex flex-col items-center justify-center p-8 bg-gradient-to-br from-[#0B0826] via-[#120B44] to-[#1C0A72] select-none overflow-y-auto">
+      <div className={`w-full ${singers.length > 2 ? 'max-w-5xl' : isMulti ? 'max-w-3xl' : 'max-w-xl'} bg-[#130E40]/95 border-2 border-white/15 rounded-3xl p-8 shadow-[0_25px_80px_rgba(0,0,0,0.8)] flex flex-col items-center text-center relative overflow-hidden animate-in fade-in zoom-in-95 duration-300`}>
         {/* Glow */}
         <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-80 bg-aura-accent/20 rounded-full blur-3xl pointer-events-none"></div>
 
@@ -108,6 +108,18 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
 
         <h2 className="text-xl font-bold text-white truncate max-w-md">{summary.title}</h2>
         <p className="text-xs font-semibold text-aura-accent truncate mt-0.5">{summary.artist}</p>
+
+        {results.difficulty && (
+          <div className="flex items-center justify-center mt-2">
+            <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs font-semibold text-slate-300">
+              <Gauge className="w-3.5 h-3.5 text-aura-accentCyan" />
+              <span>Difficulty: {PITCH_DIFFICULTY_CONFIGS[results.difficulty]?.name}</span>
+              <span className="text-[10px] font-mono text-cyan-400 font-bold">
+                ({PITCH_DIFFICULTY_CONFIGS[results.difficulty]?.toleranceText})
+              </span>
+            </span>
+          </div>
+        )}
 
         {/* Multiplayer Split Card or Solo View (Arbitrary Singers Support) */}
         {isMulti && singers.length > 1 ? (

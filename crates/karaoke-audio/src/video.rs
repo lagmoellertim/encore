@@ -138,15 +138,15 @@ impl VideoEngine {
 
         cmd.arg("-i")
             .arg(&self.source)
-            // Fix frame rate strictly to 30 fps and resize/pad cleanly to 720p 16:9
+            // Fix frame rate strictly to 30 fps and preserve Full HD resolution up to 1080p (no downscaling 1080p to 720p)
             .arg("-vf")
-            .arg("fps=30,scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2")
+            .arg("fps=30,scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2")
             .arg("-f")
             .arg("image2pipe")
             .arg("-vcodec")
             .arg("mjpeg")
             .arg("-q:v")
-            .arg("3")
+            .arg("2")
             .arg("-an")
             .arg("pipe:1")
             .stdout(Stdio::piped())

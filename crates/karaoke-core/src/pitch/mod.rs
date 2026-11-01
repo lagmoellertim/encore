@@ -30,10 +30,10 @@ impl Default for PitchDetector {
     fn default() -> Self {
         Self {
             sample_rate: 44100,
-            min_frequency: 60.0,   // ~B1
-            max_frequency: 1200.0, // ~D6 (covers typical human singing range)
-            clarity_threshold: 0.60,
-            rms_threshold: 0.015,  // Noise gate
+            min_frequency: 75.0,   // ~D#2: rejects 50/60Hz AC electrical hum, desk rumble, and mic breath pops
+            max_frequency: 950.0,  // ~Bb5: covers human pop/rock singing while rejecting high formant noise
+            clarity_threshold: 0.48, // Accommodates quiet singing and soft vowels without dropping frames
+            rms_threshold: 0.0055, // Rejects room hiss and mic self-noise
         }
     }
 }
@@ -71,7 +71,7 @@ impl PitchDetector {
         let max_tau = (self.sample_rate as f32 / self.min_frequency).ceil() as usize;
         let min_tau = (self.sample_rate as f32 / self.max_frequency).floor() as usize;
 
-        let max_tau = max_tau.min(n / 2);
+        let max_tau = max_tau.min((n * 3) / 4);
         let min_tau = min_tau.max(2);
 
         if min_tau >= max_tau {
@@ -99,35 +99,81 @@ impl PitchDetector {
             }
         }
 
-        // 2. Peak picking on NSDF
-        let mut peaks = Vec::new();
+        // 2. Peak picking on NSDF using Positive Lobe Segmentation
+        // In McLeod Pitch Method (MPM), a true fundamental period occurs across positive zero-crossings.
+        // We find the single highest peak within each positive region (NSDF > 0).
+        // This eliminates high-frequency noise ripples and prevents octave-jumping.
+        let mut lobe_peaks = Vec::new();
         let mut max_peak_val = 0.0f32;
 
-        for tau in (min_tau + 1)..max_tau {
-            let prev = nsdf[tau - 1];
-            let curr = nsdf[tau];
-            let next = nsdf[tau + 1];
+        let mut in_positive = false;
+        let mut cur_max_val = 0.0f32;
+        let mut cur_max_tau = 0;
 
-            if curr > 0.0 && curr >= prev && curr >= next {
-                peaks.push((tau, curr));
-                if curr > max_peak_val {
-                    max_peak_val = curr;
+        for tau in min_tau..=max_tau {
+            let val = nsdf[tau];
+            if val > 0.0 {
+                if !in_positive {
+                    in_positive = true;
+                    cur_max_val = val;
+                    cur_max_tau = tau;
+                } else if val > cur_max_val {
+                    cur_max_val = val;
+                    cur_max_tau = tau;
+                }
+            } else if in_positive {
+                in_positive = false;
+                if cur_max_tau > min_tau && cur_max_tau < max_tau {
+                    lobe_peaks.push((cur_max_tau, cur_max_val));
+                    if cur_max_val > max_peak_val {
+                        max_peak_val = cur_max_val;
+                    }
                 }
             }
         }
+        if in_positive && cur_max_tau > min_tau && cur_max_tau < max_tau {
+            lobe_peaks.push((cur_max_tau, cur_max_val));
+            if cur_max_val > max_peak_val {
+                max_peak_val = cur_max_val;
+            }
+        }
 
-        if max_peak_val < self.clarity_threshold || peaks.is_empty() {
+        if max_peak_val < self.clarity_threshold || lobe_peaks.is_empty() {
             return None;
         }
 
-        // 3. McLeod peak selection heuristic:
-        // Pick the first peak whose value is at least 0.9 * max_peak_val
+        // 3. McLeod peak selection heuristic with Harmonic Verification:
+        // Pick the first positive lobe peak meeting the cutoff.
+        // If a subsequent peak at ~2*tau has a higher NSDF peak value, the first peak was
+        // an overtone (second harmonic), so we pick the true fundamental period!
         let cutoff = 0.90 * max_peak_val;
-        let selected_peak = peaks
+        let mut selected_peak = lobe_peaks
             .iter()
             .find(|&&(_, val)| val >= cutoff)
             .copied()
-            .unwrap_or(peaks[0]);
+            .unwrap_or(lobe_peaks[0]);
+
+        let tau1 = selected_peak.0;
+        for &cand in &lobe_peaks {
+            let tau2 = cand.0;
+            if tau2 > tau1 {
+                let ratio = tau2 as f32 / tau1 as f32;
+                // If tau2 is approximately 2x, 3x, or 4x tau1 and has significantly higher peak value
+                // (at least 0.04 higher clarity due to all harmonics constructively aligning),
+                // tau1 was an overtone harmonic and tau2 is the true fundamental period
+                let mut matched = false;
+                for &k in &[2.0f32, 3.0, 4.0] {
+                    if (ratio - k).abs() < 0.14 && cand.1 > selected_peak.1 + 0.04 {
+                        selected_peak = cand;
+                        matched = true;
+                        break;
+                    }
+                }
+                if matched {
+                    break;
+                }
+            }
+        }
 
         let tau = selected_peak.0;
         let clarity = selected_peak.1;
@@ -139,7 +185,7 @@ impl PitchDetector {
 
         let denom = 2.0 * (2.0 * beta - alpha - gamma);
         let delta = if denom.abs() > 1e-6 {
-            (gamma - alpha) / denom
+            ((gamma - alpha) / denom).clamp(-0.5, 0.5)
         } else {
             0.0
         };

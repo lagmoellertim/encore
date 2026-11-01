@@ -1,9 +1,10 @@
 use crossbeam_channel::unbounded;
 use karaoke_ai_sync::{AutoSyncPipeline, AutoSyncResult, LrcLibClient, LrcLibResponse};
 use karaoke_audio::{
-    list_input_devices, start_mic_pitch_tracking_with_aec,
+    list_input_devices, start_mic_pitch_tracking_full, start_standalone_monitor_stream,
     AudioDeviceInfo, ChannelRoute, EchoCalibrationResult, EchoCancellerConfig,
-    MediaPlaybackManager, MicPitchStream, PlaybackState, PlayerPitchEvent, SpeakerReferenceBuffer,
+    MediaPlaybackManager, MicMonitorHub, MicMonitorStream, MicPitchStream, PlaybackState,
+    PlayerPitchEvent, SpeakerReferenceBuffer, VocalFxConfig,
 };
 use karaoke_core::{decode_song_bytes, parse_ultrastar_txt, PitchResult, Song};
 use karaoke_plugin_host::{PluginHost, PluginManifest, SongDownloadResult, SongSearchResult};
@@ -31,6 +32,8 @@ pub struct SongSummary {
     pub video: Option<String>,
     pub mp3: Option<String>,
     pub vocals: Option<String>,
+    pub preview_mp3: Option<String>,
+    pub preview_start_ms: Option<f64>,
     pub genre: Option<String>,
     pub year: Option<u32>,
     pub language: Option<String>,
@@ -55,6 +58,9 @@ pub struct AppState {
     pub media_player: Arc<tokio::sync::Mutex<Option<MediaPlaybackManager>>>,
     pub speaker_reference: Arc<SpeakerReferenceBuffer>,
     pub echo_config: Mutex<EchoCancellerConfig>,
+    pub mic_monitor: Arc<MicMonitorHub>,
+    pub mic_playback_volume: Arc<std::sync::atomic::AtomicU32>,
+    pub test_monitor_stream: Mutex<Option<MicMonitorStream>>,
 }
 
 fn get_config_file_path() -> PathBuf {
@@ -106,6 +112,7 @@ fn start_mic_stream(
     mic_id: String,
     device_id: Option<String>,
     channel: Option<u32>,
+    gain: Option<f32>,
 ) -> Result<(), String> {
     let mut mics = state.active_mics.lock().map_err(|e| e.to_string())?;
 
@@ -115,15 +122,31 @@ fn start_mic_stream(
 
     let (tx, rx) = unbounded::<PitchResult>();
     let echo_cfg = state.echo_config.lock().map(|c| c.clone()).unwrap_or_default();
-    let stream = start_mic_pitch_tracking_with_aec(
+    let stream = start_mic_pitch_tracking_full(
         device_id.as_deref(),
         channel,
+        gain,
         tx,
         Some(Arc::clone(&state.speaker_reference)),
         Some(echo_cfg),
+        Some(mic_id.clone()),
+        Some(Arc::clone(&state.mic_monitor)),
     )
     .map_err(|e| e.to_string())?;
     mics.insert(mic_id.clone(), stream);
+
+    // If media playback is not active (e.g. testing mic in Settings), launch standalone
+    // monitor stream so players can hear their voice through the speakers.
+    let is_media_active = state.media_player.try_lock().map(|lock| lock.is_some()).unwrap_or(false);
+    if !is_media_active {
+        if let Ok(mut test_stream) = state.test_monitor_stream.lock() {
+            if test_stream.is_none() {
+                if let Ok(st) = start_standalone_monitor_stream(Arc::clone(&state.mic_monitor)) {
+                    *test_stream = Some(st);
+                }
+            }
+        }
+    }
 
     let app_clone = app.clone();
     let mic_id_clone = mic_id.clone();
@@ -135,8 +158,7 @@ fn start_mic_stream(
             };
             let _ = app_clone.emit("mic_pitch_detected", &event);
             if mic_id_clone == "mic-1" || mic_id_clone == "1" {
-                let _ = app_clone.emit("player_pitch_detected", &PlayerPitchEvent { player: 1, pitch: pitch.clone() });
-                let _ = app_clone.emit("pitch_detected", pitch);
+                let _ = app_clone.emit("player_pitch_detected", &PlayerPitchEvent { player: 1, pitch });
             } else if mic_id_clone == "mic-2" || mic_id_clone == "2" {
                 let _ = app_clone.emit("player_pitch_detected", &PlayerPitchEvent { player: 2, pitch });
             }
@@ -151,6 +173,11 @@ fn stop_mic_stream(state: State<'_, AppState>, mic_id: String) -> Result<(), Str
     let mut mics = state.active_mics.lock().map_err(|e| e.to_string())?;
     if let Some(stream) = mics.remove(&mic_id) {
         stream.stop();
+    }
+    if mics.is_empty() {
+        if let Ok(mut test_stream) = state.test_monitor_stream.lock() {
+            *test_stream = None;
+        }
     }
     Ok(())
 }
@@ -169,7 +196,7 @@ fn start_player_mic(
         Some(ChannelRoute::RightOnly) => Some(2),
         _ => Some(0),
     };
-    start_mic_stream(app, state, mic_id, device_name, channel)
+    start_mic_stream(app, state, mic_id, device_name, channel, None)
 }
 
 #[tauri::command]
@@ -182,6 +209,9 @@ fn stop_all_mics(state: State<'_, AppState>) -> Result<(), String> {
     let mut mics = state.active_mics.lock().map_err(|e| e.to_string())?;
     for (_, stream) in mics.drain() {
         stream.stop();
+    }
+    if let Ok(mut test_stream) = state.test_monitor_stream.lock() {
+        *test_stream = None;
     }
     Ok(())
 }
@@ -327,6 +357,73 @@ fn resolve_backing_file(parent: &Path, specified: Option<&str>, has_vocal_stem: 
     resolve_media_file(parent, specified, &["mp3", "ogg", "m4a", "wav", "flac", "aac"])
 }
 
+fn resolve_full_audio_file(parent: &Path, specified: Option<&str>) -> Option<String> {
+    // 1. If specified in #MP3: header, check if that exact file exists and is NOT named instrumental/backing
+    if let Some(name) = specified {
+        let trimmed = name.trim().trim_matches('"');
+        let name_lower = trimmed.to_lowercase();
+        if !trimmed.is_empty()
+            && !name_lower.contains("instrumental")
+            && !name_lower.contains("backing")
+        {
+            let direct = parent.join(trimmed);
+            if direct.is_file() {
+                return Some(direct.to_string_lossy().to_string());
+            }
+            // Case-insensitive match in folder
+            if let Ok(entries) = std::fs::read_dir(parent) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if p.is_file() {
+                        if let Some(file_name) = p.file_name().and_then(|n| n.to_str()) {
+                            if file_name.eq_ignore_ascii_case(trimmed) {
+                                return Some(p.to_string_lossy().to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Look for common original/full audio filenames
+    for base in ["full", "original", "song", "audio", "main"] {
+        for ext in ["mp3", "ogg", "m4a", "wav", "flac", "aac"] {
+            let candidate = parent.join(format!("{}.{}", base, ext));
+            if candidate.is_file() {
+                return Some(candidate.to_string_lossy().to_string());
+            }
+        }
+    }
+
+    // 3. Scan directory for any audio file that is not instrumental, backing, or vocals
+    if let Ok(entries) = std::fs::read_dir(parent) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_file() {
+                if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
+                    let ext_lower = ext.to_lowercase();
+                    if ["mp3", "ogg", "m4a", "wav", "flac", "aac"].contains(&ext_lower.as_str()) {
+                        let fname = p
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("")
+                            .to_lowercase();
+                        if !fname.contains("instrumental")
+                            && !fname.contains("backing")
+                            && !fname.contains("vocals")
+                        {
+                            return Some(p.to_string_lossy().to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    None
+}
+
 fn resolve_media_file(parent: &Path, specified: Option<&str>, valid_extensions: &[&str]) -> Option<String> {
     // 1. If specified in header, check directly
     if let Some(name) = specified {
@@ -432,6 +529,24 @@ fn scan_folder_recursive(dir: &Path, results: &mut Vec<SongSummary>) {
                     vocals.is_some(),
                 );
 
+                let preview_mp3 = resolve_full_audio_file(
+                    parent,
+                    if song.header.mp3.is_empty() { None } else { Some(&song.header.mp3) },
+                );
+
+                let preview_start_ms = if let Some(start_sec) = song.header.start {
+                    Some((start_sec * 1000.0).max(0.0))
+                } else if let Some(first_line) = song.lines.first() {
+                    if let Some(first_note) = first_line.notes.first() {
+                        let note_ms = song.beat_to_ms(first_note.start_beat);
+                        Some((note_ms - 1500.0).max(0.0))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+
                 let note_count: usize = song.lines.iter().map(|l| l.notes.len()).sum();
                 let has_golden_notes = song
                     .lines
@@ -449,6 +564,8 @@ fn scan_folder_recursive(dir: &Path, results: &mut Vec<SongSummary>) {
                     video,
                     mp3,
                     vocals,
+                    preview_mp3,
+                    preview_start_ms,
                     genre: song.header.genre,
                     year: song.header.year,
                     language: song.header.language,
@@ -486,6 +603,9 @@ fn scan_folder_recursive(dir: &Path, results: &mut Vec<SongSummary>) {
         let mp3 = resolve_backing_file(dir, None, vocals.is_some())
             .or_else(|| Some(audio.to_string_lossy().to_string()));
 
+        let preview_mp3 = Some(audio.to_string_lossy().to_string());
+        let preview_start_ms = Some(15000.0);
+
         results.push(SongSummary {
             id: format!("{:x}", md5_digest(dir.to_string_lossy().as_bytes())),
             path: dir.to_string_lossy().to_string(),
@@ -497,6 +617,8 @@ fn scan_folder_recursive(dir: &Path, results: &mut Vec<SongSummary>) {
             video,
             mp3,
             vocals,
+            preview_mp3,
+            preview_start_ms,
             genre: None,
             year: None,
             language: None,
@@ -797,10 +919,17 @@ async fn start_media_playback(
     videogap_ms: Option<f64>,
     initial_vocal_volume: Option<f32>,
     start_ms: Option<f64>,
+    initial_mic_volume: Option<f32>,
+    pitch_shift_semitones: Option<i32>,
 ) -> Result<MediaSessionInfo, String> {
     let mut player_lock = state.media_player.lock().await;
     if let Some(mut old) = player_lock.take() {
         old.stop().await;
+    }
+
+    // Stop standalone test monitor stream if active since AudioPlaybackEngine handles mix output
+    if let Ok(mut test_stream) = state.test_monitor_stream.lock() {
+        *test_stream = None;
     }
 
     let resolved_video_path = video_path_or_url.map(|v| {
@@ -820,7 +949,11 @@ async fn start_media_playback(
         v
     });
 
-    let manager = MediaPlaybackManager::start_with_reference(
+    let mic_vol = initial_mic_volume.unwrap_or_else(|| {
+        f32::from_bits(state.mic_playback_volume.load(std::sync::atomic::Ordering::Relaxed))
+    });
+
+    let manager = MediaPlaybackManager::start_full(
         backing_path,
         vocals_path,
         resolved_video_path,
@@ -828,6 +961,9 @@ async fn start_media_playback(
         initial_vocal_volume.unwrap_or(0.5),
         start_ms.unwrap_or(0.0),
         Some(Arc::clone(&state.speaker_reference)),
+        Some(Arc::clone(&state.mic_monitor)),
+        mic_vol,
+        pitch_shift_semitones,
     )
     .await
     .map_err(|e| format!("Failed to start media playback: {:#}", e))?;
@@ -911,6 +1047,29 @@ async fn set_media_vocal_volume(state: State<'_, AppState>, volume: f32) -> Resu
 }
 
 #[tauri::command]
+fn get_mic_playback_volume(state: State<'_, AppState>) -> Result<f32, String> {
+    Ok(f32::from_bits(state.mic_playback_volume.load(std::sync::atomic::Ordering::Relaxed)))
+}
+
+#[tauri::command]
+async fn set_mic_playback_volume(state: State<'_, AppState>, volume: f32) -> Result<(), String> {
+    let clamped = volume.clamp(0.0, 3.0);
+    state.mic_playback_volume.store(clamped.to_bits(), std::sync::atomic::Ordering::SeqCst);
+    state.mic_monitor.set_master_volume(clamped);
+
+    let lock = state.media_player.lock().await;
+    if let Some(player) = lock.as_ref() {
+        player.set_mic_volume(clamped);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_media_mic_volume(state: State<'_, AppState>, volume: f32) -> Result<(), String> {
+    set_mic_playback_volume(state, volume).await
+}
+
+#[tauri::command]
 async fn get_media_playback_state(state: State<'_, AppState>) -> Result<Option<PlaybackState>, String> {
     let lock = state.media_player.lock().await;
     Ok(lock.as_ref().map(|p| p.state()))
@@ -954,11 +1113,46 @@ async fn run_room_echo_calibration(
     Ok(result)
 }
 
+#[tauri::command]
+fn get_vocal_fx_settings(state: State<'_, AppState>) -> Result<VocalFxConfig, String> {
+    Ok(state.mic_monitor.vocal_fx_config())
+}
+
+#[tauri::command]
+fn set_vocal_fx_settings(
+    state: State<'_, AppState>,
+    config: VocalFxConfig,
+) -> Result<(), String> {
+    state.mic_monitor.set_vocal_fx_config(config);
+    Ok(())
+}
+
+#[tauri::command]
+fn record_voice_debug_sample(duration_seconds: Option<f32>) -> Result<String, String> {
+    let dur = duration_seconds.unwrap_or(5.0);
+    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+    let path = cwd.join("debug_singing.wav");
+    let path_str = path.to_string_lossy().to_string();
+    karaoke_audio::start_voice_debug_recording(dur, &path_str)?;
+    Ok(path_str)
+}
+
+#[tauri::command]
+fn save_pitch_debug_trace(trace_json: String) -> Result<String, String> {
+    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+    let path = cwd.join("debug_pitch_trace.json");
+    std::fs::write(&path, trace_json).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
 pub fn run() {
     let plugins_dir = get_default_plugins_dir();
     let initial_paths = load_saved_library_paths();
 
     let speaker_reference = Arc::new(SpeakerReferenceBuffer::new(44100, 2.0));
+    let mic_monitor = Arc::new(MicMonitorHub::new(44100));
+    let mic_playback_volume = Arc::new(std::sync::atomic::AtomicU32::new(0.80f32.to_bits()));
+
     let state = AppState {
         active_mics: Mutex::new(HashMap::new()),
         plugin_host: PluginHost::new(plugins_dir),
@@ -966,6 +1160,9 @@ pub fn run() {
         media_player: Arc::new(tokio::sync::Mutex::new(None)),
         speaker_reference,
         echo_config: Mutex::new(EchoCancellerConfig::default()),
+        mic_monitor,
+        mic_playback_volume,
+        test_monitor_stream: Mutex::new(None),
     };
 
     tauri::Builder::default()
@@ -999,10 +1196,17 @@ pub fn run() {
             seek_media_playback,
             stop_media_playback,
             set_media_vocal_volume,
+            get_mic_playback_volume,
+            set_mic_playback_volume,
+            set_media_mic_volume,
             get_media_playback_state,
             get_echo_cancellation_settings,
             set_echo_cancellation_settings,
-            run_room_echo_calibration
+            run_room_echo_calibration,
+            get_vocal_fx_settings,
+            set_vocal_fx_settings,
+            record_voice_debug_sample,
+            save_pitch_debug_trace
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

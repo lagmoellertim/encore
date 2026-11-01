@@ -136,6 +136,21 @@ E
         assert!((result_c4.frequency - 261.63).abs() < 2.0, "Frequency should be close to 261.63Hz, got {}", result_c4.frequency);
         assert_eq!(result_c4.semitone, 60, "C4 is MIDI 60");
         assert_eq!(result_c4.note_name, "C4");
+
+        // Test vocal-like signal with strong second harmonic (fundamental 220Hz + strong 440Hz overtone)
+        let freq_fund = 220.0f32; // A3
+        let buffer_harmonic: Vec<f32> = (0..n_samples)
+            .map(|i| {
+                let t = i as f32 / sample_rate as f32;
+                0.6 * (2.0 * std::f32::consts::PI * freq_fund * t).sin()
+                    + 0.5 * (2.0 * std::f32::consts::PI * freq_fund * 2.0 * t).sin()
+            })
+            .collect();
+
+        let result_harm = detector.detect_pitch(&buffer_harmonic).expect("Should detect fundamental A3");
+        assert!((result_harm.frequency - 220.0).abs() < 3.0, "Should detect 220Hz fundamental, not 440Hz harmonic. Got {}", result_harm.frequency);
+        assert_eq!(result_harm.semitone, 57, "A3 is MIDI 57");
+        assert_eq!(result_harm.note_name, "A3");
     }
 
     #[test]
@@ -145,9 +160,29 @@ E
         assert!(is_match);
         assert_eq!(diff, 0);
 
-        // Tolerance within 1 semitone
+        // Tolerance within 1 semitone (Normal difficulty)
         let (is_match, _) = match_pitch(61, 60, false, 1);
         assert!(is_match);
+        let (is_match, _) = match_pitch(59, 60, false, 1);
+        assert!(is_match);
+        let (is_match, _) = match_pitch(62, 60, false, 1);
+        assert!(!is_match, "+2 st should not match with tolerance 1");
+
+        // Hard difficulty (tolerance 0 = exact note only)
+        let (is_match, _) = match_pitch(60, 60, false, 0);
+        assert!(is_match, "Exact note should match with tolerance 0");
+        let (is_match, _) = match_pitch(61, 60, false, 0);
+        assert!(!is_match, "+1 st should NOT match with tolerance 0 (Hard mode)");
+        let (is_match, _) = match_pitch(59, 60, false, 0);
+        assert!(!is_match, "-1 st should NOT match with tolerance 0 (Hard mode)");
+
+        // Easy difficulty (tolerance 2 = relaxed matching)
+        let (is_match, _) = match_pitch(62, 60, false, 2);
+        assert!(is_match, "+2 st matches with tolerance 2 (Easy mode)");
+        let (is_match, _) = match_pitch(58, 60, false, 2);
+        assert!(is_match, "-2 st matches with tolerance 2 (Easy mode)");
+        let (is_match, _) = match_pitch(63, 60, false, 2);
+        assert!(!is_match, "+3 st should NOT match with tolerance 2");
 
         // Non-match without octave tolerance
         let (is_match, _) = match_pitch(48, 60, false, 1);
@@ -162,6 +197,19 @@ E
         let (is_match, diff) = match_pitch(72, 60, true, 1);
         assert!(is_match, "Should match octave higher");
         assert_eq!(diff, 0);
+
+        // Octave tolerance with Hard difficulty (tolerance 0)
+        let (is_match, diff) = match_pitch(48, 60, true, 0);
+        assert!(is_match, "Octave lower should match exact note with tolerance 0");
+        assert_eq!(diff, 0);
+        let (is_match, _) = match_pitch(49, 60, true, 0);
+        assert!(!is_match, "Octave lower + 1st should NOT match with tolerance 0");
+
+        // Octave tolerance with Easy difficulty (tolerance 2)
+        let (is_match, _) = match_pitch(50, 60, true, 2);
+        assert!(is_match, "Octave lower + 2st should match with tolerance 2");
+        let (is_match, _) = match_pitch(51, 60, true, 2);
+        assert!(!is_match, "Octave lower + 3st should NOT match with tolerance 2");
     }
 
     #[test]

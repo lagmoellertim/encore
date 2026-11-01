@@ -1,5 +1,5 @@
 import React, { useState, useRef, useMemo, useCallback, useEffect } from 'react';
-import { Play, Pause, SkipBack, SkipForward, FastForward, Mic, Music } from 'lucide-react';
+import { Play, Pause, Mic, Music } from 'lucide-react';
 import { Song } from '../types';
 
 interface PlaybackProgressBarProps {
@@ -222,19 +222,6 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
     setHoverPosition({ x, ms });
   };
 
-  const handleSkipRelative = (deltaMs: number) => {
-    const nextMs = Math.max(0, Math.min(duration, currentMs + deltaMs));
-    onSeek(nextMs);
-  };
-
-  const handleJumpToNextVocals = () => {
-    const nextLine = singingSegments.find((s) => s.startMs > currentMs + 1000);
-    if (nextLine) {
-      const target = Math.max(0, nextLine.startMs - 1200);
-      onSeek(target);
-    }
-  };
-
   // Hover tooltip details
   const hoverTooltip = useMemo(() => {
     if (!hoverPosition) return null;
@@ -266,88 +253,46 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
 
   return (
     <div
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-      className={`w-full max-w-6xl mx-auto select-none relative z-30 group ${className}`}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => {
+        setIsHovered(false);
+        setHoverPosition(null);
+      }}
+      className={`w-full max-w-6xl mx-auto select-none relative z-30 flex items-center space-x-3.5 px-4 py-1.5 ${className}`}
     >
-      {/* Floating Control Toolbar (Fade in above bar on hover, high z-index so buttons are directly clickable) */}
-      <div
-        onMouseEnter={() => setIsHoveringControls(true)}
-        onMouseLeave={() => setIsHoveringControls(false)}
-        className={`absolute -top-11 left-0 right-0 flex items-center justify-between transition-all duration-200 z-40 ${
-          showControls
-            ? 'opacity-100 translate-y-0 pointer-events-auto'
-            : 'opacity-0 translate-y-2 pointer-events-none'
-        }`}
-      >
-        {/* Left: Play/Pause & Timestamps */}
-        <div className="flex items-center space-x-2.5 bg-black/90 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/20 shadow-2xl">
-          {onTogglePlay && (
-            <button
-              type="button"
-              onClick={onTogglePlay}
-              className="text-white/80 hover:text-white transition-colors active:scale-95"
-              title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
-            >
-              {isPlaying ? (
-                <Pause className="w-3.5 h-3.5 fill-current" />
-              ) : (
-                <Play className="w-3.5 h-3.5 fill-current text-cyan-400 ml-0.5" />
-              )}
-            </button>
-          )}
-          <span ref={timeTextRef} className="text-xs font-mono font-bold text-white tracking-wide">
-            {formatTime(currentMs)}
-          </span>
-          <span className="text-xs text-white/30">/</span>
-          <span className="text-xs font-mono font-medium text-white/50">
-            {formatTime(duration)}
-          </span>
-        </div>
+      {/* Left Side Controls: Play/Pause, Current Timestamp */}
+      <div className="flex items-center space-x-2.5 flex-shrink-0">
+        {onTogglePlay && (
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 text-white transition-all backdrop-blur-md shadow-md border border-white/10 flex items-center justify-center cursor-pointer"
+            title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
+          >
+            {isPlaying ? (
+              <Pause className="w-3.5 h-3.5 fill-current" />
+            ) : (
+              <Play className="w-3.5 h-3.5 fill-current text-cyan-400 ml-0.5" />
+            )}
+          </button>
+        )}
 
-        {/* Right: Quick Skip Buttons */}
-        <div className="flex items-center space-x-1.5 bg-black/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/20 shadow-2xl">
-          <button
-            type="button"
-            onClick={() => handleSkipRelative(-5000)}
-            className="px-2.5 py-0.5 rounded-md hover:bg-white/15 active:scale-95 text-white/80 hover:text-white text-xs font-mono font-semibold flex items-center transition-all cursor-pointer"
-            title="Skip back 5s (Arrow Left)"
-          >
-            <SkipBack className="w-3 h-3 mr-1" />
-            -5s
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSkipRelative(5000)}
-            className="px-2.5 py-0.5 rounded-md hover:bg-white/15 active:scale-95 text-white/80 hover:text-white text-xs font-mono font-semibold flex items-center transition-all cursor-pointer"
-            title="Skip forward 5s (Arrow Right)"
-          >
-            +5s
-            <SkipForward className="w-3 h-3 ml-1" />
-          </button>
-          <button
-            type="button"
-            onClick={handleJumpToNextVocals}
-            className="px-2.5 py-0.5 rounded-md bg-cyan-500/25 hover:bg-cyan-500/40 active:scale-95 text-cyan-300 hover:text-white text-xs font-semibold flex items-center transition-all border border-cyan-500/40 shadow-sm cursor-pointer"
-            title="Skip to next vocals"
-          >
-            <FastForward className="w-3.5 h-3.5 mr-1" />
-            Next Vocals
-          </button>
-        </div>
+        <span ref={timeTextRef} className="text-xs font-mono font-bold text-white tracking-wide min-w-[40px] text-right">
+          {formatTime(currentMs)}
+        </span>
       </div>
 
-      {/* Interactive Scrubbing Bar (Hairline 4px at rest, expands to 8px on hover) */}
+      {/* Middle: Flexible Interactive Scrubbing Bar */}
       <div
         ref={barRef}
         onMouseMove={handleMouseMove}
         onMouseDown={handleMouseDown}
-        className="relative w-full h-5 flex items-center cursor-pointer"
+        className="relative flex-1 h-7 flex items-center cursor-pointer group/bar"
       >
         {/* Track Line Container */}
         <div
           className={`relative w-full rounded-full bg-slate-800/80 border border-white/20 overflow-hidden transition-all duration-200 ${
-            showControls ? 'h-2 border-white/35 shadow-inner' : 'h-[4px]'
+            showControls ? 'h-2.5 border-white/35 shadow-inner' : 'h-[5px]'
           }`}
         >
           {/* Base Layer: Singing Segments (Vocals heatmap in vibrant full color) */}
@@ -379,7 +324,7 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
           />
 
           {/* Hover Ghost Needle (Only shown while hovering on track) */}
-          {hoverPosition && !isHoveringControls && (
+          {hoverPosition && (
             <div
               style={{ left: `${(hoverPosition.ms / duration) * 100}%` }}
               className="absolute top-0 bottom-0 w-0.5 bg-white pointer-events-none shadow-[0_0_4px_white] z-20"
@@ -387,24 +332,24 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
           )}
         </div>
 
-        {/* Playhead Needle Cursor (Clean 1.5px glowing vertical indicator, NO circular bubble) */}
+        {/* Playhead Needle Cursor */}
         <div
           ref={needleRef}
           style={{ left: `${progressPercent}%` }}
           className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full pointer-events-none z-20 transition-[height,box-shadow] duration-150 ${
             showControls
-              ? 'w-1.5 h-4 bg-white shadow-[0_0_8px_#22d3ee] ring-1 ring-cyan-400'
-              : 'w-1 h-3 bg-cyan-300 shadow-[0_0_6px_#22d3ee]'
+              ? 'w-1.5 h-4.5 bg-white shadow-[0_0_8px_#22d3ee] ring-1 ring-cyan-400'
+              : 'w-1 h-3.5 bg-cyan-300 shadow-[0_0_6px_#22d3ee]'
           }`}
         />
 
-        {/* Floating Tooltip Directly Above Mouse Cursor (ONLY shown when hovering on the track itself, NEVER covering the buttons!) */}
-        {showControls && !isHoveringControls && hoverTooltip && hoverPosition && (
+        {/* Floating Tooltip Directly Above Mouse Cursor on Hover */}
+        {showControls && hoverTooltip && hoverPosition && (
           <div
             style={{
               left: `${hoverPosition.x}px`,
             }}
-            className="absolute bottom-6 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-black/95 border border-white/20 backdrop-blur-md shadow-2xl pointer-events-none whitespace-nowrap z-30 flex flex-col items-center animate-in fade-in zoom-in-95 duration-100"
+            className="absolute bottom-8 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-black/95 border border-white/20 backdrop-blur-md shadow-2xl pointer-events-none whitespace-nowrap z-30 flex flex-col items-center animate-in fade-in zoom-in-95 duration-100"
           >
             <div className="flex items-center space-x-1.5 text-xs font-bold text-white">
               <span className="font-mono text-cyan-300">{hoverTooltip.time}</span>
@@ -425,6 +370,13 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
             <div className="w-2 h-2 bg-black/95 border-r border-b border-white/20 transform rotate-45 -mb-1 mt-0.5" />
           </div>
         )}
+      </div>
+
+      {/* Right Side Controls: Total Duration */}
+      <div className="flex items-center space-x-2.5 flex-shrink-0">
+        <span className="text-xs font-mono font-medium text-white/50 min-w-[40px]">
+          {formatTime(duration)}
+        </span>
       </div>
     </div>
   );

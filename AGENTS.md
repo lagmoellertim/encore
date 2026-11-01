@@ -1,0 +1,95 @@
+# AuraKaraoke — AI Agent & Developer Handbook 🤖🎤
+
+Welcome! If you are an AI assistant or human developer working on this codebase, **read this document first**. It provides the architectural blueprint, core invariants, debugging workflows, and links to in-depth DSP documentation.
+
+---
+
+## 1. Quick Reference & Commands
+
+| Task | Command | Notes |
+| :--- | :--- | :--- |
+| **Run All Rust Tests** | `cargo test --workspace` | Tests core parser, pitch detection, audio echo cancellation, and plugin host. |
+| **Build Desktop App** | `npm --prefix apps/desktop run build` | Runs `tsc && vite build`. Must compile with 0 TypeScript errors. |
+| **Run Desktop App (Dev)** | `npm --prefix apps/desktop run dev` | Starts Vite dev server for web preview. |
+| **Run Full Tauri App** | `cargo run --bin aura-karaoke` | Launches native desktop app with CoreAudio capture & media engine. |
+| **Single Rust Crate Tests**| `cargo test -p karaoke-core` | Quick validation for pitch or UltraStar parser changes. |
+
+---
+
+## 2. Repository Architecture Map
+
+```
+karaoke_ai/
+├── crates/
+│   ├── karaoke-core/            # The Brain: UltraStar .txt parsing, McLeod Pitch Method (MPM), scoring rules
+│   │   ├── src/pitch/mod.rs     # McLeod Pitch Method (MPM) DSP, NSDF, lobe peak selection, parabolic interpolation
+│   │   └── src/ultrastar/       # Model & parser for beats, golden notes, freestyle, rap, and millisecond timings
+│   ├── karaoke-audio/           # The Senses: CPAL audio capture, Symphonia audio playback, FFmpeg video stream
+│   │   ├── src/input.rs         # Microphone capture stream (48kHz, hop 512), 5s voice debug WAV recording
+│   │   ├── src/playback.rs      # Master clock audio playback, multi-track (backing + vocals), CPAL output
+│   │   ├── src/video.rs         # Hardware FFmpeg MJPEG video stream with videogap synchronization
+│   │   └── src/echo_canceller.rs# Speaker reference buffer & acoustic delay cancellation
+│   └── karaoke-plugin-host/     # Decoupled JSON-RPC 2.0 subprocess manager for scrapers & downloaders
+├── apps/
+│   └── desktop/                 # Tauri v2 Desktop GUI (React 18, Tailwind CSS, Canvas)
+│       ├── src-tauri/           # Rust Tauri bridge & command handlers
+│       └── src/
+│           ├── components/
+│           │   ├── GameplayView.tsx # The Note Highway: 60 FPS Retina Canvas, pitch smoothing, telemetry HUD
+│           │   ├── SongBrowser.tsx  # Song library view, cover art cards, fuzzy search, metadata badges
+│           │   ├── SettingsView.tsx # Audio hardware selection, latency calibration, echo canceller toggles
+│           │   └── ...
+│           └── services/api.ts      # Tauri IPC wrappers for audio, settings, and media playback
+├── docs/
+│   └── ARCHITECTURE_AND_LEARNINGS.md # Detailed engineering manual: DSP math, latency analysis, and bug post-mortems
+└── plugins/                     # External isolated plugins (e.g. usdb-downloader)
+```
+
+---
+
+## 3. Core Invariants (NON-NEGOTIABLE)
+
+When editing pitch detection, audio, or canvas code, you **MUST preserve these invariants**:
+
+1. **Continuous Linear Pitch Projection**:
+   - **Rule**: `targetPitch = filteredMidi - baseOffset`.
+   - **Why**: Never use modular arithmetic ($\bmod 12$) to wrap vocal pitch to a note. Modular wrapping creates a severe 12-semitone tritone branch cut flip whenever singing $\approx 6$ semitones away from a note.
+2. **Dominant Register Voting**:
+   - **Rule**: Never calibrate `baseOffset` on silence, unvoiced audio, or intro music.
+   - **Why**: Ambient noise ($\approx 69\text{ MIDI}$) will lock `baseOffset = 60`, which clamps male chest voices ($\approx 50\text{ MIDI}$) to the highway floor ($4.2$) forever. Only calibrate when $\text{isVoicing}$ is true, an $\text{activeNote}$ is playing, and $\text{clarity} \ge 0.70$.
+3. **Plosive Breath Filter Floor**:
+   - **Rule**: Minimum fundamental frequency is $75\text{ Hz}$ ($\approx \text{MIDI } 38$, D#2). Reject $\text{rawMidi} < 38.0$.
+   - **Why**: Microphone breath puffs ("p", "t", "b" plosives) and desk bumps produce aerodynamic pressure waves around $30 - 65\text{ Hz}$.
+4. **Microsecond Hardware Delay Compensation**:
+   - **Rule**: Always subtract $\text{micLatencyMs}$ from playback time when querying active notes: `micLocalMs = localMs - micLatencyMs`.
+   - **Why**: Audio hardware, CPAL buffers, and autocorrelation introduce $\approx 45 - 65\text{ms}$ of physical delay between vocal cord phonation and JavaScript receiving the pitch buffer.
+5. **Retina / HiDPI Canvas Scaling**:
+   - **Rule**: The Canvas uses `devicePixelRatio` scaling: `canvas.width = rect.width * dpr`, followed by `ctx.scale(dpr, dpr)`. All coordinates inside `renderHighwayLane` are in CSS pixels.
+6. **Flight Recorder Integrity**:
+   - **Rule**: Only log a glitch event when the on-screen visual needle moves by $\Delta \ge 2.8\text{ semitones}$ in a single 16ms frame. Successfully suppressed consonant bursts ($\Delta < 1.0\text{ st}$) must never trigger glitch alerts.
+
+---
+
+## 4. In-Game Diagnostics & Telemetry Playbook
+
+When debugging pitch stability or highway behavior in the running app:
+
+1. **Press <kbd>D</kbd> during gameplay to open the Live Telemetry HUD**:
+   - **Metrics Panel**: Displays live Raw MIDI, Frequency (Hz), Note Name, Octave Shift, Target Pitch, Display Pitch, Active Note Pitch, Clarity %, and RMS Energy.
+   - **Live 3-Second Oscilloscope**:
+     - **Amber line**: Target song note pitch.
+     - **Cyan line**: Visual needle pitch.
+     - **How to calibrate latency**: If the cyan voice curve steps up slightly after the amber note step, click `+5ms` or `+10ms` in the HUD until they align horizontally.
+2. **Glitch Flight Recorder (Top of Telemetry HUD)**:
+   - Captures any sudden needle jerk ($\ge 2.8\text{ st}$).
+   - Click **"Copy Report"** to copy the full JSON trace to clipboard for instant analysis.
+3. **Voice Debug WAV Recorder (<kbd>F9</kbd>)**:
+   - Press <kbd>F9</kbd> in game to record 5.0 seconds of uncompressed 48 kHz microphone audio directly to `./debug_singing.wav` and simultaneously dump `./debug_pitch_trace.json`.
+   - Inspect `debug_pitch_trace.json` to verify frame-by-frame pitch, locked offsets, and smoothed values.
+
+---
+
+## 5. Deeper Reading
+
+For the complete DSP mathematical derivations, vocal tract physiology background, and historical post-mortems of resolved engine bugs, read:
+👉 **[docs/ARCHITECTURE_AND_LEARNINGS.md](file:///Users/lagmoellertim/Projects/karaoke_ai/docs/ARCHITECTURE_AND_LEARNINGS.md)**

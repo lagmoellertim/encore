@@ -8,6 +8,71 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+struct DebugRecordingSession {
+    buffer: Vec<f32>,
+    target_samples: usize,
+    sample_rate: u32,
+    file_path: String,
+}
+
+static DEBUG_SESSION: parking_lot::Mutex<Option<DebugRecordingSession>> = parking_lot::Mutex::new(None);
+
+pub fn start_voice_debug_recording(duration_secs: f32, file_path: &str) -> Result<(), String> {
+    let mut lock = DEBUG_SESSION.lock();
+    *lock = Some(DebugRecordingSession {
+        buffer: Vec::with_capacity((duration_secs.max(1.0) * 48000.0) as usize),
+        target_samples: (duration_secs.max(1.0) * 48000.0) as usize,
+        sample_rate: 44100,
+        file_path: file_path.to_string(),
+    });
+    Ok(())
+}
+
+pub fn is_voice_debug_recording() -> bool {
+    DEBUG_SESSION.lock().is_some()
+}
+
+pub fn write_wav_file(path: &str, samples: &[f32], sample_rate: u32) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut file = std::fs::File::create(path)?;
+
+    let num_samples = samples.len() as u32;
+    let bits_per_sample: u16 = 16;
+    let num_channels: u16 = 1;
+    let byte_rate = sample_rate * num_channels as u32 * (bits_per_sample as u32 / 8);
+    let block_align = num_channels * (bits_per_sample / 8);
+    let data_chunk_size = num_samples * 2;
+    let total_file_size = 36 + data_chunk_size;
+
+    // RIFF Header
+    file.write_all(b"RIFF")?;
+    file.write_all(&total_file_size.to_le_bytes())?;
+    file.write_all(b"WAVE")?;
+
+    // fmt subchunk
+    file.write_all(b"fmt ")?;
+    file.write_all(&16u32.to_le_bytes())?;
+    file.write_all(&1u16.to_le_bytes())?;
+    file.write_all(&num_channels.to_le_bytes())?;
+    file.write_all(&sample_rate.to_le_bytes())?;
+    file.write_all(&byte_rate.to_le_bytes())?;
+    file.write_all(&block_align.to_le_bytes())?;
+    file.write_all(&bits_per_sample.to_le_bytes())?;
+
+    // data subchunk
+    file.write_all(b"data")?;
+    file.write_all(&data_chunk_size.to_le_bytes())?;
+
+    for &sample in samples {
+        let clamped = sample.clamp(-1.0, 1.0);
+        let sample_i16 = (clamped * 32767.0) as i16;
+        file.write_all(&sample_i16.to_le_bytes())?;
+    }
+
+    file.flush()?;
+    Ok(())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum ChannelRoute {
     #[default]
@@ -86,6 +151,14 @@ pub struct MicPitchStream {
     running: Arc<AtomicBool>,
     _thread: Option<std::thread::JoinHandle<()>>,
     canceller: Option<Arc<parking_lot::Mutex<AcousticEchoCanceller>>>,
+    monitor_hub: Option<Arc<crate::mic_monitor::MicMonitorHub>>,
+    mic_id: Option<String>,
+}
+
+impl Drop for MicPitchStream {
+    fn drop(&mut self) {
+        self.stop();
+    }
 }
 
 impl MicPitchStream {
@@ -94,7 +167,11 @@ impl MicPitchStream {
     }
 
     pub fn stop(&self) {
-        self.running.store(false, Ordering::SeqCst);
+        if self.running.swap(false, Ordering::SeqCst) {
+            if let (Some(ref hub), Some(ref id)) = (&self.monitor_hub, &self.mic_id) {
+                hub.unregister_channel(id);
+            }
+        }
     }
 
     pub fn update_echo_config(&self, config: EchoCancellerConfig) {
@@ -109,15 +186,38 @@ pub fn start_mic_pitch_tracking(
     channel: Option<u32>,
     pitch_sender: Sender<PitchResult>,
 ) -> Result<MicPitchStream, anyhow::Error> {
-    start_mic_pitch_tracking_with_aec(device_id, channel, pitch_sender, None, None)
+    start_mic_pitch_tracking_with_aec(device_id, channel, None, pitch_sender, None, None)
 }
 
 pub fn start_mic_pitch_tracking_with_aec(
     device_id: Option<&str>,
     channel: Option<u32>,
+    gain: Option<f32>,
     pitch_sender: Sender<PitchResult>,
     reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
     echo_config: Option<EchoCancellerConfig>,
+) -> Result<MicPitchStream, anyhow::Error> {
+    start_mic_pitch_tracking_full(
+        device_id,
+        channel,
+        gain,
+        pitch_sender,
+        reference_buffer,
+        echo_config,
+        None,
+        None,
+    )
+}
+
+pub fn start_mic_pitch_tracking_full(
+    device_id: Option<&str>,
+    channel: Option<u32>,
+    gain: Option<f32>,
+    pitch_sender: Sender<PitchResult>,
+    reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
+    echo_config: Option<EchoCancellerConfig>,
+    mic_id: Option<String>,
+    monitor_hub: Option<Arc<crate::mic_monitor::MicMonitorHub>>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let host = cpal::default_host();
     let device = match device_id {
@@ -163,15 +263,24 @@ pub fn start_mic_pitch_tracking_with_aec(
     });
     let canceller_cb = canceller_arc.clone();
 
+    let monitor_channel = if let (Some(ref hub), Some(ref id)) = (&monitor_hub, &mic_id) {
+        Some(hub.register_channel(id))
+    } else {
+        None
+    };
+    let monitor_hub_cb = monitor_hub.clone();
+
     let (ready_tx, ready_rx) = crossbeam_channel::bounded::<Result<(), String>>(1);
 
     let thread = std::thread::spawn(move || {
-        const WINDOW_SIZE: usize = 2048;
-        const HOP_SIZE: usize = 512;
+        const WINDOW_SIZE: usize = 2048; // 42.6ms at 48kHz: gives 4+ full periods for low male vocals (60-120Hz)
+        const HOP_SIZE: usize = 512; // 10.6ms update hop: gives rapid 94Hz live pitch updates with half CPU usage
 
         let mut sample_accumulator = Vec::with_capacity(WINDOW_SIZE * 2);
         let pitch_detector = PitchDetector::new(sample_rate);
         let thread_running = running_clone.clone();
+
+        let mic_gain = gain.unwrap_or(2.5).clamp(0.5, 8.0);
 
         let stream_result = device.build_input_stream(
             &config,
@@ -182,13 +291,21 @@ pub fn start_mic_pitch_tracking_with_aec(
 
                 let mut mono_chunk = Vec::with_capacity(data.len() / channels.max(1));
 
+                // Software Mic Gain Boost with C^1 Continuous Soft Limiter
+                // Solves quiet MacBook built-in mics and unamplified USB interfaces without digital clicks
+                let apply_gain_and_soft_limit = |raw: f32| -> f32 {
+                    crate::mic_monitor::soft_clip(raw * mic_gain)
+                };
+
                 if channels == 1 {
-                    mono_chunk.extend_from_slice(data);
+                    for &sample in data {
+                        mono_chunk.push(apply_gain_and_soft_limit(sample));
+                    }
                 } else if target_channel == 0 {
                     // Mixdown of all channels
                     for chunk in data.chunks_exact(channels) {
                         let sample = chunk.iter().sum::<f32>() / channels as f32;
-                        mono_chunk.push(sample);
+                        mono_chunk.push(apply_gain_and_soft_limit(sample));
                     }
                 } else {
                     // Extract specific 1-indexed channel (e.g. 1 -> index 0, 2 -> index 1)
@@ -199,35 +316,87 @@ pub fn start_mic_pitch_tracking_with_aec(
                         } else {
                             chunk[0]
                         };
-                        mono_chunk.push(sample);
+                        mono_chunk.push(apply_gain_and_soft_limit(sample));
                     }
                 }
 
                 // Process through Acoustic Echo Canceller if active
-                let mut is_bleed = false;
                 if let Some(ref c_lock) = canceller_cb {
                     let mut cleaned = vec![0.0f32; mono_chunk.len()];
                     let mut c = c_lock.lock();
-                    let (_, bleed) = c.process_samples(&mono_chunk, &mut cleaned);
+                    let _ = c.process_samples(&mono_chunk, &mut cleaned);
+
+                    // Debug voice recording capture
+                    {
+                        let mut session_opt = DEBUG_SESSION.lock();
+                        if let Some(session) = session_opt.as_mut() {
+                            session.sample_rate = sample_rate;
+                            session.buffer.extend_from_slice(&cleaned);
+                            if session.buffer.len() >= session.target_samples {
+                                let path = session.file_path.clone();
+                                let buf = std::mem::take(&mut session.buffer);
+                                let sr = session.sample_rate;
+                                *session_opt = None;
+                                std::thread::spawn(move || {
+                                    if let Err(e) = write_wav_file(&path, &buf, sr) {
+                                        eprintln!("Failed to write debug wav: {}", e);
+                                    } else {
+                                        println!("Saved debug recording to {} ({} samples, {}Hz)", path, buf.len(), sr);
+                                    }
+                                });
+                            }
+                        }
+                    }
+
+                    // Feed to live mic monitor hub for speaker mixing (clean natural voice, not AEC residual)
+                    if let Some(ref chan) = monitor_channel {
+                        let out_sr = monitor_hub_cb
+                            .as_ref()
+                            .map(|h| h.output_sample_rate())
+                            .unwrap_or(sample_rate);
+                        chan.push_samples(&mono_chunk, sample_rate, out_sr);
+                    }
+
                     sample_accumulator.extend_from_slice(&cleaned);
-                    is_bleed = bleed;
                 } else {
+                    // Debug voice recording capture
+                    {
+                        let mut session_opt = DEBUG_SESSION.lock();
+                        if let Some(session) = session_opt.as_mut() {
+                            session.sample_rate = sample_rate;
+                            session.buffer.extend_from_slice(&mono_chunk);
+                            if session.buffer.len() >= session.target_samples {
+                                let path = session.file_path.clone();
+                                let buf = std::mem::take(&mut session.buffer);
+                                let sr = session.sample_rate;
+                                *session_opt = None;
+                                std::thread::spawn(move || {
+                                    if let Err(e) = write_wav_file(&path, &buf, sr) {
+                                        eprintln!("Failed to write debug wav: {}", e);
+                                    } else {
+                                        println!("Saved debug recording to {} ({} samples, {}Hz)", path, buf.len(), sr);
+                                    }
+                                });
+                            }
+                        }
+                    }
+
+                    // Feed to live mic monitor hub for speaker mixing
+                    if let Some(ref chan) = monitor_channel {
+                        let out_sr = monitor_hub_cb
+                            .as_ref()
+                            .map(|h| h.output_sample_rate())
+                            .unwrap_or(sample_rate);
+                        chan.push_samples(&mono_chunk, sample_rate, out_sr);
+                    }
+
                     sample_accumulator.extend_from_slice(&mono_chunk);
                 }
 
                 while sample_accumulator.len() >= WINDOW_SIZE {
                     let window = &sample_accumulator[..WINDOW_SIZE];
-                    if !is_bleed {
-                        if let Some(result) = pitch_detector.detect_pitch(window) {
-                            let is_echo = if let Some(ref c_lock) = canceller_cb {
-                                c_lock.lock().is_pitch_echo(result.semitone, result.clarity)
-                            } else {
-                                false
-                            };
-                            if !is_echo {
-                                let _ = pitch_sender.try_send(result);
-                            }
-                        }
+                    if let Some(result) = pitch_detector.detect_pitch(window) {
+                        let _ = pitch_sender.try_send(result);
                     }
                     sample_accumulator.drain(..HOP_SIZE);
                 }
@@ -261,6 +430,8 @@ pub fn start_mic_pitch_tracking_with_aec(
             running,
             _thread: Some(thread),
             canceller: canceller_arc,
+            monitor_hub,
+            mic_id,
         }),
         Ok(Err(err)) => Err(anyhow::anyhow!("Failed to start microphone: {}", err)),
         Err(_) => Err(anyhow::anyhow!("Audio thread initialization failed")),

@@ -17,47 +17,46 @@ import {
   PlaybackState,
   EchoCancellerConfig,
   EchoCalibrationResult,
+  VocalFxConfig,
+  DEFAULT_VOCAL_FX,
 } from '../types';
 
 export { isTauri, convertFileSrc };
 
-export async function getMediaUrl(filePath?: string): Promise<string | undefined> {
+// Synchronous high-speed in-memory URL cache to avoid repeated transformations
+const mediaUrlCache = new Map<string, string>();
+
+export function getMediaUrlSync(filePath?: string): string | undefined {
   if (!filePath) return undefined;
   if (
     filePath.startsWith('http://') ||
     filePath.startsWith('https://') ||
     filePath.startsWith('data:') ||
-    filePath.startsWith('blob:')
+    filePath.startsWith('blob:') ||
+    filePath.startsWith('asset:')
   ) {
     return filePath;
   }
 
-  if (isTauri()) {
-    const ext = filePath.split('.').pop()?.toLowerCase() || '';
-    const isVideo = ['mp4', 'webm', 'mkv', 'avi', 'mov'].includes(ext);
+  const cached = mediaUrlCache.get(filePath);
+  if (cached) return cached;
 
-    // For video, use convertFileSrc streaming
-    if (isVideo) {
-      try {
-        return convertFileSrc(filePath);
-      } catch (e) {
-        console.warn('convertFileSrc video error:', e);
-      }
-    } else {
-      // For images and audio, data URL guarantees instant reliable loading
-      try {
-        return await invoke<string>('get_media_base64', { filePath });
-      } catch (e) {
-        try {
-          return convertFileSrc(filePath);
-        } catch (e2) {
-          console.warn('convertFileSrc fallback error:', e2);
-        }
-      }
+  if (isTauri()) {
+    try {
+      const converted = convertFileSrc(filePath);
+      mediaUrlCache.set(filePath, converted);
+      return converted;
+    } catch (e) {
+      console.warn('convertFileSrc error:', e);
     }
   }
 
+  mediaUrlCache.set(filePath, filePath);
   return filePath;
+}
+
+export async function getMediaUrl(filePath?: string): Promise<string | undefined> {
+  return getMediaUrlSync(filePath);
 }
 
 // Built-in mock songs as guaranteed fallback
@@ -320,7 +319,8 @@ export async function startIndividualMic(
   micId: string,
   deviceId?: string,
   channel: number = 0,
-  onPitch?: (p: PitchResult) => void
+  onPitch?: (p: PitchResult) => void,
+  gain?: number
 ): Promise<() => void> {
   if (isTauri()) {
     try {
@@ -328,6 +328,7 @@ export async function startIndividualMic(
         micId,
         deviceId: deviceId || null,
         channel: channel || 0,
+        gain: gain !== undefined ? gain : null,
       });
 
       const unlisten = await listen<MicPitchEvent>('mic_pitch_detected', (event) => {
@@ -543,6 +544,8 @@ export async function startMediaPlayback(params: {
   videogapMs?: number;
   initialVocalVolume?: number;
   startMs?: number;
+  initialMicVolume?: number;
+  pitchShiftSemitones?: number;
 }): Promise<MediaSessionInfo> {
   if (isTauri()) {
     return await invoke<MediaSessionInfo>('start_media_playback', {
@@ -552,6 +555,8 @@ export async function startMediaPlayback(params: {
       videogapMs: params.videogapMs,
       initialVocalVolume: params.initialVocalVolume,
       startMs: params.startMs,
+      initialMicVolume: params.initialMicVolume,
+      pitchShiftSemitones: params.pitchShiftSemitones,
     });
   }
   return { duration_ms: 30000 };
@@ -584,6 +589,25 @@ export async function stopMediaPlayback(): Promise<void> {
 export async function setMediaVocalVolume(volume: number): Promise<void> {
   if (isTauri()) {
     await invoke('set_media_vocal_volume', { volume });
+  }
+}
+
+export async function setMediaMicVolume(volume: number): Promise<void> {
+  if (isTauri()) {
+    await invoke('set_media_mic_volume', { volume });
+  }
+}
+
+export async function getMicPlaybackVolume(): Promise<number> {
+  if (isTauri()) {
+    return await invoke<number>('get_mic_playback_volume');
+  }
+  return 0.8;
+}
+
+export async function setMicPlaybackVolume(volume: number): Promise<void> {
+  if (isTauri()) {
+    await invoke('set_mic_playback_volume', { volume });
   }
 }
 
@@ -620,6 +644,19 @@ export async function setEchoCancellationSettings(config: EchoCancellerConfig): 
   }
 }
 
+export async function getVocalFxSettings(): Promise<VocalFxConfig> {
+  if (isTauri()) {
+    return await invoke<VocalFxConfig>('get_vocal_fx_settings');
+  }
+  return DEFAULT_VOCAL_FX;
+}
+
+export async function setVocalFxSettings(config: VocalFxConfig): Promise<void> {
+  if (isTauri()) {
+    await invoke('set_vocal_fx_settings', { config });
+  }
+}
+
 export async function runRoomEchoCalibration(micId?: string): Promise<EchoCalibrationResult> {
   if (isTauri()) {
     return await invoke<EchoCalibrationResult>('run_room_echo_calibration', { micId });
@@ -632,5 +669,20 @@ export async function runRoomEchoCalibration(micId?: string): Promise<EchoCalibr
     description: 'Simulated acoustic calibration: 28.5ms latency, 32% coupling',
   };
 }
+
+export async function recordVoiceDebugSample(durationSeconds: number = 5.0): Promise<string> {
+  if (isTauri()) {
+    return await invoke<string>('record_voice_debug_sample', { durationSeconds });
+  }
+  return 'debug_singing.wav';
+}
+
+export async function savePitchDebugTrace(traceJson: string): Promise<string> {
+  if (isTauri()) {
+    return await invoke<string>('save_pitch_debug_trace', { traceJson });
+  }
+  return 'debug_pitch_trace.json';
+}
+
 
 
