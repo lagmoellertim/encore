@@ -1,6 +1,6 @@
 # AuraKaraoke — AI Agent & Developer Handbook 🤖🎤
 
-Welcome! If you are an AI assistant or human developer working on this codebase, **read this document first**. It provides the architectural blueprint, core invariants, debugging workflows, and links to in-depth DSP documentation.
+Welcome! If you are an AI assistant or human developer working on this codebase, **read this document first**. It provides the architectural blueprint, development workflows, core invariants, and links to in-depth DSP and UI/UX documentation.
 
 ---
 
@@ -16,7 +16,27 @@ Welcome! If you are an AI assistant or human developer working on this codebase,
 
 ---
 
-## 2. Repository Architecture Map
+## 2. Mandatory Agent Workflow: Atomic Changeset & Commit Protocol
+
+To ensure development remains reliable, predictable, and bisectable, all AI assistants and developers must adhere to the **Atomic Changeset Protocol**:
+
+1. **Well-Defined Scope**:
+   - Break tasks down into clear, self-contained units of work (e.g. one screen feature, one DSP fix, or one component refactor).
+   - Avoid accumulating sprawling, unrelated edits across disparate subsystems.
+2. **Self-Verification Before Commit**:
+   - For backend/Rust changes: run `cargo test --workspace` (must pass 100%).
+   - For frontend/desktop changes: run `npm --prefix apps/desktop run build` (must pass with 0 errors).
+3. **Immediate Commit After Verification**:
+   - As soon as a changeset is verified, **commit it immediately** using conventional commit format:
+     - `feat(<scope>): <concise description>`
+     - `fix(<scope>): <concise description>`
+     - `refactor(<scope>): <concise description>`
+     - `docs(<scope>): <concise description>`
+   - Never leave dirty working trees across multiple unrelated tasks.
+
+---
+
+## 3. Repository Architecture Map
 
 ```
 karaoke_ai/
@@ -29,25 +49,29 @@ karaoke_ai/
 │   │   ├── src/playback.rs      # Master clock audio playback, multi-track (backing + vocals), CPAL output
 │   │   ├── src/video.rs         # Hardware FFmpeg MJPEG video stream with videogap synchronization
 │   │   └── src/echo_canceller.rs# Speaker reference buffer & acoustic delay cancellation
+│   ├── karaoke-ai-sync/         # AI Lyric & stem alignment pipeline via LRCLIB
 │   └── karaoke-plugin-host/     # Decoupled JSON-RPC 2.0 subprocess manager for scrapers & downloaders
 ├── apps/
 │   └── desktop/                 # Tauri v2 Desktop GUI (React 18, Tailwind CSS, Canvas)
 │       ├── src-tauri/           # Rust Tauri bridge & command handlers
 │       └── src/
 │           ├── components/
+│           │   ├── songs/       # Song browser, carousel track, lobby, quick-jump
+│           │   ├── settings/    # Console settings deck, soundcheck, latency steppers
 │           │   ├── GameplayView.tsx # The Note Highway: 60 FPS Retina Canvas, pitch smoothing, telemetry HUD
-│           │   ├── SongBrowser.tsx  # Song library view, cover art cards, fuzzy search, metadata badges
-│           │   ├── SettingsView.tsx # Audio hardware selection, latency calibration, echo canceller toggles
+│           │   ├── ResultsView.tsx  # Performance breakdown, high scores, confetti
 │           │   └── ...
 │           └── services/api.ts      # Tauri IPC wrappers for audio, settings, and media playback
 ├── docs/
+│   ├── UI_UX_BASELINE.md        # Universal UI/UX baseline (16ms rule, 100% directional reachability, visual theme)
+│   ├── screens/                 # Modular screen specs (Song Browser, Highway, Lobby, Settings, Results, Overlays)
 │   └── ARCHITECTURE_AND_LEARNINGS.md # Detailed engineering manual: DSP math, latency analysis, and bug post-mortems
 └── plugins/                     # External isolated plugins (e.g. usdb-downloader)
 ```
 
 ---
 
-## 3. Core Invariants (NON-NEGOTIABLE)
+## 4. Core Invariants (NON-NEGOTIABLE)
 
 When editing pitch detection, audio, or canvas code, you **MUST preserve these invariants**:
 
@@ -70,26 +94,45 @@ When editing pitch detection, audio, or canvas code, you **MUST preserve these i
 
 ---
 
-## 4. In-Game Diagnostics & Telemetry Playbook
+## 5. UI/UX Principles & Screen Specifications
+
+Before modifying the frontend, review the corresponding documentation:
+
+* **[Universal UI/UX Baseline](docs/UI_UX_BASELINE.md)**:
+  * 16ms input budget & zero main-thread blocking rule.
+  * 100% Directional Reachability (every control reachable via D-pad / arrow keys alone).
+  * WebKit GPU performance (native gradients, `translate3d`, `React.memo` limiting re-renders to $\le 2$ items).
+  * Zero-emoji standard (use Lucide React icons).
+* **Modular Screen Specs**:
+  * [Song Browser & Carousel](docs/screens/song_browser.md)
+  * [Gameplay Highway](docs/screens/gameplay_highway.md)
+  * [Theatrical Ready Lobby](docs/screens/ready_lobby.md)
+  * [Results Screen](docs/screens/results_screen.md)
+  * [Settings Console Deck](docs/screens/settings_console.md)
+  * [Modals & Overlays](docs/screens/modals_and_overlays.md)
+
+---
+
+## 6. In-Game Diagnostics & Telemetry Playbook
 
 When debugging pitch stability or highway behavior in the running app:
 
 1. **Press <kbd>D</kbd> during gameplay to open the Live Telemetry HUD**:
-   - **Metrics Panel**: Displays live Raw MIDI, Frequency (Hz), Note Name, Octave Shift, Target Pitch, Display Pitch, Active Note Pitch, Clarity %, and RMS Energy.
-   - **Live 3-Second Oscilloscope**:
-     - **Amber line**: Target song note pitch.
-     - **Cyan line**: Visual needle pitch.
-     - **How to calibrate latency**: If the cyan voice curve steps up slightly after the amber note step, click `+5ms` or `+10ms` in the HUD until they align horizontally.
+   * **Metrics Panel**: Displays live Raw MIDI, Frequency (Hz), Note Name, Octave Shift, Target Pitch, Display Pitch, Active Note Pitch, Clarity %, and RMS Energy.
+   * **Live 3-Second Oscilloscope**:
+     * **Amber line**: Target song note pitch.
+     * **Cyan line**: Visual needle pitch.
+     * **How to calibrate latency**: If the cyan voice curve steps up slightly after the amber note step, click `+5ms` or `+10ms` in the HUD until they align horizontally.
 2. **Glitch Flight Recorder (Top of Telemetry HUD)**:
-   - Captures any sudden needle jerk ($\ge 2.8\text{ st}$).
-   - Click **"Copy Report"** to copy the full JSON trace to clipboard for instant analysis.
+   * Captures any sudden needle jerk ($\ge 2.8\text{ st}$).
+   * Click **"Copy Report"** to copy the full JSON trace to clipboard for instant analysis.
 3. **Voice Debug WAV Recorder (<kbd>F9</kbd>)**:
-   - Press <kbd>F9</kbd> in game to record 5.0 seconds of uncompressed 48 kHz microphone audio directly to `./debug_singing.wav` and simultaneously dump `./debug_pitch_trace.json`.
-   - Inspect `debug_pitch_trace.json` to verify frame-by-frame pitch, locked offsets, and smoothed values.
+   * Press <kbd>F9</kbd> in game to record 5.0 seconds of uncompressed 48 kHz microphone audio directly to `./debug_singing.wav` and simultaneously dump `./debug_pitch_trace.json`.
+   * Inspect `debug_pitch_trace.json` to verify frame-by-frame pitch, locked offsets, and smoothed values.
 
 ---
 
-## 5. Deeper Reading
+## 7. Deeper Reading
 
 For the complete DSP mathematical derivations, vocal tract physiology background, and historical post-mortems of resolved engine bugs, read:
 👉 **[docs/ARCHITECTURE_AND_LEARNINGS.md](file:///Users/lagmoellertim/Projects/karaoke_ai/docs/ARCHITECTURE_AND_LEARNINGS.md)**
