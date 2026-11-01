@@ -1,0 +1,22 @@
+# AuraKaraoke — Cursor Rules & Guidelines
+
+You are developing on AuraKaraoke, a low-latency, high-performance living-room karaoke rhythm game built with Rust (CPAL, McLeod Pitch Method, FFmpeg) and a Tauri v2 / React 18 / Canvas frontend.
+
+## Primary Source of Truth
+Always read and strictly follow **`AGENTS.md`**.
+
+## Key Documentation Index
+- Universal UI/UX Baseline: `docs/UI_UX_BASELINE.md`
+- Screen Specifications: `docs/screens/*.md`
+- DSP Math & Engineering Architecture: `docs/ARCHITECTURE_AND_LEARNINGS.md`
+
+## Mandatory Workflow: Atomic Changeset & Commit Protocol
+1. Break tasks into small, self-contained units of work.
+2. Run `./scripts/verify.sh` before committing to verify Rust tests and TypeScript/Vite builds.
+3. Commit immediately after verification with conventional commit syntax (`feat:`, `fix:`, `refactor:`, `docs:`).
+
+## Core Invariants
+1. **Continuous Linear Pitch Projection**: `targetPitch = filteredMidi - baseOffset` (no `% 12` wrapping for highway coordinates).
+2. **Plosive Filter**: Reject raw MIDI < 38.0 (< 75 Hz).
+3. **16ms Input Budget**: Zero main-thread blocking; all controls 100% directional D-pad/arrow reachable with radiant cyan focus rings.
+4. **Zero Emojis**: Use Lucide React vector icons.
