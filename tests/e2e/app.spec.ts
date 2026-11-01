@@ -2,8 +2,15 @@ import { browser, expect, $ } from '@wdio/globals';
 
 describe('AuraKaraoke Native Desktop Application', () => {
   it('should launch the native Tauri binary and load the full music library', async () => {
-    // 1. Verify Title
+    // 1. Verify Title & Window Size
     await expect(browser).toHaveTitle('AuraKaraoke');
+    const winSize = await browser.getWindowSize();
+    console.log('[DEBUG] Window Size from WebDriver:', winSize);
+
+    // Set standard 1080p or 1280x800 window size
+    await browser.setWindowSize(1280, 800);
+    const newSize = await browser.getWindowSize();
+    console.log('[DEBUG] Window Size after setWindowSize:', newSize);
 
     // 2. Allow real library scan to populate
     await browser.pause(2000);
