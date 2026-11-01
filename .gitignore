@@ -36,3 +36,6 @@ pnpm-debug.log*
 
 # Generated Large Audio Stems (CCE / Phase Inversion output)
 *.wav
+
+# Playwright MCP artifacts
+.playwright-mcp/

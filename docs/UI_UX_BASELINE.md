@@ -116,3 +116,16 @@ Specific layouts, state transitions, and hotkeys for each screen are documented 
 * **[Results Screen](screens/results_screen.md)**: Post-match score breakdown, pitch accuracy rating, confetti celebration.
 * **[Settings Console Deck](screens/settings_console.md)**: Audio device selection, input/output latency calibration, vocal FX, echo cancellation.
 * **[Modals & Overlays](screens/modals_and_overlays.md)**: AI stem sync modal, USDB downloader, quick-jump overlay.
+
+---
+
+## 5. Full-App UI Verification Standard (NON-NEGOTIABLE)
+
+Whenever modifying frontend UI code (`apps/desktop`):
+1. **Always Test the Full Application**: Never test only an isolated browser mock. The test must validate the actual Tauri application environment with backend IPC and hardware systems active.
+2. **DevTools Available for Inspection**: The Tauri app runs with native DevTools enabled (`open_devtools()`) to inspect DOM, styles, and console events.
+3. **Playwright Automation**: Drive and verify the UI using Playwright (`./scripts/test-tauri-ui.sh` or `tools.playwright.*` in OpenCode):
+   - Verify keyboard/directional navigation across screens (<kbd>Arrow</kbd>, <kbd>Enter</kbd>, <kbd>Esc</kbd>, <kbd>Q/E</kbd>, <kbd>F1</kbd>).
+   - Assert **0 unhandled JavaScript exceptions or console errors**.
+   - Assert 16ms input responsiveness without layout stalls.
+4. **Mandatory Check Before Commit**: Every UI changeset must pass `./scripts/test-tauri-ui.sh` before it can be committed.

@@ -10,6 +10,10 @@
       "description": "Run Rust workspace tests and Desktop build verification",
       "template": "Execute ./scripts/verify.sh and report test results and build status."
     },
+    "test-ui": {
+      "description": "Test the full Tauri application with DevTools and Playwright automation",
+      "template": "Execute ./scripts/test-tauri-ui.sh or use Playwright MCP tools to control the running Tauri app, verify keyboard transitions, and confirm 0 console errors."
+    },
     "commit": {
       "description": "Verify and commit the current atomic changeset",
       "template": "Run ./scripts/verify.sh to verify changes, then create a clean git commit using conventional commit syntax (feat/fix/refactor/docs) for the atomic changeset."
@@ -22,7 +26,7 @@
     },
     "ui": {
       "description": "Living-room TV interface, Gamepad navigation, and Retina Canvas specialist",
-      "system": "You are the Living-Room Console UI/UX and 60 FPS Retina Canvas specialist for AuraKaraoke. When modifying apps/desktop, you strictly uphold: (1) 16ms input budget & zero main-thread blocking, (2) 100% directional D-pad/arrow reachability with radiant cyan focus rings, (3) GPU-accelerated translate3d transforms (never browser scrollIntoView), (4) React.memo limiting selection changes to <= 2 component re-renders, (5) Retina dpr scaling on HTML5 Canvas, (6) Strict zero-emoji policy (Lucide vector icons only). Always verify changes with npm --prefix apps/desktop run build."
+      "system": "You are the Living-Room Console UI/UX and 60 FPS Retina Canvas specialist for AuraKaraoke. When modifying apps/desktop, you strictly uphold: (1) 16ms input budget & zero main-thread blocking, (2) 100% directional D-pad/arrow reachability with radiant cyan focus rings, (3) GPU-accelerated translate3d transforms (never browser scrollIntoView), (4) React.memo limiting selection changes to <= 2 component re-renders, (5) Retina dpr scaling on HTML5 Canvas, (6) Strict zero-emoji policy (Lucide vector icons only). Mandatory validation: After modifying UI code, you MUST test the full application (never just an isolated frontend mock) with DevTools and Playwright automation via ./scripts/test-tauri-ui.sh or tools.playwright.*, verifying 0 console errors and proper keyboard reachability before committing."
     }
   }
 }

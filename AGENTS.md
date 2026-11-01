@@ -10,6 +10,7 @@ Welcome! If you are an AI assistant or human developer working on this codebase,
 | :--- | :--- | :--- |
 | **Run All Rust Tests** | `cargo test --workspace` | Tests core parser, pitch detection, audio echo cancellation, and plugin host. |
 | **Build Desktop App** | `npm --prefix apps/desktop run build` | Runs `tsc && vite build`. Must compile with 0 TypeScript errors. |
+| **Test Full App UI** | `./scripts/test-tauri-ui.sh` | Boots Tauri + DevTools, drives UI via Playwright, asserts 0 errors. |
 | **Run Desktop App (Dev)** | `npm --prefix apps/desktop run dev` | Starts Vite dev server for web preview. |
 | **Run Full Tauri App** | `cargo run --bin aura-karaoke` | Launches native desktop app with CoreAudio capture & media engine. |
 | **Single Rust Crate Tests**| `cargo test -p karaoke-core` | Quick validation for pitch or UltraStar parser changes. |
@@ -25,7 +26,9 @@ To ensure development remains reliable, predictable, and bisectable, all AI assi
    - Avoid accumulating sprawling, unrelated edits across disparate subsystems.
 2. **Self-Verification Before Commit**:
    - For backend/Rust changes: run `cargo test --workspace` (must pass 100%).
-   - For frontend/desktop changes: run `npm --prefix apps/desktop run build` (must pass with 0 errors).
+   - For frontend/desktop changes:
+     - Run `npm --prefix apps/desktop run build` (must pass with 0 errors).
+     - Run `./scripts/test-tauri-ui.sh` or drive via Playwright MCP (`tools.playwright.*`) to verify that the **full application with DevTools** launches, responds to navigation keys, and reports **0 console errors**. Never test just an isolated frontend mock.
 3. **Immediate Commit After Verification**:
    - As soon as a changeset is verified, **commit it immediately** using conventional commit format:
      - `feat(<scope>): <concise description>`
