@@ -54,7 +54,7 @@ pub struct MicPitchEvent {
 pub struct AppState {
     pub active_mics: Mutex<HashMap<String, MicPitchStream>>,
     pub plugin_host: PluginHost,
-    pub library_paths: Arc<Mutex<Vec<PathBuf>>>,
+    pub library_paths: Mutex<Vec<PathBuf>>,
     pub media_player: Arc<tokio::sync::Mutex<Option<MediaPlaybackManager>>>,
     pub speaker_reference: Arc<SpeakerReferenceBuffer>,
     pub echo_config: Mutex<EchoCancellerConfig>,
@@ -1145,97 +1145,9 @@ fn save_pitch_debug_trace(trace_json: String) -> Result<String, String> {
     Ok(path.to_string_lossy().to_string())
 }
 
-async fn start_dev_bridge_server(paths: Arc<Mutex<Vec<PathBuf>>>) {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpListener;
-
-    let listener = match TcpListener::bind("127.0.0.1:14201").await {
-        Ok(l) => l,
-        Err(_) => return,
-    };
-
-    loop {
-        let (mut socket, _) = match listener.accept().await {
-            Ok(s) => s,
-            Err(_) => continue,
-        };
-
-        let paths_clone = Arc::clone(&paths);
-        tokio::spawn(async move {
-            let mut buf = [0u8; 4096];
-            let n = match socket.read(&mut buf).await {
-                Ok(n) if n > 0 => n,
-                _ => return,
-            };
-
-            let req = String::from_utf8_lossy(&buf[..n]);
-            let first_line = req.lines().next().unwrap_or("");
-            let parts: Vec<&str> = first_line.split_whitespace().collect();
-            if parts.len() < 2 {
-                return;
-            }
-
-            let method = parts[0];
-            let url = parts[1];
-
-            if method == "OPTIONS" {
-                let response = "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: *\r\nContent-Length: 0\r\n\r\n";
-                let _ = socket.write_all(response.as_bytes()).await;
-                return;
-            }
-
-            if url.starts_with("/api/songs") {
-                let current_paths = paths_clone.lock().map(|p| p.clone()).unwrap_or_default();
-                let mut songs = Vec::new();
-                for dir in current_paths.iter() {
-                    scan_folder_recursive(dir, &mut songs);
-                }
-                let body = serde_json::to_string(&songs).unwrap_or_else(|_| "[]".to_string());
-                let response = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\n\r\n{}",
-                    body.len(),
-                    body
-                );
-                let _ = socket.write_all(response.as_bytes()).await;
-            } else if url.starts_with("/api/media?path=") {
-                let encoded_path = &url["/api/media?path=".len()..];
-                let decoded_path = percent_encoding::percent_decode_str(encoded_path)
-                    .decode_utf8_lossy()
-                    .to_string();
-                let file_path = PathBuf::from(decoded_path);
-                if let Ok(bytes) = std::fs::read(&file_path) {
-                    let ext = file_path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-                    let mime = match ext.as_str() {
-                        "jpg" | "jpeg" => "image/jpeg",
-                        "png" => "image/png",
-                        "webp" => "image/webp",
-                        "mp3" => "audio/mpeg",
-                        "ogg" => "audio/ogg",
-                        _ => "application/octet-stream",
-                    };
-                    let header = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\n\r\n",
-                        mime,
-                        bytes.len()
-                    );
-                    let _ = socket.write_all(header.as_bytes()).await;
-                    let _ = socket.write_all(&bytes).await;
-                } else {
-                    let not_found = "HTTP/1.1 404 NOT FOUND\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: 0\r\n\r\n";
-                    let _ = socket.write_all(not_found.as_bytes()).await;
-                }
-            } else {
-                let not_found = "HTTP/1.1 404 NOT FOUND\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: 0\r\n\r\n";
-                let _ = socket.write_all(not_found.as_bytes()).await;
-            }
-        });
-    }
-}
-
 pub fn run() {
     let plugins_dir = get_default_plugins_dir();
     let initial_paths = load_saved_library_paths();
-    let library_paths_shared = Arc::new(Mutex::new(initial_paths));
 
     let speaker_reference = Arc::new(SpeakerReferenceBuffer::new(44100, 2.0));
     let mic_monitor = Arc::new(MicMonitorHub::new(44100));
@@ -1244,7 +1156,7 @@ pub fn run() {
     let state = AppState {
         active_mics: Mutex::new(HashMap::new()),
         plugin_host: PluginHost::new(plugins_dir),
-        library_paths: Arc::clone(&library_paths_shared),
+        library_paths: Mutex::new(initial_paths),
         media_player: Arc::new(tokio::sync::Mutex::new(None)),
         speaker_reference,
         echo_config: Mutex::new(EchoCancellerConfig::default()),
@@ -1252,11 +1164,6 @@ pub fn run() {
         mic_playback_volume,
         test_monitor_stream: Mutex::new(None),
     };
-
-    let server_paths = Arc::clone(&library_paths_shared);
-    tauri::async_runtime::spawn(async move {
-        start_dev_bridge_server(server_paths).await;
-    });
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())

@@ -255,7 +255,6 @@ dependencies = [
  "karaoke-audio",
  "karaoke-core",
  "karaoke-plugin-host",
- "percent-encoding",
  "serde",
  "serde_json",
  "tauri",

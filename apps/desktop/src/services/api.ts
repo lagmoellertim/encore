@@ -49,11 +49,6 @@ export function getMediaUrlSync(filePath?: string): string | undefined {
     } catch (e) {
       console.warn('convertFileSrc error:', e);
     }
-  } else {
-    // When running in browser / Playwright with Tauri backend active:
-    const bridgeUrl = `http://127.0.0.1:14201/api/media?path=${encodeURIComponent(filePath)}`;
-    mediaUrlCache.set(filePath, bridgeUrl);
-    return bridgeUrl;
   }
 
   mediaUrlCache.set(filePath, filePath);
@@ -141,19 +136,6 @@ export async function fetchSongLibrary(): Promise<SongSummary[]> {
       }
     } catch (e) {
       console.warn('Failed to scan library via Tauri IPC, using fallback:', e);
-    }
-  } else {
-    // DevTools & Playwright automation mode: query running Tauri desktop backend
-    try {
-      const res = await fetch('http://127.0.0.1:14201/api/songs');
-      if (res.ok) {
-        const songs = (await res.json()) as SongSummary[];
-        if (songs && songs.length > 0) {
-          return songs;
-        }
-      }
-    } catch {
-      // Tauri backend not running, fallback to demo mock songs
     }
   }
   return MOCK_SONGS;
