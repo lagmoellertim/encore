@@ -39,7 +39,26 @@ To ensure development remains reliable, predictable, and bisectable, all AI assi
 
 ---
 
-## 3. Repository Architecture Map
+## 3. Interactive Agentic Development via Native MCP
+
+AuraKaraoke includes an **embedded native Rust Model Context Protocol (MCP) server** directly inside the desktop binary (`src/mcp/`). This allows AI agents to directly inspect, control, and test the running application:
+
+* **Available MCP Tools (`tools.aurakaraoke.*`)**:
+  * `aurakaraoke_get_library`: Query parsed UltraStar library songs with fuzzy search and metadata.
+  * `aurakaraoke_get_playback_state`: Inspect Symphonia playback clock, track position, duration, and volumes.
+  * `aurakaraoke_get_audio_devices`: List host physical audio input devices detected by CPAL.
+  * `aurakaraoke_send_key`: Dispatch keyboard/gamepad navigation keys directly into the running webview.
+  * `aurakaraoke_eval_js`: Execute arbitrary JavaScript expressions inside the live webview.
+  * `aurakaraoke_get_ui_state`: Inspect active element, window title, and viewport bounds.
+  * `aurakaraoke_inject_pitch`: Inject synthetic pitch packets into the scoring/highway engine for automated DSP regression testing.
+  * `aurakaraoke_record_voice_sample`: Trigger 5.0-second 48 kHz voice debug WAV capture.
+* **Transports**:
+  * **Stdio**: `cargo run --bin aura-karaoke -- --mcp` (configured in `opencode.json`).
+  * **HTTP/JSON-RPC Loopback**: Active on `http://127.0.0.1:4000/mcp` whenever the app is running in debug mode.
+
+---
+
+## 4. Repository Architecture Map
 
 ```
 karaoke_ai/

@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
 
+pub mod mcp;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MediaSessionInfo {
     pub video_stream_url: Option<String>,
@@ -51,16 +53,17 @@ pub struct MicPitchEvent {
     pub pitch: PitchResult,
 }
 
+#[derive(Clone)]
 pub struct AppState {
-    pub active_mics: Mutex<HashMap<String, MicPitchStream>>,
-    pub plugin_host: PluginHost,
-    pub library_paths: Mutex<Vec<PathBuf>>,
+    pub active_mics: Arc<Mutex<HashMap<String, MicPitchStream>>>,
+    pub plugin_host: Arc<PluginHost>,
+    pub library_paths: Arc<Mutex<Vec<PathBuf>>>,
     pub media_player: Arc<tokio::sync::Mutex<Option<MediaPlaybackManager>>>,
     pub speaker_reference: Arc<SpeakerReferenceBuffer>,
-    pub echo_config: Mutex<EchoCancellerConfig>,
+    pub echo_config: Arc<Mutex<EchoCancellerConfig>>,
     pub mic_monitor: Arc<MicMonitorHub>,
     pub mic_playback_volume: Arc<std::sync::atomic::AtomicU32>,
-    pub test_monitor_stream: Mutex<Option<MicMonitorStream>>,
+    pub test_monitor_stream: Arc<Mutex<Option<MicMonitorStream>>>,
 }
 
 fn get_config_file_path() -> PathBuf {
@@ -1154,16 +1157,20 @@ pub fn run() {
     let mic_playback_volume = Arc::new(std::sync::atomic::AtomicU32::new(0.80f32.to_bits()));
 
     let state = AppState {
-        active_mics: Mutex::new(HashMap::new()),
-        plugin_host: PluginHost::new(plugins_dir),
-        library_paths: Mutex::new(initial_paths),
+        active_mics: Arc::new(Mutex::new(HashMap::new())),
+        plugin_host: Arc::new(PluginHost::new(plugins_dir)),
+        library_paths: Arc::new(Mutex::new(initial_paths)),
         media_player: Arc::new(tokio::sync::Mutex::new(None)),
         speaker_reference,
-        echo_config: Mutex::new(EchoCancellerConfig::default()),
+        echo_config: Arc::new(Mutex::new(EchoCancellerConfig::default())),
         mic_monitor,
         mic_playback_volume,
-        test_monitor_stream: Mutex::new(None),
+        test_monitor_stream: Arc::new(Mutex::new(None)),
     };
+
+    let is_mcp_stdio = std::env::args().any(|a| a == "--mcp");
+    let state_stdio = state.clone();
+    let state_http = state.clone();
 
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init());
@@ -1174,6 +1181,26 @@ pub fn run() {
             .plugin(tauri_plugin_wdio::init())
             .plugin(tauri_plugin_wdio_webdriver::init());
     }
+
+    builder = builder.setup(move |app| {
+        let handle = app.handle().clone();
+        let handle_http = app.handle().clone();
+
+        if is_mcp_stdio {
+            tauri::async_runtime::spawn(async move {
+                mcp::run_stdio_mcp(handle, state_stdio).await;
+            });
+        }
+
+        #[cfg(debug_assertions)]
+        {
+            tauri::async_runtime::spawn(async move {
+                mcp::run_http_mcp(handle_http, state_http, 4000).await;
+            });
+        }
+
+        Ok(())
+    });
 
     builder
         .manage(state)

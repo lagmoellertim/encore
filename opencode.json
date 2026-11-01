@@ -5,6 +5,14 @@
     "docs/screens/*.md",
     "docs/ARCHITECTURE_AND_LEARNINGS.md"
   ],
+  "mcp": {
+    "servers": {
+      "aurakaraoke": {
+        "type": "local",
+        "command": ["./target/debug/aura-karaoke", "--mcp"]
+      }
+    }
+  },
   "commands": {
     "verify": {
       "description": "Run Rust workspace tests and Desktop build verification",
