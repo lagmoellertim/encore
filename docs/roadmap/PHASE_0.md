@@ -307,7 +307,8 @@ Video is already fine: `VideoCanvas` draws frames from the Rust video stream and
 | Song playback | The song session becomes a source in the engine instead of owning a stream. The master clock still counts the frames rendered for that source, so timing semantics don't change. |
 | Output device | The engine follows the system default output, reopening the stream when it changes (e.g. a TV on HDMI comes on), or uses a chosen device (setting later in Phase 4). Sources and clock survive the reopen. |
 | Preview | `preview_play { audio_path, vocals_path?, start_ms }`, `preview_stop()`. 300 ms crossfade between consecutive previews, 1 s fade-in, streamed decoding. `useAudioPreview` keeps its debounce and becomes a thin wrapper; its `HTMLAudioElement`s, JS fade code and the `get_runtime_flags` mute check go. |
-| UI sounds | `ui_sound(kind)` with `kind` ∈ `navigate`, `confirm`, `cancel`, `tab`, `toggle`, `start`. The six sounds are ported to Rust (synthesised the same way, or rendered once into embedded buffers) and played on the `sfx` bus with polyphony capped at 4. `gameSound` keeps its method names and calls the command, so no legacy screen changes. `ui_sound_config(volume, muted)` is sent from the stored values on startup; those values move into Rust settings in Phase 1 (1.5). |
+| UI sounds | `ui_sound(kind)` with `kind` ∈ `navigate`, `confirm`, `cancel`, `tab`, `toggle`, `start`, played on the `sfx` bus with polyphony capped at 4. `gameSound` keeps its method names and calls the command, so no legacy screen changes. `ui_sound_config(volume, muted)` is sent from the stored values on startup; those values move into Rust settings in Phase 1 (1.5). |
+| UI sound files | **Real audio files, not synthesised at runtime.** <ul><li>**Default sounds:** `crates/karaoke-audio/assets/ui-sounds/<kind>.wav` (48 kHz, 16-bit, mono or stereo, < 1 s each), embedded in the binary with `include_bytes!` so the app never lacks them.</li><li>**Override:** a file with the same name in `<app data dir>/ui-sounds/` replaces the default. WAV, FLAC and OGG are accepted (decoded with the existing Symphonia setup).</li><li>**Loading:** every sound is decoded once at startup and resampled to the output rate into memory buffers, so playback is a plain buffer copy. A missing or unreadable override logs a warning and falls back to the default.</li><li>**First defaults:** rendered once from today's oscillator sounds in `gameAudio.ts` by a small script (`tools/render-ui-sounds`), so they sound the same; replace them with designed sounds whenever available.</li><li>**Picking a sound pack** in Settings comes later (Phase 4).</li></ul> |
 | Guard | `verify.sh` fails if `apps/desktop/src` contains `new Audio(`, `AudioContext`, `<audio` or a `<video` element without `muted`. |
 | Harness | `app_state` reports the engine: active sources, bus gains, master gain, output device. |
 
@@ -315,6 +316,7 @@ Video is already fine: `VideoCanvas` draws frames from the Rust video stream and
 
 - The guard passes.
 - Muted mode silences the preview and UI sounds without any frontend check.
+- Dropping a `confirm.wav` into `<app data dir>/ui-sounds/` changes the confirm sound after a restart; deleting it brings back the default.
 - Preview → song → results → preview works without audible gaps or clicks.
 - Song position vs wall time over 60 s is unchanged compared with before (the smoke walk measures it).
 - Switching the macOS output device during a song keeps it playing.
@@ -351,7 +353,7 @@ Video is already fine: `VideoCanvas` draws frames from the Rust video stream and
 | `sccache` misses because worktree paths differ (absolute paths in compiler args) | Measure hit rate in 0.14; if paths break caching, set `--remap-path-prefix` via `RUSTFLAGS` in the config. |
 | pnpm's strict `node_modules` layout breaks a tool that relied on hoisting (wdio, Tauri CLI, Vite plugins) | Fix with `public-hoist-pattern` for that package only; the e2e suite and harness self-test catch it. |
 | Removing the downloader leaves no way to get songs until Phase 3 | Accepted; the sample library and folders cover development and testing. |
-| UI sounds feel late through IPC + the output buffer | Measure key press → sound in 0.16; target < 30 ms. If it's higher, pre-render the sounds and trigger them from the input router's earliest event. |
+| UI sounds feel late through IPC + the output buffer | Measure key press → sound in 0.16; target < 30 ms. The sounds are already preloaded buffers; if it's still higher, shrink the output buffer size or trigger from the input router's earliest event. |
 | Moving song playback into the engine changes the master clock | The clock keeps counting the song source's rendered frames; position vs wall time is compared before and after. |
 
 ## Findings
