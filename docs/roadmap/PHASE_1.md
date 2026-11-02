@@ -115,13 +115,13 @@ Songs whose files disappear are kept as `missing` for 30 days, so their scores c
 
 | Change | Detail |
 | --- | --- |
-| Model | A typed `Settings` struct in `karaoke-store` with defaults: `mic_latency_ms`, `default_difficulty`, `video_default`, `reduce_motion`, `confirm_button` (`auto` / `bottom` / `right`), `ui_sfx_volume`, `ui_sfx_muted`, `line_ratings`, `count_in_beats`, `music_volume`, `guide_vocal_volume`. Unknown keys ignored, missing keys default. |
+| Model | A typed `Settings` struct in `karaoke-store` with defaults: `default_latency_ms` (for devices not measured yet; per-device latency comes in 1.5), `default_difficulty`, `video_default`, `reduce_motion`, `confirm_button` (`auto` / `bottom` / `right`), `ui_sfx_volume`, `ui_sfx_muted`, `line_ratings`, `count_in_beats`, `music_volume`, `guide_vocal_volume`. Unknown keys ignored, missing keys default. |
 | Commands / events | `settings_get`, `settings_update(patch)` (validates ranges), event `settings_changed`. |
 | Frontend | `useSettings()` hook (one subscription, cached); legacy screens switch to it. |
-| `localStorage` removed | `aura_latency_offset` + `aurakaraoke_mic_latency` (two competing latency keys → one setting), `aura_pitch_difficulty`, `aura_octave_tolerance` (dropped; octave handling is per difficulty from Phase 2), `aura_ui_sfx_volume`, `aura_ui_sfx_muted` (Rust applies them directly to the `sfx` bus; `ui_sound_config` from 0.18 goes away), `aura_mics`, `aura_players` (→ 1.5). |
+| `localStorage` removed | `aura_latency_offset` + `aurakaraoke_mic_latency` (two competing latency keys → `default_latency_ms`), `aura_pitch_difficulty`, `aura_octave_tolerance` (dropped; octave handling is per difficulty from Phase 2), `aura_ui_sfx_volume`, `aura_ui_sfx_muted` (Rust applies them directly to the `sfx` bus; `ui_sound_config` from 0.18 goes away), `aura_mics`, `aura_players` (→ 1.5). |
 | `localStorage` kept | Per-screen UI conveniences only: `aurakaraoke_highway_layout` (legacy, deleted with `GameplayView` in Phase 2). A short list in `AGENTS.md` names what may stay in `localStorage`. |
 
-**Done when:** grep for `localStorage` finds only the kept keys; latency changed in Settings applies in gameplay after a restart.
+**Done when:** grep for `localStorage` finds only the kept keys; the default latency changed in Settings applies in gameplay after a restart.
 
 ### 1.5 Mic registry in Rust
 
@@ -129,21 +129,22 @@ Mics are numbered, persisted, and owned by Rust. Players no longer appear in the
 
 | Topic | Detail |
 | --- | --- |
-| Model | `Mic { number, device_id, device_name, channel, gain, connected }`. `device_id` is the stable cpal `DeviceId` from Phase 0.17, never the name; a mic is **device id + input channel**, so a 4-input interface gives four mics. Colour is derived from the number in the frontend (`micColor`). |
+| Model | `Mic { number, device_id, device_name, channel, gain, connected }`. `device_id` is the stable cpal `DeviceId` from Phase 0.17, never the name; a mic is **device id + input channel**, so a 4-input interface gives four mics. Plus `color`: a palette key chosen by the user (S1.0), defaulting to the first one no other mic uses; the frontend maps it to a token. Devices that have mics get a stored record `{ device_id, latency_ms }` (default `default_latency_ms`), shared by all their mics and carried over on rebinding. |
 | Identity and rebinding | On every device scan, configured mics are matched to devices in this order:<ol><li>**Same `device_id`:** connected.</li><li>**Id gone, exactly one unassigned device with the same name and channel count:** rebind to it (e.g. the same mic in another USB port) and log it.</li><li>**Several candidates** (identical mics that all moved): mark the mic "needs identifying". Mic check (Phase 4; until then the legacy mic page) asks people to sing into it, using `mic_first_voice`.</li><li>**Nothing:** missing.</li></ol>Two configured mics never bind to the same device + channel. |
 | Duplicates | Identical devices all appear, with the display suffix from 0.17 ("USB Audio Device (2)"); the UI always shows the mic number and colour first, so duplicates are distinguishable on screen. |
-| Commands | `mics_list`, `mic_add(device_id, channel) → number` (lowest free number), `mic_remove(number)`, `mic_set_gain(number, gain)`, `mic_swap(a, b)`, `input_devices_list`. |
+| Commands | `mics_list`, `mic_add(device_id, channel, color?) → number` (lowest free number), `mic_remove(number)`, `mic_set_gain(number, gain)`, `mic_set_color(number, color)`, `device_set_latency(device_id, ms)`, `mic_swap(a, b)`, `input_devices_list`. |
 | Hot-plug | Device list polled every 2 s (CPAL has no reliable change notifications on macOS); `mics_changed` event when a mic connects or disappears. **One device watcher** in `karaoke-audio` for inputs and the output: the `AudioEngine` already polls the default output every 500 ms (0.18); both move into the same thread. Enumeration on ALSA can be slow or probe devices: measure it on Linux when a machine is at hand, and back off if a scan takes longer than the interval. |
 | Capture: listen leases | **Mics are open only while something actually listens.** A screen acquires a lease, `mics_listen({ mics: 'all' \| number[], mode: 'level' \| 'pitch' }) → lease_id`, and releases it on leave (`mics_release(lease_id)`; the frontend wraps this in a `useMicListening(...)` hook that releases on unmount). Rust opens a mic's input stream while at least one lease covers it, runs pitch detection only while a `pitch` lease exists, and closes the stream when the last lease goes. So the macOS mic indicator is on only on Get Ready, Sing, Mic check and the Settings mic page. Leases belong to the webview that took them: Rust drops all of a webview's leases when it loads a page (Tauri `on_page_load`: reload, crash recovery) or is destroyed, so no heartbeat is needed. Replaces the stream tokens the legacy `start_mic_stream` got in the Phase 0 cleanup. |
 | Levels | `mic_levels` event at 20 Hz while a lease is active: `{ number, rms, voiced }[]`. Feeds Get Ready meters, the header strip on listening screens and "sing to add a mic". |
 | Presence without listening | Device enumeration (every 2 s, no stream opened) drives `mics_changed { number, connected }`. Outside listening screens the header strip shows connected / missing only. |
 | "Who is singing" probe | `mic_first_voice(lease_id, timeout_ms, exclude[]) → number` (needs a `level` lease) resolves with the first mic that voices above a threshold for 300 ms; used by Get Ready's "+ Add a mic" (Phase 2) and Mic check (Phase 4). |
+| Not here | Adding a mic by sound (listening to every unconfigured input of every device) comes with Mic check in Phase 4; the stopgap page adds from the device list. |
 | Removed | `start_player_mic(player: u8)`, `stop_player_mic`, `start_microphone`/`stop_microphone`, `start_mic_stream`/`stop_mic_stream` once the legacy screens use the registry. `player_pitch_detected` becomes `mic_pitch { number, … }`. `debug_inject_pitch` and the harness `inject_pitch` take a mic number instead of the legacy `"mic-1"` / `"mic-2"` ids, in the same changeset. |
 | Legacy adapter | The legacy lobby/gameplay map P1 → mic 1, P2 → mic 2 through a small adapter until they are deleted in Phase 2. The legacy Settings "Mics" page is rewired to the registry; it is the **stopgap mic setup** until Mic check / First run land in Phase 4. |
 | Fake mics | Phase 0's fake mics appear as input devices and can be added like any other, so all of this is testable in the harness. |
 | Carried-over checks | The Phase 0 measurements listed under Findings are done here, since this step touches the engine's device watcher. |
 
-**Done when:** two fake mics with the **same name** can be added as mic 1 and mic 2 and stay distinct after a restart; removing one fake device and re-adding it under a new id with the same name rebinds it; with two fake mics added in the legacy settings page, the legacy duet flow scores both; mic numbers survive a restart; unplugging (removing a fake mic file) emits `mics_changed`; and `app_state` shows **zero open input streams** on the song select and results screens.
+**Done when:** two fake mics with the **same name** can be added as mic 1 and mic 2 (with chosen colors) and stay distinct after a restart; removing one fake device and re-adding it under a new id with the same name rebinds it; with two fake mics added in the legacy settings page, the legacy duet flow scores both; mic numbers survive a restart; unplugging (removing a fake mic file) emits `mics_changed`; and `app_state` shows **zero open input streams** on the song select and results screens.
 
 ### 1.6 Library index and query API
 
@@ -257,6 +258,8 @@ The routing and the shell's skeleton. The visible header frame waits for the `sh
 | `ScanProgress` | Library | Thin line under the header with text. |
 | `ResultCard` | Results | Rank, singer, difficulty badge, score, rating word, stats, personal-best highlight. |
 | Copy updates | Existing | `KeyButton` wide keys drop the "Y = Space" glyph; `PlayerChip` "Sang N× tonight" → "this session"; `MicCard` Part toggle naming A/B/…; remove "next in line" wording. |
+
+**Mic palette:** the `mic-1…8` tokens become ~12 named ring colors (S1.0), taken from the reference design system once they're designed there; `micColor` takes the mic's palette key instead of its number.
 
 Each component: typed, in the gallery with its states, `focused` prop, tokens only, sizes per guidelines.
 

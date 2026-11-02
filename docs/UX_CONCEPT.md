@@ -27,7 +27,7 @@ Plus the jobs the list implies: see how you did (**Results**), get set up the fi
 
 1. **The song is the hero, setup is a single stop.** Pick a song → one "Get Ready" screen holds every per-song decision (singers, mics, difficulty, key) → sing. No wizard of five screens.
 2. **Defaults so good you can skip setup.** Get Ready opens pre-filled with last time's singers, mics, difficulty and the key you last used for this song. Pressing *Start* immediately must be the common case.
-3. **Mic first, player second.** A mic is a physical thing with a fixed number and color. A player is a name you attach to a mic for one song. The screen always shows mics; names are labels on them.
+3. **Mic first, player second.** A mic is a physical thing with a fixed number and a color picked to match the ring on it. A player is a name you attach to a mic for one song. The screen always shows mics; names are labels on them.
 4. **One focus, one primary action.** Every screen has exactly one lime "go forward" action and one obvious way back. Back never loses work.
 5. **Everything reachable by pad, keyboard or mouse alone.** Shortcuts exist for speed, never as the only path.
 6. **Never block the party.** Downloads, library scans and calibration run in the background with a visible status; you can keep singing while they run.
@@ -114,8 +114,8 @@ The frame is hidden on **Sing**; Get Ready and Results show a reduced header (no
 | Step | What happens | Skippable |
 | --- | --- | --- |
 | 1. Welcome | Name/logo, "Let's set up your mics". | No |
-| 2. Mics | Lists every detected input device and each of its input channels (a 4-input interface = four possible mics). Identical devices all appear, told apart by a suffix ("USB Audio Device (2)"). "Sing or tap each mic": the one hearing sound lights up; the user confirms and it gets its number + color (Mic 1 blue, Mic 2 orange, …). Unused inputs can be ignored. | Yes ("Set up later") |
-| 3. Latency | 10-second clap/sing test that measures mic delay automatically; shows result, "Looks good" or "Try again". | Yes (uses default) |
+| 2. Mics | "Sing into the mic you want to add": the app listens to every input (one mono channel) of every device and offers the one that hears a voice. The user confirms, it gets the next number, and they pick the color of its ring (one no other mic uses is preselected). Repeat per mic. Fallback: a list of inputs grouped by device and collapsed, so a 32-input interface is one row. Identical devices are told apart by a suffix ("USB Audio Device (2)"). Inputs nobody adds are ignored. | Yes ("Set up later") |
+| 3. Latency | 10-second clap/sing test per device in use that measures mic delay automatically; shows result, "Looks good" or "Try again". | Yes (uses default) |
 | 4. Songs | Pick a song folder **or** "Get songs online" (jumps into Get Songs after setup) **or** "Use the demo songs". | No |
 | 5. Done | Lands in the Library. | — |
 
@@ -201,7 +201,7 @@ Everything here is re-runnable from Settings. No player names are asked for: nam
 
 - The screen is organised **by part** (solo songs have one column, duets two, rare multi-part songs more). Each part holds **mic slots**.
 - A mic slot shows: mic number + color (fixed), a **player name** (chosen), a difficulty, and a **live level meter** so people see "that's my mic" without a separate check. Get Ready is a listening screen: mics open when it opens and stay open into Sing.
-- **Assigning a mic:** the fastest way is physical — *"Sing into a mic to add it here"*: when focus is on "+ Add a mic", whichever unassigned mic gets voice first is assigned. Fallback: pick from a list of mics.
+- **Assigning a mic:** the fastest way is physical — *"Sing into a mic to add it here"*: when focus is on "+ Add a mic", whichever configured mic that isn't assigned yet gets voice first is assigned. Fallback: pick from a list of mics. A mic that isn't set up yet is added in Mic check (Menu).
 - **Choosing a singer:** press A on the name → the **singer picker** (see §6): this session's line-up first, then saved profiles, then *New guest* (type a name) and *Leave anonymous* ("Mic 2" is fine). Picking a profile also applies its default difficulty.
 - **Multiple mics per part** is allowed (a group chorus); **one mic in two parts** is not. A mic moved to the other part leaves its old slot.
 - **Fewer mics than people:** nothing to do — names are just labels; next song, re-assign.
@@ -341,8 +341,8 @@ The difficulty shows as a small badge next to the name during singing and on res
 
 | Section | Contents |
 | --- | --- |
-| **Mics** | List of mics with number/color, assigned input device + channel, input gain with live meter, *Identify* (lights it up on screen when you sing), add/remove, re-run detection. Every device and input channel is listed, identical devices included ("USB Audio Device (2)"). A mic whose device was replaced by an identical one shows "needs identifying" until someone sings into it. |
-| **Audio** | Output device ("Follow system default" or a chosen device; switching, e.g. to a TV on HDMI, never stops a song), music / guide vocal / UI sound volumes, **latency calibration** (re-run the clap test, manual ±ms). UI sounds come from audio files and can be replaced by dropping files with the same names into the app's `ui-sounds` folder; picking a sound pack here comes later. |
+| **Mics** | List of mics with number/color (color changeable), assigned input device + channel, input gain with live meter, latency of its device, *Identify* (lights it up on screen when you sing), add (by sound, or from the inputs grouped by device, identical devices included: "USB Audio Device (2)") and remove. A mic whose device was replaced by an identical one shows "needs identifying" until someone sings into it. |
+| **Audio** | Output device ("Follow system default" or a chosen device; switching, e.g. to a TV on HDMI, never stops a song), music / guide vocal / UI sound volumes, **latency calibration** per device (re-run the clap test, manual ±ms). UI sounds come from audio files and can be replaced by dropping files with the same names into the app's `ui-sounds` folder; picking a sound pack here comes later. |
 | **Gameplay** | Default difficulty for guests, line rating messages on/off, skip-intro behaviour, count-in length. |
 | **Display** | Show video by default, lyrics size, colour-blind friendly note shapes, reduce motion, safe-area / overscan adjust for TVs. |
 | **Library** | Song folders (add/remove, rescan), duplicate detection, hidden songs, reset scores. |
@@ -360,7 +360,7 @@ Destructive actions (reset scores, delete player, remove folder) always ask once
 | Overlay | Opens from | Does |
 | --- | --- | --- |
 | **Search** | Library (Y / `/` / Cmd/Ctrl+F / click) | Live local search with on-screen keyboard for pads, bridge to online search. |
-| **Mic check** | Header mic strip, Menu button, Get Ready | Big tiles, one per mic: color, number, input name, live meter, name currently attached. "Sing into a mic to find it." Fix-ups: gain, swap, remove. Mics marked "needs identifying" (identical devices that moved ports) are resolved here by singing into each one. Close returns exactly where you were. |
+| **Mic check** | Header mic strip, Menu button, Get Ready | Big tiles, one per mic: color, number, input name, live meter, name currently attached. "Sing into a mic to find it." Fix-ups: add a mic (by sound), color, gain, swap, remove. Mics marked "needs identifying" (identical devices that moved ports) are resolved here by singing into each one. Close returns exactly where you were. |
 | **Players** | Header "Session" chip | The session's line-up: add a guest or profile, remove someone who left, turn a guest into a profile, open a profile page, end the session. See §6. |
 | **Downloads tray** | Header `↓` badge, toasts | See 5.6. |
 | **Toasts** | System | Non-blocking, bottom-right, 4 s, never during Sing: song added, download failed, mic disconnected/reconnected. |
@@ -487,8 +487,8 @@ The only keyboard combo is Cmd/Ctrl+F. Details from the review of the map: [road
 
 | What | Scope | Used by |
 | --- | --- | --- |
-| Mics (stable device id + input channel, number, gain; never identified by name) | Machine | Everywhere |
-| Latency offset | Machine | Sing |
+| Mics (stable device id + input channel, number, color, gain; never identified by name) | Machine | Everywhere |
+| Latency offset | Per input device | Sing |
 | Profiles (name, badge, default difficulty, personal bests, activity) | Machine | Get Ready, Results, Settings |
 | Session line-up, guests, session leaderboard | Session (until ended) | Get Ready picker, Players overlay |
 | Last setup (mic → singer, difficulty, part split) | Machine | Get Ready defaults |
@@ -532,7 +532,7 @@ A score sung at a different key is still valid; the key is stored with it and sh
 | Input map | Pad-first, buttons by position with the controller's own labels; no type-to-search (§9). |
 | Text input | Physical keyboard types directly; pad gets an alphabetical on-screen keyboard beside live results; platform keyboards (Steam) later (§9). |
 | Song versions | Every version of a song is its own song with its own scores and favorites; identical copies appear once (§5.2). |
-| Mic identity | A mic = stable device id + input channel, never the device name; identical devices all show up (§5.1, §5.7). |
+| Mic identity | A mic = stable device id + input channel, never the device name; identical devices all show up (§5.1, §5.7). Only inputs someone added are mics; colors are chosen to match the mic's ring; latency is per device. |
 | Mic listening | Mics are open only on screens that listen (§4). |
 | Audio | Every sound comes from the app's own audio engine; UI sounds are replaceable audio files (§5.7). |
 | Platforms | macOS, Windows and Linux (incl. SteamOS), same UX on all three. |
