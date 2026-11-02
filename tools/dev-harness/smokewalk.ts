@@ -3,23 +3,41 @@ import * as tools from './tools.ts';
 async function runSmokeWalk() {
   console.log('===> [Smoke Walk] Starting smoke walk with fake mic...');
   try {
-    // 1. Start the app muted with the sample library and fake mic fixture
-    console.log('[Smoke Walk] 1. Starting app muted with fake mic fixture...');
+    // 1. Start the app muted with the sample library and dual fake mic fixtures
+    console.log('[Smoke Walk] 1. Starting app muted with dual fake mic fixtures...');
     await tools.appStart({
       headless: true,
       muted: true,
-      fake_mics: ['crates/karaoke-audio/tests/fixtures/synthesized_test.wav'],
+      fake_mics: [
+        'crates/karaoke-audio/tests/fixtures/synthesized_test.wav',
+        'crates/karaoke-audio/tests/fixtures/synthesized_test.wav',
+      ],
       rebuild: true,
     });
 
-    // Verify audio devices list contains the fake mic
+    // Verify audio devices list contains both fake mics with duplicate name deduplication
     const devices = await tools.audioDevices();
-    console.log(`[Smoke Walk] Detected ${devices.length} audio devices:`, devices.map((d: any) => d.name));
-    const hasFakeMic = devices.some((d: any) => d.id.includes('fake_mic') || d.name.includes('Fake mic'));
-    if (!hasFakeMic) {
-      throw new Error('Fake mic was not found in audio devices list');
+    console.log(`[Smoke Walk] Detected ${devices.length} audio devices:`, devices.map((d: any) => d.display_name));
+    const fakeMics = devices.filter((d: any) => d.id.startsWith('fake:') || d.name.includes('Fake mic'));
+    if (fakeMics.length < 2) {
+      throw new Error(`Expected 2 fake mics, found ${fakeMics.length}`);
     }
-    console.log('[Smoke Walk] Fake mic confirmed present in audio devices list.');
+    console.log('[Smoke Walk] Fake mics confirmed present:', fakeMics.map((d: any) => `${d.id} -> ${d.display_name}`));
+    if (fakeMics[0].display_name !== 'Fake mic' || fakeMics[1].display_name !== 'Fake mic (2)') {
+      throw new Error(`Unexpected duplicate display names: "${fakeMics[0].display_name}", "${fakeMics[1].display_name}"`);
+    }
+
+    // Configure mics to use fake:1 and fake:2 with stable IDs
+    await tools.evalJs(`
+      const mics = [
+        { id: 'mic-1', name: 'Microphone 1', deviceId: '${fakeMics[0].id}', deviceName: '${fakeMics[0].display_name}', channel: 1, color: '#06B6D4', gain: 2.5 },
+        { id: 'mic-2', name: 'Microphone 2', deviceId: '${fakeMics[1].id}', deviceName: '${fakeMics[1].display_name}', channel: 1, color: '#EC4899', gain: 2.5 }
+      ];
+      localStorage.setItem('aura_mics', JSON.stringify(mics));
+      if (window.__setMics) {
+        window.__setMics(mics);
+      }
+    `);
 
     // 2. Screenshot of song select
     console.log('[Smoke Walk] 2. Capturing song select screenshot...');
@@ -32,7 +50,12 @@ async function runSmokeWalk() {
     await tools.press({ keys: ['Enter'], delay_ms: 500 });
     await new Promise((r) => setTimeout(r, 1000));
 
-    // 4. Start song (Enter in lobby) - this starts mic tracking with the fake mic
+    // Toggle Duet Battle mode (X key) to assign both Mic 1 and Mic 2 to P1 and P2
+    console.log('[Smoke Walk] Toggling Duet Battle mode in lobby...');
+    await tools.press({ keys: ['x'], delay_ms: 500 });
+    await new Promise((r) => setTimeout(r, 500));
+
+    // 4. Start song (Enter in lobby) - this starts mic tracking with both fake mics
     console.log('[Smoke Walk] 4. Starting song from lobby...');
     await tools.press({ keys: ['Enter'], delay_ms: 1000 });
     await new Promise((r) => setTimeout(r, 2000));
@@ -49,6 +72,7 @@ async function runSmokeWalk() {
     // Verify playback state shows master_volume = 0 and position advancing
     const state = await tools.appState();
     console.log('[Smoke Walk] Playback state during gameplay:', state.playback_state);
+    console.log('[Smoke Walk] Active mics during gameplay:', state.active_mics);
     if (state.playback_state) {
       if (state.playback_state.master_volume !== 0) {
         throw new Error(`Expected master_volume to be 0 in muted mode, got ${state.playback_state.master_volume}`);

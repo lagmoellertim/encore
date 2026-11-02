@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{SampleRate, StreamConfig};
+use cpal::StreamConfig;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
@@ -765,7 +765,7 @@ impl AudioPlaybackEngine {
 
         let config = StreamConfig {
             channels: 2,
-            sample_rate: SampleRate(sample_rate),
+            sample_rate,
             buffer_size: cpal::BufferSize::Default,
         };
 
@@ -797,7 +797,7 @@ impl AudioPlaybackEngine {
 
         let thread = std::thread::spawn(move || {
             let stream_res = device.build_output_stream(
-                &config,
+                config,
                 move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
                     let b_lock = backing_cb.samples.read();
                     let v_lock = vocals_cb.as_ref().map(|v| v.samples.read());
@@ -1189,9 +1189,10 @@ mod tests {
     fn test_device_info() {
         let host = cpal::default_host();
         if let Some(device) = host.default_output_device() {
-            tracing::info!("Default output device: {}", device.name().unwrap_or_default());
+            let name = device.description().map(|d| d.name().to_string()).unwrap_or_else(|_| device.to_string());
+            tracing::info!("Default output device: {}", name);
             if let Ok(config) = device.default_output_config() {
-                tracing::info!("Default output config: sample_rate={}, channels={}", config.sample_rate().0, config.channels());
+                tracing::info!("Default output config: sample_rate={}, channels={}", config.sample_rate(), config.channels());
             }
         }
     }
