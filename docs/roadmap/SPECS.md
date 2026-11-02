@@ -41,8 +41,8 @@ Why it was needed: the guidelines, the concept and the code disagreed.
 | Action | Pad (position · Xbox / PlayStation / Nintendo) | Keyboard | Mouse |
 | --- | --- | --- | --- |
 | Move focus | D-pad, left stick (with repeat) | Arrows | Hover moves logical focus (no ring) |
-| Confirm / sing | Bottom face · A / ✕ / B¹ | Enter | Click (double-click a song = sing) |
-| Back | Right face · B / ○ / A¹ | Esc, Backspace | Back button, right-click |
+| Confirm / sing | Bottom face · A / ✕ / B¹ | Enter | Click (a single click on a song sings) |
+| Back | Right face · B / ○ / A¹ | Esc, Backspace² | Back button, right-click |
 | Secondary (favorite, remove mic, …) | Left face · X / □ / Y | F | The item's own button |
 | Search | Top face · Y / △ / X | `/` or Cmd/Ctrl+F | Search field |
 | Previous / next tab or section | LB / RB · L1 / R1 · L / R | Q / E | Click tab |
@@ -52,7 +52,9 @@ Why it was needed: the guidelines, the concept and the code disagreed.
 | Mic check (outside a song) | Menu · ☰ / Options / + | M | Mic strip |
 | Pause (in a song) | Menu, or Back | Esc, Space, P | Click → pause button |
 
-¹ **Nintendo controllers:** the button *labelled* A sits on the right. Confirm defaults to the right face for Nintendo-family pads and the bottom face for all others. The setting is **Confirm button: Automatic / Bottom / Right**, replacing a plain A/B swap.
+¹ **Nintendo controllers:** the button *labelled* A sits on the right. Confirm defaults to the right face for Nintendo-family pads and the bottom face for all others. The setting is **Confirm button: Automatic / Bottom / Right**, replacing a plain A/B swap. Back always takes the other of the two buttons, so they swap together.
+
+² In a focused text field Backspace deletes text and only Esc goes back. An empty field ignores Backspace, so holding it never closes search.
 
 **Controller handling**
 
@@ -60,10 +62,22 @@ Why it was needed: the guidelines, the concept and the code disagreed.
 - **Several controllers at once:** any connected controller drives the UI. There's no ownership: controllers don't belong to players, mics do.
 - **Never used:** the Home/Guide button (the OS owns it), stick clicks, the PlayStation touchpad, rumble.
 - **Repeat:** directions repeat after 320 ms, then every 110 ms. Left-stick dead zone 0.5. The right stick scrolls proportionally to how far it's pushed.
+- **Steam controller / Steam Deck:** detected as its own family (`28de`), but v1 shows Xbox labels. Steam's own glyphs come later with the Steam keyboard.
+
+**Rules from the review** (2026-11-02)
+
+- **Top face is always Search.** No screen gives it another meaning. Get Ready's *Preview in this key* is an ordinary button; in Get Songs, A on a result opens its details, and *Get* is a button there.
+- **On-screen keyboard:** X deletes (secondary) and LB/RB move the text cursor (previous/next). Space and *Done* are keys on the grid; Y stays Search and Menu stays Mic check. Right or *Done* moves into the results, Back closes search.
+- **No keyboard combos** apart from Cmd/Ctrl+F. Get Ready has no Cmd/Ctrl+Enter: focus already starts on Start when the defaults are complete.
+- **Pause menu:** Back and Menu both resume (with the count-in), the same as choosing *Resume*.
 
 **Why not type-to-search?** It saves one key press, but only if no letter is a shortcut. The alternatives are moving shortcuts onto modifier combos, which can't show as single glyphs in the hint bar, or making letters behave differently by context. Neither is worth it: the pad already needs a button to open search, and `/`, Cmd/Ctrl+F and Y all open it with the field focused.
 
 **Domain model** (from the concept): mics by number; singers = anonymous / guest / profile; parts A/B/…; difficulty easy/normal/hard; key −6…+6; no modes, no "next in line", no battle. Copy "tonight" → "this session".
+
+- **Mic numbers are stable.** Removing Mic 2 of three leaves Mic 1 and Mic 3; the next new mic takes the lowest free number.
+- **No cap on mics.** Layouts are designed and tested for up to 8.
+- **Parts** are labelled *Part A*, *Part B*, …; a name from the song file (duet singer names) shows as a subtitle. "P1/P2" never appears in the UI. The model allows any number of parts; specs and tests cover 1 and 2 (UltraStar has only two, see [SONG_FORMAT.md](SONG_FORMAT.md)), and 3+ works without being polished.
 
 ### S1.1 Screen specs for the core loop — **open**
 

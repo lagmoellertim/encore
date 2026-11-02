@@ -159,7 +159,7 @@ Everything here is re-runnable from Settings. No player names are asked for: nam
 **Search overlay** (Y / `/` / Cmd/Ctrl+F / click the search field):
 - Full-width field on top, results replace the grid live as you type. Matches word starts and parts of titles and artists, plus words in the lyrics (marked "in lyrics"), ignoring accents and case. No typo tolerance in v1 (Later).
 - **Physical keyboard:** types straight into the field. Typing elsewhere in the Library does *not* open search: letters like F, Q, E, S and M are shortcuts.
-- **Pad:** an on-screen keyboard (alphabetical grid, not QWERTY: fewer moves with a D-pad) sits beside the live results, with a suggestions row above it. X deletes, Y adds a space, LB/RB move the cursor, Right moves into the results. It's hidden as soon as the last input is a keyboard or mouse.
+- **Pad:** an on-screen keyboard (alphabetical grid, not QWERTY: fewer moves with a D-pad) sits beside the live results, with a suggestions row above it. X deletes, LB/RB move the cursor; Space and *Done* are keys on the grid. Right or *Done* moves into the results, Back closes search. It's hidden as soon as the last input is a keyboard or mouse.
 - **No local result?** The last row is always *"Search 'xyz' online"* → opens Get Songs with the query prefilled. This is the bridge between J1 and J7.
 
 **States**
@@ -194,7 +194,7 @@ Everything here is re-runnable from Settings. No player names are asked for: nam
 ├────────────────────────────────────────────────────────────────────────┤
 │                                                     [  START  ]        │
 └────────────────────────────────────────────────────────────────────────┘
- Ⓐ Change  Ⓑ Back  Ⓧ Remove mic  Ⓨ Preview  ☰ Mic check   START ▶
+ Ⓐ Change  Ⓑ Back  Ⓧ Remove mic  ☰ Mic check   START ▶
 ```
 
 **Singers ↔ mics (J2)**
@@ -230,7 +230,7 @@ The difficulty shows as a small badge next to the name during singing and on res
 
 **Video** on/off is the only other option (default from Settings). There is no mode selector in v1: every song is played in Classic mode (§7).
 
-**Start** is the only lime action. When the restored defaults are complete, focus starts on Start, so A / Enter starts right away. Cmd/Ctrl+Enter starts from anywhere on the screen.
+**Start** is the only lime action. When the restored defaults are complete, focus starts on Start, so A / Enter starts right away.
 
 ---
 
@@ -278,7 +278,7 @@ The difficulty shows as a small badge next to the name during singing and on res
           └──────────────────────────┘
 ```
 
-- Resuming plays a 3-second count-in from just before the current line.
+- Back and Menu resume, like *Resume*. Resuming plays a 3-second count-in from just before the current line.
 - Changing **key** in pause is allowed (someone realises it's too high); difficulty is not (keeps scores fair).
 - Unplugged mic or audio device failure **auto-pauses** with a clear explanation and options.
 
@@ -315,15 +315,15 @@ The difficulty shows as a small badge next to the name during singing and on res
 ├────────────────────────────────────────────────────────────────────────┤
 │  (no query) → Browse: Popular · Recently added · Party classics · …    │
 └────────────────────────────────────────────────────────────────────────┘
- Ⓐ Get  Ⓨ Details  ⓁⓇ Tabs
+ Ⓐ Details  ⓁⓇ Tabs
 ```
 
 **Behaviour**
 
 - **Sources** are plugins behind one unified interface (§8). The app only knows that interface, so any source that implements it works, and this screen never has source-specific UI. Users enable sources in Settings; this screen searches all enabled sources at once and merges results, marking which source each comes from.
 - **Results** show what matters for a party: language, duet, has video, community rating, and whether it's **already in the library** (no duplicate downloads). Fields a source doesn't provide are simply left out.
-- **Get** starts a download and returns focus to the list right away, so you can get ten songs in a row.
-- **Details** (Y) shows the full metadata, versions from different sources (pick the best one), and a preview if the source provides audio.
+- **Get** (a button on the row and in Details) starts a download and returns focus to the list right away, so you can get ten songs in a row.
+- **Details** (A on a result) shows the full metadata, versions from different sources (pick the best one), and a preview if the source provides audio.
 - **What a download does:** the plugin delivers the files (notes/lyrics, audio, optional video, cover) and reports progress in steps; the app then validates (timing sanity, audio present) and adds the song to the library. Each step shows in the Downloads tray; failure says *which* step failed and offers *Retry* or *Try another version*.
 - **Sources needing an account or options** are configured in Settings › Song sources, never typed into this screen.
 - Entering from Library search ("Search 'xyz' online") pre-fills the query.
@@ -455,13 +455,13 @@ Rules for the UX: results from different sources are merged and de-duplicated ag
 
 ## 9. Input model (all screens)
 
-Confirmed 2026-11-02. **The pad decides:** every action has exactly one pad button, and keyboard and mouse get the same actions, never more. Buttons work by **position**; labels follow the controller in hand (Xbox, PlayStation, Nintendo, Steam, generic). Each button means the same on every screen; the only exception is that Menu pauses during a song. No holds, combos or stick clicks.
+Confirmed 2026-11-02. **The pad decides:** every action has exactly one pad button, and keyboard and mouse get the same actions, never more. Buttons work by **position**; labels follow the controller in hand (Xbox, PlayStation, Nintendo; Steam and generic controllers show Xbox labels in v1). Each button means the same on every screen; the only exception is that Menu pauses during a song. No holds, combos or stick clicks.
 
 | Action | Pad (position · Xbox / PlayStation / Nintendo) | Keyboard | Mouse |
 | --- | --- | --- | --- |
 | Move focus | D-pad, left stick | Arrows | Hover moves logical focus (no ring) |
-| Confirm / sing | Bottom face · A / ✕ / B¹ | Enter | Click (double-click a song = sing) |
-| Back / close overlay | Right face · B / ○ / A¹ | Esc, Backspace | Back button, right-click |
+| Confirm / sing | Bottom face · A / ✕ / B¹ | Enter | Click (a single click on a song sings) |
+| Back / close overlay | Right face · B / ○ / A¹ | Esc, Backspace² | Back button, right-click |
 | Secondary (favorite, remove mic, …) | Left face · X / □ / Y | F | The item's own button |
 | Search | Top face · Y / △ / X | `/` or Cmd/Ctrl+F | Search field |
 | Previous / next tab or section | LB / RB · L1 / R1 · L / R | Q / E | Click tab |
@@ -471,7 +471,11 @@ Confirmed 2026-11-02. **The pad decides:** every action has exactly one pad butt
 | Mic check (outside a song) | Menu · ☰ / Options / + | M | Mic strip |
 | Pause (in a song) | Menu, or Back | Esc, Space, P | Click → pause button |
 
-¹ Nintendo controllers have the button labelled A on the right, so confirm defaults to the right face for them and the bottom face for all others (*Settings › Controls › Confirm button*).
+¹ Nintendo controllers have the button labelled A on the right, so confirm defaults to the right face for them and the bottom face for all others (*Settings › Controls › Confirm button*). Back always takes the other button.
+
+² In a focused text field Backspace deletes; only Esc goes back there.
+
+The only keyboard combo is Cmd/Ctrl+F. Details from the review of the map: [roadmap/SPECS.md](roadmap/SPECS.md) S1.0.
 
 - **Any connected controller** drives the app; controllers don't belong to anyone (mics do).
 - **Text fields:** a physical keyboard types straight into a focused field. With a pad, focusing a field opens the on-screen keyboard (§5.2). Letters never open search on their own.

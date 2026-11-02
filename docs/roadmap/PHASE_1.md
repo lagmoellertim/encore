@@ -182,7 +182,7 @@ Why not the browser Gamepad API: button mapping varies by webview engine and con
 | Topic | Detail |
 | --- | --- |
 | Spike first | `gilrs` on macOS (and on Windows / the SteamOS machine when at hand; `gilrs` supports all three) with an Xbox, a DualSense and a Switch Pro controller: positions consistent, family detectable, input arrives while the window is hidden. On Linux, `gilrs` reads evdev devices, which needs read access to `/dev/input/event*` (normal on SteamOS and most desktops through udev's `uaccess`); document it in `PLATFORMS.md`. **Fallback:** keep the browser Gamepad API inside the router and accept that the pad isn't testable headless. The controller test needs the product owner's hardware: the agent builds the service and the `debug_pad` path, then asks for the hardware check before writing the go/no-go. |
-| Service | A thread polling `gilrs` at ~250 Hz. Buttons normalised to positions (bottom / right / left / top face, LB/RB, LT/RT, View, Menu, D-pad), sticks with a 0.5 dead zone. Steam's virtual controller (vendor `28de`, under Steam Input) reports the family `steam`. |
+| Service | A thread polling `gilrs` at ~250 Hz. Buttons normalised to positions (bottom / right / left / top face, LB/RB, LT/RT, View, Menu, D-pad), sticks with a 0.5 dead zone. Steam's virtual controller (vendor `28de`, under Steam Input) reports the family `steam`, which v1 shows with Xbox labels. |
 | Events | `pad_input { button, pressed, value }` (raw press/release; no meaning, no repeat) and `pad_devices { connected: [{ id, family, name }] }`. Forwarded only while the app window is focused. |
 | Families | From vendor/product ids: `xbox` (`045e`), `playstation` (`054c`), `nintendo` (`057e`), `steam` (`28de`), else `generic`. |
 | Debug | `debug_pad(button, hold_ms)` feeds the same path as real pads; the harness gains `press_pad`. |
@@ -251,12 +251,12 @@ The routing and the shell's skeleton. The visible header frame waits for the `sh
 | `Toast` | Global | Non-blocking, bottom-right, 4 s; suppressed during Sing. |
 | `MicStrip` | Header | One dot per configured mic: connected / missing, plus a live level on listening screens; replaces the avatar stack in `PartyStatus`. |
 | `MicSlot` | Get Ready | `MicTag` + singer name + difficulty `Segmented` + `MicLevel`; empty "+ Add a mic" variant. Likely evolves `MicCard`. |
-| `OnScreenKeyboard` | Search overlay, names | Alphabetical grid (9 columns, from `KeyButton`), not QWERTY: fewer moves with a D-pad and no typing skill needed. Rows: letters, digits, then Space / Delete / accents & symbols page / Done. Pad shortcuts: X = Delete, Y = Space, LB/RB move the text cursor, Menu = Done. Sits beside the live results, so Right moves from the keyboard into them. A suggestions row above it (top matching titles/artists). Hidden whenever the last input is the keyboard or mouse. |
+| `OnScreenKeyboard` | Search overlay, names | Alphabetical grid (9 columns, from `KeyButton`), not QWERTY: fewer moves with a D-pad and no typing skill needed. Rows: letters, digits, then Space / Delete / accents & symbols page / Done. Pad shortcuts: X = Delete, LB/RB move the text cursor; Y and Menu keep their global meaning (S1.0). Sits beside the live results, so Right (or Done) moves from the keyboard into them; Back closes search. A suggestions row above it (top matching titles/artists). Hidden whenever the last input is the keyboard or mouse. |
 | `Stepper` | Get Ready (key) | Signed numeric ‹ −2 › with a secondary label ("original: C major"); `Slider` and `Picker` don't fit. |
 | `SingerPicker` | Get Ready | List with sections (This session · All profiles · New guest · Anonymous); profiles section empty until Phase 5. |
 | `ScanProgress` | Library | Thin line under the header with text. |
 | `ResultCard` | Results | Rank, singer, difficulty badge, score, rating word, stats, personal-best highlight. |
-| Copy updates | Existing | `PlayerChip` "Sang N× tonight" → "this session"; `MicCard` Part toggle naming A/B/…; remove "next in line" wording. |
+| Copy updates | Existing | `KeyButton` wide keys drop the "Y = Space" glyph; `PlayerChip` "Sang N× tonight" → "this session"; `MicCard` Part toggle naming A/B/…; remove "next in line" wording. |
 
 Each component: typed, in the gallery with its states, `focused` prop, tokens only, sizes per guidelines.
 
