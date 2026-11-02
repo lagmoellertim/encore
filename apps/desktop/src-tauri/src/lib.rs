@@ -30,6 +30,11 @@ pub fn run() {
     let data_dir = paths::init_app_data_dir(&context.config().identifier);
     tracing::info!("App data dir: {}", data_dir.display());
 
+    let db_path = data_dir.join("aura.db");
+    let store = karaoke_store::Store::open(&db_path)
+        .expect("error initializing SQLite store");
+    tracing::info!("SQLite store initialized at {}", db_path.display());
+
     let initial_paths = commands::library::load_saved_library_paths();
 
     let audio_engine = karaoke_audio::AudioEngine::new(Some(data_dir))
@@ -40,6 +45,7 @@ pub fn run() {
         library_paths: Arc::new(Mutex::new(initial_paths)),
         media_player: Arc::new(tokio::sync::Mutex::new(None)),
         audio_engine,
+        store,
     };
 
     let is_headless = std::env::args().any(|a| a == "--headless")

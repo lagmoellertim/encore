@@ -2,6 +2,7 @@
 members = [
     "crates/karaoke-core",
     "crates/karaoke-audio",
+    "crates/karaoke-store",
     "apps/desktop/src-tauri",
 ]
 resolver = "2"

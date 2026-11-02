@@ -1,4 +1,5 @@
 use karaoke_audio::{AudioEngine, MediaPlaybackManager, MicPitchStream};
+use karaoke_store::Store;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -10,4 +11,5 @@ pub struct AppState {
     pub library_paths: Arc<Mutex<Vec<PathBuf>>>,
     pub media_player: Arc<tokio::sync::Mutex<Option<MediaPlaybackManager>>>,
     pub audio_engine: Arc<AudioEngine>,
+    pub store: Store,
 }

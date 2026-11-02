@@ -1,0 +1,33 @@
+pub mod identity;
+pub mod migrations;
+pub mod rescan;
+pub mod schema;
+pub mod store;
+
+pub use identity::{compute_meta_key, compute_notes_fingerprint, normalise_text};
+pub use migrations::{get_user_version, run_migrations};
+pub use rescan::{
+    execute_rescan, is_canonical_over, ParsedSongData, RescanAction, RescanResult,
+    ScannedFileInfo, THIRTY_DAYS_SECONDS,
+};
+pub use schema::{
+    FavoriteRecord, LibraryFolderRecord, MicRecord, ScoreRecord, SongPrefsRecord, SongRecord,
+    SongStatus,
+};
+pub use store::Store;
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error("SQLite error: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+    #[error("Store worker thread channel closed")]
+    ChannelClosed,
+    #[error("Failed to spawn store worker thread: {0}")]
+    ThreadSpawn(String),
+    #[error("IO error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("Serialization error: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("{0}")]
+    Other(String),
+}

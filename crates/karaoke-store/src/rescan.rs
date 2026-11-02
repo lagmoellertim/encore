@@ -1,0 +1,877 @@
+use crate::identity::{compute_meta_key, compute_notes_fingerprint};
+use crate::schema::{SongRecord, SongStatus};
+use crate::{Store, StoreError};
+use karaoke_core::Song;
+use std::collections::HashMap;
+use uuid::Uuid;
+
+pub const THIRTY_DAYS_SECONDS: i64 = 30 * 24 * 3600;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScannedFileInfo {
+    pub path: String,
+    pub folder: String,
+    pub mtime: i64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedSongData {
+    pub notes_fingerprint: String,
+    pub meta_key: String,
+    pub title: String,
+    pub artist: String,
+    pub year: Option<u32>,
+    pub genre: Option<String>,
+    pub language: Option<String>,
+    pub edition: Option<String>,
+    pub duration_ms: f64,
+    pub parts: u32,
+    pub is_duet: bool,
+    pub has_video: bool,
+    pub has_golden: bool,
+    pub has_vocals_stem: bool,
+    pub preview_start_ms: Option<f64>,
+    pub cover_path: Option<String>,
+    pub audio_path: String,
+    pub video_path: Option<String>,
+    pub broken_reason: Option<String>,
+    pub lyrics: String,
+}
+
+impl ParsedSongData {
+    pub fn from_core_song(
+        song: &Song,
+        audio_path: String,
+        cover_path: Option<String>,
+        video_path: Option<String>,
+    ) -> Self {
+        let notes_fingerprint = compute_notes_fingerprint(song);
+        let parts = if song.is_duet { 2 } else { 1 };
+        let meta_key = compute_meta_key(
+            &song.header.artist,
+            &song.header.title,
+            song.header.edition.as_deref(),
+            parts,
+        );
+
+        let lyrics = song
+            .lines
+            .iter()
+            .map(|l| l.full_text())
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        let has_golden = song
+            .lines
+            .iter()
+            .any(|l| l.notes.iter().any(|n| n.note_type.is_golden()));
+
+        Self {
+            notes_fingerprint,
+            meta_key,
+            title: song.header.title.clone(),
+            artist: song.header.artist.clone(),
+            year: song.header.year,
+            genre: song.header.genre.clone(),
+            language: song.header.language.clone(),
+            edition: song.header.edition.clone(),
+            duration_ms: song.total_duration_ms,
+            parts,
+            is_duet: song.is_duet,
+            has_video: video_path.is_some() || song.header.video.is_some(),
+            has_golden,
+            has_vocals_stem: song.header.vocals.is_some(),
+            preview_start_ms: song.header.start,
+            cover_path,
+            audio_path,
+            video_path,
+            broken_reason: None,
+            lyrics,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RescanAction {
+    Unchanged { id: String },
+    EditedInPlace { id: String },
+    Moved { id: String, old_path: String, new_path: String },
+    Relinked { id: String, old_path: String, new_path: String },
+    New { id: String, path: String },
+    MarkedMissing { id: String },
+    PrunedMissing { id: String },
+    DuplicateFlagged { id: String, duplicate_of: String },
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct RescanResult {
+    pub unchanged: usize,
+    pub edited_in_place: usize,
+    pub moved: usize,
+    pub relinked: usize,
+    pub new_songs: usize,
+    pub missing: usize,
+    pub pruned: usize,
+    pub duplicates: usize,
+    pub actions: Vec<RescanAction>,
+}
+
+/// Helper function to determine if `a` is canonically preferred over `b`.
+/// Returns true if `a` should be the canonical song and `b` the duplicate.
+///
+/// Priority:
+/// 1. Earlier `added_at`
+/// 2. Shorter `txt_path` length
+/// 3. Lexically smaller `txt_path`
+pub fn is_canonical_over(a: &SongRecord, b: &SongRecord) -> bool {
+    if a.added_at != b.added_at {
+        return a.added_at < b.added_at;
+    }
+    if a.txt_path.len() != b.txt_path.len() {
+        return a.txt_path.len() < b.txt_path.len();
+    }
+    a.txt_path < b.txt_path
+}
+
+/// Execute rescan algorithm matching filesystem scanned files against the store.
+pub fn execute_rescan<F>(
+    store: &Store,
+    scanned_files: &[ScannedFileInfo],
+    now_timestamp: i64,
+    mut parse_fn: F,
+) -> Result<RescanResult, StoreError>
+where
+    F: FnMut(&str) -> Result<ParsedSongData, String>,
+{
+    let mut result = RescanResult::default();
+
+    // 1. Load all existing songs from store
+    let existing_songs = store.get_all_songs()?;
+    let mut existing_by_path: HashMap<String, SongRecord> = existing_songs
+        .iter()
+        .map(|s| (s.txt_path.clone(), s.clone()))
+        .collect();
+
+    let mut scanned_paths_set: HashMap<&str, &ScannedFileInfo> = HashMap::new();
+    for sf in scanned_files {
+        scanned_paths_set.insert(&sf.path, sf);
+    }
+
+    // 2. Identify vanished songs (songs in DB whose file is missing from scanned files)
+    let mut vanished_songs: HashMap<String, SongRecord> = existing_songs
+        .into_iter()
+        .filter(|s| !scanned_paths_set.contains_key(s.txt_path.as_str()))
+        .map(|s| (s.id.clone(), s))
+        .collect();
+
+    // Track songs to update or insert
+    let mut active_records: Vec<SongRecord> = Vec::new();
+    let mut unhandled_scanned: Vec<&ScannedFileInfo> = Vec::new();
+
+    // 3. Process files matching existing paths
+    for sf in scanned_files {
+        if let Some(existing) = existing_by_path.remove(&sf.path) {
+            if existing.txt_mtime == sf.mtime && existing.status != SongStatus::Missing {
+                // Rule 1: Unchanged
+                result.unchanged += 1;
+                result.actions.push(RescanAction::Unchanged {
+                    id: existing.id.clone(),
+                });
+                active_records.push(existing);
+            } else {
+                // Rule 2: Edited in place
+                match parse_fn(&sf.path) {
+                    Ok(parsed) => {
+                        let mut updated = existing;
+                        updated.notes_fingerprint = parsed.notes_fingerprint;
+                        updated.meta_key = parsed.meta_key;
+                        updated.title = parsed.title;
+                        updated.artist = parsed.artist;
+                        updated.year = parsed.year;
+                        updated.genre = parsed.genre;
+                        updated.language = parsed.language;
+                        updated.edition = parsed.edition;
+                        updated.duration_ms = parsed.duration_ms;
+                        updated.parts = parsed.parts;
+                        updated.is_duet = parsed.is_duet;
+                        updated.has_video = parsed.has_video;
+                        updated.has_golden = parsed.has_golden;
+                        updated.has_vocals_stem = parsed.has_vocals_stem;
+                        updated.preview_start_ms = parsed.preview_start_ms;
+                        updated.cover_path = parsed.cover_path;
+                        updated.audio_path = parsed.audio_path;
+                        updated.video_path = parsed.video_path;
+                        updated.txt_mtime = sf.mtime;
+                        updated.broken_reason = parsed.broken_reason;
+                        updated.status = SongStatus::Ok;
+                        updated.missing_since = None;
+
+                        store.update_song(&updated)?;
+                        store.index_song_fts(&updated.id, &updated.title, &updated.artist, &parsed.lyrics)?;
+
+                        result.edited_in_place += 1;
+                        result.actions.push(RescanAction::EditedInPlace {
+                            id: updated.id.clone(),
+                        });
+                        active_records.push(updated);
+                    }
+                    Err(err) => {
+                        tracing::warn!("Failed to parse edited file {}: {}", sf.path, err);
+                    }
+                }
+            }
+        } else {
+            unhandled_scanned.push(sf);
+        }
+    }
+
+    // 4. Process new files
+    for sf in unhandled_scanned {
+        let parsed = match parse_fn(&sf.path) {
+            Ok(p) => p,
+            Err(e) => {
+                tracing::warn!("Failed to parse new file {}: {}", sf.path, e);
+                continue;
+            }
+        };
+
+        // Rule 3: Moved / renamed / re-downloaded (notes_fingerprint match with a vanished song)
+        let moved_candidate_id = vanished_songs
+            .values()
+            .find(|v| v.notes_fingerprint == parsed.notes_fingerprint)
+            .map(|v| v.id.clone());
+
+        if let Some(id) = moved_candidate_id {
+            let mut matched = vanished_songs.remove(&id).unwrap();
+            let old_path = matched.txt_path.clone();
+
+            matched.txt_path = sf.path.clone();
+            matched.folder = sf.folder.clone();
+            matched.txt_mtime = sf.mtime;
+            matched.status = SongStatus::Ok;
+            matched.missing_since = None;
+            matched.meta_key = parsed.meta_key;
+            matched.title = parsed.title;
+            matched.artist = parsed.artist;
+            matched.year = parsed.year;
+            matched.genre = parsed.genre;
+            matched.language = parsed.language;
+            matched.edition = parsed.edition;
+            matched.duration_ms = parsed.duration_ms;
+            matched.parts = parsed.parts;
+            matched.is_duet = parsed.is_duet;
+            matched.has_video = parsed.has_video;
+            matched.has_golden = parsed.has_golden;
+            matched.has_vocals_stem = parsed.has_vocals_stem;
+            matched.preview_start_ms = parsed.preview_start_ms;
+            matched.cover_path = parsed.cover_path;
+            matched.audio_path = parsed.audio_path;
+            matched.video_path = parsed.video_path;
+            matched.broken_reason = parsed.broken_reason;
+
+            store.update_song(&matched)?;
+            store.index_song_fts(&matched.id, &matched.title, &matched.artist, &parsed.lyrics)?;
+
+            result.moved += 1;
+            result.actions.push(RescanAction::Moved {
+                id: matched.id.clone(),
+                old_path,
+                new_path: sf.path.clone(),
+            });
+            active_records.push(matched);
+            continue;
+        }
+
+        // Rule 4: Moved and edited (path new, fingerprint new, exactly ONE vanished song with same meta_key)
+        let matching_meta_ids: Vec<String> = vanished_songs
+            .values()
+            .filter(|v| v.meta_key == parsed.meta_key)
+            .map(|v| v.id.clone())
+            .collect();
+
+        if matching_meta_ids.len() == 1 {
+            let id = matching_meta_ids[0].clone();
+            let mut matched = vanished_songs.remove(&id).unwrap();
+            let old_path = matched.txt_path.clone();
+
+            tracing::info!(
+                "re-linked: vanished song {} matched to {} via meta_key {}",
+                matched.id,
+                sf.path,
+                parsed.meta_key
+            );
+
+            matched.txt_path = sf.path.clone();
+            matched.folder = sf.folder.clone();
+            matched.notes_fingerprint = parsed.notes_fingerprint;
+            matched.meta_key = parsed.meta_key;
+            matched.txt_mtime = sf.mtime;
+            matched.status = SongStatus::Ok;
+            matched.missing_since = None;
+            matched.title = parsed.title;
+            matched.artist = parsed.artist;
+            matched.year = parsed.year;
+            matched.genre = parsed.genre;
+            matched.language = parsed.language;
+            matched.edition = parsed.edition;
+            matched.duration_ms = parsed.duration_ms;
+            matched.parts = parsed.parts;
+            matched.is_duet = parsed.is_duet;
+            matched.has_video = parsed.has_video;
+            matched.has_golden = parsed.has_golden;
+            matched.has_vocals_stem = parsed.has_vocals_stem;
+            matched.preview_start_ms = parsed.preview_start_ms;
+            matched.cover_path = parsed.cover_path;
+            matched.audio_path = parsed.audio_path;
+            matched.video_path = parsed.video_path;
+            matched.broken_reason = parsed.broken_reason;
+
+            store.update_song(&matched)?;
+            store.index_song_fts(&matched.id, &matched.title, &matched.artist, &parsed.lyrics)?;
+
+            result.relinked += 1;
+            result.actions.push(RescanAction::Relinked {
+                id: matched.id.clone(),
+                old_path,
+                new_path: sf.path.clone(),
+            });
+            active_records.push(matched);
+            continue;
+        }
+
+        // Rule 5: Anything else -> New id (ambiguous cases are never merged)
+        let new_id = Uuid::new_v4().to_string();
+        let new_song = SongRecord {
+            id: new_id.clone(),
+            notes_fingerprint: parsed.notes_fingerprint,
+            meta_key: parsed.meta_key,
+            folder: sf.folder.clone(),
+            txt_path: sf.path.clone(),
+            title: parsed.title,
+            artist: parsed.artist,
+            year: parsed.year,
+            genre: parsed.genre,
+            language: parsed.language,
+            edition: parsed.edition,
+            duration_ms: parsed.duration_ms,
+            parts: parsed.parts,
+            is_duet: parsed.is_duet,
+            has_video: parsed.has_video,
+            has_golden: parsed.has_golden,
+            has_vocals_stem: parsed.has_vocals_stem,
+            preview_start_ms: parsed.preview_start_ms,
+            cover_path: parsed.cover_path,
+            audio_path: parsed.audio_path,
+            video_path: parsed.video_path,
+            txt_mtime: sf.mtime,
+            added_at: now_timestamp,
+            broken_reason: parsed.broken_reason,
+            status: SongStatus::Ok,
+            missing_since: None,
+            duplicate_of: None,
+        };
+
+        store.insert_song(&new_song)?;
+        store.index_song_fts(&new_id, &new_song.title, &new_song.artist, &parsed.lyrics)?;
+
+        result.new_songs += 1;
+        result.actions.push(RescanAction::New {
+            id: new_id,
+            path: sf.path.clone(),
+        });
+        active_records.push(new_song);
+    }
+
+    // 5. Rule 6: Duplicate copies resolution
+    // Group active records by notes_fingerprint
+    let mut groups: HashMap<String, Vec<SongRecord>> = HashMap::new();
+    for rec in active_records {
+        groups.entry(rec.notes_fingerprint.clone()).or_default().push(rec);
+    }
+
+    for (_fp, mut group) in groups {
+        if group.len() > 1 {
+            // Sort so canonical comes first
+            group.sort_by(|a, b| {
+                if is_canonical_over(a, b) {
+                    std::cmp::Ordering::Less
+                } else {
+                    std::cmp::Ordering::Greater
+                }
+            });
+
+            let canonical = &group[0];
+            if canonical.status == SongStatus::Duplicate || canonical.duplicate_of.is_some() {
+                let mut fixed_canon = canonical.clone();
+                fixed_canon.status = SongStatus::Ok;
+                fixed_canon.duplicate_of = None;
+                store.update_song(&fixed_canon)?;
+            }
+
+            for dup in &group[1..] {
+                if dup.status != SongStatus::Duplicate || dup.duplicate_of.as_deref() != Some(&canonical.id) {
+                    let mut updated_dup = dup.clone();
+                    updated_dup.status = SongStatus::Duplicate;
+                    updated_dup.duplicate_of = Some(canonical.id.clone());
+                    store.update_song(&updated_dup)?;
+
+                    result.duplicates += 1;
+                    result.actions.push(RescanAction::DuplicateFlagged {
+                        id: dup.id.clone(),
+                        duplicate_of: canonical.id.clone(),
+                    });
+                }
+            }
+        }
+    }
+
+    // 6. Vanished songs: mark missing or prune after 30 days
+    for (_id, mut vanished) in vanished_songs {
+        if vanished.status == SongStatus::Missing {
+            let missing_since = vanished.missing_since.unwrap_or(now_timestamp);
+            if now_timestamp - missing_since >= THIRTY_DAYS_SECONDS {
+                // Prune
+                store.delete_song(&vanished.id)?;
+                result.pruned += 1;
+                result.actions.push(RescanAction::PrunedMissing {
+                    id: vanished.id.clone(),
+                });
+            }
+        } else {
+            // Mark missing
+            vanished.status = SongStatus::Missing;
+            vanished.missing_since = Some(now_timestamp);
+            store.update_song(&vanished)?;
+            result.missing += 1;
+            result.actions.push(RescanAction::MarkedMissing {
+                id: vanished.id.clone(),
+            });
+        }
+    }
+
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dummy_parsed(title: &str, artist: &str, fp: &str) -> ParsedSongData {
+        let meta_key = compute_meta_key(artist, title, None, 1);
+        ParsedSongData {
+            notes_fingerprint: fp.to_string(),
+            meta_key,
+            title: title.to_string(),
+            artist: artist.to_string(),
+            year: Some(2020),
+            genre: Some("Pop".to_string()),
+            language: Some("English".to_string()),
+            edition: None,
+            duration_ms: 180000.0,
+            parts: 1,
+            is_duet: false,
+            has_video: false,
+            has_golden: false,
+            has_vocals_stem: false,
+            preview_start_ms: None,
+            cover_path: None,
+            audio_path: "/music/song.mp3".to_string(),
+            video_path: None,
+            broken_reason: None,
+            lyrics: "la la la".to_string(),
+        }
+    }
+
+    #[test]
+    fn test_rescan_table_row_1_unchanged() {
+        let store = Store::open_in_memory().unwrap();
+        let s = SongRecord {
+            id: "song-1".to_string(),
+            notes_fingerprint: "fp1".to_string(),
+            meta_key: "a|t||1".to_string(),
+            folder: "/f".to_string(),
+            txt_path: "/f/s1.txt".to_string(),
+            title: "T".to_string(),
+            artist: "A".to_string(),
+            year: None,
+            genre: None,
+            language: None,
+            edition: None,
+            duration_ms: 100.0,
+            parts: 1,
+            is_duet: false,
+            has_video: false,
+            has_golden: false,
+            has_vocals_stem: false,
+            preview_start_ms: None,
+            cover_path: None,
+            audio_path: "/f/a.mp3".to_string(),
+            video_path: None,
+            txt_mtime: 500,
+            added_at: 100,
+            broken_reason: None,
+            status: SongStatus::Ok,
+            missing_since: None,
+            duplicate_of: None,
+        };
+        store.insert_song(&s).unwrap();
+
+        let scanned = vec![ScannedFileInfo {
+            path: "/f/s1.txt".to_string(),
+            folder: "/f".to_string(),
+            mtime: 500,
+        }];
+
+        let mut parse_called = false;
+        let res = execute_rescan(&store, &scanned, 1000, |_| {
+            parse_called = true;
+            panic!("Should not parse unchanged file!");
+        })
+        .unwrap();
+
+        assert!(!parse_called);
+        assert_eq!(res.unchanged, 1);
+        let fetched = store.get_song("song-1").unwrap().unwrap();
+        assert_eq!(fetched.id, "song-1");
+    }
+
+    #[test]
+    fn test_rescan_table_row_2_edited_in_place() {
+        let store = Store::open_in_memory().unwrap();
+        let s = SongRecord {
+            id: "song-1".to_string(),
+            notes_fingerprint: "fp1".to_string(),
+            meta_key: "a|t||1".to_string(),
+            folder: "/f".to_string(),
+            txt_path: "/f/s1.txt".to_string(),
+            title: "Old Title".to_string(),
+            artist: "A".to_string(),
+            year: None,
+            genre: None,
+            language: None,
+            edition: None,
+            duration_ms: 100.0,
+            parts: 1,
+            is_duet: false,
+            has_video: false,
+            has_golden: false,
+            has_vocals_stem: false,
+            preview_start_ms: None,
+            cover_path: None,
+            audio_path: "/f/a.mp3".to_string(),
+            video_path: None,
+            txt_mtime: 500,
+            added_at: 100,
+            broken_reason: None,
+            status: SongStatus::Ok,
+            missing_since: None,
+            duplicate_of: None,
+        };
+        store.insert_song(&s).unwrap();
+
+        let scanned = vec![ScannedFileInfo {
+            path: "/f/s1.txt".to_string(),
+            folder: "/f".to_string(),
+            mtime: 600, // mtime changed!
+        }];
+
+        let res = execute_rescan(&store, &scanned, 1000, |_| {
+            Ok(dummy_parsed("New Title", "A", "fp_new"))
+        })
+        .unwrap();
+
+        assert_eq!(res.edited_in_place, 1);
+        let fetched = store.get_song("song-1").unwrap().unwrap();
+        assert_eq!(fetched.id, "song-1");
+        assert_eq!(fetched.title, "New Title");
+        assert_eq!(fetched.notes_fingerprint, "fp_new");
+        assert_eq!(fetched.txt_mtime, 600);
+    }
+
+    #[test]
+    fn test_rescan_table_row_3_moved_renamed_redownloaded() {
+        let store = Store::open_in_memory().unwrap();
+        let s = SongRecord {
+            id: "song-1".to_string(),
+            notes_fingerprint: "fp_identical".to_string(),
+            meta_key: "a|t||1".to_string(),
+            folder: "/old_folder".to_string(),
+            txt_path: "/old_folder/old.txt".to_string(),
+            title: "T".to_string(),
+            artist: "A".to_string(),
+            year: None,
+            genre: None,
+            language: None,
+            edition: None,
+            duration_ms: 100.0,
+            parts: 1,
+            is_duet: false,
+            has_video: false,
+            has_golden: false,
+            has_vocals_stem: false,
+            preview_start_ms: None,
+            cover_path: None,
+            audio_path: "/old_folder/a.mp3".to_string(),
+            video_path: None,
+            txt_mtime: 500,
+            added_at: 100,
+            broken_reason: None,
+            status: SongStatus::Ok,
+            missing_since: None,
+            duplicate_of: None,
+        };
+        store.insert_song(&s).unwrap();
+
+        // File is scanned at a new path, and old path is gone!
+        let scanned = vec![ScannedFileInfo {
+            path: "/new_folder/new.txt".to_string(),
+            folder: "/new_folder".to_string(),
+            mtime: 700,
+        }];
+
+        let res = execute_rescan(&store, &scanned, 1000, |_| {
+            Ok(dummy_parsed("T", "A", "fp_identical"))
+        })
+        .unwrap();
+
+        assert_eq!(res.moved, 1);
+        let fetched = store.get_song("song-1").unwrap().unwrap();
+        assert_eq!(fetched.id, "song-1");
+        assert_eq!(fetched.txt_path, "/new_folder/new.txt");
+        assert_eq!(fetched.folder, "/new_folder");
+        assert_eq!(fetched.status, SongStatus::Ok);
+    }
+
+    #[test]
+    fn test_rescan_table_row_4_moved_and_edited_relinked() {
+        let store = Store::open_in_memory().unwrap();
+        let s = SongRecord {
+            id: "song-1".to_string(),
+            notes_fingerprint: "fp_old".to_string(),
+            meta_key: "queen|bohemian rhapsody||1".to_string(),
+            folder: "/old".to_string(),
+            txt_path: "/old/song.txt".to_string(),
+            title: "Bohemian Rhapsody".to_string(),
+            artist: "Queen".to_string(),
+            year: None,
+            genre: None,
+            language: None,
+            edition: None,
+            duration_ms: 100.0,
+            parts: 1,
+            is_duet: false,
+            has_video: false,
+            has_golden: false,
+            has_vocals_stem: false,
+            preview_start_ms: None,
+            cover_path: None,
+            audio_path: "/old/a.mp3".to_string(),
+            video_path: None,
+            txt_mtime: 500,
+            added_at: 100,
+            broken_reason: None,
+            status: SongStatus::Ok,
+            missing_since: None,
+            duplicate_of: None,
+        };
+        store.insert_song(&s).unwrap();
+
+        // New path, new fingerprint, but same meta_key!
+        let scanned = vec![ScannedFileInfo {
+            path: "/new/bohemian.txt".to_string(),
+            folder: "/new".to_string(),
+            mtime: 800,
+        }];
+
+        let res = execute_rescan(&store, &scanned, 1000, |_| {
+            Ok(dummy_parsed("Bohemian Rhapsody", "Queen", "fp_new_different"))
+        })
+        .unwrap();
+
+        assert_eq!(res.relinked, 1);
+        let fetched = store.get_song("song-1").unwrap().unwrap();
+        assert_eq!(fetched.id, "song-1");
+        assert_eq!(fetched.txt_path, "/new/bohemian.txt");
+        assert_eq!(fetched.notes_fingerprint, "fp_new_different");
+        assert_eq!(fetched.status, SongStatus::Ok);
+    }
+
+    #[test]
+    fn test_rescan_table_row_4_ambiguous_never_merged() {
+        let store = Store::open_in_memory().unwrap();
+        // Two vanished songs with the same meta_key
+        let s1 = SongRecord {
+            id: "song-1".to_string(),
+            notes_fingerprint: "fp_old1".to_string(),
+            meta_key: "queen|bohemian rhapsody||1".to_string(),
+            folder: "/f1".to_string(),
+            txt_path: "/f1/song.txt".to_string(),
+            title: "Bohemian Rhapsody".to_string(),
+            artist: "Queen".to_string(),
+            year: None,
+            genre: None,
+            language: None,
+            edition: None,
+            duration_ms: 100.0,
+            parts: 1,
+            is_duet: false,
+            has_video: false,
+            has_golden: false,
+            has_vocals_stem: false,
+            preview_start_ms: None,
+            cover_path: None,
+            audio_path: "/f1/a.mp3".to_string(),
+            video_path: None,
+            txt_mtime: 500,
+            added_at: 100,
+            broken_reason: None,
+            status: SongStatus::Ok,
+            missing_since: None,
+            duplicate_of: None,
+        };
+        let s2 = SongRecord {
+            id: "song-2".to_string(),
+            notes_fingerprint: "fp_old2".to_string(),
+            meta_key: "queen|bohemian rhapsody||1".to_string(),
+            folder: "/f2".to_string(),
+            txt_path: "/f2/song.txt".to_string(),
+            title: "Bohemian Rhapsody".to_string(),
+            artist: "Queen".to_string(),
+            year: None,
+            genre: None,
+            language: None,
+            edition: None,
+            duration_ms: 100.0,
+            parts: 1,
+            is_duet: false,
+            has_video: false,
+            has_golden: false,
+            has_vocals_stem: false,
+            preview_start_ms: None,
+            cover_path: None,
+            audio_path: "/f2/a.mp3".to_string(),
+            video_path: None,
+            txt_mtime: 500,
+            added_at: 101,
+            broken_reason: None,
+            status: SongStatus::Ok,
+            missing_since: None,
+            duplicate_of: None,
+        };
+        store.insert_song(&s1).unwrap();
+        store.insert_song(&s2).unwrap();
+
+        // New scanned file with same meta_key, new fingerprint.
+        // Ambiguous! Must NOT merge into song-1 or song-2.
+        let scanned = vec![ScannedFileInfo {
+            path: "/f3/song.txt".to_string(),
+            folder: "/f3".to_string(),
+            mtime: 800,
+        }];
+
+        let res = execute_rescan(&store, &scanned, 1000, |_| {
+            Ok(dummy_parsed("Bohemian Rhapsody", "Queen", "fp_brand_new"))
+        })
+        .unwrap();
+
+        assert_eq!(res.relinked, 0);
+        assert_eq!(res.new_songs, 1);
+        assert_eq!(res.missing, 2); // s1 and s2 became missing
+    }
+
+    #[test]
+    fn test_rescan_table_row_6_duplicate_copies() {
+        let store = Store::open_in_memory().unwrap();
+
+        // Two files scanned with the EXACT same fingerprint
+        let scanned = vec![
+            ScannedFileInfo {
+                path: "/songs/short/song.txt".to_string(),
+                folder: "/songs/short".to_string(),
+                mtime: 100,
+            },
+            ScannedFileInfo {
+                path: "/songs/much_longer_path/another_copy/song.txt".to_string(),
+                folder: "/songs/much_longer_path/another_copy".to_string(),
+                mtime: 100,
+            },
+        ];
+
+        let res = execute_rescan(&store, &scanned, 1000, |_| {
+            Ok(dummy_parsed("Duplicate Song", "Band", "fp_identical_both"))
+        })
+        .unwrap();
+
+        assert_eq!(res.new_songs, 2);
+        assert_eq!(res.duplicates, 1);
+
+        let all = store.get_all_songs().unwrap();
+        assert_eq!(all.len(), 2);
+
+        let canonical = all.iter().find(|s| s.status == SongStatus::Ok).unwrap();
+        let dup = all.iter().find(|s| s.status == SongStatus::Duplicate).unwrap();
+
+        assert_eq!(canonical.txt_path, "/songs/short/song.txt");
+        assert_eq!(dup.txt_path, "/songs/much_longer_path/another_copy/song.txt");
+        assert_eq!(dup.duplicate_of.as_deref(), Some(canonical.id.as_str()));
+    }
+
+    #[test]
+    fn test_missing_songs_retention_and_30_day_prune() {
+        let store = Store::open_in_memory().unwrap();
+
+        let s = SongRecord {
+            id: "song-missing".to_string(),
+            notes_fingerprint: "fp1".to_string(),
+            meta_key: "a|t||1".to_string(),
+            folder: "/f".to_string(),
+            txt_path: "/f/s.txt".to_string(),
+            title: "T".to_string(),
+            artist: "A".to_string(),
+            year: None,
+            genre: None,
+            language: None,
+            edition: None,
+            duration_ms: 100.0,
+            parts: 1,
+            is_duet: false,
+            has_video: false,
+            has_golden: false,
+            has_vocals_stem: false,
+            preview_start_ms: None,
+            cover_path: None,
+            audio_path: "/f/a.mp3".to_string(),
+            video_path: None,
+            txt_mtime: 500,
+            added_at: 100,
+            broken_reason: None,
+            status: SongStatus::Ok,
+            missing_since: None,
+            duplicate_of: None,
+        };
+        store.insert_song(&s).unwrap();
+
+        // 1. First rescan with empty scanned files: marks missing
+        let t1 = 1_000_000;
+        let res1 = execute_rescan(&store, &[], t1, |_| panic!("No files to parse")).unwrap();
+        assert_eq!(res1.missing, 1);
+        assert_eq!(res1.pruned, 0);
+
+        let fetched = store.get_song("song-missing").unwrap().unwrap();
+        assert_eq!(fetched.status, SongStatus::Missing);
+        assert_eq!(fetched.missing_since, Some(t1));
+
+        // 2. Rescan 10 days later: still missing, not pruned
+        let t2 = t1 + 10 * 24 * 3600;
+        let res2 = execute_rescan(&store, &[], t2, |_| panic!("No files to parse")).unwrap();
+        assert_eq!(res2.missing, 0);
+        assert_eq!(res2.pruned, 0);
+        assert!(store.get_song("song-missing").unwrap().is_some());
+
+        // 3. Rescan 31 days later: pruned!
+        let t3 = t1 + 31 * 24 * 3600;
+        let res3 = execute_rescan(&store, &[], t3, |_| panic!("No files to parse")).unwrap();
+        assert_eq!(res3.pruned, 1);
+        assert!(store.get_song("song-missing").unwrap().is_none());
+    }
+}

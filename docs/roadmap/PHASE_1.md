@@ -325,6 +325,27 @@ frontend  1.7 ─────► (1.2) ─► 1.8 ─► 1.9 ─► 1.10 ──�
 - Added `export_bindings` binary (`pnpm bindings`) and staleness check step to `scripts/verify.ts` (`git diff --exit-code apps/desktop/src/ipc/bindings.ts apps/desktop/src/ipc/debug_bindings.ts`).
 - Verification passed: `cargo test --workspace`, `pnpm check-release` (confirmed 0 leak of debug tools into production bundle), `pnpm harness:smokewalk`, and `pnpm verify`.
 
+### 1.3 SQLite store (2026-11-02)
+
+- Created pure Rust `crates/karaoke-store` with embedded migrations (`migrations/0001_init.sql`) executed using `PRAGMA user_version`.
+- Schema v1 tables: `settings`, `library_folders`, `songs`, `songs_fts` (FTS5 unicode61 tokenizer), `songs_trigram` (FTS5 trigram tokenizer), `mics`, `favorites`, `song_prefs`, and `scores`.
+- Dedicated worker thread architecture: `Store` actor owns the SQLite connection behind an MPSC channel with synchronous response oneshots; WAL mode, foreign keys enabled, and 5-second busy timeout configured via `rusqlite::Connection::busy_timeout`.
+- Implemented song identity and normalisation:
+  - Stable UUID `id` generated once at initial indexing.
+  - `notes_fingerprint`: SHA-256 hash over normalized musical content (part notes: type, start beat, duration, pitch, syllable; BPM; GAP) ignoring file path, folder, metadata headers, encoding, and line endings.
+  - `meta_key`: Lowercased and whitespace-collapsed `artist|title|edition|parts` string fallback hint.
+- Rescan matching engine (`rescan.rs`) implementing all 6 specified matching rules in precedence order:
+  1. Unchanged (`txt_path` + `txt_mtime` match): retains ID and record, skips reparsing.
+  2. Edited in place (`txt_path` match, mtime changed): retains ID, updates fingerprint and metadata.
+  3. Moved / renamed (new path, `notes_fingerprint` matches vanished song): re-links existing ID, updates path.
+  4. Moved and edited (new path, new fingerprint, exactly one vanished song with matching `meta_key`): re-links existing ID.
+  5. Anything else / ambiguous: inserts as new song ID without merging.
+  6. Duplicate copies (multiple files with identical fingerprint): primary selected by earliest `added_at`, shortest `txt_path`, then lexical tie-break; duplicate flagged with `duplicate_of`.
+- Implemented 30-day missing song retention and pruning (`prune_missing_songs`).
+- Comprehensive unit tests (15 unit tests in `karaoke-store`) covering migrations, CRUD operations on all tables, FTS/trigram search queries, fingerprint normalisation across encodings/folders, all 6 rescan matching scenarios, and 30-day missing song retention/pruning.
+- Integrated `Store` into `AppState` in Tauri backend (`aura.db` in `app_data_dir`) and extended dev harness with isolated `data_dir` option defaulting to a fresh temp directory per run (`target/dev-harness/data-dirs/run-*`).
+- Verification passed: `cargo test --workspace` (48 tests), `pnpm harness:selftest`, `pnpm harness:smokewalk`, `pnpm verify`, and `pnpm check-release`.
+
 ### 1.7 Input map in the docs and glyphs (2026-11-02)
 
 - `glyphs` in `lib.ts` has the pad families `xbox`, `playstation`, `nintendo`, `generic` and the actions `options` and `menu`; `UI_UX_GUIDELINES.md` §4 and §6 took the S1.0 map and domain model; gallery updated.

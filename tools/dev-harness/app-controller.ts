@@ -250,6 +250,7 @@ export class AppController {
         headless: options.headless ?? this.lastOptions.headless ?? true,
         muted: options.muted ?? this.lastOptions.muted ?? true,
         library_dir: options.library_dir ?? this.lastOptions.library_dir ?? path.resolve('target/test-songs'),
+        data_dir: options.data_dir ?? this.lastOptions.data_dir,
         fake_mics: options.fake_mics ?? this.lastOptions.fake_mics,
         rebuild: options.rebuild ?? this.lastOptions.rebuild ?? true,
       };
@@ -334,6 +335,15 @@ export class AppController {
       const targetLib = mergedOptions.library_dir || path.resolve('target/test-songs');
       ensureTestLibrary(targetLib);
 
+      let targetDataDir = mergedOptions.data_dir;
+      if (!targetDataDir) {
+        const tempRoot = path.resolve('target/dev-harness/data-dirs');
+        fs.mkdirSync(tempRoot, { recursive: true });
+        targetDataDir = fs.mkdtempSync(path.join(tempRoot, 'run-'));
+      } else {
+        fs.mkdirSync(targetDataDir, { recursive: true });
+      }
+
       const env: Record<string, string> = {
         ...(process.env as Record<string, string>),
         TAURI_WEBDRIVER_PORT: String(port),
@@ -341,6 +351,7 @@ export class AppController {
         AURA_HEADLESS: mergedOptions.headless ? '1' : '0',
         AURA_MUTE: mergedOptions.muted ? '1' : '0',
         AURA_LIBRARY_DIR: targetLib,
+        AURA_DATA_DIR: targetDataDir,
       };
 
       if (mergedOptions.fake_mics && mergedOptions.fake_mics.length > 0) {
