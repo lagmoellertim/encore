@@ -1,7 +1,10 @@
 use crate::StoreError;
 use rusqlite::Connection;
 
-pub const MIGRATIONS: &[(i32, &str)] = &[(1, include_str!("../migrations/0001_init.sql"))];
+pub const MIGRATIONS: &[(i32, &str)] = &[
+    (1, include_str!("../migrations/0001_init.sql")),
+    (2, include_str!("../migrations/0002_device_latencies.sql")),
+];
 
 /// Get current database user_version.
 pub fn get_user_version(conn: &Connection) -> Result<i32, StoreError> {
@@ -42,17 +45,17 @@ mod tests {
 
         // Run migrations
         run_migrations(&mut conn).expect("run migrations");
-        assert_eq!(get_user_version(&conn).unwrap(), 1);
+        assert_eq!(get_user_version(&conn).unwrap(), 2);
 
         // Verify tables exist
         let count: i32 = conn
             .query_row(
-                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('settings', 'songs', 'mics', 'scores', 'favorites', 'song_prefs');",
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('settings', 'songs', 'mics', 'scores', 'favorites', 'song_prefs', 'device_latencies');",
                 [],
                 |r| r.get(0),
             )
             .unwrap();
-        assert_eq!(count, 6);
+        assert_eq!(count, 7);
 
         // Verify FTS5 virtual tables exist
         let fts_count: i32 = conn
@@ -66,6 +69,6 @@ mod tests {
 
         // Running again is idempotent
         run_migrations(&mut conn).expect("run migrations again");
-        assert_eq!(get_user_version(&conn).unwrap(), 1);
+        assert_eq!(get_user_version(&conn).unwrap(), 2);
     }
 }

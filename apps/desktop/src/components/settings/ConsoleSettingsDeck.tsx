@@ -22,6 +22,7 @@ import {
   PitchResult,
   PitchDifficulty,
   PITCH_DIFFICULTY_CONFIGS,
+  Mic as RustMic,
 } from '../../types';
 import {
   fetchAudioDevices,
@@ -30,6 +31,15 @@ import {
   removeLibraryFolder,
   openFolderDialog,
   startIndividualMic,
+  micsList,
+  micAdd,
+  micRemove,
+  micSetGain,
+  micSetColor,
+  deviceSetLatency,
+  deviceGetLatency,
+  micSwap,
+  listenMicsChanged,
 } from '../../services/api';
 import { gameSound } from '../../audio/gameAudio';
 import { useGameInput } from '../../hooks/useGameInput';
@@ -73,6 +83,39 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
   const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
   const [libraryFolders, setLibraryFolders] = useState<string[]>([]);
 
+  const PALETTE_HEX: Record<string, string> = {
+    cyan: '#4CC9F0',
+    pink: '#FF6FA5',
+    amber: '#FFB547',
+    violet: '#A78BFA',
+    mint: '#5EE6A8',
+    coral: '#FF7A59',
+    blue: '#7AA2FF',
+    magenta: '#E879F9',
+    yellow: '#FACC15',
+    orange: '#FB923C',
+    white: '#FFFFFF',
+    grey: '#9CA3AF',
+  };
+
+  const [registryMics, setRegistryMics] = useState<RustMic[]>([]);
+
+  const syncRegistryMics = (list: RustMic[]) => {
+    setRegistryMics(list);
+    if (list && list.length > 0) {
+      const mapped = list.map((m) => ({
+        id: `mic-${m.number}`,
+        name: `Microphone ${m.number}`,
+        deviceId: m.device_id,
+        deviceName: m.device_name,
+        channel: m.channel,
+        color: m.color.startsWith('#') ? m.color : (PALETTE_HEX[m.color] || '#4CC9F0'),
+        gain: m.gain,
+      }));
+      onChangeMics(mapped);
+    }
+  };
+
   // Testing mic
   const [testingMicId, setTestingMicId] = useState<string | null>(null);
   const [livePitch, setLivePitch] = useState<PitchResult | null>(null);
@@ -82,10 +125,84 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
     fetchAudioDevices().then(setDevices).catch(console.warn);
     getLibraryFolders().then(setLibraryFolders).catch(console.warn);
 
+    let unlisten: (() => void) | undefined;
+    micsList().then(syncRegistryMics).catch(console.warn);
+    listenMicsChanged((event) => {
+      syncRegistryMics(event.mics);
+    }).then((fn) => {
+      unlisten = fn;
+    }).catch(console.warn);
+
     return () => {
       stopTestingMic();
+      if (unlisten) unlisten();
     };
   }, []);
+
+  const handleAddMic = async () => {
+    try {
+      const devId = devices[0]?.id || 'default';
+      await micAdd(devId, 1, null);
+      const updated = await micsList();
+      syncRegistryMics(updated);
+    } catch (e) {
+      console.warn('Failed to add mic:', e);
+    }
+  };
+
+  const handleRemoveMic = async (micNum: number) => {
+    try {
+      if (testingMicId === `mic-${micNum}`) {
+        stopTestingMic();
+      }
+      await micRemove(micNum);
+      const updated = await micsList();
+      syncRegistryMics(updated);
+    } catch (e) {
+      console.warn('Failed to remove mic:', e);
+    }
+  };
+
+  const handleSetMicColor = async (micNum: number, colorName: string) => {
+    try {
+      await micSetColor(micNum, colorName);
+      const updated = await micsList();
+      syncRegistryMics(updated);
+    } catch (e) {
+      console.warn('Failed to set mic color:', e);
+    }
+  };
+
+  const handleSetMicGain = async (micNum: number, gain: number) => {
+    try {
+      await micSetGain(micNum, Math.max(0.1, Math.min(10.0, gain)));
+      const updated = await micsList();
+      syncRegistryMics(updated);
+    } catch (e) {
+      console.warn('Failed to set mic gain:', e);
+    }
+  };
+
+  const handleSetDeviceLatency = async (deviceId: string, ms: number) => {
+    try {
+      await deviceSetLatency(deviceId, ms);
+      const updated = await micsList();
+      syncRegistryMics(updated);
+    } catch (e) {
+      console.warn('Failed to set device latency:', e);
+    }
+  };
+
+  const handleChangeDevice = async (micNum: number, newDeviceId: string, newChannel: number, color: string) => {
+    try {
+      await micRemove(micNum);
+      await micAdd(newDeviceId, newChannel, color);
+      const updated = await micsList();
+      syncRegistryMics(updated);
+    } catch (e) {
+      console.warn('Failed to change mic device:', e);
+    }
+  };
 
   const stopTestingMic = () => {
     if (activeTestCleanupRef.current) {
@@ -96,23 +213,24 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
     setLivePitch(null);
   };
 
-  const toggleTestMic = async (mic: MicConfig) => {
-    if (testingMicId === mic.id) {
+  const toggleTestMic = async (micNum: number, deviceId: string, channel: number, gain: number) => {
+    const id = `mic-${micNum}`;
+    if (testingMicId === id) {
       stopTestingMic();
       return;
     }
     stopTestingMic();
-    setTestingMicId(mic.id);
+    setTestingMicId(id);
 
     try {
       const cleanup = await startIndividualMic(
-        mic.id,
-        mic.deviceId || undefined,
-        mic.channel,
+        id,
+        deviceId || undefined,
+        channel,
         (pitch) => {
           setLivePitch(pitch);
         },
-        mic.gain
+        gain
       );
       activeTestCleanupRef.current = cleanup;
     } catch (e) {
@@ -286,35 +404,88 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
             {activeCategory === 'mics' && (
               <div className="space-y-6">
                 <div className="grid grid-cols-1 gap-5">
-                  {mics.map((mic, idx) => {
-                    const isTesting = testingMicId === mic.id;
+                  {(registryMics.length > 0 ? registryMics : []).map((mic) => {
+                    const micId = `mic-${mic.number}`;
+                    const isTesting = testingMicId === micId;
+                    const hexColor = mic.color.startsWith('#')
+                      ? mic.color
+                      : PALETTE_HEX[mic.color] || '#4CC9F0';
+
                     return (
                       <div
-                        key={mic.id}
+                        key={mic.number}
                         className="p-6 rounded-2xl bg-black/40 border border-white/10 space-y-4"
                       >
                         <div className="flex items-center justify-between">
                           <div className="flex items-center space-x-3">
                             <span
                               className="w-3.5 h-3.5 rounded-full shadow-lg"
-                              style={{ backgroundColor: mic.color || '#06B6D4' }}
+                              style={{ backgroundColor: hexColor }}
                             />
                             <h3 className="text-base font-black text-white uppercase tracking-wider">
-                              {mic.name}
+                              Mic #{mic.number}
                             </h3>
+                            {/* Status badge */}
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                                mic.status === 'connected'
+                                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                                  : mic.status === 'needs_identifying'
+                                  ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
+                                  : 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
+                              }`}
+                            >
+                              {mic.status === 'connected'
+                                ? 'Connected'
+                                : mic.status === 'needs_identifying'
+                                ? 'Needs Identifying'
+                                : 'Missing'}
+                            </span>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => toggleTestMic(mic)}
-                            className={`px-4 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
-                              isTesting
-                                ? 'bg-emerald-500 text-black shadow-[0_0_15px_#10B981]'
-                                : 'bg-white/10 hover:bg-white/20 text-white'
-                            }`}
-                          >
-                            {isTesting ? 'Stop Test' : 'Test Microphone'}
-                          </button>
+                          <div className="flex items-center space-x-2">
+                            <button
+                              type="button"
+                              onClick={() => toggleTestMic(mic.number, mic.device_id, mic.channel, mic.gain)}
+                              className={`px-4 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+                                isTesting
+                                  ? 'bg-emerald-500 text-black shadow-[0_0_15px_#10B981]'
+                                  : 'bg-white/10 hover:bg-white/20 text-white'
+                              }`}
+                            >
+                              {isTesting ? 'Stop Test' : 'Test Mic'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveMic(mic.number)}
+                              title="Remove Microphone"
+                              className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition-all cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Color Selector */}
+                        <div className="flex items-center space-x-2 pt-1">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-2">
+                            Color:
+                          </span>
+                          {Object.entries(PALETTE_HEX).slice(0, 8).map(([colorName, hex]) => {
+                            const isSelected = mic.color === colorName || mic.color === hex;
+                            return (
+                              <button
+                                key={colorName}
+                                type="button"
+                                onClick={() => handleSetMicColor(mic.number, colorName)}
+                                className={`w-5 h-5 rounded-full transition-transform cursor-pointer ${
+                                  isSelected ? 'scale-125 ring-2 ring-white ring-offset-2 ring-offset-black' : 'opacity-70 hover:opacity-100 hover:scale-110'
+                                }`}
+                                style={{ backgroundColor: hex }}
+                                title={colorName}
+                              />
+                            );
+                          })}
                         </div>
 
                         {/* Device & Channel Selector */}
@@ -324,20 +495,16 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
                               Audio Interface Device
                             </label>
                             <select
-                              value={mic.deviceId || ''}
+                              value={mic.device_id || ''}
                               onChange={(e) => {
-                                const next = [...mics];
-                                const selectedDev = devices.find((d) => d.id === e.target.value);
-                                next[idx].deviceId = e.target.value;
-                                next[idx].deviceName = selectedDev?.display_name || 'Selected Device';
-                                onChangeMics(next);
+                                handleChangeDevice(mic.number, e.target.value, mic.channel, mic.color);
                               }}
                               className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/10 text-white text-xs font-bold focus:outline-none focus:border-cyan-400"
                             >
                               <option value="">Default Audio Interface</option>
-                              {mic.deviceId && !devices.some((d) => d.id === mic.deviceId) && (
-                                <option value={mic.deviceId} className="bg-[#121526] text-amber-400">
-                                  {mic.deviceName || 'Device'} (not connected)
+                              {mic.device_id && !devices.some((d) => d.id === mic.device_id) && (
+                                <option value={mic.device_id} className="bg-[#121526] text-amber-400">
+                                  {mic.device_name || 'Device'} (not connected)
                                 </option>
                               )}
                               {devices.map((d) => (
@@ -355,14 +522,12 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
                             <select
                               value={mic.channel}
                               onChange={(e) => {
-                                const next = [...mics];
-                                next[idx].channel = Number(e.target.value);
-                                onChangeMics(next);
+                                handleChangeDevice(mic.number, mic.device_id, Number(e.target.value), mic.color);
                               }}
                               className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/10 text-white text-xs font-bold focus:outline-none focus:border-cyan-400"
                             >
                               {(() => {
-                                const selectedDev = devices.find((d) => d.id === mic.deviceId);
+                                const selectedDev = devices.find((d) => d.id === mic.device_id);
                                 const maxChannels = Math.max(selectedDev ? selectedDev.max_channels : 2, 2);
                                 const options = [
                                   <option key={0} value={0} className="bg-[#121526]">All Channels (Mixdown)</option>
@@ -382,6 +547,67 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
                           </div>
                         </div>
 
+                        {/* Gain and Hardware Delay row */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                          <div>
+                            <label className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1">
+                              Digital Gain: <span className="text-white font-mono">{mic.gain.toFixed(1)}x</span>
+                            </label>
+                            <div className="flex items-center space-x-2">
+                              <button
+                                type="button"
+                                onClick={() => handleSetMicGain(mic.number, Math.round((mic.gain - 0.2) * 10) / 10)}
+                                className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
+                              >
+                                -0.2x
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSetMicGain(mic.number, 1.0)}
+                                className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
+                              >
+                                1.0x
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSetMicGain(mic.number, Math.round((mic.gain + 0.2) * 10) / 10)}
+                                className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
+                              >
+                                +0.2x
+                              </button>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1">
+                              Hardware Latency: <span className="text-cyan-400 font-mono">+{mic.latency_ms} ms</span>
+                            </label>
+                            <div className="flex items-center space-x-2">
+                              <button
+                                type="button"
+                                onClick={() => handleSetDeviceLatency(mic.device_id, Math.max(0, mic.latency_ms - 5))}
+                                className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
+                              >
+                                -5 ms
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSetDeviceLatency(mic.device_id, 0)}
+                                className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
+                              >
+                                0 ms
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSetDeviceLatency(mic.device_id, mic.latency_ms + 5)}
+                                className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
+                              >
+                                +5 ms
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
                         {/* Live Pitch Meter if testing */}
                         {isTesting && livePitch && (
                           <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between text-xs font-mono text-emerald-300">
@@ -392,6 +618,22 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
                       </div>
                     );
                   })}
+
+                  {registryMics.length === 0 && (
+                    <div className="p-8 rounded-2xl bg-black/20 border border-white/5 text-center text-slate-400 text-sm">
+                      No microphones configured. Click "+ Add Microphone" below to add a mic.
+                    </div>
+                  )}
+
+                  {/* Add Microphone button */}
+                  <button
+                    type="button"
+                    onClick={handleAddMic}
+                    className="w-full py-4 px-6 rounded-2xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 font-extrabold text-xs uppercase tracking-wider flex items-center justify-center space-x-2 transition-all cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add Microphone</span>
+                  </button>
                 </div>
               </div>
             )}

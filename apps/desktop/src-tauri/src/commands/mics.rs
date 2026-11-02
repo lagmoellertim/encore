@@ -1,144 +1,87 @@
 use crate::error::AppError;
+use crate::mics::{Mic, MicListenRequest};
 use crate::state::AppState;
-use crossbeam_channel::unbounded;
-use karaoke_audio::{
-    list_input_devices, start_mic_pitch_tracking_full, AudioDeviceInfo, ChannelRoute,
-    PlayerPitchEvent,
-};
-use karaoke_core::PitchResult;
-use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use karaoke_audio::AudioDeviceInfo;
+use tauri::State;
 
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
-#[tauri_specta(event_name = "mic_pitch_detected")]
-pub struct MicPitchEvent {
-    pub mic_id: String,
-    pub pitch: PitchResult,
+#[tauri::command]
+#[specta::specta]
+pub fn mics_list(state: State<'_, AppState>) -> Result<Vec<Mic>, AppError> {
+    state.mic_registry.list_mics()
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn get_audio_devices() -> Result<Vec<AudioDeviceInfo>, AppError> {
-    list_input_devices().map_err(|e| AppError::device(e.to_string()))
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn start_mic_stream(
-    app: AppHandle,
+pub fn mic_add(
     state: State<'_, AppState>,
-    mic_id: String,
-    device_id: Option<String>,
-    channel: Option<u32>,
-    gain: Option<f32>,
+    device_id: String,
+    channel: u32,
+    color: Option<String>,
 ) -> Result<u32, AppError> {
-    static NEXT_STREAM_TOKEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
-    let mut mics = state.active_mics.lock()?;
-
-    if let Some((_, old)) = mics.remove(&mic_id) {
-        old.stop();
-    }
-
-    let (tx, rx) = unbounded::<PitchResult>();
-    let stream = start_mic_pitch_tracking_full(
-        device_id.as_deref(),
-        channel,
-        gain,
-        tx,
-    )
-    .map_err(|e| AppError::device(e.to_string()))?;
-    let token = NEXT_STREAM_TOKEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    mics.insert(mic_id.clone(), (token, stream));
-
-    let app_clone = app.clone();
-    let mic_id_clone = mic_id.clone();
-    std::thread::spawn(move || {
-        while let Ok(pitch) = rx.recv() {
-            let event = MicPitchEvent {
-                mic_id: mic_id_clone.clone(),
-                pitch: pitch.clone(),
-            };
-            let _ = app_clone.emit("mic_pitch_detected", &event);
-            if mic_id_clone == "mic-1" || mic_id_clone == "1" {
-                let _ = app_clone.emit("player_pitch_detected", &PlayerPitchEvent { player: 1, pitch });
-            } else if mic_id_clone == "mic-2" || mic_id_clone == "2" {
-                let _ = app_clone.emit("player_pitch_detected", &PlayerPitchEvent { player: 2, pitch });
-            }
-        }
-    });
-
-    Ok(token)
-}
-
-/// Stops the stream for `mic_id`. With a `token`, only the stream that start returned it for
-/// is stopped, so a late cleanup from a screen that is leaving can't close the next screen's stream.
-#[tauri::command]
-#[specta::specta]
-pub fn stop_mic_stream(state: State<'_, AppState>, mic_id: String, token: Option<u32>) -> Result<(), AppError> {
-    let mut mics = state.active_mics.lock()?;
-    let matches = match (mics.get(&mic_id), token) {
-        (Some((current, _)), Some(t)) => *current == t,
-        (Some(_), None) => true,
-        (None, _) => false,
-    };
-    if matches {
-        if let Some((_, stream)) = mics.remove(&mic_id) {
-            stream.stop();
-        }
-    }
-    Ok(())
+    state.mic_registry.add_mic(device_id, channel, color)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn start_player_mic(
-    app: AppHandle,
+pub fn mic_remove(state: State<'_, AppState>, number: u32) -> Result<(), AppError> {
+    state.mic_registry.remove_mic(number)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn mic_set_gain(state: State<'_, AppState>, number: u32, gain: f64) -> Result<(), AppError> {
+    state.mic_registry.set_gain(number, gain)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn mic_set_color(state: State<'_, AppState>, number: u32, color: String) -> Result<(), AppError> {
+    state.mic_registry.set_color(number, color)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn device_set_latency(state: State<'_, AppState>, device_id: String, ms: i64) -> Result<(), AppError> {
+    state.mic_registry.set_device_latency(device_id, ms)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn device_get_latency(state: State<'_, AppState>, device_id: String) -> Result<i64, AppError> {
+    state.mic_registry.get_device_latency(&device_id)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn mic_swap(state: State<'_, AppState>, a: u32, b: u32) -> Result<(), AppError> {
+    state.mic_registry.swap_mics(a, b)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn input_devices_list() -> Result<Vec<AudioDeviceInfo>, AppError> {
+    karaoke_audio::list_input_devices().map_err(|e| AppError::device(e.to_string()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn mics_listen(state: State<'_, AppState>, request: MicListenRequest) -> Result<String, AppError> {
+    state.mic_registry.listen(request)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn mics_release(state: State<'_, AppState>, lease_id: String) -> Result<(), AppError> {
+    state.mic_registry.release(&lease_id)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn mic_first_voice(
     state: State<'_, AppState>,
-    player: u8,
-    device_id: Option<String>,
-    device_name: Option<String>,
-    channel_route: Option<ChannelRoute>,
-) -> Result<(), AppError> {
-    let mic_id = format!("mic-{}", player);
-    let channel = match channel_route {
-        Some(ChannelRoute::LeftOnly) => Some(1),
-        Some(ChannelRoute::RightOnly) => Some(2),
-        _ => Some(0),
-    };
-    let dev = device_id.or(device_name);
-    start_mic_stream(app, state, mic_id, dev, channel, None).map(|_| ())
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn stop_player_mic(state: State<'_, AppState>, player: u8) -> Result<(), AppError> {
-    stop_mic_stream(state, format!("mic-{}", player), None)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn stop_all_mics(state: State<'_, AppState>) -> Result<(), AppError> {
-    let mut mics = state.active_mics.lock()?;
-    for (_, (_, stream)) in mics.drain() {
-        stream.stop();
-    }
-    Ok(())
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn start_microphone(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    device_id: Option<String>,
-    device_name: Option<String>,
-) -> Result<(), AppError> {
-    let dev = device_id.or(device_name);
-    start_player_mic(app, state, 1, dev, None, None)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn stop_microphone(state: State<'_, AppState>) -> Result<(), AppError> {
-    stop_player_mic(state, 1)
+    lease_id: String,
+    timeout_ms: u64,
+    exclude: Vec<u32>,
+) -> Result<u32, AppError> {
+    state.mic_registry.first_voice(&lease_id, timeout_ms, &exclude)
 }

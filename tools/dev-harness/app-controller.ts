@@ -301,12 +301,15 @@ export class AppController {
         this.addLog('info', 'build', 'Running incremental cargo build --bin aura-karaoke...');
         try {
           const cargoEnv = { ...process.env };
-          if (!cargoEnv.RUSTC_WRAPPER) {
+          if (cargoEnv.RUSTC_WRAPPER === undefined) {
             try {
               execSync('which sccache', { stdio: 'ignore' });
+              execSync('sccache --show-stats', { stdio: 'ignore' });
               cargoEnv.RUSTC_WRAPPER = 'sccache';
               cargoEnv.SCCACHE_CACHE_SIZE = cargoEnv.SCCACHE_CACHE_SIZE || '30G';
-            } catch {}
+            } catch {
+              cargoEnv.RUSTC_WRAPPER = '';
+            }
           }
           const out = execSync('cargo build --bin aura-karaoke', {
             encoding: 'utf8',

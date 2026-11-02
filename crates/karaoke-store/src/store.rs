@@ -5,7 +5,7 @@ use crate::schema::{
 };
 use crate::settings::{Settings, SettingsPatch};
 use crate::StoreError;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Mutex};
@@ -688,6 +688,122 @@ impl Store {
         })
     }
 
+    pub fn update_mic_color(&self, number: u32, color: &str) -> Result<bool, StoreError> {
+        let color = color.to_string();
+        self.with_conn(move |conn| {
+            let count = conn.execute(
+                "UPDATE mics SET color = ?1 WHERE number = ?2;",
+                params![color, number],
+            )?;
+            Ok(count > 0)
+        })
+    }
+
+    pub fn update_mic_gain(&self, number: u32, gain: f64) -> Result<bool, StoreError> {
+        self.with_conn(move |conn| {
+            let count = conn.execute(
+                "UPDATE mics SET gain = ?1 WHERE number = ?2;",
+                params![gain, number],
+            )?;
+            Ok(count > 0)
+        })
+    }
+
+    pub fn rebind_mic(&self, number: u32, new_device_id: &str, new_device_name: &str) -> Result<bool, StoreError> {
+        let new_device_id = new_device_id.to_string();
+        let new_device_name = new_device_name.to_string();
+        self.with_conn(move |conn| {
+            let count = conn.execute(
+                "UPDATE mics SET device_id = ?1, device_name = ?2 WHERE number = ?3;",
+                params![new_device_id, new_device_name, number],
+            )?;
+            Ok(count > 0)
+        })
+    }
+
+    pub fn swap_mics(&self, a: u32, b: u32) -> Result<(), StoreError> {
+        if a == b {
+            return Ok(());
+        }
+        self.with_conn(move |conn| {
+            let tx = conn.transaction()?;
+            let has_a: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM mics WHERE number = ?1);",
+                params![a],
+                |r| r.get(0),
+            )?;
+            let has_b: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM mics WHERE number = ?1);",
+                params![b],
+                |r| r.get(0),
+            )?;
+
+            if has_a && has_b {
+                tx.execute("UPDATE mics SET number = -1 WHERE number = ?1;", params![a])?;
+                tx.execute("UPDATE mics SET number = ?1 WHERE number = ?2;", params![a, b])?;
+                tx.execute("UPDATE mics SET number = ?1 WHERE number = -1;", params![b])?;
+            } else if has_a {
+                tx.execute("UPDATE mics SET number = ?1 WHERE number = ?2;", params![b, a])?;
+            } else if has_b {
+                tx.execute("UPDATE mics SET number = ?1 WHERE number = ?2;", params![a, b])?;
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    // -------------------------------------------------------------------------
+    // Device Latencies Table
+    // -------------------------------------------------------------------------
+
+    pub fn get_device_latency(&self, device_id: &str) -> Result<Option<i64>, StoreError> {
+        let device_id = device_id.to_string();
+        self.with_conn(move |conn| {
+            let mut stmt = conn.prepare("SELECT latency_ms FROM device_latencies WHERE device_id = ?1;")?;
+            let mut rows = stmt.query(params![device_id])?;
+            if let Some(row) = rows.next()? {
+                Ok(Some(row.get(0)?))
+            } else {
+                Ok(None)
+            }
+        })
+    }
+
+    pub fn set_device_latency(&self, device_id: &str, latency_ms: i64) -> Result<(), StoreError> {
+        let device_id = device_id.to_string();
+        self.with_conn(move |conn| {
+            conn.execute(
+                "INSERT INTO device_latencies (device_id, latency_ms) VALUES (?1, ?2)
+                 ON CONFLICT(device_id) DO UPDATE SET latency_ms = excluded.latency_ms;",
+                params![device_id, latency_ms],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn rebind_device_latency(&self, old_device_id: &str, new_device_id: &str) -> Result<(), StoreError> {
+        let old = old_device_id.to_string();
+        let new = new_device_id.to_string();
+        self.with_conn(move |conn| {
+            let latency: Option<i64> = conn
+                .query_row(
+                    "SELECT latency_ms FROM device_latencies WHERE device_id = ?1;",
+                    params![old],
+                    |r| r.get(0),
+                )
+                .optional()?;
+
+            if let Some(lat) = latency {
+                conn.execute(
+                    "INSERT INTO device_latencies (device_id, latency_ms) VALUES (?1, ?2)
+                     ON CONFLICT(device_id) DO UPDATE SET latency_ms = excluded.latency_ms;",
+                    params![new, lat],
+                )?;
+            }
+            Ok(())
+        })
+    }
+
     // -------------------------------------------------------------------------
     // Favorites Table
     // -------------------------------------------------------------------------
@@ -976,22 +1092,60 @@ mod tests {
         let search_lyrics = store.search_songs_fts("fantasy").unwrap();
         assert_eq!(search_lyrics, vec!["song-uuid-1"]);
 
-        // 5. Mics table
-        let mic = MicRecord {
+        // 5. Mics table & operations
+        let mic1 = MicRecord {
             number: 1,
             device_id: "usb-mic-123".to_string(),
             device_name: "USB Audio Device".to_string(),
             channel: 0,
             gain: 1.5,
             created_at: 1700000000,
-            color: Some("mic-1".to_string()),
+            color: Some("blue".to_string()),
         };
-        store.upsert_mic(&mic).unwrap();
+        let mic2 = MicRecord {
+            number: 2,
+            device_id: "usb-mic-456".to_string(),
+            device_name: "USB Audio Device".to_string(),
+            channel: 1,
+            gain: 2.0,
+            created_at: 1700000001,
+            color: Some("red".to_string()),
+        };
+        store.upsert_mic(&mic1).unwrap();
+        store.upsert_mic(&mic2).unwrap();
         let fetched_mic = store.get_mic(1).unwrap().expect("mic 1 exists");
         assert_eq!(fetched_mic.device_id, "usb-mic-123");
         assert_eq!(fetched_mic.gain, 1.5);
-        let mics = store.list_mics().unwrap();
-        assert_eq!(mics.len(), 1);
+        assert_eq!(fetched_mic.color.as_deref(), Some("blue"));
+
+        // Update mic color and gain
+        store.update_mic_color(1, "yellow").unwrap();
+        store.update_mic_gain(1, 2.8).unwrap();
+        let updated_mic = store.get_mic(1).unwrap().unwrap();
+        assert_eq!(updated_mic.color.as_deref(), Some("yellow"));
+        assert_eq!(updated_mic.gain, 2.8);
+
+        // Rebind mic 1 to new device
+        store.rebind_mic(1, "usb-mic-999", "USB Audio Device (New)").unwrap();
+        let rebound = store.get_mic(1).unwrap().unwrap();
+        assert_eq!(rebound.device_id, "usb-mic-999");
+        assert_eq!(rebound.device_name, "USB Audio Device (New)");
+
+        // Swap mics 1 and 2
+        store.swap_mics(1, 2).unwrap();
+        let m1 = store.get_mic(1).unwrap().unwrap();
+        let m2 = store.get_mic(2).unwrap().unwrap();
+        assert_eq!(m1.device_id, "usb-mic-456");
+        assert_eq!(m2.device_id, "usb-mic-999");
+
+        // Device latency
+        store.set_device_latency("usb-mic-456", 45).unwrap();
+        assert_eq!(store.get_device_latency("usb-mic-456").unwrap(), Some(45));
+        assert_eq!(store.get_device_latency("unknown").unwrap(), None);
+
+        // Rebind device latency
+        store.rebind_device_latency("usb-mic-456", "usb-mic-456-rebound").unwrap();
+        assert_eq!(store.get_device_latency("usb-mic-456-rebound").unwrap(), Some(45));
 
         // 6. Favorites
         assert!(!store.is_favorite("song-uuid-1").unwrap());

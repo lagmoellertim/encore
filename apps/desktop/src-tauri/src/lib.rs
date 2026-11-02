@@ -2,13 +2,13 @@ pub mod commands;
 pub mod error;
 pub mod ipc;
 pub mod library;
+pub mod mics;
 pub mod paths;
 pub mod state;
 
 pub use error::AppError;
 pub use state::AppState;
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
@@ -47,8 +47,15 @@ pub fn run() {
     );
     audio_engine.set_music_gain(initial_settings.music_volume);
 
+    let mic_registry = mics::MicRegistry::new(store.clone());
+
+    let reg_watcher = Arc::clone(&mic_registry);
+    audio_engine.on_input_devices_changed(move |devs| {
+        reg_watcher.update_devices(devs);
+    });
+
     let state = AppState {
-        active_mics: Arc::new(Mutex::new(HashMap::new())),
+        mic_registry: Arc::clone(&mic_registry),
         library_paths: Arc::new(Mutex::new(initial_paths)),
         media_player: Arc::new(tokio::sync::Mutex::new(None)),
         audio_engine,
@@ -76,14 +83,23 @@ pub fn run() {
         builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
     }
 
-    builder = builder.setup(move |app| {
-        if is_headless {
+    let reg_setup = Arc::clone(&mic_registry);
+    let reg_page = Arc::clone(&mic_registry);
+    builder = builder
+        .on_page_load(move |_webview, _payload| {
+            tracing::info!("Page load detected, releasing all mic leases");
+            reg_page.release_all();
+        })
+        .setup(move |app| {
+            reg_setup.set_app_handle(app.handle().clone());
+
             if let Some(window) = app.get_webview_window("main") {
-                let _ = window.hide();
+                if is_headless {
+                    let _ = window.hide();
+                }
             }
-        }
-        Ok(())
-    });
+            Ok(())
+        });
 
     let specta_builder = ipc::create_specta_builder();
     let standard_handler = specta_builder.invoke_handler();

@@ -156,19 +156,59 @@ pub fn get_fake_mic_specs() -> Vec<FakeMicSpec> {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .enumerate()
-                .map(|(idx, entry)| {
+                .filter_map(|(idx, entry)| {
                     let id = format!("fake:{}", idx + 1);
                     let (name, path) = if let Some((n, p)) = entry.split_once('=') {
                         (n.trim().to_string(), p.trim().to_string())
                     } else {
                         ("Fake mic".to_string(), entry)
                     };
-                    FakeMicSpec { id, name, path }
+                    let p = std::path::Path::new(&path);
+                    let resolved = if p.is_absolute() || p.exists() {
+                        p.to_path_buf()
+                    } else if let Ok(root) = std::env::var("CARGO_MANIFEST_DIR") {
+                        let candidate = std::path::Path::new(&root).join(p);
+                        if candidate.exists() {
+                            candidate
+                        } else {
+                            p.to_path_buf()
+                        }
+                    } else {
+                        p.to_path_buf()
+                    };
+                    if resolved.exists() {
+                        Some(FakeMicSpec { id, name, path })
+                    } else {
+                        None
+                    }
                 })
                 .collect();
         }
     }
     Vec::new()
+}
+
+#[derive(Debug, Default)]
+pub struct MicLiveStatus {
+    rms_bits: std::sync::atomic::AtomicU32,
+    voiced: AtomicBool,
+}
+
+impl MicLiveStatus {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn set(&self, rms: f32, voiced: bool) {
+        self.rms_bits.store(rms.to_bits(), Ordering::Relaxed);
+        self.voiced.store(voiced, Ordering::Relaxed);
+    }
+
+    pub fn get(&self) -> (f32, bool) {
+        let rms = f32::from_bits(self.rms_bits.load(Ordering::Relaxed));
+        let voiced = self.voiced.load(Ordering::Relaxed);
+        (rms, voiced)
+    }
 }
 
 /// Dedicated per-chunk microphone processor encapsulating gain boost, soft limiting,
@@ -181,6 +221,8 @@ pub struct MicProcessor {
     pitch_detector: PitchDetector,
     sample_accumulator: Vec<f32>,
     pitch_sender: Option<Sender<PitchResult>>,
+    pitch_enabled: Arc<AtomicBool>,
+    live_status: Arc<MicLiveStatus>,
 }
 
 impl MicProcessor {
@@ -194,6 +236,26 @@ impl MicProcessor {
         mic_gain: f32,
         pitch_sender: Option<Sender<PitchResult>>,
     ) -> Self {
+        Self::with_options(
+            sample_rate,
+            channels,
+            target_channel,
+            mic_gain,
+            pitch_sender,
+            Arc::new(AtomicBool::new(true)),
+            Arc::new(MicLiveStatus::new()),
+        )
+    }
+
+    pub fn with_options(
+        sample_rate: u32,
+        channels: usize,
+        target_channel: u32,
+        mic_gain: f32,
+        pitch_sender: Option<Sender<PitchResult>>,
+        pitch_enabled: Arc<AtomicBool>,
+        live_status: Arc<MicLiveStatus>,
+    ) -> Self {
         Self {
             sample_rate,
             channels: channels.max(1),
@@ -202,6 +264,8 @@ impl MicProcessor {
             pitch_detector: PitchDetector::new(sample_rate),
             sample_accumulator: Vec::with_capacity(Self::WINDOW_SIZE * 2),
             pitch_sender,
+            pitch_enabled,
+            live_status,
         }
     }
 
@@ -283,21 +347,35 @@ impl MicProcessor {
             }
         }
 
-        self.sample_accumulator.extend_from_slice(&mono_chunk);
+        let sum_sq: f32 = mono_chunk.iter().map(|&s| s * s).sum();
+        let chunk_rms = (sum_sq / mono_chunk.len().max(1) as f32).sqrt();
+        let mut chunk_voiced = false;
 
+        let do_pitch = self.pitch_enabled.load(Ordering::Relaxed);
         let mut results = Vec::new();
-        while self.sample_accumulator.len() >= Self::WINDOW_SIZE {
-            let window = &self.sample_accumulator[..Self::WINDOW_SIZE];
-            let result = self.pitch_detector.detect_pitch(window);
-            if let Some(ref res) = result {
-                if let Some(ref sender) = self.pitch_sender {
-                    let _ = sender.try_send(res.clone());
+
+        if do_pitch {
+            self.sample_accumulator.extend_from_slice(&mono_chunk);
+            while self.sample_accumulator.len() >= Self::WINDOW_SIZE {
+                let window = &self.sample_accumulator[..Self::WINDOW_SIZE];
+                let result = self.pitch_detector.detect_pitch(window);
+                if let Some(ref res) = result {
+                    if res.clarity >= 0.70 && res.rms >= 0.015 {
+                        chunk_voiced = true;
+                    }
+                    if let Some(ref sender) = self.pitch_sender {
+                        let _ = sender.try_send(res.clone());
+                    }
                 }
+                results.push(result);
+                self.sample_accumulator.drain(..Self::HOP_SIZE);
             }
-            results.push(result);
-            self.sample_accumulator.drain(..Self::HOP_SIZE);
+        } else {
+            self.sample_accumulator.clear();
+            chunk_voiced = chunk_rms >= 0.02;
         }
 
+        self.live_status.set(chunk_rms, chunk_voiced);
         results
     }
 }
@@ -440,6 +518,8 @@ pub fn list_input_devices() -> Result<Vec<AudioDeviceInfo>, anyhow::Error> {
 
 pub struct MicPitchStream {
     running: Arc<AtomicBool>,
+    pitch_enabled: Arc<AtomicBool>,
+    live_status: Arc<MicLiveStatus>,
     _thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -457,6 +537,18 @@ impl MicPitchStream {
     pub fn stop(&self) {
         self.running.store(false, Ordering::SeqCst);
     }
+
+    pub fn set_pitch_enabled(&self, enabled: bool) {
+        self.pitch_enabled.store(enabled, Ordering::SeqCst);
+    }
+
+    pub fn is_pitch_enabled(&self) -> bool {
+        self.pitch_enabled.load(Ordering::SeqCst)
+    }
+
+    pub fn get_live_level(&self) -> (f32, bool) {
+        self.live_status.get()
+    }
 }
 
 pub fn start_mic_pitch_tracking(
@@ -467,11 +559,13 @@ pub fn start_mic_pitch_tracking(
     start_mic_pitch_tracking_full(device_id, channel, None, pitch_sender)
 }
 
-fn start_fake_mic_pitch_tracking(
+fn start_fake_mic_stream_internal(
     path: &str,
     channel: Option<u32>,
     gain: Option<f32>,
-    pitch_sender: Sender<PitchResult>,
+    pitch_enabled: Arc<AtomicBool>,
+    live_status: Arc<MicLiveStatus>,
+    pitch_sender: Option<Sender<PitchResult>>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let p = std::path::Path::new(path);
     let resolved = if p.is_absolute() || p.exists() {
@@ -497,12 +591,14 @@ fn start_fake_mic_pitch_tracking(
     let target_channel = channel.unwrap_or(0);
     let mic_gain = gain.unwrap_or(2.5).clamp(0.5, 8.0);
 
-    let mut processor = MicProcessor::new(
+    let mut processor = MicProcessor::with_options(
         sample_rate,
         channels,
         target_channel,
         mic_gain,
-        Some(pitch_sender),
+        pitch_sender,
+        pitch_enabled.clone(),
+        live_status.clone(),
     );
 
     let running = Arc::new(AtomicBool::new(true));
@@ -542,15 +638,19 @@ fn start_fake_mic_pitch_tracking(
 
     Ok(MicPitchStream {
         running,
+        pitch_enabled,
+        live_status,
         _thread: Some(thread),
     })
 }
 
-fn start_cpal_input_stream(
+fn start_cpal_input_stream_internal(
     device: cpal::Device,
     channel: Option<u32>,
     gain: Option<f32>,
-    pitch_sender: Sender<PitchResult>,
+    pitch_enabled: Arc<AtomicBool>,
+    live_status: Arc<MicLiveStatus>,
+    pitch_sender: Option<Sender<PitchResult>>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let default_config = device.default_input_config().or_else(|_| {
         device
@@ -570,14 +670,19 @@ fn start_cpal_input_stream(
 
     let (ready_tx, ready_rx) = crossbeam_channel::bounded::<Result<(), String>>(1);
 
+    let pitch_enabled_clone = pitch_enabled.clone();
+    let live_status_clone = live_status.clone();
+
     let thread = std::thread::spawn(move || {
         let mic_gain = gain.unwrap_or(2.5).clamp(0.5, 8.0);
-        let mut processor = MicProcessor::new(
+        let mut processor = MicProcessor::with_options(
             sample_rate,
             channels,
             target_channel,
             mic_gain,
-            Some(pitch_sender),
+            pitch_sender,
+            pitch_enabled_clone,
+            live_status_clone,
         );
         let thread_running = running_clone.clone();
 
@@ -616,6 +721,8 @@ fn start_cpal_input_stream(
     match ready_rx.recv() {
         Ok(Ok(())) => Ok(MicPitchStream {
             running,
+            pitch_enabled,
+            live_status,
             _thread: Some(thread),
         }),
         Ok(Err(err)) => Err(anyhow::anyhow!("Failed to start microphone: {}", err)),
@@ -623,22 +730,27 @@ fn start_cpal_input_stream(
     }
 }
 
-pub fn start_mic_pitch_tracking_full(
+pub fn start_mic_stream_with_options(
     device_id: Option<&str>,
     channel: Option<u32>,
     gain: Option<f32>,
-    pitch_sender: Sender<PitchResult>,
+    pitch_enabled: bool,
+    pitch_sender: Option<Sender<PitchResult>>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let fake_mics = get_fake_mic_specs();
+    let pitch_enabled_arc = Arc::new(AtomicBool::new(pitch_enabled));
+    let live_status_arc = Arc::new(MicLiveStatus::new());
 
     if let Some(target_id) = device_id.filter(|s| !s.is_empty()) {
         if target_id.starts_with("fake:") {
             if let Some(fake) = fake_mics.iter().find(|f| f.id == target_id) {
                 tracing::info!("Starting fake mic tracking for device '{}' with source '{}'", fake.id, fake.path);
-                return start_fake_mic_pitch_tracking(
+                return start_fake_mic_stream_internal(
                     &fake.path,
                     channel,
                     gain,
+                    pitch_enabled_arc,
+                    live_status_arc,
                     pitch_sender,
                 );
             } else {
@@ -654,7 +766,14 @@ pub fn start_mic_pitch_tracking_full(
             .device_by_id(&parsed_id)
             .ok_or_else(|| anyhow::anyhow!("Audio input device with id '{}' not found", target_id))?;
 
-        return start_cpal_input_stream(device, channel, gain, pitch_sender);
+        return start_cpal_input_stream_internal(
+            device,
+            channel,
+            gain,
+            pitch_enabled_arc,
+            live_status_arc,
+            pitch_sender,
+        );
     }
 
     // Default to fake mic if available in test/debug environments
@@ -662,10 +781,12 @@ pub fn start_mic_pitch_tracking_full(
         let idx = channel.map(|c| c.saturating_sub(1) as usize).unwrap_or(0);
         let fake = fake_mics.get(idx).or_else(|| fake_mics.first()).unwrap();
         tracing::info!("Using default fake mic '{}' ({})", fake.id, fake.path);
-        return start_fake_mic_pitch_tracking(
+        return start_fake_mic_stream_internal(
             &fake.path,
             channel,
             gain,
+            pitch_enabled_arc,
+            live_status_arc,
             pitch_sender,
         );
     }
@@ -675,7 +796,23 @@ pub fn start_mic_pitch_tracking_full(
         .default_input_device()
         .ok_or_else(|| anyhow::anyhow!("No default input device available"))?;
 
-    start_cpal_input_stream(device, channel, gain, pitch_sender)
+    start_cpal_input_stream_internal(
+        device,
+        channel,
+        gain,
+        pitch_enabled_arc,
+        live_status_arc,
+        pitch_sender,
+    )
+}
+
+pub fn start_mic_pitch_tracking_full(
+    device_id: Option<&str>,
+    channel: Option<u32>,
+    gain: Option<f32>,
+    pitch_sender: Sender<PitchResult>,
+) -> Result<MicPitchStream, anyhow::Error> {
+    start_mic_stream_with_options(device_id, channel, gain, true, Some(pitch_sender))
 }
 
 #[cfg(test)]

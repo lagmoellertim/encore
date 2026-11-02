@@ -8,7 +8,7 @@ export const debugCommands = {
 	savePitchDebugTrace: (traceJson: string) => typedError<string, AppError>(__TAURI_INVOKE("save_pitch_debug_trace", { traceJson })),
 	debugConsole: (level: string, message: string, stack: string | null) => __TAURI_INVOKE<void>("debug_console", { level, message, stack }),
 	debugState: () => typedError<DebugState, AppError>(__TAURI_INVOKE("debug_state")),
-	debugInjectPitch: (micId: string, midi: number, clarity: number | null, rms: number | null) => typedError<null, AppError>(__TAURI_INVOKE("debug_inject_pitch", { micId, midi, clarity, rms })),
+	debugInjectPitch: (mic: number, midi: number, clarity: number | null, rms: number | null) => typedError<null, AppError>(__TAURI_INVOKE("debug_inject_pitch", { mic, midi, clarity, rms })),
 };
 
 /* Types */

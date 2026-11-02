@@ -40,9 +40,16 @@ function checkFrontendBundle(): void {
 function main() {
   const env: NodeJS.ProcessEnv = { ...process.env };
 
-  if (hasBinary('sccache')) {
-    env.RUSTC_WRAPPER = 'sccache';
-    env.SCCACHE_CACHE_SIZE = env.SCCACHE_CACHE_SIZE || '30G';
+  if (process.env.RUSTC_WRAPPER !== undefined) {
+    env.RUSTC_WRAPPER = process.env.RUSTC_WRAPPER;
+  } else if (hasBinary('sccache')) {
+    try {
+      execSync('sccache --show-stats', { stdio: 'ignore' });
+      env.RUSTC_WRAPPER = 'sccache';
+      env.SCCACHE_CACHE_SIZE = env.SCCACHE_CACHE_SIZE || '30G';
+    } catch {
+      env.RUSTC_WRAPPER = '';
+    }
   }
 
   const isWindows = process.platform === 'win32';

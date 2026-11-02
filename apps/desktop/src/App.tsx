@@ -16,8 +16,16 @@ import {
   MicConfig,
   ActiveSinger,
   PitchDifficulty,
+  Mic,
 } from './types';
-import { fetchSongLibrary, startIndividualMic, stopAllMics } from './services/api';
+import {
+  fetchSongLibrary,
+  startIndividualMic,
+  stopAllMics,
+  micsList,
+  micAdd,
+  listenMicsChanged,
+} from './services/api';
 import { useGameInput } from './hooks/useGameInput';
 import { useSettings } from './hooks/useSettings';
 import { gameSound } from './audio/gameAudio';
@@ -49,16 +57,24 @@ export function App() {
   // Game state
   const [gameState, setGameState] = useState<'browsing' | 'playing' | 'results'>('browsing');
 
-  // Mics and Players pools with localStorage persistence
-  const [mics, setMics] = useState<MicConfig[]>(() => {
-    try {
-      const saved = localStorage.getItem('aura_mics');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.warn('Failed to load mics from localStorage:', e);
-    }
-    return DEFAULT_MICS;
-  });
+  const PALETTE_HEX: Record<string, string> = {
+    cyan: '#4CC9F0',
+    pink: '#FF6FA5',
+    amber: '#FFB547',
+    violet: '#A78BFA',
+    mint: '#5EE6A8',
+    coral: '#FF7A59',
+    blue: '#7AA2FF',
+    magenta: '#E879F9',
+    yellow: '#FACC15',
+    orange: '#FB923C',
+    white: '#FFFFFF',
+    grey: '#9CA3AF',
+  };
+
+  // Mics are owned and persisted by the Rust MicRegistry.
+  // We keep a local state of MicConfig[] for legacy compatibility.
+  const [mics, setMics] = useState<MicConfig[]>(DEFAULT_MICS);
 
   const [players, setPlayers] = useState<PlayerConfig[]>(() => {
     try {
@@ -71,12 +87,54 @@ export function App() {
   });
 
   useEffect(() => {
-    localStorage.setItem('aura_mics', JSON.stringify(mics));
-  }, [mics]);
+    let unlisten: (() => void) | undefined;
+
+    const syncMics = (rustMics: Mic[]) => {
+      if (rustMics && rustMics.length > 0) {
+        const mapped = rustMics.map((m) => ({
+          id: `mic-${m.number}`,
+          name: `Microphone ${m.number}`,
+          deviceId: m.device_id,
+          deviceName: m.device_name,
+          channel: m.channel,
+          color: m.color.startsWith('#') ? m.color : (PALETTE_HEX[m.color] || '#4CC9F0'),
+          gain: m.gain,
+        }));
+        setMics(mapped);
+      }
+    };
+
+    micsList().then(syncMics).catch(console.warn);
+
+    listenMicsChanged((event) => {
+      syncMics(event.mics);
+    }).then((fn) => {
+      unlisten = fn;
+    }).catch(console.warn);
+
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
 
   useEffect(() => {
     if (import.meta.env.DEV) {
-      (window as any).__setMics = setMics;
+      (window as any).__setMics = async (newMics: MicConfig[]) => {
+        setMics(newMics);
+        const existing = await micsList().catch(() => []);
+        for (const mic of newMics) {
+          const match = existing.find(
+            (m) => m.device_id === mic.deviceId && m.channel === mic.channel
+          );
+          if (!match) {
+            try {
+              await micAdd(mic.deviceId, mic.channel, mic.color);
+            } catch (e) {
+              console.warn('Failed to add mic to registry from __setMics:', e);
+            }
+          }
+        }
+      };
     }
   }, []);
 

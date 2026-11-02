@@ -5,18 +5,18 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	getAudioDevices: () => typedError<AudioDeviceInfo[], AppError>(__TAURI_INVOKE("get_audio_devices")),
-	startMicStream: (micId: string, deviceId: string | null, channel: number | null, gain: number | null) => typedError<number, AppError>(__TAURI_INVOKE("start_mic_stream", { micId, deviceId, channel, gain })),
-	/**
-	 *  Stops the stream for `mic_id`. With a `token`, only the stream that start returned it for
-	 *  is stopped, so a late cleanup from a screen that is leaving can't close the next screen's stream.
-	 */
-	stopMicStream: (micId: string, token: number | null) => typedError<null, AppError>(__TAURI_INVOKE("stop_mic_stream", { micId, token })),
-	startMicrophone: (deviceId: string | null, deviceName: string | null) => typedError<null, AppError>(__TAURI_INVOKE("start_microphone", { deviceId, deviceName })),
-	stopMicrophone: () => typedError<null, AppError>(__TAURI_INVOKE("stop_microphone")),
-	startPlayerMic: (player: number, deviceId: string | null, deviceName: string | null, channelRoute: ChannelRoute | null) => typedError<null, AppError>(__TAURI_INVOKE("start_player_mic", { player, deviceId, deviceName, channelRoute })),
-	stopPlayerMic: (player: number) => typedError<null, AppError>(__TAURI_INVOKE("stop_player_mic", { player })),
-	stopAllMics: () => typedError<null, AppError>(__TAURI_INVOKE("stop_all_mics")),
+	micsList: () => typedError<Mic[], AppError>(__TAURI_INVOKE("mics_list")),
+	micAdd: (deviceId: string, channel: number, color: string | null) => typedError<number, AppError>(__TAURI_INVOKE("mic_add", { deviceId, channel, color })),
+	micRemove: (number: number) => typedError<null, AppError>(__TAURI_INVOKE("mic_remove", { number })),
+	micSetGain: (number: number, gain: number) => typedError<null, AppError>(__TAURI_INVOKE("mic_set_gain", { number, gain })),
+	micSetColor: (number: number, color: string) => typedError<null, AppError>(__TAURI_INVOKE("mic_set_color", { number, color })),
+	deviceSetLatency: (deviceId: string, ms: number) => typedError<null, AppError>(__TAURI_INVOKE("device_set_latency", { deviceId, ms })),
+	deviceGetLatency: (deviceId: string) => typedError<number, AppError>(__TAURI_INVOKE("device_get_latency", { deviceId })),
+	micSwap: (a: number, b: number) => typedError<null, AppError>(__TAURI_INVOKE("mic_swap", { a, b })),
+	inputDevicesList: () => typedError<AudioDeviceInfo[], AppError>(__TAURI_INVOKE("input_devices_list")),
+	micsListen: (request: MicListenRequest) => typedError<string, AppError>(__TAURI_INVOKE("mics_listen", { request })),
+	micsRelease: (leaseId: string) => typedError<null, AppError>(__TAURI_INVOKE("mics_release", { leaseId })),
+	micFirstVoice: (leaseId: string, timeoutMs: number, exclude: number[]) => typedError<number, AppError>(__TAURI_INVOKE("mic_first_voice", { leaseId, timeoutMs, exclude })),
 	scanLibrary: (libraryDir: string | null) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("scan_library", { libraryDir })),
 	openFolderDialog: () => typedError<string | null, AppError>(__TAURI_INVOKE("open_folder_dialog")),
 	getLibraryFolders: () => typedError<string[], AppError>(__TAURI_INVOKE("get_library_folders")),
@@ -43,9 +43,10 @@ export const commands = {
 
 /** Events */
 export const events = {
-	micPitchDetected: makeEvent<MicPitchEvent, MicPitchEvent>("mic_pitch_detected"),
+	micLevels: makeEvent<MicLevelsEvent, MicLevelsEvent>("mic_levels"),
+	micPitch: makeEvent<MicPitchEvent, MicPitchEvent>("mic_pitch"),
+	micsChanged: makeEvent<MicsChangedEvent, MicsChangedEvent>("mics_changed"),
 	playbackTick: makeEvent<PlaybackState, PlaybackState>("playback-tick"),
-	playerPitchDetected: makeEvent<PlayerPitchEvent, PlayerPitchEvent>("player_pitch_detected"),
 	settingsChanged: makeEvent<Settings, Settings>("settings_changed"),
 };
 
@@ -68,8 +69,6 @@ export type BpmChange = {
 	bpm: number,
 };
 
-export type ChannelRoute = "All" | "LeftOnly" | "RightOnly";
-
 export type ConfirmButton = "auto" | "bottom" | "right";
 
 export type Difficulty = "easy" | "normal" | "medium" | "hard" | "strict";
@@ -88,9 +87,44 @@ export type MediaSessionInfo = {
 	duration_ms: number,
 };
 
+export type Mic = {
+	number: number,
+	device_id: string,
+	device_name: string,
+	channel: number,
+	gain: number,
+	color: string,
+	connected: boolean,
+	status: MicStatus,
+	latency_ms: number,
+};
+
+export type MicLevel = {
+	number: number,
+	rms: number,
+	voiced: boolean,
+};
+
+export type MicLevelsEvent = MicLevel[];
+
+export type MicListenMode = "level" | "pitch";
+
+export type MicListenRequest = {
+	mics: MicListenTarget,
+	mode: MicListenMode,
+};
+
+export type MicListenTarget = string | number[];
+
 export type MicPitchEvent = {
-	mic_id: string,
+	number: number,
 	pitch: PitchResult,
+};
+
+export type MicStatus = "connected" | "missing" | "needs_identifying";
+
+export type MicsChangedEvent = {
+	mics: Mic[],
 };
 
 export type Note = {
@@ -141,11 +175,6 @@ export type PlaybackState = {
 	finished: boolean,
 	vocal_volume: number,
 	master_volume?: number,
-};
-
-export type PlayerPitchEvent = {
-	player: number,
-	pitch: PitchResult,
 };
 
 export type RuntimeFlags = {

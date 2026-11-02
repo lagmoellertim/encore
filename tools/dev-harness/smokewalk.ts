@@ -27,17 +27,26 @@ async function runSmokeWalk() {
       throw new Error(`Unexpected duplicate display names: "${fakeMics[0].display_name}", "${fakeMics[1].display_name}"`);
     }
 
-    // Configure mics to use fake:1 and fake:2 with stable IDs
-    await tools.evalJs(`
-      const mics = [
-        { id: 'mic-1', name: 'Microphone 1', deviceId: '${fakeMics[0].id}', deviceName: '${fakeMics[0].display_name}', channel: 1, color: '#06B6D4', gain: 2.5 },
-        { id: 'mic-2', name: 'Microphone 2', deviceId: '${fakeMics[1].id}', deviceName: '${fakeMics[1].display_name}', channel: 1, color: '#EC4899', gain: 2.5 }
-      ];
-      localStorage.setItem('aura_mics', JSON.stringify(mics));
-      if (window.__setMics) {
-        window.__setMics(mics);
+    // Configure mics to use fake:1 and fake:2 with stable IDs via registry
+    const configResult = await tools.evalJs(`
+      const internals = window.__TAURI_INTERNALS__;
+      try {
+        const add1 = await internals.invoke("mic_add", { deviceId: "${fakeMics[0].id}", channel: 1, color: "cyan" });
+        const add2 = await internals.invoke("mic_add", { deviceId: "${fakeMics[1].id}", channel: 1, color: "pink" });
+        const list = await internals.invoke("mics_list");
+        return { ok: true, add1, add2, list };
+      } catch (err) {
+        return { ok: false, error: String(err), stack: err?.stack };
       }
     `);
+    console.log('[Smoke Walk] Direct mic_add invocation result:', configResult);
+
+    // Verify 0 open input streams on song select
+    const initialAppState = await tools.appState();
+    console.log('[Smoke Walk] Active mics on song select:', initialAppState.active_mics);
+    if (initialAppState.active_mics && initialAppState.active_mics.length > 0) {
+      throw new Error(`Expected 0 open input streams on song select, got ${JSON.stringify(initialAppState.active_mics)}`);
+    }
 
     // 2. Screenshot of song select
     console.log('[Smoke Walk] 2. Capturing song select screenshot...');
@@ -74,9 +83,9 @@ async function runSmokeWalk() {
     console.log('[Smoke Walk] Playback state during gameplay:', state.playback_state);
     console.log('[Smoke Walk] Active mics during gameplay:', state.active_mics);
     // Duet: both fake mics must still be open once the lobby has gone
-    for (const micId of ['mic-1', 'mic-2']) {
-      if (!state.active_mics.includes(micId)) {
-        throw new Error(`Expected ${micId} to be active during duet gameplay, got ${JSON.stringify(state.active_mics)}`);
+    for (const micNum of ['1', '2']) {
+      if (!state.active_mics.includes(micNum) && !state.active_mics.includes(`mic-${micNum}`)) {
+        throw new Error(`Expected mic ${micNum} to be active during duet gameplay, got ${JSON.stringify(state.active_mics)}`);
       }
     }
     if (state.playback_state) {
@@ -90,15 +99,17 @@ async function runSmokeWalk() {
     console.log('[Smoke Walk] 5. Fake mic streaming pitch during gameplay...');
     await new Promise((r) => setTimeout(r, 2000));
 
-    // 6. Escape/pause
-    console.log('[Smoke Walk] 6. Pausing playback...');
+    // 6. Escape to exit gameplay back to song select
+    console.log('[Smoke Walk] 6. Exiting song via Escape back to song select...');
     await tools.press({ keys: ['Escape'], delay_ms: 500 });
-    await new Promise((r) => setTimeout(r, 500));
-
-    // 7. Quit to results / back
-    console.log('[Smoke Walk] 7. Navigating back...');
-    await tools.press({ keys: ['ArrowDown', 'Enter'], delay_ms: 500 });
     await new Promise((r) => setTimeout(r, 1000));
+
+    // Verify 0 open input streams on results/exit
+    const exitAppState = await tools.appState();
+    console.log('[Smoke Walk] Active mics after exit to song select:', exitAppState.active_mics);
+    if (exitAppState.active_mics && exitAppState.active_mics.length > 0) {
+      throw new Error(`Expected 0 open input streams after exit, got ${JSON.stringify(exitAppState.active_mics)}`);
+    }
 
     // 8. Check logs for errors and fake mic confirmation
     console.log('[Smoke Walk] 8. Checking logs...');
@@ -121,6 +132,11 @@ async function runSmokeWalk() {
   } catch (err: any) {
     console.error('===> [Smoke Walk] FAILED:', err);
     try {
+      const logs = tools.getLogs({ limit: 40 });
+      console.log('--- Last 40 logs before failure: ---');
+      for (const line of logs.lines) {
+        console.log(`[${line.source}][${line.level}] ${line.message}`);
+      }
       await tools.appStop();
     } catch {}
     process.exit(1);

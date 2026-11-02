@@ -1,10 +1,15 @@
+import { useEffect } from 'react';
 import { isTauri, convertFileSrc } from '@tauri-apps/api/core';
 import { commands, events, unwrap } from '../ipc';
 import {
   Song,
   SongSummary,
   AudioDeviceInfo,
+  Mic,
+  MicLevelsEvent,
   MicPitchEvent,
+  MicsChangedEvent,
+  MicListenRequest,
   PitchResult,
   PlayerPitchEvent,
   ChannelRoute,
@@ -251,50 +256,191 @@ export async function loadSongDetails(filePath: string): Promise<Song> {
   };
 }
 
-export async function fetchAudioDevices(): Promise<AudioDeviceInfo[]> {
+// --- Mic Registry API ---
+
+const activeLeases = new Set<string>();
+
+export async function micsList(): Promise<Mic[]> {
   if (isTauri()) {
     try {
-      return await unwrap(commands.getAudioDevices());
+      return await unwrap(commands.micsList());
     } catch (e) {
-      console.warn('Failed to fetch audio devices via Tauri IPC:', e);
+      console.warn('Failed to list mics:', e);
     }
   }
-  return [
-    { id: "default_mic", name: "Default System Microphone", display_name: "Default System Microphone", default: true, max_channels: 2 },
-    { id: "usb_mic_1", name: "USB Audio Device", display_name: "USB Audio Device (1)", default: false, max_channels: 2 },
-    { id: "usb_mic_2", name: "USB Audio Device", display_name: "USB Audio Device (2)", default: false, max_channels: 8 }
-  ];
+  return [];
 }
+
+export async function micAdd(deviceId: string, channel: number, color?: string | null): Promise<number> {
+  if (isTauri()) {
+    return await unwrap(commands.micAdd(deviceId, channel, color || null));
+  }
+  return 1;
+}
+
+export async function micRemove(number: number): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.micRemove(number));
+  }
+}
+
+export async function micSetGain(number: number, gain: number): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.micSetGain(number, gain));
+  }
+}
+
+export async function micSetColor(number: number, color: string): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.micSetColor(number, color));
+  }
+}
+
+export async function deviceSetLatency(deviceId: string, ms: number): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.deviceSetLatency(deviceId, ms));
+  }
+}
+
+export async function deviceGetLatency(deviceId: string): Promise<number> {
+  if (isTauri()) {
+    return await unwrap(commands.deviceGetLatency(deviceId));
+  }
+  return 0;
+}
+
+export async function micSwap(a: number, b: number): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.micSwap(a, b));
+  }
+}
+
+export async function inputDevicesList(): Promise<AudioDeviceInfo[]> {
+  if (isTauri()) {
+    try {
+      return await unwrap(commands.inputDevicesList());
+    } catch (e) {
+      console.warn('Failed to list input devices:', e);
+    }
+  }
+  return [];
+}
+
+export async function fetchAudioDevices(): Promise<AudioDeviceInfo[]> {
+  return inputDevicesList();
+}
+
+export async function micsListen(request: MicListenRequest): Promise<string> {
+  if (isTauri()) {
+    const leaseId = await unwrap(commands.micsListen(request));
+    activeLeases.add(leaseId);
+    return leaseId;
+  }
+  return 'mock-lease';
+}
+
+export async function micsRelease(leaseId: string): Promise<void> {
+  activeLeases.delete(leaseId);
+  if (isTauri()) {
+    try {
+      await unwrap(commands.micsRelease(leaseId));
+    } catch (e) {
+      console.warn('Failed to release mic lease:', e);
+    }
+  }
+}
+
+export async function micFirstVoice(
+  leaseId: string,
+  timeoutMs: number = 5000,
+  exclude: number[] = []
+): Promise<number> {
+  if (isTauri()) {
+    return await unwrap(commands.micFirstVoice(leaseId, timeoutMs, exclude));
+  }
+  throw new Error('micFirstVoice not supported outside Tauri');
+}
+
+export async function listenMicPitch(callback: (event: MicPitchEvent) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.micPitch.listen((e) => {
+      callback(e.payload);
+    });
+  }
+  return () => {};
+}
+
+export async function listenMicLevels(callback: (event: MicLevelsEvent) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.micLevels.listen((e) => {
+      callback(e.payload);
+    });
+  }
+  return () => {};
+}
+
+export async function listenMicsChanged(callback: (event: MicsChangedEvent) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.micsChanged.listen((e) => {
+      callback(e.payload);
+    });
+  }
+  return () => {};
+}
+
+export function useMicListening(request: MicListenRequest | null) {
+  useEffect(() => {
+    if (!request) return;
+    let leaseId: string | null = null;
+    let mounted = true;
+
+    micsListen(request)
+      .then((id) => {
+        if (!mounted) {
+          micsRelease(id).catch(() => {});
+        } else {
+          leaseId = id;
+        }
+      })
+      .catch((e) => console.warn('useMicListening failed:', e));
+
+    return () => {
+      mounted = false;
+      if (leaseId) {
+        micsRelease(leaseId).catch(() => {});
+      }
+    };
+  }, [JSON.stringify(request)]);
+}
+
+// --- Legacy Compatibility Adapters ---
 
 export async function startIndividualMic(
   micId: string,
-  deviceId?: string,
-  channel: number = 0,
+  _deviceId?: string,
+  _channel: number = 0,
   onPitch?: (p: PitchResult) => void,
-  gain?: number
+  _gain?: number
 ): Promise<() => void> {
   if (isTauri()) {
     try {
-      // The token ties this cleanup to the stream it opened: a late cleanup from a screen
-      // that is leaving must not stop the stream the next screen opened for the same mic.
-      const token = await unwrap(
-        commands.startMicStream(
-          micId,
-          deviceId || null,
-          channel || 0,
-          gain !== undefined ? gain : null
-        )
-      );
+      const numMatch = micId.match(/\d+/);
+      const micNum = numMatch ? parseInt(numMatch[0], 10) : 1;
 
-      const unlisten = await events.micPitchDetected.listen((event) => {
-        if (event.payload.mic_id === micId && onPitch) {
+      const leaseId = await micsListen({
+        mics: [micNum],
+        mode: 'pitch',
+      });
+
+      const unlisten = await events.micPitch.listen((event) => {
+        if (event.payload.number === micNum && onPitch) {
           onPitch(event.payload.pitch);
         }
       });
 
       return () => {
         unlisten();
-        commands.stopMicStream(micId, token).catch(() => {});
+        micsRelease(leaseId).catch(() => {});
       };
     } catch (e) {
       console.warn(`Failed to start mic stream for ${micId}:`, e);
@@ -306,12 +452,7 @@ export async function startIndividualMic(
 export async function listenAllMicPitches(
   callback: (event: MicPitchEvent) => void
 ): Promise<() => void> {
-  if (isTauri()) {
-    return await events.micPitchDetected.listen((e) => {
-      callback(e.payload);
-    });
-  }
-  return () => {};
+  return listenMicPitch(callback);
 }
 
 export async function startPlayerMic(
@@ -320,43 +461,17 @@ export async function startPlayerMic(
   channelRoute: ChannelRoute = 'All',
   onPitch?: (p: PitchResult) => void
 ): Promise<() => void> {
-  if (isTauri()) {
-    try {
-      await unwrap(
-        commands.startPlayerMic(
-          player,
-          deviceId || null,
-          null,
-          channelRoute
-        )
-      );
-
-      const unlisten = await events.playerPitchDetected.listen((event) => {
-        if (event.payload.player === player && onPitch) {
-          onPitch(event.payload.pitch);
-        }
-      });
-
-      return () => {
-        unlisten();
-        commands.stopPlayerMic(player).catch(() => {});
-      };
-    } catch (e) {
-      console.warn(`Failed to start mic for player ${player}:`, e);
-    }
-  }
-
-  return () => {};
+  return startIndividualMic(`mic-${player}`, deviceId, channelRoute === 'Right' ? 2 : 1, onPitch);
 }
 
 export async function stopAllMics(): Promise<void> {
-  if (isTauri()) {
-    try {
-      await unwrap(commands.stopAllMics());
-    } catch (e) {
-      console.warn('Failed to stop all mics:', e);
-    }
-  }
+  const leases = Array.from(activeLeases);
+  activeLeases.clear();
+  await Promise.all(
+    leases.map((id) =>
+      isTauri() ? unwrap(commands.micsRelease(id)).catch(() => {}) : Promise.resolve()
+    )
+  );
 }
 
 export async function startMicStream(deviceId?: string, onPitch?: (p: PitchResult) => void): Promise<() => void> {

@@ -1,11 +1,11 @@
 #![cfg(debug_assertions)]
 
-use crate::commands::mics::MicPitchEvent;
 use crate::error::AppError;
 use crate::library::scan::scan_folder_recursive;
+use crate::mics::MicPitchEvent;
 use crate::paths::app_data_dir;
 use crate::state::AppState;
-use karaoke_audio::{PlaybackState, PlayerPitchEvent};
+use karaoke_audio::PlaybackState;
 use karaoke_core::PitchResult;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -69,12 +69,7 @@ pub struct DebugState {
 #[tauri::command]
 #[specta::specta]
 pub async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, AppError> {
-    let mics = state
-        .active_mics
-        .lock()?
-        .keys()
-        .cloned()
-        .collect();
+    let mics = state.mic_registry.active_mic_numbers();
 
     let playback_state = {
         let player = state.media_player.lock().await;
@@ -106,7 +101,7 @@ pub async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, AppEr
 #[specta::specta]
 pub fn debug_inject_pitch(
     app: AppHandle,
-    mic_id: String,
+    mic: u32,
     midi: f32,
     clarity: Option<f32>,
     rms: Option<f32>,
@@ -129,17 +124,11 @@ pub fn debug_inject_pitch(
     };
 
     let event = MicPitchEvent {
-        mic_id: mic_id.clone(),
-        pitch: pitch.clone(),
+        number: mic,
+        pitch,
     };
 
-    let _ = app.emit("mic_pitch_detected", &event);
-
-    if mic_id == "mic-1" || mic_id == "1" {
-        let _ = app.emit("player_pitch_detected", &PlayerPitchEvent { player: 1, pitch: pitch.clone() });
-    } else if mic_id == "mic-2" || mic_id == "2" {
-        let _ = app.emit("player_pitch_detected", &PlayerPitchEvent { player: 2, pitch: pitch.clone() });
-    }
+    let _ = app.emit("mic_pitch", &event);
 
     Ok(())
 }

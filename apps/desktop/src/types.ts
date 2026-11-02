@@ -1,14 +1,20 @@
 // Re-exported generated IPC / Backend types from Specta
 export type {
   NoteType,
-  ChannelRoute,
   Note,
   Line,
   SongHeader,
   Song,
   SongSummary,
+  Mic,
+  MicStatus,
+  MicLevel,
+  MicLevelsEvent,
+  MicListenRequest,
+  MicListenTarget,
+  MicListenMode,
   MicPitchEvent,
-  PlayerPitchEvent,
+  MicsChangedEvent,
   AudioDeviceInfo,
   MediaSessionInfo,
   PlaybackState,
@@ -19,7 +25,14 @@ export type {
 
 export type { AudioEngineState, BusGains } from './ipc/debug_bindings';
 
-import type { ChannelRoute, PitchResult as RustPitchResult } from './ipc';
+import type { PitchResult as RustPitchResult } from './ipc';
+
+export type ChannelRoute = 'All' | 'Left' | 'Right';
+
+export type PlayerPitchEvent = {
+  player: number;
+  pitch: PitchResult;
+};
 
 export type PitchResult = RustPitchResult & {
   receivedAt?: number; // client-side timestamp in ms from performance.now()

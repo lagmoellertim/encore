@@ -262,6 +262,7 @@ dependencies = [
  "karaoke-audio",
  "karaoke-core",
  "karaoke-store",
+ "parking_lot",
  "serde",
  "serde_json",
  "specta",
@@ -276,6 +277,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]

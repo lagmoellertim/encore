@@ -75,7 +75,8 @@ export interface PressOptions {
 }
 
 export interface InjectPitchOptions {
-  mic_id: string;
+  mic?: number;
+  mic_id?: string;
   midi: number;
   clarity?: number;
   rms?: number;

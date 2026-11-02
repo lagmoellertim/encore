@@ -305,7 +305,8 @@ server.tool(
   'inject_pitch',
   'Inject synthetic pitch event for microphone',
   {
-    mic_id: z.string(),
+    mic: z.number().optional(),
+    mic_id: z.string().optional(),
     midi: z.number(),
     clarity: z.number().optional(),
     rms: z.number().optional(),

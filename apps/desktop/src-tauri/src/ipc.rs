@@ -9,14 +9,18 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .disable_serde_phases()
         .semantic_types(semantic)
         .commands(tauri_specta::collect_commands![
-            commands::mics::get_audio_devices,
-            commands::mics::start_mic_stream,
-            commands::mics::stop_mic_stream,
-            commands::mics::start_microphone,
-            commands::mics::stop_microphone,
-            commands::mics::start_player_mic,
-            commands::mics::stop_player_mic,
-            commands::mics::stop_all_mics,
+            commands::mics::mics_list,
+            commands::mics::mic_add,
+            commands::mics::mic_remove,
+            commands::mics::mic_set_gain,
+            commands::mics::mic_set_color,
+            commands::mics::device_set_latency,
+            commands::mics::device_get_latency,
+            commands::mics::mic_swap,
+            commands::mics::input_devices_list,
+            commands::mics::mics_listen,
+            commands::mics::mics_release,
+            commands::mics::mic_first_voice,
             commands::library::scan_library,
             commands::library::open_folder_dialog,
             commands::library::get_library_folders,
@@ -41,8 +45,9 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::settings::settings_update,
         ])
         .events(tauri_specta::collect_events![
-            commands::mics::MicPitchEvent,
-            karaoke_audio::PlayerPitchEvent,
+            crate::mics::MicPitchEvent,
+            crate::mics::MicLevelsEvent,
+            crate::mics::MicsChangedEvent,
             karaoke_audio::PlaybackState,
             karaoke_store::Settings,
         ])
@@ -100,7 +105,7 @@ mod tests {
         let content = std::fs::read_to_string(temp_dir.join("bindings.ts")).unwrap();
         assert!(content.contains("scanLibrary"));
         assert!(content.contains("startMediaPlayback"));
-        assert!(content.contains("micPitchDetected"));
+        assert!(content.contains("micPitch"));
 
         #[cfg(debug_assertions)]
         {

@@ -1,0 +1,937 @@
+use crate::error::AppError;
+use karaoke_audio::{AudioDeviceInfo, MicPitchStream};
+use karaoke_core::PitchResult;
+use karaoke_store::{MicRecord, Store};
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter};
+
+pub const MIC_COLOR_PALETTE: &[&str] = &[
+    "cyan",
+    "pink",
+    "amber",
+    "violet",
+    "mint",
+    "coral",
+    "blue",
+    "magenta",
+    "yellow",
+    "orange",
+    "white",
+    "grey",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum MicStatus {
+    Connected,
+    Missing,
+    NeedsIdentifying,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+pub struct Mic {
+    pub number: u32,
+    pub device_id: String,
+    pub device_name: String,
+    pub channel: u32,
+    pub gain: f64,
+    pub color: String,
+    pub connected: bool,
+    pub status: MicStatus,
+    pub latency_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[tauri_specta(event_name = "mic_pitch")]
+pub struct MicPitchEvent {
+    pub number: u32,
+    pub pitch: PitchResult,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+pub struct MicLevel {
+    pub number: u32,
+    pub rms: f32,
+    pub voiced: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[tauri_specta(event_name = "mic_levels")]
+pub struct MicLevelsEvent(pub Vec<MicLevel>);
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[tauri_specta(event_name = "mics_changed")]
+pub struct MicsChangedEvent {
+    pub mics: Vec<Mic>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(untagged)]
+pub enum MicListenTarget {
+    All(String),
+    Numbers(Vec<u32>),
+}
+
+impl MicListenTarget {
+    pub fn covers(&self, number: u32) -> bool {
+        match self {
+            Self::All(s) if s == "all" => true,
+            Self::Numbers(nums) => nums.contains(&number),
+            _ => false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum MicListenMode {
+    Level,
+    Pitch,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+pub struct MicListenRequest {
+    pub mics: MicListenTarget,
+    pub mode: MicListenMode,
+}
+
+#[derive(Debug, Clone)]
+pub struct Lease {
+    pub id: String,
+    pub target: MicListenTarget,
+    pub mode: MicListenMode,
+    pub created_at: std::time::Instant,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedMic {
+    pub number: u32,
+    pub device_id: String,
+    pub device_name: String,
+    pub channel: u32,
+    pub gain: f64,
+    pub color: String,
+    pub status: MicStatus,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MicRebind {
+    pub number: u32,
+    pub old_device_id: String,
+    pub new_device_id: String,
+    pub new_device_name: String,
+}
+
+pub fn get_default_color(number: u32, used_colors: &[String]) -> String {
+    for &color in MIC_COLOR_PALETTE {
+        if !used_colors.iter().any(|u| u.eq_ignore_ascii_case(color)) {
+            return color.to_string();
+        }
+    }
+    let idx = (number.saturating_sub(1) as usize) % MIC_COLOR_PALETTE.len();
+    MIC_COLOR_PALETTE[idx].to_string()
+}
+
+pub fn get_lowest_free_mic_number(mics: &[MicRecord]) -> u32 {
+    let mut num = 1u32;
+    while mics.iter().any(|m| m.number == num) {
+        num += 1;
+    }
+    num
+}
+
+/// Pure matching algorithm implementing the 4 identity & rebinding rules in order:
+/// 1. Same device_id: connected.
+/// 2. Id gone, exactly one unassigned device with the same name and channel count: rebind and log.
+/// 3. Several candidates: mark needs identifying.
+/// 4. Nothing: missing.
+/// Invariant: Two configured mics never bind to the same device + channel.
+pub fn match_mics_to_devices(
+    configured: &[MicRecord],
+    devices: &[AudioDeviceInfo],
+) -> (Vec<ResolvedMic>, Vec<MicRebind>) {
+    let mut resolved: Vec<Option<ResolvedMic>> = vec![None; configured.len()];
+    let mut rebinds = Vec::new();
+    let mut assigned_device_channels: HashSet<(String, u32)> = HashSet::new();
+
+    let mut configured_sorted: Vec<(usize, &MicRecord)> = configured.iter().enumerate().collect();
+    configured_sorted.sort_by_key(|(_, m)| m.number);
+
+    let used_colors: Vec<String> = configured.iter().filter_map(|m| m.color.clone()).collect();
+
+    // Pass 1: Same device_id match
+    for &(orig_idx, mic) in &configured_sorted {
+        if let Some(dev) = devices.iter().find(|d| d.id == mic.device_id) {
+            let max_ch = dev.max_channels as u32;
+            let ch_valid = mic.channel == 0 || mic.channel <= max_ch;
+            let key = (dev.id.clone(), mic.channel);
+            if ch_valid && !assigned_device_channels.contains(&key) {
+                assigned_device_channels.insert(key);
+                let color = mic.color.clone().unwrap_or_else(|| get_default_color(mic.number, &used_colors));
+                resolved[orig_idx] = Some(ResolvedMic {
+                    number: mic.number,
+                    device_id: dev.id.clone(),
+                    device_name: dev.display_name.clone(),
+                    channel: mic.channel,
+                    gain: mic.gain,
+                    color,
+                    status: MicStatus::Connected,
+                });
+            }
+        }
+    }
+
+    // Pass 2: Unmatched mics evaluated against remaining candidates
+    for &(orig_idx, mic) in &configured_sorted {
+        if resolved[orig_idx].is_some() {
+            continue;
+        }
+
+        let candidates: Vec<&AudioDeviceInfo> = devices
+            .iter()
+            .filter(|d| {
+                let name_match = d.name == mic.device_name;
+                let ch_valid = mic.channel == 0 || mic.channel <= d.max_channels as u32;
+                let not_assigned = !assigned_device_channels.contains(&(d.id.clone(), mic.channel));
+                name_match && ch_valid && not_assigned
+            })
+            .collect();
+
+        let color = mic.color.clone().unwrap_or_else(|| get_default_color(mic.number, &used_colors));
+
+        if candidates.len() == 1 {
+            let candidate = candidates[0];
+            assigned_device_channels.insert((candidate.id.clone(), mic.channel));
+            rebinds.push(MicRebind {
+                number: mic.number,
+                old_device_id: mic.device_id.clone(),
+                new_device_id: candidate.id.clone(),
+                new_device_name: candidate.display_name.clone(),
+            });
+            resolved[orig_idx] = Some(ResolvedMic {
+                number: mic.number,
+                device_id: candidate.id.clone(),
+                device_name: candidate.display_name.clone(),
+                channel: mic.channel,
+                gain: mic.gain,
+                color,
+                status: MicStatus::Connected,
+            });
+        } else if candidates.len() > 1 {
+            resolved[orig_idx] = Some(ResolvedMic {
+                number: mic.number,
+                device_id: mic.device_id.clone(),
+                device_name: mic.device_name.clone(),
+                channel: mic.channel,
+                gain: mic.gain,
+                color,
+                status: MicStatus::NeedsIdentifying,
+            });
+        } else {
+            resolved[orig_idx] = Some(ResolvedMic {
+                number: mic.number,
+                device_id: mic.device_id.clone(),
+                device_name: mic.device_name.clone(),
+                channel: mic.channel,
+                gain: mic.gain,
+                color,
+                status: MicStatus::Missing,
+            });
+        }
+    }
+
+    let mut final_resolved: Vec<ResolvedMic> = resolved.into_iter().flatten().collect();
+    final_resolved.sort_by_key(|m| m.number);
+    (final_resolved, rebinds)
+}
+
+struct ActiveStream {
+    stream: MicPitchStream,
+    mode: MicListenMode,
+}
+
+struct RegistryInner {
+    configured: Vec<MicRecord>,
+    devices: Vec<AudioDeviceInfo>,
+    leases: HashMap<String, Lease>,
+    streams: HashMap<u32, ActiveStream>,
+    levels_active: Arc<AtomicBool>,
+}
+
+pub struct MicRegistry {
+    store: Store,
+    app_handle: Arc<parking_lot::RwLock<Option<AppHandle>>>,
+    inner: Arc<parking_lot::Mutex<RegistryInner>>,
+}
+
+impl MicRegistry {
+    pub fn new(store: Store) -> Arc<Self> {
+        let initial_configured = store.list_mics().unwrap_or_default();
+        let initial_devices = karaoke_audio::list_input_devices().unwrap_or_default();
+
+        let registry = Arc::new(Self {
+            store,
+            app_handle: Arc::new(parking_lot::RwLock::new(None)),
+            inner: Arc::new(parking_lot::Mutex::new(RegistryInner {
+                configured: initial_configured,
+                devices: initial_devices,
+                leases: HashMap::new(),
+                streams: HashMap::new(),
+                levels_active: Arc::new(AtomicBool::new(false)),
+            })),
+        });
+
+        // Run initial matching and apply any pending rebindings
+        let _ = registry.refresh_matching();
+        registry
+    }
+
+    pub fn set_app_handle(&self, handle: AppHandle) {
+        *self.app_handle.write() = Some(handle);
+    }
+
+    /// Update available audio devices from device watcher and emit mics_changed if statuses changed.
+    pub fn update_devices(&self, devices: Vec<AudioDeviceInfo>) {
+        {
+            let mut inner = self.inner.lock();
+            inner.devices = devices;
+        }
+        let _ = self.refresh_matching();
+    }
+
+    pub fn active_mic_numbers(&self) -> Vec<String> {
+        let inner = self.inner.lock();
+        let mut nums: Vec<String> = inner.streams.keys().map(|n| n.to_string()).collect();
+        nums.sort();
+        nums
+    }
+
+    pub fn list_mics(&self) -> Result<Vec<Mic>, AppError> {
+        // Query current hardware devices
+        if let Ok(devs) = karaoke_audio::list_input_devices() {
+            let mut inner = self.inner.lock();
+            inner.devices = devs;
+        }
+        self.refresh_matching()
+    }
+
+    pub fn add_mic(&self, device_id: String, channel: u32, color: Option<String>) -> Result<u32, AppError> {
+        let devs = karaoke_audio::list_input_devices().map_err(|e| AppError::device(e.to_string()))?;
+        let dev = devs
+            .iter()
+            .find(|d| d.id == device_id)
+            .ok_or_else(|| AppError::device(format!("Device '{}' not found", device_id)))?;
+
+        let (number, color_str) = {
+            let inner = self.inner.lock();
+            // Invariant: Two configured mics never bind to the same device + channel
+            if inner.configured.iter().any(|m| m.device_id == device_id && m.channel == channel) {
+                return Err(AppError::device(format!(
+                    "Device '{}' input channel {} is already assigned to a mic",
+                    device_id, channel
+                )));
+            }
+            let num = get_lowest_free_mic_number(&inner.configured);
+            let used: Vec<String> = inner.configured.iter().filter_map(|m| m.color.clone()).collect();
+            let c = match color {
+                Some(ref s) if !s.trim().is_empty() => s.clone(),
+                _ => get_default_color(num, &used),
+            };
+            (num, c)
+        };
+
+        let now = chrono::Utc::now().timestamp();
+        let record = MicRecord {
+            number,
+            device_id: dev.id.clone(),
+            device_name: dev.display_name.clone(),
+            channel,
+            gain: 1.0,
+            created_at: now,
+            color: Some(color_str),
+        };
+
+        self.store.upsert_mic(&record).map_err(|e| AppError::internal(e.to_string()))?;
+
+        {
+            let mut inner = self.inner.lock();
+            inner.configured.push(record);
+            inner.devices = devs;
+        }
+
+        self.refresh_matching()?;
+        Ok(number)
+    }
+
+    pub fn remove_mic(&self, number: u32) -> Result<(), AppError> {
+        self.store.delete_mic(number).map_err(|e| AppError::internal(e.to_string()))?;
+
+        {
+            let mut inner = self.inner.lock();
+            inner.configured.retain(|m| m.number != number);
+            if let Some(s) = inner.streams.remove(&number) {
+                s.stream.stop();
+            }
+        }
+
+        self.refresh_matching()?;
+        Ok(())
+    }
+
+    pub fn set_gain(&self, number: u32, gain: f64) -> Result<(), AppError> {
+        let clamped = gain.clamp(0.1, 8.0);
+        self.store.update_mic_gain(number, clamped).map_err(|e| AppError::internal(e.to_string()))?;
+
+        {
+            let mut inner = self.inner.lock();
+            if let Some(m) = inner.configured.iter_mut().find(|m| m.number == number) {
+                m.gain = clamped;
+            }
+        }
+
+        self.sync_streams();
+        self.emit_mics_changed();
+        Ok(())
+    }
+
+    pub fn set_color(&self, number: u32, color: String) -> Result<(), AppError> {
+        self.store.update_mic_color(number, &color).map_err(|e| AppError::internal(e.to_string()))?;
+
+        {
+            let mut inner = self.inner.lock();
+            if let Some(m) = inner.configured.iter_mut().find(|m| m.number == number) {
+                m.color = Some(color);
+            }
+        }
+
+        self.emit_mics_changed();
+        Ok(())
+    }
+
+    pub fn set_device_latency(&self, device_id: String, ms: i64) -> Result<(), AppError> {
+        self.store.set_device_latency(&device_id, ms).map_err(|e| AppError::internal(e.to_string()))?;
+        self.emit_mics_changed();
+        Ok(())
+    }
+
+    pub fn get_device_latency(&self, device_id: &str) -> Result<i64, AppError> {
+        let lat = self.store.get_device_latency(device_id).map_err(|e| AppError::internal(e.to_string()))?;
+        Ok(lat.unwrap_or(50))
+    }
+
+    pub fn swap_mics(&self, a: u32, b: u32) -> Result<(), AppError> {
+        self.store.swap_mics(a, b).map_err(|e| AppError::internal(e.to_string()))?;
+
+        let updated = self.store.list_mics().unwrap_or_default();
+        {
+            let mut inner = self.inner.lock();
+            inner.configured = updated;
+            // Stop streams temporarily so sync_streams can rebind them to the new mic numbers
+            for (_, s) in inner.streams.drain() {
+                s.stream.stop();
+            }
+        }
+
+        self.refresh_matching()?;
+        Ok(())
+    }
+
+    pub fn listen(&self, request: MicListenRequest) -> Result<String, AppError> {
+        let lease_id = uuid::Uuid::new_v4().to_string();
+        let lease = Lease {
+            id: lease_id.clone(),
+            target: request.mics,
+            mode: request.mode,
+            created_at: std::time::Instant::now(),
+        };
+
+        {
+            let mut inner = self.inner.lock();
+            inner.leases.insert(lease_id.clone(), lease);
+        }
+
+        self.sync_streams();
+        self.ensure_levels_loop();
+        Ok(lease_id)
+    }
+
+    pub fn release(&self, lease_id: &str) -> Result<(), AppError> {
+        {
+            let mut inner = self.inner.lock();
+            inner.leases.remove(lease_id);
+        }
+
+        self.sync_streams();
+        Ok(())
+    }
+
+    pub fn release_all(&self) {
+        {
+            let mut inner = self.inner.lock();
+            inner.leases.clear();
+        }
+        self.sync_streams();
+    }
+
+    pub fn first_voice(&self, lease_id: &str, timeout_ms: u64, exclude: &[u32]) -> Result<u32, AppError> {
+        {
+            let inner = self.inner.lock();
+            if !inner.leases.contains_key(lease_id) {
+                return Err(AppError::device(format!("Lease '{}' is not active", lease_id)));
+            }
+        }
+
+        let start = std::time::Instant::now();
+        let max_duration = std::time::Duration::from_millis(timeout_ms.max(500));
+        let tick = std::time::Duration::from_millis(25);
+
+        let mut voiced_ms: HashMap<u32, u64> = HashMap::new();
+
+        while start.elapsed() < max_duration {
+            std::thread::sleep(tick);
+
+            let levels = {
+                let inner = self.inner.lock();
+                let mut res = Vec::new();
+                for (&num, active) in &inner.streams {
+                    if !exclude.contains(&num) {
+                        let (rms, voiced) = active.stream.get_live_level();
+                        res.push((num, rms, voiced));
+                    }
+                }
+                res
+            };
+
+            for (num, rms, voiced) in levels {
+                let is_voicing = voiced && rms >= 0.02;
+                let current = voiced_ms.entry(num).or_insert(0);
+                if is_voicing {
+                    *current += 25;
+                    if *current >= 300 {
+                        return Ok(num);
+                    }
+                } else {
+                    *current = current.saturating_sub(50);
+                }
+            }
+        }
+
+        Err(AppError::not_found("No voiced singing detected within timeout"))
+    }
+
+    fn refresh_matching(&self) -> Result<Vec<Mic>, AppError> {
+        let (rebinds, current_mics) = {
+            let inner = self.inner.lock();
+            let (resolved, rebinds) = match_mics_to_devices(&inner.configured, &inner.devices);
+
+            let mut mics = Vec::new();
+            for rm in resolved {
+                let lat = self.store.get_device_latency(&rm.device_id).unwrap_or(None).unwrap_or(50);
+                mics.push(Mic {
+                    number: rm.number,
+                    device_id: rm.device_id,
+                    device_name: rm.device_name,
+                    channel: rm.channel,
+                    gain: rm.gain,
+                    color: rm.color,
+                    connected: rm.status == MicStatus::Connected,
+                    status: rm.status,
+                    latency_ms: lat,
+                });
+            }
+            (rebinds, mics)
+        };
+
+        // Persist any device rebindings to SQLite store
+        for rb in rebinds {
+            tracing::info!(
+                "Rebound mic {} from '{}' to new device '{}' ('{}')",
+                rb.number, rb.old_device_id, rb.new_device_id, rb.new_device_name
+            );
+            let _ = self.store.rebind_mic(rb.number, &rb.new_device_id, &rb.new_device_name);
+            let _ = self.store.rebind_device_latency(&rb.old_device_id, &rb.new_device_id);
+
+            let mut inner = self.inner.lock();
+            if let Some(m) = inner.configured.iter_mut().find(|m| m.number == rb.number) {
+                m.device_id = rb.new_device_id;
+                m.device_name = rb.new_device_name;
+            }
+        }
+
+        self.sync_streams();
+        self.emit_mics_changed();
+        Ok(current_mics)
+    }
+
+    fn sync_streams(&self) {
+        let (mics, leases) = {
+            let inner = self.inner.lock();
+            let (resolved, _) = match_mics_to_devices(&inner.configured, &inner.devices);
+            let leases: Vec<Lease> = inner.leases.values().cloned().collect();
+            (resolved, leases)
+        };
+
+        let mut to_start = Vec::new();
+        let mut to_mode_change = Vec::new();
+        let mut to_stop = Vec::new();
+
+        {
+            let inner = self.inner.lock();
+            for rm in &mics {
+                let covered_leases: Vec<&Lease> = leases.iter().filter(|l| l.target.covers(rm.number)).collect();
+                if !covered_leases.is_empty() && rm.status == MicStatus::Connected {
+                    let effective_mode = if covered_leases.iter().any(|l| l.mode == MicListenMode::Pitch) {
+                        MicListenMode::Pitch
+                    } else {
+                        MicListenMode::Level
+                    };
+
+                    if let Some(active) = inner.streams.get(&rm.number) {
+                        if active.mode != effective_mode {
+                            to_mode_change.push((rm.number, effective_mode));
+                        }
+                    } else {
+                        to_start.push((rm.clone(), effective_mode));
+                    }
+                } else if inner.streams.contains_key(&rm.number) {
+                    to_stop.push(rm.number);
+                }
+            }
+
+            for num in inner.streams.keys() {
+                if !mics.iter().any(|m| m.number == *num) && !to_stop.contains(num) {
+                    to_stop.push(*num);
+                }
+            }
+        }
+
+        // Apply stream stops
+        for num in to_stop {
+            let mut inner = self.inner.lock();
+            if let Some(s) = inner.streams.remove(&num) {
+                s.stream.stop();
+            }
+        }
+
+        // Apply stream mode changes
+        for (num, mode) in to_mode_change {
+            let mut inner = self.inner.lock();
+            if let Some(active) = inner.streams.get_mut(&num) {
+                active.stream.set_pitch_enabled(mode == MicListenMode::Pitch);
+                active.mode = mode;
+            }
+        }
+
+        // Apply stream starts
+        for (rm, mode) in to_start {
+            let (tx, rx) = crossbeam_channel::unbounded::<PitchResult>();
+            let stream_res = karaoke_audio::start_mic_stream_with_options(
+                Some(&rm.device_id),
+                Some(rm.channel),
+                Some(rm.gain as f32),
+                mode == MicListenMode::Pitch,
+                Some(tx),
+            );
+
+            match stream_res {
+                Ok(stream) => {
+                    let app_opt = self.app_handle.read().clone();
+                    let mic_num = rm.number;
+
+                    std::thread::spawn(move || {
+                        while let Ok(pitch) = rx.recv() {
+                            if let Some(ref app) = app_opt {
+                                let _ = app.emit("mic_pitch", &MicPitchEvent {
+                                    number: mic_num,
+                                    pitch,
+                                });
+                            }
+                        }
+                    });
+
+                    let mut inner = self.inner.lock();
+                    inner.streams.insert(rm.number, ActiveStream { stream, mode });
+                }
+                Err(e) => {
+                    tracing::warn!("Failed to open mic stream for mic {}: {}", rm.number, e);
+                }
+            }
+        }
+    }
+
+    fn ensure_levels_loop(&self) {
+        let inner = self.inner.lock();
+        if inner.levels_active.load(Ordering::Relaxed) {
+            return;
+        }
+        inner.levels_active.store(true, Ordering::SeqCst);
+
+        let levels_active = inner.levels_active.clone();
+        let app_handle_clone = Arc::clone(&self.app_handle);
+        let inner_clone = Arc::clone(&self.inner);
+
+        // 20 Hz loop: emits mic_levels event every 50ms while at least one lease is active
+        std::thread::spawn(move || {
+            while levels_active.load(Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+
+                let mut levels = Vec::new();
+                let has_leases = {
+                    let inner = inner_clone.lock();
+                    if inner.leases.is_empty() {
+                        false
+                    } else {
+                        for (&num, active) in &inner.streams {
+                            let (rms, voiced) = active.stream.get_live_level();
+                            levels.push(MicLevel {
+                                number: num,
+                                rms,
+                                voiced,
+                            });
+                        }
+                        true
+                    }
+                };
+
+                if !has_leases {
+                    break;
+                }
+
+                levels.sort_by_key(|l| l.number);
+                if let Some(ref app) = *app_handle_clone.read() {
+                    let _ = app.emit("mic_levels", &MicLevelsEvent(levels));
+                }
+            }
+            levels_active.store(false, Ordering::SeqCst);
+        });
+    }
+
+    fn emit_mics_changed(&self) {
+        if let Some(ref app) = *self.app_handle.read() {
+            let mics = {
+                let inner = self.inner.lock();
+                let (resolved, _) = match_mics_to_devices(&inner.configured, &inner.devices);
+                let mut list = Vec::new();
+                for rm in resolved {
+                    let lat = self.store.get_device_latency(&rm.device_id).unwrap_or(None).unwrap_or(50);
+                    list.push(Mic {
+                        number: rm.number,
+                        device_id: rm.device_id,
+                        device_name: rm.device_name,
+                        channel: rm.channel,
+                        gain: rm.gain,
+                        color: rm.color,
+                        connected: rm.status == MicStatus::Connected,
+                        status: rm.status,
+                        latency_ms: lat,
+                    });
+                }
+                list
+            };
+            let _ = app.emit("mics_changed", &MicsChangedEvent { mics });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_matching_rule_1_exact_device_id_match() {
+        let configured = vec![MicRecord {
+            number: 1,
+            device_id: "dev-exact-1".to_string(),
+            device_name: "Focusrite 2i2".to_string(),
+            channel: 1,
+            gain: 1.0,
+            created_at: 100,
+            color: Some("blue".to_string()),
+        }];
+
+        let devices = vec![AudioDeviceInfo {
+            id: "dev-exact-1".to_string(),
+            name: "Focusrite 2i2".to_string(),
+            display_name: "Focusrite 2i2".to_string(),
+            default: true,
+            max_channels: 2,
+        }];
+
+        let (resolved, rebinds) = match_mics_to_devices(&configured, &devices);
+        assert_eq!(resolved.len(), 1);
+        assert_eq!(resolved[0].number, 1);
+        assert_eq!(resolved[0].status, MicStatus::Connected);
+        assert_eq!(resolved[0].device_id, "dev-exact-1");
+        assert!(rebinds.is_empty());
+    }
+
+    #[test]
+    fn test_matching_rule_2_id_gone_single_candidate_rebinds() {
+        let configured = vec![MicRecord {
+            number: 1,
+            device_id: "dev-old-usb".to_string(),
+            device_name: "USB Mic".to_string(),
+            channel: 1,
+            gain: 1.5,
+            created_at: 100,
+            color: Some("red".to_string()),
+        }];
+
+        let devices = vec![AudioDeviceInfo {
+            id: "dev-new-usb-port".to_string(),
+            name: "USB Mic".to_string(),
+            display_name: "USB Mic".to_string(),
+            default: true,
+            max_channels: 2,
+        }];
+
+        let (resolved, rebinds) = match_mics_to_devices(&configured, &devices);
+        assert_eq!(resolved.len(), 1);
+        assert_eq!(resolved[0].number, 1);
+        assert_eq!(resolved[0].status, MicStatus::Connected);
+        assert_eq!(resolved[0].device_id, "dev-new-usb-port");
+
+        assert_eq!(rebinds.len(), 1);
+        assert_eq!(rebinds[0].old_device_id, "dev-old-usb");
+        assert_eq!(rebinds[0].new_device_id, "dev-new-usb-port");
+    }
+
+    #[test]
+    fn test_matching_rule_3_multiple_candidates_needs_identifying() {
+        let configured = vec![MicRecord {
+            number: 1,
+            device_id: "dev-old-1".to_string(),
+            device_name: "Identical Wireless Mic".to_string(),
+            channel: 1,
+            gain: 1.0,
+            created_at: 100,
+            color: Some("green".to_string()),
+        }];
+
+        let devices = vec![
+            AudioDeviceInfo {
+                id: "dev-cand-1".to_string(),
+                name: "Identical Wireless Mic".to_string(),
+                display_name: "Identical Wireless Mic".to_string(),
+                default: false,
+                max_channels: 1,
+            },
+            AudioDeviceInfo {
+                id: "dev-cand-2".to_string(),
+                name: "Identical Wireless Mic".to_string(),
+                display_name: "Identical Wireless Mic (2)".to_string(),
+                default: false,
+                max_channels: 1,
+            },
+        ];
+
+        let (resolved, rebinds) = match_mics_to_devices(&configured, &devices);
+        assert_eq!(resolved.len(), 1);
+        assert_eq!(resolved[0].number, 1);
+        assert_eq!(resolved[0].status, MicStatus::NeedsIdentifying);
+        assert!(rebinds.is_empty());
+    }
+
+    #[test]
+    fn test_matching_rule_4_nothing_missing() {
+        let configured = vec![MicRecord {
+            number: 1,
+            device_id: "dev-missing".to_string(),
+            device_name: "Desk Mic".to_string(),
+            channel: 1,
+            gain: 1.0,
+            created_at: 100,
+            color: Some("cyan".to_string()),
+        }];
+
+        let devices = vec![AudioDeviceInfo {
+            id: "dev-other".to_string(),
+            name: "Other Device".to_string(),
+            display_name: "Other Device".to_string(),
+            default: true,
+            max_channels: 2,
+        }];
+
+        let (resolved, rebinds) = match_mics_to_devices(&configured, &devices);
+        assert_eq!(resolved.len(), 1);
+        assert_eq!(resolved[0].status, MicStatus::Missing);
+        assert!(rebinds.is_empty());
+    }
+
+    #[test]
+    fn test_matching_two_mics_never_bind_to_same_device_and_channel() {
+        let configured = vec![
+            MicRecord {
+                number: 1,
+                device_id: "shared-dev".to_string(),
+                device_name: "AudioBox".to_string(),
+                channel: 1,
+                gain: 1.0,
+                created_at: 100,
+                color: Some("blue".to_string()),
+            },
+            MicRecord {
+                number: 2,
+                device_id: "old-broken-id".to_string(),
+                device_name: "AudioBox".to_string(),
+                channel: 1,
+                gain: 1.0,
+                created_at: 101,
+                color: Some("red".to_string()),
+            },
+        ];
+
+        let devices = vec![AudioDeviceInfo {
+            id: "shared-dev".to_string(),
+            name: "AudioBox".to_string(),
+            display_name: "AudioBox".to_string(),
+            default: true,
+            max_channels: 2,
+        }];
+
+        let (resolved, rebinds) = match_mics_to_devices(&configured, &devices);
+        assert_eq!(resolved.len(), 2);
+        // Mic 1 took (shared-dev, 1) via exact match
+        assert_eq!(resolved[0].number, 1);
+        assert_eq!(resolved[0].status, MicStatus::Connected);
+        assert_eq!(resolved[0].device_id, "shared-dev");
+
+        // Mic 2 cannot rebind to (shared-dev, 1) because it's already assigned
+        assert_eq!(resolved[1].number, 2);
+        assert_eq!(resolved[1].status, MicStatus::Missing);
+        assert!(rebinds.is_empty());
+    }
+
+    #[test]
+    fn test_lowest_free_number_and_color_defaulting() {
+        let mics = vec![
+            MicRecord {
+                number: 1,
+                device_id: "d1".to_string(),
+                device_name: "m1".to_string(),
+                channel: 1,
+                gain: 1.0,
+                created_at: 1,
+                color: Some("blue".to_string()),
+            },
+            MicRecord {
+                number: 3,
+                device_id: "d3".to_string(),
+                device_name: "m3".to_string(),
+                channel: 1,
+                gain: 1.0,
+                created_at: 3,
+                color: Some("red".to_string()),
+            },
+        ];
+
+        assert_eq!(get_lowest_free_mic_number(&mics), 2);
+
+        let used = vec!["cyan".to_string(), "pink".to_string()];
+        let default_c = get_default_color(2, &used);
+        assert_eq!(default_c, "amber");
+    }
+}

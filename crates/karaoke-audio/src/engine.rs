@@ -1,4 +1,5 @@
 use crate::dsp::soft_clip;
+use crate::input::AudioDeviceInfo;
 use crate::playback::{decode_all_interleaved, open_audio_stream_with_pitch, AudioClock, PlaybackState, StreamingAudio};
 use anyhow::{Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -496,6 +497,7 @@ pub struct EngineInner {
     pub sfx_state: parking_lot::Mutex<SfxState>,
     pub ui_sounds: parking_lot::RwLock<UiSoundBuffers>,
     pub app_data_dir: Option<PathBuf>,
+    pub input_device_listener: parking_lot::Mutex<Option<Box<dyn Fn(Vec<AudioDeviceInfo>) + Send + Sync + 'static>>>,
 }
 
 impl EngineInner {
@@ -650,6 +652,7 @@ impl AudioEngine {
             sfx_state: parking_lot::Mutex::new(SfxState::new()),
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
             app_data_dir: app_data_dir.map(Path::to_path_buf),
+            input_device_listener: parking_lot::Mutex::new(None),
         });
 
         Arc::new(Self {
@@ -695,11 +698,15 @@ impl AudioEngine {
             sfx_state: parking_lot::Mutex::new(SfxState::new()),
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
             app_data_dir: app_data_dir.map(Path::to_path_buf),
+            input_device_listener: parking_lot::Mutex::new(None),
         });
 
         let inner_worker = Arc::clone(&inner);
         let worker_thread = std::thread::spawn(move || {
             let mut current_stream: Option<cpal::Stream> = None;
+            let mut last_input_scan = std::time::Instant::now();
+            let mut last_input_sig = String::new();
+            let mut input_scan_interval = std::time::Duration::from_millis(2000);
 
             while inner_worker.running.load(Ordering::Relaxed) {
                 let host = cpal::default_host();
@@ -766,6 +773,39 @@ impl AudioEngine {
                     }
                 }
 
+                // Poll input devices for hot-plug / disconnect / fake mic changes
+                if last_input_scan.elapsed() >= input_scan_interval {
+                    let start = std::time::Instant::now();
+                    last_input_scan = start;
+                    if let Ok(devs) = crate::input::list_input_devices() {
+                        let scan_duration = start.elapsed();
+                        if scan_duration > input_scan_interval {
+                            tracing::warn!(
+                                "Input device enumeration took {:?}, backing off interval to {:?}",
+                                scan_duration,
+                                scan_duration * 2
+                            );
+                            input_scan_interval = scan_duration * 2;
+                        } else if input_scan_interval > std::time::Duration::from_millis(2000) {
+                            input_scan_interval = std::time::Duration::from_millis(2000);
+                        }
+
+                        let sig = devs
+                            .iter()
+                            .map(|d| format!("{}:{}:{}", d.id, d.name, d.max_channels))
+                            .collect::<Vec<_>>()
+                            .join(";");
+
+                        if sig != last_input_sig {
+                            last_input_sig = sig;
+                            let listener = inner_worker.input_device_listener.lock();
+                            if let Some(ref cb) = *listener {
+                                cb(devs);
+                            }
+                        }
+                    }
+                }
+
                 std::thread::sleep(std::time::Duration::from_millis(500));
             }
         });
@@ -774,6 +814,13 @@ impl AudioEngine {
             inner,
             _worker: parking_lot::Mutex::new(Some(worker_thread)),
         }))
+    }
+
+    pub fn on_input_devices_changed<F>(&self, callback: F)
+    where
+        F: Fn(Vec<AudioDeviceInfo>) + Send + Sync + 'static,
+    {
+        *self.inner.input_device_listener.lock() = Some(Box::new(callback));
     }
 
     pub fn attach_song(&self, session: Arc<SongSession>) {

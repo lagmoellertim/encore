@@ -215,7 +215,11 @@ export async function audioDevices(): Promise<any[]> {
   return (await browser.execute(async () => {
     const internals = (window as any).__TAURI_INTERNALS__;
     if (!internals) return [];
-    return await internals.invoke('get_audio_devices');
+    try {
+      return await internals.invoke('input_devices_list');
+    } catch {
+      return await internals.invoke('get_audio_devices');
+    }
   })) as any[];
 }
 
@@ -227,11 +231,17 @@ export async function injectPitch(options: InjectPitchOptions): Promise<{ packet
     const duration = opts.duration_ms || 0;
     const interval = opts.interval_ms || 10;
     const count = duration > 0 ? Math.max(1, Math.floor(duration / interval)) : 1;
+    let micNum = opts.mic;
+    if (micNum === undefined && opts.mic_id) {
+      const match = String(opts.mic_id).match(/\d+/);
+      micNum = match ? parseInt(match[0], 10) : 1;
+    }
+    if (micNum === undefined) micNum = 1;
 
     for (let i = 0; i < count; i++) {
       try {
         await internals.invoke('debug_inject_pitch', {
-          micId: opts.mic_id,
+          mic: micNum,
           midi: opts.midi,
           clarity: opts.clarity ?? 0.9,
           rms: opts.rms ?? 0.1,
