@@ -1,0 +1,262 @@
+# Phase 0 — Clear the ground
+
+> **Status:** planned · 2026-11-02 · Part of [../ROADMAP.md](../ROADMAP.md).
+> **Goal:** less code, one reliable way to verify, nothing ambiguous left. **No new user-facing features.** The old flow (song select → lobby → gameplay → results, downloader, settings) keeps working throughout.
+
+## Exit criteria
+
+Phase 0 is done when **all** of these hold:
+
+1. `./scripts/verify.sh` is green and runs the dev harness self-test, Rust tests (including the pitch golden test), the frontend build and the e2e suite.
+2. From a **fresh worktree**, an AI client using only the dev harness can build and launch the app, take a screenshot, press keys, read the screen, run JS that returns a value, read Rust + webview logs, restart the app after a code change and see the change.
+3. The app contains no vocal FX, echo cancellation, mic monitoring or AI sync code, and none of the dead files listed in 0.7.
+4. The embedded MCP server and the MCP daemon are gone.
+5. Muted mode is actually silent.
+6. Debug tools (telemetry HUD, F9 recorder, pitch trace, glitch recorder) exist only in debug builds.
+7. `AGENTS.md`, `.mcp.json` and `opencode.json` describe the new setup; no doc points at removed code.
+
+## Rules for every changeset
+
+- One changeset = one commit, in the order below. Each must leave the app runnable.
+- Before committing: `./scripts/verify.sh`, plus the **smoke walk** (below) through the harness once it exists (from 0.4 on; before that, manually).
+- Conventional commit message with the changeset id in the body (e.g. `Phase 0.8`).
+- If a step uncovers something not in this plan, write it down in "Findings" at the end of this file instead of widening the changeset.
+
+**Smoke walk** (used from 0.4 on): start the app muted with the sample library → screenshot of song select → arrow keys + Enter into the lobby → start a song → `inject_pitch` a few notes → Escape/pause → quit to results → back. Check the logs for errors.
+
+---
+
+## Changesets
+
+### 0.0 Baseline
+
+Record where we stand so later steps can be compared.
+
+- Run `./scripts/verify.sh`; write the result (pass/fail per stage, durations) into "Findings".
+- Note known failures; don't fix them here.
+
+**Done when:** the baseline is written down.
+
+### 0.1 Repo hygiene and a deterministic e2e test
+
+| Change | Detail |
+| --- | --- |
+| Untrack debug output | `git rm --cached debug_pitch_trace.json`; add `debug_pitch_trace.json`, `debug_singing.wav`, `library_folders.json`, `/target/dev-harness/` to `.gitignore`. |
+| Test library override | New env var `AURA_LIBRARY_DIR` (debug builds only): when set, the app scans only that folder and ignores `library_folders.json`. |
+| Fix `tests/e2e/app.spec.ts` | Run against `AURA_LIBRARY_DIR=./songs` (4 songs) instead of whatever the developer's library is; drop the hard-coded `"73 TRACKS"`; save the screenshot to `target/e2e/` instead of a machine-specific temp path. |
+| `wdio.conf.ts` | Pass `AURA_LIBRARY_DIR`, `AURA_MUTE=1` to the app. |
+
+**Done when:** the e2e suite passes on any machine with a fresh checkout.
+
+### 0.2 Logging foundation
+
+The harness can only show what the app writes.
+
+| Change | Detail |
+| --- | --- |
+| Rust logging | Initialise `tracing-subscriber` in `run()` (stderr, `RUST_LOG`-style filter, default `info`, `aura=debug` in debug builds). Replace `println!`/`eprintln!` in `lib.rs` and `karaoke-audio` with `tracing` macros. |
+| Webview console forwarding | Debug builds only: a small bootstrap in `main.tsx` wraps `console.{log,info,warn,error}`, `window.onerror` and `unhandledrejection`, and sends each entry to a new debug command `debug_console(level, message, stack?)`, which logs it with target `webview`. |
+
+**Done when:** a `console.error` in the webview and a Rust `warn!` both show up on the app's stderr with level and source.
+
+### 0.3 Dev harness — spike
+
+Prove the risky parts before building the whole thing. Throwaway script in `tools/dev-harness/spike.ts`, not committed if it fails.
+
+Must show:
+
+1. Spawn `target/debug/aura-karaoke` with `TAURI_WEBDRIVER_PORT=<free port>` (port chosen by binding `:0` first).
+2. Attach WebdriverIO `remote()` to the embedded driver (`tauri-plugin-wdio-webdriver`) and open a session.
+3. `executeScript` **returns values** (the current `eval_js` can't).
+4. `browser.keys(...)` reaches the app's `keydown` handlers (real key events, not synthetic `dispatchEvent`).
+5. A screenshot works while the window is **hidden** (`AURA_HEADLESS=1`).
+6. `window.__TAURI_INTERNALS__.invoke('get_audio_devices')` via `executeScript` returns data.
+
+Fallbacks, decided in the spike:
+
+- (2) fails → drive the app through `@wdio/tauri-service` programmatically.
+- (5) fails → headless means "window moved off-screen and not focused" instead of hidden.
+
+**Done when:** each point is confirmed or its fallback chosen; results go into "Findings".
+
+### 0.4 Dev harness
+
+A standalone MCP server that owns the app's lifecycle. It never runs inside the app.
+
+**Location and runtime:** `tools/dev-harness/`, TypeScript run directly by Node ≥ 23 (native type stripping, no build step). Dependencies: `@modelcontextprotocol/sdk`, `webdriverio`. State per worktree in `target/dev-harness/` (pid file, logs, screenshots).
+
+**Lifecycle**
+
+- `app_start` builds before launching, so code is never stale:
+  1. `npm --prefix apps/desktop run build` if any file under `apps/desktop/src`, `index.html` or the Vite/Tailwind config is newer than `apps/desktop/dist/index.html`. The debug binary embeds `dist/`, so a stale frontend build means a stale app.
+  2. `cargo build --bin aura-karaoke` (incremental; build output goes to the log, errors are returned to the caller).
+- Kills a leftover app from a previous harness run (pid file) before launching.
+- Lifecycle calls are serialised (one at a time); concurrent UI calls wait for a running start.
+- UI and app tools start the app with default options if it isn't running, and say so in their result.
+- The app is killed when the harness exits.
+
+**Tools**
+
+| Tool | Parameters | Returns |
+| --- | --- | --- |
+| `app_start` | `headless` (default true), `muted` (default true), `library_dir` (default `./songs`), `fake_mics` (list of WAV paths, see 0.5), `rebuild` (default true) | pid, WebDriver port, build summary, startup time |
+| `app_restart` | same as `app_start`; omitted options reuse the last ones | same as `app_start` |
+| `app_stop` | — | exit code |
+| `app_status` | — | running?, pid, uptime, options, last exit code and the last 20 log lines if it crashed |
+| `logs` | `since` (cursor from the previous call), `level` (min), `source` (`rust` / `webview` / `build`), `grep`, `limit` (default 200) | log lines + next cursor |
+| `screenshot` | `save_to` (optional) | PNG image, saved path |
+| `press` | `keys` (list, e.g. `["ArrowDown","Enter"]`), `repeat`, `delay_ms` | ok |
+| `click` | `selector` or `text` or `x`/`y` | ok / not found |
+| `read_screen` | `include_text` (default true) | window title, current screen (`data-screen` attribute on the root), focused element (tag, text, `data-testid`), visible text (trimmed), viewport size |
+| `eval_js` | `code` (may be async; last expression or `return` value) | JSON value or the thrown error with stack |
+| `app_state` | — | output of debug command `debug_state`: active mics, playback state, library size, plugins |
+| `library` | `query`, `limit` | songs (via `scan_library`) |
+| `audio_devices` | — | input devices (via `get_audio_devices`) |
+| `inject_pitch` | `mic_id`, `midi`, `clarity` (default 0.9), `rms` (default 0.1), `duration_ms` (default 0 = one packet), `interval_ms` (default 10) | packets sent |
+| `record_voice_sample` | `seconds` (default 5) | paths of the WAV and pitch trace |
+
+Gamepad input is out of scope here (WebDriver can't emulate it); it gets a debug hook when the new input model lands in Phase 1.
+
+**Self-test:** `node tools/dev-harness/selftest.ts` runs `app_start` → `read_screen` → `press` → `screenshot` → `eval_js` (`return 1+1`) → `logs` → `app_restart` → `app_stop` against the sample library. It's added to `verify.sh` as its own stage.
+
+**Done when:** the self-test passes twice in a row and from a second worktree at the same time.
+
+### 0.5 Debug commands; remove the embedded MCP server
+
+| Change | Detail |
+| --- | --- |
+| Debug-only Tauri commands | `debug_state`, `debug_inject_pitch` (emits the same `mic_pitch_detected`/`player_pitch_detected` events the mics do), `debug_console` (from 0.2). Registered only under `#[cfg(debug_assertions)]`. The existing `record_voice_debug_sample` and `save_pitch_debug_trace` move to the same debug-only group. |
+| Delete | `apps/desktop/src-tauri/src/mcp/`, the `--mcp` flag, `AURA_MCP_PORT`, the HTTP loopback server, `scripts/aurakaraoke-mcp-daemon.mjs`. |
+| Registration | `.mcp.json` and `opencode.json` run `node tools/dev-harness/main.ts`. |
+| `opencode.json` | Agents and commands mention the harness instead of "Playwright MCP tools". |
+
+**Done when:** the smoke walk works through the harness, and `grep -r "mcp::" apps/desktop/src-tauri` finds nothing.
+
+### 0.6 Fake mic input and the pitch golden test
+
+Reproducible pitch input, so the audio cuts that follow can be checked without anyone singing.
+
+| Change | Detail |
+| --- | --- |
+| Extract the per-chunk processing | Move the work done inside the CPAL input callback in `karaoke-audio/src/input.rs` (channel pick, gain + soft limit, pitch detection, event emission, debug capture) into a `MicProcessor` that takes sample chunks. The CPAL callback just calls it. No behaviour change. |
+| Fake input source | Debug builds: `AURA_FAKE_MICS=path1.wav,path2.wav` adds input devices `Fake mic 1 (path1.wav)`, …; a thread reads each WAV at real-time pace (10 ms chunks) and loops it, feeding a `MicProcessor`. The harness passes `fake_mics` through this variable. |
+| Fixtures | `crates/karaoke-audio/tests/fixtures/`: a synthesised fixture (pure tones, a slow glide over two octaves, vibrato, silence and noise gaps, a low "breath" burst below 75 Hz). Optional: one short real voice clip recorded with F9 by the team. |
+| Golden test | `cargo test -p karaoke-audio pitch_golden`: runs each fixture through `MicProcessor` and compares the pitch output frame by frame with a stored JSON (tolerance ±0.05 semitones, same voiced/unvoiced decision). `UPDATE_GOLDEN=1` rewrites the baselines. |
+
+**Done when:** the golden test passes and is stable across 10 runs, and the smoke walk works with a fake mic instead of `inject_pitch`.
+
+### 0.7 Truly silent muted mode
+
+Today `AURA_MUTE=1` only zeroes guide vocals and mic monitoring; **the backing track still plays.**
+
+- Add a master output gain to the playback engine; muted mode sets it to 0. Clock, decoding and position are unaffected.
+- Library preview (`useAudioPreview`, HTML audio) also stays silent in muted mode: the frontend reads a `muted` flag from a new `get_runtime_flags` command.
+
+**Done when:** a muted song produces only zero samples at the output, and the playback position still advances.
+
+### 0.8 Delete dead code
+
+Checked on the clean tree (2026-11-02): not imported anywhere.
+
+| Delete | Note |
+| --- | --- |
+| `apps/desktop/src/components/SettingsView.tsx` | 1.4k lines; replaced by `ConsoleSettingsDeck` long ago. |
+| `apps/desktop/src/components/ui/GameControls.tsx` | Only used by `SettingsView`. |
+| `apps/desktop/src/components/Navbar.tsx` | |
+| `plugins/example-downloader/` | Empty folder. |
+| Exports in `api.ts` / `types.ts` only those files used | Check with the TypeScript build after deleting. |
+
+Not dead (still used, removed later with their screens): `AiSyncModal` (cut in 0.9), `QuickJumpOverlay`, `TopGameBar`.
+
+**Done when:** build and e2e pass; `npx ts-prune` (or a grep) shows no new unused exports introduced by the deletion.
+
+### 0.9 Cut AI sync / LRCLIB
+
+| Layer | Remove |
+| --- | --- |
+| Workspace | `crates/karaoke-ai-sync` (and its entry in `Cargo.toml` members and the app's dependencies). |
+| Core | `karaoke-core/src/alignment/` (only used by ai-sync) and its `pub mod`/test. |
+| Tauri | Commands `fetch_lrclib_lyrics`, `start_auto_sync`, the `auto_sync_progress` event. |
+| Library scan | The "audio without an UltraStar `.txt`" branch in the scanner, which lists unplayable songs flagged `needs_sync`; the `needs_sync` field in `SongSummary` and `types.ts`. Such folders are simply not songs any more. |
+| Frontend | `AiSyncModal.tsx`; its use in `SongSelectionStage`; `onOpenAiSync` in `ReadyLobbyScreen`; `fetchLrcLibLyrics`, `startAutoSync` and their types in `api.ts`/`types.ts`. |
+
+**Done when:** `cargo test --workspace`, build and e2e pass; the library count for `./songs` is unchanged (all 4 sample songs have `.txt` files).
+
+### 0.10 Cut vocal FX and mic monitoring
+
+These two go together: the monitor hub runs the vocal FX chain.
+
+| Layer | Remove / change |
+| --- | --- |
+| `karaoke-audio` | `vocal_fx.rs`, `mic_monitor.rs`; their `pub use`. Move `soft_clip` (still used for mic gain limiting in `input.rs` and the output limiter in `playback.rs`) into a small `dsp.rs`. |
+| Input | The `monitor_hub` parameter and the "feed monitor hub" branches in `input.rs`; `start_standalone_monitor_stream`. |
+| Playback | The mic mix in the output callback (`mic_mono_batch`, `mic_gain`, the "mic plays while paused" branch). Output = music only, through the limiter and the master gain from 0.7. |
+| Tauri | `AppState.mic_monitor`, `mic_playback_volume`, `test_monitor_stream`; commands `get_vocal_fx_settings`, `set_vocal_fx_settings`, `get_mic_playback_volume`, `set_mic_playback_volume`, `set_media_mic_volume`; the monitor stream started when a player mic starts. |
+| Frontend | Settings categories `vocalfx` and the mic volume slider in `ConsoleSettingsDeck`; the mic volume control and `aura_mic_playback_volume` key in `GameplayView`; related `api.ts` functions and types (`VocalFxConfig`, `DEFAULT_VOCAL_FX`, `VOCAL_FX_PRESETS`). |
+
+**Done when:** pitch golden test unchanged, smoke walk with a fake mic shows notes being hit, nothing from the mic is audible.
+
+### 0.11 Cut echo cancellation
+
+Echo cancellation defaults to **off**, but the canceller object still sits in the mic path whenever a speaker reference exists (always, today), and the F9 debug capture lives inside that branch.
+
+| Layer | Remove / change |
+| --- | --- |
+| `karaoke-audio` | `echo_canceller.rs` (`AcousticEchoCanceller`, `SpeakerReferenceBuffer`, `measure_acoustic_delay`, configs). |
+| Input | `start_mic_pitch_tracking_with_aec`, the canceller branch; the F9 debug capture moves into `MicProcessor` (one path for all mics). |
+| Playback | `reference_buffer` and the reference push in the output callback; `new_with_reference` / `start_with_reference` collapse into the plain constructors. |
+| Tauri | `AppState.speaker_reference`, `echo_config`; commands `get_echo_cancellation_settings`, `set_echo_cancellation_settings`, `run_room_echo_calibration`. |
+| Frontend | Settings category `echo` in `ConsoleSettingsDeck`; `EchoCancellerConfig`, `EchoCalibrationResult` and the api functions. |
+
+**Done when:** pitch golden test unchanged (proves the disabled canceller was a pass-through), F9 recording still produces a WAV, smoke walk passes.
+
+### 0.12 Debug tooling only in debug builds
+
+| Tool | Change |
+| --- | --- |
+| Telemetry HUD (D) + glitch recorder | Rendered and keyed only when `import.meta.env.DEV`; the glitch detection logic stays where it is (AGENTS.md §6.6 still applies) but only runs in debug builds. |
+| F9 recorder, pitch trace | Key handler only in debug builds; commands are already debug-only (0.5). Files go to `<app data dir>/debug/` with a timestamp instead of the working directory; the command returns the path. |
+| Release check | `cargo build --release` + `npm run build` must not contain `debug_inject_pitch`, `debug_state` or the HUD (grep the bundle). |
+
+**Done when:** a release build has none of the debug tools, a debug build has all of them.
+
+### 0.13 Docs reset
+
+| File | Change |
+| --- | --- |
+| `AGENTS.md` | §2 commands (harness, self-test); §4 repo map (removed crates and files, `tools/dev-harness`); §5 rewritten for the harness; §7 screen specs marked superseded by [UX_CONCEPT.md](../UX_CONCEPT.md); §8 diagnostics as debug-only; §9 open questions replaced with a pointer to the decisions in the concept and roadmap; new rule "Rust thinks, the frontend draws". |
+| `docs/screens/*.md` (current specs) | Banner: superseded by the concept; rewritten when the screen is rebuilt. |
+| `docs/ARCHITECTURE_AND_LEARNINGS.md` | Remove or mark historical the sections about echo cancellation, vocal FX, mic monitoring and AI sync. |
+| `README.md`, `CLAUDE.md` | Point at the harness instead of the MCP daemon. |
+| `opencode.json` | Instructions include `docs/UX_CONCEPT.md` and `docs/ROADMAP.md`. |
+
+**Done when:** a search for `mcp-daemon`, `vocal_fx`, `echo_cancel`, `mic_monitor`, `ai-sync`, `lrclib` in `docs/`, `AGENTS.md`, `README.md` finds only historical notes.
+
+---
+
+## Order and dependencies
+
+```
+0.0 ─► 0.1 ─► 0.2 ─► 0.3 ─► 0.4 ─► 0.5 ─► 0.6 ─┬─► 0.7 ─► 0.10 ─► 0.11 ─► 0.12 ─► 0.13
+                                              ├─► 0.8
+                                              └─► 0.9
+```
+
+- 0.1–0.5 come first: every later cut is verified through the harness.
+- 0.6 (golden test) must land before 0.10 and 0.11, which touch the mic path.
+- 0.7 before 0.10, because 0.10 makes the output "music only" through the master gain.
+- 0.8 and 0.9 are independent of the audio work and can happen in any order after 0.5.
+
+## Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| Embedded WebDriver can't screenshot a hidden window or attach from a plain `remote()` | Spike 0.3 decides the fallback before anything is built on it. |
+| Extracting `MicProcessor` changes pitch behaviour subtly | Within 0.6, first capture baselines by running the fixtures through the existing detector (`karaoke-core::pitch`, which is already pure) with the current gain/limit code copied verbatim; then do the extraction as a pure move and require the same output. |
+| Removing the mic mix changes playback timing (the clock is advanced in the output callback) | Smoke walk compares song position against wall time over 60 s before and after. |
+| Old settings screen shows empty categories after cuts | Each cut removes its category from `ConsoleSettingsDeck` in the same changeset; the e2e suite opens Settings. |
+| Node version without native TypeScript | Harness checks `process.version` on start and fails with a clear message (needs ≥ 23.6). |
+
+## Findings
+
+*(filled in while executing Phase 0)*
