@@ -1,0 +1,4365 @@
+[
+  {
+    "frame": 0,
+    "voiced": false
+  },
+  {
+    "frame": 1,
+    "voiced": false
+  },
+  {
+    "frame": 2,
+    "voiced": false
+  },
+  {
+    "frame": 3,
+    "voiced": false
+  },
+  {
+    "frame": 4,
+    "voiced": false
+  },
+  {
+    "frame": 5,
+    "voiced": false
+  },
+  {
+    "frame": 6,
+    "voiced": false
+  },
+  {
+    "frame": 7,
+    "voiced": false
+  },
+  {
+    "frame": 8,
+    "voiced": false
+  },
+  {
+    "frame": 9,
+    "voiced": false
+  },
+  {
+    "frame": 10,
+    "voiced": false
+  },
+  {
+    "frame": 11,
+    "voiced": false
+  },
+  {
+    "frame": 12,
+    "voiced": false
+  },
+  {
+    "frame": 13,
+    "voiced": false
+  },
+  {
+    "frame": 14,
+    "voiced": false
+  },
+  {
+    "frame": 15,
+    "voiced": false
+  },
+  {
+    "frame": 16,
+    "voiced": false
+  },
+  {
+    "frame": 17,
+    "voiced": false
+  },
+  {
+    "frame": 18,
+    "voiced": false
+  },
+  {
+    "frame": 19,
+    "voiced": false
+  },
+  {
+    "frame": 20,
+    "voiced": false
+  },
+  {
+    "frame": 21,
+    "voiced": false
+  },
+  {
+    "frame": 22,
+    "voiced": false
+  },
+  {
+    "frame": 23,
+    "voiced": false
+  },
+  {
+    "frame": 24,
+    "voiced": false
+  },
+  {
+    "frame": 25,
+    "voiced": false
+  },
+  {
+    "frame": 26,
+    "voiced": false
+  },
+  {
+    "frame": 27,
+    "voiced": false
+  },
+  {
+    "frame": 28,
+    "voiced": false
+  },
+  {
+    "frame": 29,
+    "voiced": false
+  },
+  {
+    "frame": 30,
+    "voiced": false
+  },
+  {
+    "frame": 31,
+    "voiced": false
+  },
+  {
+    "frame": 32,
+    "voiced": false
+  },
+  {
+    "frame": 33,
+    "voiced": false
+  },
+  {
+    "frame": 34,
+    "voiced": false
+  },
+  {
+    "frame": 35,
+    "voiced": false
+  },
+  {
+    "frame": 36,
+    "voiced": false
+  },
+  {
+    "frame": 37,
+    "voiced": false
+  },
+  {
+    "frame": 38,
+    "voiced": false
+  },
+  {
+    "frame": 39,
+    "voiced": false
+  },
+  {
+    "frame": 40,
+    "voiced": false
+  },
+  {
+    "frame": 41,
+    "voiced": false
+  },
+  {
+    "frame": 42,
+    "voiced": false
+  },
+  {
+    "frame": 43,
+    "voiced": false
+  },
+  {
+    "frame": 44,
+    "voiced": true,
+    "midi": 69.01,
+    "freq": 440.27,
+    "clarity": 0.9
+  },
+  {
+    "frame": 45,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 0.95
+  },
+  {
+    "frame": 46,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.02,
+    "clarity": 0.96
+  },
+  {
+    "frame": 47,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 48,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 49,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 50,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 51,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 52,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 53,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 54,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 55,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 56,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 57,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 58,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 59,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 60,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 61,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 62,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 63,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 64,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 65,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 66,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 67,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 68,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 69,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 70,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 71,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 72,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 73,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 74,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 75,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 76,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 77,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 78,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 79,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 80,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 81,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 82,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 83,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 84,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 85,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 86,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 87,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 88,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 89,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 90,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 91,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 92,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 93,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 94,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 95,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 96,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 97,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 98,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 99,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 100,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 101,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 102,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 103,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 104,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 105,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 106,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 107,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 108,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 109,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 110,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 111,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 112,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 113,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 114,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 115,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 116,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 117,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 118,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 119,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 120,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 121,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 122,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 123,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 124,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 125,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 126,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 127,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 128,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 129,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 130,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 131,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 132,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 133,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 134,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 135,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 136,
+    "voiced": true,
+    "midi": 69.0,
+    "freq": 440.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 137,
+    "voiced": true,
+    "midi": 68.86,
+    "freq": 436.57,
+    "clarity": 0.88
+  },
+  {
+    "frame": 138,
+    "voiced": true,
+    "midi": 57.31,
+    "freq": 223.92,
+    "clarity": 0.71
+  },
+  {
+    "frame": 139,
+    "voiced": true,
+    "midi": 58.03,
+    "freq": 233.43,
+    "clarity": 0.62
+  },
+  {
+    "frame": 140,
+    "voiced": true,
+    "midi": 48.02,
+    "freq": 130.96,
+    "clarity": 0.84
+  },
+  {
+    "frame": 141,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 142,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 143,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 144,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 145,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 146,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 147,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 148,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 149,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 150,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 151,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 152,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 153,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 154,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 155,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 156,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 157,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 158,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 159,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 160,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 161,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 162,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 163,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 164,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 165,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 166,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 167,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 168,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 169,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 170,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 171,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 172,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 173,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 174,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 175,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 176,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 177,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 178,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 179,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 180,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 181,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 182,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 183,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 184,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 185,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 186,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 187,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 188,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 189,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 190,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 191,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 192,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 193,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 194,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 195,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 196,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 197,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 198,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 199,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 200,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 201,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 202,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 203,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 204,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 205,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 206,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 207,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 208,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 209,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 210,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 211,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 212,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 213,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 214,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 215,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 216,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 217,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 218,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 219,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 220,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 221,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 222,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 223,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 224,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 225,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 226,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 227,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 228,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 229,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 230,
+    "voiced": true,
+    "midi": 60.0,
+    "freq": 261.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 231,
+    "voiced": true,
+    "midi": 47.97,
+    "freq": 130.61,
+    "clarity": 0.8
+  },
+  {
+    "frame": 232,
+    "voiced": true,
+    "midi": 48.05,
+    "freq": 131.21,
+    "clarity": 0.78
+  },
+  {
+    "frame": 233,
+    "voiced": true,
+    "midi": 48.21,
+    "freq": 132.41,
+    "clarity": 0.78
+  },
+  {
+    "frame": 234,
+    "voiced": true,
+    "midi": 48.3,
+    "freq": 133.12,
+    "clarity": 0.84
+  },
+  {
+    "frame": 235,
+    "voiced": true,
+    "midi": 48.71,
+    "freq": 136.32,
+    "clarity": 1.0
+  },
+  {
+    "frame": 236,
+    "voiced": true,
+    "midi": 48.98,
+    "freq": 138.45,
+    "clarity": 1.0
+  },
+  {
+    "frame": 237,
+    "voiced": true,
+    "midi": 49.24,
+    "freq": 140.56,
+    "clarity": 1.0
+  },
+  {
+    "frame": 238,
+    "voiced": true,
+    "midi": 49.5,
+    "freq": 142.64,
+    "clarity": 1.0
+  },
+  {
+    "frame": 239,
+    "voiced": true,
+    "midi": 49.75,
+    "freq": 144.7,
+    "clarity": 1.0
+  },
+  {
+    "frame": 240,
+    "voiced": true,
+    "midi": 50.0,
+    "freq": 146.8,
+    "clarity": 1.0
+  },
+  {
+    "frame": 241,
+    "voiced": true,
+    "midi": 50.25,
+    "freq": 148.95,
+    "clarity": 1.0
+  },
+  {
+    "frame": 242,
+    "voiced": true,
+    "midi": 50.48,
+    "freq": 150.99,
+    "clarity": 1.0
+  },
+  {
+    "frame": 243,
+    "voiced": true,
+    "midi": 50.71,
+    "freq": 152.97,
+    "clarity": 1.0
+  },
+  {
+    "frame": 244,
+    "voiced": true,
+    "midi": 50.96,
+    "freq": 155.17,
+    "clarity": 1.0
+  },
+  {
+    "frame": 245,
+    "voiced": true,
+    "midi": 51.19,
+    "freq": 157.28,
+    "clarity": 1.0
+  },
+  {
+    "frame": 246,
+    "voiced": true,
+    "midi": 51.42,
+    "freq": 159.38,
+    "clarity": 1.0
+  },
+  {
+    "frame": 247,
+    "voiced": true,
+    "midi": 51.64,
+    "freq": 161.38,
+    "clarity": 1.0
+  },
+  {
+    "frame": 248,
+    "voiced": true,
+    "midi": 51.87,
+    "freq": 163.6,
+    "clarity": 1.0
+  },
+  {
+    "frame": 249,
+    "voiced": true,
+    "midi": 52.08,
+    "freq": 165.57,
+    "clarity": 1.0
+  },
+  {
+    "frame": 250,
+    "voiced": true,
+    "midi": 52.31,
+    "freq": 167.77,
+    "clarity": 1.0
+  },
+  {
+    "frame": 251,
+    "voiced": true,
+    "midi": 52.52,
+    "freq": 169.81,
+    "clarity": 1.0
+  },
+  {
+    "frame": 252,
+    "voiced": true,
+    "midi": 52.73,
+    "freq": 171.88,
+    "clarity": 1.0
+  },
+  {
+    "frame": 253,
+    "voiced": true,
+    "midi": 52.93,
+    "freq": 173.95,
+    "clarity": 1.0
+  },
+  {
+    "frame": 254,
+    "voiced": true,
+    "midi": 53.15,
+    "freq": 176.17,
+    "clarity": 1.0
+  },
+  {
+    "frame": 255,
+    "voiced": true,
+    "midi": 53.35,
+    "freq": 178.23,
+    "clarity": 1.0
+  },
+  {
+    "frame": 256,
+    "voiced": true,
+    "midi": 53.55,
+    "freq": 180.27,
+    "clarity": 1.0
+  },
+  {
+    "frame": 257,
+    "voiced": true,
+    "midi": 53.75,
+    "freq": 182.39,
+    "clarity": 1.0
+  },
+  {
+    "frame": 258,
+    "voiced": true,
+    "midi": 53.96,
+    "freq": 184.52,
+    "clarity": 1.0
+  },
+  {
+    "frame": 259,
+    "voiced": true,
+    "midi": 54.15,
+    "freq": 186.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 260,
+    "voiced": true,
+    "midi": 54.35,
+    "freq": 188.72,
+    "clarity": 1.0
+  },
+  {
+    "frame": 261,
+    "voiced": true,
+    "midi": 54.53,
+    "freq": 190.79,
+    "clarity": 1.0
+  },
+  {
+    "frame": 262,
+    "voiced": true,
+    "midi": 54.72,
+    "freq": 192.84,
+    "clarity": 1.0
+  },
+  {
+    "frame": 263,
+    "voiced": true,
+    "midi": 54.9,
+    "freq": 194.92,
+    "clarity": 1.0
+  },
+  {
+    "frame": 264,
+    "voiced": true,
+    "midi": 55.09,
+    "freq": 197.07,
+    "clarity": 1.0
+  },
+  {
+    "frame": 265,
+    "voiced": true,
+    "midi": 55.28,
+    "freq": 199.18,
+    "clarity": 1.0
+  },
+  {
+    "frame": 266,
+    "voiced": true,
+    "midi": 55.45,
+    "freq": 201.16,
+    "clarity": 1.0
+  },
+  {
+    "frame": 267,
+    "voiced": true,
+    "midi": 55.63,
+    "freq": 203.29,
+    "clarity": 1.0
+  },
+  {
+    "frame": 268,
+    "voiced": true,
+    "midi": 55.81,
+    "freq": 205.38,
+    "clarity": 1.0
+  },
+  {
+    "frame": 269,
+    "voiced": true,
+    "midi": 55.99,
+    "freq": 207.53,
+    "clarity": 1.0
+  },
+  {
+    "frame": 270,
+    "voiced": true,
+    "midi": 56.16,
+    "freq": 209.52,
+    "clarity": 1.0
+  },
+  {
+    "frame": 271,
+    "voiced": true,
+    "midi": 56.34,
+    "freq": 211.73,
+    "clarity": 1.0
+  },
+  {
+    "frame": 272,
+    "voiced": true,
+    "midi": 56.5,
+    "freq": 213.72,
+    "clarity": 1.0
+  },
+  {
+    "frame": 273,
+    "voiced": true,
+    "midi": 56.67,
+    "freq": 215.88,
+    "clarity": 1.0
+  },
+  {
+    "frame": 274,
+    "voiced": true,
+    "midi": 56.84,
+    "freq": 217.97,
+    "clarity": 1.0
+  },
+  {
+    "frame": 275,
+    "voiced": true,
+    "midi": 57.01,
+    "freq": 220.07,
+    "clarity": 1.0
+  },
+  {
+    "frame": 276,
+    "voiced": true,
+    "midi": 57.16,
+    "freq": 222.07,
+    "clarity": 1.0
+  },
+  {
+    "frame": 277,
+    "voiced": true,
+    "midi": 57.33,
+    "freq": 224.21,
+    "clarity": 1.0
+  },
+  {
+    "frame": 278,
+    "voiced": true,
+    "midi": 57.49,
+    "freq": 226.35,
+    "clarity": 1.0
+  },
+  {
+    "frame": 279,
+    "voiced": true,
+    "midi": 57.65,
+    "freq": 228.42,
+    "clarity": 1.0
+  },
+  {
+    "frame": 280,
+    "voiced": true,
+    "midi": 57.81,
+    "freq": 230.49,
+    "clarity": 1.0
+  },
+  {
+    "frame": 281,
+    "voiced": true,
+    "midi": 57.96,
+    "freq": 232.59,
+    "clarity": 1.0
+  },
+  {
+    "frame": 282,
+    "voiced": true,
+    "midi": 58.12,
+    "freq": 234.68,
+    "clarity": 1.0
+  },
+  {
+    "frame": 283,
+    "voiced": true,
+    "midi": 58.27,
+    "freq": 236.77,
+    "clarity": 1.0
+  },
+  {
+    "frame": 284,
+    "voiced": true,
+    "midi": 58.42,
+    "freq": 238.86,
+    "clarity": 1.0
+  },
+  {
+    "frame": 285,
+    "voiced": true,
+    "midi": 58.58,
+    "freq": 240.99,
+    "clarity": 1.0
+  },
+  {
+    "frame": 286,
+    "voiced": true,
+    "midi": 58.73,
+    "freq": 243.09,
+    "clarity": 1.0
+  },
+  {
+    "frame": 287,
+    "voiced": true,
+    "midi": 58.87,
+    "freq": 245.12,
+    "clarity": 1.0
+  },
+  {
+    "frame": 288,
+    "voiced": true,
+    "midi": 59.02,
+    "freq": 247.21,
+    "clarity": 1.0
+  },
+  {
+    "frame": 289,
+    "voiced": true,
+    "midi": 59.17,
+    "freq": 249.38,
+    "clarity": 1.0
+  },
+  {
+    "frame": 290,
+    "voiced": true,
+    "midi": 59.31,
+    "freq": 251.44,
+    "clarity": 1.0
+  },
+  {
+    "frame": 291,
+    "voiced": true,
+    "midi": 59.46,
+    "freq": 253.55,
+    "clarity": 1.0
+  },
+  {
+    "frame": 292,
+    "voiced": true,
+    "midi": 59.6,
+    "freq": 255.58,
+    "clarity": 1.0
+  },
+  {
+    "frame": 293,
+    "voiced": true,
+    "midi": 59.74,
+    "freq": 257.78,
+    "clarity": 1.0
+  },
+  {
+    "frame": 294,
+    "voiced": true,
+    "midi": 59.88,
+    "freq": 259.76,
+    "clarity": 1.0
+  },
+  {
+    "frame": 295,
+    "voiced": true,
+    "midi": 60.02,
+    "freq": 261.92,
+    "clarity": 1.0
+  },
+  {
+    "frame": 296,
+    "voiced": true,
+    "midi": 60.16,
+    "freq": 263.99,
+    "clarity": 1.0
+  },
+  {
+    "frame": 297,
+    "voiced": true,
+    "midi": 60.29,
+    "freq": 266.12,
+    "clarity": 1.0
+  },
+  {
+    "frame": 298,
+    "voiced": true,
+    "midi": 60.43,
+    "freq": 268.14,
+    "clarity": 1.0
+  },
+  {
+    "frame": 299,
+    "voiced": true,
+    "midi": 60.56,
+    "freq": 270.24,
+    "clarity": 1.0
+  },
+  {
+    "frame": 300,
+    "voiced": true,
+    "midi": 60.7,
+    "freq": 272.4,
+    "clarity": 1.0
+  },
+  {
+    "frame": 301,
+    "voiced": true,
+    "midi": 60.83,
+    "freq": 274.47,
+    "clarity": 1.0
+  },
+  {
+    "frame": 302,
+    "voiced": true,
+    "midi": 60.96,
+    "freq": 276.54,
+    "clarity": 1.0
+  },
+  {
+    "frame": 303,
+    "voiced": true,
+    "midi": 61.09,
+    "freq": 278.64,
+    "clarity": 1.0
+  },
+  {
+    "frame": 304,
+    "voiced": true,
+    "midi": 61.22,
+    "freq": 280.75,
+    "clarity": 1.0
+  },
+  {
+    "frame": 305,
+    "voiced": true,
+    "midi": 61.35,
+    "freq": 282.84,
+    "clarity": 1.0
+  },
+  {
+    "frame": 306,
+    "voiced": true,
+    "midi": 61.48,
+    "freq": 284.92,
+    "clarity": 1.0
+  },
+  {
+    "frame": 307,
+    "voiced": true,
+    "midi": 61.6,
+    "freq": 287.02,
+    "clarity": 1.0
+  },
+  {
+    "frame": 308,
+    "voiced": true,
+    "midi": 61.73,
+    "freq": 289.14,
+    "clarity": 1.0
+  },
+  {
+    "frame": 309,
+    "voiced": true,
+    "midi": 61.85,
+    "freq": 291.21,
+    "clarity": 1.0
+  },
+  {
+    "frame": 310,
+    "voiced": true,
+    "midi": 61.98,
+    "freq": 293.24,
+    "clarity": 1.0
+  },
+  {
+    "frame": 311,
+    "voiced": true,
+    "midi": 62.1,
+    "freq": 295.38,
+    "clarity": 1.0
+  },
+  {
+    "frame": 312,
+    "voiced": true,
+    "midi": 62.22,
+    "freq": 297.5,
+    "clarity": 1.0
+  },
+  {
+    "frame": 313,
+    "voiced": true,
+    "midi": 62.35,
+    "freq": 299.58,
+    "clarity": 1.0
+  },
+  {
+    "frame": 314,
+    "voiced": true,
+    "midi": 62.46,
+    "freq": 301.65,
+    "clarity": 1.0
+  },
+  {
+    "frame": 315,
+    "voiced": true,
+    "midi": 62.59,
+    "freq": 303.78,
+    "clarity": 1.0
+  },
+  {
+    "frame": 316,
+    "voiced": true,
+    "midi": 62.7,
+    "freq": 305.84,
+    "clarity": 1.0
+  },
+  {
+    "frame": 317,
+    "voiced": true,
+    "midi": 62.82,
+    "freq": 307.96,
+    "clarity": 1.0
+  },
+  {
+    "frame": 318,
+    "voiced": true,
+    "midi": 62.94,
+    "freq": 310.03,
+    "clarity": 1.0
+  },
+  {
+    "frame": 319,
+    "voiced": true,
+    "midi": 63.05,
+    "freq": 312.11,
+    "clarity": 1.0
+  },
+  {
+    "frame": 320,
+    "voiced": true,
+    "midi": 63.17,
+    "freq": 314.22,
+    "clarity": 1.0
+  },
+  {
+    "frame": 321,
+    "voiced": true,
+    "midi": 63.29,
+    "freq": 316.37,
+    "clarity": 1.0
+  },
+  {
+    "frame": 322,
+    "voiced": true,
+    "midi": 63.4,
+    "freq": 318.41,
+    "clarity": 1.0
+  },
+  {
+    "frame": 323,
+    "voiced": true,
+    "midi": 63.51,
+    "freq": 320.48,
+    "clarity": 1.0
+  },
+  {
+    "frame": 324,
+    "voiced": true,
+    "midi": 63.63,
+    "freq": 322.6,
+    "clarity": 1.0
+  },
+  {
+    "frame": 325,
+    "voiced": true,
+    "midi": 63.74,
+    "freq": 324.7,
+    "clarity": 1.0
+  },
+  {
+    "frame": 326,
+    "voiced": true,
+    "midi": 63.85,
+    "freq": 326.79,
+    "clarity": 1.0
+  },
+  {
+    "frame": 327,
+    "voiced": true,
+    "midi": 63.96,
+    "freq": 328.88,
+    "clarity": 1.0
+  },
+  {
+    "frame": 328,
+    "voiced": true,
+    "midi": 64.07,
+    "freq": 330.98,
+    "clarity": 1.0
+  },
+  {
+    "frame": 329,
+    "voiced": true,
+    "midi": 64.18,
+    "freq": 333.07,
+    "clarity": 1.0
+  },
+  {
+    "frame": 330,
+    "voiced": true,
+    "midi": 64.29,
+    "freq": 335.14,
+    "clarity": 1.0
+  },
+  {
+    "frame": 331,
+    "voiced": true,
+    "midi": 64.4,
+    "freq": 337.24,
+    "clarity": 1.0
+  },
+  {
+    "frame": 332,
+    "voiced": true,
+    "midi": 64.5,
+    "freq": 339.38,
+    "clarity": 1.0
+  },
+  {
+    "frame": 333,
+    "voiced": true,
+    "midi": 64.61,
+    "freq": 341.45,
+    "clarity": 1.0
+  },
+  {
+    "frame": 334,
+    "voiced": true,
+    "midi": 64.71,
+    "freq": 343.5,
+    "clarity": 1.0
+  },
+  {
+    "frame": 335,
+    "voiced": true,
+    "midi": 64.82,
+    "freq": 345.62,
+    "clarity": 1.0
+  },
+  {
+    "frame": 336,
+    "voiced": true,
+    "midi": 64.92,
+    "freq": 347.71,
+    "clarity": 1.0
+  },
+  {
+    "frame": 337,
+    "voiced": true,
+    "midi": 65.03,
+    "freq": 349.82,
+    "clarity": 1.0
+  },
+  {
+    "frame": 338,
+    "voiced": true,
+    "midi": 65.13,
+    "freq": 351.87,
+    "clarity": 1.0
+  },
+  {
+    "frame": 339,
+    "voiced": true,
+    "midi": 65.24,
+    "freq": 354.01,
+    "clarity": 1.0
+  },
+  {
+    "frame": 340,
+    "voiced": true,
+    "midi": 65.34,
+    "freq": 356.08,
+    "clarity": 1.0
+  },
+  {
+    "frame": 341,
+    "voiced": true,
+    "midi": 65.44,
+    "freq": 358.18,
+    "clarity": 1.0
+  },
+  {
+    "frame": 342,
+    "voiced": true,
+    "midi": 65.54,
+    "freq": 360.24,
+    "clarity": 1.0
+  },
+  {
+    "frame": 343,
+    "voiced": true,
+    "midi": 65.64,
+    "freq": 362.36,
+    "clarity": 1.0
+  },
+  {
+    "frame": 344,
+    "voiced": true,
+    "midi": 65.74,
+    "freq": 364.49,
+    "clarity": 1.0
+  },
+  {
+    "frame": 345,
+    "voiced": true,
+    "midi": 65.84,
+    "freq": 366.56,
+    "clarity": 1.0
+  },
+  {
+    "frame": 346,
+    "voiced": true,
+    "midi": 65.94,
+    "freq": 368.64,
+    "clarity": 1.0
+  },
+  {
+    "frame": 347,
+    "voiced": true,
+    "midi": 66.04,
+    "freq": 370.75,
+    "clarity": 1.0
+  },
+  {
+    "frame": 348,
+    "voiced": true,
+    "midi": 66.13,
+    "freq": 372.86,
+    "clarity": 1.0
+  },
+  {
+    "frame": 349,
+    "voiced": true,
+    "midi": 66.23,
+    "freq": 374.96,
+    "clarity": 1.0
+  },
+  {
+    "frame": 350,
+    "voiced": true,
+    "midi": 66.33,
+    "freq": 377.05,
+    "clarity": 1.0
+  },
+  {
+    "frame": 351,
+    "voiced": true,
+    "midi": 66.42,
+    "freq": 379.12,
+    "clarity": 1.0
+  },
+  {
+    "frame": 352,
+    "voiced": true,
+    "midi": 66.52,
+    "freq": 381.2,
+    "clarity": 1.0
+  },
+  {
+    "frame": 353,
+    "voiced": true,
+    "midi": 66.61,
+    "freq": 383.3,
+    "clarity": 1.0
+  },
+  {
+    "frame": 354,
+    "voiced": true,
+    "midi": 66.71,
+    "freq": 385.42,
+    "clarity": 1.0
+  },
+  {
+    "frame": 355,
+    "voiced": true,
+    "midi": 66.8,
+    "freq": 387.49,
+    "clarity": 1.0
+  },
+  {
+    "frame": 356,
+    "voiced": true,
+    "midi": 66.89,
+    "freq": 389.54,
+    "clarity": 1.0
+  },
+  {
+    "frame": 357,
+    "voiced": true,
+    "midi": 66.99,
+    "freq": 391.67,
+    "clarity": 1.0
+  },
+  {
+    "frame": 358,
+    "voiced": true,
+    "midi": 67.08,
+    "freq": 393.75,
+    "clarity": 1.0
+  },
+  {
+    "frame": 359,
+    "voiced": true,
+    "midi": 67.17,
+    "freq": 395.87,
+    "clarity": 1.0
+  },
+  {
+    "frame": 360,
+    "voiced": true,
+    "midi": 67.26,
+    "freq": 397.91,
+    "clarity": 1.0
+  },
+  {
+    "frame": 361,
+    "voiced": true,
+    "midi": 67.35,
+    "freq": 400.06,
+    "clarity": 1.0
+  },
+  {
+    "frame": 362,
+    "voiced": true,
+    "midi": 67.44,
+    "freq": 402.12,
+    "clarity": 1.0
+  },
+  {
+    "frame": 363,
+    "voiced": true,
+    "midi": 67.53,
+    "freq": 404.22,
+    "clarity": 1.0
+  },
+  {
+    "frame": 364,
+    "voiced": true,
+    "midi": 67.62,
+    "freq": 406.3,
+    "clarity": 1.0
+  },
+  {
+    "frame": 365,
+    "voiced": true,
+    "midi": 67.71,
+    "freq": 408.43,
+    "clarity": 1.0
+  },
+  {
+    "frame": 366,
+    "voiced": true,
+    "midi": 67.8,
+    "freq": 410.52,
+    "clarity": 1.0
+  },
+  {
+    "frame": 367,
+    "voiced": true,
+    "midi": 67.89,
+    "freq": 412.57,
+    "clarity": 1.0
+  },
+  {
+    "frame": 368,
+    "voiced": true,
+    "midi": 67.97,
+    "freq": 414.67,
+    "clarity": 1.0
+  },
+  {
+    "frame": 369,
+    "voiced": true,
+    "midi": 68.06,
+    "freq": 416.78,
+    "clarity": 1.0
+  },
+  {
+    "frame": 370,
+    "voiced": true,
+    "midi": 68.15,
+    "freq": 418.87,
+    "clarity": 1.0
+  },
+  {
+    "frame": 371,
+    "voiced": true,
+    "midi": 68.23,
+    "freq": 420.95,
+    "clarity": 1.0
+  },
+  {
+    "frame": 372,
+    "voiced": true,
+    "midi": 68.32,
+    "freq": 423.05,
+    "clarity": 1.0
+  },
+  {
+    "frame": 373,
+    "voiced": true,
+    "midi": 68.41,
+    "freq": 425.15,
+    "clarity": 1.0
+  },
+  {
+    "frame": 374,
+    "voiced": true,
+    "midi": 68.49,
+    "freq": 427.25,
+    "clarity": 1.0
+  },
+  {
+    "frame": 375,
+    "voiced": true,
+    "midi": 68.57,
+    "freq": 429.32,
+    "clarity": 1.0
+  },
+  {
+    "frame": 376,
+    "voiced": true,
+    "midi": 68.66,
+    "freq": 431.41,
+    "clarity": 1.0
+  },
+  {
+    "frame": 377,
+    "voiced": true,
+    "midi": 68.74,
+    "freq": 433.55,
+    "clarity": 1.0
+  },
+  {
+    "frame": 378,
+    "voiced": true,
+    "midi": 68.83,
+    "freq": 435.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 379,
+    "voiced": true,
+    "midi": 68.91,
+    "freq": 437.7,
+    "clarity": 1.0
+  },
+  {
+    "frame": 380,
+    "voiced": true,
+    "midi": 68.99,
+    "freq": 439.8,
+    "clarity": 1.0
+  },
+  {
+    "frame": 381,
+    "voiced": true,
+    "midi": 69.07,
+    "freq": 441.89,
+    "clarity": 1.0
+  },
+  {
+    "frame": 382,
+    "voiced": true,
+    "midi": 69.16,
+    "freq": 444.0,
+    "clarity": 1.0
+  },
+  {
+    "frame": 383,
+    "voiced": true,
+    "midi": 69.24,
+    "freq": 446.07,
+    "clarity": 1.0
+  },
+  {
+    "frame": 384,
+    "voiced": true,
+    "midi": 69.32,
+    "freq": 448.18,
+    "clarity": 1.0
+  },
+  {
+    "frame": 385,
+    "voiced": true,
+    "midi": 69.4,
+    "freq": 450.27,
+    "clarity": 1.0
+  },
+  {
+    "frame": 386,
+    "voiced": true,
+    "midi": 69.48,
+    "freq": 452.37,
+    "clarity": 1.0
+  },
+  {
+    "frame": 387,
+    "voiced": true,
+    "midi": 69.56,
+    "freq": 454.43,
+    "clarity": 1.0
+  },
+  {
+    "frame": 388,
+    "voiced": true,
+    "midi": 69.64,
+    "freq": 456.53,
+    "clarity": 1.0
+  },
+  {
+    "frame": 389,
+    "voiced": true,
+    "midi": 69.72,
+    "freq": 458.67,
+    "clarity": 1.0
+  },
+  {
+    "frame": 390,
+    "voiced": true,
+    "midi": 69.8,
+    "freq": 460.75,
+    "clarity": 1.0
+  },
+  {
+    "frame": 391,
+    "voiced": true,
+    "midi": 69.88,
+    "freq": 462.83,
+    "clarity": 1.0
+  },
+  {
+    "frame": 392,
+    "voiced": true,
+    "midi": 69.95,
+    "freq": 464.93,
+    "clarity": 1.0
+  },
+  {
+    "frame": 393,
+    "voiced": true,
+    "midi": 70.03,
+    "freq": 467.04,
+    "clarity": 1.0
+  },
+  {
+    "frame": 394,
+    "voiced": true,
+    "midi": 70.11,
+    "freq": 469.14,
+    "clarity": 1.0
+  },
+  {
+    "frame": 395,
+    "voiced": true,
+    "midi": 70.19,
+    "freq": 471.22,
+    "clarity": 1.0
+  },
+  {
+    "frame": 396,
+    "voiced": true,
+    "midi": 70.26,
+    "freq": 473.3,
+    "clarity": 1.0
+  },
+  {
+    "frame": 397,
+    "voiced": true,
+    "midi": 70.34,
+    "freq": 475.38,
+    "clarity": 1.0
+  },
+  {
+    "frame": 398,
+    "voiced": true,
+    "midi": 70.42,
+    "freq": 477.49,
+    "clarity": 1.0
+  },
+  {
+    "frame": 399,
+    "voiced": true,
+    "midi": 70.49,
+    "freq": 479.59,
+    "clarity": 1.0
+  },
+  {
+    "frame": 400,
+    "voiced": true,
+    "midi": 70.57,
+    "freq": 481.64,
+    "clarity": 1.0
+  },
+  {
+    "frame": 401,
+    "voiced": true,
+    "midi": 70.64,
+    "freq": 483.75,
+    "clarity": 1.0
+  },
+  {
+    "frame": 402,
+    "voiced": true,
+    "midi": 70.72,
+    "freq": 485.85,
+    "clarity": 1.0
+  },
+  {
+    "frame": 403,
+    "voiced": true,
+    "midi": 70.79,
+    "freq": 487.95,
+    "clarity": 1.0
+  },
+  {
+    "frame": 404,
+    "voiced": true,
+    "midi": 70.86,
+    "freq": 490.02,
+    "clarity": 1.0
+  },
+  {
+    "frame": 405,
+    "voiced": true,
+    "midi": 70.94,
+    "freq": 492.15,
+    "clarity": 1.0
+  },
+  {
+    "frame": 406,
+    "voiced": true,
+    "midi": 71.01,
+    "freq": 494.2,
+    "clarity": 1.0
+  },
+  {
+    "frame": 407,
+    "voiced": true,
+    "midi": 71.09,
+    "freq": 496.33,
+    "clarity": 1.0
+  },
+  {
+    "frame": 408,
+    "voiced": true,
+    "midi": 71.16,
+    "freq": 498.41,
+    "clarity": 1.0
+  },
+  {
+    "frame": 409,
+    "voiced": true,
+    "midi": 71.23,
+    "freq": 500.49,
+    "clarity": 1.0
+  },
+  {
+    "frame": 410,
+    "voiced": true,
+    "midi": 71.3,
+    "freq": 502.57,
+    "clarity": 1.0
+  },
+  {
+    "frame": 411,
+    "voiced": true,
+    "midi": 71.38,
+    "freq": 504.71,
+    "clarity": 1.0
+  },
+  {
+    "frame": 412,
+    "voiced": true,
+    "midi": 71.45,
+    "freq": 506.79,
+    "clarity": 1.0
+  },
+  {
+    "frame": 413,
+    "voiced": true,
+    "midi": 71.52,
+    "freq": 508.87,
+    "clarity": 1.0
+  },
+  {
+    "frame": 414,
+    "voiced": true,
+    "midi": 71.59,
+    "freq": 510.97,
+    "clarity": 1.0
+  },
+  {
+    "frame": 415,
+    "voiced": true,
+    "midi": 71.66,
+    "freq": 513.08,
+    "clarity": 1.0
+  },
+  {
+    "frame": 416,
+    "voiced": true,
+    "midi": 71.73,
+    "freq": 515.18,
+    "clarity": 1.0
+  },
+  {
+    "frame": 417,
+    "voiced": true,
+    "midi": 71.8,
+    "freq": 517.27,
+    "clarity": 1.0
+  },
+  {
+    "frame": 418,
+    "voiced": true,
+    "midi": 71.85,
+    "freq": 518.66,
+    "clarity": 0.98
+  },
+  {
+    "frame": 419,
+    "voiced": true,
+    "midi": 71.9,
+    "freq": 520.37,
+    "clarity": 0.97
+  },
+  {
+    "frame": 420,
+    "voiced": true,
+    "midi": 71.94,
+    "freq": 521.51,
+    "clarity": 0.95
+  },
+  {
+    "frame": 421,
+    "voiced": true,
+    "midi": 72.0,
+    "freq": 523.12,
+    "clarity": 0.89
+  },
+  {
+    "frame": 422,
+    "voiced": false
+  },
+  {
+    "frame": 423,
+    "voiced": false
+  },
+  {
+    "frame": 424,
+    "voiced": false
+  },
+  {
+    "frame": 425,
+    "voiced": false
+  },
+  {
+    "frame": 426,
+    "voiced": false
+  },
+  {
+    "frame": 427,
+    "voiced": false
+  },
+  {
+    "frame": 428,
+    "voiced": false
+  },
+  {
+    "frame": 429,
+    "voiced": false
+  },
+  {
+    "frame": 430,
+    "voiced": false
+  },
+  {
+    "frame": 431,
+    "voiced": false
+  },
+  {
+    "frame": 432,
+    "voiced": false
+  },
+  {
+    "frame": 433,
+    "voiced": false
+  },
+  {
+    "frame": 434,
+    "voiced": false
+  },
+  {
+    "frame": 435,
+    "voiced": false
+  },
+  {
+    "frame": 436,
+    "voiced": false
+  },
+  {
+    "frame": 437,
+    "voiced": false
+  },
+  {
+    "frame": 438,
+    "voiced": false
+  },
+  {
+    "frame": 439,
+    "voiced": false
+  },
+  {
+    "frame": 440,
+    "voiced": false
+  },
+  {
+    "frame": 441,
+    "voiced": false
+  },
+  {
+    "frame": 442,
+    "voiced": false
+  },
+  {
+    "frame": 443,
+    "voiced": false
+  },
+  {
+    "frame": 444,
+    "voiced": false
+  },
+  {
+    "frame": 445,
+    "voiced": false
+  },
+  {
+    "frame": 446,
+    "voiced": false
+  },
+  {
+    "frame": 447,
+    "voiced": false
+  },
+  {
+    "frame": 448,
+    "voiced": false
+  },
+  {
+    "frame": 449,
+    "voiced": false
+  },
+  {
+    "frame": 450,
+    "voiced": false
+  },
+  {
+    "frame": 451,
+    "voiced": false
+  },
+  {
+    "frame": 452,
+    "voiced": false
+  },
+  {
+    "frame": 453,
+    "voiced": false
+  },
+  {
+    "frame": 454,
+    "voiced": false
+  },
+  {
+    "frame": 455,
+    "voiced": false
+  },
+  {
+    "frame": 456,
+    "voiced": false
+  },
+  {
+    "frame": 457,
+    "voiced": false
+  },
+  {
+    "frame": 458,
+    "voiced": false
+  },
+  {
+    "frame": 459,
+    "voiced": false
+  },
+  {
+    "frame": 460,
+    "voiced": false
+  },
+  {
+    "frame": 461,
+    "voiced": false
+  },
+  {
+    "frame": 462,
+    "voiced": false
+  },
+  {
+    "frame": 463,
+    "voiced": false
+  },
+  {
+    "frame": 464,
+    "voiced": false
+  },
+  {
+    "frame": 465,
+    "voiced": false
+  },
+  {
+    "frame": 466,
+    "voiced": true,
+    "midi": 57.23,
+    "freq": 222.91,
+    "clarity": 0.8
+  },
+  {
+    "frame": 467,
+    "voiced": true,
+    "midi": 57.4,
+    "freq": 225.09,
+    "clarity": 0.9
+  },
+  {
+    "frame": 468,
+    "voiced": true,
+    "midi": 57.54,
+    "freq": 226.99,
+    "clarity": 0.93
+  },
+  {
+    "frame": 469,
+    "voiced": true,
+    "midi": 57.69,
+    "freq": 228.95,
+    "clarity": 1.0
+  },
+  {
+    "frame": 470,
+    "voiced": true,
+    "midi": 57.86,
+    "freq": 231.25,
+    "clarity": 1.0
+  },
+  {
+    "frame": 471,
+    "voiced": true,
+    "midi": 57.93,
+    "freq": 232.1,
+    "clarity": 1.0
+  },
+  {
+    "frame": 472,
+    "voiced": true,
+    "midi": 57.87,
+    "freq": 231.32,
+    "clarity": 1.0
+  },
+  {
+    "frame": 473,
+    "voiced": true,
+    "midi": 57.69,
+    "freq": 228.98,
+    "clarity": 1.0
+  },
+  {
+    "frame": 474,
+    "voiced": true,
+    "midi": 57.43,
+    "freq": 225.59,
+    "clarity": 0.99
+  },
+  {
+    "frame": 475,
+    "voiced": true,
+    "midi": 57.11,
+    "freq": 221.4,
+    "clarity": 0.99
+  },
+  {
+    "frame": 476,
+    "voiced": true,
+    "midi": 56.76,
+    "freq": 217.01,
+    "clarity": 0.99
+  },
+  {
+    "frame": 477,
+    "voiced": true,
+    "midi": 56.45,
+    "freq": 213.09,
+    "clarity": 0.99
+  },
+  {
+    "frame": 478,
+    "voiced": true,
+    "midi": 56.22,
+    "freq": 210.33,
+    "clarity": 1.0
+  },
+  {
+    "frame": 479,
+    "voiced": true,
+    "midi": 56.09,
+    "freq": 208.73,
+    "clarity": 1.0
+  },
+  {
+    "frame": 480,
+    "voiced": true,
+    "midi": 56.08,
+    "freq": 208.65,
+    "clarity": 1.0
+  },
+  {
+    "frame": 481,
+    "voiced": true,
+    "midi": 56.21,
+    "freq": 210.2,
+    "clarity": 1.0
+  },
+  {
+    "frame": 482,
+    "voiced": true,
+    "midi": 56.43,
+    "freq": 212.89,
+    "clarity": 0.99
+  },
+  {
+    "frame": 483,
+    "voiced": true,
+    "midi": 56.74,
+    "freq": 216.73,
+    "clarity": 0.99
+  },
+  {
+    "frame": 484,
+    "voiced": true,
+    "midi": 57.07,
+    "freq": 220.91,
+    "clarity": 0.99
+  },
+  {
+    "frame": 485,
+    "voiced": true,
+    "midi": 57.41,
+    "freq": 225.3,
+    "clarity": 0.99
+  },
+  {
+    "frame": 486,
+    "voiced": true,
+    "midi": 57.68,
+    "freq": 228.79,
+    "clarity": 1.0
+  },
+  {
+    "frame": 487,
+    "voiced": true,
+    "midi": 57.86,
+    "freq": 231.17,
+    "clarity": 1.0
+  },
+  {
+    "frame": 488,
+    "voiced": true,
+    "midi": 57.93,
+    "freq": 232.1,
+    "clarity": 1.0
+  },
+  {
+    "frame": 489,
+    "voiced": true,
+    "midi": 57.87,
+    "freq": 231.36,
+    "clarity": 1.0
+  },
+  {
+    "frame": 490,
+    "voiced": true,
+    "midi": 57.7,
+    "freq": 229.12,
+    "clarity": 1.0
+  },
+  {
+    "frame": 491,
+    "voiced": true,
+    "midi": 57.45,
+    "freq": 225.77,
+    "clarity": 0.99
+  },
+  {
+    "frame": 492,
+    "voiced": true,
+    "midi": 57.12,
+    "freq": 221.47,
+    "clarity": 0.99
+  },
+  {
+    "frame": 493,
+    "voiced": true,
+    "midi": 56.78,
+    "freq": 217.19,
+    "clarity": 0.99
+  },
+  {
+    "frame": 494,
+    "voiced": true,
+    "midi": 56.46,
+    "freq": 213.24,
+    "clarity": 0.99
+  },
+  {
+    "frame": 495,
+    "voiced": true,
+    "midi": 56.23,
+    "freq": 210.48,
+    "clarity": 1.0
+  },
+  {
+    "frame": 496,
+    "voiced": true,
+    "midi": 56.09,
+    "freq": 208.75,
+    "clarity": 1.0
+  },
+  {
+    "frame": 497,
+    "voiced": true,
+    "midi": 56.08,
+    "freq": 208.63,
+    "clarity": 1.0
+  },
+  {
+    "frame": 498,
+    "voiced": true,
+    "midi": 56.2,
+    "freq": 210.12,
+    "clarity": 1.0
+  },
+  {
+    "frame": 499,
+    "voiced": true,
+    "midi": 56.42,
+    "freq": 212.69,
+    "clarity": 0.99
+  },
+  {
+    "frame": 500,
+    "voiced": true,
+    "midi": 56.73,
+    "freq": 216.55,
+    "clarity": 0.99
+  },
+  {
+    "frame": 501,
+    "voiced": true,
+    "midi": 57.06,
+    "freq": 220.81,
+    "clarity": 0.99
+  },
+  {
+    "frame": 502,
+    "voiced": true,
+    "midi": 57.4,
+    "freq": 225.17,
+    "clarity": 0.99
+  },
+  {
+    "frame": 503,
+    "voiced": true,
+    "midi": 57.67,
+    "freq": 228.64,
+    "clarity": 1.0
+  },
+  {
+    "frame": 504,
+    "voiced": true,
+    "midi": 57.85,
+    "freq": 231.13,
+    "clarity": 1.0
+  },
+  {
+    "frame": 505,
+    "voiced": true,
+    "midi": 57.93,
+    "freq": 232.11,
+    "clarity": 1.0
+  },
+  {
+    "frame": 506,
+    "voiced": true,
+    "midi": 57.88,
+    "freq": 231.43,
+    "clarity": 1.0
+  },
+  {
+    "frame": 507,
+    "voiced": true,
+    "midi": 57.71,
+    "freq": 229.27,
+    "clarity": 1.0
+  },
+  {
+    "frame": 508,
+    "voiced": true,
+    "midi": 57.46,
+    "freq": 225.89,
+    "clarity": 0.99
+  },
+  {
+    "frame": 509,
+    "voiced": true,
+    "midi": 57.12,
+    "freq": 221.58,
+    "clarity": 0.99
+  },
+  {
+    "frame": 510,
+    "voiced": true,
+    "midi": 56.79,
+    "freq": 217.39,
+    "clarity": 0.99
+  },
+  {
+    "frame": 511,
+    "voiced": true,
+    "midi": 56.48,
+    "freq": 213.45,
+    "clarity": 0.99
+  },
+  {
+    "frame": 512,
+    "voiced": true,
+    "midi": 56.24,
+    "freq": 210.56,
+    "clarity": 1.0
+  },
+  {
+    "frame": 513,
+    "voiced": true,
+    "midi": 56.09,
+    "freq": 208.76,
+    "clarity": 1.0
+  },
+  {
+    "frame": 514,
+    "voiced": true,
+    "midi": 56.08,
+    "freq": 208.61,
+    "clarity": 1.0
+  },
+  {
+    "frame": 515,
+    "voiced": true,
+    "midi": 56.19,
+    "freq": 209.97,
+    "clarity": 1.0
+  },
+  {
+    "frame": 516,
+    "voiced": true,
+    "midi": 56.4,
+    "freq": 212.57,
+    "clarity": 0.99
+  },
+  {
+    "frame": 517,
+    "voiced": true,
+    "midi": 56.71,
+    "freq": 216.38,
+    "clarity": 0.99
+  },
+  {
+    "frame": 518,
+    "voiced": true,
+    "midi": 57.06,
+    "freq": 220.72,
+    "clarity": 0.99
+  },
+  {
+    "frame": 519,
+    "voiced": true,
+    "midi": 57.38,
+    "freq": 224.95,
+    "clarity": 0.99
+  },
+  {
+    "frame": 520,
+    "voiced": true,
+    "midi": 57.66,
+    "freq": 228.5,
+    "clarity": 1.0
+  },
+  {
+    "frame": 521,
+    "voiced": true,
+    "midi": 57.85,
+    "freq": 231.09,
+    "clarity": 1.0
+  },
+  {
+    "frame": 522,
+    "voiced": true,
+    "midi": 57.93,
+    "freq": 232.12,
+    "clarity": 1.0
+  },
+  {
+    "frame": 523,
+    "voiced": true,
+    "midi": 57.88,
+    "freq": 231.52,
+    "clarity": 1.0
+  },
+  {
+    "frame": 524,
+    "voiced": true,
+    "midi": 57.73,
+    "freq": 229.42,
+    "clarity": 1.0
+  },
+  {
+    "frame": 525,
+    "voiced": true,
+    "midi": 57.47,
+    "freq": 226.0,
+    "clarity": 0.99
+  },
+  {
+    "frame": 526,
+    "voiced": true,
+    "midi": 57.14,
+    "freq": 221.8,
+    "clarity": 0.99
+  },
+  {
+    "frame": 527,
+    "voiced": true,
+    "midi": 56.81,
+    "freq": 217.61,
+    "clarity": 0.99
+  },
+  {
+    "frame": 528,
+    "voiced": true,
+    "midi": 56.5,
+    "freq": 213.69,
+    "clarity": 0.99
+  },
+  {
+    "frame": 529,
+    "voiced": true,
+    "midi": 56.24,
+    "freq": 210.6,
+    "clarity": 1.0
+  },
+  {
+    "frame": 530,
+    "voiced": true,
+    "midi": 56.1,
+    "freq": 208.83,
+    "clarity": 1.0
+  },
+  {
+    "frame": 531,
+    "voiced": true,
+    "midi": 56.08,
+    "freq": 208.6,
+    "clarity": 1.0
+  },
+  {
+    "frame": 532,
+    "voiced": true,
+    "midi": 56.18,
+    "freq": 209.81,
+    "clarity": 1.0
+  },
+  {
+    "frame": 533,
+    "voiced": true,
+    "midi": 56.4,
+    "freq": 212.5,
+    "clarity": 1.0
+  },
+  {
+    "frame": 534,
+    "voiced": true,
+    "midi": 56.7,
+    "freq": 216.2,
+    "clarity": 0.99
+  },
+  {
+    "frame": 535,
+    "voiced": true,
+    "midi": 57.04,
+    "freq": 220.55,
+    "clarity": 0.99
+  },
+  {
+    "frame": 536,
+    "voiced": true,
+    "midi": 57.36,
+    "freq": 224.66,
+    "clarity": 0.99
+  },
+  {
+    "frame": 537,
+    "voiced": true,
+    "midi": 57.65,
+    "freq": 228.37,
+    "clarity": 1.0
+  },
+  {
+    "frame": 538,
+    "voiced": true,
+    "midi": 57.85,
+    "freq": 231.05,
+    "clarity": 1.0
+  },
+  {
+    "frame": 539,
+    "voiced": true,
+    "midi": 57.93,
+    "freq": 232.14,
+    "clarity": 1.0
+  },
+  {
+    "frame": 540,
+    "voiced": true,
+    "midi": 57.89,
+    "freq": 231.64,
+    "clarity": 1.0
+  },
+  {
+    "frame": 541,
+    "voiced": true,
+    "midi": 57.74,
+    "freq": 229.58,
+    "clarity": 1.0
+  },
+  {
+    "frame": 542,
+    "voiced": true,
+    "midi": 57.48,
+    "freq": 226.14,
+    "clarity": 0.99
+  },
+  {
+    "frame": 543,
+    "voiced": true,
+    "midi": 57.16,
+    "freq": 222.11,
+    "clarity": 0.99
+  },
+  {
+    "frame": 544,
+    "voiced": true,
+    "midi": 56.83,
+    "freq": 217.83,
+    "clarity": 0.99
+  },
+  {
+    "frame": 545,
+    "voiced": true,
+    "midi": 56.51,
+    "freq": 213.91,
+    "clarity": 0.99
+  },
+  {
+    "frame": 546,
+    "voiced": true,
+    "midi": 56.25,
+    "freq": 210.69,
+    "clarity": 1.0
+  },
+  {
+    "frame": 547,
+    "voiced": true,
+    "midi": 56.11,
+    "freq": 208.97,
+    "clarity": 1.0
+  },
+  {
+    "frame": 548,
+    "voiced": true,
+    "midi": 56.08,
+    "freq": 208.64,
+    "clarity": 1.0
+  },
+  {
+    "frame": 549,
+    "voiced": true,
+    "midi": 56.17,
+    "freq": 209.76,
+    "clarity": 1.0
+  },
+  {
+    "frame": 550,
+    "voiced": true,
+    "midi": 56.39,
+    "freq": 212.42,
+    "clarity": 1.0
+  },
+  {
+    "frame": 551,
+    "voiced": true,
+    "midi": 56.68,
+    "freq": 215.99,
+    "clarity": 0.99
+  },
+  {
+    "frame": 552,
+    "voiced": true,
+    "midi": 57.02,
+    "freq": 220.3,
+    "clarity": 0.99
+  },
+  {
+    "frame": 553,
+    "voiced": true,
+    "midi": 57.34,
+    "freq": 224.4,
+    "clarity": 0.99
+  },
+  {
+    "frame": 554,
+    "voiced": true,
+    "midi": 57.64,
+    "freq": 228.24,
+    "clarity": 1.0
+  },
+  {
+    "frame": 555,
+    "voiced": true,
+    "midi": 57.84,
+    "freq": 230.94,
+    "clarity": 1.0
+  },
+  {
+    "frame": 556,
+    "voiced": true,
+    "midi": 57.93,
+    "freq": 232.12,
+    "clarity": 1.0
+  },
+  {
+    "frame": 557,
+    "voiced": true,
+    "midi": 57.9,
+    "freq": 231.71,
+    "clarity": 1.0
+  },
+  {
+    "frame": 558,
+    "voiced": true,
+    "midi": 57.75,
+    "freq": 229.7,
+    "clarity": 1.0
+  },
+  {
+    "frame": 559,
+    "voiced": true,
+    "midi": 57.49,
+    "freq": 226.34,
+    "clarity": 0.99
+  },
+  {
+    "frame": 560,
+    "voiced": true,
+    "midi": 57.19,
+    "freq": 222.42,
+    "clarity": 0.99
+  },
+  {
+    "frame": 561,
+    "voiced": true,
+    "midi": 56.84,
+    "freq": 218.0,
+    "clarity": 0.99
+  },
+  {
+    "frame": 562,
+    "voiced": true,
+    "midi": 56.53,
+    "freq": 214.06,
+    "clarity": 0.99
+  },
+  {
+    "frame": 563,
+    "voiced": true,
+    "midi": 56.26,
+    "freq": 210.78,
+    "clarity": 1.0
+  },
+  {
+    "frame": 564,
+    "voiced": true,
+    "midi": 56.12,
+    "freq": 209.04,
+    "clarity": 1.0
+  },
+  {
+    "frame": 565,
+    "voiced": true,
+    "midi": 56.08,
+    "freq": 208.61,
+    "clarity": 1.0
+  },
+  {
+    "frame": 566,
+    "voiced": true,
+    "midi": 56.17,
+    "freq": 209.68,
+    "clarity": 1.0
+  },
+  {
+    "frame": 567,
+    "voiced": true,
+    "midi": 56.38,
+    "freq": 212.3,
+    "clarity": 1.0
+  },
+  {
+    "frame": 568,
+    "voiced": true,
+    "midi": 56.66,
+    "freq": 215.78,
+    "clarity": 0.99
+  },
+  {
+    "frame": 569,
+    "voiced": true,
+    "midi": 57.0,
+    "freq": 220.0,
+    "clarity": 0.99
+  },
+  {
+    "frame": 570,
+    "voiced": true,
+    "midi": 57.33,
+    "freq": 224.21,
+    "clarity": 0.99
+  },
+  {
+    "frame": 571,
+    "voiced": true,
+    "midi": 57.63,
+    "freq": 228.1,
+    "clarity": 1.0
+  },
+  {
+    "frame": 572,
+    "voiced": true,
+    "midi": 57.83,
+    "freq": 230.81,
+    "clarity": 1.0
+  },
+  {
+    "frame": 573,
+    "voiced": true,
+    "midi": 57.93,
+    "freq": 232.08,
+    "clarity": 1.0
+  },
+  {
+    "frame": 574,
+    "voiced": true,
+    "midi": 57.9,
+    "freq": 231.75,
+    "clarity": 1.0
+  },
+  {
+    "frame": 575,
+    "voiced": true,
+    "midi": 57.75,
+    "freq": 229.79,
+    "clarity": 1.0
+  },
+  {
+    "frame": 576,
+    "voiced": true,
+    "midi": 57.51,
+    "freq": 226.56,
+    "clarity": 0.99
+  },
+  {
+    "frame": 577,
+    "voiced": true,
+    "midi": 57.21,
+    "freq": 222.65,
+    "clarity": 0.99
+  },
+  {
+    "frame": 578,
+    "voiced": true,
+    "midi": 56.85,
+    "freq": 218.15,
+    "clarity": 0.99
+  },
+  {
+    "frame": 579,
+    "voiced": true,
+    "midi": 56.53,
+    "freq": 214.16,
+    "clarity": 0.99
+  },
+  {
+    "frame": 580,
+    "voiced": true,
+    "midi": 56.27,
+    "freq": 210.93,
+    "clarity": 1.0
+  },
+  {
+    "frame": 581,
+    "voiced": true,
+    "midi": 56.12,
+    "freq": 209.09,
+    "clarity": 1.0
+  },
+  {
+    "frame": 582,
+    "voiced": true,
+    "midi": 56.08,
+    "freq": 208.58,
+    "clarity": 1.0
+  },
+  {
+    "frame": 583,
+    "voiced": true,
+    "midi": 56.17,
+    "freq": 209.64,
+    "clarity": 1.0
+  },
+  {
+    "frame": 584,
+    "voiced": true,
+    "midi": 56.37,
+    "freq": 212.11,
+    "clarity": 1.0
+  },
+  {
+    "frame": 585,
+    "voiced": true,
+    "midi": 56.65,
+    "freq": 215.58,
+    "clarity": 0.99
+  },
+  {
+    "frame": 586,
+    "voiced": true,
+    "midi": 56.98,
+    "freq": 219.74,
+    "clarity": 0.99
+  },
+  {
+    "frame": 587,
+    "voiced": true,
+    "midi": 57.32,
+    "freq": 224.11,
+    "clarity": 0.99
+  },
+  {
+    "frame": 588,
+    "voiced": true,
+    "midi": 57.61,
+    "freq": 227.95,
+    "clarity": 1.0
+  },
+  {
+    "frame": 589,
+    "voiced": true,
+    "midi": 57.82,
+    "freq": 230.68,
+    "clarity": 1.0
+  },
+  {
+    "frame": 590,
+    "voiced": true,
+    "midi": 57.92,
+    "freq": 232.04,
+    "clarity": 1.0
+  },
+  {
+    "frame": 591,
+    "voiced": true,
+    "midi": 57.9,
+    "freq": 231.77,
+    "clarity": 1.0
+  },
+  {
+    "frame": 592,
+    "voiced": true,
+    "midi": 57.76,
+    "freq": 229.88,
+    "clarity": 1.0
+  },
+  {
+    "frame": 593,
+    "voiced": true,
+    "midi": 57.52,
+    "freq": 226.77,
+    "clarity": 0.99
+  },
+  {
+    "frame": 594,
+    "voiced": true,
+    "midi": 57.22,
+    "freq": 222.77,
+    "clarity": 0.99
+  },
+  {
+    "frame": 595,
+    "voiced": true,
+    "midi": 56.87,
+    "freq": 218.31,
+    "clarity": 0.99
+  },
+  {
+    "frame": 596,
+    "voiced": true,
+    "midi": 56.54,
+    "freq": 214.27,
+    "clarity": 0.99
+  },
+  {
+    "frame": 597,
+    "voiced": true,
+    "midi": 56.29,
+    "freq": 211.13,
+    "clarity": 1.0
+  },
+  {
+    "frame": 598,
+    "voiced": true,
+    "midi": 56.12,
+    "freq": 209.12,
+    "clarity": 1.0
+  },
+  {
+    "frame": 599,
+    "voiced": true,
+    "midi": 56.08,
+    "freq": 208.56,
+    "clarity": 1.0
+  },
+  {
+    "frame": 600,
+    "voiced": true,
+    "midi": 56.16,
+    "freq": 209.61,
+    "clarity": 1.0
+  },
+  {
+    "frame": 601,
+    "voiced": true,
+    "midi": 56.35,
+    "freq": 211.9,
+    "clarity": 1.0
+  },
+  {
+    "frame": 602,
+    "voiced": true,
+    "midi": 56.64,
+    "freq": 215.43,
+    "clarity": 0.99
+  },
+  {
+    "frame": 603,
+    "voiced": true,
+    "midi": 56.96,
+    "freq": 219.56,
+    "clarity": 0.99
+  },
+  {
+    "frame": 604,
+    "voiced": true,
+    "midi": 57.31,
+    "freq": 224.02,
+    "clarity": 0.99
+  },
+  {
+    "frame": 605,
+    "voiced": true,
+    "midi": 57.6,
+    "freq": 227.81,
+    "clarity": 0.99
+  },
+  {
+    "frame": 606,
+    "voiced": true,
+    "midi": 57.82,
+    "freq": 230.65,
+    "clarity": 0.93
+  },
+  {
+    "frame": 607,
+    "voiced": true,
+    "midi": 57.96,
+    "freq": 232.57,
+    "clarity": 0.9
+  },
+  {
+    "frame": 608,
+    "voiced": true,
+    "midi": 58.15,
+    "freq": 235.05,
+    "clarity": 0.83
+  },
+  {
+    "frame": 609,
+    "voiced": false
+  },
+  {
+    "frame": 610,
+    "voiced": false
+  },
+  {
+    "frame": 611,
+    "voiced": false
+  },
+  {
+    "frame": 612,
+    "voiced": false
+  },
+  {
+    "frame": 613,
+    "voiced": false
+  },
+  {
+    "frame": 614,
+    "voiced": false
+  },
+  {
+    "frame": 615,
+    "voiced": false
+  },
+  {
+    "frame": 616,
+    "voiced": false
+  },
+  {
+    "frame": 617,
+    "voiced": false
+  },
+  {
+    "frame": 618,
+    "voiced": false
+  },
+  {
+    "frame": 619,
+    "voiced": false
+  },
+  {
+    "frame": 620,
+    "voiced": false
+  },
+  {
+    "frame": 621,
+    "voiced": false
+  },
+  {
+    "frame": 622,
+    "voiced": false
+  },
+  {
+    "frame": 623,
+    "voiced": false
+  },
+  {
+    "frame": 624,
+    "voiced": false
+  },
+  {
+    "frame": 625,
+    "voiced": false
+  },
+  {
+    "frame": 626,
+    "voiced": false
+  },
+  {
+    "frame": 627,
+    "voiced": false
+  },
+  {
+    "frame": 628,
+    "voiced": false
+  },
+  {
+    "frame": 629,
+    "voiced": false
+  },
+  {
+    "frame": 630,
+    "voiced": false
+  },
+  {
+    "frame": 631,
+    "voiced": false
+  },
+  {
+    "frame": 632,
+    "voiced": false
+  },
+  {
+    "frame": 633,
+    "voiced": false
+  },
+  {
+    "frame": 634,
+    "voiced": false
+  },
+  {
+    "frame": 635,
+    "voiced": false
+  },
+  {
+    "frame": 636,
+    "voiced": false
+  },
+  {
+    "frame": 637,
+    "voiced": false
+  },
+  {
+    "frame": 638,
+    "voiced": false
+  },
+  {
+    "frame": 639,
+    "voiced": false
+  },
+  {
+    "frame": 640,
+    "voiced": false
+  },
+  {
+    "frame": 641,
+    "voiced": false
+  },
+  {
+    "frame": 642,
+    "voiced": false
+  },
+  {
+    "frame": 643,
+    "voiced": false
+  },
+  {
+    "frame": 644,
+    "voiced": false
+  },
+  {
+    "frame": 645,
+    "voiced": false
+  },
+  {
+    "frame": 646,
+    "voiced": false
+  },
+  {
+    "frame": 647,
+    "voiced": false
+  },
+  {
+    "frame": 648,
+    "voiced": false
+  },
+  {
+    "frame": 649,
+    "voiced": false
+  },
+  {
+    "frame": 650,
+    "voiced": false
+  },
+  {
+    "frame": 651,
+    "voiced": false
+  },
+  {
+    "frame": 652,
+    "voiced": false
+  },
+  {
+    "frame": 653,
+    "voiced": false
+  },
+  {
+    "frame": 654,
+    "voiced": false
+  },
+  {
+    "frame": 655,
+    "voiced": false
+  },
+  {
+    "frame": 656,
+    "voiced": false
+  },
+  {
+    "frame": 657,
+    "voiced": false
+  },
+  {
+    "frame": 658,
+    "voiced": false
+  },
+  {
+    "frame": 659,
+    "voiced": false
+  },
+  {
+    "frame": 660,
+    "voiced": false
+  },
+  {
+    "frame": 661,
+    "voiced": false
+  },
+  {
+    "frame": 662,
+    "voiced": false
+  },
+  {
+    "frame": 663,
+    "voiced": false
+  },
+  {
+    "frame": 664,
+    "voiced": false
+  },
+  {
+    "frame": 665,
+    "voiced": false
+  },
+  {
+    "frame": 666,
+    "voiced": false
+  },
+  {
+    "frame": 667,
+    "voiced": false
+  },
+  {
+    "frame": 668,
+    "voiced": false
+  },
+  {
+    "frame": 669,
+    "voiced": false
+  },
+  {
+    "frame": 670,
+    "voiced": false
+  },
+  {
+    "frame": 671,
+    "voiced": false
+  },
+  {
+    "frame": 672,
+    "voiced": false
+  },
+  {
+    "frame": 673,
+    "voiced": false
+  },
+  {
+    "frame": 674,
+    "voiced": false
+  },
+  {
+    "frame": 675,
+    "voiced": false
+  },
+  {
+    "frame": 676,
+    "voiced": false
+  },
+  {
+    "frame": 677,
+    "voiced": false
+  },
+  {
+    "frame": 678,
+    "voiced": false
+  },
+  {
+    "frame": 679,
+    "voiced": false
+  },
+  {
+    "frame": 680,
+    "voiced": false
+  },
+  {
+    "frame": 681,
+    "voiced": false
+  },
+  {
+    "frame": 682,
+    "voiced": false
+  },
+  {
+    "frame": 683,
+    "voiced": false
+  },
+  {
+    "frame": 684,
+    "voiced": false
+  },
+  {
+    "frame": 685,
+    "voiced": false
+  },
+  {
+    "frame": 686,
+    "voiced": false
+  },
+  {
+    "frame": 687,
+    "voiced": false
+  },
+  {
+    "frame": 688,
+    "voiced": false
+  },
+  {
+    "frame": 689,
+    "voiced": false
+  },
+  {
+    "frame": 690,
+    "voiced": false
+  },
+  {
+    "frame": 691,
+    "voiced": false
+  },
+  {
+    "frame": 692,
+    "voiced": false
+  },
+  {
+    "frame": 693,
+    "voiced": false
+  },
+  {
+    "frame": 694,
+    "voiced": false
+  },
+  {
+    "frame": 695,
+    "voiced": false
+  },
+  {
+    "frame": 696,
+    "voiced": false
+  },
+  {
+    "frame": 697,
+    "voiced": false
+  },
+  {
+    "frame": 698,
+    "voiced": false
+  },
+  {
+    "frame": 699,
+    "voiced": false
+  }
+]
