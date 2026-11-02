@@ -3,7 +3,11 @@
 > **Status:** not planned in detail yet · 2026-11-02 · Part of [../ROADMAP.md](../ROADMAP.md) (step list there). Spec work: [SPECS.md](SPECS.md).
 > This file holds the parts of Phase 2 that are already worked out, starting with the header frame and design-system components moved here from Phase 1.
 
-## Rule: components come with their screen
+## Rules
+
+**Findings for every step.** When a step lands, the same commit adds an entry at the bottom of this file under *Findings*: `### <step> <title> (<date>)` with what was done, anything that deviates from the plan, measurements, and follow-ups for later steps. A step without its entry isn't done.
+
+### Components come with their screen
 
 Each screen step (2.5 Library, 2.6 Get Ready, 2.7 Sing, 2.8 Results) starts by adding the design-system components its **approved** spec lists: typed, in the gallery with their states, `focused` prop, tokens only, sizes per the guidelines. A screen step waits only for its own spec, never for the others. The lists below are the expectation from the concept and the current kit; the specs' component lists are final.
 

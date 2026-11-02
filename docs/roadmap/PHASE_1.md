@@ -18,12 +18,17 @@
 
 Same as Phase 0: one changeset = one commit in dependency order, app always runnable, `pnpm verify` + harness smoke walk before each commit, findings at the end instead of widening a changeset. Development and testing happen on macOS, but every decision must work on Windows and Linux too: each changeset is reviewed against the platform checklist in `docs/PLATFORMS.md`, and anything platform-specific goes behind one Rust module with an implementation (or a documented "not supported") for each of the three.
 
+**Findings for every step.** When a step lands, the same commit adds an entry at the bottom of this file under *Findings*: `### <step> <title> (<date>)` with what was done, anything that deviates from the plan, measurements, and follow-ups for later steps. A step without its entry isn't done.
+
 **This phase is implementation only.** The specs it depends on are product-owner work and live in [SPECS.md](SPECS.md). Steps are numbered in the order an agent should do them:
 
 - **No step waits for an open spec.** An agent can work through them in order without stopping. Every decision they need is already in this file or in [SPECS.md](SPECS.md) S1.0 (confirmed). The header frame and the new design-system components moved to Phase 2 ([PHASE_2.md](PHASE_2.md)), where the screens that use them are built.
 - **1.12** closes the phase.
+- **Only 1.8 needs the product owner**, for the controller hardware check (Xbox, DualSense, Switch Pro).
 
-Two agents can split the work: **backend** 1.1 → 1.6, **frontend** 1.7 (any time) and 1.8 → 1.10 (once 1.2 has landed). They meet in 1.11.
+**Progress (2026-11-02):** 1.1, 1.2 and 1.7 have landed. Next: 1.3 (backend) and 1.8 (frontend).
+
+Two agents can split the work: **backend** 1.3 → 1.6, **frontend** 1.8 → 1.10. They meet in 1.11.
 
 ---
 
@@ -172,12 +177,6 @@ Applies the confirmed input map and domain model ([SPECS.md](SPECS.md) S1.0). No
 
 **Done when:** the three documents and `glyphs` describe the same map.
 
-### 1.7b Input map follow-up
-
-1.7 landed before the last S1.0 review was merged, so `UI_UX_GUIDELINES.md` still has the earlier version. Bring §2 (mic colors), §4 (map) and §6 (domain model) in line with [SPECS.md](SPECS.md) S1.0 as it is now: single click on a song sings; Backspace deletes in text fields (footnote ²); Confirm and Back swap together; Steam pads show Xbox labels; the "Rules from the review" list; inputs vs mics, adding by sound, user-chosen ring colors (palette itself in Phase 2.4), stable mic numbers, no mic cap, per-device latency, Part A/B labels. Docs only, any time before 1.9.
-
-**Done when:** the guidelines, the concept and S1.0 describe the same map and domain model.
-
 ### 1.8 Gamepad service in Rust
 
 Gamepads are read in Rust; keyboard and mouse stay in the webview. The meaning of every input is decided in the frontend router (1.9), because it depends on UI state (top overlay, focused text field, focus).
@@ -260,12 +259,14 @@ backend   1.1 ─► 1.2 ─► 1.3 ─┬─► 1.4 ─┐
 frontend  1.7 ─────► (1.2) ─► 1.8 ─► 1.9 ─► 1.10 ──────┘
 ```
 
-- One agent: 1.1 → 1.12 in number order, no stops for specs.
-- 1.1 → 1.2 first: everything after uses generated types and `AppError`.
-- 1.4, 1.5, 1.6 depend on the store but not on each other.
-- 1.7 is docs and `glyphs` only and can go anywhere before 1.9.
-- 1.8 needs 1.2 (typed `pad_input` / `pad_devices` events).
-- 1.11 needs the router and focus manager (1.9, 1.10) and settings (1.4).
+- One agent: the remaining steps in number order (1.3 → 1.6, 1.8 → 1.12), no stops for specs.
+- 1.1 → 1.2 first: everything after uses generated types and `AppError`. *(landed)*
+- 1.7 is docs and `glyphs` only. *(landed, with the S1.0 follow-up in its finding)*
+- 1.4, 1.5, 1.6 depend on the store (1.3) but not on each other.
+- 1.8 needs 1.2 (typed `pad_input` / `pad_devices` events); its go/no-go waits for the owner's controller check, but 1.9 can start on the `debug_pad` path meanwhile.
+- 1.9 needs 1.8; 1.10 needs 1.9.
+- 1.11 needs settings (1.4), the mic registry (1.5), the library API (1.6), the router (1.9) and the focus manager (1.10).
+- 1.12 (docs) comes last.
 
 ## Risks
 
@@ -323,6 +324,12 @@ frontend  1.7 ─────► (1.2) ─► 1.8 ─► 1.9 ─► 1.10 ──�
 - Cleaned `apps/desktop/src/types.ts` to re-export IPC types and hold only frontend-only UI types (`MicConfig`, `PlayerConfig`, `ActiveSinger`, `ScoreStats`, etc.).
 - Added `export_bindings` binary (`pnpm bindings`) and staleness check step to `scripts/verify.ts` (`git diff --exit-code apps/desktop/src/ipc/bindings.ts apps/desktop/src/ipc/debug_bindings.ts`).
 - Verification passed: `cargo test --workspace`, `pnpm check-release` (confirmed 0 leak of debug tools into production bundle), `pnpm harness:smokewalk`, and `pnpm verify`.
+
+### 1.7 Input map in the docs and glyphs (2026-11-02)
+
+- `glyphs` in `lib.ts` has the pad families `xbox`, `playstation`, `nintendo`, `generic` and the actions `options` and `menu`; `UI_UX_GUIDELINES.md` §4 and §6 took the S1.0 map and domain model; gallery updated.
+- **Follow-up (docs, same day):** 1.7 was written against an earlier S1.0. The guidelines were brought in line with the final S1.0 in a separate commit: single click on a song sings, Backspace deletes in text fields, Confirm and Back swap together, Steam pads show Xbox labels, the review rules (Y always Search, on-screen keyboard keys, no combos, Back resumes from pause), inputs vs mics, user-chosen ring colors, stable mic numbers, no mic cap, per-device latency, Part A/B labels.
+- For 1.8/1.9: the Rust family `steam` maps to `generic` glyphs.
 
 ### Carried over from Phase 0 (2026-11-02)
 

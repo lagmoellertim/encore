@@ -17,5 +17,6 @@ This repository uses **`AGENTS.md`** as the single source of truth for architect
    - Work in discrete, self-contained units of work.
    - Run `pnpm verify` before committing.
    - Check the platform review checklist in `docs/PLATFORMS.md`.
+   - Record the step's findings at the bottom of its `docs/roadmap/PHASE_*.md` file in the same commit.
    - Commit immediately after verification with conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`).
    - Commit only your own changes: stage paths explicitly and leave other uncommitted work untouched.
