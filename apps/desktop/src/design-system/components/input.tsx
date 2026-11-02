@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useDevice } from '../InputDevice';
+import { useDevice, useInputDevice } from '../InputDevice';
 import { cx, getGlyph, glyphs, type Device, type GlyphAction, type PadFamily } from '../lib';
 
 export interface InputGlyphProps {
@@ -17,8 +17,10 @@ export interface InputGlyphProps {
 }
 
 /** A pad button, key cap or mouse hint. */
-export function InputGlyph({ label, action, device: explicit, family, size = 'm', tone, decorative, className }: InputGlyphProps) {
-  const device = useDevice(explicit);
+export function InputGlyph({ label, action, device: explicit, family: explicitFamily, size = 'm', tone, decorative, className }: InputGlyphProps) {
+  const { device: currentDevice, padFamily } = useInputDevice();
+  const device = explicit ?? currentDevice;
+  const family = explicitFamily ?? (padFamily === 'steam' ? 'xbox' : padFamily);
   return (
     <span
       className={cx('ah-glyph', `ah-glyph-${device}`, `ah-glyph-${size}`, tone === 'onAccent' && 'is-on-accent', tone === 'raised' && 'is-raised', className)}
@@ -47,8 +49,10 @@ export interface HintBarProps {
 }
 
 /** The controls strip pinned to the bottom of every screen. */
-export function HintBar({ hints, device: explicit, family, children, className }: HintBarProps) {
-  const device = useDevice(explicit);
+export function HintBar({ hints, device: explicit, family: explicitFamily, children, className }: HintBarProps) {
+  const { device: currentDevice, padFamily } = useInputDevice();
+  const device = explicit ?? currentDevice;
+  const family = explicitFamily ?? (padFamily === 'steam' ? 'xbox' : padFamily);
   return (
     <div className={cx('ah-hintbar', className)} role="note" aria-label="Controls">
       {hints.map((x, i) => {

@@ -43,6 +43,7 @@ import {
 } from '../../services/api';
 import { gameSound } from '../../audio/gameAudio';
 import { useGameInput } from '../../hooks/useGameInput';
+import { useScope } from '../../input';
 
 export type SettingsCategory =
   | 'mics'
@@ -279,6 +280,8 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
   ];
 
   const currentCategoryIdx = categories.findIndex((c) => c.id === activeCategory);
+
+  useScope('settings');
 
   useGameInput({
     onNavigate: (dir) => {

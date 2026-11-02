@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { Search, X, Check, ArrowRight } from 'lucide-react';
 import { useGameInput } from '../../hooks/useGameInput';
+import { useScope } from '../../input';
 
 interface QuickJumpOverlayProps {
   isOpen: boolean;
@@ -23,6 +24,8 @@ export const QuickJumpOverlay: React.FC<QuickJumpOverlayProps> = ({
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [selectedLetterIdx, setSelectedLetterIdx] = useState(0);
+
+  useScope('quick-jump', isOpen);
 
   useEffect(() => {
     if (isOpen) {

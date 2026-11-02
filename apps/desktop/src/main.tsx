@@ -4,7 +4,7 @@ import '@wdio/tauri-plugin';
 import { isTauri } from '@tauri-apps/api/core';
 import App from './App';
 import './index.css';
-import { InputDeviceProvider } from './design-system';
+import { InputRouter } from './input';
 import Gallery from './design-system/Gallery';
 
 // Webview console and error forwarding to backend stderr
@@ -137,9 +137,9 @@ class RootErrorBoundary extends Component<Props, State> {
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <RootErrorBoundary>
-      <InputDeviceProvider>
+      <InputRouter>
         {showGallery ? <Gallery /> : <App />}
-      </InputDeviceProvider>
+      </InputRouter>
     </RootErrorBoundary>
   </React.StrictMode>
 );

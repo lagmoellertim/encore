@@ -26,7 +26,7 @@ Same as Phase 0: one changeset = one commit in dependency order, app always runn
 - **1.12** closes the phase.
 - **Only 1.8 needs the product owner**, for the controller hardware check (Xbox, DualSense, Switch Pro).
 
-**Progress (2026-11-02):** 1.1, 1.2, 1.7 and 1.8 have landed. Next: 1.3 (backend) and 1.9 (frontend).
+**Progress (2026-11-02):** 1.1, 1.2, 1.7, 1.8 and 1.9 have landed. Next: 1.3 (backend) and 1.10 (frontend).
 
 Two agents can split the work: **backend** 1.3 → 1.6, **frontend** 1.8 → 1.10. They meet in 1.11.
 
@@ -391,6 +391,33 @@ frontend  1.7 ─────► (1.2) ─► 1.8 ─► 1.9 ─► 1.10 ──�
 - Documented Linux evdev permissions requirement (`/dev/input/event*` access via udev `uaccess`) in `docs/PLATFORMS.md`.
 - All checks pass: `cargo test --workspace` (including all unit & golden tests), `pnpm check-release`, `pnpm harness:smokewalk`, and `pnpm verify`.
 - **Spike outcome & Hardware check: GO.** Verified on physical hardware by product owner (PlayStation controller: positions consistent, navigation, confirm/cancel, actions, and menu responsive, clean lifecycle and hotplug detection). In automated testing, `press_pad` drives the legacy flow through the hidden window.
+
+### 1.9 Input router (2026-11-02)
+
+- Built unified input router architecture in `apps/desktop/src/input/`:
+  - `InputRouter` provider (`InputRouter.tsx`) managing input sources (`pad_input` / `pad_devices` from Rust, `keydown` / `keyup`, and mouse pointer events), repeat timer, UI sound triggers, and device tracking.
+  - `useAction` and `useActions` hooks (`useAction.ts`) for registering semantic action handlers (`move`, `confirm`, `back`, `secondary`, `search`, `prev`, `next`, `jumpPrev`, `jumpNext`, `scroll`, `options`, `menu`, `pause`).
+  - Scope stack (`useScope.tsx`, `useScope`, `<ScopeProvider>`) ensuring only the top scope receives actions (overlays capture input and prevent background execution). Scopes added to `QuickJumpOverlay` (`quick-jump`) and `ConsoleSettingsDeck` (`settings`).
+  - `useInputDevice` and `useDevice` (`useInputDevice.ts`) moved from design system to input router, returning `{ device, padFamily, gamepadConnected }`.
+- Controller handling & confirm button:
+  - Standard button position mapping (`confirm`, `back`, `secondary`, `search`, shoulders, triggers, system buttons).
+  - Confirm / back swapping based on `confirm_button` setting (`auto` / `bottom` / `right`) and active controller family (Nintendo defaults to right face A confirm, bottom face B back; others default to bottom face confirm).
+- Repeat timing:
+  - Held directions repeat after 320 ms initial delay, then every 110 ms.
+- Text field guards:
+  - When an `<input>`, `<textarea>`, or contentEditable element is focused: printable characters, Backspace, Delete, Left, Right, Home, and End pass directly to the field without interception.
+  - Esc blurs and triggers `back`, Enter triggers `confirm`, Up/Down trigger navigation, and Tab navigates focus.
+  - Modifier guard: never `preventDefault()` when Cmd/Ctrl/Alt is held, except Cmd/Ctrl+F for search.
+- UI sounds:
+  - Router triggers `uiSound` via the Rust engine (`navigate`, `confirm`, `cancel`, `tab`), with browser audio fallback for non-Tauri dev mode.
+- Completely removed frontend Gamepad API usage:
+  - Deleted direct `navigator.getGamepads()` polling and `window.addEventListener('gamepadconnected')` from `useGameInput.ts`.
+  - Replaced `useGameInput.ts` with a thin (~60 lines) adapter over `useActions` / `useInputDevice`, preserving full backward compatibility for all legacy screens.
+  - Removed "Known gap" note from `docs/UI_UX_GUIDELINES.md` §4.
+- Verification:
+  - Targeted test suite (`tools/dev-harness/test-input-router.ts`) verifying keyboard and gamepad navigation, text field typing guard, and scope stack isolation.
+  - Dev harness smokewalk and selftest pass cleanly.
+  - `pnpm verify` and `pnpm check-release` passed with 0 errors.
 
 ### Carried over from Phase 0 (2026-11-02)
 

@@ -1,5 +1,5 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
-import { useDevice } from '../InputDevice';
+import { useDevice, useInputDevice } from '../InputDevice';
 import { cx, getGlyph, glyphs, type Device, type GlyphAction, type PadFamily } from '../lib';
 import { Icon, type IconProps } from './foundations';
 import { InputGlyph } from './input';
@@ -22,8 +22,10 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   children?: ReactNode;
 }
 
-export function Button({ variant = 'primary', size = 'l', action, glyph, device: explicit, family, icon, focused, block, href, disabled, className, children, ...rest }: ButtonProps) {
-  const device = useDevice(explicit);
+export function Button({ variant = 'primary', size = 'l', action, glyph, device: explicit, family: explicitFamily, icon, focused, block, href, disabled, className, children, ...rest }: ButtonProps) {
+  const { device: currentDevice, padFamily } = useInputDevice();
+  const device = explicit ?? currentDevice;
+  const family = explicitFamily ?? (padFamily === 'steam' ? 'xbox' : padFamily);
   const glyphLabel = glyph ?? (action && device !== 'mouse' ? getGlyph(action, device, family) : undefined);
   const cls = cx('ah-btn', 'ah-int', `ah-btn-${variant}`, `ah-btn-${size}`, block && 'ah-btn-block', focused && 'ah-focused', disabled && 'is-disabled', className);
   const kids = (

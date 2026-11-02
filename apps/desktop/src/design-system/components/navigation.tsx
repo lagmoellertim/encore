@@ -1,4 +1,4 @@
-import { useDevice } from '../InputDevice';
+import { useDevice, useInputDevice } from '../InputDevice';
 import { cx, getGlyph, glyphs, type Device, type PadFamily } from '../lib';
 import { Icon, type IconProps } from './foundations';
 import { InputGlyph } from './input';
@@ -18,8 +18,10 @@ export interface TabBarProps {
 }
 
 /** Category tabs. Switched from anywhere with prev/next (LB/RB, Q/E). */
-export function TabBar({ tabs, value = 0, onChange, device: explicit, family, showGlyphs, focusedIndex, label, className }: TabBarProps) {
-  const device = useDevice(explicit);
+export function TabBar({ tabs, value = 0, onChange, device: explicit, family: explicitFamily, showGlyphs, focusedIndex, label, className }: TabBarProps) {
+  const { device: currentDevice, padFamily } = useInputDevice();
+  const device = explicit ?? currentDevice;
+  const family = explicitFamily ?? (padFamily === 'steam' ? 'xbox' : padFamily);
   const glyphsOn = showGlyphs !== false && device !== 'mouse';
   return (
     <div className={cx('ah-tabs', className)} role="tablist" aria-label={label || 'Categories'}>

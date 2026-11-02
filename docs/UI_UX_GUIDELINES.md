@@ -174,8 +174,6 @@ Rules:
 - **Why not type-to-search?** It saves one key press, but only if no letter is a shortcut. The alternatives are moving shortcuts onto modifier combos, which can't show as single glyphs in the hint bar, or making letters behave differently by context. Neither is worth it: the pad already needs a button to open search, and `/`, Cmd/Ctrl+F and Y all open it with the field focused.
 - **Modifier safety:** never `preventDefault()` when Cmd/Ctrl/Alt is held; only consume keys a handler actually uses (except Cmd/Ctrl+F for search).
 
-> **Known gap.** `hooks/useGameInput.ts` predates this map: it binds F to search, X/R/Tab/M to the X action, and WASD to movement. New screens use the semantic map above; align `useGameInput` when the first new screen needs it (it affects legacy screens, so change it in its own commit).
-
 ---
 
 ## 5. Focus handling contract

@@ -1,0 +1,43 @@
+export type Device = 'pad' | 'key' | 'mouse';
+
+export type PadFamily = 'xbox' | 'playstation' | 'nintendo' | 'steam' | 'generic';
+
+export type Direction = 'up' | 'down' | 'left' | 'right';
+
+export type Action =
+  | 'move'
+  | 'confirm'
+  | 'back'
+  | 'secondary'
+  | 'search'
+  | 'prev'
+  | 'next'
+  | 'jumpPrev'
+  | 'jumpNext'
+  | 'scroll'
+  | 'options'
+  | 'menu'
+  | 'pause';
+
+export type ConfirmButtonSetting = 'auto' | 'bottom' | 'right';
+
+export type ActionHandler<A extends Action = Action> = A extends 'move'
+  ? (direction: Direction) => void
+  : A extends 'scroll'
+  ? (amount: number) => void
+  : () => void;
+
+export interface ActionOptions {
+  /** Scope name this action belongs to (defaults to active ScopeProvider or 'screen'). */
+  scope?: string;
+  /** Whether the action handler is currently enabled (default: true). */
+  enabled?: boolean;
+  /** Whether to suppress automatic UI sounds for this action (default: false). */
+  suppressSound?: boolean;
+}
+
+export interface InputDeviceState {
+  device: Device;
+  padFamily: PadFamily;
+  gamepadConnected: boolean;
+}

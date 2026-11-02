@@ -1,0 +1,636 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { isTauri } from '@tauri-apps/api/core';
+import { commands, events } from '../ipc';
+import { gameSound } from '../audio/gameAudio';
+import { InputRouterContext } from './context';
+import type {
+  Action,
+  ActionHandler,
+  ActionOptions,
+  ConfirmButtonSetting,
+  Device,
+  Direction,
+  PadFamily,
+} from './types';
+
+const INITIAL_REPEAT_DELAY_MS = 320;
+const REPEAT_INTERVAL_MS = 110;
+const CURSOR_HIDE_MS = 3000;
+const MOUSE_MOVE_THRESHOLD_PX = 6;
+
+interface RegisteredAction {
+  handler: ActionHandler;
+  scope: string;
+  enabled: boolean;
+  suppressSound: boolean;
+}
+
+export interface InputRouterProps {
+  children: ReactNode;
+  confirmButtonSetting?: ConfirmButtonSetting;
+}
+
+function playUiSound(kind: 'navigate' | 'confirm' | 'cancel' | 'tab') {
+  if (isTauri()) {
+    commands.uiSound(kind).catch(() => {});
+  } else {
+    switch (kind) {
+      case 'navigate':
+        gameSound.playNavigate();
+        break;
+      case 'confirm':
+        gameSound.playConfirm();
+        break;
+      case 'cancel':
+        gameSound.playCancel();
+        break;
+      case 'tab':
+        gameSound.playTabSwitch();
+        break;
+    }
+  }
+}
+
+export function InputRouter({
+  children,
+  confirmButtonSetting = 'auto',
+}: InputRouterProps) {
+  const [device, setDevice] = useState<Device>('key');
+  const [padFamily, setPadFamily] = useState<PadFamily>('generic');
+  const [gamepadConnected, setGamepadConnected] = useState<boolean>(false);
+  const [scopeStack, setScopeStack] = useState<string[]>(['screen']);
+
+  const actionsRegistryRef = useRef<Map<Action, Set<RegisteredAction>>>(
+    new Map()
+  );
+  const scopeStackRef = useRef<string[]>(['screen']);
+  scopeStackRef.current = scopeStack;
+
+  const padFamilyRef = useRef<PadFamily>('generic');
+  padFamilyRef.current = padFamily;
+
+  const confirmSettingRef = useRef<ConfirmButtonSetting>('auto');
+  confirmSettingRef.current = confirmButtonSetting;
+
+  // Active held direction repeat state
+  const activeDirectionRef = useRef<Direction | null>(null);
+  const repeatTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const repeatIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Scope Stack Management
+  const pushScope = useCallback((scope: string) => {
+    setScopeStack((prev) => {
+      if (prev[prev.length - 1] === scope) return prev;
+      return [...prev, scope];
+    });
+  }, []);
+
+  const popScope = useCallback((scope: string) => {
+    setScopeStack((prev) => {
+      if (prev.length <= 1) return prev;
+      const idx = prev.lastIndexOf(scope);
+      if (idx === -1) return prev;
+      const next = [...prev];
+      next.splice(idx, 1);
+      return next.length > 0 ? next : ['screen'];
+    });
+  }, []);
+
+  // Action Registration
+  const registerAction = useCallback(
+    (action: Action, handler: ActionHandler, options?: ActionOptions) => {
+      const entry: RegisteredAction = {
+        handler,
+        scope: options?.scope ?? 'screen',
+        enabled: options?.enabled !== false,
+        suppressSound: options?.suppressSound ?? false,
+      };
+
+      let set = actionsRegistryRef.current.get(action);
+      if (!set) {
+        set = new Set();
+        actionsRegistryRef.current.set(action, set);
+      }
+      set.add(entry);
+
+      return () => {
+        const currentSet = actionsRegistryRef.current.get(action);
+        if (currentSet) {
+          currentSet.delete(entry);
+          if (currentSet.size === 0) {
+            actionsRegistryRef.current.delete(action);
+          }
+        }
+      };
+    },
+    []
+  );
+
+  // Triggering Actions (Only top scope receives actions)
+  const triggerAction = useCallback((action: Action, arg?: any): boolean => {
+    const stack = scopeStackRef.current;
+    const topScope = stack[stack.length - 1] || 'screen';
+
+    const set = actionsRegistryRef.current.get(action);
+    if (!set || set.size === 0) return false;
+
+    const matchingHandlers: RegisteredAction[] = [];
+    for (const entry of set) {
+      if (entry.scope === topScope && entry.enabled) {
+        matchingHandlers.push(entry);
+      }
+    }
+
+    if (matchingHandlers.length === 0) return false;
+
+    // Trigger matching handlers
+    let soundSuppressed = false;
+    for (const entry of matchingHandlers) {
+      if (entry.suppressSound) soundSuppressed = true;
+      try {
+        (entry.handler as (arg?: any) => void)(arg);
+      } catch (err) {
+        console.error(`Error executing action handler for '${action}':`, err);
+      }
+    }
+
+    // Play standard UI sound unless suppressed
+    if (!soundSuppressed) {
+      switch (action) {
+        case 'move':
+          playUiSound('navigate');
+          break;
+        case 'confirm':
+          playUiSound('confirm');
+          break;
+        case 'back':
+          playUiSound('cancel');
+          break;
+        case 'prev':
+        case 'next':
+          playUiSound('tab');
+          break;
+        default:
+          break;
+      }
+    }
+
+    return true;
+  }, []);
+
+  // Direction Repeat Management
+  const stopRepeat = useCallback((dir?: Direction) => {
+    if (dir && activeDirectionRef.current !== dir) return;
+    activeDirectionRef.current = null;
+    if (repeatTimeoutRef.current) {
+      clearTimeout(repeatTimeoutRef.current);
+      repeatTimeoutRef.current = null;
+    }
+    if (repeatIntervalRef.current) {
+      clearInterval(repeatIntervalRef.current);
+      repeatIntervalRef.current = null;
+    }
+  }, []);
+
+  const startRepeat = useCallback(
+    (dir: Direction) => {
+      if (activeDirectionRef.current === dir) return;
+      stopRepeat();
+
+      activeDirectionRef.current = dir;
+      triggerAction('move', dir);
+
+      repeatTimeoutRef.current = setTimeout(() => {
+        repeatIntervalRef.current = setInterval(() => {
+          if (activeDirectionRef.current === dir) {
+            triggerAction('move', dir);
+          } else {
+            stopRepeat();
+          }
+        }, REPEAT_INTERVAL_MS);
+      }, INITIAL_REPEAT_DELAY_MS);
+    },
+    [triggerAction, stopRepeat]
+  );
+
+  // Mouse Cursor Hiding
+  useEffect(() => {
+    if (device === 'mouse') {
+      document.body.classList.remove('ah-cursor-hidden');
+      document.body.classList.remove('cursor-none');
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      document.body.classList.add('ah-cursor-hidden');
+      document.body.classList.add('cursor-none');
+    }, CURSOR_HIDE_MS);
+
+    return () => clearTimeout(timer);
+  }, [device]);
+
+  // Mouse Movement & Interaction Listeners
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const prev = lastPointerRef.current;
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+      if (!prev) return;
+      if (
+        Math.abs(e.clientX - prev.x) + Math.abs(e.clientY - prev.y) >=
+        MOUSE_MOVE_THRESHOLD_PX
+      ) {
+        setDevice('mouse');
+      }
+    };
+
+    const onPointerDown = () => setDevice('mouse');
+    const onWheel = () => setDevice('mouse');
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('wheel', onWheel, { passive: true });
+
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('wheel', onWheel);
+    };
+  }, []);
+
+  // Rust Gamepad Events (pad_input and pad_devices)
+  useEffect(() => {
+    let unlistenDevices: (() => void) | undefined;
+    let unlistenInput: (() => void) | undefined;
+
+    events.padDevices
+      .listen((e) => {
+        const connected = e.payload.connected || [];
+        const hasAny = connected.length > 0;
+        setGamepadConnected(hasAny);
+        if (hasAny) {
+          const first = connected[0];
+          setPadFamily(first.family);
+          setDevice('pad');
+        }
+      })
+      .then((unlisten) => {
+        unlistenDevices = unlisten;
+      })
+      .catch((err) => {
+        console.warn('Failed to listen to pad_devices event:', err);
+      });
+
+    events.padInput
+      .listen((e) => {
+        const { button, pressed, value } = e.payload;
+        setDevice('pad');
+        setGamepadConnected(true);
+
+        // Direction buttons / stick edges
+        if (button === 'up' || button === 'dpad_up') {
+          if (pressed) startRepeat('up');
+          else stopRepeat('up');
+          return;
+        }
+        if (button === 'down' || button === 'dpad_down') {
+          if (pressed) startRepeat('down');
+          else stopRepeat('down');
+          return;
+        }
+        if (button === 'left' || button === 'dpad_left') {
+          if (pressed) startRepeat('left');
+          else stopRepeat('left');
+          return;
+        }
+        if (button === 'right' || button === 'dpad_right') {
+          if (pressed) startRepeat('right');
+          else stopRepeat('right');
+          return;
+        }
+
+        // Discrete buttons act on press only
+        if (!pressed) return;
+
+        // Confirm button position check
+        const setting = confirmSettingRef.current;
+        const family = padFamilyRef.current;
+        const confirmOnBottom =
+          setting === 'bottom'
+            ? true
+            : setting === 'right'
+            ? false
+            : family !== 'nintendo';
+
+        switch (button) {
+          case 'south':
+          case 'bottom':
+          case 'a':
+            triggerAction(confirmOnBottom ? 'confirm' : 'back');
+            break;
+
+          case 'east':
+          case 'right_face':
+          case 'b':
+            triggerAction(confirmOnBottom ? 'back' : 'confirm');
+            break;
+
+          case 'west':
+          case 'left_face':
+          case 'x':
+            triggerAction('secondary');
+            break;
+
+          case 'north':
+          case 'top_face':
+          case 'y':
+            triggerAction('search');
+            break;
+
+          case 'lb':
+          case 'l1':
+            triggerAction('prev');
+            break;
+
+          case 'rb':
+          case 'r1':
+            triggerAction('next');
+            break;
+
+          case 'lt':
+          case 'l2':
+            triggerAction('jumpPrev');
+            break;
+
+          case 'rt':
+          case 'r2':
+            triggerAction('jumpNext');
+            break;
+
+          case 'view':
+          case 'select':
+          case 'share':
+          case 'options':
+            triggerAction('options');
+            break;
+
+          case 'menu':
+          case 'start':
+            triggerAction('menu');
+            break;
+
+          case 'r_stick_up':
+            triggerAction('scroll', -Math.max(1, Math.round((value || 1) * 3)));
+            break;
+
+          case 'r_stick_down':
+            triggerAction('scroll', Math.max(1, Math.round((value || 1) * 3)));
+            break;
+
+          default:
+            break;
+        }
+      })
+      .then((unlisten) => {
+        unlistenInput = unlisten;
+      })
+      .catch((err) => {
+        console.warn('Failed to listen to pad_input event:', err);
+      });
+
+    return () => {
+      unlistenDevices?.();
+      unlistenInput?.();
+    };
+  }, [triggerAction, startRepeat, stopRepeat]);
+
+  // Keyboard Event Listeners
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      setDevice('key');
+
+      // 1. Modifier Combinations Guard
+      if (e.metaKey || e.ctrlKey || e.altKey) {
+        if ((e.metaKey || e.ctrlKey) && (e.key === 'f' || e.key === 'F')) {
+          e.preventDefault();
+          triggerAction('search');
+        }
+        return;
+      }
+
+      // 2. Focused Text Field Guard
+      const target = e.target as HTMLElement | null;
+      const isInput =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+
+      if (isInput) {
+        if (e.key === 'Escape') {
+          target.blur();
+          e.preventDefault();
+          triggerAction('back');
+          return;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          triggerAction('confirm');
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          startRepeat('up');
+          return;
+        }
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          startRepeat('down');
+          return;
+        }
+        if (e.key === 'Tab') {
+          return;
+        }
+
+        // All printable characters, Backspace, Delete, Left, Right, Home, End
+        // go directly to the text field without interception.
+        return;
+      }
+
+      // 3. Global Navigation & Actions Outside Text Field
+      switch (e.key) {
+        case 'ArrowUp':
+          e.preventDefault();
+          startRepeat('up');
+          break;
+
+        case 'ArrowDown':
+          e.preventDefault();
+          startRepeat('down');
+          break;
+
+        case 'ArrowLeft':
+          e.preventDefault();
+          startRepeat('left');
+          break;
+
+        case 'ArrowRight':
+          e.preventDefault();
+          startRepeat('right');
+          break;
+
+        case 'Enter':
+        case ' ':
+        case 'Space':
+          e.preventDefault();
+          triggerAction('confirm');
+          break;
+
+        case 'Escape':
+        case 'Backspace':
+          e.preventDefault();
+          triggerAction('back');
+          break;
+
+        case 'f':
+        case 'F':
+        case 'x':
+        case 'X':
+        case 'r':
+        case 'R':
+        case 'Tab':
+          e.preventDefault();
+          triggerAction('secondary');
+          break;
+
+        case '/':
+        case 'Slash':
+        case 'y':
+        case 'Y':
+          e.preventDefault();
+          triggerAction('search');
+          break;
+
+        case 'q':
+        case 'Q':
+        case '[':
+        case 'BracketLeft':
+          e.preventDefault();
+          triggerAction('prev');
+          break;
+
+        case 'e':
+        case 'E':
+        case ']':
+        case 'BracketRight':
+          e.preventDefault();
+          triggerAction('next');
+          break;
+
+        case 'PageUp':
+        case '1':
+        case 'Digit1':
+        case '-':
+        case 'Minus':
+          e.preventDefault();
+          triggerAction('jumpPrev');
+          break;
+
+        case 'PageDown':
+        case '2':
+        case 'Digit2':
+        case '=':
+        case 'Equal':
+          e.preventDefault();
+          triggerAction('jumpNext');
+          break;
+
+        case 'Home':
+          e.preventDefault();
+          triggerAction('scroll', -10);
+          break;
+
+        case 'End':
+          e.preventDefault();
+          triggerAction('scroll', 10);
+          break;
+
+        case 's':
+        case 'S':
+        case 'F2':
+        case '`':
+        case 'Backquote':
+          e.preventDefault();
+          triggerAction('options');
+          break;
+
+        case 'm':
+        case 'M':
+        case 'F1':
+          e.preventDefault();
+          triggerAction('menu');
+          break;
+
+        case 'p':
+        case 'P':
+          e.preventDefault();
+          triggerAction('pause');
+          break;
+
+        default:
+          break;
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      switch (e.key) {
+        case 'ArrowUp':
+          stopRepeat('up');
+          break;
+        case 'ArrowDown':
+          stopRepeat('down');
+          break;
+        case 'ArrowLeft':
+          stopRepeat('left');
+          break;
+        case 'ArrowRight':
+          stopRepeat('right');
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
+  }, [triggerAction, startRepeat, stopRepeat]);
+
+  const contextValue = {
+    device,
+    padFamily,
+    gamepadConnected,
+    scopeStack,
+    pushScope,
+    popScope,
+    registerAction,
+    triggerAction,
+  };
+
+  return (
+    <InputRouterContext.Provider value={contextValue}>
+      {children}
+    </InputRouterContext.Provider>
+  );
+}
