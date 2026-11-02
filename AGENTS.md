@@ -86,7 +86,8 @@ The desktop binary embeds an MCP server (`apps/desktop/src-tauri/src/mcp/`). A s
 
 - **Auto-launch:** calling any tool starts the app if it isn't running, with `AURA_HEADLESS=1` (invisible window, no focus stealing) and `AURA_MUTE=1` (silent output, clock still runs).
 - **Worktree isolation:** the daemon resolves the binary from its working directory and derives ports from a hash of it (`4000 + h % 100` for MCP HTTP, `4445 + h % 100` for WebDriver), so parallel worktrees don't collide. The HTTP endpoint `http://127.0.0.1:<port>/mcp` exists in debug builds only.
-- **Registration:** currently only for OpenCode (`opencode.json`). Other clients (e.g. Claude Code) need their own MCP config pointing at `node ./scripts/aurakaraoke-mcp-daemon.mjs`; if the tools aren't available in your session, fall back to `./scripts/test-tauri-ui.sh`.
+- **Registration:** `opencode.json` (OpenCode) and `.mcp.json` (Claude Code; approve the project server when prompted). Both run `node ./scripts/aurakaraoke-mcp-daemon.mjs` with the repo root as working directory. If the tools aren't available in your session, fall back to `./scripts/test-tauri-ui.sh`.
+- **Needs a debug build:** the daemon launches `target/debug/aura-karaoke`; run `cargo build --bin aura-karaoke` first if it doesn't exist or is stale.
 
 | Tool | Use |
 | --- | --- |

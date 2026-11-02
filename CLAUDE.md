@@ -9,7 +9,7 @@ This repository uses **`AGENTS.md`** as the single source of truth for architect
    - Design system in code ("After Hours" components & tokens): `docs/DESIGN_SYSTEM.md`, source in `apps/desktop/src/design-system/`
    - Screen specifications: `docs/screens/*.md` (new screens start from `docs/screens/_TEMPLATE.md`; `docs/screens/legacy/` describes pre-After-Hours screens only)
    - Audio DSP math: `docs/ARCHITECTURE_AND_LEARNINGS.md`
-3. **Driving the running app (MCP)**: the `aurakaraoke_*` tools (screenshot, send keys, eval JS, inject pitch, …) are listed in `AGENTS.md` §5. They are only registered for OpenCode; if they aren't available in this session, verify with `./scripts/test-tauri-ui.sh` instead.
+3. **Driving the running app (MCP)**: the `aurakaraoke_*` tools (screenshot, send keys, eval JS, inject pitch, …) are listed in `AGENTS.md` §5. They are registered for Claude Code in `.mcp.json` (approve the project server when prompted); if they aren't available in this session, verify with `./scripts/test-tauri-ui.sh` instead.
 4. **Atomic Changeset & Commit Protocol** (`AGENTS.md` §3):
    - Work in discrete, self-contained units of work.
    - Run `./scripts/verify.sh` (Rust tests, frontend build, native UI test) before committing.

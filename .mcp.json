@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "aurakaraoke": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["./scripts/aurakaraoke-mcp-daemon.mjs"]
+    }
+  }
+}
