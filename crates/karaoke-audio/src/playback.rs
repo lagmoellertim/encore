@@ -23,6 +23,12 @@ pub struct PlaybackState {
     pub finished: bool,
     pub vocal_volume: f32,
     pub mic_volume: f32,
+    #[serde(default = "default_one")]
+    pub master_volume: f32,
+}
+
+fn default_one() -> f32 {
+    1.0
 }
 
 #[derive(Clone)]
@@ -722,6 +728,7 @@ pub struct AudioPlaybackEngine {
     sample_rate: u32,
     vocal_gain: Arc<AtomicU32>,
     mic_gain: Arc<AtomicU32>,
+    master_gain: Arc<AtomicU32>,
     is_playing: Arc<AtomicBool>,
     is_finished: Arc<AtomicBool>,
     backing: StreamingAudio,
@@ -745,7 +752,7 @@ impl AudioPlaybackEngine {
         initial_vocal_volume: f32,
         start_ms: f64,
     ) -> Result<Self> {
-        Self::new_full(backing, vocals, initial_vocal_volume, start_ms, None, None, 0.8)
+        Self::new_full(backing, vocals, initial_vocal_volume, start_ms, None, None, 0.8, None)
     }
 
     pub fn new_with_reference(
@@ -755,7 +762,7 @@ impl AudioPlaybackEngine {
         start_ms: f64,
         reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
     ) -> Result<Self> {
-        Self::new_full(backing, vocals, initial_vocal_volume, start_ms, reference_buffer, None, 0.8)
+        Self::new_full(backing, vocals, initial_vocal_volume, start_ms, reference_buffer, None, 0.8, None)
     }
 
     pub fn new_full(
@@ -766,6 +773,7 @@ impl AudioPlaybackEngine {
         reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
         mic_monitor: Option<Arc<crate::mic_monitor::MicMonitorHub>>,
         initial_mic_volume: f32,
+        initial_master_gain: Option<f32>,
     ) -> Result<Self> {
         let host = cpal::default_host();
         let device = host
@@ -786,14 +794,20 @@ impl AudioPlaybackEngine {
         let initial_frame = ((start_ms / 1000.0) * sample_rate as f64).round() as usize;
         let current_frame = Arc::new(AtomicUsize::new(initial_frame));
 
+        let is_muted = std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
+            || std::env::args().any(|a| a == "--no-audio" || a == "--mute");
+        let master_gain_val = initial_master_gain.unwrap_or(if is_muted { 0.0 } else { 1.0 });
+
         let vocal_gain = Arc::new(AtomicU32::new(initial_vocal_volume.clamp(0.0, 1.0).to_bits()));
         let mic_gain = Arc::new(AtomicU32::new(initial_mic_volume.clamp(0.0, 3.0).to_bits()));
+        let master_gain = Arc::new(AtomicU32::new(master_gain_val.clamp(0.0, 2.0).to_bits()));
         let is_playing = Arc::new(AtomicBool::new(false));
         let is_finished = Arc::new(AtomicBool::new(false));
 
         let current_frame_cb = Arc::clone(&current_frame);
         let vocal_gain_cb = Arc::clone(&vocal_gain);
         let mic_gain_cb = Arc::clone(&mic_gain);
+        let master_gain_cb = Arc::clone(&master_gain);
         let is_playing_cb = Arc::clone(&is_playing);
         let is_finished_cb = Arc::clone(&is_finished);
 
@@ -835,76 +849,24 @@ impl AudioPlaybackEngine {
                         hub.read_mixed_samples(&mut mic_mono_batch[..frames_count]);
                     }
                     let mic_gain_val = f32::from_bits(mic_gain_cb.load(Ordering::Relaxed));
+                    let vocal_gain_val = f32::from_bits(vocal_gain_cb.load(Ordering::Relaxed));
+                    let master_gain_val = f32::from_bits(master_gain_cb.load(Ordering::Relaxed));
 
-                    for (i, frame) in data.chunks_mut(2).enumerate() {
-                        let mic_raw = mic_mono_batch.get(i).copied().unwrap_or(0.0);
-                        let mic_signal = mic_raw * mic_gain_val;
-
-                        if !is_active {
-                            // Paused / waiting: backing music is silent, but microphone output plays
-                            // so singers can speak and test audio over the speakers!
-                            let out_mic = crate::mic_monitor::soft_clip(mic_signal).clamp(-1.0, 1.0);
-                            frame[0] = out_mic;
-                            if frame.len() > 1 {
-                                frame[1] = out_mic;
-                            }
-                            ref_mono_batch.push(0.0);
-                            continue;
-                        }
-
-                        let idx = current_frame_cb.fetch_add(1, Ordering::Relaxed);
-                        let b_avail = backing_cb.decoded_frames.load(Ordering::Relaxed);
-
-                        if idx < b_avail {
-                            let b_left = b_lock.get(idx * 2).copied().unwrap_or(0.0);
-                            let b_right = b_lock.get(idx * 2 + 1).copied().unwrap_or(b_left);
-
-                            let v_left = if let Some(ref v) = v_lock {
-                                v.get(idx * 2).copied().unwrap_or(0.0)
-                            } else {
-                                0.0
-                            };
-                            let v_right = if let Some(ref v) = v_lock {
-                                v.get(idx * 2 + 1).copied().unwrap_or(v_left)
-                            } else {
-                                v_left
-                            };
-
-                            let v_gain = f32::from_bits(vocal_gain_cb.load(Ordering::Relaxed));
-                            let b_gain = 1.0 - (v_gain * 0.3);
-
-                            let music_l = b_left * b_gain + v_left * v_gain;
-                            let music_r = b_right * b_gain + v_right * v_gain;
-
-                            // Mix music accompaniment with live microphone voice
-                            let mix_l = music_l + mic_signal;
-                            let mix_r = music_r + mic_signal;
-
-                            // C^1 smooth soft limiter prevents digital clipping and clicks
-                            let out_l = crate::mic_monitor::soft_clip(mix_l).clamp(-1.0, 1.0);
-                            let out_r = crate::mic_monitor::soft_clip(mix_r).clamp(-1.0, 1.0);
-
-                            frame[0] = out_l;
-                            if frame.len() > 1 {
-                                frame[1] = out_r;
-                            }
-
-                            // Speaker reference for AEC: ONLY accompaniment music (backing + guide vocals).
-                            // NEVER push the singer's own microphone voice into the reference buffer,
-                            // or AEC would cancel the singer's vocal cords and break pitch detection!
-                            ref_mono_batch.push((music_l + music_r) * 0.5);
-                        } else {
-                            let out_mic = crate::mic_monitor::soft_clip(mic_signal).clamp(-1.0, 1.0);
-                            frame[0] = out_mic;
-                            if frame.len() > 1 {
-                                frame[1] = out_mic;
-                            }
-                            ref_mono_batch.push(0.0);
-                            if backing_cb.is_finished.load(Ordering::Relaxed) {
-                                is_finished_cb.store(true, Ordering::SeqCst);
-                            }
-                        }
-                    }
+                    Self::render_output_samples(
+                        data,
+                        is_active,
+                        &current_frame_cb,
+                        &b_lock,
+                        backing_cb.decoded_frames.load(Ordering::Relaxed),
+                        backing_cb.is_finished.load(Ordering::Relaxed),
+                        v_lock.as_ref().map(|v| v.as_slice()),
+                        vocal_gain_val,
+                        &mic_mono_batch[..frames_count],
+                        mic_gain_val,
+                        master_gain_val,
+                        &mut ref_mono_batch,
+                        &is_finished_cb,
+                    );
 
                     if is_active && !ref_mono_batch.is_empty() {
                         reference_cb.push_samples(&ref_mono_batch);
@@ -923,6 +885,7 @@ impl AudioPlaybackEngine {
                         return;
                     }
                     let _ = ready_tx.send(Ok(()));
+
                     while running_thread.load(Ordering::Relaxed) {
                         std::thread::sleep(std::time::Duration::from_millis(50));
                     }
@@ -941,14 +904,99 @@ impl AudioPlaybackEngine {
                 sample_rate,
                 vocal_gain,
                 mic_gain,
+                master_gain,
                 is_playing,
                 is_finished,
                 backing,
                 reference_buffer,
                 mic_monitor,
             }),
-            Ok(Err(e)) => Err(anyhow::anyhow!("Failed to build audio output stream: {}", e)),
-            Err(_) => Err(anyhow::anyhow!("Audio playback thread failed to start")),
+            Ok(Err(err)) => Err(anyhow::anyhow!("Failed to start audio playback: {}", err)),
+            Err(_) => Err(anyhow::anyhow!("Playback thread initialization failed")),
+        }
+    }
+
+    /// Pure rendering function for output frames.
+    /// Interleaves mixed audio into `data`, applies soft clipping and master gain.
+    pub fn render_output_samples(
+        data: &mut [f32],
+        is_active: bool,
+        current_frame: &AtomicUsize,
+        backing_samples: &[f32],
+        backing_decoded_frames: usize,
+        backing_is_finished: bool,
+        vocals_samples: Option<&[f32]>,
+        vocal_gain: f32,
+        mic_mono: &[f32],
+        mic_gain: f32,
+        master_gain: f32,
+        ref_mono_batch: &mut Vec<f32>,
+        is_finished: &AtomicBool,
+    ) {
+        let b_gain = 1.0 - (vocal_gain * 0.3);
+
+        for (i, frame) in data.chunks_mut(2).enumerate() {
+            let mic_raw = mic_mono.get(i).copied().unwrap_or(0.0);
+            let mic_signal = mic_raw * mic_gain;
+
+            if !is_active {
+                // Paused / waiting: backing music is silent, but microphone output plays
+                // so singers can speak and test audio over the speakers!
+                let out_mic = crate::mic_monitor::soft_clip(mic_signal).clamp(-1.0, 1.0) * master_gain;
+                frame[0] = out_mic;
+                if frame.len() > 1 {
+                    frame[1] = out_mic;
+                }
+                ref_mono_batch.push(0.0);
+                continue;
+            }
+
+            let idx = current_frame.fetch_add(1, Ordering::Relaxed);
+
+            if idx < backing_decoded_frames {
+                let b_left = backing_samples.get(idx * 2).copied().unwrap_or(0.0);
+                let b_right = backing_samples.get(idx * 2 + 1).copied().unwrap_or(b_left);
+
+                let v_left = if let Some(v) = vocals_samples {
+                    v.get(idx * 2).copied().unwrap_or(0.0)
+                } else {
+                    0.0
+                };
+                let v_right = if let Some(v) = vocals_samples {
+                    v.get(idx * 2 + 1).copied().unwrap_or(v_left)
+                } else {
+                    v_left
+                };
+
+                let music_l = b_left * b_gain + v_left * vocal_gain;
+                let music_r = b_right * b_gain + v_right * vocal_gain;
+
+                // Mix music accompaniment with live microphone voice
+                let mix_l = music_l + mic_signal;
+                let mix_r = music_r + mic_signal;
+
+                // C^1 smooth soft limiter prevents digital clipping and clicks, scaled by master_gain
+                let out_l = crate::mic_monitor::soft_clip(mix_l).clamp(-1.0, 1.0) * master_gain;
+                let out_r = crate::mic_monitor::soft_clip(mix_r).clamp(-1.0, 1.0) * master_gain;
+
+                frame[0] = out_l;
+                if frame.len() > 1 {
+                    frame[1] = out_r;
+                }
+
+                // Speaker reference for AEC: ONLY accompaniment music (backing + guide vocals).
+                ref_mono_batch.push((music_l + music_r) * 0.5);
+            } else {
+                let out_mic = crate::mic_monitor::soft_clip(mic_signal).clamp(-1.0, 1.0) * master_gain;
+                frame[0] = out_mic;
+                if frame.len() > 1 {
+                    frame[1] = out_mic;
+                }
+                ref_mono_batch.push(0.0);
+                if backing_is_finished {
+                    is_finished.store(true, Ordering::SeqCst);
+                }
+            }
         }
     }
 
@@ -1000,6 +1048,14 @@ impl AudioPlaybackEngine {
         f32::from_bits(self.mic_gain.load(Ordering::Relaxed))
     }
 
+    pub fn set_master_gain(&self, gain: f32) {
+        self.master_gain.store(gain.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn master_gain(&self) -> f32 {
+        f32::from_bits(self.master_gain.load(Ordering::Relaxed))
+    }
+
     pub fn get_position_ms(&self) -> f64 {
         let frame = self.current_frame.load(Ordering::Relaxed);
         (frame as f64 / self.sample_rate as f64) * 1000.0
@@ -1025,6 +1081,7 @@ impl AudioPlaybackEngine {
             finished: self.is_finished(),
             vocal_volume: f32::from_bits(self.vocal_gain.load(Ordering::Relaxed)),
             mic_volume: f32::from_bits(self.mic_gain.load(Ordering::Relaxed)),
+            master_volume: f32::from_bits(self.master_gain.load(Ordering::Relaxed)),
         }
     }
 }
@@ -1054,6 +1111,7 @@ impl MediaPlaybackManager {
             None,
             0.8,
             None,
+            None,
         )
         .await
     }
@@ -1078,6 +1136,7 @@ impl MediaPlaybackManager {
             None,
             0.8,
             None,
+            None,
         )
         .await
     }
@@ -1093,6 +1152,7 @@ impl MediaPlaybackManager {
         mic_monitor: Option<Arc<crate::mic_monitor::MicMonitorHub>>,
         initial_mic_volume: f32,
         pitch_shift_semitones: Option<i32>,
+        initial_master_gain: Option<f32>,
     ) -> Result<Self> {
         // Open streaming audio decoders (with synchronized multi-channel phase locking)
         let bp = backing_path.clone();
@@ -1125,6 +1185,7 @@ impl MediaPlaybackManager {
             reference_buffer,
             mic_monitor,
             initial_mic_volume,
+            initial_master_gain,
         )?;
         let clock = audio.clock();
 
@@ -1191,6 +1252,14 @@ impl MediaPlaybackManager {
         self.audio.mic_volume()
     }
 
+    pub fn set_master_gain(&self, gain: f32) {
+        self.audio.set_master_gain(gain);
+    }
+
+    pub fn master_gain(&self) -> f32 {
+        self.audio.master_gain()
+    }
+
     pub fn state(&self) -> PlaybackState {
         self.audio.state()
     }
@@ -1206,6 +1275,63 @@ impl MediaPlaybackManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_muted_playback_produces_zero_samples_while_position_advances() {
+        let current_frame = AtomicUsize::new(0);
+        let is_finished = AtomicBool::new(false);
+        let mut ref_batch = Vec::new();
+
+        // 100 stereo frames of loud audio (amplitude 0.8)
+        let backing_samples: Vec<f32> = (0..200).map(|i| if i % 2 == 0 { 0.8 } else { -0.8 }).collect();
+        let mut output_buffer = vec![999.0f32; 100]; // 50 frames
+
+        // Render with master_gain = 0.0 (muted mode)
+        AudioPlaybackEngine::render_output_samples(
+            &mut output_buffer,
+            true, // is_active
+            &current_frame,
+            &backing_samples,
+            100, // backing_decoded_frames
+            false,
+            None,
+            0.5, // vocal_gain
+            &[],
+            1.0, // mic_gain
+            0.0, // master_gain = 0.0 (MUTED)
+            &mut ref_batch,
+            &is_finished,
+        );
+
+        // 1. Output buffer must contain ONLY zero samples
+        assert!(output_buffer.iter().all(|&s| s == 0.0), "Muted output must produce only zero samples");
+
+        // 2. Playback position (current_frame) must have advanced by 50 frames
+        assert_eq!(current_frame.load(Ordering::Relaxed), 50, "Playback position must still advance while muted");
+
+        // Render next 50 frames with master_gain = 1.0 (unmuted mode)
+        AudioPlaybackEngine::render_output_samples(
+            &mut output_buffer,
+            true,
+            &current_frame,
+            &backing_samples,
+            100,
+            false,
+            None,
+            0.5,
+            &[],
+            1.0,
+            1.0, // master_gain = 1.0 (UNMUTED)
+            &mut ref_batch,
+            &is_finished,
+        );
+
+        // 1. Unmuted output must contain non-zero samples
+        assert!(output_buffer.iter().any(|&s| s != 0.0), "Unmuted output must produce non-zero samples");
+
+        // 2. Playback position must advance to 100 frames
+        assert_eq!(current_frame.load(Ordering::Relaxed), 100, "Playback position must advance to 100");
+    }
 
     #[test]
     fn test_device_info() {

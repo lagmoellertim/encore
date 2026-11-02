@@ -15,6 +15,7 @@ import {
   AutoSyncProgress,
   MediaSessionInfo,
   PlaybackState,
+  RuntimeFlags,
   EchoCancellerConfig,
   EchoCalibrationResult,
   VocalFxConfig,
@@ -608,6 +609,28 @@ export async function getMicPlaybackVolume(): Promise<number> {
 export async function setMicPlaybackVolume(volume: number): Promise<void> {
   if (isTauri()) {
     await invoke('set_mic_playback_volume', { volume });
+  }
+}
+
+let cachedRuntimeFlags: RuntimeFlags | null = null;
+
+export async function getRuntimeFlags(): Promise<RuntimeFlags> {
+  if (cachedRuntimeFlags) return cachedRuntimeFlags;
+  if (!isTauri()) {
+    return { headless: false, muted: false };
+  }
+  try {
+    cachedRuntimeFlags = await invoke<RuntimeFlags>('get_runtime_flags');
+    return cachedRuntimeFlags;
+  } catch (e) {
+    console.warn('Failed to get runtime flags:', e);
+    return { headless: false, muted: false };
+  }
+}
+
+export async function setMediaMasterVolume(volume: number): Promise<void> {
+  if (isTauri()) {
+    await invoke('set_media_master_volume', { volume });
   }
 }
 

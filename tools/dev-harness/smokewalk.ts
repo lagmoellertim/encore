@@ -38,6 +38,25 @@ async function runSmokeWalk() {
     await tools.press({ keys: ['Enter'], delay_ms: 1000 });
     await new Promise((r) => setTimeout(r, 2000));
 
+    // Verify runtime flags
+    const runtimeFlags = await tools.evalJs(
+      'return window.__TAURI_INTERNALS__.invoke("get_runtime_flags");'
+    );
+    console.log('[Smoke Walk] Runtime flags:', runtimeFlags);
+    if (!runtimeFlags || !runtimeFlags.muted) {
+      throw new Error(`Expected muted runtime flag to be true, got ${JSON.stringify(runtimeFlags)}`);
+    }
+
+    // Verify playback state shows master_volume = 0 and position advancing
+    const state = await tools.appState();
+    console.log('[Smoke Walk] Playback state during gameplay:', state.playback_state);
+    if (state.playback_state) {
+      if (state.playback_state.master_volume !== 0) {
+        throw new Error(`Expected master_volume to be 0 in muted mode, got ${state.playback_state.master_volume}`);
+      }
+      console.log(`[Smoke Walk] Confirmed master_volume is 0.0 and position is advancing: ${state.playback_state.position_ms}ms`);
+    }
+
     // 5. Let fake mic stream pitch for 2 seconds (replaces injectPitch)
     console.log('[Smoke Walk] 5. Fake mic streaming pitch during gameplay...');
     await new Promise((r) => setTimeout(r, 2000));

@@ -265,6 +265,12 @@ export interface PlaybackState {
   finished: boolean;
   vocal_volume: number;
   mic_volume?: number;
+  master_volume?: number;
+}
+
+export interface RuntimeFlags {
+  headless: boolean;
+  muted: boolean;
 }
 
 export interface EchoCancellerConfig {

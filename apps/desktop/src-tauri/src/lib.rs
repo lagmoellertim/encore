@@ -967,17 +967,22 @@ async fn start_media_playback(
         f32::from_bits(state.mic_playback_volume.load(std::sync::atomic::Ordering::Relaxed))
     });
 
+    let is_muted = std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
+        || std::env::args().any(|a| a == "--no-audio" || a == "--mute");
+    let master_gain = if is_muted { 0.0 } else { 1.0 };
+
     let manager = MediaPlaybackManager::start_full(
         backing_path,
         vocals_path,
         resolved_video_path,
         videogap_ms,
-        initial_vocal_volume.unwrap_or(if std::env::var("AURA_MUTE").map(|v| v == "1").unwrap_or(false) { 0.0 } else { 0.5 }),
+        initial_vocal_volume.unwrap_or(if is_muted { 0.0 } else { 0.5 }),
         start_ms.unwrap_or(0.0),
         Some(Arc::clone(&state.speaker_reference)),
         Some(Arc::clone(&state.mic_monitor)),
-        if std::env::var("AURA_MUTE").map(|v| v == "1").unwrap_or(false) { 0.0 } else { mic_vol },
+        if is_muted { 0.0 } else { mic_vol },
         pitch_shift_semitones,
+        Some(master_gain),
     )
     .await
     .map_err(|e| format!("Failed to start media playback: {:#}", e))?;
@@ -1047,6 +1052,34 @@ async fn stop_media_playback(state: State<'_, AppState>) -> Result<(), String> {
     let mut lock = state.media_player.lock().await;
     if let Some(mut player) = lock.take() {
         player.stop().await;
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RuntimeFlags {
+    pub headless: bool,
+    pub muted: bool,
+}
+
+#[tauri::command]
+fn get_runtime_flags() -> RuntimeFlags {
+    let is_headless = std::env::args().any(|a| a == "--headless")
+        || std::env::var("AURA_HEADLESS").map(|v| v == "1" || v == "true").unwrap_or(false);
+    let is_muted = std::env::args().any(|a| a == "--no-audio" || a == "--mute")
+        || std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false);
+
+    RuntimeFlags {
+        headless: is_headless,
+        muted: is_muted,
+    }
+}
+
+#[tauri::command]
+async fn set_media_master_volume(state: State<'_, AppState>, volume: f32) -> Result<(), String> {
+    let lock = state.media_player.lock().await;
+    if let Some(player) = lock.as_ref() {
+        player.set_master_gain(volume);
     }
     Ok(())
 }
@@ -1357,6 +1390,8 @@ pub fn run() {
             resume_media_playback,
             seek_media_playback,
             stop_media_playback,
+            get_runtime_flags,
+            set_media_master_volume,
             set_media_vocal_volume,
             get_mic_playback_volume,
             set_mic_playback_volume,

@@ -137,7 +137,8 @@ export async function readScreen(include_text = true): Promise<ScreenInfo> {
   }, include_text)) as ScreenInfo;
 }
 
-export async function evalJs(code: string): Promise<any> {
+export async function evalJs(codeOrOptions: string | { code: string }): Promise<any> {
+  const code = typeof codeOrOptions === 'string' ? codeOrOptions : codeOrOptions.code;
   const browser = await appController.getBrowser();
   const res = (await browser.execute(async (userCode) => {
     try {

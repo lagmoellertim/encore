@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getMediaUrlSync } from '../services/api';
+import { getMediaUrlSync, getRuntimeFlags } from '../services/api';
 
 export interface AudioPreviewTrackInfo {
   audioPath?: string;
@@ -24,6 +24,15 @@ export function useAudioPreview(
   const fadeIntervalRef = useRef<number | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+
+  useEffect(() => {
+    getRuntimeFlags().then((flags) => {
+      if (flags.muted) {
+        setIsMuted(true);
+      }
+    });
+  }, []);
 
   // Parse track parameters whether passed as string or object
   const trackInfo: AudioPreviewTrackInfo | null =
@@ -91,7 +100,7 @@ export function useAudioPreview(
 
     stopCurrentAudio();
 
-    if (!enabled || (!previewAudioPath && !audioPath && !vocalsPath)) {
+    if (!enabled || isMuted || (!previewAudioPath && !audioPath && !vocalsPath)) {
       return;
     }
 

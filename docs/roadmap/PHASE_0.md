@@ -396,3 +396,16 @@ Spike execution in `tools/dev-harness/spike.ts` confirmed all 6 items without ne
 - Updated smoke walk in `tools/dev-harness/smokewalk.ts` to use the fake mic fixture; confirmed fake mic detection via `audioDevices()` and live streaming during gameplay with 0 errors.
 - `./scripts/verify.sh` PASSED across all 4 stages.
 
+### 0.7 Truly silent muted mode (2026-11-02)
+
+- Added `master_gain: Arc<AtomicU32>` to `AudioPlaybackEngine` and `MediaPlaybackManager` in `crates/karaoke-audio/src/playback.rs`, with `set_master_gain(&self, gain: f32)` and `master_gain(&self) -> f32`. Defaults to 0.0 when `AURA_MUTE=1` / `--mute` / `--no-audio` is detected, or 1.0 otherwise.
+- Extracted pure frame rendering into `AudioPlaybackEngine::render_output_samples(...)`, multiplying all output channels (backing music, guide vocals, and live mic monitor voice) by `master_gain`. When muted, output buffers contain strictly zero samples while hardware clock / position counter (`current_frame`) advances unhindered.
+- Added `master_volume` to `PlaybackState`.
+- Implemented unit test `test_muted_playback_produces_zero_samples_while_position_advances` in `crates/karaoke-audio/src/playback.rs` proving that muted playback yields only zero samples while advancing position.
+- Added `get_runtime_flags` and `set_media_master_volume` commands to `apps/desktop/src-tauri/src/lib.rs`.
+- Exposed `RuntimeFlags`, `getRuntimeFlags()`, and `setMediaMasterVolume()` in `apps/desktop/src/services/api.ts` and `apps/desktop/src/types.ts`.
+- Updated `apps/desktop/src/hooks/useAudioPreview.ts` to check `getRuntimeFlags()` and completely suppress HTML audio element playback when `muted: true`.
+- Updated dev harness `smokewalk.ts` to verify `get_runtime_flags` returns `muted: true`, `playback_state.master_volume === 0`, and playback position advances past 3000 ms.
+- `./scripts/verify.sh` PASSED across all 4 stages.
+
+
