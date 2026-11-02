@@ -1,7 +1,7 @@
 # Phase 1 — Foundations
 
 > **Status:** planned · 2026-11-02 · Part of [../ROADMAP.md](../ROADMAP.md). Song file format: [SONG_FORMAT.md](SONG_FORMAT.md).
-> **Assumes Phase 0 is done:** dev harness, logging, fake mics, golden pitch test, pnpm + shared build caches; no vocal FX / echo / monitor / AI sync / legacy plugin system; debug tools debug-only.
+> **Assumes Phase 0 is done:** dev harness, logging, fake mics, golden pitch test, pnpm + shared build caches, all audio in the Rust engine; no vocal FX / echo / monitor / AI sync / legacy plugin system; debug tools debug-only.
 > **Goal:** the skeleton every new screen plugs into. Rust owns data and logic behind typed commands and events; the frontend gets one input router, one focus manager and a new app shell. **Still no new user-facing screens** (those are Phase 2), but the legacy screens run inside the new shell, on the new data layer.
 
 ## Exit criteria
@@ -186,7 +186,7 @@ Songs whose files disappear are kept as `missing` for 30 days, so their scores c
 | Model | A typed `Settings` struct in `karaoke-store` with defaults: `mic_latency_ms`, `default_difficulty`, `video_default`, `reduce_motion`, `confirm_button` (`auto` / `bottom` / `right`), `ui_sfx_volume`, `ui_sfx_muted`, `line_ratings`, `count_in_beats`, `music_volume`, `guide_vocal_volume`. Unknown keys ignored, missing keys default. |
 | Commands / events | `settings_get`, `settings_update(patch)` (validates ranges), event `settings_changed`. |
 | Frontend | `useSettings()` hook (one subscription, cached); legacy screens switch to it. |
-| `localStorage` removed | `aura_latency_offset` + `aurakaraoke_mic_latency` (two competing latency keys → one setting), `aura_pitch_difficulty`, `aura_octave_tolerance` (dropped; octave handling is per difficulty from Phase 2), `aura_ui_sfx_volume`, `aura_ui_sfx_muted`, `aura_mics`, `aura_players` (→ 1.6). |
+| `localStorage` removed | `aura_latency_offset` + `aurakaraoke_mic_latency` (two competing latency keys → one setting), `aura_pitch_difficulty`, `aura_octave_tolerance` (dropped; octave handling is per difficulty from Phase 2), `aura_ui_sfx_volume`, `aura_ui_sfx_muted` (Rust applies them directly to the `sfx` bus; `ui_sound_config` from 0.16 goes away), `aura_mics`, `aura_players` (→ 1.6). |
 | `localStorage` kept | Per-screen UI conveniences only: `aurakaraoke_highway_layout` (legacy, deleted with `GameplayView` in Phase 2). A short list in `AGENTS.md` names what may stay in `localStorage`. |
 
 **Done when:** grep for `localStorage` finds only the kept keys; latency changed in Settings applies in gameplay after a restart.
@@ -255,7 +255,7 @@ One place turns raw input into semantic actions.
 | Repeat | Held directions repeat after 320 ms, then every 110 ms (today's values); stick dead zone 0.5. |
 | Scoping | Handlers register on a **scope stack**: screen scope, overlay scopes pushed on top. Only the top scope receives actions (overlays capture input). |
 | Guards | Text field focused → letters, Q/E/F/M/P and arrows-left/right go to the field; Esc/Enter/arrows-up/down still route. Never `preventDefault` with Cmd/Ctrl/Alt held, except Cmd/Ctrl+F for search. |
-| Sounds | UI sound effects (`gameAudio.ts`) triggered by the router on move/confirm/back, respecting `ui_sfx_*` settings. |
+| Sounds | The router triggers UI sounds (`ui_sound`, Rust engine since Phase 0.16) on move / confirm / back / tab; volume and mute come from Rust settings (1.5), not from the frontend. |
 | Harness | `press_pad` (via `debug_pad`, 1.8a) and `press` (keys) both go through the router. |
 | Text input | Rules for every text field (search, guest names, plugin options later): **physical keyboard** always types straight into the focused field. **Pad:** focusing a field opens the in-app on-screen keyboard (1.11); the field shows live results after every character, so 2–4 letters are usually enough. **Platform keyboards** (Steam's floating keyboard on SteamOS) are a later addition and replace the in-app one only where available (see Later in `ROADMAP.md`). Search is diacritics-insensitive, so the keyboard needs accents only for names. |
 | Legacy | `useGameInput` becomes a thin adapter over the router with its old handler names, so legacy screens keep working; deleted when the last legacy screen goes. |

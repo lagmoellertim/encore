@@ -15,6 +15,7 @@ Phase 0 is done when **all** of these hold:
 6. Debug tools (telemetry HUD, F9 recorder, pitch trace, glitch recorder) exist only in debug builds.
 7. `AGENTS.md`, `.mcp.json` and `opencode.json` describe the new setup; no doc points at removed code.
 8. A new worktree reuses compiled Rust dependencies and the pnpm store (0.14 targets met).
+9. Every sound goes through the Rust audio engine; the webview plays no audio (0.16 guard in `verify.sh`).
 
 ## Rules for every changeset
 
@@ -285,12 +286,45 @@ Getting new songs is unavailable from this point until Phase 3; songs are added 
 
 **Done when:** a search for `plugin_host`, `PluginDownloader`, `search_plugin` and `plugins/` finds nothing outside docs and history; `verify.sh` and the smoke walk pass; the legacy app has two tabs (library, settings).
 
+### 0.16 All audio through the Rust engine
+
+**Rule from now on:** every sound the app makes goes through the Rust audio engine. The webview never plays audio itself: no `<audio>`, no `new Audio()`, no Web Audio, no unmuted `<video>`. Effects, gains, muting, output device and timing then live in one place.
+
+Today two things bypass Rust:
+
+| Path | Where | What it does |
+| --- | --- | --- |
+| Library preview | `hooks/useAudioPreview.ts` | Two `HTMLAudioElement`s (backing + vocals) with a JS volume fade. Since 0.7 it asks `get_runtime_flags` whether to stay silent. |
+| UI sound effects | `audio/gameAudio.ts` (`gameSound`) | Web Audio oscillators for navigate / confirm / cancel / tab switch / toggle / start, called ~70 times from legacy screens and `useGameInput`; volume and mute in `localStorage`. |
+
+Video is already fine: `VideoCanvas` draws frames from the Rust video stream and has no audio of its own.
+
+**Changes**
+
+| Area | Change |
+| --- | --- |
+| One output stream | A persistent `AudioEngine` in `karaoke-audio` owns **the** CPAL output stream for the app's lifetime. Today `MediaPlaybackManager::new_full` opens its own output stream per song. The engine mixes **sources** into buses: `music` (the song session), `preview`, `sfx`. Each bus has a gain, then the master gain (0.7's mute moves here), then the limiter. |
+| Song playback | The song session becomes a source in the engine instead of owning a stream. The master clock still counts the frames rendered for that source, so timing semantics don't change. |
+| Output device | The engine follows the system default output, reopening the stream when it changes (e.g. a TV on HDMI comes on), or uses a chosen device (setting later in Phase 4). Sources and clock survive the reopen. |
+| Preview | `preview_play { audio_path, vocals_path?, start_ms }`, `preview_stop()`. 300 ms crossfade between consecutive previews, 1 s fade-in, streamed decoding. `useAudioPreview` keeps its debounce and becomes a thin wrapper; its `HTMLAudioElement`s, JS fade code and the `get_runtime_flags` mute check go. |
+| UI sounds | `ui_sound(kind)` with `kind` ∈ `navigate`, `confirm`, `cancel`, `tab`, `toggle`, `start`. The six sounds are ported to Rust (synthesised the same way, or rendered once into embedded buffers) and played on the `sfx` bus with polyphony capped at 4. `gameSound` keeps its method names and calls the command, so no legacy screen changes. `ui_sound_config(volume, muted)` is sent from the stored values on startup; those values move into Rust settings in Phase 1 (1.5). |
+| Guard | `verify.sh` fails if `apps/desktop/src` contains `new Audio(`, `AudioContext`, `<audio` or a `<video` element without `muted`. |
+| Harness | `app_state` reports the engine: active sources, bus gains, master gain, output device. |
+
+**Done when:**
+
+- The guard passes.
+- Muted mode silences the preview and UI sounds without any frontend check.
+- Preview → song → results → preview works without audible gaps or clicks.
+- Song position vs wall time over 60 s is unchanged compared with before (the smoke walk measures it).
+- Switching the macOS output device during a song keeps it playing.
+
 ---
 
 ## Order and dependencies
 
 ```
-0.0 ─► 0.1 ─► 0.2 ─► 0.3 ─► 0.4 ─► 0.5 ─► 0.6 ─┬─► 0.7 ─► 0.10 ─► 0.11 ─► 0.12 ─► 0.13
+0.0 ─► 0.1 ─► 0.2 ─► 0.3 ─► 0.4 ─► 0.5 ─► 0.6 ─┬─► 0.7 ─► 0.10 ─► 0.11 ─► 0.16 ─► 0.12 ─► 0.13
                                               ├─► 0.8
                                               ├─► 0.9
                                               └─► 0.15
@@ -300,6 +334,7 @@ Getting new songs is unavailable from this point until Phase 3; songs are added 
 - 0.1–0.5 come first: every later cut is verified through the harness.
 - 0.6 (golden test) must land before 0.10 and 0.11, which touch the mic path.
 - 0.7 before 0.10, because 0.10 makes the output "music only" through the master gain.
+- 0.16 comes after 0.10 and 0.11, which strip the mic mix and the echo reference out of the output callback that the engine replaces.
 - 0.8, 0.9 and 0.15 are independent of the audio work and can happen in any order after 0.5.
 - 0.14 touches `verify.sh`, the harness build step and all package scripts; do it as one changeset while no other step is editing those files. The earlier, the more later steps profit.
 - 0.13 (docs) comes last, so it describes the final state including pnpm and the removed plugin system.
@@ -316,6 +351,8 @@ Getting new songs is unavailable from this point until Phase 3; songs are added 
 | `sccache` misses because worktree paths differ (absolute paths in compiler args) | Measure hit rate in 0.14; if paths break caching, set `--remap-path-prefix` via `RUSTFLAGS` in the config. |
 | pnpm's strict `node_modules` layout breaks a tool that relied on hoisting (wdio, Tauri CLI, Vite plugins) | Fix with `public-hoist-pattern` for that package only; the e2e suite and harness self-test catch it. |
 | Removing the downloader leaves no way to get songs until Phase 3 | Accepted; the sample library and folders cover development and testing. |
+| UI sounds feel late through IPC + the output buffer | Measure key press → sound in 0.16; target < 30 ms. If it's higher, pre-render the sounds and trigger them from the input router's earliest event. |
+| Moving song playback into the engine changes the master clock | The clock keeps counting the song source's rendered frames; position vs wall time is compared before and after. |
 
 ## Findings
 
