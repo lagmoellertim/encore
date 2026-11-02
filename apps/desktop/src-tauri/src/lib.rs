@@ -62,8 +62,30 @@ pub struct AppState {
     pub test_monitor_stream: Arc<Mutex<Option<MicMonitorStream>>>,
 }
 
+pub fn get_default_user_library_dir() -> PathBuf {
+    if let Some(audio) = dirs::audio_dir() {
+        audio.join("AuraKaraoke")
+    } else if let Some(doc) = dirs::document_dir() {
+        doc.join("AuraKaraoke").join("songs")
+    } else if let Some(home) = dirs::home_dir() {
+        home.join("AuraKaraoke").join("songs")
+    } else {
+        PathBuf::from("AuraKaraoke_Songs")
+    }
+}
+
 fn get_config_file_path() -> PathBuf {
-    PathBuf::from("library_folders.json")
+    let local = PathBuf::from("library_folders.json");
+    if local.exists() {
+        return local;
+    }
+    if let Some(data) = dirs::data_dir() {
+        let app_dir = data.join("AuraKaraoke");
+        let _ = std::fs::create_dir_all(&app_dir);
+        app_dir.join("library_folders.json")
+    } else {
+        local
+    }
 }
 
 fn load_saved_library_paths() -> Vec<PathBuf> {
@@ -79,11 +101,18 @@ fn load_saved_library_paths() -> Vec<PathBuf> {
     if config_file.exists() {
         if let Ok(content) = std::fs::read_to_string(&config_file) {
             if let Ok(paths) = serde_json::from_str::<Vec<String>>(&content) {
-                return paths.into_iter().map(PathBuf::from).collect();
+                let valid: Vec<PathBuf> = paths
+                    .into_iter()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(PathBuf::from)
+                    .collect();
+                if !valid.is_empty() {
+                    return valid;
+                }
             }
         }
     }
-    vec![PathBuf::from("songs")]
+    vec![get_default_user_library_dir()]
 }
 
 fn save_library_paths(paths: &[PathBuf]) {
@@ -323,7 +352,6 @@ fn scan_library(
     for dir in paths.iter() {
         if !dir.exists() {
             let _ = std::fs::create_dir_all(dir);
-            create_bundled_demo_songs(dir);
         }
         scan_folder_recursive(dir, &mut results);
     }
@@ -675,182 +703,10 @@ async fn download_with_plugin(
         .find(|p| p.id == plugin_id)
         .ok_or_else(|| format!("Plugin '{}' not found", plugin_id))?;
 
-    let dest = target_dir.unwrap_or_else(|| "songs".to_string());
+    let dest = target_dir.unwrap_or_else(|| get_default_user_library_dir().to_string_lossy().to_string());
     state.plugin_host.download_song(&plugin, &song_id, &dest)
         .await
         .map_err(|e| e.to_string())
-}
-
-fn create_bundled_demo_songs(songs_dir: &Path) {
-    let demo_queen = songs_dir.join("Queen - Bohemian Rhapsody");
-    if !demo_queen.exists() {
-        let _ = std::fs::create_dir_all(&demo_queen);
-        let txt = r#"#TITLE:Bohemian Rhapsody
-#ARTIST:Queen
-#MP3:audio.mp3
-#COVER:cover.jpg
-#BPM:72.00
-#GAP:1500
-#GENRE:Classic Rock
-#YEAR:1975
-#LANGUAGE:English
-: 0 4 60 Is 
-: 4 4 62 this 
-: 8 8 64 the 
-: 16 8 65 real 
-: 24 12 64 life?
-- 40
-: 42 4 60 Is 
-: 46 4 62 this 
-: 50 8 64 just 
-: 58 12 65 fan-
-* 70 8 67 ta-
-: 78 8 65 sy?
-- 90
-: 92 4 60 Caught 
-: 96 4 60 in 
-: 100 4 60 a 
-: 104 6 62 land-
-: 110 10 60 slide
-- 125
-: 126 4 60 No 
-: 130 4 62 es-
-: 134 4 64 cape 
-: 138 4 65 from 
-: 142 8 67 re-
-: 150 12 65 al-
-: 162 16 64 i-
-: 178 8 62 ty
-E
-"#;
-        let _ = std::fs::write(demo_queen.join("Queen - Bohemian Rhapsody.txt"), txt);
-    }
-
-    let demo_rick = songs_dir.join("Rick Astley - Never Gonna Give You Up");
-    if !demo_rick.exists() {
-        let _ = std::fs::create_dir_all(&demo_rick);
-        let txt = r#"#TITLE:Never Gonna Give You Up
-#ARTIST:Rick Astley
-#MP3:audio.mp3
-#COVER:cover.jpg
-#BPM:113.30
-#GAP:800
-#GENRE:Dance Pop
-#YEAR:1987
-#LANGUAGE:English
-: 0 2 61 We're 
-: 2 2 63 no 
-: 4 4 65 stran-
-: 8 4 63 gers 
-: 12 4 61 to 
-: 16 8 63 love
-- 28
-: 30 2 61 You 
-: 32 2 63 know 
-: 34 4 65 the 
-: 38 4 63 rules 
-* 42 4 66 and 
-: 46 4 65 so 
-: 50 8 63 do 
-: 58 8 61 I
-- 70
-: 72 4 61 A 
-: 76 4 65 full 
-: 80 4 65 com-
-: 84 4 65 mit-
-: 88 4 63 ment's 
-: 92 4 61 what 
-: 96 4 61 I'm 
-: 100 8 65 think-
-: 108 4 63 ing 
-: 112 12 61 of
-E
-"#;
-        let _ = std::fs::write(demo_rick.join("Rick Astley - Never Gonna Give You Up.txt"), txt);
-    }
-
-    let demo_duet = songs_dir.join("Elton John & Kiki Dee - Don't Go Breaking My Heart");
-    let duet_txt = demo_duet.join("Elton John & Kiki Dee - Don't Go Breaking My Heart.txt");
-    if !duet_txt.exists() {
-        let _ = std::fs::create_dir_all(&demo_duet);
-        let txt = r#"#TITLE:Don't Go Breaking My Heart
-#ARTIST:Elton John & Kiki Dee
-#DUETARTISTP1:Elton
-#DUETARTISTP2:Kiki
-#MP3:audio.mp3
-#COVER:cover.jpg
-#BPM:131.00
-#GAP:500
-#GENRE:Pop
-#YEAR:1976
-#LANGUAGE:English
-P1
-: 0 4 62 Don't 
-: 4 4 64 go 
-: 8 4 67 break-
-: 12 4 64 ing 
-: 16 6 62 my 
-: 22 8 60 heart
-- 32
-P2
-: 34 4 67 I 
-: 38 4 69 could-
-: 42 4 72 n't 
-: 46 4 69 if 
-: 50 6 67 I 
-: 56 8 64 tried
-- 66
-P1
-: 68 4 60 Hon-
-: 72 4 62 ey 
-: 76 4 64 if 
-: 80 4 67 I 
-: 84 6 64 get 
-: 90 8 62 rest-
-: 98 4 60 less
-- 104
-P2
-: 106 4 67 Ba-
-: 110 4 69 by 
-* 114 8 72 you're 
-: 122 8 67 my 
-: 130 12 64 pride
-E
-"#;
-        let _ = std::fs::write(&duet_txt, txt);
-    }
-
-    let demo_im_the_one = songs_dir.join("Im the one");
-    let im_the_one_txt = demo_im_the_one.join("Im the one.txt");
-    if !im_the_one_txt.exists() {
-        let _ = std::fs::create_dir_all(&demo_im_the_one);
-        let txt = r#"#TITLE:I'm the One
-#ARTIST:DJ Khaled
-#MP3:002-dj_khaled_feat_justin_bieber_quavo_chance_the_rapper_and_lil_wayne_-_im_the_one.mp3
-#BPM:81.00
-#GAP:1000
-#GENRE:Hip-Hop
-#YEAR:2017
-#LANGUAGE:English
-: 0 4 60 Yeah 
-: 4 4 62 you're 
-: 8 8 64 look-
-: 16 8 65 ing 
-: 24 8 64 at 
-: 32 8 62 the 
-: 40 12 60 truth
-- 56
-: 58 4 60 The 
-: 62 4 62 mon-
-: 66 8 64 ey 
-: 74 8 65 ne-
-: 82 8 64 ver 
-: 90 8 62 lie 
-: 98 12 60 no
-E
-"#;
-        let _ = std::fs::write(&im_the_one_txt, txt);
-    }
 }
 
 #[tauri::command]

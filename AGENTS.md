@@ -66,7 +66,6 @@ karaoke_ai/
 │       ├── services/               # api.ts (Tauri IPC wrappers), favorites, scores
 │       └── audio/gameAudio.ts      # UI sound effects
 ├── plugins/                        # External plugins run by karaoke-plugin-host (e.g. usdb-downloader, Python)
-├── songs/                          # Sample UltraStar library used in development and tests
 ├── tests/e2e/                      # WebdriverIO specs against the native binary (wdio.conf.ts at the root)
 ├── scripts/                        # verify.sh, test-tauri-ui.sh, aurakaraoke-mcp-daemon.mjs
 └── docs/
@@ -158,7 +157,7 @@ All UI work follows **[docs/UI_UX_GUIDELINES.md](docs/UI_UX_GUIDELINES.md)** and
 
 - Realistic number of simultaneous mics (the design allows 8+).
 - Phones as mics: pairing method.
-- Song content licensing (lyrics, videos, cover art).
+- Song library: strictly unversioned, created in user folder (`~/Music/AuraKaraoke`); no bundled copyrighted songs.
 - Player profiles across sessions vs. "tonight only"; online features.
 - Exact scoring and rating thresholds.
 - Final game name and logo.

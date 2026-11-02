@@ -8,7 +8,6 @@ async function runSmokeWalk() {
     await tools.appStart({
       headless: true,
       muted: true,
-      library_dir: './songs',
       fake_mics: ['crates/karaoke-audio/tests/fixtures/synthesized_test.wav'],
       rebuild: true,
     });

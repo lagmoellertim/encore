@@ -57,73 +57,8 @@ export async function getMediaUrl(filePath?: string): Promise<string | undefined
   return getMediaUrlSync(filePath);
 }
 
-// Built-in mock songs as guaranteed fallback
-const MOCK_SONGS: SongSummary[] = [
-  {
-    id: "demo-queen",
-    path: "songs/Queen - Bohemian Rhapsody/Queen - Bohemian Rhapsody.txt",
-    title: "Bohemian Rhapsody",
-    artist: "Queen",
-    bpm: 72.0,
-    duration_ms: 22000,
-    genre: "Classic Rock",
-    year: 1975,
-    language: "English",
-    note_count: 24,
-    has_golden_notes: true,
-    is_duet: false,
-    mp3: "songs/Queen - Bohemian Rhapsody/audio.mp3",
-    cover: "songs/Queen - Bohemian Rhapsody/cover.jpg",
-  },
-  {
-    id: "demo-duet",
-    path: "songs/Elton John & Kiki Dee - Don't Go Breaking My Heart/Elton John & Kiki Dee - Don't Go Breaking My Heart.txt",
-    title: "Don't Go Breaking My Heart",
-    artist: "Elton John & Kiki Dee",
-    bpm: 131.0,
-    duration_ms: 24000,
-    genre: "Pop Duet",
-    year: 1976,
-    language: "English",
-    note_count: 26,
-    has_golden_notes: true,
-    is_duet: true,
-    p1_name: "Elton",
-    p2_name: "Kiki",
-    mp3: "songs/Elton John & Kiki Dee - Don't Go Breaking My Heart/audio.mp3",
-    cover: "songs/Elton John & Kiki Dee - Don't Go Breaking My Heart/cover.jpg",
-  },
-  {
-    id: "demo-rick",
-    path: "songs/Rick Astley - Never Gonna Give You Up/Rick Astley - Never Gonna Give You Up.txt",
-    title: "Never Gonna Give You Up",
-    artist: "Rick Astley",
-    bpm: 113.3,
-    duration_ms: 25000,
-    genre: "Dance Pop",
-    year: 1987,
-    language: "English",
-    note_count: 32,
-    has_golden_notes: true,
-    is_duet: false,
-    mp3: "songs/Rick Astley - Never Gonna Give You Up/audio.mp3",
-    cover: "songs/Rick Astley - Never Gonna Give You Up/cover.jpg",
-  },
-  {
-    id: "demo-aha",
-    path: "songs/a-ha - Take On Me/a-ha - Take On Me.txt",
-    title: "Take On Me",
-    artist: "a-ha",
-    bpm: 168.0,
-    duration_ms: 26000,
-    genre: "Synthpop",
-    year: 1985,
-    language: "English",
-    note_count: 28,
-    has_golden_notes: true,
-    is_duet: false,
-  }
-];
+// Built-in mock songs as fallback (empty: songs must be supplied by user or test fixture)
+const MOCK_SONGS: SongSummary[] = [];
 
 export async function fetchSongLibrary(): Promise<SongSummary[]> {
   if (isTauri()) {

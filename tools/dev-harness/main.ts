@@ -23,7 +23,7 @@ server.tool(
   {
     headless: z.boolean().optional().describe('Run invisible without stealing focus (default: true)'),
     muted: z.boolean().optional().describe('Mute master audio output (default: true)'),
-    library_dir: z.string().optional().describe('Song library folder to scan (default: ./songs)'),
+    library_dir: z.string().optional().describe('Song library folder to scan (default: target/test-songs)'),
     fake_mics: z.array(z.string()).optional().describe('Optional list of WAV file paths for synthetic mic inputs'),
     rebuild: z.boolean().optional().describe('Check and build stale frontend/backend (default: true)'),
   },

@@ -10,7 +10,6 @@ async function runSelfTest() {
     const startRes = await tools.appStart({
       headless: true,
       muted: true,
-      library_dir: './songs',
       rebuild: true,
     });
     console.log(`[Dev Harness] App started with PID ${startRes.pid} on port ${startRes.port} (${startRes.startup_time_ms}ms)`);
@@ -83,7 +82,6 @@ async function runSelfTest() {
     const restartRes = await tools.appRestart({
       headless: true,
       muted: true,
-      library_dir: './songs',
       rebuild: false,
     });
     console.log(`[Dev Harness] App restarted with PID ${restartRes.pid} on port ${restartRes.port}`);

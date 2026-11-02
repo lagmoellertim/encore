@@ -3,6 +3,7 @@ import * as net from 'node:net';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { remote } from 'webdriverio';
+import { ensureTestLibrary } from './test-library.ts';
 import type {
   AppStartOptions,
   AppStartResult,
@@ -21,7 +22,7 @@ export class AppController {
   private lastOptions: AppStartOptions = {
     headless: true,
     muted: true,
-    library_dir: './songs',
+    library_dir: path.resolve('target/test-songs'),
     rebuild: true,
   };
   private lastExitCode: number | null = null;
@@ -215,7 +216,7 @@ export class AppController {
       const mergedOptions: AppStartOptions = {
         headless: options.headless ?? this.lastOptions.headless ?? true,
         muted: options.muted ?? this.lastOptions.muted ?? true,
-        library_dir: options.library_dir ?? this.lastOptions.library_dir ?? './songs',
+        library_dir: options.library_dir ?? this.lastOptions.library_dir ?? path.resolve('target/test-songs'),
         fake_mics: options.fake_mics ?? this.lastOptions.fake_mics,
         rebuild: options.rebuild ?? this.lastOptions.rebuild ?? true,
       };
@@ -273,13 +274,16 @@ export class AppController {
       const port = await this.getFreePort();
       this.port = port;
 
+      const targetLib = mergedOptions.library_dir || path.resolve('target/test-songs');
+      ensureTestLibrary(targetLib);
+
       const env: Record<string, string> = {
         ...(process.env as Record<string, string>),
         TAURI_WEBDRIVER_PORT: String(port),
         WDIO_EMBEDDED_SERVER: 'true',
         AURA_HEADLESS: mergedOptions.headless ? '1' : '0',
         AURA_MUTE: mergedOptions.muted ? '1' : '0',
-        AURA_LIBRARY_DIR: mergedOptions.library_dir || './songs',
+        AURA_LIBRARY_DIR: targetLib,
       };
 
       if (mergedOptions.fake_mics && mergedOptions.fake_mics.length > 0) {

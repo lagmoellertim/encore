@@ -467,6 +467,14 @@ Spike execution in `tools/dev-harness/spike.ts` confirmed all 6 items without ne
 - Removed `fetchLrcLibLyrics` and `startAutoSync` functions and types (`LrcLibLyrics`, `AutoSyncResult`, `AutoSyncProgress`) from `api.ts` and `types.ts`.
 - Full verification passed (`cargo test --workspace` [32 tests passed], `npm run build`, dev harness `selftest.ts` [4 songs verified], native Tauri UI test `./scripts/test-tauri-ui.sh` [4 tracks verified], and dev harness `smokewalk.ts` with 0 errors).
 
+### Decision: Remove bundled songs & deprecate `songs/` folder (2026-11-02)
+
+- Deprecated the `songs/` repository folder and purged all audio files from git history. Songs must never be versioned.
+- Removed `create_bundled_demo_songs` from the Rust backend and mock song constants from `api.ts`.
+- Configured default library resolution to the user directory (`dirs::audio_dir()/AuraKaraoke` or `<user_home>/AuraKaraoke/songs`).
+- Added `tools/dev-harness/test-library.ts` to generate minimal, non-copyrighted synthetic UltraStar test tracks dynamically for dev harness and E2E tests under `target/test-songs` (via `AURA_LIBRARY_DIR`).
+
+
 
 
 

@@ -491,3 +491,13 @@ While bubble filling and phrase onsets were smooth and accurate, the teardrop po
    Added `pitch.receivedAt` tracking via `lastProcessedPitchTimeRef`. `rollingPitchesRef` only accepts pushes when `isNewPacket` is true, preventing duplicate sample insertion on 120Hz ProMotion screens.
 3. **Critically Damped Dynamic Alpha**:
    Replaced quadratic acceleration with a critically damped base ($\alpha = 0.30$) and smoothstep transition to $0.85$ on large intervals ($> 1.8\text{ st}$), yielding completely steady tracking during vibrato while maintaining rapid response on pitch jumps.
+
+---
+
+## 10. Architectural Decision: Song Library Storage & Unversioned Songs (2026-11-02)
+
+1. **No Songs in Git**: The repository must never contain bundled songs, sample audio, MP3s, or versioned UltraStar charts. The `songs/` folder in the repository root is deprecated and removed from git history.
+2. **Library in User Folder**: The default song library location is resolved in user space (`dirs::audio_dir()/AuraKaraoke` or `<user_home>/AuraKaraoke/songs`). Users configure their own folders via settings or config (`library_folders.json`).
+3. **No Bundled Demo Songs**: The application does not auto-generate demo songs or write sample MP3s into user directories. If a directory is empty, the UI displays an empty library state with guidance on adding songs.
+4. **Testing via Ephemeral Fixtures**: Dev harness, unit tests, and E2E WebDriver tests must never rely on committed repository songs. Instead, tests use `AURA_LIBRARY_DIR` pointing to an ephemeral test fixture directory (`target/test-songs`), generated on demand by `tools/dev-harness/test-library.ts` with minimal, synthetic, copyright-free audio.
+

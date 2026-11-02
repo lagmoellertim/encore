@@ -18,7 +18,7 @@ describe('AuraKaraoke Native Desktop Application', () => {
     const bodyText = await body.getText();
     expect(bodyText).toContain('AuraKaraoke');
     expect(bodyText).toContain('4 TRACKS');
-    expect(bodyText).toContain('Bohemian Rhapsody');
+    expect(bodyText).toContain('Bohemian Star');
 
     // 4. Test clicking sort tabs via WebDriver
     const titleSortBtn = await $('button*=TITLE');

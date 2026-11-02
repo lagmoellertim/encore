@@ -1,0 +1,152 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+export function ensureTestLibrary(dir: string = path.resolve('target/test-songs')): string {
+  const targetDir = path.resolve(dir);
+  fs.mkdirSync(targetDir, { recursive: true });
+
+  const fixtureAudio = path.resolve('crates/karaoke-audio/tests/fixtures/synthesized_test.wav');
+  const dummyCover = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64'
+  );
+
+  const songs = [
+    {
+      dirName: 'Aura Stars - Bohemian Star',
+      txtFileName: 'Aura Stars - Bohemian Star.txt',
+      content: `#TITLE:Bohemian Star
+#ARTIST:Aura Stars
+#MP3:audio.wav
+#COVER:cover.png
+#BPM:72.00
+#GAP:1500
+#GENRE:Classic Rock
+#YEAR:2026
+#LANGUAGE:English
+: 0 4 60 Is 
+: 4 4 62 this 
+: 8 8 64 the 
+: 16 8 65 real 
+: 24 12 64 life?
+- 40
+: 42 4 60 Is 
+: 46 4 62 this 
+: 50 8 64 just 
+: 58 12 65 fan-
+* 70 8 67 ta-
+: 78 8 65 sy?
+E
+`,
+    },
+    {
+      dirName: 'Rick Runner - Never Gonna Glide',
+      txtFileName: 'Rick Runner - Never Gonna Glide.txt',
+      content: `#TITLE:Never Gonna Glide
+#ARTIST:Rick Runner
+#MP3:audio.wav
+#COVER:cover.png
+#BPM:113.30
+#GAP:800
+#GENRE:Dance Pop
+#YEAR:2026
+#LANGUAGE:English
+: 0 2 61 We're 
+: 2 2 63 no 
+: 4 4 65 stran-
+: 8 4 63 gers 
+: 12 4 61 to 
+: 16 8 63 love
+- 28
+: 30 2 61 You 
+: 32 2 63 know 
+: 34 4 65 the 
+: 38 4 63 rules 
+* 42 4 66 and 
+: 46 4 65 so 
+: 50 8 63 do 
+: 58 8 61 I
+E
+`,
+    },
+    {
+      dirName: 'Elton & Kiki - Don\'t Go Breaking Beats',
+      txtFileName: 'Elton & Kiki - Don\'t Go Breaking Beats.txt',
+      content: `#TITLE:Don't Go Breaking Beats
+#ARTIST:Elton & Kiki
+#DUETARTISTP1:Elton
+#DUETARTISTP2:Kiki
+#MP3:audio.wav
+#COVER:cover.png
+#BPM:131.00
+#GAP:500
+#GENRE:Pop Duet
+#YEAR:2026
+#LANGUAGE:English
+P1
+: 0 4 62 Don't 
+: 4 4 64 go 
+: 8 4 67 break-
+: 12 4 64 ing 
+: 16 6 62 my 
+: 22 8 60 heart
+- 32
+P2
+: 34 4 67 I 
+: 38 4 69 could-
+: 42 4 72 n't 
+: 46 4 69 if 
+: 50 6 67 I 
+: 56 8 64 tried
+E
+`,
+    },
+    {
+      dirName: 'Synth Wave - Take On Sound',
+      txtFileName: 'Synth Wave - Take On Sound.txt',
+      content: `#TITLE:Take On Sound
+#ARTIST:Synth Wave
+#MP3:audio.wav
+#COVER:cover.png
+#BPM:168.00
+#GAP:1000
+#GENRE:Synthpop
+#YEAR:2026
+#LANGUAGE:English
+: 0 4 60 Talk-
+: 4 4 62 ing 
+: 8 8 64 a-
+: 16 8 65 way
+- 30
+: 32 4 64 I 
+: 36 4 62 don't 
+: 40 8 60 know 
+: 48 8 62 what 
+: 56 12 64 to 
+: 68 8 65 say
+E
+`,
+    },
+  ];
+
+  for (const song of songs) {
+    const songDir = path.join(targetDir, song.dirName);
+    fs.mkdirSync(songDir, { recursive: true });
+    fs.writeFileSync(path.join(songDir, song.txtFileName), song.content, 'utf8');
+    fs.writeFileSync(path.join(songDir, 'cover.png'), dummyCover);
+    if (fs.existsSync(fixtureAudio)) {
+      const audioDest = path.join(songDir, 'audio.wav');
+      if (!fs.existsSync(audioDest)) {
+        fs.copyFileSync(fixtureAudio, audioDest);
+      }
+    }
+  }
+
+  return targetDir;
+}
+
+if (process.argv[1] && process.argv[1].endsWith('test-library.ts')) {
+  const target = process.argv[2] || 'target/test-songs';
+  const created = ensureTestLibrary(target);
+  console.log(`Generated synthetic test library at ${created}`);
+}
