@@ -664,7 +664,19 @@ Spike execution in `tools/dev-harness/spike.ts` confirmed all 6 items without ne
 - Verified that on macOS, video playback succeeds with `AURA_FFMPEG` pointing to a custom binary outside `PATH` (`/tmp/aura_custom_ffmpeg_test/my_custom_ffmpeg`).
 - Full verification passed (`pnpm verify` [Rust workspace tests: 26 passed, frontend build + leak checks, dev harness self-test, native desktop UI test], `pnpm check-release`, and `pnpm harness:smokewalk`).
 
+### 0.17 Stable audio device identity (2026-11-02)
 
-
+- Upgraded `cpal` from `0.15` to `0.18` in `crates/karaoke-audio/Cargo.toml` and adapted stream config signatures (`StreamConfig` taken by value, `SampleRate` as `u32`) across `crates/karaoke-audio/src/input.rs` and `playback.rs`.
+- Replaced name-based device lookup in `start_mic_pitch_tracking_full` (`crates/karaoke-audio/src/input.rs`) with stable, ID-only opening via `cpal::DeviceId::from_str` and `host.device_by_id(&parsed_id)`. Eliminated all device lookup by name and fallback-by-name branches.
+- Updated `AudioDeviceInfo.id` to use the persistent `cpal::DeviceId` string representation (CoreAudio UID on macOS, WASAPI endpoint ID on Windows, ALSA/PipeWire device name on Linux).
+- Implemented duplicate-name deduplication in `list_input_devices()` (`crates/karaoke-audio/src/input.rs`): all devices and their input channels show up (`max_channels` accurately calculated across supported stream configs); devices sharing identical names receive stable, deterministic suffixes sorted by persistent ID (e.g., `"USB Audio Device"`, `"USB Audio Device (2)"`), ensuring naming never flips between launches.
+- Standardized synthetic microphone IDs to `fake:<n>` (e.g., `fake:1`, `fake:2`) in `get_fake_mic_specs()` and integrated fake mics into the same display name deduplication pipeline so tests can spawn multiple synthetic mics with identical names.
+- Updated `start_player_mic` and `start_microphone` commands in `apps/desktop/src-tauri/src/lib.rs` and `apps/desktop/src/services/api.ts` to accept `device_id` while retaining backward-compatible `device_name` alias.
+- Updated `apps/desktop/src/components/settings/ConsoleSettingsDeck.tsx`:
+  - Mics saved in `aura_mics` with stale or disconnected IDs (e.g. legacy `input_0_...`) render with an amber `(not connected)` status and let users re-pick.
+  - Dynamically populates interface input channel options (`All Channels (Mixdown)`, `Channel 1`, `Channel 2`, etc.) based on `max_channels` of the selected device.
+- Added integration test `crates/karaoke-audio/tests/device_identity.rs`: verifies stable suffixing for devices with identical names, verifies concurrent streaming from dual fake mics opened by ID, and asserts that attempting to open a device by name strictly fails.
+- Updated dev harness smoke walk (`tools/dev-harness/smokewalk.ts`) to initialize dual fake mics with identical base names, configure them for P1 and P2 in Duet Battle mode, and verify concurrent pitch tracking and scoring during gameplay.
+- Full verification passed (`pnpm verify` / `./scripts/verify.sh` [Rust workspace tests: 27 passed, frontend build + leak checks, dev harness self-test, native desktop UI test] and `pnpm harness:smokewalk`).
 
 
