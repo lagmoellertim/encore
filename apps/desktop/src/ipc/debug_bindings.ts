@@ -9,6 +9,7 @@ export const debugCommands = {
 	debugConsole: (level: string, message: string, stack: string | null) => __TAURI_INVOKE<void>("debug_console", { level, message, stack }),
 	debugState: () => typedError<DebugState, AppError>(__TAURI_INVOKE("debug_state")),
 	debugInjectPitch: (mic: number, midi: number, clarity: number | null, rms: number | null) => typedError<null, AppError>(__TAURI_INVOKE("debug_inject_pitch", { mic, midi, clarity, rms })),
+	debugPad: (button: PadButton, holdMs: number | null) => typedError<null, AppError>(__TAURI_INVOKE("debug_pad", { button, holdMs })),
 };
 
 /* Types */
@@ -37,6 +38,8 @@ export type DebugState = {
 	library_song_count: number,
 	audio_engine: AudioEngineState,
 };
+
+export type PadButton = "south" | "bottom" | "a" | "east" | "right_face" | "b" | "west" | "left_face" | "x" | "north" | "top_face" | "y" | "lb" | "l1" | "rb" | "r1" | "lt" | "l2" | "rt" | "r2" | "view" | "select" | "share" | "options" | "menu" | "start" | "up" | "dpad_up" | "down" | "dpad_down" | "left" | "dpad_left" | "right" | "dpad_right" | "r_stick_up" | "r_stick_down";
 
 export type PlaybackState = {
 	position_ms: number,

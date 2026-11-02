@@ -168,6 +168,31 @@ server.tool(
   }
 );
 
+// 7b. press_pad
+server.tool(
+  'press_pad',
+  'Send gamepad button press (debug build only). Buttons: south (A), east (B), west (X), north (Y), lb, rb, lt, rt, view, menu, up, down, left, right.',
+  {
+    button: z.string().describe('Gamepad button name (e.g. south, east, west, north, up, down, left, right, lb, rb, lt, rt, view, menu)'),
+    hold_ms: z.number().optional().describe('Duration to hold button down in ms (default 50)'),
+    repeat: z.number().optional().describe('Number of times to press (default 1)'),
+    delay_ms: z.number().optional().describe('Delay between repeats in ms (default 50)'),
+  },
+  async (args) => {
+    try {
+      const res = await tools.pressPad(args);
+      return {
+        content: [{ type: 'text', text: JSON.stringify(res, null, 2) }],
+      };
+    } catch (err: any) {
+      return {
+        content: [{ type: 'text', text: `Failed to press gamepad button: ${err.message}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
 // 8. click
 server.tool(
   'click',

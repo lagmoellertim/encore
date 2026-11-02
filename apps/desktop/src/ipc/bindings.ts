@@ -51,6 +51,8 @@ export const events = {
 	micLevels: makeEvent<MicLevelsEvent, MicLevelsEvent>("mic_levels"),
 	micPitch: makeEvent<MicPitchEvent, MicPitchEvent>("mic_pitch"),
 	micsChanged: makeEvent<MicsChangedEvent, MicsChangedEvent>("mics_changed"),
+	padDevices: makeEvent<PadDevicesEvent, PadDevicesEvent>("pad_devices"),
+	padInput: makeEvent<PadInputEvent, PadInputEvent>("pad_input"),
 	playbackTick: makeEvent<PlaybackState, PlaybackState>("playback-tick"),
 	settingsChanged: makeEvent<Settings, Settings>("settings_changed"),
 };
@@ -179,6 +181,26 @@ export type NoteType =
 "Rap" | 
 /**  Golden rap note 'G' */
 "RapGolden";
+
+export type PadButton = "south" | "bottom" | "a" | "east" | "right_face" | "b" | "west" | "left_face" | "x" | "north" | "top_face" | "y" | "lb" | "l1" | "rb" | "r1" | "lt" | "l2" | "rt" | "r2" | "view" | "select" | "share" | "options" | "menu" | "start" | "up" | "dpad_up" | "down" | "dpad_down" | "left" | "dpad_left" | "right" | "dpad_right" | "r_stick_up" | "r_stick_down";
+
+export type PadDeviceInfo = {
+	id: string,
+	family: PadFamily,
+	name: string,
+};
+
+export type PadDevicesEvent = {
+	connected: PadDeviceInfo[],
+};
+
+export type PadFamily = "xbox" | "playstation" | "nintendo" | "steam" | "generic";
+
+export type PadInputEvent = {
+	button: PadButton,
+	pressed: boolean,
+	value: number,
+};
 
 export type PitchResult = {
 	/**  Detected fundamental frequency in Hz */

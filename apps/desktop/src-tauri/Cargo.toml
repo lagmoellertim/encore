@@ -25,6 +25,7 @@ base64 = "0.22"
 tokio = { workspace = true }
 crossbeam-channel = "0.5"
 anyhow = { workspace = true }
+gilrs = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 tauri-plugin-wdio = "1"

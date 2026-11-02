@@ -10,6 +10,7 @@ import type {
   ScreenInfo,
   ClickOptions,
   PressOptions,
+  PressPadOptions,
   InjectPitchOptions,
 } from './types.ts';
 
@@ -68,6 +69,26 @@ export async function press(options: PressOptions): Promise<{ ok: boolean; keys:
   }
 
   return { ok: true, keys: options.keys };
+}
+
+export async function pressPad(options: PressPadOptions): Promise<{ ok: boolean; button: string }> {
+  const browser = await appController.getBrowser();
+  const repeat = Math.max(1, options.repeat || 1);
+  const delay = options.delay_ms ?? 50;
+
+  for (let i = 0; i < repeat; i++) {
+    await browser.execute(async (btn, hold) => {
+      const internals = (window as any).__TAURI_INTERNALS__;
+      if (!internals) throw new Error('__TAURI_INTERNALS__ not found');
+      await internals.invoke('debug_pad', { button: btn, holdMs: hold ?? 50 });
+    }, options.button, options.hold_ms);
+
+    if (delay > 0) {
+      await new Promise((r) => setTimeout(r, delay));
+    }
+  }
+
+  return { ok: true, button: options.button };
 }
 
 export async function click(options: ClickOptions): Promise<{ ok: boolean; message: string }> {

@@ -65,10 +65,10 @@ async function runSmokeWalk() {
     const shot1 = await tools.screenshot();
     console.log(`[Smoke Walk] Screenshot saved: ${shot1.saved_to}`);
 
-    // 3. Arrow keys + Enter into lobby
-    console.log('[Smoke Walk] 3. Navigating to song and entering lobby...');
-    await tools.press({ keys: ['ArrowDown'], delay_ms: 200 });
-    await tools.press({ keys: ['Enter'], delay_ms: 500 });
+    // 3. Gamepad navigation into lobby
+    console.log('[Smoke Walk] 3. Navigating to song and entering lobby via press_pad...');
+    await tools.pressPad({ button: 'down', delay_ms: 200 });
+    await tools.pressPad({ button: 'south', delay_ms: 500 });
     await new Promise((r) => setTimeout(r, 1000));
     const screen1 = await tools.readScreen();
     console.log('[Smoke Walk] Screen after entering lobby:', screen1.visible_text?.slice(0, 300));
@@ -78,16 +78,16 @@ async function runSmokeWalk() {
       'return document.body.textContent.includes("P2") || document.querySelectorAll(".rounded-3xl").length >= 2;'
     );
     if (!isDuet) {
-      console.log('[Smoke Walk] Toggling Duet Battle mode in lobby...');
-      await tools.press({ keys: ['x'], delay_ms: 500 });
+      console.log('[Smoke Walk] Toggling Duet Battle mode in lobby via press_pad...');
+      await tools.pressPad({ button: 'west', delay_ms: 500 });
       await new Promise((r) => setTimeout(r, 500));
     } else {
       console.log('[Smoke Walk] Duet Battle mode already active for duet song.');
     }
 
-    // 4. Start song (Enter in lobby) - this starts mic tracking with both fake mics
-    console.log('[Smoke Walk] 4. Starting song from lobby...');
-    await tools.press({ keys: ['Enter'], delay_ms: 1000 });
+    // 4. Start song (Confirm / south in lobby) - this starts mic tracking with both fake mics
+    console.log('[Smoke Walk] 4. Starting song from lobby via press_pad...');
+    await tools.pressPad({ button: 'south', delay_ms: 1000 });
     await new Promise((r) => setTimeout(r, 2000));
     const screen2 = await tools.readScreen();
     console.log('[Smoke Walk] Screen after starting song:', screen2.visible_text?.slice(0, 300));
@@ -124,9 +124,14 @@ async function runSmokeWalk() {
     console.log('[Smoke Walk] 5. Fake mic streaming pitch during gameplay...');
     await new Promise((r) => setTimeout(r, 2000));
 
-    // 6. Escape to exit gameplay back to song select
-    console.log('[Smoke Walk] 6. Exiting song via Escape back to song select...');
-    await tools.press({ keys: ['Escape'], delay_ms: 500 });
+    // 6. Pause via gamepad Menu button
+    console.log('[Smoke Walk] 6. Pausing playback via press_pad...');
+    await tools.pressPad({ button: 'menu', delay_ms: 500 });
+    await new Promise((r) => setTimeout(r, 500));
+
+    // 7. Quit to results / back via gamepad East (cancel) button
+    console.log('[Smoke Walk] 7. Navigating back via press_pad...');
+    await tools.pressPad({ button: 'east', delay_ms: 500 });
     await new Promise((r) => setTimeout(r, 1000));
 
     // Verify 0 open input streams on results/exit

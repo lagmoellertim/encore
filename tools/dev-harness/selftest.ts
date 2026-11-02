@@ -33,6 +33,14 @@ async function runSelfTest() {
     }
     console.log('[Dev Harness] Pressed keys successfully');
 
+    // 3b. press_pad
+    console.log('[Dev Harness] 3b. Testing press_pad...');
+    const padRes = await tools.pressPad({ button: 'down' });
+    if (!padRes.ok) {
+      throw new Error('press_pad failed');
+    }
+    console.log('[Dev Harness] Pressed gamepad button successfully');
+
     // 4. screenshot
     console.log('[Dev Harness] 4. Testing screenshot...');
     const shot = await tools.screenshot();

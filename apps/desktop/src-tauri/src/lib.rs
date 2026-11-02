@@ -1,5 +1,6 @@
 pub mod commands;
 pub mod error;
+pub mod gamepad;
 pub mod ipc;
 pub mod library;
 pub mod mics;
@@ -102,6 +103,9 @@ pub fn run() {
     builder = builder
         .manage(state)
         .setup(move |app| {
+            let gamepad_service = gamepad::GamepadService::start(app.handle().clone());
+            app.manage(gamepad_service);
+
             specta_builder.mount_events(app);
             reg_setup.set_app_handle(app.handle().clone());
 
@@ -134,6 +138,7 @@ pub fn run() {
                     | "debug_console"
                     | "debug_state"
                     | "debug_inject_pitch"
+                    | "debug_pad"
             ) {
                 return debug_handler(invoke);
             }

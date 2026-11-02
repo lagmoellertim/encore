@@ -74,6 +74,13 @@ export interface PressOptions {
   delay_ms?: number;
 }
 
+export interface PressPadOptions {
+  button: string;
+  hold_ms?: number;
+  repeat?: number;
+  delay_ms?: number;
+}
+
 export interface InjectPitchOptions {
   mic?: number;
   mic_id?: string;

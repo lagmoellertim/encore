@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { gameSound } from '../audio/gameAudio';
+import { events } from '../ipc';
 
 export type InputType = 'keyboard' | 'gamepad';
 
@@ -82,6 +83,160 @@ export function useGameInput(handlers: GameInputHandlers) {
 
   // 1. Gamepad Connection Detection
   useEffect(() => {
+    let unlistenPadInput: (() => void) | undefined;
+    let unlistenPadDevices: (() => void) | undefined;
+
+    events.padDevices
+      .listen((e) => {
+        const hasAny = e.payload.connected && e.payload.connected.length > 0;
+        setGamepadConnected(hasAny);
+        if (hasAny) {
+          setGlobalInputType('gamepad');
+        }
+      })
+      .then((unlisten) => {
+        unlistenPadDevices = unlisten;
+      })
+      .catch((err) => {
+        console.warn('Failed to listen to padDevices event:', err);
+      });
+
+    events.padInput
+      .listen((e) => {
+        const { button, pressed } = e.payload;
+        setGlobalInputType('gamepad');
+        setGamepadConnected(true);
+
+        if (handlersRef.current.enabled === false) return;
+        if (!pressed) return; // edge triggered on press
+
+        const h = handlersRef.current;
+        switch (button) {
+          case 'south':
+          case 'bottom':
+          case 'a':
+            if (h.onConfirm) {
+              if (!h.suppressSound) gameSound.playConfirm();
+              h.onConfirm();
+            }
+            break;
+
+          case 'east':
+          case 'right_face':
+          case 'b':
+            if (h.onCancel) {
+              if (!h.suppressSound) gameSound.playCancel();
+              h.onCancel();
+            }
+            break;
+
+          case 'west':
+          case 'left_face':
+          case 'x':
+            if (h.onActionX) {
+              h.onActionX();
+            }
+            break;
+
+          case 'north':
+          case 'top_face':
+          case 'y':
+            if (h.onActionY) {
+              h.onActionY();
+            }
+            break;
+
+          case 'lb':
+          case 'l1':
+            if (h.onPrevTab) {
+              if (!h.suppressSound) gameSound.playTabSwitch();
+              h.onPrevTab();
+            }
+            break;
+
+          case 'rb':
+          case 'r1':
+            if (h.onNextTab) {
+              if (!h.suppressSound) gameSound.playTabSwitch();
+              h.onNextTab();
+            }
+            break;
+
+          case 'lt':
+          case 'l2':
+            if (h.onPageUp) {
+              if (!h.suppressSound) gameSound.playTabSwitch();
+              h.onPageUp();
+            }
+            break;
+
+          case 'rt':
+          case 'r2':
+            if (h.onPageDown) {
+              if (!h.suppressSound) gameSound.playTabSwitch();
+              h.onPageDown();
+            }
+            break;
+
+          case 'view':
+          case 'select':
+          case 'share':
+          case 'options':
+            if (h.onSelect) {
+              h.onSelect();
+            }
+            break;
+
+          case 'menu':
+          case 'start':
+            if (h.onStart) {
+              h.onStart();
+            }
+            break;
+
+          case 'up':
+          case 'dpad_up':
+            if (h.onNavigate) {
+              if (!h.suppressSound) gameSound.playNavigate();
+              h.onNavigate('up');
+            }
+            break;
+
+          case 'down':
+          case 'dpad_down':
+            if (h.onNavigate) {
+              if (!h.suppressSound) gameSound.playNavigate();
+              h.onNavigate('down');
+            }
+            break;
+
+          case 'left':
+          case 'dpad_left':
+            if (h.onNavigate) {
+              if (!h.suppressSound) gameSound.playNavigate();
+              h.onNavigate('left');
+            }
+            break;
+
+          case 'right':
+          case 'dpad_right':
+            if (h.onNavigate) {
+              if (!h.suppressSound) gameSound.playNavigate();
+              h.onNavigate('right');
+            }
+            break;
+
+          default:
+            break;
+        }
+      })
+      .then((unlisten) => {
+        unlistenPadInput = unlisten;
+      })
+      .catch((err) => {
+        console.warn('Failed to listen to padInput event:', err);
+      });
+
     const handleConnected = (e: GamepadEvent) => {
       setGamepadConnected(true);
       setGlobalInputType('gamepad');
@@ -109,6 +264,8 @@ export function useGameInput(handlers: GameInputHandlers) {
     }
 
     return () => {
+      unlistenPadInput?.();
+      unlistenPadDevices?.();
       window.removeEventListener('gamepadconnected', handleConnected);
       window.removeEventListener('gamepaddisconnected', handleDisconnected);
     };

@@ -31,6 +31,11 @@ export type {
   RuntimeFlags,
   UiSoundKind,
   AppError,
+  PadButton,
+  PadDeviceInfo,
+  PadDevicesEvent,
+  PadFamily,
+  PadInputEvent,
 } from './ipc';
 
 export type { AudioEngineState, BusGains } from './ipc/debug_bindings';

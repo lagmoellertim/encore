@@ -55,6 +55,8 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             karaoke_audio::PlaybackState,
             karaoke_store::Settings,
             commands::library::LibraryScanProgressEvent,
+            crate::gamepad::PadInputEvent,
+            crate::gamepad::PadDevicesEvent,
         ])
 }
 
@@ -72,6 +74,7 @@ pub fn create_debug_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::debug::debug_console,
             commands::debug::debug_state,
             commands::debug::debug_inject_pitch,
+            commands::debug::debug_pad,
         ])
 }
 

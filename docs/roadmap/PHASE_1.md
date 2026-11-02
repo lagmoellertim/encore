@@ -26,7 +26,7 @@ Same as Phase 0: one changeset = one commit in dependency order, app always runn
 - **1.12** closes the phase.
 - **Only 1.8 needs the product owner**, for the controller hardware check (Xbox, DualSense, Switch Pro).
 
-**Progress (2026-11-02):** 1.1, 1.2 and 1.7 have landed. Next: 1.3 (backend) and 1.8 (frontend).
+**Progress (2026-11-02):** 1.1, 1.2, 1.7 and 1.8 have landed. Next: 1.3 (backend) and 1.9 (frontend).
 
 Two agents can split the work: **backend** 1.3 → 1.6, **frontend** 1.8 → 1.10. They meet in 1.11.
 
@@ -370,6 +370,27 @@ frontend  1.7 ─────► (1.2) ─► 1.8 ─► 1.9 ─► 1.10 ──�
 - `glyphs` in `lib.ts` has the pad families `xbox`, `playstation`, `nintendo`, `generic` and the actions `options` and `menu`; `UI_UX_GUIDELINES.md` §4 and §6 took the S1.0 map and domain model; gallery updated.
 - **Follow-up (docs, same day):** 1.7 was written against an earlier S1.0. The guidelines were brought in line with the final S1.0 in a separate commit: single click on a song sings, Backspace deletes in text fields, Confirm and Back swap together, Steam pads show Xbox labels, the review rules (Y always Search, on-screen keyboard keys, no combos, Back resumes from pause), inputs vs mics, user-chosen ring colors, stable mic numbers, no mic cap, per-device latency, Part A/B labels.
 - For 1.8/1.9: the Rust family `steam` maps to `generic` glyphs.
+
+### 1.8 Gamepad service in Rust (2026-11-02)
+
+- Built Rust `GamepadService` (`apps/desktop/src-tauri/src/gamepad.rs`) polling `gilrs` at ~250 Hz (4 ms sleep loop).
+- Normalized buttons to positions:
+  - Face buttons: `south` (bottom face), `east` (right face), `west` (left face), `north` (top face) with aliases for convenience (`bottom`/`a`, `right_face`/`b`, `left_face`/`x`, `top_face`/`y`).
+  - Shoulders and triggers: `lb` (`l1`), `rb` (`r1`), `lt` (`l2`), `rt` (`r2`).
+  - System buttons: `view` (`select`/`share`/`options`), `menu` (`start`).
+  - D-pad and sticks: `up` (`dpad_up`), `down` (`dpad_down`), `left` (`dpad_left`), `right` (`dpad_right`), `r_stick_up`, `r_stick_down`.
+  - Sticks implemented with 0.5 dead zone and clean edge-triggered transition tracking.
+- Implemented controller family detection: `xbox` (0x045e), `playstation` (0x054c), `nintendo` (0x057e), `steam` (0x28de), with fallback matching on device name strings for XInput / WGI nil UUIDs, else `generic`.
+- Emitted typed Specta events:
+  - `pad_input { button: PadButton, pressed: bool, value: f32 }`
+  - `pad_devices { connected: Vec<PadDeviceInfo> }`
+  - Gated physical input forwarding on window focus (`window.is_focused()`), safely bypassing focus check when running headless (`AURA_HEADLESS=1` or `--headless`).
+- Added debug-only command `debug_pad(button, hold_ms)` (`#[cfg(debug_assertions)]`), cleanly stripped from release bundles (verified by `pnpm check-release`).
+- Extended dev harness with `press_pad` tool in `tools/dev-harness/tools.ts` and `tools/dev-harness/main.ts`, tested in `selftest.ts`.
+- Integrated `pad_input` and `pad_devices` listeners into `apps/desktop/src/hooks/useGameInput.ts`, enabling `press_pad` to navigate song select, lobby, gameplay, and results in the hidden window (exercised in `pnpm harness:smokewalk`).
+- Documented Linux evdev permissions requirement (`/dev/input/event*` access via udev `uaccess`) in `docs/PLATFORMS.md`.
+- All checks pass: `cargo test --workspace` (including all unit & golden tests), `pnpm check-release`, `pnpm harness:smokewalk`, and `pnpm verify`.
+- **Follow-up for product owner:** physical controller hardware check (Xbox, DualSense, Switch Pro) to finalize the go/no-go on physical hardware.
 
 ### Carried over from Phase 0 (2026-11-02)
 

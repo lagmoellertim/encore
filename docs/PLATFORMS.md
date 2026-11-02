@@ -23,6 +23,7 @@ AuraKaraoke is designed from the ground up for a 1080p TV party experience acros
 | **Native Dialogs** | Native macOS Cocoa Open Panels (`tauri-plugin-dialog`) | Native Windows IFileDialog (`tauri-plugin-dialog`) | Native XDG Desktop Portal / Zenity / GTK FileChooser (`tauri-plugin-dialog`) |
 | **Video Decoding** | FFmpeg with `videotoolbox` HW acceleration | FFmpeg with `d3d11va` HW acceleration | FFmpeg with `vaapi` HW acceleration |
 | **Process Handling** | POSIX signals (`SIGTERM`, `SIGKILL`) | Process tree termination (`taskkill /T /F`) | POSIX signals (`SIGTERM`, `SIGKILL`) |
+| **Gamepad Input** | `IOKit` (`gilrs`) | XInput / WGI (`gilrs`) | evdev `/dev/input/event*` via udev (`gilrs`) |
 | **Key Modifiers** | `Command` (`⌘`) as Primary Accelerator | `Ctrl` as Primary Accelerator | `Ctrl` as Primary Accelerator |
 | **Line Endings** | Line Feed (`LF`, `\n`) | Line Feed via git (`* text=auto eol=lf`) | Line Feed (`LF`, `\n`) |
 | **Filesystem Semantics** | Case-insensitive APFS (default) | Case-preserving, case-insensitive (NTFS) | Case-sensitive (`ext4`, `btrfs`) |
@@ -66,6 +67,13 @@ All automation scripts are written in Node.js TypeScript (`scripts/*.ts`) and ex
 - No bash scripts (`.sh`) or batch files (`.bat`) remain in the build and test lifecycle.
 - Executables are referenced platform-neutrally (`aura-karaoke.exe` on Windows vs `aura-karaoke` on Unix).
 - Process termination on Windows uses process tree killing (`taskkill /T /F`) to prevent orphaned headless browser or driver instances.
+
+### 3.5 Gamepad Subsystem (`gilrs` & evdev Permissions)
+
+Gamepads are read directly in the Rust backend via `gilrs` at ~250 Hz rather than relying on the browser Gamepad API (which varies across webview engines, requires active window focus, and has inconsistent support in WebKitGTK on Linux/SteamOS):
+- **macOS:** Uses `IOKit` / GameController framework via `gilrs-core` without requiring special user permissions.
+- **Windows:** Uses XInput and Windows Gaming Input (`windows_wgi`).
+- **Linux & SteamOS:** `gilrs` reads Linux evdev devices directly (`/dev/input/event*`). This requires read access to event character devices, which is standard on SteamOS and all modern systemd-based Linux desktops through udev's `uaccess` tag for logged-in seat sessions. Sandboxed environments (Flatpak) require `--device=all` or `/dev/input` device access.
 
 ---
 

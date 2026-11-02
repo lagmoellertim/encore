@@ -138,6 +138,49 @@ pub fn debug_inject_pitch(
     Ok(())
 }
 
+#[tauri::command]
+#[specta::specta]
+pub async fn debug_pad(
+    app: AppHandle,
+    button: crate::gamepad::PadButton,
+    hold_ms: Option<u64>,
+) -> Result<(), AppError> {
+    let _ = app.emit(
+        "pad_devices",
+        crate::gamepad::PadDevicesEvent {
+            connected: vec![crate::gamepad::PadDeviceInfo {
+                id: "debug-pad".to_string(),
+                family: crate::gamepad::PadFamily::Generic,
+                name: "Debug Gamepad".to_string(),
+            }],
+        },
+    );
+
+    let hold = hold_ms.unwrap_or(50);
+    let _ = app.emit(
+        "pad_input",
+        crate::gamepad::PadInputEvent {
+            button,
+            pressed: true,
+            value: 1.0,
+        },
+    );
+
+    if hold > 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(hold)).await;
+        let _ = app.emit(
+            "pad_input",
+            crate::gamepad::PadInputEvent {
+                button,
+                pressed: false,
+                value: 0.0,
+            },
+        );
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
