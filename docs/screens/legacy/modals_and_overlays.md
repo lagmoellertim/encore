@@ -18,9 +18,11 @@ Modals and overlays provide non-disruptive, focused workflows that appear over t
 
 ---
 
-## 2. Community Plugin Downloader (`PluginDownloader.tsx`)
+## 2. Community Plugin Downloader (`PluginDownloader.tsx` — Historical / Removed in Phase 0.15)
 
-* **Purpose**: Browse and download community songs from providers such as UltraStar USDB via subprocess plugins.
+*(Historical note: removed in Phase 0.15 along with `karaoke-plugin-host` and community downloader plugins; song provider plugins will be rewritten from scratch in Phase 3 under plugin contract v2).*
+
+* **Historical Purpose**: Browse and download community songs from providers such as UltraStar USDB via subprocess plugins.
 * **Layout**:
   * Plugin selector header.
   * Search bar with search results table/cards.

@@ -129,26 +129,6 @@ export interface ActiveSinger {
   trackNumber: number; // 1 for P1 / Solo, 2 for P2, etc.
 }
 
-export interface PluginManifest {
-  id: string;
-  name: string;
-  version: string;
-  author?: string;
-  description: string;
-  entrypoint: string;
-  capabilities: string[];
-}
-
-export interface SongSearchResult {
-  id: string;
-  title: string;
-  artist: string;
-  year?: number;
-  language?: string;
-  genre?: string;
-  has_video: boolean;
-}
-
 export interface ScoreStats {
   score: number;
   combo: number;

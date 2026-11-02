@@ -2,7 +2,6 @@
 members = [
     "crates/karaoke-core",
     "crates/karaoke-audio",
-    "crates/karaoke-plugin-host",
     "apps/desktop/src-tauri",
 ]
 resolver = "2"

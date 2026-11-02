@@ -51,9 +51,8 @@ karaoke_ai/
 │   │   ├── src/pitch/              # McLeod Pitch Method (NSDF, peak picking, parabolic interpolation), MIDI helpers
 │   │   ├── src/ultrastar/          # UltraStar .txt model & parser (beats, golden/freestyle/rap notes, ms timing)
 │   │   └── src/scoring/            # Scoring rules
-│   ├── karaoke-audio/              # CPAL mic capture & fake mics (input.rs), Symphonia playback & clock (playback.rs),
-│   │                               # FFmpeg video (video.rs), DSP limiter (dsp.rs)
-│   └── karaoke-plugin-host/        # JSON-RPC 2.0 subprocess host for plugins (manifest, protocol, runner)
+│   └── karaoke-audio/              # CPAL mic capture & fake mics (input.rs), Symphonia playback & clock (playback.rs),
+│                                   # FFmpeg video (video.rs), DSP limiter (dsp.rs)
 ├── apps/desktop/
 │   ├── src-tauri/src/
 │   │   └── lib.rs                  # Tauri commands, app state, audio wiring, debug handlers
@@ -66,7 +65,6 @@ karaoke_ai/
 │       ├── services/               # api.ts (Tauri IPC wrappers), favorites, scores
 │       └── audio/gameAudio.ts      # UI sound effects
 ├── tools/dev-harness/              # Standalone MCP test harness & WebDriver automation (main.ts, selftest.ts, smokewalk.ts)
-├── plugins/                        # External plugins run by karaoke-plugin-host (e.g. usdb-downloader, Python)
 ├── tests/e2e/                      # WebdriverIO specs against the native binary (wdio.conf.ts at the root)
 ├── scripts/                        # verify.sh, test-tauri-ui.sh, check-release.sh
 └── docs/
@@ -103,7 +101,7 @@ The dev harness (`tools/dev-harness/`) runs as a standalone MCP server outside t
 | `click` | Click elements or coordinates in the webview |
 | `read_screen` | Read visible text, active element, and UI screen state |
 | `eval_js` | Evaluate JavaScript in the webview context |
-| `app_state` | Query debug state (mics, playback, library paths, plugins) |
+| `app_state` | Query debug state (mics, playback, library paths) |
 | `library` | Query parsed UltraStar song library with search |
 | `audio_devices` | List audio input devices seen by CPAL |
 | `inject_pitch` | Inject synthetic pitch packets (debug builds only) |

@@ -255,7 +255,6 @@ dependencies = [
  "dirs 6.0.0",
  "karaoke-audio",
  "karaoke-core",
- "karaoke-plugin-host",
  "serde",
  "serde_json",
  "tauri",
@@ -2287,19 +2286,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "karaoke-plugin-host"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "karaoke-core",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
 ]
 
 [[package]]

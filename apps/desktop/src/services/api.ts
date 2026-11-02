@@ -5,8 +5,6 @@ import {
   SongSummary,
   AudioDeviceInfo,
   MicPitchEvent,
-  PluginManifest,
-  SongSearchResult,
   PitchResult,
   PlayerPitchEvent,
   ChannelRoute,
@@ -332,55 +330,6 @@ export async function stopAllMics(): Promise<void> {
 
 export async function startMicStream(deviceName?: string, onPitch?: (p: PitchResult) => void): Promise<() => void> {
   return startPlayerMic(1, deviceName, 'All', onPitch);
-}
-
-export async function fetchPlugins(): Promise<PluginManifest[]> {
-  if (isTauri()) {
-    try {
-      return await invoke<PluginManifest[]>('list_available_plugins');
-    } catch (e) {
-      console.warn('Failed to fetch plugins via Tauri IPC:', e);
-    }
-  }
-  return [
-    {
-      id: "usdb-downloader",
-      name: "USDB & YouTube Downloader",
-      version: "1.0.0",
-      description: "UltraStar Song Database search & YouTube media downloader (yt-dlp)",
-      entrypoint: "plugin.py",
-      capabilities: ["song_search", "song_download"]
-    }
-  ];
-}
-
-export async function searchPluginSongs(pluginId: string, query: string): Promise<SongSearchResult[]> {
-  if (isTauri()) {
-    try {
-      return await invoke<SongSearchResult[]>('search_plugin', { pluginId, query });
-    } catch (e) {
-      console.warn('Failed to search plugin via Tauri IPC:', e);
-    }
-  }
-  return [
-    { id: "usdb_101", title: "Bohemian Rhapsody", artist: "Queen", year: 1975, language: "English", genre: "Rock", has_video: true },
-    { id: "usdb_102", title: "Don't Go Breaking My Heart", artist: "Elton John & Kiki Dee", year: 1976, language: "English", genre: "Pop", has_video: true },
-    { id: "usdb_103", title: "Take On Me", artist: "a-ha", year: 1985, language: "English", genre: "Synthpop", has_video: true }
-  ].filter(s => !query || s.title.toLowerCase().includes(query.toLowerCase()) || s.artist.toLowerCase().includes(query.toLowerCase()));
-}
-
-export async function downloadSongWithPlugin(pluginId: string, songId: string): Promise<{ success: boolean; message: string }> {
-  if (isTauri()) {
-    try {
-      return await invoke<{ success: boolean; message: string }>('download_with_plugin', { pluginId, songId });
-    } catch (e) {
-      console.warn('Failed to download with plugin via Tauri IPC:', e);
-    }
-  }
-  return {
-    success: true,
-    message: "Downloaded song successfully into library"
-  };
 }
 
 export async function startMediaPlayback(params: {

@@ -6,7 +6,6 @@ use karaoke_audio::{
     PlayerPitchEvent,
 };
 use karaoke_core::{decode_song_bytes, parse_ultrastar_txt, PitchResult, Song};
-use karaoke_plugin_host::{PluginHost, PluginManifest, SongDownloadResult, SongSearchResult};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -52,7 +51,6 @@ pub struct MicPitchEvent {
 #[derive(Clone)]
 pub struct AppState {
     pub active_mics: Arc<Mutex<HashMap<String, MicPitchStream>>>,
-    pub plugin_host: Arc<PluginHost>,
     pub library_paths: Arc<Mutex<Vec<PathBuf>>>,
     pub media_player: Arc<tokio::sync::Mutex<Option<MediaPlaybackManager>>>,
 }
@@ -120,20 +118,6 @@ fn save_library_paths(paths: &[PathBuf]) {
     if let Ok(json) = serde_json::to_string_pretty(&strings) {
         let _ = std::fs::write(get_config_file_path(), json);
     }
-}
-
-fn get_default_plugins_dir() -> PathBuf {
-    let candidates = [
-        PathBuf::from("plugins"),
-        PathBuf::from("../plugins"),
-        PathBuf::from("../../plugins"),
-    ];
-    for c in &candidates {
-        if c.exists() {
-            return c.clone();
-        }
-    }
-    PathBuf::from("plugins")
 }
 
 #[tauri::command]
@@ -636,49 +620,6 @@ fn parse_ultrastar_raw(content: String) -> Result<Song, String> {
 }
 
 #[tauri::command]
-async fn list_available_plugins(
-    state: State<'_, AppState>,
-) -> Result<Vec<PluginManifest>, String> {
-    state.plugin_host.discover_plugins().await.map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn search_plugin(
-    state: State<'_, AppState>,
-    plugin_id: String,
-    query: String,
-) -> Result<Vec<SongSearchResult>, String> {
-    let plugins = state.plugin_host.discover_plugins().await.map_err(|e| e.to_string())?;
-    let plugin = plugins
-        .into_iter()
-        .find(|p| p.id == plugin_id)
-        .ok_or_else(|| format!("Plugin '{}' not found", plugin_id))?;
-
-    state.plugin_host.search_songs(&plugin, &query)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn download_with_plugin(
-    state: State<'_, AppState>,
-    plugin_id: String,
-    song_id: String,
-    target_dir: Option<String>,
-) -> Result<SongDownloadResult, String> {
-    let plugins = state.plugin_host.discover_plugins().await.map_err(|e| e.to_string())?;
-    let plugin = plugins
-        .into_iter()
-        .find(|p| p.id == plugin_id)
-        .ok_or_else(|| format!("Plugin '{}' not found", plugin_id))?;
-
-    let dest = target_dir.unwrap_or_else(|| get_default_user_library_dir().to_string_lossy().to_string());
-    state.plugin_host.download_song(&plugin, &song_id, &dest)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
 async fn start_media_playback(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -903,7 +844,6 @@ pub struct DebugState {
     pub playback_state: Option<PlaybackState>,
     pub library_paths: Vec<String>,
     pub library_song_count: usize,
-    pub plugins: Vec<PluginManifest>,
 }
 
 #[cfg(debug_assertions)]
@@ -934,14 +874,12 @@ async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, String> {
     }
 
     let library_paths = paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
-    let plugins = state.plugin_host.discover_plugins().await.unwrap_or_default();
 
     Ok(DebugState {
         active_mics: mics,
         playback_state,
         library_paths,
         library_song_count: scanned_songs.len(),
-        plugins,
     })
 }
 
@@ -1001,12 +939,10 @@ pub fn run() {
         .with_writer(std::io::stderr)
         .try_init();
 
-    let plugins_dir = get_default_plugins_dir();
     let initial_paths = load_saved_library_paths();
 
     let state = AppState {
         active_mics: Arc::new(Mutex::new(HashMap::new())),
-        plugin_host: Arc::new(PluginHost::new(plugins_dir)),
         library_paths: Arc::new(Mutex::new(initial_paths)),
         media_player: Arc::new(tokio::sync::Mutex::new(None)),
     };
@@ -1051,9 +987,6 @@ pub fn run() {
             get_media_base64,
             load_song_file,
             parse_ultrastar_raw,
-            list_available_plugins,
-            search_plugin,
-            download_with_plugin,
             start_media_playback,
             pause_media_playback,
             resume_media_playback,

@@ -7,7 +7,6 @@ import { ReadyLobbyScreen } from './components/songs/ReadyLobbyScreen';
 import { ConsoleSettingsDeck } from './components/settings/ConsoleSettingsDeck';
 import { GameplayView } from './components/GameplayView';
 import { ResultsView } from './components/ResultsView';
-import { PluginDownloader } from './components/PluginDownloader';
 import {
   Song,
   SongSummary,
@@ -33,7 +32,7 @@ const DEFAULT_PLAYERS: PlayerConfig[] = [
 ];
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<'library' | 'downloader' | 'settings'>('library');
+  const [activeTab, setActiveTab] = useState<'library' | 'settings'>('library');
   const [primarySort, setPrimarySort] = useState<PrimarySortMode>('recommended');
   const [subFilter, setSubFilter] = useState<SubCategoryFilter>('for_you');
   const [navZone, setNavZone] = useState<NavZone>('carousel');
@@ -525,11 +524,6 @@ export function App() {
               />
             )}
           </>
-        ) : activeTab === 'downloader' ? (
-          <PluginDownloader
-            onSongDownloaded={loadSongs}
-            onBackToLibrary={() => setActiveTab('library')}
-          />
         ) : (
           <ConsoleSettingsDeck
             onBackToLibrary={() => setActiveTab('library')}

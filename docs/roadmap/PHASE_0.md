@@ -623,6 +623,30 @@ Spike execution in `tools/dev-harness/spike.ts` confirmed all 6 items without ne
   - Shared sccache hit rate: grew to **243 cache hits** across worktrees (20.9% hit rate, 825 MiB cache).
   - Parallel verification: 2 worktrees ran `./scripts/verify.sh` simultaneously in parallel and both passed all 4 stages cleanly without interference.
 
+### 0.15 Remove legacy plugin system (2026-11-02)
+
+- Removed `crates/karaoke-plugin-host` crate (manifest, protocol, runner, unit tests) and removed it from workspace `Cargo.toml`, `Cargo.lock`, and `apps/desktop/src-tauri/Cargo.toml`.
+- Deleted legacy `plugins/` directory completely (including `plugins/usdb-downloader/`).
+- Removed backend plugin commands and state from `apps/desktop/src-tauri/src/lib.rs`:
+  - Removed `list_available_plugins`, `search_plugin`, and `download_with_plugin` Tauri commands and registrations.
+  - Removed `AppState.plugin_host` and `get_default_plugins_dir()`.
+  - Removed `plugins` field from `DebugState` and `debug_state` command handler.
+- Removed frontend plugin UI and API bindings:
+  - Deleted `apps/desktop/src/components/PluginDownloader.tsx`.
+  - Removed `downloader` tab from `apps/desktop/src/App.tsx` (simplified `activeTab` to `'library' | 'settings'`) and removed contextual hints fallback.
+  - Removed `fetchPlugins`, `searchPluginSongs`, and `downloadSongWithPlugin` from `apps/desktop/src/services/api.ts`.
+  - Removed `PluginManifest` and `SongSearchResult` from `apps/desktop/src/types.ts`.
+- Updated Dev Harness:
+  - `tools/dev-harness/selftest.ts` verifies `app_state` snapshot without plugins.
+  - `tools/dev-harness/main.ts` and `AGENTS.md` reflect `app_state` querying mics, playback, and library paths.
+- Updated documentation:
+  - Removed `karaoke-plugin-host` and `plugins/` from `AGENTS.md` repository map and `README.md` project structure.
+  - Removed plugin references and "Creating Custom Plugins" section from `README.md`.
+  - Annotated legacy spec `docs/screens/legacy/modals_and_overlays.md` with historical note for `PluginDownloader.tsx`.
+- Confirmed search for `plugin_host`, `PluginDownloader`, `search_plugin`, and `plugins/` yields zero matches outside documentation and historical notes.
+- Verification passed across all 4 stages of `./scripts/verify.sh` (workspace tests [20 passed], frontend build + bundle leak check, dev harness self-test, and native desktop E2E test) and dev harness smokewalk with fake mic.
+
+
 
 
 
