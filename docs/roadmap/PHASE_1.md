@@ -17,7 +17,7 @@
 
 ## Rules
 
-Same as Phase 0: one changeset = one commit in dependency order, app always runnable, `verify.sh` + harness smoke walk before each commit, findings at the end instead of widening a changeset.
+Same as Phase 0: one changeset = one commit in dependency order, app always runnable, `verify.sh` + harness smoke walk before each commit, findings at the end instead of widening a changeset. **CI must be green on macOS, Windows and Linux** for every commit. Anything platform-specific goes behind one Rust module with an implementation (or a documented "not supported") for each of the three.
 
 Three tracks can run in parallel: **docs/specs** (1.0 → 1.1), **backend** (1.2 → 1.7), **frontend** (1.8 → 1.9). They meet in 1.10 (the shell needs mic levels, settings, router and focus) and 1.11 (components need the approved specs).
 
@@ -197,7 +197,9 @@ Mics are numbered, persisted, and owned by Rust. Players no longer appear in the
 
 | Topic | Detail |
 | --- | --- |
-| Model | `Mic { number, device_id, device_name, channel, gain, connected }`; colour is derived from the number in the frontend (`micColor`). |
+| Model | `Mic { number, device_id, device_name, channel, gain, connected }`. `device_id` is the stable cpal `DeviceId` from Phase 0.18, never the name; a mic is **device id + input channel**, so a 4-input interface gives four mics. Colour is derived from the number in the frontend (`micColor`). |
+| Identity and rebinding | On every device scan, configured mics are matched to devices in this order:<ol><li>**Same `device_id`:** connected.</li><li>**Id gone, exactly one unassigned device with the same name and channel count:** rebind to it (e.g. the same mic in another USB port) and log it.</li><li>**Several candidates** (identical mics that all moved): mark the mic "needs identifying". Mic check (Phase 4; until then the legacy mic page) asks people to sing into it, using `mic_first_voice`.</li><li>**Nothing:** missing.</li></ol>Two configured mics never bind to the same device + channel. |
+| Duplicates | Identical devices all appear, with the display suffix from 0.18 ("USB Audio Device (2)"); the UI always shows the mic number and colour first, so duplicates are distinguishable on screen. |
 | Commands | `mics_list`, `mic_add(device_id, channel) → number` (lowest free number), `mic_remove(number)`, `mic_set_gain(number, gain)`, `mic_swap(a, b)`, `input_devices_list`. |
 | Hot-plug | Device list polled every 2 s (CPAL has no reliable change notifications on macOS); `mics_changed` event when a mic connects or disappears. |
 | Capture: listen leases | **Mics are open only while something actually listens.** A screen acquires a lease, `mics_listen({ mics: 'all' \| number[], mode: 'level' \| 'pitch' }) → lease_id`, and releases it on leave (`mics_release(lease_id)`; the frontend wraps this in a `useMicListening(...)` hook that releases on unmount). Rust opens a mic's input stream while at least one lease covers it, runs pitch detection only while a `pitch` lease exists, and closes the stream when the last lease goes. So the macOS mic indicator is on only on Get Ready, Sing, Mic check and the Settings mic page. A watchdog drops leases whose webview went away (reload, crash). |
@@ -208,7 +210,7 @@ Mics are numbered, persisted, and owned by Rust. Players no longer appear in the
 | Legacy adapter | The legacy lobby/gameplay map P1 → mic 1, P2 → mic 2 through a small adapter until they are deleted in Phase 2. The legacy Settings "Mics" page is rewired to the registry; it is the **stopgap mic setup** until Mic check / First run land in Phase 4. |
 | Fake mics | Phase 0's fake mics appear as input devices and can be added like any other, so all of this is testable in the harness. |
 
-**Done when:** with two fake mics added in the legacy settings page, the legacy duet flow scores both; mic numbers survive a restart; unplugging (removing a fake mic file) emits `mics_changed`; and `app_state` shows **zero open input streams** on the song select and results screens.
+**Done when:** two fake mics with the **same name** can be added as mic 1 and mic 2 and stay distinct after a restart; removing one fake device and re-adding it under a new id with the same name rebinds it; with two fake mics added in the legacy settings page, the legacy duet flow scores both; mic numbers survive a restart; unplugging (removing a fake mic file) emits `mics_changed`; and `app_state` shows **zero open input streams** on the song select and results screens.
 
 ### 1.7 Library index and query API
 
@@ -234,7 +236,7 @@ Why not the browser Gamepad API: button mapping varies by webview engine and con
 
 | Topic | Detail |
 | --- | --- |
-| Spike first | `gilrs` on macOS with an Xbox, a DualSense and a Switch Pro controller: positions consistent, family detectable, input arrives while the window is hidden. **Fallback:** keep the browser Gamepad API inside the router and accept that the pad isn't testable headless. |
+| Spike first | `gilrs` on **macOS, Windows and Linux (SteamOS)** with an Xbox, a DualSense and a Switch Pro controller: positions consistent, family detectable, input arrives while the window is hidden. On Linux, `gilrs` reads evdev devices, which needs read access to `/dev/input/event*` (normal on SteamOS and most desktops through udev's `uaccess`); document it in `PLATFORMS.md`. **Fallback:** keep the browser Gamepad API inside the router and accept that the pad isn't testable headless. |
 | Service | A thread polling `gilrs` at ~250 Hz. Buttons normalised to positions (bottom / right / left / top face, LB/RB, LT/RT, View, Menu, D-pad), sticks with a 0.5 dead zone. Steam's virtual controller (vendor `28de`, under Steam Input) reports the family `steam`. |
 | Events | `pad_input { button, pressed, value }` (raw press/release; no meaning, no repeat) and `pad_devices { connected: [{ id, family, name }] }`. Forwarded only while the app window is focused. |
 | Families | From vendor/product ids: `xbox` (`045e`), `playstation` (`054c`), `nintendo` (`057e`), `steam` (`28de`), else `generic`. |

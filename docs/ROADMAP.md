@@ -112,6 +112,8 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 | 0.14 | Shared build caches across worktrees: sccache, leaner debug info, pnpm workspace, setup and cleanup scripts. |
 | 0.15 | Remove the legacy plugin system (plugin host crate, USDB plugin, downloader screen). |
 | 0.16 | All audio through the Rust engine: one output stream and mixer; library preview and UI sounds move out of the webview. |
+| 0.17 | Cross-platform baseline: CI on macOS / Windows / Linux, FFmpeg sidecar, native folder dialog, Node scripts instead of bash, case-insensitive media lookup. |
+| 0.18 | Stable audio device identity (cpal 0.17+ device ids); identical devices all show up and open separately. |
 
 ## Phase 1 — Foundations
 
@@ -178,13 +180,13 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 
 ## Phase 6 — v1 hardening
 
-Performance at 8 mics, 10k-song libraries, error states, TV overscan, reduced motion, colour-blind note shapes, packaging/signing, final name and logo.
+Performance at 8 mics, 10k-song libraries, error states, TV overscan, reduced motion, colour-blind note shapes, final name and logo. **Packaging for all three OS:** macOS `.dmg` (signed and notarised), Windows installer (MSI or NSIS, with the WebView2 bootstrapper, signed), Linux AppImage and Flatpak (SteamOS has a read-only root, so Flatpak / AppImage) plus `.deb`; FFmpeg sidecar per target; update mechanism.
 
 ---
 
 ## Not in v1
 
-Party queue · game modes beyond Classic · practice / lyrics-only · phones as mics · voice range / key suggestions · vocal FX · echo cancellation · mic monitoring · AI lyric sync · licensing/attribution UI · typo-tolerant search (wanted later) · song format review (own sidecar or bundle format; triggers in [roadmap/SONG_FORMAT.md](roadmap/SONG_FORMAT.md)) · writing song files (beyond plugin header edits) · **SteamOS / Linux support**, including Steam's floating on-screen keyboard (Steamworks `ShowFloatingGamepadTextInput`; whether it works for a non-Steam shortcut has to be tested on the device) and Steam Input glyphs · **voice search through the karaoke mics** (hold Search, say a title or artist; local speech recognition, e.g. whisper.cpp, matched against the library instead of free dictation; needs no controller mic) · typing on a phone as a remote keyboard (with phones-as-mics).
+Party queue · game modes beyond Classic · practice / lyrics-only · phones as mics · voice range / key suggestions · vocal FX · echo cancellation · mic monitoring · AI lyric sync · licensing/attribution UI · typo-tolerant search (wanted later) · song format review (own sidecar or bundle format; triggers in [roadmap/SONG_FORMAT.md](roadmap/SONG_FORMAT.md)) · writing song files (beyond plugin header edits) · **Steam integration on SteamOS** (Linux itself is a v1 platform): Steam's floating on-screen keyboard (Steamworks `ShowFloatingGamepadTextInput`; whether it works for a non-Steam shortcut has to be tested on the device) and Steam Input glyphs · **voice search through the karaoke mics** (hold Search, say a title or artist; local speech recognition, e.g. whisper.cpp, matched against the library instead of free dictation; needs no controller mic) · typing on a phone as a remote keyboard (with phones-as-mics).
 
 ## Decisions (2026-11-02)
 
@@ -197,6 +199,9 @@ Party queue · game modes beyond Classic · practice / lyrics-only · phones as 
 | Persistence | Rust-side store; losing existing local data is fine. |
 | Frontend vs Rust | Frontend = visualization, UI, UX, presentation; logic, calculation and storage in Rust. |
 | Audio | Every sound goes through the Rust audio engine (song, preview, UI sounds, later effects); the webview plays no audio. |
+| Platforms | macOS, Windows and Linux (incl. SteamOS) are equal targets from Phase 0.17 on; every commit passes CI on all three. Details in `docs/PLATFORMS.md`. |
+| Audio devices | Identified by stable device id (+ input channel), never by name; identical devices all show up; rebinding rules in Phase 1 (1.6). |
+| CI host | GitHub Actions assumed; the repo has no remote yet (to decide). |
 | Legacy plugin system | Removed in Phase 0 (0.15); plugin contract v2 is built fresh in Phase 3. |
 | Worktrees | Share compiled Rust dependencies (sccache) and npm packages (pnpm store); each worktree keeps its own `target/` and binary (0.14). |
 | Song identity | Every version of a song is its own song; stable internal id matched by path, notes fingerprint, then an unambiguous metadata fallback ([roadmap/PHASE_1.md](roadmap/PHASE_1.md) 1.4). |

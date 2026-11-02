@@ -16,10 +16,13 @@ Phase 0 is done when **all** of these hold:
 7. `AGENTS.md`, `.mcp.json` and `opencode.json` describe the new setup; no doc points at removed code.
 8. A new worktree reuses compiled Rust dependencies and the pnpm store (0.14 targets met).
 9. Every sound goes through the Rust audio engine; the webview plays no audio (0.16 guard in `verify.sh`).
+10. CI is green on macOS, Windows and Linux, and the smoke walk has passed on each (0.17).
+11. Audio devices are identified by stable id; identical devices all show up and open separately (0.18).
 
 ## Rules for every changeset
 
 - One changeset = one commit, in the order below. Each must leave the app runnable.
+- From 0.17 on, "runnable" means on macOS, Windows and Linux: CI must be green on all three before committing.
 - Before committing: `./scripts/verify.sh`, plus the **smoke walk** (below) through the harness once it exists (from 0.4 on; before that, manually).
 - Conventional commit message with the changeset id in the body (e.g. `Phase 0.8`).
 - If a step uncovers something not in this plan, write it down in "Findings" at the end of this file instead of widening the changeset.
@@ -226,7 +229,7 @@ Echo cancellation defaults to **off**, but the canceller object still sits in th
 
 | File | Change |
 | --- | --- |
-| `AGENTS.md` | §2 commands (harness, self-test); §4 repo map (removed crates and files, `tools/dev-harness`); §5 rewritten for the harness; §7 screen specs marked superseded by [UX_CONCEPT.md](../UX_CONCEPT.md); §8 diagnostics as debug-only; §9 open questions replaced with a pointer to the decisions in the concept and roadmap; new rule "Rust thinks, the frontend draws". |
+| `AGENTS.md` | §2 commands (harness, self-test); §4 repo map (removed crates and files, `tools/dev-harness`); §5 rewritten for the harness; §7 screen specs marked superseded by [UX_CONCEPT.md](../UX_CONCEPT.md); §8 diagnostics as debug-only; §9 open questions replaced with a pointer to the decisions in the concept and roadmap; new rules "Rust thinks, the frontend draws", "all audio through Rust" and "macOS, Windows and Linux are equal targets" (replacing "macOS is the current development target" in §1); `pnpm` script names instead of `./scripts/*.sh`. |
 | `docs/screens/*.md` (current specs) | Banner: superseded by the concept; rewritten when the screen is rebuilt. |
 | `docs/ARCHITECTURE_AND_LEARNINGS.md` | Remove or mark historical the sections about echo cancellation, vocal FX, mic monitoring and AI sync. |
 | `README.md`, `CLAUDE.md` | Point at the harness instead of the MCP daemon. |
@@ -256,8 +259,8 @@ Today every worktree builds from scratch. The main checkout's `target/` is 24 GB
 | Debug info | Root `Cargo.toml`: `[profile.dev] debug = "line-tables-only"` and `[profile.dev.package."*"] debug = false`. The workspace crates keep line tables, so backtraces still point at our code. `split-debuginfo` stays at the macOS default (`unpacked`). |
 | npm → pnpm | One pnpm workspace at the root (`pnpm-workspace.yaml`: `apps/desktop`, `tools/dev-harness`); `packageManager` pinned in the root `package.json`; one `pnpm-lock.yaml` replaces both `package-lock.json` files. The harness gets its own `package.json` with its dependencies. |
 | Scripts | `verify.sh`, `test-tauri-ui.sh`, the harness build step (`app-controller.ts`), `tauri.conf.json` `beforeDevCommand`/`beforeBuildCommand`, `.claude/launch.json` and the root scripts switch from `npm --prefix …` to `pnpm --filter …`. |
-| Worktree setup | `scripts/setup-worktree.sh`: checks tools (Rust, Node ≥ 23.6, pnpm, sccache), runs `pnpm install --frozen-lockfile --prefer-offline`, prints the sccache hit rate. The harness's `app_start` runs it automatically when `node_modules` is missing. |
-| Cleanup | `scripts/clean-targets.sh`: lists `target/` sizes of all worktrees of this repo (`git worktree list`) and, with `--apply`, deletes the `target/` of worktrees that no longer exist or haven't been touched in 14 days. |
+| Worktree setup | `scripts/setup-worktree.ts` (Node, so it runs on Windows too; see 0.17): checks tools (Rust, Node ≥ 23.6, pnpm, sccache), runs `pnpm install --frozen-lockfile --prefer-offline`, prints the sccache hit rate. The harness's `app_start` runs it automatically when `node_modules` is missing. |
+| Cleanup | `scripts/clean-targets.ts`: lists `target/` sizes of all worktrees of this repo (`git worktree list`) and, with `--apply`, deletes the `target/` of worktrees that no longer exist or haven't been touched in 14 days. |
 
 **Measure before and after** (into "Findings"): for a fresh worktree, the time from `git worktree add` to the first successful `app_start`, plus the disk added (`target/` + `node_modules`). The same for a second fresh worktree right after.
 
@@ -321,6 +324,58 @@ Video is already fine: `VideoCanvas` draws frames from the Rust video stream and
 - Song position vs wall time over 60 s is unchanged compared with before (the smoke walk measures it).
 - Switching the macOS output device during a song keeps it playing.
 
+### 0.17 Cross-platform baseline (macOS, Windows, Linux)
+
+**Rule from now on:** macOS, Windows and Linux are equal targets. Every changeset builds and passes its tests on all three before it's committed. Packaging for each OS comes in Phase 6, but nothing may be built that only works on one of them.
+
+What is macOS-only today:
+
+| Where | Problem | Fix |
+| --- | --- | --- |
+| `open_folder_dialog` (`lib.rs`) | Shells out to `osascript` | `tauri-plugin-dialog` (native dialog on all three). |
+| Video (`karaoke-audio/src/video.rs`) | Runs whatever `ffmpeg` is on `PATH`; only macOS gets hardware decoding (`videotoolbox`) | Ship a pinned FFmpeg build as a **Tauri sidecar** per target triple (`apps/desktop/src-tauri/binaries/ffmpeg-<triple>[.exe]`). `scripts/fetch-ffmpeg.ts` downloads it with a SHA-256 check; it's gitignored and run by the worktree setup. Hardware decoding per OS (`videotoolbox` / `d3d11va` / `vaapi`), falling back to software decoding if it fails. Use an LGPL build. |
+| Scripts | `verify.sh`, `test-tauri-ui.sh` and 0.14's setup/cleanup scripts are bash; Windows has no bash | Rewrite as Node TypeScript (`scripts/*.ts`, run with `node`), exposed as `pnpm verify`, `pnpm test:e2e`, `pnpm setup`, `pnpm clean-targets`. The `.sh` files become one-line wrappers for muscle memory, then go in 0.13. |
+| Dev harness | Assumes `target/debug/aura-karaoke` (no `.exe`), POSIX signals, single-process kill | Binary name per OS; on Windows kill the process tree (`taskkill /T /F`); pid check that works on Windows. |
+| Song files | The scanner matches media names case-sensitively, which only works on case-insensitive file systems (macOS default, Windows); Windows-authored songs often use `\` in `#MP3`/`#VIDEO` | Case-insensitive media lookup inside the song folder; normalise `\` to `/` in header paths. |
+| Repo | No `.gitattributes`; golden JSON and fixtures would get CRLF on Windows checkouts | `.gitattributes`: `* text=auto eol=lf`, binary for `*.wav`, `*.png`, `*.flac`. |
+| Audio backends | Only CoreAudio is exercised | cpal on WASAPI (Windows) and ALSA (Linux; PipeWire and PulseAudio through their ALSA plugins). The engine from 0.16 handles default-device changes on all three. Fake mics (0.6) make the tests backend-independent. |
+
+**CI** (GitHub Actions, see Decisions in `ROADMAP.md`) on `macos-latest`, `windows-latest` and `ubuntu-24.04` (with `libwebkit2gtk-4.1-dev`, `libasound2-dev`, `libudev-dev`):
+
+- `cargo test --workspace`, frontend build, the sidecar fetch, and the 0.16 audio guard.
+- Dev harness self-test and the e2e suite through the embedded WebDriver on all three (it supports Windows and Linux when `TAURI_WEBDRIVER_PORT` is set). Linux runs under `xvfb-run`, with no audio device, using fake mics and muted mode.
+- Caching: sccache and the pnpm store (0.14).
+
+**`docs/PLATFORMS.md`:**
+
+- supported versions: macOS 13+; Windows 10 22H2+ and 11 (x64); Ubuntu 22.04+, Fedora 40+ and SteamOS 3;
+- webview and audio backend per OS;
+- mic permission handling (macOS privacy prompt via `NSMicrophoneUsageDescription`, Windows privacy settings, PipeWire/portal on Linux);
+- known differences.
+
+**Done when:**
+
+- CI is green on all three OS.
+- The full smoke walk passes on each OS locally at least once: a Mac, a Windows machine or VM, and the SteamOS machine.
+- A Windows checkout shows no CRLF diffs.
+- A Linux build plays a song with video without a system FFmpeg installed.
+
+### 0.18 Stable audio device identity
+
+Today a device's id is `input_<index>_<name>`, and streams are opened by **looking the name up again**. With two identical USB mics or sound cards, both are listed, but opening either one gets the first. The index also changes when devices are plugged in a different order.
+
+| Change | Detail |
+| --- | --- |
+| cpal upgrade | 0.15 → 0.17+ (`DeviceTrait::id()` returns a stable device id; `HostTrait::device_by_id()` opens exactly that device). Platform ids underneath: CoreAudio device UID, WASAPI endpoint id, ALSA/PipeWire device name. |
+| Device ids | `AudioDeviceInfo.id` = the cpal `DeviceId` (string form). Streams are opened by id only; no lookup by name anywhere. |
+| Listing | Every input device and every one of its input channels shows up, duplicates included. Identical names get a stable suffix in the display name: "USB Audio Device", "USB Audio Device (2)", numbered by sorted id so the order doesn't change between launches. |
+| Fake mics | Get ids of the same shape (`fake:<n>`), so tests cover the duplicate-name case: the harness can start two fake mics with the same display name. |
+| Legacy mic settings | The `aura_mics` entries saved with old ids no longer match; the legacy mic settings page shows them as "not connected" and lets you re-pick. (Real migration isn't needed; Phase 1 replaces this storage.) |
+
+Rebinding when a device's id changes (e.g. the same mic in another USB port) is part of the mic registry in Phase 1 (1.6).
+
+**Done when:** two fake mics with the same name can be assigned to P1 and P2 in the legacy lobby and score independently; on real hardware, two identical USB interfaces (if available) open separately; a test checks no code path opens a device by name.
+
 ---
 
 ## Order and dependencies
@@ -330,13 +385,16 @@ Video is already fine: `VideoCanvas` draws frames from the Rust video stream and
                                               ├─► 0.8
                                               ├─► 0.9
                                               └─► 0.15
-                                0.5 ─► 0.14 (any time after 0.5; before 0.13)
+                                0.5 ─► 0.14 ─► 0.17 (as early as possible; before 0.13)
+                                0.6 ─► 0.18 (before 0.16)
 ```
 
 - 0.1–0.5 come first: every later cut is verified through the harness.
 - 0.6 (golden test) must land before 0.10 and 0.11, which touch the mic path.
 - 0.7 before 0.10, because 0.10 makes the output "music only" through the master gain.
 - 0.16 comes after 0.10 and 0.11, which strip the mic mix and the echo reference out of the output callback that the engine replaces.
+- 0.17 right after 0.14: both rewrite the scripts, and every step after 0.17 is checked on all three OS.
+- 0.18 (cpal upgrade) before 0.16, so the audio engine is written against the new cpal API once.
 - 0.8, 0.9 and 0.15 are independent of the audio work and can happen in any order after 0.5.
 - 0.14 touches `verify.sh`, the harness build step and all package scripts; do it as one changeset while no other step is editing those files. The earlier, the more later steps profit.
 - 0.13 (docs) comes last, so it describes the final state including pnpm and the removed plugin system.
@@ -354,6 +412,9 @@ Video is already fine: `VideoCanvas` draws frames from the Rust video stream and
 | pnpm's strict `node_modules` layout breaks a tool that relied on hoisting (wdio, Tauri CLI, Vite plugins) | Fix with `public-hoist-pattern` for that package only; the e2e suite and harness self-test catch it. |
 | Removing the downloader leaves no way to get songs until Phase 3 | Accepted; the sample library and folders cover development and testing. |
 | UI sounds feel late through IPC + the output buffer | Measure key press → sound in 0.16; target < 30 ms. The sounds are already preloaded buffers; if it's still higher, shrink the output buffer size or trigger from the input router's earliest event. |
+| cpal 0.17+ changes APIs the input and playback code use | Upgrade in its own changeset (0.18) with the golden test and smoke walk; no other changes mixed in. |
+| Linux CI has no sound card; WebKitGTK quirks | Fake mics + muted mode in CI; manual smoke walk on the SteamOS machine for real audio. |
+| FFmpeg sidecar size and licence | LGPL build without GPL components, pinned version and checksum; size budget noted in `PLATFORMS.md`. |
 | Moving song playback into the engine changes the master clock | The clock keeps counting the song source's rendered frames; position vs wall time is compared before and after. |
 
 ## Findings
