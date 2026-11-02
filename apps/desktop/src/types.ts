@@ -73,35 +73,6 @@ export interface SongSummary {
   is_duet: boolean;
   p1_name?: string;
   p2_name?: string;
-  needs_sync?: boolean;
-}
-
-export interface LrcLibLyrics {
-  id?: number;
-  trackName?: string;
-  artistName?: string;
-  albumName?: string;
-  duration?: number;
-  instrumental?: boolean;
-  plainLyrics?: string;
-  syncedLyrics?: string;
-}
-
-export interface AutoSyncResult {
-  success: boolean;
-  song_folder: string;
-  txt_file: string;
-  title: string;
-  artist: string;
-  note_count: number;
-  line_count: number;
-  applied_offset_ms?: number;
-  message: string;
-}
-
-export interface AutoSyncProgress {
-  progress: number;
-  message: string;
 }
 
 export interface PitchResult {

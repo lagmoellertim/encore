@@ -456,5 +456,17 @@ Spike execution in `tools/dev-harness/spike.ts` confirmed all 6 items without ne
 - Verified no unused exports or broken imports were introduced in `api.ts` or `types.ts`.
 - Full verification passed (`cargo test --workspace`, frontend build, dev harness self-test, and native Tauri e2e test) as well as the dev harness smokewalk with fake mic with 0 errors.
 
+### 0.9 Cut AI sync / LRCLIB (2026-11-02)
+
+- Removed `crates/karaoke-ai-sync` crate and deleted its entry from workspace `Cargo.toml` and `apps/desktop/src-tauri/Cargo.toml`.
+- Removed `crates/karaoke-core/src/alignment/` and its `pub mod alignment;` from `karaoke-core/src/lib.rs`.
+- Removed Tauri commands `fetch_lrclib_lyrics`, `start_auto_sync`, and the `auto_sync_progress` event.
+- Removed the "audio without an UltraStar `.txt`" scanner branch (`needs_sync: true`) and the `needs_sync` field from `SongSummary` in both Rust (`lib.rs`) and TypeScript (`types.ts`). Folders without UltraStar `.txt` are no longer recognized as songs.
+- Created UltraStar `.txt` files for bundled demo songs (`Elton John & Kiki Dee - Don't Go Breaking My Heart.txt` and `Im the one.txt`) ensuring the sample library count remains 4 songs.
+- Removed `AiSyncModal.tsx`, its import and state from `SongSelectionStage.tsx`, and `onOpenAiSync` from `ReadyLobbyScreen.tsx`.
+- Removed `fetchLrcLibLyrics` and `startAutoSync` functions and types (`LrcLibLyrics`, `AutoSyncResult`, `AutoSyncProgress`) from `api.ts` and `types.ts`.
+- Full verification passed (`cargo test --workspace` [32 tests passed], `npm run build`, dev harness `selftest.ts` [4 songs verified], native Tauri UI test `./scripts/test-tauri-ui.sh` [4 tracks verified], and dev harness `smokewalk.ts` with 0 errors).
+
+
 
 

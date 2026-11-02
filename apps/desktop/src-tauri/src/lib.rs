@@ -1,5 +1,4 @@
 use crossbeam_channel::unbounded;
-use karaoke_ai_sync::{AutoSyncPipeline, AutoSyncResult, LrcLibClient, LrcLibResponse};
 use karaoke_audio::{
     list_input_devices, start_mic_pitch_tracking_full, start_standalone_monitor_stream,
     AudioDeviceInfo, ChannelRoute, EchoCalibrationResult, EchoCancellerConfig,
@@ -42,7 +41,6 @@ pub struct SongSummary {
     pub is_duet: bool,
     pub p1_name: Option<String>,
     pub p2_name: Option<String>,
-    pub needs_sync: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -498,7 +496,6 @@ fn resolve_media_file(parent: &Path, specified: Option<&str>, valid_extensions: 
 
 fn scan_folder_recursive(dir: &Path, results: &mut Vec<SongSummary>) {
     let mut txt_path = None;
-    let mut audio_file = None;
 
     if let Ok(entries) = std::fs::read_dir(dir) {
         for entry in entries.flatten() {
@@ -507,13 +504,6 @@ fn scan_folder_recursive(dir: &Path, results: &mut Vec<SongSummary>) {
                 scan_folder_recursive(&p, results);
             } else if p.extension().and_then(|s| s.to_str()) == Some("txt") {
                 txt_path = Some(p);
-            } else if audio_file.is_none() {
-                if let Some(ext) = p.extension().and_then(|s| s.to_str()) {
-                    let ext_lower = ext.to_lowercase();
-                    if ["mp3", "wav", "m4a", "ogg", "flac"].contains(&ext_lower.as_str()) {
-                        audio_file = Some(p);
-                    }
-                }
             }
         }
     }
@@ -588,61 +578,9 @@ fn scan_folder_recursive(dir: &Path, results: &mut Vec<SongSummary>) {
                     is_duet: song.is_duet,
                     p1_name: song.header.p1_name,
                     p2_name: song.header.p2_name,
-                    needs_sync: false,
                 });
             }
         }
-    } else if let Some(audio) = audio_file {
-        // Folder has audio but no UltraStar .txt! It's an unmapped song that needs AI sync!
-        let folder_name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("Unknown Song");
-        let (artist, title) = if let Some((a, t)) = folder_name.split_once(" - ") {
-            (a.trim().to_string(), t.trim().to_string())
-        } else {
-            ("Unknown Artist".to_string(), folder_name.to_string())
-        };
-
-        let cover = resolve_media_file(
-            dir,
-            None,
-            &["jpg", "jpeg", "png", "webp"],
-        );
-
-        let video = resolve_media_file(
-            dir,
-            None,
-            &["mp4", "webm", "mkv", "avi", "mov"],
-        );
-
-        let vocals = resolve_vocal_file(dir, None);
-        let mp3 = resolve_backing_file(dir, None, vocals.is_some())
-            .or_else(|| Some(audio.to_string_lossy().to_string()));
-
-        let preview_mp3 = Some(audio.to_string_lossy().to_string());
-        let preview_start_ms = Some(15000.0);
-
-        results.push(SongSummary {
-            id: format!("{:x}", md5_digest(dir.to_string_lossy().as_bytes())),
-            path: dir.to_string_lossy().to_string(),
-            title,
-            artist,
-            bpm: 120.0,
-            duration_ms: 180000.0,
-            cover,
-            video,
-            mp3,
-            vocals,
-            preview_mp3,
-            preview_start_ms,
-            genre: None,
-            year: None,
-            language: None,
-            note_count: 0,
-            has_golden_notes: false,
-            is_duet: false,
-            p1_name: None,
-            p2_name: None,
-            needs_sync: true,
-        });
     }
 }
 
@@ -832,7 +770,8 @@ E
     }
 
     let demo_duet = songs_dir.join("Elton John & Kiki Dee - Don't Go Breaking My Heart");
-    if !demo_duet.exists() {
+    let duet_txt = demo_duet.join("Elton John & Kiki Dee - Don't Go Breaking My Heart.txt");
+    if !duet_txt.exists() {
         let _ = std::fs::create_dir_all(&demo_duet);
         let txt = r#"#TITLE:Don't Go Breaking My Heart
 #ARTIST:Elton John & Kiki Dee
@@ -878,49 +817,40 @@ P2
 : 130 12 64 pride
 E
 "#;
-        let _ = std::fs::write(demo_duet.join("Elton John & Kiki Dee - Don't Go Breaking My Heart.txt"), txt);
-    }
-}
-
-#[tauri::command]
-async fn fetch_lrclib_lyrics(
-    title: String,
-    artist: String,
-    duration_secs: Option<u32>,
-) -> Result<Option<LrcLibResponse>, String> {
-    let client = LrcLibClient::new();
-    client.get_lyrics(&title, &artist, duration_secs).await.map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn start_auto_sync(
-    app: AppHandle,
-    song_folder: String,
-    title: String,
-    artist: String,
-    custom_lyrics: Option<String>,
-    manual_offset_ms: Option<f64>,
-) -> Result<AutoSyncResult, String> {
-    let dir = PathBuf::from(&song_folder);
-    if !dir.exists() {
-        return Err(format!("Folder '{}' does not exist", song_folder));
+        let _ = std::fs::write(&duet_txt, txt);
     }
 
-    let pipeline = AutoSyncPipeline::new();
-    let app_clone = app.clone();
-
-    pipeline
-        .process_song(&dir, &title, &artist, custom_lyrics.as_deref(), manual_offset_ms, move |progress, msg| {
-            let _ = app_clone.emit(
-                "auto_sync_progress",
-                serde_json::json!({
-                    "progress": progress,
-                    "message": msg,
-                }),
-            );
-        })
-        .await
-        .map_err(|e| e.to_string())
+    let demo_im_the_one = songs_dir.join("Im the one");
+    let im_the_one_txt = demo_im_the_one.join("Im the one.txt");
+    if !im_the_one_txt.exists() {
+        let _ = std::fs::create_dir_all(&demo_im_the_one);
+        let txt = r#"#TITLE:I'm the One
+#ARTIST:DJ Khaled
+#MP3:002-dj_khaled_feat_justin_bieber_quavo_chance_the_rapper_and_lil_wayne_-_im_the_one.mp3
+#BPM:81.00
+#GAP:1000
+#GENRE:Hip-Hop
+#YEAR:2017
+#LANGUAGE:English
+: 0 4 60 Yeah 
+: 4 4 62 you're 
+: 8 8 64 look-
+: 16 8 65 ing 
+: 24 8 64 at 
+: 32 8 62 the 
+: 40 12 60 truth
+- 56
+: 58 4 60 The 
+: 62 4 62 mon-
+: 66 8 64 ey 
+: 74 8 65 ne-
+: 82 8 64 ver 
+: 90 8 62 lie 
+: 98 12 60 no
+E
+"#;
+        let _ = std::fs::write(&im_the_one_txt, txt);
+    }
 }
 
 #[tauri::command]
@@ -1383,8 +1313,6 @@ pub fn run() {
             list_available_plugins,
             search_plugin,
             download_with_plugin,
-            fetch_lrclib_lyrics,
-            start_auto_sync,
             start_media_playback,
             pause_media_playback,
             resume_media_playback,

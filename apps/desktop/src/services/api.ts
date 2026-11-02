@@ -10,9 +10,6 @@ import {
   PitchResult,
   PlayerPitchEvent,
   ChannelRoute,
-  LrcLibLyrics,
-  AutoSyncResult,
-  AutoSyncProgress,
   MediaSessionInfo,
   PlaybackState,
   RuntimeFlags,
@@ -453,89 +450,6 @@ export async function downloadSongWithPlugin(pluginId: string, songId: string): 
     success: true,
     message: "Downloaded song successfully into library"
   };
-}
-
-export async function fetchLrcLibLyrics(title: string, artist: string, durationSecs?: number): Promise<LrcLibLyrics | null> {
-  if (isTauri()) {
-    try {
-      const res = await invoke<LrcLibLyrics | null>('fetch_lrclib_lyrics', { title, artist, durationSecs });
-      if (res) return res;
-    } catch (e) {
-      console.warn('Backend LRCLIB fetch failed, trying frontend fetch:', e);
-    }
-  }
-
-  // Direct frontend fetch with CORS fallback
-  try {
-    const url = `https://lrclib.net/api/get?track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist)}${durationSecs ? `&duration=${durationSecs}` : ''}`;
-    const resp = await fetch(url, {
-      headers: {
-        'User-Agent': 'AuraKaraoke/0.1.0 (https://github.com/aurakaraoke; karaoke@aura.local)'
-      }
-    });
-    if (resp.ok) {
-      return await resp.json();
-    }
-  } catch (e) {
-    console.warn('Direct frontend LRCLIB fetch failed:', e);
-  }
-
-  return null;
-}
-
-export async function startAutoSync(
-  songFolder: string,
-  title: string,
-  artist: string,
-  customLyrics?: string,
-  manualOffsetMs?: number,
-  onProgress?: (p: AutoSyncProgress) => void
-): Promise<AutoSyncResult> {
-  let unlisten: (() => void) | undefined;
-
-  if (isTauri() && onProgress) {
-    unlisten = await listen<AutoSyncProgress>('auto_sync_progress', (event) => {
-      onProgress(event.payload);
-    });
-  }
-
-  try {
-    if (isTauri()) {
-      return await invoke<AutoSyncResult>('start_auto_sync', {
-        songFolder,
-        title,
-        artist,
-        customLyrics: customLyrics || null,
-        manualOffsetMs: manualOffsetMs !== undefined ? manualOffsetMs : null,
-      });
-    }
-
-    // Mock fallback for browser dev mode
-    if (onProgress) {
-      onProgress({ progress: 0.25, message: "Mock: Separating vocals and instrumental stems..." });
-      await new Promise(r => setTimeout(r, 600));
-      onProgress({ progress: 0.65, message: "Mock: Fetching reference lyrics from LRCLIB..." });
-      await new Promise(r => setTimeout(r, 600));
-      onProgress({ progress: 0.90, message: "Mock: Quantizing note bubbles with McLeod Pitch Method..." });
-      await new Promise(r => setTimeout(r, 600));
-      onProgress({ progress: 1.0, message: "Mock: Generation complete!" });
-    }
-
-    return {
-      success: true,
-      song_folder: songFolder,
-      txt_file: `${songFolder}/${artist} - ${title}.txt`,
-      title,
-      artist,
-      note_count: 32,
-      line_count: 6,
-      message: "Successfully generated 32 notes across 6 lines"
-    };
-  } finally {
-    if (unlisten) {
-      unlisten();
-    }
-  }
 }
 
 export async function startMediaPlayback(params: {

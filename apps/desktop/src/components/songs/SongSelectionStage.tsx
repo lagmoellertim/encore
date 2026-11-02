@@ -8,7 +8,6 @@ import {
 } from '../../types';
 import { SongCard } from './SongCard';
 import { QuickJumpOverlay } from './QuickJumpOverlay';
-import { AiSyncModal } from '../AiSyncModal';
 import { useAudioPreview } from '../../hooks/useAudioPreview';
 import { useGameInput } from '../../hooks/useGameInput';
 import { gameSound } from '../../audio/gameAudio';
@@ -58,7 +57,6 @@ export const SongSelectionStage: React.FC<SongSelectionStageProps> = ({
   const [focusedTrackIdx, setFocusedTrackIdx] = useState(0);
   const [focusedGroupIdx, setFocusedGroupIdx] = useState(0);
   const [localSearchOpen, setLocalSearchOpen] = useState(false);
-  const [aiSyncSong, setAiSyncSong] = useState<SongSummary | null>(null);
 
   const isSearchActive = isSearchOpen || localSearchOpen;
   const closeSearch = () => {
@@ -786,18 +784,6 @@ export const SongSelectionStage: React.FC<SongSelectionStageProps> = ({
         onSelectLetter={(letter) => setLetterFilter(letter)}
         totalMatches={flattenedSongs.length}
       />
-
-      {/* AI Sync Modal */}
-      {aiSyncSong && (
-        <AiSyncModal
-          song={aiSyncSong}
-          onClose={() => setAiSyncSong(null)}
-          onSyncComplete={() => {
-            setAiSyncSong(null);
-            onRefreshLibrary();
-          }}
-        />
-      )}
     </div>
   );
 };

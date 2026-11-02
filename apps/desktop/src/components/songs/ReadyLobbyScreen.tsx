@@ -35,7 +35,6 @@ interface ReadyLobbyScreenProps {
   onChangePitchDifficulty: (difficulty: PitchDifficulty) => void;
   onStartSong: (song: Song, summary: SongSummary, singers: ActiveSinger[], transposition?: number) => void;
   onClose: () => void;
-  onOpenAiSync?: (song: SongSummary) => void;
 }
 
 interface SingerSlot {
@@ -66,7 +65,6 @@ export const ReadyLobbyScreen: React.FC<ReadyLobbyScreenProps> = ({
   onChangePitchDifficulty,
   onStartSong,
   onClose,
-  onOpenAiSync,
 }) => {
   const inputType = useActiveInputType();
   const [singerSlots, setSingerSlots] = useState<SingerSlot[]>([]);

@@ -1,4 +1,3 @@
-pub mod alignment;
 pub mod pitch;
 pub mod scoring;
 pub mod ultarstar_format {
