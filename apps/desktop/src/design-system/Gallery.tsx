@@ -2,7 +2,7 @@
 // Use it to eyeball components against the After Hours design system after changing them.
 import { useState } from 'react';
 import {
-  Avatar, Button, DifficultyMeter, IconButton, LetterRail, LyricLine, MicCard, MicLevel, Notice, PartyStatus,
+  Avatar, Button, DifficultyMeter, IconButton, InputGlyph, LetterRail, LyricLine, MicCard, MicLevel, Notice, PartyStatus,
   Picker, PitchLane, PlayerChip, ScoreCard, Screen, Segmented, SettingRow, Slider, SongTile, Stage, StarRating, TabBar, Tag, Toggle,
   type Song,
 } from '.';
@@ -27,7 +27,14 @@ export default function Gallery() {
         count="After Hours"
         onBack={() => history.back()}
         status={<PartyStatus players={['Ana', 'Ben', 'Cleo', 'Dev', 'Eli', 'Fay', 'Gus']} mics={[0.6, 0.3, 0.8, 0.1]} />}
-        hints={[{ action: 'move', label: 'Move' }, { action: 'confirm', label: 'Sing this' }, { action: 'favorite', label: 'Favorite' }, { action: 'back', label: 'Back' }]}
+        hints={[
+          { action: 'move', label: 'Move' },
+          { action: 'confirm', label: 'Sing this' },
+          { action: 'favorite', label: 'Favorite' },
+          { action: 'options', label: 'Sort' },
+          { action: 'menu', label: 'Mic check' },
+          { action: 'back', label: 'Back' },
+        ]}
       >
         <div style={{ display: 'grid', alignContent: 'start', gap: 32, height: '100%', overflowY: 'auto', padding: 12 }}>
           <TabBar tabs={['All songs', 'Favorites', 'Recently played', 'Duets', '70s & 80s', '90s', '2000s+']} value={tab} onChange={setTab} />
@@ -74,6 +81,19 @@ export default function Gallery() {
             bubbles={[{ mic: 1, pitch: 6, trail: [6, 5.8, 5.5, 5] }, { mic: 3, pitch: 5, trail: [5, 5, 4.6] }]}
           />
           <LyricLine part="A" leadIn={0} syllables={[{ text: 'Round ', wipe: 1 }, { text: 'and ', wipe: 1 }, { text: 'round ', wipe: 0.4 }, { text: 'we go' }]} next="Next line comes in small" />
+          <div style={{ display: 'flex', gap: 24, alignItems: 'center' }}>
+            {(['xbox', 'playstation', 'nintendo', 'generic'] as const).map((fam) => (
+              <div key={fam} style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface)', padding: '8px 16px', borderRadius: 'var(--radius-pill)' }}>
+                <span className="ah-text-overline" style={{ opacity: 0.6 }}>{fam}</span>
+                <InputGlyph action="confirm" device="pad" family={fam} size="s" />
+                <InputGlyph action="back" device="pad" family={fam} size="s" />
+                <InputGlyph action="secondary" device="pad" family={fam} size="s" />
+                <InputGlyph action="search" device="pad" family={fam} size="s" />
+                <InputGlyph action="options" device="pad" family={fam} size="s" />
+                <InputGlyph action="menu" device="pad" family={fam} size="s" />
+              </div>
+            ))}
+          </div>
         </div>
       </Screen>
     </Stage>

@@ -23,7 +23,7 @@ This is the **single source of truth for how the game looks, reads and responds*
 3. **The UI follows the last input used.** All button hints switch to the device touched most recently: pad (A/B/X/Y/LB/RB…), keyboard (Enter/Esc/F/Q/E…) or mouse (Click…). Never show two devices' glyphs at once. The mouse cursor hides 3 s after another input takes over. (`InputDeviceProvider` does this; see §4.)
 4. **Any number of players.** Usually 2, often 4, sometimes more. The party is a list of any length. Never assume "Player 1 / Player 2".
 5. **Players and microphones are separate things.**
-   - A **player** is a person in tonight's party: a name and initials. Players have **no color**.
+   - A **player** is a person in this session's party: a name and initials. Players have **no color**.
    - A **mic** is a device with a fixed number and a fixed color (Mic 1 cyan, Mic 2 pink …).
    - Mics are passed around, so each song has a mapping *mic → player*. Only players holding a mic sing that song. A mic with nobody assigned sits the song out.
    - **Color belongs to the mic, the name belongs to the player.** On the singing screen, the mic's color and number identify who is who.
@@ -123,27 +123,49 @@ Rules:
 ## 4. Input handling contract
 
 - **Device detection.** `InputDeviceProvider` (mounted in `main.tsx`) tracks the last-used device (`pad` | `key` | `mouse`) and hides the cursor. Components that show glyphs (`HintBar`, `InputGlyph`, `Button action=…`, `TabBar`, `KeyButton`) read it automatically. Read it yourself with `useInputDevice()`. Never pass a hard-coded `device`.
-- **Name actions, not keys.** Refer to semantic actions (`confirm`, `back`, `favorite`, `search`, `prev`, `next`, `jumpPrev`, `jumpNext`, `menu`, `move`). Labels come from `glyphs[device][action]`. Only use literal `keys` in a hint for an action outside this list.
+- **Name actions, not keys.** Refer to semantic actions (`confirm`, `back`, `secondary`, `favorite`, `search`, `prev`, `next`, `jumpPrev`, `jumpNext`, `options`, `menu`, `pause`, `move`, `scroll`). Labels come from `glyphs[device][action]` or `getGlyph(action, device, family)`. Only use literal `keys` in a hint for an action outside this list.
 - **Every screen defines its mapping** in its spec (pad / keyboard / mouse column for every action) and **shows a `HintBar`** with the actions that matter right now.
 - **Every screen is fully operable with each input alone**: pad only, keyboard only, mouse only. Shortcuts (shoulders, letters) are accelerators; everything is also reachable by moving focus + confirm, and by clicking.
 
+### Principles
+
+1. **The pad decides.** Every action has exactly one pad button. Keyboard and mouse get the same set of actions, never more. A party mostly uses one controller passed around, or a wireless keyboard on the couch.
+2. **Buttons by position, labels by controller family.** Read buttons through the browser's standard gamepad mapping (bottom / right / left / top face, shoulders, triggers, View, Menu). Show the labels of the controller in hand.
+3. **Each button means the same everywhere.** Context changes *what* gets confirmed or which list is jumped, never the meaning of a button. One exception: Menu pauses during a song.
+4. **No holds, no combos, no stick clicks** in v1. They're hard to discover, and stick clicks are easy to hit by accident.
+5. **Keyboard shortcuts are single, mnemonic keys.** Typing goes into a text field only when one is focused. The pad has to open search with a button anyway, so the keyboard does the same.
+
 ### Input map
 
-| Action | Pad | Keyboard | Mouse |
+| Action | Pad (position · Xbox / PlayStation / Nintendo) | Keyboard | Mouse |
 | --- | --- | --- | --- |
-| Move focus | D-pad / stick | Arrow keys | Hover |
-| Confirm / sing | A | Enter | Click (double-click a song to sing) |
-| Back | B | Esc | Back button / right-click |
-| Favorite | X | F | Heart button |
-| Search | Y | / | Search bar |
-| Category / section | LB / RB | Q / E | Click a tab |
-| Jump A–Z | LT / RT | PgUp / PgDn | Letter rail |
-| Pause (in song) | ☰ (Menu) | Esc or P | Pause button |
+| Move focus | D-pad, left stick (with repeat) | Arrows | Hover moves logical focus (no ring) |
+| Confirm / sing | Bottom face · A / ✕ / B¹ | Enter | Click (double-click a song = sing) |
+| Back | Right face · B / ○ / A¹ | Esc, Backspace | Back button, right-click |
+| Secondary (favorite, remove mic, …) | Left face · X / □ / Y | F | The item's own button |
+| Search | Top face · Y / △ / X | `/` or Cmd/Ctrl+F | Search field |
+| Previous / next tab or section | LB / RB · L1 / R1 · L / R | Q / E | Click tab |
+| Jump A–Z (previous / next letter) | LT / RT · L2 / R2 · ZL / ZR | PgUp / PgDn | Letter rail |
+| Fast scroll | Right stick up/down | Home / End (top / bottom) | Wheel |
+| Sort / options for the current list | View · ⧉ / Create / − | S | Sort button |
+| Mic check (outside a song) | Menu · ☰ / Options / + | M | Mic strip |
+| Pause (in a song) | Menu, or Back | Esc, Space, P | Click → pause button |
 
-- **Confirm/back swap:** a "Confirm button" setting swaps A/Cross and B/Circle for controllers with the opposite convention.
+¹ **Nintendo controllers:** the button *labelled* A sits on the right. Confirm defaults to the right face for Nintendo-family pads and the bottom face for all others. The setting is **Confirm button: Automatic / Bottom / Right**, replacing a plain A/B swap.
+
+### Controller handling
+
+- **Family detection:** from `gamepad.id` vendor IDs (`045e` Microsoft, `054c` Sony, `057e` Nintendo). Anything else is "generic" and shows Xbox labels. Glyphs follow the family of the controller that was used last.
+- **Several controllers at once:** any connected controller drives the UI. There's no ownership: controllers don't belong to players, mics do.
+- **Never used:** the Home/Guide button (the OS owns it), stick clicks, the PlayStation touchpad, rumble.
+- **Repeat:** directions repeat after 320 ms, then every 110 ms. Left-stick dead zone 0.5. The right stick scrolls proportionally to how far it's pushed.
+
+### Rules & Text input
+
 - **Shoulder buttons** act from anywhere on the screen without moving focus.
-- **In text fields** the keyboard types directly; letter shortcuts and WASD movement must not fire while a text field has focus.
-- **Modifier safety:** never `preventDefault()` when Cmd/Ctrl/Alt is held; only consume keys a handler actually uses.
+- **In text fields:** a physical keyboard types directly; letter shortcuts and WASD movement must not fire while a text field has focus. With a pad, focusing a field opens the on-screen keyboard.
+- **Why not type-to-search?** It saves one key press, but only if no letter is a shortcut. The alternatives are moving shortcuts onto modifier combos, which can't show as single glyphs in the hint bar, or making letters behave differently by context. Neither is worth it: the pad already needs a button to open search, and `/`, Cmd/Ctrl+F and Y all open it with the field focused.
+- **Modifier safety:** never `preventDefault()` when Cmd/Ctrl/Alt is held; only consume keys a handler actually uses (except Cmd/Ctrl+F for search).
 
 > **Known gap.** `hooks/useGameInput.ts` predates this map: it binds F to search, X/R/Tab/M to the X action, and WASD to movement. New screens use the semantic map above; align `useGameInput` when the first new screen needs it (it affects legacy screens, so change it in its own commit).
 
@@ -165,26 +187,92 @@ The app owns focus; components only render it (`focused` prop, plus `:focus-visi
 
 ## 6. Players, mics and parts (domain model)
 
-Names are suggestions; the invariants are not.
+Confirmed 2026-11-02 from [UX_CONCEPT.md](./UX_CONCEPT.md) and [roadmap/SPECS.md](./roadmap/SPECS.md) S1.0.
 
 ```ts
-Player      { id, name, isGuest, songsSungTonight }
-Party       { players: Player[] }                         // any length
-Mic         { number /* 1-based */, color = micColor(number), deviceKind: 'usb'|'wireless'|'headset'|'phone', level }
-SongSession { song, mode: 'together'|'duet'|'battle', difficulty: 'easy'|'medium'|'hard',
-              assignments: Record<micNumber, playerId | null>, parts: Record<micNumber, 'A'|'B'> }
-Song        { title, artist, year, genre, duration, difficulty /* 1–5 */, isDuet, parts?, art{bg,fg,…}, bestScore?, stars? }
-Score       per (session, mic/player): points, rating events, rank
-Settings    grouped as on the Settings screen; "Before each song" = ask | keep-last | next-in-line
+// Physical hardware microphone: fixed identity, number and color
+Mic {
+  id: string;               // stable device id + input channel
+  number: number;           // 1-based (Mic 1, Mic 2, ...)
+  color: string;            // micColor(number) — cyan, pink, amber, violet, mint, coral, blue, magenta
+  gain: number;
+  level: number;            // live input level (active on listening screens only)
+}
+
+// Three kinds of singer (the ladder: anonymous → guest → profile)
+SingerKind = 'anonymous' | 'guest' | 'profile';
+
+Singer {
+  kind: SingerKind;
+  id?: string;              // profile id when kind === 'profile'
+  name: string;             // typed name for guest/profile, or "Mic N" for anonymous
+  badge?: string;           // profile only: initial monogram on a generated pattern (no color)
+  defaultDifficulty?: Difficulty; // applied when picked in Get Ready
+}
+
+// Session: one sitting of singing (party, evening); starts automatically, ends manually
+Session {
+  lineup: Singer[];         // who has joined this session's party
+  guests: Singer[];         // guests active in this session
+  leaderboard: SessionScoreRecord[]; // session-scoped scores
+}
+
+// Song parts: scale by part, not by person (solo = 1 part, duet = 2 parts)
+PartId = 'A' | 'B';
+
+// Difficulty per mic slot (easy ±2 st, normal ±1 st, hard ±0.5 st)
+Difficulty = 'easy' | 'normal' | 'hard';
+
+// Slot on Get Ready: attaches a mic to a song part with a singer and difficulty
+MicSlot {
+  micNumber: number;        // fixed mic identity and color
+  singer: Singer;           // chosen person or anonymous ("Mic N")
+  difficulty: Difficulty;   // per-singer difficulty
+  part: PartId;             // song part assigned to
+}
+
+// Per-performance setup (Get Ready): single stop between choosing a song and singing
+SongPerformance {
+  song: Song;               // specific song version
+  slots: MicSlot[];         // active mic slots assigned to parts
+  key: number;              // transpose in semitones: -6 ... +6 (0 = original key)
+  showVideo: boolean;       // video on/off toggle
+}
+
+// v1 game mode: Classic only (no battle, no teams, no party queue in v1)
+GameMode = 'classic';
+
+Song {
+  id: string;               // stable per-version song identity
+  title: string;
+  artist: string;
+  year?: number;
+  duration?: string;
+  isDuet: boolean;
+  parts: PartId[];          // ['A'] for solo, ['A', 'B'] for duet
+  art?: SongArtSpec;
+}
+
+ScoreRecord {
+  songId: string;
+  singer: Singer;
+  score: number;            // total points
+  difficulty: Difficulty;
+  key: number;              // key transpose at which it was sung
+  date: string;
+}
 ```
 
-Invariants:
+### Invariants
 
-- **Unique mics:** a player holds at most one mic per song.
-- **Moving a player:** assigning a player to a mic removes them from any other mic.
-- **Empty mics** are ignored for that song.
-- **Next in line:** assign by ascending `songsSungTonight`, keeping current order on ties.
-- **Duet with an empty part:** the guide vocal covers that part. **Battle** needs ≥ 2 singers. **Start** needs ≥ 1 (the only case where Start is disabled: "Choose singers first").
+1. **Color belongs to the mic; the name belongs to the player.** Players and singers have **no color**. On the singing screen, the mic's color and number identify who is who.
+2. **Scale by part, not by person.** One pitch lane per song part (Solo: Part A; Duet: Part A and Part B). Multiple mics assigned to the same part share that lane, each drawing their own needle in their mic color. Score cards sit in one row, one per active mic.
+3. **Unique mics:** A mic can only be assigned to at most one part per song. Moving a mic to another part removes it from its previous part. A singer holds at most one mic per song.
+4. **Multiple mics per part:** Allowed (group chorus); each mic is scored independently.
+5. **Empty mics:** Mics with nobody assigned sit the song out and are not scored.
+6. **Duet with an empty part:** The guide vocal covers that part.
+7. **Start requirement:** Start requires at least one mic assigned (`≥ 1`). Start is disabled only when zero mics are assigned ("Choose singers first").
+8. **Scope & copy:** All copy refers to **"this session"**, never "tonight".
 
 ---
 
@@ -204,7 +292,7 @@ Short, warm, spoken. It's a party, not a form.
 
 | Do | Don't |
 | --- | --- |
-| "Sing this", "Start · 3 singers", "Next in line", "Swap singers & mics" (verb first, sentence case, no full stop) | "SUBMIT", "Confirm selection." |
+| "Sing this", "Start · 3 singers", "Swap singers & mics" (verb first, sentence case, no full stop) | "SUBMIT", "Confirm selection." |
 | "Choose a song", "Who's singing?", "Get ready" | "Song Selection Module" |
 | Perfect! · Great · Good · Missed | "Accuracy: 43%" as the headline |
 | "Hasn't sung yet" | "0 songs" |
@@ -247,7 +335,7 @@ Carried over from the previous baseline; they still apply to every screen.
 - **Pitch detection capacity:** how many simultaneous mics are realistic. The design allows 8+.
 - **Phones as mics:** pairing method (the designs assume scanning a code).
 - **Song content:** UltraStar is the current format; licensing for lyrics, videos and cover art is open.
-- **Persistence:** player profiles across sessions vs. "tonight only"; online features (none designed).
+- **Persistence:** player profiles across sessions vs. session-scoped guests (settled in UX_CONCEPT §6 and S1.0); online features (none designed).
 - **Scoring:** exact scoring and rating thresholds (the mockups use placeholder logic).
 - **Name and logo:** "AuraKaraoke" is the repository's working name; the final game name and logo are open. Until a logo exists, use the name in `title-l`.
 - **Not designed yet:** Results/leaderboard (ranking any number of singers, optional team totals), player management, mic identify flow, first-run setup, loading screen, error states (e.g. mic disconnected mid-song). Build these from the rules above and flag the design gaps; don't invent a new visual language.

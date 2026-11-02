@@ -13,7 +13,7 @@ The look of AuraKaraoke: dark like a stage after the house lights go down, one l
 | `tokens.json` | **Source of truth** for every visual value (copied from the reference design system). |
 | `tokens.css` | Generated CSS custom properties (`--stage`, `--mic-3`, `--space-5`, …) and `ah-text-*` type classes. Don't edit by hand. |
 | `after-hours.css` | Component styles (`ah-` prefix), ported from the reference `bundle.css`, plus app-side layout (`.ah-root`, `.ah-stage`, `.ah-screen`). |
-| `lib.ts` | Types (`Device`, `MicNumber`, `Song`, `Rating` …), `glyphs`, `micColor()`, `cx()`. |
+| `lib.ts` | Types (`Device`, `PadFamily`, `MicNumber`, `Song`, `Rating` …), `glyphs`, `padGlyphs`, `getGlyph()`, `micColor()`, `cx()`. |
 | `InputDevice.tsx` | `InputDeviceProvider`, `useInputDevice()`: last-used input + cursor hiding. |
 | `components/*.tsx` | The components, one file per group. |
 | `index.ts` | Public entry. Import everything from here. |

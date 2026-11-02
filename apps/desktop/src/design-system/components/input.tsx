@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useDevice } from '../InputDevice';
-import { cx, glyphs, type Device, type GlyphAction } from '../lib';
+import { cx, getGlyph, glyphs, type Device, type GlyphAction, type PadFamily } from '../lib';
 
 export interface InputGlyphProps {
   /** Literal text. Prefer `action` so the label follows the last-used device. */
@@ -8,6 +8,8 @@ export interface InputGlyphProps {
   action?: GlyphAction;
   /** Overrides the last-used device from InputDeviceProvider. */
   device?: Device;
+  /** Controller family when device === 'pad'. */
+  family?: PadFamily;
   size?: 's' | 'm' | 'l';
   tone?: 'default' | 'onAccent' | 'raised';
   decorative?: boolean;
@@ -15,14 +17,14 @@ export interface InputGlyphProps {
 }
 
 /** A pad button, key cap or mouse hint. */
-export function InputGlyph({ label, action, device: explicit, size = 'm', tone, decorative, className }: InputGlyphProps) {
+export function InputGlyph({ label, action, device: explicit, family, size = 'm', tone, decorative, className }: InputGlyphProps) {
   const device = useDevice(explicit);
   return (
     <span
       className={cx('ah-glyph', `ah-glyph-${device}`, `ah-glyph-${size}`, tone === 'onAccent' && 'is-on-accent', tone === 'raised' && 'is-raised', className)}
       aria-hidden={decorative ? 'true' : undefined}
     >
-      {label != null ? label : action ? glyphs[device][action] : ''}
+      {label != null ? label : action ? getGlyph(action, device, family) : ''}
     </span>
   );
 }
@@ -37,21 +39,23 @@ export interface Hint {
 export interface HintBarProps {
   hints: Hint[];
   device?: Device;
+  /** Controller family when device === 'pad'. */
+  family?: PadFamily;
   /** Right-aligned extra content, e.g. a status line. */
   children?: ReactNode;
   className?: string;
 }
 
 /** The controls strip pinned to the bottom of every screen. */
-export function HintBar({ hints, device: explicit, children, className }: HintBarProps) {
+export function HintBar({ hints, device: explicit, family, children, className }: HintBarProps) {
   const device = useDevice(explicit);
   return (
     <div className={cx('ah-hintbar', className)} role="note" aria-label="Controls">
       {hints.map((x, i) => {
-        const keys = x.keys || (x.action ? [glyphs[device][x.action]] : []);
+        const keys = x.keys || (x.action ? [getGlyph(x.action, device, family)] : []);
         return (
           <div key={i} className="ah-hint">
-            {keys.map((k, j) => <InputGlyph key={j} label={k} device={device} />)}
+            {keys.map((k, j) => <InputGlyph key={j} label={k} device={device} family={family} />)}
             <span className="ah-hint-label">{x.label}</span>
           </div>
         );

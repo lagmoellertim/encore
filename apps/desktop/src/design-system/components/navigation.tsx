@@ -1,5 +1,5 @@
 import { useDevice } from '../InputDevice';
-import { cx, glyphs, type Device } from '../lib';
+import { cx, getGlyph, glyphs, type Device, type PadFamily } from '../lib';
 import { Icon, type IconProps } from './foundations';
 import { InputGlyph } from './input';
 
@@ -8,6 +8,8 @@ export interface TabBarProps {
   value?: number;
   onChange?: (index: number) => void;
   device?: Device;
+  /** Controller family when device === 'pad'. */
+  family?: PadFamily;
   /** Show the LB/RB (Q/E) glyphs at the ends. Hidden automatically for mouse. */
   showGlyphs?: boolean;
   focusedIndex?: number;
@@ -16,12 +18,12 @@ export interface TabBarProps {
 }
 
 /** Category tabs. Switched from anywhere with prev/next (LB/RB, Q/E). */
-export function TabBar({ tabs, value = 0, onChange, device: explicit, showGlyphs, focusedIndex, label, className }: TabBarProps) {
+export function TabBar({ tabs, value = 0, onChange, device: explicit, family, showGlyphs, focusedIndex, label, className }: TabBarProps) {
   const device = useDevice(explicit);
   const glyphsOn = showGlyphs !== false && device !== 'mouse';
   return (
     <div className={cx('ah-tabs', className)} role="tablist" aria-label={label || 'Categories'}>
-      {glyphsOn ? <InputGlyph label={glyphs[device].prev} device={device} decorative /> : null}
+      {glyphsOn ? <InputGlyph label={getGlyph('prev', device, family)} device={device} family={family} decorative /> : null}
       {tabs.map((t, i) => (
         <button
           key={i}
@@ -34,7 +36,7 @@ export function TabBar({ tabs, value = 0, onChange, device: explicit, showGlyphs
           {typeof t === 'string' ? t : t.label}
         </button>
       ))}
-      {glyphsOn ? <InputGlyph label={glyphs[device].next} device={device} decorative /> : null}
+      {glyphsOn ? <InputGlyph label={getGlyph('next', device, family)} device={device} family={family} decorative /> : null}
     </div>
   );
 }

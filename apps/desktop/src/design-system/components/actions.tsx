@@ -1,6 +1,6 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
 import { useDevice } from '../InputDevice';
-import { cx, glyphs, type Device, type GlyphAction } from '../lib';
+import { cx, getGlyph, glyphs, type Device, type GlyphAction, type PadFamily } from '../lib';
 import { Icon, type IconProps } from './foundations';
 import { InputGlyph } from './input';
 
@@ -13,6 +13,8 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   /** Literal glyph text; prefer `action`. */
   glyph?: string;
   device?: Device;
+  /** Controller family when device === 'pad'. */
+  family?: PadFamily;
   icon?: IconProps['name'];
   focused?: boolean;
   block?: boolean;
@@ -20,14 +22,14 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   children?: ReactNode;
 }
 
-export function Button({ variant = 'primary', size = 'l', action, glyph, device: explicit, icon, focused, block, href, disabled, className, children, ...rest }: ButtonProps) {
+export function Button({ variant = 'primary', size = 'l', action, glyph, device: explicit, family, icon, focused, block, href, disabled, className, children, ...rest }: ButtonProps) {
   const device = useDevice(explicit);
-  const glyphLabel = glyph ?? (action && device !== 'mouse' ? glyphs[device][action] : undefined);
+  const glyphLabel = glyph ?? (action && device !== 'mouse' ? getGlyph(action, device, family) : undefined);
   const cls = cx('ah-btn', 'ah-int', `ah-btn-${variant}`, `ah-btn-${size}`, block && 'ah-btn-block', focused && 'ah-focused', disabled && 'is-disabled', className);
   const kids = (
     <>
       {glyphLabel ? (
-        <InputGlyph label={glyphLabel} device={device} size={size === 'm' ? 's' : size === 'xl' ? 'l' : 'm'} tone={variant === 'primary' && !disabled ? 'onAccent' : undefined} decorative />
+        <InputGlyph label={glyphLabel} device={device} family={family} size={size === 'm' ? 's' : size === 'xl' ? 'l' : 'm'} tone={variant === 'primary' && !disabled ? 'onAccent' : undefined} decorative />
       ) : null}
       {icon ? <Icon name={icon} size={size === 'm' ? 22 : 30} /> : null}
       <span>{children}</span>

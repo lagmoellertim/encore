@@ -1,8 +1,14 @@
 // Shared helpers and types for the After Hours design system.
-// Ported 1:1 from the After Hours reference bundle (window.AfterHours); see docs/DESIGN_SYSTEM.md.
+// Ported from the After Hours reference bundle (window.AfterHours); see docs/DESIGN_SYSTEM.md.
 
 /** Which input the player last used. Drives every glyph in the UI. */
 export type Device = 'pad' | 'key' | 'mouse';
+
+/** Controller family for pad glyphs. Follows the family of the last-used controller. */
+export type PadFamily = 'xbox' | 'playstation' | 'nintendo' | 'generic';
+
+/** Device or pad family identifier for glyph lookup. */
+export type GlyphDevice = Device | PadFamily;
 
 /** Mic number, 1-based. Colors cycle after 8; the number stays the identity. */
 export type MicNumber = number;
@@ -10,8 +16,20 @@ export type MicNumber = number;
 export type Part = 'A' | 'B';
 
 export type GlyphAction =
-  | 'confirm' | 'back' | 'favorite' | 'search' | 'prev' | 'next'
-  | 'jumpPrev' | 'jumpNext' | 'menu' | 'move';
+  | 'confirm'
+  | 'back'
+  | 'secondary'
+  | 'favorite'
+  | 'search'
+  | 'prev'
+  | 'next'
+  | 'jumpPrev'
+  | 'jumpNext'
+  | 'options'
+  | 'menu'
+  | 'pause'
+  | 'move'
+  | 'scroll';
 
 export interface SongArtSpec { bg: string; fg: string; cx?: number; cy?: number; cs?: number; band?: number }
 
@@ -19,12 +37,124 @@ export interface Song { title: string; artist: string; year?: number; duration?:
 
 export type Rating = 'perfect' | 'golden' | 'great' | 'good' | 'missed';
 
-/** Label of each semantic action on each device. Never hard-code button names in screens; use this. */
-export const glyphs: Record<Device, Record<GlyphAction, string>> = {
-  pad: { confirm: 'A', back: 'B', favorite: 'X', search: 'Y', prev: 'LB', next: 'RB', jumpPrev: 'LT', jumpNext: 'RT', menu: '☰', move: 'D-pad' },
-  key: { confirm: 'Enter', back: 'Esc', favorite: 'F', search: '/', prev: 'Q', next: 'E', jumpPrev: 'PgUp', jumpNext: 'PgDn', menu: 'Esc', move: '← ↑ → ↓' },
-  mouse: { confirm: 'Click', back: 'Right-click', favorite: 'Click ♥', search: 'Click', prev: 'Click', next: 'Click', jumpPrev: 'Click', jumpNext: 'Click', menu: 'Esc', move: 'Hover' },
+/** Pad glyph labels per controller family. */
+export const padGlyphs: Record<PadFamily, Record<GlyphAction, string>> = {
+  xbox: {
+    confirm: 'A',
+    back: 'B',
+    secondary: 'X',
+    favorite: 'X',
+    search: 'Y',
+    prev: 'LB',
+    next: 'RB',
+    jumpPrev: 'LT',
+    jumpNext: 'RT',
+    options: '⧉',
+    menu: '☰',
+    pause: '☰',
+    move: 'D-pad',
+    scroll: 'R-stick',
+  },
+  playstation: {
+    confirm: '✕',
+    back: '○',
+    secondary: '□',
+    favorite: '□',
+    search: '△',
+    prev: 'L1',
+    next: 'R1',
+    jumpPrev: 'L2',
+    jumpNext: 'R2',
+    options: 'Create',
+    menu: 'Options',
+    pause: 'Options',
+    move: 'D-pad',
+    scroll: 'R-stick',
+  },
+  nintendo: {
+    // Note 1: On Nintendo controllers, confirm defaults to the right face (labelled 'A'), and back to bottom face ('B').
+    // With 'Confirm button: Bottom', confirm would be 'B' and back would be 'A'.
+    confirm: 'A',
+    back: 'B',
+    secondary: 'Y',
+    favorite: 'Y',
+    search: 'X',
+    prev: 'L',
+    next: 'R',
+    jumpPrev: 'ZL',
+    jumpNext: 'ZR',
+    options: '−',
+    menu: '+',
+    pause: '+',
+    move: 'D-pad',
+    scroll: 'R-stick',
+  },
+  generic: {
+    confirm: 'A',
+    back: 'B',
+    secondary: 'X',
+    favorite: 'X',
+    search: 'Y',
+    prev: 'LB',
+    next: 'RB',
+    jumpPrev: 'LT',
+    jumpNext: 'RT',
+    options: '⧉',
+    menu: '☰',
+    pause: '☰',
+    move: 'D-pad',
+    scroll: 'R-stick',
+  },
 };
+
+/** Label of each semantic action on each device / pad family. Never hard-code button names in screens; use this. */
+export const glyphs: Record<GlyphDevice, Record<GlyphAction, string>> = {
+  pad: padGlyphs.generic,
+  key: {
+    confirm: 'Enter',
+    back: 'Esc',
+    secondary: 'F',
+    favorite: 'F',
+    search: '/',
+    prev: 'Q',
+    next: 'E',
+    jumpPrev: 'PgUp',
+    jumpNext: 'PgDn',
+    options: 'S',
+    menu: 'M',
+    pause: 'Esc',
+    move: '← ↑ → ↓',
+    scroll: 'Home/End',
+  },
+  mouse: {
+    confirm: 'Click',
+    back: 'Right-click',
+    secondary: 'Click',
+    favorite: 'Click ♥',
+    search: 'Click',
+    prev: 'Click',
+    next: 'Click',
+    jumpPrev: 'Click',
+    jumpNext: 'Click',
+    options: 'Click',
+    menu: 'Click',
+    pause: 'Click',
+    move: 'Hover',
+    scroll: 'Wheel',
+  },
+  xbox: padGlyphs.xbox,
+  playstation: padGlyphs.playstation,
+  nintendo: padGlyphs.nintendo,
+  generic: padGlyphs.generic,
+};
+
+/** Resolves a glyph label for an action, device, and optional pad family. */
+export function getGlyph(action: GlyphAction, device: Device, padFamily?: PadFamily): string {
+  if (device === 'pad') {
+    return padGlyphs[padFamily ?? 'generic']?.[action] ?? padGlyphs.generic[action];
+  }
+  return glyphs[device][action];
+}
 
 export function cx(...parts: Array<string | false | null | undefined | 0>): string {
   return parts.filter(Boolean).join(' ');
