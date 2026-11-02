@@ -44,12 +44,14 @@ karaoke_ai/
 ├── Cargo.toml                       # Cargo Workspace configuration
 ├── crates/
 │   ├── karaoke-core/                # UltraStar parser/serializer, pitch detection (MPM), scoring
-│   ├── karaoke-audio/               # cpal low-latency microphone capture & device enumeration
+│   ├── karaoke-audio/               # cpal low-latency microphone capture, fake mics, Symphonia playback, DSP limiter
 │   └── karaoke-plugin-host/         # Subprocess JSON-RPC plugin discovery and executor
 ├── apps/
 │   └── desktop/                     # Tauri v2 desktop application
 │       ├── src-tauri/               # Tauri backend handlers, commands, and app state
 │       └── src/                     # React + TypeScript + Tailwind + Canvas Note Highway
+├── tools/
+│   └── dev-harness/                 # Standalone MCP test harness & WebDriver automation
 └── plugins/
     └── usdb-downloader/             # Decoupled plugin for USDB search & media download
 ```
@@ -76,11 +78,23 @@ karaoke_ai/
    ```
    *(Or run `npm run dev` in `apps/desktop` for browser preview mode)*
 
-### Running Automated Tests
+### Running Automated Tests & Dev Harness
 
 ```bash
+# Run full verification suite (Rust tests + frontend build/leak check + harness self-test + native UI test)
+./scripts/verify.sh
+
+# Run only Rust workspace tests
 cargo test --workspace
+
+# Run standalone Dev Harness self-test (exercises app lifecycle, screenshot, and console inspection)
+node tools/dev-harness/selftest.ts
+
+# Run Dev Harness E2E smoke walk (exercises lobby, playback, fake mic streaming, and pitch tracking)
+node tools/dev-harness/smokewalk.ts
 ```
+
+The Dev Harness (`tools/dev-harness/main.ts`) runs as a standalone Model Context Protocol (MCP) server over stdio for AI agent automation and interactive testing via WebDriver.
 
 ---
 
@@ -105,5 +119,7 @@ To add a new downloader or database plugin:
 
 ## Developer & AI Agent Documentation
 
-- **[AGENTS.md](AGENTS.md)**: Fast onboarding guide, architecture map, core invariants, and in-game diagnostic playbooks for AI agents and contributors.
+- **[docs/UX_CONCEPT.md](docs/UX_CONCEPT.md)**: Target UX architecture, 1080p TV layout, and domain model (party vs. mics, song parts, scoring).
+- **[docs/ROADMAP.md](docs/ROADMAP.md)**: Phased transition roadmap from legacy code to the After Hours design system.
+- **[AGENTS.md](AGENTS.md)**: Fast onboarding guide, architecture map, core invariants, dev harness commands, and verification protocols.
 - **[docs/ARCHITECTURE_AND_LEARNINGS.md](docs/ARCHITECTURE_AND_LEARNINGS.md)**: Deep technical manual covering McLeod Pitch Method (MPM) DSP mathematics, human vocal tract physiology, latency compensation, and engineering post-mortems.

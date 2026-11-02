@@ -1,6 +1,8 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "instructions": [
+    "docs/UX_CONCEPT.md",
+    "docs/ROADMAP.md",
     "docs/UI_UX_GUIDELINES.md",
     "docs/DESIGN_SYSTEM.md",
     "docs/screens/*.md",

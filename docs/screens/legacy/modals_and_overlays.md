@@ -31,9 +31,11 @@ Modals and overlays provide non-disruptive, focused workflows that appear over t
 
 ---
 
-## 3. AI Stem & Lyric Sync Modal (`AiSyncModal.tsx`)
+## 3. AI Stem & Lyric Sync Modal (`AiSyncModal.tsx` — Historical / Removed in Phase 0.9)
 
-* **Purpose**: Automatic lyric alignment and vocal stem separation using `karaoke-ai-sync` and LRCLIB.
+*(Historical note: removed in Phase 0.9 along with `karaoke-ai-sync` and LRCLIB integration; UltraStar songs are parsed directly from disk).*
+
+* **Historical Purpose**: Automatic lyric alignment and vocal stem separation using `karaoke-ai-sync` and LRCLIB.
 * **Layout**:
   * Track metadata confirmation.
   * Progress steps: Lyrics lookup $\to$ Audio DSP alignment $\to$ UltraStar format generation.

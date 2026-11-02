@@ -571,6 +571,27 @@ Spike execution in `tools/dev-harness/spike.ts` confirmed all 6 items without ne
 - Extended dev harness `selftest.ts` to test `record_voice_sample` and `save_pitch_debug_trace` writing to `<app data dir>/debug/`.
 - Full verification passed (`./scripts/verify.sh` [Rust tests, frontend build + bundle check, dev harness self-test, native desktop UI test] and `./scripts/check-release.sh`).
 
+### 0.13 Docs reset (2026-11-02)
+
+- Updated `AGENTS.md`:
+  - §1: Stated cross-platform parity ("macOS, Windows and Linux are equal targets").
+  - §2: Updated commands table with `pnpm`/`npm` script names (`pnpm verify`, `pnpm test:e2e`, etc.), dev harness self-test and smokewalk commands, and release bundle checks.
+  - §3: Updated references to dev harness tools and `<app_data_dir>/debug/` artifact location.
+  - §4: Updated repository map removing `karaoke-ai-sync`, `mcp/`, dead components, and `aurakaraoke-mcp-daemon.mjs`; added `tools/dev-harness/`, `UX_CONCEPT.md`, and `ROADMAP.md`.
+  - §5: Rewritten completely for the standalone Dev Harness (`tools/dev-harness/`, 15 MCP tools over stdio with WebDriver automation).
+  - §6: Integrated core architectural rules ("Rust thinks, the frontend draws", "All audio through the Rust engine", "macOS, Windows and Linux are equal targets") while preserving all non-negotiable audio & pitch invariants.
+  - §7: Marked screen specs as superseded by `docs/UX_CONCEPT.md`.
+  - §8: Clarified in-game diagnostics are strictly debug-only (`import.meta.env.DEV` and `#[cfg(debug_assertions)]`) and output to `<app_data_dir>/debug/`.
+  - §9: Replaced open questions with pointers to settled architectural decisions in `docs/UX_CONCEPT.md` and `docs/ROADMAP.md`.
+- Added warning banners to all screen specs in `docs/screens/*.md` (`song_select.md`, `search.md`, `whos_singing.md`, `singing.md`, `settings.md`) indicating they are superseded by `docs/UX_CONCEPT.md` and will be rewritten when rebuilt.
+- Updated `docs/ARCHITECTURE_AND_LEARNINGS.md`: replaced `echo_canceller.rs` with `dsp.rs` (limiter), marked echo cancellation, vocal FX, and mic monitoring as historical removals, and documented debug-only `<app_data_dir>/debug/` destination for F9 debug captures.
+- Updated legacy screen specs (`docs/screens/legacy/modals_and_overlays.md` and `settings_console.md`) with historical notes for removed modules (AI sync, LRCLIB, vocal FX, echo canceller).
+- Updated `README.md`: added `tools/dev-harness/` to repo structure, added automated verification & Dev Harness usage, and linked `UX_CONCEPT.md` and `ROADMAP.md`.
+- Updated `CLAUDE.md`: pointed to standalone Dev Harness MCP server and added pointers to `UX_CONCEPT.md` and `ROADMAP.md`.
+- Updated `opencode.json`: added `"docs/UX_CONCEPT.md"` and `"docs/ROADMAP.md"` to `"instructions"`.
+- Added convenience scripts (`verify`, `test:e2e`, `harness:selftest`, `harness:smokewalk`, `check-release`) to root `package.json`.
+- Confirmed grep search for `mcp-daemon`, `vocal_fx`, `echo_cancel`, `mic_monitor`, `ai-sync`, `lrclib` returns 0 active hits outside historical notes.
+
 
 
 

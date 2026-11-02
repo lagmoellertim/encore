@@ -1,5 +1,8 @@
 # Screen 06: Settings
 
+> [!WARNING]
+> **Superseded by [UX_CONCEPT.md](../UX_CONCEPT.md).** This specification reflects an earlier design iteration and will be rewritten when the screen is rebuilt.
+
 **Status:** designed, not built (current: `SettingsView.tsx` / `ConsoleSettingsDeck.tsx`, see [legacy spec](./legacy/settings_console.md)) · **Design:** artboard 06 on https://claude.ai/artifact/4qa8RsrrMbPu8w4e8wfa2K
 
 ## Purpose

@@ -1,5 +1,8 @@
 # Screen 02: Search
 
+> [!WARNING]
+> **Superseded by [UX_CONCEPT.md](../UX_CONCEPT.md).** This specification reflects an earlier design iteration and will be rewritten when the screen is rebuilt.
+
 **Status:** designed, not built (current: `QuickJumpOverlay.tsx`, see [legacy spec](./legacy/modals_and_overlays.md)) · **Design:** artboard 02 on https://claude.ai/artifact/4qa8RsrrMbPu8w4e8wfa2K
 
 ## Purpose

@@ -61,7 +61,7 @@ flowchart TD
   - `input.rs`: Real-time low-latency microphone capture with `cpal`, ring-buffering, and 5-second debug WAV recording.
   - `playback.rs`: Multi-track Symphonia audio playback (backing track + vocals) with hardware clock synchronization.
   - `video.rs`: Decoupled FFmpeg hardware-accelerated video decoding over MJPEG HTTP stream with sub-frame `videogap` sync.
-  - `echo_canceller.rs`: Speaker bleed cancellation and acoustic delay measurement.
+  - `dsp.rs`: Audio DSP utilities including soft-knee limiter clipping. *(Historical note: echo cancellation, vocal FX, and mic monitoring were removed in Phase 0.10–0.11; see [docs/roadmap/PHASE_0.md](roadmap/PHASE_0.md)).*
 - **`apps/desktop/src/components/GameplayView.tsx`**:
   - Full-screen high-performance HTML5 Canvas note highway.
   - Fluid visual pitch smoothing, progressive magnetic lock, and real-time liquid neon hit fills.
@@ -325,8 +325,8 @@ To debug real-world vocal performance without guessing, GameplayView features bu
   - Automatically captures single-frame discontinuities where $\Delta \text{displayPitch} \ge 2.8\text{ semitones}$.
   - Classifies cause: *Consonant / Harmonic Attack Spike*, *Sub-bass Plosive Breath Puff*, *Dynamic Octave Leap*, or *Rapid Pitch Discontinuity*.
   - Provides a 1-click **"Copy Report"** button formatted as JSON for instant pasting into bug reports or agent prompts.
-- **Voice Debug WAV Recorder (<kbd>F9</kbd>)**:
-  - Captures 5.0 seconds of uncompressed 48 kHz microphone audio to `debug_singing.wav` and simultaneously outputs `debug_pitch_trace.json` containing per-frame raw pitch, filtered pitch, locked offset, smoothed pitch, and active note pitch.
+- **Voice Debug WAV Recorder (<kbd>F9</kbd> — Debug Builds Only)**:
+  - Captures 5.0 seconds of uncompressed 48 kHz microphone audio to `<app_data_dir>/debug/debug_singing_<timestamp>.wav` and simultaneously outputs `debug_pitch_trace_<timestamp>.json` containing per-frame raw pitch, filtered pitch, locked offset, smoothed pitch, and active note pitch. Gated behind `import.meta.env.DEV` and `#[cfg(debug_assertions)]`.
 
 ---
 

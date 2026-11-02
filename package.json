@@ -7,7 +7,12 @@
     "start": "cargo run --bin aura-karaoke",
     "build": "cd apps/desktop && npm run build && cargo build --release",
     "test": "cargo test --workspace",
-    "dev:frontend": "cd apps/desktop && npm run dev"
+    "dev:frontend": "cd apps/desktop && npm run dev",
+    "verify": "./scripts/verify.sh",
+    "test:e2e": "./scripts/test-tauri-ui.sh",
+    "harness:selftest": "node tools/dev-harness/selftest.ts",
+    "harness:smokewalk": "node tools/dev-harness/smokewalk.ts",
+    "check-release": "./scripts/check-release.sh"
   },
   "devDependencies": {
     "@wdio/cli": "^10.1.0",

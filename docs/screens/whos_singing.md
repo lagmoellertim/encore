@@ -1,5 +1,8 @@
 # Screen 03: Who's singing (song setup)
 
+> [!WARNING]
+> **Superseded by [UX_CONCEPT.md](../UX_CONCEPT.md).** This specification reflects an earlier design iteration and will be rewritten when the screen is rebuilt.
+
 **Status:** designed, not built (current: `ReadyLobbyScreen.tsx`, see [legacy spec](./legacy/ready_lobby.md)) · **Design:** artboard 03 on https://claude.ai/artifact/4qa8RsrrMbPu8w4e8wfa2K
 
 ## Purpose

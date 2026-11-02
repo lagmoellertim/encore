@@ -1,5 +1,8 @@
 # Screen 01: Song select (browse)
 
+> [!WARNING]
+> **Superseded by [UX_CONCEPT.md](../UX_CONCEPT.md).** This specification reflects an earlier design iteration and will be rewritten when the screen is rebuilt.
+
 **Status:** designed, not built (current implementation: `SongSelectionStage.tsx`, see [legacy spec](./legacy/song_browser.md)) · **Design:** artboard 01 on https://claude.ai/artifact/4qa8RsrrMbPu8w4e8wfa2K
 
 ## Purpose

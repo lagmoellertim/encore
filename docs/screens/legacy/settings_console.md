@@ -8,14 +8,13 @@ The Settings Console (`ConsoleSettingsDeck.tsx`) provides a 10-foot TV-optimized
 
 * **Two-Pane Console Layout**:
   * **Left Navigation Rail**:
-    * Categories: `Microphones`, `Vocal FX`, `Echo Canceller`, `Players`, `Song Library`, `Latency & Calibration`, `Gameplay`, `Controls`.
+    * Categories: `Microphones`, `Players`, `Song Library`, `Latency & Calibration`, `Gameplay`, `Controls`. *(Historical note: `Vocal FX` and `Echo Canceller` were removed in Phases 0.10 and 0.11).*
     * Vertical navigation with radiant focus ring and active indicator.
   * **Right Interactive Deck**:
     * Contextual controls matching the selected category.
 * **Key Category Modules**:
-  * **Microphones (`mics`)**: Hardware device picker, channel routing, live VU test meter, individual mic gain/monitor sliders.
-  * **Vocal FX (`vocalfx`)**: Studio reverb, echo, pitch shift, and EQ presets.
-  * **Echo Canceller (`echo`)**: Acoustic delay cancellation toggle and automated room calibration pulse.
+  * **Microphones (`mics`)**: Hardware device picker, channel routing, live VU test meter. *(Mic monitoring and vocal FX were removed in Phase 0.10).*
+  * *(Historical note: Vocal FX (`vocalfx`) and Echo Canceller (`echo`) were removed in Phases 0.10 and 0.11).*
   * **Latency Calibration (`latency`)**: Stepper for hardware mic input delay ($0 - 200\text{ms}$) with visual sync guide.
   * **Song Library (`library`)**: Folder manager, directory picker, library re-indexing.
 
