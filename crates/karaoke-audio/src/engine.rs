@@ -835,6 +835,14 @@ impl AudioEngine {
         f32::from_bits(self.inner.master_gain.load(Ordering::Relaxed))
     }
 
+    pub fn set_music_gain(&self, gain: f32) {
+        self.inner.music_gain.store(gain.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn music_gain(&self) -> f32 {
+        f32::from_bits(self.inner.music_gain.load(Ordering::Relaxed))
+    }
+
     pub fn debug_state(&self) -> AudioEngineState {
         let mut active_sources = Vec::new();
 

@@ -63,7 +63,7 @@ export interface ScoreStats {
   rating: string;
 }
 
-export type PitchDifficulty = 'easy' | 'medium' | 'hard' | 'strict';
+export type PitchDifficulty = 'easy' | 'medium' | 'normal' | 'hard' | 'strict';
 
 export interface PitchDifficultyConfig {
   tolerance: number; // steady-state semitone tolerance (e.g. 0, 1, 2)
@@ -82,6 +82,14 @@ export const PITCH_DIFFICULTY_CONFIGS: Record<PitchDifficulty, PitchDifficultyCo
     badge: '±2 st',
     toleranceText: '±2 Semitones',
     description: 'Casual & forgiving. Hitting within ±2 semitones scores a hit. Ideal for parties and beginners.',
+  },
+  normal: {
+    tolerance: 1,
+    allowOnsetScoop: true,
+    name: 'Normal',
+    badge: '±1 st',
+    toleranceText: '±1 Semitone',
+    description: 'Standard balanced karaoke. Hitting within ±1 semitone scores a hit.',
   },
   medium: {
     tolerance: 1,

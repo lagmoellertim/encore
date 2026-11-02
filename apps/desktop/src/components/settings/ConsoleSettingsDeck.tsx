@@ -50,8 +50,6 @@ interface ConsoleSettingsDeckProps {
   onChangePlayers: (players: PlayerConfig[]) => void;
   latencyOffset: number;
   onChangeLatency: (ms: number) => void;
-  octaveTolerance: boolean;
-  onToggleOctaveTolerance: (enabled: boolean) => void;
   pitchDifficulty: PitchDifficulty;
   onChangePitchDifficulty: (difficulty: PitchDifficulty) => void;
   onLibraryUpdated: () => void;
@@ -65,8 +63,6 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
   onChangePlayers,
   latencyOffset,
   onChangeLatency,
-  octaveTolerance,
-  onToggleOctaveTolerance,
   pitchDifficulty,
   onChangePitchDifficulty,
   onLibraryUpdated,
@@ -436,10 +432,10 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onChangeLatency(0)}
+                      onClick={() => onChangeLatency(45)}
                       className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs cursor-pointer"
                     >
-                      Reset (0 ms)
+                      Reset (45 ms)
                     </button>
                     <button
                       type="button"
@@ -456,29 +452,6 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
                       +10 ms
                     </button>
                   </div>
-                </div>
-
-                {/* Octave Tolerance */}
-                <div className="p-6 rounded-2xl bg-black/40 border border-white/10 flex items-center justify-between">
-                  <div>
-                    <span className="text-sm font-black text-white uppercase tracking-wider block">
-                      Octave Tolerance
-                    </span>
-                    <span className="text-xs text-slate-400">
-                      Allows singing an octave higher or lower while still scoring 100% points
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onToggleOctaveTolerance(!octaveTolerance)}
-                    className={`px-5 py-2 rounded-xl text-xs font-black uppercase transition-all cursor-pointer ${
-                      octaveTolerance
-                        ? 'bg-emerald-500 text-black shadow-[0_0_15px_#10B981]'
-                        : 'bg-white/10 text-slate-400'
-                    }`}
-                  >
-                    {octaveTolerance ? 'Enabled' : 'Disabled'}
-                  </button>
                 </div>
               </div>
             )}
@@ -602,9 +575,9 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
                     Default Pitch Difficulty
                   </span>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    {(['easy', 'medium', 'hard', 'strict'] as PitchDifficulty[]).map((diff) => {
+                    {(['easy', 'normal', 'hard', 'strict'] as PitchDifficulty[]).map((diff) => {
                       const cfg = PITCH_DIFFICULTY_CONFIGS[diff];
-                      const isSelected = pitchDifficulty === diff;
+                      const isSelected = pitchDifficulty === diff || (diff === 'normal' && pitchDifficulty === 'medium') || (diff === 'medium' && pitchDifficulty === 'normal');
                       return (
                         <button
                           key={diff}

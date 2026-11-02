@@ -35,10 +35,17 @@ pub fn run() {
         .expect("error initializing SQLite store");
     tracing::info!("SQLite store initialized at {}", db_path.display());
 
+    let initial_settings = store.get_settings().unwrap_or_default();
+
     let initial_paths = commands::library::load_saved_library_paths();
 
     let audio_engine = karaoke_audio::AudioEngine::new(Some(data_dir))
         .expect("error initializing AudioEngine");
+    audio_engine.set_ui_sound_config(
+        Some(initial_settings.ui_sfx_volume),
+        Some(initial_settings.ui_sfx_muted),
+    );
+    audio_engine.set_music_gain(initial_settings.music_volume);
 
     let state = AppState {
         active_mics: Arc::new(Mutex::new(HashMap::new())),

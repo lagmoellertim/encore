@@ -19,6 +19,7 @@ import {
 } from './types';
 import { fetchSongLibrary, startIndividualMic, stopAllMics } from './services/api';
 import { useGameInput } from './hooks/useGameInput';
+import { useSettings } from './hooks/useSettings';
 import { gameSound } from './audio/gameAudio';
 
 const DEFAULT_MICS: MicConfig[] = [
@@ -111,33 +112,14 @@ export function App() {
   const micPitchRefs = useRef<Record<string, PitchResult | null>>({});
   const activeMicCleanupsRef = useRef<Record<string, () => void>>({});
 
-  const [latencyOffset, setLatencyOffset] = useState(() => {
-    const saved = localStorage.getItem('aura_latency_offset');
-    return saved !== null ? Number(saved) : 0;
-  });
-  const [octaveTolerance, setOctaveTolerance] = useState(() => {
-    const saved = localStorage.getItem('aura_octave_tolerance');
-    return saved !== null ? saved === 'true' : true;
-  });
-  const [pitchDifficulty, setPitchDifficulty] = useState<PitchDifficulty>(() => {
-    const saved = localStorage.getItem('aura_pitch_difficulty');
-    if (saved === 'easy' || saved === 'medium' || saved === 'hard' || saved === 'strict') {
-      return saved;
-    }
-    return 'medium';
-  });
-
-  useEffect(() => {
-    localStorage.setItem('aura_latency_offset', String(latencyOffset));
-  }, [latencyOffset]);
-
-  useEffect(() => {
-    localStorage.setItem('aura_octave_tolerance', String(octaveTolerance));
-  }, [octaveTolerance]);
-
-  useEffect(() => {
-    localStorage.setItem('aura_pitch_difficulty', pitchDifficulty);
-  }, [pitchDifficulty]);
+  const { settings, updateSettings } = useSettings();
+  const pitchDifficulty = (settings.default_difficulty as PitchDifficulty) || 'normal';
+  const handlePitchDifficultyChange = (diff: PitchDifficulty) => {
+    updateSettings({ default_difficulty: diff as any }).catch(() => {});
+  };
+  const handleLatencyChange = (lat: number) => {
+    updateSettings({ default_latency_ms: lat }).catch(() => {});
+  };
 
   const primarySortList: PrimarySortMode[] = ['recommended', 'title', 'artist', 'year', 'genre'];
   const subFilterList: SubCategoryFilter[] = ['for_you', 'to_begin', 'timeless', 'local_top', 'duets', 'all'];
@@ -469,9 +451,9 @@ export function App() {
             onFinishMatch={handleFinishMatch}
             onExit={handleExitSong}
             transposition={transposition}
-            octaveTolerance={octaveTolerance}
+            octaveTolerance={true}
             pitchDifficulty={pitchDifficulty}
-            onUpdatePitchDifficulty={setPitchDifficulty}
+            onUpdatePitchDifficulty={handlePitchDifficultyChange}
           />
         ) : gameState === 'results' && lastResults && currentSummary ? (
           <ResultsView
@@ -495,7 +477,7 @@ export function App() {
               mics={mics}
               players={players}
               pitchDifficulty={pitchDifficulty}
-              onChangePitchDifficulty={setPitchDifficulty}
+              onChangePitchDifficulty={handlePitchDifficultyChange}
               onRefreshLibrary={loadSongs}
               primarySort={primarySort}
               subFilter={subFilter}
@@ -524,7 +506,7 @@ export function App() {
                 mics={mics}
                 players={players}
                 pitchDifficulty={pitchDifficulty}
-                onChangePitchDifficulty={setPitchDifficulty}
+                onChangePitchDifficulty={handlePitchDifficultyChange}
                 onStartSong={handleStartSong}
                 onClose={() => setReadySong(null)}
               />
@@ -537,12 +519,10 @@ export function App() {
             onChangeMics={setMics}
             players={players}
             onChangePlayers={setPlayers}
-            latencyOffset={latencyOffset}
-            onChangeLatency={setLatencyOffset}
-            octaveTolerance={octaveTolerance}
-            onToggleOctaveTolerance={setOctaveTolerance}
+            latencyOffset={settings.default_latency_ms}
+            onChangeLatency={handleLatencyChange}
             pitchDifficulty={pitchDifficulty}
-            onChangePitchDifficulty={setPitchDifficulty}
+            onChangePitchDifficulty={handlePitchDifficultyChange}
             onLibraryUpdated={loadSongs}
           />
         )}

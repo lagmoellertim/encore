@@ -346,6 +346,25 @@ frontend  1.7 ─────► (1.2) ─► 1.8 ─► 1.9 ─► 1.10 ──�
 - Integrated `Store` into `AppState` in Tauri backend (`aura.db` in `app_data_dir`) and extended dev harness with isolated `data_dir` option defaulting to a fresh temp directory per run (`target/dev-harness/data-dirs/run-*`).
 - Verification passed: `cargo test --workspace` (48 tests), `pnpm harness:selftest`, `pnpm harness:smokewalk`, `pnpm verify`, and `pnpm check-release`.
 
+### 1.4 Settings in Rust (2026-11-02)
+
+- Implemented typed `Settings` model in `crates/karaoke-store`:
+  - Fields: `default_latency_ms` (default 45), `default_difficulty` (`Difficulty::Normal`), `video_default` (`true`), `reduce_motion` (`false`), `confirm_button` (`ConfirmButton::Auto`), `ui_sfx_volume` (`0.8`), `ui_sfx_muted` (`false`), `line_ratings` (`true`), `count_in_beats` (`4`), `music_volume` (`1.0`), and `guide_vocal_volume` (`0.5`).
+  - `#[serde(default)]` and `#[derive(specta::Type, tauri_specta::Event)]` with `event_name = "settings_changed"`: missing keys take defaults, unknown keys are preserved in SQLite and ignored by deserialization.
+  - `SettingsPatch` with range validation (`default_latency_ms` in -500..=1000, volumes in 0.0..=1.0, count-in beats ≤ 16).
+- Tauri commands and events:
+  - Added `settings_get` and `settings_update(patch)` commands with validation error handling via `AppError::invalid_argument`.
+  - Replaced temporary 0.18 `ui_sound_config` command with direct audio engine adjustments on `set_ui_sound_config` and `set_music_gain` during app startup and settings updates.
+  - Emitted `settings_changed` event with typed payload to notify frontend subscribers.
+- Frontend integration:
+  - Created cached `useSettings()` hook using React 19's `useSyncExternalStore` with single `events.settingsChanged` listener.
+  - Eliminated competing `aura_latency_offset` and `aurakaraoke_mic_latency` keys in favor of `settings.default_latency_ms`. Latency changed in Settings or Telemetry HUD persists in SQLite and applies across restarts.
+  - Eliminated `aura_pitch_difficulty` in favor of `settings.default_difficulty`.
+  - Dropped `aura_octave_tolerance` and removed legacy octave tolerance toggle from `ConsoleSettingsDeck`.
+  - Eliminated `aura_ui_sfx_volume` and `aura_ui_sfx_muted` from `localStorage` in `gameAudio.ts`.
+  - Added `localStorage` allow-list rule to `AGENTS.md` §6.3: verified grep finds only allow-listed keys (`aurakaraoke_highway_layout`, plus `aura_mics`/`aura_players` pending 1.5).
+- All checks pass cleanly: `cargo test --workspace` (54 tests), `pnpm harness:selftest`, `pnpm harness:smokewalk`, `pnpm verify`, and `pnpm check-release`.
+
 ### 1.7 Input map in the docs and glyphs (2026-11-02)
 
 - `glyphs` in `lib.ts` has the pad families `xbox`, `playstation`, `nintendo`, `generic` and the actions `options` and `menu`; `UI_UX_GUIDELINES.md` §4 and §6 took the S1.0 map and domain model; gallery updated.

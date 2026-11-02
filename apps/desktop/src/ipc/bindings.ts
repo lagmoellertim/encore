@@ -37,7 +37,8 @@ export const commands = {
 	previewPlay: (audioPath: string, vocalsPath: string | null, startMs: number | null) => typedError<null, AppError>(__TAURI_INVOKE("preview_play", { audioPath, vocalsPath, startMs })),
 	previewStop: () => typedError<null, AppError>(__TAURI_INVOKE("preview_stop")),
 	uiSound: (kind: UiSoundKind) => typedError<null, AppError>(__TAURI_INVOKE("ui_sound", { kind })),
-	uiSoundConfig: (volume: number | null, muted: boolean | null) => typedError<null, AppError>(__TAURI_INVOKE("ui_sound_config", { volume, muted })),
+	settingsGet: () => typedError<Settings, AppError>(__TAURI_INVOKE("settings_get")),
+	settingsUpdate: (patch: SettingsPatch) => typedError<Settings, AppError>(__TAURI_INVOKE("settings_update", { patch })),
 };
 
 /** Events */
@@ -45,6 +46,7 @@ export const events = {
 	micPitchDetected: makeEvent<MicPitchEvent, MicPitchEvent>("mic_pitch_detected"),
 	playbackTick: makeEvent<PlaybackState, PlaybackState>("playback-tick"),
 	playerPitchDetected: makeEvent<PlayerPitchEvent, PlayerPitchEvent>("player_pitch_detected"),
+	settingsChanged: makeEvent<Settings, Settings>("settings_changed"),
 };
 
 /* Types */
@@ -67,6 +69,10 @@ export type BpmChange = {
 };
 
 export type ChannelRoute = "All" | "LeftOnly" | "RightOnly";
+
+export type ConfirmButton = "auto" | "bottom" | "right";
+
+export type Difficulty = "easy" | "normal" | "medium" | "hard" | "strict";
 
 export type Line = {
 	player: number,
@@ -145,6 +151,34 @@ export type PlayerPitchEvent = {
 export type RuntimeFlags = {
 	headless: boolean,
 	muted: boolean,
+};
+
+export type Settings = {
+	default_latency_ms?: number,
+	default_difficulty?: Difficulty,
+	video_default?: boolean,
+	reduce_motion?: boolean,
+	confirm_button?: ConfirmButton,
+	ui_sfx_volume?: number,
+	ui_sfx_muted?: boolean,
+	line_ratings?: boolean,
+	count_in_beats?: number,
+	music_volume?: number,
+	guide_vocal_volume?: number,
+};
+
+export type SettingsPatch = {
+	default_latency_ms: number | null,
+	default_difficulty: Difficulty | null,
+	video_default: boolean | null,
+	reduce_motion: boolean | null,
+	confirm_button: ConfirmButton | null,
+	ui_sfx_volume: number | null,
+	ui_sfx_muted: boolean | null,
+	line_ratings: boolean | null,
+	count_in_beats: number | null,
+	music_volume: number | null,
+	guide_vocal_volume: number | null,
 };
 
 export type Song = {

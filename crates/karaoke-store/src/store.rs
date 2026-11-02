@@ -3,6 +3,7 @@ use crate::schema::{
     FavoriteRecord, LibraryFolderRecord, MicRecord, ScoreRecord, SongPrefsRecord, SongRecord,
     SongStatus,
 };
+use crate::settings::{Settings, SettingsPatch};
 use crate::StoreError;
 use rusqlite::{params, Connection};
 use std::path::Path;
@@ -179,6 +180,80 @@ impl Store {
         self.with_conn(move |conn| {
             let count = conn.execute("DELETE FROM settings WHERE key = ?1;", params![key])?;
             Ok(count > 0)
+        })
+    }
+
+    pub fn get_settings(&self) -> Result<Settings, StoreError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare("SELECT key, value FROM settings;")?;
+            let mut rows = stmt.query([])?;
+            let mut map = serde_json::Map::new();
+            while let Some(row) = rows.next()? {
+                let key: String = row.get(0)?;
+                let raw_val: String = row.get(1)?;
+                if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&raw_val) {
+                    map.insert(key, parsed);
+                }
+            }
+            let settings: Settings = serde_json::from_value(serde_json::Value::Object(map))
+                .unwrap_or_default();
+            Ok(settings)
+        })
+    }
+
+    pub fn update_settings(&self, patch: &SettingsPatch) -> Result<Settings, StoreError> {
+        let patch = patch.clone();
+        self.with_conn(move |conn| {
+            let mut stmt = conn.prepare("SELECT key, value FROM settings;")?;
+            let mut rows = stmt.query([])?;
+            let mut map = serde_json::Map::new();
+            while let Some(row) = rows.next()? {
+                let key: String = row.get(0)?;
+                let raw_val: String = row.get(1)?;
+                if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&raw_val) {
+                    map.insert(key, parsed);
+                }
+            }
+            let mut current: Settings = serde_json::from_value(serde_json::Value::Object(map))
+                .unwrap_or_default();
+            current.apply_patch(patch);
+
+            let tx = conn.unchecked_transaction()?;
+            {
+                let mut upsert = tx.prepare(
+                    "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value;",
+                )?;
+                if let serde_json::Value::Object(obj) = serde_json::to_value(&current).unwrap_or_default() {
+                    for (k, v) in obj {
+                        let json_str = serde_json::to_string(&v).unwrap_or_default();
+                        upsert.execute(params![k, json_str])?;
+                    }
+                }
+            }
+            tx.commit()?;
+            Ok(current)
+        })
+    }
+
+    pub fn set_settings(&self, settings: &Settings) -> Result<(), StoreError> {
+        let settings = settings.clone();
+        self.with_conn(move |conn| {
+            let tx = conn.unchecked_transaction()?;
+            {
+                let mut upsert = tx.prepare(
+                    "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value;",
+                )?;
+                if let serde_json::Value::Object(obj) = serde_json::to_value(&settings).unwrap_or_default() {
+                    for (k, v) in obj {
+                        let json_str = serde_json::to_string(&v).unwrap_or_default();
+                        upsert.execute(params![k, json_str])?;
+                    }
+                }
+            }
+            tx.commit()?;
+            Ok(())
         })
     }
 
@@ -1019,5 +1094,113 @@ mod tests {
         let pruned = store.prune_missing_songs(1001).unwrap();
         assert_eq!(pruned, 1);
         assert!(store.get_song("s1").unwrap().is_none());
+    }
+
+    #[test]
+    fn test_default_settings() {
+        let store = Store::open_in_memory().unwrap();
+        let settings = store.get_settings().unwrap();
+        assert_eq!(settings.default_latency_ms, 45);
+        assert_eq!(settings.default_difficulty, crate::settings::Difficulty::Normal);
+        assert!(settings.video_default);
+        assert!(!settings.reduce_motion);
+        assert_eq!(settings.confirm_button, crate::settings::ConfirmButton::Auto);
+        assert!((settings.ui_sfx_volume - 0.8).abs() < 1e-4);
+        assert!(!settings.ui_sfx_muted);
+        assert!(settings.line_ratings);
+        assert_eq!(settings.count_in_beats, 4);
+        assert!((settings.music_volume - 1.0).abs() < 1e-4);
+        assert!((settings.guide_vocal_volume - 0.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn test_settings_patch_and_update() {
+        let store = Store::open_in_memory().unwrap();
+        let patch = SettingsPatch {
+            default_latency_ms: Some(65),
+            default_difficulty: Some(crate::settings::Difficulty::Hard),
+            ui_sfx_volume: Some(0.4),
+            ui_sfx_muted: Some(true),
+            ..Default::default()
+        };
+        let updated = store.update_settings(&patch).unwrap();
+        assert_eq!(updated.default_latency_ms, 65);
+        assert_eq!(updated.default_difficulty, crate::settings::Difficulty::Hard);
+        assert!((updated.ui_sfx_volume - 0.4).abs() < 1e-4);
+        assert!(updated.ui_sfx_muted);
+        // Untouched fields maintain defaults
+        assert!(updated.video_default);
+
+        // Verify persisted
+        let loaded = store.get_settings().unwrap();
+        assert_eq!(loaded.default_latency_ms, 65);
+        assert_eq!(loaded.default_difficulty, crate::settings::Difficulty::Hard);
+        assert!((loaded.ui_sfx_volume - 0.4).abs() < 1e-4);
+        assert!(loaded.ui_sfx_muted);
+    }
+
+    #[test]
+    fn test_settings_missing_keys_default() {
+        let store = Store::open_in_memory().unwrap();
+        store.set_setting("default_latency_ms", "80").unwrap();
+        // Only default_latency_ms is in DB; all other fields missing
+        let settings = store.get_settings().unwrap();
+        assert_eq!(settings.default_latency_ms, 80);
+        assert_eq!(settings.default_difficulty, crate::settings::Difficulty::Normal);
+        assert!(settings.video_default);
+    }
+
+    #[test]
+    fn test_settings_unknown_keys_ignored() {
+        let store = Store::open_in_memory().unwrap();
+        store.set_setting("experimental_new_feature", "\"enabled\"").unwrap();
+        let settings = store.get_settings().unwrap();
+        assert_eq!(settings.default_latency_ms, 45);
+
+        // Updating a known setting should not wipe out the unknown key
+        let patch = SettingsPatch {
+            default_latency_ms: Some(55),
+            ..Default::default()
+        };
+        store.update_settings(&patch).unwrap();
+        let raw = store.get_setting("experimental_new_feature").unwrap();
+        assert_eq!(raw, Some("\"enabled\"".to_string()));
+    }
+
+    #[test]
+    fn test_settings_range_validation() {
+        let valid_patch = SettingsPatch {
+            default_latency_ms: Some(100),
+            ui_sfx_volume: Some(0.5),
+            music_volume: Some(0.0),
+            guide_vocal_volume: Some(1.0),
+            count_in_beats: Some(8),
+            ..Default::default()
+        };
+        assert!(valid_patch.validate().is_ok());
+
+        let invalid_latency = SettingsPatch {
+            default_latency_ms: Some(-600),
+            ..Default::default()
+        };
+        assert!(invalid_latency.validate().is_err());
+
+        let invalid_vol_high = SettingsPatch {
+            ui_sfx_volume: Some(1.5),
+            ..Default::default()
+        };
+        assert!(invalid_vol_high.validate().is_err());
+
+        let invalid_vol_neg = SettingsPatch {
+            music_volume: Some(-0.1),
+            ..Default::default()
+        };
+        assert!(invalid_vol_neg.validate().is_err());
+
+        let invalid_beats = SettingsPatch {
+            count_in_beats: Some(20),
+            ..Default::default()
+        };
+        assert!(invalid_beats.validate().is_err());
     }
 }

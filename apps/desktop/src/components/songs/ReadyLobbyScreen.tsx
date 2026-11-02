@@ -55,7 +55,7 @@ type FocusTarget =
   | 'difficulty'
   | 'start';
 
-const DIFFICULTIES: PitchDifficulty[] = ['easy', 'medium', 'hard', 'strict'];
+const DIFFICULTIES: PitchDifficulty[] = ['easy', 'normal', 'hard', 'strict'];
 
 export const ReadyLobbyScreen: React.FC<ReadyLobbyScreenProps> = ({
   song,
@@ -227,7 +227,8 @@ export const ReadyLobbyScreen: React.FC<ReadyLobbyScreenProps> = ({
 
   const stepDifficulty = (direction: 'prev' | 'next') => {
     gameSound.playToggle();
-    const currIdx = DIFFICULTIES.indexOf(pitchDifficulty);
+    const normalizedDiff = pitchDifficulty === 'medium' ? 'normal' : pitchDifficulty;
+    const currIdx = Math.max(0, DIFFICULTIES.indexOf(normalizedDiff));
     const delta = direction === 'next' ? 1 : -1;
     const newIdx = (currIdx + delta + DIFFICULTIES.length) % DIFFICULTIES.length;
     onChangePitchDifficulty(DIFFICULTIES[newIdx]);
@@ -660,7 +661,7 @@ export const ReadyLobbyScreen: React.FC<ReadyLobbyScreenProps> = ({
             <div className="flex bg-black/40 p-1 rounded-2xl border border-white/10">
               {DIFFICULTIES.map((diff) => {
                 const cfg = PITCH_DIFFICULTY_CONFIGS[diff];
-                const isSelected = pitchDifficulty === diff;
+                const isSelected = pitchDifficulty === diff || (diff === 'normal' && pitchDifficulty === 'medium') || (diff === 'medium' && pitchDifficulty === 'normal');
                 return (
                   <button
                     key={diff}

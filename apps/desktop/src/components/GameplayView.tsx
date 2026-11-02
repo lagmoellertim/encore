@@ -16,6 +16,7 @@ import {
 import { VideoCanvas } from './VideoCanvas';
 import { PlaybackProgressBar } from './PlaybackProgressBar';
 import { useGameInput } from '../hooks/useGameInput';
+import { useSettings } from '../hooks/useSettings';
 
 interface GameplayViewProps {
   song: Song;
@@ -321,24 +322,29 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   const prevDisplayPitchRef = useRef<Map<string, number>>(new Map());
   const lastGlitchDetectedTimeRef = useRef<number>(0);
 
+  // Settings from Rust Store
+  const { settings, updateSettings } = useSettings();
+
   // Audio Input Latency Calibration (Compensates for mic ADC + CPAL buffer delay so notes & singing align with 0ms error)
-  const [micLatencyMs, setMicLatencyMs] = useState<number>(() => {
-    const saved = localStorage.getItem('aurakaraoke_mic_latency');
-    return saved ? parseInt(saved, 10) : 45;
-  });
+  const [micLatencyMs, setMicLatencyMs] = useState<number>(() => settings.default_latency_ms);
   const micLatencyMsRef = useRef<number>(micLatencyMs);
   micLatencyMsRef.current = micLatencyMs;
+
+  useEffect(() => {
+    setMicLatencyMs(settings.default_latency_ms);
+    micLatencyMsRef.current = settings.default_latency_ms;
+  }, [settings.default_latency_ms]);
 
   const handleUpdateLatency = useCallback((val: number) => {
     const clamped = Math.max(0, Math.min(250, val));
     setMicLatencyMs(clamped);
     micLatencyMsRef.current = clamped;
-    localStorage.setItem('aurakaraoke_mic_latency', String(clamped));
-  }, []);
+    updateSettings({ default_latency_ms: clamped }).catch(() => {});
+  }, [updateSettings]);
 
   // Pitch Difficulty / Accuracy Mode
   const [activeDifficulty, setActiveDifficulty] = useState<PitchDifficulty>(() => {
-    return pitchDifficulty || (localStorage.getItem('aura_pitch_difficulty') as PitchDifficulty) || 'medium';
+    return pitchDifficulty || (settings.default_difficulty as PitchDifficulty) || 'normal';
   });
   const activeDifficultyRef = useRef<PitchDifficulty>(activeDifficulty);
   activeDifficultyRef.current = activeDifficulty;
@@ -353,12 +359,12 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   const handleSetDifficulty = useCallback((diff: PitchDifficulty) => {
     setActiveDifficulty(diff);
     activeDifficultyRef.current = diff;
-    localStorage.setItem('aura_pitch_difficulty', diff);
+    updateSettings({ default_difficulty: diff as any }).catch(() => {});
     onUpdatePitchDifficulty?.(diff);
-  }, [onUpdatePitchDifficulty]);
+  }, [onUpdatePitchDifficulty, updateSettings]);
 
   const cycleDifficulty = useCallback(() => {
-    const list: PitchDifficulty[] = ['easy', 'medium', 'hard', 'strict'];
+    const list: PitchDifficulty[] = ['easy', 'normal', 'hard', 'strict'];
     const idx = list.indexOf(activeDifficultyRef.current);
     const next = list[(idx + 1) % list.length];
     handleSetDifficulty(next);

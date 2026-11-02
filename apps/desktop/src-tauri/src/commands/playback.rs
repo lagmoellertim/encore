@@ -186,17 +186,6 @@ pub fn ui_sound(state: State<'_, AppState>, kind: UiSoundKind) -> Result<(), App
 
 #[tauri::command]
 #[specta::specta]
-pub fn ui_sound_config(
-    state: State<'_, AppState>,
-    volume: Option<f32>,
-    muted: Option<bool>,
-) -> Result<(), AppError> {
-    state.audio_engine.set_ui_sound_config(volume, muted);
-    Ok(())
-}
-
-#[tauri::command]
-#[specta::specta]
 pub async fn set_media_master_volume(state: State<'_, AppState>, volume: f32) -> Result<(), AppError> {
     state.audio_engine.set_master_gain(volume);
     let lock = state.media_player.lock().await;

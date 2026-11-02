@@ -502,16 +502,4 @@ export async function playUiSound(
   }
 }
 
-export async function setUiSoundConfig(
-  volume?: number,
-  muted?: boolean
-): Promise<void> {
-  if (isTauri()) {
-    await unwrap(
-      commands.uiSoundConfig(
-        volume !== undefined ? volume : null,
-        muted !== undefined ? muted : null
-      )
-    );
-  }
-}
+export { getSettings, updateSettings, useSettings } from '../hooks/useSettings';

@@ -37,12 +37,14 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::playback::preview_play,
             commands::playback::preview_stop,
             commands::playback::ui_sound,
-            commands::playback::ui_sound_config,
+            commands::settings::settings_get,
+            commands::settings::settings_update,
         ])
         .events(tauri_specta::collect_events![
             commands::mics::MicPitchEvent,
             karaoke_audio::PlayerPitchEvent,
             karaoke_audio::PlaybackState,
+            karaoke_store::Settings,
         ])
 }
 

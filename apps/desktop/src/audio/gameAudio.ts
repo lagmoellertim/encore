@@ -4,56 +4,32 @@
  * All sound generation and playback runs natively in Rust.
  */
 
-import { playUiSound, setUiSoundConfig } from '../services/api';
+import { playUiSound } from '../services/api';
+import { getSettings, updateSettings } from '../hooks/useSettings';
 
 class GameSoundEngine {
-  private isMuted: boolean = false;
-  private volume: number = 0.4;
-
-  constructor() {
-    try {
-      const savedMuted = localStorage.getItem('aura_ui_sfx_muted');
-      if (savedMuted !== null) {
-        this.isMuted = savedMuted === 'true';
-      }
-      const savedVol = localStorage.getItem('aura_ui_sfx_volume');
-      if (savedVol !== null) {
-        this.volume = parseFloat(savedVol);
-      }
-    } catch (_) {}
-
-    setUiSoundConfig(this.volume, this.isMuted).catch(() => {});
-  }
-
   public setMuted(muted: boolean) {
-    this.isMuted = muted;
-    try {
-      localStorage.setItem('aura_ui_sfx_muted', String(muted));
-    } catch (_) {}
-    setUiSoundConfig(this.volume, this.isMuted).catch(() => {});
+    updateSettings({ ui_sfx_muted: muted }).catch(() => {});
   }
 
   public getMuted(): boolean {
-    return this.isMuted;
+    return getSettings().ui_sfx_muted;
   }
 
   public setVolume(vol: number) {
-    this.volume = Math.max(0, Math.min(1, vol));
-    try {
-      localStorage.setItem('aura_ui_sfx_volume', String(this.volume));
-    } catch (_) {}
-    setUiSoundConfig(this.volume, this.isMuted).catch(() => {});
+    const clamped = Math.max(0, Math.min(1, vol));
+    updateSettings({ ui_sfx_volume: clamped }).catch(() => {});
   }
 
   public getVolume(): number {
-    return this.volume;
+    return getSettings().ui_sfx_volume;
   }
 
   /**
    * Subtle tick for D-Pad / Arrow navigation
    */
   public playNavigate() {
-    if (this.isMuted || this.volume <= 0) return;
+    if (this.getMuted() || this.getVolume() <= 0) return;
     playUiSound('navigate').catch(() => {});
   }
 
@@ -61,7 +37,7 @@ class GameSoundEngine {
    * Crisp, punchy blip for Confirm / Select (A / Enter)
    */
   public playConfirm() {
-    if (this.isMuted || this.volume <= 0) return;
+    if (this.getMuted() || this.getVolume() <= 0) return;
     playUiSound('confirm').catch(() => {});
   }
 
@@ -69,7 +45,7 @@ class GameSoundEngine {
    * Deep soft thud for Cancel / Back (B / Escape)
    */
   public playCancel() {
-    if (this.isMuted || this.volume <= 0) return;
+    if (this.getMuted() || this.getVolume() <= 0) return;
     playUiSound('cancel').catch(() => {});
   }
 
@@ -77,7 +53,7 @@ class GameSoundEngine {
    * Smooth tonal whoosh for switching tabs / bumpers (LB / RB)
    */
   public playTabSwitch() {
-    if (this.isMuted || this.volume <= 0) return;
+    if (this.getMuted() || this.getVolume() <= 0) return;
     playUiSound('tab').catch(() => {});
   }
 
@@ -85,7 +61,7 @@ class GameSoundEngine {
    * Triumphant chime for launching the song / ready up
    */
   public playStartShow() {
-    if (this.isMuted || this.volume <= 0) return;
+    if (this.getMuted() || this.getVolume() <= 0) return;
     playUiSound('start').catch(() => {});
   }
 
@@ -93,7 +69,7 @@ class GameSoundEngine {
    * Quick pleasant click for toggle switches or steppers
    */
   public playToggle() {
-    if (this.isMuted || this.volume <= 0) return;
+    if (this.getMuted() || this.getVolume() <= 0) return;
     playUiSound('toggle').catch(() => {});
   }
 }

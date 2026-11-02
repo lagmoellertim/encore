@@ -2,6 +2,7 @@ pub mod identity;
 pub mod migrations;
 pub mod rescan;
 pub mod schema;
+pub mod settings;
 pub mod store;
 
 pub use identity::{compute_meta_key, compute_notes_fingerprint, normalise_text};
@@ -14,6 +15,7 @@ pub use schema::{
     FavoriteRecord, LibraryFolderRecord, MicRecord, ScoreRecord, SongPrefsRecord, SongRecord,
     SongStatus,
 };
+pub use settings::{ConfirmButton, Difficulty, Settings, SettingsPatch};
 pub use store::Store;
 
 #[derive(Debug, thiserror::Error)]

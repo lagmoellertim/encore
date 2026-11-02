@@ -131,6 +131,17 @@ Preserve these when touching architecture, pitch detection, audio or the highway
 5. **HiDPI canvas scaling.** `canvas.width = rect.width * dpr`, then `ctx.scale(dpr, dpr)`; all drawing coordinates are CSS pixels.
 6. **Flight recorder integrity.** Log a glitch only when the needle moves ≥ 2.8 semitones in one 16 ms frame (excluding note onsets and intentional leaps); suppressed consonant bursts (< 1.0 st) must never trigger it.
 
+### 6.3 Persistence and `localStorage` allow-list
+
+All persistent application data (settings, volumes, latencies, profiles, scores, library folders) lives in SQLite (`<app_data_dir>/aura.db`) managed by `karaoke-store`. `localStorage` is strictly restricted to per-screen UI conveniences only.
+
+Allowed `localStorage` keys:
+- `aurakaraoke_highway_layout`: legacy canvas highway layout (deleted with `GameplayView` in Phase 2).
+- `aura_mics`: mic configs (temporary until Task 1.5 mic registry in Rust).
+- `aura_players`: player configs (temporary until Task 1.5 mic registry in Rust).
+
+Never add new keys to `localStorage`.
+
 ---
 
 ## 7. UI/UX: rules, design system and screen specs

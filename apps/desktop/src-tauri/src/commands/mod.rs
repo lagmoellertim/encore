@@ -3,3 +3,4 @@ pub mod debug;
 pub mod library;
 pub mod mics;
 pub mod playback;
+pub mod settings;
