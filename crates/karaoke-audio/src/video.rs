@@ -1,5 +1,6 @@
 use anyhow::{Context, Result};
 use futures_util::SinkExt;
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
@@ -11,6 +12,71 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::playback::AudioClock;
 
+#[cfg(target_os = "windows")]
+pub const FFMPEG_BIN_NAME: &str = "ffmpeg.exe";
+#[cfg(not(target_os = "windows"))]
+pub const FFMPEG_BIN_NAME: &str = "ffmpeg";
+
+/// Resolves the FFmpeg executable path in priority order:
+/// 1. `AURA_FFMPEG` environment variable
+/// 2. Binary adjacent to the running executable (for future bundled sidecar)
+/// 3. System `PATH`
+pub fn ffmpeg_path() -> Option<PathBuf> {
+    // 1. AURA_FFMPEG environment variable
+    if let Ok(env_path) = std::env::var("AURA_FFMPEG") {
+        let p = PathBuf::from(env_path);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+
+    // 2. Binary adjacent to the running executable
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            let next_to_exe = parent.join(FFMPEG_BIN_NAME);
+            if next_to_exe.is_file() {
+                return Some(next_to_exe);
+            }
+        }
+    }
+
+    // 3. Search system PATH
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let candidate = dir.join(FFMPEG_BIN_NAME);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+
+    None
+}
+
+/// Returns a user-friendly platform-specific installation hint when FFmpeg is missing.
+pub fn ffmpeg_install_hint() -> &'static str {
+    #[cfg(target_os = "macos")]
+    return "Install via Homebrew: `brew install ffmpeg` or set AURA_FFMPEG environment variable.";
+    #[cfg(target_os = "windows")]
+    return "Install via Winget: `winget install Gyan.FFmpeg` or set AURA_FFMPEG environment variable.";
+    #[cfg(target_os = "linux")]
+    return "Install via your package manager (e.g. `sudo apt install ffmpeg` or `sudo dnf install ffmpeg`) or set AURA_FFMPEG environment variable.";
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    return "Install FFmpeg or set AURA_FFMPEG environment variable.";
+}
+
+/// Returns the platform-specific hardware acceleration decoder name.
+pub fn os_hwaccel_name() -> Option<&'static str> {
+    #[cfg(target_os = "macos")]
+    return Some("videotoolbox");
+    #[cfg(target_os = "windows")]
+    return Some("d3d11va");
+    #[cfg(target_os = "linux")]
+    return Some("vaapi");
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    return None;
+}
+
 pub fn normalize_videogap_to_ms(gap: f64) -> f64 {
     // In UltraStar, VIDEOGAP is conventionally in seconds (e.g. 1.5, -2.0).
     // If abs(gap) < 50.0, convert seconds to milliseconds.
@@ -21,12 +87,57 @@ pub fn normalize_videogap_to_ms(gap: f64) -> f64 {
     }
 }
 
+fn build_ffmpeg_command(
+    ffmpeg_bin: &std::path::Path,
+    source: &str,
+    videogap_ms: f64,
+    start_ms: f64,
+    hwaccel: Option<&str>,
+) -> Command {
+    let is_live_stream = source.starts_with("rtsp://")
+        || source.starts_with("rtmp://")
+        || source.starts_with("srt://")
+        || source.starts_with("udp://")
+        || source.ends_with(".m3u8");
+
+    let mut cmd = Command::new(ffmpeg_bin);
+
+    if let Some(accel) = hwaccel {
+        cmd.arg("-hwaccel").arg(accel);
+    }
+
+    if !is_live_stream {
+        let effective_start_sec = ((start_ms + videogap_ms).max(0.0) / 1000.0).to_string();
+        cmd.arg("-ss").arg(&effective_start_sec);
+    }
+
+    cmd.arg("-i")
+        .arg(source)
+        // Fix frame rate strictly to 30 fps and preserve Full HD resolution up to 1080p
+        .arg("-vf")
+        .arg("fps=30,scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2")
+        .arg("-f")
+        .arg("image2pipe")
+        .arg("-vcodec")
+        .arg("mjpeg")
+        .arg("-q:v")
+        .arg("2")
+        .arg("-an")
+        .arg("pipe:1")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    cmd
+}
+
+#[derive(Clone)]
 pub struct VideoEngine {
     port: u16,
     running: Arc<AtomicBool>,
     generation: Arc<AtomicUsize>,
     source: String,
     videogap_ms: f64,
+    ffmpeg_bin: PathBuf,
     ffmpeg_killer: Arc<tokio::sync::Mutex<Option<tokio::process::Child>>>,
     frame_tx: broadcast::Sender<Arc<Vec<u8>>>,
     latest_frame: Arc<RwLock<Option<Arc<Vec<u8>>>>>,
@@ -39,7 +150,19 @@ impl VideoEngine {
         videogap: f64,
         start_ms: f64,
         clock: AudioClock,
-    ) -> Result<Self> {
+    ) -> Result<Option<Self>> {
+        let ffmpeg_bin = match ffmpeg_path() {
+            Some(path) => path,
+            None => {
+                tracing::warn!(
+                    "FFmpeg was not found. Video playback is disabled for '{}'. {}",
+                    source,
+                    ffmpeg_install_hint()
+                );
+                return Ok(None);
+            }
+        };
+
         let (frame_tx, _) = broadcast::channel::<Arc<Vec<u8>>>(16);
         let running = Arc::new(AtomicBool::new(true));
         let generation = Arc::new(AtomicUsize::new(0));
@@ -95,6 +218,7 @@ impl VideoEngine {
             generation,
             source,
             videogap_ms,
+            ffmpeg_bin,
             ffmpeg_killer,
             frame_tx,
             latest_frame,
@@ -103,7 +227,7 @@ impl VideoEngine {
 
         engine.spawn_ffmpeg(start_ms).await?;
 
-        Ok(engine)
+        Ok(Some(engine))
     }
 
     pub fn stream_url(&self) -> String {
@@ -118,39 +242,14 @@ impl VideoEngine {
             let _ = old.kill().await;
         }
 
-        let is_live_stream = self.source.starts_with("rtsp://")
-            || self.source.starts_with("rtmp://")
-            || self.source.starts_with("srt://")
-            || self.source.starts_with("udp://")
-            || self.source.ends_with(".m3u8");
-
-        let mut cmd = Command::new("ffmpeg");
-
-        // Use videotoolbox hardware acceleration on macOS if possible
-        #[cfg(target_os = "macos")]
-        cmd.arg("-hwaccel").arg("videotoolbox");
-
-        // If local file, seek accurately to target video time
-        if !is_live_stream {
-            let effective_start_sec = ((start_ms + self.videogap_ms).max(0.0) / 1000.0).to_string();
-            cmd.arg("-ss").arg(&effective_start_sec);
-        }
-
-        cmd.arg("-i")
-            .arg(&self.source)
-            // Fix frame rate strictly to 30 fps and preserve Full HD resolution up to 1080p (no downscaling 1080p to 720p)
-            .arg("-vf")
-            .arg("fps=30,scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2")
-            .arg("-f")
-            .arg("image2pipe")
-            .arg("-vcodec")
-            .arg("mjpeg")
-            .arg("-q:v")
-            .arg("2")
-            .arg("-an")
-            .arg("pipe:1")
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        let initial_hwaccel = os_hwaccel_name();
+        let mut cmd = build_ffmpeg_command(
+            &self.ffmpeg_bin,
+            &self.source,
+            self.videogap_ms,
+            start_ms,
+            initial_hwaccel,
+        );
 
         let mut child = cmd.spawn().context("Failed to spawn FFmpeg video process")?;
         let stdout = child.stdout.take().context("Failed to open FFmpeg stdout")?;
@@ -178,6 +277,7 @@ impl VideoEngine {
         }
 
         *killer = Some(child);
+        drop(killer);
 
         let tx = self.frame_tx.clone();
         let latest_frame = Arc::clone(&self.latest_frame);
@@ -185,17 +285,51 @@ impl VideoEngine {
         let generation = Arc::clone(&self.generation);
         let clock = self.clock.clone();
         let videogap_ms = self.videogap_ms;
+        let ffmpeg_bin = self.ffmpeg_bin.clone();
+        let source = self.source.clone();
+        let killer_ref = Arc::clone(&self.ffmpeg_killer);
 
         tokio::spawn(async move {
             let mut reader = tokio::io::BufReader::with_capacity(128 * 1024, stdout);
             let mut buffer = Vec::with_capacity(256 * 1024);
             let mut chunk = vec![0u8; 64 * 1024];
             let mut frame_idx: u64 = 0;
+            let mut hwaccel_active = initial_hwaccel.is_some();
 
             while running.load(Ordering::Relaxed) && generation.load(Ordering::Relaxed) == gen {
                 let frame_bytes = match read_next_jpeg_frame(&mut reader, &mut buffer, &mut chunk).await {
                     Some(fb) => fb,
-                    None => break, // EOF or killed
+                    None => {
+                        // If hwaccel failed on the very first frame, fall back to software decoding
+                        if frame_idx == 0 && hwaccel_active && running.load(Ordering::Relaxed) && generation.load(Ordering::Relaxed) == gen {
+                            tracing::warn!(
+                                "Hardware-accelerated decoding failed for '{}'. Falling back to software decoding.",
+                                source
+                            );
+                            hwaccel_active = false;
+                            let mut sw_cmd = build_ffmpeg_command(
+                                &ffmpeg_bin,
+                                &source,
+                                videogap_ms,
+                                start_ms,
+                                None, // Software decoding fallback
+                            );
+                            if let Ok(mut sw_child) = sw_cmd.spawn() {
+                                if let Some(sw_stdout) = sw_child.stdout.take() {
+                                    let mut k = killer_ref.lock().await;
+                                    if let Some(mut old) = k.take() {
+                                        let _ = old.kill().await;
+                                    }
+                                    *k = Some(sw_child);
+                                    drop(k);
+                                    reader = tokio::io::BufReader::with_capacity(128 * 1024, sw_stdout);
+                                    buffer.clear();
+                                    continue;
+                                }
+                            }
+                        }
+                        break; // EOF or killed
+                    }
                 };
 
                 let frame_video_time_ms = (frame_idx as f64) * (1000.0 / 30.0);
@@ -326,5 +460,37 @@ mod tests {
         assert_eq!(find_jpeg_marker(&dummy, 0xD8), Some(1));
         assert_eq!(find_jpeg_marker(&dummy, 0xD9), Some(5));
         assert_eq!(find_jpeg_marker(&dummy, 0xDA), None);
+    }
+
+    #[test]
+    fn test_ffmpeg_install_hint_non_empty() {
+        let hint = ffmpeg_install_hint();
+        assert!(!hint.is_empty());
+        assert!(hint.contains("AURA_FFMPEG"));
+    }
+
+    #[test]
+    fn test_os_hwaccel_name() {
+        let hwaccel = os_hwaccel_name();
+        #[cfg(target_os = "macos")]
+        assert_eq!(hwaccel, Some("videotoolbox"));
+        #[cfg(target_os = "windows")]
+        assert_eq!(hwaccel, Some("d3d11va"));
+        #[cfg(target_os = "linux")]
+        assert_eq!(hwaccel, Some("vaapi"));
+    }
+
+    #[test]
+    fn test_ffmpeg_path_env_override() {
+        let temp_dir = std::env::temp_dir();
+        let dummy_path = temp_dir.join("test_dummy_ffmpeg_probe");
+        let _ = std::fs::write(&dummy_path, b"dummy ffmpeg binary");
+
+        std::env::set_var("AURA_FFMPEG", dummy_path.to_string_lossy().to_string());
+        let resolved = ffmpeg_path();
+        assert_eq!(resolved, Some(dummy_path.clone()));
+
+        std::env::remove_var("AURA_FFMPEG");
+        let _ = std::fs::remove_file(dummy_path);
     }
 }

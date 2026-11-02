@@ -1069,9 +1069,13 @@ impl MediaPlaybackManager {
         let video = if let Some(ref v_src) = video_path_or_url {
             let gap = videogap_ms.unwrap_or(0.0);
             match crate::video::VideoEngine::start(v_src.clone(), gap, start_ms, clock).await {
-                Ok(engine) => {
+                Ok(Some(engine)) => {
                     tracing::info!("VideoEngine successfully started: {}", engine.stream_url());
                     Some(engine)
+                }
+                Ok(None) => {
+                    tracing::info!("Video playback skipped for '{}' (FFmpeg not available)", v_src);
+                    None
                 }
                 Err(e) => {
                     tracing::error!("Failed to start VideoEngine for '{}': {:#}", v_src, e);

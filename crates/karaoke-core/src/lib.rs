@@ -102,6 +102,26 @@ E
     }
 
     #[test]
+    fn test_windows_header_path_normalization() {
+        let windows_txt = r#"#TITLE:Windows Song
+#ARTIST:PC Gamer
+#MP3:Audio\Music\Song.mp3
+#VOCALS:Stems\Vocals.wav
+#COVER:Art\Cover.jpg
+#VIDEO:Clips\Video.mp4
+#BPM:120.00
+#GAP:0
+: 0 4 60 Hello
+E
+"#;
+        let song = parse_ultrastar_txt(windows_txt).expect("Failed to parse windows song");
+        assert_eq!(song.header.mp3, "Audio/Music/Song.mp3");
+        assert_eq!(song.header.vocals, Some("Stems/Vocals.wav".to_string()));
+        assert_eq!(song.header.cover, Some("Art/Cover.jpg".to_string()));
+        assert_eq!(song.header.video, Some("Clips/Video.mp4".to_string()));
+    }
+
+    #[test]
     fn test_pitch_detection_sine_waves() {
         let sample_rate = 44100;
         let detector = PitchDetector::new(sample_rate);

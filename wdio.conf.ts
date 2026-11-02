@@ -1,5 +1,8 @@
 import type { Options } from '@wdio/types';
 
+const isWindows = process.platform === 'win32';
+const appBinary = isWindows ? './target/debug/aura-karaoke.exe' : './target/debug/aura-karaoke';
+
 export const config: Options.Testrunner = {
   runner: 'local',
   specs: ['./tests/e2e/**/*.spec.ts'],
@@ -8,7 +11,7 @@ export const config: Options.Testrunner = {
     {
       browserName: 'wry',
       'tauri:options': {
-        application: './target/debug/aura-karaoke',
+        application: appBinary,
       },
     },
   ],
@@ -27,7 +30,7 @@ export const config: Options.Testrunner = {
     [
       'tauri',
       {
-        appBinaryPath: './target/debug/aura-karaoke',
+        appBinaryPath: appBinary,
         driverProvider: 'embedded',
         env: {
           AURA_LIBRARY_DIR: process.env.AURA_LIBRARY_DIR || './target/test-songs',

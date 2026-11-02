@@ -58,7 +58,8 @@ async function runSpike() {
     const port = await getFreePort();
     console.log(`[SPIKE] 1. Free port chosen: ${port}`);
 
-    const binaryPath = path.resolve('target/debug/aura-karaoke');
+    const isWindows = process.platform === 'win32';
+    const binaryPath = path.resolve('target/debug', isWindows ? 'aura-karaoke.exe' : 'aura-karaoke');
     if (!fs.existsSync(binaryPath)) {
       throw new Error(`Binary not found at ${binaryPath}. Run cargo build first.`);
     }

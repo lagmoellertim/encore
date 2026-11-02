@@ -66,6 +66,10 @@ fn parse_note_line_parts(remainder: &str) -> Option<(&str, &str, &str, &str)> {
     Some((start_str, len_str, pitch_str, lyric))
 }
 
+pub fn normalize_header_path(val: &str) -> String {
+    val.trim().trim_matches('"').replace('\\', "/")
+}
+
 pub fn parse_ultrastar_txt(content: &str) -> Result<Song, ParseError> {
     // Strip UTF-8 BOM if present
     let content = content.strip_prefix('\u{feff}').unwrap_or(content);
@@ -99,11 +103,11 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, ParseError> {
                 match tag.as_str() {
                     "TITLE" => header.title = val.to_string(),
                     "ARTIST" => header.artist = val.to_string(),
-                    "MP3" | "AUDIO" => header.mp3 = val.to_string(),
-                    "VOCALS" => header.vocals = Some(val.to_string()),
-                    "COVER" => header.cover = Some(val.to_string()),
-                    "BACKGROUND" => header.background = Some(val.to_string()),
-                    "VIDEO" => header.video = Some(val.to_string()),
+                    "MP3" | "AUDIO" => header.mp3 = normalize_header_path(val),
+                    "VOCALS" => header.vocals = Some(normalize_header_path(val)),
+                    "COVER" => header.cover = Some(normalize_header_path(val)),
+                    "BACKGROUND" => header.background = Some(normalize_header_path(val)),
+                    "VIDEO" => header.video = Some(normalize_header_path(val)),
                     "GENRE" => header.genre = Some(val.to_string()),
                     "LANGUAGE" => header.language = Some(val.to_string()),
                     "EDITION" => header.edition = Some(val.to_string()),

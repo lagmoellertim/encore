@@ -78,7 +78,7 @@ export async function openFolderDialog(): Promise<string | null> {
       console.warn('Failed to open native folder dialog:', e);
     }
   }
-  return prompt('Enter full path to your existing UltraStar songs directory (e.g. /Users/username/Music/UltraStar):');
+  return prompt('Enter full path to your existing UltraStar songs directory:');
 }
 
 export async function addLibraryFolder(folderPath: string): Promise<SongSummary[]> {

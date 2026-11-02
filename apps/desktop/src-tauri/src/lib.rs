@@ -241,21 +241,10 @@ fn stop_microphone(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_folder_dialog() -> Result<Option<String>, String> {
-    let output = std::process::Command::new("osascript")
-        .arg("-e")
-        .arg("POSIX path of (choose folder with prompt \"Select UltraStar Song Library Folder\")")
-        .output();
-
-    if let Ok(out) = output {
-        if out.status.success() {
-            let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !s.is_empty() {
-                return Ok(Some(s));
-            }
-        }
-    }
-    Ok(None)
+fn open_folder_dialog(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let folder = app.dialog().file().blocking_pick_folder();
+    Ok(folder.map(|p| p.to_string()))
 }
 
 #[tauri::command]
@@ -328,23 +317,63 @@ fn scan_library(
     Ok(results)
 }
 
-fn resolve_vocal_file(parent: &Path, specified: Option<&str>) -> Option<String> {
-    // 1. If specified in #VOCALS tag, verify the file exists
-    if let Some(name) = specified {
-        let trimmed = name.trim().trim_matches('"');
-        if !trimmed.is_empty() {
-            let direct = parent.join(trimmed);
-            if direct.is_file() {
-                return Some(direct.to_string_lossy().to_string());
+/// Case-insensitively resolves a relative media path inside a root directory,
+/// normalizing backslashes to forward slashes across segments.
+pub fn resolve_path_case_insensitive(root: &Path, rel_path: &str) -> Option<PathBuf> {
+    let normalized = rel_path.trim().trim_matches('"').replace('\\', "/");
+    if normalized.is_empty() {
+        return None;
+    }
+
+    // Direct check first (fast path)
+    let direct = root.join(&normalized);
+    if direct.is_file() {
+        return Some(direct);
+    }
+
+    // Traverse directory structure case-insensitively for each segment
+    let mut current = root.to_path_buf();
+    for segment in normalized.split('/') {
+        if segment.is_empty() || segment == "." {
+            continue;
+        }
+        if segment == ".." {
+            current.pop();
+            continue;
+        }
+
+        let entries = std::fs::read_dir(&current).ok()?;
+        let mut matched = None;
+        for entry in entries.flatten() {
+            if let Some(name) = entry.file_name().to_str() {
+                if name.eq_ignore_ascii_case(segment) {
+                    matched = Some(entry.path());
+                    break;
+                }
             }
+        }
+        current = matched?;
+    }
+
+    if current.is_file() {
+        Some(current)
+    } else {
+        None
+    }
+}
+
+fn resolve_vocal_file(parent: &Path, specified: Option<&str>) -> Option<String> {
+    // 1. If specified in #VOCALS tag, verify the file exists case-insensitively
+    if let Some(name) = specified {
+        if let Some(matched) = resolve_path_case_insensitive(parent, name) {
+            return Some(matched.to_string_lossy().to_string());
         }
     }
 
     // 2. Otherwise check for an actual vocal stem file ONLY
     for ext in ["wav", "mp3", "ogg", "m4a", "flac"] {
-        let candidate = parent.join(format!("vocals.{}", ext));
-        if candidate.is_file() {
-            return Some(candidate.to_string_lossy().to_string());
+        if let Some(matched) = resolve_path_case_insensitive(parent, &format!("vocals.{}", ext)) {
+            return Some(matched.to_string_lossy().to_string());
         }
     }
 
@@ -355,9 +384,8 @@ fn resolve_backing_file(parent: &Path, specified: Option<&str>, has_vocal_stem: 
     // If a dedicated vocal stem exists, check if an instrumental backing track exists
     if has_vocal_stem {
         for ext in ["wav", "mp3", "ogg", "m4a", "flac"] {
-            let candidate = parent.join(format!("instrumental.{}", ext));
-            if candidate.is_file() {
-                return Some(candidate.to_string_lossy().to_string());
+            if let Some(matched) = resolve_path_case_insensitive(parent, &format!("instrumental.{}", ext)) {
+                return Some(matched.to_string_lossy().to_string());
             }
         }
     }
@@ -367,30 +395,15 @@ fn resolve_backing_file(parent: &Path, specified: Option<&str>, has_vocal_stem: 
 }
 
 fn resolve_full_audio_file(parent: &Path, specified: Option<&str>) -> Option<String> {
-    // 1. If specified in #MP3: header, check if that exact file exists and is NOT named instrumental/backing
+    // 1. If specified in #MP3: header, check if that file exists and is NOT named instrumental/backing
     if let Some(name) = specified {
-        let trimmed = name.trim().trim_matches('"');
-        let name_lower = trimmed.to_lowercase();
-        if !trimmed.is_empty()
+        let name_lower = name.to_lowercase();
+        if !name_lower.is_empty()
             && !name_lower.contains("instrumental")
             && !name_lower.contains("backing")
         {
-            let direct = parent.join(trimmed);
-            if direct.is_file() {
-                return Some(direct.to_string_lossy().to_string());
-            }
-            // Case-insensitive match in folder
-            if let Ok(entries) = std::fs::read_dir(parent) {
-                for entry in entries.flatten() {
-                    let p = entry.path();
-                    if p.is_file() {
-                        if let Some(file_name) = p.file_name().and_then(|n| n.to_str()) {
-                            if file_name.eq_ignore_ascii_case(trimmed) {
-                                return Some(p.to_string_lossy().to_string());
-                            }
-                        }
-                    }
-                }
+            if let Some(matched) = resolve_path_case_insensitive(parent, name) {
+                return Some(matched.to_string_lossy().to_string());
             }
         }
     }
@@ -398,9 +411,8 @@ fn resolve_full_audio_file(parent: &Path, specified: Option<&str>) -> Option<Str
     // 2. Look for common original/full audio filenames
     for base in ["full", "original", "song", "audio", "main"] {
         for ext in ["mp3", "ogg", "m4a", "wav", "flac", "aac"] {
-            let candidate = parent.join(format!("{}.{}", base, ext));
-            if candidate.is_file() {
-                return Some(candidate.to_string_lossy().to_string());
+            if let Some(matched) = resolve_path_case_insensitive(parent, &format!("{}.{}", base, ext)) {
+                return Some(matched.to_string_lossy().to_string());
             }
         }
     }
@@ -434,27 +446,10 @@ fn resolve_full_audio_file(parent: &Path, specified: Option<&str>) -> Option<Str
 }
 
 fn resolve_media_file(parent: &Path, specified: Option<&str>, valid_extensions: &[&str]) -> Option<String> {
-    // 1. If specified in header, check directly
+    // 1. If specified in header, check directly / case-insensitively
     if let Some(name) = specified {
-        let trimmed = name.trim().trim_matches('"');
-        if !trimmed.is_empty() {
-            let direct = parent.join(trimmed);
-            if direct.is_file() {
-                return Some(direct.to_string_lossy().to_string());
-            }
-            // Case-insensitive match in folder
-            if let Ok(entries) = std::fs::read_dir(parent) {
-                for entry in entries.flatten() {
-                    let p = entry.path();
-                    if p.is_file() {
-                        if let Some(file_name) = p.file_name().and_then(|n| n.to_str()) {
-                            if file_name.eq_ignore_ascii_case(trimmed) {
-                                return Some(p.to_string_lossy().to_string());
-                            }
-                        }
-                    }
-                }
-            }
+        if let Some(matched) = resolve_path_case_insensitive(parent, name) {
+            return Some(matched.to_string_lossy().to_string());
         }
     }
 
@@ -1014,7 +1009,8 @@ pub fn run() {
     let is_headless = std::env::args().any(|a| a == "--headless") || std::env::var("AURA_HEADLESS").map(|v| v == "1" || v == "true").unwrap_or(false);
 
     let mut builder = tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init());
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init());
 
     #[cfg(debug_assertions)]
     {
@@ -1092,5 +1088,30 @@ mod tests {
 
         tracing::warn!("Sample rust warning message");
         debug_console("error".to_string(), "Sample webview error message".to_string(), Some("at test:1:1".to_string()));
+    }
+
+    #[test]
+    fn test_resolve_path_case_insensitive() {
+        let temp_dir = std::env::temp_dir().join(format!("aura_test_case_{}", std::process::id()));
+        let sub_dir = temp_dir.join("AudioSub");
+        std::fs::create_dir_all(&sub_dir).unwrap();
+        let target_file = sub_dir.join("MySongTrack.MP3");
+        std::fs::write(&target_file, b"test content").unwrap();
+
+        // Exact match
+        assert!(resolve_path_case_insensitive(&temp_dir, "AudioSub/MySongTrack.MP3").is_some());
+
+        // Different case with forward slashes
+        assert!(resolve_path_case_insensitive(&temp_dir, "audiosub/mysongtrack.mp3").is_some());
+
+        // Windows-style backslashes with mixed case
+        assert!(resolve_path_case_insensitive(&temp_dir, "AudioSub\\mysongtrack.MP3").is_some());
+        assert!(resolve_path_case_insensitive(&temp_dir, "AUDIOSUB\\MYSONGTRACK.mp3").is_some());
+
+        // Non-existent file
+        assert!(resolve_path_case_insensitive(&temp_dir, "audiosub/other.mp3").is_none());
+
+        // Cleanup
+        let _ = std::fs::remove_dir_all(temp_dir);
     }
 }

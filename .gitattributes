@@ -1,0 +1,13 @@
+# Force line endings to LF on all checkouts (prevent Windows CRLF issues with golden tests and fixtures)
+* text=auto eol=lf
+
+# Audio and media binary files
+*.wav binary
+*.flac binary
+*.mp3 binary
+*.ogg binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary

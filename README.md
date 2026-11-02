@@ -82,16 +82,16 @@ karaoke_ai/
 
 ```bash
 # Run full verification suite (Rust tests + frontend build/leak check + harness self-test + native UI test)
-./scripts/verify.sh
+pnpm verify
 
 # Run only Rust workspace tests
 cargo test --workspace
 
 # Run standalone Dev Harness self-test (exercises app lifecycle, screenshot, and console inspection)
-node tools/dev-harness/selftest.ts
+pnpm harness:selftest
 
 # Run Dev Harness E2E smoke walk (exercises lobby, playback, fake mic streaming, and pitch tracking)
-node tools/dev-harness/smokewalk.ts
+pnpm harness:smokewalk
 ```
 
 The Dev Harness (`tools/dev-harness/main.ts`) runs as a standalone Model Context Protocol (MCP) server over stdio for AI agent automation and interactive testing via WebDriver.
@@ -121,5 +121,6 @@ To add a new downloader or database plugin:
 
 - **[docs/UX_CONCEPT.md](docs/UX_CONCEPT.md)**: Target UX architecture, 1080p TV layout, and domain model (party vs. mics, song parts, scoring).
 - **[docs/ROADMAP.md](docs/ROADMAP.md)**: Phased transition roadmap from legacy code to the After Hours design system.
+- **[docs/PLATFORMS.md](docs/PLATFORMS.md)**: Platform architecture, supported OS versions, subsystem matrix, and cross-platform review checklist.
 - **[AGENTS.md](AGENTS.md)**: Fast onboarding guide, architecture map, core invariants, dev harness commands, and verification protocols.
 - **[docs/ARCHITECTURE_AND_LEARNINGS.md](docs/ARCHITECTURE_AND_LEARNINGS.md)**: Deep technical manual covering McLeod Pitch Method (MPM) DSP mathematics, human vocal tract physiology, latency compensation, and engineering post-mortems.
