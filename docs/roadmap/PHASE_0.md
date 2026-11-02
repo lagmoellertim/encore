@@ -679,4 +679,24 @@ Spike execution in `tools/dev-harness/spike.ts` confirmed all 6 items without ne
 - Updated dev harness smoke walk (`tools/dev-harness/smokewalk.ts`) to initialize dual fake mics with identical base names, configure them for P1 and P2 in Duet Battle mode, and verify concurrent pitch tracking and scoring during gameplay.
 - Full verification passed (`pnpm verify` / `./scripts/verify.sh` [Rust workspace tests: 27 passed, frontend build + leak checks, dev harness self-test, native desktop UI test] and `pnpm harness:smokewalk`).
 
+### 0.18 All audio through the Rust engine (2026-11-02)
+
+- Built persistent `AudioEngine` in `crates/karaoke-audio/src/engine.rs` owning a single, persistent CPAL output stream for the application lifetime.
+- Implemented three mixer buses with independent gains, master gain, and DSP limiter:
+  - `music`: song playback session (`SongSession`) rendered through linear interpolation resampling with active clock counting rendered frames.
+  - `preview`: streaming preview playback with 1-second smooth fade-in and 300 ms crossfade between consecutive song tracks.
+  - `sfx`: UI sound effect voices with polyphony strictly capped at 4 simultaneous voices.
+  - Master bus: applies master gain (starts at 0.0 when muted via `AURA_MUTE=1` / `--mute` / `--no-audio`) and continuous C^1 `soft_clip` limiter. When muted, output buffers contain strictly zero samples while playback clock continues advancing.
+- Integrated `SongSession` into `MediaPlaybackManager`: song playback attaches to the persistent audio engine rather than opening independent CPAL streams. Timing semantics, video synchronization, and hardware clock are preserved with zero drift.
+- Implemented output device following and auto-reopening in `AudioEngine`: background monitor loop detects system default output changes and stream errors, recreating the CPAL output stream on the new device while the song session, clock, and playback state survive seamlessly.
+- Pre-rendered default UI sound WAV files (48 kHz, 16-bit stereo PCM) in `crates/karaoke-audio/assets/ui-sounds/*.wav` via `tools/render-ui-sounds/render.ts` and embedded them into the binary via `include_bytes!`. Added runtime override support checking `<app data dir>/ui-sounds/<kind>.<ext>` (`wav`, `flac`, `ogg`) with automatic fallback to embedded defaults if unreadable or missing.
+- Added Tauri commands `preview_play`, `preview_stop`, `ui_sound`, and `ui_sound_config`, registering them in `apps/desktop/src-tauri/src/lib.rs` and exposing them through `apps/desktop/src/services/api.ts`.
+- Migrated frontend away from webview audio APIs:
+  - Rewrote `apps/desktop/src/audio/gameAudio.ts` to dispatch `ui_sound` and `ui_sound_config` to Rust, preserving the identical method API for all UI screens while completely removing `AudioContext` and Web Audio oscillators.
+  - Simplified `apps/desktop/src/hooks/useAudioPreview.ts` to a thin debounce wrapper calling `previewPlay` and `previewStop`, completely removing `new Audio()`, `HTMLAudioElement`, manual intervals, and frontend mute checks.
+- Extended `scripts/verify.ts` with `checkAudioEngineGuard()`, enforcing that `apps/desktop/src` contains zero instances of `new Audio(`, `AudioContext`, `<audio`, or unmuted `<video`.
+- Updated `debug_state` in Tauri backend and dev harness `app_state` to report active audio engine state: `active_sources`, `bus_gains`, `master_gain`, and `output_device`.
+- All verification checks passed: `pnpm verify` (Rust workspace tests: 30 passed, frontend build + audio engine guard + bundle leak checks, dev harness self-test, native desktop UI test), `pnpm check-release`, and `pnpm harness:smokewalk`.
+
+
 

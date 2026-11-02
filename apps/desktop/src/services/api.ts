@@ -437,5 +437,45 @@ export async function savePitchDebugTrace(traceJson: string): Promise<string> {
   return 'debug_pitch_trace.json';
 }
 
+export async function previewPlay(
+  audioPath: string,
+  vocalsPath?: string,
+  startMs?: number
+): Promise<void> {
+  if (isTauri()) {
+    await invoke('preview_play', {
+      audioPath,
+      vocalsPath: vocalsPath || null,
+      startMs: startMs !== undefined ? startMs : null,
+    });
+  }
+}
+
+export async function previewStop(): Promise<void> {
+  if (isTauri()) {
+    await invoke('preview_stop');
+  }
+}
+
+export async function playUiSound(
+  kind: 'navigate' | 'confirm' | 'cancel' | 'tab' | 'toggle' | 'start'
+): Promise<void> {
+  if (isTauri()) {
+    await invoke('ui_sound', { kind });
+  }
+}
+
+export async function setUiSoundConfig(
+  volume?: number,
+  muted?: boolean
+): Promise<void> {
+  if (isTauri()) {
+    await invoke('ui_sound_config', {
+      volume: volume !== undefined ? volume : null,
+      muted: muted !== undefined ? muted : null,
+    });
+  }
+}
+
 
 

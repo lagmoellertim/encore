@@ -223,5 +223,20 @@ export interface RuntimeFlags {
   muted: boolean;
 }
 
+export type UiSoundKind = 'navigate' | 'confirm' | 'cancel' | 'tab' | 'toggle' | 'start';
+
+export interface BusGains {
+  music: number;
+  preview: number;
+  sfx: number;
+}
+
+export interface AudioEngineState {
+  active_sources: string[];
+  bus_gains: BusGains;
+  master_gain: number;
+  output_device?: string;
+}
+
 
 

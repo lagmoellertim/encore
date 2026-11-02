@@ -54,6 +54,41 @@ function checkReleaseBinaryLeak(): void {
   }
 }
 
+function checkAudioEngineGuard(): void {
+  const srcDir = path.resolve('apps/desktop/src');
+  const files: string[] = [];
+
+  function scanDir(dir: string) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        scanDir(fullPath);
+      } else if (/\.(tsx?|jsx?|html)$/.test(entry.name)) {
+        files.push(fullPath);
+      }
+    }
+  }
+  scanDir(srcDir);
+
+  const forbiddenPatterns = [
+    { regex: /new\s+Audio\s*\(/, name: 'new Audio()' },
+    { regex: /\bAudioContext\b/, name: 'AudioContext' },
+    { regex: /<audio\b/, name: '<audio> element' },
+    { regex: /<video\b(?![^>]*\bmuted\b)/, name: 'unmuted <video> element' },
+  ];
+
+  for (const file of files) {
+    const content = fs.readFileSync(file, 'utf8');
+    for (const { regex, name } of forbiddenPatterns) {
+      if (regex.test(content)) {
+        throw new Error(
+          `Audio engine guard violation in ${path.relative(process.cwd(), file)}: forbidden ${name} found. Every sound must go through the Rust audio engine!`
+        );
+      }
+    }
+  }
+}
+
 function main() {
   const env: NodeJS.ProcessEnv = { ...process.env };
 
@@ -67,6 +102,7 @@ function main() {
 
   console.log('===> [2/4] Building Desktop App (TypeScript + Vite) & Checking Leaks...');
   execSync('pnpm --filter aura-desktop build', { stdio: 'inherit', env });
+  checkAudioEngineGuard();
   checkFrontendBundleLeak();
   checkReleaseBinaryLeak();
 

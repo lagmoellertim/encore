@@ -37,6 +37,7 @@ pnpm-debug.log*
 # Generated Large Audio Stems (CCE / Phase Inversion output)
 *.wav
 !crates/karaoke-audio/tests/fixtures/*.wav
+!crates/karaoke-audio/assets/ui-sounds/*.wav
 
 # Playwright MCP artifacts
 .playwright-mcp/

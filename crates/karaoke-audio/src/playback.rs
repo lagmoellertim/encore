@@ -53,7 +53,7 @@ pub fn open_audio_stream<P: AsRef<Path>>(path: P) -> Result<StreamingAudio> {
     open_audio_stream_with_pitch(path, 0)
 }
 
-fn try_decode_wav(bytes: &[u8]) -> Option<Vec<f32>> {
+pub fn try_decode_wav(bytes: &[u8]) -> Option<(u32, Vec<f32>)> {
     if bytes.len() < 44 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return None;
     }
@@ -61,6 +61,7 @@ fn try_decode_wav(bytes: &[u8]) -> Option<Vec<f32>> {
     let mut cursor = 12;
     let mut format_tag = 1u16;
     let mut channels = 2u16;
+    let mut sample_rate = 44100u32;
     let mut bits_per_sample = 16u16;
     let mut data_offset = 0usize;
     let mut data_len = 0usize;
@@ -74,6 +75,7 @@ fn try_decode_wav(bytes: &[u8]) -> Option<Vec<f32>> {
         if chunk_id == b"fmt " && chunk_size >= 16 {
             format_tag = u16::from_le_bytes(bytes[chunk_data_start..chunk_data_start + 2].try_into().ok()?);
             channels = u16::from_le_bytes(bytes[chunk_data_start + 2..chunk_data_start + 4].try_into().ok()?);
+            sample_rate = u32::from_le_bytes(bytes[chunk_data_start + 4..chunk_data_start + 8].try_into().ok()?);
             bits_per_sample = u16::from_le_bytes(bytes[chunk_data_start + 14..chunk_data_start + 16].try_into().ok()?);
         } else if chunk_id == b"data" {
             data_offset = chunk_data_start;
@@ -93,49 +95,63 @@ fn try_decode_wav(bytes: &[u8]) -> Option<Vec<f32>> {
 
     if bits_per_sample == 16 && format_tag == 1 {
         let count = data_len / 2;
-        let pcm_slice: &[i16] = unsafe {
-            std::slice::from_raw_parts(raw_data.as_ptr() as *const i16, count)
-        };
         if channels == 1 {
             samples.reserve_exact(count * 2);
-            for &s in pcm_slice {
-                let f = s as f32 / 32768.0;
-                samples.push(f);
-                samples.push(f);
+            for chunk in raw_data[..count * 2].chunks_exact(2) {
+                let s = i16::from_le_bytes([chunk[0], chunk[1]]) as f32 / 32768.0;
+                samples.push(s);
+                samples.push(s);
             }
         } else if channels == 2 {
-            samples = pcm_slice.iter().map(|&s| s as f32 / 32768.0).collect();
+            samples.reserve_exact(count);
+            for chunk in raw_data[..count * 2].chunks_exact(2) {
+                samples.push(i16::from_le_bytes([chunk[0], chunk[1]]) as f32 / 32768.0);
+            }
         } else {
             let ch = channels as usize;
-            for frame in pcm_slice.chunks(ch) {
-                samples.push(frame[0] as f32 / 32768.0);
-                samples.push(frame.get(1).copied().unwrap_or(frame[0]) as f32 / 32768.0);
+            for frame_chunk in raw_data[..count * 2].chunks_exact(ch * 2) {
+                let l = i16::from_le_bytes([frame_chunk[0], frame_chunk[1]]) as f32 / 32768.0;
+                let r = if ch > 1 {
+                    i16::from_le_bytes([frame_chunk[2], frame_chunk[3]]) as f32 / 32768.0
+                } else {
+                    l
+                };
+                samples.push(l);
+                samples.push(r);
             }
         }
     } else if bits_per_sample == 32 && format_tag == 3 {
         let count = data_len / 4;
-        let pcm_slice: &[f32] = unsafe {
-            std::slice::from_raw_parts(raw_data.as_ptr() as *const f32, count)
-        };
         if channels == 1 {
-            for &s in pcm_slice {
+            samples.reserve_exact(count * 2);
+            for chunk in raw_data[..count * 4].chunks_exact(4) {
+                let s = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
                 samples.push(s);
                 samples.push(s);
             }
         } else if channels == 2 {
-            samples.extend_from_slice(pcm_slice);
+            samples.reserve_exact(count);
+            for chunk in raw_data[..count * 4].chunks_exact(4) {
+                samples.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+            }
         } else {
             let ch = channels as usize;
-            for frame in pcm_slice.chunks(ch) {
-                samples.push(frame[0]);
-                samples.push(frame.get(1).copied().unwrap_or(frame[0]));
+            for frame_chunk in raw_data[..count * 4].chunks_exact(ch * 4) {
+                let l = f32::from_le_bytes([frame_chunk[0], frame_chunk[1], frame_chunk[2], frame_chunk[3]]);
+                let r = if ch > 1 {
+                    f32::from_le_bytes([frame_chunk[4], frame_chunk[5], frame_chunk[6], frame_chunk[7]])
+                } else {
+                    l
+                };
+                samples.push(l);
+                samples.push(r);
             }
         }
     } else {
         return None;
     }
 
-    Some(samples)
+    Some((sample_rate, samples))
 }
 
 /// Opens an audio stream with optional phase-locked key transposition without altering tempo.
@@ -150,8 +166,7 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
         .with_context(|| format!("Failed to read audio file: {:?}", path_ref))?;
 
     // Fast-path: RIFF/WAVE parsing (runs in 5ms)
-    if let Some(decoded) = try_decode_wav(&file_bytes) {
-        let sample_rate = 44100;
+    if let Some((sample_rate, decoded)) = try_decode_wav(&file_bytes) {
         let total_f = decoded.len() / 2;
 
         if pitch_shift_semitones == 0 {
@@ -430,8 +445,8 @@ pub fn decode_all_interleaved<P: AsRef<Path>>(path: P) -> Result<(u32, Vec<f32>)
     let file_bytes = std::fs::read(path_ref)
         .with_context(|| format!("Failed to read audio file: {:?}", path_ref))?;
 
-    if let Some(decoded) = try_decode_wav(&file_bytes) {
-        return Ok((44100, decoded));
+    if let Some((sample_rate, decoded)) = try_decode_wav(&file_bytes) {
+        return Ok((sample_rate, decoded));
     }
 
     let cursor = std::io::Cursor::new(file_bytes);
@@ -996,12 +1011,14 @@ impl AudioPlaybackEngine {
 }
 
 pub struct MediaPlaybackManager {
-    audio: AudioPlaybackEngine,
+    engine: Arc<crate::engine::AudioEngine>,
+    session: Arc<crate::engine::SongSession>,
     video: Option<crate::video::VideoEngine>,
 }
 
 impl MediaPlaybackManager {
     pub async fn start(
+        engine: Arc<crate::engine::AudioEngine>,
         backing_path: String,
         vocals_path: Option<String>,
         video_path_or_url: Option<String>,
@@ -1010,6 +1027,7 @@ impl MediaPlaybackManager {
         start_ms: f64,
     ) -> Result<Self> {
         Self::start_full(
+            engine,
             backing_path,
             vocals_path,
             video_path_or_url,
@@ -1017,12 +1035,12 @@ impl MediaPlaybackManager {
             initial_vocal_volume,
             start_ms,
             None,
-            None,
         )
         .await
     }
 
     pub async fn start_full(
+        engine: Arc<crate::engine::AudioEngine>,
         backing_path: String,
         vocals_path: Option<String>,
         video_path_or_url: Option<String>,
@@ -1030,7 +1048,6 @@ impl MediaPlaybackManager {
         initial_vocal_volume: f32,
         start_ms: f64,
         pitch_shift_semitones: Option<i32>,
-        initial_master_gain: Option<f32>,
     ) -> Result<Self> {
         // Open streaming audio decoders (with synchronized multi-channel phase locking)
         let bp = backing_path.clone();
@@ -1055,14 +1072,14 @@ impl MediaPlaybackManager {
             (b, v)
         };
 
-        let audio = AudioPlaybackEngine::new_full(
+        let session = Arc::new(crate::engine::SongSession::new(
             backing,
             vocals,
             initial_vocal_volume,
             start_ms,
-            initial_master_gain,
-        )?;
-        let clock = audio.clock();
+        ));
+        engine.attach_song(Arc::clone(&session));
+        let clock = session.clock();
 
         // All video sources (local files and live streams alike) are decoded by
         // the hardware-accelerated Rust VideoEngine and streamed over WebSocket to WebGL Canvas.
@@ -1086,9 +1103,13 @@ impl MediaPlaybackManager {
             None
         };
 
-        audio.play();
+        session.play();
 
-        Ok(Self { audio, video })
+        Ok(Self {
+            engine,
+            session,
+            video,
+        })
     }
 
     pub fn video_stream_url(&self) -> Option<String> {
@@ -1096,15 +1117,15 @@ impl MediaPlaybackManager {
     }
 
     pub fn play(&self) {
-        self.audio.play();
+        self.session.play();
     }
 
     pub fn pause(&self) {
-        self.audio.pause();
+        self.session.pause();
     }
 
     pub async fn seek(&self, position_ms: f64) -> Result<()> {
-        self.audio.seek(position_ms);
+        self.session.seek(position_ms);
         if let Some(v) = &self.video {
             v.seek(position_ms).await?;
         }
@@ -1112,23 +1133,24 @@ impl MediaPlaybackManager {
     }
 
     pub fn set_vocal_volume(&self, volume: f32) {
-        self.audio.set_vocal_volume(volume);
+        self.session.set_vocal_volume(volume);
     }
 
     pub fn set_master_gain(&self, gain: f32) {
-        self.audio.set_master_gain(gain);
+        self.engine.set_master_gain(gain);
     }
 
     pub fn master_gain(&self) -> f32 {
-        self.audio.master_gain()
+        self.engine.master_gain()
     }
 
     pub fn state(&self) -> PlaybackState {
-        self.audio.state()
+        self.session.state(self.engine.master_gain())
     }
 
     pub async fn stop(&mut self) {
-        self.audio.pause();
+        self.session.pause();
+        self.engine.detach_song();
         if let Some(v) = self.video.take() {
             v.stop().await;
         }

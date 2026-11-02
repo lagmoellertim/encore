@@ -1,9 +1,9 @@
 use crossbeam_channel::unbounded;
 use karaoke_audio::{
     list_input_devices, start_mic_pitch_tracking_full,
-    AudioDeviceInfo, ChannelRoute,
+    AudioDeviceInfo, AudioEngine, ChannelRoute,
     MediaPlaybackManager, MicPitchStream, PlaybackState,
-    PlayerPitchEvent,
+    PlayerPitchEvent, UiSoundKind,
 };
 use karaoke_core::{decode_song_bytes, parse_ultrastar_txt, PitchResult, Song};
 use serde::{Deserialize, Serialize};
@@ -53,6 +53,7 @@ pub struct AppState {
     pub active_mics: Arc<Mutex<HashMap<String, MicPitchStream>>>,
     pub library_paths: Arc<Mutex<Vec<PathBuf>>>,
     pub media_player: Arc<tokio::sync::Mutex<Option<MediaPlaybackManager>>>,
+    pub audio_engine: Arc<AudioEngine>,
 }
 
 pub fn get_default_user_library_dir() -> PathBuf {
@@ -654,9 +655,9 @@ async fn start_media_playback(
 
     let is_muted = std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
         || std::env::args().any(|a| a == "--no-audio" || a == "--mute");
-    let master_gain = if is_muted { 0.0 } else { 1.0 };
 
     let manager = MediaPlaybackManager::start_full(
+        Arc::clone(&state.audio_engine),
         backing_path,
         vocals_path,
         resolved_video_path,
@@ -664,7 +665,6 @@ async fn start_media_playback(
         initial_vocal_volume.unwrap_or(if is_muted { 0.0 } else { 0.5 }),
         start_ms.unwrap_or(0.0),
         pitch_shift_semitones,
-        Some(master_gain),
     )
     .await
     .map_err(|e| format!("Failed to start media playback: {:#}", e))?;
@@ -758,7 +758,46 @@ fn get_runtime_flags() -> RuntimeFlags {
 }
 
 #[tauri::command]
+fn preview_play(
+    state: State<'_, AppState>,
+    audio_path: String,
+    vocals_path: Option<String>,
+    start_ms: Option<f64>,
+) -> Result<(), String> {
+    state
+        .audio_engine
+        .preview_play(audio_path, vocals_path, start_ms)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn preview_stop(state: State<'_, AppState>) -> Result<(), String> {
+    state.audio_engine.preview_stop();
+    Ok(())
+}
+
+#[tauri::command]
+fn ui_sound(state: State<'_, AppState>, kind: String) -> Result<(), String> {
+    let sound_kind = kind
+        .parse::<UiSoundKind>()
+        .map_err(|e| e.to_string())?;
+    state.audio_engine.play_ui_sound(sound_kind);
+    Ok(())
+}
+
+#[tauri::command]
+fn ui_sound_config(
+    state: State<'_, AppState>,
+    volume: Option<f32>,
+    muted: Option<bool>,
+) -> Result<(), String> {
+    state.audio_engine.set_ui_sound_config(volume, muted);
+    Ok(())
+}
+
+#[tauri::command]
 async fn set_media_master_volume(state: State<'_, AppState>, volume: f32) -> Result<(), String> {
+    state.audio_engine.set_master_gain(volume);
     let lock = state.media_player.lock().await;
     if let Some(player) = lock.as_ref() {
         player.set_master_gain(volume);
@@ -843,6 +882,7 @@ pub struct DebugState {
     pub playback_state: Option<PlaybackState>,
     pub library_paths: Vec<String>,
     pub library_song_count: usize,
+    pub audio_engine: karaoke_audio::AudioEngineState,
 }
 
 #[cfg(debug_assertions)]
@@ -879,6 +919,7 @@ async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, String> {
         playback_state,
         library_paths,
         library_song_count: scanned_songs.len(),
+        audio_engine: state.audio_engine.debug_state(),
     })
 }
 
@@ -940,10 +981,19 @@ pub fn run() {
 
     let initial_paths = load_saved_library_paths();
 
+    let custom_data_dir = std::env::var("AURA_DATA_DIR")
+        .ok()
+        .map(|s| PathBuf::from(s.trim().to_string()))
+        .filter(|p| !p.as_os_str().is_empty());
+    let app_data_dir = custom_data_dir.or_else(|| dirs::data_dir().map(|d| d.join("AuraKaraoke")));
+    let audio_engine = karaoke_audio::AudioEngine::new(app_data_dir.as_deref())
+        .expect("error initializing AudioEngine");
+
     let state = AppState {
         active_mics: Arc::new(Mutex::new(HashMap::new())),
         library_paths: Arc::new(Mutex::new(initial_paths)),
         media_player: Arc::new(tokio::sync::Mutex::new(None)),
+        audio_engine,
     };
 
     let is_headless = std::env::args().any(|a| a == "--headless") || std::env::var("AURA_HEADLESS").map(|v| v == "1" || v == "true").unwrap_or(false);
@@ -996,6 +1046,10 @@ pub fn run() {
             set_media_master_volume,
             set_media_vocal_volume,
             get_media_playback_state,
+            preview_play,
+            preview_stop,
+            ui_sound,
+            ui_sound_config,
             #[cfg(debug_assertions)]
             record_voice_debug_sample,
             #[cfg(debug_assertions)]
