@@ -390,7 +390,7 @@ frontend  1.7 ─────► (1.2) ─► 1.8 ─► 1.9 ─► 1.10 ──�
 - Integrated `pad_input` and `pad_devices` listeners into `apps/desktop/src/hooks/useGameInput.ts`, enabling `press_pad` to navigate song select, lobby, gameplay, and results in the hidden window (exercised in `pnpm harness:smokewalk`).
 - Documented Linux evdev permissions requirement (`/dev/input/event*` access via udev `uaccess`) in `docs/PLATFORMS.md`.
 - All checks pass: `cargo test --workspace` (including all unit & golden tests), `pnpm check-release`, `pnpm harness:smokewalk`, and `pnpm verify`.
-- **Follow-up for product owner:** physical controller hardware check (Xbox, DualSense, Switch Pro) to finalize the go/no-go on physical hardware.
+- **Spike outcome & Hardware check: GO.** Verified on physical hardware by product owner (PlayStation controller: positions consistent, navigation, confirm/cancel, actions, and menu responsive, clean lifecycle and hotplug detection). In automated testing, `press_pad` drives the legacy flow through the hidden window.
 
 ### Carried over from Phase 0 (2026-11-02)
 
