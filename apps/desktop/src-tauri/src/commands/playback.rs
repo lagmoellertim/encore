@@ -1,0 +1,214 @@
+use crate::error::AppError;
+use crate::state::AppState;
+use karaoke_audio::{MediaPlaybackManager, PlaybackState, UiSoundKind};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter, State};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MediaSessionInfo {
+    pub video_stream_url: Option<String>,
+    pub duration_ms: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RuntimeFlags {
+    pub headless: bool,
+    pub muted: bool,
+}
+
+#[tauri::command]
+pub async fn start_media_playback(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    backing_path: String,
+    vocals_path: Option<String>,
+    video_path_or_url: Option<String>,
+    videogap_ms: Option<f64>,
+    initial_vocal_volume: Option<f32>,
+    start_ms: Option<f64>,
+    pitch_shift_semitones: Option<i32>,
+) -> Result<MediaSessionInfo, AppError> {
+    let mut player_lock = state.media_player.lock().await;
+    if let Some(mut old) = player_lock.take() {
+        old.stop().await;
+    }
+
+    let resolved_video_path = video_path_or_url.map(|v| {
+        let is_stream = v.starts_with("rtsp://")
+            || v.starts_with("rtmp://")
+            || v.starts_with("srt://")
+            || v.starts_with("http://")
+            || v.starts_with("https://");
+        if !is_stream && !v.starts_with('/') {
+            if let Some(parent) = Path::new(&backing_path).parent() {
+                let candidate = parent.join(&v);
+                if candidate.is_file() {
+                    return candidate.to_string_lossy().to_string();
+                }
+            }
+        }
+        v
+    });
+
+    let is_muted = std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
+        || std::env::args().any(|a| a == "--no-audio" || a == "--mute");
+
+    let manager = MediaPlaybackManager::start_full(
+        Arc::clone(&state.audio_engine),
+        backing_path,
+        vocals_path,
+        resolved_video_path,
+        videogap_ms,
+        initial_vocal_volume.unwrap_or(if is_muted { 0.0 } else { 0.5 }),
+        start_ms.unwrap_or(0.0),
+        pitch_shift_semitones,
+    )
+    .await
+    .map_err(|e| AppError::internal(format!("Failed to start media playback: {:#}", e)))?;
+
+    let video_stream_url = manager.video_stream_url();
+    let state_init = manager.state();
+    let duration_ms = state_init.duration_ms;
+
+    *player_lock = Some(manager);
+    drop(player_lock);
+
+    let player_arc = Arc::clone(&state.media_player);
+    let app_handle = app.clone();
+
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(tokio::time::Duration::from_millis(40));
+        loop {
+            interval.tick().await;
+            let lock = player_arc.lock().await;
+            if let Some(player) = lock.as_ref() {
+                let s = player.state();
+                let _ = app_handle.emit("playback-tick", &s);
+                if s.finished {
+                    break;
+                }
+            } else {
+                break;
+            }
+        }
+    });
+
+    Ok(MediaSessionInfo {
+        video_stream_url,
+        duration_ms,
+    })
+}
+
+#[tauri::command]
+pub async fn pause_media_playback(state: State<'_, AppState>) -> Result<(), AppError> {
+    let lock = state.media_player.lock().await;
+    if let Some(player) = lock.as_ref() {
+        player.pause();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn resume_media_playback(state: State<'_, AppState>) -> Result<(), AppError> {
+    let lock = state.media_player.lock().await;
+    if let Some(player) = lock.as_ref() {
+        player.play();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn seek_media_playback(state: State<'_, AppState>, position_ms: f64) -> Result<(), AppError> {
+    let lock = state.media_player.lock().await;
+    if let Some(player) = lock.as_ref() {
+        player.seek(position_ms).await.map_err(|e| AppError::internal(e.to_string()))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn stop_media_playback(state: State<'_, AppState>) -> Result<(), AppError> {
+    let mut lock = state.media_player.lock().await;
+    if let Some(mut player) = lock.take() {
+        player.stop().await;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_runtime_flags() -> RuntimeFlags {
+    let is_headless = std::env::args().any(|a| a == "--headless")
+        || std::env::var("AURA_HEADLESS").map(|v| v == "1" || v == "true").unwrap_or(false);
+    let is_muted = std::env::args().any(|a| a == "--no-audio" || a == "--mute")
+        || std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false);
+
+    RuntimeFlags {
+        headless: is_headless,
+        muted: is_muted,
+    }
+}
+
+#[tauri::command]
+pub fn preview_play(
+    state: State<'_, AppState>,
+    audio_path: String,
+    vocals_path: Option<String>,
+    start_ms: Option<f64>,
+) -> Result<(), AppError> {
+    state
+        .audio_engine
+        .preview_play(audio_path, vocals_path, start_ms)
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
+#[tauri::command]
+pub fn preview_stop(state: State<'_, AppState>) -> Result<(), AppError> {
+    state.audio_engine.preview_stop();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn ui_sound(state: State<'_, AppState>, kind: String) -> Result<(), AppError> {
+    let sound_kind = kind
+        .parse::<UiSoundKind>()
+        .map_err(|e| AppError::parse(e.to_string()))?;
+    state.audio_engine.play_ui_sound(sound_kind);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn ui_sound_config(
+    state: State<'_, AppState>,
+    volume: Option<f32>,
+    muted: Option<bool>,
+) -> Result<(), AppError> {
+    state.audio_engine.set_ui_sound_config(volume, muted);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_media_master_volume(state: State<'_, AppState>, volume: f32) -> Result<(), AppError> {
+    state.audio_engine.set_master_gain(volume);
+    let lock = state.media_player.lock().await;
+    if let Some(player) = lock.as_ref() {
+        player.set_master_gain(volume);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_media_vocal_volume(state: State<'_, AppState>, volume: f32) -> Result<(), AppError> {
+    let lock = state.media_player.lock().await;
+    if let Some(player) = lock.as_ref() {
+        player.set_vocal_volume(volume);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_media_playback_state(state: State<'_, AppState>) -> Result<Option<PlaybackState>, AppError> {
+    let lock = state.media_player.lock().await;
+    Ok(lock.as_ref().map(|p| p.state()))
+}

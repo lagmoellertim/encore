@@ -320,6 +320,21 @@ specs     SPECS.md S1.1 (owner, in parallel) ───────────�
 
 ## Findings
 
+### 1.1 Split `lib.rs` (2026-11-02)
+
+- Split `apps/desktop/src-tauri/src/lib.rs` from ~1.1k lines down to 111 lines (< 150 lines target).
+- Extracted:
+  - `state.rs`: `AppState` definition.
+  - `paths.rs`: `resolve_app_data_dir`, `init_app_data_dir`, `app_data_dir`, `get_default_user_library_dir`, and `get_config_file_path`.
+  - `error.rs`: `AppError { code, message }` with error codes (`not_found`, `io`, `parse`, `device`, `internal`) replacing `Result<_, String>` across Tauri command signatures.
+  - `commands/`:
+    - `library.rs`: `scan_library`, `open_folder_dialog`, `get_library_folders`, `add_library_folder`, `remove_library_folder`, `get_media_base64`, `load_song_file`, `parse_ultrastar_raw`.
+    - `mics.rs`: `get_audio_devices`, `start_mic_stream`, `stop_mic_stream`, `start_microphone`, `stop_microphone`, `start_player_mic`, `stop_player_mic`, `stop_all_mics`.
+    - `playback.rs`: `start_media_playback`, `pause_media_playback`, `resume_media_playback`, `seek_media_playback`, `stop_media_playback`, `get_runtime_flags`, `set_media_master_volume`, `set_media_vocal_volume`, `get_media_playback_state`, `preview_play`, `preview_stop`, `ui_sound`, `ui_sound_config`.
+    - `debug.rs`: debug-only commands gated by `cfg(debug_assertions)` (`record_voice_debug_sample`, `save_pitch_debug_trace`, `debug_console`, `debug_state`, `debug_inject_pitch`).
+  - `library/scan.rs`: `scan_folder_recursive`, `resolve_path_case_insensitive`, and media resolution helpers.
+- All checks pass cleanly: workspace cargo tests (including pitch golden test), release checks (`pnpm check-release`), dev harness smoke walk (`pnpm harness:smokewalk`), and full verification (`pnpm verify`).
+
 ### Carried over from Phase 0 (2026-11-02)
 
 Not measured in Phase 0 (see the review in `PHASE_0.md` Findings); do them in 1.5, which touches the engine's device watcher anyway:
