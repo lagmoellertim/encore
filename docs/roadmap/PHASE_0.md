@@ -291,3 +291,16 @@ Initial `./scripts/verify.sh` execution results:
 - Added webview bootstrap in `apps/desktop/src/main.tsx` intercepting `console.{log,info,warn,error}`, `window.onerror`, and `unhandledrejection` to forward messages via `debug_console` to stderr.
 - Verified in `cargo test -p aura-karaoke` that both Rust `warn!` (`aura_karaoke::tests`) and webview `error` (`webview`) appear on stderr with their respective levels and sources.
 - `./scripts/verify.sh` PASSED across all 3 stages.
+
+### 0.3 Dev harness — spike (2026-11-02)
+
+Spike execution in `tools/dev-harness/spike.ts` confirmed all 6 items without needing fallbacks:
+
+| # | Question / Capability | Result | Notes |
+| :--- | :--- | :--- | :--- |
+| 1 | Free port allocation and spawn | **CONFIRMED** | Bound `:0` to get port (e.g. 64486); app spawned with `TAURI_WEBDRIVER_PORT` and became ready in < 1s. |
+| 2 | Attach WebdriverIO `remote()` | **CONFIRMED** | Direct connection to `127.0.0.1:<port>` opened session cleanly. Fallback to programmatic `@wdio/tauri-service` not needed. |
+| 3 | `executeScript` return values | **CONFIRMED** | Returned primitive values (`40 + 2 = 42`) and DOM state (`document.title = "AuraKaraoke"`). |
+| 4 | `browser.keys(...)` input delivery | **CONFIRMED** | `browser.keys(['ArrowDown', 'Enter'])` triggered native keydown event listeners in the webview. |
+| 5 | Screenshots of hidden window | **CONFIRMED** | `browser.takeScreenshot()` successfully captured 3.8 MB Retina PNG with `AURA_HEADLESS=1` (`window.hide()`). Off-screen window fallback not needed. |
+| 6 | Tauri IPC via `__TAURI_INTERNALS__.invoke` | **CONFIRMED** | Async invocation returned device array from `get_audio_devices` without error. |
