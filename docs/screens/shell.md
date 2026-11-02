@@ -2,7 +2,7 @@
 
 > The frame around every screen: header, hint bar, overlays and toasts. Derived from [../UX_CONCEPT.md](../UX_CONCEPT.md) §4 and §5.8, input map from [../roadmap/SPECS.md](../roadmap/SPECS.md) S1.0. Rules: [../UI_UX_GUIDELINES.md](../UI_UX_GUIDELINES.md). Components: [../DESIGN_SYSTEM.md](../DESIGN_SYSTEM.md).
 
-**Status:** draft 2026-11-02, awaiting approval · planned (`apps/desktop/src/shell/`, steps 1.11 + 1.12) · **Design:** not designed — built from guidelines
+**Status:** approved 2026-11-02 · planned (`apps/desktop/src/shell/`, steps 1.11 + 1.12) · **Design:** not designed — built from guidelines
 
 ## Purpose
 
@@ -170,8 +170,12 @@ The header shows mics, never people. 1, 2 and 4 mics: full-size dots. 8 mics: 8 
 - Toasts: "Mic 2 disconnected" · "Mic 2 is back" · "Song added" · "2 songs added" · "Download failed: Song title"
 - Hint labels as in the table above.
 
+## Decisions (2026-11-02)
+
+1. **LB/RB in Settings** always switch top-level tabs. Settings sections are a list in the left column, reached with Left; `SideNav` no longer takes LB/RB (its note in `DESIGN_SYSTEM.md` changes in 1.12).
+2. **Menu in Mic check closes it**, so Menu toggles the overlay.
+3. **Players and the Downloads tray with the pad:** Players opens from Settings › Players and from the singer picker; the tray from the Get songs tab. The Phase 3 and 5 specs confirm the details.
+
 ## Open questions
 
-1. **LB/RB in Settings.** The `SideNav` in Settings switches sections with LB/RB, but LB/RB also switch top-level tabs. Recommended: LB/RB always switch tabs; Settings sections are a list in the left column, reached with Left. The `SideNav` note in `DESIGN_SYSTEM.md` changes accordingly.
-2. **Menu in Mic check closes it.** Recommended, so Menu toggles the overlay. Alternative: Menu does nothing there.
-3. **Opening Players and the Downloads tray with the pad.** With the header out of the focus graph, the pad has no button for either (the map has none free). Recommended: Players opens from Settings › Players and from the singer picker; the tray from the Get songs tab and from a toast's target. Settled in the Phase 3 and 5 specs.
+None.

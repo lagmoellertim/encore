@@ -174,6 +174,12 @@ Applies the confirmed input map and domain model ([SPECS.md](SPECS.md) S1.0). No
 
 **Done when:** the three documents and `glyphs` describe the same map.
 
+### 1.7b Input map follow-up
+
+1.7 landed before the last S1.0 review was merged, so `UI_UX_GUIDELINES.md` still has the earlier version. Bring §2 (mic colors), §4 (map) and §6 (domain model) in line with [SPECS.md](SPECS.md) S1.0 as it is now: single click on a song sings; Backspace deletes in text fields (footnote ²); Confirm and Back swap together; Steam pads show Xbox labels; the "Rules from the review" list; inputs vs mics, adding by sound, user-chosen ring colors (palette itself in 1.12), stable mic numbers, no mic cap, per-device latency, Part A/B labels. Docs only, any time before 1.9.
+
+**Done when:** the guidelines, the concept and S1.0 describe the same map and domain model.
+
 ### 1.8 Gamepad service in Rust
 
 Gamepads are read in Rust; keyboard and mouse stay in the webview. The meaning of every input is decided in the frontend router (1.9), because it depends on UI state (top overlay, focused text field, focus).
