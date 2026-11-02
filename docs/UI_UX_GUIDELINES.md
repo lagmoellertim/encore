@@ -57,7 +57,7 @@ Full values live in `tokens.json` / `tokens.css`; this is the cheat sheet.
 | Focus / primary | `focus` #D7FF3A lime with `on-focus` text. Focus ring, the one primary button, the selected value, the sung part of a lyric. Never decoration. |
 | Reward | `gold` #FFC94D: golden notes, stars, the leader. Nothing else. |
 | Warnings | `warn` #FFB547, always with an icon or in a sentence (so it's never confused with Mic 3). Use `Notice`. |
-| Mic colors | `mic-1` cyan · `mic-2` pink · `mic-3` amber · `mic-4` violet · `mic-5` mint · `mic-6` coral · `mic-7` blue · `mic-8` magenta. Cycle after 8 via `micColor(n)`. **The mic number is always shown with the color.** |
+| Mic colors | Each mic's color is **chosen by the user** to match the colored ring on the physical mic, from a palette of ~12 named ring colors (red, blue, green, yellow, orange, purple, pink, cyan, white, grey, mint, magenta) that stay clearly apart from lime, gold and `warn`. Until that palette is designed (Phase 2.4), the tokens are `mic-1` cyan · `mic-2` pink · `mic-3` amber · `mic-4` violet · `mic-5` mint · `mic-6` coral · `mic-7` blue · `mic-8` magenta. Never derive a color from a player. **The mic number is always shown with the color.** |
 | Over video | `scrim` on the background, `lane` for pitch lanes, `overlay` for score cards/lyrics, `pause-scrim` behind dialogs. |
 | Fonts | Bricolage Grotesque (`--font-display`): titles, lyrics, scores, primary labels. Manrope (`--font-sans`): everything else. Use the `ah-text-*` classes (`ah-text-title-l`, `ah-text-body`, …). |
 | Sizes | Body ≥ 20 px. Controls 40 / 64 / 84 / 104 px (`control-s/m/l/xl`); nothing below 44 px except the A–Z rail. |
@@ -140,8 +140,8 @@ Rules:
 | Action | Pad (position · Xbox / PlayStation / Nintendo) | Keyboard | Mouse |
 | --- | --- | --- | --- |
 | Move focus | D-pad, left stick (with repeat) | Arrows | Hover moves logical focus (no ring) |
-| Confirm / sing | Bottom face · A / ✕ / B¹ | Enter | Click (double-click a song = sing) |
-| Back | Right face · B / ○ / A¹ | Esc, Backspace | Back button, right-click |
+| Confirm / sing | Bottom face · A / ✕ / B¹ | Enter | Click (a single click on a song sings) |
+| Back | Right face · B / ○ / A¹ | Esc, Backspace² | Back button, right-click |
 | Secondary (favorite, remove mic, …) | Left face · X / □ / Y | F | The item's own button |
 | Search | Top face · Y / △ / X | `/` or Cmd/Ctrl+F | Search field |
 | Previous / next tab or section | LB / RB · L1 / R1 · L / R | Q / E | Click tab |
@@ -151,7 +151,9 @@ Rules:
 | Mic check (outside a song) | Menu · ☰ / Options / + | M | Mic strip |
 | Pause (in a song) | Menu, or Back | Esc, Space, P | Click → pause button |
 
-¹ **Nintendo controllers:** the button *labelled* A sits on the right. Confirm defaults to the right face for Nintendo-family pads and the bottom face for all others. The setting is **Confirm button: Automatic / Bottom / Right**, replacing a plain A/B swap.
+¹ **Nintendo controllers:** the button *labelled* A sits on the right. Confirm defaults to the right face for Nintendo-family pads and the bottom face for all others. The setting is **Confirm button: Automatic / Bottom / Right**, replacing a plain A/B swap. Back always takes the other of the two buttons, so they swap together.
+
+² In a focused text field Backspace deletes text and only Esc goes back. An empty field ignores Backspace, so holding it never closes search.
 
 ### Controller handling
 
@@ -159,11 +161,16 @@ Rules:
 - **Several controllers at once:** any connected controller drives the UI. There's no ownership: controllers don't belong to players, mics do.
 - **Never used:** the Home/Guide button (the OS owns it), stick clicks, the PlayStation touchpad, rumble.
 - **Repeat:** directions repeat after 320 ms, then every 110 ms. Left-stick dead zone 0.5. The right stick scrolls proportionally to how far it's pushed.
+- **Steam controller / Steam Deck:** detected as its own family (`28de`), but v1 shows Xbox labels. Steam's own glyphs come later with the Steam keyboard.
 
 ### Rules & Text input
 
+- **Top face is always Search.** No screen gives it another meaning. Actions like *Preview in this key* (Get Ready) or a result's details (Get Songs, opened with A) are ordinary controls.
+- **On-screen keyboard:** X deletes (secondary), LB/RB move the text cursor (previous/next). Space and *Done* are keys on the grid; Y stays Search and Menu stays Mic check. Right or *Done* moves into the results, Back closes search.
+- **No keyboard combos** apart from Cmd/Ctrl+F (no Cmd/Ctrl+Enter to start).
+- **Pause menu:** Back and Menu both resume (with the count-in), like *Resume*.
 - **Shoulder buttons** act from anywhere on the screen without moving focus.
-- **In text fields:** a physical keyboard types directly; letter shortcuts and WASD movement must not fire while a text field has focus. With a pad, focusing a field opens the on-screen keyboard.
+- **In text fields:** a physical keyboard types directly; letter shortcuts and WASD movement must not fire while a text field has focus, and Backspace deletes instead of going back. With a pad, focusing a field opens the on-screen keyboard.
 - **Why not type-to-search?** It saves one key press, but only if no letter is a shortcut. The alternatives are moving shortcuts onto modifier combos, which can't show as single glyphs in the hint bar, or making letters behave differently by context. Neither is worth it: the pad already needs a button to open search, and `/`, Cmd/Ctrl+F and Y all open it with the field focused.
 - **Modifier safety:** never `preventDefault()` when Cmd/Ctrl/Alt is held; only consume keys a handler actually uses (except Cmd/Ctrl+F for search).
 
@@ -190,12 +197,26 @@ The app owns focus; components only render it (`focused` prop, plus `:focus-visi
 Confirmed 2026-11-02 from [UX_CONCEPT.md](./UX_CONCEPT.md) and [roadmap/SPECS.md](./roadmap/SPECS.md) S1.0.
 
 ```ts
-// Physical hardware microphone: fixed identity, number and color
+// One mono channel of one audio device. Several devices can be used at once.
+// An input is not a mic until someone adds it; unadded inputs never show during play.
+Input {
+  deviceId: string;         // stable device id, never the device name
+  channel: number;          // a 32-channel interface has 32 inputs, a stereo receiver 2
+}
+
+// Per-device settings, shared by every mic on that device
+InputDevice {
+  deviceId: string;
+  latencyMs: number;        // measured per device; default until measured
+}
+
+// An input someone added to the game: fixed number, user-chosen color
 Mic {
-  id: string;               // stable device id + input channel
-  number: number;           // 1-based (Mic 1, Mic 2, ...)
-  color: string;            // micColor(number) — cyan, pink, amber, violet, mint, coral, blue, magenta
+  input: Input;
+  number: number;           // 1-based; stable: removing Mic 2 leaves Mic 1 and Mic 3, a new mic takes the lowest free number
+  color: MicColor;          // palette key picked to match the ring on the physical mic; defaults to one no other mic uses
   gain: number;
+  state: 'connected' | 'missing' | 'needs_identifying';
   level: number;            // live input level (active on listening screens only)
 }
 
@@ -217,8 +238,10 @@ Session {
   leaderboard: SessionScoreRecord[]; // session-scoped scores
 }
 
-// Song parts: scale by part, not by person (solo = 1 part, duet = 2 parts)
-PartId = 'A' | 'B';
+// Song parts: scale by part, not by person (solo = 1 part, duet = 2 parts).
+// Labelled "Part A", "Part B", …; a name from the song file is a subtitle. Never "P1/P2" in the UI.
+// The model allows any number; specs and tests cover 1 and 2, 3+ works without being polished.
+PartId = 'A' | 'B' | string;
 
 // Difficulty per mic slot (easy ±2 st, normal ±1 st, hard ±0.5 st)
 Difficulty = 'easy' | 'normal' | 'hard';
@@ -249,7 +272,7 @@ Song {
   year?: number;
   duration?: string;
   isDuet: boolean;
-  parts: PartId[];          // ['A'] for solo, ['A', 'B'] for duet
+  parts: { id: PartId; name?: string }[]; // [A] solo, [A, B] duet; name from the file (duet singer names)
   art?: SongArtSpec;
 }
 
@@ -273,6 +296,9 @@ ScoreRecord {
 6. **Duet with an empty part:** The guide vocal covers that part.
 7. **Start requirement:** Start requires at least one mic assigned (`≥ 1`). Start is disabled only when zero mics are assigned ("Choose singers first").
 8. **Scope & copy:** All copy refers to **"this session"**, never "tonight".
+9. **Inputs vs mics:** only inputs someone added are mics. Adding is mainly by sound ("Sing into the mic you want to add", listening to every input while that's open), with a list grouped by device as fallback. Nothing becomes a mic automatically; with no mics the header says *Set up mics*. Get Ready's "sing to add a mic" only picks among configured mics that aren't assigned yet.
+10. **No cap on mics.** Layouts are designed and tested for up to 8; colors may repeat past the palette, the number never does.
+11. **Latency belongs to the device**, not the machine; every mic on one device shares it.
 
 ---
 
