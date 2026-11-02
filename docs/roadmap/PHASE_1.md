@@ -17,7 +17,7 @@
 
 ## Rules
 
-Same as Phase 0: one changeset = one commit in dependency order, app always runnable, `verify.sh` + harness smoke walk before each commit, findings at the end instead of widening a changeset. **CI must be green on macOS, Windows and Linux** for every commit. Anything platform-specific goes behind one Rust module with an implementation (or a documented "not supported") for each of the three.
+Same as Phase 0: one changeset = one commit in dependency order, app always runnable, `verify.sh` + harness smoke walk before each commit, findings at the end instead of widening a changeset. Development and testing happen on macOS, but every decision must work on Windows and Linux too: each changeset is reviewed against the platform checklist in `docs/PLATFORMS.md`, and anything platform-specific goes behind one Rust module with an implementation (or a documented "not supported") for each of the three.
 
 Three tracks can run in parallel: **docs/specs** (1.0 → 1.1), **backend** (1.2 → 1.7), **frontend** (1.8 → 1.9). They meet in 1.10 (the shell needs mic levels, settings, router and focus) and 1.11 (components need the approved specs).
 
@@ -80,8 +80,8 @@ The guidelines, the concept and the code disagree today:
 | --- | --- |
 | `UI_UX_GUIDELINES.md` §4 | The table above; "Known gap" note removed once 1.8 lands. |
 | `UI_UX_GUIDELINES.md` §6 domain model | Replaced with the concept's model: mics by number; singers = anonymous / guest / profile; parts A/B/…; difficulty easy/normal/hard; key −6…+6; no modes, no "next in line", no battle. Copy "tonight" → "this session". |
-| `UX_CONCEPT.md` §5.2, §9 | Aligned with the map: no type-to-search, no "hold Y" quick jump, sort on View/S. |
-| `UX_CONCEPT.md` §4 header | Mic strip: configured mics show connected / missing; level only on screens that are listening (see 1.6). |
+| `UX_CONCEPT.md` §5.2, §9 | Done (2026-11-02): aligned with the map. |
+| `UX_CONCEPT.md` §4 header | Done (2026-11-02): mic strip shows connected / missing, level only on listening screens. |
 | `lib.ts` `glyphs` | Families `xbox`, `playstation`, `nintendo`, `generic` for the pad; actions `options` (sort) and `menu` (Mic check / pause); every action has pad/key/mouse labels. |
 
 **Done when:** the three documents and `glyphs` describe the same map.
@@ -236,7 +236,7 @@ Why not the browser Gamepad API: button mapping varies by webview engine and con
 
 | Topic | Detail |
 | --- | --- |
-| Spike first | `gilrs` on **macOS, Windows and Linux (SteamOS)** with an Xbox, a DualSense and a Switch Pro controller: positions consistent, family detectable, input arrives while the window is hidden. On Linux, `gilrs` reads evdev devices, which needs read access to `/dev/input/event*` (normal on SteamOS and most desktops through udev's `uaccess`); document it in `PLATFORMS.md`. **Fallback:** keep the browser Gamepad API inside the router and accept that the pad isn't testable headless. |
+| Spike first | `gilrs` on macOS (and on Windows / the SteamOS machine when at hand; `gilrs` supports all three) with an Xbox, a DualSense and a Switch Pro controller: positions consistent, family detectable, input arrives while the window is hidden. On Linux, `gilrs` reads evdev devices, which needs read access to `/dev/input/event*` (normal on SteamOS and most desktops through udev's `uaccess`); document it in `PLATFORMS.md`. **Fallback:** keep the browser Gamepad API inside the router and accept that the pad isn't testable headless. |
 | Service | A thread polling `gilrs` at ~250 Hz. Buttons normalised to positions (bottom / right / left / top face, LB/RB, LT/RT, View, Menu, D-pad), sticks with a 0.5 dead zone. Steam's virtual controller (vendor `28de`, under Steam Input) reports the family `steam`. |
 | Events | `pad_input { button, pressed, value }` (raw press/release; no meaning, no repeat) and `pad_devices { connected: [{ id, family, name }] }`. Forwarded only while the app window is focused. |
 | Families | From vendor/product ids: `xbox` (`045e`), `playstation` (`054c`), `nintendo` (`057e`), `steam` (`28de`), else `generic`. |

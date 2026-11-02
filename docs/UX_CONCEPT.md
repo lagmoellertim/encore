@@ -1,9 +1,9 @@
 # UX Concept — Screens, Flow and Behaviour
 
-> **Status:** draft for discussion · 2026-11-02 · written from scratch, deliberately ignoring the current implementation and screen specs.
-> Once agreed, each screen below becomes its own spec in `docs/screens/` (from `_TEMPLATE.md`) and this file stays as the map that ties them together.
+> **Status:** agreed · updated 2026-11-02 · written from scratch, deliberately ignoring the old implementation and screen specs. Implementation order: [ROADMAP.md](ROADMAP.md).
+> Each screen below becomes its own spec in `docs/screens/` (from `_TEMPLATE.md`, Phase 1), and this file stays as the map that ties them together.
 
-The only things carried over are product facts, not UI: party karaoke on a TV, read from ~3 m, a group passing mics around, driven by pad, keyboard or mouse alone, players ≠ mics.
+The only things carried over are product facts, not UI: party karaoke on a TV, read from ~3 m, a group passing mics around, driven by pad, keyboard or mouse alone, players ≠ mics. It runs on macOS, Windows and Linux (including SteamOS) and behaves the same on all three.
 
 ---
 
@@ -32,6 +32,8 @@ Plus the jobs the list implies: see how you did (**Results**), get set up the fi
 5. **Everything reachable by pad, keyboard or mouse alone.** Shortcuts exist for speed, never as the only path.
 6. **Never block the party.** Downloads, library scans and calibration run in the background with a visible status; you can keep singing while they run.
 7. **Leave and return to the same place.** Every screen remembers focus, scroll position and filters.
+8. **Same app on every platform.** No screen or flow depends on the OS. The only visible differences are platform conventions: Cmd on macOS vs Ctrl elsewhere, and the controller's own button labels.
+9. **Type as little as possible.** Search shows results after every letter; with a pad, typing happens on an on-screen keyboard right next to the results.
 
 ---
 
@@ -89,12 +91,12 @@ Every top-level screen shares the same frame so the user always knows where they
 │                         screen content                                 │
 │                                                                        │
 ├────────────────────────────────────────────────────────────────────────┤
-│  Ⓐ Select   Ⓑ Back   Ⓨ Search   Ⓧ Favorite   ☰ Mic check              │ ← hint bar
+│  Ⓐ Select   Ⓧ Favorite   Ⓨ Search   ⧉ Sort   ☰ Mic check   Ⓑ Back    │ ← hint bar
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
 - **Tabs** (left): Library · Get songs · Settings. LB/RB, Q/E or click.
-- **Mic strip** (right): one dot per configured mic in its color; filled = connected and hearing signal, hollow = connected but silent, crossed = missing. Clicking/pressing *Menu* opens **Mic check**.
+- **Mic strip** (right): one dot per configured mic in its color, with its number: filled = connected, crossed = missing, ringed = needs identifying (see Mic check). Mics are only listening on screens that need them (Get Ready, Sing, Mic check, Settings › Mics); there the dots also show a live level. Elsewhere no mic is open, so the OS's mic-in-use indicator stays off. Clicking it or pressing *Menu* (☰ / M) opens **Mic check**.
 - **Session** chip: how many people are in this session's line-up (see §6); opens the **Players** overlay.
 - **Download badge** `↓ 2`: active downloads; opens the **Downloads tray**.
 - **Hint bar** (bottom): the 3–5 actions available *right now*, glyphs match the last input device used.
@@ -112,7 +114,7 @@ The frame is hidden on **Sing**; Get Ready and Results show a reduced header (no
 | Step | What happens | Skippable |
 | --- | --- | --- |
 | 1. Welcome | Name/logo, "Let's set up your mics". | No |
-| 2. Mics | Lists detected input devices/channels. "Sing or tap each mic" — the one hearing sound lights up; the user confirms and it gets its number + color (Mic 1 blue, Mic 2 orange, …). Unused inputs can be ignored. | Yes ("Set up later") |
+| 2. Mics | Lists every detected input device and each of its input channels (a 4-input interface = four possible mics). Identical devices all appear, told apart by a suffix ("USB Audio Device (2)"). "Sing or tap each mic": the one hearing sound lights up; the user confirms and it gets its number + color (Mic 1 blue, Mic 2 orange, …). Unused inputs can be ignored. | Yes ("Set up later") |
 | 3. Latency | 10-second clap/sing test that measures mic delay automatically; shows result, "Looks good" or "Try again". | Yes (uses default) |
 | 4. Songs | Pick a song folder **or** "Get songs online" (jumps into Get Songs after setup) **or** "Use the demo songs". | No |
 | 5. Done | Lands in the Library. | — |
@@ -140,22 +142,24 @@ Everything here is re-runnable from Settings. No player names are asked for: nam
 │   By genre   │  Preview plays after 600 ms of focus, chorus section     │
 │   By language│                                                         │
 └──────────────┴─────────────────────────────────────────────────────────┘
- Ⓐ Sing  Ⓧ Favorite  Ⓨ Search  ⓁⓇ Tabs  Ⓜ Sort  ☰ Mic check
+ Ⓐ Sing  Ⓧ Favorite  Ⓨ Search  ⓁⓇ Tabs  ⓉⓉ A–Z  ⧉ Sort  ☰ Mic check
 ```
 
 **Behaviour**
 
 - **Shelves** (left column) are saved filters, not folders. "New" = downloaded/added in the last 14 days. "Never sung" helps discovery at parties.
-- **Grid** of covers; focus moves spatially. Holding a direction accelerates. Pressing a letter on the keyboard or *Quick jump* (pad: hold Y) jumps to the first artist/title starting with that letter.
+- **Grid** of covers; focus moves spatially. Holding a direction repeats. **A–Z jump**: LT/RT (PgUp/PgDn, or the letter rail with the mouse) jump to the previous/next letter of the current sort. The right stick (Home/End, mouse wheel) scrolls fast.
+- **Versions:** every version of a song is its own tile (solo and duet versions, other editions or charts), each with its own scores and favorite. Tiles show what sets them apart (Duet tag, edition); the detail strip shows edition and creator. Identical copies of the same file appear once.
 - **Detail strip** below the grid updates with focus: metadata, flags (Duet, Rap, has video), best score and who holds it.
 - **Audio preview** starts after ~600 ms of rest on a song, fades in at the song's preview/chorus position, crossfades when focus moves. Never starts while scrolling fast.
 - **Select (A/Enter/click)** → **Get Ready**.
 - **Favorite (X)** toggles a heart. Favorites are shared by the machine; per-profile favorites are listed under Later (§13).
-- **Sort** cycles Title · Artist · Year · Recently added · Most sung.
+- **Sort** (View ⧉ / S / sort button) cycles Title · Artist · Year · Recently added · Most sung.
 
-**Search overlay** (Y / F / `/` / click the search field):
-- Full-width field on top, results replace the grid live as you type. Matches title, artist, and lyrics snippets (marked "in lyrics").
-- On a pad: on-screen keyboard with a predictive row; typing on a physical keyboard works anytime, from any Library state, and opens search automatically.
+**Search overlay** (Y / `/` / Cmd/Ctrl+F / click the search field):
+- Full-width field on top, results replace the grid live as you type. Matches word starts and parts of titles and artists, plus words in the lyrics (marked "in lyrics"), ignoring accents and case. No typo tolerance in v1 (Later).
+- **Physical keyboard:** types straight into the field. Typing elsewhere in the Library does *not* open search: letters like F, Q, E, S and M are shortcuts.
+- **Pad:** an on-screen keyboard (alphabetical grid, not QWERTY: fewer moves with a D-pad) sits beside the live results, with a suggestions row above it. X deletes, Y adds a space, LB/RB move the cursor, Right moves into the results. It's hidden as soon as the last input is a keyboard or mouse.
 - **No local result?** The last row is always *"Search 'xyz' online"* → opens Get Songs with the query prefilled. This is the bridge between J1 and J7.
 
 **States**
@@ -196,7 +200,7 @@ Everything here is re-runnable from Settings. No player names are asked for: nam
 **Singers ↔ mics (J2)**
 
 - The screen is organised **by part** (solo songs have one column, duets two, rare multi-part songs more). Each part holds **mic slots**.
-- A mic slot shows: mic number + color (fixed), a **player name** (chosen), a difficulty, and a **live level meter** so people see "that's my mic" without a separate check.
+- A mic slot shows: mic number + color (fixed), a **player name** (chosen), a difficulty, and a **live level meter** so people see "that's my mic" without a separate check. Get Ready is a listening screen: mics open when it opens and stay open into Sing.
 - **Assigning a mic:** the fastest way is physical — *"Sing into a mic to add it here"*: when focus is on "+ Add a mic", whichever unassigned mic gets voice first is assigned. Fallback: pick from a list of mics.
 - **Choosing a singer:** press A on the name → the **singer picker** (see §6): this session's line-up first, then saved profiles, then *New guest* (type a name) and *Leave anonymous* ("Mic 2" is fine). Picking a profile also applies its default difficulty.
 - **Multiple mics per part** is allowed (a group chorus); **one mic in two parts** is not. A mic moved to the other part leaves its old slot.
@@ -226,7 +230,7 @@ The difficulty shows as a small badge next to the name during singing and on res
 
 **Video** on/off is the only other option (default from Settings). There is no mode selector in v1: every song is played in Classic mode (§7).
 
-**Start** is the only lime action; on a pad it's also on *Start/Menu+A*, keyboard *Enter* from anywhere on the screen when focus isn't on a control, or *Ctrl+Enter* always.
+**Start** is the only lime action. When the restored defaults are complete, focus starts on Start, so A / Enter starts right away. Cmd/Ctrl+Enter starts from anywhere on the screen.
 
 ---
 
@@ -258,7 +262,7 @@ The difficulty shows as a small badge next to the name during singing and on res
 - **Feedback**: notes fill in mic color when hit; golden notes sparkle; line ratings ("Great!", "Perfect line!") appear briefly near the lane, never over lyrics.
 - **Score bar** at the top: one compact card per active mic, name + score + small difficulty badge.
 - **Silent mic for a whole line** → its card dims; no penalty messages, no shaming.
-- **Controls during song** (only these): *Pause* (Start/Esc/Space/click), *Skip intro/outro* (A/Enter, only when offered). Everything else lives in Pause.
+- **Controls during song** (only these): *Pause* (Menu or B / Esc, Space, P / click), *Skip intro/outro* (A / Enter, only when offered). Everything else lives in Pause.
 
 **Pause overlay**
 
@@ -268,7 +272,7 @@ The difficulty shows as a small badge next to the name during singing and on res
           │  ▸ Resume                │
           │    Restart song          │
           │    Key  ◂ −2 ▸           │   applies on resume, restarts the current line
-          │    Mic volumes / echo    │
+          │    Guide vocal volume    │
           │    End song → results    │
           │    Quit to library       │   asks: "Quit without saving scores?"
           └──────────────────────────┘
@@ -337,14 +341,14 @@ The difficulty shows as a small badge next to the name during singing and on res
 
 | Section | Contents |
 | --- | --- |
-| **Mics** | List of mics with number/color, assigned input device + channel, input gain with live meter, *Identify* (lights it up on screen when you sing), add/remove, re-run detection. |
-| **Audio** | Output device, music/voice/effects volumes, hear-yourself (monitoring) level and echo/reverb, **latency calibration** (re-run the clap test, manual ±ms). |
+| **Mics** | List of mics with number/color, assigned input device + channel, input gain with live meter, *Identify* (lights it up on screen when you sing), add/remove, re-run detection. Every device and input channel is listed, identical devices included ("USB Audio Device (2)"). A mic whose device was replaced by an identical one shows "needs identifying" until someone sings into it. |
+| **Audio** | Output device ("Follow system default" or a chosen device; switching, e.g. to a TV on HDMI, never stops a song), music / guide vocal / UI sound volumes, **latency calibration** (re-run the clap test, manual ±ms). UI sounds come from audio files and can be replaced by dropping files with the same names into the app's `ui-sounds` folder; picking a sound pack here comes later. |
 | **Gameplay** | Default difficulty for guests, line rating messages on/off, skip-intro behaviour, count-in length. |
 | **Display** | Show video by default, lyrics size, colour-blind friendly note shapes, reduce motion, safe-area / overscan adjust for TVs. |
 | **Library** | Song folders (add/remove, rescan), duplicate detection, hidden songs, reset scores. |
 | **Song sources** | Installed source plugins: enable/disable, each plugin's own options (rendered by the app from what the plugin declares, §8), sign-in where needed, download location, download video yes/no, max parallel downloads. |
 | **Players** | Profiles: edit, merge duplicates, delete (with their scores). *Event mode* on/off (§6). *End session*. |
-| **Controls** | Shows pad/keyboard mapping; optional rebinding. |
+| **Controls** | Shows the pad / keyboard mapping with the connected controller's own labels. *Confirm button: Automatic / Bottom / Right* (Automatic = right face on Nintendo controllers, bottom face on all others). Optional rebinding. |
 | **About** | Version, licences, debug tools (telemetry HUD toggle, diagnostics export). |
 
 Destructive actions (reset scores, delete player, remove folder) always ask once, naming exactly what will be lost.
@@ -355,8 +359,8 @@ Destructive actions (reset scores, delete player, remove folder) always ask once
 
 | Overlay | Opens from | Does |
 | --- | --- | --- |
-| **Search** | Library (Y / F / `/` / typing) | Live local search, bridge to online search. |
-| **Mic check** | Header mic strip, Menu button, Get Ready | Big tiles, one per mic: color, number, input name, live meter, name currently attached. "Sing into a mic to find it." Fix-ups: gain, swap, remove. Close returns exactly where you were. |
+| **Search** | Library (Y / `/` / Cmd/Ctrl+F / click) | Live local search with on-screen keyboard for pads, bridge to online search. |
+| **Mic check** | Header mic strip, Menu button, Get Ready | Big tiles, one per mic: color, number, input name, live meter, name currently attached. "Sing into a mic to find it." Fix-ups: gain, swap, remove. Mics marked "needs identifying" (identical devices that moved ports) are resolved here by singing into each one. Close returns exactly where you were. |
 | **Players** | Header "Session" chip | The session's line-up: add a guest or profile, remove someone who left, turn a guest into a profile, open a profile page, end the session. See §6. |
 | **Downloads tray** | Header `↓` badge, toasts | See 5.6. |
 | **Toasts** | System | Non-blocking, bottom-right, 4 s, never during Sing: song added, download failed, mic disconnected/reconnected. |
@@ -451,20 +455,27 @@ Rules for the UX: results from different sources are merged and de-duplicated ag
 
 ## 9. Input model (all screens)
 
-| Intent | Pad | Keyboard | Mouse |
-| --- | --- | --- | --- |
-| Move focus | D-pad / left stick | Arrows | Hover moves nothing; point & click |
-| Confirm / primary | A | Enter | Click |
-| Back / close overlay | B | Esc / Backspace | Back button, right-click |
-| Secondary action (favorite, remove) | X | X | Context button on item |
-| Search / details | Y | F or `/` | Search field / info button |
-| Switch tab / section | LB / RB | Q / E | Click tab |
-| Mic check / menu | Menu (☰) | M | Mic strip |
-| Pause (Sing) | Start | Esc / Space | Click anywhere → pause button |
-| Quick jump | Hold Y | Type a letter | Scroll bar letters |
+Confirmed 2026-11-02. **The pad decides:** every action has exactly one pad button, and keyboard and mouse get the same actions, never more. Buttons work by **position**; labels follow the controller in hand (Xbox, PlayStation, Nintendo, Steam, generic). Each button means the same on every screen; the only exception is that Menu pauses during a song. No holds, combos or stick clicks.
 
-- Any keyboard typing on Library opens search with that character.
-- Back from a top-level tab goes to Library; Back from Library does nothing (no accidental exit — Quit lives in Settings › About and the window close button).
+| Action | Pad (position · Xbox / PlayStation / Nintendo) | Keyboard | Mouse |
+| --- | --- | --- | --- |
+| Move focus | D-pad, left stick | Arrows | Hover moves logical focus (no ring) |
+| Confirm / sing | Bottom face · A / ✕ / B¹ | Enter | Click (double-click a song = sing) |
+| Back / close overlay | Right face · B / ○ / A¹ | Esc, Backspace | Back button, right-click |
+| Secondary (favorite, remove mic, …) | Left face · X / □ / Y | F | The item's own button |
+| Search | Top face · Y / △ / X | `/` or Cmd/Ctrl+F | Search field |
+| Previous / next tab or section | LB / RB · L1 / R1 · L / R | Q / E | Click tab |
+| Jump A–Z | LT / RT · L2 / R2 · ZL / ZR | PgUp / PgDn | Letter rail |
+| Fast scroll | Right stick | Home / End | Wheel |
+| Sort / options | View · ⧉ / Create / − | S | Sort button |
+| Mic check (outside a song) | Menu · ☰ / Options / + | M | Mic strip |
+| Pause (in a song) | Menu, or Back | Esc, Space, P | Click → pause button |
+
+¹ Nintendo controllers have the button labelled A on the right, so confirm defaults to the right face for them and the bottom face for all others (*Settings › Controls › Confirm button*).
+
+- **Any connected controller** drives the app; controllers don't belong to anyone (mics do).
+- **Text fields:** a physical keyboard types straight into a focused field. With a pad, focusing a field opens the on-screen keyboard (§5.2). Letters never open search on their own.
+- Back from a top-level tab goes to Library; Back from Library does nothing (no accidental exit). Quit lives in Settings › About and the window's close button.
 
 ---
 
@@ -472,7 +483,7 @@ Rules for the UX: results from different sources are merged and de-duplicated ag
 
 | What | Scope | Used by |
 | --- | --- | --- |
-| Mics (device, channel, number, color, gain) | Machine | Everywhere |
+| Mics (stable device id + input channel, number, gain; never identified by name) | Machine | Everywhere |
 | Latency offset | Machine | Sing |
 | Profiles (name, badge, default difficulty, personal bests, activity) | Machine | Get Ready, Results, Settings |
 | Session line-up, guests, session leaderboard | Session (until ended) | Get Ready picker, Players overlay |
@@ -489,7 +500,7 @@ A score sung at a different key is still valid; the key is stored with it and sh
 
 ## 11. Key end-to-end walkthroughs
 
-**A. The common case (returning group, ~3 presses).** App opens on Library → type "bohe" → Enter on result → Get Ready already has Ana on Mic 1 / Ben on Mic 2, Normal, original key → Start → sing → Results → *Back to library*.
+**A. The common case (returning group, a few presses).** App opens on Library → `/` (or Y) and type "bohe" → Enter on result → Get Ready already has Ana on Mic 1 / Ben on Mic 2, Normal, original key → Start → sing → Results → *Back to library*.
 
 **B. Song not in library.** Library search "dancing queen" → no result → *Search online* → Get Songs prefilled → Get on the top result → toast "Song added — Sing now" a few seconds later → Get Ready.
 
@@ -514,10 +525,19 @@ A score sung at a different key is still valid; the key is stored with it and sh
 | Practice mode, lyrics-only | Not in v1. |
 | Licensing / attribution | Ignored for now; no special attribution UI. |
 | Player identity | Anonymous → guest → profile, grouped by sessions that end manually; guest scores stay in the session (§6). |
+| Input map | Pad-first, buttons by position with the controller's own labels; no type-to-search (§9). |
+| Text input | Physical keyboard types directly; pad gets an alphabetical on-screen keyboard beside live results; platform keyboards (Steam) later (§9). |
+| Song versions | Every version of a song is its own song with its own scores and favorites; identical copies appear once (§5.2). |
+| Mic identity | A mic = stable device id + input channel, never the device name; identical devices all show up (§5.1, §5.7). |
+| Mic listening | Mics are open only on screens that listen (§4). |
+| Audio | Every sound comes from the app's own audio engine; UI sounds are replaceable audio files (§5.7). |
+| Platforms | macOS, Windows and Linux (incl. SteamOS), same UX on all three. |
+| Search | Word starts, parts and lyrics, accent-insensitive; no typo tolerance in v1. |
+| Song files | UltraStar format, only read, never changed by the app in v1. |
 
 ## 13. Later (designed for, not built in v1)
 
-Party queue · game modes from §7 · phones as mics (QR pairing in Mic check) · per-profile favorites · voice range and key suggestions · wider key range.
+Party queue · game modes from §7 · phones as mics (QR pairing in Mic check) · per-profile favorites · voice range and key suggestions · wider key range · typo-tolerant search · **voice search through the karaoke mics** (hold Search and say a title or artist; recognised on the device and matched against the library) · typing on a phone as a remote keyboard · Steam's own on-screen keyboard and controller labels on SteamOS · picking a UI sound pack in Settings.
 
 ## 14. Open questions
 

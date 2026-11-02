@@ -16,13 +16,13 @@ Phase 0 is done when **all** of these hold:
 7. `AGENTS.md`, `.mcp.json` and `opencode.json` describe the new setup; no doc points at removed code.
 8. A new worktree reuses compiled Rust dependencies and the pnpm store (0.14 targets met).
 9. Every sound goes through the Rust audio engine; the webview plays no audio (0.16 guard in `verify.sh`).
-10. CI is green on macOS, Windows and Linux, and the smoke walk has passed on each (0.17).
+10. No macOS-only code or tooling remains in the app, harness or scripts; `docs/PLATFORMS.md` and its checklist exist (0.17).
 11. Audio devices are identified by stable id; identical devices all show up and open separately (0.18).
 
 ## Rules for every changeset
 
 - One changeset = one commit, in the order below. Each must leave the app runnable.
-- From 0.17 on, "runnable" means on macOS, Windows and Linux: CI must be green on all three before committing.
+- From 0.17 on, every changeset is reviewed against the platform checklist in `docs/PLATFORMS.md` (development and testing stay on macOS; there's no CI).
 - Before committing: `./scripts/verify.sh`, plus the **smoke walk** (below) through the harness once it exists (from 0.4 on; before that, manually).
 - Conventional commit message with the changeset id in the body (e.g. `Phase 0.8`).
 - If a step uncovers something not in this plan, write it down in "Findings" at the end of this file instead of widening the changeset.
@@ -324,41 +324,38 @@ Video is already fine: `VideoCanvas` draws frames from the Rust video stream and
 - Song position vs wall time over 60 s is unchanged compared with before (the smoke walk measures it).
 - Switching the macOS output device during a song keeps it playing.
 
-### 0.17 Cross-platform baseline (macOS, Windows, Linux)
+### 0.17 Cross-platform code baseline (macOS, Windows, Linux)
 
-**Rule from now on:** macOS, Windows and Linux are equal targets. Every changeset builds and passes its tests on all three before it's committed. Packaging for each OS comes in Phase 6, but nothing may be built that only works on one of them.
+**Rule from now on:** development and testing happen on macOS, but every code decision must work on Windows and Linux (incl. SteamOS) too. No OS-only tools, APIs or assumptions without an equivalent for the other two. Platform-specific code lives behind one Rust module with an implementation for each OS, compile-gated with `cfg(target_os)`. There is **no CI** for now, and bundling/distribution comes much later (see `ROADMAP.md`).
 
 What is macOS-only today:
 
 | Where | Problem | Fix |
 | --- | --- | --- |
 | `open_folder_dialog` (`lib.rs`) | Shells out to `osascript` | `tauri-plugin-dialog` (native dialog on all three). |
-| Video (`karaoke-audio/src/video.rs`) | Runs whatever `ffmpeg` is on `PATH`; only macOS gets hardware decoding (`videotoolbox`) | Ship a pinned FFmpeg build as a **Tauri sidecar** per target triple (`apps/desktop/src-tauri/binaries/ffmpeg-<triple>[.exe]`). `scripts/fetch-ffmpeg.ts` downloads it with a SHA-256 check; it's gitignored and run by the worktree setup. Hardware decoding per OS (`videotoolbox` / `d3d11va` / `vaapi`), falling back to software decoding if it fails. Use an LGPL build. |
+| Video (`karaoke-audio/src/video.rs`) | Runs whatever `ffmpeg` is on `PATH`; only macOS gets hardware decoding (`videotoolbox`) | One `ffmpeg_path()` resolver: `AURA_FFMPEG` env var → a binary next to the app (the place a bundled sidecar will live once packaging exists) → `PATH`. If none is found, video is off for that song, with a clear log message and install hint per OS; audio still plays. Hardware decoding is chosen per OS (`videotoolbox` / `d3d11va` / `vaapi`), falling back to software decoding if it fails. Bundling FFmpeg is part of the later distribution work. |
 | Scripts | `verify.sh`, `test-tauri-ui.sh` and 0.14's setup/cleanup scripts are bash; Windows has no bash | Rewrite as Node TypeScript (`scripts/*.ts`, run with `node`), exposed as `pnpm verify`, `pnpm test:e2e`, `pnpm setup`, `pnpm clean-targets`. The `.sh` files become one-line wrappers for muscle memory, then go in 0.13. |
 | Dev harness | Assumes `target/debug/aura-karaoke` (no `.exe`), POSIX signals, single-process kill | Binary name per OS; on Windows kill the process tree (`taskkill /T /F`); pid check that works on Windows. |
 | Song files | The scanner matches media names case-sensitively, which only works on case-insensitive file systems (macOS default, Windows); Windows-authored songs often use `\` in `#MP3`/`#VIDEO` | Case-insensitive media lookup inside the song folder; normalise `\` to `/` in header paths. |
 | Repo | No `.gitattributes`; golden JSON and fixtures would get CRLF on Windows checkouts | `.gitattributes`: `* text=auto eol=lf`, binary for `*.wav`, `*.png`, `*.flac`. |
 | Audio backends | Only CoreAudio is exercised | cpal on WASAPI (Windows) and ALSA (Linux; PipeWire and PulseAudio through their ALSA plugins). The engine from 0.16 handles default-device changes on all three. Fake mics (0.6) make the tests backend-independent. |
 
-**CI** (GitHub Actions, see Decisions in `ROADMAP.md`) on `macos-latest`, `windows-latest` and `ubuntu-24.04` (with `libwebkit2gtk-4.1-dev`, `libasound2-dev`, `libudev-dev`):
-
-- `cargo test --workspace`, frontend build, the sidecar fetch, and the 0.16 audio guard.
-- Dev harness self-test and the e2e suite through the embedded WebDriver on all three (it supports Windows and Linux when `TAURI_WEBDRIVER_PORT` is set). Linux runs under `xvfb-run`, with no audio device, using fake mics and muted mode.
-- Caching: sccache and the pnpm store (0.14).
-
 **`docs/PLATFORMS.md`:**
 
 - supported versions: macOS 13+; Windows 10 22H2+ and 11 (x64); Ubuntu 22.04+, Fedora 40+ and SteamOS 3;
 - webview and audio backend per OS;
 - mic permission handling (macOS privacy prompt via `NSMicrophoneUsageDescription`, Windows privacy settings, PipeWire/portal on Linux);
-- known differences.
+- known differences;
+- a **platform checklist** used when reviewing every changeset: paths built with `PathBuf` / Tauri path APIs (no hard-coded `/` or home paths), no shelling out to OS tools, file names compared case-insensitively where users' files are involved, line endings, process handling, keyboard modifiers (Cmd on macOS = Ctrl elsewhere), audio device ids rather than names.
 
 **Done when:**
 
-- CI is green on all three OS.
-- The full smoke walk passes on each OS locally at least once: a Mac, a Windows machine or VM, and the SteamOS machine.
-- A Windows checkout shows no CRLF diffs.
-- A Linux build plays a song with video without a system FFmpeg installed.
+- Every row above is fixed.
+- `PLATFORMS.md` exists with the checklist.
+- A search finds no `osascript`, `/Users/`, unguarded `cfg(target_os = "macos")` or bash-only script in the build and test path.
+- On macOS, the smoke walk still passes, and video works with `AURA_FFMPEG` pointing to an FFmpeg outside `PATH`.
+
+Running on Windows and Linux machines is not required for this step; it's worth doing whenever one is at hand, with findings noted here.
 
 ### 0.18 Stable audio device identity
 
@@ -393,7 +390,7 @@ Rebinding when a device's id changes (e.g. the same mic in another USB port) is 
 - 0.6 (golden test) must land before 0.10 and 0.11, which touch the mic path.
 - 0.7 before 0.10, because 0.10 makes the output "music only" through the master gain.
 - 0.16 comes after 0.10 and 0.11, which strip the mic mix and the echo reference out of the output callback that the engine replaces.
-- 0.17 right after 0.14: both rewrite the scripts, and every step after 0.17 is checked on all three OS.
+- 0.17 right after 0.14: both rewrite the scripts, and every step after 0.17 is reviewed against the platform checklist.
 - 0.18 (cpal upgrade) before 0.16, so the audio engine is written against the new cpal API once.
 - 0.8, 0.9 and 0.15 are independent of the audio work and can happen in any order after 0.5.
 - 0.14 touches `verify.sh`, the harness build step and all package scripts; do it as one changeset while no other step is editing those files. The earlier, the more later steps profit.
@@ -413,8 +410,7 @@ Rebinding when a device's id changes (e.g. the same mic in another USB port) is 
 | Removing the downloader leaves no way to get songs until Phase 3 | Accepted; the sample library and folders cover development and testing. |
 | UI sounds feel late through IPC + the output buffer | Measure key press → sound in 0.16; target < 30 ms. The sounds are already preloaded buffers; if it's still higher, shrink the output buffer size or trigger from the input router's earliest event. |
 | cpal 0.17+ changes APIs the input and playback code use | Upgrade in its own changeset (0.18) with the golden test and smoke walk; no other changes mixed in. |
-| Linux CI has no sound card; WebKitGTK quirks | Fake mics + muted mode in CI; manual smoke walk on the SteamOS machine for real audio. |
-| FFmpeg sidecar size and licence | LGPL build without GPL components, pinned version and checksum; size budget noted in `PLATFORMS.md`. |
+| Without CI, Windows/Linux breakage goes unnoticed until someone runs it there | Platform checklist on every changeset; platform code isolated in one module per concern; a smoke walk on Windows and the SteamOS machine whenever available, and before distribution work starts at the latest. |
 | Moving song playback into the engine changes the master clock | The clock keeps counting the song source's rendered frames; position vs wall time is compared before and after. |
 
 ## Findings
