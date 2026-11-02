@@ -69,6 +69,21 @@ async function runSelfTest() {
       throw new Error('inject_pitch failed to send packets');
     }
 
+    console.log('[Dev Harness] Testing record_voice_sample & save_pitch_debug_trace...');
+    const voiceRes = await tools.recordVoiceSample(0.1);
+    console.log(`[Dev Harness] record_voice_sample result:`, voiceRes);
+    if (!voiceRes.wav_path || !voiceRes.wav_path.includes('/debug/debug_singing_')) {
+      throw new Error(`Expected wav_path containing /debug/debug_singing_, got: ${voiceRes.wav_path}`);
+    }
+
+    const traceRes = (await tools.evalJs(`
+      return await window.__TAURI_INTERNALS__.invoke('save_pitch_debug_trace', { traceJson: '{"test": true}' });
+    `)) as string;
+    console.log(`[Dev Harness] save_pitch_debug_trace result:`, traceRes);
+    if (!traceRes || !traceRes.includes('/debug/debug_pitch_trace_')) {
+      throw new Error(`Expected traceRes containing /debug/debug_pitch_trace_, got: ${traceRes}`);
+    }
+
     // 6. logs
     console.log('[Dev Harness] 6. Testing logs...');
     const logsRes = tools.getLogs({ limit: 50 });

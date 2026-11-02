@@ -557,6 +557,21 @@ Spike execution in `tools/dev-harness/spike.ts` confirmed all 6 items without ne
 - Verified pitch detection invariants: 10-run `pitch_golden` test in `karaoke-audio` passed bit-identically (700 frames, 0 diffs).
 - Full verification passed (`cargo test --workspace` [22 tests passed], frontend build [0 errors], dev harness `selftest.ts` [all 8 steps passed], dev harness `smokewalk.ts` with fake mic [0 errors], and native Tauri UI test `./scripts/test-tauri-ui.sh`).
 
+### 0.12 Debug tooling only in debug builds (2026-11-02)
+
+- Guarded Telemetry HUD (D), live oscilloscope rendering effect, and in-flight glitch flight recorder in `GameplayView.tsx` with `import.meta.env.DEV`.
+- The flight recorder glitch detection logic and telemetry point push only run in dev builds (`import.meta.env.DEV`), preserving AGENTS.md §6.6 invariant. In production builds, dead-code elimination strips the HUD, oscilloscope, and flight recorder completely from the bundle.
+- Guarded F9 debug recorder key handler and top-bar debug buttons with `import.meta.env.DEV`.
+- Updated Rust commands `record_voice_debug_sample` and `save_pitch_debug_trace` to write to `<app data dir>/debug/` with timestamps (`debug_singing_<timestamp>.wav`, `debug_pitch_trace_<timestamp>.json`) and return the saved path instead of writing to the working directory. Supports `AURA_DATA_DIR` override.
+- Added automated release check script `scripts/check-release.sh` verifying that:
+  - Frontend production build bundle does not contain `debug_inject_pitch`, `debug_state`, or HUD strings.
+  - Release binary (`target/release/aura-karaoke`) does not contain `debug_inject_pitch` or `debug_state`.
+  - Debug binary retains debug commands.
+- Integrated bundle leak verification into `scripts/verify.sh`.
+- Extended dev harness `selftest.ts` to test `record_voice_sample` and `save_pitch_debug_trace` writing to `<app data dir>/debug/`.
+- Full verification passed (`./scripts/verify.sh` [Rust tests, frontend build + bundle check, dev harness self-test, native desktop UI test] and `./scripts/check-release.sh`).
+
+
 
 
 

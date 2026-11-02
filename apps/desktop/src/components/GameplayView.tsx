@@ -365,6 +365,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   }, [handleSetDifficulty]);
 
   const recordGlitch = useCallback((glitch: Omit<PitchGlitchEvent, 'id' | 'timeStr'>) => {
+    if (!import.meta.env.DEV) return;
     const now = performance.now();
     const minutes = Math.floor(glitch.songMs / 60000);
     const seconds = Math.floor((glitch.songMs % 60000) / 1000);
@@ -387,14 +388,16 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   }, []);
 
   const handleStartDebugRecording = useCallback(async () => {
+    if (!import.meta.env.DEV) return;
     if (debugRecordingActiveRef.current) return;
     debugRecordingActiveRef.current = true;
     debugTraceRef.current = [];
     setDebugSavedMessage(null);
     setDebugRecordingSecondsLeft(5.0);
 
+    let recordedWavPath = '';
     try {
-      await recordVoiceDebugSample(5.0);
+      recordedWavPath = await recordVoiceDebugSample(5.0);
     } catch (err) {
       console.error('Failed to start voice debug recording:', err);
     }
@@ -412,8 +415,8 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
 
         try {
           const traceJson = JSON.stringify(debugTraceRef.current, null, 2);
-          await savePitchDebugTrace(traceJson);
-          setDebugSavedMessage('Saved debug_singing.wav and debug_pitch_trace.json!');
+          const tracePath = await savePitchDebugTrace(traceJson);
+          setDebugSavedMessage(`Saved: ${tracePath}`);
           setTimeout(() => setDebugSavedMessage(null), 6000);
         } catch (e) {
           console.error('Failed to save pitch trace:', e);
@@ -424,7 +427,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
 
   // Live Telemetry Oscilloscope Canvas Rendering
   useEffect(() => {
-    if (!showDebugHud) return;
+    if (!import.meta.env.DEV || !showDebugHud) return;
     let animId: number;
 
     const renderOscilloscope = () => {
@@ -769,10 +772,10 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         const target = Math.min(masterDurationMsRef.current, currentMsRef.current + 5000);
         handleSeek(target);
         setSyncToast('+5s');
-      } else if (e.key === 'F9') {
+      } else if (import.meta.env.DEV && e.key === 'F9') {
         e.preventDefault();
         handleStartDebugRecording();
-      } else if (e.key === 'd' || e.key === 'D') {
+      } else if (import.meta.env.DEV && (e.key === 'd' || e.key === 'D')) {
         e.preventDefault();
         setShowDebugHud((prev) => !prev);
       }
@@ -1242,7 +1245,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
           setCurrentMs(localMs);
           setSingerStatsList(stats.map((s) => ({ ...s })));
 
-          if (normalizedSingers[0]) {
+          if (import.meta.env.DEV && showDebugHud && normalizedSingers[0]) {
             const p = (micPitchRefs?.current && micPitchRefs.current[normalizedSingers[0].mic.id]) || activePitchP1Ref.current;
             const sKey = normalizedSingers[0].mic.id || 'singer-0';
             const curDisp = prevDisplayPitchRef.current.get(sKey) ?? 0;
@@ -1852,59 +1855,61 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
           // 2. Needle jerked due to unsuppressed low-clarity consonant noise (clarity < 0.70)
           // 3. Needle jerked due to breath puff (rawMidi < 38)
           // Intentional melodic leaps (high clarity >= 0.70 where needle cleanly tracks voice) must NEVER trigger false alarms!
-          const prevDisp = prevDisplayPitchRef.current.get(sKey);
-          if (prevDisp !== undefined && wasVoicing && isVoicing && curAlpha > 0.4 && !isNewNoteTransition && !isPhraseOnset) {
-            const frameDelta = Math.abs(displayPitch - prevDisp);
-            const rawDelta = rawMidi - (prevRawMidi ?? rawMidi);
-            const rawHop = Math.abs(rawDelta);
+          if (import.meta.env.DEV) {
+            const prevDisp = prevDisplayPitchRef.current.get(sKey);
+            if (prevDisp !== undefined && wasVoicing && isVoicing && curAlpha > 0.4 && !isNewNoteTransition && !isPhraseOnset) {
+              const frameDelta = Math.abs(displayPitch - prevDisp);
+              const rawDelta = rawMidi - (prevRawMidi ?? rawMidi);
+              const rawHop = Math.abs(rawDelta);
 
-            // Note onset leniency: the first 200ms of an active note
-            const msIntoNote = currentActiveNote ? (micMs - currentActiveNote.start_ms) : -1;
-            const isNoteOnsetWindow = currentActiveNote && (msIntoNote >= -40 && msIntoNote <= 200);
+              // Note onset leniency: the first 200ms of an active note
+              const msIntoNote = currentActiveNote ? (micMs - currentActiveNote.start_ms) : -1;
+              const isNoteOnsetWindow = currentActiveNote && (msIntoNote >= -40 && msIntoNote <= 200);
 
-            // Intentional vocal leap: singer's physical voice hopped >= 1.8 st with clarity >= 0.70
-            // and the visual needle moved in the same direction
-            const sameDirection = (frameDelta < 0.4) || (Math.sign(displayPitch - prevDisp) === Math.sign(rawDelta));
-            const isIntentionalMelodicLeap = Boolean(
-              (pitch?.clarity || 0) >= 0.70 &&
-              rawHop >= 1.8 &&
-              sameDirection
-            );
+              // Intentional vocal leap: singer's physical voice hopped >= 1.8 st with clarity >= 0.70
+              // and the visual needle moved in the same direction
+              const sameDirection = (frameDelta < 0.4) || (Math.sign(displayPitch - prevDisp) === Math.sign(rawDelta));
+              const isIntentionalMelodicLeap = Boolean(
+                (pitch?.clarity || 0) >= 0.70 &&
+                rawHop >= 1.8 &&
+                sameDirection
+              );
 
-            // In note gaps (when no active note is playing), suppress reporting low-energy trailing noise or trailing breaths
-            const isGapTrailingNoise = !currentActiveNote && ((pitch?.rms || 0) < 0.015 || (pitch?.clarity || 0) < 0.75);
+              // In note gaps (when no active note is playing), suppress reporting low-energy trailing noise or trailing breaths
+              const isGapTrailingNoise = !currentActiveNote && ((pitch?.rms || 0) < 0.015 || (pitch?.clarity || 0) < 0.75);
 
-            const isGlitch = frameDelta >= 2.8 && !isNoteOnsetWindow && !isIntentionalMelodicLeap && !isGapTrailingNoise;
-            if (isGlitch) {
-              let cause = 'Rapid Pitch Discontinuity';
-              if (rawHop >= 7.5 && (pitch?.clarity || 0) < 0.75) {
-                cause = 'Consonant / Harmonic Attack Spike';
-              } else if (rawMidi < 40.0) {
-                cause = 'Sub-bass Plosive Breath Puff';
-              } else if (rawHop < 1.8 && frameDelta >= 4.0) {
-                cause = 'Octave Offset Flip (Register Shift)';
-              } else if (Math.abs(targetPitch - smoothed) > 2.5) {
-                cause = 'Dynamic Octave Leap';
+              const isGlitch = frameDelta >= 2.8 && !isNoteOnsetWindow && !isIntentionalMelodicLeap && !isGapTrailingNoise;
+              if (isGlitch) {
+                let cause = 'Rapid Pitch Discontinuity';
+                if (rawHop >= 7.5 && (pitch?.clarity || 0) < 0.75) {
+                  cause = 'Consonant / Harmonic Attack Spike';
+                } else if (rawMidi < 40.0) {
+                  cause = 'Sub-bass Plosive Breath Puff';
+                } else if (rawHop < 1.8 && frameDelta >= 4.0) {
+                  cause = 'Octave Offset Flip (Register Shift)';
+                } else if (Math.abs(targetPitch - smoothed) > 2.5) {
+                  cause = 'Dynamic Octave Leap';
+                }
+                recordGlitch({
+                  songMs: Math.round(ms),
+                  delta: Number(frameDelta.toFixed(2)),
+                  rawMidi: Number(rawMidi.toFixed(2)),
+                  prevRawMidi: Number((prevRawMidi ?? rawMidi).toFixed(2)),
+                  targetPitch: Number(targetPitch.toFixed(2)),
+                  displayPitch: Number(displayPitch.toFixed(2)),
+                  activeNotePitch: currentActiveNote ? currentActiveNote.pitch : null,
+                  cause,
+                  clarity: Number((pitch?.clarity || 0).toFixed(2)),
+                  rms: Number((pitch?.rms || 0).toFixed(4)),
+                });
               }
-              recordGlitch({
-                songMs: Math.round(ms),
-                delta: Number(frameDelta.toFixed(2)),
-                rawMidi: Number(rawMidi.toFixed(2)),
-                prevRawMidi: Number((prevRawMidi ?? rawMidi).toFixed(2)),
-                targetPitch: Number(targetPitch.toFixed(2)),
-                displayPitch: Number(displayPitch.toFixed(2)),
-                activeNotePitch: currentActiveNote ? currentActiveNote.pitch : null,
-                cause,
-                clarity: Number((pitch?.clarity || 0).toFixed(2)),
-                rms: Number((pitch?.rms || 0).toFixed(4)),
-              });
             }
           }
           prevDisplayPitchRef.current.set(sKey, displayPitch);
         }
 
         // Collect high-frequency telemetry for live oscilloscope
-        if (sIdx === 0) {
+        if (import.meta.env.DEV && sIdx === 0) {
           telemetryPointsRef.current.push({
             t: performance.now(),
             raw: rawMidi,
@@ -1918,7 +1923,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         }
 
         // Collect high-precision debug trace during 5s voice test
-        if (debugRecordingActiveRef.current && sIdx === 0) {
+        if (import.meta.env.DEV && debugRecordingActiveRef.current && sIdx === 0) {
           debugTraceRef.current.push({
             timeMs: Math.round(performance.now()),
             songMs: Math.round(ms),
@@ -2500,47 +2505,51 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
           </button>
 
           {/* Live Telemetry & Flight Recorder Toggle Button (D) */}
-          <button
-            type="button"
-            onClick={() => setShowDebugHud((prev) => !prev)}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full border backdrop-blur-md shadow-lg transition-all text-xs font-semibold ${
-              showDebugHud
-                ? 'bg-cyan-600 text-white border-cyan-400 shadow-cyan-500/30'
-                : 'bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border-cyan-500/40'
-            }`}
-            title="Toggle Live Pitch Telemetry & Flight Recorder (Hotkey: D)"
-          >
-            <Activity className="w-3.5 h-3.5" />
-            <span>Telemetry (D)</span>
-            {glitchEvents.length > 0 && (
-              <span className="ml-1 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-mono font-bold animate-pulse">
-                {glitchEvents.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleStartDebugRecording}
-            disabled={debugRecordingSecondsLeft !== null}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full border backdrop-blur-md shadow-lg transition-all text-xs font-semibold ${
-              debugRecordingSecondsLeft !== null
-                ? 'bg-rose-600 text-white border-rose-400 animate-pulse'
-                : 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border-rose-500/40'
-            }`}
-            title="Record 5 seconds of vocal audio and pitch trace for debugging (Hotkey: F9)"
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                debugRecordingSecondsLeft !== null ? 'bg-white animate-ping' : 'bg-rose-400'
+          {import.meta.env.DEV && (
+            <button
+              type="button"
+              onClick={() => setShowDebugHud((prev) => !prev)}
+              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full border backdrop-blur-md shadow-lg transition-all text-xs font-semibold ${
+                showDebugHud
+                  ? 'bg-cyan-600 text-white border-cyan-400 shadow-cyan-500/30'
+                  : 'bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border-cyan-500/40'
               }`}
-            />
-            <span>
-              {debugRecordingSecondsLeft !== null
-                ? `Recording (${debugRecordingSecondsLeft.toFixed(1)}s)...`
-                : 'Rec Voice (F9)'}
-            </span>
-          </button>
+              title="Toggle Live Pitch Telemetry & Flight Recorder (Hotkey: D)"
+            >
+              <Activity className="w-3.5 h-3.5" />
+              <span>Telemetry (D)</span>
+              {glitchEvents.length > 0 && (
+                <span className="ml-1 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-mono font-bold animate-pulse">
+                  {glitchEvents.length}
+                </span>
+              )}
+            </button>
+          )}
+
+          {import.meta.env.DEV && (
+            <button
+              type="button"
+              onClick={handleStartDebugRecording}
+              disabled={debugRecordingSecondsLeft !== null}
+              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full border backdrop-blur-md shadow-lg transition-all text-xs font-semibold ${
+                debugRecordingSecondsLeft !== null
+                  ? 'bg-rose-600 text-white border-rose-400 animate-pulse'
+                  : 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border-rose-500/40'
+              }`}
+              title="Record 5 seconds of vocal audio and pitch trace for debugging (Hotkey: F9)"
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  debugRecordingSecondsLeft !== null ? 'bg-white animate-ping' : 'bg-rose-400'
+                }`}
+              />
+              <span>
+                {debugRecordingSecondsLeft !== null
+                  ? `Recording (${debugRecordingSecondsLeft.toFixed(1)}s)...`
+                  : 'Rec Voice (F9)'}
+              </span>
+            </button>
+          )}
 
           <div className="flex items-center space-x-2 border-l border-white/10 pl-4">
             <button
@@ -2555,7 +2564,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
       </div>
 
       {/* 5-Second Voice Debug Recording Overlay */}
-      {debugRecordingSecondsLeft !== null && (
+      {import.meta.env.DEV && debugRecordingSecondsLeft !== null && (
         <div className="absolute top-24 left-1/2 -translate-x-1/2 z-50 bg-rose-600/95 backdrop-blur-md text-white px-6 py-3.5 rounded-2xl shadow-2xl flex items-center gap-4 border border-rose-400/50 animate-bounce">
           <Mic className="w-5 h-5 text-white animate-pulse" />
           <span className="font-bold tracking-wide text-sm">
@@ -2563,7 +2572,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
           </span>
         </div>
       )}
-      {debugSavedMessage && (
+      {import.meta.env.DEV && debugSavedMessage && (
         <div className="absolute top-24 left-1/2 -translate-x-1/2 z-50 bg-emerald-600/95 backdrop-blur-md text-white px-6 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3 border border-emerald-400/50">
           <Check className="w-4 h-4 text-white" />
           <span className="font-bold text-sm tracking-wide">{debugSavedMessage}</span>
@@ -2571,7 +2580,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
       )}
 
       {/* Twitch Detection Toast */}
-      {recentGlitchToast && !showDebugHud && (
+      {import.meta.env.DEV && recentGlitchToast && !showDebugHud && (
         <div
           onClick={() => setShowDebugHud(true)}
           className="absolute top-24 right-6 z-50 bg-amber-600/95 hover:bg-amber-500 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 border border-amber-400/60 cursor-pointer animate-bounce backdrop-blur-md transition-all"
@@ -2587,7 +2596,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
       )}
 
       {/* Real-Time Live Pitch Telemetry & Flight Recorder HUD */}
-      {showDebugHud && (
+      {import.meta.env.DEV && showDebugHud && (
         <div className="absolute top-20 right-6 z-50 w-96 max-h-[85vh] flex flex-col bg-slate-950/92 backdrop-blur-2xl border border-cyan-500/30 rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
           {/* Header */}
           <div className="px-5 py-3.5 bg-gradient-to-r from-cyan-950/80 to-slate-900 border-b border-white/10 flex items-center justify-between">

@@ -842,11 +842,30 @@ async fn get_media_playback_state(state: State<'_, AppState>) -> Result<Option<P
 }
 
 #[cfg(debug_assertions)]
+fn get_debug_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    use tauri::Manager;
+    let base_dir = if let Ok(custom) = std::env::var("AURA_DATA_DIR") {
+        let trimmed = custom.trim();
+        if !trimmed.is_empty() {
+            PathBuf::from(trimmed)
+        } else {
+            app.path().app_data_dir().map_err(|e| e.to_string())?
+        }
+    } else {
+        app.path().app_data_dir().map_err(|e| e.to_string())?
+    };
+    let debug_dir = base_dir.join("debug");
+    std::fs::create_dir_all(&debug_dir).map_err(|e| e.to_string())?;
+    Ok(debug_dir)
+}
+
+#[cfg(debug_assertions)]
 #[tauri::command]
-fn record_voice_debug_sample(duration_seconds: Option<f32>) -> Result<String, String> {
+fn record_voice_debug_sample(app: tauri::AppHandle, duration_seconds: Option<f32>) -> Result<String, String> {
     let dur = duration_seconds.unwrap_or(5.0);
-    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-    let path = cwd.join("debug_singing.wav");
+    let debug_dir = get_debug_dir(&app)?;
+    let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
+    let path = debug_dir.join(format!("debug_singing_{}.wav", timestamp));
     let path_str = path.to_string_lossy().to_string();
     karaoke_audio::start_voice_debug_recording(dur, &path_str)?;
     Ok(path_str)
@@ -854,9 +873,10 @@ fn record_voice_debug_sample(duration_seconds: Option<f32>) -> Result<String, St
 
 #[cfg(debug_assertions)]
 #[tauri::command]
-fn save_pitch_debug_trace(trace_json: String) -> Result<String, String> {
-    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-    let path = cwd.join("debug_pitch_trace.json");
+fn save_pitch_debug_trace(app: tauri::AppHandle, trace_json: String) -> Result<String, String> {
+    let debug_dir = get_debug_dir(&app)?;
+    let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
+    let path = debug_dir.join(format!("debug_pitch_trace_{}.json", timestamp));
     std::fs::write(&path, trace_json).map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().to_string())
 }

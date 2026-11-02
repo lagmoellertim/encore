@@ -250,6 +250,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "chrono",
  "crossbeam-channel",
  "dirs 6.0.0",
  "karaoke-audio",
