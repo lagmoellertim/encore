@@ -1,7 +1,7 @@
 # Phase 0 — Clear the ground
 
 > **Status:** planned · 2026-11-02 · Part of [../ROADMAP.md](../ROADMAP.md).
-> **Goal:** less code, one reliable way to verify, nothing ambiguous left. **No new user-facing features.** The old flow (song select → lobby → gameplay → results, downloader, settings) keeps working throughout.
+> **Goal:** less code, one reliable way to verify, nothing ambiguous left. **No new user-facing features.** The old flow (song select → lobby → gameplay → results, settings) keeps working throughout; the legacy downloader is removed in 0.15.
 
 ## Exit criteria
 
@@ -9,11 +9,12 @@ Phase 0 is done when **all** of these hold:
 
 1. `./scripts/verify.sh` is green and runs the dev harness self-test, Rust tests (including the pitch golden test), the frontend build and the e2e suite.
 2. From a **fresh worktree**, an AI client using only the dev harness can build and launch the app, take a screenshot, press keys, read the screen, run JS that returns a value, read Rust + webview logs, restart the app after a code change and see the change.
-3. The app contains no vocal FX, echo cancellation, mic monitoring or AI sync code, and none of the dead files listed in 0.7.
+3. The app contains no vocal FX, echo cancellation, mic monitoring, AI sync or legacy plugin code, and none of the dead files listed in 0.8.
 4. The embedded MCP server and the MCP daemon are gone.
 5. Muted mode is actually silent.
 6. Debug tools (telemetry HUD, F9 recorder, pitch trace, glitch recorder) exist only in debug builds.
 7. `AGENTS.md`, `.mcp.json` and `opencode.json` describe the new setup; no doc points at removed code.
+8. A new worktree reuses compiled Rust dependencies and the pnpm store (0.14 targets met).
 
 ## Rules for every changeset
 
@@ -232,6 +233,58 @@ Echo cancellation defaults to **off**, but the canceller object still sits in th
 
 **Done when:** a search for `mcp-daemon`, `vocal_fx`, `echo_cancel`, `mic_monitor`, `ai-sync`, `lrclib` in `docs/`, `AGENTS.md`, `README.md` finds only historical notes.
 
+### 0.14 Shared build caches across worktrees
+
+Today every worktree builds from scratch. The main checkout's `target/` is 24 GB (16 GB of it `debug/deps`), and each worktree has its own `node_modules` (~340 MB in two folders). Parallel work in several worktrees is slow and fills the disk.
+
+**What we share, and what we don't**
+
+| Option | Verdict |
+| --- | --- |
+| One `CARGO_TARGET_DIR` for all worktrees | **No.** All worktrees would write the same `target/debug/aura-karaoke`, so the harness could launch another worktree's binary. Cargo's build lock also serialises parallel builds, and incremental state thrashes between branches. |
+| Shared Cargo `build-dir` | **No**, for the same lock and thrash reasons. |
+| **`sccache` as `RUSTC_WRAPPER`** with one local disk cache | **Yes.** Compiled dependencies are reused by every worktree; each worktree keeps its own `target/` and binary. Workspace crates (incremental) still compile per worktree, and they're small. |
+| **Leaner debug info** | **Yes.** Most of `target/` is debug info for dependencies nobody steps through. |
+| **pnpm** with its global content-addressable store | **Yes.** `node_modules` becomes hard links into one store: a new worktree installs in seconds, with near-zero extra disk. |
+
+**Changes**
+
+| Area | Change |
+| --- | --- |
+| Rust cache | `sccache` (Homebrew) as the rustc wrapper, cache in its default user location, size limit 30 GB. Not set in the repo's `.cargo/config.toml`, because that would break every build on a machine without it. Instead, repo scripts (`verify.sh`, `test-tauri-ui.sh`, the harness build) export `RUSTC_WRAPPER=sccache` when it's on `PATH`, and `setup-worktree.sh` offers to add `rustc-wrapper` to the user-level `~/.cargo/config.toml`, so manual `cargo` runs use it too. |
+| Debug info | Root `Cargo.toml`: `[profile.dev] debug = "line-tables-only"` and `[profile.dev.package."*"] debug = false`. The workspace crates keep line tables, so backtraces still point at our code. `split-debuginfo` stays at the macOS default (`unpacked`). |
+| npm → pnpm | One pnpm workspace at the root (`pnpm-workspace.yaml`: `apps/desktop`, `tools/dev-harness`); `packageManager` pinned in the root `package.json`; one `pnpm-lock.yaml` replaces both `package-lock.json` files. The harness gets its own `package.json` with its dependencies. |
+| Scripts | `verify.sh`, `test-tauri-ui.sh`, the harness build step (`app-controller.ts`), `tauri.conf.json` `beforeDevCommand`/`beforeBuildCommand`, `.claude/launch.json` and the root scripts switch from `npm --prefix …` to `pnpm --filter …`. |
+| Worktree setup | `scripts/setup-worktree.sh`: checks tools (Rust, Node ≥ 23.6, pnpm, sccache), runs `pnpm install --frozen-lockfile --prefer-offline`, prints the sccache hit rate. The harness's `app_start` runs it automatically when `node_modules` is missing. |
+| Cleanup | `scripts/clean-targets.sh`: lists `target/` sizes of all worktrees of this repo (`git worktree list`) and, with `--apply`, deletes the `target/` of worktrees that no longer exist or haven't been touched in 14 days. |
+
+**Measure before and after** (into "Findings"): for a fresh worktree, the time from `git worktree add` to the first successful `app_start`, plus the disk added (`target/` + `node_modules`). The same for a second fresh worktree right after.
+
+**Done when:**
+
+- A second fresh worktree reaches the first `app_start` in **under 3 minutes**.
+- It adds **under 4 GB** of disk.
+- `pnpm install` takes **under 20 s** there.
+- `verify.sh` passes with pnpm.
+- Two worktrees can run `verify.sh` at the same time without interfering.
+
+### 0.15 Remove the legacy plugin system
+
+The current plugin system (JSON-RPC host plus a Python USDB/YouTube downloader) was built without a plan and doesn't match the contract in the concept (§8). It goes now; Phase 3 builds plugin contract v2 from scratch.
+
+| Layer | Remove |
+| --- | --- |
+| Workspace | `crates/karaoke-plugin-host` (manifest, protocol, runner, `tests/test_plugin.rs`) and its entry in `Cargo.toml` members and the app's dependencies. |
+| Plugins | `plugins/` entirely (`usdb-downloader` with its Python/yt-dlp dependency, plus `example-downloader` if 0.8 hasn't removed it yet). |
+| Tauri | Commands `list_available_plugins`, `search_plugin`, `download_with_plugin`; `AppState.plugin_host`; `get_default_plugins_dir`; the plugin list in `debug_state`. |
+| Frontend | `PluginDownloader.tsx`; the `downloader` tab in `App.tsx` and its hint-bar entries; `fetchPlugins`, `searchPluginSongs`, `downloadSongWithPlugin` and the plugin types in `api.ts` / `types.ts`. (`Navbar.tsx` also references it; it's deleted in 0.8.) |
+| Harness | `app_state` no longer reports plugins. |
+| Docs | Plugin mentions in `AGENTS.md` and `README.md` (repo map, stack). |
+
+Getting new songs is unavailable from this point until Phase 3; songs are added by folder.
+
+**Done when:** a search for `plugin_host`, `PluginDownloader`, `search_plugin` and `plugins/` finds nothing outside docs and history; `verify.sh` and the smoke walk pass; the legacy app has two tabs (library, settings).
+
 ---
 
 ## Order and dependencies
@@ -239,13 +292,17 @@ Echo cancellation defaults to **off**, but the canceller object still sits in th
 ```
 0.0 ─► 0.1 ─► 0.2 ─► 0.3 ─► 0.4 ─► 0.5 ─► 0.6 ─┬─► 0.7 ─► 0.10 ─► 0.11 ─► 0.12 ─► 0.13
                                               ├─► 0.8
-                                              └─► 0.9
+                                              ├─► 0.9
+                                              └─► 0.15
+                                0.5 ─► 0.14 (any time after 0.5; before 0.13)
 ```
 
 - 0.1–0.5 come first: every later cut is verified through the harness.
 - 0.6 (golden test) must land before 0.10 and 0.11, which touch the mic path.
 - 0.7 before 0.10, because 0.10 makes the output "music only" through the master gain.
-- 0.8 and 0.9 are independent of the audio work and can happen in any order after 0.5.
+- 0.8, 0.9 and 0.15 are independent of the audio work and can happen in any order after 0.5.
+- 0.14 touches `verify.sh`, the harness build step and all package scripts; do it as one changeset while no other step is editing those files. The earlier, the more later steps profit.
+- 0.13 (docs) comes last, so it describes the final state including pnpm and the removed plugin system.
 
 ## Risks
 
@@ -256,6 +313,9 @@ Echo cancellation defaults to **off**, but the canceller object still sits in th
 | Removing the mic mix changes playback timing (the clock is advanced in the output callback) | Smoke walk compares song position against wall time over 60 s before and after. |
 | Old settings screen shows empty categories after cuts | Each cut removes its category from `ConsoleSettingsDeck` in the same changeset; the e2e suite opens Settings. |
 | Node version without native TypeScript | Harness checks `process.version` on start and fails with a clear message (needs ≥ 23.6). |
+| `sccache` misses because worktree paths differ (absolute paths in compiler args) | Measure hit rate in 0.14; if paths break caching, set `--remap-path-prefix` via `RUSTFLAGS` in the config. |
+| pnpm's strict `node_modules` layout breaks a tool that relied on hoisting (wdio, Tauri CLI, Vite plugins) | Fix with `public-hoist-pattern` for that package only; the e2e suite and harness self-test catch it. |
+| Removing the downloader leaves no way to get songs until Phase 3 | Accepted; the sample library and folders cover development and testing. |
 
 ## Findings
 

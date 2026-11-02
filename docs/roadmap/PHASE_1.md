@@ -1,0 +1,345 @@
+# Phase 1 — Foundations
+
+> **Status:** planned · 2026-11-02 · Part of [../ROADMAP.md](../ROADMAP.md). Song file format: [SONG_FORMAT.md](SONG_FORMAT.md).
+> **Assumes Phase 0 is done:** dev harness, logging, fake mics, golden pitch test, pnpm + shared build caches; no vocal FX / echo / monitor / AI sync / legacy plugin system; debug tools debug-only.
+> **Goal:** the skeleton every new screen plugs into. Rust owns data and logic behind typed commands and events; the frontend gets one input router, one focus manager and a new app shell. **Still no new user-facing screens** (those are Phase 2), but the legacy screens run inside the new shell, on the new data layer.
+
+## Exit criteria
+
+1. Specs for the global frame, Library, Get Ready, Sing (+ Pause) and Results are written and approved, and the input map is one table that the guidelines, the concept and the code agree on.
+2. `lib.rs` is split into modules; every command and event the frontend uses has **generated** TypeScript types, and `verify.sh` fails when the bindings are stale.
+3. All persistent data lives in one SQLite database in the app data dir. `localStorage` is used only for the per-screen UI conveniences listed in 1.5. `library_folders.json` is gone.
+4. Mics are a Rust-side registry addressed by **mic number**; the `player: u8` (P1/P2) mic API is gone.
+5. The library is an indexed table with a query API that returns a page from a 10,000-song library in < 50 ms.
+6. One input router (pad + keyboard + mouse → semantic actions) and one focus manager; `useGameInput` and the second device tracker are gone or thin adapters.
+7. The app boots into the new shell (`<Stage>`, header frame, hint bar, screen state machine). Legacy screens render as routes inside it and still work end to end.
+8. The design-system components the Phase 2 specs need exist in the gallery.
+
+## Rules
+
+Same as Phase 0: one changeset = one commit in dependency order, app always runnable, `verify.sh` + harness smoke walk before each commit, findings at the end instead of widening a changeset.
+
+Three tracks can run in parallel: **docs/specs** (1.0 → 1.1), **backend** (1.2 → 1.7), **frontend** (1.8 → 1.9). They meet in 1.10 (the shell needs mic levels, settings, router and focus) and 1.11 (components need the approved specs).
+
+The Phase 1 table in `ROADMAP.md` follows this order (it adds the specs and the mic registry, and moves the input model before the shell).
+
+---
+
+## Changesets
+
+### 1.0 One input map and domain model in the docs
+
+The guidelines, the concept and the code disagree today:
+
+| Action | `UI_UX_GUIDELINES.md` §4 | `UX_CONCEPT.md` §9 | `useGameInput.ts` |
+| --- | --- | --- | --- |
+| Favorite | X / **F** | X / X | X / Tab / M / R |
+| Search | Y / **/** | Y / **F** or / | Y / / |
+| Menu button | Pause (in song) | **Mic check** (outside song), pause (in song) | Start / F1 |
+| Typing a letter | — | **opens search** | — |
+| Jump A–Z | LT/RT · PgUp/PgDn | hold Y · type a letter | LT/RT · PgUp/PgDn |
+
+#### Proposed input map
+
+**Principles**
+
+1. **The pad decides.** Every action has exactly one pad button. Keyboard and mouse get the same set of actions, never more. A party mostly uses one controller passed around, or a wireless keyboard on the couch.
+2. **Buttons by position, labels by controller family.** Read buttons through the browser's standard gamepad mapping (bottom / right / left / top face, shoulders, triggers, View, Menu). Show the labels of the controller in hand.
+3. **Each button means the same everywhere.** Context changes *what* gets confirmed or which list is jumped, never the meaning of a button. One exception: Menu pauses during a song.
+4. **No holds, no combos, no stick clicks** in v1. They're hard to discover, and stick clicks are easy to hit by accident.
+5. **Keyboard shortcuts are single, mnemonic keys.** Typing goes into a text field only when one is focused. The pad has to open search with a button anyway, so the keyboard does the same.
+
+**Map**
+
+| Action | Pad (position · Xbox / PlayStation / Nintendo) | Keyboard | Mouse |
+| --- | --- | --- | --- |
+| Move focus | D-pad, left stick (with repeat) | Arrows | Hover moves logical focus (no ring) |
+| Confirm / sing | Bottom face · A / ✕ / B¹ | Enter | Click (double-click a song = sing) |
+| Back | Right face · B / ○ / A¹ | Esc, Backspace | Back button, right-click |
+| Secondary (favorite, remove mic, …) | Left face · X / □ / Y | F | The item's own button |
+| Search | Top face · Y / △ / X | `/` or Cmd/Ctrl+F | Search field |
+| Previous / next tab or section | LB / RB · L1 / R1 · L / R | Q / E | Click tab |
+| Jump A–Z (previous / next letter) | LT / RT · L2 / R2 · ZL / ZR | PgUp / PgDn | Letter rail |
+| Fast scroll | Right stick up/down | Home / End (top / bottom) | Wheel |
+| Sort / options for the current list | View · ⧉ / Create / − | S | Sort button |
+| Mic check (outside a song) | Menu · ☰ / Options / + | M | Mic strip |
+| Pause (in a song) | Menu, or Back | Esc, Space, P | Click → pause button |
+
+¹ **Nintendo controllers:** the button *labelled* A sits on the right. Confirm defaults to the right face for Nintendo-family pads and the bottom face for all others. The setting is **Confirm button: Automatic / Bottom / Right**, replacing a plain A/B swap.
+
+**Controller handling**
+
+- **Family detection:** from `gamepad.id` vendor IDs (`045e` Microsoft, `054c` Sony, `057e` Nintendo). Anything else is "generic" and shows Xbox labels. Glyphs follow the family of the controller that was used last.
+- **Several controllers at once:** any connected controller drives the UI. There's no ownership: controllers don't belong to players, mics do.
+- **Never used:** the Home/Guide button (the OS owns it), stick clicks, the PlayStation touchpad, rumble.
+- **Repeat:** directions repeat after 320 ms, then every 110 ms. Left-stick dead zone 0.5. The right stick scrolls proportionally to how far it's pushed.
+
+**Why not type-to-search?** It saves one key press, but only if no letter is a shortcut. The alternatives are moving shortcuts onto modifier combos, which can't show as single glyphs in the hint bar, or making letters behave differently by context. Neither is worth it: the pad already needs a button to open search, and `/`, Cmd/Ctrl+F and Y all open it with the field focused.
+
+| Change | Detail |
+| --- | --- |
+| `UI_UX_GUIDELINES.md` §4 | The table above; "Known gap" note removed once 1.8 lands. |
+| `UI_UX_GUIDELINES.md` §6 domain model | Replaced with the concept's model: mics by number; singers = anonymous / guest / profile; parts A/B/…; difficulty easy/normal/hard; key −6…+6; no modes, no "next in line", no battle. Copy "tonight" → "this session". |
+| `UX_CONCEPT.md` §5.2, §9 | Aligned with the map: no type-to-search, no "hold Y" quick jump, sort on View/S. |
+| `UX_CONCEPT.md` §4 header | Mic strip: configured mics show connected / missing; level only on screens that are listening (see 1.6). |
+| `lib.ts` `glyphs` | Families `xbox`, `playstation`, `nintendo`, `generic` for the pad; actions `options` (sort) and `menu` (Mic check / pause); every action has pad/key/mouse labels. |
+
+**Done when:** the three documents and `glyphs` describe the same map.
+
+### 1.1 Screen specs for the core loop
+
+From `docs/screens/_TEMPLATE.md`, one file each, derived from the concept. These replace the old specs of the same name.
+
+| Spec | Must settle |
+| --- | --- |
+| `shell.md` (global frame) | Header regions and widths, tab behaviour, mic strip states (connected / missing; level only on listening screens), download badge and session chip visibility rules (hidden until their phases), hint bar per route, overlay stack behaviour, back from a tab. |
+| `library.md` | Shelf list (which shelves, counts, empty shelves hidden or shown), grid size per row at 1080p, detail strip fields, preview timing (600 ms rest, crossfade), sort cycle, search overlay incl. "Search online" row, empty / scanning / broken-song states. |
+| `get_ready.md` | Layout for 1, 2 and 3+ parts; mic slot anatomy; "sing to add a mic" rules (threshold, which mic wins, timeout); singer picker contents; difficulty and key controls; default restoration rules; missing-mic notice; Start rules. |
+| `singing.md` | Lane and lyric layout for 1 / 2 / 3+ parts and 1 / 4 / 8 mics; score bar; skip intro; pause menu; auto-pause copy; what the highway draws from Rust events. |
+| `results.md` | Card layout for 1–8 slots, duets, personal best highlight, "add a name", actions. |
+
+Each spec lists the **design-system components** it needs (input for 1.12) and the **data it needs from Rust** (input for 1.6 and 1.7 and for Phase 2's song/scoring events).
+
+**Done when:** the five specs are reviewed and approved by the product owner.
+
+### 1.2 Split `lib.rs` (pure move)
+
+`apps/desktop/src-tauri/src/lib.rs` (~1.2k lines after Phase 0) becomes:
+
+```
+src-tauri/src/
+├── lib.rs            run(): builder, Tauri plugins, state, handler registration only
+├── state.rs          AppState
+├── error.rs          AppError { code, message } → serialised to the frontend (replaces Result<_, String>)
+├── commands/
+│   ├── library.rs    folders, scan, song load
+│   ├── mics.rs       devices, mic streams
+│   ├── playback.rs   media playback
+│   └── debug.rs      debug-only commands (cfg(debug_assertions))
+└── library/
+    └── scan.rs       folder walking, file resolution (resolve_*_file), demo songs
+```
+
+No behaviour change, no command renamed. `AppError` gets introduced with codes for the errors that exist today (`not_found`, `io`, `parse`, `device`, `internal`).
+
+**Done when:** build, tests and the smoke walk pass; `lib.rs` < 150 lines.
+
+### 1.3 Generated IPC types
+
+| Change | Detail |
+| --- | --- |
+| Tool | **Spike first** (half a day): `tauri-specta` v2 (typed commands *and* events, generates `bindings.ts`). Fallback if its Tauri 2 support is too unstable: `ts-rs` for types + a hand-written thin `invoke` wrapper per command. |
+| Output | `apps/desktop/src/ipc/bindings.ts` (generated, committed). `services/api.ts` re-exports or wraps it; hand-written duplicates in `types.ts` are deleted as their Rust source gets `#[derive(Type)]`. |
+| Staleness check | Debug builds regenerate on startup; `verify.sh` gains a step that regenerates and fails on `git diff --exit-code apps/desktop/src/ipc/bindings.ts`. |
+| Events | Every emitted event (`mic_pitch_detected`, `player_pitch_detected`, playback tick, scan progress, …) becomes a typed event. |
+
+**Done when:** no command is called through a raw string `invoke('…')` outside `ipc/`, and `types.ts` only holds frontend-only types.
+
+### 1.4 SQLite store
+
+| Topic | Decision |
+| --- | --- |
+| Crate | `rusqlite` with `bundled` (no system SQLite dependency) behind a `Store` type in a new crate **`karaoke-store`** (pure Rust, testable without Tauri). |
+| Location | `<app data dir>/aura.db` (Tauri `app_data_dir()`). Debug builds: `AURA_DATA_DIR` overrides it; the harness gets a `data_dir` option (default: a fresh temp dir per `app_start`, so tests never see the developer's data). |
+| Migrations | Numbered SQL files embedded with `include_str!`, applied in order using `PRAGMA user_version`. Never edited after release, only appended. |
+| Concurrency | One connection behind a mutex on a dedicated thread; commands send requests over a channel. WAL mode. |
+| Old data | Not migrated (`localStorage`, `library_folders.json`). On first start with the new store, everything starts at defaults. |
+
+**Schema v1** (only what Phase 1–2 use; profiles/sessions arrive with Phase 5 as new migrations):
+
+| Table | Columns (key ones) |
+| --- | --- |
+| `settings` | `key` PK, `value` JSON |
+| `library_folders` | `path` PK, `added_at` |
+| `songs` | `id` PK (stable internal id, see *Song identity*), `notes_fingerprint`, `meta_key`, `folder`, `txt_path`, `title`, `artist`, `year`, `genre`, `language`, `edition`, `duration_ms`, `parts` (count), `is_duet`, `has_video`, `has_golden`, `has_vocals_stem`, `preview_start_ms`, `cover_path`, `audio_path`, `video_path`, `txt_mtime`, `added_at`, `broken_reason` (null when playable), `status` (`ok` / `missing` / `duplicate`), `missing_since`, `duplicate_of` |
+| `songs_fts` | FTS5 over `title`, `artist`, `lyrics` (tokenizer `unicode61 remove_diacritics 2`) + a trigram FTS5 table over `title`/`artist` for substring matches |
+| `mics` | `number` PK, `device_id`, `device_name`, `channel`, `gain`, `created_at` |
+| `favorites` | `song_id` PK, `added_at` |
+| `song_prefs` | `song_id` PK, `last_key` (−6…6), `last_setup` JSON (mic → singer, difficulty, part split), `play_count`, `last_played_at` |
+| `scores` | `id` PK, `song_id`, `played_at`, `mic_number`, `part`, `singer_name` (null = anonymous), `profile_id` (null until Phase 5), `is_guest`, `difficulty`, `key_shift`, `score`, `notes_hit`, `notes_total`, `golden_hit`, `golden_total`, `rating` |
+
+**Song identity.** Every version of a song is its own song: solo and duet versions, different editions, a different chart by another creator. Scores and favorites belong to that version. The identity still has to survive moving, renaming and small fixes to the file.
+
+- `id`: an internal UUID, assigned when a song is first indexed and never derived from anything that can change. Scores, favorites and prefs reference it.
+- `notes_fingerprint`: a hash of the normalised **musical content**: every part's notes (type, start beat, length, pitch, syllable text), BPM and GAP. Header text, file name, folder, encoding and line endings are ignored. Two versions with different charts differ here; the same file in another folder doesn't.
+- `meta_key`: normalised `artist + title + edition + part count`, used only as a fallback hint, never as the identity.
+
+How a rescan matches files to known songs, first rule that matches wins:
+
+| Case | Match rule | Result |
+| --- | --- | --- |
+| Unchanged | same `txt_path` and `txt_mtime` | same id, nothing parsed |
+| Edited in place | same `txt_path`, file changed | same id, fingerprint updated |
+| Moved / renamed / re-downloaded | path is new, `notes_fingerprint` equals a song whose file is gone | same id, path updated |
+| Moved **and** edited | path new, fingerprint new, exactly **one** vanished song with the same `meta_key` | same id (logged as "re-linked") |
+| Anything else | — | new id; ambiguous cases are never merged |
+| Two files with identical fingerprints at once (duplicate copies) | — | both are indexed and the second one is flagged `duplicate_of` (shown once in the library; duplicate handling UI comes later) |
+
+Songs whose files disappear are kept as `missing` for 30 days, so their scores come back if the folder returns (e.g. an external drive); after that they're deleted along with their records.
+
+**Done when:** `karaoke-store` has unit tests for migrations, every table's read/write, the fingerprint normalisation (same chart in another folder or encoding = same fingerprint; solo vs duet version = different) and every row of the rescan matching table; the app creates the DB on first start.
+
+### 1.5 Settings in Rust
+
+| Change | Detail |
+| --- | --- |
+| Model | A typed `Settings` struct in `karaoke-store` with defaults: `mic_latency_ms`, `default_difficulty`, `video_default`, `reduce_motion`, `confirm_button` (`auto` / `bottom` / `right`), `ui_sfx_volume`, `ui_sfx_muted`, `line_ratings`, `count_in_beats`, `music_volume`, `guide_vocal_volume`. Unknown keys ignored, missing keys default. |
+| Commands / events | `settings_get`, `settings_update(patch)` (validates ranges), event `settings_changed`. |
+| Frontend | `useSettings()` hook (one subscription, cached); legacy screens switch to it. |
+| `localStorage` removed | `aura_latency_offset` + `aurakaraoke_mic_latency` (two competing latency keys → one setting), `aura_pitch_difficulty`, `aura_octave_tolerance` (dropped; octave handling is per difficulty from Phase 2), `aura_ui_sfx_volume`, `aura_ui_sfx_muted`, `aura_mics`, `aura_players` (→ 1.6). |
+| `localStorage` kept | Per-screen UI conveniences only: `aurakaraoke_highway_layout` (legacy, deleted with `GameplayView` in Phase 2). A short list in `AGENTS.md` names what may stay in `localStorage`. |
+
+**Done when:** grep for `localStorage` finds only the kept keys; latency changed in Settings applies in gameplay after a restart.
+
+### 1.6 Mic registry in Rust
+
+Mics are numbered, persisted, and owned by Rust. Players no longer appear in the mic API.
+
+| Topic | Detail |
+| --- | --- |
+| Model | `Mic { number, device_id, device_name, channel, gain, connected }`; colour is derived from the number in the frontend (`micColor`). |
+| Commands | `mics_list`, `mic_add(device_id, channel) → number` (lowest free number), `mic_remove(number)`, `mic_set_gain(number, gain)`, `mic_swap(a, b)`, `input_devices_list`. |
+| Hot-plug | Device list polled every 2 s (CPAL has no reliable change notifications on macOS); `mics_changed` event when a mic connects or disappears. |
+| Capture: listen leases | **Mics are open only while something actually listens.** A screen acquires a lease, `mics_listen({ mics: 'all' \| number[], mode: 'level' \| 'pitch' }) → lease_id`, and releases it on leave (`mics_release(lease_id)`; the frontend wraps this in a `useMicListening(...)` hook that releases on unmount). Rust opens a mic's input stream while at least one lease covers it, runs pitch detection only while a `pitch` lease exists, and closes the stream when the last lease goes. So the macOS mic indicator is on only on Get Ready, Sing, Mic check and the Settings mic page. A watchdog drops leases whose webview went away (reload, crash). |
+| Levels | `mic_levels` event at 20 Hz while a lease is active: `{ number, rms, voiced }[]`. Feeds Get Ready meters, the header strip on listening screens and "sing to add a mic". |
+| Presence without listening | Device enumeration (every 2 s, no stream opened) drives `mics_changed { number, connected }`. Outside listening screens the header strip shows connected / missing only. |
+| "Who is singing" probe | `mic_first_voice(lease_id, timeout_ms, exclude[]) → number` (needs a `level` lease) resolves with the first mic that voices above a threshold for 300 ms; used by Get Ready's "+ Add a mic" (Phase 2) and Mic check (Phase 4). |
+| Removed | `start_player_mic(player: u8)`, `stop_player_mic`, `start_microphone`/`stop_microphone`, `start_mic_stream`/`stop_mic_stream` once the legacy screens use the registry. `player_pitch_detected` becomes `mic_pitch { number, … }`. |
+| Legacy adapter | The legacy lobby/gameplay map P1 → mic 1, P2 → mic 2 through a small adapter until they are deleted in Phase 2. The legacy Settings "Mics" page is rewired to the registry; it is the **stopgap mic setup** until Mic check / First run land in Phase 4. |
+| Fake mics | Phase 0's fake mics appear as input devices and can be added like any other, so all of this is testable in the harness. |
+
+**Done when:** with two fake mics added in the legacy settings page, the legacy duet flow scores both; mic numbers survive a restart; unplugging (removing a fake mic file) emits `mics_changed`; and `app_state` shows **zero open input streams** on the song select and results screens.
+
+### 1.7 Library index and query API
+
+| Topic | Detail |
+| --- | --- |
+| Index | Scan writes into `songs`/`songs_fts`; incremental by `txt_mtime` (only changed/new/removed `.txt` files are parsed). Startup scan runs in the background; `library_scan_progress { found, total? , done }` events. Unplayable songs are kept with `broken_reason` (missing audio, parse error) instead of being dropped. |
+| Query | `library_query { shelf, sort, text?, offset, limit } → { songs: SongSummary[], total }`. Shelves: `all`, `favorites`, `recent` (last 30 played), `new` (added in the last 14 days), `duets`, `never_sung`, `decade:<1980>`, `genre:<g>`, `language:<l>`. Sorts: `title`, `artist`, `year`, `added`, `most_sung`. |
+| Search | `text` matches title/artist by word prefix and substring (diacritics-insensitive) and lyrics by word; each hit says where it matched (`title` / `artist` / `lyrics` + snippet). No typo tolerance in v1. Ranking and matching sit behind one `SearchIndex` trait, so typo-tolerant search (wanted later) can replace it without touching the API. |
+| Helpers | `library_shelves() → [{ id, label, count }]`, `library_letters(shelf, sort) → letters with songs` (A–Z rail), `library_song(id)` (detail incl. best score + holder), `favorite_set(song_id, on)`. |
+| Media URLs | `SongSummary` carries file paths; the frontend turns them into URLs with Tauri's asset protocol (`convertFileSrc`). `get_media_base64` (media over IPC as base64) is removed. |
+| Song model | Format-agnostic core (see [SONG_FORMAT.md](SONG_FORMAT.md), option B): `Song` has indexed parts with names instead of `player: u8`; `karaoke-core::ultrastar` becomes the only importer behind `import(path) → (Song, warnings)`, implementing the official UltraStar 1.x spec (incl. `#VERSION`) plus lenient legacy parsing. Parse warnings are stored per song. User files are never rewritten in v1 (later header writes by plugins go through one `SongWriter`, see `SONG_FORMAT.md`). |
+| Demo songs | `create_bundled_demo_songs` no longer runs on every scan; it becomes a command used by First run (Phase 4). |
+| Legacy | Legacy song select calls `library_query` (shelf `all`, large page) and drops its own filtering code. |
+| Perf test | A generator script (`tools/gen-library.ts`) writes N minimal UltraStar songs to a temp dir; a Rust bench/test asserts: full scan of 10k songs < 10 s cold, incremental rescan with no changes < 1 s, any `library_query` page < 50 ms. |
+
+**Done when:** the perf targets hold, the harness `library` tool uses `library_query`, and the legacy song select works on it.
+
+### 1.8 Input router
+
+One place turns raw input into semantic actions.
+
+| Topic | Detail |
+| --- | --- |
+| Module | `apps/desktop/src/input/`: `InputRouter` (provider), `useAction(action, handler, opts)`, `useInputDevice()` (moved from the design system's `InputDevice.tsx`, same API). |
+| Sources | One `requestAnimationFrame` gamepad poll (standard mapping), one `keydown`/`keyup` listener, mouse movement for device detection. Replaces both `useGameInput`'s poller and `InputDeviceProvider`'s tracker. |
+| Actions | `move(dir)`, `confirm`, `back`, `secondary`, `search`, `prev`, `next`, `jumpPrev`, `jumpNext`, `scroll(amount)`, `options`, `menu`, `pause`, as in the map from 1.0. Buttons are read by standard-mapping position; the confirm/back face follows the `confirm_button` setting and the controller family. |
+| Device + family | `useInputDevice()` returns `{ device: 'pad' \| 'key' \| 'mouse', padFamily }`; glyph components use both. |
+| Repeat | Held directions repeat after 320 ms, then every 110 ms (today's values); stick dead zone 0.5. |
+| Scoping | Handlers register on a **scope stack**: screen scope, overlay scopes pushed on top. Only the top scope receives actions (overlays capture input). |
+| Guards | Text field focused → letters, Q/E/F/M/P and arrows-left/right go to the field; Esc/Enter/arrows-up/down still route. Never `preventDefault` with Cmd/Ctrl/Alt held, except Cmd/Ctrl+F for search. |
+| Sounds | UI sound effects (`gameAudio.ts`) triggered by the router on move/confirm/back, respecting `ui_sfx_*` settings. |
+| Harness hook | Debug builds: `window.__auraDebug.pad(button, { hold_ms })` injects a pad press; the harness gains a `press_pad` tool. |
+| Legacy | `useGameInput` becomes a thin adapter over the router with its old handler names, so legacy screens keep working; deleted when the last legacy screen goes. |
+
+**Done when:** legacy screens work with pad (via `press_pad`), keyboard and mouse; there is one gamepad poll loop in the app.
+
+### 1.9 Focus manager
+
+| Topic | Detail |
+| --- | --- |
+| Approach | **Spike first**: evaluate `@noriginmedia/norigin-spatial-navigation` (TV-oriented, focus memory, React hooks) against the focus contract (guidelines §5). Use it if it meets the contract without fighting the scope stack; otherwise write a small engine (regions + nearest-in-direction by rect geometry). |
+| API | `useFocusable({ id, onConfirm, onFocus })` returns `{ ref, focused }`; `FocusRegion` groups items (grid, list, row) with `wrap` (pickers only) and `memory` options. Components keep receiving `focused` as a prop. |
+| Contract | Exactly one focused element per screen; overlays take focus and return it; focus memory per route key; focus never lost (nearest neighbour → screen's primary action); hover moves logical focus but never draws the ring or scrolls. |
+| Scrolling | Regions expose the focused item's rect; grids scroll with `translate3d`, never `scrollIntoView`. |
+| Harness | `read_screen` reports the focused element via `data-focus-id`. |
+
+**Done when:** a gallery test page with a grid, a list, a picker and an overlay passes every rule of the focus contract, checked through the harness.
+
+### 1.10 App shell and navigation
+
+| Topic | Detail |
+| --- | --- |
+| Routes | A typed state machine in `apps/desktop/src/shell/`: tabs `library` · `get-songs` (hidden until Phase 3; the legacy downloader is gone since Phase 0.15) · `settings`; `get-ready(songId)`; `sing(setup)`; `results(resultId)`. Overlays on a stack: `search`, `mic-check`, `players`, `downloads`, plus toasts. Invalid transitions are impossible by type. |
+| Frame | `<Stage>` + header (`TabBar`, mic strip from `mic_levels`/`mics_changed`, download badge, session chip — the last two hidden until Phases 3 and 5), `HintBar` fed by the active route. Get Ready / Results show the reduced header; Sing none. |
+| Legacy routes | Until Phase 2 replaces them, each route renders its legacy screen: library → `SongSelectionStage`, get-ready → `ReadyLobbyScreen`, sing → `GameplayView`, results → `ResultsView`, settings → `ConsoleSettingsDeck`. Legacy screens render **full-window outside the Stage** (they aren't built for it) and keep their own chrome; the new header shows only on new routes. |
+| `App.tsx` | Reduced to providers + shell. Its `useState` routing flags, mic/player `localStorage` and legacy shell pieces (`ControllerHintBar`, `AmbientBackdrop` where no longer needed) move out or go. |
+| Harness | Root element carries `data-screen="<route>"` and `data-overlay="<top overlay>"`; `read_screen` reports both. |
+| Back | Back on a tab other than Library → Library; on Library → nothing (concept §9). Back always pops the top overlay first. |
+
+**Done when:** the full legacy flow runs through the new shell, `read_screen` reports the correct route at each step, and `App.tsx` < 80 lines.
+
+### 1.11 Design-system gaps
+
+Final list comes from the specs (1.1). Expected, based on the concept and the current kit:
+
+| Component | Needed by | Note |
+| --- | --- | --- |
+| `CoverGrid` | Library | Virtualised grid of `SongTile`, row-by-row `translate3d` scrolling, integrates with `FocusRegion`. |
+| `ShelfList` | Library | Vertical shelf list with counts (may be a `SideNav` variant). |
+| `SongDetailStrip` | Library | Metadata, flags, best score + holder, `PreviewIndicator`. |
+| `Overlay` | Search, Mic check, pause | Modal container with scrim, focus scope and B/Esc close (generalises `Menu`). |
+| `Toast` | Global | Non-blocking, bottom-right, 4 s; suppressed during Sing. |
+| `MicStrip` | Header | One dot per configured mic: connected / missing, plus a live level on listening screens; replaces the avatar stack in `PartyStatus`. |
+| `MicSlot` | Get Ready | `MicTag` + singer name + difficulty `Segmented` + `MicLevel`; empty "+ Add a mic" variant. Likely evolves `MicCard`. |
+| `Stepper` | Get Ready (key) | Signed numeric ‹ −2 › with a secondary label ("original: C major"); `Slider` and `Picker` don't fit. |
+| `SingerPicker` | Get Ready | List with sections (This session · All profiles · New guest · Anonymous); profiles section empty until Phase 5. |
+| `ScanProgress` | Library | Thin line under the header with text. |
+| `ResultCard` | Results | Rank, singer, difficulty badge, score, rating word, stats, personal-best highlight. |
+| Copy updates | Existing | `PlayerChip` "Sang N× tonight" → "this session"; `MicCard` Part toggle naming A/B/…; remove "next in line" wording. |
+
+Each component: typed, in the gallery with its states, `focused` prop, tokens only, sizes per guidelines.
+
+**Done when:** every component listed by the approved specs is in the gallery and passes the guidelines' Definition of Done items that apply to components.
+
+### 1.12 Docs
+
+| File | Change |
+| --- | --- |
+| `AGENTS.md` | Store and data dir, `AURA_DATA_DIR`, generated bindings (never edit `bindings.ts`), input router / focus manager usage, shell routes, the `localStorage` allow-list, the mic registry. |
+| `docs/DESIGN_SYSTEM.md` | New components; `InputDeviceProvider` moved to `input/`. |
+| `docs/ARCHITECTURE_AND_LEARNINGS.md` | Data layer section (store, song key, library index). |
+
+---
+
+## Order and dependencies
+
+```
+docs      1.0 ─► 1.1 ───────────────────────────────────────────────┐
+backend   1.2 ─► 1.3 ─► 1.4 ─┬─► 1.5 ─┐                              │
+                             ├─► 1.6 ─┼─────────────► 1.10 ─► 1.11 ◄─┘ ─► 1.12
+                             └─► 1.7 ─┘                ▲
+frontend  1.8 ─► 1.9 ──────────────────────────────────┘
+```
+
+- 1.2 → 1.3 first: everything after uses generated types and `AppError`.
+- 1.5, 1.6, 1.7 depend on the store but not on each other.
+- 1.10 needs the router and focus manager (1.8, 1.9), mic levels (1.6) and settings (1.5).
+- 1.11 needs the approved specs (1.1) and the focus manager (1.9).
+
+## Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| `tauri-specta` instability on Tauri 2 | Half-day spike in 1.3; `ts-rs` fallback decided up front. |
+| Opening/closing streams on screen changes adds latency or clicks (some USB interfaces take ~100–300 ms to open) | Leases overlap across transitions (the next screen acquires before the old one releases), so Get Ready → Sing keeps streams open. Measure open time per device in 1.6. |
+| Rewiring legacy screens to new APIs is throwaway work | Keep it to adapters (P1/P2 → mic numbers, settings hook, `library_query` with a big page); no legacy UI changes. |
+| A small chart fix *and* a move at the same time looks like a new song | Metadata fallback re-links it when unambiguous; otherwise it's a new song (records stay with the old, `missing` entry for 30 days). Logged so it can be fixed by hand later. |
+| Spatial navigation library doesn't fit the scope stack | Spike in 1.9 with a written go/no-go before building on it. |
+| Big-library scan blocks startup | Background scan with progress events; the UI shows the last indexed state immediately. |
+
+## Decisions (2026-11-02)
+
+| Topic | Decision |
+| --- | --- |
+| Input map | Pad-first map in 1.0, with buttons read by position and labels per controller family; no type-to-search. *(Proposal, to confirm.)* |
+| Song identity | Every version is its own song. Stable internal id, matched on rescan by path, then notes fingerprint, then an unambiguous metadata fallback (1.4). |
+| Mic listening | Mics are open only while a screen actually listens (leases, 1.6). The header strip shows connected/missing otherwise. |
+| Search | No typo tolerance in v1; typo-tolerant search is wanted later (Later list). |
+| Legacy screens | Full-window routes inside the new shell, unchanged, until Phase 2. |
+| Song file format | UltraStar with a format-agnostic core (`SONG_FORMAT.md`, option B); read-only in v1. |
+
+## Findings
+
+*(filled in while executing Phase 1)*

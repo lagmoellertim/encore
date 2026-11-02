@@ -84,7 +84,7 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 | Out-of-scope features | Vocal FX, echo canceller + room calibration, mic monitoring ("hear yourself"), AI lyric sync / LRCLIB (`karaoke-ai-sync`). |
 | Debug tooling | Telemetry HUD (D), F9 voice recorder, pitch trace writer: always on; `debug_pitch_trace.json` is committed in the repo root. |
 | Tests | 33 Rust tests, one e2e spec, no frontend unit tests; the pitch invariants are untested. |
-| Plugins | JSON-RPC host works; protocol has `search` and `download` only. `plugins/example-downloader/` is empty. |
+| Plugins | JSON-RPC host plus a Python USDB/YouTube plugin, built without a plan; protocol has `search` and `download` only. Removed in 0.15. |
 | Uncommitted song-select work | Discarded 2026-11-02. |
 
 ---
@@ -109,19 +109,28 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 | 0.11 | Cut echo cancellation. |
 | 0.12 | Debug tooling only in debug builds. |
 | 0.13 | Docs reset. |
+| 0.14 | Shared build caches across worktrees: sccache, leaner debug info, pnpm workspace, setup and cleanup scripts. |
+| 0.15 | Remove the legacy plugin system (plugin host crate, USDB plugin, downloader screen). |
 
 ## Phase 1 — Foundations
 
-*Goal: the skeleton every new screen plugs into, with logic and data on the Rust side.*
+*Goal: the skeleton every new screen plugs into, with logic and data on the Rust side.* **Full plan: [roadmap/PHASE_1.md](roadmap/PHASE_1.md).**
 
 | # | Changeset |
 | --- | --- |
-| 1.1 | **Split `lib.rs`** into command modules (library, audio, playback, mics, plugins, store) and **generate TS types** from Rust. |
-| 1.2 | **Rust store** (SQLite): mics, latency, settings, scores, favorites, last key per song; tables for profiles and sessions. Remove every `localStorage` use except per-screen UI conveniences. |
-| 1.3 | **Library query API** in Rust (search, fuzzy, shelves, sort, paging). |
-| 1.4 | **App shell + navigation**: explicit screen state machine, global frame (tabs, mic strip, download badge, hint bar), focus memory. |
-| 1.5 | **Input model** from concept §9 in `useGameInput`. |
-| 1.6 | **Design-system gaps** for the loop: cover grid, shelf list, mic slot, steppers, overlay sheet, toast. |
+| 1.0 | One input map (pad-first, per controller family) and the concept's domain model in the docs. |
+| 1.1 | Screen specs: shell, Library, Get Ready, Sing, Results. |
+| 1.2 | Split `lib.rs` into modules; `AppError`. |
+| 1.3 | Generated IPC types (tauri-specta spike, ts-rs fallback). |
+| 1.4 | SQLite store (`karaoke-store`), schema v1, per-version song identity. |
+| 1.5 | Settings in Rust; `localStorage` removed except an allow-list. |
+| 1.6 | Mic registry by mic number; mics open only while a screen listens. |
+| 1.7 | Library index + query API (shelves, sort, search, A–Z), format-agnostic song model. |
+| 1.8 | Input router. |
+| 1.9 | Focus manager. |
+| 1.10 | App shell and navigation (legacy screens as full-window routes). |
+| 1.11 | Design-system gaps from the specs. |
+| 1.12 | Docs. |
 
 ## Phase 2 — The core loop (vertical slice)
 
@@ -143,9 +152,10 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 
 | # | Changeset |
 | --- | --- |
-| 3.1 | **Plugin contract v2** (concept §8) + Rust download manager with progress events. |
-| 3.2 | Port the USDB plugin to v2; a tiny fake plugin for tests. |
-| 3.3 | **Get Songs screen + Downloads tray + toasts**, library dedupe, "Search online" bridge. Deletes `PluginDownloader`. |
+| 3.1 | **Plugin contract v2** (concept §8), designed and built from scratch (the legacy plugin host is removed in 0.15), + Rust download manager with progress events. |
+| 3.2 | A USDB source plugin written for v2; a tiny fake plugin for tests. |
+| 3.3 | **Get Songs screen + Downloads tray + toasts**, library dedupe, "Search online" bridge; the Get Songs tab appears. |
+| 3.4 | `SongWriter` for header-only edits, if a plugin needs it by then ([roadmap/SONG_FORMAT.md](roadmap/SONG_FORMAT.md)). |
 
 ## Phase 4 — Settings, Mic check, First run
 
@@ -172,7 +182,7 @@ Performance at 8 mics, 10k-song libraries, error states, TV overscan, reduced mo
 
 ## Not in v1
 
-Party queue · game modes beyond Classic · practice / lyrics-only · phones as mics · voice range / key suggestions · vocal FX · echo cancellation · mic monitoring · AI lyric sync · licensing/attribution UI.
+Party queue · game modes beyond Classic · practice / lyrics-only · phones as mics · voice range / key suggestions · vocal FX · echo cancellation · mic monitoring · AI lyric sync · licensing/attribution UI · typo-tolerant search (wanted later) · song format review (own sidecar or bundle format; triggers in [roadmap/SONG_FORMAT.md](roadmap/SONG_FORMAT.md)) · writing song files (beyond plugin header edits).
 
 ## Decisions (2026-11-02)
 
@@ -184,3 +194,10 @@ Party queue · game modes beyond Classic · practice / lyrics-only · phones as 
 | MCP | Replace with a sturdier setup (dev harness above). |
 | Persistence | Rust-side store; losing existing local data is fine. |
 | Frontend vs Rust | Frontend = visualization, UI, UX, presentation; logic, calculation and storage in Rust. |
+| Legacy plugin system | Removed in Phase 0 (0.15); plugin contract v2 is built fresh in Phase 3. |
+| Worktrees | Share compiled Rust dependencies (sccache) and npm packages (pnpm store); each worktree keeps its own `target/` and binary (0.14). |
+| Song identity | Every version of a song is its own song; stable internal id matched by path, notes fingerprint, then an unambiguous metadata fallback ([roadmap/PHASE_1.md](roadmap/PHASE_1.md) 1.4). |
+| Mic listening | Mics are open only while a screen listens. |
+| Search | No typo tolerance in v1; wanted later. |
+| Song file format | UltraStar, read-only in v1, with a format-agnostic core ([roadmap/SONG_FORMAT.md](roadmap/SONG_FORMAT.md)). |
+| Input map | Pad-first, buttons by position, labels per controller family, no type-to-search (proposal in [roadmap/PHASE_1.md](roadmap/PHASE_1.md) 1.0, to confirm). |
