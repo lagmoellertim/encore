@@ -22,7 +22,6 @@ pub struct PlaybackState {
     pub is_playing: bool,
     pub finished: bool,
     pub vocal_volume: f32,
-    pub mic_volume: f32,
     #[serde(default = "default_one")]
     pub master_volume: f32,
 }
@@ -727,13 +726,11 @@ pub struct AudioPlaybackEngine {
     current_frame: Arc<AtomicUsize>,
     sample_rate: u32,
     vocal_gain: Arc<AtomicU32>,
-    mic_gain: Arc<AtomicU32>,
     master_gain: Arc<AtomicU32>,
     is_playing: Arc<AtomicBool>,
     is_finished: Arc<AtomicBool>,
     backing: StreamingAudio,
     reference_buffer: Arc<SpeakerReferenceBuffer>,
-    mic_monitor: Option<Arc<crate::mic_monitor::MicMonitorHub>>,
 }
 
 impl Drop for AudioPlaybackEngine {
@@ -752,7 +749,7 @@ impl AudioPlaybackEngine {
         initial_vocal_volume: f32,
         start_ms: f64,
     ) -> Result<Self> {
-        Self::new_full(backing, vocals, initial_vocal_volume, start_ms, None, None, 0.8, None)
+        Self::new_full(backing, vocals, initial_vocal_volume, start_ms, None, None)
     }
 
     pub fn new_with_reference(
@@ -762,7 +759,7 @@ impl AudioPlaybackEngine {
         start_ms: f64,
         reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
     ) -> Result<Self> {
-        Self::new_full(backing, vocals, initial_vocal_volume, start_ms, reference_buffer, None, 0.8, None)
+        Self::new_full(backing, vocals, initial_vocal_volume, start_ms, reference_buffer, None)
     }
 
     pub fn new_full(
@@ -771,8 +768,6 @@ impl AudioPlaybackEngine {
         initial_vocal_volume: f32,
         start_ms: f64,
         reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
-        mic_monitor: Option<Arc<crate::mic_monitor::MicMonitorHub>>,
-        initial_mic_volume: f32,
         initial_master_gain: Option<f32>,
     ) -> Result<Self> {
         let host = cpal::default_host();
@@ -781,9 +776,6 @@ impl AudioPlaybackEngine {
             .ok_or_else(|| anyhow::anyhow!("No default audio output device available"))?;
 
         let sample_rate = backing.sample_rate;
-        if let Some(ref hub) = mic_monitor {
-            hub.set_output_sample_rate(sample_rate);
-        }
 
         let config = StreamConfig {
             channels: 2,
@@ -799,14 +791,12 @@ impl AudioPlaybackEngine {
         let master_gain_val = initial_master_gain.unwrap_or(if is_muted { 0.0 } else { 1.0 });
 
         let vocal_gain = Arc::new(AtomicU32::new(initial_vocal_volume.clamp(0.0, 1.0).to_bits()));
-        let mic_gain = Arc::new(AtomicU32::new(initial_mic_volume.clamp(0.0, 3.0).to_bits()));
         let master_gain = Arc::new(AtomicU32::new(master_gain_val.clamp(0.0, 2.0).to_bits()));
         let is_playing = Arc::new(AtomicBool::new(false));
         let is_finished = Arc::new(AtomicBool::new(false));
 
         let current_frame_cb = Arc::clone(&current_frame);
         let vocal_gain_cb = Arc::clone(&vocal_gain);
-        let mic_gain_cb = Arc::clone(&mic_gain);
         let master_gain_cb = Arc::clone(&master_gain);
         let is_playing_cb = Arc::clone(&is_playing);
         let is_finished_cb = Arc::clone(&is_finished);
@@ -818,7 +808,6 @@ impl AudioPlaybackEngine {
             Arc::new(SpeakerReferenceBuffer::new(sample_rate, 1.5))
         });
         let reference_cb = Arc::clone(&reference_buffer);
-        let mic_monitor_cb = mic_monitor.clone();
 
         let running = Arc::new(AtomicBool::new(true));
         let running_thread = Arc::clone(&running);
@@ -827,7 +816,6 @@ impl AudioPlaybackEngine {
 
         let thread = std::thread::spawn(move || {
             let mut ref_mono_batch = Vec::with_capacity(512);
-            let mut mic_mono_batch = Vec::with_capacity(512);
 
             let stream_res = device.build_output_stream(
                 &config,
@@ -837,18 +825,6 @@ impl AudioPlaybackEngine {
                     let v_lock = vocals_cb.as_ref().map(|v| v.samples.read());
                     let is_active = is_playing_cb.load(Ordering::Relaxed);
 
-                    // Read mixed microphone audio from active singer channels
-                    let frames_count = data.len() / 2;
-                    if mic_mono_batch.len() < frames_count {
-                        mic_mono_batch.resize(frames_count, 0.0);
-                    } else {
-                        mic_mono_batch[..frames_count].fill(0.0);
-                    }
-
-                    if let Some(ref hub) = mic_monitor_cb {
-                        hub.read_mixed_samples(&mut mic_mono_batch[..frames_count]);
-                    }
-                    let mic_gain_val = f32::from_bits(mic_gain_cb.load(Ordering::Relaxed));
                     let vocal_gain_val = f32::from_bits(vocal_gain_cb.load(Ordering::Relaxed));
                     let master_gain_val = f32::from_bits(master_gain_cb.load(Ordering::Relaxed));
 
@@ -861,8 +837,6 @@ impl AudioPlaybackEngine {
                         backing_cb.is_finished.load(Ordering::Relaxed),
                         v_lock.as_ref().map(|v| v.as_slice()),
                         vocal_gain_val,
-                        &mic_mono_batch[..frames_count],
-                        mic_gain_val,
                         master_gain_val,
                         &mut ref_mono_batch,
                         &is_finished_cb,
@@ -903,13 +877,11 @@ impl AudioPlaybackEngine {
                 current_frame,
                 sample_rate,
                 vocal_gain,
-                mic_gain,
                 master_gain,
                 is_playing,
                 is_finished,
                 backing,
                 reference_buffer,
-                mic_monitor,
             }),
             Ok(Err(err)) => Err(anyhow::anyhow!("Failed to start audio playback: {}", err)),
             Err(_) => Err(anyhow::anyhow!("Playback thread initialization failed")),
@@ -927,25 +899,18 @@ impl AudioPlaybackEngine {
         backing_is_finished: bool,
         vocals_samples: Option<&[f32]>,
         vocal_gain: f32,
-        mic_mono: &[f32],
-        mic_gain: f32,
         master_gain: f32,
         ref_mono_batch: &mut Vec<f32>,
         is_finished: &AtomicBool,
     ) {
         let b_gain = 1.0 - (vocal_gain * 0.3);
 
-        for (i, frame) in data.chunks_mut(2).enumerate() {
-            let mic_raw = mic_mono.get(i).copied().unwrap_or(0.0);
-            let mic_signal = mic_raw * mic_gain;
-
+        for frame in data.chunks_mut(2) {
             if !is_active {
-                // Paused / waiting: backing music is silent, but microphone output plays
-                // so singers can speak and test audio over the speakers!
-                let out_mic = crate::mic_monitor::soft_clip(mic_signal).clamp(-1.0, 1.0) * master_gain;
-                frame[0] = out_mic;
+                // Paused / waiting: output is silent
+                frame[0] = 0.0;
                 if frame.len() > 1 {
-                    frame[1] = out_mic;
+                    frame[1] = 0.0;
                 }
                 ref_mono_batch.push(0.0);
                 continue;
@@ -971,13 +936,9 @@ impl AudioPlaybackEngine {
                 let music_l = b_left * b_gain + v_left * vocal_gain;
                 let music_r = b_right * b_gain + v_right * vocal_gain;
 
-                // Mix music accompaniment with live microphone voice
-                let mix_l = music_l + mic_signal;
-                let mix_r = music_r + mic_signal;
-
                 // C^1 smooth soft limiter prevents digital clipping and clicks, scaled by master_gain
-                let out_l = crate::mic_monitor::soft_clip(mix_l).clamp(-1.0, 1.0) * master_gain;
-                let out_r = crate::mic_monitor::soft_clip(mix_r).clamp(-1.0, 1.0) * master_gain;
+                let out_l = crate::dsp::soft_clip(music_l).clamp(-1.0, 1.0) * master_gain;
+                let out_r = crate::dsp::soft_clip(music_r).clamp(-1.0, 1.0) * master_gain;
 
                 frame[0] = out_l;
                 if frame.len() > 1 {
@@ -987,10 +948,9 @@ impl AudioPlaybackEngine {
                 // Speaker reference for AEC: ONLY accompaniment music (backing + guide vocals).
                 ref_mono_batch.push((music_l + music_r) * 0.5);
             } else {
-                let out_mic = crate::mic_monitor::soft_clip(mic_signal).clamp(-1.0, 1.0) * master_gain;
-                frame[0] = out_mic;
+                frame[0] = 0.0;
                 if frame.len() > 1 {
-                    frame[1] = out_mic;
+                    frame[1] = 0.0;
                 }
                 ref_mono_batch.push(0.0);
                 if backing_is_finished {
@@ -998,10 +958,6 @@ impl AudioPlaybackEngine {
                 }
             }
         }
-    }
-
-    pub fn mic_monitor(&self) -> Option<Arc<crate::mic_monitor::MicMonitorHub>> {
-        self.mic_monitor.as_ref().map(Arc::clone)
     }
 
     pub fn reference_buffer(&self) -> Arc<SpeakerReferenceBuffer> {
@@ -1040,14 +996,6 @@ impl AudioPlaybackEngine {
         f32::from_bits(self.vocal_gain.load(Ordering::Relaxed))
     }
 
-    pub fn set_mic_volume(&self, volume: f32) {
-        self.mic_gain.store(volume.clamp(0.0, 3.0).to_bits(), Ordering::SeqCst);
-    }
-
-    pub fn mic_volume(&self) -> f32 {
-        f32::from_bits(self.mic_gain.load(Ordering::Relaxed))
-    }
-
     pub fn set_master_gain(&self, gain: f32) {
         self.master_gain.store(gain.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
     }
@@ -1080,7 +1028,6 @@ impl AudioPlaybackEngine {
             is_playing: self.is_playing(),
             finished: self.is_finished(),
             vocal_volume: f32::from_bits(self.vocal_gain.load(Ordering::Relaxed)),
-            mic_volume: f32::from_bits(self.mic_gain.load(Ordering::Relaxed)),
             master_volume: f32::from_bits(self.master_gain.load(Ordering::Relaxed)),
         }
     }
@@ -1109,8 +1056,6 @@ impl MediaPlaybackManager {
             start_ms,
             None,
             None,
-            0.8,
-            None,
             None,
         )
         .await
@@ -1134,8 +1079,6 @@ impl MediaPlaybackManager {
             start_ms,
             reference_buffer,
             None,
-            0.8,
-            None,
             None,
         )
         .await
@@ -1149,8 +1092,6 @@ impl MediaPlaybackManager {
         initial_vocal_volume: f32,
         start_ms: f64,
         reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
-        mic_monitor: Option<Arc<crate::mic_monitor::MicMonitorHub>>,
-        initial_mic_volume: f32,
         pitch_shift_semitones: Option<i32>,
         initial_master_gain: Option<f32>,
     ) -> Result<Self> {
@@ -1183,8 +1124,6 @@ impl MediaPlaybackManager {
             initial_vocal_volume,
             start_ms,
             reference_buffer,
-            mic_monitor,
-            initial_mic_volume,
             initial_master_gain,
         )?;
         let clock = audio.clock();
@@ -1210,10 +1149,6 @@ impl MediaPlaybackManager {
         audio.play();
 
         Ok(Self { audio, video })
-    }
-
-    pub fn mic_monitor(&self) -> Option<Arc<crate::mic_monitor::MicMonitorHub>> {
-        self.audio.mic_monitor()
     }
 
     pub fn reference_buffer(&self) -> Arc<SpeakerReferenceBuffer> {
@@ -1242,14 +1177,6 @@ impl MediaPlaybackManager {
 
     pub fn set_vocal_volume(&self, volume: f32) {
         self.audio.set_vocal_volume(volume);
-    }
-
-    pub fn set_mic_volume(&self, volume: f32) {
-        self.audio.set_mic_volume(volume);
-    }
-
-    pub fn mic_volume(&self) -> f32 {
-        self.audio.mic_volume()
     }
 
     pub fn set_master_gain(&self, gain: f32) {
@@ -1296,8 +1223,6 @@ mod tests {
             false,
             None,
             0.5, // vocal_gain
-            &[],
-            1.0, // mic_gain
             0.0, // master_gain = 0.0 (MUTED)
             &mut ref_batch,
             &is_finished,
@@ -1319,8 +1244,6 @@ mod tests {
             false,
             None,
             0.5,
-            &[],
-            1.0,
             1.0, // master_gain = 1.0 (UNMUTED)
             &mut ref_batch,
             &is_finished,

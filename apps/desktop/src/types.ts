@@ -235,7 +235,6 @@ export interface PlaybackState {
   is_playing: boolean;
   finished: boolean;
   vocal_volume: number;
-  mic_volume?: number;
   master_volume?: number;
 }
 
@@ -259,119 +258,5 @@ export interface EchoCalibrationResult {
   description: string;
 }
 
-export interface VocalFxConfig {
-  enabled: boolean;
-  hpf_enabled: boolean;
-  hpf_cutoff_hz: number;
-  eq_enabled: boolean;
-  eq_low_gain_db: number;
-  eq_mid_gain_db: number;
-  eq_high_gain_db: number;
-  reverb_enabled: boolean;
-  reverb_mix: number;
-  reverb_room_size: number;
-  reverb_damping: number;
-  reverb_width: number;
-  delay_enabled: boolean;
-  delay_time_ms: number;
-  delay_feedback: number;
-  delay_mix: number;
-  autotune_enabled: boolean;
-  autotune_speed: number;
-}
-
-export const DEFAULT_VOCAL_FX: VocalFxConfig = {
-  enabled: false,
-  hpf_enabled: true,
-  hpf_cutoff_hz: 80.0,
-  eq_enabled: true,
-  eq_low_gain_db: 0.0,
-  eq_mid_gain_db: 2.5,
-  eq_high_gain_db: 2.0,
-  reverb_enabled: true,
-  reverb_mix: 0.22,
-  reverb_room_size: 0.65,
-  reverb_damping: 0.35,
-  reverb_width: 0.85,
-  delay_enabled: false,
-  delay_time_ms: 180.0,
-  delay_feedback: 0.30,
-  delay_mix: 0.15,
-  autotune_enabled: false,
-  autotune_speed: 0.85,
-};
-
-export const VOCAL_FX_PRESETS: Record<string, Partial<VocalFxConfig>> = {
-  flat: {
-    enabled: false,
-    eq_enabled: false,
-    reverb_enabled: false,
-    delay_enabled: false,
-    autotune_enabled: false,
-  },
-  studio: {
-    enabled: true,
-    hpf_enabled: true,
-    eq_enabled: true,
-    eq_low_gain_db: 0.0,
-    eq_mid_gain_db: 2.5,
-    eq_high_gain_db: 2.0,
-    reverb_enabled: true,
-    reverb_mix: 0.22,
-    reverb_room_size: 0.65,
-    reverb_damping: 0.35,
-    delay_enabled: false,
-    autotune_enabled: false,
-  },
-  crisp_pop: {
-    enabled: true,
-    hpf_enabled: true,
-    eq_enabled: true,
-    eq_low_gain_db: -1.0,
-    eq_mid_gain_db: 3.5,
-    eq_high_gain_db: 3.0,
-    reverb_enabled: true,
-    reverb_mix: 0.25,
-    reverb_room_size: 0.70,
-    reverb_damping: 0.25,
-    delay_enabled: true,
-    delay_mix: 0.15,
-    delay_time_ms: 140.0,
-    delay_feedback: 0.25,
-    autotune_enabled: false,
-  },
-  warm_hall: {
-    enabled: true,
-    hpf_enabled: true,
-    eq_enabled: true,
-    eq_low_gain_db: 2.5,
-    eq_mid_gain_db: 1.0,
-    eq_high_gain_db: 0.5,
-    reverb_enabled: true,
-    reverb_mix: 0.35,
-    reverb_room_size: 0.85,
-    reverb_damping: 0.45,
-    delay_enabled: false,
-    autotune_enabled: false,
-  },
-  autotune_party: {
-    enabled: true,
-    hpf_enabled: true,
-    eq_enabled: true,
-    eq_low_gain_db: -1.0,
-    eq_mid_gain_db: 3.0,
-    eq_high_gain_db: 2.5,
-    reverb_enabled: true,
-    reverb_mix: 0.25,
-    reverb_room_size: 0.70,
-    reverb_damping: 0.30,
-    delay_enabled: true,
-    delay_mix: 0.18,
-    delay_time_ms: 160.0,
-    delay_feedback: 0.30,
-    autotune_enabled: true,
-    autotune_speed: 0.90,
-  },
-};
 
 

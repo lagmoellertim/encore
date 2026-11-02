@@ -9,8 +9,6 @@ import {
   seekMediaPlayback,
   stopMediaPlayback,
   setMediaVocalVolume,
-  setMediaMicVolume,
-  getMicPlaybackVolume,
   listenPlaybackTick,
   recordVoiceDebugSample,
   savePitchDebugTrace,
@@ -210,10 +208,6 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   const [bgCoverSrc, setBgCoverSrc] = useState<string | null>(null);
   const [hasVocalsTrack, setHasVocalsTrack] = useState(false);
   const [vocalVolume, setVocalVolume] = useState<number>(0.5);
-  const [micVolume, setMicVolume] = useState<number>(() => {
-    const saved = localStorage.getItem('aura_mic_playback_volume');
-    return saved !== null ? Number(saved) : 0.8;
-  });
   const [playbackLoaded, setPlaybackLoaded] = useState(false);
 
   // Normalize videogap to milliseconds
@@ -611,7 +605,6 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         videogapMs,
         initialVocalVolume: vocalVolume,
         startMs: 0,
-        initialMicVolume: micVolume,
         pitchShiftSemitones: transposition,
       })
         .then((session) => {
@@ -677,15 +670,6 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   const handleVocalVolumeChange = (vol: number) => {
     setVocalVolume(vol);
     setMediaVocalVolume(vol).catch(() => {});
-  };
-
-  const handleMicVolumeChange = (vol: number) => {
-    const clamped = Math.max(0, Math.min(1.5, Math.round(vol * 20) / 20));
-    setMicVolume(clamped);
-    try {
-      localStorage.setItem('aura_mic_playback_volume', String(clamped));
-    } catch (_) {}
-    setMediaMicVolume(clamped).catch(() => {});
   };
 
   // Interactive Seeking / Skipping
@@ -2445,29 +2429,6 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
 
         {/* Global Controls & Vocal Balance */}
         <div className="flex items-center space-x-3 flex-shrink-0">
-          {/* Player Microphone Mix to Speakers */}
-          <div className="flex items-center space-x-2 bg-black/60 px-3.5 py-1.5 rounded-full border border-white/15 backdrop-blur-md shadow-lg mr-1">
-            <Mic className="w-3.5 h-3.5 text-aura-accentCyan" />
-            <span className="text-[11px] font-bold text-white/80">Mic Mix</span>
-            <div
-              onClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                handleMicVolumeChange(ratio * 1.5);
-              }}
-              className="w-16 sm:w-24 h-2 rounded-full bg-white/20 cursor-pointer relative overflow-hidden group"
-              title={`Microphone Output to Speakers: ${Math.round(micVolume * 100)}% (Click to adjust)`}
-            >
-              <div
-                className="h-full bg-gradient-to-r from-aura-accentCyan to-emerald-400 rounded-full group-hover:brightness-125 transition-all"
-                style={{ width: `${Math.min(100, (micVolume / 1.5) * 100)}%` }}
-              />
-            </div>
-            <span className="text-[10px] font-mono text-aura-muted w-8 text-right">
-              {Math.round(micVolume * 100)}%
-            </span>
-          </div>
-
           {hasVocalsTrack && (
             <div className="flex items-center space-x-2 bg-black/60 px-3.5 py-1.5 rounded-full border border-white/15 backdrop-blur-md shadow-lg mr-2">
               <Volume2 className="w-3.5 h-3.5 text-aura-accent" />

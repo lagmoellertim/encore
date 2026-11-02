@@ -474,6 +474,17 @@ Spike execution in `tools/dev-harness/spike.ts` confirmed all 6 items without ne
 - Configured default library resolution to the user directory (`dirs::audio_dir()/AuraKaraoke` or `<user_home>/AuraKaraoke/songs`).
 - Added `tools/dev-harness/test-library.ts` to generate minimal, non-copyrighted synthetic UltraStar test tracks dynamically for dev harness and E2E tests under `target/test-songs` (via `AURA_LIBRARY_DIR`).
 
+### 0.10 Cut vocal FX and mic monitoring (2026-11-02)
+
+- Deleted `crates/karaoke-audio/src/vocal_fx.rs` and `crates/karaoke-audio/src/mic_monitor.rs`.
+- Extracted `soft_clip` into a clean `crates/karaoke-audio/src/dsp.rs` with continuous derivative and monotonicity unit tests.
+- Removed monitor hub dispatch from `crates/karaoke-audio/src/input.rs` and the mic mix from `crates/karaoke-audio/src/playback.rs` (output audio = accompaniment music only through limiter and master gain).
+- Removed `AppState.mic_monitor`, `mic_playback_volume`, and `test_monitor_stream` from `apps/desktop/src-tauri/src/lib.rs`.
+- Removed Tauri commands `get_vocal_fx_settings`, `set_vocal_fx_settings`, `get_mic_playback_volume`, `set_mic_playback_volume`, and `set_media_mic_volume` from `lib.rs` and `apps/desktop/src/services/api.ts`.
+- Removed `vocalfx` category and mic volume slider from `ConsoleSettingsDeck.tsx`.
+- Removed mic mix slider from `GameplayView.tsx`.
+- Verified pitch detection invariants: 10-run `pitch_golden` test in `karaoke-audio` passed bit-identically (700 frames, 0 diffs).
+- Full verification passed (`cargo test --workspace` [24 tests passed], frontend build [0 errors], dev harness `selftest.ts`, dev harness `smokewalk.ts` with fake mic [0 errors], and native Tauri UI test `./scripts/test-tauri-ui.sh`).
 
 
 

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Mic,
-  Wand2,
   ShieldCheck,
   Users,
   FolderOpen,
@@ -26,9 +25,6 @@ import {
   EchoCalibrationResult,
   PitchDifficulty,
   PITCH_DIFFICULTY_CONFIGS,
-  VocalFxConfig,
-  DEFAULT_VOCAL_FX,
-  VOCAL_FX_PRESETS,
 } from '../../types';
 import {
   fetchAudioDevices,
@@ -37,20 +33,15 @@ import {
   removeLibraryFolder,
   openFolderDialog,
   startIndividualMic,
-  getMicPlaybackVolume,
-  setMicPlaybackVolume,
   getEchoCancellationSettings,
   setEchoCancellationSettings,
   runRoomEchoCalibration,
-  getVocalFxSettings,
-  setVocalFxSettings,
 } from '../../services/api';
 import { gameSound } from '../../audio/gameAudio';
 import { useGameInput } from '../../hooks/useGameInput';
 
 export type SettingsCategory =
   | 'mics'
-  | 'vocalfx'
   | 'echo'
   | 'players'
   | 'library'
@@ -98,9 +89,6 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
   const [livePitch, setLivePitch] = useState<PitchResult | null>(null);
   const activeTestCleanupRef = useRef<(() => void) | null>(null);
 
-  // Monitor Volume
-  const [micPlaybackVolume, setMicPlaybackVolumeState] = useState<number>(0.8);
-
   // Echo cancellation
   const [echoConfig, setEchoConfig] = useState<EchoCancellerConfig>({
     enabled: true,
@@ -110,19 +98,10 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
   const [calibrationResult, setCalibrationResult] = useState<EchoCalibrationResult | null>(null);
   const [isCalibrating, setIsCalibrating] = useState(false);
 
-  // Vocal FX
-  const [vocalFx, setVocalFx] = useState<VocalFxConfig>(DEFAULT_VOCAL_FX);
-
   useEffect(() => {
     fetchAudioDevices().then(setDevices).catch(console.warn);
     getLibraryFolders().then(setLibraryFolders).catch(console.warn);
     getEchoCancellationSettings().then(setEchoConfig).catch(console.warn);
-    getVocalFxSettings().then(setVocalFx).catch(console.warn);
-    getMicPlaybackVolume().then((v) => {
-      if (typeof v === 'number' && !isNaN(v)) {
-        setMicPlaybackVolumeState(v);
-      }
-    }).catch(console.warn);
 
     return () => {
       stopTestingMic();
@@ -169,12 +148,6 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
       label: 'Microphones & Audio',
       icon: <Mic className="w-5 h-5" />,
       desc: 'Pair USB/XLR microphones, assign audio hardware interfaces, channels, and test live vocal pitch tracking.',
-    },
-    {
-      id: 'vocalfx',
-      label: 'Vocal FX & Studio',
-      icon: <Wand2 className="w-5 h-5" />,
-      desc: 'Studio reverb, delay, 3-band parametric EQ, and pitch correction.',
     },
     {
       id: 'echo',
@@ -427,104 +400,10 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
                     );
                   })}
                 </div>
-
-                {/* Speaker Monitor Volume */}
-                <div className="p-6 rounded-2xl bg-black/40 border border-white/10 flex items-center justify-between">
-                  <div>
-                    <span className="text-sm font-black text-white uppercase tracking-wider block">
-                      Live Voice Speaker Monitoring Volume
-                    </span>
-                    <span className="text-xs text-slate-400">
-                      Mix your live singing voice into the TV speakers during gameplay
-                    </span>
-                  </div>
-                  <div className="flex items-center space-x-3">
-                    <input
-                      type="range"
-                      min={0}
-                      max={1.5}
-                      step={0.05}
-                      value={micPlaybackVolume}
-                      onChange={(e) => {
-                        const val = parseFloat(e.target.value);
-                        setMicPlaybackVolumeState(val);
-                        setMicPlaybackVolume(val).catch(console.warn);
-                      }}
-                      className="w-48 accent-cyan-400"
-                    />
-                    <span className="font-mono text-sm font-bold text-white w-12 text-right">
-                      {Math.round(micPlaybackVolume * 100)}%
-                    </span>
-                  </div>
-                </div>
               </div>
             )}
 
-            {/* 2. Vocal FX Studio */}
-            {activeCategory === 'vocalfx' && (
-              <div className="space-y-6">
-                <div>
-                  <h3 className="text-sm font-black text-white uppercase tracking-wider mb-3">
-                    Quick Studio Presets
-                  </h3>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                    {Object.entries(VOCAL_FX_PRESETS).map(([name, preset]) => (
-                      <button
-                        key={name}
-                        type="button"
-                        onClick={() => {
-                          setVocalFx((prev) => {
-                            const updated = { ...prev, ...preset };
-                            setVocalFxSettings(updated).catch(console.warn);
-                            return updated;
-                          });
-                          gameSound.playConfirm();
-                        }}
-                        className="p-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-left transition-all cursor-pointer group"
-                      >
-                        <Wand2 className="w-5 h-5 text-cyan-400 mb-2 group-hover:scale-110 transition-transform" />
-                        <span className="font-black text-xs text-white uppercase block">
-                          {name}
-                        </span>
-                        <span className="text-[10px] text-slate-400 block mt-0.5">
-                          Instant Preset
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Studio Reverb & Compression Sliders */}
-                <div className="p-6 rounded-2xl bg-black/40 border border-white/10 space-y-4">
-                  <span className="text-sm font-black text-white uppercase tracking-wider block">
-                    Concert Hall Reverb Mix
-                  </span>
-                  <div className="flex items-center space-x-4">
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={vocalFx.reverb_mix}
-                      onChange={(e) => {
-                        const val = parseFloat(e.target.value);
-                        setVocalFx((prev) => {
-                          const updated = { ...prev, reverb_mix: val };
-                          setVocalFxSettings(updated).catch(console.warn);
-                          return updated;
-                        });
-                      }}
-                      className="flex-1 accent-violet-400"
-                    />
-                    <span className="font-mono text-sm font-bold text-white w-12 text-right">
-                      {Math.round(vocalFx.reverb_mix * 100)}%
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 3. Echo Cancellation */}
+            {/* Echo Cancellation */}
             {activeCategory === 'echo' && (
               <div className="space-y-6">
                 <div className="p-6 rounded-2xl bg-black/40 border border-white/10 flex items-center justify-between">

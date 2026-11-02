@@ -15,8 +15,6 @@ import {
   RuntimeFlags,
   EchoCancellerConfig,
   EchoCalibrationResult,
-  VocalFxConfig,
-  DEFAULT_VOCAL_FX,
 } from '../types';
 
 export { isTauri, convertFileSrc };
@@ -394,7 +392,6 @@ export async function startMediaPlayback(params: {
   videogapMs?: number;
   initialVocalVolume?: number;
   startMs?: number;
-  initialMicVolume?: number;
   pitchShiftSemitones?: number;
 }): Promise<MediaSessionInfo> {
   if (isTauri()) {
@@ -405,7 +402,6 @@ export async function startMediaPlayback(params: {
       videogapMs: params.videogapMs,
       initialVocalVolume: params.initialVocalVolume,
       startMs: params.startMs,
-      initialMicVolume: params.initialMicVolume,
       pitchShiftSemitones: params.pitchShiftSemitones,
     });
   }
@@ -439,25 +435,6 @@ export async function stopMediaPlayback(): Promise<void> {
 export async function setMediaVocalVolume(volume: number): Promise<void> {
   if (isTauri()) {
     await invoke('set_media_vocal_volume', { volume });
-  }
-}
-
-export async function setMediaMicVolume(volume: number): Promise<void> {
-  if (isTauri()) {
-    await invoke('set_media_mic_volume', { volume });
-  }
-}
-
-export async function getMicPlaybackVolume(): Promise<number> {
-  if (isTauri()) {
-    return await invoke<number>('get_mic_playback_volume');
-  }
-  return 0.8;
-}
-
-export async function setMicPlaybackVolume(volume: number): Promise<void> {
-  if (isTauri()) {
-    await invoke('set_mic_playback_volume', { volume });
   }
 }
 
@@ -513,19 +490,6 @@ export async function getEchoCancellationSettings(): Promise<EchoCancellerConfig
 export async function setEchoCancellationSettings(config: EchoCancellerConfig): Promise<void> {
   if (isTauri()) {
     await invoke('set_echo_cancellation_settings', { config });
-  }
-}
-
-export async function getVocalFxSettings(): Promise<VocalFxConfig> {
-  if (isTauri()) {
-    return await invoke<VocalFxConfig>('get_vocal_fx_settings');
-  }
-  return DEFAULT_VOCAL_FX;
-}
-
-export async function setVocalFxSettings(config: VocalFxConfig): Promise<void> {
-  if (isTauri()) {
-    await invoke('set_vocal_fx_settings', { config });
   }
 }
 

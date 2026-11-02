@@ -47,11 +47,9 @@ karaoke_ai/
 │   ├── karaoke-core/               # Pure logic, no I/O
 │   │   ├── src/pitch/              # McLeod Pitch Method (NSDF, peak picking, parabolic interpolation), MIDI helpers
 │   │   ├── src/ultrastar/          # UltraStar .txt model & parser (beats, golden/freestyle/rap notes, ms timing)
-│   │   ├── src/scoring/            # Scoring rules
-│   │   └── src/alignment/          # Lyric/timing alignment helpers
+│   │   └── src/scoring/            # Scoring rules
 │   ├── karaoke-audio/              # CPAL mic capture (input.rs), Symphonia playback & master clock (playback.rs),
-│   │                               # FFmpeg video (video.rs), echo canceller, mic monitor, vocal FX, pitch shift
-│   ├── karaoke-ai-sync/            # LRCLIB lyric fetch + alignment / stem pipeline
+│   │                               # FFmpeg video (video.rs), echo canceller, pitch shift
 │   └── karaoke-plugin-host/        # JSON-RPC 2.0 subprocess host for plugins (manifest, protocol, runner)
 ├── apps/desktop/
 │   ├── src-tauri/src/

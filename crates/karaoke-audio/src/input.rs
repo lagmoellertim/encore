@@ -179,8 +179,6 @@ pub struct MicProcessor {
     sample_accumulator: Vec<f32>,
     pitch_sender: Option<Sender<PitchResult>>,
     canceller: Option<Arc<parking_lot::Mutex<AcousticEchoCanceller>>>,
-    monitor_channel: Option<Arc<crate::mic_monitor::MicChannelBuffer>>,
-    monitor_hub: Option<Arc<crate::mic_monitor::MicMonitorHub>>,
 }
 
 impl MicProcessor {
@@ -194,27 +192,23 @@ impl MicProcessor {
         mic_gain: f32,
         pitch_sender: Option<Sender<PitchResult>>,
     ) -> Self {
-        Self::with_aec_and_monitor(
+        Self::with_aec(
             sample_rate,
             channels,
             target_channel,
             mic_gain,
             pitch_sender,
             None,
-            None,
-            None,
         )
     }
 
-    pub fn with_aec_and_monitor(
+    pub fn with_aec(
         sample_rate: u32,
         channels: usize,
         target_channel: u32,
         mic_gain: f32,
         pitch_sender: Option<Sender<PitchResult>>,
         canceller: Option<Arc<parking_lot::Mutex<AcousticEchoCanceller>>>,
-        monitor_channel: Option<Arc<crate::mic_monitor::MicChannelBuffer>>,
-        monitor_hub: Option<Arc<crate::mic_monitor::MicMonitorHub>>,
     ) -> Self {
         Self {
             sample_rate,
@@ -225,8 +219,6 @@ impl MicProcessor {
             sample_accumulator: Vec::with_capacity(Self::WINDOW_SIZE * 2),
             pitch_sender,
             canceller,
-            monitor_channel,
-            monitor_hub,
         }
     }
 
@@ -260,7 +252,7 @@ impl MicProcessor {
 
         // Software Mic Gain Boost with C^1 Continuous Soft Limiter
         let apply_gain_and_soft_limit = |raw: f32| -> f32 {
-            crate::mic_monitor::soft_clip(raw * self.mic_gain)
+            crate::dsp::soft_clip(raw * self.mic_gain)
         };
 
         if self.channels == 1 {
@@ -287,36 +279,14 @@ impl MicProcessor {
         }
 
         // Process through Acoustic Echo Canceller if active
-        let signal: Vec<f32>;
-        if let Some(ref c_lock) = self.canceller {
+        let signal: Vec<f32> = if let Some(ref c_lock) = self.canceller {
             let mut cleaned = vec![0.0f32; mono_chunk.len()];
             let mut c = c_lock.lock();
             let _ = c.process_samples(&mono_chunk, &mut cleaned);
-
-            // Feed to live mic monitor hub for speaker mixing (clean natural voice, not AEC residual)
-            if let Some(ref chan) = self.monitor_channel {
-                let out_sr = self
-                    .monitor_hub
-                    .as_ref()
-                    .map(|h| h.output_sample_rate())
-                    .unwrap_or(self.sample_rate);
-                chan.push_samples(&mono_chunk, self.sample_rate, out_sr);
-            }
-
-            signal = cleaned;
+            cleaned
         } else {
-            // Feed to live mic monitor hub for speaker mixing
-            if let Some(ref chan) = self.monitor_channel {
-                let out_sr = self
-                    .monitor_hub
-                    .as_ref()
-                    .map(|h| h.output_sample_rate())
-                    .unwrap_or(self.sample_rate);
-                chan.push_samples(&mono_chunk, self.sample_rate, out_sr);
-            }
-
-            signal = mono_chunk;
-        }
+            mono_chunk
+        };
 
         // Debug voice recording capture
         {
@@ -456,8 +426,6 @@ pub struct MicPitchStream {
     running: Arc<AtomicBool>,
     _thread: Option<std::thread::JoinHandle<()>>,
     canceller: Option<Arc<parking_lot::Mutex<AcousticEchoCanceller>>>,
-    monitor_hub: Option<Arc<crate::mic_monitor::MicMonitorHub>>,
-    mic_id: Option<String>,
 }
 
 impl Drop for MicPitchStream {
@@ -472,11 +440,7 @@ impl MicPitchStream {
     }
 
     pub fn stop(&self) {
-        if self.running.swap(false, Ordering::SeqCst) {
-            if let (Some(ref hub), Some(ref id)) = (&self.monitor_hub, &self.mic_id) {
-                hub.unregister_channel(id);
-            }
-        }
+        self.running.store(false, Ordering::SeqCst);
     }
 
     pub fn update_echo_config(&self, config: EchoCancellerConfig) {
@@ -509,8 +473,6 @@ pub fn start_mic_pitch_tracking_with_aec(
         pitch_sender,
         reference_buffer,
         echo_config,
-        None,
-        None,
     )
 }
 
@@ -521,8 +483,6 @@ fn start_fake_mic_pitch_tracking(
     pitch_sender: Sender<PitchResult>,
     reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
     echo_config: Option<EchoCancellerConfig>,
-    mic_id: Option<String>,
-    monitor_hub: Option<Arc<crate::mic_monitor::MicMonitorHub>>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let p = std::path::Path::new(path);
     let resolved = if p.is_absolute() || p.exists() {
@@ -556,21 +516,13 @@ fn start_fake_mic_pitch_tracking(
     });
     let canceller_cb = canceller_arc.clone();
 
-    let monitor_channel = if let (Some(ref hub), Some(ref id)) = (&monitor_hub, &mic_id) {
-        Some(hub.register_channel(id))
-    } else {
-        None
-    };
-
-    let mut processor = MicProcessor::with_aec_and_monitor(
+    let mut processor = MicProcessor::with_aec(
         sample_rate,
         channels,
         target_channel,
         mic_gain,
         Some(pitch_sender),
         canceller_cb,
-        monitor_channel,
-        monitor_hub.clone(),
     );
 
     let running = Arc::new(AtomicBool::new(true));
@@ -612,8 +564,6 @@ fn start_fake_mic_pitch_tracking(
         running,
         _thread: Some(thread),
         canceller: canceller_arc,
-        monitor_hub,
-        mic_id,
     })
 }
 
@@ -624,8 +574,6 @@ pub fn start_mic_pitch_tracking_full(
     pitch_sender: Sender<PitchResult>,
     reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
     echo_config: Option<EchoCancellerConfig>,
-    mic_id: Option<String>,
-    monitor_hub: Option<Arc<crate::mic_monitor::MicMonitorHub>>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     // Check if a fake mic should be used
     let fake_mics = get_fake_mic_specs();
@@ -659,8 +607,6 @@ pub fn start_mic_pitch_tracking_full(
             pitch_sender,
             reference_buffer,
             echo_config,
-            mic_id,
-            monitor_hub,
         );
     }
 
@@ -704,8 +650,6 @@ pub fn start_mic_pitch_tracking_full(
                             pitch_sender,
                             reference_buffer,
                             echo_config,
-                            mic_id,
-                            monitor_hub,
                         );
                     } else {
                         return Err(anyhow::anyhow!("Input device '{}' not found", target_id));
@@ -727,8 +671,6 @@ pub fn start_mic_pitch_tracking_full(
                         pitch_sender,
                         reference_buffer,
                         echo_config,
-                        mic_id,
-                        monitor_hub,
                     );
                 }
                 return Err(anyhow::anyhow!("No default input device available"));
@@ -754,26 +696,17 @@ pub fn start_mic_pitch_tracking_full(
     });
     let canceller_cb = canceller_arc.clone();
 
-    let monitor_channel = if let (Some(ref hub), Some(ref id)) = (&monitor_hub, &mic_id) {
-        Some(hub.register_channel(id))
-    } else {
-        None
-    };
-    let monitor_hub_cb = monitor_hub.clone();
-
     let (ready_tx, ready_rx) = crossbeam_channel::bounded::<Result<(), String>>(1);
 
     let thread = std::thread::spawn(move || {
         let mic_gain = gain.unwrap_or(2.5).clamp(0.5, 8.0);
-        let mut processor = MicProcessor::with_aec_and_monitor(
+        let mut processor = MicProcessor::with_aec(
             sample_rate,
             channels,
             target_channel,
             mic_gain,
             Some(pitch_sender),
             canceller_cb,
-            monitor_channel,
-            monitor_hub_cb,
         );
         let thread_running = running_clone.clone();
 
@@ -814,8 +747,6 @@ pub fn start_mic_pitch_tracking_full(
             running,
             _thread: Some(thread),
             canceller: canceller_arc,
-            monitor_hub,
-            mic_id,
         }),
         Ok(Err(err)) => Err(anyhow::anyhow!("Failed to start microphone: {}", err)),
         Err(_) => Err(anyhow::anyhow!("Audio thread initialization failed")),

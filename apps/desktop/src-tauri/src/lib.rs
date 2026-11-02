@@ -1,9 +1,9 @@
 use crossbeam_channel::unbounded;
 use karaoke_audio::{
-    list_input_devices, start_mic_pitch_tracking_full, start_standalone_monitor_stream,
+    list_input_devices, start_mic_pitch_tracking_full,
     AudioDeviceInfo, ChannelRoute, EchoCalibrationResult, EchoCancellerConfig,
-    MediaPlaybackManager, MicMonitorHub, MicMonitorStream, MicPitchStream, PlaybackState,
-    PlayerPitchEvent, SpeakerReferenceBuffer, VocalFxConfig,
+    MediaPlaybackManager, MicPitchStream, PlaybackState,
+    PlayerPitchEvent, SpeakerReferenceBuffer,
 };
 use karaoke_core::{decode_song_bytes, parse_ultrastar_txt, PitchResult, Song};
 use karaoke_plugin_host::{PluginHost, PluginManifest, SongDownloadResult, SongSearchResult};
@@ -57,9 +57,6 @@ pub struct AppState {
     pub media_player: Arc<tokio::sync::Mutex<Option<MediaPlaybackManager>>>,
     pub speaker_reference: Arc<SpeakerReferenceBuffer>,
     pub echo_config: Arc<Mutex<EchoCancellerConfig>>,
-    pub mic_monitor: Arc<MicMonitorHub>,
-    pub mic_playback_volume: Arc<std::sync::atomic::AtomicU32>,
-    pub test_monitor_stream: Arc<Mutex<Option<MicMonitorStream>>>,
 }
 
 pub fn get_default_user_library_dir() -> PathBuf {
@@ -170,24 +167,9 @@ fn start_mic_stream(
         tx,
         Some(Arc::clone(&state.speaker_reference)),
         Some(echo_cfg),
-        Some(mic_id.clone()),
-        Some(Arc::clone(&state.mic_monitor)),
     )
     .map_err(|e| e.to_string())?;
     mics.insert(mic_id.clone(), stream);
-
-    // If media playback is not active (e.g. testing mic in Settings), launch standalone
-    // monitor stream so players can hear their voice through the speakers.
-    let is_media_active = state.media_player.try_lock().map(|lock| lock.is_some()).unwrap_or(false);
-    if !is_media_active {
-        if let Ok(mut test_stream) = state.test_monitor_stream.lock() {
-            if test_stream.is_none() {
-                if let Ok(st) = start_standalone_monitor_stream(Arc::clone(&state.mic_monitor)) {
-                    *test_stream = Some(st);
-                }
-            }
-        }
-    }
 
     let app_clone = app.clone();
     let mic_id_clone = mic_id.clone();
@@ -214,11 +196,6 @@ fn stop_mic_stream(state: State<'_, AppState>, mic_id: String) -> Result<(), Str
     let mut mics = state.active_mics.lock().map_err(|e| e.to_string())?;
     if let Some(stream) = mics.remove(&mic_id) {
         stream.stop();
-    }
-    if mics.is_empty() {
-        if let Ok(mut test_stream) = state.test_monitor_stream.lock() {
-            *test_stream = None;
-        }
     }
     Ok(())
 }
@@ -250,9 +227,6 @@ fn stop_all_mics(state: State<'_, AppState>) -> Result<(), String> {
     let mut mics = state.active_mics.lock().map_err(|e| e.to_string())?;
     for (_, stream) in mics.drain() {
         stream.stop();
-    }
-    if let Ok(mut test_stream) = state.test_monitor_stream.lock() {
-        *test_stream = None;
     }
     Ok(())
 }
@@ -719,17 +693,11 @@ async fn start_media_playback(
     videogap_ms: Option<f64>,
     initial_vocal_volume: Option<f32>,
     start_ms: Option<f64>,
-    initial_mic_volume: Option<f32>,
     pitch_shift_semitones: Option<i32>,
 ) -> Result<MediaSessionInfo, String> {
     let mut player_lock = state.media_player.lock().await;
     if let Some(mut old) = player_lock.take() {
         old.stop().await;
-    }
-
-    // Stop standalone test monitor stream if active since AudioPlaybackEngine handles mix output
-    if let Ok(mut test_stream) = state.test_monitor_stream.lock() {
-        *test_stream = None;
     }
 
     let resolved_video_path = video_path_or_url.map(|v| {
@@ -749,10 +717,6 @@ async fn start_media_playback(
         v
     });
 
-    let mic_vol = initial_mic_volume.unwrap_or_else(|| {
-        f32::from_bits(state.mic_playback_volume.load(std::sync::atomic::Ordering::Relaxed))
-    });
-
     let is_muted = std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
         || std::env::args().any(|a| a == "--no-audio" || a == "--mute");
     let master_gain = if is_muted { 0.0 } else { 1.0 };
@@ -765,8 +729,6 @@ async fn start_media_playback(
         initial_vocal_volume.unwrap_or(if is_muted { 0.0 } else { 0.5 }),
         start_ms.unwrap_or(0.0),
         Some(Arc::clone(&state.speaker_reference)),
-        Some(Arc::clone(&state.mic_monitor)),
-        if is_muted { 0.0 } else { mic_vol },
         pitch_shift_semitones,
         Some(master_gain),
     )
@@ -880,29 +842,6 @@ async fn set_media_vocal_volume(state: State<'_, AppState>, volume: f32) -> Resu
 }
 
 #[tauri::command]
-fn get_mic_playback_volume(state: State<'_, AppState>) -> Result<f32, String> {
-    Ok(f32::from_bits(state.mic_playback_volume.load(std::sync::atomic::Ordering::Relaxed)))
-}
-
-#[tauri::command]
-async fn set_mic_playback_volume(state: State<'_, AppState>, volume: f32) -> Result<(), String> {
-    let clamped = volume.clamp(0.0, 3.0);
-    state.mic_playback_volume.store(clamped.to_bits(), std::sync::atomic::Ordering::SeqCst);
-    state.mic_monitor.set_master_volume(clamped);
-
-    let lock = state.media_player.lock().await;
-    if let Some(player) = lock.as_ref() {
-        player.set_mic_volume(clamped);
-    }
-    Ok(())
-}
-
-#[tauri::command]
-async fn set_media_mic_volume(state: State<'_, AppState>, volume: f32) -> Result<(), String> {
-    set_mic_playback_volume(state, volume).await
-}
-
-#[tauri::command]
 async fn get_media_playback_state(state: State<'_, AppState>) -> Result<Option<PlaybackState>, String> {
     let lock = state.media_player.lock().await;
     Ok(lock.as_ref().map(|p| p.state()))
@@ -944,20 +883,6 @@ async fn run_room_echo_calibration(
     }
 
     Ok(result)
-}
-
-#[tauri::command]
-fn get_vocal_fx_settings(state: State<'_, AppState>) -> Result<VocalFxConfig, String> {
-    Ok(state.mic_monitor.vocal_fx_config())
-}
-
-#[tauri::command]
-fn set_vocal_fx_settings(
-    state: State<'_, AppState>,
-    config: VocalFxConfig,
-) -> Result<(), String> {
-    state.mic_monitor.set_vocal_fx_config(config);
-    Ok(())
 }
 
 #[cfg(debug_assertions)]
@@ -1104,8 +1029,6 @@ pub fn run() {
     let initial_paths = load_saved_library_paths();
 
     let speaker_reference = Arc::new(SpeakerReferenceBuffer::new(44100, 2.0));
-    let mic_monitor = Arc::new(MicMonitorHub::new(44100));
-    let mic_playback_volume = Arc::new(std::sync::atomic::AtomicU32::new(0.80f32.to_bits()));
 
     let state = AppState {
         active_mics: Arc::new(Mutex::new(HashMap::new())),
@@ -1114,19 +1037,9 @@ pub fn run() {
         media_player: Arc::new(tokio::sync::Mutex::new(None)),
         speaker_reference,
         echo_config: Arc::new(Mutex::new(EchoCancellerConfig::default())),
-        mic_monitor,
-        mic_playback_volume,
-        test_monitor_stream: Arc::new(Mutex::new(None)),
     };
 
     let is_headless = std::env::args().any(|a| a == "--headless") || std::env::var("AURA_HEADLESS").map(|v| v == "1" || v == "true").unwrap_or(false);
-    let is_muted = std::env::args().any(|a| a == "--no-audio" || a == "--mute") || std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false);
-
-    if is_muted {
-        // Mute master monitor and output gain
-        state.mic_playback_volume.store(0.0f32.to_bits(), std::sync::atomic::Ordering::SeqCst);
-        state.mic_monitor.set_master_volume(0.0);
-    }
 
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init());
@@ -1177,15 +1090,10 @@ pub fn run() {
             get_runtime_flags,
             set_media_master_volume,
             set_media_vocal_volume,
-            get_mic_playback_volume,
-            set_mic_playback_volume,
-            set_media_mic_volume,
             get_media_playback_state,
             get_echo_cancellation_settings,
             set_echo_cancellation_settings,
             run_room_echo_calibration,
-            get_vocal_fx_settings,
-            set_vocal_fx_settings,
             #[cfg(debug_assertions)]
             record_voice_debug_sample,
             #[cfg(debug_assertions)]
