@@ -646,6 +646,23 @@ Spike execution in `tools/dev-harness/spike.ts` confirmed all 6 items without ne
 - Confirmed search for `plugin_host`, `PluginDownloader`, `search_plugin`, and `plugins/` yields zero matches outside documentation and historical notes.
 - Verification passed across all 4 stages of `./scripts/verify.sh` (workspace tests [20 passed], frontend build + bundle leak check, dev harness self-test, and native desktop E2E test) and dev harness smokewalk with fake mic.
 
+### 0.16 Cross-platform code baseline (2026-11-02)
+
+- Replaced macOS `osascript` in `open_folder_dialog` (`apps/desktop/src-tauri/src/lib.rs`) with native `tauri-plugin-dialog` (`app.dialog().file().blocking_pick_folder()`), configured with `"dialog:default"` permission capability. Removed hard-coded `/Users/` path fallback from `apps/desktop/src/services/api.ts`.
+- Implemented robust `ffmpeg_path()` resolver in `crates/karaoke-audio/src/video.rs`: priority order `AURA_FFMPEG` env var -> adjacent executable binary -> system `PATH`. Returns clear OS-specific install hints when missing (`brew install ffmpeg`, `winget install Gyan.FFmpeg`, or package manager commands) and disables video gracefully while audio continues playing.
+- Implemented OS-specific hardware acceleration in `crates/karaoke-audio/src/video.rs`: `videotoolbox` (macOS), `d3d11va` (Windows), `vaapi` (Linux), with automatic fallback to software decoding if hardware decoding fails on stream initialization.
+- Added path normalization (`replace('\\', "/")`) for UltraStar song headers (`#MP3:`, `#AUDIO:`, `#VOCALS:`, `#COVER:`, `#BACKGROUND:`, `#VIDEO:`) in `crates/karaoke-core/src/ultrastar/parser.rs`.
+- Implemented `resolve_path_case_insensitive` in `apps/desktop/src-tauri/src/lib.rs` for directory-segment and filename case-insensitivity on case-sensitive filesystems (Linux `ext4`), resolving user-authored files seamlessly across platforms.
+- Added repository `.gitattributes` enforcing `* text=auto eol=lf` and binary treatment for media files (`*.wav`, `*.flac`, `*.mp3`, `*.ogg`, `*.png`, `*.jpg`, `*.jpeg`, `*.webp`, `*.ico`).
+- Upgraded Dev Harness (`tools/dev-harness/app-controller.ts`, `spike.ts`, `wdio.conf.ts`): binary resolution handles `.exe` on Windows; process termination uses `taskkill /T /F` process tree termination on Windows and POSIX signals on Unix; PID liveness checks use `tasklist` on Windows.
+- Converted all Bash scripts in `scripts/` to cross-platform Node.js TypeScript:
+  - Created `scripts/verify.ts`, `scripts/test-tauri-ui.ts`, and `scripts/check-release.ts`.
+  - Deleted all `.sh` scripts (`verify.sh`, `test-tauri-ui.sh`, `check-release.sh`, `setup-worktree.sh`, `clean-targets.sh`).
+  - Updated `package.json` with `pnpm verify`, `pnpm test:e2e`, and `pnpm check-release`.
+- Created comprehensive `docs/PLATFORMS.md` covering supported versions (macOS 13+, Windows 10/11 x64, Ubuntu 22.04+, Fedora 40+, SteamOS 3+), webview/audio matrix, microphone permission models, and the Platform Checklist for review on all future changesets.
+- Updated `AGENTS.md`, `CLAUDE.md`, and `README.md` pointing to `pnpm` scripts and `docs/PLATFORMS.md`.
+- Verified that on macOS, video playback succeeds with `AURA_FFMPEG` pointing to a custom binary outside `PATH` (`/tmp/aura_custom_ffmpeg_test/my_custom_ffmpeg`).
+- Full verification passed (`pnpm verify` [Rust workspace tests: 26 passed, frontend build + leak checks, dev harness self-test, native desktop UI test], `pnpm check-release`, and `pnpm harness:smokewalk`).
 
 
 

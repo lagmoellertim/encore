@@ -16,13 +16,13 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 
 | Task | Command | Notes |
 | :--- | :--- | :--- |
-| Verify everything | `pnpm verify` (or `./scripts/verify.sh`) | Rust tests → frontend build + bundle leak check → dev harness self-test → native UI test. Run before every commit. |
+| Verify everything | `pnpm verify` | Rust tests → frontend build + bundle leak check → dev harness self-test → native UI test. Run before every commit. |
 | Rust tests | `cargo test --workspace` | Single crate: `cargo test -p karaoke-core`. |
 | Frontend build | `pnpm --filter aura-desktop build` (or `npm --prefix apps/desktop run build`) | `tsc && vite build`; must pass with 0 errors. |
 | Dev harness self-test | `pnpm harness:selftest` (or `node tools/dev-harness/selftest.ts`) | Self-test exercising lifecycle, UI tools, screenshot, and console logs. |
 | Dev harness smokewalk | `pnpm harness:smokewalk` (or `node tools/dev-harness/smokewalk.ts`) | E2E smoke walk with fake mic input and live pitch tracking. |
-| Native UI test | `pnpm test:e2e` (or `./scripts/test-tauri-ui.sh`) | Builds `aura-karaoke` (debug) and runs WebdriverIO (`wdio.conf.ts`, specs in `tests/e2e/`) against the real Tauri binary. |
-| Check release bundle | `./scripts/check-release.sh` | Verifies production release build strips all debug commands, state inspection, and HUD. |
+| Native UI test | `pnpm test:e2e` | Builds `aura-karaoke` (debug) and runs WebdriverIO (`wdio.conf.ts`, specs in `tests/e2e/`) against the real Tauri binary. |
+| Check release bundle | `pnpm check-release` | Verifies production release build strips all debug commands, state inspection, and HUD. |
 | Run the app | `cargo run --bin aura-karaoke` (or `npm start`) | Native app with audio capture, playback and video. |
 | Frontend only | `pnpm --filter aura-desktop dev` (or `npm --prefix apps/desktop run dev`) | Vite on :5173, no Tauri IPC (most features won't work). Use for the component gallery at `/?ah-gallery`. |
 | Regenerate design tokens | `pnpm --filter aura-desktop tokens` (or `npm --prefix apps/desktop run tokens`) | After editing `apps/desktop/src/design-system/tokens.json`. |
@@ -34,8 +34,9 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 1. **Scope:** one self-contained unit of work per changeset (one screen feature, one DSP fix, one refactor). Don't mix unrelated subsystems.
 2. **Verify before committing:**
    - Rust: `cargo test --workspace` passes.
-   - Frontend: the build passes, **and** the full app is exercised: `./scripts/test-tauri-ui.sh` and/or the dev harness MCP tools (§5): navigate with keys, take a screenshot, check `eval_js`/DevTools for console errors. Never verify against the frontend-only Vite page alone. The e2e spec checks content, not console errors, so check those yourself.
+   - Frontend: the build passes, **and** the full app is exercised: `pnpm test:e2e` and/or the dev harness MCP tools (§5): navigate with keys, take a screenshot, check `eval_js`/DevTools for console errors. Never verify against the frontend-only Vite page alone. The e2e spec checks content, not console errors, so check those yourself.
    - UI work: also walk the Definition of Done in [docs/UI_UX_GUIDELINES.md](docs/UI_UX_GUIDELINES.md).
+   - Cross-platform check: walk the platform checklist in [docs/PLATFORMS.md](docs/PLATFORMS.md).
 3. **Commit immediately after verification** with conventional commits: `feat(<scope>):`, `fix(<scope>):`, `refactor(<scope>):`, `docs(<scope>):`, `test(<scope>):`.
 4. **Commit only your own changes.** If the tree already has someone else's uncommitted work, leave it alone: stage your paths explicitly (`git commit -- <paths>`), never `git add -A`. If a check fails because of that other work, say so instead of "fixing" it.
 5. Don't commit debug artifacts (`debug_singing_*.wav`, `debug_pitch_trace_*.json` in `<app_data_dir>/debug/`, produced by F9).
@@ -66,10 +67,11 @@ karaoke_ai/
 │       └── audio/gameAudio.ts      # UI sound effects
 ├── tools/dev-harness/              # Standalone MCP test harness & WebDriver automation (main.ts, selftest.ts, smokewalk.ts)
 ├── tests/e2e/                      # WebdriverIO specs against the native binary (wdio.conf.ts at the root)
-├── scripts/                        # verify.sh, test-tauri-ui.sh, check-release.sh
+├── scripts/                        # TypeScript scripts: verify.ts, test-tauri-ui.ts, check-release.ts, setup-worktree.ts, clean-targets.ts
 └── docs/
     ├── UX_CONCEPT.md               # Target UX architecture & design concept
     ├── ROADMAP.md                  # Implementation roadmap & phased migration
+    ├── PLATFORMS.md                # Platform architecture & cross-platform review checklist
     ├── UI_UX_GUIDELINES.md         # THE UI/UX rules
     ├── DESIGN_SYSTEM.md            # After Hours in code
     ├── screens/                    # Screen specs (_TEMPLATE.md; legacy/ = pre-After-Hours screens)

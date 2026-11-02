@@ -13,6 +13,42 @@ import type {
   LogsResult,
 } from './types.ts';
 
+export function getAppBinaryPath(): string {
+  const isWindows = process.platform === 'win32';
+  return path.resolve('target/debug', isWindows ? 'aura-karaoke.exe' : 'aura-karaoke');
+}
+
+export function isPidAlive(pid: number): boolean {
+  if (pid <= 0) return false;
+  try {
+    if (process.platform === 'win32') {
+      const out = execSync(`tasklist /fi "PID eq ${pid}" /fo csv /nh`, {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      return out.includes(String(pid));
+    } else {
+      process.kill(pid, 0);
+      return true;
+    }
+  } catch {
+    return false;
+  }
+}
+
+export function killProcessTree(pid: number, force = true): void {
+  if (pid <= 0) return;
+  try {
+    if (process.platform === 'win32') {
+      execSync(`taskkill /pid ${pid} /T /F`, { stdio: 'ignore' });
+    } else {
+      try {
+        process.kill(pid, force ? 'SIGKILL' : 'SIGTERM');
+      } catch {}
+    }
+  } catch {}
+}
+
 export class AppController {
   private child: ChildProcess | null = null;
   private browser: WebdriverIO.Browser | null = null;
@@ -66,12 +102,9 @@ export class AppController {
         const rawPid = fs.readFileSync(this.pidFilePath, 'utf8').trim();
         const oldPid = parseInt(rawPid, 10);
         if (!isNaN(oldPid) && oldPid > 0) {
-          try {
-            process.kill(oldPid, 0); // check if alive
-            process.kill(oldPid, 'SIGKILL');
+          if (isPidAlive(oldPid)) {
+            killProcessTree(oldPid, true);
             this.addLog('warn', 'harness', `Killed leftover process with PID ${oldPid} from previous harness run`);
-          } catch {
-            // Process does not exist
           }
         }
       } catch {
@@ -290,7 +323,7 @@ export class AppController {
         buildSummary = buildLogs.join('; ');
       }
 
-      const binaryPath = path.resolve('target/debug/aura-karaoke');
+      const binaryPath = getAppBinaryPath();
       if (!fs.existsSync(binaryPath)) {
         throw new Error(`Binary not found at ${binaryPath}`);
       }
@@ -413,21 +446,27 @@ export class AppController {
     }
 
     if (this.child && !this.child.killed) {
-      const p = this.child;
-      p.kill('SIGTERM');
-      await new Promise<void>((resolve) => {
-        const t = setTimeout(() => {
-          try {
-            p.kill('SIGKILL');
-          } catch {}
-          resolve();
-        }, 3000);
-        p.once('exit', () => {
-          clearTimeout(t);
-          resolve();
+      const pid = this.pid;
+      if (process.platform === 'win32') {
+        killProcessTree(pid, true);
+        this.child = null;
+      } else {
+        const p = this.child;
+        p.kill('SIGTERM');
+        await new Promise<void>((resolve) => {
+          const t = setTimeout(() => {
+            try {
+              p.kill('SIGKILL');
+            } catch {}
+            resolve();
+          }, 3000);
+          p.once('exit', () => {
+            clearTimeout(t);
+            resolve();
+          });
         });
-      });
-      this.child = null;
+        this.child = null;
+      }
     }
 
     try {
@@ -447,9 +486,13 @@ export class AppController {
 
   public stopSync() {
     if (this.child && !this.child.killed) {
-      try {
-        this.child.kill('SIGKILL');
-      } catch {}
+      if (process.platform === 'win32') {
+        killProcessTree(this.pid, true);
+      } else {
+        try {
+          this.child.kill('SIGKILL');
+        } catch {}
+      }
       this.child = null;
     }
     try {
