@@ -184,6 +184,7 @@ fn start_player_mic(
     app: AppHandle,
     state: State<'_, AppState>,
     player: u8,
+    device_id: Option<String>,
     device_name: Option<String>,
     channel_route: Option<ChannelRoute>,
 ) -> Result<(), String> {
@@ -193,7 +194,8 @@ fn start_player_mic(
         Some(ChannelRoute::RightOnly) => Some(2),
         _ => Some(0),
     };
-    start_mic_stream(app, state, mic_id, device_name, channel, None)
+    let dev = device_id.or(device_name);
+    start_mic_stream(app, state, mic_id, dev, channel, None)
 }
 
 #[tauri::command]
@@ -214,9 +216,11 @@ fn stop_all_mics(state: State<'_, AppState>) -> Result<(), String> {
 fn start_microphone(
     app: AppHandle,
     state: State<'_, AppState>,
+    device_id: Option<String>,
     device_name: Option<String>,
 ) -> Result<(), String> {
-    start_player_mic(app, state, 1, device_name, None)
+    let dev = device_id.or(device_name);
+    start_player_mic(app, state, 1, dev, None, None)
 }
 
 #[tauri::command]

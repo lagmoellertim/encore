@@ -74,6 +74,12 @@ export function App() {
   }, [mics]);
 
   useEffect(() => {
+    if (import.meta.env.DEV) {
+      (window as any).__setMics = setMics;
+    }
+  }, []);
+
+  useEffect(() => {
     localStorage.setItem('aura_players', JSON.stringify(players));
   }, [players]);
 

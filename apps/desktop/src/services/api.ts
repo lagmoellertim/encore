@@ -288,7 +288,7 @@ export async function listenAllMicPitches(
 
 export async function startPlayerMic(
   player: number,
-  deviceName?: string,
+  deviceId?: string,
   channelRoute: ChannelRoute = 'All',
   onPitch?: (p: PitchResult) => void
 ): Promise<() => void> {
@@ -296,7 +296,7 @@ export async function startPlayerMic(
     try {
       await invoke('start_player_mic', {
         player,
-        deviceName: deviceName || null,
+        deviceId: deviceId || null,
         channelRoute,
       });
 
@@ -328,8 +328,8 @@ export async function stopAllMics(): Promise<void> {
   }
 }
 
-export async function startMicStream(deviceName?: string, onPitch?: (p: PitchResult) => void): Promise<() => void> {
-  return startPlayerMic(1, deviceName, 'All', onPitch);
+export async function startMicStream(deviceId?: string, onPitch?: (p: PitchResult) => void): Promise<() => void> {
+  return startPlayerMic(1, deviceId, 'All', onPitch);
 }
 
 export async function startMediaPlayback(params: {

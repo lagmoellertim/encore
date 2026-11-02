@@ -339,6 +339,11 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
                               className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/10 text-white text-xs font-bold focus:outline-none focus:border-cyan-400"
                             >
                               <option value="">Default Audio Interface</option>
+                              {mic.deviceId && !devices.some((d) => d.id === mic.deviceId) && (
+                                <option value={mic.deviceId} className="bg-[#121526] text-amber-400">
+                                  {mic.deviceName || 'Device'} (not connected)
+                                </option>
+                              )}
                               {devices.map((d) => (
                                 <option key={d.id} value={d.id} className="bg-[#121526]">
                                   {d.display_name} ({d.max_channels} In)
@@ -360,8 +365,23 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
                               }}
                               className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/10 text-white text-xs font-bold focus:outline-none focus:border-cyan-400"
                             >
-                              <option value={1} className="bg-[#121526]">Channel 1 (Left / XLR 1)</option>
-                              <option value={2} className="bg-[#121526]">Channel 2 (Right / XLR 2)</option>
+                              {(() => {
+                                const selectedDev = devices.find((d) => d.id === mic.deviceId);
+                                const maxChannels = Math.max(selectedDev ? selectedDev.max_channels : 2, 2);
+                                const options = [
+                                  <option key={0} value={0} className="bg-[#121526]">All Channels (Mixdown)</option>
+                                ];
+                                for (let ch = 1; ch <= maxChannels; ch++) {
+                                  let label = `Channel ${ch}`;
+                                  if (ch === 1) label += ' (Left / Mono / XLR 1)';
+                                  else if (ch === 2) label += ' (Right / XLR 2)';
+                                  else label += ` (In ${ch})`;
+                                  options.push(
+                                    <option key={ch} value={ch} className="bg-[#121526]">{label}</option>
+                                  );
+                                }
+                                return options;
+                              })()}
                             </select>
                           </div>
                         </div>

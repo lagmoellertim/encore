@@ -156,9 +156,13 @@ pub fn get_fake_mic_specs() -> Vec<FakeMicSpec> {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .enumerate()
-                .map(|(idx, path)| {
-                    let id = format!("fake_mic_{}", idx + 1);
-                    let name = format!("Fake mic {} ({})", idx + 1, path);
+                .map(|(idx, entry)| {
+                    let id = format!("fake:{}", idx + 1);
+                    let (name, path) = if let Some((n, p)) = entry.split_once('=') {
+                        (n.trim().to_string(), p.trim().to_string())
+                    } else {
+                        ("Fake mic".to_string(), entry)
+                    };
                     FakeMicSpec { id, name, path }
                 })
                 .collect();
@@ -322,67 +326,109 @@ pub struct AudioDeviceInfo {
 }
 
 pub fn list_input_devices() -> Result<Vec<AudioDeviceInfo>, anyhow::Error> {
-    let mut devices = Vec::new();
+    struct RawDevice {
+        id: String,
+        name: String,
+        default: bool,
+        max_channels: u16,
+    }
 
-    // Check for fake mic devices in debug/test environments
+    let mut raw_devices: Vec<RawDevice> = Vec::new();
+
+    // 1. Fake mics (debug/test environments)
     let fake_mics = get_fake_mic_specs();
-    for fake in &fake_mics {
-        devices.push(AudioDeviceInfo {
-            id: fake.id.clone(),
-            name: fake.name.clone(),
-            display_name: fake.name.clone(),
+    for fake in fake_mics {
+        raw_devices.push(RawDevice {
+            id: fake.id,
+            name: fake.name,
             default: false,
             max_channels: 1,
         });
     }
 
+    // 2. CPAL real input devices
     let host = cpal::default_host();
-    let default_device_name = host.default_input_device().and_then(|d| d.name().ok());
-
-    let mut raw_devices = Vec::new();
-    let mut name_counts = HashMap::new();
+    let default_device_id = host
+        .default_input_device()
+        .and_then(|d| d.id().ok())
+        .map(|id| id.to_string());
 
     if let Ok(input_devs) = host.input_devices() {
-        for (idx, device) in input_devs.enumerate() {
-            if let Ok(name) = device.name() {
-                *name_counts.entry(name.clone()).or_insert(0) += 1;
-                let max_channels = device
-                    .default_input_config()
-                    .map(|c| c.channels())
-                    .unwrap_or_else(|_| {
-                        device
-                            .supported_input_configs()
-                            .ok()
-                            .and_then(|mut configs| configs.next().map(|c| c.channels()))
-                            .unwrap_or(1)
-                    });
-                raw_devices.push((idx, name, max_channels));
+        for device in input_devs {
+            let id = match device.id() {
+                Ok(id) => id.to_string(),
+                Err(e) => {
+                    tracing::warn!("Skipping audio input device with error reading ID: {}", e);
+                    continue;
+                }
+            };
+
+            // Avoid duplicate device IDs from backend enumerations
+            if raw_devices.iter().any(|d| d.id == id) {
+                continue;
+            }
+
+            let name = device
+                .description()
+                .map(|d| d.name().to_string())
+                .unwrap_or_else(|_| device.to_string());
+
+            let max_channels = device
+                .supported_input_configs()
+                .ok()
+                .and_then(|configs| configs.map(|c| c.channels()).max())
+                .unwrap_or_else(|| {
+                    device
+                        .default_input_config()
+                        .map(|c| c.channels())
+                        .unwrap_or(1)
+                });
+
+            let is_default = default_device_id.as_deref() == Some(&id);
+
+            raw_devices.push(RawDevice {
+                id,
+                name,
+                default: is_default,
+                max_channels,
+            });
+        }
+    }
+
+    // 3. Group devices with identical names and assign stable suffixes based on sorted ID
+    let mut name_to_indices: HashMap<String, Vec<usize>> = HashMap::new();
+    for (idx, dev) in raw_devices.iter().enumerate() {
+        name_to_indices.entry(dev.name.clone()).or_default().push(idx);
+    }
+
+    let mut display_names = vec![String::new(); raw_devices.len()];
+    for (name, mut indices) in name_to_indices {
+        if indices.len() == 1 {
+            display_names[indices[0]] = name;
+        } else {
+            // Sort indices by persistent device ID to ensure numbering never flips across restarts
+            indices.sort_by(|&a, &b| raw_devices[a].id.cmp(&raw_devices[b].id));
+            for (order, &idx) in indices.iter().enumerate() {
+                if order == 0 {
+                    display_names[idx] = name.clone();
+                } else {
+                    display_names[idx] = format!("{} ({})", name, order + 1);
+                }
             }
         }
     }
 
-    let mut seen_counts: HashMap<String, usize> = HashMap::new();
-
-    for (idx, name, max_channels) in raw_devices {
-        let is_default = default_device_name.as_ref() == Some(&name);
-        let total = *name_counts.get(&name).unwrap_or(&1);
-
-        let display_name = if total > 1 {
-            let count = seen_counts.entry(name.clone()).or_insert(0);
-            *count += 1;
-            format!("{} ({})", name, *count)
-        } else {
-            name.clone()
-        };
-
-        devices.push(AudioDeviceInfo {
-            id: format!("input_{}_{}", idx, name),
-            name,
+    let mut devices: Vec<AudioDeviceInfo> = raw_devices
+        .into_iter()
+        .zip(display_names)
+        .map(|(raw, display_name)| AudioDeviceInfo {
+            id: raw.id,
+            name: raw.name,
             display_name,
-            default: is_default,
-            max_channels,
-        });
-    }
+            default: raw.default,
+            max_channels: raw.max_channels,
+        })
+        .collect();
 
     if !devices.is_empty() && !devices.iter().any(|d| d.default) {
         devices[0].default = true;
@@ -499,111 +545,20 @@ fn start_fake_mic_pitch_tracking(
     })
 }
 
-pub fn start_mic_pitch_tracking_full(
-    device_id: Option<&str>,
+fn start_cpal_input_stream(
+    device: cpal::Device,
     channel: Option<u32>,
     gain: Option<f32>,
     pitch_sender: Sender<PitchResult>,
 ) -> Result<MicPitchStream, anyhow::Error> {
-    // Check if a fake mic should be used
-    let fake_mics = get_fake_mic_specs();
-    let fake_match = if !fake_mics.is_empty() {
-        if let Some(target_id) = device_id {
-            if !target_id.is_empty() {
-                fake_mics.iter().find(|f| {
-                    f.id == target_id
-                        || f.name == target_id
-                        || f.path == target_id
-                        || target_id.starts_with(&f.id)
-                }).cloned()
-            } else {
-                let idx = channel.map(|c| c.saturating_sub(1) as usize).unwrap_or(0);
-                fake_mics.get(idx).or_else(|| fake_mics.first()).cloned()
-            }
-        } else {
-            let idx = channel.map(|c| c.saturating_sub(1) as usize).unwrap_or(0);
-            fake_mics.get(idx).or_else(|| fake_mics.first()).cloned()
-        }
-    } else {
-        None
-    };
-
-    if let Some(fake) = fake_match {
-        tracing::info!("Starting fake mic tracking for device '{}' with source '{}'", fake.id, fake.path);
-        return start_fake_mic_pitch_tracking(
-            &fake.path,
-            channel,
-            gain,
-            pitch_sender,
-        );
-    }
-
-    let host = cpal::default_host();
-    let device = match device_id {
-        Some(target_id) => {
-            let mut found = None;
-            if let Ok(input_devices) = host.input_devices() {
-                for (idx, d) in input_devices.enumerate() {
-                    if let Ok(name) = d.name() {
-                        let id = format!("input_{}_{}", idx, name);
-                        if id == target_id || name == target_id {
-                            found = Some(d);
-                            break;
-                        }
-                    }
-                }
-            }
-            match found {
-                Some(d) => d,
-                None => {
-                    let fallback_device = host
-                        .input_devices()
-                        .ok()
-                        .and_then(|mut devs| devs.find(|d| d.name().map(|n| n == target_id).unwrap_or(false)));
-
-                    if let Some(d) = fallback_device {
-                        d
-                    } else if !fake_mics.is_empty() {
-                        let idx = channel.map(|c| c.saturating_sub(1) as usize).unwrap_or(0);
-                        let fake = fake_mics.get(idx).or_else(|| fake_mics.first()).unwrap();
-                        tracing::warn!(
-                            "Input device '{}' not found, falling back to fake mic '{}'",
-                            target_id,
-                            fake.id
-                        );
-                        return start_fake_mic_pitch_tracking(
-                            &fake.path,
-                            channel,
-                            gain,
-                            pitch_sender,
-                        );
-                    } else {
-                        return Err(anyhow::anyhow!("Input device '{}' not found", target_id));
-                    }
-                }
-            }
-        }
-        None => match host.default_input_device() {
-            Some(d) => d,
-            None => {
-                if !fake_mics.is_empty() {
-                    let idx = channel.map(|c| c.saturating_sub(1) as usize).unwrap_or(0);
-                    let fake = fake_mics.get(idx).or_else(|| fake_mics.first()).unwrap();
-                    tracing::warn!("No default input device available, falling back to fake mic '{}'", fake.id);
-                    return start_fake_mic_pitch_tracking(
-                        &fake.path,
-                        channel,
-                        gain,
-                        pitch_sender,
-                    );
-                }
-                return Err(anyhow::anyhow!("No default input device available"));
-            }
-        }
-    };
-
-    let default_config = device.default_input_config()?;
-    let sample_rate = default_config.sample_rate().0;
+    let default_config = device.default_input_config().or_else(|_| {
+        device
+            .supported_input_configs()?
+            .next()
+            .map(|r| r.with_max_sample_rate())
+            .ok_or_else(|| anyhow::anyhow!("Device has no supported input configs"))
+    })?;
+    let sample_rate = default_config.sample_rate();
     let channels = default_config.channels() as usize;
     let config: StreamConfig = default_config.into();
 
@@ -626,7 +581,7 @@ pub fn start_mic_pitch_tracking_full(
         let thread_running = running_clone.clone();
 
         let stream_result = device.build_input_stream(
-            &config,
+            config,
             move |data: &[f32], _: &cpal::InputCallbackInfo| {
                 if !thread_running.load(Ordering::Relaxed) {
                     return;
@@ -665,6 +620,61 @@ pub fn start_mic_pitch_tracking_full(
         Ok(Err(err)) => Err(anyhow::anyhow!("Failed to start microphone: {}", err)),
         Err(_) => Err(anyhow::anyhow!("Audio thread initialization failed")),
     }
+}
+
+pub fn start_mic_pitch_tracking_full(
+    device_id: Option<&str>,
+    channel: Option<u32>,
+    gain: Option<f32>,
+    pitch_sender: Sender<PitchResult>,
+) -> Result<MicPitchStream, anyhow::Error> {
+    let fake_mics = get_fake_mic_specs();
+
+    if let Some(target_id) = device_id.filter(|s| !s.is_empty()) {
+        if target_id.starts_with("fake:") {
+            if let Some(fake) = fake_mics.iter().find(|f| f.id == target_id) {
+                tracing::info!("Starting fake mic tracking for device '{}' with source '{}'", fake.id, fake.path);
+                return start_fake_mic_pitch_tracking(
+                    &fake.path,
+                    channel,
+                    gain,
+                    pitch_sender,
+                );
+            } else {
+                return Err(anyhow::anyhow!("Fake input device '{}' not found", target_id));
+            }
+        }
+
+        let host = cpal::default_host();
+        let parsed_id: cpal::DeviceId = std::str::FromStr::from_str(target_id)
+            .map_err(|e| anyhow::anyhow!("Invalid audio device id '{}': {}", target_id, e))?;
+
+        let device = host
+            .device_by_id(&parsed_id)
+            .ok_or_else(|| anyhow::anyhow!("Audio input device with id '{}' not found", target_id))?;
+
+        return start_cpal_input_stream(device, channel, gain, pitch_sender);
+    }
+
+    // Default to fake mic if available in test/debug environments
+    if !fake_mics.is_empty() {
+        let idx = channel.map(|c| c.saturating_sub(1) as usize).unwrap_or(0);
+        let fake = fake_mics.get(idx).or_else(|| fake_mics.first()).unwrap();
+        tracing::info!("Using default fake mic '{}' ({})", fake.id, fake.path);
+        return start_fake_mic_pitch_tracking(
+            &fake.path,
+            channel,
+            gain,
+            pitch_sender,
+        );
+    }
+
+    let host = cpal::default_host();
+    let device = host
+        .default_input_device()
+        .ok_or_else(|| anyhow::anyhow!("No default input device available"))?;
+
+    start_cpal_input_stream(device, channel, gain, pitch_sender)
 }
 
 #[cfg(test)]
