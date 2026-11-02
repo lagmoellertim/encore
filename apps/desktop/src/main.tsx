@@ -1,10 +1,90 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import ReactDOM from 'react-dom/client';
 import '@wdio/tauri-plugin';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import App from './App';
 import './index.css';
 import { InputDeviceProvider } from './design-system';
 import Gallery from './design-system/Gallery';
+
+// Webview console and error forwarding to backend stderr
+let isForwarding = false;
+
+function formatConsoleArgs(args: unknown[]): { message: string; stack?: string } {
+  let stack: string | undefined;
+  const parts = args.map((arg) => {
+    if (arg instanceof Error) {
+      if (!stack && arg.stack) {
+        stack = arg.stack;
+      }
+      return `${arg.name}: ${arg.message}`;
+    }
+    if (typeof arg === 'object' && arg !== null) {
+      try {
+        return JSON.stringify(arg);
+      } catch {
+        return String(arg);
+      }
+    }
+    return String(arg);
+  });
+  return { message: parts.join(' '), stack };
+}
+
+function forwardToBackend(level: string, message: string, stack?: string) {
+  if (!isTauri() || isForwarding) return;
+  isForwarding = true;
+  try {
+    invoke('debug_console', { level, message, stack })
+      .catch(() => {})
+      .finally(() => {
+        isForwarding = false;
+      });
+  } catch {
+    isForwarding = false;
+  }
+}
+
+const origLog = console.log.bind(console);
+const origInfo = console.info.bind(console);
+const origWarn = console.warn.bind(console);
+const origError = console.error.bind(console);
+
+console.log = (...args: unknown[]) => {
+  origLog(...args);
+  const { message, stack } = formatConsoleArgs(args);
+  forwardToBackend('info', message, stack);
+};
+
+console.info = (...args: unknown[]) => {
+  origInfo(...args);
+  const { message, stack } = formatConsoleArgs(args);
+  forwardToBackend('info', message, stack);
+};
+
+console.warn = (...args: unknown[]) => {
+  origWarn(...args);
+  const { message, stack } = formatConsoleArgs(args);
+  forwardToBackend('warn', message, stack);
+};
+
+console.error = (...args: unknown[]) => {
+  origError(...args);
+  const { message, stack } = formatConsoleArgs(args);
+  forwardToBackend('error', message, stack);
+};
+
+window.addEventListener('error', (event) => {
+  const stack = event.error instanceof Error ? event.error.stack : undefined;
+  forwardToBackend('error', event.message || 'Uncaught Error', stack);
+});
+
+window.addEventListener('unhandledrejection', (event) => {
+  const reason = event.reason;
+  const stack = reason instanceof Error ? reason.stack : undefined;
+  const message = reason instanceof Error ? reason.message : String(reason);
+  forwardToBackend('error', `Unhandled Promise Rejection: ${message}`, stack);
+});
 
 // Dev-only: `?ah-gallery` shows the After Hours component gallery instead of the app.
 const showGallery = import.meta.env.DEV && new URLSearchParams(window.location.search).has('ah-gallery');

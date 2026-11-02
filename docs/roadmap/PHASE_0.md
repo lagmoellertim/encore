@@ -282,3 +282,12 @@ Initial `./scripts/verify.sh` execution results:
 - Updated `wdio.conf.ts` and `scripts/test-tauri-ui.sh` to configure `AURA_LIBRARY_DIR=./songs` and `AURA_MUTE=1`.
 - Updated `tests/e2e/app.spec.ts` to assert on 4 sample tracks and save screenshot to `target/e2e/aurakaraoke_native_wdio.png`.
 - `./scripts/verify.sh` PASSED across all 3 stages (Rust tests: 35 passed, Frontend build: passed in 1.67s, E2E test: 1 passed in 4.4s).
+
+### 0.2 Logging foundation (2026-11-02)
+
+- Initialized `tracing-subscriber` in `aura_karaoke::run()` writing to stderr with `EnvFilter` (default `info,aura_karaoke=debug,aura=debug,webview=debug` in debug builds; `info` in release builds).
+- Added debug-only `debug_console(level, message, stack)` command in `lib.rs` logging with target `webview`.
+- Replaced `println!`/`eprintln!` in `crates/karaoke-audio` (`input.rs`, `playback.rs`) with `tracing` macros.
+- Added webview bootstrap in `apps/desktop/src/main.tsx` intercepting `console.{log,info,warn,error}`, `window.onerror`, and `unhandledrejection` to forward messages via `debug_console` to stderr.
+- Verified in `cargo test -p aura-karaoke` that both Rust `warn!` (`aura_karaoke::tests`) and webview `error` (`webview`) appear on stderr with their respective levels and sources.
+- `./scripts/verify.sh` PASSED across all 3 stages.

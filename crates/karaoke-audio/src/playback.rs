@@ -1211,9 +1211,9 @@ mod tests {
     fn test_device_info() {
         let host = cpal::default_host();
         if let Some(device) = host.default_output_device() {
-            println!("Default output device: {}", device.name().unwrap_or_default());
+            tracing::info!("Default output device: {}", device.name().unwrap_or_default());
             if let Ok(config) = device.default_output_config() {
-                println!("Default output config: sample_rate={}, channels={}", config.sample_rate().0, config.channels());
+                tracing::info!("Default output config: sample_rate={}, channels={}", config.sample_rate().0, config.channels());
             }
         }
     }
@@ -1231,7 +1231,7 @@ mod tests {
         if Path::new(wav_path).exists() {
             let start = std::time::Instant::now();
             let stream = open_audio_stream(wav_path).expect("Failed to open instrumental.wav");
-            println!("Opened instrumental.wav stream in {:?}, duration: {}s", start.elapsed(), stream.duration_ms() / 1000.0);
+            tracing::info!("Opened instrumental.wav stream in {:?}, duration: {}s", start.elapsed(), stream.duration_ms() / 1000.0);
         }
     }
 

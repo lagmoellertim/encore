@@ -339,9 +339,9 @@ pub fn start_mic_pitch_tracking_full(
                                 *session_opt = None;
                                 std::thread::spawn(move || {
                                     if let Err(e) = write_wav_file(&path, &buf, sr) {
-                                        eprintln!("Failed to write debug wav: {}", e);
+                                        tracing::error!("Failed to write debug wav: {}", e);
                                     } else {
-                                        println!("Saved debug recording to {} ({} samples, {}Hz)", path, buf.len(), sr);
+                                        tracing::info!("Saved debug recording to {} ({} samples, {}Hz)", path, buf.len(), sr);
                                     }
                                 });
                             }
@@ -372,9 +372,9 @@ pub fn start_mic_pitch_tracking_full(
                                 *session_opt = None;
                                 std::thread::spawn(move || {
                                     if let Err(e) = write_wav_file(&path, &buf, sr) {
-                                        eprintln!("Failed to write debug wav: {}", e);
+                                        tracing::error!("Failed to write debug wav: {}", e);
                                     } else {
-                                        println!("Saved debug recording to {} ({} samples, {}Hz)", path, buf.len(), sr);
+                                        tracing::info!("Saved debug recording to {} ({} samples, {}Hz)", path, buf.len(), sr);
                                     }
                                 });
                             }
@@ -402,7 +402,7 @@ pub fn start_mic_pitch_tracking_full(
                 }
             },
             |err| {
-                eprintln!("Audio input stream error: {}", err);
+                tracing::error!("Audio input stream error: {}", err);
             },
             None,
         );

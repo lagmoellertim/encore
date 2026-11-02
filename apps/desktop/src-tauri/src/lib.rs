@@ -1161,7 +1161,36 @@ fn save_pitch_debug_trace(trace_json: String) -> Result<String, String> {
     Ok(path.to_string_lossy().to_string())
 }
 
+#[cfg(debug_assertions)]
+#[tauri::command]
+fn debug_console(level: String, message: String, stack: Option<String>) {
+    let msg = match stack {
+        Some(s) if !s.trim().is_empty() => format!("{}\n{}", message, s),
+        _ => message,
+    };
+    match level.to_lowercase().as_str() {
+        "error" => tracing::error!(target: "webview", "{}", msg),
+        "warn" | "warning" => tracing::warn!(target: "webview", "{}", msg),
+        "info" => tracing::info!(target: "webview", "{}", msg),
+        "debug" => tracing::debug!(target: "webview", "{}", msg),
+        _ => tracing::info!(target: "webview", "{}", msg),
+    }
+}
+
 pub fn run() {
+    #[cfg(debug_assertions)]
+    let default_filter = "info,aura_karaoke=debug,aura=debug,webview=debug";
+    #[cfg(not(debug_assertions))]
+    let default_filter = "info";
+
+    let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default_filter));
+
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(env_filter)
+        .with_writer(std::io::stderr)
+        .try_init();
+
     let plugins_dir = get_default_plugins_dir();
     let initial_paths = load_saved_library_paths();
 
@@ -1277,8 +1306,27 @@ pub fn run() {
             get_vocal_fx_settings,
             set_vocal_fx_settings,
             record_voice_debug_sample,
-            save_pitch_debug_trace
+            save_pitch_debug_trace,
+            #[cfg(debug_assertions)]
+            debug_console,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_tracing_init_and_debug_console() {
+        let env_filter = tracing_subscriber::EnvFilter::new("info,aura_karaoke=debug,aura=debug,webview=debug");
+        let _ = tracing_subscriber::fmt()
+            .with_env_filter(env_filter)
+            .with_writer(std::io::stderr)
+            .try_init();
+
+        tracing::warn!("Sample rust warning message");
+        debug_console("error".to_string(), "Sample webview error message".to_string(), Some("at test:1:1".to_string()));
+    }
 }
