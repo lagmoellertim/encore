@@ -85,6 +85,10 @@ export function InputRouter({
 
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
 
+  useEffect(() => {
+    document.documentElement.setAttribute('data-input-device', device);
+  }, [device]);
+
   // Scope Stack Management
   const pushScope = useCallback((scope: string) => {
     setScopeStack((prev) => {

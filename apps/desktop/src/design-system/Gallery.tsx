@@ -1,11 +1,12 @@
 // Dev-only component gallery: open the Vite dev server with `?ah-gallery`.
 // Use it to eyeball components against the After Hours design system after changing them.
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Avatar, Button, DifficultyMeter, IconButton, InputGlyph, LetterRail, LyricLine, MicCard, MicLevel, Notice, PartyStatus,
   Picker, PitchLane, PlayerChip, ScoreCard, Screen, Segmented, SettingRow, Slider, SongTile, Stage, StarRating, TabBar, Tag, Toggle,
   type Song,
 } from '.';
+import { FocusGalleryTest } from './FocusGalleryTest';
 
 const SONGS: Song[] = [
   { title: 'Midnight Ferris Wheel', artist: 'Juno Vale', year: 2019, art: { bg: '#2B2D7A', fg: '#FF8A5B' } },
@@ -15,18 +16,42 @@ const SONGS: Song[] = [
 ];
 
 export default function Gallery() {
+  const [galleryMode, setGalleryMode] = useState<'components' | 'focus'>(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('ah-gallery') === 'focus' || params.has('focus-test')) {
+      return 'focus';
+    }
+    return 'components';
+  });
+
+  useEffect(() => {
+    (window as any).__setGalleryMode = setGalleryMode;
+  }, []);
+
   const [tab, setTab] = useState(0);
   const [mode, setMode] = useState(1);
   const [vol, setVol] = useState(70);
   const [pick, setPick] = useState(0);
   const [on, setOn] = useState(true);
+
+  if (galleryMode === 'focus') {
+    return <FocusGalleryTest />;
+  }
+
   return (
     <Stage>
       <Screen
         title="Component gallery"
         count="After Hours"
         onBack={() => history.back()}
-        status={<PartyStatus players={['Ana', 'Ben', 'Cleo', 'Dev', 'Eli', 'Fay', 'Gus']} mics={[0.6, 0.3, 0.8, 0.1]} />}
+        status={
+          <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+            <Button variant="secondary" size="m" onClick={() => setGalleryMode('focus')}>
+              Focus Test
+            </Button>
+            <PartyStatus players={['Ana', 'Ben', 'Cleo', 'Dev', 'Eli', 'Fay', 'Gus']} mics={[0.6, 0.3, 0.8, 0.1]} />
+          </div>
+        }
         hints={[
           { action: 'move', label: 'Move' },
           { action: 'confirm', label: 'Sing this' },

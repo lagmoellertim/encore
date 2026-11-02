@@ -27,6 +27,13 @@ export async function appStop(): Promise<{ exit_code: number | null }> {
   return { exit_code: code };
 }
 
+export { appController };
+
+export async function navigate(url: string): Promise<void> {
+  const browser = await appController.getBrowser();
+  await browser.url(url);
+}
+
 export function appStatus(): AppStatusResult {
   return appController.status();
 }
@@ -132,13 +139,15 @@ export async function readScreen(include_text = true): Promise<ScreenInfo> {
     const currentScreen = screenEl ? screenEl.getAttribute('data-screen') : null;
 
     let focusedElement: any = null;
-    const active = document.activeElement;
-    if (active && active !== document.body) {
+    const customFocused = document.querySelector('[data-focused="true"]') as HTMLElement | null;
+    const active = customFocused || (document.activeElement && document.activeElement !== document.body ? document.activeElement : null);
+    if (active) {
       focusedElement = {
         tag: active.tagName.toLowerCase(),
         text: (active.textContent || '').trim().slice(0, 100),
         test_id: active.getAttribute('data-testid'),
         id: active.id || null,
+        focus_id: active.getAttribute('data-focus-id') || null,
         classes: active.className || null,
       };
     }

@@ -30,6 +30,10 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-int { outline: var(--focus-ring-width) solid transparent; outline-offset: var(--focus-ring-offset); transition: outline-color 160ms, transform 180ms cubic-bezier(.2,.8,.2,1), background-color 160ms, opacity 180ms, border-color 160ms; }
 .ah-int:focus { outline-color: transparent; }
 .ah-int:focus-visible, .ah-int.ah-focused { outline-color: var(--focus); }
+[data-input-device="mouse"] .ah-int.ah-focused:not(:focus-visible),
+[data-input-device="mouse"] .ah-tile.ah-focused:not(:focus-visible),
+[data-input-device="mouse"] .ah-key.ah-focused:not(:focus-visible) { outline-color: transparent; }
+[data-input-device="mouse"] .ah-tile.ah-focused:not(:hover):not(:focus-visible) { transform: none; }
 .ah-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ah-overline { font-size: 16px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-muted); }
 @media (prefers-reduced-motion: reduce) { .ah-int, .ah-eq-bar, .ah-level-fill.is-live, .ah-pop { transition: none !important; animation: none !important; } }

@@ -52,6 +52,7 @@ export interface ScreenInfo {
     text: string;
     test_id?: string | null;
     id?: string | null;
+    focus_id?: string | null;
     classes?: string | null;
   } | null;
   visible_text?: string;

@@ -15,6 +15,7 @@
     "test:e2e": "node scripts/test-tauri-ui.ts",
     "harness:selftest": "node tools/dev-harness/selftest.ts",
     "harness:smokewalk": "node tools/dev-harness/smokewalk.ts",
+    "harness:focus": "node tools/dev-harness/test-focus-manager.ts",
     "check-release": "node scripts/check-release.ts",
     "setup": "node scripts/setup-worktree.ts",
     "clean-targets": "node scripts/clean-targets.ts"

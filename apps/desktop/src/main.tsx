@@ -1,10 +1,11 @@
-import React, { Component, ErrorInfo, ReactNode } from 'react';
+import React, { Component, ErrorInfo, ReactNode, useState, useEffect } from 'react';
 import ReactDOM from 'react-dom/client';
 import '@wdio/tauri-plugin';
 import { isTauri } from '@tauri-apps/api/core';
 import App from './App';
 import './index.css';
 import { InputRouter } from './input';
+import { FocusProvider } from './focus';
 import Gallery from './design-system/Gallery';
 
 // Webview console and error forwarding to backend stderr
@@ -83,8 +84,10 @@ window.addEventListener('unhandledrejection', (event) => {
   forwardToBackend('error', `Unhandled Promise Rejection: ${message}`, stack);
 });
 
-// Dev-only: `?ah-gallery` shows the After Hours component gallery instead of the app.
-const showGallery = import.meta.env.DEV && new URLSearchParams(window.location.search).has('ah-gallery');
+// `?ah-gallery` or `?focus-test` shows the After Hours component gallery / focus test.
+const showGallery =
+  new URLSearchParams(window.location.search).has('ah-gallery') ||
+  new URLSearchParams(window.location.search).has('focus-test');
 
 interface Props {
   children: ReactNode;
@@ -134,12 +137,29 @@ class RootErrorBoundary extends Component<Props, State> {
   }
 }
 
+function Root() {
+  const [gallery, setGallery] = useState(() => {
+    const p = new URLSearchParams(window.location.search);
+    return p.has('ah-gallery') || p.has('focus-test');
+  });
+
+  useEffect(() => {
+    (window as any).__setShowGallery = setGallery;
+  }, []);
+
+  return (
+    <InputRouter>
+      <FocusProvider>
+        {gallery ? <Gallery /> : <App />}
+      </FocusProvider>
+    </InputRouter>
+  );
+}
+
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <RootErrorBoundary>
-      <InputRouter>
-        {showGallery ? <Gallery /> : <App />}
-      </InputRouter>
+      <Root />
     </RootErrorBoundary>
   </React.StrictMode>
 );

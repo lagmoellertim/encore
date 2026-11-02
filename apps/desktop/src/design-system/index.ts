@@ -39,3 +39,19 @@ export {
 export { Panel, Menu, EmptyState, Notice, type PanelProps, type MenuItem, type MenuProps, type EmptyStateProps, type NoticeProps } from './components/surfaces';
 // Layout (app-side, not in the reference bundle)
 export { Stage, Screen, type StageProps, type ScreenProps } from './components/layout';
+
+// Focus management
+export {
+  FocusProvider,
+  FocusRegion,
+  useFocusable,
+  useFocusManager,
+  useFocusRegion,
+  type FocusItem,
+  type FocusRegionConfig,
+  type FocusRegionType,
+  type UseFocusableOptions,
+  type UseFocusableReturn,
+  type RegionContextValue,
+} from '../focus';
+
