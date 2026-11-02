@@ -1,132 +1,123 @@
-# AuraKaraoke — AI Agent & Developer Handbook 🤖🎤
+# AuraKaraoke — Agent & Developer Handbook
 
-Welcome! If you are an AI assistant or human developer working on this codebase, **read this document first**. It provides the architectural blueprint, development workflows, core invariants, and links to in-depth DSP and UI/UX documentation.
+Read this first. It says what the product is, where the code lives, how to verify and commit, and which rules must never break. Deeper material is linked, not repeated.
 
 ---
 
-## 1. Quick Reference & Commands
+## 1. The product in one paragraph
+
+AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 people and sometimes 8 or more, passing microphones around and singing UltraStar songs. It is driven equally by game controller, keyboard and mouse, and is designed at 1920×1080 to be read from about 3 m away. Players and mics are separate concepts (a mic has a fixed number and color; a player is just a name), and the singing screen scales by song *part*, not by person. "AuraKaraoke" is the repository's working name; the final game name and logo are still open.
+
+**Stack (decided):** Rust workspace (pitch detection, audio, video, plugins) + Tauri v2 desktop app with a React 19 / TypeScript / Tailwind frontend and an HTML5 canvas for the note highway. macOS (CoreAudio, WebKit webview) is the current development target.
+
+---
+
+## 2. Commands
 
 | Task | Command | Notes |
 | :--- | :--- | :--- |
-| **Run All Rust Tests** | `cargo test --workspace` | Tests core parser, pitch detection, audio echo cancellation, and plugin host. |
-| **Build Desktop App** | `npm --prefix apps/desktop run build` | Runs `tsc && vite build`. Must compile with 0 TypeScript errors. |
-| **Test Full App UI** | `./scripts/test-tauri-ui.sh` | Boots Tauri + DevTools, drives UI via Playwright, asserts 0 errors. |
-| **Run Desktop App (Dev)** | `npm --prefix apps/desktop run dev` | Starts Vite dev server for web preview. |
-| **Run Full Tauri App** | `cargo run --bin aura-karaoke` | Launches native desktop app with CoreAudio capture & media engine. |
-| **Single Rust Crate Tests**| `cargo test -p karaoke-core` | Quick validation for pitch or UltraStar parser changes. |
+| Verify everything | `./scripts/verify.sh` | Rust tests → frontend build → native UI test. Run before every commit. |
+| Rust tests | `cargo test --workspace` | Single crate: `cargo test -p karaoke-core`. |
+| Frontend build | `npm --prefix apps/desktop run build` | `tsc && vite build`; must pass with 0 errors. |
+| Native UI test | `./scripts/test-tauri-ui.sh` | Builds `aura-karaoke` (debug) and runs WebdriverIO (`wdio.conf.ts`, specs in `tests/e2e/`) against the real Tauri binary. |
+| Run the app | `cargo run --bin aura-karaoke` (or `npm start`) | Native app with audio capture, playback and video. |
+| Frontend only | `npm --prefix apps/desktop run dev` | Vite on :5173, no Tauri IPC (most features won't work). Use for the component gallery at `/?ah-gallery`. |
+| Regenerate design tokens | `npm --prefix apps/desktop run tokens` | After editing `apps/desktop/src/design-system/tokens.json`. |
 
 ---
 
-## 2. Mandatory Agent Workflow: Atomic Changeset & Commit Protocol
+## 3. Working protocol: atomic changesets
 
-To ensure development remains reliable, predictable, and bisectable, all AI assistants and developers must adhere to the **Atomic Changeset Protocol**:
-
-1. **Well-Defined Scope**:
-   - Break tasks down into clear, self-contained units of work (e.g. one screen feature, one DSP fix, or one component refactor).
-   - Avoid accumulating sprawling, unrelated edits across disparate subsystems.
-2. **Self-Verification Before Commit**:
-   - For backend/Rust changes: run `cargo test --workspace` (must pass 100%).
-   - For frontend/desktop changes:
-     - Run `npm --prefix apps/desktop run build` (must pass with 0 errors).
-     - Run `./scripts/test-tauri-ui.sh` or drive via native MCP (`tools.aurakaraoke.*`) to verify that the **full application** launches, responds to navigation keys, and reports **0 console errors**. Never test just an isolated frontend mock.
-3. **Immediate Commit After Verification**:
-   - As soon as a changeset is verified, **commit it immediately** using conventional commit format:
-     - `feat(<scope>): <concise description>`
-     - `fix(<scope>): <concise description>`
-     - `refactor(<scope>): <concise description>`
-     - `docs(<scope>): <concise description>`
-   - Never leave dirty working trees across multiple unrelated tasks.
+1. **Scope:** one self-contained unit of work per changeset (one screen feature, one DSP fix, one refactor). Don't mix unrelated subsystems.
+2. **Verify before committing:**
+   - Rust: `cargo test --workspace` passes.
+   - Frontend: the build passes, **and** the full app is exercised: `./scripts/test-tauri-ui.sh` and/or the `aurakaraoke_*` MCP tools (§5): navigate with keys, take a screenshot, check `aurakaraoke_eval_js`/DevTools for console errors. Never verify against the frontend-only Vite page alone. The e2e spec checks content, not console errors, so check those yourself.
+   - UI work: also walk the Definition of Done in [docs/UI_UX_GUIDELINES.md](docs/UI_UX_GUIDELINES.md).
+3. **Commit immediately after verification** with conventional commits: `feat(<scope>):`, `fix(<scope>):`, `refactor(<scope>):`, `docs(<scope>):`, `test(<scope>):`.
+4. **Commit only your own changes.** If the tree already has someone else's uncommitted work, leave it alone: stage your paths explicitly (`git commit -- <paths>`), never `git add -A`. If a check fails because of that other work, say so instead of "fixing" it.
+5. Don't commit debug artifacts (`debug_singing.wav`, `debug_pitch_trace.json` in the repo root, produced by F9).
 
 ---
 
-## 3. Interactive Agentic Development via Native MCP
-
-AuraKaraoke includes an **embedded native Rust Model Context Protocol (MCP) server** directly inside the desktop binary (`src/mcp/`), backed by a **resilient, worktree-isolated, self-healing daemon** (`scripts/aurakaraoke-mcp-daemon.mjs`):
-
-* **Key Architectural Features**:
-  * **Always Connected**: The MCP daemon stays online in OpenCode 100% of the time over stdio. Quitting the game never breaks the agent's connection.
-  * **On-Demand Auto-Launch**: Calling any tool automatically starts the native desktop binary if not already running.
-  * **Silent & Headless by Default**: Auto-launched instances run with `AURA_HEADLESS=1` (invisible window, zero OS focus stealing, active GPU rendering) and `AURA_MUTE=1` (silent speakers, active clock), allowing agents to test without disrupting the user.
-  * **Worktree & Branch Isolated**: Binary path resolves from `process.cwd()` and derives deterministic ports (`4000 + hash`, `4445 + hash`), allowing parallel worktrees to operate simultaneously with zero collision.
-* **Available MCP Tools (`tools.aurakaraoke.*`)**:
-  * `aurakaraoke_take_screenshot`: Capture a 1080p Retina screenshot (3600×2160) of the live window directly through the embedded driver without external screen recording permissions.
-  * `aurakaraoke_get_library`: Query parsed UltraStar library songs with fuzzy search and metadata.
-  * `aurakaraoke_get_playback_state`: Inspect Symphonia playback clock, track position, duration, and volumes.
-  * `aurakaraoke_get_audio_devices`: List host physical audio input devices detected by CPAL.
-  * `aurakaraoke_send_key`: Dispatch keyboard/gamepad navigation keys directly into the running webview.
-  * `aurakaraoke_eval_js`: Execute arbitrary JavaScript expressions inside the live webview.
-  * `aurakaraoke_get_ui_state`: Inspect active element, window title, and viewport bounds.
-  * `aurakaraoke_inject_pitch`: Inject synthetic pitch packets into the scoring/highway engine for automated DSP regression testing.
-  * `aurakaraoke_record_voice_sample`: Trigger 5.0-second 48 kHz voice debug WAV capture.
-* **Transports**:
-  * **Stdio**: `node ./scripts/aurakaraoke-mcp-daemon.mjs` (registered in `opencode.json`).
-  * **HTTP/JSON-RPC Loopback**: Active on `http://127.0.0.1:4000/mcp` (or worktree-derived port) whenever the app is running in debug mode.
-
----
-
-## 4. Repository Architecture Map
+## 4. Repository map
 
 ```
 karaoke_ai/
-├── crates/
-│   ├── karaoke-core/            # The Brain: UltraStar .txt parsing, McLeod Pitch Method (MPM), scoring rules
-│   │   ├── src/pitch/mod.rs     # McLeod Pitch Method (MPM) DSP, NSDF, lobe peak selection, parabolic interpolation
-│   │   └── src/ultrastar/       # Model & parser for beats, golden notes, freestyle, rap, and millisecond timings
-│   ├── karaoke-audio/           # The Senses: CPAL audio capture, Symphonia audio playback, FFmpeg video stream
-│   │   ├── src/input.rs         # Microphone capture stream (48kHz, hop 512), 5s voice debug WAV recording
-│   │   ├── src/playback.rs      # Master clock audio playback, multi-track (backing + vocals), CPAL output
-│   │   ├── src/video.rs         # Hardware FFmpeg MJPEG video stream with videogap synchronization
-│   │   └── src/echo_canceller.rs# Speaker reference buffer & acoustic delay cancellation
-│   ├── karaoke-ai-sync/         # AI Lyric & stem alignment pipeline via LRCLIB
-│   └── karaoke-plugin-host/     # Decoupled JSON-RPC 2.0 subprocess manager for scrapers & downloaders
-├── apps/
-│   └── desktop/                 # Tauri v2 Desktop GUI (React 19, Tailwind CSS, Canvas)
-│       ├── src-tauri/           # Rust Tauri bridge & command handlers
-│       └── src/
-│           ├── design-system/   # "After Hours" UI kit: tokens, 38 components, Stage/Screen, input-device context
-│           ├── components/
-│           │   ├── songs/       # Song browser, carousel track, lobby, quick-jump
-│           │   ├── settings/    # Console settings deck, soundcheck, latency steppers
-│           │   ├── GameplayView.tsx # The Note Highway: 60 FPS Retina Canvas, pitch smoothing, telemetry HUD
-│           │   ├── ResultsView.tsx  # Performance breakdown, high scores, confetti
-│           │   └── ...
-│           └── services/api.ts      # Tauri IPC wrappers for audio, settings, and media playback
-├── docs/
-│   ├── UI_UX_GUIDELINES.md      # THE UI/UX rules: product rules, input & focus contracts, players/mics model, DoD
-│   ├── DESIGN_SYSTEM.md         # After Hours in code: tokens, component catalog, how to extend
-│   ├── screens/                 # Screen specs (_TEMPLATE.md for new screens; legacy/ = pre-After-Hours screens)
-│   └── ARCHITECTURE_AND_LEARNINGS.md # Detailed engineering manual: DSP math, latency analysis, and bug post-mortems
-└── plugins/                     # External isolated plugins (e.g. usdb-downloader)
+├── crates/                         # Rust workspace members
+│   ├── karaoke-core/               # Pure logic, no I/O
+│   │   ├── src/pitch/              # McLeod Pitch Method (NSDF, peak picking, parabolic interpolation), MIDI helpers
+│   │   ├── src/ultrastar/          # UltraStar .txt model & parser (beats, golden/freestyle/rap notes, ms timing)
+│   │   ├── src/scoring/            # Scoring rules
+│   │   └── src/alignment/          # Lyric/timing alignment helpers
+│   ├── karaoke-audio/              # CPAL mic capture (input.rs), Symphonia playback & master clock (playback.rs),
+│   │                               # FFmpeg video (video.rs), echo canceller, mic monitor, vocal FX, pitch shift
+│   ├── karaoke-ai-sync/            # LRCLIB lyric fetch + alignment / stem pipeline
+│   └── karaoke-plugin-host/        # JSON-RPC 2.0 subprocess host for plugins (manifest, protocol, runner)
+├── apps/desktop/
+│   ├── src-tauri/src/
+│   │   ├── lib.rs                  # Tauri commands, app state, audio wiring, debug WAV/trace writers
+│   │   └── mcp/                    # Embedded MCP server (stdio + HTTP loopback in debug builds)
+│   └── src/                        # React frontend
+│       ├── design-system/          # "After Hours" UI kit: tokens, 38 components, Stage/Screen, InputDeviceProvider, Gallery
+│       ├── components/             # Screens. Legacy look, to be migrated: songs/ (SongSelectionStage, ReadyLobbyScreen,
+│       │                           # QuickJumpOverlay), GameplayView.tsx (canvas highway + pitch post-processing +
+│       │                           # telemetry HUD), ResultsView, SettingsView, settings/, shell/, ui/
+│       ├── hooks/                  # useGameInput (keyboard + gamepad polling, repeat), useAudioPreview
+│       ├── services/               # api.ts (Tauri IPC wrappers), favorites, scores
+│       └── audio/gameAudio.ts      # UI sound effects
+├── plugins/                        # External plugins run by karaoke-plugin-host (e.g. usdb-downloader, Python)
+├── songs/                          # Sample UltraStar library used in development and tests
+├── tests/e2e/                      # WebdriverIO specs against the native binary (wdio.conf.ts at the root)
+├── scripts/                        # verify.sh, test-tauri-ui.sh, aurakaraoke-mcp-daemon.mjs
+└── docs/
+    ├── UI_UX_GUIDELINES.md         # THE UI/UX rules
+    ├── DESIGN_SYSTEM.md            # After Hours in code
+    ├── screens/                    # Screen specs (_TEMPLATE.md; legacy/ = pre-After-Hours screens)
+    └── ARCHITECTURE_AND_LEARNINGS.md # Audio pipeline, latency, MPM math, bug post-mortems
 ```
 
----
-
-## 4. Core Invariants (NON-NEGOTIABLE)
-
-When editing pitch detection, audio, or canvas code, you **MUST preserve these invariants**:
-
-1. **Continuous Linear Pitch Projection**:
-   - **Rule**: `targetPitch = filteredMidi - baseOffset`.
-   - **Why**: Never use modular arithmetic ($\bmod 12$) to wrap vocal pitch to a note. Modular wrapping creates a severe 12-semitone tritone branch cut flip whenever singing $\approx 6$ semitones away from a note.
-2. **Dominant Register Voting**:
-   - **Rule**: Never calibrate `baseOffset` on silence, unvoiced audio, or intro music.
-   - **Why**: Ambient noise ($\approx 69\text{ MIDI}$) will lock `baseOffset = 60`, which clamps male chest voices ($\approx 50\text{ MIDI}$) to the highway floor ($4.2$) forever. Only calibrate when $\text{isVoicing}$ is true, an $\text{activeNote}$ is playing, and $\text{clarity} \ge 0.70$.
-3. **Plosive Breath Filter Floor**:
-   - **Rule**: Minimum fundamental frequency is $75\text{ Hz}$ ($\approx \text{MIDI } 38$, D#2). Reject $\text{rawMidi} < 38.0$.
-   - **Why**: Microphone breath puffs ("p", "t", "b" plosives) and desk bumps produce aerodynamic pressure waves around $30 - 65\text{ Hz}$.
-4. **Microsecond Hardware Delay Compensation**:
-   - **Rule**: Always subtract $\text{micLatencyMs}$ from playback time when querying active notes: `micLocalMs = localMs - micLatencyMs`.
-   - **Why**: Audio hardware, CPAL buffers, and autocorrelation introduce $\approx 45 - 65\text{ms}$ of physical delay between vocal cord phonation and JavaScript receiving the pitch buffer.
-5. **Retina / HiDPI Canvas Scaling**:
-   - **Rule**: The Canvas uses `devicePixelRatio` scaling: `canvas.width = rect.width * dpr`, followed by `ctx.scale(dpr, dpr)`. All coordinates inside `renderHighwayLane` are in CSS pixels.
-6. **Flight Recorder Integrity**:
-   - **Rule**: Only log a glitch event when the on-screen visual needle moves by $\Delta \ge 2.8\text{ semitones}$ in a single 16ms frame. Successfully suppressed consonant bursts ($\Delta < 1.0\text{ st}$) must never trigger glitch alerts.
+**Where pitch logic actually lives:** raw pitch detection is Rust (`karaoke-core/src/pitch`, fed by `karaoke-audio/src/input.rs`). The post-processing that the invariants in §6 protect (register offset, plosive floor, latency compensation, smoothing, glitch recorder) is in **`apps/desktop/src/components/GameplayView.tsx`**. Check both before changing pitch behaviour.
 
 ---
 
-## 5. UI/UX: Rules, Design System & Screen Specs
+## 5. Driving the running app via MCP
 
-AuraKaraoke is **party karaoke for a TV**: 1–8+ people on the couch passing microphones around, driven by game controller, keyboard or mouse. All UI work follows **[docs/UI_UX_GUIDELINES.md](docs/UI_UX_GUIDELINES.md)** and is built from the **After Hours** design system in `apps/desktop/src/design-system` ([docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)). Read both before touching `apps/desktop`.
+The desktop binary embeds an MCP server (`apps/desktop/src-tauri/src/mcp/`). A small daemon, `scripts/aurakaraoke-mcp-daemon.mjs`, keeps a stdio connection open for the agent and launches the app on demand.
+
+- **Auto-launch:** calling any tool starts the app if it isn't running, with `AURA_HEADLESS=1` (invisible window, no focus stealing) and `AURA_MUTE=1` (silent output, clock still runs).
+- **Worktree isolation:** the daemon resolves the binary from its working directory and derives ports from a hash of it (`4000 + h % 100` for MCP HTTP, `4445 + h % 100` for WebDriver), so parallel worktrees don't collide. The HTTP endpoint `http://127.0.0.1:<port>/mcp` exists in debug builds only.
+- **Registration:** currently only for OpenCode (`opencode.json`). Other clients (e.g. Claude Code) need their own MCP config pointing at `node ./scripts/aurakaraoke-mcp-daemon.mjs`; if the tools aren't available in your session, fall back to `./scripts/test-tauri-ui.sh`.
+
+| Tool | Use |
+| --- | --- |
+| `aurakaraoke_take_screenshot` | 1080p Retina screenshot of the live window |
+| `aurakaraoke_send_key` | Send keyboard/gamepad navigation keys |
+| `aurakaraoke_get_ui_state` | Active element, window title, viewport |
+| `aurakaraoke_eval_js` | Evaluate JavaScript in the webview (inspect state, read console errors) |
+| `aurakaraoke_get_library` | Parsed UltraStar library with fuzzy search |
+| `aurakaraoke_get_playback_state` | Playback clock, position, duration, volumes |
+| `aurakaraoke_get_audio_devices` | Input devices seen by CPAL |
+| `aurakaraoke_inject_pitch` | Inject synthetic pitch packets (scoring/highway regression tests) |
+| `aurakaraoke_record_voice_sample` | Record a 5 s, 48 kHz voice debug WAV |
+
+---
+
+## 6. Audio & pitch invariants (non-negotiable)
+
+Preserve these when touching pitch detection, audio or the highway canvas. Background and derivations: [docs/ARCHITECTURE_AND_LEARNINGS.md](docs/ARCHITECTURE_AND_LEARNINGS.md).
+
+1. **Continuous linear pitch projection.** `targetPitch = filteredMidi - baseOffset`. Never wrap with `% 12`: modular wrapping creates a 12-semitone flip whenever the singer is ~6 semitones from a note.
+2. **Dominant register voting.** Never calibrate `baseOffset` on silence, unvoiced audio or intro music. Calibrate only when voicing, an active note is playing, and clarity ≥ 0.70. Otherwise ambient noise (~MIDI 69) locks the offset and pins low voices (~MIDI 50) to the highway floor.
+3. **Plosive breath floor.** Reject `rawMidi < 38.0` (≈ 75 Hz, D#2). Breath puffs and desk bumps sit at 30–65 Hz.
+4. **Hardware delay compensation (milliseconds).** Query notes at `micLocalMs = localMs - micLatencyMs`. Hardware, CPAL buffers and autocorrelation add ~45–65 ms between phonation and the pitch value reaching JavaScript.
+5. **HiDPI canvas scaling.** `canvas.width = rect.width * dpr`, then `ctx.scale(dpr, dpr)`; all drawing coordinates are CSS pixels.
+6. **Flight recorder integrity.** Log a glitch only when the needle moves ≥ 2.8 semitones in one 16 ms frame (excluding note onsets and intentional leaps); suppressed consonant bursts (< 1.0 st) must never trigger it.
+
+---
+
+## 7. UI/UX: rules, design system and screen specs
+
+All UI work follows **[docs/UI_UX_GUIDELINES.md](docs/UI_UX_GUIDELINES.md)** and is built from the **After Hours** design system in `apps/desktop/src/design-system` ([docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)). Read both before touching `apps/desktop/src`.
 
 **Hard constraints** (details in the guidelines):
 
@@ -144,36 +135,35 @@ AuraKaraoke is **party karaoke for a TV**: 1–8+ people on the couch passing mi
 
 1. Copy [`docs/screens/_TEMPLATE.md`](docs/screens/_TEMPLATE.md) and fill in layout, components, pad/keyboard/mouse mapping and focus rules.
 2. Build it inside `<Stage>` + `<Screen>` with design-system components; show a `HintBar`. Missing a component? Add it to the design system first.
-3. Check it in the gallery (`/?ah-gallery` on the Vite dev server) and in the full app; walk the Definition of Done in the guidelines (incl. 1, 2, 4 and 8 singers).
+3. Check it in the gallery (`/?ah-gallery`) and in the full app; walk the Definition of Done (incl. 1, 2, 4 and 8 singers).
 
 **Screen specs:** [Song select](docs/screens/song_select.md) · [Search](docs/screens/search.md) · [Who's singing](docs/screens/whos_singing.md) · [Singing + pause](docs/screens/singing.md) · [Settings](docs/screens/settings.md). Results, player management, mic identify, first-run, loading and error states are **not designed yet**.
 
-**Legacy screens** (`SongSelectionStage`, `ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `SettingsView`, overlays) still use the old Royal Indigo look; their specs are in [`docs/screens/legacy/`](docs/screens/legacy/). Don't extend that look. Migrate a screen to its new spec when you change it substantially.
+**Legacy screens** (`ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `SettingsView`, overlays; song select is mid-migration) still use the old Royal Indigo look; their specs are in [`docs/screens/legacy/`](docs/screens/legacy/). Don't extend that look; migrate a screen to its new spec when you change it substantially.
 
-**Open questions — ask instead of guessing:** realistic simultaneous mic count, phones-as-mics pairing, content licensing, persistence of player profiles, scoring/rating thresholds, the final game name and logo. See §11 of the guidelines.
-
----
-
-## 6. In-Game Diagnostics & Telemetry Playbook
-
-When debugging pitch stability or highway behavior in the running app:
-
-1. **Press <kbd>D</kbd> during gameplay to open the Live Telemetry HUD**:
-   * **Metrics Panel**: Displays live Raw MIDI, Frequency (Hz), Note Name, Octave Shift, Target Pitch, Display Pitch, Active Note Pitch, Clarity %, and RMS Energy.
-   * **Live 3-Second Oscilloscope**:
-     * **Amber line**: Target song note pitch.
-     * **Cyan line**: Visual needle pitch.
-     * **How to calibrate latency**: If the cyan voice curve steps up slightly after the amber note step, click `+5ms` or `+10ms` in the HUD until they align horizontally.
-2. **Glitch Flight Recorder (Top of Telemetry HUD)**:
-   * Captures any sudden needle jerk ($\ge 2.8\text{ st}$).
-   * Click **"Copy Report"** to copy the full JSON trace to clipboard for instant analysis.
-3. **Voice Debug WAV Recorder (<kbd>F9</kbd>)**:
-   * Press <kbd>F9</kbd> in game to record 5.0 seconds of uncompressed 48 kHz microphone audio directly to `./debug_singing.wav` and simultaneously dump `./debug_pitch_trace.json`.
-   * Inspect `debug_pitch_trace.json` to verify frame-by-frame pitch, locked offsets, and smoothed values.
+**Known gap:** `hooks/useGameInput.ts` key bindings predate the new input map (F = search, X/R/Tab/M = X action, WASD = movement). Align it in its own commit when the first new screen needs it.
 
 ---
 
-## 7. Deeper Reading
+## 8. In-game diagnostics
 
-For the complete DSP mathematical derivations, vocal tract physiology background, and historical post-mortems of resolved engine bugs, read:
-👉 **[docs/ARCHITECTURE_AND_LEARNINGS.md](file:///Users/lagmoellertim/Projects/karaoke_ai/docs/ARCHITECTURE_AND_LEARNINGS.md)**
+1. **Telemetry HUD — press D during gameplay.** Live raw MIDI, frequency, note, octave shift, target/display/active pitch, clarity and RMS, plus a 3-second oscilloscope (amber = target note, cyan = needle). If cyan steps up after amber, raise the latency with the `+5ms` / `+10ms` buttons until they align.
+2. **Glitch flight recorder** (top of the HUD): captures needle jumps ≥ 2.8 st; "Copy Report" copies the JSON trace.
+3. **Voice debug recorder — press F9 in game:** records 5 s of 48 kHz mic audio to `./debug_singing.wav` and writes `./debug_pitch_trace.json` (frame-by-frame pitch, locked offsets, smoothed values). Don't commit these files.
+
+---
+
+## 9. Open questions — ask, don't decide silently
+
+- Realistic number of simultaneous mics (the design allows 8+).
+- Phones as mics: pairing method.
+- Song content licensing (lyrics, videos, cover art).
+- Player profiles across sessions vs. "tonight only"; online features.
+- Exact scoring and rating thresholds.
+- Final game name and logo.
+
+---
+
+## 10. Further reading
+
+- [docs/ARCHITECTURE_AND_LEARNINGS.md](docs/ARCHITECTURE_AND_LEARNINGS.md): audio pipeline and latency anatomy, MPM in Rust, vocal physiology vs. DSP, highway smoothing, and post-mortems of past engine bugs. Read the relevant post-mortem before changing pitch or highway code.

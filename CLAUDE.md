@@ -9,12 +9,9 @@ This repository uses **`AGENTS.md`** as the single source of truth for architect
    - Design system in code ("After Hours" components & tokens): `docs/DESIGN_SYSTEM.md`, source in `apps/desktop/src/design-system/`
    - Screen specifications: `docs/screens/*.md` (new screens start from `docs/screens/_TEMPLATE.md`; `docs/screens/legacy/` describes pre-After-Hours screens only)
    - Audio DSP math: `docs/ARCHITECTURE_AND_LEARNINGS.md`
-3. **Native MCP Agent Tools (`tools.aurakaraoke.*`)**:
-   - `aurakaraoke_take_screenshot`: Capture 1080p Retina screenshots directly through the embedded driver.
-   - `aurakaraoke_get_library`: Query parsed UltraStar library songs with real metadata.
-   - `aurakaraoke_send_key`: Dispatch keyboard/gamepad navigation keys into the running webview.
-   - `aurakaraoke_inject_pitch`: Inject synthetic vocal pitch packets into the scoring/highway engine for automated DSP regression testing.
-4. **Atomic Changeset & Commit Protocol**:
+3. **Driving the running app (MCP)**: the `aurakaraoke_*` tools (screenshot, send keys, eval JS, inject pitch, …) are listed in `AGENTS.md` §5. They are only registered for OpenCode; if they aren't available in this session, verify with `./scripts/test-tauri-ui.sh` instead.
+4. **Atomic Changeset & Commit Protocol** (`AGENTS.md` §3):
    - Work in discrete, self-contained units of work.
-   - Run `./scripts/verify.sh` to self-verify backend and frontend builds.
-   - Commit immediately after verification with conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`).
+   - Run `./scripts/verify.sh` (Rust tests, frontend build, native UI test) before committing.
+   - Commit immediately after verification with conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`).
+   - Commit only your own changes: stage paths explicitly and leave other uncommitted work untouched.
