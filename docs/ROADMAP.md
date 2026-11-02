@@ -10,7 +10,7 @@ Order follows the core loop: first make the ground solid (cut, clean, reliable v
 
 Every screen goes through the same pipeline:
 
-1. **Spec** in `docs/screens/<screen>.md` from `_TEMPLATE.md`, derived from the concept.
+1. **Spec** in `docs/screens/<screen>.md` from `_TEMPLATE.md`, derived from the concept. Specs are product-owner work and are tracked in [roadmap/SPECS.md](roadmap/SPECS.md), not in the phases: **phases contain implementation only**, ordered so an agent can work through them while the specs they wait for are written.
 2. **Missing components** added to the After Hours design system and checked in the gallery.
 3. **Build** the screen in `<Stage>`/`<Screen>`, wired to real data.
 4. **e2e spec** for its main path + a check through the dev harness (screenshot, console, logs).
@@ -117,24 +117,23 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 
 ## Phase 1 — Foundations
 
-*Goal: the skeleton every new screen plugs into, with logic and data on the Rust side.* **Full plan: [roadmap/PHASE_1.md](roadmap/PHASE_1.md).**
+*Goal: the skeleton every new screen plugs into, with logic and data on the Rust side.* **Full plan: [roadmap/PHASE_1.md](roadmap/PHASE_1.md).** Specs it waits for: [roadmap/SPECS.md](roadmap/SPECS.md) (S1.1 screen specs, needed by 1.12 only).
 
 | # | Changeset |
 | --- | --- |
-| 1.0 | One input map (pad-first, per controller family) and the concept's domain model in the docs. |
-| 1.1 | Screen specs: shell, Library, Get Ready, Sing, Results. |
-| 1.2 | Split `lib.rs` into modules; `AppError`. |
-| 1.3 | Generated IPC types (tauri-specta spike, ts-rs fallback). |
-| 1.4 | SQLite store (`karaoke-store`), schema v1, per-version song identity. |
-| 1.5 | Settings in Rust; `localStorage` removed except an allow-list. |
-| 1.6 | Mic registry by mic number; mics open only while a screen listens. |
-| 1.7 | Library index + query API (shelves, sort, search, A–Z), format-agnostic song model. |
-| 1.8a | Gamepad service in Rust (`gilrs`, spike first). |
-| 1.8 | Input router (pad events from Rust, keyboard/mouse in the webview), text input rules. |
-| 1.9 | Focus manager. |
-| 1.10 | App shell and navigation (legacy screens as full-window routes). |
-| 1.11 | Design-system gaps from the specs. |
-| 1.12 | Docs. |
+| 1.1 | Split `lib.rs` into modules; `AppError`. |
+| 1.2 | Generated IPC types (tauri-specta spike, ts-rs fallback). |
+| 1.3 | SQLite store (`karaoke-store`), schema v1, per-version song identity. |
+| 1.4 | Settings in Rust; `localStorage` removed except an allow-list. |
+| 1.5 | Mic registry by mic number; mics open only while a screen listens. |
+| 1.6 | Library index + query API (shelves, sort, search, A–Z), format-agnostic song model. |
+| 1.7 | Confirmed input map and domain model applied to the docs and `glyphs`. |
+| 1.8 | Gamepad service in Rust (`gilrs`, spike first). |
+| 1.9 | Input router (pad events from Rust, keyboard/mouse in the webview), text input rules. |
+| 1.10 | Focus manager. |
+| 1.11 | App shell and navigation (legacy screens as full-window routes). |
+| 1.12 | Header frame and design-system gaps from the approved specs. |
+| 1.13 | Docs. |
 
 ## Phase 2 — The core loop (vertical slice)
 
@@ -145,7 +144,7 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 | 2.1 | **Pitch pipeline to Rust**: port the post-processing from `GameplayView` into `karaoke-core`, one test per AGENTS.md §6 invariant, recorded WAVs as fixtures via the fake mic. The old view consumes the new events: no visual change, riskiest step on its own. |
 | 2.2 | **Scoring to Rust**: per-slot scorer with the 3 difficulties and key transpose, live score events, final results; replaces the frontend scoring. |
 | 2.3 | **Key preview**: the Phase 0.18 preview source with pitch shift, for Get Ready. |
-| 2.4 | **Library** (spec → build → delete legacy song select). |
+| 2.4 | **Library** (build from the approved spec → delete legacy song select). |
 | 2.5 | **Get Ready**: parts, mic slots with live meters, "sing to add a mic", guest name or anonymous, difficulty, key ±6 with preview, video toggle. Deletes `ReadyLobbyScreen`. |
 | 2.6 | **Sing + Pause**: a highway renderer that only draws Rust events; lanes per part, lyrics, score bar, pause menu, auto-pause on mic loss. Deletes `GameplayView`. |
 | 2.7 | **Results**. Deletes `ResultsView`. |
@@ -211,15 +210,15 @@ Party queue · game modes beyond Classic · practice / lyrics-only · phones as 
 | Frontend vs Rust | Frontend = visualization, UI, UX, presentation; logic, calculation and storage in Rust. |
 | Audio | Every sound goes through the Rust audio engine (song, preview, UI sounds, later effects); the webview plays no audio. |
 | Platforms | Development on macOS; every code decision must work on macOS, Windows and Linux (incl. SteamOS) from Phase 0.16 on, checked against the checklist in `docs/PLATFORMS.md`. |
-| Audio devices | Identified by stable device id (+ input channel), never by name; identical devices all show up; rebinding rules in Phase 1 (1.6). |
+| Audio devices | Identified by stable device id (+ input channel), never by name; identical devices all show up; rebinding rules in Phase 1 (1.5). |
 | CI | None for now. |
 | Bundling and distribution | Much later, after v1 features (section above). |
 | Legacy plugin system | Removed in Phase 0 (0.15); plugin contract v2 is built fresh in Phase 3. |
 | Worktrees | Share compiled Rust dependencies (sccache) and npm packages (pnpm store); each worktree keeps its own `target/` and binary (0.14). |
-| Song identity | Every version of a song is its own song; stable internal id matched by path, notes fingerprint, then an unambiguous metadata fallback ([roadmap/PHASE_1.md](roadmap/PHASE_1.md) 1.4). |
+| Song identity | Every version of a song is its own song; stable internal id matched by path, notes fingerprint, then an unambiguous metadata fallback ([roadmap/PHASE_1.md](roadmap/PHASE_1.md) 1.3). |
 | Mic listening | Mics are open only while a screen listens. |
 | Search | No typo tolerance in v1; wanted later. |
 | Song file format | UltraStar, read-only in v1, with a format-agnostic core ([roadmap/SONG_FORMAT.md](roadmap/SONG_FORMAT.md)). |
-| Input map | Pad-first, buttons by position, labels per controller family, no type-to-search ([roadmap/PHASE_1.md](roadmap/PHASE_1.md) 1.0). |
+| Input map | Pad-first, buttons by position, labels per controller family, no type-to-search ([roadmap/SPECS.md](roadmap/SPECS.md) S1.0). |
 | Input handling | Gamepads read in Rust (`gilrs`); keyboard and mouse in the webview; the meaning of inputs decided by the frontend router. |
 | Text input | Physical keyboard types directly; pad opens an in-app alphabetical on-screen keyboard beside live results; platform keyboards (Steam) later where available. |

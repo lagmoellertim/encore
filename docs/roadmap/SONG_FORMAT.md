@@ -1,6 +1,6 @@
 # Song file format — options
 
-> **Status:** decided 2026-11-02 · Part of [../ROADMAP.md](../ROADMAP.md); implemented in [PHASE_1.md](PHASE_1.md) (1.4, 1.7).
+> **Status:** decided 2026-11-02 · Part of [../ROADMAP.md](../ROADMAP.md); implemented in [PHASE_1.md](PHASE_1.md) (1.3, 1.6).
 
 ## What we need from a song file
 
@@ -55,7 +55,7 @@ Things that do **not** belong in the song file: scores, favorites, the last key 
 
 ## Roadmap placement
 
-- **Phase 1** (in 1.4 / 1.7, no extra step): the model uses indexed parts; `ultrastar/` is the only importer behind an `import(path) → Song` boundary; parse warnings are stored per song (`broken_reason` / warnings) instead of being dropped.
+- **Phase 1** (in 1.3 / 1.6, no extra step): the model uses indexed parts; `ultrastar/` is the only importer behind an `import(path) → Song` boundary; parse warnings are stored per song (`broken_reason` / warnings) instead of being dropped.
 - **Later list:**
   - "Song format review: own format (sidecar or bundle), decided when an editor, AI-generated charts, harmonies or own distribution become a goal."
   - "`SongWriter` for header-only edits by plugins (video path, stem tags)." This comes with plugin contract v2 work or a stem-splitting plugin, whichever needs it first.
@@ -67,4 +67,4 @@ Things that do **not** belong in the song file: scores, favorites, the last key 
   - a download plugin rewriting the video reference;
   - stem splitting adding separate vocals / instrumental files and their tags.
 - When that comes, writes go through **one Rust `SongWriter`**. It changes only the named header tags and keeps encoding, line endings and every other line byte-for-byte. It writes atomically (temp file + rename), keeps a `.bak` of the original the first time, and triggers a rescan of that song.
-- Header-only writes don't affect song identity: the notes fingerprint ignores the header (Phase 1, 1.4), so scores stay attached.
+- Header-only writes don't affect song identity: the notes fingerprint ignores the header (Phase 1, 1.3), so scores stay attached.

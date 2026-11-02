@@ -6,7 +6,7 @@ This repository uses **`AGENTS.md`** as the single source of truth for architect
 1. **Read `AGENTS.md` first** before planning or applying changes.
 2. **Consult domain documentation**:
    - Target UX architecture & concept: `docs/UX_CONCEPT.md`
-   - Phased implementation roadmap: `docs/ROADMAP.md` (and `docs/roadmap/PHASE_0.md`)
+   - Phased implementation roadmap: `docs/ROADMAP.md` (phases in `docs/roadmap/PHASE_*.md`, implementation only; owner-only spec work in `docs/roadmap/SPECS.md`)
    - Platform architecture & cross-platform review checklist: `docs/PLATFORMS.md`
    - UI/UX rules (single source of truth): `docs/UI_UX_GUIDELINES.md`
    - Design system in code ("After Hours" components & tokens): `docs/DESIGN_SYSTEM.md`, source in `apps/desktop/src/design-system/`

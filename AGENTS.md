@@ -180,6 +180,8 @@ The product direction, visual concepts, and technical roadmap have been settled.
 - **[docs/UX_CONCEPT.md](docs/UX_CONCEPT.md)**: Product identity, party ergonomics, screen layouts, and domain model (party vs. mics, song parts, scoring).
 - **[docs/ROADMAP.md](docs/ROADMAP.md)**: Phased transition from today's code to the target concept (Phase 0: Clear the ground, Phase 1: Foundations, Phase 2: Core loop).
 - **[docs/roadmap/PHASE_0.md](docs/roadmap/PHASE_0.md)**: Detailed status of Phase 0 ground-clearing changesets.
+- **[docs/roadmap/PHASE_1.md](docs/roadmap/PHASE_1.md)**: Phase 1 changesets, numbered in the order to implement them.
+- **[docs/roadmap/SPECS.md](docs/roadmap/SPECS.md)**: Spec work. Specs are the product owner's decisions: agents never write or approve them on their own. A phase step that waits for a spec names it; if the spec isn't approved, stop before that step.
 
 ---
 
