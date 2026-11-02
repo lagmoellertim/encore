@@ -200,4 +200,4 @@ Party queue · game modes beyond Classic · practice / lyrics-only · phones as 
 | Mic listening | Mics are open only while a screen listens. |
 | Search | No typo tolerance in v1; wanted later. |
 | Song file format | UltraStar, read-only in v1, with a format-agnostic core ([roadmap/SONG_FORMAT.md](roadmap/SONG_FORMAT.md)). |
-| Input map | Pad-first, buttons by position, labels per controller family, no type-to-search (proposal in [roadmap/PHASE_1.md](roadmap/PHASE_1.md) 1.0, to confirm). |
+| Input map | Pad-first, buttons by position, labels per controller family, no type-to-search ([roadmap/PHASE_1.md](roadmap/PHASE_1.md) 1.0). |

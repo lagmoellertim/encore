@@ -39,7 +39,7 @@ The guidelines, the concept and the code disagree today:
 | Typing a letter | — | **opens search** | — |
 | Jump A–Z | LT/RT · PgUp/PgDn | hold Y · type a letter | LT/RT · PgUp/PgDn |
 
-#### Proposed input map
+#### Input map (confirmed 2026-11-02)
 
 **Principles**
 
@@ -333,7 +333,7 @@ frontend  1.8 ─► 1.9 ──────────────────�
 
 | Topic | Decision |
 | --- | --- |
-| Input map | Pad-first map in 1.0, with buttons read by position and labels per controller family; no type-to-search. *(Proposal, to confirm.)* |
+| Input map | Pad-first map in 1.0, with buttons read by position and labels per controller family; no type-to-search. Confirmed. |
 | Song identity | Every version is its own song. Stable internal id, matched on rescan by path, then notes fingerprint, then an unambiguous metadata fallback (1.4). |
 | Mic listening | Mics are open only while a screen actually listens (leases, 1.6). The header strip shows connected/missing otherwise. |
 | Search | No typo tolerance in v1; typo-tolerant search is wanted later (Later list). |
