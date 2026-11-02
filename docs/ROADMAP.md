@@ -117,7 +117,7 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 
 ## Phase 1 — Foundations
 
-*Goal: the skeleton every new screen plugs into, with logic and data on the Rust side.* **Full plan: [roadmap/PHASE_1.md](roadmap/PHASE_1.md).** Specs it waits for: [roadmap/SPECS.md](roadmap/SPECS.md) (S1.1 screen specs, needed by 1.12 only).
+*Goal: the skeleton every new screen plugs into, with logic and data on the Rust side.* **Full plan: [roadmap/PHASE_1.md](roadmap/PHASE_1.md).** Waits for no open spec.
 
 | # | Changeset |
 | --- | --- |
@@ -132,22 +132,22 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 | 1.9 | Input router (pad events from Rust, keyboard/mouse in the webview), text input rules. |
 | 1.10 | Focus manager. |
 | 1.11 | App shell and navigation (legacy screens as full-window routes). |
-| 1.12 | Header frame and design-system gaps from the approved specs. |
-| 1.13 | Docs. |
+| 1.12 | Docs. |
 
 ## Phase 2 — The core loop (vertical slice)
 
-*Goal: choose a song and sing it entirely on new screens; the legacy loop is gone afterwards.*
+*Goal: choose a song and sing it entirely on new screens; the legacy loop is gone afterwards.* Worked-out steps: [roadmap/PHASE_2.md](roadmap/PHASE_2.md). Each screen step waits only for its own spec ([roadmap/SPECS.md](roadmap/SPECS.md) S1.1) and adds the design-system components that spec lists.
 
 | # | Changeset |
 | --- | --- |
 | 2.1 | **Pitch pipeline to Rust**: port the post-processing from `GameplayView` into `karaoke-core`, one test per AGENTS.md §6 invariant, recorded WAVs as fixtures via the fake mic. The old view consumes the new events: no visual change, riskiest step on its own. |
 | 2.2 | **Scoring to Rust**: per-slot scorer with the 3 difficulties and key transpose, live score events, final results; replaces the frontend scoring. |
 | 2.3 | **Key preview**: the Phase 0.18 preview source with pitch shift, for Get Ready. |
-| 2.4 | **Library** (build from the approved spec → delete legacy song select). |
-| 2.5 | **Get Ready**: parts, mic slots with live meters, "sing to add a mic", guest name or anonymous, difficulty, key ±6 with preview, video toggle. Deletes `ReadyLobbyScreen`. |
-| 2.6 | **Sing + Pause**: a highway renderer that only draws Rust events; lanes per part, lyrics, score bar, pause menu, auto-pause on mic loss. Deletes `GameplayView`. |
-| 2.7 | **Results**. Deletes `ResultsView`. |
+| 2.4 | **Header frame and shared components** (`shell.md`): header, mic strip, overlay, toast, mic palette. |
+| 2.5 | **Library** (build from the approved spec → delete legacy song select). |
+| 2.6 | **Get Ready**: parts, mic slots with live meters, "sing to add a mic", guest name or anonymous, difficulty, key ±6 with preview, video toggle. Deletes `ReadyLobbyScreen`. |
+| 2.7 | **Sing + Pause**: a highway renderer that only draws Rust events; lanes per part, lyrics, score bar, pause menu, auto-pause on mic loss. Deletes `GameplayView`. |
+| 2.8 | **Results**. Deletes `ResultsView`. |
 
 **Done when:** concept walkthroughs A, C and E work with pad, keyboard and mouse alone, with 1, 2 and 4 mics, and a fake-mic e2e test sings a song and checks the score.
 

@@ -12,7 +12,7 @@
 
 ---
 
-## Phase 1
+## Phase 1 and 2
 
 ### S1.0 Input map and domain model — **confirmed 2026-11-02**
 
@@ -89,15 +89,15 @@ One file each in `docs/screens/`, replacing the old specs of the same name. List
 
 | Spec | Needed by | Must settle | Status |
 | --- | --- | --- | --- |
-| `shell.md` (global frame) | 1.12 Header frame | Header regions and widths, tab behaviour, mic strip states (connected / missing; level only on listening screens), download badge and session chip visibility rules (hidden until their phases), hint bar per route, overlay stack behaviour, back from a tab. | approved 2026-11-02 ([shell.md](../screens/shell.md)) |
-| `library.md` | 1.12 Design-system gaps | Shelf list (which shelves, counts, empty shelves hidden or shown), grid size per row at 1080p, detail strip fields, preview timing (600 ms rest, crossfade), sort cycle, search overlay incl. on-screen keyboard placement next to live results, suggestions row and "Search online" row, empty / scanning / broken-song states. | open |
-| `get_ready.md` | 1.12 | Layout for 1, 2 and 3+ parts; mic slot anatomy; "sing to add a mic" rules (threshold, which mic wins, timeout); singer picker contents; difficulty and key controls; default restoration rules; missing-mic notice; Start rules. | open |
-| `singing.md` | 1.12 | Lane and lyric layout for 1 / 2 / 3+ parts and 1 / 4 / 8 mics; score bar; skip intro; pause menu; auto-pause copy; what the highway draws from Rust events. | open |
-| `results.md` | 1.12 | Card layout for 1–8 slots, duets, personal best highlight, "add a name", actions. | open |
+| `shell.md` (global frame) | Phase 2.4 Header frame | Header regions and widths, tab behaviour, mic strip states (connected / missing; level only on listening screens), download badge and session chip visibility rules (hidden until their phases), hint bar per route, overlay stack behaviour, back from a tab. | approved 2026-11-02 ([shell.md](../screens/shell.md)) |
+| `library.md` | Phase 2.5 Library | Shelf list (which shelves, counts, empty shelves hidden or shown), grid size per row at 1080p, detail strip fields, preview timing (600 ms rest, crossfade), sort cycle, search overlay incl. on-screen keyboard placement next to live results, suggestions row and "Search online" row, empty / scanning / broken-song states. | open |
+| `get_ready.md` | Phase 2.6 Get Ready | Layout for 1, 2 and 3+ parts; mic slot anatomy; "sing to add a mic" rules (threshold, which mic wins, timeout); singer picker contents; difficulty and key controls; default restoration rules; missing-mic notice; Start rules. | open |
+| `singing.md` | Phase 2.7 Sing | Lane and lyric layout for 1 / 2 / 3+ parts and 1 / 4 / 8 mics; score bar; skip intro; pause menu; auto-pause copy; what the highway draws from Rust events. | open |
+| `results.md` | Phase 2.8 Results | Card layout for 1–8 slots, duets, personal best highlight, "add a name", actions. | open |
 
 The Rust data each spec needs feeds Phase 2's song and scoring events; anything the store (1.3), mic registry (1.5) or library API (1.6) turns out to be missing becomes a new changeset (see rule 4 above).
 
-**Done when:** the five specs are approved by the product owner. Phase 1 steps 1.1–1.11 don't wait for them; 1.12 starts once all five are approved.
+**Done when:** the five specs are approved by the product owner. Phase 1 doesn't wait for any of them; in Phase 2 each step waits only for its own spec.
 
 ---
 

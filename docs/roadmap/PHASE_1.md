@@ -2,7 +2,7 @@
 
 > **Status:** approved, ready to start · 2026-11-02 · Part of [../ROADMAP.md](../ROADMAP.md). Song file format: [SONG_FORMAT.md](SONG_FORMAT.md). Spec work: [SPECS.md](SPECS.md).
 > **Assumes Phase 0 is done:** dev harness, logging, fake mics, golden pitch test, pnpm + shared build caches, all audio in the Rust engine; no vocal FX / echo / monitor / AI sync / legacy plugin system; debug tools debug-only.
-> **Goal:** the skeleton every new screen plugs into. Rust owns data and logic behind typed commands and events; the frontend gets one input router, one focus manager and a new app shell. **Still no new user-facing screens** (those are Phase 2), but the legacy screens run inside the new shell, on the new data layer.
+> **Goal:** the skeleton every new screen plugs into. Rust owns data and logic behind typed commands and events; the frontend gets one input router, one focus manager and a new app shell. **Still no new user-facing screens or header** (those are Phase 2), but the legacy screens run inside the new shell, on the new data layer.
 
 ## Exit criteria
 
@@ -13,7 +13,6 @@
 5. The input map is one table that the guidelines, the concept and the code agree on.
 6. One input router (pad + keyboard + mouse → semantic actions) and one focus manager; `useGameInput` and the second device tracker are gone or thin adapters.
 7. The app boots into the new shell (screen state machine, `<Stage>`). Legacy screens render as routes inside it and still work end to end.
-8. The header frame and the design-system components the approved Phase 2 specs need exist in the gallery.
 
 ## Rules
 
@@ -21,9 +20,8 @@ Same as Phase 0: one changeset = one commit in dependency order, app always runn
 
 **This phase is implementation only.** The specs it depends on are product-owner work and live in [SPECS.md](SPECS.md). Steps are numbered in the order an agent should do them:
 
-- **1.1 – 1.11 need no open spec.** An agent can work through them in order without stopping. Every decision they need is already in this file or in [SPECS.md](SPECS.md) S1.0 (confirmed).
-- **1.12 waits for the specs** (S1.1: all five screen specs approved). If they aren't approved when 1.11 lands, the agent stops there.
-- **1.13** closes the phase.
+- **No step waits for an open spec.** An agent can work through them in order without stopping. Every decision they need is already in this file or in [SPECS.md](SPECS.md) S1.0 (confirmed). The header frame and the new design-system components moved to Phase 2 ([PHASE_2.md](PHASE_2.md)), where the screens that use them are built.
+- **1.12** closes the phase.
 
 Two agents can split the work: **backend** 1.1 → 1.6, **frontend** 1.7 (any time) and 1.8 → 1.10 (once 1.2 has landed). They meet in 1.11.
 
@@ -133,7 +131,7 @@ Mics are numbered, persisted, and owned by Rust. Players no longer appear in the
 | Identity and rebinding | On every device scan, configured mics are matched to devices in this order:<ol><li>**Same `device_id`:** connected.</li><li>**Id gone, exactly one unassigned device with the same name and channel count:** rebind to it (e.g. the same mic in another USB port) and log it.</li><li>**Several candidates** (identical mics that all moved): mark the mic "needs identifying". Mic check (Phase 4; until then the legacy mic page) asks people to sing into it, using `mic_first_voice`.</li><li>**Nothing:** missing.</li></ol>Two configured mics never bind to the same device + channel. |
 | Duplicates | Identical devices all appear, with the display suffix from 0.17 ("USB Audio Device (2)"); the UI always shows the mic number and colour first, so duplicates are distinguishable on screen. |
 | Commands | `mics_list`, `mic_add(device_id, channel, color?) → number` (lowest free number), `mic_remove(number)`, `mic_set_gain(number, gain)`, `mic_set_color(number, color)`, `device_set_latency(device_id, ms)`, `mic_swap(a, b)`, `input_devices_list`. |
-| Hot-plug | Device list polled every 2 s (CPAL has no reliable change notifications on macOS); `mics_changed` event when a mic connects or disappears. **One device watcher** in `karaoke-audio` for inputs and the output: the `AudioEngine` already polls the default output every 500 ms (0.18); both move into the same thread. Enumeration on ALSA can be slow or probe devices: measure it on Linux when a machine is at hand, and back off if a scan takes longer than the interval. |
+| Hot-plug | Device list polled every 2 s (CPAL has no reliable change notifications on macOS); `mics_changed` event when a mic connects, disappears or needs identifying, carrying the state `connected` / `missing` / `needs_identifying` (the header mic strip shows all three, `shell.md`). **One device watcher** in `karaoke-audio` for inputs and the output: the `AudioEngine` already polls the default output every 500 ms (0.18); both move into the same thread. Enumeration on ALSA can be slow or probe devices: measure it on Linux when a machine is at hand, and back off if a scan takes longer than the interval. |
 | Capture: listen leases | **Mics are open only while something actually listens.** A screen acquires a lease, `mics_listen({ mics: 'all' \| number[], mode: 'level' \| 'pitch' }) → lease_id`, and releases it on leave (`mics_release(lease_id)`; the frontend wraps this in a `useMicListening(...)` hook that releases on unmount). Rust opens a mic's input stream while at least one lease covers it, runs pitch detection only while a `pitch` lease exists, and closes the stream when the last lease goes. So the macOS mic indicator is on only on Get Ready, Sing, Mic check and the Settings mic page. Leases belong to the webview that took them: Rust drops all of a webview's leases when it loads a page (Tauri `on_page_load`: reload, crash recovery) or is destroyed, so no heartbeat is needed. Replaces the stream tokens the legacy `start_mic_stream` got in the Phase 0 cleanup. |
 | Levels | `mic_levels` event at 20 Hz while a lease is active: `{ number, rms, voiced }[]`. Feeds Get Ready meters, the header strip on listening screens and "sing to add a mic". |
 | Presence without listening | Device enumeration (every 2 s, no stream opened) drives `mics_changed { number, connected }`. Outside listening screens the header strip shows connected / missing only. |
@@ -176,7 +174,7 @@ Applies the confirmed input map and domain model ([SPECS.md](SPECS.md) S1.0). No
 
 ### 1.7b Input map follow-up
 
-1.7 landed before the last S1.0 review was merged, so `UI_UX_GUIDELINES.md` still has the earlier version. Bring §2 (mic colors), §4 (map) and §6 (domain model) in line with [SPECS.md](SPECS.md) S1.0 as it is now: single click on a song sings; Backspace deletes in text fields (footnote ²); Confirm and Back swap together; Steam pads show Xbox labels; the "Rules from the review" list; inputs vs mics, adding by sound, user-chosen ring colors (palette itself in 1.12), stable mic numbers, no mic cap, per-device latency, Part A/B labels. Docs only, any time before 1.9.
+1.7 landed before the last S1.0 review was merged, so `UI_UX_GUIDELINES.md` still has the earlier version. Bring §2 (mic colors), §4 (map) and §6 (domain model) in line with [SPECS.md](SPECS.md) S1.0 as it is now: single click on a song sings; Backspace deletes in text fields (footnote ²); Confirm and Back swap together; Steam pads show Xbox labels; the "Rules from the review" list; inputs vs mics, adding by sound, user-chosen ring colors (palette itself in Phase 2.4), stable mic numbers, no mic cap, per-device latency, Part A/B labels. Docs only, any time before 1.9.
 
 **Done when:** the guidelines, the concept and S1.0 describe the same map and domain model.
 
@@ -211,7 +209,7 @@ One place turns raw input into semantic actions.
 | Guards | Text field focused → **every key that types or edits text goes to the field**: printable characters (incl. Space, `/`, and the shortcut letters Q/E/F/S/M/P), Backspace/Delete (Backspace is *not* Back there), Left/Right, Home/End. Only Esc, Enter, Up/Down and Tab still route. Never `preventDefault` with Cmd/Ctrl/Alt held, except Cmd/Ctrl+F for search. |
 | Sounds | The router triggers UI sounds (`ui_sound`, Rust engine since Phase 0.18) on move / confirm / back / tab; volume and mute come from Rust settings (1.4), not from the frontend. |
 | Harness | `press_pad` (via `debug_pad`, 1.8) and `press` (keys) both go through the router. |
-| Text input | Rules for every text field (search, guest names, plugin options later): **physical keyboard** always types straight into the focused field. **Pad:** focusing a field opens the in-app on-screen keyboard (1.12); the field shows live results after every character, so 2–4 letters are usually enough. **Platform keyboards** (Steam's floating keyboard on SteamOS) are a later addition and replace the in-app one only where available (see Later in `ROADMAP.md`). Search is diacritics-insensitive, so the keyboard needs accents only for names. |
+| Text input | Rules for every text field (search, guest names, plugin options later): **physical keyboard** always types straight into the focused field. **Pad:** focusing a field opens the in-app on-screen keyboard (Phase 2.5); the field shows live results after every character, so 2–4 letters are usually enough. **Platform keyboards** (Steam's floating keyboard on SteamOS) are a later addition and replace the in-app one only where available (see Later in `ROADMAP.md`). Search is diacritics-insensitive, so the keyboard needs accents only for names. |
 | Legacy | `useGameInput` becomes a thin adapter over the router with its old handler names, so legacy screens keep working; deleted when the last legacy screen goes. |
 
 **Done when:** legacy screens work with pad (via `press_pad`), keyboard and mouse; there is one gamepad poll loop in the app.
@@ -230,12 +228,12 @@ One place turns raw input into semantic actions.
 
 ### 1.11 App shell and navigation
 
-The routing and the shell's skeleton. The visible header frame waits for the `shell.md` spec and comes in 1.12; nothing in Phase 1 shows it anyway, since legacy routes render full-window.
+The routing and the shell's skeleton. The visible header frame comes in Phase 2.4; nothing in Phase 1 shows it anyway, since legacy routes render full-window.
 
 | Topic | Detail |
 | --- | --- |
 | Routes | A typed state machine in `apps/desktop/src/shell/`: tabs `library` · `get-songs` (hidden until Phase 3; the legacy downloader is gone since Phase 0.15) · `settings`; `get-ready(songId)`; `sing(setup)`; `results(resultId)`. Overlays on a stack: `search`, `mic-check`, `players`, `downloads`, plus toasts. Invalid transitions are impossible by type. |
-| Stage | New routes render inside `<Stage>` with an empty header slot and a `HintBar` slot fed by the active route; 1.12 fills them. |
+| Stage | New routes render inside `<Stage>` with an empty header slot and a `HintBar` slot fed by the active route; Phase 2.4 fills them. |
 | Legacy routes | Until Phase 2 replaces them, each route renders its legacy screen: library → `SongSelectionStage`, get-ready → `ReadyLobbyScreen`, sing → `GameplayView`, results → `ResultsView`, settings → `ConsoleSettingsDeck`. Legacy screens render **full-window outside the Stage** (they aren't built for it) and keep their own chrome. |
 | `App.tsx` | Reduced to providers + shell. Its `useState` routing flags, mic/player `localStorage` and legacy shell pieces (`ControllerHintBar`, `AmbientBackdrop` where no longer needed) move out or go. |
 | Harness | Root element carries `data-screen="<route>"` and `data-overlay="<top overlay>"`; `read_screen` reports both. |
@@ -243,40 +241,12 @@ The routing and the shell's skeleton. The visible header frame waits for the `sh
 
 **Done when:** the full legacy flow runs through the new shell, `read_screen` reports the correct route at each step, and `App.tsx` < 80 lines.
 
-### 1.12 Header frame and design-system gaps
-
-> **Waits for [SPECS.md](SPECS.md) S1.1:** all five screen specs approved. The specs' component lists are the final list; the table below is the expectation from the concept and the current kit.
-
-**Header frame** (per `shell.md`): header with `TabBar`, mic strip from `mic_levels` / `mics_changed`, download badge and session chip (the last two hidden until Phases 3 and 5); `HintBar` content per route. Get Ready / Results show the reduced header; Sing none. Fills the slots from 1.11.
-
-| Component | Needed by | Note |
-| --- | --- | --- |
-| `CoverGrid` | Library | Virtualised grid of `SongTile`, row-by-row `translate3d` scrolling, integrates with `FocusRegion`. |
-| `ShelfList` | Library | Vertical shelf list with counts (may be a `SideNav` variant). |
-| `SongDetailStrip` | Library | Metadata, flags, best score + holder, `PreviewIndicator`. |
-| `Overlay` | Search, Mic check, pause | Modal container with scrim, focus scope and B/Esc close (generalises `Menu`). |
-| `Toast` | Global | Non-blocking, bottom-right, 4 s; suppressed during Sing. |
-| `MicStrip` | Header | One dot per configured mic: connected / missing, plus a live level on listening screens; replaces the avatar stack in `PartyStatus`. |
-| `MicSlot` | Get Ready | `MicTag` + singer name + difficulty `Segmented` + `MicLevel`; empty "+ Add a mic" variant. Likely evolves `MicCard`. |
-| `OnScreenKeyboard` | Search overlay, names | Alphabetical grid (9 columns, from `KeyButton`), not QWERTY: fewer moves with a D-pad and no typing skill needed. Rows: letters, digits, then Space / Delete / accents & symbols page / Done. Pad shortcuts: X = Delete, LB/RB move the text cursor; Y and Menu keep their global meaning (S1.0). Sits beside the live results, so Right (or Done) moves from the keyboard into them; Back closes search. A suggestions row above it (top matching titles/artists). Hidden whenever the last input is the keyboard or mouse. |
-| `Stepper` | Get Ready (key) | Signed numeric ‹ −2 › with a secondary label ("original: C major"); `Slider` and `Picker` don't fit. |
-| `SingerPicker` | Get Ready | List with sections (This session · All profiles · New guest · Anonymous); profiles section empty until Phase 5. |
-| `ScanProgress` | Library | Thin line under the header with text. |
-| `ResultCard` | Results | Rank, singer, difficulty badge, score, rating word, stats, personal-best highlight. |
-| Copy updates | Existing | `KeyButton` wide keys drop the "Y = Space" glyph; `PlayerChip` "Sang N× tonight" → "this session"; `MicCard` Part toggle naming A/B/…; remove "next in line" wording. |
-
-**Mic palette:** the `mic-1…8` tokens become ~12 named ring colors (S1.0), taken from the reference design system once they're designed there; `micColor` takes the mic's palette key instead of its number.
-
-Each component: typed, in the gallery with its states, `focused` prop, tokens only, sizes per guidelines.
-
-**Done when:** the header frame matches `shell.md`, and every component listed by the approved specs is in the gallery and passes the guidelines' Definition of Done items that apply to components.
-
-### 1.13 Docs
+### 1.12 Docs
 
 | File | Change |
 | --- | --- |
 | `AGENTS.md` | Store and data dir, `AURA_DATA_DIR`, generated bindings (never edit `bindings.ts`), input router / focus manager usage, shell routes, the `localStorage` allow-list, the mic registry. |
-| `docs/DESIGN_SYSTEM.md` | New components; `InputDeviceProvider` moved to `input/`. |
+| `docs/DESIGN_SYSTEM.md` | `InputDeviceProvider` moved to `input/`. |
 | `docs/ARCHITECTURE_AND_LEARNINGS.md` | Data layer section (store, song key, library index). |
 
 ---
@@ -285,19 +255,17 @@ Each component: typed, in the gallery with its states, `focused` prop, tokens on
 
 ```
 backend   1.1 ─► 1.2 ─► 1.3 ─┬─► 1.4 ─┐
-                             ├─► 1.5 ─┼──────────────► 1.11 ─► 1.12 ─► 1.13
-                             └─► 1.6 ─┘                 ▲       ▲
-frontend  1.7 ─────► (1.2) ─► 1.8 ─► 1.9 ─► 1.10 ──────┘       │
-specs     SPECS.md S1.1 (owner, in parallel) ──────────────────┘
+                             ├─► 1.5 ─┼──────────────► 1.11 ─► 1.12
+                             └─► 1.6 ─┘                 ▲
+frontend  1.7 ─────► (1.2) ─► 1.8 ─► 1.9 ─► 1.10 ──────┘
 ```
 
-- One agent: 1.1 → 1.11 in number order, no stops for specs.
+- One agent: 1.1 → 1.12 in number order, no stops for specs.
 - 1.1 → 1.2 first: everything after uses generated types and `AppError`.
 - 1.4, 1.5, 1.6 depend on the store but not on each other.
 - 1.7 is docs and `glyphs` only and can go anywhere before 1.9.
 - 1.8 needs 1.2 (typed `pad_input` / `pad_devices` events).
 - 1.11 needs the router and focus manager (1.9, 1.10) and settings (1.4).
-- 1.12 needs the approved specs (S1.1), mic levels (1.5) and the focus manager (1.10).
 
 ## Risks
 
@@ -310,7 +278,7 @@ specs     SPECS.md S1.1 (owner, in parallel) ───────────�
 | Spatial navigation library doesn't fit the scope stack | Spike in 1.10 with a written go/no-go before building on it. |
 | `gilrs` misreads a controller or loses it on reconnect | Spike in 1.8 with three controller families; SDL's community mapping database covers most third-party pads. |
 | Big-library scan blocks startup | Background scan with progress events; the UI shows the last indexed state immediately. |
-| Specs aren't approved when 1.11 lands | The agent stops after 1.11; 1.12 is the only step that waits. Specs that find gaps in landed steps add changesets instead of reopening them ([SPECS.md](SPECS.md)). |
+| Specs find gaps in landed Phase 1 steps | They add changesets instead of reopening landed steps ([SPECS.md](SPECS.md)). |
 
 ## Decisions (2026-11-02)
 

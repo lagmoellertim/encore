@@ -2,7 +2,7 @@
 
 > The frame around every screen: header, hint bar, overlays and toasts. Derived from [../UX_CONCEPT.md](../UX_CONCEPT.md) §4 and §5.8, input map from [../roadmap/SPECS.md](../roadmap/SPECS.md) S1.0. Rules: [../UI_UX_GUIDELINES.md](../UI_UX_GUIDELINES.md). Components: [../DESIGN_SYSTEM.md](../DESIGN_SYSTEM.md).
 
-**Status:** approved 2026-11-02 · planned (`apps/desktop/src/shell/`, steps 1.11 + 1.12) · **Design:** not designed — built from guidelines
+**Status:** approved 2026-11-02 · planned (`apps/desktop/src/shell/`, Phase 1.11 + Phase 2.4) · **Design:** not designed — built from guidelines
 
 ## Purpose
 
@@ -79,7 +79,7 @@ The header never takes its own mic lease: levels show only while the screen unde
 | Confirm dialog | `Overlay` + `Button` ×2 |
 | Toasts | `Toast` (new) |
 
-New components needed: `MicStrip`, `Overlay`, `Toast` and the `Screen` header variants in step 1.12; `DownloadBadge` with Phase 3, `SessionChip` with Phase 5.
+New components needed: `MicStrip`, `Overlay`, `Toast` and the `Screen` header variants in Phase 2.4; `DownloadBadge` with Phase 3, `SessionChip` with Phase 5.
 
 **Data from Rust**
 
@@ -172,7 +172,7 @@ The header shows mics, never people. 1, 2 and 4 mics: full-size dots. 8 mics: 8 
 
 ## Decisions (2026-11-02)
 
-1. **LB/RB in Settings** always switch top-level tabs. Settings sections are a list in the left column, reached with Left; `SideNav` no longer takes LB/RB (its note in `DESIGN_SYSTEM.md` changes in 1.12).
+1. **LB/RB in Settings** always switch top-level tabs. Settings sections are a list in the left column, reached with Left; `SideNav` no longer takes LB/RB (its note in `DESIGN_SYSTEM.md` changes in Phase 2.4).
 2. **Menu in Mic check closes it**, so Menu toggles the overlay.
 3. **Players and the Downloads tray with the pad:** Players opens from Settings › Players and from the singer picker; the tray from the Get songs tab. The Phase 3 and 5 specs confirm the details.
 
