@@ -126,7 +126,8 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 | 1.5 | Settings in Rust; `localStorage` removed except an allow-list. |
 | 1.6 | Mic registry by mic number; mics open only while a screen listens. |
 | 1.7 | Library index + query API (shelves, sort, search, A–Z), format-agnostic song model. |
-| 1.8 | Input router. |
+| 1.8a | Gamepad service in Rust (`gilrs`, spike first). |
+| 1.8 | Input router (pad events from Rust, keyboard/mouse in the webview), text input rules. |
 | 1.9 | Focus manager. |
 | 1.10 | App shell and navigation (legacy screens as full-window routes). |
 | 1.11 | Design-system gaps from the specs. |
@@ -182,7 +183,7 @@ Performance at 8 mics, 10k-song libraries, error states, TV overscan, reduced mo
 
 ## Not in v1
 
-Party queue · game modes beyond Classic · practice / lyrics-only · phones as mics · voice range / key suggestions · vocal FX · echo cancellation · mic monitoring · AI lyric sync · licensing/attribution UI · typo-tolerant search (wanted later) · song format review (own sidecar or bundle format; triggers in [roadmap/SONG_FORMAT.md](roadmap/SONG_FORMAT.md)) · writing song files (beyond plugin header edits).
+Party queue · game modes beyond Classic · practice / lyrics-only · phones as mics · voice range / key suggestions · vocal FX · echo cancellation · mic monitoring · AI lyric sync · licensing/attribution UI · typo-tolerant search (wanted later) · song format review (own sidecar or bundle format; triggers in [roadmap/SONG_FORMAT.md](roadmap/SONG_FORMAT.md)) · writing song files (beyond plugin header edits) · **SteamOS / Linux support**, including Steam's floating on-screen keyboard (Steamworks `ShowFloatingGamepadTextInput`; whether it works for a non-Steam shortcut has to be tested on the device) and Steam Input glyphs · **voice search through the karaoke mics** (hold Search, say a title or artist; local speech recognition, e.g. whisper.cpp, matched against the library instead of free dictation; needs no controller mic) · typing on a phone as a remote keyboard (with phones-as-mics).
 
 ## Decisions (2026-11-02)
 
@@ -201,3 +202,5 @@ Party queue · game modes beyond Classic · practice / lyrics-only · phones as 
 | Search | No typo tolerance in v1; wanted later. |
 | Song file format | UltraStar, read-only in v1, with a format-agnostic core ([roadmap/SONG_FORMAT.md](roadmap/SONG_FORMAT.md)). |
 | Input map | Pad-first, buttons by position, labels per controller family, no type-to-search ([roadmap/PHASE_1.md](roadmap/PHASE_1.md) 1.0). |
+| Input handling | Gamepads read in Rust (`gilrs`); keyboard and mouse in the webview; the meaning of inputs decided by the frontend router. |
+| Text input | Physical keyboard types directly; pad opens an in-app alphabetical on-screen keyboard beside live results; platform keyboards (Steam) later where available. |

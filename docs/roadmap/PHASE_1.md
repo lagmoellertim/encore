@@ -93,7 +93,7 @@ From `docs/screens/_TEMPLATE.md`, one file each, derived from the concept. These
 | Spec | Must settle |
 | --- | --- |
 | `shell.md` (global frame) | Header regions and widths, tab behaviour, mic strip states (connected / missing; level only on listening screens), download badge and session chip visibility rules (hidden until their phases), hint bar per route, overlay stack behaviour, back from a tab. |
-| `library.md` | Shelf list (which shelves, counts, empty shelves hidden or shown), grid size per row at 1080p, detail strip fields, preview timing (600 ms rest, crossfade), sort cycle, search overlay incl. "Search online" row, empty / scanning / broken-song states. |
+| `library.md` | Shelf list (which shelves, counts, empty shelves hidden or shown), grid size per row at 1080p, detail strip fields, preview timing (600 ms rest, crossfade), sort cycle, search overlay incl. on-screen keyboard placement next to live results, suggestions row and "Search online" row, empty / scanning / broken-song states. |
 | `get_ready.md` | Layout for 1, 2 and 3+ parts; mic slot anatomy; "sing to add a mic" rules (threshold, which mic wins, timeout); singer picker contents; difficulty and key controls; default restoration rules; missing-mic notice; Start rules. |
 | `singing.md` | Lane and lyric layout for 1 / 2 / 3+ parts and 1 / 4 / 8 mics; score bar; skip intro; pause menu; auto-pause copy; what the highway draws from Rust events. |
 | `results.md` | Card layout for 1–8 slots, duets, personal best highlight, "add a name", actions. |
@@ -226,6 +226,22 @@ Mics are numbered, persisted, and owned by Rust. Players no longer appear in the
 
 **Done when:** the perf targets hold, the harness `library` tool uses `library_query`, and the legacy song select works on it.
 
+### 1.8a Gamepad service in Rust
+
+Gamepads are read in Rust; keyboard and mouse stay in the webview. The meaning of every input is decided in the frontend router (1.8), because it depends on UI state (top overlay, focused text field, focus).
+
+Why not the browser Gamepad API: button mapping varies by webview engine and controller; the family can only be guessed from a free-text id; gamepads are generally exposed only to visible, focused pages (so pad input likely can't be tested in the harness's hidden window); and WebKitGTK on Linux (SteamOS) often has no gamepad support at all.
+
+| Topic | Detail |
+| --- | --- |
+| Spike first | `gilrs` on macOS with an Xbox, a DualSense and a Switch Pro controller: positions consistent, family detectable, input arrives while the window is hidden. **Fallback:** keep the browser Gamepad API inside the router and accept that the pad isn't testable headless. |
+| Service | A thread polling `gilrs` at ~250 Hz. Buttons normalised to positions (bottom / right / left / top face, LB/RB, LT/RT, View, Menu, D-pad), sticks with a 0.5 dead zone. Steam's virtual controller (vendor `28de`, under Steam Input) reports the family `steam`. |
+| Events | `pad_input { button, pressed, value }` (raw press/release; no meaning, no repeat) and `pad_devices { connected: [{ id, family, name }] }`. Forwarded only while the app window is focused. |
+| Families | From vendor/product ids: `xbox` (`045e`), `playstation` (`054c`), `nintendo` (`057e`), `steam` (`28de`), else `generic`. |
+| Debug | `debug_pad(button, hold_ms)` feeds the same path as real pads; the harness gains `press_pad`. |
+
+**Done when:** the spike's go/no-go is written down, and `press_pad` drives the legacy song select in the hidden window.
+
 ### 1.8 Input router
 
 One place turns raw input into semantic actions.
@@ -233,14 +249,15 @@ One place turns raw input into semantic actions.
 | Topic | Detail |
 | --- | --- |
 | Module | `apps/desktop/src/input/`: `InputRouter` (provider), `useAction(action, handler, opts)`, `useInputDevice()` (moved from the design system's `InputDevice.tsx`, same API). |
-| Sources | One `requestAnimationFrame` gamepad poll (standard mapping), one `keydown`/`keyup` listener, mouse movement for device detection. Replaces both `useGameInput`'s poller and `InputDeviceProvider`'s tracker. |
+| Sources | `pad_input` / `pad_devices` events from Rust (1.8a), one `keydown`/`keyup` listener, mouse movement for device detection. Replaces both `useGameInput`'s gamepad poller and `InputDeviceProvider`'s tracker; the frontend no longer touches the Gamepad API. |
 | Actions | `move(dir)`, `confirm`, `back`, `secondary`, `search`, `prev`, `next`, `jumpPrev`, `jumpNext`, `scroll(amount)`, `options`, `menu`, `pause`, as in the map from 1.0. Buttons are read by standard-mapping position; the confirm/back face follows the `confirm_button` setting and the controller family. |
 | Device + family | `useInputDevice()` returns `{ device: 'pad' \| 'key' \| 'mouse', padFamily }`; glyph components use both. |
 | Repeat | Held directions repeat after 320 ms, then every 110 ms (today's values); stick dead zone 0.5. |
 | Scoping | Handlers register on a **scope stack**: screen scope, overlay scopes pushed on top. Only the top scope receives actions (overlays capture input). |
 | Guards | Text field focused → letters, Q/E/F/M/P and arrows-left/right go to the field; Esc/Enter/arrows-up/down still route. Never `preventDefault` with Cmd/Ctrl/Alt held, except Cmd/Ctrl+F for search. |
 | Sounds | UI sound effects (`gameAudio.ts`) triggered by the router on move/confirm/back, respecting `ui_sfx_*` settings. |
-| Harness hook | Debug builds: `window.__auraDebug.pad(button, { hold_ms })` injects a pad press; the harness gains a `press_pad` tool. |
+| Harness | `press_pad` (via `debug_pad`, 1.8a) and `press` (keys) both go through the router. |
+| Text input | Rules for every text field (search, guest names, plugin options later): **physical keyboard** always types straight into the focused field. **Pad:** focusing a field opens the in-app on-screen keyboard (1.11); the field shows live results after every character, so 2–4 letters are usually enough. **Platform keyboards** (Steam's floating keyboard on SteamOS) are a later addition and replace the in-app one only where available (see Later in `ROADMAP.md`). Search is diacritics-insensitive, so the keyboard needs accents only for names. |
 | Legacy | `useGameInput` becomes a thin adapter over the router with its old handler names, so legacy screens keep working; deleted when the last legacy screen goes. |
 
 **Done when:** legacy screens work with pad (via `press_pad`), keyboard and mouse; there is one gamepad poll loop in the app.
@@ -283,6 +300,7 @@ Final list comes from the specs (1.1). Expected, based on the concept and the cu
 | `Toast` | Global | Non-blocking, bottom-right, 4 s; suppressed during Sing. |
 | `MicStrip` | Header | One dot per configured mic: connected / missing, plus a live level on listening screens; replaces the avatar stack in `PartyStatus`. |
 | `MicSlot` | Get Ready | `MicTag` + singer name + difficulty `Segmented` + `MicLevel`; empty "+ Add a mic" variant. Likely evolves `MicCard`. |
+| `OnScreenKeyboard` | Search overlay, names | Alphabetical grid (9 columns, from `KeyButton`), not QWERTY: fewer moves with a D-pad and no typing skill needed. Rows: letters, digits, then Space / Delete / accents & symbols page / Done. Pad shortcuts: X = Delete, Y = Space, LB/RB move the text cursor, Menu = Done. Sits beside the live results, so Right moves from the keyboard into them. A suggestions row above it (top matching titles/artists). Hidden whenever the last input is the keyboard or mouse. |
 | `Stepper` | Get Ready (key) | Signed numeric ‹ −2 › with a secondary label ("original: C major"); `Slider` and `Picker` don't fit. |
 | `SingerPicker` | Get Ready | List with sections (This session · All profiles · New guest · Anonymous); profiles section empty until Phase 5. |
 | `ScanProgress` | Library | Thin line under the header with text. |
@@ -310,10 +328,11 @@ docs      1.0 ─► 1.1 ──────────────────�
 backend   1.2 ─► 1.3 ─► 1.4 ─┬─► 1.5 ─┐                              │
                              ├─► 1.6 ─┼─────────────► 1.10 ─► 1.11 ◄─┘ ─► 1.12
                              └─► 1.7 ─┘                ▲
-frontend  1.8 ─► 1.9 ──────────────────────────────────┘
+frontend  1.8a ─► 1.8 ─► 1.9 ──────────────────────────┘
 ```
 
 - 1.2 → 1.3 first: everything after uses generated types and `AppError`.
+- 1.8a needs 1.3 (typed `pad_input` / `pad_devices` events); the frontend track starts there.
 - 1.5, 1.6, 1.7 depend on the store but not on each other.
 - 1.10 needs the router and focus manager (1.8, 1.9), mic levels (1.6) and settings (1.5).
 - 1.11 needs the approved specs (1.1) and the focus manager (1.9).
@@ -327,6 +346,7 @@ frontend  1.8 ─► 1.9 ──────────────────�
 | Rewiring legacy screens to new APIs is throwaway work | Keep it to adapters (P1/P2 → mic numbers, settings hook, `library_query` with a big page); no legacy UI changes. |
 | A small chart fix *and* a move at the same time looks like a new song | Metadata fallback re-links it when unambiguous; otherwise it's a new song (records stay with the old, `missing` entry for 30 days). Logged so it can be fixed by hand later. |
 | Spatial navigation library doesn't fit the scope stack | Spike in 1.9 with a written go/no-go before building on it. |
+| `gilrs` misreads a controller or loses it on reconnect | Spike in 1.8a with three controller families; SDL's community mapping database covers most third-party pads. |
 | Big-library scan blocks startup | Background scan with progress events; the UI shows the last indexed state immediately. |
 
 ## Decisions (2026-11-02)
