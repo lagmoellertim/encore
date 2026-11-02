@@ -22,11 +22,15 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::mics::mics_release,
             commands::mics::mic_first_voice,
             commands::library::scan_library,
+            commands::library::library_query,
+            commands::library::library_shelves,
+            commands::library::library_letters,
+            commands::library::library_song,
+            commands::library::favorite_set,
             commands::library::open_folder_dialog,
             commands::library::get_library_folders,
             commands::library::add_library_folder,
             commands::library::remove_library_folder,
-            commands::library::get_media_base64,
             commands::library::load_song_file,
             commands::library::parse_ultrastar_raw,
             commands::playback::start_media_playback,
@@ -50,6 +54,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::mics::MicsChangedEvent,
             karaoke_audio::PlaybackState,
             karaoke_store::Settings,
+            commands::library::LibraryScanProgressEvent,
         ])
 }
 

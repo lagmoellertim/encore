@@ -1,4 +1,5 @@
 use super::model::*;
+use std::path::Path;
 use thiserror::Error;
 
 #[derive(Error, Debug)]
@@ -21,6 +22,8 @@ pub enum ParseError {
     MalformedLine(usize, String),
     #[error("Empty song content")]
     EmptyContent,
+    #[error("I/O error: {0}")]
+    Io(String),
 }
 
 fn parse_float_tolerant(s: &str) -> Result<f64, std::num::ParseFloatError> {
@@ -70,16 +73,32 @@ pub fn normalize_header_path(val: &str) -> String {
     val.trim().trim_matches('"').replace('\\', "/")
 }
 
+/// Primary UltraStar 1.x importer.
+/// Reads the file from disk, decodes bytes, and parses into a format-agnostic `Song` with warnings.
+pub fn import(path: impl AsRef<Path>) -> Result<(Song, Vec<String>), ParseError> {
+    let path_ref = path.as_ref();
+    let bytes = std::fs::read(path_ref).map_err(|e| ParseError::Io(e.to_string()))?;
+    let content = decode_song_bytes(&bytes);
+    parse_from_str(&content)
+}
+
+/// Backwards compatibility wrapper for parsing text directly.
 pub fn parse_ultrastar_txt(content: &str) -> Result<Song, ParseError> {
+    parse_from_str(content).map(|(song, _)| song)
+}
+
+/// Parse UltraStar .txt content implementing UltraStar 1.x spec with lenient legacy fallback.
+pub fn parse_from_str(content: &str) -> Result<(Song, Vec<String>), ParseError> {
     // Strip UTF-8 BOM if present
     let content = content.strip_prefix('\u{feff}').unwrap_or(content);
 
     let mut header = SongHeader::default();
     let mut bpm_changes = Vec::new();
-    let mut raw_lines: Vec<(u8, Vec<Note>)> = Vec::new();
+    let mut raw_lines: Vec<(usize, Vec<Note>)> = Vec::new(); // (part_index, notes)
     let mut current_line_notes: Vec<Note> = Vec::new();
-    let mut current_player: u8 = 1;
+    let mut current_part_idx: usize = 0;
     let mut has_duet_markers = false;
+    let mut warnings: Vec<String> = Vec::new();
 
     let mut min_pitch = i32::MAX;
     let mut max_pitch = i32::MIN;
@@ -101,10 +120,12 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, ParseError> {
                 let val = val.trim();
 
                 match tag.as_str() {
+                    "VERSION" => header.version = Some(val.to_string()),
                     "TITLE" => header.title = val.to_string(),
                     "ARTIST" => header.artist = val.to_string(),
                     "MP3" | "AUDIO" => header.mp3 = normalize_header_path(val),
                     "VOCALS" => header.vocals = Some(normalize_header_path(val)),
+                    "INSTRUMENTAL" => header.instrumental = Some(normalize_header_path(val)),
                     "COVER" => header.cover = Some(normalize_header_path(val)),
                     "BACKGROUND" => header.background = Some(normalize_header_path(val)),
                     "VIDEO" => header.video = Some(normalize_header_path(val)),
@@ -136,6 +157,8 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, ParseError> {
                             bpm_changes.push(BpmChange { beat, bpm });
                         } else if let Ok(bpm) = parse_float_tolerant(val) {
                             header.bpm = bpm;
+                        } else {
+                            warnings.push(format!("Line {}: invalid BPM '{}'", line_num, val));
                         }
                     }
                     "GAP" => {
@@ -153,29 +176,49 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, ParseError> {
                     "END" => {
                         header.end = parse_float_tolerant(val).ok();
                     }
-                    "RELATIVE" => {
-                        header.relative = val.eq_ignore_ascii_case("YES") || val == "1" || val.eq_ignore_ascii_case("TRUE");
+                    "PREVIEW" | "PREVIEWSTART" => {
+                        header.preview = parse_float_tolerant(val).ok();
                     }
-                    _ => {}
+                    "MEDLEYSTARTBEAT" => {
+                        header.medley_start_beat = val.parse().ok();
+                    }
+                    "MEDLEYENDBEAT" => {
+                        header.medley_end_beat = val.parse().ok();
+                    }
+                    "RELATIVE" => {
+                        header.relative = val.eq_ignore_ascii_case("YES")
+                            || val == "1"
+                            || val.eq_ignore_ascii_case("TRUE");
+                    }
+                    _ => {
+                        warnings.push(format!("Unknown header tag '#{}' at line {}", tag, line_num));
+                    }
                 }
             }
             continue;
         }
 
-        // Check for Duet player switch markers: P1, P2, P 1, P 2
+        // Check for Duet player switch markers: P1, P2, P3...
         let upper_line = line.to_uppercase();
         if upper_line == "P1" || upper_line == "P 1" {
             if !current_line_notes.is_empty() {
-                raw_lines.push((current_player, std::mem::take(&mut current_line_notes)));
+                raw_lines.push((current_part_idx, std::mem::take(&mut current_line_notes)));
             }
-            current_player = 1;
+            current_part_idx = 0;
             has_duet_markers = true;
             continue;
         } else if upper_line == "P2" || upper_line == "P 2" {
             if !current_line_notes.is_empty() {
-                raw_lines.push((current_player, std::mem::take(&mut current_line_notes)));
+                raw_lines.push((current_part_idx, std::mem::take(&mut current_line_notes)));
             }
-            current_player = 2;
+            current_part_idx = 1;
+            has_duet_markers = true;
+            continue;
+        } else if upper_line == "P3" || upper_line == "P 3" {
+            if !current_line_notes.is_empty() {
+                raw_lines.push((current_part_idx, std::mem::take(&mut current_line_notes)));
+            }
+            current_part_idx = 2;
             has_duet_markers = true;
             continue;
         }
@@ -192,25 +235,34 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, ParseError> {
 
                 let (start_str, len_str, pitch_str, lyric_str) = match parse_note_line_parts(remainder) {
                     Some(parts) => parts,
-                    None => continue,
+                    None => {
+                        warnings.push(format!("Malformed note at line {}: {}", line_num, line));
+                        continue;
+                    }
                 };
                 let lyric = lyric_str.to_string();
 
-                let start_beat: i64 = start_str.parse().map_err(|e| ParseError::InvalidInt {
-                    line: line_num,
-                    raw: start_str.to_string(),
-                    source: e,
-                })?;
-                let duration_beats: u32 = len_str.parse().map_err(|e| ParseError::InvalidInt {
-                    line: line_num,
-                    raw: len_str.to_string(),
-                    source: e,
-                })?;
-                let pitch: i32 = pitch_str.parse().map_err(|e| ParseError::InvalidInt {
-                    line: line_num,
-                    raw: pitch_str.to_string(),
-                    source: e,
-                })?;
+                let start_beat: i64 = match start_str.parse() {
+                    Ok(b) => b,
+                    Err(e) => {
+                        warnings.push(format!("Invalid start beat at line {}: {}", line_num, e));
+                        continue;
+                    }
+                };
+                let duration_beats: u32 = match len_str.parse() {
+                    Ok(d) => d,
+                    Err(e) => {
+                        warnings.push(format!("Invalid duration beat at line {}: {}", line_num, e));
+                        continue;
+                    }
+                };
+                let pitch: i32 = match pitch_str.parse() {
+                    Ok(p) => p,
+                    Err(e) => {
+                        warnings.push(format!("Invalid pitch at line {}: {}", line_num, e));
+                        continue;
+                    }
+                };
 
                 if pitch < min_pitch {
                     min_pitch = pitch;
@@ -220,7 +272,6 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, ParseError> {
                 }
 
                 current_line_notes.push(Note {
-                    player: current_player,
                     note_type,
                     start_beat,
                     duration_beats,
@@ -233,21 +284,27 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, ParseError> {
             }
             '-' => {
                 if !current_line_notes.is_empty() {
-                    raw_lines.push((current_player, std::mem::take(&mut current_line_notes)));
+                    raw_lines.push((current_part_idx, std::mem::take(&mut current_line_notes)));
                 }
             }
             'E' | 'e' => {
                 if !current_line_notes.is_empty() {
-                    raw_lines.push((current_player, std::mem::take(&mut current_line_notes)));
+                    raw_lines.push((current_part_idx, std::mem::take(&mut current_line_notes)));
                 }
                 break;
             }
-            _ => {}
+            _ => {
+                warnings.push(format!("Unrecognized line {}: {}", line_num, line));
+            }
         }
     }
 
     if !current_line_notes.is_empty() {
-        raw_lines.push((current_player, current_line_notes));
+        raw_lines.push((current_part_idx, current_line_notes));
+    }
+
+    if header.version.is_none() {
+        warnings.push("Missing #VERSION tag (legacy UltraStar format)".to_string());
     }
 
     header.bpm_changes = bpm_changes;
@@ -260,12 +317,17 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, ParseError> {
     }
     if header.bpm <= 0.0 {
         header.bpm = 120.0;
+        warnings.push("BPM was missing or invalid; defaulted to 120.0".to_string());
     }
 
-    let mut computed_lines = Vec::new();
+    // Determine how many parts exist
+    let max_part_idx = raw_lines.iter().map(|(p, _)| *p).max().unwrap_or(0);
+    let part_count = if has_duet_markers { (max_part_idx + 1).max(2) } else { 1 };
+
+    let mut part_lines: Vec<Vec<Line>> = vec![Vec::new(); part_count];
     let mut total_duration_ms = 0.0;
 
-    for (player, mut line_notes) in raw_lines {
+    for (part_idx, mut line_notes) in raw_lines {
         if line_notes.is_empty() {
             continue;
         }
@@ -300,8 +362,8 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, ParseError> {
         let start_ms = line_notes.first().map(|n| n.start_ms).unwrap_or(0.0);
         let end_ms = line_notes.last().map(|n| n.end_ms).unwrap_or(0.0);
 
-        computed_lines.push(Line {
-            player,
+        let target_part = if part_idx < part_count { part_idx } else { 0 };
+        part_lines[target_part].push(Line {
             notes: line_notes,
             start_beat: line_start_beat,
             end_beat: line_end_beat,
@@ -315,14 +377,31 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, ParseError> {
         max_pitch = 0;
     }
 
-    computed_lines.sort_by(|a, b| a.start_ms.partial_cmp(&b.start_ms).unwrap_or(std::cmp::Ordering::Equal));
+    let mut parts = Vec::new();
+    for (i, mut lines) in part_lines.into_iter().enumerate() {
+        lines.sort_by(|a, b| a.start_ms.partial_cmp(&b.start_ms).unwrap_or(std::cmp::Ordering::Equal));
+        let name = match i {
+            0 => header.p1_name.clone().unwrap_or_else(|| {
+                if part_count > 1 { "Part 1".to_string() } else { "Lead".to_string() }
+            }),
+            1 => header.p2_name.clone().unwrap_or_else(|| "Part 2".to_string()),
+            n => format!("Part {}", n + 1),
+        };
+        parts.push(SongPart { name, lines });
+    }
 
-    Ok(Song {
-        header,
-        lines: computed_lines,
-        total_duration_ms,
-        min_pitch,
-        max_pitch,
-        is_duet: has_duet_markers,
-    })
+    let is_duet = parts.len() > 1;
+
+    Ok((
+        Song {
+            header,
+            parts,
+            total_duration_ms,
+            min_pitch,
+            max_pitch,
+            is_duet,
+            warnings: warnings.clone(),
+        },
+        warnings,
+    ))
 }

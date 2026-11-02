@@ -39,12 +39,6 @@ pub fn get_default_user_library_dir() -> PathBuf {
     }
 }
 
-pub fn get_config_file_path() -> PathBuf {
-    let app_dir = app_data_dir();
-    let _ = std::fs::create_dir_all(app_dir);
-    app_dir.join("library_folders.json")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -87,20 +87,25 @@ export const PlaybackProgressBar: React.FC<PlaybackProgressBarProps> = ({
     return () => cancelAnimationFrame(animId);
   }, [getCurrentMs, currentMs, totalDurationMs]);
 
-  // Extract singing segments from song lines
+  // Extract singing segments from song parts
   const singingSegments = useMemo<SingingSegment[]>(() => {
-    if (!song.lines || song.lines.length === 0) return [];
-    return song.lines.map((line) => {
-      const preview = line.notes.map((n) => n.lyric).join('').trim();
-      const hasGolden = line.notes.some((n) => n.note_type === 'Golden');
-      return {
-        startMs: line.start_ms,
-        endMs: line.end_ms,
-        player: line.player || 1,
-        hasGolden,
-        preview,
-      };
+    if (!song.parts || song.parts.length === 0) return [];
+    const segments: SingingSegment[] = [];
+    song.parts.forEach((part, partIdx) => {
+      part.lines.forEach((line) => {
+        const preview = line.notes.map((n) => n.lyric).join('').trim();
+        const hasGolden = line.notes.some((n) => n.note_type === 'Golden');
+        segments.push({
+          startMs: line.start_ms,
+          endMs: line.end_ms,
+          player: partIdx + 1,
+          hasGolden,
+          preview,
+        });
+      });
     });
+    segments.sort((a, b) => a.startMs - b.startMs);
+    return segments;
   }, [song]);
 
   // Major instrumental breaks (> 5.0s of no singing)

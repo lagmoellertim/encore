@@ -18,11 +18,15 @@ export const commands = {
 	micsRelease: (leaseId: string) => typedError<null, AppError>(__TAURI_INVOKE("mics_release", { leaseId })),
 	micFirstVoice: (leaseId: string, timeoutMs: number, exclude: number[]) => typedError<number, AppError>(__TAURI_INVOKE("mic_first_voice", { leaseId, timeoutMs, exclude })),
 	scanLibrary: (libraryDir: string | null) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("scan_library", { libraryDir })),
+	libraryQuery: (args: LibraryQueryArgs) => typedError<LibraryQueryResult, AppError>(__TAURI_INVOKE("library_query", { args })),
+	libraryShelves: () => typedError<ShelfInfo[], AppError>(__TAURI_INVOKE("library_shelves")),
+	libraryLetters: (shelf: string, sort: string) => typedError<string[], AppError>(__TAURI_INVOKE("library_letters", { shelf, sort })),
+	librarySong: (id: string) => typedError<SongDetail | null, AppError>(__TAURI_INVOKE("library_song", { id })),
+	favoriteSet: (songId: string, on: boolean) => typedError<null, AppError>(__TAURI_INVOKE("favorite_set", { songId, on })),
 	openFolderDialog: () => typedError<string | null, AppError>(__TAURI_INVOKE("open_folder_dialog")),
 	getLibraryFolders: () => typedError<string[], AppError>(__TAURI_INVOKE("get_library_folders")),
 	addLibraryFolder: (folderPath: string) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("add_library_folder", { folderPath })),
 	removeLibraryFolder: (folderPath: string) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("remove_library_folder", { folderPath })),
-	getMediaBase64: (filePath: string) => typedError<string, AppError>(__TAURI_INVOKE("get_media_base64", { filePath })),
 	loadSongFile: (filePath: string) => typedError<Song, AppError>(__TAURI_INVOKE("load_song_file", { filePath })),
 	parseUltrastarRaw: (content: string) => typedError<Song, AppError>(__TAURI_INVOKE("parse_ultrastar_raw", { content })),
 	startMediaPlayback: (backingPath: string, vocalsPath: string | null, videoPathOrUrl: string | null, videogapMs: number | null, initialVocalVolume: number | null, startMs: number | null, pitchShiftSemitones: number | null) => typedError<MediaSessionInfo, AppError>(__TAURI_INVOKE("start_media_playback", { backingPath, vocalsPath, videoPathOrUrl, videogapMs, initialVocalVolume, startMs, pitchShiftSemitones })),
@@ -43,6 +47,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	libraryScanProgress: makeEvent<LibraryScanProgressEvent, LibraryScanProgressEvent>("library_scan_progress"),
 	micLevels: makeEvent<MicLevelsEvent, MicLevelsEvent>("mic_levels"),
 	micPitch: makeEvent<MicPitchEvent, MicPitchEvent>("mic_pitch"),
 	micsChanged: makeEvent<MicsChangedEvent, MicsChangedEvent>("mics_changed"),
@@ -64,6 +69,13 @@ export type AudioDeviceInfo = {
 	max_channels: number,
 };
 
+export type BestScoreInfo = {
+	score: number,
+	singer_name: string | null,
+	rating: string,
+	played_at: number,
+};
+
 export type BpmChange = {
 	beat: number,
 	bpm: number,
@@ -73,8 +85,26 @@ export type ConfirmButton = "auto" | "bottom" | "right";
 
 export type Difficulty = "easy" | "normal" | "medium" | "hard" | "strict";
 
+export type LibraryQueryArgs = {
+	shelf: string,
+	sort: string,
+	text: string | null,
+	offset: number,
+	limit: number,
+};
+
+export type LibraryQueryResult = {
+	songs: SongSummary[],
+	total: number,
+};
+
+export type LibraryScanProgressEvent = {
+	found: number,
+	total: number | null,
+	done: boolean,
+};
+
 export type Line = {
-	player: number,
 	notes: Note[],
 	start_beat: number,
 	end_beat: number,
@@ -128,7 +158,6 @@ export type MicsChangedEvent = {
 };
 
 export type Note = {
-	player: number,
 	note_type: NoteType,
 	start_beat: number,
 	duration_beats: number,
@@ -182,6 +211,8 @@ export type RuntimeFlags = {
 	muted: boolean,
 };
 
+export type SearchMatchField = "title" | "artist" | "lyrics";
+
 export type Settings = {
 	default_latency_ms?: number,
 	default_difficulty?: Difficulty,
@@ -210,20 +241,36 @@ export type SettingsPatch = {
 	guide_vocal_volume: number | null,
 };
 
+export type ShelfInfo = {
+	id: string,
+	label: string,
+	count: number,
+};
+
 export type Song = {
 	header: SongHeader,
-	lines: Line[],
+	parts: SongPart[],
 	total_duration_ms: number,
 	min_pitch: number,
 	max_pitch: number,
 	is_duet: boolean,
+	warnings: string[],
+};
+
+export type SongDetail = {
+	song: SongRecord,
+	best_score: BestScoreInfo | null,
+	is_favorite: boolean,
+	warnings: string[],
 };
 
 export type SongHeader = {
+	version: string | null,
 	title: string,
 	artist: string,
 	mp3: string,
 	vocals: string | null,
+	instrumental: string | null,
 	bpm: number,
 	gap: number,
 	cover: string | null,
@@ -237,11 +284,51 @@ export type SongHeader = {
 	creator: string | null,
 	start: number | null,
 	end: number | null,
+	preview: number | null,
+	medley_start_beat: number | null,
+	medley_end_beat: number | null,
 	relative: boolean,
 	bpm_changes: BpmChange[],
 	p1_name: string | null,
 	p2_name: string | null,
 };
+
+export type SongPart = {
+	name: string,
+	lines: Line[],
+};
+
+export type SongRecord = {
+	id: string,
+	notes_fingerprint: string,
+	meta_key: string,
+	folder: string,
+	txt_path: string,
+	title: string,
+	artist: string,
+	year: number | null,
+	genre: string | null,
+	language: string | null,
+	edition: string | null,
+	duration_ms: number,
+	parts: number,
+	is_duet: boolean,
+	has_video: boolean,
+	has_golden: boolean,
+	has_vocals_stem: boolean,
+	preview_start_ms: number | null,
+	cover_path: string | null,
+	audio_path: string,
+	video_path: string | null,
+	txt_mtime: number,
+	added_at: number,
+	broken_reason: string | null,
+	status: SongStatus,
+	missing_since: number | null,
+	duplicate_of: string | null,
+};
+
+export type SongStatus = "ok" | "missing" | "duplicate";
 
 export type SongSummary = {
 	id: string,
@@ -264,6 +351,10 @@ export type SongSummary = {
 	is_duet: boolean,
 	p1_name: string | null,
 	p2_name: string | null,
+	is_favorite: boolean,
+	broken_reason: string | null,
+	match_field: SearchMatchField | null,
+	match_snippet: string | null,
 };
 
 export type UiSoundKind = "navigate" | "confirm" | "cancel" | "tab" | "toggle" | "start";

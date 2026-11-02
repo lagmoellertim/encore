@@ -8,8 +8,8 @@ pub mod ultrastar;
 pub use pitch::{match_pitch, midi_to_frequency, midi_to_note_name, PitchDetector, PitchResult};
 pub use scoring::{RatingGrade, ScoreCalculator, ScoreStats};
 pub use ultrastar::{
-    calculate_beat_to_ms, decode_song_bytes, parse_ultrastar_txt, serialize_to_ultrastar_txt, Line,
-    Note, NoteType, Song, SongHeader,
+    calculate_beat_to_ms, decode_song_bytes, import, parse_from_str, parse_ultrastar_txt,
+    serialize_to_ultrastar_txt, Line, Note, NoteType, ParseError, Song, SongHeader, SongPart,
 };
 
 #[cfg(test)]
@@ -45,10 +45,11 @@ E
         assert_eq!(song.header.bpm, 120.0);
         assert_eq!(song.header.gap, 1000.0);
         assert_eq!(song.header.cover, Some("cover.jpg".to_string()));
-        assert_eq!(song.lines.len(), 2);
+        assert_eq!(song.parts.len(), 1);
+        assert_eq!(song.parts[0].lines.len(), 2);
 
         // Check line 1
-        let line1 = &song.lines[0];
+        let line1 = &song.parts[0].lines[0];
         assert_eq!(line1.notes.len(), 3);
         assert_eq!(line1.notes[0].lyric, "Hel-");
         assert_eq!(line1.notes[0].pitch, 60);
@@ -65,7 +66,7 @@ E
         assert_eq!(line1.notes[1].lyric, "lo ");
 
         // Check golden note in line 2
-        let line2 = &song.lines[1];
+        let line2 = &song.parts[0].lines[1];
         assert_eq!(line2.notes.len(), 2);
         assert_eq!(line2.notes[0].note_type, NoteType::Golden);
         assert_eq!(line2.notes[0].lyric, "Shin-");
@@ -85,7 +86,7 @@ E
 E
 "#;
         let song = parse_ultrastar_txt(txt).unwrap();
-        let lyrics: String = song.lines[0].notes.iter().map(|n| n.lyric.as_str()).collect();
+        let lyrics: String = song.parts[0].lines[0].notes.iter().map(|n| n.lyric.as_str()).collect();
         assert_eq!(lyrics, "Try to cool it girl");
     }
 
@@ -97,8 +98,9 @@ E
 
         assert_eq!(song.header.title, song_reparsed.header.title);
         assert_eq!(song.header.artist, song_reparsed.header.artist);
-        assert_eq!(song.lines.len(), song_reparsed.lines.len());
-        assert_eq!(song.lines[0].notes.len(), song_reparsed.lines[0].notes.len());
+        assert_eq!(song.parts.len(), song_reparsed.parts.len());
+        assert_eq!(song.parts[0].lines.len(), song_reparsed.parts[0].lines.len());
+        assert_eq!(song.parts[0].lines[0].notes.len(), song_reparsed.parts[0].lines[0].notes.len());
     }
 
     #[test]
@@ -252,11 +254,11 @@ E
         assert!(song.is_duet);
         assert_eq!(song.header.p1_name, Some("Alice".to_string()));
         assert_eq!(song.header.p2_name, Some("Bob".to_string()));
-        assert_eq!(song.lines.len(), 2);
-        assert_eq!(song.lines[0].player, 1);
-        assert_eq!(song.lines[1].player, 2);
-        assert_eq!(song.lines_for_player(1).len(), 1);
-        assert_eq!(song.lines_for_player(2).len(), 1);
+        assert_eq!(song.parts.len(), 2);
+        assert_eq!(song.parts[0].name, "Alice");
+        assert_eq!(song.parts[1].name, "Bob");
+        assert_eq!(song.parts[0].lines.len(), 1);
+        assert_eq!(song.parts[1].lines.len(), 1);
     }
 
     #[test]
@@ -286,5 +288,44 @@ E
         assert_eq!(stats.current_score, 10000, "Perfect score should be 10,000");
         assert_eq!(stats.rating, RatingGrade::Superstar);
         assert_eq!(stats.accuracy, 100.0);
+    }
+
+    #[test]
+    fn test_ultrastar_v1_import_and_warnings() {
+        let v1_txt = r#"#VERSION:1.1.0
+#TITLE:Modern Anthem
+#ARTIST:Spec Hero
+#AUDIO:track.ogg
+#VOCALS:stems/vocals.ogg
+#INSTRUMENTAL:stems/inst.ogg
+#BPM:120.0
+#GAP:500
+#PREVIEW:15.5
+#MEDLEYSTARTBEAT:10
+#MEDLEYENDBEAT:50
+: 0 4 60 Spec 
+: 4 4 64 song
+E
+"#;
+        let (song, warnings) = parse_from_str(v1_txt).expect("Parse UltraStar 1.1");
+        assert_eq!(song.header.version, Some("1.1.0".to_string()));
+        assert_eq!(song.header.instrumental, Some("stems/inst.ogg".to_string()));
+        assert_eq!(song.header.preview, Some(15.5));
+        assert_eq!(song.header.medley_start_beat, Some(10));
+        assert_eq!(song.header.medley_end_beat, Some(50));
+        assert!(warnings.is_empty(), "Official 1.x spec with no unknown tags should produce no warnings");
+
+        let legacy_txt = r#"#TITLE:Legacy Song
+#ARTIST:Old Creator
+#MP3:song.mp3
+#BPM:120.0
+#UNKNOWNTAG:ignore_me
+: 0 4 60 Old 
+E
+"#;
+        let (legacy_song, legacy_warnings) = parse_from_str(legacy_txt).expect("Parse legacy");
+        assert!(legacy_warnings.iter().any(|w| w.contains("Missing #VERSION tag")));
+        assert!(legacy_warnings.iter().any(|w| w.contains("UNKNOWNTAG")));
+        assert_eq!(legacy_song.parts.len(), 1);
     }
 }

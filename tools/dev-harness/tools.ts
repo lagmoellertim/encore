@@ -193,20 +193,20 @@ export async function library(query?: string, limit?: number): Promise<any[]> {
   return (await browser.execute(async (q, lim) => {
     const internals = (window as any).__TAURI_INTERNALS__;
     if (!internals) return [];
-    let songs = await internals.invoke('scan_library');
-    if (!Array.isArray(songs)) return [];
-    if (q) {
-      const lower = q.toLowerCase();
-      songs = songs.filter(
-        (s: any) =>
-          (s.title || '').toLowerCase().includes(lower) ||
-          (s.artist || '').toLowerCase().includes(lower)
-      );
+    try {
+      const res = await internals.invoke('library_query', {
+        args: {
+          shelf: 'all',
+          sort: 'title',
+          text: q || null,
+          offset: 0,
+          limit: lim && lim > 0 ? lim : 1000,
+        },
+      });
+      return res?.songs || [];
+    } catch {
+      return [];
     }
-    if (lim && lim > 0) {
-      songs = songs.slice(0, lim);
-    }
-    return songs;
   }, query, limit)) as any[];
 }
 

@@ -37,7 +37,7 @@ pub fn run() {
 
     let initial_settings = store.get_settings().unwrap_or_default();
 
-    let initial_paths = commands::library::load_saved_library_paths();
+    let initial_paths = commands::library::load_saved_library_paths(&store);
 
     let audio_engine = karaoke_audio::AudioEngine::new(Some(data_dir))
         .expect("error initializing AudioEngine");
@@ -56,7 +56,7 @@ pub fn run() {
 
     let state = AppState {
         mic_registry: Arc::clone(&mic_registry),
-        library_paths: Arc::new(Mutex::new(initial_paths)),
+        library_paths: Arc::new(Mutex::new(initial_paths.clone())),
         media_player: Arc::new(tokio::sync::Mutex::new(None)),
         audio_engine,
         store,
@@ -83,23 +83,11 @@ pub fn run() {
         builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
     }
 
-    let reg_setup = Arc::clone(&mic_registry);
     let reg_page = Arc::clone(&mic_registry);
-    builder = builder
-        .on_page_load(move |_webview, _payload| {
-            tracing::info!("Page load detected, releasing all mic leases");
-            reg_page.release_all();
-        })
-        .setup(move |app| {
-            reg_setup.set_app_handle(app.handle().clone());
-
-            if let Some(window) = app.get_webview_window("main") {
-                if is_headless {
-                    let _ = window.hide();
-                }
-            }
-            Ok(())
-        });
+    builder = builder.on_page_load(move |_webview, _payload| {
+        tracing::info!("Page load detected, releasing all mic leases");
+        reg_page.release_all();
+    });
 
     let specta_builder = ipc::create_specta_builder();
     let standard_handler = specta_builder.invoke_handler();
@@ -109,8 +97,34 @@ pub fn run() {
     #[cfg(debug_assertions)]
     let debug_handler = debug_specta_builder.invoke_handler();
 
-    builder
+    let reg_setup = Arc::clone(&mic_registry);
+    let setup_paths = initial_paths;
+    builder = builder
         .manage(state)
+        .setup(move |app| {
+            specta_builder.mount_events(app);
+            reg_setup.set_app_handle(app.handle().clone());
+
+            let handle = app.handle();
+            let asset_scope = handle.asset_protocol_scope();
+            for p in &setup_paths {
+                let _ = asset_scope.allow_directory(p, true);
+            }
+
+            let bg_handle = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                commands::library::run_background_scan(bg_handle).await;
+            });
+
+            if is_headless {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+            }
+            Ok(())
+        });
+
+    builder
         .invoke_handler(move |invoke| {
             #[cfg(debug_assertions)]
             if matches!(

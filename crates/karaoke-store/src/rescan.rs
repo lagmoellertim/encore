@@ -46,7 +46,7 @@ impl ParsedSongData {
         video_path: Option<String>,
     ) -> Self {
         let notes_fingerprint = compute_notes_fingerprint(song);
-        let parts = if song.is_duet { 2 } else { 1 };
+        let parts = song.parts.len().max(1) as u32;
         let meta_key = compute_meta_key(
             &song.header.artist,
             &song.header.title,
@@ -55,15 +55,13 @@ impl ParsedSongData {
         );
 
         let lyrics = song
-            .lines
-            .iter()
+            .lines()
             .map(|l| l.full_text())
             .collect::<Vec<_>>()
             .join(" ");
 
         let has_golden = song
-            .lines
-            .iter()
+            .lines()
             .any(|l| l.notes.iter().any(|n| n.note_type.is_golden()));
 
         Self {
@@ -114,6 +112,25 @@ pub struct RescanResult {
     pub pruned: usize,
     pub duplicates: usize,
     pub actions: Vec<RescanAction>,
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct RescanBatch {
+    pub inserts: Vec<(SongRecord, String)>,
+    pub updates: Vec<(SongRecord, String)>,
+    pub duplicate_flags: Vec<(String, Option<String>)>,
+    pub missing_updates: Vec<(String, i64)>,
+    pub deletes: Vec<String>,
+}
+
+impl RescanBatch {
+    pub fn is_empty(&self) -> bool {
+        self.inserts.is_empty()
+            && self.updates.is_empty()
+            && self.duplicate_flags.is_empty()
+            && self.missing_updates.is_empty()
+            && self.deletes.is_empty()
+    }
 }
 
 /// Helper function to determine if `a` is canonically preferred over `b`.
@@ -167,6 +184,7 @@ where
     // Track songs to update or insert
     let mut active_records: Vec<SongRecord> = Vec::new();
     let mut unhandled_scanned: Vec<&ScannedFileInfo> = Vec::new();
+    let mut batch = RescanBatch::default();
 
     // 3. Process files matching existing paths
     for sf in scanned_files {
@@ -206,8 +224,7 @@ where
                         updated.status = SongStatus::Ok;
                         updated.missing_since = None;
 
-                        store.update_song(&updated)?;
-                        store.index_song_fts(&updated.id, &updated.title, &updated.artist, &parsed.lyrics)?;
+                        batch.updates.push((updated.clone(), parsed.lyrics));
 
                         result.edited_in_place += 1;
                         result.actions.push(RescanAction::EditedInPlace {
@@ -269,8 +286,7 @@ where
             matched.video_path = parsed.video_path;
             matched.broken_reason = parsed.broken_reason;
 
-            store.update_song(&matched)?;
-            store.index_song_fts(&matched.id, &matched.title, &matched.artist, &parsed.lyrics)?;
+            batch.updates.push((matched.clone(), parsed.lyrics));
 
             result.moved += 1;
             result.actions.push(RescanAction::Moved {
@@ -326,8 +342,7 @@ where
             matched.video_path = parsed.video_path;
             matched.broken_reason = parsed.broken_reason;
 
-            store.update_song(&matched)?;
-            store.index_song_fts(&matched.id, &matched.title, &matched.artist, &parsed.lyrics)?;
+            batch.updates.push((matched.clone(), parsed.lyrics));
 
             result.relinked += 1;
             result.actions.push(RescanAction::Relinked {
@@ -371,8 +386,7 @@ where
             duplicate_of: None,
         };
 
-        store.insert_song(&new_song)?;
-        store.index_song_fts(&new_id, &new_song.title, &new_song.artist, &parsed.lyrics)?;
+        batch.inserts.push((new_song.clone(), parsed.lyrics));
 
         result.new_songs += 1;
         result.actions.push(RescanAction::New {
@@ -402,18 +416,12 @@ where
 
             let canonical = &group[0];
             if canonical.status == SongStatus::Duplicate || canonical.duplicate_of.is_some() {
-                let mut fixed_canon = canonical.clone();
-                fixed_canon.status = SongStatus::Ok;
-                fixed_canon.duplicate_of = None;
-                store.update_song(&fixed_canon)?;
+                batch.duplicate_flags.push((canonical.id.clone(), None));
             }
 
             for dup in &group[1..] {
                 if dup.status != SongStatus::Duplicate || dup.duplicate_of.as_deref() != Some(&canonical.id) {
-                    let mut updated_dup = dup.clone();
-                    updated_dup.status = SongStatus::Duplicate;
-                    updated_dup.duplicate_of = Some(canonical.id.clone());
-                    store.update_song(&updated_dup)?;
+                    batch.duplicate_flags.push((dup.id.clone(), Some(canonical.id.clone())));
 
                     result.duplicates += 1;
                     result.actions.push(RescanAction::DuplicateFlagged {
@@ -426,12 +434,12 @@ where
     }
 
     // 6. Vanished songs: mark missing or prune after 30 days
-    for (_id, mut vanished) in vanished_songs {
+    for (_id, vanished) in vanished_songs {
         if vanished.status == SongStatus::Missing {
             let missing_since = vanished.missing_since.unwrap_or(now_timestamp);
             if now_timestamp - missing_since >= THIRTY_DAYS_SECONDS {
                 // Prune
-                store.delete_song(&vanished.id)?;
+                batch.deletes.push(vanished.id.clone());
                 result.pruned += 1;
                 result.actions.push(RescanAction::PrunedMissing {
                     id: vanished.id.clone(),
@@ -439,14 +447,16 @@ where
             }
         } else {
             // Mark missing
-            vanished.status = SongStatus::Missing;
-            vanished.missing_since = Some(now_timestamp);
-            store.update_song(&vanished)?;
+            batch.missing_updates.push((vanished.id.clone(), now_timestamp));
             result.missing += 1;
             result.actions.push(RescanAction::MarkedMissing {
                 id: vanished.id.clone(),
             });
         }
+    }
+
+    if !batch.is_empty() {
+        store.apply_rescan_batch(batch)?;
     }
 
     Ok(result)

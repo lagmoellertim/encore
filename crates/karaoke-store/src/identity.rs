@@ -47,27 +47,13 @@ pub fn compute_notes_fingerprint(song: &Song) -> String {
     }
 
     // 3. Parts and notes
-    // Distinct player numbers:
-    let mut player_ids: Vec<u8> = song.lines.iter().map(|l| l.player).collect();
-    player_ids.sort_unstable();
-    player_ids.dedup();
-    if player_ids.is_empty() {
-        player_ids.push(1);
-    }
-
-    hasher.update(format!("PARTS:{}\n", player_ids.len()).as_bytes());
+    let part_count = song.parts.len().max(1);
+    hasher.update(format!("PARTS:{}\n", part_count).as_bytes());
     hasher.update(format!("DUET:{}\n", song.is_duet).as_bytes());
 
-    for player in player_ids {
-        hasher.update(format!("PART:{}\n", player).as_bytes());
-        // Collect notes for this player, sorted by start_beat, then pitch
-        let mut notes: Vec<_> = song
-            .lines
-            .iter()
-            .filter(|l| l.player == player || (!song.is_duet && player == 1))
-            .flat_map(|l| &l.notes)
-            .collect();
-
+    for (part_idx, part) in song.parts.iter().enumerate() {
+        hasher.update(format!("PART:{}\n", part_idx + 1).as_bytes());
+        let mut notes: Vec<_> = part.lines.iter().flat_map(|l| &l.notes).collect();
         notes.sort_by(|a, b| a.start_beat.cmp(&b.start_beat).then_with(|| a.pitch.cmp(&b.pitch)));
 
         for note in notes {

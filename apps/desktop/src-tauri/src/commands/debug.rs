@@ -1,7 +1,6 @@
 #![cfg(debug_assertions)]
 
 use crate::error::AppError;
-use crate::library::scan::scan_folder_recursive;
 use crate::mics::MicPitchEvent;
 use crate::paths::app_data_dir;
 use crate::state::AppState;
@@ -81,10 +80,16 @@ pub async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, AppEr
         .lock()?
         .clone();
 
-    let mut scanned_songs = Vec::new();
-    for p in &paths {
-        scan_folder_recursive(p, &mut scanned_songs);
-    }
+    let query_res = state
+        .store
+        .library_query(&karaoke_store::LibraryQueryArgs {
+            shelf: "all".to_string(),
+            sort: "title".to_string(),
+            text: None,
+            offset: 0,
+            limit: 1,
+        })
+        .map_err(|e| AppError::internal(e.to_string()))?;
 
     let library_paths = paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
 
@@ -92,7 +97,7 @@ pub async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, AppEr
         active_mics: mics,
         playback_state,
         library_paths,
-        library_song_count: scanned_songs.len(),
+        library_song_count: query_res.total as usize,
         audio_engine: state.audio_engine.debug_state(),
     })
 }

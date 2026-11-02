@@ -3,6 +3,9 @@ use super::model::*;
 pub fn serialize_to_ultrastar_txt(song: &Song) -> String {
     let mut out = String::new();
 
+    if let Some(ref ver) = song.header.version {
+        out.push_str(&format!("#VERSION:{}\n", ver));
+    }
     out.push_str(&format!("#TITLE:{}\n", song.header.title));
     out.push_str(&format!("#ARTIST:{}\n", song.header.artist));
     if !song.header.mp3.is_empty() {
@@ -10,6 +13,9 @@ pub fn serialize_to_ultrastar_txt(song: &Song) -> String {
     }
     if let Some(ref vocals) = song.header.vocals {
         out.push_str(&format!("#VOCALS:{}\n", vocals));
+    }
+    if let Some(ref inst) = song.header.instrumental {
+        out.push_str(&format!("#INSTRUMENTAL:{}\n", inst));
     }
     out.push_str(&format!("#BPM:{:.2}\n", song.header.bpm));
     out.push_str(&format!("#GAP:{:.2}\n", song.header.gap));
@@ -53,29 +59,29 @@ pub fn serialize_to_ultrastar_txt(song: &Song) -> String {
         out.push_str(&format!("#BPM: {} {:.2}\n", change.beat, change.bpm));
     }
 
-    let mut current_player: u8 = 0;
+    let is_duet = song.parts.len() > 1;
 
-    for (line_idx, line) in song.lines.iter().enumerate() {
-        if song.is_duet && line.player != current_player {
-            current_player = line.player;
-            out.push_str(&format!("P{}\n", current_player));
+    for (part_idx, part) in song.parts.iter().enumerate() {
+        if is_duet {
+            out.push_str(&format!("P{}\n", part_idx + 1));
         }
 
-        for note in &line.notes {
-            out.push_str(&format!(
-                "{} {} {} {} {}\n",
-                note.note_type.to_char(),
-                note.start_beat,
-                note.duration_beats,
-                note.pitch,
-                note.lyric
-            ));
-        }
+        for (line_idx, line) in part.lines.iter().enumerate() {
+            for note in &line.notes {
+                out.push_str(&format!(
+                    "{} {} {} {} {}\n",
+                    note.note_type.to_char(),
+                    note.start_beat,
+                    note.duration_beats,
+                    note.pitch,
+                    note.lyric
+                ));
+            }
 
-        if line_idx + 1 < song.lines.len() {
-            // Next line break
-            let next_start = song.lines[line_idx + 1].start_beat;
-            out.push_str(&format!("- {}\n", next_start));
+            if line_idx + 1 < part.lines.len() {
+                let next_start = part.lines[line_idx + 1].start_beat;
+                out.push_str(&format!("- {}\n", next_start));
+            }
         }
     }
 

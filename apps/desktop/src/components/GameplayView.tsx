@@ -154,19 +154,26 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   // Synchronously shift note pitches and bounds when key transposition is active
+  // Adapter: map indexed parts into lines with player: 1 or 2 for legacy GameplayView
   const song = useMemo(() => {
-    if (!transposition) return rawSong;
+    const baseLines = (rawSong.parts || []).flatMap((part, partIdx) =>
+      part.lines.map((line) => ({
+        ...line,
+        player: partIdx + 1,
+        notes: !transposition
+          ? line.notes
+          : line.notes.map((note) => ({
+              ...note,
+              pitch: note.pitch + transposition,
+            })),
+      }))
+    );
+
     return {
       ...rawSong,
-      lines: rawSong.lines.map((line) => ({
-        ...line,
-        notes: line.notes.map((note) => ({
-          ...note,
-          pitch: note.pitch + transposition,
-        })),
-      })),
-      min_pitch: rawSong.min_pitch + transposition,
-      max_pitch: rawSong.max_pitch + transposition,
+      lines: baseLines,
+      min_pitch: rawSong.min_pitch + (transposition || 0),
+      max_pitch: rawSong.max_pitch + (transposition || 0),
     };
   }, [rawSong, transposition]);
 

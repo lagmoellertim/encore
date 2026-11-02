@@ -26,6 +26,7 @@ import {
   micAdd,
   listenMicsChanged,
 } from './services/api';
+import { events } from './ipc/bindings';
 import { useGameInput } from './hooks/useGameInput';
 import { useSettings } from './hooks/useSettings';
 import { gameSound } from './audio/gameAudio';
@@ -318,6 +319,14 @@ export function App() {
 
   useEffect(() => {
     loadSongs();
+    const unlistenPromise = events.libraryScanProgress.listen((e) => {
+      if (e.payload.done) {
+        loadSongs();
+      }
+    });
+    return () => {
+      unlistenPromise.then((unlisten) => unlisten());
+    };
   }, []);
 
   const loadSongs = async () => {

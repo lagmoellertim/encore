@@ -72,18 +72,7 @@ export const SongSelectionStage: React.FC<SongSelectionStageProps> = ({
   const { groups, flattenedSongs, songPosMap, cardPositions, groupXPositions, flatIndexMap } = useMemo(() => {
     let filtered = [...songs];
 
-    // 1. Sub-category filters
-    if (subFilter === 'duets') {
-      filtered = filtered.filter((s) => s.is_duet);
-    } else if (subFilter === 'to_begin') {
-      filtered = filtered.filter((s) => s.bpm <= 120 && s.note_count < 300);
-    } else if (subFilter === 'timeless') {
-      filtered = filtered.filter((s) => (s.year || 2020) < 2000);
-    } else if (subFilter === 'local_top') {
-      filtered = filtered.filter((s) => s.has_golden_notes);
-    }
-
-    // 2. Letter filter
+    // Filtering handled by backend query API; retain letter and search overlays
     if (letterFilter) {
       if (letterFilter === '#') {
         filtered = filtered.filter((s) => /^[0-9\W]/.test(s.title || s.artist));

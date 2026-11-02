@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-export function ensureTestLibrary(dir: string = path.resolve('target/test-songs')): string {
+export function ensureTestLibrary(dir: string = path.resolve('target/test-songs'), size?: number): string {
   const targetDir = path.resolve(dir);
   fs.mkdirSync(targetDir, { recursive: true });
 
@@ -10,6 +10,26 @@ export function ensureTestLibrary(dir: string = path.resolve('target/test-songs'
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
     'base64'
   );
+  const dummyWav = Buffer.from(
+    '524946462400000057415645666d7420100000000100010044ac000088580100020010006461746100000000',
+    'hex'
+  );
+
+  if (size !== undefined && size > 0) {
+    for (let i = 0; i < size; i++) {
+      const dirName = `Song_${i.toString().padStart(5, '0')}`;
+      const songDir = path.join(targetDir, dirName);
+      fs.mkdirSync(songDir, { recursive: true });
+      const year = 1970 + (i % 55);
+      const genre = ['Rock', 'Pop', 'Synthpop', 'Dance Pop', 'Classic Rock'][i % 5];
+      const duration = (i % 1000) + 1;
+      const content = `#VERSION:1.1.0\n#TITLE:Synthetic Track ${i}\n#ARTIST:Artist ${i % 100}\n#MP3:audio.wav\n#COVER:cover.png\n#BPM:120.00\n#GAP:1000\n#GENRE:${genre}\n#YEAR:${year}\n#LANGUAGE:English\n: 0 ${duration} 60 Syn- \n: 4 4 62 the- \n: 8 4 64 tic \n- 14\n: 16 4 65 song \n* 20 4 67 star \nE\n`;
+      fs.writeFileSync(path.join(songDir, `${dirName}.txt`), content, 'utf8');
+      fs.writeFileSync(path.join(songDir, 'cover.png'), dummyCover);
+      fs.writeFileSync(path.join(songDir, 'audio.wav'), dummyWav);
+    }
+    return targetDir;
+  }
 
   const songs = [
     {
@@ -147,6 +167,7 @@ E
 
 if (process.argv[1] && process.argv[1].endsWith('test-library.ts')) {
   const target = process.argv[2] || 'target/test-songs';
-  const created = ensureTestLibrary(target);
-  console.log(`Generated synthetic test library at ${created}`);
+  const size = process.argv[3] ? parseInt(process.argv[3], 10) : undefined;
+  const created = ensureTestLibrary(target, size);
+  console.log(`Generated synthetic test library at ${created} (size: ${size ?? 'default 4'})`);
 }

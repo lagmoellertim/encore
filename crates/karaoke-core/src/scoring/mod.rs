@@ -73,7 +73,7 @@ impl ScoreCalculator {
         let mut regular_beats = 0u32;
         let mut golden_beats = 0u32;
 
-        for line in &song.lines {
+        for line in song.lines() {
             for note in &line.notes {
                 if note.note_type.is_golden() {
                     golden_beats += note.duration_beats;

@@ -48,6 +48,18 @@ async function runSmokeWalk() {
       throw new Error(`Expected 0 open input streams on song select, got ${JSON.stringify(initialAppState.active_mics)}`);
     }
 
+    // Wait for library songs to load
+    console.log('[Smoke Walk] Waiting for songs library to load...');
+    for (let i = 0; i < 30; i++) {
+      const state = await tools.appState();
+      if (state.library_song_count > 0) {
+        console.log(`[Smoke Walk] Library songs loaded: ${state.library_song_count}`);
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    await new Promise((r) => setTimeout(r, 800));
+
     // 2. Screenshot of song select
     console.log('[Smoke Walk] 2. Capturing song select screenshot...');
     const shot1 = await tools.screenshot();
@@ -58,16 +70,29 @@ async function runSmokeWalk() {
     await tools.press({ keys: ['ArrowDown'], delay_ms: 200 });
     await tools.press({ keys: ['Enter'], delay_ms: 500 });
     await new Promise((r) => setTimeout(r, 1000));
+    const screen1 = await tools.readScreen();
+    console.log('[Smoke Walk] Screen after entering lobby:', screen1.visible_text?.slice(0, 300));
 
-    // Toggle Duet Battle mode (X key) to assign both Mic 1 and Mic 2 to P1 and P2
-    console.log('[Smoke Walk] Toggling Duet Battle mode in lobby...');
-    await tools.press({ keys: ['x'], delay_ms: 500 });
-    await new Promise((r) => setTimeout(r, 500));
+    // Ensure Duet Battle mode (2 singers) is active
+    const isDuet = await tools.evalJs(
+      'return document.body.textContent.includes("P2") || document.querySelectorAll(".rounded-3xl").length >= 2;'
+    );
+    if (!isDuet) {
+      console.log('[Smoke Walk] Toggling Duet Battle mode in lobby...');
+      await tools.press({ keys: ['x'], delay_ms: 500 });
+      await new Promise((r) => setTimeout(r, 500));
+    } else {
+      console.log('[Smoke Walk] Duet Battle mode already active for duet song.');
+    }
 
     // 4. Start song (Enter in lobby) - this starts mic tracking with both fake mics
     console.log('[Smoke Walk] 4. Starting song from lobby...');
     await tools.press({ keys: ['Enter'], delay_ms: 1000 });
     await new Promise((r) => setTimeout(r, 2000));
+    const screen2 = await tools.readScreen();
+    console.log('[Smoke Walk] Screen after starting song:', screen2.visible_text?.slice(0, 300));
+    const recentLogs = tools.getLogs({ limit: 50 });
+    console.log('[Smoke Walk] App logs:\n' + recentLogs.lines.map((l: any) => `[${l.level}] ${l.message}`).join('\n'));
 
     // Verify runtime flags
     const runtimeFlags = await tools.evalJs(

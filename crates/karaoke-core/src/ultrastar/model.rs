@@ -47,7 +47,6 @@ impl NoteType {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct Note {
-    pub player: u8,
     pub note_type: NoteType,
     #[specta(type = i32)]
     pub start_beat: i64,
@@ -68,7 +67,6 @@ impl Note {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct Line {
-    pub player: u8,
     pub notes: Vec<Note>,
     #[specta(type = i32)]
     pub start_beat: i64,
@@ -85,6 +83,12 @@ impl Line {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct SongPart {
+    pub name: String,
+    pub lines: Vec<Line>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct BpmChange {
     #[specta(type = i32)]
     pub beat: i64,
@@ -93,10 +97,12 @@ pub struct BpmChange {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, specta::Type)]
 pub struct SongHeader {
+    pub version: Option<String>,
     pub title: String,
     pub artist: String,
     pub mp3: String,
     pub vocals: Option<String>,
+    pub instrumental: Option<String>,
     pub bpm: f64,
     pub gap: f64,
     pub cover: Option<String>,
@@ -110,9 +116,12 @@ pub struct SongHeader {
     pub creator: Option<String>,
     pub start: Option<f64>,
     pub end: Option<f64>,
+    pub preview: Option<f64>,
+    pub medley_start_beat: Option<i64>,
+    pub medley_end_beat: Option<i64>,
     pub relative: bool,
     pub bpm_changes: Vec<BpmChange>,
-    // Duet / Multi-player metadata
+    // Duet / Multi-player metadata (UltraStar format tags)
     pub p1_name: Option<String>,
     pub p2_name: Option<String>,
 }
@@ -120,11 +129,12 @@ pub struct SongHeader {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct Song {
     pub header: SongHeader,
-    pub lines: Vec<Line>,
+    pub parts: Vec<SongPart>,
     pub total_duration_ms: f64,
     pub min_pitch: i32,
     pub max_pitch: i32,
     pub is_duet: bool,
+    pub warnings: Vec<String>,
 }
 
 impl Song {
@@ -133,10 +143,15 @@ impl Song {
         calculate_beat_to_ms(beat, self.header.bpm, self.header.gap, &self.header.bpm_changes)
     }
 
-    /// Find the active note for a given playback millisecond and player (1 or 2)
-    pub fn note_at_ms(&self, ms: f64, player: u8) -> Option<(&Line, &Note)> {
-        for line in &self.lines {
-            if line.player == player || !self.is_duet {
+    /// Iterate over all lines across all parts
+    pub fn lines(&self) -> impl Iterator<Item = &Line> {
+        self.parts.iter().flat_map(|p| &p.lines)
+    }
+
+    /// Find the active note for a given playback millisecond and part index
+    pub fn note_at_ms(&self, ms: f64, part_index: usize) -> Option<(&Line, &Note)> {
+        if let Some(part) = self.parts.get(part_index) {
+            for line in &part.lines {
                 if ms >= line.start_ms && ms <= line.end_ms {
                     for note in &line.notes {
                         if note.contains_ms(ms) {
@@ -147,14 +162,6 @@ impl Song {
             }
         }
         None
-    }
-
-    pub fn lines_for_player(&self, player: u8) -> Vec<&Line> {
-        if !self.is_duet {
-            self.lines.iter().collect()
-        } else {
-            self.lines.iter().filter(|l| l.player == player).collect()
-        }
     }
 }
 

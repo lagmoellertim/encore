@@ -1,12 +1,26 @@
 use crate::error::AppError;
-use crate::library::scan::{scan_folder_recursive, SongSummary};
-use crate::paths::{get_config_file_path, get_default_user_library_dir};
+use crate::library::scan::{collect_scanned_files, parse_song_file_for_rescan};
+use crate::paths::get_default_user_library_dir;
 use crate::state::AppState;
-use karaoke_core::{decode_song_bytes, parse_ultrastar_txt, Song};
+use karaoke_core::Song;
+use karaoke_store::{
+    execute_rescan, LibraryQueryArgs, LibraryQueryResult, RescanResult, ShelfInfo, SongDetail,
+    SongSummary,
+};
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::State;
+use tauri_specta::Event;
 
-pub fn load_saved_library_paths() -> Vec<PathBuf> {
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[tauri_specta(event_name = "library_scan_progress")]
+pub struct LibraryScanProgressEvent {
+    pub found: u32,
+    pub total: Option<u32>,
+    pub done: bool,
+}
+
+pub fn load_saved_library_paths(store: &karaoke_store::Store) -> Vec<PathBuf> {
     #[cfg(debug_assertions)]
     if let Ok(dir) = std::env::var("AURA_LIBRARY_DIR") {
         let trimmed = dir.trim();
@@ -15,34 +29,135 @@ pub fn load_saved_library_paths() -> Vec<PathBuf> {
         }
     }
 
-    let config_file = get_config_file_path();
-    if config_file.exists() {
-        if let Ok(content) = std::fs::read_to_string(&config_file) {
-            if let Ok(paths) = serde_json::from_str::<Vec<String>>(&content) {
-                let valid: Vec<PathBuf> = paths
-                    .into_iter()
-                    .filter(|s| !s.trim().is_empty())
-                    .map(PathBuf::from)
-                    .collect();
-                if !valid.is_empty() {
-                    return valid;
-                }
-            }
+    if let Ok(folders) = store.get_library_folders() {
+        if !folders.is_empty() {
+            return folders.into_iter().map(|f| PathBuf::from(f.path)).collect();
         }
     }
-    vec![get_default_user_library_dir()]
+
+    let default_dir = get_default_user_library_dir();
+    let now = chrono::Utc::now().timestamp();
+    let _ = store.add_library_folder(&default_dir.to_string_lossy(), now);
+    vec![default_dir]
 }
 
-pub fn save_library_paths(paths: &[PathBuf]) {
-    #[cfg(debug_assertions)]
-    if std::env::var("AURA_LIBRARY_DIR").is_ok() {
-        return;
+pub fn execute_library_scan(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    single_dir: Option<String>,
+) -> Result<RescanResult, AppError> {
+    let paths: Vec<PathBuf> = if let Some(dir) = single_dir {
+        vec![PathBuf::from(dir)]
+    } else {
+        state.library_paths.lock()?.clone()
+    };
+
+    let mut scanned_files = Vec::new();
+    for p in &paths {
+        if p.exists() {
+            scanned_files.extend(collect_scanned_files(p));
+        }
     }
 
-    let strings: Vec<String> = paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
-    if let Ok(json) = serde_json::to_string_pretty(&strings) {
-        let _ = std::fs::write(get_config_file_path(), json);
+    let total = scanned_files.len() as u32;
+    let _ = (LibraryScanProgressEvent {
+        found: 0,
+        total: Some(total),
+        done: false,
+    })
+    .emit(app);
+
+    let now = chrono::Utc::now().timestamp();
+    let rescan_res = execute_rescan(&state.store, &scanned_files, now, parse_song_file_for_rescan)
+        .map_err(|e| AppError::internal(e.to_string()))?;
+
+    let found = (rescan_res.unchanged + rescan_res.edited_in_place + rescan_res.new_songs) as u32;
+    let _ = (LibraryScanProgressEvent {
+        found,
+        total: Some(total),
+        done: true,
+    })
+    .emit(app);
+
+    Ok(rescan_res)
+}
+
+pub async fn run_background_scan(app: tauri::AppHandle) {
+    use tauri::Manager;
+    let state = app.state::<AppState>();
+    tracing::info!("Starting background library scan...");
+    match execute_library_scan(&app, &state, None) {
+        Ok(res) => {
+            tracing::info!(
+                "Background library scan completed: {} songs scanned ({} new, {} unchanged)",
+                res.new_songs + res.unchanged + res.edited_in_place,
+                res.new_songs,
+                res.unchanged
+            );
+        }
+        Err(err) => {
+            tracing::error!("Background library scan failed: {}", err);
+        }
     }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn library_query(
+    state: State<'_, AppState>,
+    args: LibraryQueryArgs,
+) -> Result<LibraryQueryResult, AppError> {
+    state
+        .store
+        .library_query(&args)
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn library_shelves(state: State<'_, AppState>) -> Result<Vec<ShelfInfo>, AppError> {
+    state
+        .store
+        .library_shelves()
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn library_letters(
+    state: State<'_, AppState>,
+    shelf: String,
+    sort: String,
+) -> Result<Vec<String>, AppError> {
+    state
+        .store
+        .library_letters(&shelf, &sort)
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn library_song(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<SongDetail>, AppError> {
+    state
+        .store
+        .library_song(&id)
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn favorite_set(
+    state: State<'_, AppState>,
+    song_id: String,
+    on: bool,
+) -> Result<(), AppError> {
+    state
+        .store
+        .favorite_set(&song_id, on)
+        .map_err(|e| AppError::internal(e.to_string()))
 }
 
 #[tauri::command]
@@ -56,121 +171,104 @@ pub fn open_folder_dialog(app: tauri::AppHandle) -> Result<Option<String>, AppEr
 #[tauri::command]
 #[specta::specta]
 pub fn get_library_folders(state: State<'_, AppState>) -> Result<Vec<String>, AppError> {
-    let paths = state.library_paths.lock()?;
-    Ok(paths.iter().map(|p| p.to_string_lossy().to_string()).collect())
+    let folders = state
+        .store
+        .get_library_folders()
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    Ok(folders.into_iter().map(|f| f.path).collect())
 }
 
 #[tauri::command]
 #[specta::specta]
 pub fn add_library_folder(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     folder_path: String,
 ) -> Result<Vec<SongSummary>, AppError> {
-    let mut paths = state.library_paths.lock()?;
-    let path_buf = PathBuf::from(&folder_path);
-
-    if !path_buf.exists() {
-        return Err(AppError::not_found(format!("Directory '{}' does not exist", folder_path)));
+    use tauri::Manager;
+    let path = PathBuf::from(&folder_path);
+    if !path.exists() {
+        return Err(AppError::not_found(format!(
+            "Directory '{}' does not exist",
+            folder_path
+        )));
     }
 
-    if !paths.contains(&path_buf) {
-        paths.push(path_buf);
-        save_library_paths(&paths);
+    let now = chrono::Utc::now().timestamp();
+    state
+        .store
+        .add_library_folder(&folder_path, now)
+        .map_err(|e| AppError::internal(e.to_string()))?;
+
+    let _ = app.asset_protocol_scope().allow_directory(&path, true);
+
+    {
+        let mut paths = state.library_paths.lock()?;
+        if !paths.contains(&path) {
+            paths.push(path);
+        }
     }
 
-    let mut results = Vec::new();
-    for p in paths.iter() {
-        scan_folder_recursive(p, &mut results);
-    }
-    Ok(results)
+    scan_library(app, state, None)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub fn remove_library_folder(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     folder_path: String,
 ) -> Result<Vec<SongSummary>, AppError> {
-    let mut paths = state.library_paths.lock()?;
-    paths.retain(|p| p.to_string_lossy() != folder_path);
-    save_library_paths(&paths);
+    use tauri::Manager;
+    let path = PathBuf::from(&folder_path);
+    state
+        .store
+        .remove_library_folder(&folder_path)
+        .map_err(|e| AppError::internal(e.to_string()))?;
 
-    let mut results = Vec::new();
-    for p in paths.iter() {
-        scan_folder_recursive(p, &mut results);
+    let _ = app.asset_protocol_scope().forbid_directory(&path, true);
+
+    {
+        let mut paths = state.library_paths.lock()?;
+        paths.retain(|p| p != &path);
     }
-    Ok(results)
+
+    scan_library(app, state, None)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub fn scan_library(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     library_dir: Option<String>,
 ) -> Result<Vec<SongSummary>, AppError> {
-    let mut results = Vec::new();
-
-    if let Some(p) = library_dir {
-        let dir = PathBuf::from(p);
-        scan_folder_recursive(&dir, &mut results);
-        return Ok(results);
-    }
-
-    let paths = state.library_paths.lock()?;
-    for dir in paths.iter() {
-        if !dir.exists() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        scan_folder_recursive(dir, &mut results);
-    }
-
-    Ok(results)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn get_media_base64(file_path: String) -> Result<String, AppError> {
-    let path = PathBuf::from(&file_path);
-    if !path.exists() {
-        return Err(AppError::not_found(format!("File '{}' not found", file_path)));
-    }
-
-    let bytes = std::fs::read(&path)
-        .map_err(|e| AppError::io(format!("Failed to read file {}: {}", file_path, e)))?;
-
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-    let mime = match ext.as_str() {
-        "mp3" => "audio/mpeg",
-        "ogg" => "audio/ogg",
-        "wav" => "audio/wav",
-        "m4a" | "aac" => "audio/mp4",
-        "flac" => "audio/flac",
-        "jpg" | "jpeg" => "image/jpeg",
-        "png" => "image/png",
-        "webp" => "image/webp",
-        "mp4" => "video/mp4",
-        "webm" => "video/webm",
-        _ => "application/octet-stream",
-    };
-
-    use base64::engine::general_purpose::STANDARD;
-    use base64::Engine;
-    let b64 = STANDARD.encode(&bytes);
-
-    Ok(format!("data:{};base64,{}", mime, b64))
+    let _ = execute_library_scan(&app, &state, library_dir)?;
+    let query_res = state
+        .store
+        .library_query(&LibraryQueryArgs {
+            shelf: "all".to_string(),
+            sort: "title".to_string(),
+            text: None,
+            offset: 0,
+            limit: 10000,
+        })
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    Ok(query_res.songs)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub fn load_song_file(file_path: String) -> Result<Song, AppError> {
-    let bytes = std::fs::read(&file_path)
-        .map_err(|e| AppError::io(format!("Failed to read song file {}: {}", file_path, e)))?;
-    let content = decode_song_bytes(&bytes);
-    parse_ultrastar_txt(&content).map_err(|e| AppError::parse(e.to_string()))
+    let (song, _) = karaoke_core::ultrastar::import(&file_path)
+        .map_err(|e| AppError::parse(e.to_string()))?;
+    Ok(song)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub fn parse_ultrastar_raw(content: String) -> Result<Song, AppError> {
-    parse_ultrastar_txt(&content).map_err(|e| AppError::parse(e.to_string()))
+    let (song, _) = karaoke_core::ultrastar::parse_from_str(&content)
+        .map_err(|e| AppError::parse(e.to_string()))?;
+    Ok(song)
 }

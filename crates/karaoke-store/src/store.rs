@@ -1,11 +1,15 @@
 use crate::migrations::run_migrations;
+use crate::rescan::RescanBatch;
 use crate::schema::{
-    FavoriteRecord, LibraryFolderRecord, MicRecord, ScoreRecord, SongPrefsRecord, SongRecord,
-    SongStatus,
+    BestScoreInfo, FavoriteRecord, LibraryFolderRecord, LibraryQueryArgs, LibraryQueryResult,
+    MicRecord, ScoreRecord, SearchMatchField, ShelfInfo, SongDetail, SongPrefsRecord, SongRecord,
+    SongStatus, SongSummary,
 };
+use crate::search::{SearchIndex, SqliteSearchIndex};
 use crate::settings::{Settings, SettingsPatch};
 use crate::StoreError;
 use rusqlite::{params, Connection, OptionalExtension};
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Mutex};
@@ -142,6 +146,30 @@ impl Store {
             .map_err(|_| StoreError::ChannelClosed)?;
 
         rx.recv().map_err(|_| StoreError::ChannelClosed)?
+    }
+
+    /// Begin a transaction on the dedicated connection.
+    pub fn begin_transaction(&self) -> Result<(), StoreError> {
+        self.with_conn(|conn| {
+            conn.execute("BEGIN TRANSACTION;", [])?;
+            Ok(())
+        })
+    }
+
+    /// Commit active transaction on the dedicated connection.
+    pub fn commit_transaction(&self) -> Result<(), StoreError> {
+        self.with_conn(|conn| {
+            conn.execute("COMMIT;", [])?;
+            Ok(())
+        })
+    }
+
+    /// Rollback active transaction on the dedicated connection.
+    pub fn rollback_transaction(&self) -> Result<(), StoreError> {
+        self.with_conn(|conn| {
+            conn.execute("ROLLBACK;", [])?;
+            Ok(())
+        })
     }
 
     // -------------------------------------------------------------------------
@@ -350,6 +378,158 @@ impl Store {
                 ],
             )?;
             Ok(())
+        })
+    }
+
+    /// Apply a batch of rescan actions atomically in a single transaction with prepared statements.
+    pub fn apply_rescan_batch(&self, batch: RescanBatch) -> Result<(), StoreError> {
+        self.with_conn(move |conn| {
+            conn.execute("BEGIN TRANSACTION;", [])?;
+            let res = (|| -> Result<(), StoreError> {
+                if !batch.inserts.is_empty() {
+                    let mut insert_stmt = conn.prepare_cached(
+                        "INSERT INTO songs (
+                            id, notes_fingerprint, meta_key, folder, txt_path, title, artist,
+                            year, genre, language, edition, duration_ms, parts, is_duet,
+                            has_video, has_golden, has_vocals_stem, preview_start_ms,
+                            cover_path, audio_path, video_path, txt_mtime, added_at,
+                            broken_reason, status, missing_since, duplicate_of
+                        ) VALUES (
+                            ?1, ?2, ?3, ?4, ?5, ?6, ?7,
+                            ?8, ?9, ?10, ?11, ?12, ?13, ?14,
+                            ?15, ?16, ?17, ?18,
+                            ?19, ?20, ?21, ?22, ?23,
+                            ?24, ?25, ?26, ?27
+                        );"
+                    )?;
+                    let mut fts_stmt = conn.prepare_cached(
+                        "INSERT OR REPLACE INTO songs_fts (song_id, title, artist, lyrics) VALUES (?1, ?2, ?3, ?4);"
+                    )?;
+
+                    for (song, lyrics) in &batch.inserts {
+                        insert_stmt.execute(params![
+                            song.id,
+                            song.notes_fingerprint,
+                            song.meta_key,
+                            song.folder,
+                            song.txt_path,
+                            song.title,
+                            song.artist,
+                            song.year,
+                            song.genre,
+                            song.language,
+                            song.edition,
+                            song.duration_ms,
+                            song.parts,
+                            song.is_duet as i32,
+                            song.has_video as i32,
+                            song.has_golden as i32,
+                            song.has_vocals_stem as i32,
+                            song.preview_start_ms,
+                            song.cover_path,
+                            song.audio_path,
+                            song.video_path,
+                            song.txt_mtime,
+                            song.added_at,
+                            song.broken_reason,
+                            song.status.as_str(),
+                            song.missing_since,
+                            song.duplicate_of,
+                        ])?;
+                        fts_stmt.execute(params![song.id, song.title, song.artist, lyrics])?;
+                    }
+                }
+
+                if !batch.updates.is_empty() {
+                    let mut update_stmt = conn.prepare_cached(
+                        "UPDATE songs SET
+                            notes_fingerprint = ?2, meta_key = ?3, folder = ?4, txt_path = ?5,
+                            title = ?6, artist = ?7, year = ?8, genre = ?9, language = ?10,
+                            edition = ?11, duration_ms = ?12, parts = ?13, is_duet = ?14,
+                            has_video = ?15, has_golden = ?16, has_vocals_stem = ?17,
+                            preview_start_ms = ?18, cover_path = ?19, audio_path = ?20,
+                            video_path = ?21, txt_mtime = ?22, broken_reason = ?23,
+                            status = ?24, missing_since = ?25, duplicate_of = ?26
+                        WHERE id = ?1;"
+                    )?;
+                    let mut fts_stmt = conn.prepare_cached(
+                        "INSERT OR REPLACE INTO songs_fts (song_id, title, artist, lyrics) VALUES (?1, ?2, ?3, ?4);"
+                    )?;
+
+                    for (song, lyrics) in &batch.updates {
+                        update_stmt.execute(params![
+                            song.id,
+                            song.notes_fingerprint,
+                            song.meta_key,
+                            song.folder,
+                            song.txt_path,
+                            song.title,
+                            song.artist,
+                            song.year,
+                            song.genre,
+                            song.language,
+                            song.edition,
+                            song.duration_ms,
+                            song.parts,
+                            song.is_duet as i32,
+                            song.has_video as i32,
+                            song.has_golden as i32,
+                            song.has_vocals_stem as i32,
+                            song.preview_start_ms,
+                            song.cover_path,
+                            song.audio_path,
+                            song.video_path,
+                            song.txt_mtime,
+                            song.broken_reason,
+                            song.status.as_str(),
+                            song.missing_since,
+                            song.duplicate_of,
+                        ])?;
+                        fts_stmt.execute(params![song.id, song.title, song.artist, lyrics])?;
+                    }
+                }
+
+                if !batch.duplicate_flags.is_empty() {
+                    let mut dup_stmt = conn.prepare_cached(
+                        "UPDATE songs SET status = ?2, duplicate_of = ?3 WHERE id = ?1;"
+                    )?;
+                    for (id, duplicate_of) in &batch.duplicate_flags {
+                        let status = if duplicate_of.is_some() { "duplicate" } else { "ok" };
+                        dup_stmt.execute(params![id, status, duplicate_of])?;
+                    }
+                }
+
+                if !batch.missing_updates.is_empty() {
+                    let mut missing_stmt = conn.prepare_cached(
+                        "UPDATE songs SET status = 'missing', missing_since = ?2 WHERE id = ?1;"
+                    )?;
+                    for (id, missing_since) in &batch.missing_updates {
+                        missing_stmt.execute(params![id, missing_since])?;
+                    }
+                }
+
+                if !batch.deletes.is_empty() {
+                    let mut del_stmt = conn.prepare_cached("DELETE FROM songs WHERE id = ?1;")?;
+                    let mut del_fts = conn.prepare_cached("DELETE FROM songs_fts WHERE song_id = ?1;")?;
+                    for id in &batch.deletes {
+                        del_stmt.execute(params![id])?;
+                        del_fts.execute(params![id])?;
+                    }
+                }
+
+                Ok(())
+            })();
+
+            match res {
+                Ok(()) => {
+                    conn.execute("COMMIT;", [])?;
+                    Ok(())
+                }
+                Err(err) => {
+                    let _ = conn.execute("ROLLBACK;", []);
+                    Err(err)
+                }
+            }
         })
     }
 
@@ -1008,6 +1188,473 @@ impl Store {
             rating: row.get(15)?,
         })
     }
+
+    // -------------------------------------------------------------------------
+    // Library Query & Shelf Helpers
+    // -------------------------------------------------------------------------
+
+    pub fn library_query(
+        &self,
+        args: &LibraryQueryArgs,
+    ) -> Result<LibraryQueryResult, StoreError> {
+        let args = args.clone();
+        self.with_conn(move |conn| {
+            let now = chrono::Utc::now().timestamp();
+            let search_index = SqliteSearchIndex;
+
+            // 1. Search text matching
+            let search_hits = if let Some(ref text) = args.text {
+                let trimmed = text.trim();
+                if !trimmed.is_empty() {
+                    let hits = search_index.search(conn, trimmed, 1000)?;
+                    if hits.is_empty() {
+                        return Ok(LibraryQueryResult {
+                            songs: Vec::new(),
+                            total: 0,
+                        });
+                    }
+                    Some(hits)
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+
+            // 2. Build WHERE clauses and parameters
+            let mut where_clauses = vec![
+                "s.status = 'ok'".to_string(),
+                "s.duplicate_of IS NULL".to_string(),
+            ];
+            let mut params: Vec<rusqlite::types::Value> = Vec::new();
+
+            // Shelf filter
+            let shelf = args.shelf.as_str();
+            if shelf == "favorites" {
+                where_clauses.push("EXISTS (SELECT 1 FROM favorites f WHERE f.song_id = s.id)".to_string());
+            } else if shelf == "recent" {
+                where_clauses.push(
+                    "EXISTS (SELECT 1 FROM song_prefs sp WHERE sp.song_id = s.id AND sp.last_played_at IS NOT NULL)".to_string(),
+                );
+            } else if shelf == "new" {
+                let fourteen_days_ago = now - (14 * 24 * 3600);
+                where_clauses.push("s.added_at >= ?".to_string());
+                params.push(fourteen_days_ago.into());
+            } else if shelf == "duets" {
+                where_clauses.push("s.is_duet = 1".to_string());
+            } else if shelf == "never_sung" {
+                where_clauses.push(
+                    "NOT EXISTS (SELECT 1 FROM scores sc WHERE sc.song_id = s.id) AND NOT EXISTS (SELECT 1 FROM song_prefs sp WHERE sp.song_id = s.id AND sp.play_count > 0)".to_string(),
+                );
+            } else if let Some(decade_str) = shelf.strip_prefix("decade:") {
+                if let Ok(decade) = decade_str.parse::<u32>() {
+                    where_clauses.push("s.year >= ? AND s.year < ?".to_string());
+                    params.push(decade.into());
+                    params.push((decade + 10).into());
+                }
+            } else if let Some(genre) = shelf.strip_prefix("genre:") {
+                where_clauses.push("LOWER(s.genre) = LOWER(?)".to_string());
+                params.push(genre.to_string().into());
+            } else if let Some(lang) = shelf.strip_prefix("language:") {
+                where_clauses.push("LOWER(s.language) = LOWER(?)".to_string());
+                params.push(lang.to_string().into());
+            }
+
+            // If search text hits are present, filter by ID
+            let search_hit_map: HashMap<String, (SearchMatchField, Option<String>, f64)> =
+                if let Some(ref hits) = search_hits {
+                    let ids_placeholders = (0..hits.len()).map(|_| "?").collect::<Vec<_>>().join(",");
+                    where_clauses.push(format!("s.id IN ({})", ids_placeholders));
+                    for h in hits {
+                        params.push(h.song_id.clone().into());
+                    }
+                    hits.iter()
+                        .map(|h| (h.song_id.clone(), (h.field, h.snippet.clone(), h.rank)))
+                        .collect()
+                } else {
+                    HashMap::new()
+                };
+
+            let where_sql = if where_clauses.is_empty() {
+                String::new()
+            } else {
+                format!("WHERE {}", where_clauses.join(" AND "))
+            };
+
+            // 3. Count query
+            let count_sql = format!("SELECT COUNT(*) FROM songs s {}", where_sql);
+            let mut count_stmt = conn.prepare(&count_sql)?;
+            let total: u32 = count_stmt.query_row(rusqlite::params_from_iter(params.iter()), |r| r.get(0))?;
+
+            if total == 0 {
+                return Ok(LibraryQueryResult {
+                    songs: Vec::new(),
+                    total: 0,
+                });
+            }
+
+            // 4. Order By
+            let order_sql = match args.sort.as_str() {
+                "artist" => "ORDER BY s.artist COLLATE NOCASE ASC, s.title COLLATE NOCASE ASC",
+                "year" => "ORDER BY s.year DESC NULLS LAST, s.title COLLATE NOCASE ASC",
+                "added" => "ORDER BY s.added_at DESC, s.title COLLATE NOCASE ASC",
+                "most_sung" => "ORDER BY COALESCE((SELECT sp.play_count FROM song_prefs sp WHERE sp.song_id = s.id), 0) DESC, s.title COLLATE NOCASE ASC",
+                _ => "ORDER BY s.title COLLATE NOCASE ASC, s.artist COLLATE NOCASE ASC",
+            };
+
+            // 5. Select query with pagination
+            let select_sql = format!(
+                "SELECT
+                    s.id, s.txt_path, s.title, s.artist, s.duration_ms, s.cover_path,
+                    s.video_path, s.audio_path, s.has_vocals_stem, s.preview_start_ms,
+                    s.genre, s.year, s.language, s.has_golden, s.is_duet, s.broken_reason,
+                    EXISTS (SELECT 1 FROM favorites f WHERE f.song_id = s.id) as is_fav
+                 FROM songs s
+                 {}
+                 {}
+                 LIMIT ? OFFSET ?;",
+                where_sql, order_sql
+            );
+
+            let mut select_params = params.clone();
+            select_params.push(args.limit.into());
+            select_params.push(args.offset.into());
+
+            let mut stmt = conn.prepare(&select_sql)?;
+            let rows = stmt.query_map(rusqlite::params_from_iter(select_params.iter()), |r| {
+                let id: String = r.get(0)?;
+                let path: String = r.get(1)?;
+                let title: String = r.get(2)?;
+                let artist: String = r.get(3)?;
+                let duration_ms: f64 = r.get(4)?;
+                let cover_path: Option<String> = r.get(5)?;
+                let video_path: Option<String> = r.get(6)?;
+                let audio_path: String = r.get(7)?;
+                let has_vocals_int: i32 = r.get(8)?;
+                let preview_start_ms: Option<f64> = r.get(9)?;
+                let genre: Option<String> = r.get(10)?;
+                let year: Option<u32> = r.get(11)?;
+                let language: Option<String> = r.get(12)?;
+                let has_golden_int: i32 = r.get(13)?;
+                let is_duet_int: i32 = r.get(14)?;
+                let broken_reason: Option<String> = r.get(15)?;
+                let is_fav_int: i32 = r.get(16)?;
+
+                Ok((
+                    id, path, title, artist, duration_ms, cover_path, video_path,
+                    audio_path, has_vocals_int != 0, preview_start_ms, genre, year,
+                    language, has_golden_int != 0, is_duet_int != 0, broken_reason,
+                    is_fav_int != 0,
+                ))
+            })?;
+
+            let mut songs = Vec::new();
+            for item in rows {
+                let (
+                    id, path, title, artist, duration_ms, cover_path, video_path,
+                    audio_path, has_vocals, preview_start_ms, genre, year,
+                    language, has_golden, is_duet, broken_reason, is_fav,
+                ) = item?;
+
+                let (match_field, match_snippet) = if let Some((f, snip, _)) = search_hit_map.get(&id) {
+                    (Some(*f), snip.clone())
+                } else {
+                    (None, None)
+                };
+
+                let vocals = if has_vocals { Some(audio_path.clone()) } else { None };
+                let preview_mp3 = Some(audio_path.clone());
+
+                songs.push(SongSummary {
+                    id,
+                    path,
+                    title,
+                    artist,
+                    bpm: 120.0,
+                    duration_ms,
+                    cover: cover_path,
+                    video: video_path,
+                    mp3: Some(audio_path),
+                    vocals,
+                    preview_mp3,
+                    preview_start_ms,
+                    genre,
+                    year,
+                    language,
+                    note_count: 0,
+                    has_golden_notes: has_golden,
+                    is_duet,
+                    p1_name: None,
+                    p2_name: None,
+                    is_favorite: is_fav,
+                    broken_reason,
+                    match_field,
+                    match_snippet,
+                });
+            }
+
+            // If search was performed and default sort 'title' was used, rank by search score
+            if search_hits.is_some() && args.sort == "title" {
+                songs.sort_by(|a, b| {
+                    let rank_a = search_hit_map.get(&a.id).map(|(_, _, r)| *r).unwrap_or(0.0);
+                    let rank_b = search_hit_map.get(&b.id).map(|(_, _, r)| *r).unwrap_or(0.0);
+                    rank_b.partial_cmp(&rank_a).unwrap_or(std::cmp::Ordering::Equal)
+                });
+            }
+
+            Ok(LibraryQueryResult { songs, total })
+        })
+    }
+
+    pub fn library_shelves(&self) -> Result<Vec<ShelfInfo>, StoreError> {
+        self.with_conn(|conn| {
+            let now = chrono::Utc::now().timestamp();
+            let fourteen_days_ago = now - (14 * 24 * 3600);
+
+            let mut shelves = Vec::new();
+
+            // 1. All
+            let all_count: u32 = conn.query_row(
+                "SELECT COUNT(*) FROM songs WHERE status = 'ok' AND duplicate_of IS NULL;",
+                [],
+                |r| r.get(0),
+            )?;
+            shelves.push(ShelfInfo {
+                id: "all".to_string(),
+                label: "All Songs".to_string(),
+                count: all_count,
+            });
+
+            // 2. Favorites
+            let fav_count: u32 = conn.query_row(
+                "SELECT COUNT(*) FROM songs s JOIN favorites f ON s.id = f.song_id WHERE s.status = 'ok' AND s.duplicate_of IS NULL;",
+                [],
+                |r| r.get(0),
+            )?;
+            shelves.push(ShelfInfo {
+                id: "favorites".to_string(),
+                label: "Favorites".to_string(),
+                count: fav_count,
+            });
+
+            // 3. Recent (last 30 played)
+            let recent_count: u32 = conn.query_row(
+                "SELECT COUNT(*) FROM (
+                    SELECT s.id FROM songs s JOIN song_prefs sp ON s.id = sp.song_id
+                    WHERE s.status = 'ok' AND s.duplicate_of IS NULL AND sp.last_played_at IS NOT NULL
+                    LIMIT 30
+                );",
+                [],
+                |r| r.get(0),
+            )?;
+            shelves.push(ShelfInfo {
+                id: "recent".to_string(),
+                label: "Recently Played".to_string(),
+                count: recent_count,
+            });
+
+            // 4. New (added in last 14 days)
+            let new_count: u32 = conn.query_row(
+                "SELECT COUNT(*) FROM songs WHERE status = 'ok' AND duplicate_of IS NULL AND added_at >= ?1;",
+                params![fourteen_days_ago],
+                |r| r.get(0),
+            )?;
+            shelves.push(ShelfInfo {
+                id: "new".to_string(),
+                label: "Recently Added".to_string(),
+                count: new_count,
+            });
+
+            // 5. Duets
+            let duets_count: u32 = conn.query_row(
+                "SELECT COUNT(*) FROM songs WHERE status = 'ok' AND duplicate_of IS NULL AND is_duet = 1;",
+                [],
+                |r| r.get(0),
+            )?;
+            shelves.push(ShelfInfo {
+                id: "duets".to_string(),
+                label: "Duets".to_string(),
+                count: duets_count,
+            });
+
+            // 6. Never sung
+            let never_count: u32 = conn.query_row(
+                "SELECT COUNT(*) FROM songs s
+                 WHERE s.status = 'ok' AND s.duplicate_of IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM scores sc WHERE sc.song_id = s.id)
+                   AND NOT EXISTS (SELECT 1 FROM song_prefs sp WHERE sp.song_id = s.id AND sp.play_count > 0);",
+                [],
+                |r| r.get(0),
+            )?;
+            shelves.push(ShelfInfo {
+                id: "never_sung".to_string(),
+                label: "Never Sung".to_string(),
+                count: never_count,
+            });
+
+            // 7. Decades
+            {
+                let mut stmt = conn.prepare(
+                    "SELECT (year / 10) * 10 AS dec, COUNT(*)
+                     FROM songs WHERE year IS NOT NULL AND status = 'ok' AND duplicate_of IS NULL
+                     GROUP BY dec ORDER BY dec ASC;",
+                )?;
+                let rows = stmt.query_map([], |r| Ok((r.get::<_, u32>(0)?, r.get::<_, u32>(1)?)))?;
+                for item in rows.flatten() {
+                    let (dec, count) = item;
+                    shelves.push(ShelfInfo {
+                        id: format!("decade:{}", dec),
+                        label: format!("{}s", dec),
+                        count,
+                    });
+                }
+            }
+
+            // 8. Genres
+            {
+                let mut stmt = conn.prepare(
+                    "SELECT genre, COUNT(*) FROM songs
+                     WHERE genre IS NOT NULL AND TRIM(genre) != '' AND status = 'ok' AND duplicate_of IS NULL
+                     GROUP BY LOWER(genre) ORDER BY COUNT(*) DESC, genre ASC LIMIT 20;",
+                )?;
+                let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?)))?;
+                for item in rows.flatten() {
+                    let (genre, count) = item;
+                    shelves.push(ShelfInfo {
+                        id: format!("genre:{}", genre),
+                        label: genre,
+                        count,
+                    });
+                }
+            }
+
+            // 9. Languages
+            {
+                let mut stmt = conn.prepare(
+                    "SELECT language, COUNT(*) FROM songs
+                     WHERE language IS NOT NULL AND TRIM(language) != '' AND status = 'ok' AND duplicate_of IS NULL
+                     GROUP BY LOWER(language) ORDER BY COUNT(*) DESC, language ASC LIMIT 10;",
+                )?;
+                let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?)))?;
+                for item in rows.flatten() {
+                    let (lang, count) = item;
+                    shelves.push(ShelfInfo {
+                        id: format!("language:{}", lang),
+                        label: lang,
+                        count,
+                    });
+                }
+            }
+
+            Ok(shelves)
+        })
+    }
+
+    pub fn library_letters(&self, shelf: &str, sort: &str) -> Result<Vec<String>, StoreError> {
+        let _shelf = shelf.to_string();
+        let sort = sort.to_string();
+        self.with_conn(move |conn| {
+            let field = if sort == "artist" { "s.artist" } else { "s.title" };
+            let query_sql = format!(
+                "SELECT DISTINCT UPPER(SUBSTR({}, 1, 1)) FROM songs s WHERE s.status = 'ok' AND s.duplicate_of IS NULL;",
+                field
+            );
+            let mut stmt = conn.prepare(&query_sql)?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+            let mut letters = std::collections::BTreeSet::new();
+            let mut has_special = false;
+            for letter in rows.flatten() {
+                if let Some(ch) = letter.chars().next() {
+                    if ch.is_ascii_alphabetic() {
+                        letters.insert(ch.to_string());
+                    } else {
+                        has_special = true;
+                    }
+                }
+            }
+            let mut result = Vec::new();
+            if has_special {
+                result.push("#".to_string());
+            }
+            result.extend(letters);
+            Ok(result)
+        })
+    }
+
+    pub fn library_song(&self, id: &str) -> Result<Option<SongDetail>, StoreError> {
+        let id = id.to_string();
+        self.with_conn(move |conn| {
+            let song_opt = {
+                let mut stmt = conn.prepare(
+                    "SELECT
+                        id, notes_fingerprint, meta_key, folder, txt_path, title, artist,
+                        year, genre, language, edition, duration_ms, parts, is_duet,
+                        has_video, has_golden, has_vocals_stem, preview_start_ms,
+                        cover_path, audio_path, video_path, txt_mtime, added_at,
+                        broken_reason, status, missing_since, duplicate_of
+                    FROM songs WHERE id = ?1;",
+                )?;
+                let mut rows = stmt.query(params![id])?;
+                if let Some(row) = rows.next()? {
+                    Some(Self::row_to_song_record(row)?)
+                } else {
+                    None
+                }
+            };
+
+            let song = match song_opt {
+                Some(s) => s,
+                None => return Ok(None),
+            };
+
+            // Query best score
+            let best_score: Option<BestScoreInfo> = {
+                let mut stmt = conn.prepare(
+                    "SELECT score, singer_name, rating, played_at FROM scores WHERE song_id = ?1 ORDER BY score DESC LIMIT 1;",
+                )?;
+                let mut rows = stmt.query(params![id])?;
+                if let Some(row) = rows.next()? {
+                    Some(BestScoreInfo {
+                        score: row.get(0)?,
+                        singer_name: row.get(1)?,
+                        rating: row.get(2)?,
+                        played_at: row.get(3)?,
+                    })
+                } else {
+                    None
+                }
+            };
+
+            // Check if favorite
+            let is_favorite: bool = {
+                let mut stmt = conn.prepare("SELECT 1 FROM favorites WHERE song_id = ?1;")?;
+                stmt.exists(params![id])?
+            };
+
+            Ok(Some(SongDetail {
+                song,
+                best_score,
+                is_favorite,
+                warnings: Vec::new(),
+            }))
+        })
+    }
+
+    pub fn favorite_set(&self, song_id: &str, on: bool) -> Result<(), StoreError> {
+        let song_id = song_id.to_string();
+        self.with_conn(move |conn| {
+            if on {
+                let now = chrono::Utc::now().timestamp();
+                conn.execute(
+                    "INSERT INTO favorites (song_id, added_at) VALUES (?1, ?2) ON CONFLICT(song_id) DO NOTHING;",
+                    params![song_id, now],
+                )?;
+            } else {
+                conn.execute("DELETE FROM favorites WHERE song_id = ?1;", params![song_id])?;
+            }
+            Ok(())
+        })
+    }
 }
 
 #[cfg(test)]
@@ -1356,5 +2003,336 @@ mod tests {
             ..Default::default()
         };
         assert!(invalid_beats.validate().is_err());
+    }
+
+    #[test]
+    fn test_library_query_and_shelves() {
+        let store = Store::open_in_memory().expect("open store");
+        let now = chrono::Utc::now().timestamp();
+
+        let s1 = SongRecord {
+            id: "song-1".to_string(),
+            notes_fingerprint: "fp1".to_string(),
+            meta_key: "queen|bohemian rhapsody||1".to_string(),
+            folder: "/songs/queen".to_string(),
+            txt_path: "/songs/queen/song.txt".to_string(),
+            title: "Bohemian Rhapsody".to_string(),
+            artist: "Queen".to_string(),
+            year: Some(1975),
+            genre: Some("Rock".to_string()),
+            language: Some("English".to_string()),
+            edition: None,
+            duration_ms: 354000.0,
+            parts: 1,
+            is_duet: false,
+            has_video: true,
+            has_golden: true,
+            has_vocals_stem: false,
+            preview_start_ms: Some(60000.0),
+            cover_path: Some("/songs/queen/cover.jpg".to_string()),
+            audio_path: "/songs/queen/song.mp3".to_string(),
+            video_path: None,
+            txt_mtime: 1000,
+            added_at: now - 3600, // added 1 hour ago (new!)
+            broken_reason: None,
+            status: SongStatus::Ok,
+            missing_since: None,
+            duplicate_of: None,
+        };
+
+        let s2 = SongRecord {
+            id: "song-2".to_string(),
+            notes_fingerprint: "fp2".to_string(),
+            meta_key: "elton & kiki|don't go breaking my heart||2".to_string(),
+            folder: "/songs/elton".to_string(),
+            txt_path: "/songs/elton/song.txt".to_string(),
+            title: "Don't Go Breaking My Heart".to_string(),
+            artist: "Elton & Kiki".to_string(),
+            year: Some(1976),
+            genre: Some("Pop".to_string()),
+            language: Some("English".to_string()),
+            edition: None,
+            duration_ms: 240000.0,
+            parts: 2,
+            is_duet: true,
+            has_video: false,
+            has_golden: false,
+            has_vocals_stem: false,
+            preview_start_ms: None,
+            cover_path: None,
+            audio_path: "/songs/elton/song.mp3".to_string(),
+            video_path: None,
+            txt_mtime: 1000,
+            added_at: now - (20 * 86400), // added 20 days ago (not new)
+            broken_reason: None,
+            status: SongStatus::Ok,
+            missing_since: None,
+            duplicate_of: None,
+        };
+
+        let s3 = SongRecord {
+            id: "song-3".to_string(),
+            notes_fingerprint: "fp3".to_string(),
+            meta_key: "a-ha|take on me||1".to_string(),
+            folder: "/songs/aha".to_string(),
+            txt_path: "/songs/aha/song.txt".to_string(),
+            title: "Take On Me".to_string(),
+            artist: "A-ha".to_string(),
+            year: Some(1984),
+            genre: Some("Synthpop".to_string()),
+            language: Some("English".to_string()),
+            edition: None,
+            duration_ms: 210000.0,
+            parts: 1,
+            is_duet: false,
+            has_video: true,
+            has_golden: true,
+            has_vocals_stem: true,
+            preview_start_ms: None,
+            cover_path: None,
+            audio_path: "/songs/aha/song.mp3".to_string(),
+            video_path: None,
+            txt_mtime: 1000,
+            added_at: now - (30 * 86400),
+            broken_reason: None,
+            status: SongStatus::Ok,
+            missing_since: None,
+            duplicate_of: None,
+        };
+
+        store.insert_song(&s1).unwrap();
+        store.insert_song(&s2).unwrap();
+        store.insert_song(&s3).unwrap();
+
+        store
+            .index_song_fts(&s1.id, &s1.title, &s1.artist, "Mama just killed a man put a gun against his head")
+            .unwrap();
+        store
+            .index_song_fts(&s2.id, &s2.title, &s2.artist, "Don't go breaking my heart I couldn't if I tried")
+            .unwrap();
+        store
+            .index_song_fts(&s3.id, &s3.title, &s3.artist, "Talking away I don't know what I'm to say")
+            .unwrap();
+
+        // Favorite song-1
+        store.favorite_set("song-1", true).unwrap();
+
+        // Song prefs: song-2 played 5 times
+        let prefs2 = SongPrefsRecord {
+            song_id: "song-2".to_string(),
+            last_key: 0,
+            last_setup: None,
+            play_count: 5,
+            last_played_at: Some(now - 60),
+        };
+        store.upsert_song_prefs(&prefs2).unwrap();
+
+        // Scores: song-2 score
+        let score2 = ScoreRecord {
+            id: "score-1".to_string(),
+            song_id: "song-2".to_string(),
+            played_at: now - 60,
+            mic_number: 1,
+            part: 0,
+            singer_name: Some("Kiki Fan".to_string()),
+            profile_id: None,
+            is_guest: false,
+            difficulty: "medium".to_string(),
+            key_shift: 0,
+            score: 9500,
+            notes_hit: 95,
+            notes_total: 100,
+            golden_hit: 5,
+            golden_total: 5,
+            rating: "Superstar".to_string(),
+        };
+        store.add_score(&score2).unwrap();
+
+        // 1. Query shelf "all"
+        let q_all = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "all".to_string(),
+                sort: "title".to_string(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
+        assert_eq!(q_all.total, 3);
+        assert_eq!(q_all.songs.len(), 3);
+
+        // 2. Query shelf "favorites"
+        let q_fav = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "favorites".to_string(),
+                sort: "title".to_string(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
+        assert_eq!(q_fav.total, 1);
+        assert_eq!(q_fav.songs[0].id, "song-1");
+        assert!(q_fav.songs[0].is_favorite);
+
+        // 3. Query shelf "recent"
+        let q_recent = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "recent".to_string(),
+                sort: "title".to_string(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
+        assert_eq!(q_recent.total, 1);
+        assert_eq!(q_recent.songs[0].id, "song-2");
+
+        // 4. Query shelf "new"
+        let q_new = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "new".to_string(),
+                sort: "title".to_string(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
+        assert_eq!(q_new.total, 1);
+        assert_eq!(q_new.songs[0].id, "song-1");
+
+        // 5. Query shelf "duets"
+        let q_duets = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "duets".to_string(),
+                sort: "title".to_string(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
+        assert_eq!(q_duets.total, 1);
+        assert_eq!(q_duets.songs[0].id, "song-2");
+
+        // 6. Query shelf "never_sung"
+        let q_never = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "never_sung".to_string(),
+                sort: "title".to_string(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
+        assert_eq!(q_never.total, 2); // song-1 and song-3 have never been sung
+
+        // 7. Query shelf "decade:1980"
+        let q_80s = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "decade:1980".to_string(),
+                sort: "title".to_string(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
+        assert_eq!(q_80s.total, 1);
+        assert_eq!(q_80s.songs[0].id, "song-3");
+
+        // 8. Query shelf "genre:Rock"
+        let q_rock = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "genre:Rock".to_string(),
+                sort: "title".to_string(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
+        assert_eq!(q_rock.total, 1);
+        assert_eq!(q_rock.songs[0].id, "song-1");
+
+        // 9. Query sort "most_sung"
+        let q_most_sung = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "all".to_string(),
+                sort: "most_sung".to_string(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
+        assert_eq!(q_most_sung.songs[0].id, "song-2"); // song-2 has play_count 5
+
+        // 10. Text search: title word prefix
+        let q_search_title = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "all".to_string(),
+                sort: "title".to_string(),
+                text: Some("Bohem".to_string()),
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
+        assert_eq!(q_search_title.total, 1);
+        assert_eq!(q_search_title.songs[0].id, "song-1");
+        assert_eq!(q_search_title.songs[0].match_field, Some(SearchMatchField::Title));
+
+        // 11. Text search: artist substring
+        let q_search_artist = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "all".to_string(),
+                sort: "title".to_string(),
+                text: Some("Kiki".to_string()),
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
+        assert_eq!(q_search_artist.total, 1);
+        assert_eq!(q_search_artist.songs[0].id, "song-2");
+        assert_eq!(q_search_artist.songs[0].match_field, Some(SearchMatchField::Artist));
+
+        // 12. Text search: lyrics word
+        let q_search_lyrics = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "all".to_string(),
+                sort: "title".to_string(),
+                text: Some("Talking".to_string()),
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
+        assert_eq!(q_search_lyrics.total, 1);
+        assert_eq!(q_search_lyrics.songs[0].id, "song-3");
+        assert_eq!(q_search_lyrics.songs[0].match_field, Some(SearchMatchField::Lyrics));
+        assert!(q_search_lyrics.songs[0].match_snippet.is_some());
+
+        // 13. Test library_shelves()
+        let shelves = store.library_shelves().unwrap();
+        assert!(shelves.iter().any(|s| s.id == "all" && s.count == 3));
+        assert!(shelves.iter().any(|s| s.id == "favorites" && s.count == 1));
+        assert!(shelves.iter().any(|s| s.id == "duets" && s.count == 1));
+        assert!(shelves.iter().any(|s| s.id == "decade:1970" && s.count == 2));
+        assert!(shelves.iter().any(|s| s.id == "decade:1980" && s.count == 1));
+        assert!(shelves.iter().any(|s| s.id == "genre:Rock" && s.count == 1));
+
+        // 14. Test library_letters()
+        let letters = store.library_letters("all", "title").unwrap();
+        assert!(letters.contains(&"B".to_string()));
+        assert!(letters.contains(&"D".to_string()));
+        assert!(letters.contains(&"T".to_string()));
+
+        // 15. Test library_song()
+        let detail = store.library_song("song-2").unwrap().expect("song-2 detail");
+        assert_eq!(detail.song.title, "Don't Go Breaking My Heart");
+        assert!(detail.best_score.is_some());
+        let best = detail.best_score.unwrap();
+        assert_eq!(best.score, 9500);
+        assert_eq!(best.singer_name, Some("Kiki Fan".to_string()));
+        assert_eq!(best.rating, "Superstar");
+
+        // 16. Test favorite_set()
+        store.favorite_set("song-1", false).unwrap();
+        assert!(!store.is_favorite("song-1").unwrap());
     }
 }

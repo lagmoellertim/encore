@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum SongStatus {
     Ok,
@@ -34,7 +34,7 @@ impl fmt::Display for SongStatus {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct SongRecord {
     pub id: String,
     pub notes_fingerprint: String,
@@ -65,13 +65,13 @@ pub struct SongRecord {
     pub duplicate_of: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct LibraryFolderRecord {
     pub path: String,
     pub added_at: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct MicRecord {
     pub number: u32,
     pub device_id: String,
@@ -82,13 +82,13 @@ pub struct MicRecord {
     pub color: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct FavoriteRecord {
     pub song_id: String,
     pub added_at: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct SongPrefsRecord {
     pub song_id: String,
     pub last_key: i32,
@@ -97,7 +97,7 @@ pub struct SongPrefsRecord {
     pub last_played_at: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct ScoreRecord {
     pub id: String,
     pub song_id: String,
@@ -115,4 +115,79 @@ pub struct ScoreRecord {
     pub golden_hit: u32,
     pub golden_total: u32,
     pub rating: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchMatchField {
+    Title,
+    Artist,
+    Lyrics,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct SongSummary {
+    pub id: String,
+    pub path: String,
+    pub title: String,
+    pub artist: String,
+    pub bpm: f64,
+    pub duration_ms: f64,
+    pub cover: Option<String>,
+    pub video: Option<String>,
+    pub mp3: Option<String>,
+    pub vocals: Option<String>,
+    pub preview_mp3: Option<String>,
+    pub preview_start_ms: Option<f64>,
+    pub genre: Option<String>,
+    pub year: Option<u32>,
+    pub language: Option<String>,
+    #[specta(type = u32)]
+    pub note_count: usize,
+    pub has_golden_notes: bool,
+    pub is_duet: bool,
+    pub p1_name: Option<String>,
+    pub p2_name: Option<String>,
+    pub is_favorite: bool,
+    pub broken_reason: Option<String>,
+    pub match_field: Option<SearchMatchField>,
+    pub match_snippet: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct ShelfInfo {
+    pub id: String,
+    pub label: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct BestScoreInfo {
+    pub score: u32,
+    pub singer_name: Option<String>,
+    pub rating: String,
+    pub played_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct SongDetail {
+    pub song: SongRecord,
+    pub best_score: Option<BestScoreInfo>,
+    pub is_favorite: bool,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct LibraryQueryArgs {
+    pub shelf: String,
+    pub sort: String,
+    pub text: Option<String>,
+    pub offset: u32,
+    pub limit: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct LibraryQueryResult {
+    pub songs: Vec<SongSummary>,
+    pub total: u32,
 }
