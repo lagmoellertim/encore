@@ -9,18 +9,21 @@ use karaoke_core::PitchResult;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[tauri_specta(event_name = "mic_pitch_detected")]
 pub struct MicPitchEvent {
     pub mic_id: String,
     pub pitch: PitchResult,
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn get_audio_devices() -> Result<Vec<AudioDeviceInfo>, AppError> {
     list_input_devices().map_err(|e| AppError::device(e.to_string()))
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn start_mic_stream(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -28,8 +31,8 @@ pub fn start_mic_stream(
     device_id: Option<String>,
     channel: Option<u32>,
     gain: Option<f32>,
-) -> Result<u64, AppError> {
-    static NEXT_STREAM_TOKEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+) -> Result<u32, AppError> {
+    static NEXT_STREAM_TOKEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
     let mut mics = state.active_mics.lock()?;
 
     if let Some((_, old)) = mics.remove(&mic_id) {
@@ -70,7 +73,8 @@ pub fn start_mic_stream(
 /// Stops the stream for `mic_id`. With a `token`, only the stream that start returned it for
 /// is stopped, so a late cleanup from a screen that is leaving can't close the next screen's stream.
 #[tauri::command]
-pub fn stop_mic_stream(state: State<'_, AppState>, mic_id: String, token: Option<u64>) -> Result<(), AppError> {
+#[specta::specta]
+pub fn stop_mic_stream(state: State<'_, AppState>, mic_id: String, token: Option<u32>) -> Result<(), AppError> {
     let mut mics = state.active_mics.lock()?;
     let matches = match (mics.get(&mic_id), token) {
         (Some((current, _)), Some(t)) => *current == t,
@@ -86,6 +90,7 @@ pub fn stop_mic_stream(state: State<'_, AppState>, mic_id: String, token: Option
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn start_player_mic(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -105,11 +110,13 @@ pub fn start_player_mic(
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn stop_player_mic(state: State<'_, AppState>, player: u8) -> Result<(), AppError> {
     stop_mic_stream(state, format!("mic-{}", player), None)
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn stop_all_mics(state: State<'_, AppState>) -> Result<(), AppError> {
     let mut mics = state.active_mics.lock()?;
     for (_, (_, stream)) in mics.drain() {
@@ -119,6 +126,7 @@ pub fn stop_all_mics(state: State<'_, AppState>) -> Result<(), AppError> {
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn start_microphone(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -130,6 +138,7 @@ pub fn start_microphone(
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn stop_microphone(state: State<'_, AppState>) -> Result<(), AppError> {
     stop_player_mic(state, 1)
 }

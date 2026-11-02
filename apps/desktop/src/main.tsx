@@ -1,7 +1,7 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import ReactDOM from 'react-dom/client';
 import '@wdio/tauri-plugin';
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { isTauri } from '@tauri-apps/api/core';
 import App from './App';
 import './index.css';
 import { InputDeviceProvider } from './design-system';
@@ -32,17 +32,14 @@ function formatConsoleArgs(args: unknown[]): { message: string; stack?: string }
 }
 
 function forwardToBackend(level: string, message: string, stack?: string) {
-  if (!isTauri() || isForwarding) return;
+  if (!isTauri() || !import.meta.env.DEV || isForwarding) return;
   isForwarding = true;
-  try {
-    invoke('debug_console', { level, message, stack })
-      .catch(() => {})
-      .finally(() => {
-        isForwarding = false;
-      });
-  } catch {
-    isForwarding = false;
-  }
+  import('./ipc/debug_bindings')
+    .then(({ debugCommands }) => debugCommands.debugConsole(level, message, stack || null))
+    .catch(() => {})
+    .finally(() => {
+      isForwarding = false;
+    });
 }
 
 const origLog = console.log.bind(console);

@@ -6,19 +6,20 @@ use std::path::Path;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct MediaSessionInfo {
     pub video_stream_url: Option<String>,
     pub duration_ms: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct RuntimeFlags {
     pub headless: bool,
     pub muted: bool,
 }
 
 #[tauri::command]
+#[specta::specta]
 pub async fn start_media_playback(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -102,6 +103,7 @@ pub async fn start_media_playback(
 }
 
 #[tauri::command]
+#[specta::specta]
 pub async fn pause_media_playback(state: State<'_, AppState>) -> Result<(), AppError> {
     let lock = state.media_player.lock().await;
     if let Some(player) = lock.as_ref() {
@@ -111,6 +113,7 @@ pub async fn pause_media_playback(state: State<'_, AppState>) -> Result<(), AppE
 }
 
 #[tauri::command]
+#[specta::specta]
 pub async fn resume_media_playback(state: State<'_, AppState>) -> Result<(), AppError> {
     let lock = state.media_player.lock().await;
     if let Some(player) = lock.as_ref() {
@@ -120,6 +123,7 @@ pub async fn resume_media_playback(state: State<'_, AppState>) -> Result<(), App
 }
 
 #[tauri::command]
+#[specta::specta]
 pub async fn seek_media_playback(state: State<'_, AppState>, position_ms: f64) -> Result<(), AppError> {
     let lock = state.media_player.lock().await;
     if let Some(player) = lock.as_ref() {
@@ -129,6 +133,7 @@ pub async fn seek_media_playback(state: State<'_, AppState>, position_ms: f64) -
 }
 
 #[tauri::command]
+#[specta::specta]
 pub async fn stop_media_playback(state: State<'_, AppState>) -> Result<(), AppError> {
     let mut lock = state.media_player.lock().await;
     if let Some(mut player) = lock.take() {
@@ -138,6 +143,7 @@ pub async fn stop_media_playback(state: State<'_, AppState>) -> Result<(), AppEr
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn get_runtime_flags() -> RuntimeFlags {
     let is_headless = std::env::args().any(|a| a == "--headless")
         || std::env::var("AURA_HEADLESS").map(|v| v == "1" || v == "true").unwrap_or(false);
@@ -151,6 +157,7 @@ pub fn get_runtime_flags() -> RuntimeFlags {
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn preview_play(
     state: State<'_, AppState>,
     audio_path: String,
@@ -164,21 +171,21 @@ pub fn preview_play(
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn preview_stop(state: State<'_, AppState>) -> Result<(), AppError> {
     state.audio_engine.preview_stop();
     Ok(())
 }
 
 #[tauri::command]
-pub fn ui_sound(state: State<'_, AppState>, kind: String) -> Result<(), AppError> {
-    let sound_kind = kind
-        .parse::<UiSoundKind>()
-        .map_err(|e| AppError::parse(e.to_string()))?;
-    state.audio_engine.play_ui_sound(sound_kind);
+#[specta::specta]
+pub fn ui_sound(state: State<'_, AppState>, kind: UiSoundKind) -> Result<(), AppError> {
+    state.audio_engine.play_ui_sound(kind);
     Ok(())
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn ui_sound_config(
     state: State<'_, AppState>,
     volume: Option<f32>,
@@ -189,6 +196,7 @@ pub fn ui_sound_config(
 }
 
 #[tauri::command]
+#[specta::specta]
 pub async fn set_media_master_volume(state: State<'_, AppState>, volume: f32) -> Result<(), AppError> {
     state.audio_engine.set_master_gain(volume);
     let lock = state.media_player.lock().await;
@@ -199,6 +207,7 @@ pub async fn set_media_master_volume(state: State<'_, AppState>, volume: f32) ->
 }
 
 #[tauri::command]
+#[specta::specta]
 pub async fn set_media_vocal_volume(state: State<'_, AppState>, volume: f32) -> Result<(), AppError> {
     let lock = state.media_player.lock().await;
     if let Some(player) = lock.as_ref() {
@@ -208,6 +217,7 @@ pub async fn set_media_vocal_volume(state: State<'_, AppState>, volume: f32) -> 
 }
 
 #[tauri::command]
+#[specta::specta]
 pub async fn get_media_playback_state(state: State<'_, AppState>) -> Result<Option<PlaybackState>, AppError> {
     let lock = state.media_player.lock().await;
     Ok(lock.as_ref().map(|p| p.state()))

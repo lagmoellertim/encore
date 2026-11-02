@@ -46,6 +46,7 @@ pub fn save_library_paths(paths: &[PathBuf]) {
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn open_folder_dialog(app: tauri::AppHandle) -> Result<Option<String>, AppError> {
     use tauri_plugin_dialog::DialogExt;
     let folder = app.dialog().file().blocking_pick_folder();
@@ -53,12 +54,14 @@ pub fn open_folder_dialog(app: tauri::AppHandle) -> Result<Option<String>, AppEr
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn get_library_folders(state: State<'_, AppState>) -> Result<Vec<String>, AppError> {
     let paths = state.library_paths.lock()?;
     Ok(paths.iter().map(|p| p.to_string_lossy().to_string()).collect())
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn add_library_folder(
     state: State<'_, AppState>,
     folder_path: String,
@@ -83,6 +86,7 @@ pub fn add_library_folder(
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn remove_library_folder(
     state: State<'_, AppState>,
     folder_path: String,
@@ -99,6 +103,7 @@ pub fn remove_library_folder(
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn scan_library(
     state: State<'_, AppState>,
     library_dir: Option<String>,
@@ -123,6 +128,7 @@ pub fn scan_library(
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn get_media_base64(file_path: String) -> Result<String, AppError> {
     let path = PathBuf::from(&file_path);
     if !path.exists() {
@@ -155,6 +161,7 @@ pub fn get_media_base64(file_path: String) -> Result<String, AppError> {
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn load_song_file(file_path: String) -> Result<Song, AppError> {
     let bytes = std::fs::read(&file_path)
         .map_err(|e| AppError::io(format!("Failed to read song file {}: {}", file_path, e)))?;
@@ -163,6 +170,7 @@ pub fn load_song_file(file_path: String) -> Result<Song, AppError> {
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn parse_ultrastar_raw(content: String) -> Result<Song, AppError> {
     parse_ultrastar_txt(&content).map_err(|e| AppError::parse(e.to_string()))
 }

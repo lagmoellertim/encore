@@ -1,7 +1,7 @@
 import React from 'react';
 
 interface AmbientBackdropProps {
-  coverPath?: string;
+  coverPath?: string | null;
   accentColor?: string;
 }
 

@@ -2,7 +2,7 @@ use karaoke_core::{decode_song_bytes, parse_ultrastar_txt};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct SongSummary {
     pub id: String,
     pub path: String,
@@ -19,6 +19,7 @@ pub struct SongSummary {
     pub genre: Option<String>,
     pub year: Option<u32>,
     pub language: Option<String>,
+    #[specta(type = u32)]
     pub note_count: usize,
     pub has_golden_notes: bool,
     pub is_duet: bool,

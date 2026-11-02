@@ -10,6 +10,7 @@
     "test": "cargo test --workspace",
     "dev:frontend": "pnpm --filter aura-desktop dev",
     "tokens": "pnpm --filter aura-desktop tokens",
+    "bindings": "cargo run --bin export_bindings",
     "verify": "node scripts/verify.ts",
     "test:e2e": "node scripts/test-tauri-ui.ts",
     "harness:selftest": "node tools/dev-harness/selftest.ts",

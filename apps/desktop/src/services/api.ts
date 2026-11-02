@@ -1,5 +1,5 @@
-import { invoke, isTauri, convertFileSrc } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { isTauri, convertFileSrc } from '@tauri-apps/api/core';
+import { commands, events, unwrap } from '../ipc';
 import {
   Song,
   SongSummary,
@@ -18,7 +18,7 @@ export { isTauri, convertFileSrc };
 // Synchronous high-speed in-memory URL cache to avoid repeated transformations
 const mediaUrlCache = new Map<string, string>();
 
-export function getMediaUrlSync(filePath?: string): string | undefined {
+export function getMediaUrlSync(filePath?: string | null): string | undefined {
   if (!filePath) return undefined;
   if (
     filePath.startsWith('http://') ||
@@ -47,7 +47,7 @@ export function getMediaUrlSync(filePath?: string): string | undefined {
   return filePath;
 }
 
-export async function getMediaUrl(filePath?: string): Promise<string | undefined> {
+export async function getMediaUrl(filePath?: string | null): Promise<string | undefined> {
   return getMediaUrlSync(filePath);
 }
 
@@ -57,7 +57,7 @@ const MOCK_SONGS: SongSummary[] = [];
 export async function fetchSongLibrary(): Promise<SongSummary[]> {
   if (isTauri()) {
     try {
-      const songs = await invoke<SongSummary[]>('scan_library');
+      const songs = await unwrap(commands.scanLibrary(null));
       if (songs && songs.length > 0) {
         return songs;
       }
@@ -71,7 +71,7 @@ export async function fetchSongLibrary(): Promise<SongSummary[]> {
 export async function openFolderDialog(): Promise<string | null> {
   if (isTauri()) {
     try {
-      return await invoke<string | null>('open_folder_dialog');
+      return await unwrap(commands.openFolderDialog());
     } catch (e) {
       console.warn('Failed to open native folder dialog:', e);
     }
@@ -82,7 +82,7 @@ export async function openFolderDialog(): Promise<string | null> {
 export async function addLibraryFolder(folderPath: string): Promise<SongSummary[]> {
   if (isTauri()) {
     try {
-      return await invoke<SongSummary[]>('add_library_folder', { folderPath });
+      return await unwrap(commands.addLibraryFolder(folderPath));
     } catch (e) {
       console.error('Failed to add library folder:', e);
       throw e;
@@ -94,7 +94,7 @@ export async function addLibraryFolder(folderPath: string): Promise<SongSummary[
 export async function removeLibraryFolder(folderPath: string): Promise<SongSummary[]> {
   if (isTauri()) {
     try {
-      return await invoke<SongSummary[]>('remove_library_folder', { folderPath });
+      return await unwrap(commands.removeLibraryFolder(folderPath));
     } catch (e) {
       console.error('Failed to remove library folder:', e);
       throw e;
@@ -106,7 +106,7 @@ export async function removeLibraryFolder(folderPath: string): Promise<SongSumma
 export async function getLibraryFolders(): Promise<string[]> {
   if (isTauri()) {
     try {
-      return await invoke<string[]>('get_library_folders');
+      return await unwrap(commands.getLibraryFolders());
     } catch (e) {
       console.warn('Failed to get library folders:', e);
     }
@@ -117,7 +117,7 @@ export async function getLibraryFolders(): Promise<string[]> {
 export async function loadSongDetails(filePath: string): Promise<Song> {
   if (isTauri()) {
     try {
-      return await invoke<Song>('load_song_file', { filePath });
+      return await unwrap(commands.loadSongFile(filePath));
     } catch (e) {
       console.warn('Failed to load song file via Tauri IPC:', e);
     }
@@ -130,11 +130,22 @@ export async function loadSongDetails(filePath: string): Promise<Song> {
         title: "Don't Go Breaking My Heart",
         artist: "Elton John & Kiki Dee",
         mp3: "audio.mp3",
+        vocals: null,
         bpm: 131,
         gap: 500,
+        cover: null,
+        background: null,
+        video: null,
+        videogap: null,
         genre: "Pop Duet",
         year: 1976,
         language: "English",
+        edition: null,
+        creator: null,
+        start: null,
+        end: null,
+        relative: false,
+        bpm_changes: [],
         p1_name: "Elton",
         p2_name: "Kiki",
       },
@@ -183,11 +194,24 @@ export async function loadSongDetails(filePath: string): Promise<Song> {
       title: "Bohemian Rhapsody",
       artist: "Queen",
       mp3: "audio.mp3",
+      vocals: null,
       bpm: 72,
       gap: 1500,
+      cover: null,
+      background: null,
+      video: null,
+      videogap: null,
       genre: "Classic Rock",
       year: 1975,
       language: "English",
+      edition: null,
+      creator: null,
+      start: null,
+      end: null,
+      relative: false,
+      bpm_changes: [],
+      p1_name: null,
+      p2_name: null,
     },
     lines: [
       {
@@ -230,7 +254,7 @@ export async function loadSongDetails(filePath: string): Promise<Song> {
 export async function fetchAudioDevices(): Promise<AudioDeviceInfo[]> {
   if (isTauri()) {
     try {
-      return await invoke<AudioDeviceInfo[]>('get_audio_devices');
+      return await unwrap(commands.getAudioDevices());
     } catch (e) {
       console.warn('Failed to fetch audio devices via Tauri IPC:', e);
     }
@@ -253,14 +277,16 @@ export async function startIndividualMic(
     try {
       // The token ties this cleanup to the stream it opened: a late cleanup from a screen
       // that is leaving must not stop the stream the next screen opened for the same mic.
-      const token = await invoke<number>('start_mic_stream', {
-        micId,
-        deviceId: deviceId || null,
-        channel: channel || 0,
-        gain: gain !== undefined ? gain : null,
-      });
+      const token = await unwrap(
+        commands.startMicStream(
+          micId,
+          deviceId || null,
+          channel || 0,
+          gain !== undefined ? gain : null
+        )
+      );
 
-      const unlisten = await listen<MicPitchEvent>('mic_pitch_detected', (event) => {
+      const unlisten = await events.micPitchDetected.listen((event) => {
         if (event.payload.mic_id === micId && onPitch) {
           onPitch(event.payload.pitch);
         }
@@ -268,7 +294,7 @@ export async function startIndividualMic(
 
       return () => {
         unlisten();
-        invoke('stop_mic_stream', { micId, token }).catch(() => {});
+        commands.stopMicStream(micId, token).catch(() => {});
       };
     } catch (e) {
       console.warn(`Failed to start mic stream for ${micId}:`, e);
@@ -281,7 +307,7 @@ export async function listenAllMicPitches(
   callback: (event: MicPitchEvent) => void
 ): Promise<() => void> {
   if (isTauri()) {
-    return await listen<MicPitchEvent>('mic_pitch_detected', (e) => {
+    return await events.micPitchDetected.listen((e) => {
       callback(e.payload);
     });
   }
@@ -296,13 +322,16 @@ export async function startPlayerMic(
 ): Promise<() => void> {
   if (isTauri()) {
     try {
-      await invoke('start_player_mic', {
-        player,
-        deviceId: deviceId || null,
-        channelRoute,
-      });
+      await unwrap(
+        commands.startPlayerMic(
+          player,
+          deviceId || null,
+          null,
+          channelRoute
+        )
+      );
 
-      const unlisten = await listen<PlayerPitchEvent>('player_pitch_detected', (event) => {
+      const unlisten = await events.playerPitchDetected.listen((event) => {
         if (event.payload.player === player && onPitch) {
           onPitch(event.payload.pitch);
         }
@@ -310,7 +339,7 @@ export async function startPlayerMic(
 
       return () => {
         unlisten();
-        invoke('stop_player_mic', { player }).catch(() => {});
+        commands.stopPlayerMic(player).catch(() => {});
       };
     } catch (e) {
       console.warn(`Failed to start mic for player ${player}:`, e);
@@ -323,7 +352,7 @@ export async function startPlayerMic(
 export async function stopAllMics(): Promise<void> {
   if (isTauri()) {
     try {
-      await invoke('stop_all_mics');
+      await unwrap(commands.stopAllMics());
     } catch (e) {
       console.warn('Failed to stop all mics:', e);
     }
@@ -336,54 +365,56 @@ export async function startMicStream(deviceId?: string, onPitch?: (p: PitchResul
 
 export async function startMediaPlayback(params: {
   backingPath: string;
-  vocalsPath?: string;
-  videoPathOrUrl?: string;
-  videogapMs?: number;
-  initialVocalVolume?: number;
-  startMs?: number;
-  pitchShiftSemitones?: number;
+  vocalsPath?: string | null;
+  videoPathOrUrl?: string | null;
+  videogapMs?: number | null;
+  initialVocalVolume?: number | null;
+  startMs?: number | null;
+  pitchShiftSemitones?: number | null;
 }): Promise<MediaSessionInfo> {
   if (isTauri()) {
-    return await invoke<MediaSessionInfo>('start_media_playback', {
-      backingPath: params.backingPath,
-      vocalsPath: params.vocalsPath,
-      videoPathOrUrl: params.videoPathOrUrl,
-      videogapMs: params.videogapMs,
-      initialVocalVolume: params.initialVocalVolume,
-      startMs: params.startMs,
-      pitchShiftSemitones: params.pitchShiftSemitones,
-    });
+    return await unwrap(
+      commands.startMediaPlayback(
+        params.backingPath,
+        params.vocalsPath || null,
+        params.videoPathOrUrl || null,
+        params.videogapMs !== undefined ? params.videogapMs : null,
+        params.initialVocalVolume !== undefined ? params.initialVocalVolume : null,
+        params.startMs !== undefined ? params.startMs : null,
+        params.pitchShiftSemitones !== undefined ? params.pitchShiftSemitones : null
+      )
+    );
   }
-  return { duration_ms: 30000 };
+  return { duration_ms: 30000, video_stream_url: null };
 }
 
 export async function pauseMediaPlayback(): Promise<void> {
   if (isTauri()) {
-    await invoke('pause_media_playback');
+    await unwrap(commands.pauseMediaPlayback());
   }
 }
 
 export async function resumeMediaPlayback(): Promise<void> {
   if (isTauri()) {
-    await invoke('resume_media_playback');
+    await unwrap(commands.resumeMediaPlayback());
   }
 }
 
 export async function seekMediaPlayback(positionMs: number): Promise<void> {
   if (isTauri()) {
-    await invoke('seek_media_playback', { positionMs });
+    await unwrap(commands.seekMediaPlayback(positionMs));
   }
 }
 
 export async function stopMediaPlayback(): Promise<void> {
   if (isTauri()) {
-    await invoke('stop_media_playback');
+    await unwrap(commands.stopMediaPlayback());
   }
 }
 
 export async function setMediaVocalVolume(volume: number): Promise<void> {
   if (isTauri()) {
-    await invoke('set_media_vocal_volume', { volume });
+    await unwrap(commands.setMediaVocalVolume(volume));
   }
 }
 
@@ -395,7 +426,7 @@ export async function getRuntimeFlags(): Promise<RuntimeFlags> {
     return { headless: false, muted: false };
   }
   try {
-    cachedRuntimeFlags = await invoke<RuntimeFlags>('get_runtime_flags');
+    cachedRuntimeFlags = await commands.getRuntimeFlags();
     return cachedRuntimeFlags;
   } catch (e) {
     console.warn('Failed to get runtime flags:', e);
@@ -405,20 +436,20 @@ export async function getRuntimeFlags(): Promise<RuntimeFlags> {
 
 export async function setMediaMasterVolume(volume: number): Promise<void> {
   if (isTauri()) {
-    await invoke('set_media_master_volume', { volume });
+    await unwrap(commands.setMediaMasterVolume(volume));
   }
 }
 
 export async function getMediaPlaybackState(): Promise<PlaybackState | null> {
   if (isTauri()) {
-    return await invoke<PlaybackState | null>('get_media_playback_state');
+    return await unwrap(commands.getMediaPlaybackState());
   }
   return null;
 }
 
 export async function listenPlaybackTick(callback: (state: PlaybackState) => void): Promise<() => void> {
   if (isTauri()) {
-    return await listen<PlaybackState>('playback-tick', (event) => {
+    return await events.playbackTick.listen((event) => {
       callback(event.payload);
     });
   }
@@ -426,36 +457,40 @@ export async function listenPlaybackTick(callback: (state: PlaybackState) => voi
 }
 
 export async function recordVoiceDebugSample(durationSeconds: number = 5.0): Promise<string> {
-  if (isTauri()) {
-    return await invoke<string>('record_voice_debug_sample', { durationSeconds });
+  if (isTauri() && import.meta.env.DEV) {
+    const { debugCommands } = await import('../ipc/debug_bindings');
+    return await unwrap(debugCommands.recordVoiceDebugSample(durationSeconds));
   }
   return 'debug_singing.wav';
 }
 
 export async function savePitchDebugTrace(traceJson: string): Promise<string> {
-  if (isTauri()) {
-    return await invoke<string>('save_pitch_debug_trace', { traceJson });
+  if (isTauri() && import.meta.env.DEV) {
+    const { debugCommands } = await import('../ipc/debug_bindings');
+    return await unwrap(debugCommands.savePitchDebugTrace(traceJson));
   }
   return 'debug_pitch_trace.json';
 }
 
 export async function previewPlay(
   audioPath: string,
-  vocalsPath?: string,
-  startMs?: number
+  vocalsPath?: string | null,
+  startMs?: number | null
 ): Promise<void> {
   if (isTauri()) {
-    await invoke('preview_play', {
-      audioPath,
-      vocalsPath: vocalsPath || null,
-      startMs: startMs !== undefined ? startMs : null,
-    });
+    await unwrap(
+      commands.previewPlay(
+        audioPath,
+        vocalsPath || null,
+        startMs !== undefined ? startMs : null
+      )
+    );
   }
 }
 
 export async function previewStop(): Promise<void> {
   if (isTauri()) {
-    await invoke('preview_stop');
+    await unwrap(commands.previewStop());
   }
 }
 
@@ -463,7 +498,7 @@ export async function playUiSound(
   kind: 'navigate' | 'confirm' | 'cancel' | 'tab' | 'toggle' | 'start'
 ): Promise<void> {
   if (isTauri()) {
-    await invoke('ui_sound', { kind });
+    await unwrap(commands.uiSound(kind));
   }
 }
 
@@ -472,12 +507,11 @@ export async function setUiSoundConfig(
   muted?: boolean
 ): Promise<void> {
   if (isTauri()) {
-    await invoke('ui_sound_config', {
-      volume: volume !== undefined ? volume : null,
-      muted: muted !== undefined ? muted : null,
-    });
+    await unwrap(
+      commands.uiSoundConfig(
+        volume !== undefined ? volume : null,
+        muted !== undefined ? muted : null
+      )
+    );
   }
 }
-
-
-

@@ -18,6 +18,7 @@ pub fn get_debug_dir() -> Result<PathBuf, AppError> {
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn record_voice_debug_sample(duration_seconds: Option<f32>) -> Result<String, AppError> {
     let dur = duration_seconds.unwrap_or(5.0);
     let debug_dir = get_debug_dir()?;
@@ -30,6 +31,7 @@ pub fn record_voice_debug_sample(duration_seconds: Option<f32>) -> Result<String
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn save_pitch_debug_trace(trace_json: String) -> Result<String, AppError> {
     let debug_dir = get_debug_dir()?;
     let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
@@ -39,6 +41,7 @@ pub fn save_pitch_debug_trace(trace_json: String) -> Result<String, AppError> {
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn debug_console(level: String, message: String, stack: Option<String>) {
     let msg = match stack {
         Some(s) if !s.trim().is_empty() => format!("{}\n{}", message, s),
@@ -53,16 +56,18 @@ pub fn debug_console(level: String, message: String, stack: Option<String>) {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct DebugState {
     pub active_mics: Vec<String>,
     pub playback_state: Option<PlaybackState>,
     pub library_paths: Vec<String>,
+    #[specta(type = u32)]
     pub library_song_count: usize,
     pub audio_engine: karaoke_audio::AudioEngineState,
 }
 
 #[tauri::command]
+#[specta::specta]
 pub async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, AppError> {
     let mics = state
         .active_mics
@@ -98,6 +103,7 @@ pub async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, AppEr
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn debug_inject_pitch(
     app: AppHandle,
     mic_id: String,

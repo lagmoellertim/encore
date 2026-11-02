@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { previewPlay, previewStop } from '../services/api';
 
 export interface AudioPreviewTrackInfo {
-  audioPath?: string;
-  vocalsPath?: string;
-  previewAudioPath?: string;
-  startMs?: number;
+  audioPath?: string | null;
+  vocalsPath?: string | null;
+  previewAudioPath?: string | null;
+  startMs?: number | null;
 }
 
 interface AudioPreviewOptions {

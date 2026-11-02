@@ -1,5 +1,6 @@
 pub mod commands;
 pub mod error;
+pub mod ipc;
 pub mod library;
 pub mod paths;
 pub mod state;
@@ -44,6 +45,14 @@ pub fn run() {
     let is_headless = std::env::args().any(|a| a == "--headless")
         || std::env::var("AURA_HEADLESS").map(|v| v == "1" || v == "true").unwrap_or(false);
 
+    #[cfg(debug_assertions)]
+    {
+        let bindings_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/ipc");
+        if let Err(e) = ipc::export_ts_bindings(&bindings_dir) {
+            tracing::warn!("Failed to regenerate TypeScript bindings: {}", e);
+        }
+    }
+
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init());
@@ -63,49 +72,30 @@ pub fn run() {
         Ok(())
     });
 
+    let specta_builder = ipc::create_specta_builder();
+    let standard_handler = specta_builder.invoke_handler();
+
+    #[cfg(debug_assertions)]
+    let debug_specta_builder = ipc::create_debug_specta_builder();
+    #[cfg(debug_assertions)]
+    let debug_handler = debug_specta_builder.invoke_handler();
+
     builder
         .manage(state)
-        .invoke_handler(tauri::generate_handler![
-            commands::mics::get_audio_devices,
-            commands::mics::start_mic_stream,
-            commands::mics::stop_mic_stream,
-            commands::mics::start_microphone,
-            commands::mics::stop_microphone,
-            commands::mics::start_player_mic,
-            commands::mics::stop_player_mic,
-            commands::mics::stop_all_mics,
-            commands::library::scan_library,
-            commands::library::open_folder_dialog,
-            commands::library::get_library_folders,
-            commands::library::add_library_folder,
-            commands::library::remove_library_folder,
-            commands::library::get_media_base64,
-            commands::library::load_song_file,
-            commands::library::parse_ultrastar_raw,
-            commands::playback::start_media_playback,
-            commands::playback::pause_media_playback,
-            commands::playback::resume_media_playback,
-            commands::playback::seek_media_playback,
-            commands::playback::stop_media_playback,
-            commands::playback::get_runtime_flags,
-            commands::playback::set_media_master_volume,
-            commands::playback::set_media_vocal_volume,
-            commands::playback::get_media_playback_state,
-            commands::playback::preview_play,
-            commands::playback::preview_stop,
-            commands::playback::ui_sound,
-            commands::playback::ui_sound_config,
+        .invoke_handler(move |invoke| {
             #[cfg(debug_assertions)]
-            commands::debug::record_voice_debug_sample,
-            #[cfg(debug_assertions)]
-            commands::debug::save_pitch_debug_trace,
-            #[cfg(debug_assertions)]
-            commands::debug::debug_console,
-            #[cfg(debug_assertions)]
-            commands::debug::debug_state,
-            #[cfg(debug_assertions)]
-            commands::debug::debug_inject_pitch,
-        ])
+            if matches!(
+                invoke.message.command(),
+                "record_voice_debug_sample"
+                    | "save_pitch_debug_trace"
+                    | "debug_console"
+                    | "debug_state"
+                    | "debug_inject_pitch"
+            ) {
+                return debug_handler(invoke);
+            }
+            standard_handler(invoke)
+        })
         .run(context)
         .expect("error while running tauri application");
 }

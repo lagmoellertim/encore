@@ -19,6 +19,8 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
+specta = { workspace = true }
+tauri-specta = { workspace = true }
 cute-dsp = "0.0.41"
 num-complex = "0.4"
 num-traits = "0.2"

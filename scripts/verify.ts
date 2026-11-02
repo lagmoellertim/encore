@@ -100,6 +100,10 @@ function main() {
   console.log('===> [1/4] Running Rust Workspace Tests...');
   execSync('cargo test --workspace', { stdio: 'inherit', env });
 
+  console.log('===> [1.5/4] Checking IPC bindings freshness...');
+  execSync('cargo run --bin export_bindings', { stdio: 'inherit', env });
+  execSync('git diff --exit-code apps/desktop/src/ipc/bindings.ts apps/desktop/src/ipc/debug_bindings.ts', { stdio: 'inherit', env });
+
   console.log('===> [2/4] Building Desktop App (TypeScript + Vite) & Checking Leaks...');
   execSync('pnpm --filter aura-desktop build', { stdio: 'inherit', env });
   checkAudioEngineGuard();

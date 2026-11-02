@@ -335,6 +335,21 @@ specs     SPECS.md S1.1 (owner, in parallel) ───────────�
   - `library/scan.rs`: `scan_folder_recursive`, `resolve_path_case_insensitive`, and media resolution helpers.
 - All checks pass cleanly: workspace cargo tests (including pitch golden test), release checks (`pnpm check-release`), dev harness smoke walk (`pnpm harness:smokewalk`), and full verification (`pnpm verify`).
 
+### 1.2 Generated IPC types (2026-11-02)
+
+- Successfully spiked and integrated `tauri-specta` v2.0.0-rc.26 (`specta` v2.0.0-rc.26, `specta-typescript` v0.0.13) across workspace crates (`karaoke-core`, `karaoke-audio`, `aura-karaoke`).
+- Derived `specta::Type` on domain structs and enums across the workspace (`Song`, `SongHeader`, `SongLine`, `Note`, `NoteType`, `PitchResult`, `AudioDeviceInfo`, `ChannelRoute`, `PlaybackState`, `UiSoundKind`, `PlayerPitchEvent`, `AudioEngineState`, `SongSummary`, `AppError`).
+- Configured `tauri_specta::Builder` with `disable_serde_phases()`, `dangerously_cast_bigints_to_number()`, and `semantic_types(enable_lossless_floats)`.
+- Implemented typed events via `tauri_specta::Event`:
+  - `MicPitchEvent` (`mic_pitch_detected`)
+  - `PlayerPitchEvent` (`player_pitch_detected`)
+  - `PlaybackState` (`playback-tick`)
+- Generated and committed `apps/desktop/src/ipc/bindings.ts` and `apps/desktop/src/ipc/debug_bindings.ts`.
+- Rewrote `apps/desktop/src/services/api.ts` and `main.tsx` to use typed `commands` and `events` from `../ipc`; eliminated all raw string `invoke('…')` calls in frontend app code.
+- Cleaned `apps/desktop/src/types.ts` to re-export IPC types and hold only frontend-only UI types (`MicConfig`, `PlayerConfig`, `ActiveSinger`, `ScoreStats`, etc.).
+- Added `export_bindings` binary (`pnpm bindings`) and staleness check step to `scripts/verify.ts` (`git diff --exit-code apps/desktop/src/ipc/bindings.ts apps/desktop/src/ipc/debug_bindings.ts`).
+- Verification passed: `cargo test --workspace`, `pnpm check-release` (confirmed 0 leak of debug tools into production bundle), `pnpm harness:smokewalk`, and `pnpm verify`.
+
 ### Carried over from Phase 0 (2026-11-02)
 
 Not measured in Phase 0 (see the review in `PHASE_0.md` Findings); do them in 1.5, which touches the engine's device watcher anyway:

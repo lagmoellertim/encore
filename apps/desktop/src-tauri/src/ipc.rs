@@ -1,0 +1,112 @@
+use crate::commands;
+use std::path::Path;
+
+pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
+    let semantic = specta_typescript::semantic::Configuration::default().enable_lossless_floats();
+
+    tauri_specta::Builder::<tauri::Wry>::new()
+        .dangerously_cast_bigints_to_number()
+        .disable_serde_phases()
+        .semantic_types(semantic)
+        .commands(tauri_specta::collect_commands![
+            commands::mics::get_audio_devices,
+            commands::mics::start_mic_stream,
+            commands::mics::stop_mic_stream,
+            commands::mics::start_microphone,
+            commands::mics::stop_microphone,
+            commands::mics::start_player_mic,
+            commands::mics::stop_player_mic,
+            commands::mics::stop_all_mics,
+            commands::library::scan_library,
+            commands::library::open_folder_dialog,
+            commands::library::get_library_folders,
+            commands::library::add_library_folder,
+            commands::library::remove_library_folder,
+            commands::library::get_media_base64,
+            commands::library::load_song_file,
+            commands::library::parse_ultrastar_raw,
+            commands::playback::start_media_playback,
+            commands::playback::pause_media_playback,
+            commands::playback::resume_media_playback,
+            commands::playback::seek_media_playback,
+            commands::playback::stop_media_playback,
+            commands::playback::get_runtime_flags,
+            commands::playback::set_media_master_volume,
+            commands::playback::set_media_vocal_volume,
+            commands::playback::get_media_playback_state,
+            commands::playback::preview_play,
+            commands::playback::preview_stop,
+            commands::playback::ui_sound,
+            commands::playback::ui_sound_config,
+        ])
+        .events(tauri_specta::collect_events![
+            commands::mics::MicPitchEvent,
+            karaoke_audio::PlayerPitchEvent,
+            karaoke_audio::PlaybackState,
+        ])
+}
+
+#[cfg(debug_assertions)]
+pub fn create_debug_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
+    let semantic = specta_typescript::semantic::Configuration::default().enable_lossless_floats();
+
+    tauri_specta::Builder::<tauri::Wry>::new()
+        .dangerously_cast_bigints_to_number()
+        .disable_serde_phases()
+        .semantic_types(semantic)
+        .commands(tauri_specta::collect_commands![
+            commands::debug::record_voice_debug_sample,
+            commands::debug::save_pitch_debug_trace,
+            commands::debug::debug_console,
+            commands::debug::debug_state,
+            commands::debug::debug_inject_pitch,
+        ])
+}
+
+pub fn export_ts_bindings(output_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = std::fs::create_dir_all(output_dir);
+    let builder = create_specta_builder();
+    builder.export(
+        specta_typescript::Typescript::default(),
+        output_dir.join("bindings.ts"),
+    )?;
+
+    #[cfg(debug_assertions)]
+    {
+        let debug_builder = create_debug_specta_builder();
+        let debug_path = output_dir.join("debug_bindings.ts");
+        debug_builder.export(specta_typescript::Typescript::default(), &debug_path)?;
+
+        // Rename export const commands -> export const debugCommands for clarity
+        if let Ok(content) = std::fs::read_to_string(&debug_path) {
+            let replaced = content.replace("export const commands = {", "export const debugCommands = {");
+            let _ = std::fs::write(&debug_path, replaced);
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_export_bindings() {
+        let temp_dir = std::env::temp_dir().join(format!("aura_bindings_{}", std::process::id()));
+        export_ts_bindings(&temp_dir).unwrap();
+        let content = std::fs::read_to_string(temp_dir.join("bindings.ts")).unwrap();
+        assert!(content.contains("scanLibrary"));
+        assert!(content.contains("startMediaPlayback"));
+        assert!(content.contains("micPitchDetected"));
+
+        #[cfg(debug_assertions)]
+        {
+            let debug_content = std::fs::read_to_string(temp_dir.join("debug_bindings.ts")).unwrap();
+            assert!(debug_content.contains("debugCommands"));
+            assert!(debug_content.contains("debugState"));
+        }
+
+        let _ = std::fs::remove_dir_all(temp_dir);
+    }
+}

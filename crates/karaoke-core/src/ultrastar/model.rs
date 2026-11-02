@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub enum NoteType {
     /// Regular note ':'
     Regular,
@@ -45,10 +45,11 @@ impl NoteType {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct Note {
     pub player: u8,
     pub note_type: NoteType,
+    #[specta(type = i32)]
     pub start_beat: i64,
     pub duration_beats: u32,
     pub pitch: i32,
@@ -65,11 +66,13 @@ impl Note {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct Line {
     pub player: u8,
     pub notes: Vec<Note>,
+    #[specta(type = i32)]
     pub start_beat: i64,
+    #[specta(type = i32)]
     pub end_beat: i64,
     pub start_ms: f64,
     pub end_ms: f64,
@@ -81,13 +84,14 @@ impl Line {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct BpmChange {
+    #[specta(type = i32)]
     pub beat: i64,
     pub bpm: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, specta::Type)]
 pub struct SongHeader {
     pub title: String,
     pub artist: String,
@@ -113,7 +117,7 @@ pub struct SongHeader {
     pub p2_name: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct Song {
     pub header: SongHeader,
     pub lines: Vec<Line>,

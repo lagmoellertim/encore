@@ -16,7 +16,7 @@ const TAB_WAV: &[u8] = include_bytes!("../assets/ui-sounds/tab.wav");
 const TOGGLE_WAV: &[u8] = include_bytes!("../assets/ui-sounds/toggle.wav");
 const START_WAV: &[u8] = include_bytes!("../assets/ui-sounds/start.wav");
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum UiSoundKind {
     Navigate,
@@ -465,14 +465,14 @@ impl SongSession {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct BusGains {
     pub music: f32,
     pub preview: f32,
     pub sfx: f32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct AudioEngineState {
     pub active_sources: Vec<String>,
     pub bus_gains: BusGains,

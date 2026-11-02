@@ -1,109 +1,31 @@
-export type NoteType = 'Regular' | 'Golden' | 'Freestyle' | 'Rap' | 'RapGolden';
+// Re-exported generated IPC / Backend types from Specta
+export type {
+  NoteType,
+  ChannelRoute,
+  Note,
+  Line,
+  SongHeader,
+  Song,
+  SongSummary,
+  MicPitchEvent,
+  PlayerPitchEvent,
+  AudioDeviceInfo,
+  MediaSessionInfo,
+  PlaybackState,
+  RuntimeFlags,
+  UiSoundKind,
+  AppError,
+} from './ipc';
 
-export type ChannelRoute = 'All' | 'LeftOnly' | 'RightOnly';
+export type { AudioEngineState, BusGains } from './ipc/debug_bindings';
 
-export interface Note {
-  player: number;
-  note_type: NoteType;
-  start_beat: number;
-  duration_beats: number;
-  pitch: number;
-  lyric: string;
-  start_ms: number;
-  duration_ms: number;
-  end_ms: number;
-}
+import type { ChannelRoute, PitchResult as RustPitchResult } from './ipc';
 
-export interface Line {
-  player: number;
-  notes: Note[];
-  start_beat: number;
-  end_beat: number;
-  start_ms: number;
-  end_ms: number;
-}
+export type PitchResult = RustPitchResult & {
+  receivedAt?: number; // client-side timestamp in ms from performance.now()
+};
 
-export interface SongHeader {
-  title: string;
-  artist: string;
-  mp3: string;
-  vocals?: string;
-  bpm: number;
-  gap: number;
-  cover?: string;
-  background?: string;
-  video?: string;
-  videogap?: number;
-  genre?: string;
-  year?: number;
-  language?: string;
-  edition?: string;
-  creator?: string;
-  p1_name?: string;
-  p2_name?: string;
-}
-
-export interface Song {
-  header: SongHeader;
-  lines: Line[];
-  total_duration_ms: number;
-  min_pitch: number;
-  max_pitch: number;
-  is_duet: boolean;
-}
-
-export interface SongSummary {
-  id: string;
-  path: string;
-  title: string;
-  artist: string;
-  bpm: number;
-  duration_ms: number;
-  cover?: string;
-  video?: string;
-  mp3?: string;
-  vocals?: string;
-  preview_mp3?: string;
-  preview_start_ms?: number;
-  genre?: string;
-  year?: number;
-  language?: string;
-  note_count: number;
-  has_golden_notes: boolean;
-  is_duet: boolean;
-  p1_name?: string;
-  p2_name?: string;
-}
-
-export interface PitchResult {
-  frequency: number;
-  clarity: number;
-  rms: number;
-  midi_note: number;
-  semitone: number;
-  cents_offset: number;
-  note_name: string;
-  receivedAt?: number; // timestamp in ms from performance.now()
-}
-
-export interface MicPitchEvent {
-  mic_id: string;
-  pitch: PitchResult;
-}
-
-export interface PlayerPitchEvent {
-  player: number;
-  pitch: PitchResult;
-}
-
-export interface AudioDeviceInfo {
-  id: string;
-  name: string;
-  display_name: string;
-  default: boolean;
-  max_channels: number;
-}
-
+// Frontend-only UI and Game state types
 export interface MicConfig {
   id: string; // e.g. "mic-1"
   name: string; // e.g. "Cyan Wireless"
@@ -203,40 +125,3 @@ export interface MatchResults {
   p2Config?: PlayerConfig;
   difficulty?: PitchDifficulty;
 }
-
-export interface MediaSessionInfo {
-  video_stream_url?: string;
-  duration_ms: number;
-}
-
-export interface PlaybackState {
-  position_ms: number;
-  duration_ms: number;
-  is_playing: boolean;
-  finished: boolean;
-  vocal_volume: number;
-  master_volume?: number;
-}
-
-export interface RuntimeFlags {
-  headless: boolean;
-  muted: boolean;
-}
-
-export type UiSoundKind = 'navigate' | 'confirm' | 'cancel' | 'tab' | 'toggle' | 'start';
-
-export interface BusGains {
-  music: number;
-  preview: number;
-  sfx: number;
-}
-
-export interface AudioEngineState {
-  active_sources: string[];
-  bus_gains: BusGains;
-  master_gain: number;
-  output_device?: string;
-}
-
-
-
