@@ -447,4 +447,14 @@ Spike execution in `tools/dev-harness/spike.ts` confirmed all 6 items without ne
 - Updated dev harness `smokewalk.ts` to verify `get_runtime_flags` returns `muted: true`, `playback_state.master_volume === 0`, and playback position advances past 3000 ms.
 - `./scripts/verify.sh` PASSED across all 4 stages.
 
+### 0.8 Delete dead code (2026-11-02)
+
+- Deleted `apps/desktop/src/components/SettingsView.tsx` (1.4k lines, superseded by `ConsoleSettingsDeck.tsx`).
+- Deleted `apps/desktop/src/components/ui/GameControls.tsx` (only used by `SettingsView.tsx`).
+- Deleted `apps/desktop/src/components/Navbar.tsx` (unused).
+- Removed untracked empty folder `plugins/example-downloader/`.
+- Verified no unused exports or broken imports were introduced in `api.ts` or `types.ts`.
+- Full verification passed (`cargo test --workspace`, frontend build, dev harness self-test, and native Tauri e2e test) as well as the dev harness smokewalk with fake mic with 0 errors.
+
+
 
