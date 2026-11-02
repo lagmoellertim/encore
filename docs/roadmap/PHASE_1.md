@@ -1,13 +1,13 @@
 # Phase 1 — Foundations
 
-> **Status:** planned · 2026-11-02 · Part of [../ROADMAP.md](../ROADMAP.md). Song file format: [SONG_FORMAT.md](SONG_FORMAT.md).
+> **Status:** approved, ready to start · 2026-11-02 · Part of [../ROADMAP.md](../ROADMAP.md). Song file format: [SONG_FORMAT.md](SONG_FORMAT.md).
 > **Assumes Phase 0 is done:** dev harness, logging, fake mics, golden pitch test, pnpm + shared build caches, all audio in the Rust engine; no vocal FX / echo / monitor / AI sync / legacy plugin system; debug tools debug-only.
 > **Goal:** the skeleton every new screen plugs into. Rust owns data and logic behind typed commands and events; the frontend gets one input router, one focus manager and a new app shell. **Still no new user-facing screens** (those are Phase 2), but the legacy screens run inside the new shell, on the new data layer.
 
 ## Exit criteria
 
 1. Specs for the global frame, Library, Get Ready, Sing (+ Pause) and Results are written and approved, and the input map is one table that the guidelines, the concept and the code agree on.
-2. `lib.rs` is split into modules; every command and event the frontend uses has **generated** TypeScript types, and `verify.sh` fails when the bindings are stale.
+2. `lib.rs` is split into modules; every command and event the frontend uses has **generated** TypeScript types, and `pnpm verify` fails when the bindings are stale.
 3. All persistent data lives in one SQLite database in the app data dir. `localStorage` is used only for the per-screen UI conveniences listed in 1.5. `library_folders.json` is gone.
 4. Mics are a Rust-side registry addressed by **mic number**; the `player: u8` (P1/P2) mic API is gone.
 5. The library is an indexed table with a query API that returns a page from a 10,000-song library in < 50 ms.
@@ -17,9 +17,9 @@
 
 ## Rules
 
-Same as Phase 0: one changeset = one commit in dependency order, app always runnable, `verify.sh` + harness smoke walk before each commit, findings at the end instead of widening a changeset. Development and testing happen on macOS, but every decision must work on Windows and Linux too: each changeset is reviewed against the platform checklist in `docs/PLATFORMS.md`, and anything platform-specific goes behind one Rust module with an implementation (or a documented "not supported") for each of the three.
+Same as Phase 0: one changeset = one commit in dependency order, app always runnable, `pnpm verify` + harness smoke walk before each commit, findings at the end instead of widening a changeset. Development and testing happen on macOS, but every decision must work on Windows and Linux too: each changeset is reviewed against the platform checklist in `docs/PLATFORMS.md`, and anything platform-specific goes behind one Rust module with an implementation (or a documented "not supported") for each of the three.
 
-Three tracks can run in parallel: **docs/specs** (1.0 → 1.1), **backend** (1.2 → 1.7), **frontend** (1.8 → 1.9). They meet in 1.10 (the shell needs mic levels, settings, router and focus) and 1.11 (components need the approved specs).
+Three tracks can run in parallel: **docs/specs** (1.0 → 1.1, can start right away), **backend** (1.2 → 1.7), **frontend** (1.8a → 1.9, starts once 1.3 has landed). They meet in 1.10 (the shell needs mic levels, settings, router and focus) and 1.11 (components need the approved specs).
 
 The Phase 1 table in `ROADMAP.md` follows this order (it adds the specs and the mic registry, and moves the input model before the shell).
 
@@ -110,6 +110,7 @@ Each spec lists the **design-system components** it needs (input for 1.12) and t
 src-tauri/src/
 ├── lib.rs            run(): builder, Tauri plugins, state, handler registration only
 ├── state.rs          AppState
+├── paths.rs          the one app data dir resolver (moved from lib.rs; see below)
 ├── error.rs          AppError { code, message } → serialised to the frontend (replaces Result<_, String>)
 ├── commands/
 │   ├── library.rs    folders, scan, song load
@@ -117,10 +118,12 @@ src-tauri/src/
 │   ├── playback.rs   media playback
 │   └── debug.rs      debug-only commands (cfg(debug_assertions))
 └── library/
-    └── scan.rs       folder walking, file resolution (resolve_*_file), demo songs
+    └── scan.rs       folder walking, file resolution (resolve_*_file, resolve_path_case_insensitive)
 ```
 
 No behaviour change, no command renamed. `AppError` gets introduced with codes for the errors that exist today (`not_found`, `io`, `parse`, `device`, `internal`).
+
+`paths.rs` holds `resolve_app_data_dir` (Phase 0 cleanup): one folder, `<OS data dir>/<identifier>` like Tauri's `app_data_dir()`, `AURA_DATA_DIR` override in debug builds only. Everything that writes to disk (store, UI sound overrides, debug captures) takes its path from here; nothing calls `dirs::data_dir()` or `app.path().app_data_dir()` on its own.
 
 **Done when:** build, tests and the smoke walk pass; `lib.rs` < 150 lines.
 
@@ -130,7 +133,7 @@ No behaviour change, no command renamed. `AppError` gets introduced with codes f
 | --- | --- |
 | Tool | **Spike first** (half a day): `tauri-specta` v2 (typed commands *and* events, generates `bindings.ts`). Fallback if its Tauri 2 support is too unstable: `ts-rs` for types + a hand-written thin `invoke` wrapper per command. |
 | Output | `apps/desktop/src/ipc/bindings.ts` (generated, committed). `services/api.ts` re-exports or wraps it; hand-written duplicates in `types.ts` are deleted as their Rust source gets `#[derive(Type)]`. |
-| Staleness check | Debug builds regenerate on startup; `verify.sh` gains a step that regenerates and fails on `git diff --exit-code apps/desktop/src/ipc/bindings.ts`. |
+| Staleness check | Debug builds regenerate on startup; `pnpm verify` (`scripts/verify.ts`) gains a step that regenerates and fails on `git diff --exit-code apps/desktop/src/ipc/bindings.ts`. |
 | Events | Every emitted event (`mic_pitch_detected`, `player_pitch_detected`, playback tick, scan progress, …) becomes a typed event. |
 
 **Done when:** no command is called through a raw string `invoke('…')` outside `ipc/`, and `types.ts` only holds frontend-only types.
@@ -140,7 +143,7 @@ No behaviour change, no command renamed. `AppError` gets introduced with codes f
 | Topic | Decision |
 | --- | --- |
 | Crate | `rusqlite` with `bundled` (no system SQLite dependency) behind a `Store` type in a new crate **`karaoke-store`** (pure Rust, testable without Tauri). |
-| Location | `<app data dir>/aura.db` (Tauri `app_data_dir()`). Debug builds: `AURA_DATA_DIR` overrides it; the harness gets a `data_dir` option (default: a fresh temp dir per `app_start`, so tests never see the developer's data). |
+| Location | `<app data dir>/aura.db` (from `paths.rs`, 1.2). Debug builds: `AURA_DATA_DIR` overrides it; the harness gets a `data_dir` option (default: a fresh temp dir per `app_start`, so tests never see the developer's data). |
 | Migrations | Numbered SQL files embedded with `include_str!`, applied in order using `PRAGMA user_version`. Never edited after release, only appended. |
 | Concurrency | One connection behind a mutex on a dedicated thread; commands send requests over a channel. WAL mode. |
 | Old data | Not migrated (`localStorage`, `library_folders.json`). On first start with the new store, everything starts at defaults. |
@@ -173,7 +176,7 @@ How a rescan matches files to known songs, first rule that matches wins:
 | Moved / renamed / re-downloaded | path is new, `notes_fingerprint` equals a song whose file is gone | same id, path updated |
 | Moved **and** edited | path new, fingerprint new, exactly **one** vanished song with the same `meta_key` | same id (logged as "re-linked") |
 | Anything else | — | new id; ambiguous cases are never merged |
-| Two files with identical fingerprints at once (duplicate copies) | — | both are indexed and the second one is flagged `duplicate_of` (shown once in the library; duplicate handling UI comes later) |
+| Two files with identical fingerprints at once (duplicate copies) | — | both are indexed; the one indexed later (then: the longer `txt_path`, then the lexically larger one) is flagged `duplicate_of` the other, so the choice is the same on every rescan (shown once in the library; duplicate handling UI comes later) |
 
 Songs whose files disappear are kept as `missing` for 30 days, so their scores come back if the folder returns (e.g. an external drive); after that they're deleted along with their records.
 
@@ -201,12 +204,12 @@ Mics are numbered, persisted, and owned by Rust. Players no longer appear in the
 | Identity and rebinding | On every device scan, configured mics are matched to devices in this order:<ol><li>**Same `device_id`:** connected.</li><li>**Id gone, exactly one unassigned device with the same name and channel count:** rebind to it (e.g. the same mic in another USB port) and log it.</li><li>**Several candidates** (identical mics that all moved): mark the mic "needs identifying". Mic check (Phase 4; until then the legacy mic page) asks people to sing into it, using `mic_first_voice`.</li><li>**Nothing:** missing.</li></ol>Two configured mics never bind to the same device + channel. |
 | Duplicates | Identical devices all appear, with the display suffix from 0.17 ("USB Audio Device (2)"); the UI always shows the mic number and colour first, so duplicates are distinguishable on screen. |
 | Commands | `mics_list`, `mic_add(device_id, channel) → number` (lowest free number), `mic_remove(number)`, `mic_set_gain(number, gain)`, `mic_swap(a, b)`, `input_devices_list`. |
-| Hot-plug | Device list polled every 2 s (CPAL has no reliable change notifications on macOS); `mics_changed` event when a mic connects or disappears. |
-| Capture: listen leases | **Mics are open only while something actually listens.** A screen acquires a lease, `mics_listen({ mics: 'all' \| number[], mode: 'level' \| 'pitch' }) → lease_id`, and releases it on leave (`mics_release(lease_id)`; the frontend wraps this in a `useMicListening(...)` hook that releases on unmount). Rust opens a mic's input stream while at least one lease covers it, runs pitch detection only while a `pitch` lease exists, and closes the stream when the last lease goes. So the macOS mic indicator is on only on Get Ready, Sing, Mic check and the Settings mic page. A watchdog drops leases whose webview went away (reload, crash). |
+| Hot-plug | Device list polled every 2 s (CPAL has no reliable change notifications on macOS); `mics_changed` event when a mic connects or disappears. **One device watcher** in `karaoke-audio` for inputs and the output: the `AudioEngine` already polls the default output every 500 ms (0.18); both move into the same thread. Enumeration on ALSA can be slow or probe devices: measure it on Linux when a machine is at hand, and back off if a scan takes longer than the interval. |
+| Capture: listen leases | **Mics are open only while something actually listens.** A screen acquires a lease, `mics_listen({ mics: 'all' \| number[], mode: 'level' \| 'pitch' }) → lease_id`, and releases it on leave (`mics_release(lease_id)`; the frontend wraps this in a `useMicListening(...)` hook that releases on unmount). Rust opens a mic's input stream while at least one lease covers it, runs pitch detection only while a `pitch` lease exists, and closes the stream when the last lease goes. So the macOS mic indicator is on only on Get Ready, Sing, Mic check and the Settings mic page. Leases belong to the webview that took them: Rust drops all of a webview's leases when it loads a page (Tauri `on_page_load`: reload, crash recovery) or is destroyed, so no heartbeat is needed. Replaces the stream tokens the legacy `start_mic_stream` got in the Phase 0 cleanup. |
 | Levels | `mic_levels` event at 20 Hz while a lease is active: `{ number, rms, voiced }[]`. Feeds Get Ready meters, the header strip on listening screens and "sing to add a mic". |
 | Presence without listening | Device enumeration (every 2 s, no stream opened) drives `mics_changed { number, connected }`. Outside listening screens the header strip shows connected / missing only. |
 | "Who is singing" probe | `mic_first_voice(lease_id, timeout_ms, exclude[]) → number` (needs a `level` lease) resolves with the first mic that voices above a threshold for 300 ms; used by Get Ready's "+ Add a mic" (Phase 2) and Mic check (Phase 4). |
-| Removed | `start_player_mic(player: u8)`, `stop_player_mic`, `start_microphone`/`stop_microphone`, `start_mic_stream`/`stop_mic_stream` once the legacy screens use the registry. `player_pitch_detected` becomes `mic_pitch { number, … }`. |
+| Removed | `start_player_mic(player: u8)`, `stop_player_mic`, `start_microphone`/`stop_microphone`, `start_mic_stream`/`stop_mic_stream` once the legacy screens use the registry. `player_pitch_detected` becomes `mic_pitch { number, … }`. `debug_inject_pitch` and the harness `inject_pitch` take a mic number instead of the legacy `"mic-1"` / `"mic-2"` ids, in the same changeset. |
 | Legacy adapter | The legacy lobby/gameplay map P1 → mic 1, P2 → mic 2 through a small adapter until they are deleted in Phase 2. The legacy Settings "Mics" page is rewired to the registry; it is the **stopgap mic setup** until Mic check / First run land in Phase 4. |
 | Fake mics | Phase 0's fake mics appear as input devices and can be added like any other, so all of this is testable in the harness. |
 
@@ -220,11 +223,10 @@ Mics are numbered, persisted, and owned by Rust. Players no longer appear in the
 | Query | `library_query { shelf, sort, text?, offset, limit } → { songs: SongSummary[], total }`. Shelves: `all`, `favorites`, `recent` (last 30 played), `new` (added in the last 14 days), `duets`, `never_sung`, `decade:<1980>`, `genre:<g>`, `language:<l>`. Sorts: `title`, `artist`, `year`, `added`, `most_sung`. |
 | Search | `text` matches title/artist by word prefix and substring (diacritics-insensitive) and lyrics by word; each hit says where it matched (`title` / `artist` / `lyrics` + snippet). No typo tolerance in v1. Ranking and matching sit behind one `SearchIndex` trait, so typo-tolerant search (wanted later) can replace it without touching the API. |
 | Helpers | `library_shelves() → [{ id, label, count }]`, `library_letters(shelf, sort) → letters with songs` (A–Z rail), `library_song(id)` (detail incl. best score + holder), `favorite_set(song_id, on)`. |
-| Media URLs | `SongSummary` carries file paths; the frontend turns them into URLs with Tauri's asset protocol (`convertFileSrc`). `get_media_base64` (media over IPC as base64) is removed. |
+| Media URLs | `SongSummary` carries file paths; the frontend turns them into URLs with Tauri's asset protocol (`convertFileSrc`). `get_media_base64` (media over IPC as base64) is removed. The asset protocol scope today is the whole disk (`"scope": ["**"]`, `csp: null` in `tauri.conf.json`): it becomes empty in the config and Rust allows each library folder at runtime (`asset_protocol_scope().allow_directory(path, true)` on startup and on `add_library_folder`, `forbid` on removal). |
 | Song model | Format-agnostic core (see [SONG_FORMAT.md](SONG_FORMAT.md), option B): `Song` has indexed parts with names instead of `player: u8`; `karaoke-core::ultrastar` becomes the only importer behind `import(path) → (Song, warnings)`, implementing the official UltraStar 1.x spec (incl. `#VERSION`) plus lenient legacy parsing. Parse warnings are stored per song. User files are never rewritten in v1 (later header writes by plugins go through one `SongWriter`, see `SONG_FORMAT.md`). |
-| Demo songs | `create_bundled_demo_songs` no longer runs on every scan; it becomes a command used by First run (Phase 4). |
 | Legacy | Legacy song select calls `library_query` (shelf `all`, large page) and drops its own filtering code. |
-| Perf test | A generator script (`tools/gen-library.ts`) writes N minimal UltraStar songs to a temp dir; a Rust bench/test asserts: full scan of 10k songs < 10 s cold, incremental rescan with no changes < 1 s, any `library_query` page < 50 ms. |
+| Perf test | The synthetic library generator (`tools/dev-harness/test-library.ts`, already used by the harness and e2e) gains a size parameter and writes N minimal UltraStar songs to a temp dir; a Rust bench/test asserts: full scan of 10k songs < 10 s cold, incremental rescan with no changes < 1 s, any `library_query` page < 50 ms. |
 
 **Done when:** the perf targets hold, the harness `library` tool uses `library_query`, and the legacy song select works on it.
 
@@ -256,7 +258,7 @@ One place turns raw input into semantic actions.
 | Device + family | `useInputDevice()` returns `{ device: 'pad' \| 'key' \| 'mouse', padFamily }`; glyph components use both. |
 | Repeat | Held directions repeat after 320 ms, then every 110 ms (today's values); stick dead zone 0.5. |
 | Scoping | Handlers register on a **scope stack**: screen scope, overlay scopes pushed on top. Only the top scope receives actions (overlays capture input). |
-| Guards | Text field focused → letters, Q/E/F/M/P and arrows-left/right go to the field; Esc/Enter/arrows-up/down still route. Never `preventDefault` with Cmd/Ctrl/Alt held, except Cmd/Ctrl+F for search. |
+| Guards | Text field focused → **every key that types or edits text goes to the field**: printable characters (incl. Space, `/`, and the shortcut letters Q/E/F/S/M/P), Backspace/Delete (Backspace is *not* Back there), Left/Right, Home/End. Only Esc, Enter, Up/Down and Tab still route. Never `preventDefault` with Cmd/Ctrl/Alt held, except Cmd/Ctrl+F for search. |
 | Sounds | The router triggers UI sounds (`ui_sound`, Rust engine since Phase 0.18) on move / confirm / back / tab; volume and mute come from Rust settings (1.5), not from the frontend. |
 | Harness | `press_pad` (via `debug_pad`, 1.8a) and `press` (keys) both go through the router. |
 | Text input | Rules for every text field (search, guest names, plugin options later): **physical keyboard** always types straight into the focused field. **Pad:** focusing a field opens the in-app on-screen keyboard (1.11); the field shows live results after every character, so 2–4 letters are usually enough. **Platform keyboards** (Steam's floating keyboard on SteamOS) are a later addition and replace the in-app one only where available (see Later in `ROADMAP.md`). Search is diacritics-insensitive, so the keyboard needs accents only for names. |
@@ -330,7 +332,7 @@ docs      1.0 ─► 1.1 ──────────────────�
 backend   1.2 ─► 1.3 ─► 1.4 ─┬─► 1.5 ─┐                              │
                              ├─► 1.6 ─┼─────────────► 1.10 ─► 1.11 ◄─┘ ─► 1.12
                              └─► 1.7 ─┘                ▲
-frontend  1.8a ─► 1.8 ─► 1.9 ──────────────────────────┘
+frontend         (1.3) ─► 1.8a ─► 1.8 ─► 1.9 ──────────┘
 ```
 
 - 1.2 → 1.3 first: everything after uses generated types and `AppError`.
@@ -364,4 +366,11 @@ frontend  1.8a ─► 1.8 ─► 1.9 ──────────────�
 
 ## Findings
 
-*(filled in while executing Phase 1)*
+### Carried over from Phase 0 (2026-11-02)
+
+Not measured in Phase 0 (see the review in `PHASE_0.md` Findings); do them in 1.6, which touches the engine's device watcher anyway:
+
+- Song position vs wall time over 60 s, against the pre-0.18 behaviour.
+- Switching the macOS output device during a song keeps it playing.
+- Key press → UI sound latency, target < 30 ms (Phase 0 risk table).
+- `wdio` logs `tauri-service before() failed … reading 'bind'` on every e2e run although the spec passes; look at it when 1.10 changes the e2e flow.
