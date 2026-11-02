@@ -314,3 +314,14 @@ Spike execution in `tools/dev-harness/spike.ts` confirmed all 6 items without ne
   - `selftest.ts`: Automated self-test executing full lifecycle sequence (`app_start` → `read_screen` → `press` → `screenshot` → `eval_js` → `logs` → `app_restart` → `app_stop`).
 - Added Dev Harness self-test as stage `[3/4]` in `scripts/verify.sh`.
 - `./scripts/verify.sh` PASSED across all 4 stages (Rust tests: 36 passed, Frontend build: passed in 1.88s, Dev harness self-test: passed, Native UI E2E test: 1 passed in 4.6s).
+
+### 0.5 Debug commands; remove embedded MCP server (2026-11-02)
+
+- Registered debug-only Tauri commands under `#[cfg(debug_assertions)]`:
+  - `debug_state`: Returns active mics, playback state, library paths, scanned song count, and discovered plugins.
+  - `debug_inject_pitch`: Emits synthetic `mic_pitch_detected` and `player_pitch_detected` events with realistic `PitchResult` (MIDI, clarity, RMS, frequency, semitone, cents, note name).
+  - Moved `record_voice_debug_sample` and `save_pitch_debug_trace` to the same debug-only block.
+- Deleted embedded MCP server (`apps/desktop/src-tauri/src/mcp/`), `--mcp` CLI argument, `AURA_MCP_PORT` handling, and daemon (`scripts/aurakaraoke-mcp-daemon.mjs`). `grep -r "mcp::" apps/desktop/src-tauri` returns 0 results.
+- Updated `.mcp.json` and `opencode.json` to point directly to `tools/dev-harness/main.ts`.
+- Smoke walk (`tools/dev-harness/smokewalk.ts`) completed cleanly through the harness (song select → lobby → playback → inject pitch → pause → quit) with 0 errors.
+- `./scripts/verify.sh` PASSED across all 4 stages.

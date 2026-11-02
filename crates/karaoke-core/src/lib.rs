@@ -6,7 +6,7 @@ pub mod ultarstar_format {
 }
 pub mod ultrastar;
 
-pub use pitch::{match_pitch, PitchDetector, PitchResult};
+pub use pitch::{match_pitch, midi_to_frequency, midi_to_note_name, PitchDetector, PitchResult};
 pub use scoring::{RatingGrade, ScoreCalculator, ScoreStats};
 pub use ultrastar::{
     calculate_beat_to_ms, decode_song_bytes, parse_ultrastar_txt, serialize_to_ultrastar_txt, Line,

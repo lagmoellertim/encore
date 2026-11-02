@@ -3,7 +3,7 @@
     "aurakaraoke": {
       "type": "stdio",
       "command": "node",
-      "args": ["./scripts/aurakaraoke-mcp-daemon.mjs"]
+      "args": ["tools/dev-harness/main.ts"]
     }
   }
 }

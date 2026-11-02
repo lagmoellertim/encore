@@ -14,8 +14,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
 
-pub mod mcp;
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MediaSessionInfo {
     pub video_stream_url: Option<String>,
@@ -1143,6 +1141,7 @@ fn set_vocal_fx_settings(
     Ok(())
 }
 
+#[cfg(debug_assertions)]
 #[tauri::command]
 fn record_voice_debug_sample(duration_seconds: Option<f32>) -> Result<String, String> {
     let dur = duration_seconds.unwrap_or(5.0);
@@ -1153,6 +1152,7 @@ fn record_voice_debug_sample(duration_seconds: Option<f32>) -> Result<String, St
     Ok(path_str)
 }
 
+#[cfg(debug_assertions)]
 #[tauri::command]
 fn save_pitch_debug_trace(trace_json: String) -> Result<String, String> {
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
@@ -1175,6 +1175,96 @@ fn debug_console(level: String, message: String, stack: Option<String>) {
         "debug" => tracing::debug!(target: "webview", "{}", msg),
         _ => tracing::info!(target: "webview", "{}", msg),
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DebugState {
+    pub active_mics: Vec<String>,
+    pub playback_state: Option<PlaybackState>,
+    pub library_paths: Vec<String>,
+    pub library_song_count: usize,
+    pub plugins: Vec<PluginManifest>,
+}
+
+#[cfg(debug_assertions)]
+#[tauri::command]
+async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, String> {
+    let mics = state
+        .active_mics
+        .lock()
+        .map_err(|e| e.to_string())?
+        .keys()
+        .cloned()
+        .collect();
+
+    let playback_state = {
+        let player = state.media_player.lock().await;
+        player.as_ref().map(|p| p.state())
+    };
+
+    let paths = state
+        .library_paths
+        .lock()
+        .map_err(|e| e.to_string())?
+        .clone();
+
+    let mut scanned_songs = Vec::new();
+    for p in &paths {
+        scan_folder_recursive(p, &mut scanned_songs);
+    }
+
+    let library_paths = paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
+    let plugins = state.plugin_host.discover_plugins().await.unwrap_or_default();
+
+    Ok(DebugState {
+        active_mics: mics,
+        playback_state,
+        library_paths,
+        library_song_count: scanned_songs.len(),
+        plugins,
+    })
+}
+
+#[cfg(debug_assertions)]
+#[tauri::command]
+fn debug_inject_pitch(
+    app: AppHandle,
+    mic_id: String,
+    midi: f32,
+    clarity: Option<f32>,
+    rms: Option<f32>,
+) -> Result<(), String> {
+    let clarity = clarity.unwrap_or(0.9);
+    let rms = rms.unwrap_or(0.1);
+    let frequency = karaoke_core::midi_to_frequency(midi);
+    let semitone = midi.round() as i32;
+    let cents_offset = (midi - semitone as f32) * 100.0;
+    let note_name = karaoke_core::midi_to_note_name(semitone);
+
+    let pitch = PitchResult {
+        frequency,
+        clarity,
+        rms,
+        midi_note: midi,
+        semitone,
+        cents_offset,
+        note_name,
+    };
+
+    let event = MicPitchEvent {
+        mic_id: mic_id.clone(),
+        pitch: pitch.clone(),
+    };
+
+    let _ = app.emit("mic_pitch_detected", &event);
+
+    if mic_id == "mic-1" || mic_id == "1" {
+        let _ = app.emit("player_pitch_detected", &PlayerPitchEvent { player: 1, pitch: pitch.clone() });
+    } else if mic_id == "mic-2" || mic_id == "2" {
+        let _ = app.emit("player_pitch_detected", &PlayerPitchEvent { player: 2, pitch: pitch.clone() });
+    }
+
+    Ok(())
 }
 
 pub fn run() {
@@ -1210,17 +1300,8 @@ pub fn run() {
         test_monitor_stream: Arc::new(Mutex::new(None)),
     };
 
-    let is_mcp_stdio = std::env::args().any(|a| a == "--mcp");
     let is_headless = std::env::args().any(|a| a == "--headless") || std::env::var("AURA_HEADLESS").map(|v| v == "1" || v == "true").unwrap_or(false);
     let is_muted = std::env::args().any(|a| a == "--no-audio" || a == "--mute") || std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false);
-
-    let mcp_port: u16 = std::env::var("AURA_MCP_PORT")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(4000);
-
-    let state_stdio = state.clone();
-    let state_http = state.clone();
 
     if is_muted {
         // Mute master monitor and output gain
@@ -1233,36 +1314,17 @@ pub fn run() {
 
     #[cfg(debug_assertions)]
     {
-        if !is_mcp_stdio {
-            builder = builder.plugin(tauri_plugin_wdio::init());
-        }
+        builder = builder.plugin(tauri_plugin_wdio::init());
         builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
     }
 
     builder = builder.setup(move |app| {
         use tauri::Manager;
-        let handle = app.handle().clone();
-        let handle_http = app.handle().clone();
-
         if is_headless {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.hide();
             }
         }
-
-        if is_mcp_stdio {
-            tauri::async_runtime::spawn(async move {
-                mcp::run_stdio_mcp(handle, state_stdio).await;
-            });
-        } else {
-            #[cfg(debug_assertions)]
-            {
-                tauri::async_runtime::spawn(async move {
-                    mcp::run_http_mcp(handle_http, state_http, mcp_port).await;
-                });
-            }
-        }
-
         Ok(())
     });
 
@@ -1305,10 +1367,16 @@ pub fn run() {
             run_room_echo_calibration,
             get_vocal_fx_settings,
             set_vocal_fx_settings,
+            #[cfg(debug_assertions)]
             record_voice_debug_sample,
+            #[cfg(debug_assertions)]
             save_pitch_debug_trace,
             #[cfg(debug_assertions)]
             debug_console,
+            #[cfg(debug_assertions)]
+            debug_state,
+            #[cfg(debug_assertions)]
+            debug_inject_pitch,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

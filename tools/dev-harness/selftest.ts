@@ -50,6 +50,26 @@ async function runSelfTest() {
       throw new Error(`eval_js returned ${evalRes}, expected 2`);
     }
 
+    // 5b. app_state & inject_pitch
+    console.log('[Dev Harness] Testing app_state...');
+    const stateRes = await tools.appState();
+    console.log(`[Dev Harness] app_state result:`, JSON.stringify(stateRes));
+    if (!stateRes || typeof stateRes.library_song_count !== 'number') {
+      throw new Error(`app_state returned invalid data: ${JSON.stringify(stateRes)}`);
+    }
+
+    console.log('[Dev Harness] Testing inject_pitch...');
+    const pitchRes = await tools.injectPitch({
+      mic_id: 'mic-1',
+      midi: 60.0,
+      duration_ms: 50,
+      interval_ms: 10,
+    });
+    console.log(`[Dev Harness] inject_pitch result:`, pitchRes);
+    if (pitchRes.packets_sent < 1) {
+      throw new Error('inject_pitch failed to send packets');
+    }
+
     // 6. logs
     console.log('[Dev Harness] 6. Testing logs...');
     const logsRes = tools.getLogs({ limit: 50 });
