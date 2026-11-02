@@ -543,6 +543,20 @@ Spike execution in `tools/dev-harness/spike.ts` confirmed all 6 items without ne
 - Verified pitch detection invariants: 10-run `pitch_golden` test in `karaoke-audio` passed bit-identically (700 frames, 0 diffs).
 - Full verification passed (`cargo test --workspace` [24 tests passed], frontend build [0 errors], dev harness `selftest.ts`, dev harness `smokewalk.ts` with fake mic [0 errors], and native Tauri UI test `./scripts/test-tauri-ui.sh`).
 
+### 0.11 Cut echo cancellation (2026-11-02)
+
+- Deleted `crates/karaoke-audio/src/echo_canceller.rs` (`AcousticEchoCanceller`, `SpeakerReferenceBuffer`, `measure_acoustic_delay`, `calibrate_room_acoustics`, and configs).
+- Removed `echo_canceller` module and re-export from `crates/karaoke-audio/src/lib.rs`.
+- Removed echo canceller and speaker reference from `crates/karaoke-audio/src/input.rs` (`MicProcessor`, `MicPitchStream`, `start_mic_pitch_tracking_full`). The F9 debug voice capture remains unified inside `MicProcessor` (capturing all mics).
+- Added unit test `test_voice_debug_recording_produces_wav` in `crates/karaoke-audio/src/input.rs` verifying that `start_voice_debug_recording` + `MicProcessor::process_samples` produces a valid WAV file.
+- Cleaned `crates/karaoke-audio/src/playback.rs`: removed `reference_buffer`, `ref_mono_batch`, and the reference push from `AudioPlaybackEngine`, `render_output_samples`, and `MediaPlaybackManager`.
+- Removed `speaker_reference` and `echo_config` from `AppState` and commands `get_echo_cancellation_settings`, `set_echo_cancellation_settings`, and `run_room_echo_calibration` from `apps/desktop/src-tauri/src/lib.rs`.
+- Removed `EchoCancellerConfig`, `EchoCalibrationResult`, and related API functions from `apps/desktop/src/types.ts` and `apps/desktop/src/services/api.ts`.
+- Removed `'echo'` category, its settings card, calibration trigger, and `ShieldCheck` icon from `apps/desktop/src/components/settings/ConsoleSettingsDeck.tsx`.
+- Updated `AGENTS.md` repo map removing echo canceller.
+- Verified pitch detection invariants: 10-run `pitch_golden` test in `karaoke-audio` passed bit-identically (700 frames, 0 diffs).
+- Full verification passed (`cargo test --workspace` [22 tests passed], frontend build [0 errors], dev harness `selftest.ts` [all 8 steps passed], dev harness `smokewalk.ts` with fake mic [0 errors], and native Tauri UI test `./scripts/test-tauri-ui.sh`).
+
 
 
 

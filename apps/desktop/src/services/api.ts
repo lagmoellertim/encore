@@ -13,8 +13,6 @@ import {
   MediaSessionInfo,
   PlaybackState,
   RuntimeFlags,
-  EchoCancellerConfig,
-  EchoCalibrationResult,
 } from '../types';
 
 export { isTauri, convertFileSrc };
@@ -474,36 +472,6 @@ export async function listenPlaybackTick(callback: (state: PlaybackState) => voi
     });
   }
   return () => {};
-}
-
-export async function getEchoCancellationSettings(): Promise<EchoCancellerConfig> {
-  if (isTauri()) {
-    return await invoke<EchoCancellerConfig>('get_echo_cancellation_settings');
-  }
-  return {
-    enabled: true,
-    aggressiveness: 1.0,
-    dynamic_gate_coupling: 0.35,
-  };
-}
-
-export async function setEchoCancellationSettings(config: EchoCancellerConfig): Promise<void> {
-  if (isTauri()) {
-    await invoke('set_echo_cancellation_settings', { config });
-  }
-}
-
-export async function runRoomEchoCalibration(micId?: string): Promise<EchoCalibrationResult> {
-  if (isTauri()) {
-    return await invoke<EchoCalibrationResult>('run_room_echo_calibration', { micId });
-  }
-  return {
-    delay_ms: 28.5,
-    delay_samples: 1257,
-    coupling_ratio: 0.32,
-    correlation_score: 0.88,
-    description: 'Simulated acoustic calibration: 28.5ms latency, 32% coupling',
-  };
 }
 
 export async function recordVoiceDebugSample(durationSeconds: number = 5.0): Promise<string> {

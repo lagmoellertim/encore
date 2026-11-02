@@ -13,8 +13,6 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
-use crate::echo_canceller::SpeakerReferenceBuffer;
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlaybackState {
     pub position_ms: f64,
@@ -730,7 +728,6 @@ pub struct AudioPlaybackEngine {
     is_playing: Arc<AtomicBool>,
     is_finished: Arc<AtomicBool>,
     backing: StreamingAudio,
-    reference_buffer: Arc<SpeakerReferenceBuffer>,
 }
 
 impl Drop for AudioPlaybackEngine {
@@ -749,17 +746,7 @@ impl AudioPlaybackEngine {
         initial_vocal_volume: f32,
         start_ms: f64,
     ) -> Result<Self> {
-        Self::new_full(backing, vocals, initial_vocal_volume, start_ms, None, None)
-    }
-
-    pub fn new_with_reference(
-        backing: StreamingAudio,
-        vocals: Option<StreamingAudio>,
-        initial_vocal_volume: f32,
-        start_ms: f64,
-        reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
-    ) -> Result<Self> {
-        Self::new_full(backing, vocals, initial_vocal_volume, start_ms, reference_buffer, None)
+        Self::new_full(backing, vocals, initial_vocal_volume, start_ms, None)
     }
 
     pub fn new_full(
@@ -767,7 +754,6 @@ impl AudioPlaybackEngine {
         vocals: Option<StreamingAudio>,
         initial_vocal_volume: f32,
         start_ms: f64,
-        reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
         initial_master_gain: Option<f32>,
     ) -> Result<Self> {
         let host = cpal::default_host();
@@ -804,23 +790,15 @@ impl AudioPlaybackEngine {
         let backing_cb = backing.clone();
         let vocals_cb = vocals;
 
-        let reference_buffer = reference_buffer.unwrap_or_else(|| {
-            Arc::new(SpeakerReferenceBuffer::new(sample_rate, 1.5))
-        });
-        let reference_cb = Arc::clone(&reference_buffer);
-
         let running = Arc::new(AtomicBool::new(true));
         let running_thread = Arc::clone(&running);
 
         let (ready_tx, ready_rx) = crossbeam_channel::bounded::<Result<(), String>>(1);
 
         let thread = std::thread::spawn(move || {
-            let mut ref_mono_batch = Vec::with_capacity(512);
-
             let stream_res = device.build_output_stream(
                 &config,
                 move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                    ref_mono_batch.clear();
                     let b_lock = backing_cb.samples.read();
                     let v_lock = vocals_cb.as_ref().map(|v| v.samples.read());
                     let is_active = is_playing_cb.load(Ordering::Relaxed);
@@ -838,13 +816,8 @@ impl AudioPlaybackEngine {
                         v_lock.as_ref().map(|v| v.as_slice()),
                         vocal_gain_val,
                         master_gain_val,
-                        &mut ref_mono_batch,
                         &is_finished_cb,
                     );
-
-                    if is_active && !ref_mono_batch.is_empty() {
-                        reference_cb.push_samples(&ref_mono_batch);
-                    }
                 },
                 |err| {
                     tracing::error!("CPAL audio playback stream error: {:?}", err);
@@ -881,7 +854,6 @@ impl AudioPlaybackEngine {
                 is_playing,
                 is_finished,
                 backing,
-                reference_buffer,
             }),
             Ok(Err(err)) => Err(anyhow::anyhow!("Failed to start audio playback: {}", err)),
             Err(_) => Err(anyhow::anyhow!("Playback thread initialization failed")),
@@ -900,7 +872,6 @@ impl AudioPlaybackEngine {
         vocals_samples: Option<&[f32]>,
         vocal_gain: f32,
         master_gain: f32,
-        ref_mono_batch: &mut Vec<f32>,
         is_finished: &AtomicBool,
     ) {
         let b_gain = 1.0 - (vocal_gain * 0.3);
@@ -912,7 +883,6 @@ impl AudioPlaybackEngine {
                 if frame.len() > 1 {
                     frame[1] = 0.0;
                 }
-                ref_mono_batch.push(0.0);
                 continue;
             }
 
@@ -944,24 +914,16 @@ impl AudioPlaybackEngine {
                 if frame.len() > 1 {
                     frame[1] = out_r;
                 }
-
-                // Speaker reference for AEC: ONLY accompaniment music (backing + guide vocals).
-                ref_mono_batch.push((music_l + music_r) * 0.5);
             } else {
                 frame[0] = 0.0;
                 if frame.len() > 1 {
                     frame[1] = 0.0;
                 }
-                ref_mono_batch.push(0.0);
                 if backing_is_finished {
                     is_finished.store(true, Ordering::SeqCst);
                 }
             }
         }
-    }
-
-    pub fn reference_buffer(&self) -> Arc<SpeakerReferenceBuffer> {
-        Arc::clone(&self.reference_buffer)
     }
 
     pub fn clock(&self) -> AudioClock {
@@ -1056,30 +1018,6 @@ impl MediaPlaybackManager {
             start_ms,
             None,
             None,
-            None,
-        )
-        .await
-    }
-
-    pub async fn start_with_reference(
-        backing_path: String,
-        vocals_path: Option<String>,
-        video_path_or_url: Option<String>,
-        videogap_ms: Option<f64>,
-        initial_vocal_volume: f32,
-        start_ms: f64,
-        reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
-    ) -> Result<Self> {
-        Self::start_full(
-            backing_path,
-            vocals_path,
-            video_path_or_url,
-            videogap_ms,
-            initial_vocal_volume,
-            start_ms,
-            reference_buffer,
-            None,
-            None,
         )
         .await
     }
@@ -1091,7 +1029,6 @@ impl MediaPlaybackManager {
         videogap_ms: Option<f64>,
         initial_vocal_volume: f32,
         start_ms: f64,
-        reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
         pitch_shift_semitones: Option<i32>,
         initial_master_gain: Option<f32>,
     ) -> Result<Self> {
@@ -1123,7 +1060,6 @@ impl MediaPlaybackManager {
             vocals,
             initial_vocal_volume,
             start_ms,
-            reference_buffer,
             initial_master_gain,
         )?;
         let clock = audio.clock();
@@ -1149,10 +1085,6 @@ impl MediaPlaybackManager {
         audio.play();
 
         Ok(Self { audio, video })
-    }
-
-    pub fn reference_buffer(&self) -> Arc<SpeakerReferenceBuffer> {
-        self.audio.reference_buffer()
     }
 
     pub fn video_stream_url(&self) -> Option<String> {
@@ -1207,7 +1139,6 @@ mod tests {
     fn test_muted_playback_produces_zero_samples_while_position_advances() {
         let current_frame = AtomicUsize::new(0);
         let is_finished = AtomicBool::new(false);
-        let mut ref_batch = Vec::new();
 
         // 100 stereo frames of loud audio (amplitude 0.8)
         let backing_samples: Vec<f32> = (0..200).map(|i| if i % 2 == 0 { 0.8 } else { -0.8 }).collect();
@@ -1224,7 +1155,6 @@ mod tests {
             None,
             0.5, // vocal_gain
             0.0, // master_gain = 0.0 (MUTED)
-            &mut ref_batch,
             &is_finished,
         );
 
@@ -1245,7 +1175,6 @@ mod tests {
             None,
             0.5,
             1.0, // master_gain = 1.0 (UNMUTED)
-            &mut ref_batch,
             &is_finished,
         );
 

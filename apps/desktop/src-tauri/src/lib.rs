@@ -1,9 +1,9 @@
 use crossbeam_channel::unbounded;
 use karaoke_audio::{
     list_input_devices, start_mic_pitch_tracking_full,
-    AudioDeviceInfo, ChannelRoute, EchoCalibrationResult, EchoCancellerConfig,
+    AudioDeviceInfo, ChannelRoute,
     MediaPlaybackManager, MicPitchStream, PlaybackState,
-    PlayerPitchEvent, SpeakerReferenceBuffer,
+    PlayerPitchEvent,
 };
 use karaoke_core::{decode_song_bytes, parse_ultrastar_txt, PitchResult, Song};
 use karaoke_plugin_host::{PluginHost, PluginManifest, SongDownloadResult, SongSearchResult};
@@ -55,8 +55,6 @@ pub struct AppState {
     pub plugin_host: Arc<PluginHost>,
     pub library_paths: Arc<Mutex<Vec<PathBuf>>>,
     pub media_player: Arc<tokio::sync::Mutex<Option<MediaPlaybackManager>>>,
-    pub speaker_reference: Arc<SpeakerReferenceBuffer>,
-    pub echo_config: Arc<Mutex<EchoCancellerConfig>>,
 }
 
 pub fn get_default_user_library_dir() -> PathBuf {
@@ -159,14 +157,11 @@ fn start_mic_stream(
     }
 
     let (tx, rx) = unbounded::<PitchResult>();
-    let echo_cfg = state.echo_config.lock().map(|c| c.clone()).unwrap_or_default();
     let stream = start_mic_pitch_tracking_full(
         device_id.as_deref(),
         channel,
         gain,
         tx,
-        Some(Arc::clone(&state.speaker_reference)),
-        Some(echo_cfg),
     )
     .map_err(|e| e.to_string())?;
     mics.insert(mic_id.clone(), stream);
@@ -728,7 +723,6 @@ async fn start_media_playback(
         videogap_ms,
         initial_vocal_volume.unwrap_or(if is_muted { 0.0 } else { 0.5 }),
         start_ms.unwrap_or(0.0),
-        Some(Arc::clone(&state.speaker_reference)),
         pitch_shift_semitones,
         Some(master_gain),
     )
@@ -845,44 +839,6 @@ async fn set_media_vocal_volume(state: State<'_, AppState>, volume: f32) -> Resu
 async fn get_media_playback_state(state: State<'_, AppState>) -> Result<Option<PlaybackState>, String> {
     let lock = state.media_player.lock().await;
     Ok(lock.as_ref().map(|p| p.state()))
-}
-
-#[tauri::command]
-fn get_echo_cancellation_settings(state: State<'_, AppState>) -> Result<EchoCancellerConfig, String> {
-    state.echo_config.lock().map(|c| c.clone()).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn set_echo_cancellation_settings(
-    state: State<'_, AppState>,
-    config: EchoCancellerConfig,
-) -> Result<(), String> {
-    let mut cfg_lock = state.echo_config.lock().map_err(|e| e.to_string())?;
-    *cfg_lock = config.clone();
-
-    // Propagate to any active microphone streams
-    if let Ok(mics) = state.active_mics.lock() {
-        for stream in mics.values() {
-            stream.update_echo_config(config.clone());
-        }
-    }
-    Ok(())
-}
-
-#[tauri::command]
-async fn run_room_echo_calibration(
-    state: State<'_, AppState>,
-    _mic_id: Option<String>,
-) -> Result<EchoCalibrationResult, String> {
-    let result = karaoke_audio::calibrate_room_acoustics(Arc::clone(&state.speaker_reference)).await;
-
-    // Update stored echo configuration with calibrated values
-    if let Ok(mut cfg) = state.echo_config.lock() {
-        cfg.manual_delay_ms = Some(result.delay_ms);
-        cfg.dynamic_gate_coupling = result.coupling_ratio.max(0.20);
-    }
-
-    Ok(result)
 }
 
 #[cfg(debug_assertions)]
@@ -1028,15 +984,11 @@ pub fn run() {
     let plugins_dir = get_default_plugins_dir();
     let initial_paths = load_saved_library_paths();
 
-    let speaker_reference = Arc::new(SpeakerReferenceBuffer::new(44100, 2.0));
-
     let state = AppState {
         active_mics: Arc::new(Mutex::new(HashMap::new())),
         plugin_host: Arc::new(PluginHost::new(plugins_dir)),
         library_paths: Arc::new(Mutex::new(initial_paths)),
         media_player: Arc::new(tokio::sync::Mutex::new(None)),
-        speaker_reference,
-        echo_config: Arc::new(Mutex::new(EchoCancellerConfig::default())),
     };
 
     let is_headless = std::env::args().any(|a| a == "--headless") || std::env::var("AURA_HEADLESS").map(|v| v == "1" || v == "true").unwrap_or(false);
@@ -1091,9 +1043,6 @@ pub fn run() {
             set_media_master_volume,
             set_media_vocal_volume,
             get_media_playback_state,
-            get_echo_cancellation_settings,
-            set_echo_cancellation_settings,
-            run_room_echo_calibration,
             #[cfg(debug_assertions)]
             record_voice_debug_sample,
             #[cfg(debug_assertions)]

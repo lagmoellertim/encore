@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Mic,
-  ShieldCheck,
   Users,
   FolderOpen,
   Sliders,
@@ -21,8 +20,6 @@ import {
   MicConfig,
   PlayerConfig,
   PitchResult,
-  EchoCancellerConfig,
-  EchoCalibrationResult,
   PitchDifficulty,
   PITCH_DIFFICULTY_CONFIGS,
 } from '../../types';
@@ -33,16 +30,12 @@ import {
   removeLibraryFolder,
   openFolderDialog,
   startIndividualMic,
-  getEchoCancellationSettings,
-  setEchoCancellationSettings,
-  runRoomEchoCalibration,
 } from '../../services/api';
 import { gameSound } from '../../audio/gameAudio';
 import { useGameInput } from '../../hooks/useGameInput';
 
 export type SettingsCategory =
   | 'mics'
-  | 'echo'
   | 'players'
   | 'library'
   | 'latency'
@@ -89,19 +82,9 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
   const [livePitch, setLivePitch] = useState<PitchResult | null>(null);
   const activeTestCleanupRef = useRef<(() => void) | null>(null);
 
-  // Echo cancellation
-  const [echoConfig, setEchoConfig] = useState<EchoCancellerConfig>({
-    enabled: true,
-    aggressiveness: 1.0,
-    dynamic_gate_coupling: 0.35,
-  });
-  const [calibrationResult, setCalibrationResult] = useState<EchoCalibrationResult | null>(null);
-  const [isCalibrating, setIsCalibrating] = useState(false);
-
   useEffect(() => {
     fetchAudioDevices().then(setDevices).catch(console.warn);
     getLibraryFolders().then(setLibraryFolders).catch(console.warn);
-    getEchoCancellationSettings().then(setEchoConfig).catch(console.warn);
 
     return () => {
       stopTestingMic();
@@ -148,12 +131,6 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
       label: 'Microphones & Audio',
       icon: <Mic className="w-5 h-5" />,
       desc: 'Pair USB/XLR microphones, assign audio hardware interfaces, channels, and test live vocal pitch tracking.',
-    },
-    {
-      id: 'echo',
-      label: 'Echo Cancellation',
-      icon: <ShieldCheck className="w-5 h-5" />,
-      desc: 'Speaker bleed suppression and acoustic room delay calibration.',
     },
     {
       id: 'latency',
@@ -399,71 +376,6 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
                       </div>
                     );
                   })}
-                </div>
-              </div>
-            )}
-
-            {/* Echo Cancellation */}
-            {activeCategory === 'echo' && (
-              <div className="space-y-6">
-                <div className="p-6 rounded-2xl bg-black/40 border border-white/10 flex items-center justify-between">
-                  <div>
-                    <span className="text-sm font-black text-white uppercase tracking-wider block">
-                      Acoustic Echo Cancellation
-                    </span>
-                    <span className="text-xs text-slate-400">
-                      Prevents TV background music from scoring false singing notes
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = !echoConfig.enabled;
-                      setEchoConfig((prev) => ({ ...prev, enabled: next }));
-                      setEchoCancellationSettings({ ...echoConfig, enabled: next }).catch(console.warn);
-                    }}
-                    className={`px-5 py-2 rounded-xl text-xs font-black uppercase transition-all cursor-pointer ${
-                      echoConfig.enabled
-                        ? 'bg-cyan-500 text-black shadow-[0_0_15px_#06B6D4]'
-                        : 'bg-white/10 text-slate-400'
-                    }`}
-                  >
-                    {echoConfig.enabled ? 'Enabled' : 'Disabled'}
-                  </button>
-                </div>
-
-                {/* Room Calibration Button */}
-                <div className="p-6 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3">
-                  <span className="text-sm font-black text-white uppercase tracking-wider block">
-                    Room Acoustic Latency Sweep
-                  </span>
-                  <p className="text-xs text-slate-400">
-                    Plays a safe acoustic chirp to calculate the physical air distance between TV speakers and microphones.
-                  </p>
-                  <button
-                    type="button"
-                    disabled={isCalibrating}
-                    onClick={async () => {
-                      setIsCalibrating(true);
-                      try {
-                        const res = await runRoomEchoCalibration(testingMicId || undefined);
-                        setCalibrationResult(res);
-                      } catch (e) {
-                        console.warn(e);
-                      } finally {
-                        setIsCalibrating(false);
-                      }
-                    }}
-                    className="px-6 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-extrabold text-xs uppercase tracking-wider shadow cursor-pointer disabled:opacity-50"
-                  >
-                    {isCalibrating ? 'Calibrating Room...' : 'Run Room Echo Calibration'}
-                  </button>
-
-                  {calibrationResult && (
-                    <div className="mt-3 p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-300 text-xs font-mono">
-                      Measured Latency: <strong>{calibrationResult.delay_ms.toFixed(1)} ms</strong> | Coupling: {Math.round(calibrationResult.coupling_ratio * 100)}%
-                    </div>
-                  )}
                 </div>
               </div>
             )}

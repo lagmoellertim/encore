@@ -1,4 +1,3 @@
-use crate::echo_canceller::{AcousticEchoCanceller, EchoCancellerConfig, SpeakerReferenceBuffer};
 use anyhow::Context;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::StreamConfig;
@@ -21,8 +20,8 @@ static DEBUG_SESSION: parking_lot::Mutex<Option<DebugRecordingSession>> = parkin
 pub fn start_voice_debug_recording(duration_secs: f32, file_path: &str) -> Result<(), String> {
     let mut lock = DEBUG_SESSION.lock();
     *lock = Some(DebugRecordingSession {
-        buffer: Vec::with_capacity((duration_secs.max(1.0) * 48000.0) as usize),
-        target_samples: (duration_secs.max(1.0) * 48000.0) as usize,
+        buffer: Vec::with_capacity((duration_secs.max(0.05) * 48000.0) as usize),
+        target_samples: (duration_secs.max(0.05) * 48000.0) as usize,
         sample_rate: 44100,
         file_path: file_path.to_string(),
     });
@@ -169,7 +168,7 @@ pub fn get_fake_mic_specs() -> Vec<FakeMicSpec> {
 }
 
 /// Dedicated per-chunk microphone processor encapsulating gain boost, soft limiting,
-/// echo cancellation, mic monitoring, sample accumulation and MPM pitch detection.
+/// sample accumulation, debug voice capture and MPM pitch detection.
 pub struct MicProcessor {
     sample_rate: u32,
     channels: usize,
@@ -178,7 +177,6 @@ pub struct MicProcessor {
     pitch_detector: PitchDetector,
     sample_accumulator: Vec<f32>,
     pitch_sender: Option<Sender<PitchResult>>,
-    canceller: Option<Arc<parking_lot::Mutex<AcousticEchoCanceller>>>,
 }
 
 impl MicProcessor {
@@ -192,24 +190,6 @@ impl MicProcessor {
         mic_gain: f32,
         pitch_sender: Option<Sender<PitchResult>>,
     ) -> Self {
-        Self::with_aec(
-            sample_rate,
-            channels,
-            target_channel,
-            mic_gain,
-            pitch_sender,
-            None,
-        )
-    }
-
-    pub fn with_aec(
-        sample_rate: u32,
-        channels: usize,
-        target_channel: u32,
-        mic_gain: f32,
-        pitch_sender: Option<Sender<PitchResult>>,
-        canceller: Option<Arc<parking_lot::Mutex<AcousticEchoCanceller>>>,
-    ) -> Self {
         Self {
             sample_rate,
             channels: channels.max(1),
@@ -218,7 +198,6 @@ impl MicProcessor {
             pitch_detector: PitchDetector::new(sample_rate),
             sample_accumulator: Vec::with_capacity(Self::WINDOW_SIZE * 2),
             pitch_sender,
-            canceller,
         }
     }
 
@@ -278,22 +257,12 @@ impl MicProcessor {
             }
         }
 
-        // Process through Acoustic Echo Canceller if active
-        let signal: Vec<f32> = if let Some(ref c_lock) = self.canceller {
-            let mut cleaned = vec![0.0f32; mono_chunk.len()];
-            let mut c = c_lock.lock();
-            let _ = c.process_samples(&mono_chunk, &mut cleaned);
-            cleaned
-        } else {
-            mono_chunk
-        };
-
         // Debug voice recording capture
         {
             let mut session_opt = DEBUG_SESSION.lock();
             if let Some(session) = session_opt.as_mut() {
                 session.sample_rate = self.sample_rate;
-                session.buffer.extend_from_slice(&signal);
+                session.buffer.extend_from_slice(&mono_chunk);
                 if session.buffer.len() >= session.target_samples {
                     let path = session.file_path.clone();
                     let buf = std::mem::take(&mut session.buffer);
@@ -310,7 +279,7 @@ impl MicProcessor {
             }
         }
 
-        self.sample_accumulator.extend_from_slice(&signal);
+        self.sample_accumulator.extend_from_slice(&mono_chunk);
 
         let mut results = Vec::new();
         while self.sample_accumulator.len() >= Self::WINDOW_SIZE {
@@ -425,7 +394,6 @@ pub fn list_input_devices() -> Result<Vec<AudioDeviceInfo>, anyhow::Error> {
 pub struct MicPitchStream {
     running: Arc<AtomicBool>,
     _thread: Option<std::thread::JoinHandle<()>>,
-    canceller: Option<Arc<parking_lot::Mutex<AcousticEchoCanceller>>>,
 }
 
 impl Drop for MicPitchStream {
@@ -442,12 +410,6 @@ impl MicPitchStream {
     pub fn stop(&self) {
         self.running.store(false, Ordering::SeqCst);
     }
-
-    pub fn update_echo_config(&self, config: EchoCancellerConfig) {
-        if let Some(ref c) = self.canceller {
-            c.lock().update_config(config);
-        }
-    }
 }
 
 pub fn start_mic_pitch_tracking(
@@ -455,25 +417,7 @@ pub fn start_mic_pitch_tracking(
     channel: Option<u32>,
     pitch_sender: Sender<PitchResult>,
 ) -> Result<MicPitchStream, anyhow::Error> {
-    start_mic_pitch_tracking_with_aec(device_id, channel, None, pitch_sender, None, None)
-}
-
-pub fn start_mic_pitch_tracking_with_aec(
-    device_id: Option<&str>,
-    channel: Option<u32>,
-    gain: Option<f32>,
-    pitch_sender: Sender<PitchResult>,
-    reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
-    echo_config: Option<EchoCancellerConfig>,
-) -> Result<MicPitchStream, anyhow::Error> {
-    start_mic_pitch_tracking_full(
-        device_id,
-        channel,
-        gain,
-        pitch_sender,
-        reference_buffer,
-        echo_config,
-    )
+    start_mic_pitch_tracking_full(device_id, channel, None, pitch_sender)
 }
 
 fn start_fake_mic_pitch_tracking(
@@ -481,8 +425,6 @@ fn start_fake_mic_pitch_tracking(
     channel: Option<u32>,
     gain: Option<f32>,
     pitch_sender: Sender<PitchResult>,
-    reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
-    echo_config: Option<EchoCancellerConfig>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let p = std::path::Path::new(path);
     let resolved = if p.is_absolute() || p.exists() {
@@ -508,21 +450,12 @@ fn start_fake_mic_pitch_tracking(
     let target_channel = channel.unwrap_or(0);
     let mic_gain = gain.unwrap_or(2.5).clamp(0.5, 8.0);
 
-    let canceller_arc = reference_buffer.map(|ref_buf| {
-        Arc::new(parking_lot::Mutex::new(AcousticEchoCanceller::new(
-            ref_buf,
-            echo_config.unwrap_or_default(),
-        )))
-    });
-    let canceller_cb = canceller_arc.clone();
-
-    let mut processor = MicProcessor::with_aec(
+    let mut processor = MicProcessor::new(
         sample_rate,
         channels,
         target_channel,
         mic_gain,
         Some(pitch_sender),
-        canceller_cb,
     );
 
     let running = Arc::new(AtomicBool::new(true));
@@ -563,7 +496,6 @@ fn start_fake_mic_pitch_tracking(
     Ok(MicPitchStream {
         running,
         _thread: Some(thread),
-        canceller: canceller_arc,
     })
 }
 
@@ -572,8 +504,6 @@ pub fn start_mic_pitch_tracking_full(
     channel: Option<u32>,
     gain: Option<f32>,
     pitch_sender: Sender<PitchResult>,
-    reference_buffer: Option<Arc<SpeakerReferenceBuffer>>,
-    echo_config: Option<EchoCancellerConfig>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     // Check if a fake mic should be used
     let fake_mics = get_fake_mic_specs();
@@ -605,8 +535,6 @@ pub fn start_mic_pitch_tracking_full(
             channel,
             gain,
             pitch_sender,
-            reference_buffer,
-            echo_config,
         );
     }
 
@@ -648,8 +576,6 @@ pub fn start_mic_pitch_tracking_full(
                             channel,
                             gain,
                             pitch_sender,
-                            reference_buffer,
-                            echo_config,
                         );
                     } else {
                         return Err(anyhow::anyhow!("Input device '{}' not found", target_id));
@@ -669,8 +595,6 @@ pub fn start_mic_pitch_tracking_full(
                         channel,
                         gain,
                         pitch_sender,
-                        reference_buffer,
-                        echo_config,
                     );
                 }
                 return Err(anyhow::anyhow!("No default input device available"));
@@ -688,25 +612,16 @@ pub fn start_mic_pitch_tracking_full(
     let running = Arc::new(AtomicBool::new(true));
     let running_clone = running.clone();
 
-    let canceller_arc = reference_buffer.map(|ref_buf| {
-        Arc::new(parking_lot::Mutex::new(AcousticEchoCanceller::new(
-            ref_buf,
-            echo_config.unwrap_or_default(),
-        )))
-    });
-    let canceller_cb = canceller_arc.clone();
-
     let (ready_tx, ready_rx) = crossbeam_channel::bounded::<Result<(), String>>(1);
 
     let thread = std::thread::spawn(move || {
         let mic_gain = gain.unwrap_or(2.5).clamp(0.5, 8.0);
-        let mut processor = MicProcessor::with_aec(
+        let mut processor = MicProcessor::new(
             sample_rate,
             channels,
             target_channel,
             mic_gain,
             Some(pitch_sender),
-            canceller_cb,
         );
         let thread_running = running_clone.clone();
 
@@ -746,9 +661,46 @@ pub fn start_mic_pitch_tracking_full(
         Ok(Ok(())) => Ok(MicPitchStream {
             running,
             _thread: Some(thread),
-            canceller: canceller_arc,
         }),
         Ok(Err(err)) => Err(anyhow::anyhow!("Failed to start microphone: {}", err)),
         Err(_) => Err(anyhow::anyhow!("Audio thread initialization failed")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_voice_debug_recording_produces_wav() {
+        let temp_dir = std::env::temp_dir();
+        let test_wav = temp_dir.join("test_debug_recording.wav");
+        let test_wav_str = test_wav.to_string_lossy().to_string();
+
+        let _ = std::fs::remove_file(&test_wav);
+
+        // Request 0.1s of recording (at 48kHz = 4800 samples)
+        start_voice_debug_recording(0.1, &test_wav_str).expect("Failed to start recording");
+        assert!(is_voice_debug_recording());
+
+        let mut processor = MicProcessor::new(48000, 1, 0, 1.0, None);
+        let samples = vec![0.25f32; 5000];
+        let _ = processor.process_samples(&samples);
+
+        // Allow background thread to finish writing
+        let mut written = false;
+        for _ in 0..50 {
+            if test_wav.exists() {
+                written = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+
+        assert!(written, "WAV file must be written to disk");
+        let metadata = std::fs::metadata(&test_wav).expect("Metadata");
+        assert!(metadata.len() > 44, "WAV header + data must be written");
+
+        let _ = std::fs::remove_file(&test_wav);
     }
 }

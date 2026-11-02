@@ -243,20 +243,5 @@ export interface RuntimeFlags {
   muted: boolean;
 }
 
-export interface EchoCancellerConfig {
-  enabled: boolean;
-  aggressiveness: number;
-  manual_delay_ms?: number;
-  dynamic_gate_coupling: number;
-}
-
-export interface EchoCalibrationResult {
-  delay_ms: number;
-  delay_samples: number;
-  coupling_ratio: number;
-  correlation_score: number;
-  description: string;
-}
-
 
 

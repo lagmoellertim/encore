@@ -49,7 +49,7 @@ karaoke_ai/
 │   │   ├── src/ultrastar/          # UltraStar .txt model & parser (beats, golden/freestyle/rap notes, ms timing)
 │   │   └── src/scoring/            # Scoring rules
 │   ├── karaoke-audio/              # CPAL mic capture (input.rs), Symphonia playback & master clock (playback.rs),
-│   │                               # FFmpeg video (video.rs), echo canceller, pitch shift
+│   │                               # FFmpeg video (video.rs), pitch shift, DSP (soft_clip)
 │   └── karaoke-plugin-host/        # JSON-RPC 2.0 subprocess host for plugins (manifest, protocol, runner)
 ├── apps/desktop/
 │   ├── src-tauri/src/
