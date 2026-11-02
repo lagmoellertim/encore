@@ -73,6 +73,12 @@ async function runSmokeWalk() {
     const state = await tools.appState();
     console.log('[Smoke Walk] Playback state during gameplay:', state.playback_state);
     console.log('[Smoke Walk] Active mics during gameplay:', state.active_mics);
+    // Duet: both fake mics must still be open once the lobby has gone
+    for (const micId of ['mic-1', 'mic-2']) {
+      if (!state.active_mics.includes(micId)) {
+        throw new Error(`Expected ${micId} to be active during duet gameplay, got ${JSON.stringify(state.active_mics)}`);
+      }
+    }
     if (state.playback_state) {
       if (state.playback_state.master_volume !== 0) {
         throw new Error(`Expected master_volume to be 0 in muted mode, got ${state.playback_state.master_volume}`);

@@ -50,7 +50,8 @@ pub struct MicPitchEvent {
 
 #[derive(Clone)]
 pub struct AppState {
-    pub active_mics: Arc<Mutex<HashMap<String, MicPitchStream>>>,
+    /// Open mic streams by mic id, each with the token returned by the start that opened it.
+    pub active_mics: Arc<Mutex<HashMap<String, (u64, MicPitchStream)>>>,
     pub library_paths: Arc<Mutex<Vec<PathBuf>>>,
     pub media_player: Arc<tokio::sync::Mutex<Option<MediaPlaybackManager>>>,
     pub audio_engine: Arc<AudioEngine>,
@@ -68,18 +69,32 @@ pub fn get_default_user_library_dir() -> PathBuf {
     }
 }
 
+static APP_DATA_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// The one app data folder every subsystem uses (UI sound overrides, debug captures,
+/// library folders). Same location as Tauri's `app_data_dir()`: `<data dir>/<identifier>`.
+/// Debug builds: `AURA_DATA_DIR` overrides it.
+fn resolve_app_data_dir(identifier: &str) -> PathBuf {
+    #[cfg(debug_assertions)]
+    if let Ok(custom) = std::env::var("AURA_DATA_DIR") {
+        let trimmed = custom.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+    dirs::data_dir()
+        .map(|d| d.join(identifier))
+        .unwrap_or_else(|| PathBuf::from(identifier))
+}
+
+fn app_data_dir() -> &'static Path {
+    APP_DATA_DIR.get().expect("app data dir is resolved at the start of run()")
+}
+
 fn get_config_file_path() -> PathBuf {
-    let local = PathBuf::from("library_folders.json");
-    if local.exists() {
-        return local;
-    }
-    if let Some(data) = dirs::data_dir() {
-        let app_dir = data.join("AuraKaraoke");
-        let _ = std::fs::create_dir_all(&app_dir);
-        app_dir.join("library_folders.json")
-    } else {
-        local
-    }
+    let app_dir = app_data_dir();
+    let _ = std::fs::create_dir_all(app_dir);
+    app_dir.join("library_folders.json")
 }
 
 fn load_saved_library_paths() -> Vec<PathBuf> {
@@ -134,10 +149,11 @@ fn start_mic_stream(
     device_id: Option<String>,
     channel: Option<u32>,
     gain: Option<f32>,
-) -> Result<(), String> {
+) -> Result<u64, String> {
+    static NEXT_STREAM_TOKEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let mut mics = state.active_mics.lock().map_err(|e| e.to_string())?;
 
-    if let Some(old) = mics.remove(&mic_id) {
+    if let Some((_, old)) = mics.remove(&mic_id) {
         old.stop();
     }
 
@@ -149,7 +165,8 @@ fn start_mic_stream(
         tx,
     )
     .map_err(|e| e.to_string())?;
-    mics.insert(mic_id.clone(), stream);
+    let token = NEXT_STREAM_TOKEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    mics.insert(mic_id.clone(), (token, stream));
 
     let app_clone = app.clone();
     let mic_id_clone = mic_id.clone();
@@ -168,14 +185,23 @@ fn start_mic_stream(
         }
     });
 
-    Ok(())
+    Ok(token)
 }
 
+/// Stops the stream for `mic_id`. With a `token`, only the stream that start returned it for
+/// is stopped, so a late cleanup from a screen that is leaving can't close the next screen's stream.
 #[tauri::command]
-fn stop_mic_stream(state: State<'_, AppState>, mic_id: String) -> Result<(), String> {
+fn stop_mic_stream(state: State<'_, AppState>, mic_id: String, token: Option<u64>) -> Result<(), String> {
     let mut mics = state.active_mics.lock().map_err(|e| e.to_string())?;
-    if let Some(stream) = mics.remove(&mic_id) {
-        stream.stop();
+    let matches = match (mics.get(&mic_id), token) {
+        (Some((current, _)), Some(t)) => *current == t,
+        (Some(_), None) => true,
+        (None, _) => false,
+    };
+    if matches {
+        if let Some((_, stream)) = mics.remove(&mic_id) {
+            stream.stop();
+        }
     }
     Ok(())
 }
@@ -196,18 +222,18 @@ fn start_player_mic(
         _ => Some(0),
     };
     let dev = device_id.or(device_name);
-    start_mic_stream(app, state, mic_id, dev, channel, None)
+    start_mic_stream(app, state, mic_id, dev, channel, None).map(|_| ())
 }
 
 #[tauri::command]
 fn stop_player_mic(state: State<'_, AppState>, player: u8) -> Result<(), String> {
-    stop_mic_stream(state, format!("mic-{}", player))
+    stop_mic_stream(state, format!("mic-{}", player), None)
 }
 
 #[tauri::command]
 fn stop_all_mics(state: State<'_, AppState>) -> Result<(), String> {
     let mut mics = state.active_mics.lock().map_err(|e| e.to_string())?;
-    for (_, stream) in mics.drain() {
+    for (_, (_, stream)) in mics.drain() {
         stream.stop();
     }
     Ok(())
@@ -821,28 +847,17 @@ async fn get_media_playback_state(state: State<'_, AppState>) -> Result<Option<P
 }
 
 #[cfg(debug_assertions)]
-fn get_debug_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    use tauri::Manager;
-    let base_dir = if let Ok(custom) = std::env::var("AURA_DATA_DIR") {
-        let trimmed = custom.trim();
-        if !trimmed.is_empty() {
-            PathBuf::from(trimmed)
-        } else {
-            app.path().app_data_dir().map_err(|e| e.to_string())?
-        }
-    } else {
-        app.path().app_data_dir().map_err(|e| e.to_string())?
-    };
-    let debug_dir = base_dir.join("debug");
+fn get_debug_dir() -> Result<PathBuf, String> {
+    let debug_dir = app_data_dir().join("debug");
     std::fs::create_dir_all(&debug_dir).map_err(|e| e.to_string())?;
     Ok(debug_dir)
 }
 
 #[cfg(debug_assertions)]
 #[tauri::command]
-fn record_voice_debug_sample(app: tauri::AppHandle, duration_seconds: Option<f32>) -> Result<String, String> {
+fn record_voice_debug_sample(duration_seconds: Option<f32>) -> Result<String, String> {
     let dur = duration_seconds.unwrap_or(5.0);
-    let debug_dir = get_debug_dir(&app)?;
+    let debug_dir = get_debug_dir()?;
     let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
     let path = debug_dir.join(format!("debug_singing_{}.wav", timestamp));
     let path_str = path.to_string_lossy().to_string();
@@ -852,8 +867,8 @@ fn record_voice_debug_sample(app: tauri::AppHandle, duration_seconds: Option<f32
 
 #[cfg(debug_assertions)]
 #[tauri::command]
-fn save_pitch_debug_trace(app: tauri::AppHandle, trace_json: String) -> Result<String, String> {
-    let debug_dir = get_debug_dir(&app)?;
+fn save_pitch_debug_trace(trace_json: String) -> Result<String, String> {
+    let debug_dir = get_debug_dir()?;
     let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
     let path = debug_dir.join(format!("debug_pitch_trace_{}.json", timestamp));
     std::fs::write(&path, trace_json).map_err(|e| e.to_string())?;
@@ -979,14 +994,13 @@ pub fn run() {
         .with_writer(std::io::stderr)
         .try_init();
 
+    let context = tauri::generate_context!();
+    let data_dir = APP_DATA_DIR.get_or_init(|| resolve_app_data_dir(&context.config().identifier));
+    tracing::info!("App data dir: {}", data_dir.display());
+
     let initial_paths = load_saved_library_paths();
 
-    let custom_data_dir = std::env::var("AURA_DATA_DIR")
-        .ok()
-        .map(|s| PathBuf::from(s.trim().to_string()))
-        .filter(|p| !p.as_os_str().is_empty());
-    let app_data_dir = custom_data_dir.or_else(|| dirs::data_dir().map(|d| d.join("AuraKaraoke")));
-    let audio_engine = karaoke_audio::AudioEngine::new(app_data_dir.as_deref())
+    let audio_engine = karaoke_audio::AudioEngine::new(Some(data_dir))
         .expect("error initializing AudioEngine");
 
     let state = AppState {
@@ -1061,7 +1075,7 @@ pub fn run() {
             #[cfg(debug_assertions)]
             debug_inject_pitch,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }
 

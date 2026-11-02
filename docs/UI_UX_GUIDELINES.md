@@ -225,7 +225,7 @@ Carried over from the previous baseline; they still apply to every screen.
 - **GPU-friendly.** No `filter: blur()` > 20 px on large elements; no per-item `backdrop-filter` in lists (a few pitch lanes are fine). Move tracks with `translate3d`, never `scrollIntoView({behavior:'smooth'})`.
 - **Localized re-renders.** Repeating items are `React.memo` (the design-system tiles, rows, chips and score cards already are). Moving focus re-renders at most the two items that changed.
 - **Custom controls only.** No native `<select>`, radios or scrollbars in game UI.
-- **Verify in the full app.** Build (`npm --prefix apps/desktop run build`), then drive the real Tauri app (`./scripts/test-tauri-ui.sh` or the `aurakaraoke_*` MCP tools): navigate with keys/pad, take a 1080p screenshot, assert 0 console errors.
+- **Verify in the full app.** Build (`pnpm --filter aura-desktop build`), then drive the real Tauri app (`pnpm test:e2e` or the dev harness MCP tools, AGENTS.md §5): navigate with keys/pad, take a 1080p screenshot, assert 0 console errors.
 
 ---
 

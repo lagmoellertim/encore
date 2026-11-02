@@ -5,7 +5,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::StreamConfig;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -72,6 +72,7 @@ pub fn resample_linear(input: &[f32], in_rate: u32, out_rate: u32) -> Vec<f32> {
 }
 
 pub struct UiSoundBuffers {
+    sample_rate: u32,
     sounds: HashMap<UiSoundKind, Arc<Vec<f32>>>,
 }
 
@@ -89,7 +90,7 @@ impl UiSoundBuffers {
             let buf = Self::load_kind(kind, out_sample_rate, app_data_dir);
             sounds.insert(kind, Arc::new(buf));
         }
-        Self { sounds }
+        Self { sample_rate: out_sample_rate, sounds }
     }
 
     fn load_kind(kind: UiSoundKind, out_sample_rate: u32, app_data_dir: Option<&Path>) -> Vec<f32> {
@@ -493,10 +494,22 @@ pub struct EngineInner {
     pub song_session: parking_lot::Mutex<Option<Arc<SongSession>>>,
     pub preview_state: parking_lot::Mutex<PreviewState>,
     pub sfx_state: parking_lot::Mutex<SfxState>,
-    pub ui_sounds: UiSoundBuffers,
+    pub ui_sounds: parking_lot::RwLock<UiSoundBuffers>,
+    pub app_data_dir: Option<PathBuf>,
 }
 
 impl EngineInner {
+    /// UI sounds are pre-resampled to the output rate; a device with another rate
+    /// (e.g. a TV on HDMI) needs them rebuilt, or they play at the wrong pitch and speed.
+    pub fn reload_ui_sounds_for_rate(&self, sample_rate: u32) {
+        if self.ui_sounds.read().sample_rate == sample_rate {
+            return;
+        }
+        let reloaded = UiSoundBuffers::load(sample_rate, self.app_data_dir.as_deref());
+        *self.ui_sounds.write() = reloaded;
+        tracing::info!("UI sounds resampled for new output rate {} Hz", sample_rate);
+    }
+
     pub fn render(&self, data: &mut [f32]) {
         let out_sample_rate = self.output_sample_rate.load(Ordering::Relaxed);
         let master_gain = f32::from_bits(self.master_gain.load(Ordering::Relaxed));
@@ -635,7 +648,8 @@ impl AudioEngine {
             song_session: parking_lot::Mutex::new(None),
             preview_state: parking_lot::Mutex::new(PreviewState::new()),
             sfx_state: parking_lot::Mutex::new(SfxState::new()),
-            ui_sounds,
+            ui_sounds: parking_lot::RwLock::new(ui_sounds),
+            app_data_dir: app_data_dir.map(Path::to_path_buf),
         });
 
         Arc::new(Self {
@@ -679,7 +693,8 @@ impl AudioEngine {
             song_session: parking_lot::Mutex::new(None),
             preview_state: parking_lot::Mutex::new(PreviewState::new()),
             sfx_state: parking_lot::Mutex::new(SfxState::new()),
-            ui_sounds,
+            ui_sounds: parking_lot::RwLock::new(ui_sounds),
+            app_data_dir: app_data_dir.map(Path::to_path_buf),
         });
 
         let inner_worker = Arc::clone(&inner);
@@ -708,6 +723,7 @@ impl AudioEngine {
                         if let Ok(def_cfg) = config_res {
                             let sample_rate = def_cfg.sample_rate();
                             inner_worker.output_sample_rate.store(sample_rate, Ordering::Relaxed);
+                            inner_worker.reload_ui_sounds_for_rate(sample_rate);
 
                             let config = StreamConfig {
                                 channels: 2,
@@ -796,7 +812,8 @@ impl AudioEngine {
         if self.inner.sfx_muted.load(Ordering::Relaxed) {
             return;
         }
-        if let Some(buf) = self.inner.ui_sounds.get(kind) {
+        let buf = self.inner.ui_sounds.read().get(kind);
+        if let Some(buf) = buf {
             self.inner.sfx_state.lock().play(buf);
         }
     }
@@ -880,6 +897,19 @@ mod tests {
             let samples = buf.unwrap();
             assert!(!samples.is_empty(), "UI sound {:?} samples must not be empty", kind);
         }
+    }
+
+    #[test]
+    fn test_ui_sounds_follow_output_rate_change() {
+        let engine = AudioEngine::new_offline(48000, None);
+        let len_48k = engine.inner.ui_sounds.read().get(UiSoundKind::Confirm).unwrap().len();
+
+        engine.inner.reload_ui_sounds_for_rate(44100);
+        let len_44k = engine.inner.ui_sounds.read().get(UiSoundKind::Confirm).unwrap().len();
+
+        // Same duration at the new rate: length scales with 44.1 / 48
+        let expected = len_48k as f64 * 44100.0 / 48000.0;
+        assert!((len_44k as f64 - expected).abs() <= 4.0, "48k: {}, 44.1k: {}, expected ~{}", len_48k, len_44k, expected);
     }
 
     #[test]

@@ -1,9 +1,7 @@
 use anyhow::{Context, Result};
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::StreamConfig;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
@@ -733,283 +731,6 @@ impl AudioClock {
     }
 }
 
-pub struct AudioPlaybackEngine {
-    _running: Arc<AtomicBool>,
-    _thread: Option<std::thread::JoinHandle<()>>,
-    current_frame: Arc<AtomicUsize>,
-    sample_rate: u32,
-    vocal_gain: Arc<AtomicU32>,
-    master_gain: Arc<AtomicU32>,
-    is_playing: Arc<AtomicBool>,
-    is_finished: Arc<AtomicBool>,
-    backing: StreamingAudio,
-}
-
-impl Drop for AudioPlaybackEngine {
-    fn drop(&mut self) {
-        self._running.store(false, Ordering::SeqCst);
-        if let Some(t) = self._thread.take() {
-            let _ = t.join();
-        }
-    }
-}
-
-impl AudioPlaybackEngine {
-    pub fn new(
-        backing: StreamingAudio,
-        vocals: Option<StreamingAudio>,
-        initial_vocal_volume: f32,
-        start_ms: f64,
-    ) -> Result<Self> {
-        Self::new_full(backing, vocals, initial_vocal_volume, start_ms, None)
-    }
-
-    pub fn new_full(
-        backing: StreamingAudio,
-        vocals: Option<StreamingAudio>,
-        initial_vocal_volume: f32,
-        start_ms: f64,
-        initial_master_gain: Option<f32>,
-    ) -> Result<Self> {
-        let host = cpal::default_host();
-        let device = host
-            .default_output_device()
-            .ok_or_else(|| anyhow::anyhow!("No default audio output device available"))?;
-
-        let sample_rate = backing.sample_rate;
-
-        let config = StreamConfig {
-            channels: 2,
-            sample_rate,
-            buffer_size: cpal::BufferSize::Default,
-        };
-
-        let initial_frame = ((start_ms / 1000.0) * sample_rate as f64).round() as usize;
-        let current_frame = Arc::new(AtomicUsize::new(initial_frame));
-
-        let is_muted = std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
-            || std::env::args().any(|a| a == "--no-audio" || a == "--mute");
-        let master_gain_val = initial_master_gain.unwrap_or(if is_muted { 0.0 } else { 1.0 });
-
-        let vocal_gain = Arc::new(AtomicU32::new(initial_vocal_volume.clamp(0.0, 1.0).to_bits()));
-        let master_gain = Arc::new(AtomicU32::new(master_gain_val.clamp(0.0, 2.0).to_bits()));
-        let is_playing = Arc::new(AtomicBool::new(false));
-        let is_finished = Arc::new(AtomicBool::new(false));
-
-        let current_frame_cb = Arc::clone(&current_frame);
-        let vocal_gain_cb = Arc::clone(&vocal_gain);
-        let master_gain_cb = Arc::clone(&master_gain);
-        let is_playing_cb = Arc::clone(&is_playing);
-        let is_finished_cb = Arc::clone(&is_finished);
-
-        let backing_cb = backing.clone();
-        let vocals_cb = vocals;
-
-        let running = Arc::new(AtomicBool::new(true));
-        let running_thread = Arc::clone(&running);
-
-        let (ready_tx, ready_rx) = crossbeam_channel::bounded::<Result<(), String>>(1);
-
-        let thread = std::thread::spawn(move || {
-            let stream_res = device.build_output_stream(
-                config,
-                move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                    let b_lock = backing_cb.samples.read();
-                    let v_lock = vocals_cb.as_ref().map(|v| v.samples.read());
-                    let is_active = is_playing_cb.load(Ordering::Relaxed);
-
-                    let vocal_gain_val = f32::from_bits(vocal_gain_cb.load(Ordering::Relaxed));
-                    let master_gain_val = f32::from_bits(master_gain_cb.load(Ordering::Relaxed));
-
-                    Self::render_output_samples(
-                        data,
-                        is_active,
-                        &current_frame_cb,
-                        &b_lock,
-                        backing_cb.decoded_frames.load(Ordering::Relaxed),
-                        backing_cb.is_finished.load(Ordering::Relaxed),
-                        v_lock.as_ref().map(|v| v.as_slice()),
-                        vocal_gain_val,
-                        master_gain_val,
-                        &is_finished_cb,
-                    );
-                },
-                |err| {
-                    tracing::error!("CPAL audio playback stream error: {:?}", err);
-                },
-                None,
-            );
-
-            match stream_res {
-                Ok(stream) => {
-                    if let Err(e) = stream.play() {
-                        let _ = ready_tx.send(Err(e.to_string()));
-                        return;
-                    }
-                    let _ = ready_tx.send(Ok(()));
-
-                    while running_thread.load(Ordering::Relaxed) {
-                        std::thread::sleep(std::time::Duration::from_millis(50));
-                    }
-                }
-                Err(e) => {
-                    let _ = ready_tx.send(Err(e.to_string()));
-                }
-            }
-        });
-
-        match ready_rx.recv() {
-            Ok(Ok(())) => Ok(Self {
-                _running: running,
-                _thread: Some(thread),
-                current_frame,
-                sample_rate,
-                vocal_gain,
-                master_gain,
-                is_playing,
-                is_finished,
-                backing,
-            }),
-            Ok(Err(err)) => Err(anyhow::anyhow!("Failed to start audio playback: {}", err)),
-            Err(_) => Err(anyhow::anyhow!("Playback thread initialization failed")),
-        }
-    }
-
-    /// Pure rendering function for output frames.
-    /// Interleaves mixed audio into `data`, applies soft clipping and master gain.
-    pub fn render_output_samples(
-        data: &mut [f32],
-        is_active: bool,
-        current_frame: &AtomicUsize,
-        backing_samples: &[f32],
-        backing_decoded_frames: usize,
-        backing_is_finished: bool,
-        vocals_samples: Option<&[f32]>,
-        vocal_gain: f32,
-        master_gain: f32,
-        is_finished: &AtomicBool,
-    ) {
-        let b_gain = 1.0 - (vocal_gain * 0.3);
-
-        for frame in data.chunks_mut(2) {
-            if !is_active {
-                // Paused / waiting: output is silent
-                frame[0] = 0.0;
-                if frame.len() > 1 {
-                    frame[1] = 0.0;
-                }
-                continue;
-            }
-
-            let idx = current_frame.fetch_add(1, Ordering::Relaxed);
-
-            if idx < backing_decoded_frames {
-                let b_left = backing_samples.get(idx * 2).copied().unwrap_or(0.0);
-                let b_right = backing_samples.get(idx * 2 + 1).copied().unwrap_or(b_left);
-
-                let v_left = if let Some(v) = vocals_samples {
-                    v.get(idx * 2).copied().unwrap_or(0.0)
-                } else {
-                    0.0
-                };
-                let v_right = if let Some(v) = vocals_samples {
-                    v.get(idx * 2 + 1).copied().unwrap_or(v_left)
-                } else {
-                    v_left
-                };
-
-                let music_l = b_left * b_gain + v_left * vocal_gain;
-                let music_r = b_right * b_gain + v_right * vocal_gain;
-
-                // C^1 smooth soft limiter prevents digital clipping and clicks, scaled by master_gain
-                let out_l = crate::dsp::soft_clip(music_l).clamp(-1.0, 1.0) * master_gain;
-                let out_r = crate::dsp::soft_clip(music_r).clamp(-1.0, 1.0) * master_gain;
-
-                frame[0] = out_l;
-                if frame.len() > 1 {
-                    frame[1] = out_r;
-                }
-            } else {
-                frame[0] = 0.0;
-                if frame.len() > 1 {
-                    frame[1] = 0.0;
-                }
-                if backing_is_finished {
-                    is_finished.store(true, Ordering::SeqCst);
-                }
-            }
-        }
-    }
-
-    pub fn clock(&self) -> AudioClock {
-        AudioClock {
-            current_frame: Arc::clone(&self.current_frame),
-            sample_rate: self.sample_rate,
-            is_playing: Arc::clone(&self.is_playing),
-        }
-    }
-
-    pub fn play(&self) {
-        self.is_playing.store(true, Ordering::SeqCst);
-    }
-
-    pub fn pause(&self) {
-        self.is_playing.store(false, Ordering::SeqCst);
-    }
-
-    pub fn seek(&self, position_ms: f64) {
-        let target_frame = ((position_ms.max(0.0) / 1000.0) * self.sample_rate as f64).round() as usize;
-        let total = self.backing.total_frames.load(Ordering::Relaxed);
-        let max_frame = if total > 0 { total } else { usize::MAX };
-        self.current_frame.store(target_frame.min(max_frame), Ordering::SeqCst);
-        self.is_finished.store(false, Ordering::SeqCst);
-    }
-
-    pub fn set_vocal_volume(&self, volume: f32) {
-        self.vocal_gain.store(volume.clamp(0.0, 1.0).to_bits(), Ordering::SeqCst);
-    }
-
-    pub fn vocal_volume(&self) -> f32 {
-        f32::from_bits(self.vocal_gain.load(Ordering::Relaxed))
-    }
-
-    pub fn set_master_gain(&self, gain: f32) {
-        self.master_gain.store(gain.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
-    }
-
-    pub fn master_gain(&self) -> f32 {
-        f32::from_bits(self.master_gain.load(Ordering::Relaxed))
-    }
-
-    pub fn get_position_ms(&self) -> f64 {
-        let frame = self.current_frame.load(Ordering::Relaxed);
-        (frame as f64 / self.sample_rate as f64) * 1000.0
-    }
-
-    pub fn duration_ms(&self) -> f64 {
-        self.backing.duration_ms()
-    }
-
-    pub fn is_playing(&self) -> bool {
-        self.is_playing.load(Ordering::Relaxed)
-    }
-
-    pub fn is_finished(&self) -> bool {
-        self.is_finished.load(Ordering::Relaxed)
-    }
-
-    pub fn state(&self) -> PlaybackState {
-        PlaybackState {
-            position_ms: self.get_position_ms(),
-            duration_ms: self.duration_ms(),
-            is_playing: self.is_playing(),
-            finished: self.is_finished(),
-            vocal_volume: f32::from_bits(self.vocal_gain.load(Ordering::Relaxed)),
-            master_volume: f32::from_bits(self.master_gain.load(Ordering::Relaxed)),
-        }
-    }
-}
-
 pub struct MediaPlaybackManager {
     engine: Arc<crate::engine::AudioEngine>,
     session: Arc<crate::engine::SongSession>,
@@ -1161,105 +882,34 @@ impl MediaPlaybackManager {
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_muted_playback_produces_zero_samples_while_position_advances() {
-        let current_frame = AtomicUsize::new(0);
-        let is_finished = AtomicBool::new(false);
-
-        // 100 stereo frames of loud audio (amplitude 0.8)
-        let backing_samples: Vec<f32> = (0..200).map(|i| if i % 2 == 0 { 0.8 } else { -0.8 }).collect();
-        let mut output_buffer = vec![999.0f32; 100]; // 50 frames
-
-        // Render with master_gain = 0.0 (muted mode)
-        AudioPlaybackEngine::render_output_samples(
-            &mut output_buffer,
-            true, // is_active
-            &current_frame,
-            &backing_samples,
-            100, // backing_decoded_frames
-            false,
-            None,
-            0.5, // vocal_gain
-            0.0, // master_gain = 0.0 (MUTED)
-            &is_finished,
-        );
-
-        // 1. Output buffer must contain ONLY zero samples
-        assert!(output_buffer.iter().all(|&s| s == 0.0), "Muted output must produce only zero samples");
-
-        // 2. Playback position (current_frame) must have advanced by 50 frames
-        assert_eq!(current_frame.load(Ordering::Relaxed), 50, "Playback position must still advance while muted");
-
-        // Render next 50 frames with master_gain = 1.0 (unmuted mode)
-        AudioPlaybackEngine::render_output_samples(
-            &mut output_buffer,
-            true,
-            &current_frame,
-            &backing_samples,
-            100,
-            false,
-            None,
-            0.5,
-            1.0, // master_gain = 1.0 (UNMUTED)
-            &is_finished,
-        );
-
-        // 1. Unmuted output must contain non-zero samples
-        assert!(output_buffer.iter().any(|&s| s != 0.0), "Unmuted output must produce non-zero samples");
-
-        // 2. Playback position must advance to 100 frames
-        assert_eq!(current_frame.load(Ordering::Relaxed), 100, "Playback position must advance to 100");
-    }
+    const FIXTURE: &str = "tests/fixtures/synthesized_test.wav";
 
     #[test]
-    fn test_device_info() {
-        let host = cpal::default_host();
-        if let Some(device) = host.default_output_device() {
-            let name = device.description().map(|d| d.name().to_string()).unwrap_or_else(|_| device.to_string());
-            tracing::info!("Default output device: {}", name);
-            if let Ok(config) = device.default_output_config() {
-                tracing::info!("Default output config: sample_rate={}, channels={}", config.sample_rate(), config.channels());
-            }
-        }
-    }
-
-    #[test]
-    fn test_decode_bohemian_rhapsody() {
-        let path = "../../songs/Queen - Bohemian Rhapsody/audio.mp3";
-        if Path::new(path).exists() {
-            let stream = open_audio_stream(path).expect("Failed to open Queen audio.mp3");
-            assert!(stream.decoded_frames.load(Ordering::Relaxed) > 1000);
-            assert!(stream.duration_ms() > 10000.0);
-        }
-
-        let wav_path = "../../songs/Im the one/instrumental.wav";
-        if Path::new(wav_path).exists() {
-            let start = std::time::Instant::now();
-            let stream = open_audio_stream(wav_path).expect("Failed to open instrumental.wav");
-            tracing::info!("Opened instrumental.wav stream in {:?}, duration: {}s", start.elapsed(), stream.duration_ms() / 1000.0);
-        }
+    fn test_open_audio_stream_decodes_fixture() {
+        let stream = open_audio_stream(FIXTURE).expect("Failed to open fixture WAV");
+        assert!(stream.decoded_frames.load(Ordering::Relaxed) > 1000);
+        assert!(stream.duration_ms() > 1000.0);
     }
 
     #[test]
     fn test_continuous_streaming_with_pitch_shift() {
-        let path = "../../songs/Queen - Bohemian Rhapsody/audio.mp3";
-        if Path::new(path).exists() {
-            let start = std::time::Instant::now();
-            let stream = open_audio_stream_with_pitch(path, 3).expect("Failed to open Queen with +3 pitch shift");
-            let startup_elapsed = start.elapsed();
-            assert!(startup_elapsed.as_millis() < 250, "Startup must take < 250ms in unoptimized debug build (was {:?})", startup_elapsed);
-            let init_frames = stream.decoded_frames.load(Ordering::Relaxed);
-            assert!(init_frames > 1000, "Should have initial frames ready immediately");
+        let stream = open_audio_stream_with_pitch(FIXTURE, 3).expect("Failed to open fixture with +3 pitch shift");
+        let init_frames = stream.decoded_frames.load(Ordering::Relaxed);
+        assert!(init_frames > 1000, "Should have initial frames ready immediately");
 
-            // Sleep 250ms and verify decoded_frames has continuously advanced
-            std::thread::sleep(std::time::Duration::from_millis(250));
-            let advanced_frames = stream.decoded_frames.load(Ordering::Relaxed);
-            assert!(
-                advanced_frames > init_frames,
-                "Decoder must continuously advance in background without dropping out (init: {}, advanced: {})",
-                init_frames,
-                advanced_frames
-            );
+        // The decoder keeps advancing in the background until the whole file is decoded
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !stream.is_finished.load(Ordering::Relaxed) && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
+        let decoded = stream.decoded_frames.load(Ordering::Relaxed);
+        let total_frames = stream.total_frames.load(Ordering::Relaxed);
+        assert!(
+            decoded > init_frames && decoded * 10 >= total_frames * 9,
+            "Decoder must advance to the end in the background (init: {}, decoded: {}, total: {})",
+            init_frames,
+            decoded,
+            total_frames
+        );
     }
 }

@@ -251,7 +251,9 @@ export async function startIndividualMic(
 ): Promise<() => void> {
   if (isTauri()) {
     try {
-      await invoke('start_mic_stream', {
+      // The token ties this cleanup to the stream it opened: a late cleanup from a screen
+      // that is leaving must not stop the stream the next screen opened for the same mic.
+      const token = await invoke<number>('start_mic_stream', {
         micId,
         deviceId: deviceId || null,
         channel: channel || 0,
@@ -266,7 +268,7 @@ export async function startIndividualMic(
 
       return () => {
         unlisten();
-        invoke('stop_mic_stream', { micId }).catch(() => {});
+        invoke('stop_mic_stream', { micId, token }).catch(() => {});
       };
     } catch (e) {
       console.warn(`Failed to start mic stream for ${micId}:`, e);

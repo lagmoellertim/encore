@@ -170,6 +170,8 @@ All in-game diagnostic tools are strictly gated behind debug builds (`import.met
 2. **Glitch flight recorder** (top of the HUD): captures needle jumps ≥ 2.8 st; "Copy Report" copies the JSON trace. Only active in dev builds.
 3. **Voice debug recorder — press F9 in game:** debug builds only. Records 5 s of 48 kHz mic audio to `<app_data_dir>/debug/debug_singing_<timestamp>.wav` and writes `<app_data_dir>/debug/debug_pitch_trace_<timestamp>.json` (frame-by-frame pitch, locked offsets, smoothed values). Never commit debug artifacts.
 
+`<app_data_dir>` is one folder for everything the app writes (debug captures, `ui-sounds/` overrides, `library_folders.json`): `<OS data dir>/com.aurakaraoke.app`, the same as Tauri's `app_data_dir()`. Debug builds: `AURA_DATA_DIR` overrides it.
+
 ---
 
 ## 9. Product concept & architecture roadmap
