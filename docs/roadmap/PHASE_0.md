@@ -299,7 +299,7 @@ What is macOS-only today:
 | --- | --- | --- |
 | `open_folder_dialog` (`lib.rs`) | Shells out to `osascript` | `tauri-plugin-dialog` (native dialog on all three). |
 | Video (`karaoke-audio/src/video.rs`) | Runs whatever `ffmpeg` is on `PATH`; only macOS gets hardware decoding (`videotoolbox`) | One `ffmpeg_path()` resolver: `AURA_FFMPEG` env var → a binary next to the app (the place a bundled sidecar will live once packaging exists) → `PATH`. If none is found, video is off for that song, with a clear log message and install hint per OS; audio still plays. Hardware decoding is chosen per OS (`videotoolbox` / `d3d11va` / `vaapi`), falling back to software decoding if it fails. Bundling FFmpeg is part of the later distribution work. |
-| Scripts | `verify.sh`, `test-tauri-ui.sh` and 0.14's setup/cleanup scripts are bash; Windows has no bash | Rewrite as Node TypeScript (`scripts/*.ts`, run with `node`), exposed as `pnpm verify`, `pnpm test:e2e`, `pnpm setup`, `pnpm clean-targets`. The `.sh` files become one-line wrappers for muscle memory, then go in 0.13. |
+| Scripts | `verify.sh`, `test-tauri-ui.sh` and 0.14's setup/cleanup scripts are bash; Windows has no bash | Rewrite as Node TypeScript (`scripts/*.ts`, run with `node`), exposed as `pnpm verify`, `pnpm test:e2e`, `pnpm setup`, `pnpm clean-targets`. The `.sh` files (including `check-release.sh` from 0.12) are deleted in this step, and `AGENTS.md`, `CLAUDE.md`, `README.md` and the harness point at the `pnpm` scripts instead. |
 | Dev harness | Assumes `target/debug/aura-karaoke` (no `.exe`), POSIX signals, single-process kill | Binary name per OS; on Windows kill the process tree (`taskkill /T /F`); pid check that works on Windows. |
 | Song files | The scanner matches media names case-sensitively, which only works on case-insensitive file systems (macOS default, Windows); Windows-authored songs often use `\` in `#MP3`/`#VIDEO` | Case-insensitive media lookup inside the song folder; normalise `\` to `/` in header paths. |
 | Repo | No `.gitattributes`; golden JSON and fixtures would get CRLF on Windows checkouts | `.gitattributes`: `* text=auto eol=lf`, binary for `*.wav`, `*.png`, `*.flac`. |
@@ -317,7 +317,7 @@ What is macOS-only today:
 
 - Every row above is fixed.
 - `PLATFORMS.md` exists with the checklist.
-- A search finds no `osascript`, `/Users/`, unguarded `cfg(target_os = "macos")` or bash-only script in the build and test path.
+- A search finds no `osascript`, `/Users/`, unguarded `cfg(target_os = "macos")` or bash-only script in the build and test path; `scripts/` has no `.sh` files left.
 - On macOS, the smoke walk still passes, and video works with `AURA_FFMPEG` pointing to an FFmpeg outside `PATH`.
 
 Running on Windows and Linux machines is not required for this step; it's worth doing whenever one is at hand, with findings noted here.

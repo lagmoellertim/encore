@@ -28,7 +28,7 @@ The frontend does visualization, UI, UX and presentation. Everything that comput
 | **Scoring** (note hits, golden notes, combo, accuracy, rating) | Hand-written in `GameplayView` (`noteHitsRef`, `calculateRating`); `karaoke-core::ScoreCalculator` exists but **is not used by the app** | One Rust scorer per mic slot, with difficulty tolerances and key transpose. Emits live score updates and the final result. |
 | **Persistence**: mics, latency, difficulty, volumes, UI SFX, highway layout, scores, favorites, last key, profiles, sessions | 10 `localStorage` keys in 4 files, incl. two competing latency keys (`aura_latency_offset`, `aurakaraoke_mic_latency`) | One Rust store in the app data dir (SQLite). No migration; old local data is dropped. |
 | **Library queries**: search, fuzzy match, shelves, sort, filters | `.filter()` chains in `SongSelectionStage` | Rust query API (works at 10k songs); the frontend asks for "shelf X, sorted by Y, page Z". |
-| **All audio**: song playback, library preview, key preview, UI sounds | Song in Rust; preview via two `HTMLAudioElement`s; UI sounds via Web Audio | One Rust `AudioEngine` with a single output stream and buses (music, preview, sfx); the webview plays nothing (Phase 0.16). Key preview uses the same preview source with the Rust pitch shifter. |
+| **All audio**: song playback, library preview, key preview, UI sounds | Song in Rust; preview via two `HTMLAudioElement`s; UI sounds via Web Audio | One Rust `AudioEngine` with a single output stream and buses (music, preview, sfx); the webview plays nothing (Phase 0.18). Key preview uses the same preview source with the Rust pitch shifter. |
 | **Downloads**: queue, progress, validation, library insert | Frontend calls the plugin and waits | Rust download manager, emits progress events; the frontend only shows the tray. |
 | **Session / profile / record logic** | — | Rust. |
 | **IPC types** | Hand-written duplicates in `types.ts` (400 lines) | Generated from Rust (e.g. `tauri-specta` or `ts-rs`), so the contract can't drift. |
@@ -111,9 +111,9 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 | 0.13 | Docs reset. |
 | 0.14 | Shared build caches across worktrees: sccache, leaner debug info, pnpm workspace, setup and cleanup scripts. |
 | 0.15 | Remove the legacy plugin system (plugin host crate, USDB plugin, downloader screen). |
-| 0.16 | All audio through the Rust engine: one output stream and mixer; library preview and UI sounds move out of the webview. |
-| 0.17 | Cross-platform code baseline: no macOS-only code (native folder dialog, FFmpeg resolver, Node scripts instead of bash, case-insensitive media lookup), `docs/PLATFORMS.md` with a platform checklist. |
-| 0.18 | Stable audio device identity (cpal 0.17+ device ids); identical devices all show up and open separately. |
+| 0.16 | Cross-platform code baseline: no macOS-only code (native folder dialog, FFmpeg resolver, Node scripts instead of bash, case-insensitive media lookup), `docs/PLATFORMS.md` with a platform checklist. |
+| 0.17 | Stable audio device identity (cpal 0.17+ device ids); identical devices all show up and open separately. |
+| 0.18 | All audio through the Rust engine: one output stream and mixer; library preview and UI sounds move out of the webview. |
 
 ## Phase 1 — Foundations
 
@@ -144,7 +144,7 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 | --- | --- |
 | 2.1 | **Pitch pipeline to Rust**: port the post-processing from `GameplayView` into `karaoke-core`, one test per AGENTS.md §6 invariant, recorded WAVs as fixtures via the fake mic. The old view consumes the new events: no visual change, riskiest step on its own. |
 | 2.2 | **Scoring to Rust**: per-slot scorer with the 3 difficulties and key transpose, live score events, final results; replaces the frontend scoring. |
-| 2.3 | **Key preview**: the Phase 0.16 preview source with pitch shift, for Get Ready. |
+| 2.3 | **Key preview**: the Phase 0.18 preview source with pitch shift, for Get Ready. |
 | 2.4 | **Library** (spec → build → delete legacy song select). |
 | 2.5 | **Get Ready**: parts, mic slots with live meters, "sing to add a mic", guest name or anonymous, difficulty, key ±6 with preview, video toggle. Deletes `ReadyLobbyScreen`. |
 | 2.6 | **Sing + Pause**: a highway renderer that only draws Rust events; lanes per part, lyrics, score bar, pause menu, auto-pause on mic loss. Deletes `GameplayView`. |
@@ -192,7 +192,7 @@ Not planned in detail yet; development runs from source on macOS until then.
   - macOS: `.dmg`, signed and notarised;
   - Windows: an MSI or NSIS installer with the WebView2 bootstrapper, signed;
   - Linux: AppImage and Flatpak (SteamOS has a read-only root), plus `.deb`.
-- FFmpeg bundled as a sidecar per target (LGPL build, pinned and checksummed), into the place the 0.17 resolver already looks.
+- FFmpeg bundled as a sidecar per target (LGPL build, pinned and checksummed), into the place the 0.16 resolver already looks.
 - Update mechanism, crash reporting, CI for release builds.
 
 ## Not in v1
@@ -210,7 +210,7 @@ Party queue · game modes beyond Classic · practice / lyrics-only · phones as 
 | Persistence | Rust-side store; losing existing local data is fine. |
 | Frontend vs Rust | Frontend = visualization, UI, UX, presentation; logic, calculation and storage in Rust. |
 | Audio | Every sound goes through the Rust audio engine (song, preview, UI sounds, later effects); the webview plays no audio. |
-| Platforms | Development on macOS; every code decision must work on macOS, Windows and Linux (incl. SteamOS) from Phase 0.17 on, checked against the checklist in `docs/PLATFORMS.md`. |
+| Platforms | Development on macOS; every code decision must work on macOS, Windows and Linux (incl. SteamOS) from Phase 0.16 on, checked against the checklist in `docs/PLATFORMS.md`. |
 | Audio devices | Identified by stable device id (+ input channel), never by name; identical devices all show up; rebinding rules in Phase 1 (1.6). |
 | CI | None for now. |
 | Bundling and distribution | Much later, after v1 features (section above). |
