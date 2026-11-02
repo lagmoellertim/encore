@@ -1,0 +1,94 @@
+import * as tools from './tools.ts';
+
+async function runSelfTest() {
+  console.log('===> [Dev Harness Self-Test] Starting test sequence...');
+  const startMs = Date.now();
+
+  try {
+    // 1. app_start
+    console.log('[Dev Harness] 1. Testing app_start...');
+    const startRes = await tools.appStart({
+      headless: true,
+      muted: true,
+      library_dir: './songs',
+      rebuild: true,
+    });
+    console.log(`[Dev Harness] App started with PID ${startRes.pid} on port ${startRes.port} (${startRes.startup_time_ms}ms)`);
+    if (!startRes.pid || !startRes.port) {
+      throw new Error('app_start did not return valid pid or port');
+    }
+
+    // 2. read_screen
+    console.log('[Dev Harness] 2. Testing read_screen...');
+    const screen = await tools.readScreen(true);
+    console.log(`[Dev Harness] Screen title: "${screen.title}", viewport: ${screen.viewport.width}x${screen.viewport.height}`);
+    if (!screen.title || !screen.title.includes('AuraKaraoke')) {
+      throw new Error(`Unexpected screen title: "${screen.title}"`);
+    }
+
+    // 3. press
+    console.log('[Dev Harness] 3. Testing press...');
+    const pressRes = await tools.press({ keys: ['ArrowDown', 'Enter'] });
+    if (!pressRes.ok) {
+      throw new Error('press failed');
+    }
+    console.log('[Dev Harness] Pressed keys successfully');
+
+    // 4. screenshot
+    console.log('[Dev Harness] 4. Testing screenshot...');
+    const shot = await tools.screenshot();
+    console.log(`[Dev Harness] Captured screenshot: ${shot.size_bytes} bytes at ${shot.saved_to}`);
+    if (shot.size_bytes < 1000) {
+      throw new Error(`Screenshot size suspiciously small: ${shot.size_bytes} bytes`);
+    }
+
+    // 5. eval_js
+    console.log('[Dev Harness] 5. Testing eval_js...');
+    const evalRes = await tools.evalJs('return 1 + 1;');
+    console.log(`[Dev Harness] eval_js result: ${evalRes}`);
+    if (evalRes !== 2) {
+      throw new Error(`eval_js returned ${evalRes}, expected 2`);
+    }
+
+    // 6. logs
+    console.log('[Dev Harness] 6. Testing logs...');
+    const logsRes = tools.getLogs({ limit: 50 });
+    console.log(`[Dev Harness] Retrieved ${logsRes.lines.length} log lines (next cursor: ${logsRes.next_cursor})`);
+    if (logsRes.lines.length === 0) {
+      throw new Error('Logs buffer is unexpectedly empty');
+    }
+
+    // 7. app_restart
+    console.log('[Dev Harness] 7. Testing app_restart...');
+    const restartRes = await tools.appRestart({
+      headless: true,
+      muted: true,
+      library_dir: './songs',
+      rebuild: false,
+    });
+    console.log(`[Dev Harness] App restarted with PID ${restartRes.pid} on port ${restartRes.port}`);
+    if (!restartRes.pid || !restartRes.port) {
+      throw new Error('app_restart did not return valid pid or port');
+    }
+
+    // 8. app_stop
+    console.log('[Dev Harness] 8. Testing app_stop...');
+    const stopRes = await tools.appStop();
+    console.log(`[Dev Harness] App stopped with exit code: ${stopRes.exit_code}`);
+
+    const status = tools.appStatus();
+    if (status.running) {
+      throw new Error('App is still running after app_stop');
+    }
+
+    console.log(`===> [Dev Harness Self-Test] PASSED in ${Date.now() - startMs}ms!`);
+  } catch (err: any) {
+    console.error(`===> [Dev Harness Self-Test] FAILED:`, err);
+    try {
+      await tools.appStop();
+    } catch {}
+    process.exit(1);
+  }
+}
+
+runSelfTest();

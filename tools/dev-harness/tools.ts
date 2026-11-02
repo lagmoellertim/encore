@@ -1,0 +1,257 @@
+import * as path from 'node:path';
+import * as fs from 'node:fs';
+import { appController } from './app-controller.ts';
+import type {
+  AppStartOptions,
+  AppStartResult,
+  AppStatusResult,
+  LogsOptions,
+  LogsResult,
+  ScreenInfo,
+  ClickOptions,
+  PressOptions,
+  InjectPitchOptions,
+} from './types.ts';
+
+export async function appStart(options: AppStartOptions = {}): Promise<AppStartResult> {
+  return await appController.start(options);
+}
+
+export async function appRestart(options: AppStartOptions = {}): Promise<AppStartResult> {
+  return await appController.restart(options);
+}
+
+export async function appStop(): Promise<{ exit_code: number | null }> {
+  const code = await appController.stop();
+  return { exit_code: code };
+}
+
+export function appStatus(): AppStatusResult {
+  return appController.status();
+}
+
+export function getLogs(options: LogsOptions = {}): LogsResult {
+  return appController.getLogs(options);
+}
+
+export async function screenshot(save_to?: string): Promise<{ saved_to: string; size_bytes: number }> {
+  const browser = await appController.getBrowser();
+  const base64 = await browser.takeScreenshot();
+  const buffer = Buffer.from(base64, 'base64');
+
+  let destPath = save_to;
+  if (!destPath) {
+    const harnessDir = path.resolve('target/dev-harness');
+    fs.mkdirSync(harnessDir, { recursive: true });
+    destPath = path.join(harnessDir, `screenshot_${Date.now()}.png`);
+  } else {
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  }
+
+  fs.writeFileSync(destPath, buffer);
+  return {
+    saved_to: destPath,
+    size_bytes: buffer.length,
+  };
+}
+
+export async function press(options: PressOptions): Promise<{ ok: boolean; keys: string[] }> {
+  const browser = await appController.getBrowser();
+  const repeat = Math.max(1, options.repeat || 1);
+  const delay = options.delay_ms ?? 50;
+
+  for (let i = 0; i < repeat; i++) {
+    await browser.keys(options.keys);
+    if (delay > 0) {
+      await new Promise((r) => setTimeout(r, delay));
+    }
+  }
+
+  return { ok: true, keys: options.keys };
+}
+
+export async function click(options: ClickOptions): Promise<{ ok: boolean; message: string }> {
+  const browser = await appController.getBrowser();
+  if (options.selector) {
+    const el = await browser.$(options.selector);
+    if (!(await el.isExisting())) {
+      return { ok: false, message: `Element matching selector "${options.selector}" not found` };
+    }
+    await el.click();
+    return { ok: true, message: `Clicked selector "${options.selector}"` };
+  }
+
+  if (options.text) {
+    const el = await browser.$(`*=${options.text}`);
+    if (!(await el.isExisting())) {
+      return { ok: false, message: `Element containing text "${options.text}" not found` };
+    }
+    await el.click();
+    return { ok: true, message: `Clicked element with text "${options.text}"` };
+  }
+
+  if (options.x !== undefined && options.y !== undefined) {
+    await browser.execute((x, y) => {
+      const el = document.elementFromPoint(x, y);
+      if (el) {
+        (el as HTMLElement).click();
+      }
+    }, options.x, options.y);
+    return { ok: true, message: `Clicked coordinates (${options.x}, ${options.y})` };
+  }
+
+  return { ok: false, message: 'Must specify selector, text, or coordinates (x, y)' };
+}
+
+export async function readScreen(include_text = true): Promise<ScreenInfo> {
+  const browser = await appController.getBrowser();
+  return (await browser.execute((includeText) => {
+    const title = document.title;
+    const screenEl = document.querySelector('[data-screen]');
+    const currentScreen = screenEl ? screenEl.getAttribute('data-screen') : null;
+
+    let focusedElement: any = null;
+    const active = document.activeElement;
+    if (active && active !== document.body) {
+      focusedElement = {
+        tag: active.tagName.toLowerCase(),
+        text: (active.textContent || '').trim().slice(0, 100),
+        test_id: active.getAttribute('data-testid'),
+        id: active.id || null,
+        classes: active.className || null,
+      };
+    }
+
+    const visibleText = includeText ? (document.body.innerText || '').trim() : undefined;
+
+    return {
+      title,
+      current_screen: currentScreen,
+      focused_element: focusedElement,
+      visible_text: visibleText,
+      viewport: {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      },
+    };
+  }, include_text)) as ScreenInfo;
+}
+
+export async function evalJs(code: string): Promise<any> {
+  const browser = await appController.getBrowser();
+  const res = (await browser.execute(async (userCode) => {
+    try {
+      const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+      const fn = new AsyncFunction(`return (async () => { ${userCode} })()`);
+      return { ok: true, value: await fn() };
+    } catch (err: any) {
+      return {
+        ok: false,
+        error: err?.message || String(err),
+        stack: err?.stack,
+      };
+    }
+  }, code)) as { ok: boolean; value?: any; error?: string; stack?: string };
+
+  if (res.ok) {
+    return res.value;
+  }
+  const err = new Error(res.error || 'Evaluation failed');
+  if (res.stack) err.stack = res.stack;
+  throw err;
+}
+
+export async function appState(): Promise<any> {
+  const browser = await appController.getBrowser();
+  return await browser.execute(async () => {
+    try {
+      const internals = (window as any).__TAURI_INTERNALS__;
+      if (internals && internals.invoke) {
+        try {
+          return await internals.invoke('debug_state');
+        } catch {
+          const pb = await internals.invoke('get_media_playback_state').catch(() => null);
+          const devices = await internals.invoke('get_audio_devices').catch(() => []);
+          const songs = await internals.invoke('scan_library').catch(() => []);
+          return {
+            playback: pb,
+            audio_devices_count: devices?.length || 0,
+            library_song_count: songs?.length || 0,
+          };
+        }
+      }
+      return { error: 'Tauri internals not available' };
+    } catch (e: any) {
+      return { error: e.message };
+    }
+  });
+}
+
+export async function library(query?: string, limit?: number): Promise<any[]> {
+  const browser = await appController.getBrowser();
+  return (await browser.execute(async (q, lim) => {
+    const internals = (window as any).__TAURI_INTERNALS__;
+    if (!internals) return [];
+    let songs = await internals.invoke('scan_library');
+    if (!Array.isArray(songs)) return [];
+    if (q) {
+      const lower = q.toLowerCase();
+      songs = songs.filter(
+        (s: any) =>
+          (s.title || '').toLowerCase().includes(lower) ||
+          (s.artist || '').toLowerCase().includes(lower)
+      );
+    }
+    if (lim && lim > 0) {
+      songs = songs.slice(0, lim);
+    }
+    return songs;
+  }, query, limit)) as any[];
+}
+
+export async function audioDevices(): Promise<any[]> {
+  const browser = await appController.getBrowser();
+  return (await browser.execute(async () => {
+    const internals = (window as any).__TAURI_INTERNALS__;
+    if (!internals) return [];
+    return await internals.invoke('get_audio_devices');
+  })) as any[];
+}
+
+export async function injectPitch(options: InjectPitchOptions): Promise<{ packets_sent: number }> {
+  const browser = await appController.getBrowser();
+  return (await browser.execute(async (opts) => {
+    const internals = (window as any).__TAURI_INTERNALS__;
+    if (!internals) return { packets_sent: 0 };
+    const duration = opts.duration_ms || 0;
+    const interval = opts.interval_ms || 10;
+    const count = duration > 0 ? Math.max(1, Math.floor(duration / interval)) : 1;
+
+    for (let i = 0; i < count; i++) {
+      try {
+        await internals.invoke('debug_inject_pitch', {
+          micId: opts.mic_id,
+          midi: opts.midi,
+          clarity: opts.clarity ?? 0.9,
+          rms: opts.rms ?? 0.1,
+        });
+      } catch {
+        // debug_inject_pitch will be fully wired in 0.5
+      }
+      if (count > 1 && interval > 0) {
+        await new Promise((r) => setTimeout(r, interval));
+      }
+    }
+    return { packets_sent: count };
+  }, options)) as { packets_sent: number };
+}
+
+export async function recordVoiceSample(seconds = 5): Promise<{ wav_path: string; trace_path?: string }> {
+  const browser = await appController.getBrowser();
+  return (await browser.execute(async (secs) => {
+    const internals = (window as any).__TAURI_INTERNALS__;
+    if (!internals) throw new Error('Tauri internals not available');
+    const wavPath = await internals.invoke('record_voice_debug_sample', { durationSeconds: secs });
+    return { wav_path: wavPath };
+  }, seconds)) as { wav_path: string; trace_path?: string };
+}

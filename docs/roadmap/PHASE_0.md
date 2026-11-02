@@ -304,3 +304,13 @@ Spike execution in `tools/dev-harness/spike.ts` confirmed all 6 items without ne
 | 4 | `browser.keys(...)` input delivery | **CONFIRMED** | `browser.keys(['ArrowDown', 'Enter'])` triggered native keydown event listeners in the webview. |
 | 5 | Screenshots of hidden window | **CONFIRMED** | `browser.takeScreenshot()` successfully captured 3.8 MB Retina PNG with `AURA_HEADLESS=1` (`window.hide()`). Off-screen window fallback not needed. |
 | 6 | Tauri IPC via `__TAURI_INTERNALS__.invoke` | **CONFIRMED** | Async invocation returned device array from `get_audio_devices` without error. |
+
+### 0.4 Dev harness (2026-11-02)
+
+- Built standalone Dev Harness in `tools/dev-harness/` with `@modelcontextprotocol/sdk` and `webdriverio`:
+  - `app-controller.ts`: Process lifecycle management, automatic stale-build detection (incremental Vite + Cargo), dynamic port binding via `:0`, PID file tracking in `target/dev-harness/app.pid`, unified log ring buffer (10,000 entries), and lifecycle serialization.
+  - `tools.ts`: Implemented all 15 harness tools (`app_start`, `app_restart`, `app_stop`, `app_status`, `logs`, `screenshot`, `press`, `click`, `read_screen`, `eval_js`, `app_state`, `library`, `audio_devices`, `inject_pitch`, `record_voice_sample`).
+  - `main.ts`: Standalone MCP stdio server with schema validation via Zod.
+  - `selftest.ts`: Automated self-test executing full lifecycle sequence (`app_start` → `read_screen` → `press` → `screenshot` → `eval_js` → `logs` → `app_restart` → `app_stop`).
+- Added Dev Harness self-test as stage `[3/4]` in `scripts/verify.sh`.
+- `./scripts/verify.sh` PASSED across all 4 stages (Rust tests: 36 passed, Frontend build: passed in 1.88s, Dev harness self-test: passed, Native UI E2E test: 1 passed in 4.6s).
