@@ -3,6 +3,11 @@ import ReactDOM from 'react-dom/client';
 import '@wdio/tauri-plugin';
 import App from './App';
 import './index.css';
+import { InputDeviceProvider } from './design-system';
+import Gallery from './design-system/Gallery';
+
+// Dev-only: `?ah-gallery` shows the After Hours component gallery instead of the app.
+const showGallery = import.meta.env.DEV && new URLSearchParams(window.location.search).has('ah-gallery');
 
 interface Props {
   children: ReactNode;
@@ -55,7 +60,9 @@ class RootErrorBoundary extends Component<Props, State> {
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <RootErrorBoundary>
-      <App />
+      <InputDeviceProvider>
+        {showGallery ? <Gallery /> : <App />}
+      </InputDeviceProvider>
     </RootErrorBoundary>
   </React.StrictMode>
 );

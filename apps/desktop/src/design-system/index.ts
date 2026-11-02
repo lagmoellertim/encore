@@ -1,0 +1,41 @@
+// After Hours — the UI kit for every new screen. Rules: docs/UI_UX_GUIDELINES.md. Catalog: docs/DESIGN_SYSTEM.md.
+import './tokens.css';
+import './after-hours.css';
+
+export * from './lib';
+export { InputDeviceProvider, useInputDevice, useDevice } from './InputDevice';
+
+// Foundations
+export { Icon, iconNames, type IconName, type IconProps } from './components/foundations';
+// Input
+export { InputGlyph, HintBar, type InputGlyphProps, type Hint, type HintBarProps } from './components/input';
+// Actions
+export { Button, IconButton, type ButtonProps, type IconButtonProps } from './components/actions';
+// Navigation
+export { TabBar, LetterRail, SideNav, type TabBarProps, type LetterRailProps, type SideNavProps } from './components/navigation';
+// Songs
+export {
+  SongArt, SongTile, SongRow, Tag, DifficultyMeter, StarRating, StatTile, PreviewIndicator, ProgressBar,
+  type SongArtProps, type SongTileProps, type SongRowProps, type TagProps, type DifficultyMeterProps,
+  type StarRatingProps, type StatTileProps, type PreviewIndicatorProps, type ProgressBarProps,
+} from './components/songs';
+// People & mics
+export {
+  Avatar, MicTag, MicCard, PlayerChip, MicLevel, PartyStatus,
+  type AvatarProps, type MicTagProps, type MicCardProps, type PlayerChipProps, type MicLevelProps, type PartyStatusProps,
+} from './components/people';
+// Controls
+export {
+  Segmented, Toggle, Slider, Picker, SettingRow, SearchField, KeyButton,
+  type SegmentedProps, type ToggleProps, type SliderProps, type PickerProps, type SettingRowProps,
+  type SearchFieldProps, type KeyButtonProps,
+} from './components/controls';
+// In song
+export {
+  ScoreCard, RatingPop, PitchLane, LyricLine,
+  type ScoreCardProps, type RatingPopProps, type PitchNote, type PitchBubble, type PitchLaneProps, type LyricLineProps,
+} from './components/in-song';
+// Surfaces
+export { Panel, Menu, EmptyState, Notice, type PanelProps, type MenuItem, type MenuProps, type EmptyStateProps, type NoticeProps } from './components/surfaces';
+// Layout (app-side, not in the reference bundle)
+export { Stage, Screen, type StageProps, type ScreenProps } from './components/layout';

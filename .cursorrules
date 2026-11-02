@@ -6,8 +6,9 @@ You are developing on AuraKaraoke, a low-latency, high-performance living-room k
 Always read and strictly follow **`AGENTS.md`**.
 
 ## Key Documentation Index
-- Universal UI/UX Baseline: `docs/UI_UX_BASELINE.md`
-- Screen Specifications: `docs/screens/*.md`
+- UI/UX Guidelines (single source of truth): `docs/UI_UX_GUIDELINES.md`
+- Design System in code (After Hours): `docs/DESIGN_SYSTEM.md`, `apps/desktop/src/design-system/`
+- Screen Specifications: `docs/screens/*.md` (template: `docs/screens/_TEMPLATE.md`; `docs/screens/legacy/` = old screens only)
 - DSP Math & Engineering Architecture: `docs/ARCHITECTURE_AND_LEARNINGS.md`
 
 ## Native MCP Tooling (`tools.aurakaraoke.*`)
@@ -25,5 +26,5 @@ When developing or testing in OpenCode, prefer calling native AuraKaraoke MCP to
 ## Core Invariants
 1. **Continuous Linear Pitch Projection**: `targetPitch = filteredMidi - baseOffset` (no `% 12` wrapping for highway coordinates).
 2. **Plosive Filter**: Reject raw MIDI < 38.0 (< 75 Hz).
-3. **16ms Input Budget**: Zero main-thread blocking; all controls 100% directional D-pad/arrow reachable with radiant cyan focus rings.
-4. **Zero Emojis**: Use Lucide React vector icons.
+3. **16ms Input Budget**: Zero main-thread blocking; every action works with pad, keyboard and mouse alone; one lime focus ring.
+4. **New UI uses the After Hours design system**: components from `apps/desktop/src/design-system`, tokens only (no hex), no emoji (use `Icon`), no fixed P1/P2, color belongs to the mic, never the player.

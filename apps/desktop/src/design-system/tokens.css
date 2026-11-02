@@ -1,0 +1,90 @@
+/* After Hours design tokens. GENERATED from tokens.json — edit tokens.json, then regenerate (npm run tokens). */
+:root {
+  /* Color */
+  --stage: #0D0B14;
+  --surface: #17141F;
+  --surface-raised: #211D2B;
+  --surface-row: #141119;
+  --surface-sunken: #120F18;
+  --line-faint: #1F1B28;
+  --line: #26212F;
+  --line-strong: #2E2939;
+  --track: #3A3447;
+  --key-shadow: #1A1622;
+  --ink: #F5F2FA;
+  --ink-soft: #C9C3D6;
+  --ink-muted: #A39DB3;
+  --ink-disabled: #4A4458;
+  --focus: #D7FF3A;
+  --focus-hover: #EFFFA8;
+  --on-focus: #0D0B14;
+  --gold: #FFC94D;
+  --warn: #FFB547;
+  --scrim: rgba(13,11,20,0.42);
+  --lane: rgba(13,11,20,0.55);
+  --overlay: rgba(13,11,20,0.72);
+  --overlay-strong: rgba(13,11,20,0.82);
+  --pause-scrim: rgba(13,11,20,0.86);
+  --note-target: rgba(245,242,250,0.14);
+  --note-gold-target: rgba(255,201,77,0.22);
+  --mic-1: #4CC9F0;
+  --mic-2: #FF6FA5;
+  --mic-3: #FFB547;
+  --mic-4: #A78BFA;
+  --mic-5: #5EE6A8;
+  --mic-6: #FF7A59;
+  --mic-7: #7AA2FF;
+  --mic-8: #E879F9;
+  /* Spacing & safe area */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --safe-x: 96px;
+  --safe-top: 56px;
+  --safe-bottom: 44px;
+  /* Radius */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 18px;
+  --radius-lg: 24px;
+  --radius-xl: 32px;
+  --radius-pill: 999px;
+  /* Focus */
+  --focus-ring-width: 4px;
+  --focus-ring-offset: 8px;
+  --focus-scale: 1.04;
+  --dim-opacity: 0.72;
+  /* Control sizes */
+  --control-s: 40px;
+  --control-m: 64px;
+  --control-l: 84px;
+  --control-xl: 104px;
+  /* Type */
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-sans: Manrope, system-ui, sans-serif;
+  /* Motion */
+  --ease: cubic-bezier(.2,.8,.2,1);
+  --dur: 180ms;
+  --dur-pop: 600ms;
+}
+
+/* Type styles: one class per token in the Typography scale. */
+.ah-text-lyric { font-family: var(--font-display); font-size: 66px; line-height: 1.1; font-weight: 800; letter-spacing: -0.01em; }
+.ah-text-hero { font-family: var(--font-display); font-size: 60px; line-height: 1; font-weight: 800; letter-spacing: -0.02em; }
+.ah-text-title-xl { font-family: var(--font-display); font-size: 50px; line-height: 1.02; font-weight: 800; letter-spacing: -0.02em; }
+.ah-text-title-l { font-family: var(--font-display); font-size: 48px; line-height: 1; font-weight: 800; letter-spacing: -0.02em; }
+.ah-text-title-m { font-family: var(--font-display); font-size: 40px; line-height: 1.05; font-weight: 800; letter-spacing: -0.02em; }
+.ah-text-button-l { font-family: var(--font-display); font-size: 32px; line-height: 1; font-weight: 800; }
+.ah-text-score { font-family: var(--font-display); font-size: 30px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ah-text-body-l { font-family: var(--font-sans); font-size: 28px; line-height: 1.25; font-weight: 600; }
+.ah-text-label-l { font-family: var(--font-sans); font-size: 25px; line-height: 1.2; font-weight: 800; }
+.ah-text-label { font-family: var(--font-sans); font-size: 24px; line-height: 1.2; font-weight: 800; }
+.ah-text-body { font-family: var(--font-sans); font-size: 22px; line-height: 1.45; font-weight: 600; }
+.ah-text-caption { font-family: var(--font-sans); font-size: 20px; line-height: 1.3; font-weight: 600; }
+.ah-text-glyph { font-family: var(--font-sans); font-size: 17px; line-height: 1; font-weight: 800; }
+.ah-text-overline { font-family: var(--font-sans); font-size: 16px; line-height: 1.2; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }

@@ -80,9 +80,10 @@ karaoke_ai/
 │   ├── karaoke-ai-sync/         # AI Lyric & stem alignment pipeline via LRCLIB
 │   └── karaoke-plugin-host/     # Decoupled JSON-RPC 2.0 subprocess manager for scrapers & downloaders
 ├── apps/
-│   └── desktop/                 # Tauri v2 Desktop GUI (React 18, Tailwind CSS, Canvas)
+│   └── desktop/                 # Tauri v2 Desktop GUI (React 19, Tailwind CSS, Canvas)
 │       ├── src-tauri/           # Rust Tauri bridge & command handlers
 │       └── src/
+│           ├── design-system/   # "After Hours" UI kit: tokens, 38 components, Stage/Screen, input-device context
 │           ├── components/
 │           │   ├── songs/       # Song browser, carousel track, lobby, quick-jump
 │           │   ├── settings/    # Console settings deck, soundcheck, latency steppers
@@ -91,8 +92,9 @@ karaoke_ai/
 │           │   └── ...
 │           └── services/api.ts      # Tauri IPC wrappers for audio, settings, and media playback
 ├── docs/
-│   ├── UI_UX_BASELINE.md        # Universal UI/UX baseline (16ms rule, 100% directional reachability, visual theme)
-│   ├── screens/                 # Modular screen specs (Song Browser, Highway, Lobby, Settings, Results, Overlays)
+│   ├── UI_UX_GUIDELINES.md      # THE UI/UX rules: product rules, input & focus contracts, players/mics model, DoD
+│   ├── DESIGN_SYSTEM.md         # After Hours in code: tokens, component catalog, how to extend
+│   ├── screens/                 # Screen specs (_TEMPLATE.md for new screens; legacy/ = pre-After-Hours screens)
 │   └── ARCHITECTURE_AND_LEARNINGS.md # Detailed engineering manual: DSP math, latency analysis, and bug post-mortems
 └── plugins/                     # External isolated plugins (e.g. usdb-downloader)
 ```
@@ -122,22 +124,33 @@ When editing pitch detection, audio, or canvas code, you **MUST preserve these i
 
 ---
 
-## 5. UI/UX Principles & Screen Specifications
+## 5. UI/UX: Rules, Design System & Screen Specs
 
-Before modifying the frontend, review the corresponding documentation:
+AuraKaraoke is **party karaoke for a TV**: 1–8+ people on the couch passing microphones around, driven by game controller, keyboard or mouse. All UI work follows **[docs/UI_UX_GUIDELINES.md](docs/UI_UX_GUIDELINES.md)** and is built from the **After Hours** design system in `apps/desktop/src/design-system` ([docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)). Read both before touching `apps/desktop`.
 
-* **[Universal UI/UX Baseline](docs/UI_UX_BASELINE.md)**:
-  * 16ms input budget & zero main-thread blocking rule.
-  * 100% Directional Reachability (every control reachable via D-pad / arrow keys alone).
-  * WebKit GPU performance (native gradients, `translate3d`, `React.memo` limiting re-renders to $\le 2$ items).
-  * Zero-emoji standard (use Lucide React icons).
-* **Modular Screen Specs**:
-  * [Song Browser & Carousel](docs/screens/song_browser.md)
-  * [Gameplay Highway](docs/screens/gameplay_highway.md)
-  * [Theatrical Ready Lobby](docs/screens/ready_lobby.md)
-  * [Results Screen](docs/screens/results_screen.md)
-  * [Settings Console Deck](docs/screens/settings_console.md)
-  * [Modals & Overlays](docs/screens/modals_and_overlays.md)
+**Hard constraints** (details in the guidelines):
+
+1. Big screen first: designed at 1920×1080 inside `<Stage>`, read from ~3 m.
+2. Pad, keyboard and mouse are all first-class; every action works with each alone.
+3. Glyphs follow the last input used (`InputDeviceProvider`); never two devices at once.
+4. Any number of players; never a fixed "Player 1 / Player 2".
+5. Players and mics are separate: **color and number belong to the mic, the name belongs to the player.**
+6. Scale by part, not by person: one pitch lane per part, one score card per active mic.
+7. One lime focus ring, always visible; hover never draws it.
+
+**Never:** fixed P1/P2 · per-player colors · hover-only actions · text < 20 px at 1080p · controls outside the safe area · a second lime highlight · emoji · hard-coded hex outside `tokens.json`.
+
+**Building a new screen:**
+
+1. Copy [`docs/screens/_TEMPLATE.md`](docs/screens/_TEMPLATE.md) and fill in layout, components, pad/keyboard/mouse mapping and focus rules.
+2. Build it inside `<Stage>` + `<Screen>` with design-system components; show a `HintBar`. Missing a component? Add it to the design system first.
+3. Check it in the gallery (`/?ah-gallery` on the Vite dev server) and in the full app; walk the Definition of Done in the guidelines (incl. 1, 2, 4 and 8 singers).
+
+**Screen specs:** [Song select](docs/screens/song_select.md) · [Search](docs/screens/search.md) · [Who's singing](docs/screens/whos_singing.md) · [Singing + pause](docs/screens/singing.md) · [Settings](docs/screens/settings.md). Results, player management, mic identify, first-run, loading and error states are **not designed yet**.
+
+**Legacy screens** (`SongSelectionStage`, `ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `SettingsView`, overlays) still use the old Royal Indigo look; their specs are in [`docs/screens/legacy/`](docs/screens/legacy/). Don't extend that look. Migrate a screen to its new spec when you change it substantially.
+
+**Open questions — ask instead of guessing:** realistic simultaneous mic count, phones-as-mics pairing, content licensing, persistence of player profiles, scoring/rating thresholds, the final game name and logo. See §11 of the guidelines.
 
 ---
 
