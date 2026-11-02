@@ -274,3 +274,11 @@ Initial `./scripts/verify.sh` execution results:
    `expect(bodyText).toContain('73 TRACKS')` failed because the host environment has 76 tracks loaded from the default music library (`Recommended• 76 TRACKS`). This confirms the necessity of Step 0.1 (`AURA_LIBRARY_DIR` isolation and removing the hardcoded track count).
 2. **WebDriver Port Binding in Sandboxed Environments:**
    When running inside restricted sandbox environments without network/port permissions, the embedded WebDriver server on port 4445 timed out during `onPrepare`. Running outside sandbox successfully launched Tauri and connected WebdriverIO to WebKit.
+
+### 0.1 Repo hygiene and deterministic E2E (2026-11-02)
+
+- Untracked `debug_pitch_trace.json` and added debug artifacts (`debug_pitch_trace.json`, `debug_singing.wav`, `library_folders.json`, `/target/dev-harness/`) to `.gitignore`.
+- Added `AURA_LIBRARY_DIR` support in `apps/desktop/src-tauri/src/lib.rs` (debug builds) to isolate song directory during testing and ignore/protect `library_folders.json`.
+- Updated `wdio.conf.ts` and `scripts/test-tauri-ui.sh` to configure `AURA_LIBRARY_DIR=./songs` and `AURA_MUTE=1`.
+- Updated `tests/e2e/app.spec.ts` to assert on 4 sample tracks and save screenshot to `target/e2e/aurakaraoke_native_wdio.png`.
+- `./scripts/verify.sh` PASSED across all 3 stages (Rust tests: 35 passed, Frontend build: passed in 1.67s, E2E test: 1 passed in 4.4s).

@@ -71,6 +71,14 @@ fn get_config_file_path() -> PathBuf {
 }
 
 fn load_saved_library_paths() -> Vec<PathBuf> {
+    #[cfg(debug_assertions)]
+    if let Ok(dir) = std::env::var("AURA_LIBRARY_DIR") {
+        let trimmed = dir.trim();
+        if !trimmed.is_empty() {
+            return vec![PathBuf::from(trimmed)];
+        }
+    }
+
     let config_file = get_config_file_path();
     if config_file.exists() {
         if let Ok(content) = std::fs::read_to_string(&config_file) {
@@ -83,6 +91,11 @@ fn load_saved_library_paths() -> Vec<PathBuf> {
 }
 
 fn save_library_paths(paths: &[PathBuf]) {
+    #[cfg(debug_assertions)]
+    if std::env::var("AURA_LIBRARY_DIR").is_ok() {
+        return;
+    }
+
     let strings: Vec<String> = paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
     if let Ok(json) = serde_json::to_string_pretty(&strings) {
         let _ = std::fs::write(get_config_file_path(), json);

@@ -29,6 +29,10 @@ export const config: Options.Testrunner = {
       {
         appBinaryPath: './target/debug/aura-karaoke',
         driverProvider: 'embedded',
+        env: {
+          AURA_LIBRARY_DIR: process.env.AURA_LIBRARY_DIR || './songs',
+          AURA_MUTE: process.env.AURA_MUTE || '1',
+        },
       },
     ],
   ],

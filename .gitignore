@@ -39,3 +39,10 @@ pnpm-debug.log*
 
 # Playwright MCP artifacts
 .playwright-mcp/
+
+# Debug and local artifacts
+debug_pitch_trace.json
+debug_singing.wav
+library_folders.json
+/target/dev-harness/
+

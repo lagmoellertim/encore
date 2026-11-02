@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { browser, expect, $ } from '@wdio/globals';
 
 describe('AuraKaraoke Native Desktop Application', () => {
@@ -11,11 +13,12 @@ describe('AuraKaraoke Native Desktop Application', () => {
     // 2. Allow real library scan to populate
     await browser.pause(2000);
 
-    // 3. Verify that the full real library is loaded via native Tauri IPC
+    // 3. Verify that the sample library is loaded via native Tauri IPC
     const body = await $('body');
     const bodyText = await body.getText();
     expect(bodyText).toContain('AuraKaraoke');
-    expect(bodyText).toContain('73 TRACKS');
+    expect(bodyText).toContain('4 TRACKS');
+    expect(bodyText).toContain('Bohemian Rhapsody');
 
     // 4. Test clicking sort tabs via WebDriver
     const titleSortBtn = await $('button*=TITLE');
@@ -31,6 +34,8 @@ describe('AuraKaraoke Native Desktop Application', () => {
     await browser.pause(500);
 
     // 5. Capture screenshot directly from the native webview via WebDriver
-    await browser.saveScreenshot('/var/folders/xh/8mw04jcd0_g64xd_xd6dntdw0000gp/T/opencode/aurakaraoke_native_wdio.png');
+    const screenshotDir = path.resolve('target/e2e');
+    fs.mkdirSync(screenshotDir, { recursive: true });
+    await browser.saveScreenshot(path.join(screenshotDir, 'aurakaraoke_native_wdio.png'));
   });
 });
