@@ -230,11 +230,26 @@ export class AppController {
       let buildSummary = 'No rebuild requested';
 
       if (mergedOptions.rebuild) {
+        if (!fs.existsSync(path.resolve('node_modules')) || !fs.existsSync(path.resolve('apps/desktop/node_modules'))) {
+          this.addLog('info', 'build', 'node_modules missing; running worktree setup...');
+          try {
+            execSync('node scripts/setup-worktree.ts', {
+              encoding: 'utf8',
+              stdio: ['ignore', 'pipe', 'pipe'],
+            });
+            this.addLog('info', 'build', 'Worktree setup completed successfully');
+          } catch (e: any) {
+            const errStr = e.stderr || e.stdout || e.message;
+            this.addLog('error', 'build', `Worktree setup failed: ${errStr}`);
+            throw new Error(`Worktree setup failed: ${errStr}`);
+          }
+        }
+
         const buildLogs: string[] = [];
         if (this.isFrontendStale()) {
           this.addLog('info', 'build', 'Frontend changes detected; building apps/desktop...');
           try {
-            const out = execSync('npm --prefix apps/desktop run build', {
+            const out = execSync('pnpm --filter aura-desktop build', {
               encoding: 'utf8',
               stdio: ['ignore', 'pipe', 'pipe'],
             });
@@ -251,8 +266,17 @@ export class AppController {
 
         this.addLog('info', 'build', 'Running incremental cargo build --bin aura-karaoke...');
         try {
+          const cargoEnv = { ...process.env };
+          if (!cargoEnv.RUSTC_WRAPPER) {
+            try {
+              execSync('which sccache', { stdio: 'ignore' });
+              cargoEnv.RUSTC_WRAPPER = 'sccache';
+              cargoEnv.SCCACHE_CACHE_SIZE = cargoEnv.SCCACHE_CACHE_SIZE || '30G';
+            } catch {}
+          }
           const out = execSync('cargo build --bin aura-karaoke', {
             encoding: 'utf8',
+            env: cargoEnv,
             stdio: ['ignore', 'pipe', 'pipe'],
           });
           buildLogs.push('Rust binary compiled successfully');

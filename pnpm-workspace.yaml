@@ -1,0 +1,8 @@
+packages:
+  - 'apps/desktop'
+  - 'tools/dev-harness'
+
+allowBuilds:
+  edgedriver: false
+  esbuild: true
+  geckodriver: false

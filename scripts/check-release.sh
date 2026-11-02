@@ -5,8 +5,13 @@ set -euo pipefail
 # Verifies that release builds contain no debug tooling (HUD, debug commands)
 # and that debug builds retain them.
 
+if command -v sccache >/dev/null 2>&1; then
+    export RUSTC_WRAPPER=sccache
+    export SCCACHE_CACHE_SIZE="${SCCACHE_CACHE_SIZE:-30G}"
+fi
+
 echo "===> [1/4] Building Frontend for Production..."
-npm --prefix apps/desktop run build
+pnpm --filter aura-desktop build
 
 echo "===> [2/4] Verifying Frontend Production Bundle has No Debug Tools..."
 if grep -q -E "debug_inject_pitch|debug_state|Live Pitch Telemetry|Captured Twitches|Live Oscilloscope" apps/desktop/dist/assets/*.js; then
