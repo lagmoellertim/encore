@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "columns": [
+    {
+      "id": "8036177c-dadb-4827-87d1-fe5aa12ace60",
+      "name": "To Do",
+      "role": "todo",
+      "icon": "layers",
+      "color": "#6b7280"
+    },
+    {
+      "id": "ae66f22a-4e22-4382-bf18-264af5c2f4e1",
+      "name": "Planning",
+      "icon": "map",
+      "color": "#8b5cf6",
+      "autoSpawn": true,
+      "permissionMode": "plan",
+      "planExitTarget": "Executing"
+    },
+    {
+      "id": "585197c0-ec77-4485-97ca-68c5dde07528",
+      "name": "Executing",
+      "icon": "square-terminal",
+      "autoSpawn": true,
+      "sessionTarget": "isolated",
+      "sessionSpawnStrategy": "always_spawn_new",
+      "automations": {
+        "onEnter": [
+          {
+            "name": "New send message to agent",
+            "type": "send_message",
+            "message": "Implement this task",
+            "mode": "immediate"
+          }
+        ]
+      }
+    },
+    {
+      "id": "b7ac23b9-4fe2-4280-8b2c-1ea63905cfbc",
+      "name": "Code Review",
+      "icon": "code",
+      "color": "#f59e0b",
+      "autoSpawn": true
+    },
+    {
+      "id": "e9355f46-fea9-4e39-8eb5-1293cceb7631",
+      "name": "Testing",
+      "icon": "flask-conical",
+      "color": "#06b6d4",
+      "autoSpawn": true
+    },
+    {
+      "id": "b07a8719-99c0-4683-9fd1-686949821ba4",
+      "name": "Merge",
+      "icon": "merge",
+      "color": "#f97316",
+      "autoSpawn": true
+    },
+    {
+      "id": "408acc1a-7087-4e1e-88a3-cfebba7073bb",
+      "name": "Done",
+      "role": "done",
+      "icon": "circle-check-big",
+      "color": "#10b981"
+    }
+  ],
+  "_modifiedBy": "3ad019aced65"
+}

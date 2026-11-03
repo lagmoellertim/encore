@@ -2,6 +2,7 @@
 
 > **Status:** not planned in detail yet · 2026-11-02 · Part of [../ROADMAP.md](../ROADMAP.md) (step list there). Spec work: [SPECS.md](SPECS.md).
 > This file holds the parts of Phase 2 that are already worked out, starting with the header frame and design-system components moved here from Phase 1.
+> Tickets, readiness and dependencies: [PHASE_2_BACKLOG.md](PHASE_2_BACKLOG.md).
 
 ## Rules
 
