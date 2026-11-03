@@ -47,6 +47,7 @@ export interface LogsResult {
 export interface ScreenInfo {
   title: string;
   current_screen?: string | null;
+  current_overlay?: string | null;
   focused_element?: {
     tag: string;
     text: string;

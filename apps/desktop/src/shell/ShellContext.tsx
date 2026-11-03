@@ -1,0 +1,427 @@
+import React, {
+  createContext,
+  useContext,
+  useReducer,
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+  type ReactNode,
+} from 'react';
+import type {
+  ShellState,
+  ScreenRoute,
+  ScreenName,
+  OverlayId,
+  ToastItem,
+  TabRoute,
+  SingSetup,
+  ResultsData,
+} from './types';
+import { shellReducer, INITIAL_SHELL_STATE } from './stateMachine';
+import type {
+  Song,
+  SongSummary,
+  PitchResult,
+  PlayerConfig,
+  MicConfig,
+  ActiveSinger,
+  Mic,
+} from '../types';
+import {
+  fetchSongLibrary,
+  startIndividualMic,
+  stopAllMics,
+  micsList,
+  micAdd,
+  listenMicsChanged,
+} from '../services/api';
+import { events } from '../ipc/bindings';
+
+const PALETTE_HEX: Record<string, string> = {
+  cyan: '#4CC9F0',
+  pink: '#FF6FA5',
+  amber: '#FFB547',
+  violet: '#A78BFA',
+  mint: '#5EE6A8',
+  coral: '#FF7A59',
+  blue: '#7AA2FF',
+  magenta: '#E879F9',
+  yellow: '#FACC15',
+  orange: '#FB923C',
+  white: '#FFFFFF',
+  grey: '#9CA3AF',
+};
+
+const DEFAULT_MICS: MicConfig[] = [
+  { id: 'mic-1', name: 'Microphone 1', deviceId: '', deviceName: 'Default Interface', channel: 1, color: '#06B6D4', gain: 2.5 },
+  { id: 'mic-2', name: 'Microphone 2', deviceId: '', deviceName: 'Default Interface', channel: 2, color: '#EC4899', gain: 2.5 },
+];
+
+const DEFAULT_PLAYERS: PlayerConfig[] = [
+  { id: 1, name: 'Player 1', assignedMicId: 'mic-1' },
+  { id: 2, name: 'Player 2', assignedMicId: 'mic-2' },
+];
+
+export interface ShellContextValue {
+  state: ShellState;
+  route: ScreenRoute;
+  currentScreen: ScreenName;
+  overlays: OverlayId[];
+  topOverlay: OverlayId | null;
+  toasts: ToastItem[];
+
+  // Navigation
+  openTab: (tab: TabRoute) => void;
+  openGetReady: (songId: string, summary?: SongSummary, song?: Song) => void;
+  startSinging: (setup: SingSetup) => void;
+  finishSinging: (data: ResultsData) => void;
+  exitSinging: () => void;
+  singAgain: (setup?: SingSetup) => void;
+  back: () => void;
+
+  // Overlays
+  pushOverlay: (overlay: OverlayId) => void;
+  popOverlay: () => void;
+  closeAllOverlays: () => void;
+
+  // Toasts
+  addToast: (
+    message: string,
+    options?: { type?: 'info' | 'success' | 'warning' | 'error'; durationMs?: number }
+  ) => string;
+  removeToast: (id: string) => void;
+
+  // Mics & Players (legacy support)
+  mics: MicConfig[];
+  setMics: React.Dispatch<React.SetStateAction<MicConfig[]>>;
+  players: PlayerConfig[];
+  setPlayers: React.Dispatch<React.SetStateAction<PlayerConfig[]>>;
+  songs: SongSummary[];
+  loadSongs: () => Promise<void>;
+
+  // Audio / mic refs for gameplay
+  micPitchRefs: React.MutableRefObject<Record<string, PitchResult | null>>;
+  pitchP1Ref: React.MutableRefObject<PitchResult | null>;
+  pitchP2Ref: React.MutableRefObject<PitchResult | null>;
+  startMicsForGameplay: (singers: ActiveSinger[]) => Promise<void>;
+  stopActiveMics: () => void;
+}
+
+const ShellContext = createContext<ShellContextValue | null>(null);
+
+export function ShellProvider({ children }: { children: ReactNode }) {
+  const [state, dispatch] = useReducer(shellReducer, INITIAL_SHELL_STATE);
+
+  // Mics state synchronized from Rust registry
+  const [mics, setMics] = useState<MicConfig[]>(DEFAULT_MICS);
+
+  // Players state persisted in localStorage per allow-list
+  const [players, setPlayers] = useState<PlayerConfig[]>(() => {
+    try {
+      const saved = localStorage.getItem('aura_players');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.warn('Failed to load players from localStorage:', e);
+    }
+    return DEFAULT_PLAYERS;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('aura_players', JSON.stringify(players));
+    } catch (e) {
+      console.warn('Failed to save players to localStorage:', e);
+    }
+  }, [players]);
+
+  // Songs library state
+  const [songs, setSongs] = useState<SongSummary[]>([]);
+
+  const loadSongs = useCallback(async () => {
+    try {
+      const list = await fetchSongLibrary();
+      setSongs(list);
+    } catch (e) {
+      console.error('Failed to load songs:', e);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSongs();
+    const unlistenPromise = events.libraryScanProgress.listen((e) => {
+      if (e.payload.done) {
+        loadSongs();
+      }
+    });
+    return () => {
+      unlistenPromise.then((unlisten) => unlisten());
+    };
+  }, [loadSongs]);
+
+  // Sync mics with Rust registry
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+
+    const syncMics = (rustMics: Mic[]) => {
+      if (rustMics && rustMics.length > 0) {
+        const mapped = rustMics.map((m) => ({
+          id: `mic-${m.number}`,
+          name: `Microphone ${m.number}`,
+          deviceId: m.device_id,
+          deviceName: m.device_name,
+          channel: m.channel,
+          color: m.color.startsWith('#') ? m.color : (PALETTE_HEX[m.color] || '#4CC9F0'),
+          gain: m.gain,
+        }));
+        setMics(mapped);
+      }
+    };
+
+    micsList().then(syncMics).catch(console.warn);
+
+    listenMicsChanged((event) => {
+      syncMics(event.mics);
+    }).then((fn) => {
+      unlisten = fn;
+    }).catch(console.warn);
+
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  // Expose __setMics in DEV mode for dev-harness and automated tests
+  useEffect(() => {
+    if (import.meta.env.DEV) {
+      (window as any).__setMics = async (newMics: MicConfig[]) => {
+        setMics(newMics);
+        const existing = await micsList().catch(() => []);
+        for (const mic of newMics) {
+          const match = existing.find(
+            (m) => m.device_id === mic.deviceId && m.channel === mic.channel
+          );
+          if (!match) {
+            try {
+              await micAdd(mic.deviceId, mic.channel, mic.color);
+            } catch (e) {
+              console.warn('Failed to add mic to registry from __setMics:', e);
+            }
+          }
+        }
+      };
+    }
+  }, []);
+
+  // Audio / mic refs
+  const micPitchRefs = useRef<Record<string, PitchResult | null>>({});
+  const pitchP1Ref = useRef<PitchResult | null>(null);
+  const pitchP2Ref = useRef<PitchResult | null>(null);
+  const activeMicCleanupsRef = useRef<Record<string, () => void>>({});
+
+  const stopActiveMics = useCallback(() => {
+    Object.values(activeMicCleanupsRef.current).forEach((cleanup) => {
+      try {
+        cleanup();
+      } catch (e) {
+        console.warn('Error cleaning up mic stream:', e);
+      }
+    });
+    activeMicCleanupsRef.current = {};
+    micPitchRefs.current = {};
+    pitchP1Ref.current = null;
+    pitchP2Ref.current = null;
+    stopAllMics();
+  }, []);
+
+  const startMicsForGameplay = useCallback(
+    async (singers: ActiveSinger[]) => {
+      stopActiveMics();
+
+      const uniqueMics = new Map<string, MicConfig>();
+      for (const singer of singers) {
+        if (singer.mic && singer.mic.id) {
+          uniqueMics.set(singer.mic.id, singer.mic);
+        }
+      }
+
+      if (uniqueMics.size === 0 && mics.length > 0) {
+        uniqueMics.set(mics[0].id, mics[0]);
+      }
+
+      for (const mic of uniqueMics.values()) {
+        try {
+          const cleanup = await startIndividualMic(
+            mic.id,
+            mic.deviceId || undefined,
+            mic.channel,
+            (pitch) => {
+              const pitchWithTime = { ...pitch, receivedAt: performance.now() };
+              micPitchRefs.current[mic.id] = pitchWithTime;
+              if (mic.id === mics[0]?.id) {
+                pitchP1Ref.current = pitchWithTime;
+              } else if (mic.id === mics[1]?.id) {
+                pitchP2Ref.current = pitchWithTime;
+              }
+            },
+            mic.gain
+          );
+          activeMicCleanupsRef.current[mic.id] = cleanup;
+        } catch (err) {
+          console.warn(`Failed to start mic ${mic.name} (${mic.id}):`, err);
+        }
+      }
+    },
+    [mics, stopActiveMics]
+  );
+
+  // Stop mics whenever navigating away from sing or on unmount
+  useEffect(() => {
+    if (state.route.screen !== 'sing') {
+      stopActiveMics();
+    }
+  }, [state.route.screen, stopActiveMics]);
+
+  useEffect(() => {
+    return () => {
+      stopActiveMics();
+    };
+  }, [stopActiveMics]);
+
+  // Navigation action creators
+  const openTab = useCallback((tab: TabRoute) => {
+    dispatch({ type: 'NAVIGATE', transition: { type: 'SWITCH_TAB', tab } });
+  }, []);
+
+  const openGetReady = useCallback((songId: string, summary?: SongSummary, song?: Song) => {
+    dispatch({ type: 'NAVIGATE', transition: { type: 'OPEN_GET_READY', songId, summary, song } });
+  }, []);
+
+  const startSinging = useCallback(
+    (setup: SingSetup) => {
+      dispatch({ type: 'NAVIGATE', transition: { type: 'START_SINGING', setup } });
+      startMicsForGameplay(setup.singers).catch((err) =>
+        console.warn('Mic start warning:', err)
+      );
+    },
+    [startMicsForGameplay]
+  );
+
+  const finishSinging = useCallback(
+    (data: ResultsData) => {
+      stopActiveMics();
+      dispatch({ type: 'NAVIGATE', transition: { type: 'FINISH_SINGING', data } });
+    },
+    [stopActiveMics]
+  );
+
+  const exitSinging = useCallback(() => {
+    stopActiveMics();
+    dispatch({ type: 'NAVIGATE', transition: { type: 'EXIT_SINGING' } });
+  }, [stopActiveMics]);
+
+  const singAgain = useCallback(
+    (setup?: SingSetup) => {
+      if (setup) {
+        startSinging(setup);
+      } else {
+        dispatch({ type: 'NAVIGATE', transition: { type: 'SING_AGAIN' } });
+      }
+    },
+    [startSinging]
+  );
+
+  const back = useCallback(() => {
+    dispatch({ type: 'BACK' });
+  }, []);
+
+  const pushOverlay = useCallback((overlay: OverlayId) => {
+    dispatch({ type: 'PUSH_OVERLAY', overlay });
+  }, []);
+
+  const popOverlay = useCallback(() => {
+    dispatch({ type: 'POP_OVERLAY' });
+  }, []);
+
+  const closeAllOverlays = useCallback(() => {
+    dispatch({ type: 'CLOSE_ALL_OVERLAYS' });
+  }, []);
+
+  const addToast = useCallback(
+    (
+      message: string,
+      options?: { type?: 'info' | 'success' | 'warning' | 'error'; durationMs?: number }
+    ) => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      dispatch({
+        type: 'ADD_TOAST',
+        toast: {
+          id,
+          message,
+          type: options?.type ?? 'info',
+          durationMs: options?.durationMs ?? 4000,
+        },
+      });
+      return id;
+    },
+    []
+  );
+
+  const removeToast = useCallback((id: string) => {
+    dispatch({ type: 'REMOVE_TOAST', id });
+  }, []);
+
+  const topOverlay = state.overlays.length > 0 ? state.overlays[state.overlays.length - 1] : null;
+
+  const value: ShellContextValue = {
+    state,
+    route: state.route,
+    currentScreen: state.route.screen,
+    overlays: state.overlays,
+    topOverlay,
+    toasts: state.toasts,
+
+    openTab,
+    openGetReady,
+    startSinging,
+    finishSinging,
+    exitSinging,
+    singAgain,
+    back,
+
+    pushOverlay,
+    popOverlay,
+    closeAllOverlays,
+
+    addToast,
+    removeToast,
+
+    mics,
+    setMics,
+    players,
+    setPlayers,
+    songs,
+    loadSongs,
+
+    micPitchRefs,
+    pitchP1Ref,
+    pitchP2Ref,
+    startMicsForGameplay,
+    stopActiveMics,
+  };
+
+  useLayoutEffect(() => {
+    (window as any).__shell = value;
+  }, [value]);
+
+  return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>;
+}
+
+export function useShell(): ShellContextValue {
+  const ctx = useContext(ShellContext);
+  if (!ctx) {
+    throw new Error('useShell must be used within a ShellProvider');
+  }
+  return ctx;
+}

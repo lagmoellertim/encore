@@ -137,6 +137,8 @@ export async function readScreen(include_text = true): Promise<ScreenInfo> {
     const title = document.title;
     const screenEl = document.querySelector('[data-screen]');
     const currentScreen = screenEl ? screenEl.getAttribute('data-screen') : null;
+    const overlayEl = document.querySelector('[data-overlay]');
+    const currentOverlay = overlayEl ? overlayEl.getAttribute('data-overlay') : (screenEl ? screenEl.getAttribute('data-overlay') : null);
 
     let focusedElement: any = null;
     const customFocused = document.querySelector('[data-focused="true"]') as HTMLElement | null;
@@ -157,6 +159,7 @@ export async function readScreen(include_text = true): Promise<ScreenInfo> {
     return {
       title,
       current_screen: currentScreen,
+      current_overlay: currentOverlay,
       focused_element: focusedElement,
       visible_text: visibleText,
       viewport: {

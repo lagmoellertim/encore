@@ -1,0 +1,93 @@
+import type { Song, SongSummary, MatchResults, ActiveSinger, PlayerConfig, MicConfig } from '../types';
+
+export type TabRoute = 'library' | 'get-songs' | 'settings';
+
+export type OverlayId = 'search' | 'mic-check' | 'players' | 'downloads';
+
+export interface SingSetup {
+  songId: string;
+  song: Song;
+  summary: SongSummary;
+  singers: ActiveSinger[];
+  transposition?: number;
+  isMultiplayer?: boolean;
+}
+
+export interface ResultsData {
+  resultId: string;
+  songId: string;
+  results: MatchResults;
+  summary: SongSummary;
+  song?: Song;
+  singers?: ActiveSinger[];
+  transposition?: number;
+}
+
+export interface ToastItem {
+  id: string;
+  message: string;
+  type?: 'info' | 'success' | 'warning' | 'error';
+  durationMs?: number;
+}
+
+export type ScreenRoute =
+  | { screen: 'library' }
+  | { screen: 'get-songs' }
+  | { screen: 'settings' }
+  | { screen: 'get-ready'; songId: string; summary?: SongSummary; song?: Song }
+  | { screen: 'sing'; setup: SingSetup }
+  | { screen: 'results'; resultId: string; data: ResultsData };
+
+export type ScreenName = ScreenRoute['screen'];
+
+export interface ShellState {
+  route: ScreenRoute;
+  overlays: OverlayId[];
+  toasts: ToastItem[];
+}
+
+// Type-safe valid transitions from each screen state
+export type ValidTransition<From extends ScreenName> =
+  From extends 'library'
+    ?
+        | { type: 'SWITCH_TAB'; tab: 'get-songs' | 'settings' }
+        | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song }
+    : From extends 'get-songs'
+    ?
+        | { type: 'SWITCH_TAB'; tab: 'library' | 'settings' }
+        | { type: 'BACK_TO_LIBRARY' }
+    : From extends 'settings'
+    ?
+        | { type: 'SWITCH_TAB'; tab: 'library' | 'get-songs' }
+        | { type: 'BACK_TO_LIBRARY' }
+    : From extends 'get-ready'
+    ?
+        | { type: 'START_SINGING'; setup: SingSetup }
+        | { type: 'BACK_TO_LIBRARY' }
+    : From extends 'sing'
+    ?
+        | { type: 'FINISH_SINGING'; data: ResultsData }
+        | { type: 'EXIT_SINGING' }
+    : From extends 'results'
+    ?
+        | { type: 'SING_AGAIN'; setup?: SingSetup }
+        | { type: 'BACK_TO_LIBRARY' }
+    : never;
+
+export type AnyTransition =
+  | { type: 'SWITCH_TAB'; tab: TabRoute }
+  | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song }
+  | { type: 'START_SINGING'; setup: SingSetup }
+  | { type: 'FINISH_SINGING'; data: ResultsData }
+  | { type: 'EXIT_SINGING' }
+  | { type: 'SING_AGAIN'; setup?: SingSetup }
+  | { type: 'BACK_TO_LIBRARY' };
+
+export type ShellAction =
+  | { type: 'NAVIGATE'; transition: AnyTransition }
+  | { type: 'BACK' }
+  | { type: 'PUSH_OVERLAY'; overlay: OverlayId }
+  | { type: 'POP_OVERLAY' }
+  | { type: 'CLOSE_ALL_OVERLAYS' }
+  | { type: 'ADD_TOAST'; toast: ToastItem }
+  | { type: 'REMOVE_TOAST'; id: string };

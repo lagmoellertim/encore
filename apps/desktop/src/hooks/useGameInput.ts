@@ -15,6 +15,7 @@ export interface GameInputHandlers {
   onPageDown?: () => void; // RT / PageDown
   onStart?: () => void; // Start / Menu / F1
   onSelect?: () => void; // Select / View / P
+  scope?: string;
   enabled?: boolean;
   suppressSound?: boolean;
 }
@@ -73,6 +74,7 @@ export function useGameInput(handlers: GameInputHandlers) {
       },
     },
     {
+      scope: handlers.scope,
       enabled: handlers.enabled !== false,
       suppressSound: handlers.suppressSound ?? false,
     }

@@ -8,6 +8,7 @@ import {
 } from '../../types';
 import { SongCard } from './SongCard';
 import { QuickJumpOverlay } from './QuickJumpOverlay';
+import { ScopeProvider } from '../../input';
 import { useAudioPreview } from '../../hooks/useAudioPreview';
 import { useGameInput } from '../../hooks/useGameInput';
 import { gameSound } from '../../audio/gameAudio';
@@ -765,14 +766,18 @@ export const SongSelectionStage: React.FC<SongSelectionStageProps> = ({
       </div>
 
       {/* Quick Jump & Search Overlay */}
-      <QuickJumpOverlay
-        isOpen={isSearchActive}
-        onClose={closeSearch}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        onSelectLetter={(letter) => setLetterFilter(letter)}
-        totalMatches={flattenedSongs.length}
-      />
+      {isSearchActive && (
+        <ScopeProvider name="quick-jump">
+          <QuickJumpOverlay
+            isOpen={isSearchActive}
+            onClose={closeSearch}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            onSelectLetter={(letter) => setLetterFilter(letter)}
+            totalMatches={flattenedSongs.length}
+          />
+        </ScopeProvider>
+      )}
     </div>
   );
 };

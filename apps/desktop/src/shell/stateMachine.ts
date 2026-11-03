@@ -1,0 +1,217 @@
+import type { ShellState, ShellAction } from './types';
+
+export const INITIAL_SHELL_STATE: ShellState = {
+  route: { screen: 'library' },
+  overlays: [],
+  toasts: [],
+};
+
+export function shellReducer(state: ShellState, action: ShellAction): ShellState {
+  switch (action.type) {
+    case 'NAVIGATE': {
+      const { transition } = action;
+      const currentScreen = state.route.screen;
+
+      switch (transition.type) {
+        case 'SWITCH_TAB': {
+          if (
+            currentScreen === 'library' ||
+            currentScreen === 'get-songs' ||
+            currentScreen === 'settings'
+          ) {
+            return {
+              ...state,
+              route: { screen: transition.tab },
+              overlays: [],
+            };
+          }
+          console.warn(`[Shell] Invalid transition SWITCH_TAB from screen: ${currentScreen}`);
+          return state;
+        }
+
+        case 'OPEN_GET_READY': {
+          if (currentScreen === 'library' || currentScreen === 'results') {
+            return {
+              ...state,
+              route: {
+                screen: 'get-ready',
+                songId: transition.songId,
+                summary: transition.summary,
+                song: transition.song,
+              },
+              overlays: [],
+            };
+          }
+          console.warn(`[Shell] Invalid transition OPEN_GET_READY from screen: ${currentScreen}`);
+          return state;
+        }
+
+        case 'START_SINGING': {
+          if (currentScreen === 'get-ready' || currentScreen === 'results') {
+            return {
+              ...state,
+              route: {
+                screen: 'sing',
+                setup: transition.setup,
+              },
+              overlays: [],
+            };
+          }
+          console.warn(`[Shell] Invalid transition START_SINGING from screen: ${currentScreen}`);
+          return state;
+        }
+
+        case 'FINISH_SINGING': {
+          if (currentScreen === 'sing') {
+            return {
+              ...state,
+              route: {
+                screen: 'results',
+                resultId: transition.data.resultId,
+                data: transition.data,
+              },
+              overlays: [],
+            };
+          }
+          console.warn(`[Shell] Invalid transition FINISH_SINGING from screen: ${currentScreen}`);
+          return state;
+        }
+
+        case 'EXIT_SINGING': {
+          if (currentScreen === 'sing') {
+            return {
+              ...state,
+              route: { screen: 'library' },
+              overlays: [],
+            };
+          }
+          console.warn(`[Shell] Invalid transition EXIT_SINGING from screen: ${currentScreen}`);
+          return state;
+        }
+
+        case 'SING_AGAIN': {
+          if (currentScreen === 'results') {
+            if (transition.setup) {
+              return {
+                ...state,
+                route: {
+                  screen: 'sing',
+                  setup: transition.setup,
+                },
+                overlays: [],
+              };
+            }
+            const resData = (state.route as { screen: 'results'; data: any }).data;
+            if (resData) {
+              return {
+                ...state,
+                route: {
+                  screen: 'get-ready',
+                  songId: resData.songId,
+                  summary: resData.summary,
+                  song: resData.song,
+                },
+                overlays: [],
+              };
+            }
+            return {
+              ...state,
+              route: { screen: 'library' },
+              overlays: [],
+            };
+          }
+          console.warn(`[Shell] Invalid transition SING_AGAIN from screen: ${currentScreen}`);
+          return state;
+        }
+
+        case 'BACK_TO_LIBRARY': {
+          return {
+            ...state,
+            route: { screen: 'library' },
+            overlays: [],
+          };
+        }
+
+        default:
+          return state;
+      }
+    }
+
+    case 'BACK': {
+      // 1. Back always pops the top overlay first
+      if (state.overlays.length > 0) {
+        return {
+          ...state,
+          overlays: state.overlays.slice(0, -1),
+        };
+      }
+
+      // 2. Back on a tab other than Library -> Library; on Library -> nothing (concept §9)
+      switch (state.route.screen) {
+        case 'settings':
+        case 'get-songs':
+        case 'get-ready':
+        case 'results':
+          return {
+            ...state,
+            route: { screen: 'library' },
+          };
+        case 'sing':
+          // Handled inside gameplay
+          return state;
+        case 'library':
+          // On Library -> nothing
+          return state;
+        default:
+          return state;
+      }
+    }
+
+    case 'PUSH_OVERLAY': {
+      if (state.overlays[state.overlays.length - 1] === action.overlay) {
+        return state;
+      }
+      if (state.route.screen === 'sing') {
+        console.warn('[Shell] Overlays cannot be pushed during sing');
+        return state;
+      }
+      return {
+        ...state,
+        overlays: [...state.overlays, action.overlay],
+      };
+    }
+
+    case 'POP_OVERLAY': {
+      if (state.overlays.length === 0) return state;
+      return {
+        ...state,
+        overlays: state.overlays.slice(0, -1),
+      };
+    }
+
+    case 'CLOSE_ALL_OVERLAYS': {
+      if (state.overlays.length === 0) return state;
+      return {
+        ...state,
+        overlays: [],
+      };
+    }
+
+    case 'ADD_TOAST': {
+      return {
+        ...state,
+        toasts: [...state.toasts, action.toast],
+      };
+    }
+
+    case 'REMOVE_TOAST': {
+      return {
+        ...state,
+        toasts: state.toasts.filter((t) => t.id !== action.id),
+      };
+    }
+
+    default:
+      return state;
+  }
+}

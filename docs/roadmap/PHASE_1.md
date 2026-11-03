@@ -26,7 +26,7 @@ Same as Phase 0: one changeset = one commit in dependency order, app always runn
 - **1.12** closes the phase.
 - **Only 1.8 needs the product owner**, for the controller hardware check (Xbox, DualSense, Switch Pro).
 
-**Progress (2026-11-02):** 1.1, 1.2, 1.7, 1.8, 1.9 and 1.10 have landed. Next: 1.3 (backend) and 1.11 (frontend/shell).
+**Progress (2026-11-03):** 1.1 through 1.11 have landed. Next: 1.12 (docs, closes Phase 1).
 
 Two agents can split the work: **backend** 1.3 → 1.6, **frontend** 1.8 → 1.10. They meet in 1.11.
 
@@ -544,3 +544,39 @@ Not measured in Phase 0 (see the review in `PHASE_0.md` Findings); do them in 1.
   - `pnpm harness:smokewalk` passed with fake mic input and live pitch tracking.
   - `pnpm test:e2e` passed (Tauri native WebDriver UI test).
   - `pnpm check-release` passed (0 leak of debug tooling in release binary / bundle).
+
+### 1.11 App shell and navigation (2026-11-03)
+
+- **Typed State Machine & Routing (`apps/desktop/src/shell/`)**:
+  - Implemented typed route definitions in `types.ts`: tabs (`library`, `get-songs`, `settings`), `get-ready(songId)`, `sing(setup)`, and `results(resultId)`.
+  - Type-safe transitions (`ValidTransition<From>`) constraining navigation operations per screen state.
+  - Implemented pure `shellReducer` in `stateMachine.ts` enforcing state transitions, overlay stack LIFO operations, and concept §9 Back navigation rules:
+    - Back on a tab other than Library -> Library; on Library -> does nothing.
+    - Back on `get-ready` or `results` -> returns to Library.
+    - Back always pops the top overlay first.
+  - Overlay stack: `search`, `mic-check`, `players`, `downloads`, plus toast notifications with auto-dismissal.
+- **Stage & Legacy Routing Architecture**:
+  - Created `NewStageRouter.tsx`: new routes render inside `<Stage>` with empty header slot and `HintBar` slot fed by the active route.
+  - Created `LegacyScreenRouter.tsx`: renders legacy screens full-window outside `<Stage>` preserving their own chrome (`TopGameBar`, `ControllerHintBar`, `AmbientBackdrop`):
+    - `library` -> `SongSelectionStage`
+    - `get-ready` -> `ReadyLobbyScreen`
+    - `sing` -> `GameplayView`
+    - `results` -> `ResultsView`
+    - `settings` -> `ConsoleSettingsDeck`
+  - Integrated `ScopeProvider` scoping for `settings` and `quick-jump` overlay, resolving input routing isolation.
+  - Managed mic listening lifecycle for gameplay: streams open only during active `sing` route and stop immediately upon leaving, ensuring zero open input streams on song select and results.
+- **Root Shell & App.tsx Simplification**:
+  - Reduced `apps/desktop/src/App.tsx` from 606 lines down to **18 lines** (< 80 lines target), containing only `<ShellProvider>` and `<Shell />`.
+  - Root container in `Shell.tsx` carries `data-screen="<route>"` and `data-overlay="<top overlay>"`.
+  - Exposed `window.__shell` in dev mode for WebDriver testing and automation.
+- **Dev Harness & Testing**:
+  - Extended dev harness `read_screen` (`tools/dev-harness/tools.ts`, `types.ts`) to report `current_overlay` alongside `current_screen`.
+  - Added dedicated test suite `tools/dev-harness/test-shell.ts` (`pnpm harness:shell`) verifying initial startup state, tab routing, LIFO overlay stack push/pop, get-ready navigation, new Stage route rendering, toast notifications, and `App.tsx` line count.
+- **Verification**:
+  - `pnpm harness:shell`: All shell checks passed cleanly.
+  - `cargo test --workspace`: 66 unit & golden tests passed (100%).
+  - `pnpm check-release`: Passed (zero debug tools leak in release bundle/binary).
+  - `pnpm harness:selftest` and `pnpm harness:smokewalk`: Passed cleanly with fake mic tracking.
+  - `pnpm test:e2e`: Passed (native Tauri WebDriver UI test).
+  - `pnpm verify`: All checks passed.
+
