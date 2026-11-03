@@ -54,6 +54,7 @@ async function main() {
   env.TAURI_WEBDRIVER_PORT = port;
   env.AURA_LIBRARY_DIR = env.AURA_LIBRARY_DIR || './target/test-songs';
   env.AURA_MUTE = env.AURA_MUTE || '1';
+  env.AURA_HEADLESS = env.AURA_HEADLESS || '1';
 
   console.log('===> [Native Desktop Test] Ensuring native desktop binary is compiled...');
   execSync('cargo build --bin aura-karaoke', { stdio: 'inherit', env });

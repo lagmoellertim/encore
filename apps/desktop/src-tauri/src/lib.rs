@@ -6,6 +6,7 @@ pub mod library;
 pub mod mics;
 pub mod paths;
 pub mod state;
+pub mod window;
 
 pub use error::AppError;
 pub use state::AppState;
@@ -63,9 +64,7 @@ pub fn run() {
         store,
     };
 
-    let is_headless = std::env::args().any(|a| a == "--headless")
-        || std::env::var("AURA_HEADLESS").map(|v| v == "1" || v == "true").unwrap_or(false);
-
+    let is_headless = window::is_headless();
     #[cfg(debug_assertions)]
     {
         let bindings_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/ipc");
@@ -74,9 +73,10 @@ pub fn run() {
         }
     }
 
-    let mut builder = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init());
+    let mut builder = window::configure_builder(builder, is_headless);
 
     #[cfg(debug_assertions)]
     {
@@ -89,7 +89,6 @@ pub fn run() {
         tracing::info!("Page load detected, releasing all mic leases");
         reg_page.release_all();
     });
-
     let specta_builder = ipc::create_specta_builder();
     let standard_handler = specta_builder.invoke_handler();
 
@@ -120,15 +119,13 @@ pub fn run() {
                 commands::library::run_background_scan(bg_handle).await;
             });
 
-            if is_headless {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.hide();
-                }
+            if !is_headless {
+                window::show_main(app.handle());
             }
             Ok(())
         });
 
-    builder
+    let mut app = builder
         .invoke_handler(move |invoke| {
             #[cfg(debug_assertions)]
             if matches!(
@@ -144,6 +141,9 @@ pub fn run() {
             }
             standard_handler(invoke)
         })
-        .run(context)
-        .expect("error while running tauri application");
+        .build(context)
+        .expect("error while building tauri application");
+
+    window::configure_app(&mut app, is_headless);
+    app.run(|_, _| {});
 }

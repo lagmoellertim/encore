@@ -108,12 +108,11 @@ async function runMicRegistryTest() {
     console.log('[Mic Registry Test] 4. Testing hot-unplug (deleting fake mic 2 file)...');
     fs.unlinkSync(fake2Path);
 
-    // Wait for the 2-second device watcher cycle
-    await new Promise((r) => setTimeout(r, 2600));
-
-    const unpluggedMics = await tools.evalJs(`
-      return await window.__TAURI_INTERNALS__.invoke('mics_list');
-    `);
+    // The device watcher polls every 2 s
+    const unpluggedMics = await tools.waitFor('mic 2 marked missing', async () => {
+      const mics = await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('mics_list');`);
+      return mics.find((m: any) => m.number === 2)?.status === 'missing' && mics;
+    }, 6000, 200);
     console.log('[Mic Registry Test] Mics after unplug:', unpluggedMics);
     const uMic1 = unpluggedMics.find((m: any) => m.number === 1);
     const uMic2 = unpluggedMics.find((m: any) => m.number === 2);

@@ -16,12 +16,12 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 
 | Task | Command | Notes |
 | :--- | :--- | :--- |
-| Verify everything | `pnpm verify` | Rust tests → bindings freshness → frontend build + bundle leak check → dev harness self-test and suites (input router, focus, shell, mic registry, smoke walk) → native UI test. Run before every commit. |
+| Verify everything | `pnpm verify` | Rust tests → bindings freshness → frontend build + bundle leak check → dev harness self-test → harness suites (input router, focus, shell, mic registry, smoke walk) and native UI test in parallel. About 1 min warm; failing runs print their output (`VERIFY_VERBOSE=1` prints all). Run before every commit. |
 | Rust tests | `cargo test --workspace` | Single crate: `cargo test -p karaoke-core`. |
 | Frontend build | `pnpm --filter aura-desktop build` (or `npm --prefix apps/desktop run build`) | `tsc && vite build`; must pass with 0 errors. |
 | Dev harness self-test | `pnpm harness:selftest` (or `node tools/dev-harness/selftest.ts`) | Self-test exercising lifecycle, UI tools, screenshot, and console logs. |
 | Dev harness smokewalk | `pnpm harness:smokewalk` (or `node tools/dev-harness/smokewalk.ts`) | E2E smoke walk with fake mic input and live pitch tracking. |
-| Native UI test | `pnpm test:e2e` | Builds `aura-karaoke` (debug) and runs WebdriverIO (`wdio.conf.ts`, specs in `tests/e2e/`) against the real Tauri binary. |
+| Native UI test | `pnpm test:e2e` | Builds `aura-karaoke` (debug) and runs WebdriverIO (`wdio.conf.ts`, specs in `tests/e2e/`) against the real Tauri binary. Headless and muted by default; `AURA_HEADLESS=0 pnpm test:e2e` shows the window. |
 | Check release bundle | `pnpm check-release` | Verifies production release build strips all debug commands, state inspection, and HUD. |
 | Run the app | `cargo run --bin aura-karaoke` (or `npm start`) | Native app with audio capture, playback and video. |
 | Frontend only | `pnpm --filter aura-desktop dev` (or `npm --prefix apps/desktop run dev`) | Vite on :5173, no Tauri IPC (most features won't work). Use for the component gallery at `/?ah-gallery`. |
@@ -61,6 +61,7 @@ karaoke_ai/
 │   │   ├── lib.rs                  # App run(), plugin setup, command mounting
 │   │   ├── state.rs                # AppState (store, audio engine, mic registry, gamepad service)
 │   │   ├── paths.rs                # The one app data dir resolver (resolve_app_data_dir, AURA_DATA_DIR override)
+│   │   ├── window.rs               # Main window visibility, headless mode (is_headless)
 │   │   ├── error.rs                # AppError with typed error codes
 │   │   ├── gamepad.rs              # Gilrs ~250 Hz background gamepad poller and family detector
 │   │   ├── mics/                   # Mic registry, 4-rule matching, listen lease manager
@@ -101,7 +102,8 @@ karaoke_ai/
 The dev harness (`tools/dev-harness/`) runs as a standalone MCP server outside the Tauri app, communicating via standard stdio and automating the app through WebDriver (WebdriverIO). The harness manages the application lifecycle independently: listing tools never starts the app, and app crashes or rebuilds cannot terminate the MCP connection.
 
 - **Architecture:** The harness compiles the app incrementally if stale (`cargo build --bin aura-karaoke`), dynamically allocates a free OS port (`:0`), and launches the Tauri binary with WebDriver enabled (`TAURI_WEBDRIVER_PORT`).
-- **Headless & Muted:** Launches run headless (`AURA_HEADLESS=1`, invisible window, no focus stealing) and muted (`AURA_MUTE=1`, output buffers zeroed while master clock runs) by default.
+- **Headless & Muted:** Every test launch (harness and `pnpm test:e2e`) runs headless (`AURA_HEADLESS=1`) and muted (`AURA_MUTE=1`, output buffers zeroed while master clock runs) by default. The window starts hidden (`tauri.conf.json`) and is shown only on a normal launch; headless runs never show it, and on macOS they also never activate the app or show a Dock icon, so tests don't take focus. To watch a run, pass `headless: false` to `app_start` or set `AURA_HEADLESS=0`.
+- **Waiting:** suites wait for state with `tools.waitFor(...)` (screen, open mics, mic status) instead of fixed sleeps.
 - **Registration:** Configured in `opencode.json` and `.mcp.json` running `node tools/dev-harness/main.ts`.
 - **Diagnostics & Logs:** Unified log ring buffer captures stdout, stderr, and webview console logs with filtering.
 

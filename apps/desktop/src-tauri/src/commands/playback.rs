@@ -146,8 +146,7 @@ pub async fn stop_media_playback(state: State<'_, AppState>) -> Result<(), AppEr
 #[tauri::command]
 #[specta::specta]
 pub fn get_runtime_flags() -> RuntimeFlags {
-    let is_headless = std::env::args().any(|a| a == "--headless")
-        || std::env::var("AURA_HEADLESS").map(|v| v == "1" || v == "true").unwrap_or(false);
+    let is_headless = crate::window::is_headless();
     let is_muted = std::env::args().any(|a| a == "--no-audio" || a == "--mute")
         || std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false);
 

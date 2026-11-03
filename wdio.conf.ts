@@ -35,6 +35,7 @@ export const config: Options.Testrunner = {
         env: {
           AURA_LIBRARY_DIR: process.env.AURA_LIBRARY_DIR || './target/test-songs',
           AURA_MUTE: process.env.AURA_MUTE || '1',
+          AURA_HEADLESS: process.env.AURA_HEADLESS || '1',
         },
       },
     ],

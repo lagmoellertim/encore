@@ -216,10 +216,7 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
         }
     };
 
-    let is_headless = std::env::var("AURA_HEADLESS")
-        .map(|v| v == "1" || v == "true")
-        .unwrap_or(false)
-        || std::env::args().any(|a| a == "--headless");
+    let is_headless = crate::window::is_headless();
 
     // Emit initial connected devices
     let initial_devices = collect_connected_devices(&gilrs);

@@ -63,6 +63,17 @@ export async function screenshot(save_to?: string): Promise<{ saved_to: string; 
   };
 }
 
+/** Polls `check` until it returns a truthy value; use instead of sleeping a fixed time. */
+export async function waitFor<T>(what: string, check: () => Promise<T>, timeoutMs = 10000, intervalMs = 100): Promise<T> {
+  const start = Date.now();
+  for (;;) {
+    const result = await check();
+    if (result) return result;
+    if (Date.now() - start > timeoutMs) throw new Error(`Timed out after ${timeoutMs}ms waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+}
+
 export async function press(options: PressOptions): Promise<{ ok: boolean; keys: string[] }> {
   const browser = await appController.getBrowser();
   const repeat = Math.max(1, options.repeat || 1);

@@ -50,15 +50,13 @@ async function runSmokeWalk() {
 
     // Wait for library songs to load
     console.log('[Smoke Walk] Waiting for songs library to load...');
-    for (let i = 0; i < 30; i++) {
+    const loaded = await tools.waitFor('library songs', async () => {
       const state = await tools.appState();
-      if (state.library_song_count > 0) {
-        console.log(`[Smoke Walk] Library songs loaded: ${state.library_song_count}`);
-        break;
-      }
-      await new Promise((r) => setTimeout(r, 200));
-    }
-    await new Promise((r) => setTimeout(r, 800));
+      return state.library_song_count > 0 && state;
+    });
+    console.log(`[Smoke Walk] Library songs loaded: ${loaded.library_song_count}`);
+    const [firstSong] = await tools.library(undefined, 1);
+    await tools.waitFor(`"${firstSong.title}" on screen`, async () => (await tools.readScreen(true)).visible_text?.toLowerCase().includes(firstSong.title.toLowerCase()));
 
     // 2. Screenshot of song select
     console.log('[Smoke Walk] 2. Capturing song select screenshot...');
@@ -68,8 +66,8 @@ async function runSmokeWalk() {
     // 3. Gamepad navigation into lobby
     console.log('[Smoke Walk] 3. Navigating to song and entering lobby via press_pad...');
     await tools.pressPad({ button: 'down', delay_ms: 200 });
-    await tools.pressPad({ button: 'south', delay_ms: 500 });
-    await new Promise((r) => setTimeout(r, 1000));
+    await tools.pressPad({ button: 'south', delay_ms: 0 });
+    await tools.waitFor('get-ready screen', async () => (await tools.readScreen(false)).current_screen === 'get-ready');
     const screen1 = await tools.readScreen();
     console.log('[Smoke Walk] Screen after entering lobby:', screen1.visible_text?.slice(0, 300));
 
@@ -87,8 +85,12 @@ async function runSmokeWalk() {
 
     // 4. Start song (Confirm / south in lobby) - this starts mic tracking with both fake mics
     console.log('[Smoke Walk] 4. Starting song from lobby via press_pad...');
-    await tools.pressPad({ button: 'south', delay_ms: 1000 });
-    await new Promise((r) => setTimeout(r, 2000));
+    await tools.pressPad({ button: 'south', delay_ms: 0 });
+    await tools.waitFor('sing screen with mics 1 and 2 open', async () => {
+      if ((await tools.readScreen(false)).current_screen !== 'sing') return false;
+      const mics: string[] = (await tools.appState()).active_mics ?? [];
+      return mics.includes('1') && mics.includes('2');
+    });
     const screen2 = await tools.readScreen();
     console.log('[Smoke Walk] Screen after starting song:', screen2.visible_text?.slice(0, 300));
     const recentLogs = tools.getLogs({ limit: 50 });
@@ -131,8 +133,8 @@ async function runSmokeWalk() {
 
     // 7. Quit to results / back via gamepad East (cancel) button
     console.log('[Smoke Walk] 7. Navigating back via press_pad...');
-    await tools.pressPad({ button: 'east', delay_ms: 500 });
-    await new Promise((r) => setTimeout(r, 1000));
+    await tools.pressPad({ button: 'east', delay_ms: 0 });
+    await tools.waitFor('leaving the sing screen', async () => (await tools.readScreen(false)).current_screen !== 'sing');
 
     // Verify 0 open input streams on results/exit
     const exitAppState = await tools.appState();

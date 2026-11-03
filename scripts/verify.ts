@@ -5,11 +5,12 @@
  * Cross-platform verification (macOS, Windows, Linux) validating:
  * 1. Rust workspace tests (including pitch golden test)
  * 2. Frontend desktop app build & production bundle leak check
- * 3. Dev harness self-test and suites (input router, focus, shell, mic registry, smoke walk)
- * 4. Full native desktop UI test via WebDriver
+ * 3. Dev harness self-test
+ * 4. Dev harness suites (input router, focus, shell, mic registry, smoke walk) and the native
+ *    WebDriver UI test, in parallel
  */
 
-import { execSync } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -89,7 +90,25 @@ function checkAudioEngineGuard(): void {
   }
 }
 
-function main() {
+/** Runs a command with its output buffered, so parallel runs don't interleave; prints it when done. */
+function runBuffered(name: string, args: string[], env: NodeJS.ProcessEnv): Promise<{ name: string; ok: boolean; ms: number }> {
+  const start = Date.now();
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '';
+    child.stdout.on('data', (d) => (output += d));
+    child.stderr.on('data', (d) => (output += d));
+    child.on('close', (code) => {
+      const ok = code === 0;
+      const ms = Date.now() - start;
+      console.log(`\n===> [${name}] ${ok ? 'PASSED' : 'FAILED'} in ${(ms / 1000).toFixed(1)}s`);
+      if (!ok || process.env.VERIFY_VERBOSE) console.log(output);
+      resolve({ name, ok, ms });
+    });
+  });
+}
+
+async function main() {
   const env: NodeJS.ProcessEnv = { ...process.env };
 
   if (process.env.RUSTC_WRAPPER !== undefined) {
@@ -117,23 +136,28 @@ function main() {
   checkFrontendBundleLeak();
   checkReleaseBinaryLeak();
 
+  // The self-test runs alone first: its app_start does the incremental build the other runs reuse.
   console.log('===> [3/4] Running Dev Harness Self-Test...');
   execSync('node tools/dev-harness/selftest.ts', { stdio: 'inherit', env });
 
-  for (const suite of ['test-input-router', 'test-focus-manager', 'test-shell', 'test-mic-registry', 'smokewalk']) {
-    console.log(`===> [3/4] Running Dev Harness suite ${suite}...`);
-    execSync(`node tools/dev-harness/${suite}.ts`, { stdio: 'inherit', env });
+  // Every suite and the native e2e launch their own headless app on a free port with their own
+  // data dir, so they run in parallel. Output is shown for failures (or with VERIFY_VERBOSE=1).
+  console.log('===> [4/4] Running Dev Harness suites and native WebDriver test in parallel...');
+  const runs = [
+    ...['test-input-router', 'test-focus-manager', 'test-shell', 'test-mic-registry', 'smokewalk'].map((suite) =>
+      runBuffered(suite, [`tools/dev-harness/${suite}.ts`], env)
+    ),
+    runBuffered('native e2e', ['scripts/test-tauri-ui.ts'], env),
+  ];
+  const failed = (await Promise.all(runs)).filter((r) => !r.ok);
+  if (failed.length > 0) {
+    throw new Error(`Failed: ${failed.map((r) => r.name).join(', ')}`);
   }
-
-  console.log('===> [4/4] Testing Full Application UI via WebDriver...');
-  execSync('node scripts/test-tauri-ui.ts', { stdio: 'inherit', env });
 
   console.log('===> All verification checks PASSED!');
 }
 
-try {
-  main();
-} catch (err: any) {
+main().catch((err: any) => {
   console.error('\nVerification failed:', err.message || err);
   process.exit(1);
-}
+});

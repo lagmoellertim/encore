@@ -1,6 +1,17 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+/** Writes only when the content differs, so parallel test runs never see a file being rewritten. */
+function writeIfChanged(file: string, content: string | Buffer): void {
+  const next = typeof content === 'string' ? Buffer.from(content, 'utf8') : content;
+  try {
+    if (fs.readFileSync(file).equals(next)) return;
+  } catch {
+    // missing: write it
+  }
+  fs.writeFileSync(file, next);
+}
+
 export function ensureTestLibrary(dir: string = path.resolve('target/test-songs'), size?: number): string {
   const targetDir = path.resolve(dir);
   fs.mkdirSync(targetDir, { recursive: true });
@@ -24,9 +35,9 @@ export function ensureTestLibrary(dir: string = path.resolve('target/test-songs'
       const genre = ['Rock', 'Pop', 'Synthpop', 'Dance Pop', 'Classic Rock'][i % 5];
       const duration = (i % 1000) + 1;
       const content = `#VERSION:1.1.0\n#TITLE:Synthetic Track ${i}\n#ARTIST:Artist ${i % 100}\n#MP3:audio.wav\n#COVER:cover.png\n#BPM:120.00\n#GAP:1000\n#GENRE:${genre}\n#YEAR:${year}\n#LANGUAGE:English\n: 0 ${duration} 60 Syn- \n: 4 4 62 the- \n: 8 4 64 tic \n- 14\n: 16 4 65 song \n* 20 4 67 star \nE\n`;
-      fs.writeFileSync(path.join(songDir, `${dirName}.txt`), content, 'utf8');
-      fs.writeFileSync(path.join(songDir, 'cover.png'), dummyCover);
-      fs.writeFileSync(path.join(songDir, 'audio.wav'), dummyWav);
+      writeIfChanged(path.join(songDir, `${dirName}.txt`), content);
+      writeIfChanged(path.join(songDir, 'cover.png'), dummyCover);
+      writeIfChanged(path.join(songDir, 'audio.wav'), dummyWav);
     }
     return targetDir;
   }
@@ -152,8 +163,8 @@ E
   for (const song of songs) {
     const songDir = path.join(targetDir, song.dirName);
     fs.mkdirSync(songDir, { recursive: true });
-    fs.writeFileSync(path.join(songDir, song.txtFileName), song.content, 'utf8');
-    fs.writeFileSync(path.join(songDir, 'cover.png'), dummyCover);
+    writeIfChanged(path.join(songDir, song.txtFileName), song.content);
+    writeIfChanged(path.join(songDir, 'cover.png'), dummyCover);
     if (fs.existsSync(fixtureAudio)) {
       const audioDest = path.join(songDir, 'audio.wav');
       if (!fs.existsSync(audioDest)) {
