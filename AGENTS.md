@@ -40,8 +40,9 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
    - Cross-platform check: walk the platform checklist in [docs/PLATFORMS.md](docs/PLATFORMS.md).
 3. **Record findings:** when a roadmap step lands, add its entry under *Findings* at the bottom of its phase file (`docs/roadmap/PHASE_*.md`) in the same commit: what was done, deviations from the plan, measurements, follow-ups. A step without its entry isn't done.
 4. **Commit immediately after verification** with conventional commits: `feat(<scope>):`, `fix(<scope>):`, `refactor(<scope>):`, `docs(<scope>):`, `test(<scope>):`.
-5. **Commit only your own changes.** If the tree already has someone else's uncommitted work, leave it alone: stage your paths explicitly (`git commit -- <paths>`), never `git add -A`. If a check fails because of that other work, say so instead of "fixing" it.
+5. **Commit only your own changes.** If the tree already has someone else's uncommitted work, leave it alone: name your paths explicitly (`jj commit <paths> -m "..."`), never a bare `jj commit`, which takes the whole working copy. If a check fails because of that other work, say so instead of "fixing" it.
 6. Don't commit debug artifacts (`debug_singing_*.wav`, `debug_pitch_trace_*.json` in `<app_data_dir>/debug/`, produced by F9).
+7. **Use jj only, never git commands.** All version control goes through jj (`jj status`, `jj diff`, `jj log`, `jj commit`), including read-only checks. The repo also has git alongside jj, so git commands will still appear to work: don't use them.
 
 ---
 
