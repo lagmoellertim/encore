@@ -266,6 +266,7 @@ pub struct MicRegistry {
     store: Store,
     app_handle: Arc<parking_lot::RwLock<Option<AppHandle>>>,
     inner: Arc<parking_lot::Mutex<RegistryInner>>,
+    pitch_callback: Arc<parking_lot::RwLock<Option<Arc<dyn Fn(u32, &PitchResult) + Send + Sync>>>>,
 }
 
 impl MicRegistry {
@@ -283,11 +284,28 @@ impl MicRegistry {
                 streams: HashMap::new(),
                 levels_active: Arc::new(AtomicBool::new(false)),
             })),
+            pitch_callback: Arc::new(parking_lot::RwLock::new(None)),
         });
 
         // Run initial matching and apply any pending rebindings
         let _ = registry.refresh_matching();
         registry
+    }
+
+    pub fn set_pitch_callback(&self, callback: Option<Arc<dyn Fn(u32, &PitchResult) + Send + Sync>>) {
+        *self.pitch_callback.write() = callback;
+    }
+
+    pub fn dispatch_pitch(&self, mic_number: u32, pitch: &PitchResult) {
+        if let Some(ref cb) = *self.pitch_callback.read() {
+            cb(mic_number, pitch);
+        }
+    }
+
+    pub fn get_mic_latency(&self, mic_number: u32) -> Option<i64> {
+        let inner = self.inner.lock();
+        let rec = inner.configured.iter().find(|m| m.number == mic_number)?;
+        self.store.get_device_latency(&rec.device_id).ok().flatten()
     }
 
     pub fn set_app_handle(&self, handle: AppHandle) {
@@ -641,14 +659,18 @@ impl MicRegistry {
                 Ok(stream) => {
                     let app_opt = self.app_handle.read().clone();
                     let mic_num = rm.number;
+                    let pitch_cb_holder = Arc::clone(&self.pitch_callback);
 
                     std::thread::spawn(move || {
                         while let Ok(pitch) = rx.recv() {
                             if let Some(ref app) = app_opt {
                                 let _ = (MicPitchEvent {
                                     number: mic_num,
-                                    pitch,
+                                    pitch: pitch.clone(),
                                 }).emit(app);
+                            }
+                            if let Some(ref cb) = *pitch_cb_holder.read() {
+                                cb(mic_num, &pitch);
                             }
                         }
                     });

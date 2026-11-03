@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+pub mod pipeline;
+pub use pipeline::{ActiveNoteRef, GlitchInfo, PipelineConfig, PitchPipeline, ProcessedPitchFrame};
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct PitchResult {
     /// Detected fundamental frequency in Hz

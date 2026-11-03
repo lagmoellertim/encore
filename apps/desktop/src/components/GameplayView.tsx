@@ -1,6 +1,19 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { Play, Pause, LogOut, Flame, Crown, Mic, Volume2, Rows, Columns, Activity, Bug, Copy, Check, X, RefreshCw, Gauge } from 'lucide-react';
-import { Song, SongSummary, PitchResult, ScoreStats, PlayerConfig, MatchResults, ActiveSinger, PlayerMatchResult, PitchDifficulty, PITCH_DIFFICULTY_CONFIGS } from '../types';
+import {
+  Song,
+  SongSummary,
+  PitchResult,
+  ScoreStats,
+  PlayerConfig,
+  MatchResults,
+  ActiveSinger,
+  PlayerMatchResult,
+  PitchDifficulty,
+  PITCH_DIFFICULTY_CONFIGS,
+  SingSlotConfig,
+  ProcessedPitchFrame,
+} from '../types';
 import {
   getMediaUrl,
   startMediaPlayback,
@@ -10,6 +23,9 @@ import {
   stopMediaPlayback,
   setMediaVocalVolume,
   listenPlaybackTick,
+  singSessionStart,
+  singSessionStop,
+  listenSingFrame,
   recordVoiceDebugSample,
   savePitchDebugTrace,
 } from '../services/api';
@@ -297,20 +313,9 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   const pitchHistoryRef = useRef<Map<string, PitchHistoryPoint[]>>(new Map());
   const currentHittingSingersRef = useRef<Map<string, HittingSingerInfo[]>>(new Map());
   const noteHitsRef = useRef<Map<string, NoteHitInterval[]>>(new Map());
-  const smoothedPitchRef = useRef<Map<string, number>>(new Map());
-  const magneticAttractionRef = useRef<Map<string, number>>(new Map());
-  const octaveOffsetRef = useRef<Map<string, number>>(new Map());
-  const octaveVotesRef = useRef<Map<string, Map<number, number>>>(new Map());
-  const octaveCandidateRef = useRef<Map<string, { offset: number; count: number }>>(new Map());
   const markerAlphaRef = useRef<Map<string, number>>(new Map());
-  const rollingPitchesRef = useRef<Map<string, number[]>>(new Map());
-  const isVoicingMapRef = useRef<Map<string, boolean>>(new Map());
-  const prevVoicingMapRef = useRef<Map<string, boolean>>(new Map());
-  const activeNoteOffsetRef = useRef<Map<string, { noteStartMs: number; offset: number }>>(new Map());
-  const lastLockedOffsetRef = useRef<Map<string, number>>(new Map());
-  const lastProcessedPitchTimeRef = useRef<Map<string, number>>(new Map());
-  const prevActiveNoteStartRef = useRef<Map<string, number>>(new Map());
   const comboMissRef = useRef<Map<string, number>>(new Map());
+  const latestSingFramesRef = useRef<Map<string, { frame: ProcessedPitchFrame; receivedAt: number }>>(new Map());
 
   const debugRecordingActiveRef = useRef<boolean>(false);
   const debugTraceRef = useRef<any[]>([]);
@@ -399,6 +404,68 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     }
     console.warn('[PITCH TWITCH DETECTED]', newEvent);
   }, []);
+
+  // Rust Sing Session Lifecycle
+  useEffect(() => {
+    const slots: SingSlotConfig[] = normalizedSingers.map((s, idx) => ({
+      mic_number: (s.mic && typeof (s.mic as any).number === 'number')
+        ? (s.mic as any).number
+        : (s.mic?.id?.match(/\d+/) ? parseInt(s.mic.id.match(/\d+/)![0], 10) : idx + 1),
+      part_index: s.trackNumber > 0 ? s.trackNumber - 1 : idx,
+      difficulty: activeDifficultyRef.current,
+    }));
+
+    singSessionStart(rawSong, slots).catch((err) => {
+      console.warn('[GameplayView] Failed to start sing session:', err);
+    });
+
+    return () => {
+      singSessionStop().catch(() => {});
+    };
+  }, [rawSong, normalizedSingers, activeDifficulty]);
+
+  // Listen to live sing_frame events emitted by the Rust pipeline
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listenSingFrame((event) => {
+      const micNum = event.mic_number;
+      const singer = normalizedSingers.find((s, idx) => {
+        const num = (s.mic && typeof (s.mic as any).number === 'number')
+          ? (s.mic as any).number
+          : (s.mic?.id?.match(/\d+/) ? parseInt(s.mic.id.match(/\d+/)![0], 10) : idx + 1);
+        return num === micNum;
+      }) || normalizedSingers[micNum - 1] || normalizedSingers[0];
+
+      if (singer) {
+        const singerKey = singer.mic.id || `singer-${micNum}`;
+        latestSingFramesRef.current.set(singerKey, {
+          frame: event.frame,
+          receivedAt: performance.now(),
+        });
+
+        if (import.meta.env.DEV && event.frame.glitch) {
+          recordGlitch({
+            songMs: Math.round(event.frame.glitch.song_ms),
+            delta: Number(event.frame.glitch.delta.toFixed(2)),
+            rawMidi: Number(event.frame.glitch.raw_midi.toFixed(2)),
+            prevRawMidi: Number(event.frame.glitch.prev_raw_midi.toFixed(2)),
+            targetPitch: Number(event.frame.glitch.target_pitch.toFixed(2)),
+            displayPitch: Number(event.frame.display_pitch.toFixed(2)),
+            activeNotePitch: event.frame.active_note ? event.frame.active_note.pitch : null,
+            cause: event.frame.glitch.cause,
+            clarity: Number(event.frame.clarity.toFixed(2)),
+            rms: Number(event.frame.rms.toFixed(4)),
+          });
+        }
+      }
+    }).then((u) => {
+      unlisten = u;
+    });
+
+    return () => {
+      unlisten?.();
+    };
+  }, [normalizedSingers, recordGlitch]);
 
   const handleStartDebugRecording = useCallback(async () => {
     if (!import.meta.env.DEV) return;
@@ -708,15 +775,8 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         .map((inv) => (inv.endMs > clamped ? { ...inv, endMs: clamped } : inv));
       noteHitsRef.current.set(key, filtered);
     });
-    smoothedPitchRef.current.clear();
-    magneticAttractionRef.current.clear();
     prevDisplayPitchRef.current.clear();
-    rollingPitchesRef.current.clear();
     lastRawMidiRef.current.clear();
-    activeNoteOffsetRef.current.clear();
-    lastLockedOffsetRef.current.clear();
-    lastProcessedPitchTimeRef.current.clear();
-    prevActiveNoteStartRef.current.clear();
     comboMissRef.current.clear();
   }, []);
 
@@ -725,20 +785,8 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     pitchHistoryRef.current.clear();
     currentHittingSingersRef.current.clear();
     noteHitsRef.current.clear();
-    smoothedPitchRef.current.clear();
-    magneticAttractionRef.current.clear();
-    octaveOffsetRef.current.clear();
-    octaveVotesRef.current.clear();
-    octaveCandidateRef.current.clear();
-    activeNoteOffsetRef.current.clear();
-    lastLockedOffsetRef.current.clear();
-    lastProcessedPitchTimeRef.current.clear();
-    prevActiveNoteStartRef.current.clear();
     comboMissRef.current.clear();
     markerAlphaRef.current.clear();
-    rollingPitchesRef.current.clear();
-    isVoicingMapRef.current.clear();
-    prevVoicingMapRef.current.clear();
     lastRawMidiRef.current.clear();
     prevDisplayPitchRef.current.clear();
     currentStatsRef.current = normalizedSingers.map(() => ({
@@ -1000,51 +1048,60 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
           const st = stats[i];
           if (!st) continue;
 
+          const singerKey = singer.mic.id || `singer-${i}`;
+          const singData = latestSingFramesRef.current.get(singerKey);
+          const frame = singData?.frame;
+          const isFresh = Boolean(singData && (performance.now() - singData.receivedAt < 120));
+          const isVoicing = Boolean(isFresh && (frame ? frame.is_voicing : false));
+
           // Find active note for this singer at micLocalMs (compensates for audio input ADC/buffer latency)
           let activeNote: (typeof song.lines)[0]['notes'][0] | null = null;
-          for (const line of song.lines) {
-            if (micLocalMs >= line.start_ms - 150 && micLocalMs <= line.end_ms + 150) {
+          if (frame?.active_note) {
+            for (const line of song.lines) {
               if (song.is_duet && singer.trackNumber > 0 && line.player && line.player !== singer.trackNumber) {
                 continue;
               }
-              for (let nIdx = 0; nIdx < line.notes.length; nIdx++) {
-                const note = line.notes[nIdx];
-                const noteDur = note.end_ms - note.start_ms;
-                const isShort = noteDur <= 220;
-                let leadTol = 0;
-                let tailTol = 0;
-                if (isShort) {
-                  const prevNote = nIdx > 0 ? line.notes[nIdx - 1] : null;
-                  const nextNote = nIdx < line.notes.length - 1 ? line.notes[nIdx + 1] : null;
-                  leadTol = prevNote ? Math.min(50, Math.max(0, (note.start_ms - prevNote.end_ms) / 2)) : 50;
-                  tailTol = nextNote ? Math.min(50, Math.max(0, (nextNote.start_ms - note.end_ms) / 2)) : 50;
-                }
-                if (micLocalMs >= note.start_ms - leadTol && micLocalMs < note.end_ms + tailTol) {
-                  activeNote = note;
-                  break;
-                }
+              const found = line.notes.find(
+                (n) => n.start_ms === frame.active_note!.start_ms && n.pitch === frame.active_note!.pitch
+              );
+              if (found) {
+                activeNote = found;
+                break;
               }
-              if (activeNote) break;
+            }
+          }
+          if (!activeNote) {
+            for (const line of song.lines) {
+              if (micLocalMs >= line.start_ms - 150 && micLocalMs <= line.end_ms + 150) {
+                if (song.is_duet && singer.trackNumber > 0 && line.player && line.player !== singer.trackNumber) {
+                  continue;
+                }
+                for (let nIdx = 0; nIdx < line.notes.length; nIdx++) {
+                  const note = line.notes[nIdx];
+                  const noteDur = note.end_ms - note.start_ms;
+                  const isShort = noteDur <= 220;
+                  let leadTol = 0;
+                  let tailTol = 0;
+                  if (isShort) {
+                    const prevNote = nIdx > 0 ? line.notes[nIdx - 1] : null;
+                    const nextNote = nIdx < line.notes.length - 1 ? line.notes[nIdx + 1] : null;
+                    leadTol = prevNote ? Math.min(50, Math.max(0, (note.start_ms - prevNote.end_ms) / 2)) : 50;
+                    tailTol = nextNote ? Math.min(50, Math.max(0, (nextNote.start_ms - note.end_ms) / 2)) : 50;
+                  }
+                  if (micLocalMs >= note.start_ms - leadTol && micLocalMs < note.end_ms + tailTol) {
+                    activeNote = note;
+                    break;
+                  }
+                }
+                if (activeNote) break;
+              }
             }
           }
 
-          // Pitch input for this singer
+          // Pitch input for this singer (telemetry / fallback)
           const pitch =
             (micPitchRefs?.current && micPitchRefs.current[singer.mic.id]) ||
             (i === 0 ? activePitchP1Ref.current : i === 1 ? activePitchP2Ref.current : null);
-
-          const singerKey = singer.mic.id || `singer-${i}`;
-          // Voicing Hysteresis with Energy Gate:
-          // During active notes, allow sensitive detection (rms >= 0.006) for quiet singing and falsetto.
-          // In note gaps (activeNote === null), require higher energy (rms >= 0.012) to reject trailing breath exhalations and room hiss.
-          const wasVoicing = isVoicingMapRef.current.get(singerKey) ?? false;
-          const isFresh = Boolean(pitch && pitch.receivedAt && (performance.now() - pitch.receivedAt < 120));
-          const minRms = activeNote ? (wasVoicing ? 0.006 : 0.009) : (wasVoicing ? 0.012 : 0.016);
-          const minClarity = activeNote ? (wasVoicing ? 0.40 : 0.50) : (wasVoicing ? 0.48 : 0.58);
-          const isLoudEnough = Boolean(pitch && (pitch.rms || 0) >= minRms);
-          const isVoicing = Boolean(isFresh && pitch && isLoudEnough && (pitch.clarity || 0) >= minClarity);
-          prevVoicingMapRef.current.set(singerKey, wasVoicing);
-          isVoicingMapRef.current.set(singerKey, isVoicing);
 
           let isHit = false;
 
@@ -1060,7 +1117,9 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
 
             let match = false;
             // Only score if the singer is ACTIVELY vocalizing fresh audio!
-            if (isVoicing && pitch) {
+            if (frame) {
+              match = Boolean(isVoicing && frame.is_hit);
+            } else if (isVoicing && pitch) {
               if (isFreestyle) {
                 match = true;
               } else {
@@ -1223,9 +1282,9 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
           }
 
           // Record pitch history sample for trail visualization (only during active fresh vocalization)
-          if (isVoicing && pitch) {
-            let histPitch = pitch.semitone;
-            if (octaveTolerance && activeNote) {
+          if (isVoicing && (frame || pitch)) {
+            let histPitch = frame ? frame.display_pitch : (pitch ? pitch.semitone : 0);
+            if (!frame && octaveTolerance && activeNote) {
               const diff = histPitch - activeNote.pitch;
               const oct = Math.round(diff / 12);
               histPitch = histPitch - oct * 12;
@@ -1240,7 +1299,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
               ms: localMs,
               pitch: histPitch,
               isHit,
-              clarity: pitch.clarity,
+              clarity: frame ? frame.clarity : (pitch?.clarity || 0),
             });
 
             // Keep only points from past 4.5 seconds
@@ -1259,12 +1318,14 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
           setSingerStatsList(stats.map((s) => ({ ...s })));
 
           if (import.meta.env.DEV && showDebugHud && normalizedSingers[0]) {
-            const p = (micPitchRefs?.current && micPitchRefs.current[normalizedSingers[0].mic.id]) || activePitchP1Ref.current;
             const sKey = normalizedSingers[0].mic.id || 'singer-0';
-            const curDisp = prevDisplayPitchRef.current.get(sKey) ?? 0;
-            const curOffset = octaveOffsetRef.current.get(sKey) ?? 0;
-            const curVoicing = isVoicingMapRef.current.get(sKey) ?? false;
-            const rawM = (p && typeof p.midi_note === 'number' && !isNaN(p.midi_note)) ? p.midi_note : (p ? p.semitone : 0);
+            const singData = latestSingFramesRef.current.get(sKey);
+            const frame = singData?.frame;
+            const p = (micPitchRefs?.current && micPitchRefs.current[normalizedSingers[0].mic.id]) || activePitchP1Ref.current;
+            const curDisp = frame ? frame.display_pitch : (prevDisplayPitchRef.current.get(sKey) ?? 0);
+            const curOffset = frame ? frame.octave_offset : 0;
+            const curVoicing = frame ? frame.is_voicing : false;
+            const rawM = frame ? frame.raw_midi : ((p && typeof p.midi_note === 'number' && !isNaN(p.midi_note)) ? p.midi_note : (p ? p.semitone : 0));
             const freq = p?.frequency || midiToFrequency(rawM);
             const activeNoteP = p1ActiveNote ? p1ActiveNote.pitch : null;
             setLiveTelemetry({
@@ -1273,11 +1334,11 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
               noteName: midiToNoteName(rawM),
               cents: p?.cents_offset ? Math.round(p.cents_offset) : 0,
               octaveOffset: curOffset,
-              targetPitch: Number((rawM - curOffset).toFixed(2)),
+              targetPitch: Number((frame ? frame.projected_pitch : (rawM - curOffset)).toFixed(2)),
               displayPitch: Number(curDisp.toFixed(2)),
               activeNotePitch: activeNoteP,
-              clarity: Number((p?.clarity || 0).toFixed(2)),
-              rms: Number((p?.rms || 0).toFixed(4)),
+              clarity: Number((frame ? frame.clarity : (p?.clarity || 0)).toFixed(2)),
+              rms: Number((frame ? frame.rms : (p?.rms || 0)).toFixed(4)),
               isVoicing: curVoicing,
               isHit: Boolean(p1IsHit),
               difficulty: activeDifficultyRef.current,
@@ -1610,11 +1671,12 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
           (sIdx === 0 ? activePitchP1Ref.current : sIdx === 1 ? activePitchP2Ref.current : null);
         const sKey = singer.mic.id || `singer-${sIdx}`;
 
-        const wasVoicing = prevVoicingMapRef.current.get(sKey) ?? false;
-        const isVoicing = isVoicingMapRef.current.get(sKey) ?? false;
+        const singData = latestSingFramesRef.current.get(sKey);
+        const frame = singData?.frame;
+        const isFresh = Boolean(singData && (performance.now() - singData.receivedAt < 120));
+        const isVoicing = Boolean(isFresh && (frame ? frame.is_voicing : false));
 
         let curAlpha = markerAlphaRef.current.get(sKey) ?? 0;
-        const prevAlpha = curAlpha;
         if (isVoicing) {
           curAlpha = Math.min(1.0, curAlpha + 0.35); // Fast attack on singing
         } else {
@@ -1622,15 +1684,11 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         }
         markerAlphaRef.current.set(sKey, curAlpha);
 
-        // When needle is completely invisible (silence), clean up phrase state so next syllable starts pristine
+        // When needle is completely invisible (silence), skip drawing
         if (curAlpha < 0.04) {
-          rollingPitchesRef.current.delete(sKey);
-          smoothedPitchRef.current.delete(sKey);
           prevDisplayPitchRef.current.delete(sKey);
           lastRawMidiRef.current.delete(sKey);
-          lastProcessedPitchTimeRef.current.delete(sKey);
-          magneticAttractionRef.current.delete(sKey);
-          return; // Completely disappear when silent (zero idle twitching!)
+          return;
         }
 
         let rawMidi: number;
@@ -1640,286 +1698,25 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         let displayPitch: number;
         let isCurrentlyHitting = false;
 
-        if (!isVoicing) {
-          // Freeze position in place while curAlpha gently fades out to 0!
-          // Zero cursor whipping across the screen on breaths or pauses!
-          const prevSm = smoothedPitchRef.current.get(sKey);
-          displayPitch = prevSm ?? (minPitch + maxPitch) / 2;
-          prevDisplayPitchRef.current.set(sKey, displayPitch);
-          smoothed = displayPitch;
-          rawMidi = lastRawMidiRef.current.get(sKey) ?? displayPitch;
-          filteredMidi = rawMidi;
-          targetPitch = displayPitch;
+        if (frame) {
+          displayPitch = frame.display_pitch;
+          targetPitch = frame.projected_pitch;
+          rawMidi = frame.raw_midi;
+          filteredMidi = frame.filtered_midi;
+          smoothed = frame.smoothed_pitch;
+          isCurrentlyHitting = Boolean(isVoicing && frame.is_hit);
         } else {
-          // 2. Continuous Pitch in Micro-Cents (True continuous floating pitch)
-          rawMidi = (pitch && typeof pitch.midi_note === 'number' && !isNaN(pitch.midi_note))
-            ? pitch.midi_note
-            : (pitch ? pitch.semitone + (pitch.cents_offset || 0) / 100 : (minPitch + maxPitch) / 2);
-
-          const prevRawMidi = lastRawMidiRef.current.get(sKey);
-
-          // Sub-Bass Breath Plosive & AC Rumble Filter:
-          // Human singing voice fundamental rarely drops below 75Hz (~MIDI 38, D#2).
-          // If a microphone breath pop ("p", "t", "b" plosives) or desk bump produces a sub-bass surge (< 38 MIDI),
-          // reject it so the needle never plunges into the bottom floor!
-          if (rawMidi < 38.0) {
-            rawMidi = prevRawMidi ?? (minPitch + (octaveOffsetRef.current.get(sKey) ?? 36));
-          }
-
-          // Vocal Cord Inertia & Consonant Spike Rejection:
-          // Human vocal cords cannot physically leap > 5.5 semitones in 16ms with low clarity (< 0.75).
-          // If a sudden jump occurs with low clarity (fricatives / plosives / unvoiced consonant bursts),
-          // reject it and hold the previous stable vocal pitch!
-          if (prevRawMidi !== undefined && wasVoicing && isVoicing) {
-            const rawDelta = rawMidi - prevRawMidi;
-            const absDelta = Math.abs(rawDelta);
-            if (absDelta >= 5.5) {
-              if ((pitch?.clarity || 0) < 0.75) {
-                // Low-clarity consonant noise burst (e.g. "s", "t", "ch" producing false 800-1000Hz noise)
-                rawMidi = prevRawMidi;
-              } else {
-                let harmonicShift = 0;
-                if (Math.abs(absDelta - 12.0) < 1.8) {
-                  harmonicShift = 12.0;
-                } else if (Math.abs(absDelta - 19.02) < 1.8) {
-                  harmonicShift = 19.02; // 3rd harmonic (octave + perfect fifth)
-                } else if (Math.abs(absDelta - 24.0) < 1.8) {
-                  harmonicShift = 24.0; // 4th harmonic (2 octaves)
-                } else if (Math.abs(absDelta - 27.86) < 1.8) {
-                  harmonicShift = 27.86; // 5th harmonic
-                } else if (Math.abs(absDelta - 31.02) < 1.8) {
-                  harmonicShift = 31.02; // 6th harmonic
-                }
-
-                if (harmonicShift > 0) {
-                  const folded = rawDelta > 0 ? rawMidi - harmonicShift : rawMidi + harmonicShift;
-                  if (Math.abs(folded - prevRawMidi) < 3.2) {
-                    rawMidi = folded;
-                  }
-                }
-              }
-            }
-          }
-          lastRawMidiRef.current.set(sKey, rawMidi);
-
-          // 3. 3-Point Rolling Median Filter (Rejects single-frame mic pops & overtone glitches)
-          // Timestamp-gated to actual audio packet arrival times so 120Hz/144Hz high refresh displays
-          // do not push duplicate frames into the median window!
-          const prevRaw = prevRawMidi ?? rawMidi;
-          const isIntentionalMelodicLeap = Math.abs(rawMidi - prevRaw) >= 2.5 && (pitch?.clarity || 0) >= 0.85;
-          let window = rollingPitchesRef.current.get(sKey);
-          const isNewOnset = !window || (!wasVoicing && isVoicing) || isIntentionalMelodicLeap;
-          const lastPacketTime = lastProcessedPitchTimeRef.current.get(sKey);
-          const isNewPacket = !lastPacketTime || Boolean(pitch && pitch.receivedAt && pitch.receivedAt !== lastPacketTime);
-
-          if (isNewOnset || !window) {
-            window = [rawMidi];
-            rollingPitchesRef.current.set(sKey, window);
-            filteredMidi = rawMidi;
-            if (pitch?.receivedAt) lastProcessedPitchTimeRef.current.set(sKey, pitch.receivedAt);
-          } else {
-            if (isNewPacket) {
-              window.push(rawMidi);
-              if (window.length > 3) window.shift();
-              if (pitch?.receivedAt) lastProcessedPitchTimeRef.current.set(sKey, pitch.receivedAt);
-            }
-            if (window.length === 1) {
-              filteredMidi = window[0];
-            } else if (window.length === 2) {
-              filteredMidi = (window[0] + window[1]) / 2;
-            } else {
-              const sorted = [...window].sort((a, b) => a - b);
-              filteredMidi = sorted[1];
-            }
-          }
-
-          // 4. Direct Active Note Octave Projection
-          // When octave tolerance is enabled:
-          // For any active note (currentActiveNote), the singer's pitch is projected directly to that note's octave:
-          //   candOffset = 12 * Math.round((filteredMidi - currentActiveNote.pitch) / 12)
-          //   targetPitch = filteredMidi - effectiveOffset
-          // This guarantees the pointer needle and the liquid neon filling capsule are ALWAYS 100% synchronized!
-          // Whenever scoring registers a hit on currentActiveNote, the pointer is guaranteed to be on the capsule!
-          // We lock the offset for the duration of the note, with an adaptive release if the singer was locked
-          // on an attack consonant (> 4.5 st away) and now sings on target (<= 2.0 st).
-          // In note gaps (currentActiveNote === null):
-          // The needle continues tracking 1:1 with the last locked note offset (lastLockedOffsetRef).
-          if (octaveTolerance) {
-            const defaultOffset = 12 * Math.round((52 - songNoteMedian) / 12);
-            let effectiveOffset = lastLockedOffsetRef.current.get(sKey) ?? defaultOffset;
-
-            if (currentActiveNote && isVoicing) {
-              const notePitch = currentActiveNote.pitch;
-              const candOffset = 12 * Math.round((filteredMidi - notePitch) / 12);
-              const distWithCand = Math.abs(filteredMidi - candOffset - notePitch);
-              const existing = activeNoteOffsetRef.current.get(sKey);
-
-              if (existing && existing.noteStartMs === currentActiveNote.start_ms) {
-                // If existing offset leaves needle far from note (> 4.5 st) and cand is on target (<= 2.0 st):
-                // adapt to singer's voice!
-                const distWithExisting = Math.abs(filteredMidi - existing.offset - notePitch);
-                if (distWithExisting > 4.5 && distWithCand <= 2.0) {
-                  effectiveOffset = candOffset;
-                  activeNoteOffsetRef.current.set(sKey, { noteStartMs: currentActiveNote.start_ms, offset: candOffset });
-                } else {
-                  effectiveOffset = existing.offset;
-                }
-              } else {
-                // Active note onset: calibrate directly to match this active note!
-                effectiveOffset = candOffset;
-                activeNoteOffsetRef.current.set(sKey, { noteStartMs: currentActiveNote.start_ms, offset: effectiveOffset });
-              }
-              lastLockedOffsetRef.current.set(sKey, effectiveOffset);
-              targetPitch = filteredMidi - effectiveOffset;
-            } else {
-              // In note gaps or unvoiced: track linearly with last active note offset
-              targetPitch = filteredMidi - effectiveOffset;
-            }
-
-            octaveOffsetRef.current.set(sKey, effectiveOffset);
-            // Gentle clamp within visible lane margins [minPitch - 0.8, maxPitch + 0.8]
-            targetPitch = Math.max(minPitch - 0.8, Math.min(maxPitch + 0.8, targetPitch));
-          } else {
-            targetPitch = filteredMidi;
-          }
-
-          // 5. Continuous Fluid Smoothing with Adaptive Leap Acceleration
-          const prevSmoothed = smoothedPitchRef.current.get(sKey);
-          const lastActiveNoteStart = prevActiveNoteStartRef.current.get(sKey);
-          const isNewNoteTransition = Boolean(
-            currentActiveNote &&
-            lastActiveNoteStart !== undefined &&
-            lastActiveNoteStart !== currentActiveNote.start_ms
-          );
-          if (currentActiveNote) {
-            prevActiveNoteStartRef.current.set(sKey, currentActiveNote.start_ms);
-          }
-
-          // Only snap needle directly if it was actually invisible (alpha <= 0.05) or uninitialized!
-          // If the needle was still visible on screen after a short breath/pause, GLIDE smoothly to the new pitch!
-          const wasInvisible = prevAlpha <= 0.05;
-          const isPhraseOnset = (!wasVoicing && isVoicing && wasInvisible) || prevSmoothed === undefined || isNaN(prevSmoothed);
-
-          if (isPhraseOnset) {
-            // Invisible phrase onset from silence: snap needle directly to target pitch (zero lag, zero streaking!)
-            smoothed = targetPitch;
-          } else {
-            const delta = Math.abs(targetPitch - prevSmoothed);
-            // Critically damped smoothing:
-            // For subtle vibrato & micro-pitch variations (< 0.6 st): steady alpha = 0.30
-            // For intentional leaps (> 1.2 st): smoothstep ramp up to 0.85
-            const t = Math.max(0, Math.min(1, (delta - 0.4) / 1.2));
-            const smoothFactor = t * t * (3 - 2 * t);
-            const dynamicAlpha = 0.30 + 0.55 * smoothFactor;
-            const rawStep = (targetPitch - prevSmoothed) * dynamicAlpha;
-
-            // Adaptive Slew Rate Limiter:
-            // Subtle tremor: max 2.5 semitones per frame
-            // Melodic leaps (> 1.8 st): expand cap up to 6.0 semitones per 16ms frame (360 st/sec)
-            const maxStep = delta > 1.8 ? 6.0 : 2.5;
-            const step = Math.sign(rawStep) * Math.min(maxStep, Math.abs(rawStep));
-            smoothed = prevSmoothed + step;
-          }
-          smoothedPitchRef.current.set(sKey, smoothed);
-
-          // 6. Zero-Delay Hermite Snap-To (Console-Grade Centerline Lock)
-          // Unlike a delayed spring oscillator that resonates with 5-6 Hz human vibrato,
-          // this algebraic Hermite smoothstep snap-to has ZERO phase delay (0ms lag).
-          // When on-pitch (|dist| <= 0.40 st), natural vocal vibrato is completely absorbed onto the centerline.
-          // When sliding off-pitch, it smoothly and continuously blends to true off-pitch performance.
-          if (currentActiveNote && isVoicing) {
-            const distFromNote = smoothed - currentActiveNote.pitch;
-            const absDist = Math.abs(distFromNote);
-            if (absDist <= 0.40) {
-              // Rock-solid lock onto the horizontal centerline of the capsule
-              displayPitch = currentActiveNote.pitch;
-            } else if (absDist < 1.20) {
-              // C^1 continuous cubic Hermite blend from centerline to true pitch
-              const t = (absDist - 0.40) / 0.80;
-              const blend = t * t * (3 - 2 * t); // smoothstep
-              displayPitch = currentActiveNote.pitch + distFromNote * blend;
-            } else {
-              // Authentic off-pitch feedback
-              displayPitch = smoothed;
-            }
-          } else {
-            displayPitch = smoothed;
-          }
-
-          // Always clamp displayPitch within lane margins so the needle NEVER jumps to the top HUD
-          displayPitch = Math.max(minPitch - 0.8, Math.min(maxPitch + 0.8, displayPitch));
-
-          // If this was a note transition or phrase onset, synchronize prevDisplayPitch to avoid false delta spikes
-          if (isPhraseOnset || isNewNoteTransition) {
-            prevDisplayPitchRef.current.set(sKey, displayPitch);
-          }
-
-          if (currentActiveNote && isVoicing) {
-            const msIntoNote = micMs - currentActiveNote.start_ms;
-            const isNoteOnset = msIntoNote >= 0 && msIntoNote <= 160;
-            const wrapDiff = Math.abs(wrapSemitones(filteredMidi - currentActiveNote.pitch));
-            const pitchDist = Math.abs(displayPitch - currentActiveNote.pitch);
-            isCurrentlyHitting = wrapDiff <= (isNoteOnset ? 1.5 : 1.1) || pitchDist <= (isNoteOnset ? 1.5 : 1.1);
-          }
-
-          // In-Flight Twitch Detection (Flight Recorder)
-          // Strictly record when an unnatural needle glitch occurs:
-          // 1. Needle moved >= 2.8 st while the singer's voice fundamental was steady (rawHop < 1.8 st) -> Octave / register flip!
-          // 2. Needle jerked due to unsuppressed low-clarity consonant noise (clarity < 0.70)
-          // 3. Needle jerked due to breath puff (rawMidi < 38)
-          // Intentional melodic leaps (high clarity >= 0.70 where needle cleanly tracks voice) must NEVER trigger false alarms!
-          if (import.meta.env.DEV) {
-            const prevDisp = prevDisplayPitchRef.current.get(sKey);
-            if (prevDisp !== undefined && wasVoicing && isVoicing && curAlpha > 0.4 && !isNewNoteTransition && !isPhraseOnset) {
-              const frameDelta = Math.abs(displayPitch - prevDisp);
-              const rawDelta = rawMidi - (prevRawMidi ?? rawMidi);
-              const rawHop = Math.abs(rawDelta);
-
-              // Note onset leniency: the first 200ms of an active note
-              const msIntoNote = currentActiveNote ? (micMs - currentActiveNote.start_ms) : -1;
-              const isNoteOnsetWindow = currentActiveNote && (msIntoNote >= -40 && msIntoNote <= 200);
-
-              // Intentional vocal leap: singer's physical voice hopped >= 1.8 st with clarity >= 0.70
-              // and the visual needle moved in the same direction
-              const sameDirection = (frameDelta < 0.4) || (Math.sign(displayPitch - prevDisp) === Math.sign(rawDelta));
-              const isIntentionalMelodicLeap = Boolean(
-                (pitch?.clarity || 0) >= 0.70 &&
-                rawHop >= 1.8 &&
-                sameDirection
-              );
-
-              // In note gaps (when no active note is playing), suppress reporting low-energy trailing noise or trailing breaths
-              const isGapTrailingNoise = !currentActiveNote && ((pitch?.rms || 0) < 0.015 || (pitch?.clarity || 0) < 0.75);
-
-              const isGlitch = frameDelta >= 2.8 && !isNoteOnsetWindow && !isIntentionalMelodicLeap && !isGapTrailingNoise;
-              if (isGlitch) {
-                let cause = 'Rapid Pitch Discontinuity';
-                if (rawHop >= 7.5 && (pitch?.clarity || 0) < 0.75) {
-                  cause = 'Consonant / Harmonic Attack Spike';
-                } else if (rawMidi < 40.0) {
-                  cause = 'Sub-bass Plosive Breath Puff';
-                } else if (rawHop < 1.8 && frameDelta >= 4.0) {
-                  cause = 'Octave Offset Flip (Register Shift)';
-                } else if (Math.abs(targetPitch - smoothed) > 2.5) {
-                  cause = 'Dynamic Octave Leap';
-                }
-                recordGlitch({
-                  songMs: Math.round(ms),
-                  delta: Number(frameDelta.toFixed(2)),
-                  rawMidi: Number(rawMidi.toFixed(2)),
-                  prevRawMidi: Number((prevRawMidi ?? rawMidi).toFixed(2)),
-                  targetPitch: Number(targetPitch.toFixed(2)),
-                  displayPitch: Number(displayPitch.toFixed(2)),
-                  activeNotePitch: currentActiveNote ? currentActiveNote.pitch : null,
-                  cause,
-                  clarity: Number((pitch?.clarity || 0).toFixed(2)),
-                  rms: Number((pitch?.rms || 0).toFixed(4)),
-                });
-              }
-            }
-          }
-          prevDisplayPitchRef.current.set(sKey, displayPitch);
+          const prevDisp = prevDisplayPitchRef.current.get(sKey);
+          displayPitch = prevDisp ?? (minPitch + maxPitch) / 2;
+          targetPitch = displayPitch;
+          rawMidi = displayPitch;
+          filteredMidi = displayPitch;
+          smoothed = displayPitch;
+          isCurrentlyHitting = false;
         }
+
+        prevDisplayPitchRef.current.set(sKey, displayPitch);
+        lastRawMidiRef.current.set(sKey, rawMidi);
 
         // Collect high-frequency telemetry for live oscilloscope
         if (import.meta.env.DEV && sIdx === 0) {
@@ -1927,7 +1724,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
             t: performance.now(),
             raw: rawMidi,
             display: displayPitch,
-            note: currentActiveNote ? currentActiveNote.pitch : null,
+            note: currentActiveNote ? currentActiveNote.pitch : (frame?.active_note ? frame.active_note.pitch : null),
             isVoicing,
           });
           if (telemetryPointsRef.current.length > 200) {
@@ -1942,14 +1739,14 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
             songMs: Math.round(ms),
             rawMidi: Number(rawMidi.toFixed(3)),
             filteredMidi: Number(filteredMidi.toFixed(3)),
-            lockedOffset: octaveOffsetRef.current.get(sKey) ?? 0,
+            lockedOffset: frame ? frame.octave_offset : 0,
             targetPitch: Number(targetPitch.toFixed(3)),
             smoothed: Number(smoothed.toFixed(3)),
             displayPitch: Number(displayPitch.toFixed(3)),
-            clarity: Number((pitch?.clarity || 0).toFixed(3)),
-            rms: Number((pitch?.rms || 0).toFixed(4)),
+            clarity: Number((frame ? frame.clarity : (pitch?.clarity || 0)).toFixed(3)),
+            rms: Number((frame ? frame.rms : (pitch?.rms || 0)).toFixed(4)),
             isVoicing,
-            activeNotePitch: currentActiveNote ? currentActiveNote.pitch : null,
+            activeNotePitch: currentActiveNote ? currentActiveNote.pitch : (frame?.active_note ? frame.active_note.pitch : null),
           });
         }
 

@@ -831,6 +831,10 @@ impl AudioEngine {
         *self.inner.song_session.lock() = None;
     }
 
+    pub fn song_position_ms(&self) -> Option<f64> {
+        self.inner.song_session.lock().as_ref().map(|s| s.get_position_ms())
+    }
+
     pub fn preview_play(
         &self,
         audio_path: String,

@@ -44,7 +44,7 @@ P2-06 … P2-09 ──► P2-10
 
 ### P2-01 Pitch pipeline to Rust
 
-**Status:** Ready · **Depends on:** nothing (Phase 1 is closed) · **Unblocks:** P2-02, P2-08 · **Size:** large; the riskiest step of the phase, on its own on purpose.
+**Status:** Done · Landed in 2.1 (2026-11-03) · **Depends on:** nothing · **Unblocks:** P2-02, P2-08 · **Size:** large.
 
 **What we know**
 

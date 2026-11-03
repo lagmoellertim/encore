@@ -22,6 +22,9 @@ import {
   MediaSessionInfo,
   PlaybackState,
   RuntimeFlags,
+  SingSlotConfig,
+  SingFrameEvent,
+  ProcessedPitchFrame,
 } from '../types';
 
 export type {
@@ -646,6 +649,27 @@ export async function getMediaPlaybackState(): Promise<PlaybackState | null> {
 export async function listenPlaybackTick(callback: (state: PlaybackState) => void): Promise<() => void> {
   if (isTauri()) {
     return await events.playbackTick.listen((event) => {
+      callback(event.payload);
+    });
+  }
+  return () => {};
+}
+
+export async function singSessionStart(song: Song, slots: SingSlotConfig[]): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.singSessionStart(song, slots));
+  }
+}
+
+export async function singSessionStop(): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.singSessionStop());
+  }
+}
+
+export async function listenSingFrame(callback: (event: SingFrameEvent) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.singFrame.listen((event) => {
       callback(event.payload);
     });
   }

@@ -107,6 +107,7 @@ pub async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, AppEr
 #[specta::specta]
 pub fn debug_inject_pitch(
     app: AppHandle,
+    state: State<'_, AppState>,
     mic: u32,
     midi: f32,
     clarity: Option<f32>,
@@ -131,10 +132,11 @@ pub fn debug_inject_pitch(
 
     let event = MicPitchEvent {
         number: mic,
-        pitch,
+        pitch: pitch.clone(),
     };
 
     let _ = event.emit(&app);
+    state.mic_registry.dispatch_pitch(mic, &pitch);
 
     Ok(())
 }

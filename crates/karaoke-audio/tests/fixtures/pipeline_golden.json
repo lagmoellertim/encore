@@ -1,0 +1,6302 @@
+[
+  {
+    "frame": 0,
+    "song_ms": 0.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 1,
+    "song_ms": 10.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 2,
+    "song_ms": 21.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 3,
+    "song_ms": 32.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 4,
+    "song_ms": 42.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 5,
+    "song_ms": 53.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 6,
+    "song_ms": 64.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 7,
+    "song_ms": 74.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 8,
+    "song_ms": 85.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 9,
+    "song_ms": 96.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 10,
+    "song_ms": 106.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 11,
+    "song_ms": 117.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 12,
+    "song_ms": 128.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 13,
+    "song_ms": 138.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 14,
+    "song_ms": 149.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 15,
+    "song_ms": 160.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 16,
+    "song_ms": 170.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 17,
+    "song_ms": 181.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 18,
+    "song_ms": 192.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 19,
+    "song_ms": 202.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 20,
+    "song_ms": 213.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 21,
+    "song_ms": 224.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 22,
+    "song_ms": 234.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 23,
+    "song_ms": 245.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 24,
+    "song_ms": 256.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 25,
+    "song_ms": 266.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 26,
+    "song_ms": 277.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 27,
+    "song_ms": 288.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 28,
+    "song_ms": 298.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 29,
+    "song_ms": 309.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 30,
+    "song_ms": 320.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 31,
+    "song_ms": 330.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 32,
+    "song_ms": 341.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 33,
+    "song_ms": 352.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 34,
+    "song_ms": 362.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 35,
+    "song_ms": 373.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 36,
+    "song_ms": 384.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 37,
+    "song_ms": 394.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 38,
+    "song_ms": 405.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 39,
+    "song_ms": 416.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 40,
+    "song_ms": 426.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 41,
+    "song_ms": 437.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 42,
+    "song_ms": 448.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 43,
+    "song_ms": 458.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 0.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 44,
+    "song_ms": 469.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 6.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 45,
+    "song_ms": 480.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 46,
+    "song_ms": 490.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 18.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 47,
+    "song_ms": 501.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 20.99,
+    "octave_offset": 48
+  },
+  {
+    "frame": 48,
+    "song_ms": 512.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 49,
+    "song_ms": 522.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 50,
+    "song_ms": 533.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 51,
+    "song_ms": 544.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 52,
+    "song_ms": 554.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 53,
+    "song_ms": 565.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 54,
+    "song_ms": 576.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 55,
+    "song_ms": 586.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 56,
+    "song_ms": 597.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 57,
+    "song_ms": 608.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 58,
+    "song_ms": 618.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 59,
+    "song_ms": 629.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 60,
+    "song_ms": 640.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 61,
+    "song_ms": 650.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 62,
+    "song_ms": 661.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 63,
+    "song_ms": 672.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 64,
+    "song_ms": 682.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 65,
+    "song_ms": 693.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 66,
+    "song_ms": 704.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 67,
+    "song_ms": 714.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 68,
+    "song_ms": 725.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 69,
+    "song_ms": 736.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 70,
+    "song_ms": 746.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 71,
+    "song_ms": 757.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 72,
+    "song_ms": 768.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 73,
+    "song_ms": 778.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 74,
+    "song_ms": 789.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 75,
+    "song_ms": 800.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 76,
+    "song_ms": 810.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 77,
+    "song_ms": 821.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 78,
+    "song_ms": 832.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 79,
+    "song_ms": 842.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 80,
+    "song_ms": 853.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 81,
+    "song_ms": 864.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 82,
+    "song_ms": 874.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 83,
+    "song_ms": 885.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 84,
+    "song_ms": 896.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 85,
+    "song_ms": 906.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 86,
+    "song_ms": 917.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 87,
+    "song_ms": 928.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 88,
+    "song_ms": 938.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 89,
+    "song_ms": 949.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 90,
+    "song_ms": 960.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 91,
+    "song_ms": 970.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 92,
+    "song_ms": 981.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 93,
+    "song_ms": 992.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 94,
+    "song_ms": 1002.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 95,
+    "song_ms": 1013.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 96,
+    "song_ms": 1024.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 97,
+    "song_ms": 1034.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 98,
+    "song_ms": 1045.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 99,
+    "song_ms": 1056.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 100,
+    "song_ms": 1066.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 101,
+    "song_ms": 1077.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 102,
+    "song_ms": 1088.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 103,
+    "song_ms": 1098.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 104,
+    "song_ms": 1109.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 105,
+    "song_ms": 1120.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 106,
+    "song_ms": 1130.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 107,
+    "song_ms": 1141.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 108,
+    "song_ms": 1152.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 109,
+    "song_ms": 1162.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 110,
+    "song_ms": 1173.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 111,
+    "song_ms": 1184.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 112,
+    "song_ms": 1194.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 113,
+    "song_ms": 1205.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 114,
+    "song_ms": 1216.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 115,
+    "song_ms": 1226.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 116,
+    "song_ms": 1237.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 117,
+    "song_ms": 1248.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 118,
+    "song_ms": 1258.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 119,
+    "song_ms": 1269.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 120,
+    "song_ms": 1280.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 121,
+    "song_ms": 1290.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 122,
+    "song_ms": 1301.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 123,
+    "song_ms": 1312.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 124,
+    "song_ms": 1322.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 125,
+    "song_ms": 1333.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 126,
+    "song_ms": 1344.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 127,
+    "song_ms": 1354.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 128,
+    "song_ms": 1365.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 129,
+    "song_ms": 1376.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 130,
+    "song_ms": 1386.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 131,
+    "song_ms": 1397.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 132,
+    "song_ms": 1408.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 133,
+    "song_ms": 1418.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 134,
+    "song_ms": 1429.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 135,
+    "song_ms": 1440.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 136,
+    "song_ms": 1450.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 137,
+    "song_ms": 1461.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 138,
+    "song_ms": 1472.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 139,
+    "song_ms": 1482.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 140,
+    "song_ms": 1493.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 21,
+    "display_pitch": 21.0,
+    "octave_offset": 48
+  },
+  {
+    "frame": 141,
+    "song_ms": 1504.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 14.91,
+    "octave_offset": 36
+  },
+  {
+    "frame": 142,
+    "song_ms": 1514.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 143,
+    "song_ms": 1525.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 144,
+    "song_ms": 1536.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 145,
+    "song_ms": 1546.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 146,
+    "song_ms": 1557.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 147,
+    "song_ms": 1568.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 148,
+    "song_ms": 1578.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 149,
+    "song_ms": 1589.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 150,
+    "song_ms": 1600.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 151,
+    "song_ms": 1610.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 152,
+    "song_ms": 1621.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 153,
+    "song_ms": 1632.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 154,
+    "song_ms": 1642.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 155,
+    "song_ms": 1653.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 156,
+    "song_ms": 1664.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 157,
+    "song_ms": 1674.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 158,
+    "song_ms": 1685.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 159,
+    "song_ms": 1696.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 160,
+    "song_ms": 1706.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 161,
+    "song_ms": 1717.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 162,
+    "song_ms": 1728.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 163,
+    "song_ms": 1738.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 164,
+    "song_ms": 1749.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 165,
+    "song_ms": 1760.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 166,
+    "song_ms": 1770.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 167,
+    "song_ms": 1781.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 168,
+    "song_ms": 1792.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 169,
+    "song_ms": 1802.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 170,
+    "song_ms": 1813.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 171,
+    "song_ms": 1824.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 172,
+    "song_ms": 1834.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 173,
+    "song_ms": 1845.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 174,
+    "song_ms": 1856.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 175,
+    "song_ms": 1866.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 176,
+    "song_ms": 1877.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 177,
+    "song_ms": 1888.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 178,
+    "song_ms": 1898.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 179,
+    "song_ms": 1909.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 180,
+    "song_ms": 1920.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 181,
+    "song_ms": 1930.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 182,
+    "song_ms": 1941.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 183,
+    "song_ms": 1952.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 184,
+    "song_ms": 1962.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 185,
+    "song_ms": 1973.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 186,
+    "song_ms": 1984.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 187,
+    "song_ms": 1994.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 188,
+    "song_ms": 2005.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 189,
+    "song_ms": 2016.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 190,
+    "song_ms": 2026.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 191,
+    "song_ms": 2037.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 192,
+    "song_ms": 2048.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 193,
+    "song_ms": 2058.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 194,
+    "song_ms": 2069.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 195,
+    "song_ms": 2080.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 196,
+    "song_ms": 2090.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 197,
+    "song_ms": 2101.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 198,
+    "song_ms": 2112.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 199,
+    "song_ms": 2122.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 200,
+    "song_ms": 2133.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 201,
+    "song_ms": 2144.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 202,
+    "song_ms": 2154.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 203,
+    "song_ms": 2165.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 204,
+    "song_ms": 2176.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 205,
+    "song_ms": 2186.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 206,
+    "song_ms": 2197.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 207,
+    "song_ms": 2208.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 208,
+    "song_ms": 2218.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 209,
+    "song_ms": 2229.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 210,
+    "song_ms": 2240.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 211,
+    "song_ms": 2250.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 212,
+    "song_ms": 2261.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 213,
+    "song_ms": 2272.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 214,
+    "song_ms": 2282.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 215,
+    "song_ms": 2293.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 216,
+    "song_ms": 2304.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 217,
+    "song_ms": 2314.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 218,
+    "song_ms": 2325.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 219,
+    "song_ms": 2336.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 220,
+    "song_ms": 2346.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 221,
+    "song_ms": 2357.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 222,
+    "song_ms": 2368.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 223,
+    "song_ms": 2378.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 224,
+    "song_ms": 2389.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 225,
+    "song_ms": 2400.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 226,
+    "song_ms": 2410.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 227,
+    "song_ms": 2421.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 228,
+    "song_ms": 2432.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 229,
+    "song_ms": 2442.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 230,
+    "song_ms": 2453.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 231,
+    "song_ms": 2464.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 232,
+    "song_ms": 2474.7,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 233,
+    "song_ms": 2485.3,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 234,
+    "song_ms": 2496.0,
+    "is_voicing": true,
+    "is_hit": true,
+    "active_note_pitch": 12,
+    "display_pitch": 12.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 235,
+    "song_ms": 2506.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 12.14,
+    "octave_offset": 36
+  },
+  {
+    "frame": 236,
+    "song_ms": 2517.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 12.33,
+    "octave_offset": 36
+  },
+  {
+    "frame": 237,
+    "song_ms": 2528.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 12.57,
+    "octave_offset": 36
+  },
+  {
+    "frame": 238,
+    "song_ms": 2538.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 12.82,
+    "octave_offset": 36
+  },
+  {
+    "frame": 239,
+    "song_ms": 2549.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 13.07,
+    "octave_offset": 36
+  },
+  {
+    "frame": 240,
+    "song_ms": 2560.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 13.32,
+    "octave_offset": 36
+  },
+  {
+    "frame": 241,
+    "song_ms": 2570.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 13.57,
+    "octave_offset": 36
+  },
+  {
+    "frame": 242,
+    "song_ms": 2581.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 13.83,
+    "octave_offset": 36
+  },
+  {
+    "frame": 243,
+    "song_ms": 2592.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 14.07,
+    "octave_offset": 36
+  },
+  {
+    "frame": 244,
+    "song_ms": 2602.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 14.3,
+    "octave_offset": 36
+  },
+  {
+    "frame": 245,
+    "song_ms": 2613.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 14.54,
+    "octave_offset": 36
+  },
+  {
+    "frame": 246,
+    "song_ms": 2624.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 14.77,
+    "octave_offset": 36
+  },
+  {
+    "frame": 247,
+    "song_ms": 2634.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 15.01,
+    "octave_offset": 36
+  },
+  {
+    "frame": 248,
+    "song_ms": 2645.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 15.23,
+    "octave_offset": 36
+  },
+  {
+    "frame": 249,
+    "song_ms": 2656.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 15.46,
+    "octave_offset": 36
+  },
+  {
+    "frame": 250,
+    "song_ms": 2666.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 15.68,
+    "octave_offset": 36
+  },
+  {
+    "frame": 251,
+    "song_ms": 2677.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 15.9,
+    "octave_offset": 36
+  },
+  {
+    "frame": 252,
+    "song_ms": 2688.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 16.11,
+    "octave_offset": 36
+  },
+  {
+    "frame": 253,
+    "song_ms": 2698.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 16.33,
+    "octave_offset": 36
+  },
+  {
+    "frame": 254,
+    "song_ms": 2709.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 16.54,
+    "octave_offset": 36
+  },
+  {
+    "frame": 255,
+    "song_ms": 2720.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 16.75,
+    "octave_offset": 36
+  },
+  {
+    "frame": 256,
+    "song_ms": 2730.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 16.96,
+    "octave_offset": 36
+  },
+  {
+    "frame": 257,
+    "song_ms": 2741.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 17.16,
+    "octave_offset": 36
+  },
+  {
+    "frame": 258,
+    "song_ms": 2752.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 17.36,
+    "octave_offset": 36
+  },
+  {
+    "frame": 259,
+    "song_ms": 2762.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 17.56,
+    "octave_offset": 36
+  },
+  {
+    "frame": 260,
+    "song_ms": 2773.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 17.76,
+    "octave_offset": 36
+  },
+  {
+    "frame": 261,
+    "song_ms": 2784.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 17.96,
+    "octave_offset": 36
+  },
+  {
+    "frame": 262,
+    "song_ms": 2794.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 18.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 263,
+    "song_ms": 2805.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 18.34,
+    "octave_offset": 36
+  },
+  {
+    "frame": 264,
+    "song_ms": 2816.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 18.52,
+    "octave_offset": 36
+  },
+  {
+    "frame": 265,
+    "song_ms": 2826.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 18.71,
+    "octave_offset": 36
+  },
+  {
+    "frame": 266,
+    "song_ms": 2837.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 18.9,
+    "octave_offset": 36
+  },
+  {
+    "frame": 267,
+    "song_ms": 2848.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 19.08,
+    "octave_offset": 36
+  },
+  {
+    "frame": 268,
+    "song_ms": 2858.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 19.26,
+    "octave_offset": 36
+  },
+  {
+    "frame": 269,
+    "song_ms": 2869.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 19.44,
+    "octave_offset": 36
+  },
+  {
+    "frame": 270,
+    "song_ms": 2880.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 19.62,
+    "octave_offset": 36
+  },
+  {
+    "frame": 271,
+    "song_ms": 2890.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 19.79,
+    "octave_offset": 36
+  },
+  {
+    "frame": 272,
+    "song_ms": 2901.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 19.97,
+    "octave_offset": 36
+  },
+  {
+    "frame": 273,
+    "song_ms": 2912.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.14,
+    "octave_offset": 36
+  },
+  {
+    "frame": 274,
+    "song_ms": 2922.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.31,
+    "octave_offset": 36
+  },
+  {
+    "frame": 275,
+    "song_ms": 2933.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.48,
+    "octave_offset": 36
+  },
+  {
+    "frame": 276,
+    "song_ms": 2944.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.64,
+    "octave_offset": 36
+  },
+  {
+    "frame": 277,
+    "song_ms": 2954.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.81,
+    "octave_offset": 36
+  },
+  {
+    "frame": 278,
+    "song_ms": 2965.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.97,
+    "octave_offset": 36
+  },
+  {
+    "frame": 279,
+    "song_ms": 2976.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.14,
+    "octave_offset": 36
+  },
+  {
+    "frame": 280,
+    "song_ms": 2986.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.3,
+    "octave_offset": 36
+  },
+  {
+    "frame": 281,
+    "song_ms": 2997.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.46,
+    "octave_offset": 36
+  },
+  {
+    "frame": 282,
+    "song_ms": 3008.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.61,
+    "octave_offset": 36
+  },
+  {
+    "frame": 283,
+    "song_ms": 3018.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.77,
+    "octave_offset": 36
+  },
+  {
+    "frame": 284,
+    "song_ms": 3029.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.93,
+    "octave_offset": 36
+  },
+  {
+    "frame": 285,
+    "song_ms": 3040.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.08,
+    "octave_offset": 36
+  },
+  {
+    "frame": 286,
+    "song_ms": 3050.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.24,
+    "octave_offset": 36
+  },
+  {
+    "frame": 287,
+    "song_ms": 3061.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.39,
+    "octave_offset": 36
+  },
+  {
+    "frame": 288,
+    "song_ms": 3072.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.54,
+    "octave_offset": 36
+  },
+  {
+    "frame": 289,
+    "song_ms": 3082.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.68,
+    "octave_offset": 36
+  },
+  {
+    "frame": 290,
+    "song_ms": 3093.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.83,
+    "octave_offset": 36
+  },
+  {
+    "frame": 291,
+    "song_ms": 3104.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.98,
+    "octave_offset": 36
+  },
+  {
+    "frame": 292,
+    "song_ms": 3114.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 23.13,
+    "octave_offset": 36
+  },
+  {
+    "frame": 293,
+    "song_ms": 3125.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 23.27,
+    "octave_offset": 36
+  },
+  {
+    "frame": 294,
+    "song_ms": 3136.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 23.41,
+    "octave_offset": 36
+  },
+  {
+    "frame": 295,
+    "song_ms": 3146.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 23.56,
+    "octave_offset": 36
+  },
+  {
+    "frame": 296,
+    "song_ms": 3157.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 23.7,
+    "octave_offset": 36
+  },
+  {
+    "frame": 297,
+    "song_ms": 3168.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 23.84,
+    "octave_offset": 36
+  },
+  {
+    "frame": 298,
+    "song_ms": 3178.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 23.98,
+    "octave_offset": 36
+  },
+  {
+    "frame": 299,
+    "song_ms": 3189.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 24.11,
+    "octave_offset": 36
+  },
+  {
+    "frame": 300,
+    "song_ms": 3200.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 24.25,
+    "octave_offset": 36
+  },
+  {
+    "frame": 301,
+    "song_ms": 3210.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 24.38,
+    "octave_offset": 36
+  },
+  {
+    "frame": 302,
+    "song_ms": 3221.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 24.52,
+    "octave_offset": 36
+  },
+  {
+    "frame": 303,
+    "song_ms": 3232.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 24.65,
+    "octave_offset": 36
+  },
+  {
+    "frame": 304,
+    "song_ms": 3242.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 24.78,
+    "octave_offset": 36
+  },
+  {
+    "frame": 305,
+    "song_ms": 3253.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 24.92,
+    "octave_offset": 36
+  },
+  {
+    "frame": 306,
+    "song_ms": 3264.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 25.05,
+    "octave_offset": 36
+  },
+  {
+    "frame": 307,
+    "song_ms": 3274.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 25.18,
+    "octave_offset": 36
+  },
+  {
+    "frame": 308,
+    "song_ms": 3285.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 25.3,
+    "octave_offset": 36
+  },
+  {
+    "frame": 309,
+    "song_ms": 3296.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 25.43,
+    "octave_offset": 36
+  },
+  {
+    "frame": 310,
+    "song_ms": 3306.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 25.56,
+    "octave_offset": 36
+  },
+  {
+    "frame": 311,
+    "song_ms": 3317.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 25.68,
+    "octave_offset": 36
+  },
+  {
+    "frame": 312,
+    "song_ms": 3328.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 25.81,
+    "octave_offset": 36
+  },
+  {
+    "frame": 313,
+    "song_ms": 3338.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 25.93,
+    "octave_offset": 36
+  },
+  {
+    "frame": 314,
+    "song_ms": 3349.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 26.06,
+    "octave_offset": 36
+  },
+  {
+    "frame": 315,
+    "song_ms": 3360.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 26.18,
+    "octave_offset": 36
+  },
+  {
+    "frame": 316,
+    "song_ms": 3370.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 26.3,
+    "octave_offset": 36
+  },
+  {
+    "frame": 317,
+    "song_ms": 3381.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 26.42,
+    "octave_offset": 36
+  },
+  {
+    "frame": 318,
+    "song_ms": 3392.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 26.54,
+    "octave_offset": 36
+  },
+  {
+    "frame": 319,
+    "song_ms": 3402.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 26.66,
+    "octave_offset": 36
+  },
+  {
+    "frame": 320,
+    "song_ms": 3413.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 26.78,
+    "octave_offset": 36
+  },
+  {
+    "frame": 321,
+    "song_ms": 3424.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 26.9,
+    "octave_offset": 36
+  },
+  {
+    "frame": 322,
+    "song_ms": 3434.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 27.01,
+    "octave_offset": 36
+  },
+  {
+    "frame": 323,
+    "song_ms": 3445.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 27.13,
+    "octave_offset": 36
+  },
+  {
+    "frame": 324,
+    "song_ms": 3456.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 27.25,
+    "octave_offset": 36
+  },
+  {
+    "frame": 325,
+    "song_ms": 3466.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 27.36,
+    "octave_offset": 36
+  },
+  {
+    "frame": 326,
+    "song_ms": 3477.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 27.47,
+    "octave_offset": 36
+  },
+  {
+    "frame": 327,
+    "song_ms": 3488.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 27.59,
+    "octave_offset": 36
+  },
+  {
+    "frame": 328,
+    "song_ms": 3498.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 27.7,
+    "octave_offset": 36
+  },
+  {
+    "frame": 329,
+    "song_ms": 3509.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 27.81,
+    "octave_offset": 36
+  },
+  {
+    "frame": 330,
+    "song_ms": 3520.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 27.92,
+    "octave_offset": 36
+  },
+  {
+    "frame": 331,
+    "song_ms": 3530.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 28.03,
+    "octave_offset": 36
+  },
+  {
+    "frame": 332,
+    "song_ms": 3541.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 28.14,
+    "octave_offset": 36
+  },
+  {
+    "frame": 333,
+    "song_ms": 3552.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 28.25,
+    "octave_offset": 36
+  },
+  {
+    "frame": 334,
+    "song_ms": 3562.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 28.36,
+    "octave_offset": 36
+  },
+  {
+    "frame": 335,
+    "song_ms": 3573.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 28.46,
+    "octave_offset": 36
+  },
+  {
+    "frame": 336,
+    "song_ms": 3584.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 28.57,
+    "octave_offset": 36
+  },
+  {
+    "frame": 337,
+    "song_ms": 3594.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 28.68,
+    "octave_offset": 36
+  },
+  {
+    "frame": 338,
+    "song_ms": 3605.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 28.78,
+    "octave_offset": 36
+  },
+  {
+    "frame": 339,
+    "song_ms": 3616.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 28.89,
+    "octave_offset": 36
+  },
+  {
+    "frame": 340,
+    "song_ms": 3626.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 28.99,
+    "octave_offset": 36
+  },
+  {
+    "frame": 341,
+    "song_ms": 3637.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 29.1,
+    "octave_offset": 36
+  },
+  {
+    "frame": 342,
+    "song_ms": 3648.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 29.2,
+    "octave_offset": 36
+  },
+  {
+    "frame": 343,
+    "song_ms": 3658.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 29.3,
+    "octave_offset": 36
+  },
+  {
+    "frame": 344,
+    "song_ms": 3669.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 29.4,
+    "octave_offset": 36
+  },
+  {
+    "frame": 345,
+    "song_ms": 3680.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 29.5,
+    "octave_offset": 36
+  },
+  {
+    "frame": 346,
+    "song_ms": 3690.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 29.6,
+    "octave_offset": 36
+  },
+  {
+    "frame": 347,
+    "song_ms": 3701.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 29.7,
+    "octave_offset": 36
+  },
+  {
+    "frame": 348,
+    "song_ms": 3712.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 29.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 349,
+    "song_ms": 3722.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 29.9,
+    "octave_offset": 36
+  },
+  {
+    "frame": 350,
+    "song_ms": 3733.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.0,
+    "octave_offset": 36
+  },
+  {
+    "frame": 351,
+    "song_ms": 3744.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.1,
+    "octave_offset": 36
+  },
+  {
+    "frame": 352,
+    "song_ms": 3754.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.2,
+    "octave_offset": 36
+  },
+  {
+    "frame": 353,
+    "song_ms": 3765.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.29,
+    "octave_offset": 36
+  },
+  {
+    "frame": 354,
+    "song_ms": 3776.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.39,
+    "octave_offset": 36
+  },
+  {
+    "frame": 355,
+    "song_ms": 3786.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.48,
+    "octave_offset": 36
+  },
+  {
+    "frame": 356,
+    "song_ms": 3797.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.58,
+    "octave_offset": 36
+  },
+  {
+    "frame": 357,
+    "song_ms": 3808.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.64,
+    "octave_offset": 36
+  },
+  {
+    "frame": 358,
+    "song_ms": 3818.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.69,
+    "octave_offset": 36
+  },
+  {
+    "frame": 359,
+    "song_ms": 3829.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.72,
+    "octave_offset": 36
+  },
+  {
+    "frame": 360,
+    "song_ms": 3840.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.75,
+    "octave_offset": 36
+  },
+  {
+    "frame": 361,
+    "song_ms": 3850.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.76,
+    "octave_offset": 36
+  },
+  {
+    "frame": 362,
+    "song_ms": 3861.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.77,
+    "octave_offset": 36
+  },
+  {
+    "frame": 363,
+    "song_ms": 3872.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.78,
+    "octave_offset": 36
+  },
+  {
+    "frame": 364,
+    "song_ms": 3882.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.79,
+    "octave_offset": 36
+  },
+  {
+    "frame": 365,
+    "song_ms": 3893.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.79,
+    "octave_offset": 36
+  },
+  {
+    "frame": 366,
+    "song_ms": 3904.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.79,
+    "octave_offset": 36
+  },
+  {
+    "frame": 367,
+    "song_ms": 3914.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 368,
+    "song_ms": 3925.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 369,
+    "song_ms": 3936.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 370,
+    "song_ms": 3946.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 371,
+    "song_ms": 3957.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 372,
+    "song_ms": 3968.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 373,
+    "song_ms": 3978.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 374,
+    "song_ms": 3989.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 375,
+    "song_ms": 4000.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 376,
+    "song_ms": 4010.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 377,
+    "song_ms": 4021.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 378,
+    "song_ms": 4032.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 379,
+    "song_ms": 4042.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 380,
+    "song_ms": 4053.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 381,
+    "song_ms": 4064.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 382,
+    "song_ms": 4074.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 383,
+    "song_ms": 4085.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 384,
+    "song_ms": 4096.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 385,
+    "song_ms": 4106.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 386,
+    "song_ms": 4117.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 387,
+    "song_ms": 4128.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 388,
+    "song_ms": 4138.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 389,
+    "song_ms": 4149.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 390,
+    "song_ms": 4160.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 391,
+    "song_ms": 4170.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 392,
+    "song_ms": 4181.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 393,
+    "song_ms": 4192.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 394,
+    "song_ms": 4202.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 395,
+    "song_ms": 4213.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 396,
+    "song_ms": 4224.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 397,
+    "song_ms": 4234.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 398,
+    "song_ms": 4245.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 399,
+    "song_ms": 4256.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 400,
+    "song_ms": 4266.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 401,
+    "song_ms": 4277.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 402,
+    "song_ms": 4288.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 403,
+    "song_ms": 4298.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 404,
+    "song_ms": 4309.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 405,
+    "song_ms": 4320.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 406,
+    "song_ms": 4330.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 407,
+    "song_ms": 4341.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 408,
+    "song_ms": 4352.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 409,
+    "song_ms": 4362.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 410,
+    "song_ms": 4373.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 411,
+    "song_ms": 4384.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 412,
+    "song_ms": 4394.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 413,
+    "song_ms": 4405.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 414,
+    "song_ms": 4416.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 415,
+    "song_ms": 4426.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 416,
+    "song_ms": 4437.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 417,
+    "song_ms": 4448.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 418,
+    "song_ms": 4458.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 419,
+    "song_ms": 4469.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 420,
+    "song_ms": 4480.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 421,
+    "song_ms": 4490.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 422,
+    "song_ms": 4501.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 423,
+    "song_ms": 4512.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 424,
+    "song_ms": 4522.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 425,
+    "song_ms": 4533.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 426,
+    "song_ms": 4544.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 427,
+    "song_ms": 4554.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 428,
+    "song_ms": 4565.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 429,
+    "song_ms": 4576.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 430,
+    "song_ms": 4586.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 431,
+    "song_ms": 4597.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 432,
+    "song_ms": 4608.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 433,
+    "song_ms": 4618.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 434,
+    "song_ms": 4629.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 435,
+    "song_ms": 4640.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 436,
+    "song_ms": 4650.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 437,
+    "song_ms": 4661.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 438,
+    "song_ms": 4672.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 439,
+    "song_ms": 4682.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 440,
+    "song_ms": 4693.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 441,
+    "song_ms": 4704.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 442,
+    "song_ms": 4714.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 443,
+    "song_ms": 4725.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 444,
+    "song_ms": 4736.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 445,
+    "song_ms": 4746.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 446,
+    "song_ms": 4757.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 447,
+    "song_ms": 4768.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 448,
+    "song_ms": 4778.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 449,
+    "song_ms": 4789.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 450,
+    "song_ms": 4800.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 451,
+    "song_ms": 4810.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 452,
+    "song_ms": 4821.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 453,
+    "song_ms": 4832.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 454,
+    "song_ms": 4842.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 455,
+    "song_ms": 4853.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 456,
+    "song_ms": 4864.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 457,
+    "song_ms": 4874.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 458,
+    "song_ms": 4885.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 459,
+    "song_ms": 4896.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 460,
+    "song_ms": 4906.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 461,
+    "song_ms": 4917.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 462,
+    "song_ms": 4928.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 463,
+    "song_ms": 4938.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 464,
+    "song_ms": 4949.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 465,
+    "song_ms": 4960.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 30.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 466,
+    "song_ms": 4970.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 24.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 467,
+    "song_ms": 4981.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.83,
+    "octave_offset": 36
+  },
+  {
+    "frame": 468,
+    "song_ms": 4992.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.7,
+    "octave_offset": 36
+  },
+  {
+    "frame": 469,
+    "song_ms": 5002.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.65,
+    "octave_offset": 36
+  },
+  {
+    "frame": 470,
+    "song_ms": 5013.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.67,
+    "octave_offset": 36
+  },
+  {
+    "frame": 471,
+    "song_ms": 5024.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.72,
+    "octave_offset": 36
+  },
+  {
+    "frame": 472,
+    "song_ms": 5034.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.77,
+    "octave_offset": 36
+  },
+  {
+    "frame": 473,
+    "song_ms": 5045.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.8,
+    "octave_offset": 36
+  },
+  {
+    "frame": 474,
+    "song_ms": 5056.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.77,
+    "octave_offset": 36
+  },
+  {
+    "frame": 475,
+    "song_ms": 5066.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.67,
+    "octave_offset": 36
+  },
+  {
+    "frame": 476,
+    "song_ms": 5077.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.49,
+    "octave_offset": 36
+  },
+  {
+    "frame": 477,
+    "song_ms": 5088.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.2,
+    "octave_offset": 36
+  },
+  {
+    "frame": 478,
+    "song_ms": 5098.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.89,
+    "octave_offset": 36
+  },
+  {
+    "frame": 479,
+    "song_ms": 5109.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.64,
+    "octave_offset": 36
+  },
+  {
+    "frame": 480,
+    "song_ms": 5120.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.46,
+    "octave_offset": 36
+  },
+  {
+    "frame": 481,
+    "song_ms": 5130.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.35,
+    "octave_offset": 36
+  },
+  {
+    "frame": 482,
+    "song_ms": 5141.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.31,
+    "octave_offset": 36
+  },
+  {
+    "frame": 483,
+    "song_ms": 5152.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.35,
+    "octave_offset": 36
+  },
+  {
+    "frame": 484,
+    "song_ms": 5162.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.46,
+    "octave_offset": 36
+  },
+  {
+    "frame": 485,
+    "song_ms": 5173.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.67,
+    "octave_offset": 36
+  },
+  {
+    "frame": 486,
+    "song_ms": 5184.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.97,
+    "octave_offset": 36
+  },
+  {
+    "frame": 487,
+    "song_ms": 5194.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.25,
+    "octave_offset": 36
+  },
+  {
+    "frame": 488,
+    "song_ms": 5205.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.46,
+    "octave_offset": 36
+  },
+  {
+    "frame": 489,
+    "song_ms": 5216.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.58,
+    "octave_offset": 36
+  },
+  {
+    "frame": 490,
+    "song_ms": 5226.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.67,
+    "octave_offset": 36
+  },
+  {
+    "frame": 491,
+    "song_ms": 5237.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.68,
+    "octave_offset": 36
+  },
+  {
+    "frame": 492,
+    "song_ms": 5248.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.61,
+    "octave_offset": 36
+  },
+  {
+    "frame": 493,
+    "song_ms": 5258.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.46,
+    "octave_offset": 36
+  },
+  {
+    "frame": 494,
+    "song_ms": 5269.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.2,
+    "octave_offset": 36
+  },
+  {
+    "frame": 495,
+    "song_ms": 5280.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.9,
+    "octave_offset": 36
+  },
+  {
+    "frame": 496,
+    "song_ms": 5290.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.65,
+    "octave_offset": 36
+  },
+  {
+    "frame": 497,
+    "song_ms": 5301.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.47,
+    "octave_offset": 36
+  },
+  {
+    "frame": 498,
+    "song_ms": 5312.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.36,
+    "octave_offset": 36
+  },
+  {
+    "frame": 499,
+    "song_ms": 5322.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.31,
+    "octave_offset": 36
+  },
+  {
+    "frame": 500,
+    "song_ms": 5333.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.34,
+    "octave_offset": 36
+  },
+  {
+    "frame": 501,
+    "song_ms": 5344.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.46,
+    "octave_offset": 36
+  },
+  {
+    "frame": 502,
+    "song_ms": 5354.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.67,
+    "octave_offset": 36
+  },
+  {
+    "frame": 503,
+    "song_ms": 5365.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.96,
+    "octave_offset": 36
+  },
+  {
+    "frame": 504,
+    "song_ms": 5376.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.24,
+    "octave_offset": 36
+  },
+  {
+    "frame": 505,
+    "song_ms": 5386.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.45,
+    "octave_offset": 36
+  },
+  {
+    "frame": 506,
+    "song_ms": 5397.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.58,
+    "octave_offset": 36
+  },
+  {
+    "frame": 507,
+    "song_ms": 5408.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.67,
+    "octave_offset": 36
+  },
+  {
+    "frame": 508,
+    "song_ms": 5418.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.68,
+    "octave_offset": 36
+  },
+  {
+    "frame": 509,
+    "song_ms": 5429.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.61,
+    "octave_offset": 36
+  },
+  {
+    "frame": 510,
+    "song_ms": 5440.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.46,
+    "octave_offset": 36
+  },
+  {
+    "frame": 511,
+    "song_ms": 5450.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.21,
+    "octave_offset": 36
+  },
+  {
+    "frame": 512,
+    "song_ms": 5461.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.92,
+    "octave_offset": 36
+  },
+  {
+    "frame": 513,
+    "song_ms": 5472.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.66,
+    "octave_offset": 36
+  },
+  {
+    "frame": 514,
+    "song_ms": 5482.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.47,
+    "octave_offset": 36
+  },
+  {
+    "frame": 515,
+    "song_ms": 5493.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.36,
+    "octave_offset": 36
+  },
+  {
+    "frame": 516,
+    "song_ms": 5504.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.31,
+    "octave_offset": 36
+  },
+  {
+    "frame": 517,
+    "song_ms": 5514.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.34,
+    "octave_offset": 36
+  },
+  {
+    "frame": 518,
+    "song_ms": 5525.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.45,
+    "octave_offset": 36
+  },
+  {
+    "frame": 519,
+    "song_ms": 5536.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.66,
+    "octave_offset": 36
+  },
+  {
+    "frame": 520,
+    "song_ms": 5546.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.95,
+    "octave_offset": 36
+  },
+  {
+    "frame": 521,
+    "song_ms": 5557.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.22,
+    "octave_offset": 36
+  },
+  {
+    "frame": 522,
+    "song_ms": 5568.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.44,
+    "octave_offset": 36
+  },
+  {
+    "frame": 523,
+    "song_ms": 5578.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.58,
+    "octave_offset": 36
+  },
+  {
+    "frame": 524,
+    "song_ms": 5589.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.67,
+    "octave_offset": 36
+  },
+  {
+    "frame": 525,
+    "song_ms": 5600.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.69,
+    "octave_offset": 36
+  },
+  {
+    "frame": 526,
+    "song_ms": 5610.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.62,
+    "octave_offset": 36
+  },
+  {
+    "frame": 527,
+    "song_ms": 5621.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.47,
+    "octave_offset": 36
+  },
+  {
+    "frame": 528,
+    "song_ms": 5632.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.23,
+    "octave_offset": 36
+  },
+  {
+    "frame": 529,
+    "song_ms": 5642.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.93,
+    "octave_offset": 36
+  },
+  {
+    "frame": 530,
+    "song_ms": 5653.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.67,
+    "octave_offset": 36
+  },
+  {
+    "frame": 531,
+    "song_ms": 5664.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.48,
+    "octave_offset": 36
+  },
+  {
+    "frame": 532,
+    "song_ms": 5674.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.37,
+    "octave_offset": 36
+  },
+  {
+    "frame": 533,
+    "song_ms": 5685.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.31,
+    "octave_offset": 36
+  },
+  {
+    "frame": 534,
+    "song_ms": 5696.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.34,
+    "octave_offset": 36
+  },
+  {
+    "frame": 535,
+    "song_ms": 5706.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.45,
+    "octave_offset": 36
+  },
+  {
+    "frame": 536,
+    "song_ms": 5717.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.65,
+    "octave_offset": 36
+  },
+  {
+    "frame": 537,
+    "song_ms": 5728.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.93,
+    "octave_offset": 36
+  },
+  {
+    "frame": 538,
+    "song_ms": 5738.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.21,
+    "octave_offset": 36
+  },
+  {
+    "frame": 539,
+    "song_ms": 5749.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.44,
+    "octave_offset": 36
+  },
+  {
+    "frame": 540,
+    "song_ms": 5760.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.58,
+    "octave_offset": 36
+  },
+  {
+    "frame": 541,
+    "song_ms": 5770.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.67,
+    "octave_offset": 36
+  },
+  {
+    "frame": 542,
+    "song_ms": 5781.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.69,
+    "octave_offset": 36
+  },
+  {
+    "frame": 543,
+    "song_ms": 5792.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.63,
+    "octave_offset": 36
+  },
+  {
+    "frame": 544,
+    "song_ms": 5802.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.49,
+    "octave_offset": 36
+  },
+  {
+    "frame": 545,
+    "song_ms": 5813.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.25,
+    "octave_offset": 36
+  },
+  {
+    "frame": 546,
+    "song_ms": 5824.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.95,
+    "octave_offset": 36
+  },
+  {
+    "frame": 547,
+    "song_ms": 5834.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.68,
+    "octave_offset": 36
+  },
+  {
+    "frame": 548,
+    "song_ms": 5845.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.49,
+    "octave_offset": 36
+  },
+  {
+    "frame": 549,
+    "song_ms": 5856.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.38,
+    "octave_offset": 36
+  },
+  {
+    "frame": 550,
+    "song_ms": 5866.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.32,
+    "octave_offset": 36
+  },
+  {
+    "frame": 551,
+    "song_ms": 5877.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.34,
+    "octave_offset": 36
+  },
+  {
+    "frame": 552,
+    "song_ms": 5888.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.44,
+    "octave_offset": 36
+  },
+  {
+    "frame": 553,
+    "song_ms": 5898.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.64,
+    "octave_offset": 36
+  },
+  {
+    "frame": 554,
+    "song_ms": 5909.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.91,
+    "octave_offset": 36
+  },
+  {
+    "frame": 555,
+    "song_ms": 5920.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.2,
+    "octave_offset": 36
+  },
+  {
+    "frame": 556,
+    "song_ms": 5930.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.43,
+    "octave_offset": 36
+  },
+  {
+    "frame": 557,
+    "song_ms": 5941.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.57,
+    "octave_offset": 36
+  },
+  {
+    "frame": 558,
+    "song_ms": 5952.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.67,
+    "octave_offset": 36
+  },
+  {
+    "frame": 559,
+    "song_ms": 5962.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.69,
+    "octave_offset": 36
+  },
+  {
+    "frame": 560,
+    "song_ms": 5973.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.63,
+    "octave_offset": 36
+  },
+  {
+    "frame": 561,
+    "song_ms": 5984.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.5,
+    "octave_offset": 36
+  },
+  {
+    "frame": 562,
+    "song_ms": 5994.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.26,
+    "octave_offset": 36
+  },
+  {
+    "frame": 563,
+    "song_ms": 6005.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.96,
+    "octave_offset": 36
+  },
+  {
+    "frame": 564,
+    "song_ms": 6016.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.69,
+    "octave_offset": 36
+  },
+  {
+    "frame": 565,
+    "song_ms": 6026.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.5,
+    "octave_offset": 36
+  },
+  {
+    "frame": 566,
+    "song_ms": 6037.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.38,
+    "octave_offset": 36
+  },
+  {
+    "frame": 567,
+    "song_ms": 6048.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.32,
+    "octave_offset": 36
+  },
+  {
+    "frame": 568,
+    "song_ms": 6058.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.34,
+    "octave_offset": 36
+  },
+  {
+    "frame": 569,
+    "song_ms": 6069.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.44,
+    "octave_offset": 36
+  },
+  {
+    "frame": 570,
+    "song_ms": 6080.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.62,
+    "octave_offset": 36
+  },
+  {
+    "frame": 571,
+    "song_ms": 6090.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.9,
+    "octave_offset": 36
+  },
+  {
+    "frame": 572,
+    "song_ms": 6101.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.19,
+    "octave_offset": 36
+  },
+  {
+    "frame": 573,
+    "song_ms": 6112.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.42,
+    "octave_offset": 36
+  },
+  {
+    "frame": 574,
+    "song_ms": 6122.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.57,
+    "octave_offset": 36
+  },
+  {
+    "frame": 575,
+    "song_ms": 6133.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.67,
+    "octave_offset": 36
+  },
+  {
+    "frame": 576,
+    "song_ms": 6144.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.69,
+    "octave_offset": 36
+  },
+  {
+    "frame": 577,
+    "song_ms": 6154.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.64,
+    "octave_offset": 36
+  },
+  {
+    "frame": 578,
+    "song_ms": 6165.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.51,
+    "octave_offset": 36
+  },
+  {
+    "frame": 579,
+    "song_ms": 6176.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.27,
+    "octave_offset": 36
+  },
+  {
+    "frame": 580,
+    "song_ms": 6186.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.97,
+    "octave_offset": 36
+  },
+  {
+    "frame": 581,
+    "song_ms": 6197.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.7,
+    "octave_offset": 36
+  },
+  {
+    "frame": 582,
+    "song_ms": 6208.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.51,
+    "octave_offset": 36
+  },
+  {
+    "frame": 583,
+    "song_ms": 6218.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.39,
+    "octave_offset": 36
+  },
+  {
+    "frame": 584,
+    "song_ms": 6229.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.32,
+    "octave_offset": 36
+  },
+  {
+    "frame": 585,
+    "song_ms": 6240.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.34,
+    "octave_offset": 36
+  },
+  {
+    "frame": 586,
+    "song_ms": 6250.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.43,
+    "octave_offset": 36
+  },
+  {
+    "frame": 587,
+    "song_ms": 6261.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.61,
+    "octave_offset": 36
+  },
+  {
+    "frame": 588,
+    "song_ms": 6272.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.89,
+    "octave_offset": 36
+  },
+  {
+    "frame": 589,
+    "song_ms": 6282.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.18,
+    "octave_offset": 36
+  },
+  {
+    "frame": 590,
+    "song_ms": 6293.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.41,
+    "octave_offset": 36
+  },
+  {
+    "frame": 591,
+    "song_ms": 6304.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.56,
+    "octave_offset": 36
+  },
+  {
+    "frame": 592,
+    "song_ms": 6314.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.66,
+    "octave_offset": 36
+  },
+  {
+    "frame": 593,
+    "song_ms": 6325.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.69,
+    "octave_offset": 36
+  },
+  {
+    "frame": 594,
+    "song_ms": 6336.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.64,
+    "octave_offset": 36
+  },
+  {
+    "frame": 595,
+    "song_ms": 6346.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.51,
+    "octave_offset": 36
+  },
+  {
+    "frame": 596,
+    "song_ms": 6357.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.28,
+    "octave_offset": 36
+  },
+  {
+    "frame": 597,
+    "song_ms": 6368.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.98,
+    "octave_offset": 36
+  },
+  {
+    "frame": 598,
+    "song_ms": 6378.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.72,
+    "octave_offset": 36
+  },
+  {
+    "frame": 599,
+    "song_ms": 6389.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.51,
+    "octave_offset": 36
+  },
+  {
+    "frame": 600,
+    "song_ms": 6400.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.4,
+    "octave_offset": 36
+  },
+  {
+    "frame": 601,
+    "song_ms": 6410.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.33,
+    "octave_offset": 36
+  },
+  {
+    "frame": 602,
+    "song_ms": 6421.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.33,
+    "octave_offset": 36
+  },
+  {
+    "frame": 603,
+    "song_ms": 6432.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.42,
+    "octave_offset": 36
+  },
+  {
+    "frame": 604,
+    "song_ms": 6442.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.6,
+    "octave_offset": 36
+  },
+  {
+    "frame": 605,
+    "song_ms": 6453.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 20.88,
+    "octave_offset": 36
+  },
+  {
+    "frame": 606,
+    "song_ms": 6464.0,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.17,
+    "octave_offset": 36
+  },
+  {
+    "frame": 607,
+    "song_ms": 6474.7,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.4,
+    "octave_offset": 36
+  },
+  {
+    "frame": 608,
+    "song_ms": 6485.3,
+    "is_voicing": true,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.59,
+    "octave_offset": 36
+  },
+  {
+    "frame": 609,
+    "song_ms": 6496.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.77,
+    "octave_offset": 36
+  },
+  {
+    "frame": 610,
+    "song_ms": 6506.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.88,
+    "octave_offset": 36
+  },
+  {
+    "frame": 611,
+    "song_ms": 6517.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 21.96,
+    "octave_offset": 36
+  },
+  {
+    "frame": 612,
+    "song_ms": 6528.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.02,
+    "octave_offset": 36
+  },
+  {
+    "frame": 613,
+    "song_ms": 6538.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.06,
+    "octave_offset": 36
+  },
+  {
+    "frame": 614,
+    "song_ms": 6549.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.08,
+    "octave_offset": 36
+  },
+  {
+    "frame": 615,
+    "song_ms": 6560.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.1,
+    "octave_offset": 36
+  },
+  {
+    "frame": 616,
+    "song_ms": 6570.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.11,
+    "octave_offset": 36
+  },
+  {
+    "frame": 617,
+    "song_ms": 6581.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.12,
+    "octave_offset": 36
+  },
+  {
+    "frame": 618,
+    "song_ms": 6592.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.13,
+    "octave_offset": 36
+  },
+  {
+    "frame": 619,
+    "song_ms": 6602.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.14,
+    "octave_offset": 36
+  },
+  {
+    "frame": 620,
+    "song_ms": 6613.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.14,
+    "octave_offset": 36
+  },
+  {
+    "frame": 621,
+    "song_ms": 6624.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.14,
+    "octave_offset": 36
+  },
+  {
+    "frame": 622,
+    "song_ms": 6634.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.14,
+    "octave_offset": 36
+  },
+  {
+    "frame": 623,
+    "song_ms": 6645.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.14,
+    "octave_offset": 36
+  },
+  {
+    "frame": 624,
+    "song_ms": 6656.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.14,
+    "octave_offset": 36
+  },
+  {
+    "frame": 625,
+    "song_ms": 6666.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.14,
+    "octave_offset": 36
+  },
+  {
+    "frame": 626,
+    "song_ms": 6677.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.14,
+    "octave_offset": 36
+  },
+  {
+    "frame": 627,
+    "song_ms": 6688.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 628,
+    "song_ms": 6698.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 629,
+    "song_ms": 6709.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 630,
+    "song_ms": 6720.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 631,
+    "song_ms": 6730.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 632,
+    "song_ms": 6741.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 633,
+    "song_ms": 6752.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 634,
+    "song_ms": 6762.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 635,
+    "song_ms": 6773.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 636,
+    "song_ms": 6784.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 637,
+    "song_ms": 6794.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 638,
+    "song_ms": 6805.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 639,
+    "song_ms": 6816.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 640,
+    "song_ms": 6826.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 641,
+    "song_ms": 6837.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 642,
+    "song_ms": 6848.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 643,
+    "song_ms": 6858.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 644,
+    "song_ms": 6869.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 645,
+    "song_ms": 6880.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 646,
+    "song_ms": 6890.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 647,
+    "song_ms": 6901.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 648,
+    "song_ms": 6912.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 649,
+    "song_ms": 6922.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 650,
+    "song_ms": 6933.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 651,
+    "song_ms": 6944.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 652,
+    "song_ms": 6954.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 653,
+    "song_ms": 6965.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 654,
+    "song_ms": 6976.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 655,
+    "song_ms": 6986.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 656,
+    "song_ms": 6997.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 657,
+    "song_ms": 7008.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 658,
+    "song_ms": 7018.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 659,
+    "song_ms": 7029.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 660,
+    "song_ms": 7040.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 661,
+    "song_ms": 7050.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 662,
+    "song_ms": 7061.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 663,
+    "song_ms": 7072.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 664,
+    "song_ms": 7082.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 665,
+    "song_ms": 7093.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 666,
+    "song_ms": 7104.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 667,
+    "song_ms": 7114.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 668,
+    "song_ms": 7125.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 669,
+    "song_ms": 7136.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 670,
+    "song_ms": 7146.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 671,
+    "song_ms": 7157.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 672,
+    "song_ms": 7168.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 673,
+    "song_ms": 7178.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 674,
+    "song_ms": 7189.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 675,
+    "song_ms": 7200.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 676,
+    "song_ms": 7210.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 677,
+    "song_ms": 7221.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 678,
+    "song_ms": 7232.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 679,
+    "song_ms": 7242.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 680,
+    "song_ms": 7253.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 681,
+    "song_ms": 7264.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 682,
+    "song_ms": 7274.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 683,
+    "song_ms": 7285.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 684,
+    "song_ms": 7296.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 685,
+    "song_ms": 7306.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 686,
+    "song_ms": 7317.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 687,
+    "song_ms": 7328.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 688,
+    "song_ms": 7338.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 689,
+    "song_ms": 7349.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 690,
+    "song_ms": 7360.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 691,
+    "song_ms": 7370.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 692,
+    "song_ms": 7381.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 693,
+    "song_ms": 7392.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 694,
+    "song_ms": 7402.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 695,
+    "song_ms": 7413.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 696,
+    "song_ms": 7424.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 697,
+    "song_ms": 7434.7,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 698,
+    "song_ms": 7445.3,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  },
+  {
+    "frame": 699,
+    "song_ms": 7456.0,
+    "is_voicing": false,
+    "is_hit": false,
+    "active_note_pitch": null,
+    "display_pitch": 22.15,
+    "octave_offset": 36
+  }
+]

@@ -1,4 +1,5 @@
 use crate::mics::MicRegistry;
+use crate::singing::SingSession;
 use karaoke_audio::{AudioEngine, MediaPlaybackManager};
 use karaoke_store::Store;
 use std::path::PathBuf;
@@ -11,4 +12,5 @@ pub struct AppState {
     pub media_player: Arc<tokio::sync::Mutex<Option<MediaPlaybackManager>>>,
     pub audio_engine: Arc<AudioEngine>,
     pub store: Store,
+    pub sing_session: Arc<parking_lot::Mutex<Option<SingSession>>>,
 }

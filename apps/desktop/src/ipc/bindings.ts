@@ -43,6 +43,8 @@ export const commands = {
 	uiSound: (kind: UiSoundKind) => typedError<null, AppError>(__TAURI_INVOKE("ui_sound", { kind })),
 	settingsGet: () => typedError<Settings, AppError>(__TAURI_INVOKE("settings_get")),
 	settingsUpdate: (patch: SettingsPatch) => typedError<Settings, AppError>(__TAURI_INVOKE("settings_update", { patch })),
+	singSessionStart: (song: Song, slots: SingSlotConfig[]) => typedError<null, AppError>(__TAURI_INVOKE("sing_session_start", { song, slots })),
+	singSessionStop: () => typedError<null, AppError>(__TAURI_INVOKE("sing_session_stop")),
 };
 
 /** Events */
@@ -55,9 +57,22 @@ export const events = {
 	padInput: makeEvent<PadInputEvent, PadInputEvent>("pad_input"),
 	playbackTick: makeEvent<PlaybackState, PlaybackState>("playback-tick"),
 	settingsChanged: makeEvent<Settings, Settings>("settings_changed"),
+	singFrame: makeEvent<SingFrameEvent, SingFrameEvent>("sing_frame"),
 };
 
 /* Types */
+export type ActiveNoteRef = {
+	part_index: number,
+	line_index: number,
+	note_index: number,
+	note_type: NoteType,
+	start_ms: number,
+	end_ms: number,
+	duration_ms: number,
+	pitch: number,
+	lyric: string,
+};
+
 export type AppError = {
 	code: string,
 	message: string,
@@ -86,6 +101,16 @@ export type BpmChange = {
 export type ConfirmButton = "auto" | "bottom" | "right";
 
 export type Difficulty = "easy" | "normal" | "medium" | "hard" | "strict";
+
+export type GlitchInfo = {
+	song_ms: number,
+	delta: number,
+	raw_midi: number,
+	prev_raw_midi: number,
+	target_pitch: number,
+	smoothed_pitch: number,
+	cause: string,
+};
 
 export type LibraryQueryArgs = {
 	shelf: string,
@@ -228,6 +253,37 @@ export type PlaybackState = {
 	master_volume?: number,
 };
 
+export type ProcessedPitchFrame = {
+	/**  Compensated song position in milliseconds (song_ms - mic_latency_ms) */
+	mic_local_ms: number,
+	/**  Master clock song position in milliseconds */
+	song_ms: number,
+	/**  Whether the singer is actively vocalizing (passes voicing gate) */
+	is_voicing: boolean,
+	/**  Whether the detected pitch matches the active note (within tolerance) */
+	is_hit: boolean,
+	/**  Active note reference if currently inside an active note window */
+	active_note: ActiveNoteRef | null,
+	/**  Corrected pitch projected into song pitch coordinates (filtered_midi - octave_offset) */
+	projected_pitch: number,
+	/**  Display pitch after smoothing and snap-to (in note coordinates) */
+	display_pitch: number,
+	/**  Smoothed pitch before snap-to */
+	smoothed_pitch: number,
+	/**  Octave offset applied (cand_offset / effective_offset) */
+	octave_offset: number,
+	/**  Raw MIDI note from detector (after plosive filter & harmonic fold) */
+	raw_midi: number,
+	/**  Filtered MIDI note after 3-point median filter */
+	filtered_midi: number,
+	/**  Detection clarity / confidence (0.0 to 1.0) */
+	clarity: number,
+	/**  Audio RMS amplitude */
+	rms: number,
+	/**  Glitch detection event if a pitch twitch occurred */
+	glitch: GlitchInfo | null,
+};
+
 export type RuntimeFlags = {
 	headless: boolean,
 	muted: boolean,
@@ -267,6 +323,17 @@ export type ShelfInfo = {
 	id: string,
 	label: string,
 	count: number,
+};
+
+export type SingFrameEvent = {
+	mic_number: number,
+	frame: ProcessedPitchFrame,
+};
+
+export type SingSlotConfig = {
+	mic_number: number,
+	part_index: number,
+	difficulty: string | null,
 };
 
 export type Song = {

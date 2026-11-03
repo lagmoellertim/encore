@@ -5,6 +5,7 @@ pub mod ipc;
 pub mod library;
 pub mod mics;
 pub mod paths;
+pub mod singing;
 pub mod state;
 pub mod window;
 
@@ -62,6 +63,7 @@ pub fn run() {
         media_player: Arc::new(tokio::sync::Mutex::new(None)),
         audio_engine,
         store,
+        sing_session: Arc::new(parking_lot::Mutex::new(None)),
     };
 
     let is_headless = window::is_headless();
@@ -85,9 +87,12 @@ pub fn run() {
     }
 
     let reg_page = Arc::clone(&mic_registry);
+    let sing_page = Arc::clone(&state.sing_session);
     builder = builder.on_page_load(move |_webview, _payload| {
-        tracing::info!("Page load detected, releasing all mic leases");
+        tracing::info!("Page load detected, releasing all mic leases and stopping sing session");
         reg_page.release_all();
+        reg_page.set_pitch_callback(None);
+        *sing_page.lock() = None;
     });
     let specta_builder = ipc::create_specta_builder();
     let standard_handler = specta_builder.invoke_handler();
