@@ -1,6 +1,8 @@
 export type Device = 'pad' | 'key' | 'mouse';
 
-export type PadFamily = 'xbox' | 'playstation' | 'nintendo' | 'steam' | 'generic';
+import type { PadFamily } from '../ipc/bindings';
+
+export type { PadFamily };
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 

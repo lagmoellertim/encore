@@ -44,11 +44,6 @@ import type { PitchResult as RustPitchResult } from './ipc';
 
 export type ChannelRoute = 'All' | 'Left' | 'Right';
 
-export type PlayerPitchEvent = {
-  player: number;
-  pitch: PitchResult;
-};
-
 export type PitchResult = RustPitchResult & {
   receivedAt?: number; // client-side timestamp in ms from performance.now()
 };

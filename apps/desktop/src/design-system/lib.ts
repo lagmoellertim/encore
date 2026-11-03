@@ -4,8 +4,13 @@
 /** Which input the player last used. Drives every glyph in the UI. */
 export type Device = 'pad' | 'key' | 'mouse';
 
-/** Controller family for pad glyphs. Follows the family of the last-used controller. */
-export type PadFamily = 'xbox' | 'playstation' | 'nintendo' | 'generic';
+import type { PadFamily } from '../ipc/bindings';
+
+/** Controller family of the last-used pad, as the Rust gamepad service reports it. */
+export type { PadFamily };
+
+/** Families with their own pad labels. Steam pads show Xbox labels in v1 (UI_UX_GUIDELINES §4). */
+type LabelFamily = Exclude<PadFamily, 'steam'>;
 
 /** Device or pad family identifier for glyph lookup. */
 export type GlyphDevice = Device | PadFamily;
@@ -38,7 +43,7 @@ export interface Song { title: string; artist: string; year?: number; duration?:
 export type Rating = 'perfect' | 'golden' | 'great' | 'good' | 'missed';
 
 /** Pad glyph labels per controller family. */
-export const padGlyphs: Record<PadFamily, Record<GlyphAction, string>> = {
+export const padGlyphs: Record<LabelFamily, Record<GlyphAction, string>> = {
   xbox: {
     confirm: 'A',
     back: 'B',
@@ -146,12 +151,14 @@ export const glyphs: Record<GlyphDevice, Record<GlyphAction, string>> = {
   playstation: padGlyphs.playstation,
   nintendo: padGlyphs.nintendo,
   generic: padGlyphs.generic,
+  steam: padGlyphs.xbox,
 };
 
 /** Resolves a glyph label for an action, device, and optional pad family. */
 export function getGlyph(action: GlyphAction, device: Device, padFamily?: PadFamily): string {
   if (device === 'pad') {
-    return padGlyphs[padFamily ?? 'generic']?.[action] ?? padGlyphs.generic[action];
+    const family: LabelFamily = padFamily === 'steam' ? 'xbox' : (padFamily ?? 'generic');
+    return padGlyphs[family][action];
   }
   return glyphs[device][action];
 }

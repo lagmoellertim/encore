@@ -4,7 +4,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
+use tauri_specta::Event;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
@@ -222,7 +223,7 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
 
     // Emit initial connected devices
     let initial_devices = collect_connected_devices(&gilrs);
-    let _ = app.emit("pad_devices", PadDevicesEvent { connected: initial_devices });
+    let _ = (PadDevicesEvent { connected: initial_devices }).emit(&app);
 
     let mut stick_states: HashMap<gilrs::GamepadId, StickState> = HashMap::new();
 
@@ -244,28 +245,22 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
                 gilrs::EventType::ButtonPressed(btn, _) => {
                     if focused {
                         if let Some(button) = map_gilrs_button(btn) {
-                            let _ = app.emit(
-                                "pad_input",
-                                PadInputEvent {
+                            let _ = (PadInputEvent {
                                     button,
                                     pressed: true,
                                     value: 1.0,
-                                },
-                            );
+                                }).emit(&app);
                         }
                     }
                 }
                 gilrs::EventType::ButtonReleased(btn, _) => {
                     if focused {
                         if let Some(button) = map_gilrs_button(btn) {
-                            let _ = app.emit(
-                                "pad_input",
-                                PadInputEvent {
+                            let _ = (PadInputEvent {
                                     button,
                                     pressed: false,
                                     value: 0.0,
-                                },
-                            );
+                                }).emit(&app);
                         }
                     }
                 }
@@ -277,28 +272,22 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
                                 let pressed = val > 0.5;
                                 if pressed != state.lt_pressed {
                                     state.lt_pressed = pressed;
-                                    let _ = app.emit(
-                                        "pad_input",
-                                        PadInputEvent {
+                                    let _ = (PadInputEvent {
                                             button: PadButton::Lt,
                                             pressed,
                                             value: if pressed { val } else { 0.0 },
-                                        },
-                                    );
+                                        }).emit(&app);
                                 }
                             }
                             gilrs::Button::RightTrigger2 => {
                                 let pressed = val > 0.5;
                                 if pressed != state.rt_pressed {
                                     state.rt_pressed = pressed;
-                                    let _ = app.emit(
-                                        "pad_input",
-                                        PadInputEvent {
+                                    let _ = (PadInputEvent {
                                             button: PadButton::Rt,
                                             pressed,
                                             value: if pressed { val } else { 0.0 },
-                                        },
-                                    );
+                                        }).emit(&app);
                                 }
                             }
                             _ => {}
@@ -316,25 +305,19 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
 
                                 if is_pos != state.left_x_pos {
                                     state.left_x_pos = is_pos;
-                                    let _ = app.emit(
-                                        "pad_input",
-                                        PadInputEvent {
+                                    let _ = (PadInputEvent {
                                             button: PadButton::Right,
                                             pressed: is_pos,
                                             value: if is_pos { val } else { 0.0 },
-                                        },
-                                    );
+                                        }).emit(&app);
                                 }
                                 if is_neg != state.left_x_neg {
                                     state.left_x_neg = is_neg;
-                                    let _ = app.emit(
-                                        "pad_input",
-                                        PadInputEvent {
+                                    let _ = (PadInputEvent {
                                             button: PadButton::Left,
                                             pressed: is_neg,
                                             value: if is_neg { -val } else { 0.0 },
-                                        },
-                                    );
+                                        }).emit(&app);
                                 }
                             }
                             gilrs::Axis::LeftStickY => {
@@ -344,25 +327,19 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
 
                                 if is_pos != state.left_y_pos {
                                     state.left_y_pos = is_pos;
-                                    let _ = app.emit(
-                                        "pad_input",
-                                        PadInputEvent {
+                                    let _ = (PadInputEvent {
                                             button: PadButton::Up,
                                             pressed: is_pos,
                                             value: if is_pos { val } else { 0.0 },
-                                        },
-                                    );
+                                        }).emit(&app);
                                 }
                                 if is_neg != state.left_y_neg {
                                     state.left_y_neg = is_neg;
-                                    let _ = app.emit(
-                                        "pad_input",
-                                        PadInputEvent {
+                                    let _ = (PadInputEvent {
                                             button: PadButton::Down,
                                             pressed: is_neg,
                                             value: if is_neg { -val } else { 0.0 },
-                                        },
-                                    );
+                                        }).emit(&app);
                                 }
                             }
                             gilrs::Axis::RightStickY => {
@@ -372,25 +349,19 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
 
                                 if is_pos != state.right_y_pos {
                                     state.right_y_pos = is_pos;
-                                    let _ = app.emit(
-                                        "pad_input",
-                                        PadInputEvent {
+                                    let _ = (PadInputEvent {
                                             button: PadButton::RStickUp,
                                             pressed: is_pos,
                                             value: if is_pos { val } else { 0.0 },
-                                        },
-                                    );
+                                        }).emit(&app);
                                 }
                                 if is_neg != state.right_y_neg {
                                     state.right_y_neg = is_neg;
-                                    let _ = app.emit(
-                                        "pad_input",
-                                        PadInputEvent {
+                                    let _ = (PadInputEvent {
                                             button: PadButton::RStickDown,
                                             pressed: is_neg,
                                             value: if is_neg { -val } else { 0.0 },
-                                        },
-                                    );
+                                        }).emit(&app);
                                 }
                             }
                             _ => {}
@@ -403,7 +374,7 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
 
         if devices_changed {
             let connected = collect_connected_devices(&gilrs);
-            let _ = app.emit("pad_devices", PadDevicesEvent { connected });
+            let _ = (PadDevicesEvent { connected }).emit(&app);
         }
 
         // ~250 Hz polling rate (4ms interval)

@@ -8,7 +8,8 @@ use karaoke_audio::PlaybackState;
 use karaoke_core::PitchResult;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, State};
+use tauri_specta::Event;
 
 pub fn get_debug_dir() -> Result<PathBuf, AppError> {
     let debug_dir = app_data_dir().join("debug");
@@ -133,7 +134,7 @@ pub fn debug_inject_pitch(
         pitch,
     };
 
-    let _ = app.emit("mic_pitch", &event);
+    let _ = event.emit(&app);
 
     Ok(())
 }
@@ -145,37 +146,28 @@ pub async fn debug_pad(
     button: crate::gamepad::PadButton,
     hold_ms: Option<u64>,
 ) -> Result<(), AppError> {
-    let _ = app.emit(
-        "pad_devices",
-        crate::gamepad::PadDevicesEvent {
+    let _ = (crate::gamepad::PadDevicesEvent {
             connected: vec![crate::gamepad::PadDeviceInfo {
                 id: "debug-pad".to_string(),
                 family: crate::gamepad::PadFamily::Generic,
                 name: "Debug Gamepad".to_string(),
             }],
-        },
-    );
+        }).emit(&app);
 
     let hold = hold_ms.unwrap_or(50);
-    let _ = app.emit(
-        "pad_input",
-        crate::gamepad::PadInputEvent {
+    let _ = (crate::gamepad::PadInputEvent {
             button,
             pressed: true,
             value: 1.0,
-        },
-    );
+        }).emit(&app);
 
     if hold > 0 {
         tokio::time::sleep(std::time::Duration::from_millis(hold)).await;
-        let _ = app.emit(
-            "pad_input",
-            crate::gamepad::PadInputEvent {
+        let _ = (crate::gamepad::PadInputEvent {
                 button,
                 pressed: false,
                 value: 0.0,
-            },
-        );
+            }).emit(&app);
     }
 
     Ok(())

@@ -388,13 +388,6 @@ pub enum ChannelRoute {
     RightOnly,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
-#[tauri_specta(event_name = "player_pitch_detected")]
-pub struct PlayerPitchEvent {
-    pub player: u8,
-    pub pitch: PitchResult,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct AudioDeviceInfo {
     pub id: String,

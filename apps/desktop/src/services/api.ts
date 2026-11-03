@@ -18,7 +18,6 @@ import {
   MicsChangedEvent,
   MicListenRequest,
   PitchResult,
-  PlayerPitchEvent,
   ChannelRoute,
   MediaSessionInfo,
   PlaybackState,

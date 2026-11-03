@@ -1,7 +1,8 @@
 use crate::error::AppError;
 use crate::state::AppState;
 use karaoke_store::{Settings, SettingsPatch};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, State};
+use tauri_specta::Event;
 
 #[tauri::command]
 #[specta::specta]
@@ -42,7 +43,7 @@ pub async fn settings_update(
         .update_settings(&patch)
         .map_err(|e| AppError::internal(e.to_string()))?;
 
-    let _ = app.emit("settings_changed", &updated);
+    let _ = updated.emit(&app);
 
     Ok(updated)
 }

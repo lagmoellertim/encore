@@ -16,7 +16,7 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 
 | Task | Command | Notes |
 | :--- | :--- | :--- |
-| Verify everything | `pnpm verify` | Rust tests → frontend build + bundle leak check → dev harness self-test → native UI test. Run before every commit. |
+| Verify everything | `pnpm verify` | Rust tests → bindings freshness → frontend build + bundle leak check → dev harness self-test and suites (input router, focus, shell, mic registry, smoke walk) → native UI test. Run before every commit. |
 | Rust tests | `cargo test --workspace` | Single crate: `cargo test -p karaoke-core`. |
 | Frontend build | `pnpm --filter aura-desktop build` (or `npm --prefix apps/desktop run build`) | `tsc && vite build`; must pass with 0 errors. |
 | Dev harness self-test | `pnpm harness:selftest` (or `node tools/dev-harness/selftest.ts`) | Self-test exercising lifecycle, UI tools, screenshot, and console logs. |

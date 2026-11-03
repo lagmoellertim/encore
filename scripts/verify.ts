@@ -5,7 +5,7 @@
  * Cross-platform verification (macOS, Windows, Linux) validating:
  * 1. Rust workspace tests (including pitch golden test)
  * 2. Frontend desktop app build & production bundle leak check
- * 3. Dev harness self-test
+ * 3. Dev harness self-test and suites (input router, focus, shell, mic registry, smoke walk)
  * 4. Full native desktop UI test via WebDriver
  */
 
@@ -119,6 +119,11 @@ function main() {
 
   console.log('===> [3/4] Running Dev Harness Self-Test...');
   execSync('node tools/dev-harness/selftest.ts', { stdio: 'inherit', env });
+
+  for (const suite of ['test-input-router', 'test-focus-manager', 'test-shell', 'test-mic-registry', 'smokewalk']) {
+    console.log(`===> [3/4] Running Dev Harness suite ${suite}...`);
+    execSync(`node tools/dev-harness/${suite}.ts`, { stdio: 'inherit', env });
+  }
 
   console.log('===> [4/4] Testing Full Application UI via WebDriver...');
   execSync('node scripts/test-tauri-ui.ts', { stdio: 'inherit', env });

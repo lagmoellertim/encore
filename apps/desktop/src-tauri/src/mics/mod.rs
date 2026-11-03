@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
+use tauri_specta::Event;
 
 pub const MIC_COLOR_PALETTE: &[&str] = &[
     "cyan",
@@ -644,10 +645,10 @@ impl MicRegistry {
                     std::thread::spawn(move || {
                         while let Ok(pitch) = rx.recv() {
                             if let Some(ref app) = app_opt {
-                                let _ = app.emit("mic_pitch", &MicPitchEvent {
+                                let _ = (MicPitchEvent {
                                     number: mic_num,
                                     pitch,
-                                });
+                                }).emit(app);
                             }
                         }
                     });
@@ -702,7 +703,7 @@ impl MicRegistry {
 
                 levels.sort_by_key(|l| l.number);
                 if let Some(ref app) = *app_handle_clone.read() {
-                    let _ = app.emit("mic_levels", &MicLevelsEvent(levels));
+                    let _ = (MicLevelsEvent(levels)).emit(app);
                 }
             }
             levels_active.store(false, Ordering::SeqCst);
@@ -731,7 +732,7 @@ impl MicRegistry {
                 }
                 list
             };
-            let _ = app.emit("mics_changed", &MicsChangedEvent { mics });
+            let _ = (MicsChangedEvent { mics }).emit(app);
         }
     }
 }

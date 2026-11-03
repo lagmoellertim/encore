@@ -4,7 +4,8 @@ use karaoke_audio::{MediaPlaybackManager, PlaybackState, UiSoundKind};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, State};
+use tauri_specta::Event;
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct MediaSessionInfo {
@@ -86,7 +87,7 @@ pub async fn start_media_playback(
             let lock = player_arc.lock().await;
             if let Some(player) = lock.as_ref() {
                 let s = player.state();
-                let _ = app_handle.emit("playback-tick", &s);
+                let _ = s.emit(&app_handle);
                 if s.finished {
                     break;
                 }
