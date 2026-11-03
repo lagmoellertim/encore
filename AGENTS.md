@@ -53,19 +53,32 @@ karaoke_ai/
 │   │   ├── src/pitch/              # McLeod Pitch Method (NSDF, peak picking, parabolic interpolation), MIDI helpers
 │   │   ├── src/ultrastar/          # UltraStar .txt model & parser (beats, golden/freestyle/rap notes, ms timing)
 │   │   └── src/scoring/            # Scoring rules
-│   └── karaoke-audio/              # CPAL mic capture & fake mics (input.rs), Symphonia playback & clock (playback.rs),
-│                                   # FFmpeg video (video.rs), DSP limiter (dsp.rs)
+│   ├── karaoke-audio/              # CPAL mic capture & fake mics (input.rs), Symphonia playback & clock (playback.rs),
+│   │                               # FFmpeg video (video.rs), DSP limiter (dsp.rs), unified device watcher
+│   └── karaoke-store/              # SQLite store (aura.db), migrations, song identity & rescan, settings, library query
 ├── apps/desktop/
 │   ├── src-tauri/src/
-│   │   └── lib.rs                  # Tauri commands, app state, audio wiring, debug handlers
+│   │   ├── lib.rs                  # App run(), plugin setup, command mounting
+│   │   ├── state.rs                # AppState (store, audio engine, mic registry, gamepad service)
+│   │   ├── paths.rs                # The one app data dir resolver (resolve_app_data_dir, AURA_DATA_DIR override)
+│   │   ├── error.rs                # AppError with typed error codes
+│   │   ├── gamepad.rs              # Gilrs ~250 Hz background gamepad poller and family detector
+│   │   ├── mics/                   # Mic registry, 4-rule matching, listen lease manager
+│   │   ├── commands/               # Tauri commands: library, mics, playback, settings, debug
+│   │   └── library/                # Recursive folder scanner and case-insensitive resolver
 │   └── src/                        # React frontend
-│       ├── design-system/          # "After Hours" UI kit: tokens, 38 components, Stage/Screen, InputDeviceProvider, Gallery
+│       ├── App.tsx                 # Root component (< 80 lines): providers + shell
+│       ├── shell/                  # Typed state machine, routes (Stage vs legacy router), overlay stack, toasts
+│       ├── input/                  # Unified input router (pad/key/mouse), semantic useAction, useScope, useInputDevice
+│       ├── focus/                  # 2D spatial navigation engine, useFocusable, FocusRegion (translate3d GPU scroll)
+│       ├── ipc/                    # Generated Specta bindings: bindings.ts, debug_bindings.ts (DO NOT EDIT)
+│       ├── design-system/          # "After Hours" UI kit: tokens, 38 components, Stage/Screen, Gallery
 │       ├── components/             # Screens. Legacy look, to be migrated: songs/ (SongSelectionStage, ReadyLobbyScreen,
 │       │                           # QuickJumpOverlay), GameplayView.tsx (canvas highway + pitch post-processing +
 │       │                           # telemetry HUD), ResultsView, settings/ (ConsoleSettingsDeck.tsx), shell/, ui/
-│       ├── hooks/                  # useGameInput (keyboard + gamepad polling, repeat), useAudioPreview
-│       ├── services/               # api.ts (Tauri IPC wrappers), favorites, scores
-│       └── audio/gameAudio.ts      # UI sound effects
+│       ├── hooks/                  # useGameInput (thin adapter over useAction), useSettings, useAudioPreview
+│       ├── services/               # api.ts (typed IPC wrappers over ipc/bindings.ts)
+│       └── audio/gameAudio.ts      # UI sound effects (dispatched to Rust AudioEngine sfx bus)
 ├── tools/dev-harness/              # Standalone MCP test harness & WebDriver automation (main.ts, selftest.ts, smokewalk.ts)
 ├── tests/e2e/                      # WebdriverIO specs against the native binary (wdio.conf.ts at the root)
 ├── scripts/                        # TypeScript scripts: verify.ts, test-tauri-ui.ts, check-release.ts, setup-worktree.ts, clean-targets.ts
@@ -131,16 +144,55 @@ Preserve these when touching architecture, pitch detection, audio or the highway
 5. **HiDPI canvas scaling.** `canvas.width = rect.width * dpr`, then `ctx.scale(dpr, dpr)`; all drawing coordinates are CSS pixels.
 6. **Flight recorder integrity.** Log a glitch only when the needle moves ≥ 2.8 semitones in one 16 ms frame (excluding note onsets and intentional leaps); suppressed consonant bursts (< 1.0 st) must never trigger it.
 
-### 6.3 Persistence and `localStorage` allow-list
+### 6.3 Persistence, store and `localStorage` allow-list
 
-All persistent application data (settings, volumes, latencies, profiles, scores, library folders) lives in SQLite (`<app_data_dir>/aura.db`) managed by `karaoke-store`. `localStorage` is strictly restricted to per-screen UI conveniences only.
+All persistent application data (settings, volumes, latencies, profiles, scores, library folders) lives in SQLite (`<app_data_dir>/aura.db`) managed by `karaoke-store`.
+- **Data directory resolver:** `paths.rs` (`resolve_app_data_dir()`) resolves `<OS data dir>/com.aurakaraoke.app`. In debug builds, the `AURA_DATA_DIR` environment variable overrides it (used by the dev harness to isolate test data in `target/dev-harness/data-dirs/`).
+- `localStorage` is strictly restricted to per-screen UI conveniences only. Allowed keys:
+  - `aurakaraoke_highway_layout`: legacy canvas highway layout (deleted with `GameplayView` in Phase 2).
+  - `aura_players`: player configs (temporary until Phase 5 user profiles in Rust).
+  Never add new keys to `localStorage`.
 
-Allowed `localStorage` keys:
-- `aurakaraoke_highway_layout`: legacy canvas highway layout (deleted with `GameplayView` in Phase 2).
-- `aura_mics`: mic configs (temporary until Task 1.5 mic registry in Rust).
-- `aura_players`: player configs (temporary until Task 1.5 mic registry in Rust).
+### 6.4 Mic registry & listen leases
 
-Never add new keys to `localStorage`.
+Mics are physical input channels numbered 1, 2, ... and owned by Rust (`apps/desktop/src-tauri/src/mics/`).
+- **Identity & re-binding:** A mic is `device_id + input_channel` with a user-chosen After Hours color token. Re-plugged devices match in priority order: exact device ID -> single unassigned candidate by name and channel count -> needs identifying -> missing.
+- **Listen leases:** Microphones capture and process audio only while an active lease exists (`mics_listen({ mics, mode })` -> `mics_release(lease_id)`). Outside singing screens (e.g. song select and results), **zero input streams are open**. Webview page reloads automatically drop all active leases.
+- **Hot-plug watcher:** Device lists are polled every 2 s by `AudioEngine` in the background, emitting `mics_changed` events.
+
+### 6.5 Generated IPC bindings (never edit `bindings.ts`)
+
+- All Tauri commands and emitted events have TypeScript types generated by `tauri-specta` (`cargo run --bin export_bindings` or `pnpm bindings`).
+- Outputs: `apps/desktop/src/ipc/bindings.ts` and `apps/desktop/src/ipc/debug_bindings.ts`.
+- **Rule:** Never edit `bindings.ts` or `debug_bindings.ts` by hand. `pnpm verify` checks freshness with `git diff --exit-code` and fails if bindings are stale.
+- Never use raw string `invoke('...')` outside `src/ipc/`.
+
+### 6.6 Unified input router & TV focus manager
+
+- **Input Router (`apps/desktop/src/input/`):**
+  - Pad inputs are captured in Rust via `gilrs` at ~250 Hz and forwarded as `pad_input` / `pad_devices` events.
+  - Keyboard and mouse pointer events are captured in the webview.
+  - `useAction(action, handler, options)` and `useActions` register semantic action handlers (`move`, `confirm`, `back`, `secondary`, `search`, `prev`, `next`, `jumpPrev`, `jumpNext`, `menu`, `pause`, etc.).
+  - Scope stack: `useScope(name)` / `<ScopeProvider name="...">` isolates input so only the top active scope (e.g. overlays, modals) receives actions.
+  - `useInputDevice()` returns `{ device, padFamily, gamepadConnected }`.
+- **Focus Manager (`apps/desktop/src/focus/`):**
+  - TV spatial navigation engine adhering strictly to the 7-rule focus contract (`docs/UI_UX_GUIDELINES.md` §5).
+  - `useFocusable({ id, onConfirm, onFocus })` provides `{ ref, focused, focusSelf, focusProps }`.
+  - `FocusRegion` scrolls grids using GPU `translate3d`, never `scrollIntoView`.
+  - Hovering sets logical focus without drawing the lime focus ring or scrolling.
+
+### 6.7 Shell state machine & navigation
+
+- **State machine (`apps/desktop/src/shell/`):**
+  - Routes: Tabs (`library`, `get-songs` [hidden until Phase 3], `settings`), `get-ready(songId)`, `sing(setup)`, and `results(resultId)`.
+  - Overlays: LIFO stack (`search`, `mic-check`, `players`, `downloads`), plus auto-dismissing floating toasts.
+  - Invalid transitions are impossible by type (`ValidTransition<From>`).
+  - Back navigation contract: Back on a tab other than Library -> Library; Back on Library -> does nothing; Back on `get-ready` / `results` -> Library; Back always pops the top overlay first.
+- **Stage vs Legacy Screens:**
+  - New routes render inside `<Stage>` with an empty header slot and a `HintBar` slot fed by the active route.
+  - Legacy routes render full-window outside `<Stage>` and keep their own chrome (`SongSelectionStage`, `ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `ConsoleSettingsDeck`).
+  - The root element carries `data-screen="<route>"` and `data-overlay="<top overlay>"` (inspected by `read_screen`).
+  - `App.tsx` is strictly minimal (< 80 lines, currently 18 lines) containing only `<ShellProvider>` and `<Shell />`.
 
 ---
 

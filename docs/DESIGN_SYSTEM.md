@@ -14,7 +14,7 @@ The look of AuraKaraoke: dark like a stage after the house lights go down, one l
 | `tokens.css` | Generated CSS custom properties (`--stage`, `--mic-3`, `--space-5`, …) and `ah-text-*` type classes. Don't edit by hand. |
 | `after-hours.css` | Component styles (`ah-` prefix), ported from the reference `bundle.css`, plus app-side layout (`.ah-root`, `.ah-stage`, `.ah-screen`). |
 | `lib.ts` | Types (`Device`, `PadFamily`, `MicNumber`, `Song`, `Rating` …), `glyphs`, `padGlyphs`, `getGlyph()`, `micColor()`, `cx()`. |
-| `InputDevice.tsx` | `InputDeviceProvider`, `useInputDevice()`: last-used input + cursor hiding. |
+| `InputDevice.tsx` | Re-exports `InputDeviceProvider`, `useInputDevice()`, `useDevice()` (moved to `apps/desktop/src/input/` as part of the unified input router). |
 | `components/*.tsx` | The components, one file per group. |
 | `index.ts` | Public entry. Import everything from here. |
 | `Gallery.tsx` | Dev-only visual check of the components. |
@@ -130,7 +130,7 @@ Every interactive component takes `focused` (draw the lime ring because *your* f
 
 The reference components are React 18 globals (`window.AfterHours`). Here they are typed ES modules for React 19 with the same class names and markup, plus:
 
-- `InputDeviceProvider`: glyph components read the last-used device from context; `device` props are optional overrides.
+- `InputDeviceProvider` & `useInputDevice`: Moved to `apps/desktop/src/input/` (integrated with the input router, Rust gamepad events, repeat timers, and scope stack). Re-exported from `design-system` for backward compatibility. Glyph components read the last-used device from context; `device` props are optional overrides.
 - `Button` gained `action` (glyph from the current device, hidden for mouse) next to the literal `glyph`.
 - `SongTile`, `SongRow`, `PlayerChip`, `ScoreCard` are `React.memo`.
 - `ScoreCard` formats numbers in the player's locale (reference: en-US).

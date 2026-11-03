@@ -23,6 +23,8 @@
 7. [Fluid Highway Rendering & Progressive Magnetic Lock](#7-fluid-highway-rendering--progressive-magnetic-lock)
 8. [Telemetry, Oscilloscope & In-Flight Flight Recorder](#8-telemetry-oscilloscope--in-flight-flight-recorder)
 9. [Key Invariants & Rules for Future Development](#9-key-invariants--rules-for-future-development)
+10. [Architectural Decision: Song Library Storage & Unversioned Songs](#10-architectural-decision-song-library-storage--unversioned-songs-2026-11-02)
+11. [Data Layer: SQLite Store, Song Identity & High-Performance Library Index](#11-data-layer-sqlite-store-song-identity--high-performance-library-index)
 
 ---
 
@@ -500,4 +502,65 @@ While bubble filling and phrase onsets were smooth and accurate, the teardrop po
 2. **Library in User Folder**: The default song library location is resolved in user space (`dirs::audio_dir()/AuraKaraoke` or `<user_home>/AuraKaraoke/songs`). Users configure their own folders via settings or config (`library_folders.json`).
 3. **No Bundled Demo Songs**: The application does not auto-generate demo songs or write sample MP3s into user directories. If a directory is empty, the UI displays an empty library state with guidance on adding songs.
 4. **Testing via Ephemeral Fixtures**: Dev harness, unit tests, and E2E WebDriver tests must never rely on committed repository songs. Instead, tests use `AURA_LIBRARY_DIR` pointing to an ephemeral test fixture directory (`target/test-songs`), generated on demand by `tools/dev-harness/test-library.ts` with minimal, synthetic, copyright-free audio.
+
+---
+
+## 11. Data Layer: SQLite Store, Song Identity & High-Performance Library Index
+
+The persistent data architecture is implemented in the pure Rust crate `crates/karaoke-store` and backed by SQLite (`<app_data_dir>/aura.db`), managed without external runtime database dependencies using `rusqlite` with bundled SQLite.
+
+### 11.1 Actor Thread Architecture & Concurrency
+- **Single Connection behind MPSC Actor**: The SQLite connection is owned by a dedicated background worker thread communicating over an MPSC channel with synchronous oneshot response channels. This design eliminates SQLite mutex contention across async Tauri commands while ensuring serialization of disk writes.
+- **WAL Mode & Busy Timeout**:
+  - `PRAGMA journal_mode = WAL;` (Write-Ahead Logging for high read concurrency).
+  - `PRAGMA foreign_keys = ON;` (Strict referential integrity).
+  - `rusqlite::Connection::busy_timeout(Duration::from_secs(5));` (Prevents transient database locked errors).
+- **Embedded Migrations**:
+  - Numbered migration files (`migrations/0001_init.sql`, `migrations/0002_device_latencies.sql`) are compiled into the binary via `include_str!` and applied sequentially using `PRAGMA user_version`. Migrations are immutable and strictly appended.
+
+### 11.2 Schema v1 Tables
+- `settings`: Key-value JSON storage for typed application settings (`Settings` struct: volumes, defaults, difficulty, latency).
+- `library_folders`: Monitored library root directories (`path` PK, `added_at`).
+- `songs`: Primary song records with internal UUID `id`, `notes_fingerprint`, `meta_key`, parsed UltraStar metadata headers, media paths, status (`ok`, `missing`, `duplicate`), and `duplicate_of`.
+- `songs_fts`: SQLite FTS5 virtual table indexing `title`, `artist`, and `lyrics` using the `unicode61 remove_diacritics 2` tokenizer for accent-insensitive search.
+- `songs_trigram`: SQLite FTS5 trigram virtual table indexing `title` and `artist` for rapid substring queries.
+- `mics` & `device_latencies`: Persisted hardware mic registry and calibrated per-device latencies.
+- `favorites`, `song_prefs`, `scores`: User favorites, song-level transposition preferences, play counts, and round scoring records.
+
+### 11.3 Song Identity & Rescan Matching Engine
+Every version of a song (solo, duet, different creator chart) is treated as a distinct entity with its own internal UUID `id`. Identity must survive file renames, folder moves, tag edits, and operating system line ending changes:
+
+- **Musical Content Fingerprint (`notes_fingerprint`)**:
+  - A SHA-256 hash computed strictly over normalized musical content: note types, start beats, lengths, pitches, syllable text across all song parts, BPM, and GAP.
+  - Header text, file names, parent folders, text encoding (UTF-8 / ISO-8859-1), and line endings (`\r\n` vs `\n`) are completely ignored.
+- **Metadata Fallback (`meta_key`)**:
+  - Lowercased, whitespace-collapsed `artist|title|edition|part_count` string used exclusively as a fallback hint when chart content and file path both change simultaneously.
+
+#### Rescan Matching Precedence:
+When rescanning library folders, files are matched to existing database records according to the following 6 precedence rules:
+
+| Case | Match Condition | Result |
+| :--- | :--- | :--- |
+| 1. Unchanged | Same `txt_path` and `txt_mtime` | Retains existing ID, skips reparsing. |
+| 2. Edited in place | Same `txt_path`, modified `txt_mtime` | Retains existing ID, updates fingerprint and metadata. |
+| 3. Moved / Renamed | New path, `notes_fingerprint` matches a vanished song | Re-links existing ID, updates `txt_path` and `folder`. |
+| 4. Moved & Edited | New path, new fingerprint, exactly **one** vanished song with matching `meta_key` | Re-links existing ID, updates path and fingerprint. |
+| 5. New / Ambiguous | No unambiguous match found | Inserts as new song ID; ambiguous charts are never merged. |
+| 6. Duplicate Copies | Multiple files with identical `notes_fingerprint` | Primary copy selected by earliest `added_at`, shortest `txt_path`, then lexical tie-break; duplicate flagged with `duplicate_of`. |
+
+- **30-Day Missing Retention**: Songs whose files disappear remain flagged as `status = 'missing'` for 30 days before deletion. If an external drive or folder is reconnected within 30 days, scores and preferences are automatically restored without loss.
+
+### 11.4 Query API & High-Performance Indexing
+- **`library_query`**:
+  - Returns paginated `{ songs: SongSummary[], total }`.
+  - Shelves: `all`, `favorites`, `recent` (last 30 played), `new` (added in last 14 days), `duets`, `never_sung`, `decade:<year>`, `genre:<g>`, `language:<l>`.
+  - Sorts: `title`, `artist`, `year`, `added`, `most_sung`.
+- **Search Architecture (`SearchIndex`)**:
+  - Matches word starts, prefixes, and trigram substrings in titles/artists, plus full words in lyrics.
+  - Returns matched field (`title`, `artist`, or `lyrics`) along with a context snippet highlighting the match.
+- **Measured Benchmarks (`crates/karaoke-store/tests/library_perf.rs`)**:
+  - Cold scan of 10,000 songs: **2.50 s** (requirement: < 10 s).
+  - Incremental rescan with zero changes: **549 ms** (requirement: < 1 s).
+  - Query latency for any 50-song page: **3.09 ms – 7.07 ms** (requirement: < 50 ms).
+
 
