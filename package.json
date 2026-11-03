@@ -19,6 +19,7 @@
     "harness:shell": "node tools/dev-harness/test-shell.ts",
     "check-release": "node scripts/check-release.ts",
     "setup": "node scripts/setup-worktree.ts",
+    "prune-target": "node scripts/prune-target.ts",
     "clean-targets": "node scripts/clean-targets.ts"
   },
   "devDependencies": {

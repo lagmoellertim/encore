@@ -9,6 +9,7 @@
 import { execSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { releaseBinaryPath, releaseTargetDir } from './release-target.ts';
 
 function hasBinary(cmd: string): boolean {
   try {
@@ -62,8 +63,11 @@ function main() {
   checkFrontendBundle();
 
   console.log('===> [3/4] Verifying Release Binary has No Debug Commands...');
-  execSync('cargo build --release --bin aura-karaoke', { stdio: 'inherit', env });
-  const releaseBin = path.resolve('target/release', binName);
+  execSync('cargo build --release --bin aura-karaoke', {
+    stdio: 'inherit',
+    env: { ...env, CARGO_TARGET_DIR: releaseTargetDir() },
+  });
+  const releaseBin = releaseBinaryPath();
   if (!fs.existsSync(releaseBin)) {
     throw new Error(`Release binary not found at ${releaseBin}`);
   }

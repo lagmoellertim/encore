@@ -2,7 +2,8 @@
 
 /**
  * AuraKaraoke Full Verification Script
- * Cross-platform verification (macOS, Windows, Linux) validating:
+ * Cross-platform verification (macOS, Windows, Linux), after pruning target/debug if it is over
+ * its size limit (scripts/prune-target.ts), validating:
  * 1. Rust workspace tests (including pitch golden test)
  * 2. Frontend desktop app build & production bundle leak check
  * 3. Dev harness self-test
@@ -13,6 +14,8 @@
 import { execSync, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { pruneTarget } from './prune-target.ts';
+import { releaseBinaryPath } from './release-target.ts';
 
 function hasBinary(cmd: string): boolean {
   try {
@@ -42,9 +45,7 @@ function checkFrontendBundleLeak(): void {
 }
 
 function checkReleaseBinaryLeak(): void {
-  const isWindows = process.platform === 'win32';
-  const binName = isWindows ? 'aura-karaoke.exe' : 'aura-karaoke';
-  const releaseBin = path.resolve('target/release', binName);
+  const releaseBin = releaseBinaryPath();
 
   if (fs.existsSync(releaseBin)) {
     const buffer = fs.readFileSync(releaseBin);
@@ -122,6 +123,9 @@ async function main() {
       env.RUSTC_WRAPPER = '';
     }
   }
+
+  // Keeps target/debug from growing without bound across builds (see scripts/prune-target.ts).
+  pruneTarget();
 
   console.log('===> [1/4] Running Rust Workspace Tests...');
   execSync('cargo test --workspace', { stdio: 'inherit', env });
