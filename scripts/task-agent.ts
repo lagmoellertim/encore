@@ -1,4 +1,4 @@
-import { execSync, spawnSync } from 'node:child_process';
+import { execSync, spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -11,8 +11,8 @@ import { parseArgs } from 'node:util';
  * 1. Creates .workspace/task-<id> on top of the base bookmark (default main). The ticket must be
  *    ready there, and is moved to In Progress in the workspace.
  * 2. Starts the Antigravity CLI there with permission prompts off and tells it to implement the
- *    ticket. Interactive by default, so landing starts when you quit it; --headless runs it to
- *    completion on its own.
+ *    ticket. You can watch it in its normal interface, and it closes by itself when its turn ends.
+ *    --headless runs it without the interface, printing only its final message.
  * 3. Checks the ticket and the workspace (see `blockers`). If the ticket is finished, stacks its
  *    commits on the base bookmark, moves the bookmark and deletes the workspace.
  *
@@ -22,6 +22,8 @@ import { parseArgs } from 'node:util';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const AGENT = process.env.AGY_BIN || 'agy';
+/** How long the agent's final message stays on screen. New agent activity cancels the close. */
+const CLOSE_DELAY_MS = 5000;
 
 function fail(message: string): never {
   console.error(`\n[task-agent] ${message}`);
@@ -162,7 +164,7 @@ function agentPrompt(base: string, resumeWith: string[]): string {
   const resume = resumeWith.length
     ? `An earlier run did not finish this ticket. Read its implementation notes and the commits in \`jj log -r '"${base}"..@'\`, then finish what is still open:\n${resumeWith.map((b) => `- ${b}`).join('\n')}\n\n`
     : '';
-  return `Implement Backlog ticket ${label}. You are in its own jj workspace, on top of the \`${base}\` bookmark, and the ticket is already In Progress here. A launcher script stacks your commits on \`${base}\` and deletes this workspace once the ticket is finished.
+  return `Implement Backlog ticket ${label}. You are in its own jj workspace, on top of the \`${base}\` bookmark, and the ticket is already In Progress here. A launcher script stacks your commits on \`${base}\` and deletes this workspace once the ticket is finished. This session closes as soon as your turn ends, so keep working until the ticket is finished or you are blocked: don't stop to report progress or ask whether to continue.
 
 ${resume}Work in this order:
 1. Read AGENTS.md. Then run \`groma agent-instructions\` and read the guide it names for changing files for a Backlog task.
@@ -180,18 +182,76 @@ Rules:
 - If you are blocked or need a decision from the product owner, don't guess: leave the ticket In Progress, explain with \`--append-notes\`, and stop.`;
 }
 
-function runAgent(base: string, resumeWith: string[]): void {
-  const mode = values.headless ? '-p' : '-i';
-  if (!values.headless) log('Quit the agent when it is finished. Landing starts then.');
-  // Trusts this workspace for this session only, so deleted workspaces don't pile up in settings.json.
-  const settings = JSON.stringify({ trustedWorkspaces: [fs.realpathSync(wsDir)] });
-  const res = spawnSync(
-    AGENT,
-    ['--dangerously-skip-permissions', '--settings', settings, mode, agentPrompt(base, resumeWith)],
-    { cwd: wsDir, stdio: 'inherit' },
-  );
-  if (res.error) fail(`Could not start ${AGENT}: ${res.error.message}. The workspace stays at .workspace/${name}.`);
-  log(`Agent exited with status ${res.status}.`);
+/**
+ * Writes session-only Stop and PreInvocation hooks. They live under .jj, which jj doesn't snapshot,
+ * and are deleted with the workspace. The agent loads them through --add-dir.
+ */
+function writeCloseHooks(): { hookDir: string; stopFile: string } {
+  const hookDir = path.join(fs.realpathSync(wsDir), '.jj', 'task-agent-hooks');
+  const stopFile = path.join(hookDir, 'stopped.json');
+  const quoted = `'${stopFile.replaceAll("'", "'\\''")}'`;
+  const hooks = {
+    'task-agent-close': {
+      Stop: [{ type: 'command', command: `cat > ${quoted}; echo '{}'` }],
+      PreInvocation: [{ type: 'command', command: `rm -f ${quoted}; echo '{}'` }],
+    },
+  };
+  fs.mkdirSync(path.join(hookDir, '.agents'), { recursive: true });
+  fs.writeFileSync(path.join(hookDir, '.agents', 'hooks.json'), JSON.stringify(hooks));
+  fs.rmSync(stopFile, { force: true });
+  return { hookDir, stopFile };
+}
+
+/** True once the Stop hook reported a finished turn. Removes a report that shouldn't close the agent. */
+function turnFinished(stopFile: string): boolean {
+  let stop;
+  try {
+    stop = JSON.parse(fs.readFileSync(stopFile, 'utf8'));
+  } catch {
+    return false; // Not there, or still being written.
+  }
+  if (stop.terminationReason !== 'USER_CANCELED' && stop.fullyIdle !== false) return true;
+  fs.rmSync(stopFile, { force: true });
+  return false;
+}
+
+async function runAgent(base: string, resumeWith: string[]): Promise<void> {
+  // Trusts these folders for this session only, so deleted workspaces don't pile up in settings.json.
+  const trusted = [fs.realpathSync(wsDir)];
+  const args = ['--dangerously-skip-permissions'];
+  const hooks = values.headless ? null : writeCloseHooks();
+  if (hooks) {
+    trusted.push(hooks.hookDir);
+    args.push('--add-dir', hooks.hookDir);
+    log('The agent closes by itself when its turn ends. Landing starts then.');
+  }
+  args.push('--settings', JSON.stringify({ trustedWorkspaces: trusted }));
+  args.push(values.headless ? '-p' : '-i', agentPrompt(base, resumeWith));
+
+  const child = spawn(AGENT, args, { cwd: wsDir, stdio: 'inherit' });
+  let finishedAt: number | null = null;
+  const watcher = hooks
+    ? setInterval(() => {
+        if (!turnFinished(hooks.stopFile)) {
+          finishedAt = null;
+        } else if (finishedAt === null) {
+          finishedAt = Date.now();
+        } else if (Date.now() - finishedAt >= CLOSE_DELAY_MS) {
+          child.kill('SIGTERM');
+        }
+      }, 500)
+    : null;
+
+  await new Promise<void>((resolve) => {
+    child.once('error', (err) => {
+      fail(`Could not start ${AGENT}: ${err.message}. The workspace stays at .workspace/${name}.`);
+    });
+    child.once('close', (code, signal) => {
+      if (watcher) clearInterval(watcher);
+      log(`Agent exited with ${signal ?? `status ${code}`}.`);
+      resolve();
+    });
+  });
 }
 
 function keepWorkspace(reason: string, details: string[] = []): never {
@@ -262,7 +322,7 @@ if (!fs.existsSync(path.join(wsDir, 'node_modules'))) {
 
 const open = resuming ? blockers(base) : ['not started'];
 if (open.length > 0) {
-  runAgent(base, resuming ? open : []);
+  await runAgent(base, resuming ? open : []);
   const remaining = blockers(base);
   if (remaining.length > 0) keepWorkspace(`${label} is not finished.`, remaining);
 } else {
