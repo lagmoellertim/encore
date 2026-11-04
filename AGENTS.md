@@ -79,7 +79,7 @@ karaoke_ai/
 │       ├── ipc/                    # Generated Specta bindings: bindings.ts, debug_bindings.ts (DO NOT EDIT)
 │       ├── design-system/          # "After Hours" UI kit: tokens, 38 components, Stage/Screen, Gallery
 │       ├── components/             # Screens. Legacy look, to be migrated: songs/ (SongSelectionStage, ReadyLobbyScreen,
-│       │                           # QuickJumpOverlay), GameplayView.tsx (canvas highway + pitch post-processing +
+│       │                           # QuickJumpOverlay), GameplayView.tsx (canvas highway + score totals +
 │       │                           # telemetry HUD), ResultsView, settings/ (ConsoleSettingsDeck.tsx), shell/, ui/
 │       ├── hooks/                  # useGameInput (thin adapter over useAction), useSettings, useAudioPreview
 │       ├── services/               # api.ts (typed IPC wrappers over ipc/bindings.ts)
@@ -96,7 +96,7 @@ karaoke_ai/
                                     # engineering/ (platforms, DSP & post-mortems, song format) · process/ · screens/
 ```
 
-**Where pitch logic actually lives:** raw pitch detection is Rust (`karaoke-core/src/pitch`, fed by `karaoke-audio/src/input.rs`). The post-processing that the invariants in §6 protect (register offset, plosive floor, latency compensation, smoothing, glitch recorder) is currently in **`apps/desktop/src/components/GameplayView.tsx`** (migrating to `karaoke-core` in Phase 2). Check both before changing pitch behaviour.
+**Where pitch logic actually lives:** raw pitch detection is Rust (`karaoke-core/src/pitch`, fed by `karaoke-audio/src/input.rs`). The post-processing that the invariants in §6 protect (register offset, plosive floor, latency compensation, smoothing, glitch detection) is in **`karaoke-core/src/pitch/pipeline.rs`**, run per mic by `apps/desktop/src-tauri/src/singing.rs`. `apps/desktop/src/components/GameplayView.tsx` receives the results as `sing_frame` events: it draws them, records glitches for the HUD, and still adds up the score until TASK-4 moves scoring to Rust.
 
 ---
 
