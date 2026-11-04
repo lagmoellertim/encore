@@ -5,6 +5,7 @@ status: To Do
 assignee:
   - human
 created_date: '2026-11-04T22:49:00Z'
+updated_date: '2026-11-04T22:52:00Z'
 labels:
   - spec
 milestone: m-2
@@ -22,7 +23,7 @@ ordinal: 24000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-**Owner:** product owner (an agent may prepare prototypes and a draft) · **Blocks:** TASK-11.
+**Owner:** product owner (an agent may prepare prototypes and a draft) · **Follows:** the first Library version from TASK-11, which uses a plain stand-in for search. Doesn't block it.
 
 Moved out of TASK-7 by the product owner on 2026-11-04. The browse view is decided in the Library Screen Spec (doc-24); this settles search through an interactive prototype, in the same look.
 
@@ -31,6 +32,8 @@ Moved out of TASK-7 by the product owner on 2026-11-04. The browse view is decid
 **Starting proposals, unreviewed:** full-screen overlay keeping the screen color; pad layout with suggestions above a 9-column alphabetical keyboard on the left and `SongRow` results on the right; keyboard and mouse layout with results at full width; X deletes, LB/RB move the cursor, Right or Done moves into results; up to 4 suggestions, hidden for an empty query.
 
 **Known Rust gap:** word-part matches use plain `LIKE`, so they don't ignore accents. Y must stop meaning Space on `KeyButton`.
+
+Building the result gets its own implementation ticket once this spec is approved.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
