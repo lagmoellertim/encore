@@ -43,6 +43,7 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 5. **Commit only your own changes.** If the tree already has someone else's uncommitted work, leave it alone: name your paths explicitly (`jj commit <paths> -m "..."`), never a bare `jj commit`, which takes the whole working copy. If a check fails because of that other work, say so instead of "fixing" it.
 6. Don't commit debug artifacts (`debug_singing_*.wav`, `debug_pitch_trace_*.json` in `<app_data_dir>/debug/`, produced by F9).
 7. **Use jj only, never git commands.** All version control goes through jj (`jj status`, `jj diff`, `jj log`, `jj commit`), including read-only checks. The repo also has git alongside jj, so git commands will still appear to work: don't use them.
+8. **Tickets live in `backlog/`** and are managed with the Backlog.md CLI (`npm i -g backlog.md`). Use the CLI to change them, not manual edits. Find work with `backlog task list --ready -s "To Do" -a agent --plain` from an up-to-date checkout of `main`, and read a ticket with `backlog task view <id> --plain`. Mark your ticket Done (`backlog task edit <id> -s Done`) in the same commit as its code, so a ticket is Done exactly when its code is on `main`; dependents become ready from that point. Add new tickets on top of `main`, one change at a time, so IDs don't collide. A ticket marked as a draft gets its final brief before work starts, and a screen ticket whose spec isn't marked *approved* in `docs/roadmap/SPECS.md` stops and reports instead of guessing.
 
 ---
 
