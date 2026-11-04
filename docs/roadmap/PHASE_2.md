@@ -1,5 +1,7 @@
 # Phase 2 — The core loop
 
+> **Superseded by Backlog.md (see `AGENTS.md` §11), 2026-11-04. Don't read or update this file.** The plan is now the Phase 2 milestone and its tickets; findings are in the tickets' final summaries. It stays only so the unmerged TASK-2 and TASK-3 commits, which edit it, still apply; TASK-81 removes it.
+
 > **Status:** not planned in detail yet · 2026-11-02 · Part of [../ROADMAP.md](../ROADMAP.md) (step list there). Spec work: [SPECS.md](SPECS.md).
 > This file holds the parts of Phase 2 that are already worked out, starting with the header frame and design-system components moved here from Phase 1.
 > Tickets, readiness and dependencies: `backlog/` (Backlog.md, see `AGENTS.md` §3).

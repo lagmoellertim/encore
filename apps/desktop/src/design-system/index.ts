@@ -1,4 +1,4 @@
-// After Hours — the UI kit for every new screen. Rules: docs/UI_UX_GUIDELINES.md. Catalog: docs/DESIGN_SYSTEM.md.
+// After Hours — the UI kit for every new screen. Rules: UI/UX Guidelines (Backlog doc-5). Catalog: Design System (Backlog doc-6).
 import './tokens.css';
 import './after-hours.css';
 

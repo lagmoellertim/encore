@@ -1,6 +1,6 @@
 # AuraKaraoke — Agent & Developer Handbook
 
-Read this first. It says what the product is, where the code lives, how to verify and commit, and which rules must never break. Deeper material is linked, not repeated.
+Read this first. It says what the product is, where the code lives, how to verify and commit, and which rules must never break. Deeper material is linked, not repeated: **project knowledge (tickets, phases, decisions, documents) lives in Backlog.md, see §11.**
 
 ---
 
@@ -16,6 +16,7 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 
 | Task | Command | Notes |
 | :--- | :--- | :--- |
+| Find project knowledge | `backlog search "<query>" --plain` | Tickets, documents and decisions together. See §11. |
 | Verify everything | `pnpm verify` | Rust tests → bindings freshness → frontend build + bundle leak check → dev harness self-test → harness suites (input router, focus, shell, mic registry, smoke walk) and native UI test in parallel. About 1 min warm; failing runs print their output (`VERIFY_VERBOSE=1` prints all). Run before every commit. |
 | Rust tests | `cargo test --workspace` | Single crate: `cargo test -p karaoke-core`. |
 | Frontend build | `pnpm --filter aura-desktop build` (or `npm --prefix apps/desktop run build`) | `tsc && vite build`; must pass with 0 errors. |
@@ -36,14 +37,14 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 2. **Verify before committing:**
    - Rust: `cargo test --workspace` passes.
    - Frontend: the build passes, **and** the full app is exercised: `pnpm test:e2e` and/or the dev harness MCP tools (§5): navigate with keys, take a screenshot, check `eval_js`/DevTools for console errors. Never verify against the frontend-only Vite page alone. The e2e spec checks content, not console errors, so check those yourself.
-   - UI work: also walk the Definition of Done in [docs/UI_UX_GUIDELINES.md](docs/UI_UX_GUIDELINES.md).
-   - Cross-platform check: walk the platform checklist in [docs/PLATFORMS.md](docs/PLATFORMS.md).
-3. **Record findings:** when a roadmap step lands, add its entry under *Findings* at the bottom of its phase file (`docs/roadmap/PHASE_*.md`) in the same commit: what was done, deviations from the plan, measurements, follow-ups. A step without its entry isn't done.
+   - UI work: also walk the Definition of Done in the [UI/UX Guidelines](backlog/docs/design/doc-5%20-%20UI-UX-Guidelines.md).
+   - Cross-platform check: walk the platform checklist in [Platforms](backlog/docs/engineering/doc-9%20-%20Platforms.md).
+3. **Record findings:** when a ticket lands, its final summary (`backlog task edit <id> --final-summary "..."`) says what was done, deviations from the plan, measurements and follow-ups, in the same commit. A ticket without one isn't done.
 4. **Commit immediately after verification** with conventional commits: `feat(<scope>):`, `fix(<scope>):`, `refactor(<scope>):`, `docs(<scope>):`, `test(<scope>):`.
 5. **Commit only your own changes.** If the tree already has someone else's uncommitted work, leave it alone: name your paths explicitly (`jj commit <paths> -m "..."`), never a bare `jj commit`, which takes the whole working copy. If a check fails because of that other work, say so instead of "fixing" it.
 6. Don't commit debug artifacts (`debug_singing_*.wav`, `debug_pitch_trace_*.json` in `<app_data_dir>/debug/`, produced by F9).
 7. **Use jj only, never git commands.** All version control goes through jj (`jj status`, `jj diff`, `jj log`, `jj commit`), including read-only checks. The repo also has git alongside jj, so git commands will still appear to work: don't use them.
-8. **Tickets live in `backlog/`** and are managed with the Backlog.md CLI (`npm i -g backlog.md`). Use the CLI to change them, not manual edits. Find work with `backlog task list --ready -s "To Do" -a agent --plain` from an up-to-date checkout of `main`, and read a ticket with `backlog task view <id> --plain`. Mark your ticket Done (`backlog task edit <id> -s Done`) in the same commit as its code, so a ticket is Done exactly when its code is on `main`; dependents become ready from that point. Add new tickets on top of `main`, one change at a time, so IDs don't collide. A ticket marked as a draft gets its final brief before work starts, and a screen ticket whose spec isn't marked *approved* in `docs/roadmap/SPECS.md` stops and reports instead of guessing.
+8. **Tickets live in `backlog/`** and are managed with the Backlog.md CLI or its MCP server (§11). Use those to change them, not manual edits. Find work with `backlog task list --ready -s "To Do" -a agent --plain` from an up-to-date checkout of `main`, and read a ticket with `backlog task view <id> --plain`. Move it to In Progress when you start, check off acceptance criteria and the Definition of Done only with evidence, and mark it Done in the same commit as its code, so a ticket is Done exactly when its code is on `main`; dependents become ready from that point. Add new tickets on top of `main`, one change at a time, so IDs don't collide. A ticket labelled `needs-brief` gets its final brief before work starts. A screen ticket depends on its spec ticket, so it can't become ready before the product owner has approved that spec; never write or approve a spec on your own.
 
 ---
 
@@ -86,14 +87,13 @@ karaoke_ai/
 ├── tools/dev-harness/              # Standalone MCP test harness & WebDriver automation (main.ts, selftest.ts, smokewalk.ts)
 ├── tests/e2e/                      # WebdriverIO specs against the native binary (wdio.conf.ts at the root)
 ├── scripts/                        # TypeScript scripts: verify.ts, test-tauri-ui.ts, check-release.ts, prune-target.ts, release-target.ts, setup-worktree.ts, clean-targets.ts
-└── docs/
-    ├── UX_CONCEPT.md               # Target UX architecture & design concept
-    ├── ROADMAP.md                  # Implementation roadmap & phased migration
-    ├── PLATFORMS.md                # Platform architecture & cross-platform review checklist
-    ├── UI_UX_GUIDELINES.md         # THE UI/UX rules
-    ├── DESIGN_SYSTEM.md            # After Hours in code
-    ├── screens/                    # Screen specs (_TEMPLATE.md; legacy/ = pre-After-Hours screens)
-    └── ARCHITECTURE_AND_LEARNINGS.md # Audio pipeline, latency, MPM math, bug post-mortems
+└── backlog/                        # Backlog.md: the primary project knowledge base (§11)
+    ├── config.yml                  # Statuses, labels, project Definition of Done
+    ├── tasks/                      # Tickets, grouped into phases by milestone (archive/ keeps retired ones)
+    ├── milestones/                 # One per phase: goal, exit criteria, rules, order, risks
+    ├── decisions/                  # Decision records
+    └── docs/                       # product/ (concept, roadmap, input map) · design/ (guidelines, design system)
+                                    # engineering/ (platforms, DSP & post-mortems, song format) · process/ · screens/
 ```
 
 **Where pitch logic actually lives:** raw pitch detection is Rust (`karaoke-core/src/pitch`, fed by `karaoke-audio/src/input.rs`). The post-processing that the invariants in §6 protect (register offset, plosive floor, latency compensation, smoothing, glitch recorder) is currently in **`apps/desktop/src/components/GameplayView.tsx`** (migrating to `karaoke-core` in Phase 2). Check both before changing pitch behaviour.
@@ -132,7 +132,7 @@ The dev harness (`tools/dev-harness/`) runs as a standalone MCP server outside t
 
 ## 6. Architecture & pitch invariants (non-negotiable)
 
-Preserve these when touching architecture, pitch detection, audio or the highway canvas. Background and derivations: [docs/ARCHITECTURE_AND_LEARNINGS.md](docs/ARCHITECTURE_AND_LEARNINGS.md).
+Preserve these when touching architecture, pitch detection, audio or the highway canvas. Background and derivations: [Architecture and Learnings](backlog/docs/engineering/doc-10%20-%20Architecture-and-Learnings.md).
 
 ### 6.1 Core architectural rules
 
@@ -181,7 +181,7 @@ Mics are physical input channels numbered 1, 2, ... and owned by Rust (`apps/des
   - Scope stack: `useScope(name)` / `<ScopeProvider name="...">` isolates input so only the top active scope (e.g. overlays, modals) receives actions.
   - `useInputDevice()` returns `{ device, padFamily, gamepadConnected }`.
 - **Focus Manager (`apps/desktop/src/focus/`):**
-  - TV spatial navigation engine adhering strictly to the 7-rule focus contract (`docs/UI_UX_GUIDELINES.md` §5).
+  - TV spatial navigation engine adhering strictly to the 7-rule focus contract ([UI/UX Guidelines](backlog/docs/design/doc-5%20-%20UI-UX-Guidelines.md) §5).
   - `useFocusable({ id, onConfirm, onFocus })` provides `{ ref, focused, focusSelf, focusProps }`.
   - `FocusRegion` scrolls grids using GPU `translate3d`, never `scrollIntoView`.
   - Hovering sets logical focus without drawing the lime focus ring or scrolling.
@@ -203,7 +203,7 @@ Mics are physical input channels numbered 1, 2, ... and owned by Rust (`apps/des
 
 ## 7. UI/UX: rules, design system and screen specs
 
-All UI work follows **[docs/UI_UX_GUIDELINES.md](docs/UI_UX_GUIDELINES.md)** and is built from the **After Hours** design system in `apps/desktop/src/design-system` ([docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)). Read both before touching `apps/desktop/src`.
+All UI work follows the **[UI/UX Guidelines](backlog/docs/design/doc-5%20-%20UI-UX-Guidelines.md)** and is built from the **After Hours** design system in `apps/desktop/src/design-system` ([Design System](backlog/docs/design/doc-6%20-%20Design-System.md)). Read both before touching `apps/desktop/src`.
 
 **Hard constraints** (details in the guidelines):
 
@@ -219,13 +219,13 @@ All UI work follows **[docs/UI_UX_GUIDELINES.md](docs/UI_UX_GUIDELINES.md)** and
 
 **Building a new screen:**
 
-1. Copy [`docs/screens/_TEMPLATE.md`](docs/screens/_TEMPLATE.md) and fill in layout, components, pad/keyboard/mouse mapping and focus rules.
+1. Start from the approved spec. A spec is a Backlog document under `screens/` based on the [Screen Spec Template](backlog/docs/screens/doc-7%20-%20Screen-Spec-Template.md) with layout, components, pad/keyboard/mouse mapping and focus rules; see the [Spec Process](backlog/docs/process/doc-4%20-%20Spec-Process.md).
 2. Build it inside `<Stage>` + `<Screen>` with design-system components; show a `HintBar`. Missing a component? Add it to the design system first.
 3. Check it in the gallery (`/?ah-gallery`) and in the full app; walk the Definition of Done (incl. 1, 2, 4 and 8 singers).
 
-**Screen specs:** [Song select](docs/screens/song_select.md) · [Search](docs/screens/search.md) · [Who's singing](docs/screens/whos_singing.md) · [Singing + pause](docs/screens/singing.md) · [Settings](docs/screens/settings.md). *(Note: These specs are currently superseded by [docs/UX_CONCEPT.md](docs/UX_CONCEPT.md) and will be rewritten when the screen is rebuilt in Phase 2).* Results, player management, mic identify, first-run, loading and error states are described in [docs/UX_CONCEPT.md](docs/UX_CONCEPT.md).
+**Screen specs:** [Shell](backlog/docs/screens/doc-8%20-%20Shell-Screen-Spec.md) is approved. The older specs (song select, search, who's singing, singing, settings) are in `backlog/docs/screens/superseded/`, tagged `superseded`: [UX Concept](backlog/docs/product/doc-1%20-%20UX-Concept.md) overrides them, and each is replaced when its screen is rebuilt. Results, player management, mic identify, first-run, loading and error states are described in the [UX Concept](backlog/docs/product/doc-1%20-%20UX-Concept.md).
 
-**Legacy screens** (`ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `ConsoleSettingsDeck`, overlays; song select is mid-migration) still use the old Royal Indigo look; their specs are in [`docs/screens/legacy/`](docs/screens/legacy/). Don't extend that look; migrate a screen to its new spec when you change it substantially.
+**Legacy screens** (`ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `ConsoleSettingsDeck`, overlays; song select is mid-migration) still use the old Royal Indigo look; their specs are in `backlog/docs/screens/legacy/`. Don't extend that look; migrate a screen to its new spec when you change it substantially.
 
 **Known gap:** `hooks/useGameInput.ts` key bindings predate the new input map (F = search, X/R/Tab/M = X action, WASD = movement). Align it in its own commit when the first new screen needs it.
 
@@ -246,14 +246,45 @@ All in-game diagnostic tools are strictly gated behind debug builds (`import.met
 ## 9. Product concept & architecture roadmap
 
 The product direction, visual concepts, and technical roadmap have been settled. See:
-- **[docs/UX_CONCEPT.md](docs/UX_CONCEPT.md)**: Product identity, party ergonomics, screen layouts, and domain model (party vs. mics, song parts, scoring).
-- **[docs/ROADMAP.md](docs/ROADMAP.md)**: Phased transition from today's code to the target concept (Phase 0: Clear the ground, Phase 1: Foundations, Phase 2: Core loop).
-- **[docs/roadmap/PHASE_0.md](docs/roadmap/PHASE_0.md)**: Detailed status of Phase 0 ground-clearing changesets.
-- **[docs/roadmap/PHASE_1.md](docs/roadmap/PHASE_1.md)**: Phase 1 changesets, numbered in the order to implement them.
-- **[docs/roadmap/SPECS.md](docs/roadmap/SPECS.md)**: Spec work. Specs are the product owner's decisions: agents never write or approve them on their own. A phase step that waits for a spec names it; if the spec isn't approved, stop before that step.
+- **[UX Concept](backlog/docs/product/doc-1%20-%20UX-Concept.md)**: Product identity, party ergonomics, screen layouts, and domain model (party vs. mics, song parts, scoring).
+- **[Roadmap](backlog/docs/product/doc-2%20-%20Roadmap.md)**: Strategy for moving from today's code to the concept, and what stays out of v1.
+- **Milestones** (`backlog milestone list --plain --show-completed`): one per phase, with its goal, exit criteria, order and risks. Its steps are tickets in that milestone.
+- **[Input Map and Domain Model](backlog/docs/product/doc-3%20-%20Input-Map-and-Domain-Model.md)**: the confirmed input map, mics and parts.
+- **[Spec Process](backlog/docs/process/doc-4%20-%20Spec-Process.md)**: specs are the product owner's decisions: agents never write or approve them on their own.
 
 ---
 
 ## 10. Further reading
 
-- [docs/ARCHITECTURE_AND_LEARNINGS.md](docs/ARCHITECTURE_AND_LEARNINGS.md): audio pipeline and latency anatomy, MPM in Rust, vocal physiology vs. DSP, highway smoothing, and post-mortems of past engine bugs. Read the relevant post-mortem before changing pitch or highway code.
+- [Architecture and Learnings](backlog/docs/engineering/doc-10%20-%20Architecture-and-Learnings.md): audio pipeline and latency anatomy, MPM in Rust, vocal physiology vs. DSP, highway smoothing, and post-mortems of past engine bugs. Read the relevant post-mortem before changing pitch or highway code.
+- [Song File Format](backlog/docs/engineering/doc-11%20-%20Song-File-Format.md): why UltraStar with a format-agnostic core, and when to revisit that.
+
+---
+
+## 11. Backlog.md: the primary project knowledge base
+
+Everything we know about the project that isn't code or this handbook lives in `backlog/`. **Search it before planning or answering a question about the project.**
+
+| Looking for | Where | How |
+| --- | --- | --- |
+| Anything | Tickets, documents, decisions | `backlog search "<query>" --plain` |
+| What to do next | Tickets | `backlog task list --ready -s "To Do" -a agent --plain` |
+| What a landed step did and found | Final summary of its Done ticket | `backlog task view <id> --plain` |
+| Phases and their progress | Milestones | `backlog milestone list --plain --show-completed`; goal and exit criteria are in `backlog/milestones/` |
+| Why something is the way it is | Decision records | `backlog decision list --plain` |
+| Concept, guidelines, specs, post-mortems | Documents | `backlog doc list --plain`, `backlog doc view doc-<n>` |
+| The big picture | Board, web UI | `backlog board`, `backlog overview`, `backlog browser` |
+
+The `backlog` MCP server (registered in `.mcp.json` and `opencode.json`) offers the same operations; its workflow guides are also in `backlog instructions`.
+
+**Rules**
+
+- **Backlog IDs only.** Refer to work as `TASK-<n>`, documents as `doc-<n>` and decisions as `decision-<n>`. Don't invent numbering schemes, and don't put an ID in a title.
+- **Everything has one home.** A finding goes in its ticket's final summary. A choice that outlives its ticket becomes a decision record. Reference material goes in a document. Phase-level goals and rules go in the milestone. Don't start a separate markdown file under `docs/`.
+- **Write a ticket as a work order for a stranger:** why it exists in the description, testable outcomes as acceptance criteria, links in `--doc` / `--ref`, order in `--dep`, the phase in `-m`. New tickets inherit the project Definition of Done from `config.yml`.
+- **Assignees:** `agent` can be picked up, `product-owner` and `human` can't. A ticket with no assignee isn't briefed yet (label `needs-brief`); assign it `agent` once its brief is final. We don't use Backlog drafts, because a draft's ID changes when it's promoted and dependencies on it break.
+- **Change things through the CLI or MCP, not by hand.** The one exception: the CLI only sets a decision's title and status, so after `backlog decision create` you fill in its Context, Decision and Consequences in the file.
+- **Retire instead of deleting:** `backlog task archive` for canceled or duplicate tickets, `backlog doc archive` for documents that no longer apply. `backlog cleanup` archives old Done tickets.
+- **After merging workspaces,** run `backlog doctor`: it reports duplicate IDs and dependency cycles.
+
+**Temporary:** `docs/DESIGN_SYSTEM.md`, `docs/roadmap/PHASE_2.md` and `docs/roadmap/PHASE_2_BACKLOG.md` are superseded stubs that remain only so the unmerged TASK-2 and TASK-3 commits still apply. Don't read or update them; TASK-81 removes them.

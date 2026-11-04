@@ -1,6 +1,6 @@
 # Phase 2 backlog
 
-> **Superseded by `backlog/` (Backlog.md, see `AGENTS.md` §3), 2026-11-04. Don't update this file.** It stays only so the P2-03 and P2-04 commits, which edit it, merge cleanly; delete it once both have landed.
+> **Superseded by Backlog.md (see `AGENTS.md` §11), 2026-11-04. Don't read or update this file.** The tickets are in `backlog/tasks/`. It stays only so the unmerged TASK-2 and TASK-3 commits, which edit it, still apply; TASK-81 removes it.
 
 > **Status:** living list · 2026-11-03 · Part of [PHASE_2.md](PHASE_2.md) (step plan and findings) and [../ROADMAP.md](../ROADMAP.md). Spec work: [SPECS.md](SPECS.md).
 > We plan Phase 2 iteratively: every ticket says what we know now, whether it can start, and what it waits for. A ticket marked **Ready** has a brief an agent can pick up as is. When a blocker clears, the ticket's brief is written here before it starts.

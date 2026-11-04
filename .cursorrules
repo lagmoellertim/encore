@@ -6,10 +6,11 @@ You are developing on AuraKaraoke, a low-latency, high-performance living-room k
 Always read and strictly follow **`AGENTS.md`**.
 
 ## Key Documentation Index
-- UI/UX Guidelines (single source of truth): `docs/UI_UX_GUIDELINES.md`
-- Design System in code (After Hours): `docs/DESIGN_SYSTEM.md`, `apps/desktop/src/design-system/`
-- Screen Specifications: `docs/screens/*.md` (template: `docs/screens/_TEMPLATE.md`; `docs/screens/legacy/` = old screens only)
-- DSP Math & Engineering Architecture: `docs/ARCHITECTURE_AND_LEARNINGS.md`
+- Everything is in Backlog.md (`backlog/`, see `AGENTS.md` §11): `backlog search "<query>" --plain`
+- UI/UX Guidelines (single source of truth): doc-5, `backlog/docs/design/`
+- Design System in code (After Hours): doc-6, `apps/desktop/src/design-system/`
+- Screen Specifications: `backlog/docs/screens/` (template: doc-7; `legacy/` = old screens only)
+- DSP Math & Engineering Architecture: doc-10, `backlog/docs/engineering/`
 
 ## Native MCP Tooling (`tools.aurakaraoke.*`)
 When developing or testing in OpenCode, prefer calling native AuraKaraoke MCP tools:

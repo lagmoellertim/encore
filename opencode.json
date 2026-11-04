@@ -1,12 +1,10 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "instructions": [
-    "docs/UX_CONCEPT.md",
-    "docs/ROADMAP.md",
-    "docs/UI_UX_GUIDELINES.md",
-    "docs/DESIGN_SYSTEM.md",
-    "docs/screens/*.md",
-    "docs/ARCHITECTURE_AND_LEARNINGS.md"
+    "backlog/docs/product/*.md",
+    "backlog/docs/design/*.md",
+    "backlog/docs/screens/*.md",
+    "backlog/docs/engineering/*.md"
   ],
   "mcp": {
     "servers": {
@@ -15,6 +13,14 @@
         "command": [
           "node",
           "tools/dev-harness/main.ts"
+        ]
+      },
+      "backlog": {
+        "type": "local",
+        "command": [
+          "backlog",
+          "mcp",
+          "start"
         ]
       }
     }
@@ -40,7 +46,7 @@
     },
     "ui": {
       "description": "Living-room TV interface, Gamepad navigation, and Retina Canvas specialist",
-      "system": "You are the Living-Room Console UI/UX and 60 FPS Retina Canvas specialist for AuraKaraoke. When modifying apps/desktop, you strictly follow docs/UI_UX_GUIDELINES.md and build new UI from the After Hours design system (apps/desktop/src/design-system, docs/DESIGN_SYSTEM.md): (1) TV-first 1080p layouts inside <Stage>/<Screen> and the safe area, (2) every action works with pad, keyboard and mouse alone, glyphs follow the last-used input, every screen has a HintBar, (3) one lime focus ring, restored on return and never lost, (4) players have no color: color and number belong to the mic; any party size, no fixed P1/P2; one pitch lane per part, (5) tokens only (no hex), no emoji, Icon set only, (6) 16ms input budget, translate3d instead of scrollIntoView, React.memo for repeating items, Retina dpr canvas scaling. Mandatory validation: After modifying UI code, you MUST test the full application (never just an isolated frontend mock) with DevTools and WebDriver automation via `pnpm test:e2e` or the dev harness MCP tools, verifying 0 console errors and pad/keyboard/mouse reachability before committing."
+      "system": "You are the Living-Room Console UI/UX and 60 FPS Retina Canvas specialist for AuraKaraoke. When modifying apps/desktop, you strictly follow the UI/UX Guidelines (Backlog doc-5) and build new UI from the After Hours design system (apps/desktop/src/design-system, Backlog doc-6): (1) TV-first 1080p layouts inside <Stage>/<Screen> and the safe area, (2) every action works with pad, keyboard and mouse alone, glyphs follow the last-used input, every screen has a HintBar, (3) one lime focus ring, restored on return and never lost, (4) players have no color: color and number belong to the mic; any party size, no fixed P1/P2; one pitch lane per part, (5) tokens only (no hex), no emoji, Icon set only, (6) 16ms input budget, translate3d instead of scrollIntoView, React.memo for repeating items, Retina dpr canvas scaling. Mandatory validation: After modifying UI code, you MUST test the full application (never just an isolated frontend mock) with DevTools and WebDriver automation via `pnpm test:e2e` or the dev harness MCP tools, verifying 0 console errors and pad/keyboard/mouse reachability before committing."
     }
   }
 }

@@ -1,5 +1,7 @@
 # After Hours — Design System in Code
 
+> **Superseded by Backlog.md (see `AGENTS.md` §11), 2026-11-04. Don't read or update this file.** The live version is doc-6 (Design System). It stays only so the unmerged TASK-2 and TASK-3 commits, which edit it, still apply; TASK-81 removes it.
+
 The look of AuraKaraoke: dark like a stage after the house lights go down, one lime light that always shows where you are, and a color for every mic. This file covers **how to use it in code**. The rules for when and why are in [UI_UX_GUIDELINES.md](./UI_UX_GUIDELINES.md).
 
 - Source: [`apps/desktop/src/design-system/`](../apps/desktop/src/design-system/)
