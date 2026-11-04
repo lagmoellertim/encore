@@ -3,8 +3,9 @@ id: TASK-57
 title: First run spec
 status: To Do
 assignee:
-  - product-owner
+  - human
 created_date: '2026-11-04T14:34:00Z'
+updated_date: '2026-11-04T17:03:00Z'
 labels:
   - spec
 milestone: m-4

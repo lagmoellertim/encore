@@ -3,8 +3,9 @@ id: TASK-55
 title: Mic check spec with mic identify
 status: To Do
 assignee:
-  - product-owner
+  - human
 created_date: '2026-11-04T14:34:00Z'
+updated_date: '2026-11-04T17:03:00Z'
 labels:
   - spec
 milestone: m-4

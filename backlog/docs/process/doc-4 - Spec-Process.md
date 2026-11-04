@@ -3,14 +3,14 @@ id: doc-4
 title: Spec Process
 type: guide
 created_date: '2026-11-04T14:34:00Z'
-updated_date: '2026-11-04T14:34:00Z'
+updated_date: '2026-11-04T17:03:00Z'
 tags:
   - process
   - spec
 ---
 # Spec Process
 
-Specs are product decisions: they need the product owner, and an agent never writes or approves one alone. Every spec is its own ticket assigned to `product-owner`, and the implementation ticket that waits for it depends on it, so it cannot become ready before the spec is approved.
+Specs are product decisions: they need the product owner, and an agent never writes or approves one alone. Every spec is its own ticket assigned to `human`, and the implementation ticket that waits for it depends on it, so it cannot become ready before the spec is approved.
 
 ## How a spec gets done
 

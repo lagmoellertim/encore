@@ -3,9 +3,9 @@ id: TASK-5
 title: Mic ring colors in the reference design system
 status: To Do
 assignee:
-  - product-owner
+  - human
 created_date: '2026-11-04T14:03:00Z'
-updated_date: '2026-11-04T14:34:00Z'
+updated_date: '2026-11-04T17:03:00Z'
 labels:
   - design
 milestone: m-2
