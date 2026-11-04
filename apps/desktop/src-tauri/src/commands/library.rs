@@ -162,9 +162,17 @@ pub fn favorite_set(
 
 #[tauri::command]
 #[specta::specta]
-pub fn open_folder_dialog(app: tauri::AppHandle) -> Result<Option<String>, AppError> {
+pub async fn open_folder_dialog(app: tauri::AppHandle) -> Result<Option<String>, AppError> {
     use tauri_plugin_dialog::DialogExt;
-    let folder = app.dialog().file().blocking_pick_folder();
+    // Sync commands run on the main thread; on macOS the native panel needs
+    // that thread, so a blocking pick deadlocks. Use the callback API instead.
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().pick_folder(move |p| {
+        let _ = tx.send(p);
+    });
+    let folder = rx
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
     Ok(folder.map(|p| p.to_string()))
 }
 
