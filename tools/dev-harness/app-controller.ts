@@ -77,7 +77,10 @@ export class AppController {
   constructor() {
     this.harnessDir = path.resolve('target/dev-harness');
     fs.mkdirSync(this.harnessDir, { recursive: true });
-    this.pidFilePath = path.join(this.harnessDir, 'app.pid');
+    // Startup kills whatever this file names, so harness processes running side by side each need
+    // their own: pnpm verify sets AURA_HARNESS_INSTANCE per suite in its parallel stage.
+    const instance = process.env.AURA_HARNESS_INSTANCE;
+    this.pidFilePath = path.join(this.harnessDir, instance ? `app-${instance}.pid` : 'app.pid');
 
     this.cleanupLeftoverPid();
 
@@ -252,7 +255,8 @@ export class AppController {
         library_dir: options.library_dir ?? this.lastOptions.library_dir ?? path.resolve('target/test-songs'),
         data_dir: options.data_dir ?? this.lastOptions.data_dir,
         fake_mics: options.fake_mics ?? this.lastOptions.fake_mics,
-        rebuild: options.rebuild ?? this.lastOptions.rebuild ?? true,
+        // pnpm verify sets AURA_SKIP_BUILD for its parallel stage, having already built the binary.
+        rebuild: process.env.AURA_SKIP_BUILD ? false : (options.rebuild ?? this.lastOptions.rebuild ?? true),
       };
       this.lastOptions = mergedOptions;
 

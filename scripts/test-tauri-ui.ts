@@ -56,8 +56,11 @@ async function main() {
   env.AURA_MUTE = env.AURA_MUTE || '1';
   env.AURA_HEADLESS = env.AURA_HEADLESS || '1';
 
-  console.log('===> [Native Desktop Test] Ensuring native desktop binary is compiled...');
-  execSync('cargo build --bin aura-karaoke', { stdio: 'inherit', env });
+  // pnpm verify sets AURA_SKIP_BUILD for its parallel stage, having already built the binary.
+  if (!env.AURA_SKIP_BUILD) {
+    console.log('===> [Native Desktop Test] Ensuring native desktop binary is compiled...');
+    execSync('cargo build --bin aura-karaoke', { stdio: 'inherit', env });
+  }
 
   console.log('===> [Native Desktop Test] Ensuring test song library fixtures are generated...');
   execSync('node tools/dev-harness/test-library.ts', { stdio: 'inherit', env });

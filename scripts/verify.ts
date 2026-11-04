@@ -146,12 +146,15 @@ async function main() {
 
   // Every suite and the native e2e launch their own headless app on a free port with their own
   // data dir, so they run in parallel. Output is shown for failures (or with VERIFY_VERBOSE=1).
+  // Nothing may build here: every cargo build, even with nothing to compile, deletes and recreates
+  // target/debug/aura-karaoke, so a concurrent spawn can fail with ENOENT.
   console.log('===> [4/4] Running Dev Harness suites and native WebDriver test in parallel...');
+  const stageEnv: NodeJS.ProcessEnv = { ...env, AURA_SKIP_BUILD: '1' };
   const runs = [
     ...['test-input-router', 'test-focus-manager', 'test-shell', 'test-mic-registry', 'smokewalk'].map((suite) =>
-      runBuffered(suite, [`tools/dev-harness/${suite}.ts`], env)
+      runBuffered(suite, [`tools/dev-harness/${suite}.ts`], { ...stageEnv, AURA_HARNESS_INSTANCE: suite })
     ),
-    runBuffered('native e2e', ['scripts/test-tauri-ui.ts'], env),
+    runBuffered('native e2e', ['scripts/test-tauri-ui.ts'], stageEnv),
   ];
   const failed = (await Promise.all(runs)).filter((r) => !r.ok);
   if (failed.length > 0) {
