@@ -288,8 +288,6 @@ The `backlog` MCP server (registered in `.mcp.json` and `opencode.json`) offers 
 - **Retire instead of deleting:** `backlog task archive` for canceled or duplicate tickets, `backlog doc archive` for documents that no longer apply. `backlog cleanup` archives old Done tickets.
 - **After merging workspaces,** run `backlog doctor`: it reports duplicate IDs and dependency cycles.
 
-**Temporary:** `docs/DESIGN_SYSTEM.md`, `docs/roadmap/PHASE_2.md` and `docs/roadmap/PHASE_2_BACKLOG.md` are superseded stubs that remain only so the unmerged TASK-2 and TASK-3 commits still apply. Don't read or update them; TASK-81 removes them.
-
 <!-- groma:start -->
 ## Groma
 
