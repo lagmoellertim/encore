@@ -2,7 +2,7 @@ import type { Song, SongSummary, MatchResults, ActiveSinger, PlayerConfig, MicCo
 
 export type TabRoute = 'library' | 'get-songs' | 'settings';
 
-export type OverlayId = 'search' | 'mic-check' | 'players' | 'downloads';
+export type OverlayId = 'search' | 'mic-check' | 'players' | 'downloads' | 'confirm';
 
 export interface SingSetup {
   songId: string;

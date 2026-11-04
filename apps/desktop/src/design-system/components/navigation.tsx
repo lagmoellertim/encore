@@ -90,7 +90,7 @@ export interface SideNavProps {
   className?: string;
 }
 
-/** Vertical section list, e.g. settings categories. */
+/** Vertical section list, e.g. settings categories. Navigated with Left/Right/Up/Down; LB/RB always switch tabs. */
 export function SideNav({ items, value = 0, onChange, focusedIndex, width, label, className }: SideNavProps) {
   return (
     <nav className={cx('ah-nav', className)} aria-label={label || 'Sections'} style={width ? { width } : undefined}>

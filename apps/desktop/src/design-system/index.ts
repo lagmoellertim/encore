@@ -21,8 +21,9 @@ export {
 } from './components/songs';
 // People & mics
 export {
-  Avatar, MicTag, MicCard, PlayerChip, MicLevel, PartyStatus,
+  Avatar, MicTag, MicCard, PlayerChip, MicLevel, PartyStatus, MicStrip,
   type AvatarProps, type MicTagProps, type MicCardProps, type PlayerChipProps, type MicLevelProps, type PartyStatusProps,
+  type MicStripItem, type MicStripProps,
 } from './components/people';
 // Controls
 export {
@@ -36,7 +37,11 @@ export {
   type ScoreCardProps, type RatingPopProps, type PitchNote, type PitchBubble, type PitchLaneProps, type LyricLineProps,
 } from './components/in-song';
 // Surfaces
-export { Panel, Menu, EmptyState, Notice, type PanelProps, type MenuItem, type MenuProps, type EmptyStateProps, type NoticeProps } from './components/surfaces';
+export {
+  Panel, Menu, EmptyState, Notice, Overlay, Toast,
+  type PanelProps, type MenuItem, type MenuProps, type EmptyStateProps, type NoticeProps,
+  type OverlayProps, type ToastProps,
+} from './components/surfaces';
 // Layout (app-side, not in the reference bundle)
 export { Stage, Screen, type StageProps, type ScreenProps } from './components/layout';
 

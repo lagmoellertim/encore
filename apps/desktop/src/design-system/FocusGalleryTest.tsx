@@ -6,10 +6,10 @@ import {
   SongTile,
   Slider,
   SettingRow,
+  Overlay,
   type Song,
 } from './';
 import { useFocusable, FocusRegion } from '../focus';
-import { ScopeProvider } from '../input/useScope';
 
 const TEST_SONGS: Song[] = [
   { title: 'Neon Highway', artist: 'Sola & Kit', year: 1986, art: { bg: '#5B1A3A', fg: '#7FD1FF' } },
@@ -345,19 +345,7 @@ export function FocusGalleryTest() {
 
         {/* Modal Overlay Dialog */}
         {isOverlayOpen && (
-          <ScopeProvider name="overlay-test">
-            <div
-              data-overlay="test-overlay"
-              style={{
-                position: 'fixed',
-                inset: 0,
-                background: 'rgba(0, 0, 0, 0.75)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                zIndex: 1000,
-              }}
-            >
+          <Overlay title="Test overlay" scope="overlay-test" onClose={() => setIsOverlayOpen(false)}>
               <div
                 style={{
                   background: 'var(--surface-raised)',
@@ -395,8 +383,7 @@ export function FocusGalleryTest() {
                   </button>
                 </div>
               </div>
-            </div>
-          </ScopeProvider>
+            </Overlay>
         )}
       </Screen>
     </Stage>

@@ -28,6 +28,7 @@ import type {
   MicConfig,
   ActiveSinger,
   Mic,
+  MicStatus,
 } from '../types';
 import {
   fetchSongLibrary,
@@ -93,7 +94,9 @@ export interface ShellContextValue {
   ) => string;
   removeToast: (id: string) => void;
 
-  // Mics & Players (legacy support)
+  // Mics & Players
+  configuredMics: Mic[];
+  micLevels: Record<number, number>;
   mics: MicConfig[];
   setMics: React.Dispatch<React.SetStateAction<MicConfig[]>>;
   players: PlayerConfig[];
@@ -113,6 +116,15 @@ const ShellContext = createContext<ShellContextValue | null>(null);
 
 export function ShellProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(shellReducer, INITIAL_SHELL_STATE);
+
+  // Raw configured mics from Rust registry (includes MicStatus)
+  const [configuredMics, setConfiguredMics] = useState<Mic[]>([]);
+  const prevMicStatusRef = useRef<Record<number, MicStatus>>({});
+  const isFirstMicsSync = useRef<boolean>(true);
+
+  // Passive live levels from mic_levels event
+  const [micLevels, setMicLevels] = useState<Record<number, number>>({});
+  const lastLevelsTimeRef = useRef<number>(0);
 
   // Mics state synchronized from Rust registry
   const [mics, setMics] = useState<MicConfig[]>(DEFAULT_MICS);
@@ -165,6 +177,8 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     let unlisten: (() => void) | undefined;
 
     const syncMics = (rustMics: Mic[]) => {
+      setConfiguredMics(rustMics || []);
+
       if (rustMics && rustMics.length > 0) {
         const mapped = rustMics.map((m) => ({
           id: `mic-${m.number}`,
@@ -176,6 +190,24 @@ export function ShellProvider({ children }: { children: ReactNode }) {
           gain: m.gain,
         }));
         setMics(mapped);
+
+        // Check for mic status transitions outside sing
+        if (!isFirstMicsSync.current && state.route.screen !== 'sing') {
+          for (const m of rustMics) {
+            const prev = prevMicStatusRef.current[m.number];
+            if (prev === 'connected' && m.status === 'missing') {
+              addToast(`Mic ${m.number} disconnected`, { type: 'warning' });
+            } else if (prev === 'missing' && m.status === 'connected') {
+              addToast(`Mic ${m.number} is back`, { type: 'success' });
+            }
+          }
+        }
+        isFirstMicsSync.current = false;
+        const nextStatus: Record<number, MicStatus> = {};
+        for (const m of rustMics) {
+          nextStatus[m.number] = m.status;
+        }
+        prevMicStatusRef.current = nextStatus;
       }
     };
 
@@ -189,6 +221,33 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
     return () => {
       if (unlisten) unlisten();
+    };
+  }, [state.route.screen]);
+
+  // Passive mic levels listener (never takes its own lease)
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    events.micLevels.listen((e) => {
+      lastLevelsTimeRef.current = Date.now();
+      const map: Record<number, number> = {};
+      for (const item of e.payload) {
+        map[item.number] = item.rms;
+      }
+      setMicLevels(map);
+    }).then((fn) => {
+      unlisten = fn;
+    }).catch(console.warn);
+
+    // If no levels arrive for 600ms (screen ended lease), clear levels
+    const interval = setInterval(() => {
+      if (Date.now() - lastLevelsTimeRef.current > 600) {
+        setMicLevels({});
+      }
+    }, 300);
+
+    return () => {
+      if (unlisten) unlisten();
+      clearInterval(interval);
     };
   }, []);
 
@@ -348,11 +407,20 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'CLOSE_ALL_OVERLAYS' });
   }, []);
 
+  const heldToastsRef = useRef<Array<{ message: string; options?: { type?: 'info' | 'success' | 'warning' | 'error'; durationMs?: number } }>>([]);
+  const prevScreenRef = useRef<ScreenName>(state.route.screen);
+
   const addToast = useCallback(
     (
       message: string,
       options?: { type?: 'info' | 'success' | 'warning' | 'error'; durationMs?: number }
     ) => {
+      // Suppress toasts during Sing; hold them to flush on Results / Library
+      if (state.route.screen === 'sing') {
+        heldToastsRef.current.push({ message, options });
+        return `held-${Date.now()}`;
+      }
+
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       dispatch({
         type: 'ADD_TOAST',
@@ -365,8 +433,37 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       });
       return id;
     },
-    []
+    [state.route.screen]
   );
+
+  // When leaving Sing, flush held toasts
+  useEffect(() => {
+    if (prevScreenRef.current === 'sing' && state.route.screen !== 'sing') {
+      const held = heldToastsRef.current;
+      heldToastsRef.current = [];
+      if (held.length > 0) {
+        // Merge toasts by message kind
+        const counts: Record<string, { count: number; original: typeof held[0] }> = {};
+        for (const t of held) {
+          const key = t.message;
+          if (!counts[key]) counts[key] = { count: 0, original: t };
+          counts[key].count++;
+        }
+        for (const { count, original } of Object.values(counts)) {
+          let msg = original.message;
+          if (count > 1) {
+            if (msg.toLowerCase().includes('song added')) {
+              msg = `${count} songs added`;
+            } else {
+              msg = `${msg} (${count}×)`;
+            }
+          }
+          addToast(msg, original.options);
+        }
+      }
+    }
+    prevScreenRef.current = state.route.screen;
+  }, [state.route.screen, addToast]);
 
   const removeToast = useCallback((id: string) => {
     dispatch({ type: 'REMOVE_TOAST', id });
@@ -397,6 +494,8 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     addToast,
     removeToast,
 
+    configuredMics,
+    micLevels,
     mics,
     setMics,
     players,

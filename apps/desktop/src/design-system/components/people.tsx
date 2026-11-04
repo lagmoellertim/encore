@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { clamp, cx, initials, micColor, type MicNumber, type Part } from '../lib';
 import { IconButton } from './actions';
 import { Icon } from './foundations';
+import { InputGlyph } from './input';
 
 export interface AvatarProps {
   /** Player name; shown as neutral initials. Players have no color. */
@@ -125,7 +126,7 @@ export const PlayerChip = memo(function PlayerChip({ name, mic, part, turns, met
   const holds = !!mic;
   const metaText = meta || (holds
     ? `Mic ${mic}${part ? ` · Part ${part}` : ''}`
-    : turns === 0 ? 'Hasn’t sung yet' : turns ? `Sang ${turns}× tonight` : '');
+    : turns === 0 ? 'Hasn’t sung yet' : turns ? `Sang ${turns}× this session` : '');
   return (
     <button
       type="button"
@@ -204,5 +205,122 @@ export function PartyStatus({ players, mics, onParty, className }: PartyStatusPr
         <span className="ah-status-title">{mics.length + (mics.length === 1 ? ' mic' : ' mics')}</span>
       </div>
     </div>
+  );
+}
+
+export interface MicStripItem {
+  number: number;
+  color?: string;
+  status: 'connected' | 'missing' | 'needs_identifying';
+  level?: number;
+}
+
+export interface MicStripProps {
+  /** One entry per configured mic */
+  mics?: MicStripItem[];
+  /** Live mic levels mapped by mic number (0-1) */
+  levels?: Record<number, number>;
+  /** Callback triggered on clicking the strip */
+  onOpenMicCheck?: () => void;
+  className?: string;
+}
+
+/**
+ * MicStrip: One dot per configured mic, in mic-number order, in the mic's chosen color with its number on it.
+ * Replaces the avatar stack in PartyStatus. Whole strip is one click target opening Mic check.
+ */
+export function MicStrip({ mics = [], levels = {}, onOpenMicCheck, className }: MicStripProps) {
+  const count = mics.length;
+
+  if (count === 0) {
+    return (
+      <div className={cx('ah-micstrip', className)}>
+        <button
+          type="button"
+          tabIndex={-1}
+          className="ah-micstrip-chip"
+          onClick={onOpenMicCheck}
+          aria-label="Set up mics"
+        >
+          <InputGlyph action="menu" size="s" tone="raised" decorative />
+          <span>Set up mics</span>
+        </button>
+      </div>
+    );
+  }
+
+  // Sizing rules from shell.md:
+  // Up to 8 dots: full size 40 px.
+  // 9 to 12 dots: shrink to fit 420 px (down to 28 px at 12 mics).
+  // Beyond 12: size stays 28 px, strip grows left.
+  const dotSize = count <= 8 ? 40 : count >= 12 ? 28 : Math.round(40 - ((count - 8) / 4) * 12);
+  const fontSize = dotSize >= 36 ? 18 : dotSize >= 32 ? 16 : 14;
+  const isOverflowing = count > 12;
+
+  // Sort by mic number ascending
+  const sorted = [...mics].sort((a, b) => a.number - b.number);
+
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      className={cx('ah-micstrip', isOverflowing && 'ah-micstrip-grow', className)}
+      onClick={onOpenMicCheck}
+      aria-label={`${count} microphone${count === 1 ? '' : 's'} configured. Open Mic check`}
+      title="Mic check"
+    >
+      {sorted.map((m) => {
+        const c = micColor(m.color || m.number);
+        const level = m.level ?? levels[m.number];
+        const hasLevel = typeof level === 'number' && level > 0 && m.status === 'connected';
+
+        const ariaStatus =
+          m.status === 'connected'
+            ? `Mic ${m.number}, connected`
+            : m.status === 'needs_identifying'
+            ? `Mic ${m.number} needs identifying`
+            : `Mic ${m.number} isn't connected`;
+
+        return (
+          <div key={m.number} className="ah-micdot-container">
+            <span
+              className={cx(
+                'ah-micdot',
+                m.status === 'connected' && 'ah-micdot-connected',
+                m.status === 'missing' && 'ah-micdot-missing',
+                m.status === 'needs_identifying' && 'ah-micdot-identifying'
+              )}
+              style={{
+                width: dotSize,
+                height: dotSize,
+                fontSize,
+                background: m.status !== 'missing' ? c : undefined,
+                borderColor: m.status === 'missing' ? 'rgba(255, 255, 255, 0.4)' : undefined,
+              }}
+              aria-label={ariaStatus}
+              role="img"
+            >
+              {m.number}
+              {m.status === 'missing' && (
+                <span className="ah-micdot-missing-cross" aria-hidden="true">
+                  ✕
+                </span>
+              )}
+            </span>
+            {hasLevel && (
+              <div className="ah-micdot-level-track" style={{ width: dotSize }}>
+                <div
+                  className="ah-micdot-level-fill"
+                  style={{
+                    width: `${Math.min(100, Math.max(0, level * 100))}%`,
+                    background: c,
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </button>
   );
 }

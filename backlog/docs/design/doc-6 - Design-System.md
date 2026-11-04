@@ -3,7 +3,7 @@ id: doc-6
 title: Design System
 type: guide
 created_date: '2026-11-04T14:34:00Z'
-updated_date: '2026-11-04T14:34:00Z'
+updated_date: '2026-11-04T14:44:00Z'
 tags:
   - ui
 ---
@@ -55,7 +55,7 @@ className="ah-text-overline"     // "DIFFICULTY"
 | Component | Use |
 | --- | --- |
 | `Stage` | The 1920×1080 canvas, scaled to fit the window. Wrap every new screen (or the new-screen router) in one. `reduceMotion` mirrors the in-game setting. |
-| `Screen` | Standard anatomy inside the safe area: header (back, title + count, status) → content → `HintBar`. `hints` is required. |
+| `Screen` | Standard anatomy inside the safe area: header (variant: 'full' with tabs slot, 'reduced' with back + title — artist, or 'none') → content → `HintBar`. `hints` is required unless variant is 'none'. |
 
 ## Components
 
@@ -83,7 +83,7 @@ Every interactive component takes `focused` (draw the lime ring because *your* f
 | --- | --- |
 | `TabBar` | Category pills with LB/RB (Q/E) glyphs at the ends (hidden for mouse). 5–8 short labels. Prev/next work from anywhere; changing tab resets grid focus to the first item. |
 | `LetterRail` | A–Z jump list. Letters with no songs are disabled and skipped; the focused song's letter is lime. The one control below 44 px, because it's never the only way. |
-| `SideNav` | Vertical sections (Settings). Current section is an ink block with a lime icon. LB/RB or Q/E switch sections from anywhere. |
+| `SideNav` | Vertical sections (Settings). Current section is an ink block with a lime icon. Reached with Left; LB/RB or Q/E always switch top-level tabs. |
 
 ### Songs
 | Component | Notes |
@@ -104,9 +104,10 @@ Every interactive component takes `focused` (draw the lime ring because *your* f
 | `Avatar` | Neutral initials. **People have no color**; the ring appears only while holding a mic, in the mic's color. Sizes `s` 40, `m` 56, `l` 72. No name = dashed "nobody". |
 | `MicTag` | Mic by number + color. `variant="number"` is the round badge (meters, bubbles). |
 | `MicCard` | One per connected mic on Who's singing: holder, Part A/B toggle (Duet only), ‹ › to step through people. Empty = "Sits this one out". Grid up to 4 columns; `compact` above 4 mics. |
-| `PlayerChip` | A party member. Shows the mic held (in its color) or "Sang N× tonight"; "Hasn't sung yet" is highlighted. `add="Guest"` / `add="New player"` chips end the roster. Memoized. |
+| `PlayerChip` | A party member. Shows the mic held (in its color) or "Sang N× this session"; "Hasn't sung yet" is highlighted. `add="Guest"` / `add="New player"` chips end the roster. Memoized. |
 | `MicLevel` | Live meter per mic. A silent mic shows an empty track, not a missing row. |
 | `PartyStatus` | Header: avatar stack + player count (opens player management), and one level bar per connected mic. |
+| `MicStrip` | One dot per configured mic with its number; connected / missing (with cross) / needs identifying (pulsing ring), live level when listening. Sizing: 40 px up to 8, down to 28 px at 12, grows left beyond. Whole strip is one click target opening Mic check. |
 
 ### Controls
 | Component | Notes |
@@ -131,7 +132,9 @@ Every interactive component takes `focused` (draw the lime ring because *your* f
 | Component | Notes |
 | --- | --- |
 | `Panel` | `surface` card, 2 px `line` border, 32 px corners. `tone="sunken"` for a darker well with an overline `label`. |
-| `Menu` | Modal action list (pause menu). Primary item focused on open. Order: continue → change this song → leave. `scrim` dims behind; B/Esc closes. |
+| `Menu` | Modal action list (pause menu). Primary item focused on open. Order: continue → change this song → leave. `scrim` dims behind; B/Esc closes. Built on `Overlay`. |
+| `Overlay` | Modal container with scrim, its own focus scope (`ScopeProvider`), B/Esc close, gives focus back on close. Generalises `Menu`. |
+| `Toast` | Non-blocking bottom-right notification inside safe area, 4 s, never takes focus. Suppressed during Sing. |
 | `EmptyState` | Icon + what happened + what to do. Never blame the player. |
 | `Notice` | Inline `warn`/`info` next to what it's about. Say what will happen. Never blocks Start. |
 

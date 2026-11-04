@@ -4,7 +4,8 @@ import { useState, useEffect } from 'react';
 import {
   Avatar, Button, DifficultyMeter, IconButton, InputGlyph, LetterRail, LyricLine, MicCard, MicLevel, Notice, PartyStatus,
   Picker, PitchLane, PlayerChip, ScoreCard, Screen, Segmented, SettingRow, Slider, SongTile, Stage, StarRating, TabBar, Tag, Toggle,
-  type Song,
+  Overlay, Toast, MicStrip, KeyButton, SideNav,
+  type Song, type MicStripItem,
 } from '.';
 import { FocusGalleryTest } from './FocusGalleryTest';
 
@@ -33,6 +34,25 @@ export default function Gallery() {
   const [vol, setVol] = useState(70);
   const [pick, setPick] = useState(0);
   const [on, setOn] = useState(true);
+  const [overlayOpen, setOverlayOpen] = useState(false);
+
+  const sample4Mics: MicStripItem[] = [
+    { number: 1, color: 'cyan', status: 'connected', level: 0.7 },
+    { number: 2, color: 'pink', status: 'missing' },
+    { number: 3, color: 'amber', status: 'needs_identifying' },
+    { number: 4, color: 'violet', status: 'connected', level: 0.2 },
+  ];
+
+  const sample8Mics: MicStripItem[] = Array.from({ length: 8 }, (_, i) => ({
+    number: i + 1,
+    status: 'connected',
+    level: i % 2 === 0 ? 0.4 : 0,
+  }));
+
+  const sample12Mics: MicStripItem[] = Array.from({ length: 12 }, (_, i) => ({
+    number: i + 1,
+    status: i === 4 ? 'missing' : 'connected',
+  }));
 
   if (galleryMode === 'focus') {
     return <FocusGalleryTest />;
@@ -71,7 +91,7 @@ export default function Gallery() {
               <DifficultyMeter level={3} />
               <StarRating value={4} />
               <div style={{ display: 'flex', gap: 16 }}><Button action="confirm" icon="mic">Sing this</Button><IconButton icon="heart" label="Favorite" pressed /></div>
-              <Button variant="secondary" size="m">Next in line</Button>
+              <Button variant="secondary" size="m">Clear</Button>
             </div>
           </div>
           <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start' }}>
@@ -106,6 +126,105 @@ export default function Gallery() {
             bubbles={[{ mic: 1, pitch: 6, trail: [6, 5.8, 5.5, 5] }, { mic: 3, pitch: 5, trail: [5, 5, 4.6] }]}
           />
           <LyricLine part="A" leadIn={0} syllables={[{ text: 'Round ', wipe: 1 }, { text: 'and ', wipe: 1 }, { text: 'round ', wipe: 0.4 }, { text: 'we go' }]} next="Next line comes in small" />
+          {/* MicStrip states */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <span className="ah-text-title-m">MicStrip</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+                <span className="ah-text-body" style={{ width: 140 }}>0 mics (empty):</span>
+                <MicStrip mics={[]} onOpenMicCheck={() => setOverlayOpen(true)} />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+                <span className="ah-text-body" style={{ width: 140 }}>1 mic:</span>
+                <MicStrip mics={sample4Mics.slice(0, 1)} onOpenMicCheck={() => setOverlayOpen(true)} />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+                <span className="ah-text-body" style={{ width: 140 }}>2 mics:</span>
+                <MicStrip mics={sample4Mics.slice(0, 2)} onOpenMicCheck={() => setOverlayOpen(true)} />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+                <span className="ah-text-body" style={{ width: 140 }}>4 mics (mixed):</span>
+                <MicStrip mics={sample4Mics} onOpenMicCheck={() => setOverlayOpen(true)} />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+                <span className="ah-text-body" style={{ width: 140 }}>8 mics (full 40px):</span>
+                <MicStrip mics={sample8Mics} onOpenMicCheck={() => setOverlayOpen(true)} />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+                <span className="ah-text-body" style={{ width: 140 }}>12 mics (shrunk):</span>
+                <MicStrip mics={sample12Mics} onOpenMicCheck={() => setOverlayOpen(true)} />
+              </div>
+            </div>
+          </div>
+
+          {/* Screen header variants (the routes that use reduced and none are still legacy) */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <span className="ah-text-title-m">Screen header variants</span>
+            <div data-gallery-header="full" style={{ position: 'relative', height: 360, overflow: 'hidden', border: '2px solid var(--line)' }}>
+              <Screen
+                variant="full"
+                tabs={<TabBar tabs={['Library', 'Settings']} value={0} onChange={() => {}} />}
+                status={<MicStrip mics={sample4Mics} />}
+                hints={[{ action: 'confirm', label: 'Sing' }, { action: 'menu', label: 'Mic check' }]}
+              >
+                <span className="ah-text-body">Tab routes: Library, Get songs, Settings</span>
+              </Screen>
+            </div>
+            <div data-gallery-header="reduced" style={{ position: 'relative', height: 360, overflow: 'hidden', border: '2px solid var(--line)' }}>
+              <Screen
+                variant="reduced"
+                title={SONGS[0].title}
+                artist={SONGS[0].artist}
+                onBack={() => {}}
+                status={<MicStrip mics={sample4Mics} />}
+                hints={[{ action: 'confirm', label: 'Change' }, { action: 'back', label: 'Back' }]}
+              >
+                <span className="ah-text-body">Get Ready, Results</span>
+              </Screen>
+            </div>
+            <div data-gallery-header="none" style={{ position: 'relative', height: 200, overflow: 'hidden', border: '2px solid var(--line)' }}>
+              <Screen variant="none">
+                <span className="ah-text-body">No header and no hint bar (Sing)</span>
+              </Screen>
+            </div>
+          </div>
+
+          {/* SideNav */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <span className="ah-text-title-m">SideNav</span>
+            <div data-gallery-sidenav style={{ display: 'flex', gap: 48 }}>
+              <SideNav items={[{ label: 'Mics', icon: 'mic' }, { label: 'Audio' }, { label: 'Library' }]} value={0} />
+              <SideNav items={[{ label: 'Mics', icon: 'mic' }, { label: 'Audio' }, { label: 'Library' }]} value={0} focusedIndex={1} />
+            </div>
+          </div>
+
+          {/* Toast notifications */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <span className="ah-text-title-m">Toasts</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+              <Toast message="Mic 2 disconnected" tone="warn" />
+              <Toast message="Mic 2 is back" tone="success" />
+              <Toast message="Song added" tone="info" />
+              <Toast message="2 songs added" tone="default" />
+              <Toast message="Download failed: Paper Crowns" tone="error" />
+            </div>
+          </div>
+
+          {/* KeyButton on-screen keyboard keys */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <span className="ah-text-title-m">KeyButton</span>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+              <KeyButton label="A" />
+              <KeyButton label="B" />
+              <KeyButton label="C" focused />
+              <KeyButton label="Space" span={3} />
+              <KeyButton label="Done" span={2} />
+              <Button variant="secondary" size="m" onClick={() => setOverlayOpen(true)}>
+                Open Overlay Demo
+              </Button>
+            </div>
+          </div>
+
           <div style={{ display: 'flex', gap: 24, alignItems: 'center' }}>
             {(['xbox', 'playstation', 'nintendo', 'generic'] as const).map((fam) => (
               <div key={fam} style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface)', padding: '8px 16px', borderRadius: 'var(--radius-pill)' }}>
@@ -121,6 +240,26 @@ export default function Gallery() {
           </div>
         </div>
       </Screen>
+
+      {/* Overlay Modal Demo */}
+      {overlayOpen && (
+        <Overlay title="Overlay demo" onClose={() => setOverlayOpen(false)}>
+          <div className="ah-overlay-card">
+            <h2 className="ah-overlay-title">Overlay Modal</h2>
+            <p className="ah-text-body text-white/70">
+              Modal container with scrim, its own focus scope, and B/Esc close. Focus is given back on close.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 16, marginTop: 16 }}>
+              <Button variant="secondary" size="m" onClick={() => setOverlayOpen(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" size="m" action="confirm" onClick={() => setOverlayOpen(false)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </Overlay>
+      )}
     </Stage>
   );
 }

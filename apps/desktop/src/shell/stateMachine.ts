@@ -198,9 +198,10 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
     }
 
     case 'ADD_TOAST': {
+      const nextToasts = [...state.toasts, action.toast];
       return {
         ...state,
-        toasts: [...state.toasts, action.toast],
+        toasts: nextToasts.slice(-3),
       };
     }
 

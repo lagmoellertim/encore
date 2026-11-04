@@ -20,6 +20,8 @@
   --on-focus: #0D0B14;
   --gold: #FFC94D;
   --warn: #FFB547;
+  --danger: #FF6FA5;
+  --success: #5EE6A8;
   --scrim: rgba(13,11,20,0.42);
   --lane: rgba(13,11,20,0.55);
   --overlay: rgba(13,11,20,0.72);

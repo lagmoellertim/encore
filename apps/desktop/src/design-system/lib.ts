@@ -18,7 +18,7 @@ export type GlyphDevice = Device | PadFamily;
 /** Mic number, 1-based. Colors cycle after 8; the number stays the identity. */
 export type MicNumber = number;
 
-export type Part = 'A' | 'B';
+export type Part = 'A' | 'B' | 'C' | 'D' | string;
 
 export type GlyphAction =
   | 'confirm'
@@ -171,9 +171,31 @@ export function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
-/** CSS color for mic `n` (cycles after 8). Always show the mic number next to it. */
-export function micColor(n: MicNumber): string {
-  const i = ((Math.max(1, n) - 1) % 8) + 1;
+export const PALETTE_HEX: Record<string, string> = {
+  cyan: '#4CC9F0',
+  pink: '#FF6FA5',
+  amber: '#FFB547',
+  violet: '#A78BFA',
+  mint: '#5EE6A8',
+  coral: '#FF7A59',
+  blue: '#7AA2FF',
+  magenta: '#E879F9',
+  yellow: '#FACC15',
+  orange: '#FB923C',
+  white: '#FFFFFF',
+  grey: '#9CA3AF',
+};
+
+/** CSS color for mic `n` or palette color string (cycles after 8 if numbered). Always show the mic number next to it. */
+export function micColor(n: MicNumber | string): string {
+  if (typeof n === 'string') {
+    if (n.startsWith('#') || n.startsWith('rgb') || n.startsWith('var(')) return n;
+    if (PALETTE_HEX[n.toLowerCase()]) return PALETTE_HEX[n.toLowerCase()];
+    const parsed = parseInt(n, 10);
+    if (!isNaN(parsed)) n = parsed;
+    else return n;
+  }
+  const i = ((Math.max(1, n as number) - 1) % 8) + 1;
   return `var(--mic-${i})`;
 }
 

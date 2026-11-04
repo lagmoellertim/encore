@@ -1,6 +1,86 @@
-import { createElement, type HTMLAttributes, type ReactNode } from 'react';
+import { createElement, useEffect, type HTMLAttributes, type ReactNode } from 'react';
 import { cx } from '../lib';
 import { Icon, type IconProps } from './foundations';
+import { ScopeProvider, useAction } from '../../input';
+
+export interface OverlayProps {
+  /** Accessible dialog title */
+  title?: string;
+  /** Focus/input scope name (defaults to 'overlay') */
+  scope?: string;
+  /** Callback triggered on B / Esc or clicking backdrop */
+  onClose?: () => void;
+  /** Close when clicking the scrim backdrop (default true) */
+  closeOnBackdrop?: boolean;
+  children: ReactNode;
+  className?: string;
+}
+
+/** Modal container with scrim, its own focus scope, B/Esc close, and restores focus on close. */
+export function Overlay({
+  title,
+  scope = 'overlay',
+  onClose,
+  closeOnBackdrop = true,
+  children,
+  className,
+}: OverlayProps) {
+  return (
+    <ScopeProvider name={scope}>
+      <OverlayInner
+        title={title}
+        scope={scope}
+        onClose={onClose}
+        closeOnBackdrop={closeOnBackdrop}
+        className={className}
+      >
+        {children}
+      </OverlayInner>
+    </ScopeProvider>
+  );
+}
+
+function OverlayInner({
+  title,
+  scope,
+  onClose,
+  closeOnBackdrop,
+  children,
+  className,
+}: OverlayProps) {
+  // B / Esc closes the overlay within this scope
+  useAction('back', () => {
+    onClose?.();
+  }, { scope });
+
+  // Escape key fallback
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [onClose]);
+
+  return (
+    <div
+      className={cx('ah-overlay-scrim', className)}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(e) => {
+        if (closeOnBackdrop && e.target === e.currentTarget) {
+          onClose?.();
+        }
+      }}
+    >
+      {children}
+    </div>
+  );
+}
 
 export interface PanelProps extends HTMLAttributes<HTMLElement> {
   tone?: 'default' | 'sunken';
@@ -29,13 +109,14 @@ export interface MenuProps {
   focusedIndex?: number;
   /** Wrap in the pause scrim (dialog over the game). */
   scrim?: boolean;
+  onClose?: () => void;
   className?: string;
 }
 
-/** Dialog menu, e.g. the pause menu. */
-export function Menu({ title, items, focusedIndex, scrim, className }: MenuProps) {
+/** Dialog menu, e.g. the pause menu. Built on Overlay when scrim is requested. */
+export function Menu({ title, items, focusedIndex, scrim, onClose, className }: MenuProps) {
   const card = (
-    <div className={cx('ah-menu', className)} role="dialog" aria-label={title}>
+    <div className={cx('ah-menu', className)} role="menu" aria-label={title}>
       {title ? <h2 className="ah-menu-title">{title}</h2> : null}
       {items.map((it, i) => {
         const cls = cx('ah-menu-item', 'ah-int', it.primary && 'is-primary', (focusedIndex != null ? focusedIndex === i : it.primary) && 'ah-focused');
@@ -45,7 +126,60 @@ export function Menu({ title, items, focusedIndex, scrim, className }: MenuProps
       })}
     </div>
   );
-  return scrim ? <div className="ah-menu-scrim">{card}</div> : card;
+  if (scrim) {
+    return (
+      <Overlay title={title} scope="menu" onClose={onClose}>
+        {card}
+      </Overlay>
+    );
+  }
+  return card;
+}
+
+export interface ToastProps {
+  message: string;
+  tone?: 'default' | 'info' | 'warn' | 'error' | 'success';
+  icon?: IconProps['name'];
+  onClick?: () => void;
+  className?: string;
+}
+
+/** Non-blocking toast notification. Bottom-right inside safe area, 4 s, never takes focus. */
+export function Toast({ message, tone = 'default', icon, onClick, className }: ToastProps) {
+  const toneClass =
+    tone === 'warn'
+      ? 'ah-toast-warn'
+      : tone === 'error'
+      ? 'ah-toast-error'
+      : tone === 'success'
+      ? 'ah-toast-success'
+      : tone === 'info'
+      ? 'ah-toast-info'
+      : '';
+
+  const defaultIcon: IconProps['name'] | undefined =
+    icon ||
+    (tone === 'warn'
+      ? 'warning'
+      : tone === 'error'
+      ? 'warning'
+      : tone === 'success'
+      ? 'star'
+      : tone === 'info'
+      ? 'info'
+      : undefined);
+
+  return (
+    <div
+      role={tone === 'error' || tone === 'warn' ? 'alert' : 'status'}
+      tabIndex={-1}
+      className={cx('ah-toast', toneClass, className)}
+      onClick={onClick}
+    >
+      {defaultIcon ? <Icon name={defaultIcon} size={24} /> : null}
+      <span>{message}</span>
+    </div>
+  );
 }
 
 export interface EmptyStateProps { icon?: IconProps['name']; title: string; body?: string; children?: ReactNode; className?: string }

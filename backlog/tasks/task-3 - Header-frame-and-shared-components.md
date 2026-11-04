@@ -1,11 +1,11 @@
 ---
 id: TASK-3
 title: Header frame and shared components
-status: In Progress
+status: Done
 assignee:
   - agent
 created_date: '2026-11-04T14:03:00Z'
-updated_date: '2026-11-04T14:34:00Z'
+updated_date: '2026-11-04T15:46:00Z'
 labels:
   - shell
   - ui
@@ -65,24 +65,30 @@ ordinal: 3000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The header frame matches the Shell spec on every route that renders on Stage today and in the gallery for the others
-- [ ] #2 Each component in the brief is in the gallery and passes the component items of the Definition of Done
-- [ ] #3 test-shell covers header variants and tab switching without wrap and the mic-check overlay and a fake mic going missing
+- [x] #1 The header frame matches the Shell spec on every route that renders on Stage today and in the gallery for the others
+- [x] #2 Each component in the brief is in the gallery and passes the component items of the Definition of Done
+- [x] #3 test-shell covers header variants and tab switching without wrap and the mic-check overlay and a fake mic going missing
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 pnpm verify passes
-- [ ] #2 Platform checklist in the Platforms doc is walked
-- [ ] #3 UI work: the full app is exercised through the dev harness and the Definition of Done in the UI/UX Guidelines doc is walked
-- [ ] #4 Final summary records what landed and any deviations and measurements and follow-ups
-- [ ] #5 Ticket is marked Done in the same conventional commit as its code and that commit names only your own paths
+- [x] #1 pnpm verify passes
+- [x] #2 Platform checklist in the Platforms doc is walked
+- [x] #3 UI work: the full app is exercised through the dev harness and the Definition of Done in the UI/UX Guidelines doc is walked
+- [x] #4 Final summary records what landed and any deviations and measurements and follow-ups
+- [x] #5 Ticket is marked Done in the same conventional commit as its code and that commit names only your own paths
 <!-- DOD:END -->
 
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Implemented in commit 984ddbf7 (workspace p2-04), not on main yet. Mark Done when it lands, and move the findings below into the final summary. That commit also edits docs/DESIGN_SYSTEM.md and docs/roadmap/PHASE_2.md, which TASK-81 reconciles after landing.
+Rewritten on top of the Backlog migration: the Design System edits moved to doc-6 and the commit no longer edits the docs stubs.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Header frame and shared components, implemented 2026-11-04 and rebased onto the Backlog migration.
 
 - **Design System shared components (`apps/desktop/src/design-system/`)**:
   - `Overlay` (`components/surfaces.tsx`): Modal container with `--pause-scrim` backdrop, integrated `ScopeProvider` focus trap, B / Esc escape handlers, and automatic focus restoration upon close. Refactored `Menu` to use `Overlay` when `scrim` is enabled.
@@ -104,9 +110,31 @@ Implemented in commit 984ddbf7 (workspace p2-04), not on main yet. Mark Done whe
 
 - **Component Gallery (`apps/desktop/src/design-system/Gallery.tsx`)**:
   - Added interactive visual showcases for `MicStrip` (0, 4, 8, 12 mics with active levels, missing, and identifying states), `Toast` tones, `Overlay` modal, and updated `KeyButton`.
-  - Gallery screenshot captured at `target/dev-harness/screenshot_1793800275068.png`.
+  
 
 - **Verification**:
   - `pnpm verify`: All 74 Rust workspace tests, fresh IPC bindings check, frontend build & bundle leak check, dev harness self-test, and 6 parallel test suites (`test-mic-registry`, `native e2e`, `test-input-router`, `test-focus-manager`, `smokewalk`, `test-shell`) passed cleanly.
   - Dev harness `test-shell.ts` verified App line count (< 80 lines; App.tsx is 18 lines), tab navigation and back-stack, LB/RB tab switching without wrap, Menu key mic-check toggle with focus trap and restoration, and dynamic toast rendering.
-<!-- SECTION:NOTES:END -->
+
+#### Gaps closed before marking this Done
+
+The first version of this ticket passed `pnpm verify` without proving its acceptance criteria. Added on top:
+
+- **Gallery:** `Screen` full, reduced and none variants, `SideNav` (current and focused), and `MicStrip` with 1 and 2 mics. Reduced and none are only visible here until their routes leave the legacy router.
+- **`test-shell`:** the hand-pushed "mic disconnected" toast is replaced by a real fake mic going missing and coming back, asserting the strip and the toast. It also covers the "Set up mics" chip, opening Mic check by clicking the strip, the `get-songs` hint bar, all three header variants, dots staying on one line, and LB/RB/Menu/B with the pad. The focus check can now fail; before, it only logged a warning.
+- **`test-focus-manager`:** the overlay test now uses the real `Overlay` component and also checks that Esc returns focus.
+- **Fixes the checks found:** dots with a level bar sat higher than dots without one, so the level bar is now anchored under the dot. The pulsing identify ring ignored the OS reduced-motion setting. New CSS hard-coded hex colors, so `danger` and `success` are new tokens with the same values and the white text is now `--ink`.
+
+#### Verification
+
+- `pnpm verify` passed in this workspace. `test-shell` was re-run on its own after the pad checks were added, the only change after that run.
+- Gallery opened in the full app with screenshots checked and 0 webview warnings or errors. 20 px minimum: toast and chip text are 20 px; mic dot numbers are 18 px (14 px at 12 mics), covered by the guidelines' exception for glyph styles inside components. The chip is 49 px high and the back button 62 px.
+- Platform checklist: TypeScript and CSS only, no OS-specific code, paths or shell calls in the app.
+
+#### Deviations and follow-ups
+
+- Reduced and none headers are proven only in the gallery, as the acceptance criterion allows, until TASK-11 to TASK-14 move their routes onto Stage.
+- The Mic check overlay is a temporary placeholder until TASK-64. The brief's open question, whether a bare mic list is acceptable until then, is still the product owner's call; the default applies.
+- New toast and strip CSS still uses some rgba values, as the rest of `after-hours.css` does. The hex rule is met; these aren't tokens yet.
+- Pad coverage uses the harness's synthetic pad events, not real hardware.
+<!-- SECTION:FINAL_SUMMARY:END -->

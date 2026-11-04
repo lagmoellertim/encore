@@ -153,7 +153,9 @@ export function InputRouter({
       }
     }
 
-    if (matchingHandlers.length === 0) return false;
+    if (matchingHandlers.length === 0) {
+      return false;
+    }
 
     // Trigger matching handlers
     let soundSuppressed = false;
@@ -631,6 +633,10 @@ export function InputRouter({
     registerAction,
     triggerAction,
   };
+
+  useEffect(() => {
+    (window as any).__inputRouter = contextValue;
+  }, [contextValue]);
 
   return (
     <InputRouterContext.Provider value={contextValue}>

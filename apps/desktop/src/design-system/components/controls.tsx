@@ -154,7 +154,7 @@ export function SearchField({ value, defaultValue, onChange, placeholder, count,
 
 export interface KeyButtonProps {
   label?: ReactNode;
-  /** Shortcut glyph shown on the key, e.g. Y for Space. */
+  /** Shortcut glyph shown on the key (wide keys like Space drop any Y glyph). */
   glyph?: string;
   device?: Device;
   icon?: IconProps['name'];

@@ -78,10 +78,6 @@ export function LegacyScreenRouter() {
   // Input mapping for legacy library browsing
   useGameInput({
     enabled: route.screen === 'library',
-    onStart: () => {
-      gameSound.playToggle();
-      openTab('settings');
-    },
     onCancel: () => {
       if (isSearchOpen) {
         gameSound.playCancel();

@@ -322,6 +322,19 @@ async function runFocusManagerTests() {
       throw new Error(`Rule 1 violation: focus did not return to btn-open-overlay, got ${screen.focused_element?.focus_id}`);
     }
 
+    // Esc closes the design-system Overlay and focus returns too
+    await tools.evalJs(`
+      window.__focusManager.setFocus('btn-open-overlay');
+      document.querySelector('[data-focus-id="btn-open-overlay"]').click();
+    `);
+    await tools.waitFor('overlay taking focus', async () => (await tools.readScreen(false)).focused_element?.focus_id?.startsWith('overlay-'));
+    await tools.press({ keys: ['Escape'], delay_ms: 200 });
+    screen = await tools.readScreen(false);
+    console.log(`[Focus Manager Test] After Esc on overlay, focus returned to: ${screen.focused_element?.focus_id}`);
+    if (screen.focused_element?.focus_id !== 'btn-open-overlay') {
+      throw new Error(`Rule 1 violation: Esc did not return focus to btn-open-overlay, got ${screen.focused_element?.focus_id}`);
+    }
+
     // 7. Test Mouse Hover (Rule 6)
     console.log('[Focus Manager Test] 7. Testing Mouse Hover...');
     // Hover over grid-tile-0 using mouse coordinates
