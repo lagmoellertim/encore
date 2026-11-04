@@ -3,7 +3,7 @@ id: doc-5
 title: UI/UX Guidelines
 type: guide
 created_date: '2026-11-04T14:34:00Z'
-updated_date: '2026-11-04T14:34:00Z'
+updated_date: '2026-11-04T19:59:00Z'
 tags:
   - ui
 ---
@@ -65,8 +65,8 @@ Full values live in `tokens.json` / `tokens.css`; this is the cheat sheet.
 | Text | `ink` primary · `ink-soft` secondary · `ink-muted` tertiary (still ≥ 6:1). `ink-disabled` only for disabled shortcuts and empty slots, never readable text. |
 | Focus / primary | `focus` #D7FF3A lime with `on-focus` text. Focus ring, the one primary button, the selected value, the sung part of a lyric. Never decoration. |
 | Reward | `gold` #FFC94D: golden notes, stars, the leader. Nothing else. |
-| Warnings | `warn` #FFB547, always with an icon or in a sentence (so it's never confused with Mic 3). Use `Notice`. |
-| Mic colors | Each mic's color is **chosen by the user** to match the colored ring on the physical mic, from a palette of ~12 named ring colors (red, blue, green, yellow, orange, purple, pink, cyan, white, grey, mint, magenta) that stay clearly apart from lime, gold and `warn`. Until that palette is designed (TASK-3), the tokens are `mic-1` cyan · `mic-2` pink · `mic-3` amber · `mic-4` violet · `mic-5` mint · `mic-6` coral · `mic-7` blue · `mic-8` magenta. Never derive a color from a player. **The mic number is always shown with the color.** |
+| Warnings | `warn` #FFB547, always with an icon or in a sentence (so it's never confused with a mic color). Use `Notice`. |
+| Mic colors | Each mic's color is **chosen by the user** to match the colored ring on the physical mic, from 12 named ring colors that stay clearly apart from lime, gold and `warn`: `mic-red` #FF4D5E · `mic-blue` #5B8CFF · `mic-green` #2FD45F · `mic-yellow` #FFF04D · `mic-orange` #FF8A3D · `mic-purple` #9B6BFF · `mic-pink` #FF8FC0 · `mic-cyan` #35D0F5 · `mic-white` #FFFFFF · `mic-grey` #8E8F99 · `mic-mint` #6FEDC4 · `mic-magenta` #F050E6. Until TASK-6 brings them into the app, its `tokens.json` still has the old `mic-1` … `mic-8` tokens. Never derive a color from a player. **The mic number is always shown with the color.** |
 | Over video | `scrim` on the background, `lane` for pitch lanes, `overlay` for score cards/lyrics, `pause-scrim` behind dialogs. |
 | Fonts | Bricolage Grotesque (`--font-display`): titles, lyrics, scores, primary labels. Manrope (`--font-sans`): everything else. Use the `ah-text-*` classes (`ah-text-title-l`, `ah-text-body`, …). |
 | Sizes | Body ≥ 20 px. Controls 40 / 64 / 84 / 104 px (`control-s/m/l/xl`); nothing below 44 px except the A–Z rail. |
@@ -312,7 +312,7 @@ ScoreRecord {
 ## 7. Accessibility
 
 - Text contrast ≥ 4.5:1 (the ink tokens already pass on every surface; don't invent dimmer text).
-- Mic colors always come with the mic number. Offer color-blind-safe mic palettes (Settings → Accessibility).
+- Mic colors always come with the mic number, which is what tells mics apart for color-blind players. The colors match the physical rings, so there are no alternate palettes.
 - Respect reduced motion: `prefers-reduced-motion` and the in-game setting (`<Stage reduceMotion>`).
 - Every icon-only button has a screen-reader name (`IconButton label` is required).
 - High-contrast lyrics, menu text size and "Read menus aloud" are planned settings; don't build layouts that would break at a larger menu text size.
