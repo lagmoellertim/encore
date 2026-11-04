@@ -1,5 +1,5 @@
 use crate::error::AppError;
-use crate::mics::{Mic, MicListenRequest};
+use crate::mics::{Mic, MicColor, MicListenRequest};
 use crate::state::AppState;
 use karaoke_audio::AudioDeviceInfo;
 use tauri::State;
@@ -16,7 +16,7 @@ pub fn mic_add(
     state: State<'_, AppState>,
     device_id: String,
     channel: u32,
-    color: Option<String>,
+    color: Option<MicColor>,
 ) -> Result<u32, AppError> {
     state.mic_registry.add_mic(device_id, channel, color)
 }
@@ -35,7 +35,7 @@ pub fn mic_set_gain(state: State<'_, AppState>, number: u32, gain: f64) -> Resul
 
 #[tauri::command]
 #[specta::specta]
-pub fn mic_set_color(state: State<'_, AppState>, number: u32, color: String) -> Result<(), AppError> {
+pub fn mic_set_color(state: State<'_, AppState>, number: u32, color: MicColor) -> Result<(), AppError> {
     state.mic_registry.set_color(number, color)
 }
 

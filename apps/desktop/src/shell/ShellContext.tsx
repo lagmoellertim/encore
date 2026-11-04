@@ -39,21 +39,7 @@ import {
   listenMicsChanged,
 } from '../services/api';
 import { events } from '../ipc/bindings';
-
-const PALETTE_HEX: Record<string, string> = {
-  cyan: '#4CC9F0',
-  pink: '#FF6FA5',
-  amber: '#FFB547',
-  violet: '#A78BFA',
-  mint: '#5EE6A8',
-  coral: '#FF7A59',
-  blue: '#7AA2FF',
-  magenta: '#E879F9',
-  yellow: '#FACC15',
-  orange: '#FB923C',
-  white: '#FFFFFF',
-  grey: '#9CA3AF',
-};
+import { micHex, MIC_COLORS, type MicColor } from '../design-system';
 
 const DEFAULT_MICS: MicConfig[] = [
   { id: 'mic-1', name: 'Microphone 1', deviceId: '', deviceName: 'Default Interface', channel: 1, color: '#06B6D4', gain: 2.5 },
@@ -186,7 +172,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
           deviceId: m.device_id,
           deviceName: m.device_name,
           channel: m.channel,
-          color: m.color.startsWith('#') ? m.color : (PALETTE_HEX[m.color] || '#4CC9F0'),
+          color: m.color.startsWith('#') ? m.color : micHex(m.color),
           gain: m.gain,
         }));
         setMics(mapped);
@@ -263,7 +249,8 @@ export function ShellProvider({ children }: { children: ReactNode }) {
           );
           if (!match) {
             try {
-              await micAdd(mic.deviceId, mic.channel, mic.color);
+              const colorKey = MIC_COLORS.find((c) => c === mic.color) || null;
+              await micAdd(mic.deviceId, mic.channel, colorKey);
             } catch (e) {
               console.warn('Failed to add mic to registry from __setMics:', e);
             }

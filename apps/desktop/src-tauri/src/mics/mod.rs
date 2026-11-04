@@ -9,20 +9,80 @@ use std::sync::Arc;
 use tauri::AppHandle;
 use tauri_specta::Event;
 
-pub const MIC_COLOR_PALETTE: &[&str] = &[
-    "cyan",
-    "pink",
-    "amber",
-    "violet",
-    "mint",
-    "coral",
-    "blue",
-    "magenta",
-    "yellow",
-    "orange",
-    "white",
-    "grey",
-];
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum MicColor {
+    Red,
+    Blue,
+    Green,
+    Yellow,
+    Orange,
+    Purple,
+    Pink,
+    Cyan,
+    White,
+    Grey,
+    Mint,
+    Magenta,
+}
+
+impl MicColor {
+    pub const PALETTE: [MicColor; 12] = [
+        MicColor::Red,
+        MicColor::Blue,
+        MicColor::Green,
+        MicColor::Yellow,
+        MicColor::Orange,
+        MicColor::Purple,
+        MicColor::Pink,
+        MicColor::Cyan,
+        MicColor::White,
+        MicColor::Grey,
+        MicColor::Mint,
+        MicColor::Magenta,
+    ];
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            MicColor::Red => "red",
+            MicColor::Blue => "blue",
+            MicColor::Green => "green",
+            MicColor::Yellow => "yellow",
+            MicColor::Orange => "orange",
+            MicColor::Purple => "purple",
+            MicColor::Pink => "pink",
+            MicColor::Cyan => "cyan",
+            MicColor::White => "white",
+            MicColor::Grey => "grey",
+            MicColor::Mint => "mint",
+            MicColor::Magenta => "magenta",
+        }
+    }
+
+    pub fn from_str_opt(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "red" => Some(MicColor::Red),
+            "blue" => Some(MicColor::Blue),
+            "green" => Some(MicColor::Green),
+            "yellow" => Some(MicColor::Yellow),
+            "orange" => Some(MicColor::Orange),
+            "purple" => Some(MicColor::Purple),
+            "pink" => Some(MicColor::Pink),
+            "cyan" => Some(MicColor::Cyan),
+            "white" => Some(MicColor::White),
+            "grey" => Some(MicColor::Grey),
+            "mint" => Some(MicColor::Mint),
+            "magenta" => Some(MicColor::Magenta),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for MicColor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.as_str())
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
@@ -39,7 +99,7 @@ pub struct Mic {
     pub device_name: String,
     pub channel: u32,
     pub gain: f64,
-    pub color: String,
+    pub color: MicColor,
     pub connected: bool,
     pub status: MicStatus,
     pub latency_ms: i64,
@@ -114,7 +174,7 @@ pub struct ResolvedMic {
     pub device_name: String,
     pub channel: u32,
     pub gain: f64,
-    pub color: String,
+    pub color: MicColor,
     pub status: MicStatus,
 }
 
@@ -126,14 +186,14 @@ pub struct MicRebind {
     pub new_device_name: String,
 }
 
-pub fn get_default_color(number: u32, used_colors: &[String]) -> String {
-    for &color in MIC_COLOR_PALETTE {
-        if !used_colors.iter().any(|u| u.eq_ignore_ascii_case(color)) {
-            return color.to_string();
+pub fn get_default_color(number: u32, used_colors: &[MicColor]) -> MicColor {
+    for &color in &MicColor::PALETTE {
+        if !used_colors.contains(&color) {
+            return color;
         }
     }
-    let idx = (number.saturating_sub(1) as usize) % MIC_COLOR_PALETTE.len();
-    MIC_COLOR_PALETTE[idx].to_string()
+    let idx = (number.saturating_sub(1) as usize) % MicColor::PALETTE.len();
+    MicColor::PALETTE[idx]
 }
 
 pub fn get_lowest_free_mic_number(mics: &[MicRecord]) -> u32 {
@@ -161,7 +221,23 @@ pub fn match_mics_to_devices(
     let mut configured_sorted: Vec<(usize, &MicRecord)> = configured.iter().enumerate().collect();
     configured_sorted.sort_by_key(|(_, m)| m.number);
 
-    let used_colors: Vec<String> = configured.iter().filter_map(|m| m.color.clone()).collect();
+    let mut used_colors: Vec<MicColor> = configured_sorted
+        .iter()
+        .filter_map(|(_, m)| m.color.as_deref().and_then(MicColor::from_str_opt))
+        .collect();
+
+    let mut mic_colors: HashMap<u32, MicColor> = HashMap::new();
+    for &(_, mic) in &configured_sorted {
+        let col = match mic.color.as_deref().and_then(MicColor::from_str_opt) {
+            Some(c) => c,
+            None => {
+                let default_c = get_default_color(mic.number, &used_colors);
+                used_colors.push(default_c);
+                default_c
+            }
+        };
+        mic_colors.insert(mic.number, col);
+    }
 
     // Pass 1: Same device_id match
     for &(orig_idx, mic) in &configured_sorted {
@@ -171,7 +247,7 @@ pub fn match_mics_to_devices(
             let key = (dev.id.clone(), mic.channel);
             if ch_valid && !assigned_device_channels.contains(&key) {
                 assigned_device_channels.insert(key);
-                let color = mic.color.clone().unwrap_or_else(|| get_default_color(mic.number, &used_colors));
+                let color = *mic_colors.get(&mic.number).unwrap_or(&MicColor::Red);
                 resolved[orig_idx] = Some(ResolvedMic {
                     number: mic.number,
                     device_id: dev.id.clone(),
@@ -201,7 +277,7 @@ pub fn match_mics_to_devices(
             })
             .collect();
 
-        let color = mic.color.clone().unwrap_or_else(|| get_default_color(mic.number, &used_colors));
+        let color = *mic_colors.get(&mic.number).unwrap_or(&MicColor::Red);
 
         if candidates.len() == 1 {
             let candidate = candidates[0];
@@ -337,14 +413,14 @@ impl MicRegistry {
         self.refresh_matching()
     }
 
-    pub fn add_mic(&self, device_id: String, channel: u32, color: Option<String>) -> Result<u32, AppError> {
+    pub fn add_mic(&self, device_id: String, channel: u32, color: Option<MicColor>) -> Result<u32, AppError> {
         let devs = karaoke_audio::list_input_devices().map_err(|e| AppError::device(e.to_string()))?;
         let dev = devs
             .iter()
             .find(|d| d.id == device_id)
             .ok_or_else(|| AppError::device(format!("Device '{}' not found", device_id)))?;
 
-        let (number, color_str) = {
+        let (number, mic_color) = {
             let inner = self.inner.lock();
             // Invariant: Two configured mics never bind to the same device + channel
             if inner.configured.iter().any(|m| m.device_id == device_id && m.channel == channel) {
@@ -354,10 +430,14 @@ impl MicRegistry {
                 )));
             }
             let num = get_lowest_free_mic_number(&inner.configured);
-            let used: Vec<String> = inner.configured.iter().filter_map(|m| m.color.clone()).collect();
+            let used: Vec<MicColor> = inner
+                .configured
+                .iter()
+                .filter_map(|m| m.color.as_deref().and_then(MicColor::from_str_opt))
+                .collect();
             let c = match color {
-                Some(ref s) if !s.trim().is_empty() => s.clone(),
-                _ => get_default_color(num, &used),
+                Some(col) => col,
+                None => get_default_color(num, &used),
             };
             (num, c)
         };
@@ -370,7 +450,7 @@ impl MicRegistry {
             channel,
             gain: 1.0,
             created_at: now,
-            color: Some(color_str),
+            color: Some(mic_color.as_str().to_string()),
         };
 
         self.store.upsert_mic(&record).map_err(|e| AppError::internal(e.to_string()))?;
@@ -416,13 +496,13 @@ impl MicRegistry {
         Ok(())
     }
 
-    pub fn set_color(&self, number: u32, color: String) -> Result<(), AppError> {
-        self.store.update_mic_color(number, &color).map_err(|e| AppError::internal(e.to_string()))?;
+    pub fn set_color(&self, number: u32, color: MicColor) -> Result<(), AppError> {
+        self.store.update_mic_color(number, color.as_str()).map_err(|e| AppError::internal(e.to_string()))?;
 
         {
             let mut inner = self.inner.lock();
             if let Some(m) = inner.configured.iter_mut().find(|m| m.number == number) {
-                m.color = Some(color);
+                m.color = Some(color.as_str().to_string());
             }
         }
 
@@ -953,8 +1033,80 @@ mod tests {
 
         assert_eq!(get_lowest_free_mic_number(&mics), 2);
 
-        let used = vec!["cyan".to_string(), "pink".to_string()];
+        let used = vec![MicColor::Cyan, MicColor::Pink];
         let default_c = get_default_color(2, &used);
-        assert_eq!(default_c, "amber");
+        assert_eq!(default_c, MicColor::Red);
+    }
+
+    #[test]
+    fn test_default_color_assignment_order_and_repeat_past_12() {
+        let mut used = Vec::new();
+        let mut assigned = Vec::new();
+        for i in 1..=12 {
+            let c = get_default_color(i, &used);
+            assert_eq!(c, MicColor::PALETTE[(i - 1) as usize]);
+            used.push(c);
+            assigned.push(c);
+        }
+        assert_eq!(assigned.len(), 12);
+        let set: HashSet<_> = assigned.iter().collect();
+        assert_eq!(set.len(), 12);
+
+        // When all 12 are used, colors repeat based on mic number
+        let mic_13 = get_default_color(13, &used);
+        assert_eq!(mic_13, MicColor::Red);
+        let mic_14 = get_default_color(14, &used);
+        assert_eq!(mic_14, MicColor::Blue);
+    }
+
+    #[test]
+    fn test_legacy_stored_colors_amber_and_hex_load_with_distinct_valid_keys() {
+        let configured = vec![
+            MicRecord {
+                number: 1,
+                device_id: "dev-1".to_string(),
+                device_name: "Mic 1".to_string(),
+                channel: 1,
+                gain: 1.0,
+                created_at: 100,
+                color: Some("amber".to_string()),
+            },
+            MicRecord {
+                number: 2,
+                device_id: "dev-2".to_string(),
+                device_name: "Mic 2".to_string(),
+                channel: 1,
+                gain: 1.0,
+                created_at: 101,
+                color: Some("#06B6D4".to_string()),
+            },
+        ];
+
+        let devices = vec![
+            AudioDeviceInfo {
+                id: "dev-1".to_string(),
+                name: "Mic 1".to_string(),
+                display_name: "Mic 1".to_string(),
+                default: true,
+                max_channels: 2,
+            },
+            AudioDeviceInfo {
+                id: "dev-2".to_string(),
+                name: "Mic 2".to_string(),
+                display_name: "Mic 2".to_string(),
+                default: false,
+                max_channels: 2,
+            },
+        ];
+
+        let (resolved, _) = match_mics_to_devices(&configured, &devices);
+        assert_eq!(resolved.len(), 2);
+        // Neither failed to load
+        assert_eq!(resolved[0].number, 1);
+        assert_eq!(resolved[1].number, 2);
+        // They get distinct valid MicColor keys
+        assert_ne!(resolved[0].color, resolved[1].color);
+        assert_eq!(resolved[0].color, MicColor::Red);
+        assert_eq!(resolved[1].color, MicColor::Blue);
     }
 }

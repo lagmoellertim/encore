@@ -6,10 +6,10 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	micsList: () => typedError<Mic[], AppError>(__TAURI_INVOKE("mics_list")),
-	micAdd: (deviceId: string, channel: number, color: string | null) => typedError<number, AppError>(__TAURI_INVOKE("mic_add", { deviceId, channel, color })),
+	micAdd: (deviceId: string, channel: number, color: MicColor | null) => typedError<number, AppError>(__TAURI_INVOKE("mic_add", { deviceId, channel, color })),
 	micRemove: (number: number) => typedError<null, AppError>(__TAURI_INVOKE("mic_remove", { number })),
 	micSetGain: (number: number, gain: number) => typedError<null, AppError>(__TAURI_INVOKE("mic_set_gain", { number, gain })),
-	micSetColor: (number: number, color: string) => typedError<null, AppError>(__TAURI_INVOKE("mic_set_color", { number, color })),
+	micSetColor: (number: number, color: MicColor) => typedError<null, AppError>(__TAURI_INVOKE("mic_set_color", { number, color })),
 	deviceSetLatency: (deviceId: string, ms: number) => typedError<null, AppError>(__TAURI_INVOKE("device_set_latency", { deviceId, ms })),
 	deviceGetLatency: (deviceId: string) => typedError<number, AppError>(__TAURI_INVOKE("device_get_latency", { deviceId })),
 	micSwap: (a: number, b: number) => typedError<null, AppError>(__TAURI_INVOKE("mic_swap", { a, b })),
@@ -151,11 +151,13 @@ export type Mic = {
 	device_name: string,
 	channel: number,
 	gain: number,
-	color: string,
+	color: MicColor,
 	connected: boolean,
 	status: MicStatus,
 	latency_ms: number,
 };
+
+export type MicColor = "red" | "blue" | "green" | "yellow" | "orange" | "purple" | "pink" | "cyan" | "white" | "grey" | "mint" | "magenta";
 
 export type MicLevel = {
 	number: number,

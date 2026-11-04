@@ -1,5 +1,5 @@
 import React from 'react';
-import { Overlay, Button, MicTag, MicLevel, useFocusable, micColor } from '../design-system';
+import { Overlay, Button, MicTag, MicLevel, useFocusable, type MicColor } from '../design-system';
 import { useShell } from './ShellContext';
 import { useAction } from '../input';
 
@@ -25,7 +25,15 @@ export function MicCheckOverlay({ onClose }: MicCheckOverlayProps) {
   });
 
   // Display either configuredMics (with status) or legacy mics list
-  const displayMics =
+  const displayMics: Array<{
+    number: number;
+    device_id: string;
+    device_name?: string;
+    channel: number;
+    color: MicColor;
+    gain?: number;
+    status: 'connected' | 'missing' | 'needs_identifying';
+  }> =
     configuredMics && configuredMics.length > 0
       ? configuredMics
       : mics.map((m, idx) => ({
@@ -33,7 +41,7 @@ export function MicCheckOverlay({ onClose }: MicCheckOverlayProps) {
           device_id: m.deviceId,
           device_name: m.deviceName || m.name,
           channel: m.channel,
-          color: m.color,
+          color: (idx === 0 ? 'cyan' : idx === 1 ? 'pink' : 'yellow') as MicColor,
           gain: m.gain,
           status: 'connected' as const,
         }));
@@ -53,7 +61,6 @@ export function MicCheckOverlay({ onClose }: MicCheckOverlayProps) {
             </div>
           ) : (
             displayMics.map((m) => {
-              const c = micColor(m.color || m.number);
               const statusLabel =
                 m.status === 'connected'
                   ? 'Connected'
@@ -77,7 +84,7 @@ export function MicCheckOverlay({ onClose }: MicCheckOverlayProps) {
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <MicTag mic={m.number} variant="number" size={36} />
+                      <MicTag mic={m.number} color={m.color} variant="number" size={36} />
                       <div className="flex flex-col">
                         <span className="text-xl font-bold text-white">Mic {m.number}</span>
                         <span className="text-sm text-white/50 truncate max-w-[280px]">
@@ -92,7 +99,7 @@ export function MicCheckOverlay({ onClose }: MicCheckOverlayProps) {
 
                   {m.status === 'connected' && (
                     <div className="mt-1">
-                      <MicLevel mic={m.number} level={level} live={level > 0} />
+                      <MicLevel mic={m.number} color={m.color} level={level} live={level > 0} />
                     </div>
                   )}
                 </div>

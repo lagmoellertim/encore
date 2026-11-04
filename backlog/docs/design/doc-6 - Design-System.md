@@ -20,9 +20,9 @@ The look of AuraKaraoke: dark like a stage after the house lights go down, one l
 | File | What it is |
 | --- | --- |
 | `tokens.json` | **Source of truth** for every visual value (copied from the reference design system). |
-| `tokens.css` | Generated CSS custom properties (`--stage`, `--mic-3`, `--space-5`, …) and `ah-text-*` type classes. Don't edit by hand. |
+| `tokens.css` | Generated CSS custom properties (`--stage`, `--mic-red`, `--space-5`, …) and `ah-text-*` type classes. Don't edit by hand. |
 | `after-hours.css` | Component styles (`ah-` prefix), ported from the reference `bundle.css`, plus app-side layout (`.ah-root`, `.ah-stage`, `.ah-screen`). |
-| `lib.ts` | Types (`Device`, `PadFamily`, `MicNumber`, `Song`, `Rating` …), `glyphs`, `padGlyphs`, `getGlyph()`, `micColor()`, `cx()`. |
+| `lib.ts` | Types (`Device`, `PadFamily`, `MicColor`, `MicNumber`, `Song`, `Rating` …), `glyphs`, `padGlyphs`, `getGlyph()`, `micColor()`, `micHex()`, `cx()`. |
 | `InputDevice.tsx` | Re-exports `InputDeviceProvider`, `useInputDevice()`, `useDevice()` (moved to `apps/desktop/src/input/` as part of the unified input router). |
 | `components/*.tsx` | The components, one file per group. |
 | `index.ts` | Public entry. Import everything from here. |
@@ -39,7 +39,7 @@ The look of AuraKaraoke: dark like a stage after the house lights go down, one l
 ```tsx
 // CSS / inline styles
 style={{ background: 'var(--surface)', color: 'var(--ink-soft)', borderRadius: 'var(--radius-xl)' }}
-style={{ color: micColor(mic) }}                    // never index mic colors by player
+style={{ color: micColor(color) }}                    // never index mic colors by player
 
 // Tailwind (layout glue only)
 className="bg-ah-surface text-ah-ink-soft rounded-ah-xl gap-ah-5 px-ah-safe-x"
@@ -148,5 +148,6 @@ The reference components are React 18 globals (`window.AfterHours`). Here they a
 - `ScoreCard` formats numbers in the player's locale (reference: en-US).
 - `Stage` and `Screen` (layout) are app-side additions.
 - Global `body` styles were dropped so legacy screens are unaffected; styles apply inside `.ah-root`.
+- App components that draw a mic color take an explicit `color: MicColor` prop next to `mic`, while reference previews pick a sample color from the mic number.
 
 If the reference design system changes, port the change here (tokens first), keeping these differences.

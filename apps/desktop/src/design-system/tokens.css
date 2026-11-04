@@ -29,14 +29,18 @@
   --pause-scrim: rgba(13,11,20,0.86);
   --note-target: rgba(245,242,250,0.14);
   --note-gold-target: rgba(255,201,77,0.22);
-  --mic-1: #4CC9F0;
-  --mic-2: #FF6FA5;
-  --mic-3: #FFB547;
-  --mic-4: #A78BFA;
-  --mic-5: #5EE6A8;
-  --mic-6: #FF7A59;
-  --mic-7: #7AA2FF;
-  --mic-8: #E879F9;
+  --mic-red: #FF4D5E;
+  --mic-blue: #5B8CFF;
+  --mic-green: #2FD45F;
+  --mic-yellow: #FFF04D;
+  --mic-orange: #FF8A3D;
+  --mic-purple: #9B6BFF;
+  --mic-pink: #FF8FC0;
+  --mic-cyan: #35D0F5;
+  --mic-white: #FFFFFF;
+  --mic-grey: #8E8F99;
+  --mic-mint: #6FEDC4;
+  --mic-magenta: #F050E6;
   /* Spacing & safe area */
   --space-1: 4px;
   --space-2: 8px;

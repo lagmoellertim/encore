@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { clamp, cx, initials, micColor, type MicNumber, type Part } from '../lib';
+import { clamp, cx, initials, micColor, type MicColor, type MicNumber, type Part } from '../lib';
 import { IconButton } from './actions';
 import { Icon } from './foundations';
 import { InputGlyph } from './input';
@@ -9,14 +9,16 @@ export interface AvatarProps {
   name?: string | null;
   /** Mic currently held: draws a ring in the MIC's color. */
   mic?: MicNumber | null;
+  /** Mic color; when holding a mic, the ring takes this color. */
+  color?: MicColor | null;
   size?: 's' | 'm' | 'l';
   /** Render as a "+N" overflow bubble. */
   more?: number;
   className?: string;
 }
 
-export function Avatar({ name, mic, size = 'm', more, className }: AvatarProps) {
-  const ring = mic ? `0 0 0 ${size === 's' ? 3 : 4}px ${micColor(mic)}` : undefined;
+export function Avatar({ name, mic, color, size = 'm', more, className }: AvatarProps) {
+  const ring = color ? `0 0 0 ${size === 's' ? 3 : 4}px ${micColor(color)}` : undefined;
   return (
     <span
       className={cx('ah-avatar', `ah-avatar-${size}`, !name && 'is-empty', more && 'is-more', className)}
@@ -32,6 +34,7 @@ export function Avatar({ name, mic, size = 'm', more, className }: AvatarProps) 
 
 export interface MicTagProps {
   mic: MicNumber;
+  color?: MicColor;
   /** `label`: mic icon + "Mic N" in the mic color. `number`: filled disc with the number. */
   variant?: 'label' | 'number';
   label?: string;
@@ -39,8 +42,8 @@ export interface MicTagProps {
   className?: string;
 }
 
-export function MicTag({ mic, variant = 'label', label, size, className }: MicTagProps) {
-  const c = micColor(mic || 1);
+export function MicTag({ mic, color, variant = 'label', label, size, className }: MicTagProps) {
+  const c = color ? micColor(color) : undefined;
   if (variant === 'number') {
     return <span className={cx('ah-micnum', className)} style={{ background: c, width: size, height: size }}>{mic}</span>;
   }
@@ -54,6 +57,7 @@ export function MicTag({ mic, variant = 'label', label, size, className }: MicTa
 
 export interface MicCardProps {
   mic: MicNumber;
+  color?: MicColor;
   /** Player holding this mic for the song, or null when it sits out. */
   player?: string | null;
   /** Duet only: shows the Part A/B toggle. */
@@ -70,16 +74,16 @@ export interface MicCardProps {
 }
 
 /** One card per connected mic on "Who's singing". */
-export function MicCard({ mic, player, part, focused, compact, emptyText, onSelect, onPrev, onNext, onTogglePart, className }: MicCardProps) {
-  const c = micColor(mic || 1);
+export function MicCard({ mic, color, player, part, focused, compact, emptyText, onSelect, onPrev, onNext, onTogglePart, className }: MicCardProps) {
+  const c = color ? micColor(color) : undefined;
   const has = !!player;
   return (
     <div className={cx('ah-miccard', 'ah-int', !has && 'is-empty', compact && 'is-compact', focused && 'ah-focused', className)}>
       <span className="ah-miccard-strip" style={{ background: c }} aria-hidden="true" />
       <button type="button" className="ah-miccard-main" onClick={onSelect} aria-label={`Mic ${mic}${has ? `, held by ${player}` : ', nobody'}`}>
-        <MicTag mic={mic} />
+        <MicTag mic={mic} color={color} />
         <span className="ah-miccard-who">
-          <Avatar name={has ? player : null} mic={has ? mic : null} size={compact ? 'm' : 'l'} />
+          <Avatar name={has ? player : null} mic={has ? mic : null} color={has ? color : null} size={compact ? 'm' : 'l'} />
           {has
             ? <span className="ah-miccard-name">{player}</span>
             : <span className="ah-miccard-empty">{emptyText || (focused ? 'Pick a singer below' : 'Sits this one out')}</span>}
@@ -101,6 +105,8 @@ export interface PlayerChipProps {
   name?: string;
   /** Mic held this song; the chip border and meta take the mic's color. */
   mic?: MicNumber | null;
+  /** Mic color; when holding a mic, the chip border and meta take this color. */
+  color?: MicColor | null;
   part?: Part;
   /** Songs sung tonight. 0 shows the highlighted "Hasn't sung yet". */
   turns?: number;
@@ -114,7 +120,7 @@ export interface PlayerChipProps {
 }
 
 /** A person in the party roster. Memoized for large rosters. */
-export const PlayerChip = memo(function PlayerChip({ name, mic, part, turns, meta, focused, add, onClick, ariaLabel, className }: PlayerChipProps) {
+export const PlayerChip = memo(function PlayerChip({ name, mic, color, part, turns, meta, focused, add, onClick, ariaLabel, className }: PlayerChipProps) {
   if (add) {
     return (
       <button type="button" className={cx('ah-chip', 'ah-int', 'is-add', focused && 'ah-focused', className)} onClick={onClick}>
@@ -124,6 +130,7 @@ export const PlayerChip = memo(function PlayerChip({ name, mic, part, turns, met
     );
   }
   const holds = !!mic;
+  const c = holds && color ? micColor(color) : undefined;
   const metaText = meta || (holds
     ? `Mic ${mic}${part ? ` · Part ${part}` : ''}`
     : turns === 0 ? 'Hasn’t sung yet' : turns ? `Sang ${turns}× this session` : '');
@@ -131,15 +138,15 @@ export const PlayerChip = memo(function PlayerChip({ name, mic, part, turns, met
     <button
       type="button"
       className={cx('ah-chip', 'ah-int', holds && 'is-holding', focused && 'ah-focused', className)}
-      style={holds ? { borderColor: micColor(mic!) } : undefined}
+      style={holds && c ? { borderColor: c } : undefined}
       onClick={onClick}
       aria-label={ariaLabel || name}
     >
-      <Avatar name={name} mic={mic} size="m" />
+      <Avatar name={name} mic={mic} color={color} size="m" />
       <span className="ah-chip-text">
         <span className="ah-chip-name">{name}</span>
         {metaText ? (
-          <span className={cx('ah-chip-meta', !holds && turns === 0 && 'is-fresh')} style={holds ? { color: micColor(mic!) } : undefined}>{metaText}</span>
+          <span className={cx('ah-chip-meta', !holds && turns === 0 && 'is-fresh')} style={holds && c ? { color: c } : undefined}>{metaText}</span>
         ) : null}
       </span>
     </button>
@@ -148,6 +155,7 @@ export const PlayerChip = memo(function PlayerChip({ name, mic, part, turns, met
 
 export interface MicLevelProps {
   mic: MicNumber;
+  color?: MicColor;
   label?: string;
   /** 0–1 */
   level?: number;
@@ -158,15 +166,16 @@ export interface MicLevelProps {
 }
 
 /** Horizontal level meter for one mic (mic checks, settings side panel). */
-export function MicLevel({ mic, label, level, live, delay, className }: MicLevelProps) {
+export function MicLevel({ mic, color, label, level, live, delay, className }: MicLevelProps) {
   const lvl = level != null ? clamp(level, 0, 1) : 1;
   const isLive = live !== false && lvl > 0;
+  const c = color ? micColor(color) : undefined;
   return (
     <div className={cx('ah-level', className)}>
-      <MicTag mic={mic} variant="number" />
+      <MicTag mic={mic} color={color} variant="number" />
       {label ? <span className="ah-level-label">{label}</span> : null}
       <div className="ah-level-track" role="meter" aria-label={`Mic ${mic} level`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(lvl * 100)}>
-        <div className={cx('ah-level-fill', isLive && 'is-live')} style={{ width: `${lvl * 100}%`, background: micColor(mic), animationDelay: `${delay || 0}s` }} />
+        <div className={cx('ah-level-fill', isLive && 'is-live')} style={{ width: `${lvl * 100}%`, background: c, animationDelay: `${delay || 0}s` }} />
       </div>
     </div>
   );
@@ -177,12 +186,14 @@ export interface PartyStatusProps {
   players: string[];
   /** one level 0–1 per connected mic */
   mics: number[];
+  /** Mic colors for the connected mics */
+  colors?: MicColor[];
   onParty?: () => void;
   className?: string;
 }
 
 /** Header status: avatar stack + player count, and a level bar per connected mic. */
-export function PartyStatus({ players, mics, onParty, className }: PartyStatusProps) {
+export function PartyStatus({ players, mics, colors, onParty, className }: PartyStatusProps) {
   const shown = players.slice(0, 3);
   const more = players.length - shown.length;
   return (
@@ -200,7 +211,10 @@ export function PartyStatus({ players, mics, onParty, className }: PartyStatusPr
       <div className="ah-status-chip is-mics" role="status" aria-label={`${mics.length} microphones connected`}>
         <Icon name="mic" size={24} style={{ color: 'var(--ink-soft)' }} />
         <span className="ah-micbars" aria-hidden="true">
-          {mics.map((lvl, i) => <span key={i} style={{ height: Math.round(8 + clamp(lvl, 0, 1) * 20), background: micColor(i + 1) }} />)}
+          {mics.map((lvl, i) => {
+            const c = colors?.[i] ? micColor(colors[i]) : undefined;
+            return <span key={i} style={{ height: Math.round(8 + clamp(lvl, 0, 1) * 20), background: c }} />;
+          })}
         </span>
         <span className="ah-status-title">{mics.length + (mics.length === 1 ? ' mic' : ' mics')}</span>
       </div>
@@ -210,7 +224,7 @@ export function PartyStatus({ players, mics, onParty, className }: PartyStatusPr
 
 export interface MicStripItem {
   number: number;
-  color?: string;
+  color?: MicColor;
   status: 'connected' | 'missing' | 'needs_identifying';
   level?: number;
 }
@@ -270,7 +284,7 @@ export function MicStrip({ mics = [], levels = {}, onOpenMicCheck, className }: 
       title="Mic check"
     >
       {sorted.map((m) => {
-        const c = micColor(m.color || m.number);
+        const c = m.color ? micColor(m.color) : undefined;
         const level = m.level ?? levels[m.number];
         const hasLevel = typeof level === 'number' && level > 0 && m.status === 'connected';
 

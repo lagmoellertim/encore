@@ -1,5 +1,5 @@
 import { memo, type Key, type ReactNode } from 'react';
-import { clamp, cx, micColor, type MicNumber, type Part, type Rating } from '../lib';
+import { clamp, cx, micColor, type MicColor, type MicNumber, type Part, type Rating } from '../lib';
 import { Icon } from './foundations';
 import { Avatar } from './people';
 
@@ -15,6 +15,7 @@ export function RatingPop({ rating = 'perfect', children, className }: RatingPop
 export interface ScoreCardProps {
   name: string;
   mic: MicNumber;
+  color?: MicColor;
   score: number | string;
   rank?: number;
   /** Rank 1 gets the gold badge unless this is false (e.g. a tie). */
@@ -25,13 +26,13 @@ export interface ScoreCardProps {
 }
 
 /** One per active mic, all in one row on the singing screen. */
-export const ScoreCard = memo(function ScoreCard({ name, mic, score, rank, leading, rating, ratingKey, className }: ScoreCardProps) {
-  const c = micColor(mic || 1);
+export const ScoreCard = memo(function ScoreCard({ name, mic, color, score, rank, leading, rating, ratingKey, className }: ScoreCardProps) {
+  const c = color ? micColor(color) : undefined;
   const shown = typeof score === 'number' ? (Math.round(score / 10) * 10).toLocaleString() : score;
   return (
     <div className={cx('ah-score', className)} aria-label={`${name}, mic ${mic}, ${shown} points${rank ? `, rank ${rank}` : ''}`}>
       <span className="ah-score-strip" style={{ background: c }} aria-hidden="true" />
-      <Avatar name={name} mic={mic} size="s" />
+      <Avatar name={name} mic={mic} color={color} size="s" />
       <span className="ah-score-text">
         <span className="ah-score-name"><span>{name}</span><span className="ah-score-mic" style={{ color: c }}>MIC {mic}</span></span>
         <span className="ah-score-value">{shown}</span>
@@ -56,6 +57,7 @@ export interface PitchNote {
 
 export interface PitchBubble {
   mic: MicNumber;
+  color?: MicColor;
   pitch: number;
   active?: boolean;
   /** recent pitches, newest first */
@@ -71,7 +73,7 @@ export interface PitchLaneProps {
   /** Omit for Together (single lane). */
   part?: Part;
   /** Singers on this part; empty means the guide vocal covers it. */
-  singers?: { name: string; mic: MicNumber }[];
+  singers?: { name: string; mic: MicNumber; color?: MicColor }[];
   height?: number;
   width?: number;
   nowX?: number;
@@ -106,14 +108,14 @@ export function PitchLane({ notes, now = 0, bubbles = [], part, singers = [], he
   const bubbleEls: ReactNode[] = [];
   const trails: ReactNode[] = [];
   bubbles.forEach((b, i) => {
-    const c = micColor(b.mic);
+    const c = b.color ? micColor(b.color) : undefined;
     const bx = nowX - i * 10;
     (b.trail || []).forEach((tp, k) => {
       const s = Math.max(6, 16 - k);
       trails.push(<span key={`t${i}-${k}`} className="ah-trail" style={{ left: Math.round(bx - (k + 1) * 15), top: Math.round(yOf(tp)), width: s, height: s, background: c, opacity: Number((0.7 - k * 0.055).toFixed(2)) }} />);
     });
     bubbleEls.push(
-      <span key={`b${i}`} className={cx('ah-bubble', b.active === false && 'is-idle')} style={{ left: bx, top: Math.round(yOf(b.pitch)), background: c, boxShadow: `0 0 0 3px ${c}` }}>{b.mic}</span>,
+      <span key={`b${i}`} className={cx('ah-bubble', b.active === false && 'is-idle')} style={{ left: bx, top: Math.round(yOf(b.pitch)), background: c, boxShadow: c ? `0 0 0 3px ${c}` : undefined }}>{b.mic}</span>,
     );
   });
   return (
@@ -126,7 +128,7 @@ export function PitchLane({ notes, now = 0, bubbles = [], part, singers = [], he
       {bubbleEls}
       <span className="ah-lane-label">
         {part ? <span className="ah-part">Part {part}</span> : null}
-        {singers.map((s, i) => <span key={i} className="ah-lane-who"><i style={{ background: micColor(s.mic) }} />{s.name}</span>)}
+        {singers.map((s, i) => <span key={i} className="ah-lane-who"><i style={{ background: s.color ? micColor(s.color) : undefined }} />{s.name}</span>)}
         {singers.length === 0 ? <span className="ah-lane-guide">Guide vocal sings this part</span> : null}
       </span>
     </section>

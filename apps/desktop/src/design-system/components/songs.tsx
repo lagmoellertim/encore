@@ -1,5 +1,5 @@
 import { memo, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { clamp, cx, micColor, type MicNumber, type Song, type SongArtSpec } from '../lib';
+import { clamp, cx, micColor, type MicColor, type MicNumber, type Song, type SongArtSpec } from '../lib';
 import { Icon, type IconProps } from './foundations';
 
 export interface SongArtProps {
@@ -112,15 +112,19 @@ export interface TagProps {
   icon?: IconProps['name'];
   /** mic dots to show, e.g. [1,2] for a duet */
   mics?: MicNumber[];
+  colors?: MicColor[];
   children?: ReactNode;
   className?: string;
 }
 
 /** Meta chip: year, genre, length, Duet. */
-export function Tag({ tone = 'default', icon, mics, children, className }: TagProps) {
+export function Tag({ tone = 'default', icon, mics, colors, children, className }: TagProps) {
+  const dots = colors || (mics ? (mics.map(() => undefined) as Array<MicColor | undefined>) : null);
   return (
     <span className={cx('ah-tag', tone !== 'default' && `ah-tag-${tone}`, className)}>
-      {mics ? mics.map((m, i) => <span key={i} className="ah-tag-dot" style={{ background: micColor(m) }} />) : null}
+      {dots ? dots.map((col, i) => (
+        <span key={i} className="ah-tag-dot" style={{ background: col ? micColor(col) : undefined }} />
+      )) : null}
       {icon ? <Icon name={icon} size={20} /> : null}
       {children}
     </span>

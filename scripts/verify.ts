@@ -131,8 +131,16 @@ async function main() {
   execSync('cargo test --workspace', { stdio: 'inherit', env });
 
   console.log('===> [1.5/4] Checking IPC bindings freshness...');
+  const bindingsPath = path.resolve('apps/desktop/src/ipc/bindings.ts');
+  const debugBindingsPath = path.resolve('apps/desktop/src/ipc/debug_bindings.ts');
+  const beforeBindings = fs.readFileSync(bindingsPath, 'utf8');
+  const beforeDebugBindings = fs.readFileSync(debugBindingsPath, 'utf8');
   execSync('cargo run --bin export_bindings', { stdio: 'inherit', env });
-  execSync('git diff --exit-code apps/desktop/src/ipc/bindings.ts apps/desktop/src/ipc/debug_bindings.ts', { stdio: 'inherit', env });
+  const afterBindings = fs.readFileSync(bindingsPath, 'utf8');
+  const afterDebugBindings = fs.readFileSync(debugBindingsPath, 'utf8');
+  if (beforeBindings !== afterBindings || beforeDebugBindings !== afterDebugBindings) {
+    throw new Error('IPC bindings are stale. Run cargo run --bin export_bindings or pnpm bindings.');
+  }
 
   console.log('===> [2/4] Building Desktop App (TypeScript + Vite) & Checking Leaks...');
   execSync('pnpm --filter aura-desktop build', { stdio: 'inherit', env });

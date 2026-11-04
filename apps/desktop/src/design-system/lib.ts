@@ -4,10 +4,11 @@
 /** Which input the player last used. Drives every glyph in the UI. */
 export type Device = 'pad' | 'key' | 'mouse';
 
-import type { PadFamily } from '../ipc/bindings';
+import type { PadFamily, MicColor } from '../ipc/bindings';
+import tokens from './tokens.json';
 
 /** Controller family of the last-used pad, as the Rust gamepad service reports it. */
-export type { PadFamily };
+export type { PadFamily, MicColor };
 
 /** Families with their own pad labels. Steam pads show Xbox labels in v1 (UI/UX Guidelines, Backlog doc-5, §4). */
 type LabelFamily = Exclude<PadFamily, 'steam'>;
@@ -171,32 +172,33 @@ export function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
-export const PALETTE_HEX: Record<string, string> = {
-  cyan: '#4CC9F0',
-  pink: '#FF6FA5',
-  amber: '#FFB547',
-  violet: '#A78BFA',
-  mint: '#5EE6A8',
-  coral: '#FF7A59',
-  blue: '#7AA2FF',
-  magenta: '#E879F9',
-  yellow: '#FACC15',
-  orange: '#FB923C',
-  white: '#FFFFFF',
-  grey: '#9CA3AF',
-};
+const micTokens = tokens.color.tokens.filter((t) => t.name.startsWith('mic-'));
 
-/** CSS color for mic `n` or palette color string (cycles after 8 if numbered). Always show the mic number next to it. */
-export function micColor(n: MicNumber | string): string {
-  if (typeof n === 'string') {
-    if (n.startsWith('#') || n.startsWith('rgb') || n.startsWith('var(')) return n;
-    if (PALETTE_HEX[n.toLowerCase()]) return PALETTE_HEX[n.toLowerCase()];
-    const parsed = parseInt(n, 10);
-    if (!isNaN(parsed)) n = parsed;
-    else return n;
-  }
-  const i = ((Math.max(1, n as number) - 1) % 8) + 1;
-  return `var(--mic-${i})`;
+/** All 12 palette colors in order from tokens.json with key and hex. */
+export const MIC_COLORS: MicColor[] = micTokens.map(
+  (t) => t.name.replace(/^mic-/, '') as MicColor,
+);
+
+export const MIC_COLOR_ENTRIES: Array<{ key: MicColor; hex: string }> = micTokens.map((t) => ({
+  key: t.name.replace(/^mic-/, '') as MicColor,
+  hex: t.value,
+}));
+
+const MIC_HEX_MAP = new Map<string, string>(
+  MIC_COLOR_ENTRIES.map((e) => [e.key, e.hex]),
+);
+
+/** Hex value for a mic color key, derived from tokens.json with no hard-coded hex. */
+export function micHex(key: MicColor | string): string {
+  return MIC_HEX_MAP.get(key.toLowerCase()) || '#5B8CFF';
+}
+
+/**
+ * CSS custom property for a mic color key: `var(--mic-<key>)`.
+ * Accepts ONLY palette keys.
+ */
+export function micColor(key: MicColor): string {
+  return `var(--mic-${key})`;
 }
 
 export function initials(name?: string | null): string {

@@ -10,6 +10,7 @@ export type {
   SongStatus,
   SongSummary,
   Mic,
+  MicColor,
   MicStatus,
   MicLevel,
   MicLevelsEvent,

@@ -13,6 +13,7 @@ import {
   LibraryScanProgressEvent,
   AudioDeviceInfo,
   Mic,
+  MicColor,
   MicLevelsEvent,
   MicPitchEvent,
   MicsChangedEvent,
@@ -355,7 +356,7 @@ export async function micsList(): Promise<Mic[]> {
   return [];
 }
 
-export async function micAdd(deviceId: string, channel: number, color?: string | null): Promise<number> {
+export async function micAdd(deviceId: string, channel: number, color?: MicColor | null): Promise<number> {
   if (isTauri()) {
     return await unwrap(commands.micAdd(deviceId, channel, color || null));
   }
@@ -374,7 +375,7 @@ export async function micSetGain(number: number, gain: number): Promise<void> {
   }
 }
 
-export async function micSetColor(number: number, color: string): Promise<void> {
+export async function micSetColor(number: number, color: MicColor): Promise<void> {
   if (isTauri()) {
     await unwrap(commands.micSetColor(number, color));
   }

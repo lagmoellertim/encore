@@ -2,9 +2,9 @@
 // Use it to eyeball components against the After Hours design system after changing them.
 import { useState, useEffect } from 'react';
 import {
-  Avatar, Button, DifficultyMeter, IconButton, InputGlyph, LetterRail, LyricLine, MicCard, MicLevel, Notice, PartyStatus,
+  Avatar, Button, DifficultyMeter, IconButton, InputGlyph, LetterRail, LyricLine, MicCard, MicLevel, MicTag, Notice, PartyStatus,
   Picker, PitchLane, PlayerChip, ScoreCard, Screen, Segmented, SettingRow, Slider, SongTile, Stage, StarRating, TabBar, Tag, Toggle,
-  Overlay, Toast, MicStrip, KeyButton, SideNav,
+  Overlay, Toast, MicStrip, KeyButton, SideNav, MIC_COLORS,
   type Song, type MicStripItem,
 } from '.';
 import { FocusGalleryTest } from './FocusGalleryTest';
@@ -39,18 +39,20 @@ export default function Gallery() {
   const sample4Mics: MicStripItem[] = [
     { number: 1, color: 'cyan', status: 'connected', level: 0.7 },
     { number: 2, color: 'pink', status: 'missing' },
-    { number: 3, color: 'amber', status: 'needs_identifying' },
-    { number: 4, color: 'violet', status: 'connected', level: 0.2 },
+    { number: 3, color: 'yellow', status: 'needs_identifying' },
+    { number: 4, color: 'purple', status: 'connected', level: 0.2 },
   ];
 
-  const sample8Mics: MicStripItem[] = Array.from({ length: 8 }, (_, i) => ({
+  const sample8Mics: MicStripItem[] = MIC_COLORS.slice(0, 8).map((color, i) => ({
     number: i + 1,
+    color,
     status: 'connected',
     level: i % 2 === 0 ? 0.4 : 0,
   }));
 
-  const sample12Mics: MicStripItem[] = Array.from({ length: 12 }, (_, i) => ({
+  const sample12Mics: MicStripItem[] = MIC_COLORS.map((color, i) => ({
     number: i + 1,
+    color,
     status: i === 4 ? 'missing' : 'connected',
   }));
 
@@ -69,7 +71,7 @@ export default function Gallery() {
             <Button variant="secondary" size="m" onClick={() => setGalleryMode('focus')}>
               Focus Test
             </Button>
-            <PartyStatus players={['Ana', 'Ben', 'Cleo', 'Dev', 'Eli', 'Fay', 'Gus']} mics={[0.6, 0.3, 0.8, 0.1]} />
+            <PartyStatus players={['Ana', 'Ben', 'Cleo', 'Dev', 'Eli', 'Fay', 'Gus']} mics={[0.6, 0.3, 0.8, 0.1]} colors={['cyan', 'pink', 'yellow', 'purple']} />
           </div>
         }
         hints={[
@@ -87,7 +89,7 @@ export default function Gallery() {
             {SONGS.map((s, i) => <div key={i} style={{ width: 220 }}><SongTile song={s} focused={i === 1} duet={i === 2} favorite={i === 1} /></div>)}
             <LetterRail available="ABCMNPS" active="M" height={300} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div style={{ display: 'flex', gap: 12 }}><Tag>2019</Tag><Tag>Pop</Tag><Tag mics={[1, 2]}>Duet</Tag></div>
+              <div style={{ display: 'flex', gap: 12 }}><Tag>2019</Tag><Tag>Pop</Tag><Tag mics={[1, 2]} colors={['cyan', 'pink']}>Duet</Tag></div>
               <DifficultyMeter level={3} />
               <StarRating value={4} />
               <div style={{ display: 'flex', gap: 16 }}><Button action="confirm" icon="mic">Sing this</Button><IconButton icon="heart" label="Favorite" pressed /></div>
@@ -95,11 +97,11 @@ export default function Gallery() {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start' }}>
-            <MicCard mic={1} player="Ana" part="A" focused />
-            <MicCard mic={2} player={null} part="B" />
+            <MicCard mic={1} color="cyan" player="Ana" part="A" focused />
+            <MicCard mic={2} color="pink" player={null} part="B" />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <PlayerChip name="Ben" turns={0} />
-              <PlayerChip name="Ana" mic={1} part="A" />
+              <PlayerChip name="Ana" mic={1} color="cyan" part="A" />
               <PlayerChip add="Guest" />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: 620 }}>
@@ -108,24 +110,36 @@ export default function Gallery() {
               <SettingRow label="Volume" focused><Slider value={vol} onChange={setVol} label="Volume" /></SettingRow>
               <SettingRow label="Background"><Picker options={['Music video', 'Artwork', 'Plain']} value={pick} onChange={setPick} label="Background" /></SettingRow>
               <SettingRow label="Live score"><Toggle checked={on} onChange={setOn} label="Live score" /></SettingRow>
-              <MicLevel mic={3} label="Mic 3" level={0.6} />
+              <MicLevel mic={3} color="yellow" label="Mic 3" level={0.6} />
             </div>
           </div>
           <div style={{ display: 'flex', gap: 16 }}>
-            <ScoreCard name="Ana" mic={1} score={8420} rank={1} rating="perfect" />
-            <ScoreCard name="Ben" mic={2} score={7310} rank={2} />
-            <ScoreCard name="Cleo" mic={3} score={5120} rank={3} />
-            <Avatar name="Dev" mic={4} size="l" />
+            <ScoreCard name="Ana" mic={1} color="cyan" score={8420} rank={1} rating="perfect" />
+            <ScoreCard name="Ben" mic={2} color="pink" score={7310} rank={2} />
+            <ScoreCard name="Cleo" mic={3} color="yellow" score={5120} rank={3} />
+            <Avatar name="Dev" mic={4} color="purple" size="l" />
           </div>
           <PitchLane
             part="A"
             now={2}
             height={200}
-            singers={[{ name: 'Ana', mic: 1 }, { name: 'Cleo', mic: 3 }]}
+            singers={[{ name: 'Ana', mic: 1, color: 'cyan' }, { name: 'Cleo', mic: 3, color: 'yellow' }]}
             notes={[{ start: 0.5, dur: 1, pitch: 4 }, { start: 1.6, dur: 1.2, pitch: 6 }, { start: 3, dur: 1.5, pitch: 8, gold: true }, { start: 4.8, dur: 1, pitch: 5 }]}
-            bubbles={[{ mic: 1, pitch: 6, trail: [6, 5.8, 5.5, 5] }, { mic: 3, pitch: 5, trail: [5, 5, 4.6] }]}
+            bubbles={[{ mic: 1, color: 'cyan', pitch: 6, trail: [6, 5.8, 5.5, 5] }, { mic: 3, color: 'yellow', pitch: 5, trail: [5, 5, 4.6] }]}
           />
           <LyricLine part="A" leadIn={0} syllables={[{ text: 'Round ', wipe: 1 }, { text: 'and ', wipe: 1 }, { text: 'round ', wipe: 0.4 }, { text: 'we go' }]} next="Next line comes in small" />
+          {/* 12 Mic Ring Colors */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <span className="ah-text-title-m">Mic ring palette (12 colors)</span>
+            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+              {MIC_COLORS.map((color, i) => (
+                <div key={color} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, minWidth: 80 }}>
+                  <MicTag mic={i + 1} color={color} variant="number" size={44} />
+                  <span className="ah-text-caption" style={{ textTransform: 'capitalize' }}>{color}</span>
+                </div>
+              ))}
+            </div>
+          </div>
           {/* MicStrip states */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <span className="ah-text-title-m">MicStrip</span>

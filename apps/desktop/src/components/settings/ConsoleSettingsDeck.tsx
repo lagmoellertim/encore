@@ -24,6 +24,7 @@ import {
   PITCH_DIFFICULTY_CONFIGS,
   Mic as RustMic,
 } from '../../types';
+import { micHex, MIC_COLOR_ENTRIES, type MicColor } from '../../design-system';
 import {
   fetchAudioDevices,
   getLibraryFolders,
@@ -84,21 +85,6 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
   const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
   const [libraryFolders, setLibraryFolders] = useState<string[]>([]);
 
-  const PALETTE_HEX: Record<string, string> = {
-    cyan: '#4CC9F0',
-    pink: '#FF6FA5',
-    amber: '#FFB547',
-    violet: '#A78BFA',
-    mint: '#5EE6A8',
-    coral: '#FF7A59',
-    blue: '#7AA2FF',
-    magenta: '#E879F9',
-    yellow: '#FACC15',
-    orange: '#FB923C',
-    white: '#FFFFFF',
-    grey: '#9CA3AF',
-  };
-
   const [registryMics, setRegistryMics] = useState<RustMic[]>([]);
 
   const syncRegistryMics = (list: RustMic[]) => {
@@ -110,7 +96,7 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
         deviceId: m.device_id,
         deviceName: m.device_name,
         channel: m.channel,
-        color: m.color.startsWith('#') ? m.color : (PALETTE_HEX[m.color] || '#4CC9F0'),
+        color: m.color.startsWith('#') ? m.color : micHex(m.color),
         gain: m.gain,
       }));
       onChangeMics(mapped);
@@ -164,7 +150,7 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
     }
   };
 
-  const handleSetMicColor = async (micNum: number, colorName: string) => {
+  const handleSetMicColor = async (micNum: number, colorName: MicColor) => {
     try {
       await micSetColor(micNum, colorName);
       const updated = await micsList();
@@ -194,7 +180,7 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
     }
   };
 
-  const handleChangeDevice = async (micNum: number, newDeviceId: string, newChannel: number, color: string) => {
+  const handleChangeDevice = async (micNum: number, newDeviceId: string, newChannel: number, color: MicColor) => {
     try {
       await micRemove(micNum);
       await micAdd(newDeviceId, newChannel, color);
@@ -412,7 +398,7 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
                     const isTesting = testingMicId === micId;
                     const hexColor = mic.color.startsWith('#')
                       ? mic.color
-                      : PALETTE_HEX[mic.color] || '#4CC9F0';
+                      : micHex(mic.color);
 
                     return (
                       <div
@@ -474,18 +460,18 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
                           <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-2">
                             Color:
                           </span>
-                          {Object.entries(PALETTE_HEX).slice(0, 8).map(([colorName, hex]) => {
-                            const isSelected = mic.color === colorName || mic.color === hex;
+                          {MIC_COLOR_ENTRIES.map(({ key, hex }) => {
+                            const isSelected = mic.color === key || mic.color === hex;
                             return (
                               <button
-                                key={colorName}
+                                key={key}
                                 type="button"
-                                onClick={() => handleSetMicColor(mic.number, colorName)}
+                                onClick={() => handleSetMicColor(mic.number, key)}
                                 className={`w-5 h-5 rounded-full transition-transform cursor-pointer ${
                                   isSelected ? 'scale-125 ring-2 ring-white ring-offset-2 ring-offset-black' : 'opacity-70 hover:opacity-100 hover:scale-110'
                                 }`}
                                 style={{ backgroundColor: hex }}
-                                title={colorName}
+                                title={key}
                               />
                             );
                           })}
