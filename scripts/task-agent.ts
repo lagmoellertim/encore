@@ -183,10 +183,13 @@ Rules:
 function runAgent(base: string, resumeWith: string[]): void {
   const mode = values.headless ? '-p' : '-i';
   if (!values.headless) log('Quit the agent when it is finished. Landing starts then.');
-  const res = spawnSync(AGENT, ['--dangerously-skip-permissions', mode, agentPrompt(base, resumeWith)], {
-    cwd: wsDir,
-    stdio: 'inherit',
-  });
+  // Trusts this workspace for this session only, so deleted workspaces don't pile up in settings.json.
+  const settings = JSON.stringify({ trustedWorkspaces: [fs.realpathSync(wsDir)] });
+  const res = spawnSync(
+    AGENT,
+    ['--dangerously-skip-permissions', '--settings', settings, mode, agentPrompt(base, resumeWith)],
+    { cwd: wsDir, stdio: 'inherit' },
+  );
   if (res.error) fail(`Could not start ${AGENT}: ${res.error.message}. The workspace stays at .workspace/${name}.`);
   log(`Agent exited with status ${res.status}.`);
 }
