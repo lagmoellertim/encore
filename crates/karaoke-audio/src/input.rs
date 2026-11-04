@@ -552,6 +552,14 @@ pub fn start_mic_pitch_tracking(
     start_mic_pitch_tracking_full(device_id, channel, None, pitch_sender)
 }
 
+static FAKE_MIC_REWIND_REQUEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Rewind all active fake microphone streams back to audio sample 0.
+/// Used in debug/testing to synchronize fake mic audio with song playback.
+pub fn rewind_fake_mics() {
+    FAKE_MIC_REWIND_REQUEST.store(true, Ordering::SeqCst);
+}
+
 fn start_fake_mic_stream_internal(
     path: &str,
     channel: Option<u32>,
@@ -607,6 +615,11 @@ fn start_fake_mic_stream_internal(
         let mut cursor = 0;
 
         while running_clone.load(Ordering::Relaxed) {
+            if FAKE_MIC_REWIND_REQUEST.swap(false, Ordering::SeqCst) {
+                cursor = 0;
+                next_tick = std::time::Instant::now();
+            }
+
             let now = std::time::Instant::now();
             if next_tick > now {
                 std::thread::sleep(next_tick - now);

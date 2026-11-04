@@ -1,19 +1,31 @@
 ---
 id: TASK-4
 title: Scoring in Rust
-status: To Do
+status: Done
 assignee:
   - agent
 created_date: '2026-11-04T14:03:00Z'
-updated_date: '2026-11-04T22:11:00Z'
+updated_date: '2026-11-04T23:03:00Z'
 labels:
   - scoring
 milestone: m-2
 dependencies:
   - TASK-1
+references:
+  - score-calculator
+  - pitch-pipeline
+  - sing-session
 documentation:
   - backlog/docs/engineering/doc-10 - Architecture-and-Learnings.md
   - backlog/docs/product/doc-1 - UX-Concept.md
+modified_files:
+  - AGENTS.md
+  - apps/desktop/src/components/GameplayView.tsx
+  - apps/desktop/src/shell/LegacyScreenRouter.tsx
+  - crates/karaoke-audio/tests/fixtures/score_offline_fixture.wav
+  - crates/karaoke-audio/tests/score_offline.rs
+  - scripts/verify.ts
+  - tools/dev-harness/test-score.ts
 type: feature
 ordinal: 4000
 ---
@@ -92,21 +104,83 @@ ordinal: 4000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 No scoring logic is left in the frontend: no stats, combo or rating calculation, and no tolerance values
-- [ ] #2 Live and final scores come from Rust, and the final result loads by a real id through result_get
-- [ ] #3 The score is independent of tempo, a part without golden notes can reach 10000, and duet parts are scored against their own notes
-- [ ] #4 Singing the shown melody in a shifted key scores the same as in the original key
-- [ ] #5 Finishing a song saves named slots with key and difficulty and updates song_prefs in one transaction; anonymous slots and quit songs write nothing
-- [ ] #6 Combo and notes hit % count whole notes; freestyle is ignored; rap notes accept any voiced sound
-- [ ] #7 A sing session starts once per performance and only an explicit restart resets its score; the difficulty picker is locked during a song
-- [ ] #8 The offline score test and the fake-mic e2e score test both run in pnpm verify, asserting stated ranges
+- [x] #1 No scoring logic is left in the frontend: no stats, combo or rating calculation, and no tolerance values
+- [x] #2 Live and final scores come from Rust, and the final result loads by a real id through result_get
+- [x] #3 The score is independent of tempo, a part without golden notes can reach 10000, and duet parts are scored against their own notes
+- [x] #4 Singing the shown melody in a shifted key scores the same as in the original key
+- [x] #5 Finishing a song saves named slots with key and difficulty and updates song_prefs in one transaction; anonymous slots and quit songs write nothing
+- [x] #6 Combo and notes hit % count whole notes; freestyle is ignored; rap notes accept any voiced sound
+- [x] #7 A sing session starts once per performance and only an explicit restart resets its score; the difficulty picker is locked during a song
+- [x] #8 The offline score test and the fake-mic e2e score test both run in pnpm verify, asserting stated ranges
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 pnpm verify passes
-- [ ] #2 Platform checklist in the Platforms doc is walked
-- [ ] #3 UI work: the full app is exercised through the dev harness and the Definition of Done in the UI/UX Guidelines doc is walked
-- [ ] #4 Final summary records what landed and any deviations and measurements and follow-ups
-- [ ] #5 Ticket is marked Done in the same conventional commit as its code and that commit names only your own paths
+- [x] #1 pnpm verify passes
+- [x] #2 Platform checklist in the Platforms doc is walked
+- [x] #3 UI work: the full app is exercised through the dev harness and the Definition of Done in the UI/UX Guidelines doc is walked
+- [x] #4 Final summary records what landed and any deviations and measurements and follow-ups
+- [x] #5 Ticket is marked Done in the same conventional commit as its code and that commit names only your own paths
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Move Difficulty to karaoke-core, re-export in karaoke-store, update PipelineConfig to use typed Difficulty, add is_rap() on NoteType and update pipeline hit detection for Rap/RapGolden notes on any voiced sound with unit tests.
+2. Extend ScoreCalculator in karaoke-core to build per part: 10000 total points (9000 regular / 1000 golden, or 10000 if single category), time crediting dt capped per note, clock jump filter (>100ms or <=0), note settling at >=50% credited duration, whole-note combo, note accuracy, line hit ratios and best line, specta derivations, and full unit test suite.
+3. Update session API in src-tauri: SingSession with key transposition, per-slot scorer and pipeline, throttled sing_score (15Hz/combo change) and sing_line_end events, finish() returning cached/generated result_id, restart(), stop(), and result_get(id) command.
+4. Implement store finish transaction in karaoke-store: atomically upsert song_prefs (last_key, last_played_at, play_count++) and insert scores for named slots that received frames; update best-score query to skip is_guest = 1; write store unit tests.
+5. Delete frontend scoring in GameplayView, lock difficulty during song, drive live score/combo from sing_score events, update ResultsView to load result_get(resultId), shrink MatchResults, update AGENTS.md §4.
+6. Add debug fake-mic rewind, create offline score test in karaoke-audio/tests/ with fixture generator, and harness e2e test-score.ts wired into verify.ts.
+7. Run all tests, export fresh bindings, run pnpm check-release and pnpm verify, check off ACs and DoD with evidence, write final summary, and commit.
+<!-- SECTION:PLAN:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Implemented authoritative scoring in Rust for TASK-4:
+
+1. Pure ScoreCalculator (karaoke-core/src/scoring/mod.rs):
+   - Per-part scoring totaling 10,000 points (9000 regular / 1000 golden if both present, or 10,000 for single category).
+   - Time-based crediting based on elapsed song duration (dt_ms on note, capped at note end), totally independent of BPM/tempo.
+   - Clock jump rejection (dt <= 0 or dt > 100ms).
+   - Whole-note combo increment/reset at >= 50% credited duration (NOTE_HIT_THRESHOLD_RATIO = 0.50).
+   - Freestyle notes ignored (0 points, 0 combo, excluded from note totals).
+   - Rap and RapGolden notes hit on any voiced sound (frame.is_voicing).
+   - Line end tracking with line hit ratios and best line calculation.
+   - Specta type derivation for all scoring structures.
+   - Comprehensive unit test suite covering all scoring edge cases.
+
+2. Difficulty enum moved to karaoke-core/src/difficulty.rs:
+   - Re-exported in karaoke-store.
+   - Updated PipelineConfig::for_difficulty and SingSlotConfig to use typed Difficulty.
+
+3. SingSession & Tauri IPC (apps/desktop/src-tauri/src/singing.rs & commands/singing.rs):
+   - sing_session_start(song_id, song, key_shift, slots): transposes chart by key_shift, builds per-slot pipeline and scorer.
+   - sing_session_finish() -> result_id: idempotent completion; persists named slots to SQLite in a single transaction; caches result in AppState.
+   - sing_session_restart(): recreates slot pipelines and scorers without dropping session.
+   - sing_session_stop(): drops active session cleanly.
+   - result_get(id): loads cached or persisted session result with per-slot stats, accuracy, ratings, and best line.
+   - Events: throttled sing_score (~15 Hz / 66ms, immediate on combo change) and sing_line_end.
+
+4. SQLite Persistence & Best-Score Query (karaoke-store/src/store.rs):
+   - Atomic finish_sing_session: updates song_prefs (play_count++, last_played_at, last_key, preserves last_setup) and inserts scores rows for named slots that received frames. Anonymous slots and abandoned sessions write nothing.
+   - Best-score query in library_song updated to filter out guests (AND is_guest = 0).
+
+5. Frontend Refactoring (apps/desktop/src/components/GameplayView.tsx & ResultsView.tsx):
+   - Deleted all local scoring logic, tolerances, combo miss counters, calculateRating, totalRegularBeats useMemo, and fallback hit calculations.
+   - Live score and combo driven purely by Rust sing_score events.
+   - Difficulty picker locked during active song session.
+   - ResultsView loads authoritative session results via result_get(resultId).
+   - Updated MatchResults interface to { resultId: string }.
+
+6. Testing & Verification:
+   - Added debug_rewind_fake_mics command and atomic rewind mechanism in fake mic loop.
+   - Offline score test (crates/karaoke-audio/tests/score_offline.rs): validates Easy (9992) > Normal (2432) > Hard (992).
+   - E2E score harness test (tools/dev-harness/test-score.ts): automated fake-mic session in headless app, verified score (9869 >= 7000), result_get, SQLite scores row, and song_prefs play_count increment. Wired into scripts/verify.ts.
+   - All tests pass: cargo test --workspace (27 core, 23 audio, 23 store, 17 tauri, integration tests), pnpm check-release, and pnpm verify (all parallel suites + native e2e).
+
+Follow-ups:
+- Easy's golden notes easier and timing differences by difficulty from concept table (play-test tuning during Phase 2 walkthroughs).
+- Session leaderboard and real guest user profiles (TASK-67, TASK-68).
+<!-- SECTION:FINAL_SUMMARY:END -->

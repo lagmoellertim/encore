@@ -97,7 +97,7 @@ karaoke_ai/
                                     # engineering/ (platforms, DSP & post-mortems, song format) · process/ · screens/
 ```
 
-**Where pitch logic actually lives:** raw pitch detection is Rust (`karaoke-core/src/pitch`, fed by `karaoke-audio/src/input.rs`). The post-processing that the invariants in §6 protect (register offset, plosive floor, latency compensation, smoothing, glitch detection) is in **`karaoke-core/src/pitch/pipeline.rs`**, run per mic by `apps/desktop/src-tauri/src/singing.rs`. `apps/desktop/src/components/GameplayView.tsx` receives the results as `sing_frame` events: it draws them, records glitches for the HUD, and still adds up the score until TASK-4 moves scoring to Rust.
+**Where pitch and scoring logic actually live:** raw pitch detection is Rust (`karaoke-core/src/pitch`, fed by `karaoke-audio/src/input.rs`). The post-processing that the invariants in §6 protect (register offset, plosive floor, latency compensation, smoothing, glitch detection) is in **`karaoke-core/src/pitch/pipeline.rs`**, and scoring is in **`karaoke-core/src/scoring/mod.rs`** (10,000 pts/part, tempo-independent, golden split, note threshold, combo, best-line), run per mic slot by `apps/desktop/src-tauri/src/singing.rs`. `apps/desktop/src/components/GameplayView.tsx` receives the results as `sing_frame` and `sing_score` events: it draws them, records glitches for the HUD, and displays the authoritative Rust-calculated scores.
 
 ---
 

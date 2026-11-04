@@ -1,9 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Trophy, RotateCcw, Home, Star, Target, Zap, Award, Crown, Swords, Gauge } from 'lucide-react';
-import { MatchResults, SongSummary, PITCH_DIFFICULTY_CONFIGS } from '../types';
+import { Trophy, RotateCcw, Home, Target, Zap, Crown, Gauge } from 'lucide-react';
+import { MatchResults, SongSummary, PITCH_DIFFICULTY_CONFIGS, SingSessionResult, RatingGrade } from '../types';
 import { ControllerHints, ControllerHintItem } from './ControllerHints';
 import { useGameInput } from '../hooks/useGameInput';
+import { resultGet } from '../services/api';
+
+const RATING_TITLES: Record<RatingGrade, string> = {
+  ToneDeaf: 'Tone Deaf',
+  Amateur: 'Amateur',
+  Wannabe: 'Wannabe',
+  Hopeful: 'Hopeful',
+  RisingStar: 'Rising Star',
+  LeadSinger: 'Lead Singer',
+  Superstar: 'Superstar',
+};
+
+const DEFAULT_MIC_COLORS = ['#06B6D4', '#EC4899', '#8B5CF6', '#F59E0B', '#10B981', '#3B82F6', '#F97316', '#E11D48'];
 
 interface ResultsViewProps {
   results: MatchResults;
@@ -19,6 +32,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   onBackToLibrary,
 }) => {
   const [selectedBtnIdx, setSelectedBtnIdx] = useState(1); // Default focused on "Sing Again"
+  const [sessionResult, setSessionResult] = useState<SingSessionResult | null>(null);
 
   useEffect(() => {
     confetti({
@@ -27,7 +41,15 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       origin: { y: 0.6 },
       colors: ['#06B6D4', '#EC4899', '#8B5CF6', '#F59E0B'],
     });
-  }, []);
+
+    if (results.resultId) {
+      resultGet(results.resultId)
+        .then(setSessionResult)
+        .catch((err) => {
+          console.warn('[ResultsView] Failed to load session result:', err);
+        });
+    }
+  }, [results.resultId]);
 
   useGameInput({
     onNavigate: (dir) => {
@@ -53,22 +75,28 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     { gamepadBtn: 'D-Pad', keyboardKey: '←/→', label: 'Choose' },
   ];
 
-  const singers = results.singers && results.singers.length > 0 ? results.singers : [
-    {
-      player: results.p1Config,
-      mic: { id: 'mic-1', name: 'Microphone 1', color: results.p1Config.color || '#06B6D4', deviceId: '', deviceName: '', channel: 1 },
-      stats: results.p1,
-      trackNumber: 1,
-    },
-    ...(results.p2 && results.p2Config ? [{
-      player: results.p2Config,
-      mic: { id: 'mic-2', name: 'Microphone 2', color: results.p2Config.color || '#EC4899', deviceId: '', deviceName: '', channel: 2 },
-      stats: results.p2,
-      trackNumber: 2,
-    }] : []),
-  ];
+  const slots = sessionResult?.slots || [];
+  const singers = slots.map((slot, idx) => {
+    const name = slot.singer.type === 'named' ? slot.singer.name : `Singer ${slot.mic_number || idx + 1}`;
+    const color = DEFAULT_MIC_COLORS[(slot.mic_number - 1) % DEFAULT_MIC_COLORS.length] || '#06B6D4';
+    const ratingStr = RATING_TITLES[slot.stats.rating] || slot.stats.rating;
+    return {
+      name,
+      color,
+      micNumber: slot.mic_number,
+      partIndex: slot.part_index,
+      stats: {
+        score: slot.stats.score,
+        accuracy: slot.stats.accuracy,
+        maxCombo: slot.stats.max_combo,
+        rating: ratingStr,
+      },
+      difficulty: slot.difficulty,
+      bestLine: slot.best_line,
+    };
+  });
 
-  const isMulti = Boolean(results.isMultiplayer || singers.length > 1);
+  const isMulti = singers.length > 1;
   const sortedSingers = [...singers].sort((a, b) => b.stats.score - a.stats.score);
   const highestScore = sortedSingers[0]?.stats.score || 0;
   const isTied = isMulti && sortedSingers.length > 1 && sortedSingers[0].stats.score === sortedSingers[1].stats.score;
@@ -77,12 +105,18 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     name: 'Tied Match!',
     color: '#F59E0B',
   } : {
-    name: sortedSingers[0].player.name,
-    color: sortedSingers[0].mic.color || '#06B6D4',
+    name: sortedSingers[0].name,
+    color: sortedSingers[0].color,
   };
 
+  const primaryDifficulty = singers[0]?.difficulty;
+
   return (
-    <div className="flex-1 flex flex-col items-center justify-center p-8 bg-gradient-to-br from-[#0B0826] via-[#120B44] to-[#1C0A72] select-none overflow-y-auto">
+    <div
+      className="flex-1 flex flex-col items-center justify-center p-8 bg-gradient-to-br from-[#0B0826] via-[#120B44] to-[#1C0A72] select-none overflow-y-auto"
+      data-testid="results-view"
+      data-result-id={results.resultId}
+    >
       <div className={`w-full ${singers.length > 2 ? 'max-w-5xl' : isMulti ? 'max-w-3xl' : 'max-w-xl'} bg-[#130E40]/95 border-2 border-white/15 rounded-3xl p-8 shadow-[0_25px_80px_rgba(0,0,0,0.8)] flex flex-col items-center text-center relative overflow-hidden animate-in fade-in zoom-in-95 duration-300`}>
         {/* Glow */}
         <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-80 bg-aura-accent/20 rounded-full blur-3xl pointer-events-none"></div>
@@ -109,29 +143,37 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         <h2 className="text-xl font-bold text-white truncate max-w-md">{summary.title}</h2>
         <p className="text-xs font-semibold text-aura-accent truncate mt-0.5">{summary.artist}</p>
 
-        {results.difficulty && (
-          <div className="flex items-center justify-center mt-2">
+        <div className="flex items-center justify-center gap-2 mt-2">
+          {primaryDifficulty && (
             <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs font-semibold text-slate-300">
               <Gauge className="w-3.5 h-3.5 text-aura-accentCyan" />
-              <span>Difficulty: {PITCH_DIFFICULTY_CONFIGS[results.difficulty]?.name}</span>
-              <span className="text-[10px] font-mono text-cyan-400 font-bold">
-                ({PITCH_DIFFICULTY_CONFIGS[results.difficulty]?.toleranceText})
-              </span>
+              <span>Difficulty: {PITCH_DIFFICULTY_CONFIGS[primaryDifficulty]?.name || primaryDifficulty}</span>
+              {PITCH_DIFFICULTY_CONFIGS[primaryDifficulty]?.toleranceText && (
+                <span className="text-[10px] font-mono text-cyan-400 font-bold">
+                  ({PITCH_DIFFICULTY_CONFIGS[primaryDifficulty]?.toleranceText})
+                </span>
+              )}
             </span>
-          </div>
-        )}
+          )}
 
-        {/* Multiplayer Split Card or Solo View (Arbitrary Singers Support) */}
+          {sessionResult && sessionResult.key_shift !== 0 && (
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-purple-500/10 border border-purple-500/20 text-xs font-mono font-bold text-purple-300">
+              KEY {sessionResult.key_shift > 0 ? `+${sessionResult.key_shift}` : sessionResult.key_shift}
+            </span>
+          )}
+        </div>
+
+        {/* Multiplayer Split Card or Solo View */}
         {isMulti && singers.length > 1 ? (
           <div className={`grid grid-cols-1 ${singers.length === 2 ? 'md:grid-cols-2' : singers.length === 3 ? 'md:grid-cols-3' : 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'} gap-4 w-full my-6 text-left`}>
-            {singers.map((s) => {
-              const color = s.mic.color || '#06B6D4';
+            {singers.map((s, idx) => {
+              const color = s.color;
               const isWinner = s.stats.score === highestScore && !isTied;
-              const rank = sortedSingers.findIndex((item) => item.player.id === s.player.id && item.trackNumber === s.trackNumber) + 1;
+              const rank = sortedSingers.findIndex((item) => item.micNumber === s.micNumber) + 1;
 
               return (
                 <div
-                  key={`${s.player.id}-${s.trackNumber}`}
+                  key={`${s.micNumber}-${idx}`}
                   style={{
                     backgroundColor: isWinner ? `${color}18` : 'rgba(255,255,255,0.03)',
                     borderColor: isWinner ? `${color}80` : 'rgba(255,255,255,0.1)',
@@ -144,7 +186,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                         style={{ backgroundColor: color }}
                         className="w-3 h-3 rounded-full ring-2 ring-white/20"
                       />
-                      <span style={{ color }} className="text-sm font-black truncate max-w-[130px]">{s.player.name}</span>
+                      <span style={{ color }} className="text-sm font-black truncate max-w-[130px]">{s.name}</span>
                     </div>
                     {isWinner ? (
                       <Crown className="w-5 h-5 text-amber-400 fill-amber-400 flex-shrink-0" />
@@ -177,10 +219,10 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
           /* Solo View */
           <div className="w-full my-6 flex flex-col items-center">
             <h1 className="text-5xl font-black font-mono text-white tracking-tight drop-shadow-md">
-              {results.p1.score.toLocaleString()}
+              {(singers[0]?.stats.score ?? 0).toLocaleString()}
             </h1>
             <p className="text-xs uppercase font-bold tracking-widest text-slate-400 mt-1 mb-6">
-              Score out of 10,000 • {results.p1.rating}
+              Score out of 10,000 • {singers[0]?.stats.rating ?? 'Tone Deaf'}
             </p>
 
             <div className="grid grid-cols-2 gap-4 w-full text-left">
@@ -189,7 +231,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                   <Target className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="text-lg font-black font-mono text-white">{results.p1.accuracy}%</div>
+                  <div className="text-lg font-black font-mono text-white">{singers[0]?.stats.accuracy ?? 0}%</div>
                   <div className="text-[10px] uppercase font-bold text-slate-400">Accuracy</div>
                 </div>
               </div>
@@ -199,7 +241,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                   <Zap className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="text-lg font-black font-mono text-white">{results.p1.maxCombo}</div>
+                  <div className="text-lg font-black font-mono text-white">{singers[0]?.stats.maxCombo ?? 0}</div>
                   <div className="text-[10px] uppercase font-bold text-slate-400">Max Combo</div>
                 </div>
               </div>

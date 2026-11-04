@@ -49,13 +49,18 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::settings::settings_get,
             commands::settings::settings_update,
             commands::singing::sing_session_start,
+            commands::singing::sing_session_finish,
             commands::singing::sing_session_stop,
+            commands::singing::sing_session_restart,
+            commands::singing::result_get,
         ])
         .events(tauri_specta::collect_events![
             crate::mics::MicPitchEvent,
             crate::mics::MicLevelsEvent,
             crate::mics::MicsChangedEvent,
             crate::singing::SingFrameEvent,
+            crate::singing::SingScoreEvent,
+            crate::singing::SingLineEndEvent,
             karaoke_audio::PlaybackState,
             karaoke_store::Settings,
             commands::library::LibraryScanProgressEvent,
@@ -79,6 +84,7 @@ pub fn create_debug_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::debug::debug_state,
             commands::debug::debug_inject_pitch,
             commands::debug::debug_pad,
+            commands::debug::debug_rewind_fake_mics,
         ])
 }
 

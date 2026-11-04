@@ -25,6 +25,9 @@ import {
   RuntimeFlags,
   SingSlotConfig,
   SingFrameEvent,
+  SingScoreEvent,
+  SingLineEndEvent,
+  SingSessionResult,
   ProcessedPitchFrame,
 } from '../types';
 
@@ -656,10 +659,22 @@ export async function listenPlaybackTick(callback: (state: PlaybackState) => voi
   return () => {};
 }
 
-export async function singSessionStart(song: Song, slots: SingSlotConfig[]): Promise<void> {
+export async function singSessionStart(
+  songId: string,
+  song: Song,
+  keyShift: number,
+  slots: SingSlotConfig[]
+): Promise<void> {
   if (isTauri()) {
-    await unwrap(commands.singSessionStart(song, slots));
+    await unwrap(commands.singSessionStart(songId, song, keyShift, slots));
   }
+}
+
+export async function singSessionFinish(): Promise<string> {
+  if (isTauri()) {
+    return await unwrap(commands.singSessionFinish());
+  }
+  return `mock-result-${Date.now()}`;
 }
 
 export async function singSessionStop(): Promise<void> {
@@ -668,9 +683,40 @@ export async function singSessionStop(): Promise<void> {
   }
 }
 
+export async function singSessionRestart(): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.singSessionRestart());
+  }
+}
+
+export async function resultGet(id: string): Promise<SingSessionResult> {
+  if (isTauri()) {
+    return await unwrap(commands.resultGet(id));
+  }
+  throw new Error('Not running in Tauri');
+}
+
 export async function listenSingFrame(callback: (event: SingFrameEvent) => void): Promise<() => void> {
   if (isTauri()) {
     return await events.singFrame.listen((event) => {
+      callback(event.payload);
+    });
+  }
+  return () => {};
+}
+
+export async function listenSingScore(callback: (event: SingScoreEvent) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.singScore.listen((event) => {
+      callback(event.payload);
+    });
+  }
+  return () => {};
+}
+
+export async function listenSingLineEnd(callback: (event: SingLineEndEvent) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.singLineEnd.listen((event) => {
       callback(event.payload);
     });
   }

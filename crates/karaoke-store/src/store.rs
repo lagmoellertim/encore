@@ -1122,6 +1122,94 @@ impl Store {
         })
     }
 
+    /// Atomically record song session completion: updates song_prefs and saves named slot scores in one transaction.
+    pub fn finish_sing_session(
+        &self,
+        song_id: &str,
+        key_shift: i32,
+        scores_to_save: &[ScoreRecord],
+    ) -> Result<(), StoreError> {
+        let song_id = song_id.to_string();
+        let scores_to_save = scores_to_save.to_vec();
+        let now_sec = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+
+        self.with_conn(move |conn| {
+            let tx = conn.unchecked_transaction()?;
+
+            // 1. Update song_prefs: read existing, increment play_count, update last_key & last_played_at, preserve last_setup
+            {
+                let mut sel = tx.prepare(
+                    "SELECT last_setup, play_count FROM song_prefs WHERE song_id = ?1;",
+                )?;
+                let mut rows = sel.query(params![song_id])?;
+                let (last_setup, play_count): (Option<String>, u32) = if let Some(row) = rows.next()? {
+                    (row.get(0)?, row.get::<_, u32>(1)? + 1)
+                } else {
+                    (None, 1)
+                };
+
+                let mut upsert = tx.prepare(
+                    "INSERT INTO song_prefs (song_id, last_key, last_setup, play_count, last_played_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(song_id) DO UPDATE SET
+                        last_key = excluded.last_key,
+                        last_setup = excluded.last_setup,
+                        play_count = excluded.play_count,
+                        last_played_at = excluded.last_played_at;",
+                )?;
+                upsert.execute(params![
+                    song_id,
+                    key_shift,
+                    last_setup,
+                    play_count,
+                    now_sec,
+                ])?;
+            }
+
+            // 2. Insert scores for each named slot
+            {
+                let mut ins = tx.prepare(
+                    "INSERT INTO scores (
+                        id, song_id, played_at, mic_number, part, singer_name,
+                        profile_id, is_guest, difficulty, key_shift, score,
+                        notes_hit, notes_total, golden_hit, golden_total, rating
+                    ) VALUES (
+                        ?1, ?2, ?3, ?4, ?5, ?6,
+                        ?7, ?8, ?9, ?10, ?11,
+                        ?12, ?13, ?14, ?15, ?16
+                    );",
+                )?;
+
+                for score in &scores_to_save {
+                    ins.execute(params![
+                        score.id,
+                        score.song_id,
+                        score.played_at,
+                        score.mic_number,
+                        score.part,
+                        score.singer_name,
+                        score.profile_id,
+                        score.is_guest as i32,
+                        score.difficulty,
+                        score.key_shift,
+                        score.score,
+                        score.notes_hit,
+                        score.notes_total,
+                        score.golden_hit,
+                        score.golden_total,
+                        score.rating,
+                    ])?;
+                }
+            }
+
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
     pub fn get_scores_for_song(&self, song_id: &str) -> Result<Vec<ScoreRecord>, StoreError> {
         let song_id = song_id.to_string();
         self.with_conn(move |conn| {
@@ -1607,10 +1695,10 @@ impl Store {
                 None => return Ok(None),
             };
 
-            // Query best score
+            // Query best score (skipping guests)
             let best_score: Option<BestScoreInfo> = {
                 let mut stmt = conn.prepare(
-                    "SELECT score, singer_name, rating, played_at FROM scores WHERE song_id = ?1 ORDER BY score DESC LIMIT 1;",
+                    "SELECT score, singer_name, rating, played_at FROM scores WHERE song_id = ?1 AND is_guest = 0 ORDER BY score DESC LIMIT 1;",
                 )?;
                 let mut rows = stmt.query(params![id])?;
                 if let Some(row) = rows.next()? {
@@ -2334,5 +2422,114 @@ mod tests {
         // 16. Test favorite_set()
         store.favorite_set("song-1", false).unwrap();
         assert!(!store.is_favorite("song-1").unwrap());
+    }
+
+    #[test]
+    fn test_finish_sing_session_and_guest_filtering() {
+        let store = Store::open_in_memory().expect("open store");
+        let song_uuid = "song-uuid-test";
+
+        let song_rec = SongRecord {
+            id: song_uuid.to_string(),
+            notes_fingerprint: "fp999".to_string(),
+            meta_key: "artist|song||1".to_string(),
+            folder: "/songs/test".to_string(),
+            txt_path: "/songs/test/song.txt".to_string(),
+            title: "Song".to_string(),
+            artist: "Artist".to_string(),
+            year: None,
+            genre: None,
+            language: None,
+            edition: None,
+            duration_ms: 10000.0,
+            parts: 1,
+            is_duet: false,
+            has_video: false,
+            has_golden: true,
+            has_vocals_stem: false,
+            preview_start_ms: None,
+            cover_path: None,
+            audio_path: "/songs/test/song.mp3".to_string(),
+            video_path: None,
+            txt_mtime: 100,
+            added_at: 100,
+            broken_reason: None,
+            status: SongStatus::Ok,
+            missing_since: None,
+            duplicate_of: None,
+        };
+        store.insert_song(&song_rec).unwrap();
+
+        // Preset song_prefs with initial play_count and last_setup
+        store.upsert_song_prefs(&SongPrefsRecord {
+            song_id: song_uuid.to_string(),
+            last_key: 0,
+            last_setup: Some("{\"mode\":\"solo\"}".to_string()),
+            play_count: 2,
+            last_played_at: Some(100),
+        }).unwrap();
+
+        // 1. Finish session with 1 guest score and 1 regular named score
+        let score_guest = ScoreRecord {
+            id: "score-guest-1".to_string(),
+            song_id: song_uuid.to_string(),
+            played_at: 200,
+            mic_number: 1,
+            part: 0,
+            singer_name: Some("Guest Singer".to_string()),
+            profile_id: None,
+            is_guest: true,
+            difficulty: "easy".to_string(),
+            key_shift: 3,
+            score: 9900,
+            notes_hit: 99,
+            notes_total: 100,
+            golden_hit: 10,
+            golden_total: 10,
+            rating: "Superstar".to_string(),
+        };
+
+        let score_named = ScoreRecord {
+            id: "score-named-1".to_string(),
+            song_id: song_uuid.to_string(),
+            played_at: 200,
+            mic_number: 2,
+            part: 0,
+            singer_name: Some("Named Singer".to_string()),
+            profile_id: None,
+            is_guest: false,
+            difficulty: "normal".to_string(),
+            key_shift: 3,
+            score: 8500,
+            notes_hit: 85,
+            notes_total: 100,
+            golden_hit: 5,
+            golden_total: 10,
+            rating: "Lead Singer".to_string(),
+        };
+
+        store.finish_sing_session(
+            song_uuid,
+            3,
+            &[score_guest, score_named],
+        ).unwrap();
+
+        // Check song_prefs was merged: play_count incremented from 2 to 3, last_setup preserved, last_key updated to 3
+        let prefs = store.get_song_prefs(song_uuid).unwrap().expect("Prefs should exist");
+        assert_eq!(prefs.play_count, 3);
+        assert_eq!(prefs.last_key, 3);
+        assert_eq!(prefs.last_setup, Some("{\"mode\":\"solo\"}".to_string()));
+        assert!(prefs.last_played_at.unwrap() >= 200);
+
+        // Check scores were saved
+        let scores = store.get_scores_for_song(song_uuid).unwrap();
+        assert_eq!(scores.len(), 2);
+
+        // Check best-score query in library_song: guest score (9900) MUST BE SKIPPED, named score (8500) chosen!
+        let detail = store.library_song(song_uuid).unwrap().expect("Song detail");
+        assert!(detail.best_score.is_some());
+        let best = detail.best_score.unwrap();
+        assert_eq!(best.score, 8500, "Best score query must skip guest scores");
+        assert_eq!(best.singer_name, Some("Named Singer".to_string()));
     }
 }

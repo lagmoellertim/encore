@@ -44,8 +44,11 @@ export const commands = {
 	uiSound: (kind: UiSoundKind) => typedError<null, AppError>(__TAURI_INVOKE("ui_sound", { kind })),
 	settingsGet: () => typedError<Settings, AppError>(__TAURI_INVOKE("settings_get")),
 	settingsUpdate: (patch: SettingsPatch) => typedError<Settings, AppError>(__TAURI_INVOKE("settings_update", { patch })),
-	singSessionStart: (song: Song, slots: SingSlotConfig[]) => typedError<null, AppError>(__TAURI_INVOKE("sing_session_start", { song, slots })),
+	singSessionStart: (songId: string, song: Song, keyShift: number, slots: SingSlotConfig[]) => typedError<null, AppError>(__TAURI_INVOKE("sing_session_start", { songId, song, keyShift, slots })),
+	singSessionFinish: () => typedError<string, AppError>(__TAURI_INVOKE("sing_session_finish")),
 	singSessionStop: () => typedError<null, AppError>(__TAURI_INVOKE("sing_session_stop")),
+	singSessionRestart: () => typedError<null, AppError>(__TAURI_INVOKE("sing_session_restart")),
+	resultGet: (id: string) => typedError<SingSessionResult, AppError>(__TAURI_INVOKE("result_get", { id })),
 };
 
 /** Events */
@@ -59,6 +62,8 @@ export const events = {
 	playbackTick: makeEvent<PlaybackState, PlaybackState>("playback-tick"),
 	settingsChanged: makeEvent<Settings, Settings>("settings_changed"),
 	singFrame: makeEvent<SingFrameEvent, SingFrameEvent>("sing_frame"),
+	singLineEnd: makeEvent<SingLineEndEvent, SingLineEndEvent>("sing_line_end"),
+	singScore: makeEvent<SingScoreEvent, SingScoreEvent>("sing_score"),
 };
 
 /* Types */
@@ -85,6 +90,12 @@ export type AudioDeviceInfo = {
 	display_name: string,
 	default: boolean,
 	max_channels: number,
+};
+
+export type BestLineInfo = {
+	line_index: number,
+	text: string,
+	hit_ratio: number,
 };
 
 export type BestScoreInfo = {
@@ -287,9 +298,25 @@ export type ProcessedPitchFrame = {
 	glitch: GlitchInfo | null,
 };
 
+export type RatingGrade = "ToneDeaf" | "Amateur" | "Wannabe" | "Hopeful" | "RisingStar" | "LeadSinger" | "Superstar";
+
 export type RuntimeFlags = {
 	headless: boolean,
 	muted: boolean,
+};
+
+export type ScoreStats = {
+	score: number,
+	combo: number,
+	max_combo: number,
+	regular_hits: number,
+	regular_total: number,
+	golden_hits: number,
+	golden_total: number,
+	notes_hit: number,
+	notes_total: number,
+	accuracy: number,
+	rating: RatingGrade,
 };
 
 export type SearchMatchField = "title" | "artist" | "lyrics";
@@ -333,11 +360,44 @@ export type SingFrameEvent = {
 	frame: ProcessedPitchFrame,
 };
 
+export type SingLineEndEvent = {
+	mic_number: number,
+	part_index: number,
+	line_index: number,
+	hit_ratio: number,
+};
+
+export type SingScoreEvent = {
+	mic_number: number,
+	score: number,
+	combo: number,
+};
+
+export type SingSessionResult = {
+	id: string,
+	song_id: string,
+	key_shift: number,
+	slots: SingSlotResult[],
+};
+
 export type SingSlotConfig = {
 	mic_number: number,
 	part_index: number,
-	difficulty: string | null,
+	difficulty: Difficulty,
+	singer: Singer,
 };
+
+export type SingSlotResult = {
+	singer: Singer,
+	mic_number: number,
+	part_index: number,
+	difficulty: Difficulty,
+	stats: ScoreStats,
+	best_line: BestLineInfo | null,
+	received_frames: boolean,
+};
+
+export type Singer = { type: "anonymous" } | { type: "named"; name: string; profile_id: string | null; is_guest: boolean };
 
 export type Song = {
 	header: SongHeader,

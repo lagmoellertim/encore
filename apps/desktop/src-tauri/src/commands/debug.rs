@@ -175,6 +175,13 @@ pub async fn debug_pad(
     Ok(())
 }
 
+#[tauri::command]
+#[specta::specta]
+pub fn debug_rewind_fake_mics() -> Result<(), AppError> {
+    karaoke_audio::input::rewind_fake_mics();
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

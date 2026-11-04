@@ -1,20 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "lowercase")]
-pub enum Difficulty {
-    Easy,
-    #[serde(alias = "medium")]
-    Normal,
-    #[serde(alias = "strict")]
-    Hard,
-}
-
-impl Default for Difficulty {
-    fn default() -> Self {
-        Self::Normal
-    }
-}
+pub use karaoke_core::Difficulty;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]

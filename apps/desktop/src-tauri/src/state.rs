@@ -13,4 +13,5 @@ pub struct AppState {
     pub audio_engine: Arc<AudioEngine>,
     pub store: Store,
     pub sing_session: Arc<parking_lot::Mutex<Option<SingSession>>>,
+    pub session_results: Arc<parking_lot::Mutex<std::collections::HashMap<String, crate::singing::SingSessionResult>>>,
 }

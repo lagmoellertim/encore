@@ -287,7 +287,7 @@ export function LegacyScreenRouter() {
             p2Config={route.setup.singers[1]?.player || defaultP2Config}
             onFinishMatch={(results) => {
               finishSinging({
-                resultId: `result-${Date.now()}`,
+                resultId: results.resultId,
                 songId: route.setup.songId,
                 results,
                 summary: route.setup.summary,

@@ -1,3 +1,4 @@
+use crate::difficulty::Difficulty;
 use crate::pitch::PitchResult;
 use crate::ultrastar::{NoteType, Song};
 use serde::{Deserialize, Serialize};
@@ -24,11 +25,11 @@ impl Default for PipelineConfig {
 }
 
 impl PipelineConfig {
-    pub fn for_difficulty(difficulty: &str, part_index: usize, mic_latency_ms: f64) -> Self {
-        let (tolerance, allow_onset_scoop) = match difficulty.to_lowercase().as_str() {
-            "easy" => (2.0, true),
-            "hard" | "strict" => (0.0, true),
-            _ => (1.0, true), // normal / medium
+    pub fn for_difficulty(difficulty: Difficulty, part_index: usize, mic_latency_ms: f64) -> Self {
+        let (tolerance, allow_onset_scoop) = match difficulty {
+            Difficulty::Easy => (2.0, true),
+            Difficulty::Hard => (0.0, true),
+            Difficulty::Normal => (1.0, true),
         };
 
         Self {
@@ -376,7 +377,7 @@ impl PitchPipeline {
         // 9. Hit State Calculation
         let is_hit = if let Some(ref note) = active_note {
             if is_voicing {
-                if note.note_type.is_freestyle() {
+                if note.note_type.is_freestyle() || note.note_type.is_rap() {
                     true
                 } else {
                     let ms_into_note = mic_local_ms - note.start_ms;
@@ -841,6 +842,78 @@ mod tests {
             }
         }
         assert_eq!(hit_count2, 20, "All 20 frames on pitch should be hits");
+    }
+
+    #[test]
+    fn test_rap_and_rap_golden_notes_hit_on_any_voiced_pitch() {
+        let song = Song {
+            header: SongHeader::default(),
+            parts: vec![SongPart {
+                name: "RapTrack".to_string(),
+                lines: vec![Line {
+                    notes: vec![
+                        Note {
+                            note_type: NoteType::Rap,
+                            start_beat: 0,
+                            duration_beats: 4,
+                            pitch: 12,
+                            lyric: "RapWord".to_string(),
+                            start_ms: 1000.0,
+                            duration_ms: 500.0,
+                            end_ms: 1500.0,
+                        },
+                        Note {
+                            note_type: NoteType::RapGolden,
+                            start_beat: 4,
+                            duration_beats: 4,
+                            pitch: 16,
+                            lyric: "GoldRap".to_string(),
+                            start_ms: 1600.0,
+                            duration_ms: 500.0,
+                            end_ms: 2100.0,
+                        },
+                    ],
+                    start_beat: 0,
+                    end_beat: 8,
+                    start_ms: 1000.0,
+                    end_ms: 2100.0,
+                }],
+            }],
+            total_duration_ms: 3000.0,
+            min_pitch: 0,
+            max_pitch: 24,
+            is_duet: false,
+            warnings: Vec::new(),
+        };
+
+        let mut pipeline = PitchPipeline::new(PipelineConfig::for_difficulty(
+            Difficulty::Hard,
+            0,
+            0.0,
+        ));
+
+        // Pitch is deliberately 5 semitones off (MIDI 65 vs note pitch 12 [C4=60])
+        let off_pitch = make_pitch(65.0, 0.90, 0.05);
+
+        // Frame in Rap note
+        let frame1 = pipeline.process(&off_pitch, 1200.0, Some(&song));
+        assert!(frame1.is_voicing);
+        assert!(frame1.active_note.is_some());
+        assert_eq!(frame1.active_note.as_ref().unwrap().note_type, NoteType::Rap);
+        assert!(frame1.is_hit, "Rap notes must hit on any voiced sound even on Hard with pitch offset");
+
+        // Frame in RapGolden note
+        let frame2 = pipeline.process(&off_pitch, 1800.0, Some(&song));
+        assert!(frame2.is_voicing);
+        assert!(frame2.active_note.is_some());
+        assert_eq!(frame2.active_note.as_ref().unwrap().note_type, NoteType::RapGolden);
+        assert!(frame2.is_hit, "RapGolden notes must hit on any voiced sound even on Hard with pitch offset");
+
+        // Unvoiced frame in Rap note must NOT hit
+        let unvoiced = make_pitch(60.0, 0.10, 0.001);
+        let frame3 = pipeline.process(&unvoiced, 1300.0, Some(&song));
+        assert!(!frame3.is_voicing);
+        assert!(!frame3.is_hit, "Unvoiced frame in rap note must not hit");
     }
 }
 

@@ -1,9 +1,12 @@
+pub mod difficulty;
 pub mod pitch;
 pub mod scoring;
 pub mod ultarstar_format {
     pub use crate::ultrastar::*;
 }
 pub mod ultrastar;
+
+pub use difficulty::Difficulty;
 
 pub use pitch::{
     match_pitch, midi_to_frequency, midi_to_note_name, ActiveNoteRef, GlitchInfo, PipelineConfig,
@@ -275,20 +278,51 @@ E
     #[test]
     fn test_scoring_system() {
         let song = parse_ultrastar_txt(SAMPLE_ULTRASTAR_SONG).expect("Failed to parse");
-        let mut scoring = ScoreCalculator::new(&song);
+        let mut scoring = ScoreCalculator::new(&song.parts[0]);
 
-        // Total regular beats in song: line 1 has 4 + 4 + 8 = 16 beats. line 2 has 8 regular = 24 total regular beats.
+        // Total regular beats in part: line 1 has 4 + 4 + 8 = 16 beats. line 2 has 8 regular = 24 total regular beats.
         // Golden beats: line 2 has 8 beats.
-        // If player hits every beat:
-        for _ in 0..24 {
-            scoring.record_sample(true, false, false, 1.0);
-        }
-        for _ in 0..8 {
-            scoring.record_sample(true, true, false, 1.0);
+        // Simulate singing each note in 10ms frames:
+        for (l_idx, line) in song.parts[0].lines.iter().enumerate() {
+            for (n_idx, note) in line.notes.iter().enumerate() {
+                let active = ActiveNoteRef {
+                    part_index: 0,
+                    line_index: l_idx,
+                    note_index: n_idx,
+                    note_type: note.note_type,
+                    start_ms: note.start_ms,
+                    end_ms: note.end_ms,
+                    duration_ms: note.duration_ms,
+                    pitch: note.pitch,
+                    lyric: note.lyric.clone(),
+                };
+                let mut t = note.start_ms;
+                while t <= note.end_ms {
+                    let frame = ProcessedPitchFrame {
+                        mic_local_ms: t,
+                        song_ms: t + 45.0,
+                        is_voicing: true,
+                        is_hit: true,
+                        active_note: Some(active.clone()),
+                        projected_pitch: note.pitch as f32,
+                        display_pitch: note.pitch as f32,
+                        smoothed_pitch: note.pitch as f32,
+                        octave_offset: 48,
+                        raw_midi: 60.0,
+                        filtered_midi: 60.0,
+                        clarity: 0.95,
+                        rms: 0.05,
+                        glitch: None,
+                    };
+                    scoring.process_frame(&frame);
+                    t += 10.0;
+                }
+            }
         }
 
+        scoring.settle_all();
         let stats = scoring.get_stats();
-        assert_eq!(stats.current_score, 10000, "Perfect score should be 10,000");
+        assert_eq!(stats.score, 10000, "Perfect score should be 10,000");
         assert_eq!(stats.rating, RatingGrade::Superstar);
         assert_eq!(stats.accuracy, 100.0);
     }

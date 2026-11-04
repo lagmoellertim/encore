@@ -31,6 +31,15 @@ export type {
   PlaybackState,
   SingFrameEvent,
   SingSlotConfig,
+  SingScoreEvent,
+  SingLineEndEvent,
+  SingSessionResult,
+  SingSlotResult,
+  Singer,
+  ScoreStats,
+  RatingGrade,
+  BestLineInfo,
+  Difficulty,
   ProcessedPitchFrame,
   RuntimeFlags,
   UiSoundKind,
@@ -78,65 +87,44 @@ export interface ActiveSinger {
   trackNumber: number; // 1 for P1 / Solo, 2 for P2, etc.
 }
 
-export interface ScoreStats {
-  score: number;
-  combo: number;
-  maxCombo: number;
-  notesHit: number;
-  totalNotes: number;
-  goldenHit: number;
-  totalGolden: number;
-  accuracy: number;
-  rating: string;
-}
-
 export type PitchDifficulty = 'easy' | 'medium' | 'normal' | 'hard' | 'strict';
 
-export interface PitchDifficultyConfig {
-  tolerance: number; // steady-state semitone tolerance (e.g. 0, 1, 2)
-  allowOnsetScoop: boolean; // whether initial 160ms attack scoop bonus is allowed
+/** Display-only labels and UI badges for the difficulty selector. Tolerance logic lives strictly in Rust. */
+export interface PitchDifficultyDisplayConfig {
   name: string;
   badge: string;
   toleranceText: string;
   description: string;
 }
 
-export const PITCH_DIFFICULTY_CONFIGS: Record<PitchDifficulty, PitchDifficultyConfig> = {
+export type PitchDifficultyConfig = PitchDifficultyDisplayConfig;
+
+export const PITCH_DIFFICULTY_DISPLAY_CONFIGS: Record<PitchDifficulty, PitchDifficultyDisplayConfig> = {
   easy: {
-    tolerance: 2,
-    allowOnsetScoop: true,
     name: 'Easy',
     badge: '±2 st',
     toleranceText: '±2 Semitones',
     description: 'Casual & forgiving. Hitting within ±2 semitones scores a hit. Ideal for parties and beginners.',
   },
   normal: {
-    tolerance: 1,
-    allowOnsetScoop: true,
     name: 'Normal',
     badge: '±1 st',
     toleranceText: '±1 Semitone',
     description: 'Standard balanced karaoke. Hitting within ±1 semitone scores a hit.',
   },
   medium: {
-    tolerance: 1,
-    allowOnsetScoop: true,
     name: 'Normal',
     badge: '±1 st',
     toleranceText: '±1 Semitone',
     description: 'Standard balanced karaoke. Hitting within ±1 semitone scores a hit.',
   },
   hard: {
-    tolerance: 0,
-    allowOnsetScoop: true,
     name: 'Hard',
     badge: 'Exact',
     toleranceText: 'Exact Note (0 st)',
     description: 'Strict pitch accuracy. Requires singing the exact note, with a brief vocal onset scoop window.',
   },
   strict: {
-    tolerance: 0,
-    allowOnsetScoop: false,
     name: 'Strict / Pro',
     badge: 'Pro',
     toleranceText: 'Exact (Zero Scoop)',
@@ -144,19 +132,8 @@ export const PITCH_DIFFICULTY_CONFIGS: Record<PitchDifficulty, PitchDifficultyCo
   },
 };
 
-export interface PlayerMatchResult {
-  player: PlayerConfig;
-  mic: MicConfig;
-  stats: ScoreStats;
-  trackNumber: number;
-}
+export const PITCH_DIFFICULTY_CONFIGS = PITCH_DIFFICULTY_DISPLAY_CONFIGS;
 
 export interface MatchResults {
-  isMultiplayer: boolean;
-  singers?: PlayerMatchResult[];
-  p1: ScoreStats;
-  p2?: ScoreStats;
-  p1Config: PlayerConfig;
-  p2Config?: PlayerConfig;
-  difficulty?: PitchDifficulty;
+  resultId: string;
 }

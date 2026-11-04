@@ -4,12 +4,12 @@ import {
   Song,
   SongSummary,
   PitchResult,
-  ScoreStats,
   PlayerConfig,
   MatchResults,
   ActiveSinger,
-  PlayerMatchResult,
   PitchDifficulty,
+  Difficulty,
+  Singer,
   PITCH_DIFFICULTY_CONFIGS,
   SingSlotConfig,
   ProcessedPitchFrame,
@@ -25,7 +25,10 @@ import {
   listenPlaybackTick,
   singSessionStart,
   singSessionStop,
+  singSessionRestart,
+  singSessionFinish,
   listenSingFrame,
+  listenSingScore,
   recordVoiceDebugSample,
   savePitchDebugTrace,
 } from '../services/api';
@@ -262,22 +265,9 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   liveOffsetRef.current = liveOffsetMs;
   const lastUiUpdateRef = useRef(0);
 
-  interface LiveSingerStats {
-    s: number;
-    c: number;
-    maxC: number;
-    hit: number;
-    tot: number;
-    gHit: number;
-    gTot: number;
-  }
-
-  // Live singer scoring states (Arbitrary Singers Support)
-  const [singerStatsList, setSingerStatsList] = useState<LiveSingerStats[]>(() =>
-    normalizedSingers.map(() => ({ s: 0, c: 0, maxC: 0, hit: 0, tot: 0, gHit: 0, gTot: 0 }))
-  );
-  const currentStatsRef = useRef<LiveSingerStats[]>(
-    normalizedSingers.map(() => ({ s: 0, c: 0, maxC: 0, hit: 0, tot: 0, gHit: 0, gTot: 0 }))
+  // Live singer scoring states (driven by Rust sing_score events)
+  const [singerStatsList, setSingerStatsList] = useState<{ s: number; c: number }[]>(() =>
+    normalizedSingers.map(() => ({ s: 0, c: 0 }))
   );
 
   const scoreP1 = Math.min(Math.round(singerStatsList[0]?.s || 0), 10000);
@@ -314,7 +304,6 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   const currentHittingSingersRef = useRef<Map<string, HittingSingerInfo[]>>(new Map());
   const noteHitsRef = useRef<Map<string, NoteHitInterval[]>>(new Map());
   const markerAlphaRef = useRef<Map<string, number>>(new Map());
-  const comboMissRef = useRef<Map<string, number>>(new Map());
   const latestSingFramesRef = useRef<Map<string, { frame: ProcessedPitchFrame; receivedAt: number }>>(new Map());
 
   const debugRecordingActiveRef = useRef<boolean>(false);
@@ -368,19 +357,14 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     }
   }, [pitchDifficulty]);
 
-  const handleSetDifficulty = useCallback((diff: PitchDifficulty) => {
-    setActiveDifficulty(diff);
-    activeDifficultyRef.current = diff;
-    updateSettings({ default_difficulty: diff as any }).catch(() => {});
-    onUpdatePitchDifficulty?.(diff);
-  }, [onUpdatePitchDifficulty, updateSettings]);
+  // Difficulty is locked during singing session
+  const handleSetDifficulty = useCallback((_diff: PitchDifficulty) => {
+    // Locked during singing
+  }, []);
 
   const cycleDifficulty = useCallback(() => {
-    const list: PitchDifficulty[] = ['easy', 'normal', 'hard', 'strict'];
-    const idx = list.indexOf(activeDifficultyRef.current);
-    const next = list[(idx + 1) % list.length];
-    handleSetDifficulty(next);
-  }, [handleSetDifficulty]);
+    // Locked during singing
+  }, []);
 
   const recordGlitch = useCallback((glitch: Omit<PitchGlitchEvent, 'id' | 'timeStr'>) => {
     if (!import.meta.env.DEV) return;
@@ -407,22 +391,63 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
 
   // Rust Sing Session Lifecycle
   useEffect(() => {
-    const slots: SingSlotConfig[] = normalizedSingers.map((s, idx) => ({
-      mic_number: (s.mic && typeof (s.mic as any).number === 'number')
+    const diffStr = activeDifficultyRef.current;
+    const mappedDiff: Difficulty = (diffStr === 'strict' ? 'hard' : diffStr === 'medium' ? 'normal' : diffStr) as Difficulty;
+    const slots: SingSlotConfig[] = normalizedSingers.map((s, idx) => {
+      const micNum = (s.mic && typeof (s.mic as any).number === 'number')
         ? (s.mic as any).number
-        : (s.mic?.id?.match(/\d+/) ? parseInt(s.mic.id.match(/\d+/)![0], 10) : idx + 1),
-      part_index: s.trackNumber > 0 ? s.trackNumber - 1 : idx,
-      difficulty: activeDifficultyRef.current,
-    }));
+        : (s.mic?.id?.match(/\d+/) ? parseInt(s.mic.id.match(/\d+/)![0], 10) : idx + 1);
+      const singer: Singer = s.player
+        ? {
+            type: 'named',
+            name: s.player.name || `Player ${idx + 1}`,
+            profile_id: s.player.id != null ? String(s.player.id) : null,
+            is_guest: false,
+          }
+        : { type: 'anonymous' };
+      return {
+        mic_number: micNum,
+        part_index: s.trackNumber > 0 ? s.trackNumber - 1 : idx,
+        difficulty: mappedDiff,
+        singer,
+      };
+    });
 
-    singSessionStart(rawSong, slots).catch((err) => {
+    singSessionStart(summary.id, rawSong, transposition || 0, slots).catch((err) => {
       console.warn('[GameplayView] Failed to start sing session:', err);
     });
 
     return () => {
       singSessionStop().catch(() => {});
     };
-  }, [rawSong, normalizedSingers, activeDifficulty]);
+  }, [summary.id, rawSong, normalizedSingers, transposition]);
+
+  // Listen to live sing_score events emitted by Rust ScoreCalculator
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listenSingScore((event) => {
+      setSingerStatsList((prev) => {
+        const next = [...prev];
+        const idx = normalizedSingers.findIndex((s, i) => {
+          const num = (s.mic && typeof (s.mic as any).number === 'number')
+            ? (s.mic as any).number
+            : (s.mic?.id?.match(/\d+/) ? parseInt(s.mic.id.match(/\d+/)![0], 10) : i + 1);
+          return num === event.mic_number;
+        });
+        const targetIdx = idx >= 0 ? idx : event.mic_number - 1;
+        if (targetIdx >= 0 && targetIdx < next.length) {
+          next[targetIdx] = { s: event.score, c: event.combo };
+        }
+        return next;
+      });
+    }).then((fn) => {
+      unlisten = fn;
+    });
+
+    return () => {
+      unlisten?.();
+    };
+  }, [normalizedSingers]);
 
   // Listen to live sing_frame events emitted by the Rust pipeline
   useEffect(() => {
@@ -777,7 +802,6 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     });
     prevDisplayPitchRef.current.clear();
     lastRawMidiRef.current.clear();
-    comboMissRef.current.clear();
   }, []);
 
   const handleRestart = useCallback(() => {
@@ -785,21 +809,16 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     pitchHistoryRef.current.clear();
     currentHittingSingersRef.current.clear();
     noteHitsRef.current.clear();
-    comboMissRef.current.clear();
     markerAlphaRef.current.clear();
     lastRawMidiRef.current.clear();
     prevDisplayPitchRef.current.clear();
-    currentStatsRef.current = normalizedSingers.map(() => ({
-      s: 0, c: 0, maxC: 0, hit: 0, tot: 0, gHit: 0, gTot: 0,
-    }));
     seekMediaPlayback(0).catch(() => {});
     resumeMediaPlayback().catch(() => {});
+    singSessionRestart().catch(() => {});
     lastTickMsRef.current = 0;
     lastTickTimestampRef.current = performance.now();
     setCurrentMs(0);
-    setSingerStatsList(normalizedSingers.map(() => ({
-      s: 0, c: 0, maxC: 0, hit: 0, tot: 0, gHit: 0, gTot: 0,
-    })));
+    setSingerStatsList(normalizedSingers.map(() => ({ s: 0, c: 0 })));
     setIsPlaying(true);
   }, [normalizedSingers]);
 
@@ -890,38 +909,6 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     return allPitches[Math.floor(allPitches.length / 2)];
   }, [song]);
 
-  // Scoring weights
-  const { totalRegularBeatsP1, totalGoldenBeatsP1, totalRegularBeatsP2, totalGoldenBeatsP2 } = useMemo(() => {
-    let reg1 = 0, gold1 = 0, reg2 = 0, gold2 = 0;
-
-    song.lines.forEach((l) => {
-      const isForP1 = !song.is_duet || l.player === 1;
-      const isForP2 = !song.is_duet || l.player === 2;
-
-      l.notes.forEach((n) => {
-        const isGolden = n.note_type === 'Golden' || n.note_type === 'RapGolden';
-        const isFreestyle = n.note_type === 'Freestyle';
-
-        if (isForP1) {
-          if (isGolden) gold1 += n.duration_beats;
-          else if (!isFreestyle) reg1 += n.duration_beats;
-        }
-
-        if (isForP2) {
-          if (isGolden) gold2 += n.duration_beats;
-          else if (!isFreestyle) reg2 += n.duration_beats;
-        }
-      });
-    });
-
-    return {
-      totalRegularBeatsP1: Math.max(reg1, 1),
-      totalGoldenBeatsP1: Math.max(gold1, 1),
-      totalRegularBeatsP2: Math.max(reg2, 1),
-      totalGoldenBeatsP2: Math.max(gold2, 1),
-    };
-  }, [song]);
-
   const pitchToYInLane = (
     pitch: number,
     laneTopY: number,
@@ -950,58 +937,20 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     return pitchToYInLane(pitch, 0, height, minP, maxP);
   };
 
-  const calculateRating = (score: number) => {
-    if (score < 2000) return 'Tone Deaf';
-    if (score < 4000) return 'Amateur';
-    if (score < 6000) return 'Wannabe';
-    if (score < 7500) return 'Hopeful';
-    if (score < 8500) return 'Rising Star';
-    if (score < 9200) return 'Lead Singer';
-    return 'Superstar';
-  };
-
-  const finishMatch = useCallback(() => {
+  const finishMatch = useCallback(async () => {
     if (hasFinishedRef.current) return;
     hasFinishedRef.current = true;
 
     stopMediaPlayback().catch(() => {});
 
-    const statsArray = currentStatsRef.current;
-    const playerResults: PlayerMatchResult[] = normalizedSingers.map((singer, idx) => {
-      const st = statsArray[idx] || { s: 0, c: 0, maxC: 0, hit: 0, tot: 0, gHit: 0, gTot: 0 };
-      const finalScore = Math.min(Math.round(st.s), 10000);
-      const acc = st.tot > 0 ? (st.hit / st.tot) * 100 : 0;
-      const scoreStats: ScoreStats = {
-        score: finalScore,
-        combo: st.c,
-        maxCombo: st.maxC,
-        notesHit: st.hit,
-        totalNotes: st.tot,
-        goldenHit: st.gHit,
-        totalGolden: st.gTot,
-        accuracy: Math.round(acc * 10) / 10,
-        rating: calculateRating(finalScore),
-      };
-      return {
-        player: singer.player,
-        mic: singer.mic,
-        trackNumber: singer.trackNumber,
-        stats: scoreStats,
-      };
-    });
-
-    onFinishMatch({
-      isMultiplayer: normalizedSingers.length > 1,
-      singers: playerResults,
-      p1: playerResults[0]?.stats || {
-        score: 0, combo: 0, maxCombo: 0, notesHit: 0, totalNotes: 0, goldenHit: 0, totalGolden: 0, accuracy: 0, rating: 'Tone Deaf',
-      },
-      p2: playerResults[1]?.stats,
-      p1Config: normalizedSingers[0]?.player || { id: 1, name: 'Player 1' },
-      p2Config: normalizedSingers[1]?.player,
-      difficulty: activeDifficultyRef.current,
-    });
-  }, [normalizedSingers, onFinishMatch]);
+    try {
+      const resultId = await singSessionFinish();
+      onFinishMatch({ resultId });
+    } catch (e) {
+      console.error('Failed to finish sing session:', e);
+      onFinishMatch({ resultId: `result-${Date.now()}` });
+    }
+  }, [onFinishMatch]);
 
   const finishMatchRef = useRef(finishMatch);
   finishMatchRef.current = finishMatch;
@@ -1030,8 +979,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         // Clear active hitting singers for this frame
         currentHittingSingersRef.current.clear();
 
-        // Process pitch tracking & scoring for each singer
-        const stats = currentStatsRef.current;
+        // Process pitch tracking & visualization for each singer
         const canvas = canvasRef.current;
         const dpr = window.devicePixelRatio || 1;
         const cssWidth = canvas ? canvas.width / dpr : 0;
@@ -1045,16 +993,13 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
 
         for (let i = 0; i < normalizedSingers.length; i++) {
           const singer = normalizedSingers[i];
-          const st = stats[i];
-          if (!st) continue;
-
           const singerKey = singer.mic.id || `singer-${i}`;
           const singData = latestSingFramesRef.current.get(singerKey);
           const frame = singData?.frame;
           const isFresh = Boolean(singData && (performance.now() - singData.receivedAt < 120));
           const isVoicing = Boolean(isFresh && (frame ? frame.is_voicing : false));
 
-          // Find active note for this singer at micLocalMs (compensates for audio input ADC/buffer latency)
+          // Find active note for this singer from the Rust sing_frame
           let activeNote: (typeof song.lines)[0]['notes'][0] | null = null;
           if (frame?.active_note) {
             for (const line of song.lines) {
@@ -1070,33 +1015,6 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
               }
             }
           }
-          if (!activeNote) {
-            for (const line of song.lines) {
-              if (micLocalMs >= line.start_ms - 150 && micLocalMs <= line.end_ms + 150) {
-                if (song.is_duet && singer.trackNumber > 0 && line.player && line.player !== singer.trackNumber) {
-                  continue;
-                }
-                for (let nIdx = 0; nIdx < line.notes.length; nIdx++) {
-                  const note = line.notes[nIdx];
-                  const noteDur = note.end_ms - note.start_ms;
-                  const isShort = noteDur <= 220;
-                  let leadTol = 0;
-                  let tailTol = 0;
-                  if (isShort) {
-                    const prevNote = nIdx > 0 ? line.notes[nIdx - 1] : null;
-                    const nextNote = nIdx < line.notes.length - 1 ? line.notes[nIdx + 1] : null;
-                    leadTol = prevNote ? Math.min(50, Math.max(0, (note.start_ms - prevNote.end_ms) / 2)) : 50;
-                    tailTol = nextNote ? Math.min(50, Math.max(0, (nextNote.start_ms - note.end_ms) / 2)) : 50;
-                  }
-                  if (micLocalMs >= note.start_ms - leadTol && micLocalMs < note.end_ms + tailTol) {
-                    activeNote = note;
-                    break;
-                  }
-                }
-                if (activeNote) break;
-              }
-            }
-          }
 
           // Pitch input for this singer (telemetry / fallback)
           const pitch =
@@ -1107,55 +1025,12 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
 
           if (activeNote) {
             const isGolden = activeNote.note_type === 'Golden' || activeNote.note_type === 'RapGolden';
-            const isFreestyle = activeNote.note_type === 'Freestyle';
             const msIntoNote = micLocalMs - activeNote.start_ms;
             // Let's Sing onset window: human vocal cords take 60-140ms to stabilize pitch on a new syllable
             const isNoteOnset = msIntoNote >= 0 && msIntoNote <= 160;
 
-            if (isGolden) st.gTot++;
-            else if (!isFreestyle) st.tot++;
-
-            let match = false;
-            // Only score if the singer is ACTIVELY vocalizing fresh audio!
-            if (frame) {
-              match = Boolean(isVoicing && frame.is_hit);
-            } else if (isVoicing && pitch) {
-              if (isFreestyle) {
-                match = true;
-              } else {
-                const diff = pitch.semitone - activeNote.pitch;
-                let absDiff: number;
-                if (octaveTolerance) {
-                  absDiff = Math.abs(wrapSemitones(diff));
-                } else {
-                  absDiff = Math.abs(diff);
-                }
-
-                const diffConfig = PITCH_DIFFICULTY_CONFIGS[activeDifficultyRef.current] || PITCH_DIFFICULTY_CONFIGS.medium;
-                const allowedTol = isNoteOnset && diffConfig.allowOnsetScoop
-                  ? diffConfig.tolerance + 1
-                  : diffConfig.tolerance;
-
-                match = absDiff <= allowedTol;
-              }
-            }
-
-            if (match) {
+            if (isVoicing && frame?.is_hit) {
               isHit = true;
-              comboMissRef.current.set(singerKey, 0);
-              st.c++;
-              if (st.c > st.maxC) st.maxC = st.c;
-
-              const totalReg = (singer.trackNumber === 2 ? totalRegularBeatsP2 : totalRegularBeatsP1) || 100;
-              const totalGold = (singer.trackNumber === 2 ? totalGoldenBeatsP2 : totalGoldenBeatsP1) || 20;
-
-              if (isGolden) {
-                st.gHit++;
-                st.s += (1000 / totalGold) * (delta / 125);
-              } else {
-                st.hit++;
-                st.s += (9000 / totalReg) * (delta / 125);
-              }
 
               const isSplit = multiplayerLayout === 'split' && normalizedSingers.length >= 2;
               const singerLaneH = isSplit && cssHeight ? cssHeight / 2 : cssHeight || 0;
@@ -1266,13 +1141,6 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
                   }
                 }
               }
-            } else {
-              // Combo grace: only reset combo after 4 consecutive missed frames (~60ms off-pitch)
-              const missCount = (comboMissRef.current.get(singerKey) || 0) + 1;
-              comboMissRef.current.set(singerKey, missCount);
-              if (missCount >= 4) {
-                st.c = 0;
-              }
             }
           }
 
@@ -1315,7 +1183,6 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
         if (now - lastUiUpdateRef.current >= 66) {
           lastUiUpdateRef.current = now;
           setCurrentMs(localMs);
-          setSingerStatsList(stats.map((s) => ({ ...s })));
 
           if (import.meta.env.DEV && showDebugHud && normalizedSingers[0]) {
             const sKey = normalizedSingers[0].mic.id || 'singer-0';
@@ -1342,7 +1209,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
               isVoicing: curVoicing,
               isHit: Boolean(p1IsHit),
               difficulty: activeDifficultyRef.current,
-              tolerance: PITCH_DIFFICULTY_CONFIGS[activeDifficultyRef.current]?.tolerance ?? 1,
+              tolerance: 1,
             });
           }
         }
@@ -1377,10 +1244,6 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
     playbackLoaded,
     minPitch,
     maxPitch,
-    totalRegularBeatsP1,
-    totalGoldenBeatsP1,
-    totalRegularBeatsP2,
-    totalGoldenBeatsP2,
   ]);
 
   const renderCanvas = (ms: number) => {
@@ -2295,17 +2158,17 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
           {/* Pitch Accuracy / Difficulty Toggle Button */}
           <button
             type="button"
-            onClick={cycleDifficulty}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full border backdrop-blur-md shadow-lg transition-all text-xs font-semibold ${
+            disabled
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full border backdrop-blur-md shadow-lg transition-all text-xs font-semibold opacity-60 cursor-not-allowed ${
               activeDifficulty === 'easy'
-                ? 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border-emerald-500/40'
-                : activeDifficulty === 'medium'
-                ? 'bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border-cyan-500/40'
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                : activeDifficulty === 'medium' || activeDifficulty === 'normal'
+                ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
                 : activeDifficulty === 'hard'
-                ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border-amber-500/40'
-                : 'bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border-purple-500/40'
+                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                : 'bg-purple-500/20 text-purple-300 border-purple-500/40'
             }`}
-            title={`Pitch Accuracy: ${PITCH_DIFFICULTY_CONFIGS[activeDifficulty]?.name} (${PITCH_DIFFICULTY_CONFIGS[activeDifficulty]?.toleranceText}) — Click to change difficulty`}
+            title={`Pitch Accuracy: ${PITCH_DIFFICULTY_CONFIGS[activeDifficulty]?.name} (${PITCH_DIFFICULTY_CONFIGS[activeDifficulty]?.toleranceText}) — Locked during song`}
           >
             <Gauge className="w-3.5 h-3.5" />
             <span>{PITCH_DIFFICULTY_CONFIGS[activeDifficulty]?.name}</span>
@@ -2559,12 +2422,13 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
                     <button
                       key={diff}
                       type="button"
-                      onClick={() => handleSetDifficulty(diff)}
-                      className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold transition-all ${
+                      disabled
+                      className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold opacity-60 cursor-not-allowed ${
                         activeDifficulty === diff
                           ? 'bg-cyan-500 text-white shadow'
-                          : 'bg-white/10 hover:bg-white/20 text-slate-300'
+                          : 'bg-white/10 text-slate-300'
                       }`}
+                      title="Locked during song"
                     >
                       {PITCH_DIFFICULTY_CONFIGS[diff].name}
                     </button>

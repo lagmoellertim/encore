@@ -64,6 +64,7 @@ pub fn run() {
         audio_engine,
         store,
         sing_session: Arc::new(parking_lot::Mutex::new(None)),
+        session_results: Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new())),
     };
 
     let is_headless = window::is_headless();
@@ -141,6 +142,7 @@ pub fn run() {
                     | "debug_state"
                     | "debug_inject_pitch"
                     | "debug_pad"
+                    | "debug_rewind_fake_mics"
             ) {
                 return debug_handler(invoke);
             }

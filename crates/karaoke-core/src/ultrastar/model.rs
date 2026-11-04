@@ -43,6 +43,10 @@ impl NoteType {
     pub fn is_freestyle(self) -> bool {
         matches!(self, Self::Freestyle)
     }
+
+    pub fn is_rap(self) -> bool {
+        matches!(self, Self::Rap | Self::RapGolden)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
