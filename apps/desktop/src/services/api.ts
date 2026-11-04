@@ -695,16 +695,24 @@ export async function savePitchDebugTrace(traceJson: string): Promise<string> {
 export async function previewPlay(
   audioPath: string,
   vocalsPath?: string | null,
-  startMs?: number | null
+  startMs?: number | null,
+  keyShift?: number | null
 ): Promise<void> {
   if (isTauri()) {
     await unwrap(
       commands.previewPlay(
         audioPath,
         vocalsPath || null,
-        startMs !== undefined ? startMs : null
+        startMs !== undefined ? startMs : null,
+        keyShift !== undefined ? keyShift : null
       )
     );
+  }
+}
+
+export async function previewSetKey(keyShift: number): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.previewSetKey(keyShift));
   }
 }
 

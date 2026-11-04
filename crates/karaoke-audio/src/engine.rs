@@ -1,6 +1,6 @@
 use crate::dsp::soft_clip;
 use crate::input::AudioDeviceInfo;
-use crate::playback::{decode_all_interleaved, open_audio_stream_with_pitch, AudioClock, PlaybackState, StreamingAudio};
+use crate::playback::{decode_all_interleaved, AudioClock, PlaybackState, StreamingAudio};
 use anyhow::{Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::StreamConfig;
@@ -198,37 +198,389 @@ impl SfxState {
     }
 }
 
+pub struct DecodedPreviewTrack {
+    pub sample_rate: u32,
+    pub samples: Vec<f32>,
+}
+
+pub struct DecodedPreviewSource {
+    pub audio_path: String,
+    pub vocals_path: Option<String>,
+    pub backing: Arc<DecodedPreviewTrack>,
+    pub vocals: Option<Arc<DecodedPreviewTrack>>,
+}
+
+impl DecodedPreviewSource {
+    pub fn new_raw(
+        audio_path: String,
+        vocals_path: Option<String>,
+        backing_samples: Vec<f32>,
+        sample_rate: u32,
+        vocals_samples: Option<Vec<f32>>,
+    ) -> Self {
+        Self {
+            audio_path,
+            vocals_path,
+            backing: Arc::new(DecodedPreviewTrack {
+                sample_rate,
+                samples: backing_samples,
+            }),
+            vocals: vocals_samples.map(|samples| {
+                Arc::new(DecodedPreviewTrack {
+                    sample_rate,
+                    samples,
+                })
+            }),
+        }
+    }
+}
+
 pub struct PreviewSlot {
     pub backing: StreamingAudio,
     pub vocals: Option<StreamingAudio>,
     pub read_pos: f64,
     pub sample_rate: u32,
+    pub source_start_frame: usize,
+    pub key_shift: i32,
     pub fade_in_remaining: usize,
     pub fade_in_total: usize,
     pub fade_out_remaining: Option<usize>,
     pub fade_out_total: usize,
+    pub cancel_worker: Arc<AtomicBool>,
+}
+
+impl Drop for PreviewSlot {
+    fn drop(&mut self) {
+        self.cancel_worker.store(true, Ordering::Relaxed);
+    }
 }
 
 impl PreviewSlot {
     pub fn new(
-        backing: StreamingAudio,
-        vocals: Option<StreamingAudio>,
-        start_ms: f64,
+        source: &DecodedPreviewSource,
+        source_start_frame: usize,
+        key_shift: i32,
+        fade_in_ms: f64,
+        fade_out_ms: f64,
         out_sample_rate: u32,
     ) -> Self {
-        let sample_rate = backing.sample_rate;
-        let read_pos = (start_ms.max(0.0) / 1000.0) * sample_rate as f64;
-        let fade_in_total = out_sample_rate as usize; // 1 second fade-in
+        let sample_rate = source.backing.sample_rate;
+        let total_frames = source.backing.samples.len() / 2;
+        let start_frame = source_start_frame.min(total_frames);
+        let b_raw = &source.backing.samples[start_frame * 2..];
+        let v_raw = source.vocals.as_ref().map(|v| {
+            let v_start = (start_frame * 2).min(v.samples.len());
+            &v.samples[v_start..]
+        });
+        let rem_b_frames = b_raw.len() / 2;
 
-        Self {
-            backing,
-            vocals,
-            read_pos,
-            sample_rate,
-            fade_in_remaining: fade_in_total,
-            fade_in_total,
-            fade_out_remaining: None,
-            fade_out_total: (0.3 * out_sample_rate as f64).round() as usize, // 300 ms crossfade
+        let fade_in_total = (fade_in_ms.max(0.0) / 1000.0 * out_sample_rate as f64).round() as usize;
+        let fade_out_total = (fade_out_ms.max(0.0) / 1000.0 * out_sample_rate as f64).round() as usize;
+        let cancel_worker = Arc::new(AtomicBool::new(false));
+
+        if b_raw.is_empty() {
+            let backing = StreamingAudio {
+                sample_rate,
+                samples: Arc::new(parking_lot::RwLock::new(Vec::new())),
+                decoded_frames: Arc::new(AtomicUsize::new(0)),
+                is_finished: Arc::new(AtomicBool::new(true)),
+                total_frames: Arc::new(AtomicUsize::new(0)),
+            };
+            return Self {
+                backing,
+                vocals: None,
+                read_pos: 0.0,
+                sample_rate,
+                source_start_frame: start_frame,
+                key_shift,
+                fade_in_remaining: 0,
+                fade_in_total,
+                fade_out_remaining: None,
+                fade_out_total,
+                cancel_worker,
+            };
+        }
+
+        // Key shift 0: 100% bypass of pitch shifter, bit-identical to source audio
+        if key_shift == 0 {
+            let backing = StreamingAudio {
+                sample_rate,
+                samples: Arc::new(parking_lot::RwLock::new(b_raw.to_vec())),
+                decoded_frames: Arc::new(AtomicUsize::new(rem_b_frames)),
+                is_finished: Arc::new(AtomicBool::new(true)),
+                total_frames: Arc::new(AtomicUsize::new(rem_b_frames)),
+            };
+
+            let vocals = v_raw.map(|vs| {
+                let v_frames = vs.len() / 2;
+                StreamingAudio {
+                    sample_rate,
+                    samples: Arc::new(parking_lot::RwLock::new(vs.to_vec())),
+                    decoded_frames: Arc::new(AtomicUsize::new(v_frames)),
+                    is_finished: Arc::new(AtomicBool::new(true)),
+                    total_frames: Arc::new(AtomicUsize::new(v_frames)),
+                }
+            });
+
+            return Self {
+                backing,
+                vocals,
+                read_pos: 0.0,
+                sample_rate,
+                source_start_frame: start_frame,
+                key_shift: 0,
+                fade_in_remaining: fade_in_total,
+                fade_in_total,
+                fade_out_remaining: None,
+                fade_out_total,
+                cancel_worker,
+            };
+        }
+
+        // Pitch-shifted path: prime the initial ~1.0s synchronously, background thread streams remainder
+        let clamped_st = key_shift.clamp(-6, 6);
+        let prime_samples = ((sample_rate as usize) * 2).min(b_raw.len());
+        let init_b_slice = &b_raw[..prime_samples];
+        let rem_b = b_raw[prime_samples..].to_vec();
+
+        let cancel_clone = Arc::clone(&cancel_worker);
+
+        if let Some(v_slice) = v_raw {
+            let prime_v = if v_slice.len() >= prime_samples {
+                &v_slice[..prime_samples]
+            } else {
+                &v_slice[..]
+            };
+            let rem_v = if v_slice.len() > prime_samples {
+                v_slice[prime_samples..].to_vec()
+            } else {
+                Vec::new()
+            };
+
+            let mut sync_shifter = crate::pitch_shift::Synchronized4ChPitchShifter::new(sample_rate, clamped_st);
+            let mut init_b_shifted = Vec::with_capacity(prime_samples);
+            let mut init_v_shifted = Some(Vec::with_capacity(prime_samples));
+
+            sync_shifter.process_interleaved_4ch(
+                init_b_slice,
+                Some(prime_v),
+                &mut init_b_shifted,
+                &mut init_v_shifted,
+            );
+
+            let init_v_vec = init_v_shifted.unwrap();
+            let init_frames_b = init_b_shifted.len() / 2;
+            let init_frames_v = init_v_vec.len() / 2;
+
+            let backing_samples = Arc::new(parking_lot::RwLock::new(init_b_shifted));
+            let backing_decoded = Arc::new(AtomicUsize::new(init_frames_b));
+            let backing_finished = Arc::new(AtomicBool::new(false));
+            let backing_total = Arc::new(AtomicUsize::new(rem_b_frames));
+
+            let vocals_samples = Arc::new(parking_lot::RwLock::new(init_v_vec));
+            let vocals_decoded = Arc::new(AtomicUsize::new(init_frames_v));
+            let vocals_finished = Arc::new(AtomicBool::new(false));
+            let vocals_total = Arc::new(AtomicUsize::new(v_slice.len() / 2));
+
+            let b_samples_bg = Arc::clone(&backing_samples);
+            let b_decoded_bg = Arc::clone(&backing_decoded);
+            let b_finished_bg = Arc::clone(&backing_finished);
+            let b_total_bg = Arc::clone(&backing_total);
+
+            let v_samples_bg = Arc::clone(&vocals_samples);
+            let v_decoded_bg = Arc::clone(&vocals_decoded);
+            let v_finished_bg = Arc::clone(&vocals_finished);
+            let v_total_bg = Arc::clone(&vocals_total);
+
+            std::thread::Builder::new()
+                .name("preview-pitch-worker-4ch".to_string())
+                .spawn(move || {
+                    let chunk_size = 16 * 1024;
+                    let mut b_out = Vec::with_capacity(chunk_size);
+                    let mut v_out;
+                    let mut b_cursor = 0;
+                    let mut v_cursor = 0;
+
+                    while b_cursor < rem_b.len() || v_cursor < rem_v.len() {
+                        if cancel_clone.load(Ordering::Relaxed) {
+                            return;
+                        }
+                        let b_end = (b_cursor + chunk_size).min(rem_b.len());
+                        let b_slice = if b_cursor < rem_b.len() {
+                            &rem_b[b_cursor..b_end]
+                        } else {
+                            &[]
+                        };
+                        let v_end = (v_cursor + chunk_size).min(rem_v.len());
+                        let v_slice = if v_cursor < rem_v.len() {
+                            &rem_v[v_cursor..v_end]
+                        } else {
+                            &[]
+                        };
+
+                        b_out.clear();
+                        v_out = Some(Vec::with_capacity(chunk_size));
+                        sync_shifter.process_interleaved_4ch(b_slice, Some(v_slice), &mut b_out, &mut v_out);
+
+                        if !b_out.is_empty() {
+                            let mut lock_b = b_samples_bg.write();
+                            lock_b.extend_from_slice(&b_out);
+                            let new_b = lock_b.len() / 2;
+                            drop(lock_b);
+                            b_decoded_bg.store(new_b, Ordering::Release);
+                        }
+                        if let Some(ref vo) = v_out {
+                            if !vo.is_empty() {
+                                let mut lock_v = v_samples_bg.write();
+                                lock_v.extend_from_slice(vo);
+                                let new_v = lock_v.len() / 2;
+                                drop(lock_v);
+                                v_decoded_bg.store(new_v, Ordering::Release);
+                            }
+                        }
+
+                        b_cursor = b_end;
+                        v_cursor = v_end;
+                    }
+
+                    if cancel_clone.load(Ordering::Relaxed) {
+                        return;
+                    }
+
+                    b_out.clear();
+                    v_out = Some(Vec::with_capacity(chunk_size));
+                    sync_shifter.flush_interleaved_4ch(&mut b_out, &mut v_out);
+
+                    if !b_out.is_empty() {
+                        let mut lock_b = b_samples_bg.write();
+                        lock_b.extend_from_slice(&b_out);
+                        let final_b = lock_b.len() / 2;
+                        drop(lock_b);
+                        b_decoded_bg.store(final_b, Ordering::Release);
+                        b_total_bg.store(final_b, Ordering::Release);
+                    }
+                    if let Some(ref vo) = v_out {
+                        if !vo.is_empty() {
+                            let mut lock_v = v_samples_bg.write();
+                            lock_v.extend_from_slice(vo);
+                            let final_v = lock_v.len() / 2;
+                            drop(lock_v);
+                            v_decoded_bg.store(final_v, Ordering::Release);
+                            v_total_bg.store(final_v, Ordering::Release);
+                        }
+                    }
+
+                    b_finished_bg.store(true, Ordering::SeqCst);
+                    v_finished_bg.store(true, Ordering::SeqCst);
+                })
+                .expect("Failed to spawn preview 4ch pitch worker");
+
+            let backing = StreamingAudio {
+                sample_rate,
+                samples: backing_samples,
+                decoded_frames: backing_decoded,
+                is_finished: backing_finished,
+                total_frames: backing_total,
+            };
+
+            let vocals = Some(StreamingAudio {
+                sample_rate,
+                samples: vocals_samples,
+                decoded_frames: vocals_decoded,
+                is_finished: vocals_finished,
+                total_frames: vocals_total,
+            });
+
+            Self {
+                backing,
+                vocals,
+                read_pos: 0.0,
+                sample_rate,
+                source_start_frame: start_frame,
+                key_shift: clamped_st,
+                fade_in_remaining: fade_in_total,
+                fade_in_total,
+                fade_out_remaining: None,
+                fade_out_total,
+                cancel_worker,
+            }
+        } else {
+            // Backing only
+            let mut shifter = crate::pitch_shift::StreamingPitchShifter::new(sample_rate, clamped_st);
+            let mut init_b_shifted = Vec::with_capacity(prime_samples);
+            shifter.process_interleaved(init_b_slice, &mut init_b_shifted);
+
+            let init_frames_b = init_b_shifted.len() / 2;
+            let backing_samples = Arc::new(parking_lot::RwLock::new(init_b_shifted));
+            let backing_decoded = Arc::new(AtomicUsize::new(init_frames_b));
+            let backing_finished = Arc::new(AtomicBool::new(false));
+            let backing_total = Arc::new(AtomicUsize::new(rem_b_frames));
+
+            let b_samples_bg = Arc::clone(&backing_samples);
+            let b_decoded_bg = Arc::clone(&backing_decoded);
+            let b_finished_bg = Arc::clone(&backing_finished);
+            let b_total_bg = Arc::clone(&backing_total);
+
+            std::thread::Builder::new()
+                .name("preview-pitch-worker-2ch".to_string())
+                .spawn(move || {
+                    let chunk_size = 16 * 1024;
+                    let mut b_out = Vec::with_capacity(chunk_size);
+
+                    for chunk in rem_b.chunks(chunk_size) {
+                        if cancel_clone.load(Ordering::Relaxed) {
+                            return;
+                        }
+                        b_out.clear();
+                        shifter.process_interleaved(chunk, &mut b_out);
+                        if !b_out.is_empty() {
+                            let mut lock = b_samples_bg.write();
+                            lock.extend_from_slice(&b_out);
+                            let new_total = lock.len() / 2;
+                            drop(lock);
+                            b_decoded_bg.store(new_total, Ordering::Release);
+                        }
+                    }
+
+                    if cancel_clone.load(Ordering::Relaxed) {
+                        return;
+                    }
+
+                    b_out.clear();
+                    shifter.flush_interleaved(&mut b_out);
+                    if !b_out.is_empty() {
+                        let mut lock = b_samples_bg.write();
+                        lock.extend_from_slice(&b_out);
+                        let final_total = lock.len() / 2;
+                        drop(lock);
+                        b_decoded_bg.store(final_total, Ordering::Release);
+                        b_total_bg.store(final_total, Ordering::Release);
+                    }
+                    b_finished_bg.store(true, Ordering::SeqCst);
+                })
+                .expect("Failed to spawn preview 2ch pitch worker");
+
+            let backing = StreamingAudio {
+                sample_rate,
+                samples: backing_samples,
+                decoded_frames: backing_decoded,
+                is_finished: backing_finished,
+                total_frames: backing_total,
+            };
+
+            Self {
+                backing,
+                vocals: None,
+                read_pos: 0.0,
+                sample_rate,
+                source_start_frame: start_frame,
+                key_shift: clamped_st,
+                fade_in_remaining: fade_in_total,
+                fade_in_total,
+                fade_out_remaining: None,
+                fade_out_total,
+                cancel_worker,
+            }
         }
     }
 
@@ -287,15 +639,15 @@ impl PreviewSlot {
 
         let mut mult = 1.0f32;
 
-        // 1. Fade-in calculation (1.0s)
-        if self.fade_in_remaining > 0 {
+        // 1. Fade-in calculation
+        if self.fade_in_remaining > 0 && self.fade_in_total > 0 {
             mult *= 1.0 - (self.fade_in_remaining as f32 / self.fade_in_total as f32);
             self.fade_in_remaining = self.fade_in_remaining.saturating_sub(1);
         }
 
-        // 2. Fade-out calculation (300ms)
+        // 2. Fade-out calculation
         if let Some(ref mut rem) = self.fade_out_remaining {
-            if *rem > 0 {
+            if *rem > 0 && self.fade_out_total > 0 {
                 mult *= *rem as f32 / self.fade_out_total as f32;
                 *rem = rem.saturating_sub(1);
             } else {
@@ -311,6 +663,7 @@ impl PreviewSlot {
 }
 
 pub struct PreviewState {
+    pub source: Option<Arc<DecodedPreviewSource>>,
     pub current: Option<PreviewSlot>,
     pub crossfade: Option<PreviewSlot>,
 }
@@ -318,6 +671,7 @@ pub struct PreviewState {
 impl PreviewState {
     pub fn new() -> Self {
         Self {
+            source: None,
             current: None,
             crossfade: None,
         }
@@ -325,45 +679,102 @@ impl PreviewState {
 
     pub fn play(
         &mut self,
-        backing: StreamingAudio,
-        vocals: Option<StreamingAudio>,
+        source: Arc<DecodedPreviewSource>,
         start_ms: f64,
+        key_shift: i32,
         out_sample_rate: u32,
     ) {
         if let Some(mut old) = self.current.take() {
+            old.cancel_worker.store(true, Ordering::Relaxed);
             old.start_fade_out(out_sample_rate);
             self.crossfade = Some(old);
         }
-        self.current = Some(PreviewSlot::new(backing, vocals, start_ms, out_sample_rate));
+        let start_frame = ((start_ms.max(0.0) / 1000.0) * source.backing.sample_rate as f64).round() as usize;
+        let new_slot = PreviewSlot::new(
+            &source,
+            start_frame,
+            key_shift,
+            1000.0, // 1 second fade-in on initial play
+            300.0,  // 300 ms fade-out when crossfading
+            out_sample_rate,
+        );
+        self.source = Some(source);
+        self.current = Some(new_slot);
+    }
+
+    pub fn set_key(&mut self, key_shift: i32, out_sample_rate: u32) -> Result<()> {
+        let source = match self.source {
+            Some(ref s) => Arc::clone(s),
+            None => return Ok(()),
+        };
+
+        if let Some(ref current) = self.current {
+            if current.key_shift == key_shift {
+                return Ok(());
+            }
+        }
+
+        if let Some(mut old) = self.current.take() {
+            let current_source_frame = old.source_start_frame + old.read_pos.floor() as usize;
+            old.cancel_worker.store(true, Ordering::Relaxed);
+            old.start_fade_out(out_sample_rate);
+            self.crossfade = Some(old);
+
+            let new_slot = PreviewSlot::new(
+                &source,
+                current_source_frame,
+                key_shift,
+                300.0, // 300 ms fade-in matching 300 ms fade-out
+                300.0,
+                out_sample_rate,
+            );
+            self.current = Some(new_slot);
+        }
+
+        Ok(())
     }
 
     pub fn stop(&mut self, out_sample_rate: u32) {
         if let Some(mut curr) = self.current.take() {
+            curr.cancel_worker.store(true, Ordering::Relaxed);
             curr.start_fade_out(out_sample_rate);
             self.crossfade = Some(curr);
         }
+        self.source = None;
     }
 
     pub fn render_frame(&mut self, out_sample_rate: u32) -> (f32, f32) {
+        let mut cf_finished = false;
         let (cf_l, cf_r) = if let Some(ref mut slot) = self.crossfade {
             let out = slot.render_frame(out_sample_rate);
             if slot.fade_out_remaining == Some(0) || slot.is_finished() {
-                self.crossfade = None;
+                cf_finished = true;
             }
             out
         } else {
             (0.0, 0.0)
         };
+        if cf_finished {
+            self.crossfade = None;
+        }
 
+        let mut cur_finished = false;
         let (cur_l, cur_r) = if let Some(ref mut slot) = self.current {
             let out = slot.render_frame(out_sample_rate);
             if slot.is_finished() {
-                self.current = None;
+                cur_finished = true;
             }
             out
         } else {
             (0.0, 0.0)
         };
+        if cur_finished {
+            self.current = None;
+        }
+
+        if self.current.is_none() && self.crossfade.is_none() {
+            self.source = None;
+        }
 
         (cf_l + cur_l, cf_r + cur_r)
     }
@@ -840,18 +1251,72 @@ impl AudioEngine {
         audio_path: String,
         vocals_path: Option<String>,
         start_ms: Option<f64>,
+        key_shift: Option<i32>,
     ) -> Result<()> {
-        let backing = open_audio_stream_with_pitch(&audio_path, 0)
-            .with_context(|| format!("Failed to open preview audio: {}", audio_path))?;
-        let vocals = vocals_path.and_then(|vp| open_audio_stream_with_pitch(vp, 0).ok());
+        let key = key_shift.unwrap_or(0);
+        if !(-6..=6).contains(&key) {
+            anyhow::bail!("key_shift must be between -6 and +6 semitones, got {}", key);
+        }
+
+        let existing_source = {
+            let guard = self.inner.preview_state.lock();
+            guard.source.as_ref().and_then(|s| {
+                if s.audio_path == audio_path && s.vocals_path == vocals_path {
+                    Some(Arc::clone(s))
+                } else {
+                    None
+                }
+            })
+        };
+
+        let source = if let Some(s) = existing_source {
+            s
+        } else {
+            let (sample_rate_b, raw_b) = decode_all_interleaved(&audio_path)
+                .with_context(|| format!("Failed to decode preview audio: {}", audio_path))?;
+
+            let vocals_track = if let Some(ref vp) = vocals_path {
+                decode_all_interleaved(vp).ok().map(|(sr_v, raw_v)| {
+                    let aligned_samples = if sr_v != sample_rate_b {
+                        resample_linear(&raw_v, sr_v, sample_rate_b)
+                    } else {
+                        raw_v
+                    };
+                    Arc::new(DecodedPreviewTrack {
+                        sample_rate: sample_rate_b,
+                        samples: aligned_samples,
+                    })
+                })
+            } else {
+                None
+            };
+
+            Arc::new(DecodedPreviewSource {
+                audio_path,
+                vocals_path,
+                backing: Arc::new(DecodedPreviewTrack {
+                    sample_rate: sample_rate_b,
+                    samples: raw_b,
+                }),
+                vocals: vocals_track,
+            })
+        };
 
         let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
         self.inner
             .preview_state
             .lock()
-            .play(backing, vocals, start_ms.unwrap_or(0.0), out_rate);
+            .play(source, start_ms.unwrap_or(0.0), key, out_rate);
 
         Ok(())
+    }
+
+    pub fn preview_set_key(&self, key_shift: i32) -> Result<()> {
+        if !(-6..=6).contains(&key_shift) {
+            anyhow::bail!("key_shift must be between -6 and +6 semitones, got {}", key_shift);
+        }
+        let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
+        self.inner.preview_state.lock().set_key(key_shift, out_rate)
     }
 
     pub fn preview_stop(&self) {
@@ -1065,5 +1530,281 @@ mod tests {
 
         // 2. Clock position must advance to 100
         assert_eq!(session.current_frame.load(Ordering::Relaxed), 100, "Clock must advance to 100 frames");
+    }
+
+    #[test]
+    fn test_preview_shift_zero_is_bit_identical() {
+        let sample_rate: u32 = 44100;
+        let num_frames = (sample_rate * 2) as usize; // 2 seconds
+        let mut sine_samples = Vec::with_capacity(num_frames * 2);
+        for i in 0..num_frames {
+            let t = i as f32 / sample_rate as f32;
+            let s = (2.0 * std::f32::consts::PI * 440.0 * t).sin() * 0.7;
+            sine_samples.push(s);
+            sine_samples.push(s);
+        }
+
+        let source = Arc::new(DecodedPreviewSource::new_raw(
+            "synthetic_sine.wav".to_string(),
+            None,
+            sine_samples.clone(),
+            sample_rate,
+            None,
+        ));
+
+        let mut state = PreviewState::new();
+        state.play(source, 0.0, 0, sample_rate);
+
+        // 1.0 second fade-in = 44100 frames
+        for _ in 0..sample_rate {
+            let _ = state.render_frame(sample_rate);
+        }
+
+        // Next 1024 frames: after fade-in, output must be bit-identical to source audio
+        let sr_usize = sample_rate as usize;
+        for i in sr_usize..(sr_usize + 1024) {
+            let (l, r) = state.render_frame(sample_rate);
+            assert_eq!(l, sine_samples[i * 2], "Left channel sample {} must be bit-identical", i);
+            assert_eq!(r, sine_samples[i * 2 + 1], "Right channel sample {} must be bit-identical", i);
+        }
+    }
+
+    #[test]
+    fn test_preview_shift_plus_3_and_minus_5_frequency() {
+        let sample_rate: u32 = 44100;
+        let num_frames = (sample_rate * 2) as usize; // 2 seconds of 440Hz sine (MIDI 69.0)
+        let mut sine_samples = Vec::with_capacity(num_frames * 2);
+        for i in 0..num_frames {
+            let t = i as f32 / sample_rate as f32;
+            let s = (2.0 * std::f32::consts::PI * 440.0 * t).sin() * 0.7;
+            sine_samples.push(s);
+            sine_samples.push(s);
+        }
+
+        let detector = karaoke_core::pitch::PitchDetector::new(sample_rate);
+
+        // --- Test +3 semitones (Expected MIDI 72.0 ± 0.10, ~523.25 Hz) ---
+        let source_plus3 = Arc::new(DecodedPreviewSource::new_raw(
+            "synthetic_sine_plus3.wav".to_string(),
+            None,
+            sine_samples.clone(),
+            sample_rate,
+            None,
+        ));
+        let mut state_plus3 = PreviewState::new();
+        state_plus3.play(source_plus3, 0.0, 3, sample_rate);
+
+        // Allow background streaming worker to complete shifting
+        while !state_plus3.current.as_ref().unwrap().backing.is_finished.load(Ordering::Relaxed) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+
+        // Render 1.2s (so 1.0s fade-in is complete)
+        let mut rendered_plus3 = Vec::with_capacity(1024);
+        for i in 0..((sample_rate as f64 * 1.3) as usize) {
+            let (l, _) = state_plus3.render_frame(sample_rate);
+            if i >= (sample_rate as f64 * 1.1) as usize && rendered_plus3.len() < 1024 {
+                rendered_plus3.push(l);
+            }
+        }
+
+        let pitch_plus3 = detector
+            .detect_pitch(&rendered_plus3)
+            .expect("MPM detector must detect pitch on +3 shifted sine");
+        assert!(
+            (pitch_plus3.midi_note - 72.0).abs() <= 0.10,
+            "Expected MIDI 72.0 ± 0.10 (within 10 cents) for +3 shift, got {}",
+            pitch_plus3.midi_note
+        );
+
+        // --- Test -5 semitones (Expected MIDI 64.0 ± 0.10, ~329.63 Hz) ---
+        let source_minus5 = Arc::new(DecodedPreviewSource::new_raw(
+            "synthetic_sine_minus5.wav".to_string(),
+            None,
+            sine_samples.clone(),
+            sample_rate,
+            None,
+        ));
+        let mut state_minus5 = PreviewState::new();
+        state_minus5.play(source_minus5, 0.0, -5, sample_rate);
+
+        while !state_minus5.current.as_ref().unwrap().backing.is_finished.load(Ordering::Relaxed) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+
+        let mut rendered_minus5 = Vec::with_capacity(1024);
+        for i in 0..((sample_rate as f64 * 1.3) as usize) {
+            let (l, _) = state_minus5.render_frame(sample_rate);
+            if i >= (sample_rate as f64 * 1.1) as usize && rendered_minus5.len() < 1024 {
+                rendered_minus5.push(l);
+            }
+        }
+
+        let pitch_minus5 = detector
+            .detect_pitch(&rendered_minus5)
+            .expect("MPM detector must detect pitch on -5 shifted sine");
+        assert!(
+            (pitch_minus5.midi_note - 64.0).abs() <= 0.10,
+            "Expected MIDI 64.0 ± 0.10 (within 10 cents) for -5 shift, got {}",
+            pitch_minus5.midi_note
+        );
+    }
+
+    #[test]
+    fn test_preview_set_key_retunes_mid_stream_without_restart() {
+        let sample_rate: u32 = 44100;
+        let num_frames = (sample_rate * 3) as usize; // 3 seconds
+        let mut sine_samples = Vec::with_capacity(num_frames * 2);
+        for i in 0..num_frames {
+            let t = i as f32 / sample_rate as f32;
+            let s = (2.0 * std::f32::consts::PI * 440.0 * t).sin() * 0.7;
+            sine_samples.push(s);
+            sine_samples.push(s);
+        }
+
+        let source = Arc::new(DecodedPreviewSource::new_raw(
+            "retune_test.wav".to_string(),
+            None,
+            sine_samples,
+            sample_rate,
+            None,
+        ));
+
+        let mut state = PreviewState::new();
+        state.play(source, 0.0, 0, sample_rate);
+
+        // Render 1.2s at key 0 (so fade-in finishes)
+        for _ in 0..((sample_rate as f64 * 1.2) as usize) {
+            let (l, r) = state.render_frame(sample_rate);
+            assert!(l.is_finite() && r.is_finite());
+        }
+
+        // Retune mid-stream to key +3
+        state.set_key(3, sample_rate).expect("set_key to +3 should succeed");
+
+        // Crossfade period (300ms = ~13230 frames): all samples must be smooth and finite (no clicks/NaNs)
+        let crossfade_frames = (0.3 * sample_rate as f64) as usize;
+        for _ in 0..crossfade_frames {
+            let (l, r) = state.render_frame(sample_rate);
+            assert!(l.is_finite() && r.is_finite(), "Crossfade samples must be finite");
+        }
+
+        // Post-crossfade: collect 1024 frames and verify frequency is at +3 semitones (72.0 MIDI)
+        let mut post_retune_samples = Vec::with_capacity(1024);
+        for _ in 0..1024 {
+            let (l, _) = state.render_frame(sample_rate);
+            post_retune_samples.push(l);
+        }
+
+        let detector = karaoke_core::pitch::PitchDetector::new(sample_rate);
+        let pitch = detector
+            .detect_pitch(&post_retune_samples)
+            .expect("Must detect pitch after mid-stream retuning");
+        assert!(
+            (pitch.midi_note - 72.0).abs() <= 0.10,
+            "Expected MIDI 72.0 ± 0.10 for retuned audio, got {}",
+            pitch.midi_note
+        );
+    }
+
+    #[test]
+    fn test_preview_synchronized_4ch_backing_and_vocals() {
+        let sample_rate: u32 = 44100;
+        let num_frames = (sample_rate * 2) as usize;
+        let mut backing_samples = Vec::with_capacity(num_frames * 2);
+        let mut vocals_samples = Vec::with_capacity(num_frames * 2);
+
+        for i in 0..num_frames {
+            let t = i as f32 / sample_rate as f32;
+            let b = (2.0 * std::f32::consts::PI * 440.0 * t).sin() * 0.5;
+            let v = (2.0 * std::f32::consts::PI * 880.0 * t).sin() * 0.5;
+            backing_samples.push(b);
+            backing_samples.push(b);
+            vocals_samples.push(v);
+            vocals_samples.push(v);
+        }
+
+        let source = Arc::new(DecodedPreviewSource::new_raw(
+            "backing.wav".to_string(),
+            Some("vocals.wav".to_string()),
+            backing_samples,
+            sample_rate,
+            Some(vocals_samples),
+        ));
+
+        let mut state = PreviewState::new();
+        state.play(source, 0.0, 2, sample_rate);
+
+        // Render frames and assert non-zero, finite output from combined 4ch stream
+        let mut has_audio = false;
+        for _ in 0..(sample_rate as usize) {
+            let (l, r) = state.render_frame(sample_rate);
+            assert!(l.is_finite() && r.is_finite());
+            if l.abs() > 0.05 {
+                has_audio = true;
+            }
+        }
+        assert!(has_audio, "Synchronized 4-channel preview must produce audio");
+    }
+
+    #[test]
+    fn test_preview_callback_render_time() {
+        let sample_rate: u32 = 44100;
+        let num_frames = (sample_rate * 2) as usize;
+        let mut sine_samples = Vec::with_capacity(num_frames * 2);
+        for i in 0..num_frames {
+            let t = i as f32 / sample_rate as f32;
+            let s = (2.0 * std::f32::consts::PI * 440.0 * t).sin() * 0.7;
+            sine_samples.push(s);
+            sine_samples.push(s);
+        }
+
+        let source = Arc::new(DecodedPreviewSource::new_raw(
+            "bench.wav".to_string(),
+            None,
+            sine_samples,
+            sample_rate,
+            None,
+        ));
+
+        let mut state = PreviewState::new();
+        state.play(source, 0.0, 3, sample_rate);
+
+        // Prime and render 10,000 frames to measure callback execution time
+        let start = std::time::Instant::now();
+        let iters = 10_000;
+        for _ in 0..iters {
+            let _ = state.render_frame(sample_rate);
+        }
+        let elapsed = start.elapsed();
+        let ns_per_frame = elapsed.as_nanos() as f64 / iters as f64;
+        println!(
+            "Preview render_frame average execution time: {:.2} ns/frame ({:.4} µs/frame)",
+            ns_per_frame,
+            ns_per_frame / 1000.0
+        );
+
+        // Must easily keep real-time: at 44.1kHz, frame budget is ~22.67 µs (22,670 ns).
+        // Since the shifter runs off the hot path, render_frame takes << 1 µs (< 1000 ns).
+        assert!(
+            ns_per_frame < 5000.0,
+            "render_frame must run off the hot path and execute in < 5µs, took {:.2}ns",
+            ns_per_frame
+        );
+    }
+
+    #[test]
+    fn test_preview_key_shift_range_validation() {
+        let engine = AudioEngine::new_offline(44100, None);
+
+        // Valid ranges: -6 ..= +6
+        assert!(engine.preview_set_key(0).is_ok());
+        assert!(engine.preview_set_key(6).is_ok());
+        assert!(engine.preview_set_key(-6).is_ok());
+
+        // Invalid ranges
+        assert!(engine.preview_set_key(7).is_err());
+        assert!(engine.preview_set_key(-7).is_err());
+        assert!(engine.preview_set_key(100).is_err());
     }
 }

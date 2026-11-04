@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import * as tools from './tools.ts';
 
 async function runSelfTest() {
@@ -90,6 +91,77 @@ async function runSelfTest() {
     console.log(`[Dev Harness] save_pitch_debug_trace result:`, traceRes);
     if (!traceRes || !traceRes.includes('/debug/debug_pitch_trace_')) {
       throw new Error(`Expected traceRes containing /debug/debug_pitch_trace_, got: ${traceRes}`);
+    }
+
+    // 5c. preview_play with key shift & preview_set_key (TASK-2)
+    console.log('[Dev Harness] Testing preview_play with key_shift and preview_set_key...');
+    const invalidPlayRes = (await tools.evalJs(`
+      return await window.__TAURI_INTERNALS__.invoke('preview_play', {
+        audioPath: 'nonexistent.wav',
+        vocalsPath: null,
+        startMs: 0,
+        keyShift: 10
+      }).then(() => 'unexpected_success').catch(e => e.code || e.message || JSON.stringify(e));
+    `)) as string;
+    console.log('[Dev Harness] preview_play with out-of-range key_shift returned:', invalidPlayRes);
+    if (!invalidPlayRes || !invalidPlayRes.includes('invalid_argument')) {
+      throw new Error(`Expected invalid_argument for key_shift: 10, got: ${invalidPlayRes}`);
+    }
+
+    const invalidSetKeyRes = (await tools.evalJs(`
+      return await window.__TAURI_INTERNALS__.invoke('preview_set_key', {
+        keyShift: -7
+      }).then(() => 'unexpected_success').catch(e => e.code || e.message || JSON.stringify(e));
+    `)) as string;
+    console.log('[Dev Harness] preview_set_key with out-of-range key_shift returned:', invalidSetKeyRes);
+    if (!invalidSetKeyRes || !invalidSetKeyRes.includes('invalid_argument')) {
+      throw new Error(`Expected invalid_argument for key_shift: -7, got: ${invalidSetKeyRes}`);
+    }
+
+    // Test preview_set_key when idle (valid range -6..=6, returns Ok(()))
+    const idleSetKeyRes = (await tools.evalJs(`
+      return await window.__TAURI_INTERNALS__.invoke('preview_set_key', {
+        keyShift: 2
+      }).then(() => 'ok').catch(e => e.code || e.message || JSON.stringify(e));
+    `)) as string;
+    if (idleSetKeyRes !== 'ok') {
+      throw new Error(`Expected ok for preview_set_key when idle, got: ${idleSetKeyRes}`);
+    }
+
+    // Test real audio preview with key_shift and mid-stream retuning
+    const fixtureAudioPath = path.resolve('crates/karaoke-audio/tests/fixtures/synthesized_test.wav');
+    const playWithKeyRes = (await tools.evalJs(`
+      return await window.__TAURI_INTERNALS__.invoke('preview_play', {
+        audioPath: ${JSON.stringify(fixtureAudioPath)},
+        vocalsPath: null,
+        startMs: 0,
+        keyShift: 3
+      }).then(() => 'ok').catch(e => e.code || e.message || JSON.stringify(e));
+    `)) as string;
+    console.log('[Dev Harness] preview_play with keyShift: 3 returned:', playWithKeyRes);
+    if (playWithKeyRes !== 'ok') {
+      throw new Error(`Expected ok for preview_play with keyShift: 3, got: ${playWithKeyRes}`);
+    }
+
+    // Retune mid-stream via preview_set_key
+    await new Promise((r) => setTimeout(r, 100));
+    const retuneRes = (await tools.evalJs(`
+      return await window.__TAURI_INTERNALS__.invoke('preview_set_key', {
+        keyShift: -2
+      }).then(() => 'ok').catch(e => e.code || e.message || JSON.stringify(e));
+    `)) as string;
+    console.log('[Dev Harness] preview_set_key to -2 mid-stream returned:', retuneRes);
+    if (retuneRes !== 'ok') {
+      throw new Error(`Expected ok for preview_set_key to -2, got: ${retuneRes}`);
+    }
+
+    await new Promise((r) => setTimeout(r, 100));
+    const stopResPreview = (await tools.evalJs(`
+      return await window.__TAURI_INTERNALS__.invoke('preview_stop')
+        .then(() => 'ok').catch(e => e.code || e.message || JSON.stringify(e));
+    `)) as string;
+    if (stopResPreview !== 'ok') {
+      throw new Error(`Expected ok for preview_stop, got: ${stopResPreview}`);
     }
 
     // 6. logs

@@ -163,10 +163,36 @@ pub fn preview_play(
     audio_path: String,
     vocals_path: Option<String>,
     start_ms: Option<f64>,
+    key_shift: Option<i32>,
 ) -> Result<(), AppError> {
+    let key = key_shift.unwrap_or(0);
+    if !(-6..=6).contains(&key) {
+        return Err(AppError::invalid_argument(format!(
+            "key_shift must be between -6 and +6 semitones, got {}",
+            key
+        )));
+    }
     state
         .audio_engine
-        .preview_play(audio_path, vocals_path, start_ms)
+        .preview_play(audio_path, vocals_path, start_ms, key_shift)
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn preview_set_key(
+    state: State<'_, AppState>,
+    key_shift: i32,
+) -> Result<(), AppError> {
+    if !(-6..=6).contains(&key_shift) {
+        return Err(AppError::invalid_argument(format!(
+            "key_shift must be between -6 and +6 semitones, got {}",
+            key_shift
+        )));
+    }
+    state
+        .audio_engine
+        .preview_set_key(key_shift)
         .map_err(|e| AppError::internal(e.to_string()))
 }
 
