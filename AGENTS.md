@@ -288,3 +288,9 @@ The `backlog` MCP server (registered in `.mcp.json` and `opencode.json`) offers 
 - **After merging workspaces,** run `backlog doctor`: it reports duplicate IDs and dependency cycles.
 
 **Temporary:** `docs/DESIGN_SYSTEM.md`, `docs/roadmap/PHASE_2.md` and `docs/roadmap/PHASE_2_BACKLOG.md` are superseded stubs that remain only so the unmerged TASK-2 and TASK-3 commits still apply. Don't read or update them; TASK-81 removes them.
+
+<!-- groma:start -->
+## Groma
+
+This project uses Groma. Before you scan, inspect, or curate architecture, or change files for a Backlog task, run `groma agent-instructions` and read the guide it names for that job. When it reports a first scan, ask the user whether they want you to curate the architecture. Do not edit Groma-owned architecture files directly.
+<!-- groma:end -->

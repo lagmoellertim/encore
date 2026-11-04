@@ -1,0 +1,20 @@
+---
+type: C4 Component
+title: ReadyLobbyScreen
+status: stable
+groma:
+  id: readylobbyscreen
+  parent: desktop
+  code:
+    - scanner: react
+      file: apps/desktop/src/components/songs/ReadyLobbyScreen.tsx
+    - scanner: typescript
+      file: apps/desktop/src/components/songs/ReadyLobbyScreen.tsx
+      symbol: ReadyLobbyScreen
+---
+
+## Derived relationships
+
+| Source | Target | Description | Technology |
+| --- | --- | --- | --- |
+| [apps/desktop/src/components/songs/ReadyLobbyScreen.tsx](../../../../../../apps/desktop/src/components/songs/ReadyLobbyScreen.tsx) | [apps/desktop/src/shell/LegacyScreenRouter.tsx](../../../../../../apps/desktop/src/shell/LegacyScreenRouter.tsx) | Invokes supplied callbacks: onChangePitchDifficulty, onStartSong | react |
