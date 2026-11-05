@@ -472,7 +472,8 @@ export const ReadyLobbyScreen: React.FC<ReadyLobbyScreenProps> = ({
             return (
               <div
                 key={slot.slotId}
-                className="p-5 rounded-3xl bg-[#120D3E]/90 border border-white/10 shadow-xl space-y-4"
+                data-singer-slot={idx + 1}
+                className="ready-lobby-singer p-5 rounded-3xl bg-[#120D3E]/90 border border-white/10 shadow-xl space-y-4"
                 style={{
                   boxShadow: isVoicing ? `0 0 30px ${accentHex}44` : 'none',
                 }}

@@ -72,13 +72,19 @@ async function runSmokeWalk() {
     console.log('[Smoke Walk] Screen after entering lobby:', screen1.visible_text?.slice(0, 300));
 
     // Ensure Duet Battle mode (2 singers) is active
-    const isDuet = await tools.evalJs(
-      'return document.body.textContent.includes("P2") || document.querySelectorAll(".rounded-3xl").length >= 2;'
-    );
+    const checkDuet = async () => {
+      return Boolean(
+        await tools.evalJs(
+          'return document.querySelectorAll(".ready-lobby-singer, [data-singer-slot]").length >= 2 || document.body.textContent.includes("Singer 2");'
+        )
+      );
+    };
+
+    const isDuet = await checkDuet();
     if (!isDuet) {
       console.log('[Smoke Walk] Toggling Duet Battle mode in lobby via press_pad...');
       await tools.pressPad({ button: 'west', delay_ms: 500 });
-      await new Promise((r) => setTimeout(r, 500));
+      await tools.waitFor('duet battle mode active in lobby', async () => await checkDuet());
     } else {
       console.log('[Smoke Walk] Duet Battle mode already active for duet song.');
     }
