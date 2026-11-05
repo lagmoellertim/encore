@@ -13,7 +13,7 @@ You implement one Backlog subtask, fully autonomously. Nobody answers questions 
 
 1. Create your branch from the base you were given, whatever this worktree started on: `git switch -c <your branch> <base branch>`.
 2. Run `node scripts/setup-worktree.ts --no-prompt`.
-3. Read `AGENTS.md`, then run `groma agent-instructions` and read the guide it names for changing files for a Backlog task.
+3. Read `AGENTS.md`.
 4. Read the subtask with `backlog task view <id> --plain`, and every document and reference it links.
 5. Move it to In Progress, and record your plan with `backlog task edit <id> -s "In Progress" --plan "..."`.
 

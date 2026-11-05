@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - agent
 created_date: '2026-11-05T00:56:00Z'
-updated_date: '2026-11-05T08:45:00Z'
+updated_date: '2026-11-05T08:55:00Z'
 labels:
   - tooling
   - docs
@@ -73,4 +73,6 @@ TASK-11 was discarded after a Flash agent shipped a Library it never looked at. 
 Launcher gates tested in a throwaway repo with a fake agent. pnpm verify passed; one earlier failure in test-score came from the machine sleeping during the run. The pilot has to be run by the product owner, because the sandbox blocks starting agy with --dangerously-skip-permissions and npx downloads; Playwright MCP flags are untested until then.
 
 Moved from jj on 2026-11-05. Branches agent-handoff and archive/* hold all earlier heads; .jj is backed up at ../karaoke_ai.jj-backup. The launcher's handoff gates moved to check-handoff, tested in a throwaway repo. Backlog's CLI reads only the local checkout, so a status on another branch doesn't show in task view or list even with checkActiveBranches on. Antigravity runs have to be started by the product owner.
+
+Groma is not used for now, at the product owner's request: its instructions are removed from AGENTS.md, CLAUDE.md and the implementer agent. The groma/ folder stays as it is.
 <!-- SECTION:NOTES:END -->

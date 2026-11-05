@@ -20,9 +20,3 @@ This repository uses **`AGENTS.md`** as the single source of truth for architect
    - Commit immediately after verification with conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`).
    - Commit only your own changes: stage paths explicitly and leave other uncommitted work untouched.
    - Edit files only in a git worktree, never in the main checkout.
-
-<!-- groma:start -->
-## Groma
-
-This project uses Groma. Before you scan, inspect, or curate architecture, or change files for a Backlog task, run `groma agent-instructions` and read the guide it names for that job. When it reports a first scan, ask the user whether they want you to curate the architecture. Do not edit Groma-owned architecture files directly.
-<!-- groma:end -->

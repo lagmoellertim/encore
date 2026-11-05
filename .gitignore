@@ -51,3 +51,6 @@ library_folders.json
 
 # Local git worktrees
 /.worktrees/
+
+# Personal Claude Code permissions
+/.claude/settings.local.json

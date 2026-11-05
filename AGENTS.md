@@ -295,9 +295,3 @@ The `backlog` MCP server (registered in `.mcp.json` and `opencode.json`) offers 
 - **Change things through the CLI or MCP, not by hand.** The one exception: the CLI only sets a decision's title and status, so after `backlog decision create` you fill in its Context, Decision and Consequences in the file.
 - **Retire instead of deleting:** `backlog task archive` for canceled or duplicate tickets, `backlog doc archive` for documents that no longer apply. `backlog cleanup` archives old Done tickets.
 - **After merging branches,** run `backlog doctor`: it reports duplicate IDs and dependency cycles.
-
-<!-- groma:start -->
-## Groma
-
-This project uses Groma. Before you scan, inspect, or curate architecture, or change files for a Backlog task, run `groma agent-instructions` and read the guide it names for that job. When it reports a first scan, ask the user whether they want you to curate the architecture. Do not edit Groma-owned architecture files directly.
-<!-- groma:end -->
