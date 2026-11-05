@@ -5,6 +5,7 @@ status: To Do
 assignee:
   - agent
 created_date: '2026-11-05T08:44:00Z'
+updated_date: '2026-11-05T19:26:00Z'
 labels:
   - tooling
 milestone: m-2
@@ -32,3 +33,9 @@ test-score sings in real time: the fake mic is rewound after the song has starte
 - [ ] #4 Final summary records what landed and any deviations and measurements and follow-ups
 - [ ] #5 Ticket is marked Done in the same conventional commit as its code and that commit names only your own paths
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+library_perf has the same weakness: its fixed time limits failed once in pnpm verify with a load average of 43 on 8 cores, and passed three times alone.
+<!-- SECTION:NOTES:END -->

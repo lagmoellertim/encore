@@ -159,7 +159,6 @@ const NO_MOTION = `
     style.id = 'capture-no-motion';
     style.textContent = '*, *::before, *::after { transition: none !important; animation-duration: 0s !important; animation-delay: 0s !important; }';
     document.head.append(style);
-    document.querySelector('.ah-stage')?.classList.add('ah-reduce-motion');
   }
 `;
 

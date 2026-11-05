@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - agent
 created_date: '2026-11-05T00:56:00Z'
-updated_date: '2026-11-05T19:16:00Z'
+updated_date: '2026-11-05T19:26:00Z'
 labels:
   - tooling
   - docs
@@ -87,4 +87,6 @@ Review pilot passed on quality: it found the four known defects unprompted, plus
 Implementers now keep tools/dev-harness/capture.ts up to date with their code. Reference images and prototypes are committed, so every worktree has them; the playwright tools for clicking through a prototype are still unproven in a subagent, so implementers fall back to the images and source.
 
 Timed pilot: the review took about 4 minutes, but missed the misplaced card and made two false claims, and pnpm capture hit a permission prompt under Auto, so allow rules or Turbo are needed. Capture now measures safe area, window edges, icons, full-window backgrounds, focus rings and Click hints. It runs hidden with motion off, after the product owner pointed out visible windows disturb the desktop.
+
+For the TASK-11 rewrite: the app's own reduce-motion rule removes animations entirely, so a transient flash like JumpFlash, which disappears by fading out, would stay on screen for anyone using Reduce motion.
 <!-- SECTION:NOTES:END -->
