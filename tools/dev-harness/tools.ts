@@ -63,6 +63,50 @@ export async function screenshot(save_to?: string): Promise<{ saved_to: string; 
   };
 }
 
+/** Resolves a selector to the center of its element, in window coordinates. */
+async function pointFor(options: { selector?: string; x?: number; y?: number }): Promise<{ x: number; y: number }> {
+  if (options.selector) {
+    const browser = await appController.getBrowser();
+    const point = (await browser.execute((sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    }, options.selector)) as { x: number; y: number } | null;
+    if (!point) throw new Error(`Element matching selector "${options.selector}" not found`);
+    return point;
+  }
+  if (options.x === undefined || options.y === undefined) throw new Error('Must specify selector or coordinates (x, y)');
+  return { x: options.x, y: options.y };
+}
+
+/** Moves the mouse, so the app switches to mouse mode and hover states appear. */
+export async function moveMouse(options: { selector?: string; x?: number; y?: number }): Promise<{ ok: boolean; x: number; y: number }> {
+  const browser = await appController.getBrowser();
+  const { x, y } = await pointFor(options);
+  // Two steps, like a real mouse: the app ignores a pointer event that has no earlier position to compare with.
+  const approach = { x: Math.max(0, x - 24), y: Math.max(0, y - 24), origin: 'viewport' as const };
+  await browser.action('pointer', { parameters: { pointerType: 'mouse' } }).move(approach).move({ x, y, origin: 'viewport' }).perform();
+  return { ok: true, x, y };
+}
+
+/** Turns the mouse wheel over a point. Positive delta_y scrolls down. */
+export async function wheel(options: { selector?: string; x?: number; y?: number; delta_y: number }): Promise<{ ok: boolean }> {
+  const browser = await appController.getBrowser();
+  const { x, y } = await pointFor(options);
+  await browser.action('wheel').scroll({ x, y, deltaX: 0, deltaY: options.delta_y, duration: 100 }).perform();
+  return { ok: true };
+}
+
+/** Resizes the app window and reports the resulting viewport, which is smaller by any title bar. */
+export async function resizeWindow(width: number, height: number): Promise<{ ok: boolean; viewport: { width: number; height: number } }> {
+  const browser = await appController.getBrowser();
+  await browser.setWindowSize(width, height);
+  await new Promise((r) => setTimeout(r, 150));
+  const viewport = (await browser.execute(() => ({ width: window.innerWidth, height: window.innerHeight }))) as { width: number; height: number };
+  return { ok: true, viewport };
+}
+
 /** Polls `check` until it returns a truthy value; use instead of sleeping a fixed time. */
 export async function waitFor<T>(what: string, check: () => Promise<T>, timeoutMs = 10000, intervalMs = 100): Promise<T> {
   const start = Date.now();

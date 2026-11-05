@@ -12,7 +12,7 @@ tags:
 
 > The home screen: find a song and start it. Derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md) §5.2 and decided in product-owner prototype reviews on 2026-11-04. Rules: [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md). Components: [Design System](../design/doc-6%20-%20Design-System.md). Where this spec differs from the [Shell spec](doc-8%20-%20Shell-Screen-Spec.md) or [Input Map](../product/doc-3%20-%20Input-Map-and-Domain-Model.md), see "Changes to other documents".
 
-**Status:** approved 2026-11-04 · planned (TASK-11) · **Design:** browse view decided in a local interactive prototype, not committed because it uses third-party album art. Search is specified by TASK-83; the empty, scanning and broken-song states by TASK-84.
+**Status:** approved 2026-11-04 · planned (TASK-11) · **Reference:** [interactive prototype](references/library/index.html) and [screenshots](references/library/screens/), with generated covers instead of the album art used in the reviews, so their colors differ from what was reviewed. The screen color transition in its source (`applyBg`) is the approved behavior. Search is specified by TASK-83; the empty, scanning and broken-song states by TASK-84.
 
 ## Purpose
 

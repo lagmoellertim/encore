@@ -13,6 +13,8 @@ tags:
 
 **Status:** planned | built (`path/to/Component.tsx`) · **Design:** artboard link or "not designed — built from guidelines"
 
+**Reference:** approved images and prototype in `backlog/docs/screens/references/<screen>/`, or "none". Say which behavior the prototype's source already solves.
+
 ## Purpose
 
 One or two sentences: what the player comes here to do. Heading copy ("Choose a song", "Who's singing?").
@@ -21,6 +23,8 @@ One or two sentences: what the player comes here to do. Heading copy ("Choose a 
 
 - Wrapped in `<Stage>` + `<Screen>` (or say why it's full-bleed, e.g. singing).
 - Regions top to bottom / left to right, with sizes in 1080p px and the design-system component used for each.
+- Position each region by its layout relation, such as "right of the grid, top aligned with the first row". Absolute screen coordinates get copied into containers that are already offset.
+- Name what must reach the window edges, and how the screen behaves at other window sizes.
 - The one primary (lime) action.
 
 ## Components

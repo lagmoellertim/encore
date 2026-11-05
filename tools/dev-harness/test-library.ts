@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { encodePng } from './png.ts';
 
 /** Writes only when the content differs, so parallel test runs never see a file being rewritten. */
 function writeIfChanged(file: string, content: string | Buffer): void {
@@ -12,21 +13,53 @@ function writeIfChanged(file: string, content: string | Buffer): void {
   fs.writeFileSync(file, next);
 }
 
+type CoverStyle = 'vivid' | 'dark' | 'mono';
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12;
+    const a = s * Math.min(l, 1 - l);
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+  };
+  return [f(0), f(8), f(4)];
+}
+
+/**
+ * Generates a small album-style cover, so a screen that depends on real cover pixels can be judged.
+ * Vivid and dark covers have a clear color; mono ones are pure gray, the case that must stay neutral.
+ */
+export function makeCover(style: CoverStyle, hue: number): Buffer {
+  const size = 128;
+  const background =
+    style === 'vivid' ? hslToRgb(hue, 0.75, 0.42) : style === 'dark' ? hslToRgb(hue, 0.55, 0.13) : ([34, 34, 34] as const);
+  const disc =
+    style === 'vivid' ? hslToRgb((hue + 170) % 360, 0.9, 0.62) : style === 'dark' ? hslToRgb(hue, 0.8, 0.55) : ([226, 226, 226] as const);
+  const rgb = Buffer.alloc(size * size * 3);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const inDisc = (x - size * 0.62) ** 2 + (y - size * 0.42) ** 2 < (size * 0.27) ** 2;
+      const shade = inDisc ? 1 : 1 - (y / size) * 0.25;
+      const color = inDisc ? disc : background;
+      for (let c = 0; c < 3; c++) rgb[(y * size + x) * 3 + c] = Math.round(color[c] * shade);
+    }
+  }
+  return encodePng(size, size, rgb);
+}
+
 export function ensureTestLibrary(dir: string = path.resolve('target/test-songs'), size?: number): string {
   const targetDir = path.resolve(dir);
   fs.mkdirSync(targetDir, { recursive: true });
 
   const fixtureAudio = path.resolve('crates/karaoke-audio/tests/fixtures/synthesized_test.wav');
-  const dummyCover = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-    'base64'
-  );
   const dummyWav = Buffer.from(
     '524946462400000057415645666d7420100000000100010044ac000088580100020010006461746100000000',
     'hex'
   );
 
   if (size !== undefined && size > 0) {
+    // A fixed set of covers, shared across songs so a large library stays quick to write.
+    const styles: CoverStyle[] = ['vivid', 'vivid', 'dark', 'mono'];
+    const covers = Array.from({ length: 24 }, (_, c) => makeCover(styles[c % styles.length], (c * 47) % 360));
     for (let i = 0; i < size; i++) {
       const dirName = `Song_${i.toString().padStart(5, '0')}`;
       const songDir = path.join(targetDir, dirName);
@@ -36,7 +69,9 @@ export function ensureTestLibrary(dir: string = path.resolve('target/test-songs'
       const duration = (i % 1000) + 1;
       const content = `#VERSION:1.1.0\n#TITLE:Synthetic Track ${i}\n#ARTIST:Artist ${i % 100}\n#MP3:audio.wav\n#COVER:cover.png\n#BPM:120.00\n#GAP:1000\n#GENRE:${genre}\n#YEAR:${year}\n#LANGUAGE:English\n: 0 ${duration} 60 Syn- \n: 4 4 62 the- \n: 8 4 64 tic \n- 14\n: 16 4 65 song \n* 20 4 67 star \nE\n`;
       writeIfChanged(path.join(songDir, `${dirName}.txt`), content);
-      writeIfChanged(path.join(songDir, 'cover.png'), dummyCover);
+      // Every 17th song has no cover at all.
+      if (i % 17 === 16) fs.rmSync(path.join(songDir, 'cover.png'), { force: true });
+      else writeIfChanged(path.join(songDir, 'cover.png'), covers[i % covers.length]);
       writeIfChanged(path.join(songDir, 'audio.wav'), dummyWav);
     }
     return targetDir;
@@ -160,11 +195,20 @@ E
     },
   ];
 
+  // One cover of each kind, and one song with none.
+  const coverFor = new Map<string, Buffer>([
+    ['Aura Stars - Bohemian Star', makeCover('vivid', 20)],
+    ['Rick Runner - Never Gonna Glide', makeCover('dark', 225)],
+    ["Elton & Kiki - Don't Go Breaking Beats", makeCover('mono', 0)],
+  ]);
+
   for (const song of songs) {
     const songDir = path.join(targetDir, song.dirName);
     fs.mkdirSync(songDir, { recursive: true });
     writeIfChanged(path.join(songDir, song.txtFileName), song.content);
-    writeIfChanged(path.join(songDir, 'cover.png'), dummyCover);
+    const cover = coverFor.get(song.dirName);
+    if (cover) writeIfChanged(path.join(songDir, 'cover.png'), cover);
+    else fs.rmSync(path.join(songDir, 'cover.png'), { force: true });
     if (fs.existsSync(fixtureAudio)) {
       const audioDest = path.join(songDir, 'audio.wav');
       if (!fs.existsSync(audioDest)) {

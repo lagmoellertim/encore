@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 /**
  * Runs one Backlog ticket end to end in its own jj workspace:
  *
- *   pnpm task <id> [--base <bookmark>] [--headless]
+ *   pnpm task <id> [--base <bookmark>] [--headless] [--land]
  *
  * 1. Creates .workspace/task-<id> on top of the base bookmark (default main). The ticket must be
  *    ready there, and is moved to In Progress in the workspace.
@@ -15,6 +15,9 @@ import { parseArgs } from 'node:util';
  *    --headless runs it without the interface, printing only its final message.
  * 3. Checks the ticket and the workspace (see `blockers`). If the ticket is finished, stacks its
  *    commits on the base bookmark, moves the bookmark and deletes the workspace.
+ *
+ * A ticket labelled `ui` also needs screenshots taken with the harness, and doesn't land by itself:
+ * the launcher stops for review, and `pnpm task <id> --land` lands it afterwards.
  *
  * If anything is unfinished, the workspace stays. Run the same command again to resume: it starts
  * the agent again with what is still open, or goes straight to landing if nothing is.
@@ -63,6 +66,9 @@ interface Ticket {
   id: string;
   title: string;
   status: string;
+  labels: string[];
+  references: string[];
+  documentation: string[];
   assignees: string[];
   isReady: boolean;
   dependencies: string[];
@@ -86,12 +92,13 @@ const { values, positionals } = parseArgs({
   options: {
     base: { type: 'string' },
     headless: { type: 'boolean', default: false },
+    land: { type: 'boolean', default: false },
   },
 });
 
 const id = positionals[0]?.replace(/^task-/i, '');
 if (positionals.length !== 1 || !id || !/^\d+(\.\d+)*$/.test(id)) {
-  fail('Usage: pnpm task <id> [--base <bookmark>] [--headless]');
+  fail('Usage: pnpm task <id> [--base <bookmark>] [--headless] [--land]');
 }
 if (!fs.statSync(path.join(ROOT, '.jj', 'repo')).isDirectory()) {
   fail('Run this from the main checkout, not from inside a workspace.');
@@ -101,10 +108,37 @@ const name = `task-${id}`;
 const label = `TASK-${id}`;
 const wsDir = path.join(ROOT, '.workspace', name);
 const markerPath = path.join(wsDir, '.jj', 'task-agent.json');
+/** Where the harness saves the screenshots an agent takes in this workspace. See tools/dev-harness/main.ts. */
+const evidenceDir = path.join(wsDir, 'target', 'evidence', name);
+/** Session-only MCP servers. `agy` only has a global list, so each run adds its own and removes them. */
+const harnessServer = `aurakaraoke-${name.replaceAll('.', '-')}`;
+const browserServer = `playwright-${name.replaceAll('.', '-')}`;
 
 function removeWorkspace(): void {
   jj(wsDir, 'workspace', 'forget', name);
   fs.rmSync(wsDir, { recursive: true, force: true });
+}
+
+/** Repo-relative files a ticket links. Web links and Groma element IDs aren't checked. */
+function linkedFiles(ticket: Ticket): string[] {
+  return [...ticket.documentation, ...ticket.references].filter((link) => !/^[a-z]+:\/\//i.test(link) && link.includes('/'));
+}
+
+/** What the planner still owes before an autonomous agent can start. See "Ready for agent" in doc-4. */
+function handoffProblems(ticket: Ticket): string[] {
+  const found: string[] = [];
+  if (ticket.labels.includes('needs-brief')) found.push('It is labelled needs-brief.');
+  if (ticket.labels.includes('ui') && ticket.references.length === 0) {
+    found.push('It is a ui ticket with no linked reference. Add its images or prototype with --ref.');
+  }
+  for (const link of linkedFiles(ticket)) {
+    if (!fs.existsSync(path.join(wsDir, link))) found.push(`It links a file that doesn't exist: ${link}`);
+  }
+  return found;
+}
+
+function evidenceCount(): number {
+  return fs.existsSync(evidenceDir) ? fs.readdirSync(evidenceDir).filter((f) => f.endsWith('.png')).length : 0;
 }
 
 /** Creates the workspace on the base bookmark and moves the ticket to In Progress there. */
@@ -113,6 +147,10 @@ function createWorkspace(base: string): void {
   const readOnly = '--ignore-working-copy';
   if (!capture('jj', [readOnly, 'log', '-r', baseRev, '--no-graph', '-T', '""'], ROOT).ok) {
     fail(`Bookmark "${base}" does not exist.`);
+  }
+  const unlanded = jj(ROOT, 'diff', '--from', baseRev, '--to', '@', '--name-only', `glob:"backlog/tasks/task-${id} - *"`);
+  if (unlanded) {
+    fail(`${label} in your checkout differs from ${base}. An agent only gets the brief on ${base}, so commit or discard this first:\n  ${unlanded}`);
   }
   const notOnBase = commits(ROOT, `${baseRev}..@-`, readOnly);
   if (notOnBase.length > 0) {
@@ -124,6 +162,11 @@ function createWorkspace(base: string): void {
   fs.writeFileSync(markerPath, JSON.stringify({ base }));
 
   const ticket = readTicket(id!, wsDir);
+  const briefProblems = ticket ? handoffProblems(ticket) : [];
+  if (briefProblems.length > 0) {
+    removeWorkspace();
+    fail(`${label} isn't ready to hand off on ${base}:\n${briefProblems.map((p) => `  - ${p}`).join('\n')}`);
+  }
   if (!ticket || !ticket.isReady || ticket.status !== 'To Do' || !ticket.assignees.includes('agent')) {
     removeWorkspace();
     fail(
@@ -154,17 +197,40 @@ function blockers(base: string): string[] {
   }
   if (dirty) found.push(`Uncommitted files in the working copy: ${dirty.split('\n').join(', ')}`);
   if (commits(wsDir, `${baseRev}..@-`).length === 0) found.push(`No commits on top of ${base} yet.`);
+  if (ticket.labels.includes('ui') && evidenceCount() === 0) {
+    found.push(`${label} is a ui ticket and no screenshots were taken with the harness's screenshot tool.`);
+  }
   for (const commit of commits(wsDir, `conflicts() & ${baseRev}..@-`)) {
     found.push(`Commit has conflicts: ${commit}`);
   }
   return found;
 }
 
-function agentPrompt(base: string, resumeWith: string[]): string {
+/** The extra instructions for a ticket with a screen in it. */
+function uiInstructions(ticket: Ticket): string {
+  return `
+
+This is a UI ticket. You must look at what you build, not only run tests. Your own harness tools are on the \`${harnessServer}\` MCP server: \`app_start\` (\`library_size: 200\` gives a full library), \`screenshot\` (returns the picture to you and saves it as evidence), \`press\`, \`press_pad\`, \`click\`, \`move_mouse\`, \`wheel\`, \`resize_window\`, \`read_screen\`, \`logs\`. A hidden window doesn't run animations or transitions, so start with \`headless: false\` whenever you judge colors, motion or anything that changes over time. If \`app_start\` times out, run \`cargo build --bin aura-karaoke\` in the shell and try again. Open interactive prototypes with the \`${browserServer}\` browser tools.
+
+Before coding, study each reference this ticket links: open images, and click through prototypes. Prototype source is part of the reference, so reuse solved behavior from it. Read these too: ${[...new Set(ticket.documentation)].join(', ') || 'the documents the ticket names'}.
+
+Then work in small visible pieces, and for each one:
+1. Build the piece.
+2. Start the app and use it with the keyboard, the pad and the mouse. Move the mouse too, because the screen changes with the last input.
+3. Take screenshots with descriptive names at 1280x720, 1920x1080 and at least one other shape, such as 2560x1080.
+4. Compare each one with the reference. Check position, clipping, empty or missing icons, colors, text and hints. Check the logs for errors.
+5. Fix what differs, and look again.
+
+In the final summary, list the screenshots you looked at and what you checked in each, and every remaining difference from the spec or reference. Write "None" only if you compared them all. If your context gets compacted, read the spec and references again before you continue.
+
+Never tick a check you haven't personally seen working. A human and an independent reviewer will compare your screenshots and the running app with the spec.`;
+}
+
+function agentPrompt(base: string, resumeWith: string[], ticket: Ticket): string {
   const resume = resumeWith.length
     ? `An earlier run did not finish this ticket. Read its implementation notes and the commits in \`jj log -r '"${base}"..@'\`, then finish what is still open:\n${resumeWith.map((b) => `- ${b}`).join('\n')}\n\n`
     : '';
-  return `Implement Backlog ticket ${label}. You are in its own jj workspace, on top of the \`${base}\` bookmark, and the ticket is already In Progress here. A launcher script stacks your commits on \`${base}\` and deletes this workspace once the ticket is finished. This session closes as soon as your turn ends, so keep working until the ticket is finished or you are blocked: don't stop to report progress or ask whether to continue.
+  return `Implement Backlog ticket ${label}. You are in its own jj workspace, on top of the \`${base}\` bookmark, and the ticket is already In Progress here. A launcher script stacks your commits on \`${base}\` and deletes this workspace once the ticket is finished. You work fully autonomously and nobody answers questions during this run. This session closes as soon as your turn ends, so keep working until the ticket is finished: don't stop to report progress or ask whether to continue.
 
 ${resume}Work in this order:
 1. Read AGENTS.md. Then run \`groma agent-instructions\` and read the guide it names for changing files for a Backlog task.
@@ -179,7 +245,10 @@ Rules:
 - Use jj only, never git commands.
 - Don't push, move bookmarks, rebase onto other work, or forget this workspace. The launcher does that.
 - Don't create tickets, because IDs would collide with other workspaces. Put follow-ups in the final summary.
-- If you are blocked or need a decision from the product owner, don't guess: leave the ticket In Progress, explain with \`--append-notes\`, and stop.`;
+- Don't remove the \`needs-brief\` label.
+- If sources disagree, follow this order: the approved spec, then the ticket, then other documents. Do what it says, finish the ticket, and report the disagreement in the final summary, so the planner can fix the handoff.
+- Don't weaken a test to get a pass. If a test really has to change, list it and the reason in the final summary.
+- If something truly can't be finished, leave the ticket In Progress and explain why with \`--append-notes\`.${ticket.labels.includes('ui') ? uiInstructions(ticket) : ''}`;
 }
 
 /**
@@ -215,7 +284,36 @@ function turnFinished(stopFile: string): boolean {
   return false;
 }
 
-async function runAgent(base: string, resumeWith: string[]): Promise<void> {
+/** Builds up front, because a first build takes far longer than an MCP call is allowed to run. */
+function prepareApp(): void {
+  log('Building the app, so the harness starts quickly for the agent.');
+  try {
+    execSync('pnpm --filter aura-desktop build && cargo build --bin aura-karaoke', { cwd: wsDir, stdio: 'inherit' });
+  } catch {
+    keepWorkspace('The app does not build, so the agent could not use it.');
+  }
+}
+
+function addServers(): void {
+  const add = (server: string, ...command: string[]) => {
+    const res = capture(AGENT, ['mcp', 'add', server, ...command], wsDir);
+    if (!res.ok) keepWorkspace(`Could not register the ${server} MCP server:`, [res.stderr || res.stdout]);
+  };
+  add(harnessServer, 'node', path.join(fs.realpathSync(wsDir), 'tools/dev-harness/main.ts'));
+  add(browserServer, 'npx', '-y', '@playwright/mcp@latest', '--headless', '--isolated', '--allow-unrestricted-file-access');
+}
+
+function removeServers(): void {
+  capture(AGENT, ['mcp', 'remove', harnessServer], wsDir);
+  capture(AGENT, ['mcp', 'remove', browserServer], wsDir);
+}
+
+async function runAgent(base: string, resumeWith: string[], ticket: Ticket): Promise<void> {
+  const ui = ticket.labels.includes('ui');
+  if (ui) {
+    prepareApp();
+    addServers();
+  }
   // Trusts these folders for this session only, so deleted workspaces don't pile up in settings.json.
   const trusted = [fs.realpathSync(wsDir)];
   const args = ['--dangerously-skip-permissions'];
@@ -223,10 +321,10 @@ async function runAgent(base: string, resumeWith: string[]): Promise<void> {
   if (hooks) {
     trusted.push(hooks.hookDir);
     args.push('--add-dir', hooks.hookDir);
-    log('The agent closes by itself when its turn ends. Landing starts then.');
+    log('The agent closes by itself when its turn ends.');
   }
   args.push('--settings', JSON.stringify({ trustedWorkspaces: trusted }));
-  args.push(values.headless ? '-p' : '-i', agentPrompt(base, resumeWith));
+  args.push(values.headless ? '-p' : '-i', agentPrompt(base, resumeWith, ticket));
 
   const child = spawn(AGENT, args, { cwd: wsDir, stdio: 'inherit' });
   let finishedAt: number | null = null;
@@ -244,10 +342,12 @@ async function runAgent(base: string, resumeWith: string[]): Promise<void> {
 
   await new Promise<void>((resolve) => {
     child.once('error', (err) => {
+      if (ui) removeServers();
       fail(`Could not start ${AGENT}: ${err.message}. The workspace stays at .workspace/${name}.`);
     });
     child.once('close', (code, signal) => {
       if (watcher) clearInterval(watcher);
+      if (ui) removeServers();
       log(`Agent exited with ${signal ?? `status ${code}`}.`);
       resolve();
     });
@@ -300,6 +400,7 @@ function land(base: string): void {
 }
 
 const resuming = fs.existsSync(wsDir);
+if (values.land && !resuming) fail(`.workspace/${name} doesn't exist, so there is nothing to land.`);
 let base = values.base ?? 'main';
 if (resuming) {
   if (!fs.existsSync(markerPath)) {
@@ -320,12 +421,23 @@ if (!fs.existsSync(path.join(wsDir, 'node_modules'))) {
   }
 }
 
+const ticket = readTicket(id, wsDir);
+if (!ticket) keepWorkspace(`${label} no longer exists in this workspace.`);
+
 const open = resuming ? blockers(base) : ['not started'];
-if (open.length > 0) {
-  await runAgent(base, resuming ? open : []);
+if (values.land) {
+  if (open.length > 0) keepWorkspace(`${label} can't land yet.`, open);
+} else if (open.length > 0) {
+  await runAgent(base, resuming ? open : [], ticket);
   const remaining = blockers(base);
   if (remaining.length > 0) keepWorkspace(`${label} is not finished.`, remaining);
 } else {
-  log(`${label} is already finished. Going straight to landing.`);
+  log(`${label} is already finished.`);
+}
+
+if (ticket.labels.includes('ui') && !values.land) {
+  log(`${label} is finished and waiting for review, with ${evidenceCount()} screenshot(s) in ${path.relative(ROOT, evidenceDir)}.`);
+  log(`Once the independent review and the product owner have approved it, land it with: pnpm task ${id} --land`);
+  process.exit(0);
 }
 land(base);

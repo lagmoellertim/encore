@@ -11,7 +11,7 @@ This repository uses **`AGENTS.md`** as the single source of truth for architect
    - Decisions: `backlog decision list --plain`
    - Documents: `backlog doc list --plain` (UX concept doc-1, roadmap doc-2, input map doc-3, spec process doc-4, UI/UX guidelines doc-5, design system doc-6, screen spec template doc-7, platforms doc-9, audio DSP and post-mortems doc-10)
    - Design system source: `apps/desktop/src/design-system/`
-3. **Driving the running app (Dev Harness MCP)**: The standalone Dev Harness in `tools/dev-harness/main.ts` exposes 15 MCP tools (`app_start`, `app_restart`, `app_stop`, `app_status`, `logs`, `screenshot`, `press`, `click`, `read_screen`, `eval_js`, `app_state`, `library`, `audio_devices`, `inject_pitch`, `record_voice_sample`) via stdio, registered in `.mcp.json` and `opencode.json`. It automates the Tauri app via WebDriver without requiring an embedded server in the app. Self-test with `pnpm harness:selftest` or verify with `pnpm verify`.
+3. **Driving the running app (Dev Harness MCP)**: The standalone Dev Harness in `tools/dev-harness/main.ts` exposes MCP tools (`app_start`, `app_restart`, `app_stop`, `app_status`, `logs`, `screenshot`, `press`, `press_pad`, `click`, `move_mouse`, `wheel`, `resize_window`, `read_screen`, `eval_js`, `app_state`, `library`, `audio_devices`, `inject_pitch`, `record_voice_sample`) via stdio, registered in `.mcp.json` and `opencode.json`. It automates the Tauri app via WebDriver without requiring an embedded server in the app. Self-test with `pnpm harness:selftest` or verify with `pnpm verify`.
 4. **Atomic Changeset & Commit Protocol** (`AGENTS.md` §3):
    - Work in discrete, self-contained units of work.
    - Run `pnpm verify` before committing.

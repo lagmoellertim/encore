@@ -1,14 +1,33 @@
 #!/usr/bin/env node
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import * as tools from './tools.ts';
+import { shrinkPng } from './png.ts';
+import { ensureTestLibrary } from './test-library.ts';
 
 // Version and Node check
 const [major] = process.versions.node.split('.').map(Number);
 if (major < 23) {
   console.error(`Dev harness requires Node >= 23 for native TypeScript support (current: ${process.version})`);
   process.exit(1);
+}
+
+// Agents may start this server from anywhere; paths such as target/ are relative to its own checkout.
+const repoRoot = path.resolve(import.meta.dirname, '../..');
+process.chdir(repoRoot);
+
+/** Screenshots taken through this server are the ticket's evidence, kept per workspace. */
+const evidenceDir = path.join(repoRoot, 'target/evidence', path.basename(repoRoot));
+
+/** Generates a library of the given size, for checking grids and scrolling with many songs. */
+function withLibrarySize<T extends { library_dir?: string; library_size?: number }>({ library_size, ...options }: T) {
+  if (!library_size) return options;
+  const library_dir = path.resolve(`target/test-songs-${library_size}`);
+  ensureTestLibrary(library_dir, library_size);
+  return { ...options, library_dir };
 }
 
 const server = new McpServer({
@@ -23,14 +42,15 @@ server.tool(
   {
     headless: z.boolean().optional().describe('Run invisible without stealing focus (default: true)'),
     muted: z.boolean().optional().describe('Mute master audio output (default: true)'),
-    library_dir: z.string().optional().describe('Song library folder to scan (default: target/test-songs)'),
+    library_dir: z.string().optional().describe('Song library folder to scan (default: target/test-songs, 4 songs)'),
+    library_size: z.number().optional().describe('Generate and use a library of this many songs with varied covers, e.g. 200'),
     data_dir: z.string().optional().describe('App data directory for SQLite db and settings (default: fresh temp dir)'),
     fake_mics: z.array(z.string()).optional().describe('Optional list of WAV file paths for synthetic mic inputs'),
     rebuild: z.boolean().optional().describe('Check and build stale frontend/backend (default: true)'),
   },
   async (args) => {
     try {
-      const res = await tools.appStart(args);
+      const res = await tools.appStart(withLibrarySize(args));
       return {
         content: [{ type: 'text', text: JSON.stringify(res, null, 2) }],
       };
@@ -51,13 +71,14 @@ server.tool(
     headless: z.boolean().optional(),
     muted: z.boolean().optional(),
     library_dir: z.string().optional(),
+    library_size: z.number().optional(),
     data_dir: z.string().optional(),
     fake_mics: z.array(z.string()).optional(),
     rebuild: z.boolean().optional(),
   },
   async (args) => {
     try {
-      const res = await tools.appRestart(args);
+      const res = await tools.appRestart(withLibrarySize(args));
       return {
         content: [{ type: 'text', text: JSON.stringify(res, null, 2) }],
       };
@@ -125,21 +146,81 @@ server.tool(
 // 6. screenshot
 server.tool(
   'screenshot',
-  'Capture Retina screenshot of the live webview window',
+  'Show the app window as an image, and save the full-size PNG as evidence for the ticket',
   {
-    save_to: z.string().optional().describe('Optional destination PNG file path'),
+    name: z.string().optional().describe('Short file name for the evidence, e.g. "library-mouse-1280x720"'),
+    save_to: z.string().optional().describe('Save to this PNG path instead of the evidence folder'),
   },
   async (args) => {
     try {
-      const res = await tools.screenshot(args.save_to);
+      const file = args.name ? `${args.name.replace(/[^\w.-]+/g, '-')}.png` : `screenshot_${Date.now()}.png`;
+      const res = await tools.screenshot(args.save_to ?? path.join(evidenceDir, file));
+      const preview = shrinkPng(fs.readFileSync(res.saved_to), 1600).toString('base64');
       return {
-        content: [{ type: 'text', text: JSON.stringify(res, null, 2) }],
+        content: [
+          { type: 'image', data: preview, mimeType: 'image/png' },
+          { type: 'text', text: JSON.stringify(res, null, 2) },
+        ],
       };
     } catch (err: any) {
       return {
         content: [{ type: 'text', text: `Failed to capture screenshot: ${err.message}` }],
         isError: true,
       };
+    }
+  }
+);
+
+// 6b. move_mouse
+server.tool(
+  'move_mouse',
+  'Move the real mouse pointer, so the app switches to mouse mode and hover states show',
+  {
+    selector: z.string().optional().describe('CSS selector to move to the center of'),
+    x: z.number().optional().describe('Window X coordinate'),
+    y: z.number().optional().describe('Window Y coordinate'),
+  },
+  async (args) => {
+    try {
+      return { content: [{ type: 'text', text: JSON.stringify(await tools.moveMouse(args), null, 2) }] };
+    } catch (err: any) {
+      return { content: [{ type: 'text', text: `Failed to move mouse: ${err.message}` }], isError: true };
+    }
+  }
+);
+
+// 6c. wheel
+server.tool(
+  'wheel',
+  'Turn the mouse wheel over an element or point',
+  {
+    delta_y: z.number().describe('Pixels to scroll; positive scrolls down'),
+    selector: z.string().optional().describe('CSS selector to scroll over'),
+    x: z.number().optional().describe('Window X coordinate'),
+    y: z.number().optional().describe('Window Y coordinate'),
+  },
+  async (args) => {
+    try {
+      return { content: [{ type: 'text', text: JSON.stringify(await tools.wheel(args), null, 2) }] };
+    } catch (err: any) {
+      return { content: [{ type: 'text', text: `Failed to turn wheel: ${err.message}` }], isError: true };
+    }
+  }
+);
+
+// 6d. resize_window
+server.tool(
+  'resize_window',
+  'Resize the app window, to check a screen at other sizes and shapes',
+  {
+    width: z.number().describe('Window width in pixels'),
+    height: z.number().describe('Window height in pixels'),
+  },
+  async (args) => {
+    try {
+      return { content: [{ type: 'text', text: JSON.stringify(await tools.resizeWindow(args.width, args.height), null, 2) }] };
+    } catch (err: any) {
+      return { content: [{ type: 'text', text: `Failed to resize window: ${err.message}` }], isError: true };
     }
   }
 );

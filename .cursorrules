@@ -12,12 +12,8 @@ Always read and strictly follow **`AGENTS.md`**.
 - Screen Specifications: `backlog/docs/screens/` (template: doc-7; `legacy/` = old screens only)
 - DSP Math & Engineering Architecture: doc-10, `backlog/docs/engineering/`
 
-## Native MCP Tooling (`tools.aurakaraoke.*`)
-When developing or testing in OpenCode, prefer calling native AuraKaraoke MCP tools:
-- `aurakaraoke_take_screenshot`: Takes a pixel-perfect 1080p Retina frame of the live window.
-- `aurakaraoke_get_library`: Queries real UltraStar library songs directly from memory.
-- `aurakaraoke_send_key`: Dispatches keyboard and D-pad events into the running webview.
-- `aurakaraoke_inject_pitch`: Injects synthetic pitch packets to test scoring & highway behavior headlessly.
+## Dev Harness MCP Tools
+Drive and look at the real app with the `aurakaraoke` harness tools listed in `AGENTS.md` section 5, such as `app_start`, `screenshot`, `press`, `move_mouse` and `resize_window`.
 
 ## Mandatory Workflow: Atomic Changeset & Commit Protocol
 1. Break tasks into small, self-contained units of work.

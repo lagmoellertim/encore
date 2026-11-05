@@ -38,7 +38,7 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 2. **Verify before committing:**
    - Rust: `cargo test --workspace` passes.
    - Frontend: the build passes, **and** the full app is exercised: `pnpm test:e2e` and/or the dev harness MCP tools (§5): navigate with keys, take a screenshot, check `eval_js`/DevTools for console errors. Never verify against the frontend-only Vite page alone. The e2e spec checks content, not console errors, so check those yourself.
-   - UI work: also walk the Definition of Done in the [UI/UX Guidelines](backlog/docs/design/doc-5%20-%20UI-UX-Guidelines.md).
+   - UI work: use and look at the real app, compare it with the reference, and walk the Definition of Done in the [UI/UX Guidelines](backlog/docs/design/doc-5%20-%20UI-UX-Guidelines.md).
    - Cross-platform check: walk the platform checklist in [Platforms](backlog/docs/engineering/doc-9%20-%20Platforms.md).
 3. **Record findings:** when a ticket lands, its final summary (`backlog task edit <id> --final-summary "..."`) says what was done, deviations from the plan, measurements and follow-ups, in the same commit. A ticket without one isn't done.
 4. **Commit immediately after verification** with conventional commits: `feat(<scope>):`, `fix(<scope>):`, `refactor(<scope>):`, `docs(<scope>):`, `test(<scope>):`.
@@ -113,14 +113,17 @@ The dev harness (`tools/dev-harness/`) runs as a standalone MCP server outside t
 
 | Tool | Purpose |
 | --- | --- |
-| `app_start` | Incremental build & launch (options: headless, muted, fake mics) |
+| `app_start` | Incremental build & launch (options: headless, muted, fake mics, `library_size` for a generated library with varied covers) |
 | `app_restart` | Clean restart of the app session |
 | `app_stop` | Stop the running app instance |
 | `app_status` | Current status, PID, port, and uptime |
 | `logs` | Retrieve app stdout, stderr, and webview console logs |
-| `screenshot` | Capture 1080p Retina screenshot of the live window |
+| `screenshot` | Return the window as an image and save the full-size PNG to `target/evidence/<workspace>/` |
 | `press` | Send keyboard or gamepad navigation keys |
 | `click` | Click elements or coordinates in the webview |
+| `move_mouse` | Move the real pointer, which switches the app to mouse mode and shows hover states |
+| `wheel` | Turn the mouse wheel over an element or point |
+| `resize_window` | Resize the window, to check other sizes and shapes |
 | `read_screen` | Read visible text, active element, and UI screen state |
 | `eval_js` | Evaluate JavaScript in the webview context |
 | `app_state` | Query debug state (mics, playback, library paths) |
@@ -128,6 +131,8 @@ The dev harness (`tools/dev-harness/`) runs as a standalone MCP server outside t
 | `audio_devices` | List audio input devices seen by CPAL |
 | `inject_pitch` | Inject synthetic pitch packets (debug builds only) |
 | `record_voice_sample` | Record voice debug WAV to `<app_data_dir>/debug/` |
+
+**Look at the screen.** Tests check text and routes, not what a screen looks like, so UI work needs real screenshots at several window sizes. A headless window doesn't run animations, transitions or `requestAnimationFrame`: to judge colors, motion or anything that changes over time, use `app_start` with `headless: false`. `pnpm task` registers the harness for the `agy` agent on `ui` tickets, as `aurakaraoke-task-<id>`; `agy` doesn't read `.mcp.json`.
 
 ---
 
@@ -283,6 +288,7 @@ The `backlog` MCP server (registered in `.mcp.json` and `opencode.json`) offers 
 - **Backlog IDs only.** Refer to work as `TASK-<n>`, documents as `doc-<n>` and decisions as `decision-<n>`. Don't invent numbering schemes, and don't put an ID in a title.
 - **Everything has one home.** A finding goes in its ticket's final summary. A choice that outlives its ticket becomes a decision record. Reference material goes in a document. Phase-level goals and rules go in the milestone. Don't start a separate markdown file under `docs/`.
 - **Write a ticket as a work order for a stranger:** why it exists in the description, testable outcomes as acceptance criteria, links in `--doc` / `--ref`, order in `--dep`, the phase in `-m`. New tickets inherit the project Definition of Done from `config.yml`.
+- **Hand off for an autonomous coding agent:** Gemini Flash codes every ticket without asking questions, so walk "Ready for agent" in the [Spec Process](backlog/docs/process/doc-4%20-%20Spec-Process.md) before assigning `agent`. Screen tickets also follow its "UI tickets" section.
 - **Assignees:** only `agent` and `human`. `agent` can be picked up, `human` can't. The project has one human, who is also the product owner, so specs and approvals are `human` too. A ticket with no assignee isn't briefed yet (label `needs-brief`); assign it `agent` once its brief is final. We don't use Backlog drafts, because a draft's ID changes when it's promoted and dependencies on it break.
 - **Change things through the CLI or MCP, not by hand.** The one exception: the CLI only sets a decision's title and status, so after `backlog decision create` you fill in its Context, Decision and Consequences in the file.
 - **Retire instead of deleting:** `backlog task archive` for canceled or duplicate tickets, `backlog doc archive` for documents that no longer apply. `backlog cleanup` archives old Done tickets.
