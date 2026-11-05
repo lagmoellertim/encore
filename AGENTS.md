@@ -87,7 +87,7 @@ karaoke_ai/
 │       ├── services/               # api.ts (typed IPC wrappers over ipc/bindings.ts)
 │       └── audio/gameAudio.ts      # UI sound effects (dispatched to Rust AudioEngine sfx bus)
 ├── .agents/                        # Antigravity: orchestrator, implementer and reviewer agents, rules, MCP config
-├── tools/dev-harness/              # Standalone MCP test harness & WebDriver automation (main.ts, selftest.ts, smokewalk.ts)
+├── tools/dev-harness/              # Standalone test harness & WebDriver automation: MCP server (main.ts), CLI for agents (cli.ts), selftest.ts, smokewalk.ts
 ├── tests/e2e/                      # WebdriverIO specs against the native binary (wdio.conf.ts at the root)
 ├── scripts/                        # TypeScript scripts: verify.ts, test-tauri-ui.ts, check-release.ts, prune-target.ts, release-target.ts, setup-worktree.ts, clean-targets.ts, check-handoff.ts
 └── backlog/                        # Backlog.md: the primary project knowledge base (§11)
@@ -134,7 +134,7 @@ The dev harness (`tools/dev-harness/`) runs as a standalone MCP server outside t
 | `inject_pitch` | Inject synthetic pitch packets (debug builds only) |
 | `record_voice_sample` | Record voice debug WAV to `<app_data_dir>/debug/` |
 
-**Look at the screen.** Tests check text and routes, not what a screen looks like, so UI work needs real screenshots at several window sizes. A headless window doesn't run animations, transitions or `requestAnimationFrame`: to judge colors, motion or anything that changes over time, use `app_start` with `headless: false`. Antigravity gets the harness from `.agents/mcp_config.json`, not `.mcp.json`; `app_status` reports which checkout a server acts on as `repo_root`.
+**Look at the screen.** Tests check text and routes, not what a screen looks like, so UI work needs real screenshots at several window sizes. A headless window doesn't run animations, transitions or `requestAnimationFrame`: to judge colors, motion or anything that changes over time, use `app_start` with `headless: false`. Antigravity starts MCP servers outside the worktree, so its agents use the same tools from their worktree's shell: `node tools/dev-harness/cli.ts <tool> '<json args>'`. `app_status` reports which checkout it acts on as `repo_root`.
 
 ---
 

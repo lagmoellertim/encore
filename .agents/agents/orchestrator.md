@@ -4,6 +4,11 @@ description: Runs a Backlog ticket and its subtasks end to end by delegating to 
 model: inherit
 mainAgent: false
 subagent: true
+tools:
+  - view_file
+  - grep_search
+  - run_command
+  - invoke_subagent
 commandExecutionPolicy: auto
 ---
 

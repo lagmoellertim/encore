@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - agent
 created_date: '2026-11-05T00:56:00Z'
-updated_date: '2026-11-05T08:55:00Z'
+updated_date: '2026-11-05T09:04:00Z'
 labels:
   - tooling
   - docs
@@ -75,4 +75,6 @@ Launcher gates tested in a throwaway repo with a fake agent. pnpm verify passed;
 Moved from jj on 2026-11-05. Branches agent-handoff and archive/* hold all earlier heads; .jj is backed up at ../karaoke_ai.jj-backup. The launcher's handoff gates moved to check-handoff, tested in a throwaway repo. Backlog's CLI reads only the local checkout, so a status on another branch doesn't show in task view or list even with checkActiveBranches on. Antigravity runs have to be started by the product owner.
 
 Groma is not used for now, at the product owner's request: its instructions are removed from AGENTS.md, CLAUDE.md and the implementer agent. The groma/ folder stays as it is.
+
+Spike 1 in Antigravity: the worktree was created and Flash 3.8 High was inherited, with no permission prompts. The subagent had no terminal, because the tools field defaults to an empty list, and MCP stdio servers start in /, so a relative harness path fails and the config can't name a worktree. Agents now list their tools, and use tools/dev-harness/cli.ts from their worktree's shell. Tool names come from the docs, because a wrong one can hang a subagent.
 <!-- SECTION:NOTES:END -->

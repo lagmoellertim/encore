@@ -4,6 +4,11 @@ description: Implements one Backlog subtask in its own git worktree and commits 
 model: inherit
 mainAgent: false
 subagent: true
+tools:
+  - view_file
+  - replace_file_content
+  - grep_search
+  - run_command
 commandExecutionPolicy: auto
 ---
 
@@ -19,13 +24,19 @@ You implement one Backlog subtask, fully autonomously. Nobody answers questions 
 
 ## Work
 
-Change files in this worktree only. Then verify as `AGENTS.md` section 3 requires, including `pnpm verify`.
+Change files in this worktree only. To create a new file, use a shell command. Then verify as `AGENTS.md` section 3 requires, including `pnpm verify`.
 
 ## If the subtask has the `ui` label
 
 You must look at what you build, not only run tests. Tests can't see a card running off the screen.
 
-Use the `aurakaraoke` MCP tools: `app_start` (`library_size: 200` gives a full library, and `headless: false` is needed to judge colors, motion or anything that changes over time), `screenshot` (returns the picture to you and saves it as evidence), `press`, `press_pad`, `click`, `move_mouse`, `wheel`, `resize_window`, `read_screen`, `logs`. First call `app_status` and check that `repo_root` is this worktree. If it isn't, or the tools are missing, say so in your report.
+Use the harness from this worktree's shell: `node tools/dev-harness/cli.ts <tool> '<json args>'`. Run it with no arguments to list the tools.
+
+- `app_start`: `'{"library_size":200}'` gives a full library, and add `"headless":false` to judge colors, motion or anything that changes over time.
+- `screenshot`: `'{"name":"library-mouse-1280x720"}'` saves it as evidence and prints a `view_this_image` path. Open that file with `view_file` to see it.
+- `press`, `press_pad`, `click`, `move_mouse`, `wheel`, `resize_window`, `read_screen`, `logs`, and `app_stop` when you are done.
+
+First run `app_status` and check that `repo_root` is this worktree. If you can't see images, say so in your report.
 
 Before coding, study each linked reference: open the images, and click through prototypes with the `playwright` browser tools. Prototype source is part of the reference, so reuse solved behavior from it.
 

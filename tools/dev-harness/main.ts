@@ -1,12 +1,9 @@
 #!/usr/bin/env node
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import * as tools from './tools.ts';
-import { shrinkPng } from './png.ts';
-import { ensureTestLibrary } from './test-library.ts';
+import { captureEvidence, repoRoot, withLibrarySize } from './commands.ts';
 
 // Version and Node check
 const [major] = process.versions.node.split('.').map(Number);
@@ -16,19 +13,7 @@ if (major < 23) {
 }
 
 // Agents may start this server from anywhere; paths such as target/ are relative to its own checkout.
-const repoRoot = path.resolve(import.meta.dirname, '../..');
 process.chdir(repoRoot);
-
-/** Screenshots taken through this server are the ticket's evidence, kept per workspace. */
-const evidenceDir = path.join(repoRoot, 'target/evidence', path.basename(repoRoot));
-
-/** Generates a library of the given size, for checking grids and scrolling with many songs. */
-function withLibrarySize<T extends { library_dir?: string; library_size?: number }>({ library_size, ...options }: T) {
-  if (!library_size) return options;
-  const library_dir = path.resolve(`target/test-songs-${library_size}`);
-  ensureTestLibrary(library_dir, library_size);
-  return { ...options, library_dir };
-}
 
 const server = new McpServer({
   name: 'aurakaraoke-dev-harness',
@@ -153,12 +138,10 @@ server.tool(
   },
   async (args) => {
     try {
-      const file = args.name ? `${args.name.replace(/[^\w.-]+/g, '-')}.png` : `screenshot_${Date.now()}.png`;
-      const res = await tools.screenshot(args.save_to ?? path.join(evidenceDir, file));
-      const preview = shrinkPng(fs.readFileSync(res.saved_to), 1600).toString('base64');
+      const { preview, ...res } = await captureEvidence(args);
       return {
         content: [
-          { type: 'image', data: preview, mimeType: 'image/png' },
+          { type: 'image', data: preview.toString('base64'), mimeType: 'image/png' },
           { type: 'text', text: JSON.stringify(res, null, 2) },
         ],
       };

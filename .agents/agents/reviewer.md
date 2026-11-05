@@ -4,6 +4,11 @@ description: Independently compares a built screen with its spec and references 
 model: inherit
 mainAgent: false
 subagent: true
+tools:
+  - view_file
+  - replace_file_content
+  - grep_search
+  - run_command
 commandExecutionPolicy: auto
 ---
 
@@ -17,7 +22,11 @@ You review work you didn't build. Don't assume it is right, and don't trust its 
 
 ## Review
 
-Use the `aurakaraoke` MCP tools to use the real app: `app_start` with `library_size: 200` and `headless: false`, because a hidden window doesn't run transitions; then `screenshot`, `press`, `press_pad`, `click`, `move_mouse`, `wheel`, `resize_window`, `read_screen`, `logs`. First call `app_status` and check that `repo_root` is this worktree. Open interactive prototypes with the `playwright` browser tools.
+Use the real app from this worktree's shell: `node tools/dev-harness/cli.ts <tool> '<json args>'`. Run it with no arguments to list the tools. First run `app_status` and check that `repo_root` is this worktree. Then start with `app_start '{"library_size":200,"headless":false}'`, because a hidden window doesn't run transitions.
+
+`screenshot '{"name":"..."}'` prints a `view_this_image` path; open that file with `view_file` to see it. Use `press`, `press_pad`, `click`, `move_mouse`, `wheel`, `resize_window`, `read_screen`, `logs`, and `app_stop` when you are done.
+
+Open interactive prototypes with the `playwright` browser tools.
 
 Compare the running app with the spec and references:
 
