@@ -10,14 +10,15 @@ tags:
 ---
 # Spec Process
 
-Specs are product decisions: they need the product owner, and an agent never writes or approves one alone. Every spec is its own ticket assigned to `human`, and the implementation ticket that waits for it depends on it, so it cannot become ready before the spec is approved.
+Specs are product decisions: they need the product owner, and an agent never writes or approves one alone. Every spec is its own ticket assigned to `human`. Its implementation ticket doesn't exist until the spec is approved, so the board holds no placeholders.
 
 ## How a spec gets done
 
 1. Draft as a Backlog document under `screens/` from [Screen Spec Template](../screens/doc-7%20-%20Screen-Spec-Template.md), derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md). An agent may prepare a draft, but the decisions are the product owner's.
 2. Each spec lists the **design-system components** it needs and the **data it needs from Rust**.
 3. The product owner approves it: the spec document gets the `approved` tag and an *approved* status line with the date, and its ticket moves to Done.
-4. Gaps the spec finds in steps that have already landed become new changesets in the current or next phase. They don't reopen a landed step.
+4. Finishing the ticket also means creating its follow-ups: implementation tickets, fully briefed per "Ready for agent", with subtasks, dependencies and references, on `main`. Notes on what is already known go on the spec ticket until then.
+5. Gaps the spec finds in steps that have already landed become new changesets in the current or next phase. They don't reopen a landed step.
 
 ## Ready for agent
 

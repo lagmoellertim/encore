@@ -7,13 +7,13 @@ title: "Phase 2: The core loop"
 
 **Goal:** choose a song and sing it entirely on new screens; the legacy loop is gone afterwards.
 
-**Done when:** concept walkthroughs A, C and E work with pad, keyboard and mouse alone, with 1, 2 and 4 mics, and a fake-mic e2e test sings a song and checks the score.
+**Done when:** concept walkthroughs A, C and E work with pad, keyboard and mouse alone, with 1, 2 and 4 mics, and a fake-mic e2e test sings a song and checks the score. The four core-loop routes are gone from `LegacyScreenRouter`, leaving only Settings until Phase 4, and superseded screen specs for the rebuilt screens are archived with `backlog doc archive`.
 
-We plan this phase iteratively: a ticket labelled `needs-brief` says what we know now, and gets its final brief once what it waits for has landed. A screen ticket depends on its spec ticket, so it can't become ready before the product owner has approved the spec.
+We plan this phase iteratively: a spec ticket comes first, and creates its implementation ticket and subtasks when it is approved, so nothing sits on the board as a placeholder.
 
 ### Components come with their screen
 
-Each screen ticket (TASK-11 Library, TASK-12 Get Ready, TASK-13 Sing, TASK-14 Results) starts by adding the design-system components its approved spec lists: typed, in the gallery with their states, `focused` prop, tokens only, sizes per the guidelines. A screen ticket waits only for its own spec, never for the others. The component lists in the tickets are the expectation from the concept and the current kit; the specs' lists are final.
+Each screen ticket starts by adding the design-system components its approved spec lists: typed, in the gallery with their states, `focused` prop, tokens only, sizes per the guidelines. A screen ticket waits only for its own spec, never for the others. The component lists in the tickets are the expectation from the concept and the current kit; the specs' lists are final.
 
 ### Working in parallel
 

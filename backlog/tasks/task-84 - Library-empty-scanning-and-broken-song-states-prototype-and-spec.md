@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - human
 created_date: '2026-11-04T22:49:00Z'
-updated_date: '2026-11-04T22:52:00Z'
+updated_date: '2026-11-05T19:48:00Z'
 labels:
   - spec
 milestone: m-2
@@ -41,3 +41,8 @@ Building the result gets its own implementation ticket once this spec is approve
 - [ ] #1 The states are decided through an interactive prototype reviewed by the product owner
 - [ ] #2 Decisions are in an approved spec under screens/ that lists its design-system components and the data it needs from Rust
 <!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Follow-up tickets exist, fully briefed, with subtasks, dependencies and references, and are on main
+<!-- DOD:END -->
