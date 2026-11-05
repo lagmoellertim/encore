@@ -55,5 +55,6 @@ library_folders.json
 # Personal Claude Code permissions
 /.claude/settings.local.json
 
-# beads lock file, next to .beads/
+# beads lock file, next to .beads/, and the server-mode database
 .beads.gate.lock
+.beads/doltdb/
