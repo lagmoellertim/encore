@@ -4,6 +4,10 @@
       "type": "stdio",
       "command": "node",
       "args": ["tools/dev-harness/main.ts"]
+    },
+    "beads": {
+      "type": "stdio",
+      "command": "beads-mcp"
     }
   }
 }

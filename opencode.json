@@ -14,6 +14,12 @@
           "node",
           "tools/dev-harness/main.ts"
         ]
+      },
+      "beads": {
+        "type": "local",
+        "command": [
+          "beads-mcp"
+        ]
       }
     }
   },
