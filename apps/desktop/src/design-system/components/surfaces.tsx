@@ -1,7 +1,18 @@
-import { createElement, useEffect, type HTMLAttributes, type ReactNode } from 'react';
+import { createElement, useEffect, useState, useRef, type HTMLAttributes, type ReactNode } from 'react';
 import { cx } from '../lib';
 import { Icon, type IconProps } from './foundations';
 import { ScopeProvider, useAction } from '../../input';
+import { useSettings } from '../../hooks/useSettings';
+import {
+  type OklabColor,
+  hexToOklab,
+  labDist,
+  calcBlendDuration,
+  smoothstep,
+  mixLab,
+  computeGradientStops,
+  makeGradient,
+} from '../colorBlend';
 
 export interface OverlayProps {
   /** Accessible dialog title */
@@ -210,22 +221,167 @@ export function Notice({ tone = 'warn', children, className }: NoticeProps) {
 
 export interface ScreenColorProps {
   color?: string | null;
+  reduceMotion?: boolean;
   className?: string;
   style?: React.CSSProperties;
 }
 
 /** Full-window screen color background. Uses .ah-screen-color-bg to fill the window. */
-export function ScreenColor({ color, className, style }: ScreenColorProps) {
-  const top = color || 'var(--screen-default, #1C1924)';
+export function ScreenColor({ color, reduceMotion, className, style }: ScreenColorProps) {
+  const { settings } = useSettings();
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isCaptureNoMotion =
+    typeof document !== 'undefined' && !!document.getElementById('capture-no-motion');
+  const isReduced =
+    reduceMotion ?? (settings.reduce_motion || prefersReduced || isCaptureNoMotion);
+
+  const initialTop = hexToOklab(color || '#1C1924');
+  const initialBot = computeGradientStops(initialTop).bot;
+
+  const currentTopRef = useRef<OklabColor>(initialTop);
+  const currentBotRef = useRef<OklabColor>(initialBot);
+  const bgAnimRef = useRef<{
+    t0: number;
+    dur: number;
+    top0: OklabColor;
+    top1: OklabColor;
+    bot0: OklabColor;
+    bot1: OklabColor;
+  } | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const firstRenderRef = useRef<boolean>(true);
+  const divRef = useRef<HTMLDivElement | null>(null);
+
+  const [gradient, setGradient] = useState<string>(() =>
+    makeGradient(initialTop, initialBot)
+  );
+
+  useEffect(() => {
+    const targetTop = hexToOklab(color || '#1C1924');
+    const targetBot = computeGradientStops(targetTop).bot;
+
+    if (firstRenderRef.current) {
+      firstRenderRef.current = false;
+      currentTopRef.current = targetTop;
+      currentBotRef.current = targetBot;
+      const g = makeGradient(targetTop, targetBot);
+      setGradient(g);
+      if (divRef.current) {
+        divRef.current.style.backgroundImage = g;
+      }
+      return;
+    }
+
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+
+    const applyBg = () => {
+      if (isReduced) {
+        if (rafRef.current) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        bgAnimRef.current = null;
+        currentTopRef.current = targetTop;
+        currentBotRef.current = targetBot;
+        const g = makeGradient(targetTop, targetBot);
+        setGradient(g);
+        if (divRef.current) {
+          divRef.current.style.backgroundImage = g;
+        }
+        return;
+      }
+
+      const d = labDist(currentTopRef.current, targetTop);
+      if (d < 0.002) {
+        currentTopRef.current = targetTop;
+        currentBotRef.current = targetBot;
+        const g = makeGradient(targetTop, targetBot);
+        setGradient(g);
+        if (divRef.current) {
+          divRef.current.style.backgroundImage = g;
+        }
+        return;
+      }
+
+      const dur = calcBlendDuration(d);
+      bgAnimRef.current = {
+        t0: performance.now(),
+        dur,
+        top0: currentTopRef.current,
+        top1: targetTop,
+        bot0: currentBotRef.current,
+        bot1: targetBot,
+      };
+
+      if (!rafRef.current) {
+        const step = (now: number) => {
+          const anim = bgAnimRef.current;
+          if (!anim) {
+            rafRef.current = null;
+            return;
+          }
+          const x = Math.min(1, Math.max(0, (now - anim.t0) / anim.dur));
+          const t = smoothstep(x);
+          const top = mixLab(anim.top0, anim.top1, t);
+          const bot = mixLab(anim.bot0, anim.bot1, t);
+          currentTopRef.current = top;
+          currentBotRef.current = bot;
+          const g = makeGradient(top, bot);
+          if (divRef.current) {
+            divRef.current.style.backgroundImage = g;
+          }
+          if (x < 1) {
+            rafRef.current = requestAnimationFrame(step);
+          } else {
+            rafRef.current = null;
+            bgAnimRef.current = null;
+            setGradient(g);
+          }
+        };
+        rafRef.current = requestAnimationFrame(step);
+      }
+    };
+
+    debounceTimerRef.current = setTimeout(applyBg, 120);
+
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+    };
+  }, [color, isReduced]);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+    };
+  }, []);
+
   return (
     <div
+      ref={divRef}
       className={cx('ah-screen-color-bg', className)}
       style={{
         position: 'fixed',
         inset: 0,
         pointerEvents: 'none',
         zIndex: 0,
-        backgroundImage: `linear-gradient(180deg, ${top}, color-mix(in srgb, ${top} 80%, black))`,
+        backgroundImage: gradient,
         ...style,
       }}
       aria-hidden="true"

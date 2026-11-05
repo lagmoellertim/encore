@@ -3,6 +3,7 @@ import './tokens.css';
 import './after-hours.css';
 
 export * from './lib';
+export * from './colorBlend';
 export { InputDeviceProvider, useInputDevice, useDevice } from './InputDevice';
 
 // Foundations

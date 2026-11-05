@@ -295,6 +295,8 @@ export interface SongDetailCardProps {
   song: SongSummary | null;
   detail?: SongDetail | null;
   bestScore?: BestScoreInfo | null;
+  previewProgress?: number;
+  isPlayingPreview?: boolean;
   className?: string;
   style?: React.CSSProperties;
 }
@@ -303,6 +305,8 @@ export function SongDetailCard({
   song,
   detail,
   bestScore,
+  previewProgress,
+  isPlayingPreview,
   className,
   style,
 }: SongDetailCardProps) {
@@ -313,6 +317,11 @@ export function SongDetailCard({
   const minutes = Math.floor(durationMs / 60000);
   const seconds = Math.floor((durationMs % 60000) / 1000);
   const durationStr = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+
+  const defaultStartMs = song.preview_start_ms ?? (durationMs > 0 ? durationMs * 0.3 : 0);
+  const defaultProgress = durationMs > 0 ? defaultStartMs / durationMs : 0.3;
+  const currentProgress = previewProgress !== undefined ? previewProgress : defaultProgress;
+  const progressPercent = Math.max(0, Math.min(100, currentProgress * 100));
 
   const bestScoreVal = bestScore?.score || detail?.best_score?.score;
   const bestScoreHolder = bestScore?.singer_name || detail?.best_score?.singer_name;
@@ -377,11 +386,15 @@ export function SongDetailCard({
               color: 'var(--ink)',
             }}
           >
-            <span style={{ display: 'flex', gap: 4, alignItems: 'flex-end', height: 24 }}>
-              <span style={{ width: 6, height: 12, background: 'var(--ink)', borderRadius: 3 }} />
-              <span style={{ width: 6, height: 24, background: 'var(--ink)', borderRadius: 3 }} />
-              <span style={{ width: 6, height: 16, background: 'var(--ink)', borderRadius: 3 }} />
-              <span style={{ width: 6, height: 20, background: 'var(--ink)', borderRadius: 3 }} />
+            <span
+              className={cx('ah-eq', !isPlayingPreview && 'is-paused')}
+              style={{ display: 'inline-flex', gap: 4, alignItems: 'flex-end', height: 24 }}
+              aria-hidden="true"
+            >
+              <span className="ah-eq-bar" style={{ width: 6, height: 24, background: 'var(--ink)', borderRadius: 3, animationDelay: '0ms' }} />
+              <span className="ah-eq-bar" style={{ width: 6, height: 24, background: 'var(--ink)', borderRadius: 3, animationDelay: '220ms' }} />
+              <span className="ah-eq-bar" style={{ width: 6, height: 24, background: 'var(--ink)', borderRadius: 3, animationDelay: '440ms' }} />
+              <span className="ah-eq-bar" style={{ width: 6, height: 24, background: 'var(--ink)', borderRadius: 3, animationDelay: '120ms' }} />
             </span>
             <span>Preview</span>
           </div>
@@ -393,13 +406,19 @@ export function SongDetailCard({
                 background: 'rgba(245, 242, 250, 0.2)',
                 overflow: 'hidden',
               }}
+              role="progressbar"
+              aria-label="Preview position"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progressPercent)}
             >
               <div
                 style={{
                   height: '100%',
-                  width: '38%',
+                  width: `${progressPercent.toFixed(1)}%`,
                   background: 'var(--ink)',
                   borderRadius: 3,
+                  transition: isPlayingPreview ? 'none' : 'width 150ms ease-out',
                 }}
               />
             </div>

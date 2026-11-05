@@ -28,6 +28,7 @@ import {
 } from '../../services/api';
 import { events } from '../../ipc/bindings';
 import { QuickJumpOverlay } from '../songs/QuickJumpOverlay';
+import { useAudioPreview } from '../../hooks/useAudioPreview';
 
 const DEFAULT_SHELVES = [
   'All songs',
@@ -97,8 +98,10 @@ export function LibraryScreen() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [songDetail, setSongDetail] = useState<SongDetail | null>(null);
   const [isScanning, setIsScanning] = useState<boolean>(false);
+  const [isFastScrolling, setIsFastScrolling] = useState<boolean>(false);
 
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gridContainerRef = useRef<HTMLDivElement | null>(null);
 
   const availableSorts = useMemo(() => {
@@ -186,6 +189,25 @@ export function LibraryScreen() {
 
   // Focused song
   const focusedSong = songs[focusedIndex] || null;
+
+  // Track preview for focused song
+  const previewTrack = useMemo(() => {
+    if (!focusedSong) return null;
+    return {
+      audioPath: focusedSong.mp3,
+      vocalsPath: focusedSong.vocals,
+      previewAudioPath: focusedSong.preview_mp3,
+      startMs: focusedSong.preview_start_ms,
+      durationMs: focusedSong.duration_ms,
+      brokenReason: focusedSong.broken_reason,
+    };
+  }, [focusedSong]);
+
+  const { isPlaying: isPreviewPlaying, progress: previewProgress } = useAudioPreview(previewTrack, {
+    enabled: !isSearchOpen,
+    debounceMs: 600,
+    isScrolling: isFastScrolling,
+  });
 
   // Fetch song details for card
   useEffect(() => {
@@ -533,6 +555,12 @@ export function LibraryScreen() {
 
   // Wheel scrolling
   const handleWheel = (e: React.WheelEvent) => {
+    setIsFastScrolling(true);
+    if (scrollEndTimerRef.current) clearTimeout(scrollEndTimerRef.current);
+    scrollEndTimerRef.current = setTimeout(() => {
+      setIsFastScrolling(false);
+    }, 400);
+
     setScrollOffset((prev) => {
       const maxScroll = Math.max(0, totalHeight - 768);
       return Math.max(0, Math.min(maxScroll, prev + e.deltaY));
@@ -811,6 +839,8 @@ export function LibraryScreen() {
             song={focusedSong}
             detail={songDetail}
             bestScore={songDetail?.best_score}
+            previewProgress={previewProgress}
+            isPlayingPreview={isPreviewPlaying}
           />
 
           {/* Jump / Sort Flash Label */}
