@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - agent
 created_date: '2026-11-05T00:56:00Z'
-updated_date: '2026-11-05T18:55:00Z'
+updated_date: '2026-11-05T19:16:00Z'
 labels:
   - tooling
   - docs
@@ -85,4 +85,6 @@ Second dry run also passed, in 28.5 minutes, with worktrees using 1.3 GB instead
 Review pilot passed on quality: it found the four known defects unprompted, plus a blank Library on first launch, two lime focus rings and a clipped first column. But it took 33 minutes and 109 steps, 70% of it waiting on the model. Added pnpm capture (56 s on the discarded Library) and a reviewer budget of 25 steps with no debugging, with one review per run.
 
 Implementers now keep tools/dev-harness/capture.ts up to date with their code. Reference images and prototypes are committed, so every worktree has them; the playwright tools for clicking through a prototype are still unproven in a subagent, so implementers fall back to the images and source.
+
+Timed pilot: the review took about 4 minutes, but missed the misplaced card and made two false claims, and pnpm capture hit a permission prompt under Auto, so allow rules or Turbo are needed. Capture now measures safe area, window edges, icons, full-window backgrounds, focus rings and Click hints. It runs hidden with motion off, after the product owner pointed out visible windows disturb the desktop.
 <!-- SECTION:NOTES:END -->

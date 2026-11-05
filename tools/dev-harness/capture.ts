@@ -9,11 +9,14 @@ import * as tools from './tools.ts';
  * Walks a screen through its states with no model involved, so checking how it looks takes a few
  * images instead of many agent steps:
  *
- *   pnpm capture <screen> [--headless]
+ *   pnpm capture <screen> [--visible]
  *
  * Saves to target/evidence/<worktree>/capture-<screen>/, with report.md listing what to look at.
- * A shot with a reference is stacked under it in one image. The window is visible by default,
- * because a hidden one doesn't run transitions, so colors and motion would be wrong.
+ * A shot with a reference is stacked under it in one image. The window stays hidden, so it never
+ * disturbs anyone. A hidden window doesn't run transitions, so motion is switched off and each shot
+ * shows the final state. --visible is only for a person who wants to watch.
+ * After each shot it also measures what a script can judge exactly, such as things past the window
+ * edge or empty icons, and lists those first in the report.
  * Add a screen by adding its steps to `screens`.
  */
 
@@ -28,6 +31,8 @@ interface Step {
 interface Screen {
   library_size: number;
   references: string;
+  /** Elements that have to cover the whole window. */
+  mustFillWindow?: string[];
   steps: Step[];
 }
 
@@ -43,6 +48,7 @@ const screens: Record<string, Screen> = {
   library: {
     library_size: 200,
     references: 'backlog/docs/screens/references/library',
+    mustFillWindow: ['.ah-screen-color-bg'],
     steps: [
       { name: 'relevance-focus-first', act: size(1920, 1080), reference: '01-relevance-focus-first' },
       { name: 'focus-moved', act: press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown'), reference: '02-focus-moved-color-follows' },
@@ -59,6 +65,104 @@ const screens: Record<string, Screen> = {
   },
 };
 
+/** Runs in the page. Returns one line per problem it can measure. */
+const MEASURE = `
+  const fill = FILL_SELECTORS;
+  const problems = [];
+  const W = window.innerWidth, H = window.innerHeight;
+  const shown = (el) => {
+    const s = getComputedStyle(el), r = el.getBoundingClientRect();
+    return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0 && r.width > 1 && r.height > 1;
+  };
+  const describe = (el) => {
+    const name = el.getAttribute('aria-label') || (el.textContent || '').trim().slice(0, 30);
+    const cls = typeof el.className === 'string' ? el.className.split(' ')[0] : el.tagName.toLowerCase();
+    return name ? cls + ' "' + name + '"' : cls;
+  };
+  const isOuter = (el) => el === document.body || el === document.documentElement || el.classList.contains('ah-stage') || el.classList.contains('ah-stage-frame');
+  const clipper = (el) => {
+    for (let p = el.parentElement; p && !isOuter(p); p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.overflowX !== 'visible' || s.overflowY !== 'visible') return p;
+    }
+    return null;
+  };
+  const root = document.querySelector('.ah-stage') || document.body;
+  const stage = root.getBoundingClientRect();
+  const left = Math.max(0, stage.left), top = Math.max(0, stage.top), right = Math.min(W, stage.right), bottom = Math.min(H, stage.bottom);
+
+  // Only the outermost element past the edge, and not things a scrolling area clips on purpose.
+  for (const el of root.querySelectorAll('*')) {
+    if (!shown(el) || clipper(el) || el.closest('svg')) continue;
+    const r = el.getBoundingClientRect();
+    const out = Math.round(Math.max(left - r.left, r.right - right, top - r.top, r.bottom - bottom));
+    if (out <= 1) continue;
+    const parent = el.parentElement.getBoundingClientRect();
+    if (!isOuter(el.parentElement) && Math.max(left - parent.left, parent.right - right, top - parent.top, parent.bottom - bottom) > 1) continue;
+    problems.push('Past the window edge by ' + out + ' px: ' + describe(el));
+  }
+
+  // The TV-safe margins, for anything that doesn't deliberately span the whole screen.
+  const css = getComputedStyle(root);
+  const scale = stage.width / (root.offsetWidth || stage.width);
+  const margin = (name) => (parseFloat(css.getPropertyValue(name)) || 0) * scale;
+  const sx = margin('--safe-x'), st = margin('--safe-top'), sb = margin('--safe-bottom');
+  if (sx || st || sb) {
+    const beyond = (r) => Math.round(Math.max(stage.left + sx - r.left, r.right - (stage.right - sx), stage.top + st - r.top, r.bottom - (stage.bottom - sb)) / scale);
+    for (const el of root.querySelectorAll('*')) {
+      if (!shown(el) || clipper(el) || el.closest('svg')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width >= stage.width * 0.95 || fill.some((sel) => el.matches(sel))) continue;
+      const out = beyond(r);
+      if (out <= 1 || beyond(el.parentElement.getBoundingClientRect()) > 1 && el.parentElement.getBoundingClientRect().width < stage.width * 0.95) continue;
+      problems.push('Outside the TV-safe area by ' + out + ' px at 1080p: ' + describe(el));
+    }
+  }
+
+  for (const svg of root.querySelectorAll('svg')) {
+    if (!shown(svg)) continue;
+    const paths = [...svg.querySelectorAll('path')];
+    if (paths.length && paths.every((p) => !/^\\s*[Mm]/.test(p.getAttribute('d') || ''))) {
+      problems.push('Empty icon, invalid path "' + (paths[0].getAttribute('d') || '') + '": ' + describe(svg.parentElement).split(' ')[0]);
+    }
+  }
+
+  for (const sel of fill) {
+    const el = document.querySelector(sel);
+    if (!el) { problems.push('Should cover the whole window, but is missing: ' + sel); continue; }
+    const r = el.getBoundingClientRect();
+    if (r.left > 1 || r.top > 1 || r.right < W - 1 || r.bottom < H - 1) {
+      problems.push('Should cover the whole window ' + W + 'x' + H + ', but covers ' + Math.round(r.width) + 'x' + Math.round(r.height) + ': ' + sel);
+    }
+  }
+
+  const focused = [...root.querySelectorAll('.ah-focused')].filter(shown);
+  if (focused.length > 1) problems.push('More than one focus ring: ' + focused.map(describe).join(', '));
+  for (const el of focused) {
+    const c = clipper(el);
+    if (!c) continue;
+    const r = el.getBoundingClientRect(), b = c.getBoundingClientRect();
+    if (r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 1 || r.bottom > b.bottom + 1) {
+      problems.push('Focus ring is cut off: ' + describe(el));
+    }
+  }
+
+  const clicks = [...root.querySelectorAll('.ah-glyph')].filter((g) => shown(g) && (g.textContent || '').trim() === 'Click');
+  if (clicks.length) problems.push('Mouse hints show a "Click" badge instead of plain labels: ' + clicks.length + ' badges');
+  return problems;
+`;
+
+/** Shows the final state of every transition, which a hidden window would otherwise never reach. */
+const NO_MOTION = `
+  if (!document.getElementById('capture-no-motion')) {
+    const style = document.createElement('style');
+    style.id = 'capture-no-motion';
+    style.textContent = '*, *::before, *::after { transition: none !important; animation: none !important; }';
+    document.head.append(style);
+    document.querySelector('.ah-stage')?.classList.add('ah-reduce-motion');
+  }
+`;
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main(): Promise<void> {
@@ -66,7 +170,7 @@ async function main(): Promise<void> {
   const name = args.find((a) => !a.startsWith('--'));
   const screen = name ? screens[name] : undefined;
   if (!screen) {
-    console.error(`Usage: pnpm capture <screen> [--headless]\nScreens: ${Object.keys(screens).join(', ')}`);
+    console.error(`Usage: pnpm capture <screen> [--visible]\nScreens: ${Object.keys(screens).join(', ')}`);
     process.exit(2);
   }
   process.chdir(repoRoot);
@@ -77,8 +181,10 @@ async function main(): Promise<void> {
   fs.mkdirSync(outDir, { recursive: true });
   const rows: string[] = [];
   const notes: string[] = [];
+  const measured = new Map<string, string[]>();
 
   const shot = async (step: Step, index: number) => {
+    await tools.evalJs(NO_MOTION);
     await sleep(SETTLE_MS);
     const file = path.join(outDir, `${String(index).padStart(2, '0')}-${step.name}.png`);
     const { saved_to } = await tools.screenshot(`${file}.full`);
@@ -89,11 +195,13 @@ async function main(): Promise<void> {
     fs.writeFileSync(file, hasReference ? stackPngs(fs.readFileSync(reference!), full, 1280) : shrinkPng(full, 1600));
     const { viewport, current_overlay } = await tools.readScreen(false);
     const overlay = current_overlay ? `, overlay ${current_overlay}` : '';
+    const found = (await tools.evalJs(MEASURE.replace('FILL_SELECTORS', JSON.stringify(screen.mustFillWindow ?? [])))) as string[];
+    for (const problem of found) measured.set(problem, [...(measured.get(problem) ?? []), path.basename(file)]);
     rows.push(`- \`${path.basename(file)}\`: ${step.name}, ${viewport.width}x${viewport.height}${overlay}${hasReference ? ', reference on top, the app below' : ''}`);
   };
 
   try {
-    await tools.appStart({ ...withLibrarySize({ library_size: screen.library_size }), headless: args.includes('--headless'), muted: true });
+    await tools.appStart({ ...withLibrarySize({ library_size: screen.library_size }), headless: !args.includes('--visible'), muted: true });
 
     await shot({ name: 'first-launch' }, 0);
     const songs = await tools.waitFor('library scan', async () => {
@@ -120,7 +228,18 @@ async function main(): Promise<void> {
     await tools.appStop();
   }
 
-  const report = [`# Capture of ${name}`, '', ...(notes.length ? ['## Noticed by the script', ...notes.map((n) => `- ${n}`), ''] : []), '## Images', ...rows, ''].join('\n');
+  const problems = [...notes, ...[...measured].map(([problem, files]) => `${problem} (in ${files.length === 1 ? files[0] : `${files.length} shots, first ${files[0]}`})`)];
+  const report = [
+    `# Capture of ${name}`,
+    '',
+    '## Measured problems',
+    'These were measured, so they are facts. An empty list only means none of these checks failed.',
+    ...(problems.length ? problems.map((p) => `- ${p}`) : ['- None']),
+    '',
+    '## Images',
+    ...rows,
+    '',
+  ].join('\n');
   fs.writeFileSync(path.join(outDir, 'report.md'), report);
   console.log(report);
   console.log(`Folder: ${outDir}`);

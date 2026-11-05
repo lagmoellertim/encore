@@ -26,7 +26,7 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 | Check release bundle | `pnpm check-release` | Verifies production release build strips all debug commands, state inspection, and HUD. The release build goes to the **main checkout's** `target/release`, shared by all worktrees. |
 | Prune build cache | `pnpm prune-target` (`--force` to prune now) | Cargo never deletes old build variants, so `target/debug` grows by GBs a day. Over the limit (`AURA_TARGET_LIMIT_GB`, default 8) it cleans the workspace crates, then the whole dev profile if needed; next build ~2 min. Runs at the start of `pnpm verify`. |
 | Run a ticket with agents | In Antigravity, select Gemini 3.8 Flash High and say `Run TASK-<id>` | An orchestrator and its subagents work in their own worktrees and end in a `run/<ticket>` branch to test by hand. See "Agent runs" in the [Spec Process](backlog/docs/process/doc-4%20-%20Spec-Process.md). |
-| Check how a screen looks | `pnpm capture <screen>` | About a minute, no model involved. Saves screenshots at several window sizes and inputs, next to their references, to `target/evidence/`. Opens a visible window; `--headless` hides it, but then transitions don't run. |
+| Check how a screen looks | `pnpm capture <screen>` | About a minute, no model involved. Measures layout problems, and saves screenshots at several window sizes and inputs, next to their references, to `target/evidence/`. The window stays hidden, with motion off so each shot shows the final state. |
 | Check a ticket can be handed off | `pnpm check-handoff <id>` | Checks a ticket and its subtasks, and prints the rounds to run them in. |
 | Run the app | `cargo run --bin aura-karaoke` (or `npm start`) | Native app with audio capture, playback and video. |
 | Frontend only | `pnpm --filter aura-desktop dev` (or `npm --prefix apps/desktop run dev`) | Vite on :5173, no Tauri IPC (most features won't work). Use for the component gallery at `/?ah-gallery`. |
@@ -135,7 +135,7 @@ The dev harness (`tools/dev-harness/`) runs as a standalone MCP server outside t
 | `inject_pitch` | Inject synthetic pitch packets (debug builds only) |
 | `record_voice_sample` | Record voice debug WAV to `<app_data_dir>/debug/` |
 
-**Look at the screen.** Tests check text and routes, not what a screen looks like, so UI work needs real screenshots at several window sizes. A headless window doesn't run animations, transitions or `requestAnimationFrame`: to judge colors, motion or anything that changes over time, use `app_start` with `headless: false`. Antigravity starts MCP servers outside the worktree, so its agents use the same tools from their worktree's shell: `node tools/dev-harness/cli.ts <tool> '<json args>'`. `app_status` reports which checkout it acts on as `repo_root`.
+**Look at the screen.** Tests check text and routes, not what a screen looks like, so UI work needs real screenshots at several window sizes. Tests and agents always run hidden, so they never disturb the desktop. A hidden window doesn't run animations, transitions or `requestAnimationFrame`, so motion is for a person to judge, with `app_start` and `headless: false`. Antigravity starts MCP servers outside the worktree, so its agents use the same tools from their worktree's shell: `node tools/dev-harness/cli.ts <tool> '<json args>'`. `app_status` reports which checkout it acts on as `repo_root`.
 
 ---
 

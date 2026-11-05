@@ -36,7 +36,7 @@ Gemini 3.8 Flash High does all agent work, fully autonomously: nobody answers qu
 
 Label them `ui`. Implementers then follow the working order below, and a reviewer checks the final branch.
 
-**Capture.** Each screen has steps in `tools/dev-harness/capture.ts`, so looking at it costs a few agent steps rather than many. Implementers keep it up to date in the same commit as their code: a ticket that adds a screen adds its capture, and one that adds a state, input or behavior extends it. A ticket can name the shots it wants. Reference images and prototypes stay as approved, and only change through the spec process.
+**Capture.** Each screen has steps in `tools/dev-harness/capture.ts`, so looking at it costs a few agent steps rather than many. It also measures what a script can judge exactly: things past the window edge or outside the safe area, empty icons, backgrounds that must fill the window, focus rings, and "Click" hints. Those go first in its report as facts, and it always runs hidden. Implementers keep it up to date in the same commit as their code: a ticket that adds a screen adds its capture, and one that adds a state, input or behavior extends it. A ticket can name the shots it wants. Reference images and prototypes stay as approved, and only change through the spec process.
 
 **References.** UI images and interactive prototypes are committed under `backlog/docs/screens/references/<screen>/` and linked with `--ref`. A `ui` ticket without one can't start. Replace third-party art with generated placeholders. Prototype source is part of the reference, so solved behavior gets reused.
 

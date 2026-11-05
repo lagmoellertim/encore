@@ -52,7 +52,7 @@ Then work in small visible pieces, and for each one:
 1. Build the piece.
 2. Run `pnpm capture <screen>`. In about a minute it walks the screen through its window sizes and inputs, and prints a report and a folder of images. Keep its steps in `screens` in `tools/dev-harness/capture.ts` up to date: add them if the screen has none, and add or change them whenever your subtask adds a state, an input or a behavior the capture doesn't reach, or when the ticket asks for it. Commit that with your code. Link a shot to a reference image when one exists.
 3. Open the images with `view_file`, several in one step where you can. Where an image has two parts, the top is the approved reference and the bottom is the app. Check position, clipping, empty or missing icons, colors, focus rings, text and hints.
-4. Fix what differs, and capture again.
+4. Fix every problem under "Measured problems" in its report, and what differs from the reference, then capture again.
 
 Each step costs real time, so use the capture rather than driving the app by hand. Use the harness directly only for what the capture doesn't cover.
 

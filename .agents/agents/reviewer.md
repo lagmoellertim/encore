@@ -22,9 +22,9 @@ Report what looks different. Finding the cause is the implementer's job, so **do
 
 1. `git switch --detach <branch>`, then `node scripts/setup-worktree.ts --no-prompt`.
 2. Read the ticket's acceptance criteria with `backlog task view <id> --plain`, and the spec it links. Read each once.
-3. Run `pnpm capture <screen>`, with the screen you were given. It takes about a minute, and prints a report and a folder. It lists the screens if you run it without one. If it fails, report that and stop.
+3. Run `pnpm capture <screen>`, with the screen you were given. It takes about a minute, and prints a report and a folder. It lists the screens if you run it without one. If it fails, report that and stop. Its "Measured problems" are facts, so include them all in your report.
 4. Open the images with `view_file`, several in one step where you can. Where an image has two parts, the top is the approved reference and the bottom is the app.
-5. Compare them. Check position, clipping, things cut off by the window, empty or missing icons, background color, focus rings, text and hints, and anything the capture's report noticed. Reference images use generated placeholder covers and different songs, so don't report those.
+5. Compare them for what the script can't measure: whether the layout, colors, spacing, text and hints match the reference. Reference images use generated placeholder covers and different songs, and shots have motion turned off, so don't report those. Don't state a count or a collision unless you can plainly see it in an image.
 6. Run `git diff <base> <branch> --stat -- tests tools/dev-harness`, and report any test that was deleted or made weaker.
 
 Only if one specific thing can't be judged from the images, use the harness to check it (`node tools/dev-harness/cli.ts`), at most 3 commands. Otherwise don't start the app yourself.

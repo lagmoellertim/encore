@@ -35,4 +35,5 @@ Gemini 3.8 Flash High does all agent work, fully autonomously. A contradiction o
 - Implementers run quick checks, and `pnpm verify` runs once per run on the final branch, so a failure shows up late.
 - Agent steps are the main cost, at about 13 s each. An open-ended review took 33 minutes and 109 steps, 70% of it waiting on the model. So `pnpm capture` gets the screenshots in about a minute with no model, the reviewer has a budget of 25 steps and doesn't debug, and there is one review per run.
 - Tests still can't judge how a screen looks, so review stays necessary.
-- A headless window doesn't run animations or transitions, so these have to be judged with a visible window.
+- Tests and agents always run hidden, so they never disturb the desktop. A hidden window doesn't run animations or transitions, so the capture shows final states, and motion is for a person to judge.
+- A fast Flash review missed the most obvious defect and made two false claims, so what a script can measure is measured, and the review only judges the rest.
