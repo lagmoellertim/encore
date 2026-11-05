@@ -216,7 +216,7 @@ All UI work follows the **[UI/UX Guidelines](backlog/docs/design/doc-5%20-%20UI-
 
 **Hard constraints** (details in the guidelines):
 
-1. Big screen first: designed at 1920×1080 inside `<Stage>`, read from ~3 m.
+1. Big screen first: designed at a 1920×1080 reference inside `<Stage>`, which fills the window with no black bars; read from ~3 m.
 2. Pad, keyboard and mouse are all first-class; every action works with each alone.
 3. Glyphs follow the last input used (`InputDeviceProvider`); never two devices at once.
 4. Any number of players; never a fixed "Player 1 / Player 2".

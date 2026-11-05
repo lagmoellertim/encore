@@ -110,7 +110,7 @@ Every top-level screen shares the same frame so the user always knows where they
 - **Download badge** `↓ 2`: active downloads; opens the **Downloads tray**.
 - **Hint bar** (bottom): the 3–5 actions available *right now*, glyphs match the last input device used.
 
-The frame is hidden on **Sing**; Get Ready and Results show a reduced header (no tabs).
+The frame is hidden on **Sing**; Get Ready and Results show a reduced header (no tabs). The **Library** replaces the header with its own top line: shelves, sort, Search and Settings, with no tabs or mic strip ([Library spec](../screens/doc-24%20-%20Library-Screen-Spec.md)).
 
 ---
 
@@ -136,34 +136,15 @@ Everything here is re-runnable from Settings. No player names are asked for: nam
 
 **Purpose:** find something to sing in seconds, whether you know exactly what you want or you're browsing.
 
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│ header                                                                 │
-├──────────────┬─────────────────────────────────────────────────────────┤
-│ SHELVES      │  ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐             │
-│ ▸ All songs  │  │    │ │ ▣  │ │    │ │    │ │    │ │    │             │
-│   Favorites  │  └────┘ └────┘ └────┘ └────┘ └────┘ └────┘             │
-│   Recently   │  ┌────┐ ┌────┐ ┌────┐ ...   cover grid, sorted         │
-│   New        │                                                         │
-│   Duets      ├─────────────────────────────────────────────────────────┤
-│   Never sung │  FOCUSED SONG                                           │
-│   By decade  │  Title — Artist · 1987 · 3:42 · Duet · ★ best 8,420 (Ana)│
-│   By genre   │  Preview plays after 600 ms of focus, chorus section     │
-│   By language│                                                         │
-└──────────────┴─────────────────────────────────────────────────────────┘
- Ⓐ Sing  Ⓧ Favorite  Ⓨ Search  ⓁⓇ Tabs  ⓉⓉ A–Z  ⧉ Sort  ☰ Mic check
-```
+The layout, shelves, sorts and input are in the approved [Library spec](../screens/doc-24%20-%20Library-Screen-Spec.md), which replaces the earlier sketch. In short: shelves as text along the top, a grid of covers with title and artist, a card for the focused song on the right, and one full-window color taken from its cover.
 
-**Behaviour**
+**Behaviour that stays from the concept**
 
-- **Shelves** (left column) are saved filters, not folders. "New" = downloaded/added in the last 14 days. "Never sung" helps discovery at parties.
-- **Grid** of covers; focus moves spatially. Holding a direction repeats. **A–Z jump**: LT/RT (PgUp/PgDn, or the letter rail with the mouse) jump to the previous/next letter of the current sort. The right stick (Home/End, mouse wheel) scrolls fast.
-- **Versions:** every version of a song is its own tile (solo and duet versions, other editions or charts), each with its own scores and favorite. Tiles show what sets them apart (Duet tag, edition); the detail strip shows edition and creator. Identical copies of the same file appear once.
-- **Detail strip** below the grid updates with focus: metadata, flags (Duet, Rap, has video), best score and who holds it.
-- **Audio preview** starts after ~600 ms of rest on a song, fades in at the song's preview/chorus position, crossfades when focus moves. Never starts while scrolling fast.
+- **Shelves** are saved filters, not folders. "New" = downloaded/added in the last 14 days. "Never sung" helps discovery at parties. Decade, genre and language shelves are out of v1.
+- **Versions:** every version of a song is its own tile (solo and duet versions, other editions or charts), each with its own scores and favorite.
+- **Audio preview** starts after ~600 ms of rest on a song, fades in at the song's preview position, crossfades when focus moves. Never starts while scrolling fast.
 - **Select (A/Enter/click)** → **Get Ready**.
-- **Favorite (X)** toggles a heart. Favorites are shared by the machine; per-profile favorites are listed under Later (§13).
-- **Sort** (View ⧉ / S / sort button) cycles Title · Artist · Year · Recently added · Most sung.
+- **Favorite (X/F)** toggles a heart. Favorites are shared by the machine; per-profile favorites are listed under Later (§13).
 
 **Search overlay** (Y / `/` / Cmd/Ctrl+F / click the search field):
 - Full-width field on top, results replace the grid live as you type. Matches word starts and parts of titles and artists, plus words in the lyrics (marked "in lyrics"), ignoring accents and case. No typo tolerance in v1 (Later).
@@ -474,10 +455,11 @@ Confirmed 2026-11-02. **The pad decides:** every action has exactly one pad butt
 | Secondary (favorite, remove mic, …) | Left face · X / □ / Y | F | The item's own button |
 | Search | Top face · Y / △ / X | `/` or Cmd/Ctrl+F | Search field |
 | Previous / next tab or section | LB / RB · L1 / R1 · L / R | Q / E | Click tab |
-| Jump A–Z | LT / RT · L2 / R2 · ZL / ZR | PgUp / PgDn | Letter rail |
+| Jump to the previous / next section or page | LT / RT · L2 / R2 · ZL / ZR | PgUp / PgDn | Wheel |
 | Fast scroll | Right stick | Home / End | Wheel |
 | Sort / options | View · ⧉ / Create / − | S | Sort button |
-| Mic check (outside a song) | Menu · ☰ / Options / + | M | Mic strip |
+| Mic check (outside a song and the Library) | Menu · ☰ / Options / + | M | Mic strip |
+| Random (Library) | Menu · ☰ / Options / + | R | Random in the hint bar |
 | Pause (in a song) | Menu, or Back | Esc, Space, P | Click → pause button |
 
 ¹ Nintendo controllers have the button labelled A on the right, so confirm defaults to the right face for them and the bottom face for all others (*Settings › Controls › Confirm button*). Back always takes the other button.

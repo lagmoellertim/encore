@@ -54,7 +54,7 @@ className="ah-text-overline"     // "DIFFICULTY"
 
 | Component | Use |
 | --- | --- |
-| `Stage` | The 1920×1080 canvas, scaled to fit the window. Wrap every new screen (or the new-screen router) in one. `reduceMotion` mirrors the in-game setting. |
+| `Stage` | The canvas, scaled so that 1920×1080 fits the window, and grown in the longer direction so there are no black bars. Wrap every new screen (or the new-screen router) in one. `reduceMotion` mirrors the in-game setting. |
 | `Screen` | Standard anatomy inside the safe area: header (variant: 'full' with tabs slot, 'reduced' with back + title — artist, or 'none') → content → `HintBar`. `hints` is required unless variant is 'none'. |
 
 ## Components
@@ -82,14 +82,15 @@ Every interactive component takes `focused` (draw the lime ring because *your* f
 | Component | Notes |
 | --- | --- |
 | `TabBar` | Category pills with LB/RB (Q/E) glyphs at the ends (hidden for mouse). 5–8 short labels. Prev/next work from anywhere; changing tab resets grid focus to the first item. |
-| `LetterRail` | A–Z jump list. Letters with no songs are disabled and skipped; the focused song's letter is lime. The one control below 44 px, because it's never the only way. |
+| `LetterRail` | No longer used by the Library; remove it when nothing else uses it. A–Z jump list. Letters with no songs are disabled and skipped; the focused song's letter is lime. The one control below 44 px, because it's never the only way. |
 | `SideNav` | Vertical sections (Settings). Current section is an ink block with a lime icon. Reached with Left; LB/RB or Q/E always switch top-level tabs. |
 
 ### Songs
 | Component | Notes |
 | --- | --- |
 | `SongArt` | Generative cover from the song's `bg`/`fg` (+ `cx`, `cy`, `cs`, `band`). Use real art when licensed. |
-| `SongTile` | Browse-grid tile. Unfocused tiles dim; focused scales to 1.04 with the ring. Hover only brightens. Badges `duet`, `favorite`, `downloading` (0–1; focusable but can't be sung). Memoized. |
+| `SongTile` | Browse-grid tile with title and artist. Unfocused covers dim, text doesn't; focused scales to 1.04, with the ring around the cover. Hover only brightens. A favorite shows a white heart, and an empty heart appears only on mouse hover; clicking it toggles without singing. Badges `duet`, `downloading` (0–1; focusable but can't be sung). Memoized. |
+| `ShelfBar`, `CoverGrid`, `SectionLabel`, `SongDetailCard`, `ScreenColor`, `JumpFlash` | The Library's components, specified in the [Library spec](../screens/doc-24%20-%20Library-Screen-Spec.md). `ScreenColor` is the one place a screen takes its background from artwork. |
 | `SongRow` | List row for search results/recents; `query` highlights the match. Memoized. |
 | `Tag` | Song facts and filters: `default`, `outline` (filter off), `light` (filter on), `overlay` (on art). `mics={[1,2]}` for Duet dots. |
 | `DifficultyMeter` | 1–5 bars + word. Lime is a value here, so keep it inside a `StatTile`. |

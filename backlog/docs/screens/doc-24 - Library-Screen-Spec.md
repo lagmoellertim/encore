@@ -18,9 +18,19 @@ tags:
 
 Find something to sing in seconds, whether you know what you want or are browsing. There is no screen heading: the shelf names and the focused song say where you are.
 
-## Layout (1080p)
+## Window sizes
 
-Inside `<Stage>` and the safe area (96 px left/right, 56 px top, 44 px bottom), content width 1728 px. All sizes below are at 1920×1080.
+Decided 2026-11-05. The window has no black bars, at any size. 1920×1080 is the reference size that the numbers below use, not a fixed canvas.
+
+- `Stage` scales by `min(window width / 1920, window height / 1080)`, and its canvas grows to fill the window at that scale. So a canvas is never smaller than 1920×1080: a 16:10 window gets a taller one, and a 21:9 window a wider one.
+- The Library uses the extra space: more covers per row and more rows. Tile and card sizes stay the same.
+- Everything stays inside the safe area, and the screen color covers the whole window.
+- Very unusual aspect ratios may look wrong for now, which is accepted. Common ones must work: 16:9, 16:10, 21:9.
+- The black bands in the reference images come from the prototype. The app doesn't have them.
+
+## Layout
+
+Inside `<Stage>` and the safe area (96 px left/right, 56 px top, 44 px bottom). All sizes below are at the reference size, where the content is 1728 px wide.
 
 ```
 y 58   LB All songs Favorites Recently played New Duets Never sung RB    ↕ Relevance  ⌕  ⚙
@@ -37,18 +47,18 @@ y 982  Ⓐ Sing  Ⓧ Favorite  Ⓨ Search  ☰ Random  ⧉ Sort  LT RT A–Z   �
 - Left: LB glyph, shelf names as text, RB glyph. The selected shelf is white bold text on a dark translucent pill. Focus adds the lime ring.
 - Right: sort button (icon + current sort name), Search icon, Settings gear.
 
-**Grid (x 96–1320, first row y 154).** Scrolls vertically, row by row. Tiles fade out within 24–48 px below the card's top line when scrolled, and in the last 34 px above the hint bar. The top fade is off when the list is at its top, so the focus ring isn't clipped.
+**Grid (from the left safe edge to 40 px before the card, starting about 44 px below the top line).** Scrolls vertically, row by row. Tiles fade out within 24–48 px below the card's top line when scrolled, and in the last 34 px above the hint bar. The top fade is off when the list is at its top, so the focus ring isn't clipped.
 
 | Sort | Layout | Tile width |
 | --- | --- | --- |
-| Relevance, Last played | 6 per row, no sections | 180 px |
-| Sorts with sections | 150 px side-label column, then 5 per row | 192 px |
+| Relevance, Last played | No sections; 6 per row at the reference size, as many as fit otherwise | 180 px |
+| Sorts with sections | 150 px side-label column, then 5 per row at the reference size, as many as fit otherwise | 192 px |
 
-Tile: square cover, 14 px below it the title (23 px, one line, ellipsis), 5 px below that the artist (20 px, one line, ellipsis). Column gap 28 px, row gap 40 px. Unfocused covers dim to 0.82; text never dims.
+Tile: square cover, 14 px below it the title (23 px, one line, ellipsis), 5 px below that the artist (20 px, one line, ellipsis). Column gap 28 px, row gap 40 px. Unfocused covers dim to 0.82; text never dims. The focus ring goes around the cover only, as in the reference, with the title and artist below it.
 
 **Sections.** A side label sits level with the top of its first cover, with no song counts. A 2 px line across the grid width separates sections, with 38 px of space above and below. Short sections stay separate and are never combined.
 
-**Song card (x 1360, y 154, 464 px wide).** Fixed in place; its top edge lines up with the first row of covers. Height follows its content (about 565–615 px). 32 px padding, radius 32 px, background from a new `card-veil` token (`rgba(13,11,20,.56)`) so it inherits the screen color, 2 px white 16% border, no color or animation of its own.
+**Song card (464 px wide).** Fixed at the right edge of the safe area; its top edge lines up with the first row of covers. Height follows its content (about 565–615 px). 32 px padding, radius 32 px, background from a new `card-veil` token (`rgba(13,11,20,.56)`) so it inherits the screen color, 2 px white 16% border, no color or animation of its own.
 
 1. 176 px cover; beside it the preview indicator on top, then the preview progress bar and song length.
 2. 24 px gap, title (44 px display type, up to 2 lines).
@@ -88,12 +98,16 @@ The vivid color carries over to Get Ready. The bottom of the gradient is the sam
 | Section labels | `SectionLabel` (new) |
 | Song card | `SongDetailCard` (new) from `Panel`, `SongArt`, `PreviewIndicator`, `ProgressBar`, `Tag`, `StatTile` |
 | Background | `ScreenColor` (new) |
-| Sort or Random feedback | `JumpFlash` (new; the short label shown after a sort or jump) |
+| Sort or Random feedback | `JumpFlash` (new; the short label shown after a sort or jump). A timer removes it, not a CSS animation, because Reduce motion turns animations off. |
 | Hint bar | `HintBar`, `InputGlyph` |
 
 **New components needed:** `ShelfBar`, `CoverGrid`, `SectionLabel`, `SongDetailCard`, `ScreenColor`, `JumpFlash`, plus a `library` variant of `Screen`. Search and state components come from TASK-83 and TASK-84.
 
 **Changes to existing components:**
+
+- `Stage`: fills the window, see "Window sizes".
+- `Icon`: add `gear` and `sliders`, used by Settings and the sort button. They don't exist yet.
+- `HintBar`, `InputGlyph`: with the mouse as the last input, show plain labels with no glyph or "Click" badge, on every screen. This also hides LB and RB beside the shelves.
 
 - `SongTile`: filled white heart when favorited, empty heart only on mouse hover, and the heart click toggles without singing. Replaces the lime favorite badge, which breaks "one lime". Year leaves the subtitle.
 - `LetterRail`: no longer used here. Remove it when nothing else uses it.
@@ -144,7 +158,12 @@ Pressing A on a top-line item selects it.
 **Hint bar**, in order: Ⓐ Sing · Ⓧ Favorite · Ⓨ Search · ☰ Random · ⧉ Sort · LT/RT with the current jump (A–Z, Decade, Section or Page).
 
 - Top line focused: Ⓐ Select · Ⓨ Search · ☰ Random · ⧉ Sort.
-- Mouse-driven: same labels without glyphs. Random is a clickable entry here.
+- Mouse-driven: same labels without glyphs. Random is a clickable entry here, and only here.
+
+**Keys.** The Library's keyboard map needs these changes to the input router:
+
+- A new `random` action, fired by R. The Library treats it and `menu` (Menu on the pad, M on the keyboard) as Random, and its hint shows R. It does nothing on other screens.
+- F is the only key for `secondary`, as the Input Map says. X, R and Tab stop triggering it.
 
 **Sort.** One press moves to the next stop, wrapping around, and the new name flashes briefly on screen. Stops: **Relevance → Title A–Z → Artist A–Z → Newest first → Oldest first → Recently added**. Focus and scroll go to the first song.
 
@@ -184,7 +203,12 @@ This screen shows no mics or players, so 1, 2, 4 or 8 singers and any party size
 
 ## States
 
-Empty library, scanning, empty shelves and broken songs are specified by TASK-84. Search states are specified by TASK-83.
+Empty library, scanning, empty shelves and broken songs are specified by TASK-84. Search states are specified by TASK-83. Until those land, the first version does this:
+
+- **No songs, scanning, empty shelf:** one plain centered line of text saying so.
+- **Broken song:** selecting it shows a toast with the reason.
+- **Search:** Y, `/` and the Search icon open the existing `QuickJumpOverlay`, moved onto the new route. `SongSelectionStage` is deleted.
+- **Scan finished:** when `libraryScanProgress` reports the scan is done, the shelves and songs reload, so a first launch doesn't stay empty.
 
 | State | Behaviour |
 | --- | --- |
@@ -205,7 +229,7 @@ Mic Check isn't reachable from this screen: it stays on Get Ready, and setup is 
 
 ## Changes to other documents
 
-Approved by the product owner on 2026-11-04 as part of these decisions. They land in follow-up changes; this spec doesn't edit those documents.
+Approved by the product owner on 2026-11-04. The document changes were applied on 2026-11-05, and the two tickets carry notes.
 
 | Document or ticket | Change |
 | --- | --- |
@@ -216,7 +240,7 @@ Approved by the product owner on 2026-11-04 as part of these decisions. They lan
 | Get Ready spec (TASK-8) | Uses the Library's screen color. Owns the "Set up mics" path and keeps Menu as Mic check. |
 | TASK-71 | Include sectioned scrolling and screen-color performance at 10,000 songs and on TV-level hardware. |
 
-## Decisions (2026-11-04)
+## Decisions (2026-11-04, 11 and 12 on 2026-11-05)
 
 1. No tabs or mic status on the Library. Search and Settings are icons at the top right.
 2. Shelves are six named text items, not a sidebar. Decade comes through the Year sorts; genre and language shelves are out of v1. Playlists get their own view later.
@@ -229,6 +253,7 @@ Approved by the product owner on 2026-11-04 as part of these decisions. They lan
 9. A song with no preview position starts its preview 30% of the way in.
 10. Existing kit text below the 20 px minimum stays unchanged here: `StatTile` overline at 16 px, `Tag` at 19 px and the "DUET" badge at 14 px.
 11. Search moves to TASK-83, and empty, scanning and broken-song states to TASK-84, each with its own prototype.
+12. The window fills with no black bars and no separate prototype; unusual aspect ratios may look wrong for now.
 
 ## Open questions
 

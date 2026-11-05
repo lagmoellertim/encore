@@ -26,7 +26,8 @@ Three header variants, one per kind of route:
 
 | Variant | Routes | Contents |
 | --- | --- | --- |
-| **Full** | Library, Get songs, Settings | Tabs left · status right |
+| **Full** | Get songs, Settings | Tabs left · status right |
+| **Library top line** | Library | Shelves left · sort, Search and Settings right; no tabs or status. See the [Library spec](doc-24%20-%20Library-Screen-Spec.md) |
 | **Reduced** | Get Ready, Results | Back button + song title — artist left · status right |
 | **None** | Sing | No header and no hint bar; the pause overlay brings its own hints |
 
@@ -116,7 +117,7 @@ The global map is [Input Map and Domain Model](../product/doc-3%20-%20Input-Map-
 
 Rules:
 
-- **The header is not in the focus graph.** Up from the top row of content does nothing. Tabs switch only with LB/RB · Q/E · click; the mic strip opens only with Menu · M · click.
+- **The header is not in the focus graph**, except the Library's top line, which its spec defines. Up from the top row of content does nothing. Tabs switch only with LB/RB · Q/E · click; the mic strip opens only with Menu · M · click.
 - **Tabs don't wrap.** LB on the first tab and RB on the last do nothing.
 - **Back** pops the top overlay first. With no overlay: on Get songs or Settings → Library; on Library → nothing; on Get Ready → Library; on Results → Library (same as *Back to library*). No exit by Back; quitting lives in Settings › About and the window's close button.
 - While an overlay is open, LB/RB/Q/E and the screen's shortcuts go to the overlay, never to the screen underneath.
@@ -184,7 +185,8 @@ The header shows mics, never people. 1, 2 and 4 mics: full-size dots. 8 mics: 8 
 
 1. **LB/RB in Settings** always switch top-level tabs. Settings sections are a list in the left column, reached with Left; `SideNav` no longer takes LB/RB (its note in [Design System](../design/doc-6%20-%20Design-System.md) changes in TASK-3).
 2. **Menu in Mic check closes it**, so Menu toggles the overlay.
-3. **Players and the Downloads tray with the pad:** Players opens from Settings › Players and from the singer picker; the tray from the Get songs tab. The Phase 3 and 5 specs confirm the details.
+3. **The Library has no tabs:** LB/RB switch its shelves, and Settings is reached from its gear (decided in its spec, 2026-11-04). LB/RB in Settings still switch to the Library.
+4. **Players and the Downloads tray with the pad:** Players opens from Settings › Players and from the singer picker; the tray from the Get songs tab. The Phase 3 and 5 specs confirm the details.
 
 ## Open questions
 

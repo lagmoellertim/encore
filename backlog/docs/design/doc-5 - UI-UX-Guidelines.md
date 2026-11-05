@@ -27,7 +27,7 @@ This is the **single source of truth for how the game looks, reads and responds*
 
 ## 1. Product rules (non-negotiable)
 
-1. **Big screen first.** Built for a TV at 1920×1080, read from the couch (~3 m). Every layout is designed in 1080p pixels inside `<Stage>`, which scales it to the window. Nothing is designed phone-first or for the window size.
+1. **Big screen first.** Built for a TV at 1920×1080, read from the couch (~3 m). Every layout is designed in 1080p pixels inside `<Stage>`, which scales it to the window and grows its canvas so there are no black bars. So a canvas is never smaller than 1920×1080, and a layout must use extra width or height sensibly. Nothing is designed phone-first.
 2. **Three inputs, all first-class: game controller, keyboard, mouse.** Every action works with each of them. Nothing is reachable by only one.
 3. **The UI follows the last input used.** All button hints switch to the device touched most recently: pad (A/B/X/Y/LB/RB…), keyboard (Enter/Esc/F/Q/E…) or mouse (Click…). Never show two devices' glyphs at once. The mouse cursor hides 3 s after another input takes over. (`InputDeviceProvider` does this; see §4.)
 4. **Any number of players.** Usually 2, often 4, sometimes more. The party is a list of any length. Never assume "Player 1 / Player 2".
@@ -43,12 +43,12 @@ This is the **single source of truth for how the game looks, reads and responds*
 
 - No fixed P1/P2 (or "Player 1 color") anywhere: code, copy, layout.
 - No per-player colors. Color comes from the mic.
-- No hover-only actions; no action reachable by a single input type.
+- No hover-only actions; no action reachable by a single input type. Two exceptions on the Library: the empty heart shows only on mouse hover (X and F still work), and the mouse has no direct section jump (the wheel scrolls).
 - No text under 20 px at 1080p (glyph/overline styles inside components excepted).
 - No controls outside the TV-safe area (96 px left/right, 56 px top, 44 px bottom).
 - No second lime highlight. Lime = "you are here / do this", aim for one lime thing per screen.
 - No emoji. Use the `Icon` set.
-- No hard-coded hex/rgba in screens. Use tokens (CSS vars, `ah-*` Tailwind classes, or components). The only exception is per-song art colors, which are content data.
+- No hard-coded hex/rgba in screens. Use tokens (CSS vars, `ah-*` Tailwind classes, or components). The only exception is per-song art colors and the screen color taken from a cover, which are content data. `screen-default` and `card-veil` are tokens.
 - No shadows for depth. Use surface steps (`stage` → `surface-row` → `surface` → `surface-raised`).
 - No new one-off controls when a design-system component exists. Extend the component instead (§3).
 

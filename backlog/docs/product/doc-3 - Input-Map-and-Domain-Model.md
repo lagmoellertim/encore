@@ -28,7 +28,7 @@ Why it was needed: the guidelines, the concept and the code disagreed.
 
 1. **The pad decides.** Every action has exactly one pad button. Keyboard and mouse get the same set of actions, never more. A party mostly uses one controller passed around, or a wireless keyboard on the couch.
 2. **Buttons by position, labels by controller family.** Read buttons through the browser's standard gamepad mapping (bottom / right / left / top face, shoulders, triggers, View, Menu). Show the labels of the controller in hand.
-3. **Each button means the same everywhere.** Context changes *what* gets confirmed or which list is jumped, never the meaning of a button. One exception: Menu pauses during a song.
+3. **Each button means the same everywhere.** Context changes *what* gets confirmed or which list is jumped, never the meaning of a button. Two exceptions: Menu pauses during a song, and Menu means Random on the Library, where Mic check isn't reachable.
 4. **No holds, no combos, no stick clicks** in v1. They're hard to discover, and stick clicks are easy to hit by accident.
 5. **Keyboard shortcuts are single, mnemonic keys.** Typing goes into a text field only when one is focused. The pad has to open search with a button anyway, so the keyboard does the same.
 
@@ -42,10 +42,11 @@ Why it was needed: the guidelines, the concept and the code disagreed.
 | Secondary (favorite, remove mic, …) | Left face · X / □ / Y | F | The item's own button |
 | Search | Top face · Y / △ / X | `/` or Cmd/Ctrl+F | Search field |
 | Previous / next tab or section | LB / RB · L1 / R1 · L / R | Q / E | Click tab |
-| Jump A–Z (previous / next letter) | LT / RT · L2 / R2 · ZL / ZR | PgUp / PgDn | Letter rail |
+| Jump to the previous / next section or page | LT / RT · L2 / R2 · ZL / ZR | PgUp / PgDn | Wheel |
 | Fast scroll | Right stick up/down | Home / End (top / bottom) | Wheel |
-| Sort / options for the current list | View · ⧉ / Create / − | S | Sort button |
-| Mic check (outside a song) | Menu · ☰ / Options / + | M | Mic strip |
+| Sort / options for the current list | View · ⧉ / Create / − | S | Sort button (on the Library it cycles the list in [Library spec](../screens/doc-24%20-%20Library-Screen-Spec.md)) |
+| Mic check (outside a song and the Library) | Menu · ☰ / Options / + | M | Mic strip |
+| Random (Library) | Menu · ☰ / Options / + | R | Random in the hint bar |
 | Pause (in a song) | Menu, or Back | Esc, Space, P | Click → pause button |
 
 ¹ **Nintendo controllers:** the button *labelled* A sits on the right. Confirm defaults to the right face for Nintendo-family pads and the bottom face for all others. The setting is **Confirm button: Automatic / Bottom / Right**, replacing a plain A/B swap. Back always takes the other of the two buttons, so they swap together.
