@@ -17,6 +17,7 @@
     "harness:smokewalk": "node tools/dev-harness/smokewalk.ts",
     "harness:focus": "node tools/dev-harness/test-focus-manager.ts",
     "harness:shell": "node tools/dev-harness/test-shell.ts",
+    "harness:library-virtual": "node tools/dev-harness/test-library-virtual.ts",
     "check-release": "node scripts/check-release.ts",
     "setup": "node scripts/setup-worktree.ts",
     "check-handoff": "node scripts/check-handoff.ts",

@@ -13,6 +13,7 @@ import {
   LibraryScanProgressEvent,
   LibrarySection,
   LibrarySectionArgs,
+  LibraryPositionArgs,
   AudioDeviceInfo,
   Mic,
   MicColor,
@@ -45,6 +46,7 @@ export type {
   LibraryScanProgressEvent,
   LibrarySection,
   LibrarySectionArgs,
+  LibraryPositionArgs,
 };
 
 export { isTauri, convertFileSrc };
@@ -136,6 +138,20 @@ export async function getLibrarySections(args: LibrarySectionArgs): Promise<Libr
     return await unwrap(commands.librarySections(args));
   }
   return [];
+}
+
+export async function getLibrarySongPosition(args: LibraryPositionArgs): Promise<number | null> {
+  if (isTauri()) {
+    return await unwrap(commands.librarySongPosition(args));
+  }
+  return null;
+}
+
+export async function getLibraryRandomSong(shelf: string, currentSongId: string | null): Promise<string | null> {
+  if (isTauri()) {
+    return await unwrap(commands.libraryRandomSong(shelf, currentSongId));
+  }
+  return null;
 }
 
 export async function getLibrarySong(id: string): Promise<SongDetail | null> {

@@ -248,8 +248,15 @@ async function main(): Promise<void> {
   const name = args.find((a) => !a.startsWith('--'));
   const screen = name ? screens[name] : undefined;
   if (!screen) {
-    console.error(`Usage: pnpm capture <screen> [--visible]\nScreens: ${Object.keys(screens).join(', ')}`);
+    console.error(`Usage: pnpm capture <screen> [--visible] [--size <count>]\nScreens: ${Object.keys(screens).join(', ')}`);
     process.exit(2);
+  }
+  const sizeIdx = args.indexOf('--size');
+  if (sizeIdx !== -1 && args[sizeIdx + 1]) {
+    const customSize = parseInt(args[sizeIdx + 1], 10);
+    if (!isNaN(customSize) && customSize > 0) {
+      screen.library_size = customSize;
+    }
   }
   process.chdir(repoRoot);
 
