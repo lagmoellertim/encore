@@ -24,6 +24,7 @@ interface Ticket {
   assignee?: string;
   labels?: string[];
   acceptance_criteria?: string;
+  spec_id?: string;
   metadata?: { documentation?: string[]; references?: string[] };
   dependencies?: Dependency[];
 }
@@ -76,7 +77,8 @@ function criteriaCount(ticket: Ticket): number {
 /** Repo-relative files a ticket links. Web links aren't checked. */
 function linkedFiles(ticket: Ticket): string[] {
   const { documentation = [], references = [] } = ticket.metadata ?? {};
-  return [...documentation, ...references].filter((link) => !/^[a-z]+:\/\//i.test(link) && link.includes('/'));
+  const spec = ticket.spec_id ? [ticket.spec_id] : [];
+  return [...spec, ...documentation, ...references].filter((link) => !/^[a-z]+:\/\//i.test(link) && link.includes('/'));
 }
 
 function checkBrief(ticket: Ticket): void {

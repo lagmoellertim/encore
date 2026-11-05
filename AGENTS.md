@@ -253,7 +253,7 @@ All in-game diagnostic tools are strictly gated behind debug builds (`import.met
 The product direction, visual concepts, and technical roadmap have been settled. See:
 - **[UX Concept](docs/product/doc-1%20-%20UX-Concept.md)**: Product identity, party ergonomics, screen layouts, and domain model (party vs. mics, song parts, scoring).
 - **[Roadmap](docs/product/doc-2%20-%20Roadmap.md)**: Strategy for moving from today's code to the concept, and what stays out of v1.
-- **Milestones** (`bd list -t milestone --all`): one bead per phase, with its goal, exit criteria, order and risks. Its steps are its child tickets.
+- **Phases** (`bd epic status`, `bd list -t epic --all`): one epic per phase, with its goal, exit criteria, order and risks. Its steps are its child tickets.
 - **[Input Map and Domain Model](docs/product/doc-3%20-%20Input-Map-and-Domain-Model.md)**: the confirmed input map, mics and parts.
 - **[Spec Process](docs/process/doc-4%20-%20Spec-Process.md)**: specs are the product owner's decisions: agents never write or approve them on their own.
 
@@ -276,7 +276,7 @@ Everything we know about the project that isn't code or this handbook lives in b
 | Documents | `docs/` | `rg -il "<query>" docs` |
 | What to do next | Tickets | `bd ready -a agent` |
 | What a landed step did and found | The close reason of its closed ticket | `bd show <id>` |
-| Phases and their progress | Milestone beads | `bd list -t milestone --all`, `bd show <id>`, `bd children <id>` |
+| Phases and their progress | Epics | `bd epic status`, `bd show <id>`, `bd children <id>` |
 | Why something is the way it is | Decision beads | `bd list -t decision --all`, `bd show <id>` |
 | Concept, guidelines, specs, post-mortems | Documents | `ls -R docs`; a document's `doc-<n>` is in its file name |
 | An old ID from a commit message (`TASK-11`, `decision-6`, `m-2`) | The bead's external reference | `grep '"TASK-11"' .beads/issues.jsonl` |
@@ -285,8 +285,8 @@ Everything we know about the project that isn't code or this handbook lives in b
 **Rules**
 
 - **Native IDs only.** Refer to tickets, phases and decisions by their bead ID (`aura-xxx`, children `aura-xxx.1`) and to documents as `doc-<n>`. Don't invent numbering schemes, and don't put an ID in a title.
-- **Everything has one home.** A finding goes in its ticket's final summary (close reason). A choice that outlives its ticket becomes a decision bead (`bd create -t decision`, with Context, Decision and Consequences in its description, closed with reason `accepted`). Reference material goes in a document under `docs/`. Phase-level goals and rules go in the milestone.
-- **Write a ticket as a work order for a stranger:** why it exists in the description, testable outcomes as `--acceptance`, order with `--deps blocked-by:<id>`, the phase with `--parent <milestone>`, and links as metadata: `--metadata '{"documentation":["docs/..."],"references":["docs/..."]}'`. End its acceptance criteria with a `## Definition of Done` checklist holding the project's items:
+- **Everything has one home.** A finding goes in its ticket's final summary (close reason). A choice that outlives its ticket becomes a decision bead (`bd create -t decision`, with Context, Decision and Consequences in its description, closed with reason `accepted`). Reference material goes in a document under `docs/`. Phase-level goals and rules go in the phase's epic. A ticket with subtasks is an epic too.
+- **Write a ticket as a work order for a stranger:** why it exists in the description, testable outcomes as `--acceptance`, order with `--deps blocked-by:<id>`, the phase with `--parent <epic>`, the spec with `--spec-id "docs/screens/..."`, and other links as metadata: `--metadata '{"documentation":["docs/..."],"references":["docs/..."]}'`. End its acceptance criteria with a `## Definition of Done` checklist holding the project's items:
 
 1. `pnpm verify` passes.
 2. The platform checklist in the Platforms doc is walked.

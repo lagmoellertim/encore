@@ -4,10 +4,10 @@ This repository uses **`AGENTS.md`** as the single source of truth for architect
 
 ## Essential Instructions
 1. **Read `AGENTS.md` first** before planning or applying changes.
-2. **Search beads and `docs/` first** (`AGENTS.md` §11). Tickets, phases (milestones) and decisions are beads; documents are files in `docs/`.
+2. **Search beads and `docs/` first** (`AGENTS.md` §11). Tickets, phases (epics) and decisions are beads; documents are files in `docs/`.
    - Search tickets and decisions: `bd search "<query>"`; search documents: `rg -il "<query>" docs`
    - Tickets and readiness: `bd ready -a agent`
-   - Phases: `bd list -t milestone --all`
+   - Phases: `bd epic status`
    - Decisions: `bd list -t decision --all`
    - Documents: `ls -R docs` (UX concept doc-1, roadmap doc-2, input map doc-3, spec process doc-4, UI/UX guidelines doc-5, design system doc-6, screen spec template doc-7, platforms doc-9, audio DSP and post-mortems doc-10)
    - Design system source: `apps/desktop/src/design-system/`

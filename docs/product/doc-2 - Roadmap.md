@@ -10,7 +10,7 @@ tags:
 ---
 # Roadmap — from today's code to the UX concept
 
-> **Status:** agreed direction · 2026-11-02 · Target: [UX Concept](doc-1%20-%20UX-Concept.md). This document says how we get there and what stays out of v1. The steps themselves are tickets grouped into one milestone per phase: `bd list -t milestone --all` shows the phases.
+> **Status:** agreed direction · 2026-11-02 · Target: [UX Concept](doc-1%20-%20UX-Concept.md). This document says how we get there and what stays out of v1. The steps themselves are tickets grouped into one epic per phase: `bd epic status` shows the open phases and their progress.
 
 ## Strategy
 
@@ -110,7 +110,7 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 - **Phase 6: v1 hardening**
 - **Later: Bundling and distribution**
 
-Each phase's goal and exit criteria are in its milestone, its steps are tickets in that milestone, and what each landed step found is in that ticket's final summary. Decisions are `decision` beads (`bd list -t decision --all`).
+Each phase's goal and exit criteria are in its epic, its steps are that epic's child tickets, and what each landed step found is in that ticket's final summary. Decisions are `decision` beads (`bd list -t decision --all`).
 
 ## Not in v1
 

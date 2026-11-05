@@ -12,7 +12,7 @@ tags:
 
 > **Status:** confirmed 2026-11-02.
 
-The decisions are made; applying them to the guidelines and to `glyphs` is implementation step aura-259.7 in the Phase 1 milestone.
+The decisions are made; applying them to the guidelines and to `glyphs` is implementation step aura-259.7 in the Phase 1 epic.
 
 Why it was needed: the guidelines, the concept and the code disagreed.
 

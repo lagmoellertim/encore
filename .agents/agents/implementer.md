@@ -21,7 +21,7 @@ These commands need network access, localhost or the shared build folder, which 
 1. Create your branch from the base you were given, whatever this worktree started on: `git switch -c <your branch> <base branch>`.
 2. Run `node scripts/setup-worktree.ts --no-prompt`.
 3. Read `AGENTS.md`.
-4. Read the subtask with `bd show <id>`, and every document and reference in its metadata.
+4. Read the subtask with `bd show <id>`, and its spec (`spec_id`) and every document and reference in its metadata.
 5. Move it to In Progress, and record your plan with `bd update <id> --status in_progress --design "..."`.
 
 ## Work

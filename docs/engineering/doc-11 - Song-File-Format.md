@@ -9,7 +9,7 @@ tags:
 ---
 # Song file format — options
 
-> **Status:** decided 2026-11-02 · Part of [Roadmap](../product/doc-2%20-%20Roadmap.md); implemented in the Phase 1 milestone (aura-259.3, aura-259.6).
+> **Status:** decided 2026-11-02 · Part of [Roadmap](../product/doc-2%20-%20Roadmap.md); implemented in the Phase 1 epic (aura-259.3, aura-259.6).
 
 ## What we need from a song file
 

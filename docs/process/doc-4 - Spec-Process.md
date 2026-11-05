@@ -26,10 +26,10 @@ Gemini 3.8 Flash High does all agent work, fully autonomously: nobody answers qu
 
 - **Spec against code:** every icon, key, component and piece of data the spec names exists or is listed as new work.
 - **No contradictions:** the ticket, spec, linked documents and code agree. Resolve any conflict with the product owner, and apply the spec's "Changes to other documents" first.
-- **Links:** `--metadata` holds `documentation` (the spec and rules) and `references`. The ticket has no outdated content.
+- **Links:** `--spec-id` links the spec, and `--metadata` holds `documentation` (the rules) and `references`. The ticket has no outdated content.
 - **Capture:** a `ui` ticket says which states and inputs its capture has to show, when that isn't obvious from its criteria.
 - **Observable criteria:** each acceptance criterion names what someone sees and how to reach it, including window sizes and inputs. "Built from the spec" isn't one.
-- **Size:** one subsystem and one visible outcome. Data work is separate from UI work. Anything larger becomes subtasks (`bd create --parent <id>`), small enough to finish without the agent's context being compacted.
+- **Size:** one subsystem and one visible outcome. Data work is separate from UI work. Anything larger becomes an epic with subtasks (`bd create --parent <id>`), small enough to finish without the agent's context being compacted.
 - **Order:** dependencies between subtasks (`bd dep add <blocked> <blocker>`) say what runs in parallel and what builds on what.
 - **Committed:** what the ticket links is on `main`, because agents build from there. The ticket itself is in beads, so it needs no commit. `pnpm check-handoff <id>` refuses `needs-brief`, links to files missing from `main`, and a `ui` ticket without a reference.
 
