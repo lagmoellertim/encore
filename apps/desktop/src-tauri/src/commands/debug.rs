@@ -128,6 +128,7 @@ pub fn debug_inject_pitch(
         semitone,
         cents_offset,
         note_name,
+        timestamp_ms: None,
     };
 
     let event = MicPitchEvent {

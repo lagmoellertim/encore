@@ -223,6 +223,8 @@ pub struct MicProcessor {
     pitch_sender: Option<Sender<PitchResult>>,
     pitch_enabled: Arc<AtomicBool>,
     live_status: Arc<MicLiveStatus>,
+    hop_counter: usize,
+    timestamp_enabled: bool,
 }
 
 impl MicProcessor {
@@ -266,7 +268,23 @@ impl MicProcessor {
             pitch_sender,
             pitch_enabled,
             live_status,
+            hop_counter: 0,
+            timestamp_enabled: false,
         }
+    }
+
+    pub fn reset_accumulator(&mut self) {
+        self.sample_accumulator.clear();
+        self.hop_counter = 0;
+    }
+
+    pub fn reset_accumulator_to_sample(&mut self, sample_index: usize) {
+        self.sample_accumulator.clear();
+        self.hop_counter = sample_index / Self::HOP_SIZE;
+    }
+
+    pub fn set_timestamp_enabled(&mut self, enabled: bool) {
+        self.timestamp_enabled = enabled;
     }
 
     pub fn sample_rate(&self) -> u32 {
@@ -358,8 +376,12 @@ impl MicProcessor {
             self.sample_accumulator.extend_from_slice(&mono_chunk);
             while self.sample_accumulator.len() >= Self::WINDOW_SIZE {
                 let window = &self.sample_accumulator[..Self::WINDOW_SIZE];
-                let result = self.pitch_detector.detect_pitch(window);
-                if let Some(ref res) = result {
+                let mut result = self.pitch_detector.detect_pitch(window);
+                if let Some(ref mut res) = result {
+                    if self.timestamp_enabled {
+                        let hop_time_ms = (self.hop_counter as f64 * Self::HOP_SIZE as f64 / self.sample_rate as f64) * 1000.0;
+                        res.timestamp_ms = Some(hop_time_ms);
+                    }
                     if res.clarity >= 0.70 && res.rms >= 0.015 {
                         chunk_voiced = true;
                     }
@@ -369,6 +391,7 @@ impl MicProcessor {
                 }
                 results.push(result);
                 self.sample_accumulator.drain(..Self::HOP_SIZE);
+                self.hop_counter += 1;
             }
         } else {
             self.sample_accumulator.clear();
@@ -553,6 +576,15 @@ pub fn start_mic_pitch_tracking(
 }
 
 static FAKE_MIC_REWIND_REQUEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static ACTIVE_AUDIO_CLOCK: parking_lot::RwLock<Option<crate::playback::AudioClock>> = parking_lot::RwLock::new(None);
+
+pub fn set_active_audio_clock(clock: Option<crate::playback::AudioClock>) {
+    *ACTIVE_AUDIO_CLOCK.write() = clock;
+}
+
+pub fn get_active_audio_clock() -> Option<crate::playback::AudioClock> {
+    ACTIVE_AUDIO_CLOCK.read().clone()
+}
 
 /// Rewind all active fake microphone streams back to audio sample 0.
 /// Used in debug/testing to synchronize fake mic audio with song playback.
@@ -613,32 +645,88 @@ fn start_fake_mic_stream_internal(
         let chunk_duration = std::time::Duration::from_millis(10);
         let mut next_tick = std::time::Instant::now();
         let mut cursor = 0;
+        let mut was_clock_active = false;
 
         while running_clone.load(Ordering::Relaxed) {
+            let clock_opt = get_active_audio_clock();
+            let is_song_playing = clock_opt.as_ref().map(|c| c.is_playing()).unwrap_or(false);
+
             if FAKE_MIC_REWIND_REQUEST.swap(false, Ordering::SeqCst) {
-                cursor = 0;
-                next_tick = std::time::Instant::now();
-            }
-
-            let now = std::time::Instant::now();
-            if next_tick > now {
-                std::thread::sleep(next_tick - now);
-            }
-            next_tick += chunk_duration;
-
-            let mut chunk = Vec::with_capacity(chunk_samples_len);
-            while chunk.len() < chunk_samples_len {
-                let needed = chunk_samples_len - chunk.len();
-                let available = samples.len() - cursor;
-                let take = needed.min(available);
-                chunk.extend_from_slice(&samples[cursor..cursor + take]);
-                cursor += take;
-                if cursor >= samples.len() {
-                    cursor = 0; // loop WAV
+                if is_song_playing {
+                    if let Some(ref clock) = clock_opt {
+                        let target_frame = clock.current_frame.load(Ordering::Relaxed);
+                        cursor = if clock.sample_rate == sample_rate {
+                            target_frame
+                        } else {
+                            ((target_frame as f64 / clock.sample_rate as f64) * sample_rate as f64).round() as usize
+                        };
+                        processor.reset_accumulator_to_sample(cursor);
+                    }
+                } else {
+                    cursor = 0;
+                    processor.reset_accumulator();
+                    next_tick = std::time::Instant::now();
                 }
             }
 
-            processor.process_samples(&chunk);
+            if is_song_playing {
+                let clock = clock_opt.unwrap();
+                if !was_clock_active {
+                    cursor = 0;
+                    processor.reset_accumulator();
+                    processor.set_timestamp_enabled(true);
+                    was_clock_active = true;
+                }
+
+                let target_frame = clock.current_frame.load(Ordering::Relaxed);
+                let target_sample = if clock.sample_rate == sample_rate {
+                    target_frame
+                } else {
+                    ((target_frame as f64 / clock.sample_rate as f64) * sample_rate as f64).round() as usize
+                };
+
+                if target_sample < cursor {
+                    // Song seeked backwards
+                    cursor = target_sample;
+                    processor.reset_accumulator_to_sample(cursor);
+                } else if target_sample > cursor {
+                    let needed = target_sample - cursor;
+                    let available = samples.len().saturating_sub(cursor);
+                    let take = needed.min(available);
+                    if take > 0 {
+                        let chunk = &samples[cursor..cursor + take];
+                        cursor += take;
+                        processor.process_samples(chunk);
+                    }
+                }
+
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            } else {
+                if was_clock_active {
+                    processor.set_timestamp_enabled(false);
+                    was_clock_active = false;
+                }
+
+                let now = std::time::Instant::now();
+                if next_tick > now {
+                    std::thread::sleep(next_tick - now);
+                }
+                next_tick += chunk_duration;
+
+                let mut chunk = Vec::with_capacity(chunk_samples_len);
+                while chunk.len() < chunk_samples_len {
+                    let needed = chunk_samples_len - chunk.len();
+                    let available = samples.len() - cursor;
+                    let take = needed.min(available);
+                    chunk.extend_from_slice(&samples[cursor..cursor + take]);
+                    cursor += take;
+                    if cursor >= samples.len() {
+                        cursor = 0; // loop WAV
+                    }
+                }
+
+                processor.process_samples(&chunk);
+            }
         }
     });
 

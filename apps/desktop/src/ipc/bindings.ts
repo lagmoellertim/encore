@@ -256,6 +256,8 @@ export type PitchResult = {
 	cents_offset: number,
 	/**  Musical note name (e.g. "C4", "F#3") */
 	note_name: string,
+	/**  Optional song audio timestamp in milliseconds for clock-synchronized streams (e.g. fake mics) */
+	timestamp_ms?: number | null,
 };
 
 export type PlaybackState = {

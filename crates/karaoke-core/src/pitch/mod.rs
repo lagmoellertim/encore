@@ -19,6 +19,9 @@ pub struct PitchResult {
     pub cents_offset: f32,
     /// Musical note name (e.g. "C4", "F#3")
     pub note_name: String,
+    /// Optional song audio timestamp in milliseconds for clock-synchronized streams (e.g. fake mics)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp_ms: Option<f64>,
 }
 
 pub struct PitchDetector {
@@ -218,6 +221,7 @@ impl PitchDetector {
             semitone,
             cents_offset,
             note_name,
+            timestamp_ms: None,
         })
     }
 }

@@ -178,7 +178,9 @@ impl SingSession {
     pub fn process_mic_pitch(&mut self, mic_number: u32, pitch: &PitchResult) {
         if let Some(slot) = self.slots.get_mut(&mic_number) {
             slot.received_frames = true;
-            let song_ms = self.audio_engine.song_position_ms().unwrap_or(0.0);
+            let song_ms = pitch.timestamp_ms.unwrap_or_else(|| {
+                self.audio_engine.song_position_ms().unwrap_or(0.0)
+            });
             let frame = slot.pipeline.process(pitch, song_ms, Some(&self.transposed_song));
 
             // Emit frame event

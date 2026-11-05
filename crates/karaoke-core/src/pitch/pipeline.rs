@@ -551,6 +551,7 @@ mod tests {
             semitone,
             cents_offset: cents,
             note_name: "C4".to_string(),
+            timestamp_ms: None,
         }
     }
 
