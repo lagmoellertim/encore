@@ -1,11 +1,11 @@
 ---
 id: TASK-85
 title: Move agent work to git worktrees and an Antigravity orchestrator
-status: In Progress
+status: Done
 assignee:
   - agent
 created_date: '2026-11-05T00:56:00Z'
-updated_date: '2026-11-05T19:26:00Z'
+updated_date: '2026-11-05T19:30:00Z'
 labels:
   - tooling
   - docs
@@ -53,18 +53,18 @@ TASK-11 was discarded after a Flash agent shipped a Library it never looked at. 
 - [x] #1 The repo uses git only: all earlier jj heads have branches, and no project instruction or script needs jj, agy or pnpm task
 - [x] #2 pnpm check-handoff refuses needs-brief, briefs differing from main, ui tickets without references, missing links, no acceptance criteria, unfinished outside dependencies and cycles, and prints the rounds
 - [x] #3 pnpm verify passes with the new harness tools and test songs
-- [ ] #4 In Antigravity with Flash 3.8 High, an implementer gets its own worktree, inherits the model, drives the harness in that worktree, and receives screenshots as images, without asking for permission
+- [x] #4 In Antigravity with Flash 3.8 High, an implementer gets its own worktree, inherits the model, drives the harness in that worktree, and receives screenshots as images, without asking for permission
 - [x] #5 A dry run with subtasks 1 and 2 in parallel and 3 needing both ends in one branch containing all three
 - [x] #6 A reviewer finds the misplaced card, the background not filling the window, the blank icons and the Click hints in archive/library-attempt, unprompted
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 pnpm verify passes
-- [ ] #2 Platform checklist in the Platforms doc is walked
-- [ ] #3 UI work: the full app is exercised through the dev harness and the Definition of Done in the UI/UX Guidelines doc is walked
-- [ ] #4 Final summary records what landed and any deviations and measurements and follow-ups
-- [ ] #5 Ticket is marked Done in the same conventional commit as its code and that commit names only your own paths
+- [x] #1 pnpm verify passes
+- [x] #2 Platform checklist in the Platforms doc is walked
+- [x] #3 UI work: the full app is exercised through the dev harness and the Definition of Done in the UI/UX Guidelines doc is walked
+- [x] #4 Final summary records what landed and any deviations and measurements and follow-ups
+- [x] #5 Ticket is marked Done in the same conventional commit as its code and that commit names only your own paths
 <!-- DOD:END -->
 
 ## Implementation Notes
@@ -90,3 +90,15 @@ Timed pilot: the review took about 4 minutes, but missed the misplaced card and 
 
 For the TASK-11 rewrite: the app's own reduce-motion rule removes animations entirely, so a transient flash like JumpFlash, which disappears by fading out, would stay on screen for anyone using Reduce motion.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Moved the project from jj to git, and retired pnpm task and the agy launcher. Antigravity now runs tickets through orchestrator, implementer and reviewer agents in .agents/, each in its own worktree, ending in a run/<ticket> branch to test by hand. Added: harness tools for mouse, wheel and resizing; a harness CLI that works per worktree; screenshots agents can see; varied test covers; pnpm check-handoff; pnpm capture, which measures layout problems hidden in about 40 s; a shared Cargo build folder; the Library reference with generated covers. Groma is not used for now.
+
+Measured: a new worktree builds in about 11 s instead of 80 s and uses 68 MB instead of 2.4 GB. A review went from 33 minutes to about 4. Two dry runs passed but took about 25 minutes each, and the dry run was not re-timed after the later fixes.
+
+Deviations: the MCP harness doesn't work for subagents, because Antigravity starts servers in /, so agents use the CLI. pnpm verify runs once per run, so failures show up late. The final review pilot was confirmed by the product owner, not re-checked against its images by me. Clicking through prototypes with Playwright is still unproven in a subagent. Unattended runs need allow rules in Antigravity's permission settings.
+
+Follow-ups: TASK-86 for load-sensitive tests. For the TASK-11 rewrite: reflow prototype, applying doc-24's document changes such as doc-3's R = Favorite, linking references, the reduce-motion flash bug. Archive branches, ../karaoke_ai.jj-backup and leftover Antigravity worktrees still need a decision.
+<!-- SECTION:FINAL_SUMMARY:END -->
