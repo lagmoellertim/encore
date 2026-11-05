@@ -21,6 +21,9 @@ export const commands = {
 	libraryQuery: (args: LibraryQueryArgs) => typedError<LibraryQueryResult, AppError>(__TAURI_INVOKE("library_query", { args })),
 	libraryShelves: () => typedError<ShelfInfo[], AppError>(__TAURI_INVOKE("library_shelves")),
 	libraryLetters: (shelf: string, sort: string) => typedError<string[], AppError>(__TAURI_INVOKE("library_letters", { shelf, sort })),
+	librarySections: (args: LibrarySectionArgs) => typedError<LibrarySection[], AppError>(__TAURI_INVOKE("library_sections", { args })),
+	librarySongPosition: (args: LibraryPositionArgs) => typedError<number | null, AppError>(__TAURI_INVOKE("library_song_position", { args })),
+	libraryRandomSong: (shelf: string, currentSongId: string | null) => typedError<string | null, AppError>(__TAURI_INVOKE("library_random_song", { shelf, currentSongId })),
 	librarySong: (id: string) => typedError<SongDetail | null, AppError>(__TAURI_INVOKE("library_song", { id })),
 	favoriteSet: (songId: string, on: boolean) => typedError<null, AppError>(__TAURI_INVOKE("favorite_set", { songId, on })),
 	openFolderDialog: () => typedError<string | null, AppError>(__TAURI_INVOKE("open_folder_dialog")),
@@ -124,6 +127,12 @@ export type GlitchInfo = {
 	cause: string,
 };
 
+export type LibraryPositionArgs = {
+	song_id: string,
+	shelf: string,
+	sort: string,
+};
+
 export type LibraryQueryArgs = {
 	shelf: string,
 	sort: string,
@@ -141,6 +150,18 @@ export type LibraryScanProgressEvent = {
 	found: number,
 	total: number | null,
 	done: boolean,
+};
+
+export type LibrarySection = {
+	label: string,
+	offset: number,
+	count: number,
+};
+
+export type LibrarySectionArgs = {
+	shelf: string,
+	sort: string,
+	text: string | null,
 };
 
 export type Line = {
@@ -414,6 +435,7 @@ export type SongDetail = {
 	best_score: BestScoreInfo | null,
 	is_favorite: boolean,
 	warnings: string[],
+	play_count: number,
 };
 
 export type SongHeader = {
@@ -478,6 +500,12 @@ export type SongRecord = {
 	status: SongStatus,
 	missing_since: number | null,
 	duplicate_of: string | null,
+	creator: string | null,
+	p1_name: string | null,
+	p2_name: string | null,
+	screen_color: string | null,
+	sort_title: string | null,
+	sort_artist: string | null,
 };
 
 export type SongStatus = "ok" | "missing" | "duplicate";
@@ -498,6 +526,8 @@ export type SongSummary = {
 	genre: string | null,
 	year: number | null,
 	language: string | null,
+	edition: string | null,
+	has_video: boolean,
 	note_count: number,
 	has_golden_notes: boolean,
 	is_duet: boolean,
@@ -505,6 +535,7 @@ export type SongSummary = {
 	p2_name: string | null,
 	is_favorite: boolean,
 	broken_reason: string | null,
+	screen_color: string | null,
 	match_field: SearchMatchField | null,
 	match_snippet: string | null,
 };

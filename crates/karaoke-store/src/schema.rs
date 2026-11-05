@@ -63,6 +63,12 @@ pub struct SongRecord {
     pub status: SongStatus,
     pub missing_since: Option<i64>,
     pub duplicate_of: Option<String>,
+    pub creator: Option<String>,
+    pub p1_name: Option<String>,
+    pub p2_name: Option<String>,
+    pub screen_color: Option<String>,
+    pub sort_title: Option<String>,
+    pub sort_artist: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -142,6 +148,8 @@ pub struct SongSummary {
     pub genre: Option<String>,
     pub year: Option<u32>,
     pub language: Option<String>,
+    pub edition: Option<String>,
+    pub has_video: bool,
     #[specta(type = u32)]
     pub note_count: usize,
     pub has_golden_notes: bool,
@@ -150,6 +158,7 @@ pub struct SongSummary {
     pub p2_name: Option<String>,
     pub is_favorite: bool,
     pub broken_reason: Option<String>,
+    pub screen_color: Option<String>,
     pub match_field: Option<SearchMatchField>,
     pub match_snippet: Option<String>,
 }
@@ -175,6 +184,28 @@ pub struct SongDetail {
     pub best_score: Option<BestScoreInfo>,
     pub is_favorite: bool,
     pub warnings: Vec<String>,
+    pub play_count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct LibrarySection {
+    pub label: String,
+    pub offset: u32,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct LibrarySectionArgs {
+    pub shelf: String,
+    pub sort: String,
+    pub text: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct LibraryPositionArgs {
+    pub song_id: String,
+    pub shelf: String,
+    pub sort: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]

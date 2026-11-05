@@ -4,8 +4,8 @@ use crate::paths::get_default_user_library_dir;
 use crate::state::AppState;
 use karaoke_core::Song;
 use karaoke_store::{
-    execute_rescan, LibraryQueryArgs, LibraryQueryResult, RescanResult, ShelfInfo, SongDetail,
-    SongSummary,
+    execute_rescan, LibraryPositionArgs, LibraryQueryArgs, LibraryQueryResult, LibrarySection,
+    LibrarySectionArgs, RescanResult, ShelfInfo, SongDetail, SongSummary,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -132,6 +132,43 @@ pub fn library_letters(
     state
         .store
         .library_letters(&shelf, &sort)
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn library_sections(
+    state: State<'_, AppState>,
+    args: LibrarySectionArgs,
+) -> Result<Vec<LibrarySection>, AppError> {
+    state
+        .store
+        .library_sections(&args)
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn library_song_position(
+    state: State<'_, AppState>,
+    args: LibraryPositionArgs,
+) -> Result<Option<u32>, AppError> {
+    state
+        .store
+        .library_song_position(&args)
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn library_random_song(
+    state: State<'_, AppState>,
+    shelf: String,
+    current_song_id: Option<String>,
+) -> Result<Option<String>, AppError> {
+    state
+        .store
+        .library_random_song(&shelf, current_song_id.as_deref())
         .map_err(|e| AppError::internal(e.to_string()))
 }
 

@@ -10,6 +10,64 @@ pub fn normalise_text(s: &str) -> String {
         .to_lowercase()
 }
 
+/// Strip diacritics / accents from Latin characters.
+pub fn strip_diacritics(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
+            'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' | 'Ā' | 'Ă' | 'Ą' => 'A',
+            'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => 'e',
+            'È' | 'É' | 'Ê' | 'Ë' | 'Ē' | 'Ĕ' | 'Ė' | 'Ę' | 'Ě' => 'E',
+            'ì' | 'í' | 'î' | 'ï' | 'ī' | 'ĭ' | 'į' | 'ı' => 'i',
+            'Ì' | 'Í' | 'Î' | 'Ï' | 'Ī' | 'Ĭ' | 'Į' | 'İ' => 'I',
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ŏ' | 'ő' => 'o',
+            'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø' | 'Ō' | 'Ŏ' | 'Ő' => 'O',
+            'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => 'u',
+            'Ù' | 'Ú' | 'Û' | 'Ü' | 'Ū' | 'Ŭ' | 'Ů' | 'Ű' | 'Ų' => 'U',
+            'ý' | 'ÿ' | 'ŷ' => 'y',
+            'Ý' | 'Ÿ' | 'Ŷ' => 'Y',
+            'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' => 'c',
+            'Ç' | 'Ć' | 'Ĉ' | 'Ċ' | 'Č' => 'C',
+            'ñ' | 'ń' | 'ņ' | 'ň' => 'n',
+            'Ñ' | 'Ń' | 'Ņ' | 'Ň' => 'N',
+            'š' | 'ś' | 'ŝ' | 'ş' => 's',
+            'Š' | 'Ś' | 'Ŝ' | 'Ş' => 'S',
+            'ž' | 'ź' | 'ż' => 'z',
+            'Ž' | 'Ź' | 'Ż' => 'Z',
+            'ð' | 'ď' | 'đ' => 'd',
+            'Ð' | 'Ď' | 'Đ' => 'D',
+            'ř' | 'ŕ' | 'ŗ' => 'r',
+            'Ř' | 'Ŕ' | 'Ŗ' => 'R',
+            'ł' | 'ĺ' | 'ļ' | 'ľ' => 'l',
+            'Ł' | 'Ĺ' | 'Ļ' | 'Ľ' => 'L',
+            'ť' | 'ţ' => 't',
+            'Ť' | 'Ţ' => 'T',
+            'æ' => 'a',
+            'Æ' => 'A',
+            'œ' => 'o',
+            'Œ' => 'O',
+            'ß' => 's',
+            other => other,
+        })
+        .collect()
+}
+
+/// Compute normalised sort key: ignores leading "The ", "A ", "An " and strips diacritics.
+pub fn compute_sort_key(s: &str) -> String {
+    let unaccented = strip_diacritics(s.trim());
+    let lower = unaccented.to_lowercase();
+    let stripped = if let Some(rest) = lower.strip_prefix("the ") {
+        rest.trim_start()
+    } else if let Some(rest) = lower.strip_prefix("a ") {
+        rest.trim_start()
+    } else if let Some(rest) = lower.strip_prefix("an ") {
+        rest.trim_start()
+    } else {
+        &lower
+    };
+    stripped.to_string()
+}
+
 /// Compute normalised meta_key: normalised `artist + title + edition + part count`.
 /// Used only as a fallback hint on rescan when both path and fingerprint changed,
 /// never as the primary identity.
@@ -214,5 +272,16 @@ E
 
         let k3 = compute_meta_key("Queen", "Bohemian Rhapsody", None, 1);
         assert_eq!(k3, "queen|bohemian rhapsody||1");
+    }
+
+    #[test]
+    fn test_compute_sort_key() {
+        assert_eq!(compute_sort_key("The Beatles"), "beatles");
+        assert_eq!(compute_sort_key("A Hard Day's Night"), "hard day's night");
+        assert_eq!(compute_sort_key("An Old Story"), "old story");
+        assert_eq!(compute_sort_key("Édith Piaf"), "edith piaf");
+        assert_eq!(compute_sort_key("Mötley Crüe"), "motley crue");
+        assert_eq!(compute_sort_key("Amélie"), "amelie");
+        assert_eq!(compute_sort_key("Björk"), "bjork");
     }
 }
