@@ -176,85 +176,70 @@ async function runShellTests() {
     }
     console.log('  ✓ Back on get-songs returns to library');
 
-    // 8. Tab switching via Q/E keys without wrap
-    console.log('[Shell Test] Testing tab switching with Q/E keys without wrap...');
-    // Currently on 'library'. Press 'q' (prev tab) -> should NOT wrap, stay on 'library'
+    // 8. Shelf switching via Q/E keys without wrap on library
+    console.log('[Shell Test] Testing shelf switching with Q/E keys without wrap on library...');
+    // Currently on 'library' at shelf 0 ('All songs'). Press 'q' (prev shelf) -> should NOT wrap, stay on shelf 0
     await tools.press({ keys: ['q'] });
     await new Promise((r) => setTimeout(r, 300));
-    let currentScr = await tools.readScreen();
-    if (currentScr.current_screen !== 'library') {
-      throw new Error(`Expected 'library' after pressing 'q' on first tab, got '${currentScr.current_screen}'`);
+    let activeShelfIdx = await tools.evalJs('return window.__libraryState ? window.__libraryState.shelfIndex : null;');
+    console.log('  Active shelf index after pressing q on first shelf:', activeShelfIdx);
+    if (activeShelfIdx !== 0) {
+      throw new Error(`Expected shelf index 0 after pressing 'q' on first shelf, got '${activeShelfIdx}'`);
     }
-    console.log('  ✓ LB / Q on first tab does not wrap');
+    console.log('  ✓ LB / Q on first shelf does not wrap');
 
-    // Press 'e' (next tab) -> should navigate to 'settings'
+    // Press 'e' (next shelf) -> should navigate to shelf 1 ('Favorites')
     await tools.press({ keys: ['e'] });
     await new Promise((r) => setTimeout(r, 400));
-    currentScr = await tools.readScreen();
-    if (currentScr.current_screen !== 'settings') {
-      throw new Error(`Expected 'settings' after pressing 'e' from library, got '${currentScr.current_screen}'`);
+    activeShelfIdx = await tools.evalJs('return window.__libraryState ? window.__libraryState.shelfIndex : null;');
+    console.log('  Active shelf index after pressing e:', activeShelfIdx);
+    if (activeShelfIdx !== 1) {
+      throw new Error(`Expected shelf index 1 after pressing 'e', got '${activeShelfIdx}'`);
     }
-    console.log('  ✓ RB / E switches tab to settings');
+    console.log('  ✓ RB / E switches shelf to Favorites');
 
-    // Press 'e' (next tab) on settings -> should NOT wrap, stay on 'settings'
-    await tools.press({ keys: ['e'] });
-    await new Promise((r) => setTimeout(r, 300));
-    currentScr = await tools.readScreen();
-    if (currentScr.current_screen !== 'settings') {
-      throw new Error(`Expected 'settings' after pressing 'e' on last tab, got '${currentScr.current_screen}'`);
-    }
-    console.log('  ✓ RB / E on last tab does not wrap');
-
-    // Press 'q' (prev tab) -> should navigate back to 'library'
+    // Press 'q' (prev shelf) -> should navigate back to shelf 0 ('All songs')
     await tools.press({ keys: ['q'] });
     await new Promise((r) => setTimeout(r, 400));
-    currentScr = await tools.readScreen();
-    if (currentScr.current_screen !== 'library') {
-      throw new Error(`Expected 'library' after pressing 'q' from settings, got '${currentScr.current_screen}'`);
+    activeShelfIdx = await tools.evalJs('return window.__libraryState ? window.__libraryState.shelfIndex : null;');
+    console.log('  Active shelf index after pressing q:', activeShelfIdx);
+    if (activeShelfIdx !== 0) {
+      throw new Error(`Expected shelf index 0 after pressing 'q', got '${activeShelfIdx}'`);
     }
-    console.log('  ✓ LB / Q switches tab back to library');
+    console.log('  ✓ LB / Q switches shelf back to All songs');
 
-    // 9. Menu opens mic-check overlay, Back closes it with focus restored
-    console.log('[Shell Test] Testing Menu opens mic-check overlay and Back closes with focus restored...');
+    // 9. Menu key: Random on Library, Mic-check on Settings
+    console.log('[Shell Test] Testing Menu key: Random on Library, Mic check on Settings...');
+    // On Library, pressing 'm' triggers random song (does NOT open mic-check)
+    await tools.press({ keys: ['m'] });
+    await new Promise((r) => setTimeout(r, 300));
+    let libOverlay = await tools.readScreen();
+    if (libOverlay.current_overlay !== null && libOverlay.current_overlay !== undefined) {
+      throw new Error(`Expected no overlay after pressing 'm' on library, got '${libOverlay.current_overlay}'`);
+    }
+    console.log('  ✓ Menu on Library does not open mic-check overlay');
+
+    // Now navigate to settings to test mic-check overlay on Menu
+    console.log('[Shell Test] Navigating to settings to test mic-check overlay...');
+    await tools.evalJs('window.__shell.openTab("settings");');
+    await new Promise((r) => setTimeout(r, 400));
+
     const beforeOpenFocus = await tools.evalJs(`
       return document.activeElement ? (document.activeElement.getAttribute('data-focus-id') || document.activeElement.id || document.activeElement.tagName) : null;
     `);
-    await tools.evalJs(`
-      window.__lastKeyDown = null;
-      window.addEventListener('keydown', (e) => {
-        window.__lastKeyDown = { key: e.key, code: e.code, defaultPrevented: e.defaultPrevented };
-      }, { capture: true });
-    `);
 
-    // Press 'm' to open mic-check overlay
+    // Press 'm' to open mic-check overlay on Settings
     await tools.press({ keys: ['m'] });
     await new Promise((r) => setTimeout(r, 400));
 
-    const lastKey = await tools.evalJs(`
-      return {
-        lastKey: window.__lastKeyDown,
-        scopeStack: window.__inputRouter ? window.__inputRouter.scopeStack : null,
-      };
-    `);
-    console.log('  Window state after pressing m:', lastKey);
-
     let overlayScreen = await tools.readScreen();
-    console.log(`  Overlay after pressing 'm': ${overlayScreen.current_overlay}`);
+    console.log(`  Overlay after pressing 'm' on settings: ${overlayScreen.current_overlay}`);
     if (overlayScreen.current_overlay !== 'mic-check') {
-      throw new Error(`Expected overlay 'mic-check' after pressing 'm', got '${overlayScreen.current_overlay}'`);
+      throw new Error(`Expected overlay 'mic-check' after pressing 'm' on settings, got '${overlayScreen.current_overlay}'`);
     }
     const hasMicCheckCard = await tools.evalJs('return !!document.querySelector(".ah-overlay-card");');
     if (!hasMicCheckCard) {
       throw new Error('Expected .ah-overlay-card in DOM when mic-check is open');
-    }
-
-    // Verify focus moved into overlay (Done button)
-    const inOverlayFocus = await tools.evalJs(`
-      return document.activeElement ? (document.activeElement.getAttribute('data-focus-id') || document.activeElement.id) : null;
-    `);
-    console.log(`  Focus inside mic-check overlay: ${inOverlayFocus}`);
-    if (inOverlayFocus !== 'mic-check-done-btn') {
-      console.warn(`  Focus inside overlay is '${inOverlayFocus}', expected 'mic-check-done-btn'`);
     }
 
     // Press Escape to close mic-check overlay
@@ -274,7 +259,7 @@ async function runShellTests() {
     if (afterCloseFocus !== beforeOpenFocus) {
       throw new Error(`Focus not restored: was ${beforeOpenFocus}, now ${afterCloseFocus}`);
     }
-    console.log('  ✓ Closing mic-check returns focus to where it was (restoring to an item is proven in test-focus-manager)');
+    console.log('  ✓ Closing mic-check returns focus to where it was');
 
     // Test Menu toggle: 'm' opens, 'm' again closes
     await tools.press({ keys: ['m'] });
@@ -289,7 +274,11 @@ async function runShellTests() {
     if (overlayScreen.current_overlay !== null && overlayScreen.current_overlay !== undefined) {
       throw new Error(`Expected overlay closed after toggling 'm', got '${overlayScreen.current_overlay}'`);
     }
-    console.log('  ✓ Menu key toggles mic-check overlay open and closed');
+    console.log('  ✓ Menu key toggles mic-check overlay open and closed on Settings');
+
+    // Return to library
+    await tools.press({ keys: ['Escape'] });
+    await new Promise((r) => setTimeout(r, 400));
 
     // 10. Toasts & Mic disconnect/reconnect reflection
     console.log('[Shell Test] Testing Toast notifications & mic status updates...');
@@ -305,8 +294,29 @@ async function runShellTests() {
 
     // The same frame actions with a controller alone
     console.log('[Shell Test] Testing header actions with the pad...');
+    // Pad LB/RB on library switches shelves
     await tools.evalJs('window.__shell.openTab("library");');
     await tools.waitFor('library before pad test', async () => (await tools.readScreen(false)).current_screen === 'library');
+    await tools.pressPad({ button: 'rb' });
+    await tools.waitFor('pad RB switching shelf to favorites', async () => {
+      const activeText = await tools.evalJs(`
+        const el = document.querySelector('.ah-shelf.is-selected');
+        return el ? el.textContent : '';
+      `);
+      return activeText?.includes('Favorites');
+    });
+    await tools.pressPad({ button: 'lb' });
+    await tools.waitFor('pad LB switching shelf back to all songs', async () => {
+      const activeText = await tools.evalJs(`
+        const el = document.querySelector('.ah-shelf.is-selected');
+        return el ? el.textContent : '';
+      `);
+      return activeText?.includes('All songs');
+    });
+
+    // Pad LB/RB on tab routes (get-songs -> settings)
+    await tools.evalJs('window.__shell.openTab("get-songs");');
+    await tools.waitFor('get-songs before pad test', async () => (await tools.readScreen(false)).current_screen === 'get-songs');
     await tools.pressPad({ button: 'rb' });
     await tools.waitFor('RB switching to settings', async () => (await tools.readScreen(false)).current_screen === 'settings');
     await tools.pressPad({ button: 'rb' });
@@ -315,12 +325,13 @@ async function runShellTests() {
       throw new Error('RB on the last tab should not wrap');
     }
     await tools.pressPad({ button: 'lb' });
-    await tools.waitFor('LB switching to library', async () => (await tools.readScreen(false)).current_screen === 'library');
+    await tools.waitFor('LB switching to get-songs', async () => (await tools.readScreen(false)).current_screen === 'get-songs');
+    await tools.evalJs('window.__shell.openTab("settings");');
     await tools.pressPad({ button: 'menu' });
     await tools.waitFor('Menu opening mic-check', async () => (await tools.readScreen(false)).current_overlay === 'mic-check');
     await tools.pressPad({ button: 'east' });
     await tools.waitFor('B closing mic-check', async () => !(await tools.readScreen(false)).current_overlay);
-    console.log('  ✓ LB/RB switch tabs without wrapping, Menu opens and B closes Mic check');
+    console.log('  ✓ Pad LB/RB switch shelves on library and tabs on header routes; Menu opens and B closes Mic check');
 
     // Mic strip against the real registry: no mics, fake mics, one going missing and coming back
     console.log('[Shell Test] Testing mic strip with fake mics...');

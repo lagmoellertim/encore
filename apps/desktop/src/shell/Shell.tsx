@@ -27,7 +27,7 @@ export function Shell() {
 
   // Menu action: Menu / M opens or toggles mic-check overlay
   const handleMenuAction = useCallback(() => {
-    if (route.screen === 'sing') return;
+    if (route.screen === 'sing' || route.screen === 'library') return;
     if (topOverlay === 'mic-check') {
       popOverlay();
     } else if (topOverlay !== null) {
@@ -43,14 +43,10 @@ export function Shell() {
 
   // Tab switching via LB/RB (Q/E) without wrap
   const isTabRoute =
-    route.screen === 'library' ||
     route.screen === 'get-songs' ||
     route.screen === 'settings';
 
-  const tabList: TabRoute[] =
-    route.screen === 'get-songs'
-      ? ['library', 'get-songs', 'settings']
-      : ['library', 'settings'];
+  const tabList: TabRoute[] = ['get-songs', 'settings'];
 
   const currentTabIndex = tabList.indexOf(route.screen as TabRoute);
 
@@ -74,7 +70,6 @@ export function Shell() {
   useAction('next', handleNextTab, { scope: 'settings' });
 
   const isLegacyRoute =
-    route.screen === 'library' ||
     route.screen === 'get-ready' ||
     route.screen === 'sing' ||
     route.screen === 'results' ||

@@ -207,3 +207,29 @@ export function Notice({ tone = 'warn', children, className }: NoticeProps) {
     </span>
   );
 }
+
+export interface ScreenColorProps {
+  color?: string | null;
+  className?: string;
+  style?: React.CSSProperties;
+}
+
+/** Full-window screen color background. Uses .ah-screen-color-bg to fill the window. */
+export function ScreenColor({ color, className, style }: ScreenColorProps) {
+  const top = color || 'var(--screen-default, #1C1924)';
+  return (
+    <div
+      className={cx('ah-screen-color-bg', className)}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        pointerEvents: 'none',
+        zIndex: 0,
+        backgroundImage: `linear-gradient(180deg, ${top}, color-mix(in srgb, ${top} 80%, black))`,
+        ...style,
+      }}
+      aria-hidden="true"
+    />
+  );
+}
+

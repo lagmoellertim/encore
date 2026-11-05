@@ -71,9 +71,12 @@ export interface ScreenProps {
    * - 'full': TabBar left, status right
    * - 'reduced': Back button + song title / artist left, status right
    * - 'none': No header and no hint bar (in-song gameplay)
+   * - 'library': Top line slot, no status
    * Defaults to 'full' if `tabs` is passed, 'reduced' if `artist` is passed, or standard heading.
    */
-  variant?: 'full' | 'reduced' | 'none';
+  variant?: 'full' | 'reduced' | 'none' | 'library';
+  /** Slot for top line on library header variant */
+  topLine?: ReactNode;
   /** Slot for TabBar on full header variants */
   tabs?: ReactNode;
   /** Screen heading (title-l), or song title in reduced header */
@@ -100,6 +103,7 @@ export interface ScreenProps {
  */
 export function Screen({
   variant,
+  topLine,
   tabs,
   title,
   artist,
@@ -113,8 +117,8 @@ export function Screen({
   className,
 }: ScreenProps) {
   // Infer variant if not explicitly provided
-  const resolvedVariant: 'full' | 'reduced' | 'none' | 'custom' =
-    variant ?? (tabs ? 'full' : onBack && artist ? 'reduced' : 'custom');
+  const resolvedVariant: 'full' | 'reduced' | 'none' | 'library' | 'custom' =
+    variant ?? (topLine ? 'library' : tabs ? 'full' : onBack && artist ? 'reduced' : 'custom');
 
   if (resolvedVariant === 'none') {
     return (
@@ -125,6 +129,14 @@ export function Screen({
   }
 
   const renderHeader = () => {
+    if (resolvedVariant === 'library') {
+      return (
+        <header className="ah-screen-header ah-screen-header-library" style={{ height: 52 }}>
+          {topLine}
+        </header>
+      );
+    }
+
     if (resolvedVariant === 'full' || tabs) {
       return (
         <header className="ah-screen-header">

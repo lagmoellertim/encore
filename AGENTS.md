@@ -81,9 +81,9 @@ karaoke_ai/
 │       ├── focus/                  # 2D spatial navigation engine, useFocusable, FocusRegion (translate3d GPU scroll)
 │       ├── ipc/                    # Generated Specta bindings: bindings.ts, debug_bindings.ts (DO NOT EDIT)
 │       ├── design-system/          # "After Hours" UI kit: tokens, 38 components, Stage/Screen, Gallery
-│       ├── components/             # Screens. Legacy look, to be migrated: songs/ (SongSelectionStage, ReadyLobbyScreen,
-│       │                           # QuickJumpOverlay), GameplayView.tsx (canvas highway + score totals +
-│       │                           # telemetry HUD), ResultsView, settings/ (ConsoleSettingsDeck.tsx), shell/, ui/
+│       ├── components/             # Screens. library/ (LibraryScreen on Stage), legacy look to be migrated:
+│       │                           # ReadyLobbyScreen, QuickJumpOverlay, GameplayView.tsx (canvas highway +
+│       │                           # score totals + telemetry HUD), ResultsView, settings/ (ConsoleSettingsDeck.tsx), shell/, ui/
 │       ├── hooks/                  # useGameInput (thin adapter over useAction), useSettings, useAudioPreview
 │       ├── services/               # api.ts (typed IPC wrappers over ipc/bindings.ts)
 │       └── audio/gameAudio.ts      # UI sound effects (dispatched to Rust AudioEngine sfx bus)
@@ -200,7 +200,7 @@ Mics are physical input channels numbered 1, 2, ... and owned by Rust (`apps/des
   - Back navigation contract: Back on a tab other than Library -> Library; Back on Library -> does nothing; Back on `get-ready` / `results` -> Library; Back always pops the top overlay first.
 - **Stage vs Legacy Screens:**
   - New routes render inside `<Stage>` with an empty header slot and a `HintBar` slot fed by the active route.
-  - Legacy routes render full-window outside `<Stage>` and keep their own chrome (`SongSelectionStage`, `ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `ConsoleSettingsDeck`).
+  - Legacy routes render full-window outside `<Stage>` and keep their own chrome (`ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `ConsoleSettingsDeck`).
   - The root element carries `data-screen="<route>"` and `data-overlay="<top overlay>"` (inspected by `read_screen`).
   - `App.tsx` is strictly minimal (< 80 lines, currently 18 lines) containing only `<ShellProvider>` and `<Shell />`.
 

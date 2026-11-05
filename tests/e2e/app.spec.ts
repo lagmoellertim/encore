@@ -16,22 +16,20 @@ describe('AuraKaraoke Native Desktop Application', () => {
     // 3. Verify that the sample library is loaded via native Tauri IPC
     const body = await $('body');
     const bodyText = await body.getText();
-    expect(bodyText).toContain('AuraKaraoke');
-    expect(bodyText).toContain('4 TRACKS');
+    expect(bodyText).toContain('All songs');
     expect(bodyText).toContain('Bohemian Star');
 
-    // 4. Test clicking sort tabs via WebDriver
-    const titleSortBtn = await $('button*=TITLE');
-    await titleSortBtn.click();
+    // 4. Test clicking sort toggle via WebDriver
+    const sortBtn = await $('[data-focus-id="topline-sort"]');
+    await sortBtn.click();
     await browser.pause(500);
 
-    const artistSortBtn = await $('button*=ARTIST');
-    await artistSortBtn.click();
-    await browser.pause(500);
-
-    const recSortBtn = await $('button*=RECOMMENDED');
-    await recSortBtn.click();
-    await browser.pause(500);
+    // Test clicking a shelf button
+    const favShelf = await $('button*=Favorites');
+    if (await favShelf.isExisting()) {
+      await favShelf.click();
+      await browser.pause(500);
+    }
 
     // 5. Capture screenshot directly from the native webview via WebDriver
     const screenshotDir = path.resolve('target/e2e');

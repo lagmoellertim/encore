@@ -10,7 +10,7 @@ async function runInputRouterTests() {
     });
     console.log('[Input Router Test] App started.');
 
-    // 1. Test keyboard navigation and actions in SongSelectionStage
+    // 1. Test keyboard navigation and actions in LibraryScreen
     console.log('[Input Router Test] 1. Testing keyboard navigation...');
     await tools.press({ keys: ['ArrowDown'], delay_ms: 100 });
     await tools.press({ keys: ['ArrowUp'], delay_ms: 100 });
