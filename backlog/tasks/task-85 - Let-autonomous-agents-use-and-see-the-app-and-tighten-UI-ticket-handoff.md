@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - agent
 created_date: '2026-11-05T00:56:00Z'
-updated_date: '2026-11-05T09:04:00Z'
+updated_date: '2026-11-05T13:24:00Z'
 labels:
   - tooling
   - docs
@@ -54,7 +54,7 @@ TASK-11 was discarded after a Flash agent shipped a Library it never looked at. 
 - [x] #2 pnpm check-handoff refuses needs-brief, briefs differing from main, ui tickets without references, missing links, no acceptance criteria, unfinished outside dependencies and cycles, and prints the rounds
 - [x] #3 pnpm verify passes with the new harness tools and test songs
 - [ ] #4 In Antigravity with Flash 3.8 High, an implementer gets its own worktree, inherits the model, drives the harness in that worktree, and receives screenshots as images, without asking for permission
-- [ ] #5 A dry run with subtasks 1 and 2 in parallel and 3 needing both ends in one branch containing all three
+- [x] #5 A dry run with subtasks 1 and 2 in parallel and 3 needing both ends in one branch containing all three
 - [ ] #6 A reviewer finds the misplaced card, the background not filling the window, the blank icons and the Click hints in archive/library-attempt, unprompted
 <!-- AC:END -->
 
@@ -77,4 +77,6 @@ Moved from jj on 2026-11-05. Branches agent-handoff and archive/* hold all earli
 Groma is not used for now, at the product owner's request: its instructions are removed from AGENTS.md, CLAUDE.md and the implementer agent. The groma/ folder stays as it is.
 
 Spike 1 in Antigravity: the worktree was created and Flash 3.8 High was inherited, with no permission prompts. The subagent had no terminal, because the tools field defaults to an empty list, and MCP stdio servers start in /, so a relative harness path fails and the config can't name a worktree. Agents now list their tools, and use tools/dev-harness/cli.ts from their worktree's shell. Tool names come from the docs, because a wrong one can hang a subagent.
+
+Dry run passed on Antigravity in about 25 minutes for three trivial subtasks, using 13 GB of worktrees. Worktrees now share a Cargo build-dir, pnpm verify runs once per run, and the orchestrator frees each merged worktree's target. A cold worktree build took 11 s instead of 80 s in a test using the equivalent environment variable.
 <!-- SECTION:NOTES:END -->

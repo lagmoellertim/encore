@@ -24,7 +24,13 @@ You implement one Backlog subtask, fully autonomously. Nobody answers questions 
 
 ## Work
 
-Change files in this worktree only. To create a new file, use a shell command. Then verify as `AGENTS.md` section 3 requires, including `pnpm verify`.
+Change files in this worktree only. To create a new file, use a shell command.
+
+Check your work with quick checks for what you changed, and don't run `pnpm verify`, because the orchestrator runs it once for the whole run:
+
+- Rust: `cargo test -p <crate>` for each crate you changed.
+- Frontend: `pnpm --filter aura-desktop build`.
+- A harness suite when you changed what it covers, for example `pnpm harness:shell`.
 
 ## If the subtask has the `ui` label
 
@@ -52,7 +58,7 @@ If your context gets compacted, read the spec and references again before you co
 
 ## Finish
 
-1. With evidence for each, check off the acceptance criteria (`--check-ac <n>`) and the Definition of Done (`--check-dod <n>`). Never tick something you haven't personally seen working.
+1. With evidence for each, check off the acceptance criteria (`--check-ac <n>`) and the Definition of Done (`--check-dod <n>`). Never tick something you haven't personally seen working. Leave "pnpm verify passes" unticked for the orchestrator.
 2. Write the final summary with `--final-summary "..."`. It lists what you did, the screenshots you looked at and what you checked in each, every remaining difference from the spec or reference, and every test you changed and why. Write "None" for differences only if you compared them all.
 3. Set the subtask to Done (`-s Done`), and commit it in the same conventional commit as its code: `git add <paths>`, then `git commit`. Include the ticket file under `backlog/tasks/`. Afterwards `git status` must be clean.
 

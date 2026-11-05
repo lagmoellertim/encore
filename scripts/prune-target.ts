@@ -3,14 +3,15 @@
 /**
  * AuraKaraoke Build Cache Pruning
  * Cargo never deletes old build variants: every dependency, feature or profile change leaves a full
- * copy of our crates behind, so `target/debug` grows by gigabytes a day in active worktrees.
- * When it is over the limit, this cleans our own workspace crates (where the growth is), and the
+ * copy of our crates behind, and each worktree adds its own. So `target/debug` and the build folder
+ * all worktrees share (.cargo/config.toml) grow by gigabytes a day.
+ * When they are over the limit, this cleans our own workspace crates (where the growth is), and the
  * whole dev profile if that isn't enough. The next build redoes them (about a minute with sccache).
  * Harness data dirs and screenshots older than a day are always removed.
  *
  * Usage: node scripts/prune-target.ts [--force] [--limit-gb <n>]
  *   --force        prune regardless of size
- *   --limit-gb     size limit for target/debug (default: AURA_TARGET_LIMIT_GB or 8)
+ *   --limit-gb     size limit for the build folders (default: AURA_TARGET_LIMIT_GB or 8)
  * Runs automatically at the start of `pnpm verify`.
  */
 
@@ -50,9 +51,9 @@ function dirSize(dir: string, seen = new Set<string>()): number {
   return total;
 }
 
-function workspacePackages(): string[] {
+function cargoMetadata(): { packages: { name: string }[]; build_directory?: string } {
   const raw = execSync('cargo metadata --no-deps --format-version 1', { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  return JSON.parse(raw).packages.map((p: { name: string }) => p.name);
+  return JSON.parse(raw);
 }
 
 /** Removes entries of `dir` last modified more than a day ago; returns the bytes freed. */
@@ -82,7 +83,6 @@ function removeOlderThanADay(dir: string, filter: (name: string) => boolean): nu
 
 export function pruneTarget(options: { limitGb?: number; force?: boolean } = {}): void {
   const limitGb = options.limitGb ?? (Number(process.env.AURA_TARGET_LIMIT_GB) || 8);
-  const debugDir = path.resolve('target/debug');
 
   const harnessDir = path.resolve('target/dev-harness');
   const harnessFreed =
@@ -92,23 +92,27 @@ export function pruneTarget(options: { limitGb?: number; force?: boolean } = {})
     console.log(`===> [Prune] Removed ${(harnessFreed / GB).toFixed(2)} GB of harness data dirs and screenshots older than a day`);
   }
 
-  const before = dirSize(debugDir);
+  const metadata = cargoMetadata();
+  const dirs = [path.resolve('target/debug'), metadata.build_directory].filter((d): d is string => Boolean(d));
+  const totalSize = () => dirs.reduce((sum, dir) => sum + dirSize(dir), 0);
+
+  const before = totalSize();
   if (!options.force && before <= limitGb * GB) {
-    console.log(`===> [Prune] target/debug is ${(before / GB).toFixed(1)} GB (limit ${limitGb} GB), nothing to do`);
+    console.log(`===> [Prune] Build folders are ${(before / GB).toFixed(1)} GB (limit ${limitGb} GB), nothing to do`);
     return;
   }
 
-  const packages = workspacePackages();
-  console.log(`===> [Prune] target/debug is ${(before / GB).toFixed(1)} GB; cleaning workspace crates (${packages.join(', ')})...`);
+  const packages = metadata.packages.map((p) => p.name);
+  console.log(`===> [Prune] Build folders are ${(before / GB).toFixed(1)} GB; cleaning workspace crates (${packages.join(', ')})...`);
   execSync(`cargo clean --profile dev ${packages.map((p) => `-p ${p}`).join(' ')}`, { stdio: 'inherit' });
 
-  let after = dirSize(debugDir);
+  let after = totalSize();
   if (after > limitGb * GB) {
     console.log(`===> [Prune] Still ${(after / GB).toFixed(1)} GB; cleaning the whole dev profile...`);
     execSync('cargo clean --profile dev', { stdio: 'inherit' });
-    after = dirSize(debugDir);
+    after = totalSize();
   }
-  console.log(`===> [Prune] target/debug ${(before / GB).toFixed(1)} GB -> ${(after / GB).toFixed(1)} GB`);
+  console.log(`===> [Prune] Build folders ${(before / GB).toFixed(1)} GB -> ${(after / GB).toFixed(1)} GB`);
 }
 
 if (process.argv[1] && process.argv[1].endsWith('prune-target.ts')) {

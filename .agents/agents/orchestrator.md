@@ -37,7 +37,7 @@ For each round, in order:
 2. When an implementer reports back, check that `task/<id>` exists and has commits. If it failed or its branch is missing, start one new implementer with what went wrong, then carry on.
 3. Copy its screenshots from the path it reports to `target/evidence/<id>/` in your worktree, before anything else happens to its worktree.
 4. Merge: `git merge --no-ff task/<id>`. If there is a conflict, abort the merge and start a new implementer on the same subtask from the current run branch, telling it about the conflict.
-5. When the round is merged, run `pnpm verify`. If it fails, start an implementer to fix it on a new branch based on `run/<ticket>`, and merge that.
+5. Once it is merged, free its disk space with `rm -rf <its worktree>/target`.
 6. For each `ui` subtask, start a `reviewer` with `workspace: "branch"`. Give it the subtask ID and the run branch. If it reports differences, send them to a new implementer based on the current run branch, and merge the fix. Do this at most twice per subtask, then record what is left.
 
 The next round branches from the updated run branch, so a subtask that depends on others contains their work.
@@ -45,8 +45,9 @@ The next round branches from the updated run branch, so a subtask that depends o
 ## 3. Finish
 
 1. Start one last `reviewer` for the whole ticket if it has any `ui` subtask.
-2. Make sure `pnpm verify` passes on `run/<ticket>`, and that your working tree is clean.
-3. Don't mark the parent ticket Done. The product owner does that when merging.
+2. Run `pnpm verify` on `run/<ticket>`. This is the run's only full verification, so it has to pass. If it fails, start an implementer to fix it on a new branch based on `run/<ticket>`, merge that, and run it again.
+3. Tick "pnpm verify passes" on each subtask with `backlog task edit <id> --check-dod <n>`, commit the ticket files, and make sure your working tree is clean.
+4. Don't mark the parent ticket Done. The product owner does that when merging.
 
 Your final report gives:
 

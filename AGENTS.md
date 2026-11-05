@@ -17,7 +17,7 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 | Task | Command | Notes |
 | :--- | :--- | :--- |
 | Find project knowledge | `backlog search "<query>" --plain` | Tickets, documents and decisions together. See §11. |
-| Verify everything | `pnpm verify` | Rust tests → bindings freshness → frontend build + bundle leak check → dev harness self-test → harness suites (input router, focus, shell, mic registry, smoke walk) and native UI test in parallel → the scoring test alone. The self-test does the build; the parallel stage runs with `AURA_SKIP_BUILD=1` because any `cargo build`, even a no-op, deletes and recreates the binary. About 1 min warm; failing runs print their output (`VERIFY_VERBOSE=1` prints all). Run before every commit. |
+| Verify everything | `pnpm verify` | Rust tests → bindings freshness → frontend build + bundle leak check → dev harness self-test → harness suites (input router, focus, shell, mic registry, smoke walk) and native UI test in parallel → the scoring test alone. The self-test does the build; the parallel stage runs with `AURA_SKIP_BUILD=1` because any `cargo build`, even a no-op, deletes and recreates the binary. About 1 min warm; failing runs print their output (`VERIFY_VERBOSE=1` prints all). Run before every commit, except in an agent run, where the orchestrator runs it once at the end. |
 | Rust tests | `cargo test --workspace` | Single crate: `cargo test -p karaoke-core`. |
 | Frontend build | `pnpm --filter aura-desktop build` (or `npm --prefix apps/desktop run build`) | `tsc && vite build`; must pass with 0 errors. |
 | Dev harness self-test | `pnpm harness:selftest` (or `node tools/dev-harness/selftest.ts`) | Self-test exercising lifecycle, UI tools, screenshot, and console logs. |

@@ -124,7 +124,7 @@ async function main() {
     }
   }
 
-  // Keeps target/debug from growing without bound across builds (see scripts/prune-target.ts).
+  // Keeps the build folders from growing without bound across builds (see scripts/prune-target.ts).
   pruneTarget();
 
   console.log('===> [1/4] Running Rust Workspace Tests...');

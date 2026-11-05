@@ -54,6 +54,7 @@ Label them `ui`. Implementers then follow the working order below, and reviewers
 Say `Run TASK-<id>` in Antigravity, with Gemini 3.8 Flash High selected. Everything else is automatic, and defined in `.agents/`:
 
 1. **Orchestrator:** starts in its own worktree, creates `run/<ticket>` from `main`, and runs `pnpm check-handoff`, which prints the rounds. If that fails, it stops: a gap in the brief is the planner's to fix.
-2. **Implementers:** one per subtask in a round, at most 3 at once, each in its own worktree and on its own `task/<id>` branch from the current run branch. The orchestrator merges each one into the run branch and runs `pnpm verify`, so later rounds build on earlier ones.
+2. **Implementers:** one per subtask in a round, at most 3 at once, each in its own worktree and on its own `task/<id>` branch from the current run branch. Implementers run quick checks for what they changed. The orchestrator merges each one into the run branch, so later rounds build on earlier ones, and frees that worktree's `target/`.
 3. **Reviewers:** a fresh agent checks each `ui` subtask and the final branch against the spec, references and running app, without seeing the implementer's reasoning. Findings go back to an implementer, at most twice per subtask.
-4. **Product owner:** tests the `run/<ticket>` branch by hand, using the orchestrator's report and screenshots, and merges it. Agents never merge into or push `main`.
+4. **Full verification:** the orchestrator runs `pnpm verify` once, on the final branch, and has any failure fixed.
+5. **Product owner:** tests the `run/<ticket>` branch by hand, using the orchestrator's report and screenshots, and merges it. Agents never merge into or push `main`.

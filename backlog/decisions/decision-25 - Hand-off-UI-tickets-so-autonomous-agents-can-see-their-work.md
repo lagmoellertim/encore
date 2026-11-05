@@ -31,6 +31,7 @@ Gemini 3.8 Flash High does all agent work, fully autonomously. A contradiction o
 
 - Agent behavior lives in `.agents/`, and `pnpm check-handoff` refuses incomplete briefs.
 - Without the launcher, nothing forces agents to follow these steps. The branch only reaches `main` through the product owner's manual test, which is the final gate.
-- Each worktree builds separately, so a run is limited to 3 implementers at once.
+- Worktrees share one Cargo build folder, set in `.cargo/config.toml` and watched by `prune-target`. Each keeps its own app in `target/`. Measured on 2026-11-05: a new worktree builds in about 11 s instead of 80 s, and uses 68 MB instead of 2.4 GB.
+- Implementers run quick checks, and `pnpm verify` runs once per run on the final branch, so a failure shows up late.
 - Tests still can't judge how a screen looks, so review stays necessary.
 - A headless window doesn't run animations or transitions, so these have to be judged with a visible window.
