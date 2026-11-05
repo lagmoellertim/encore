@@ -66,7 +66,7 @@ export function ensureTestLibrary(dir: string = path.resolve('target/test-songs'
       fs.mkdirSync(songDir, { recursive: true });
       const year = 1970 + (i % 55);
       const genre = ['Rock', 'Pop', 'Synthpop', 'Dance Pop', 'Classic Rock'][i % 5];
-      const duration = (i % 1000) + 1;
+      const duration = i + 1;
       const content = `#VERSION:1.1.0\n#TITLE:Synthetic Track ${i}\n#ARTIST:Artist ${i % 100}\n#MP3:audio.wav\n#COVER:cover.png\n#BPM:120.00\n#GAP:1000\n#GENRE:${genre}\n#YEAR:${year}\n#LANGUAGE:English\n: 0 ${duration} 60 Syn- \n: 4 4 62 the- \n: 8 4 64 tic \n- 14\n: 16 4 65 song \n* 20 4 67 star \nE\n`;
       writeIfChanged(path.join(songDir, `${dirName}.txt`), content);
       // Every 17th song has no cover at all.

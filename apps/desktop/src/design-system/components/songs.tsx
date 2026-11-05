@@ -439,6 +439,8 @@ export function SongDetailCard({
 
       {/* 2. Title: 44px display type, up to 2 lines */}
       <div
+        className="ah-detail-card-title"
+        data-card-title
         style={{
           fontFamily: 'var(--font-display)',
           fontSize: 44,

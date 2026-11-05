@@ -20,6 +20,8 @@ import {
   getLibraryShelves,
   getLibrarySections,
   getLibrarySong,
+  getLibrarySongPosition,
+  getLibraryRandomSong,
   setFavorite as apiSetFavorite,
   type ShelfInfo,
   type LibrarySection,
@@ -67,16 +69,25 @@ const SORT_TO_ID: Record<string, string> = {
   'Last played': 'last_played',
 };
 
-interface GridRow {
+const PAGE_SIZE = 100;
+const VIEWPORT_HEIGHT = 800;
+const OVERSCAN_PX = 600;
+
+interface VirtualRow {
+  rowIndex: number;
   y: number;
-  items: { col: number; songIndex: number }[];
   sectionIndex: number;
+  startIndex: number;
+  count: number;
 }
 
 interface GridSection {
   label: string;
   y: number;
   firstIndex: number;
+  count: number;
+  firstRowIndex: number;
+  rowCount: number;
 }
 
 interface LibrarySessionMemory {
@@ -98,25 +109,6 @@ const sessionMemory: LibrarySessionMemory = {
   scrollOffset: 0,
   lastSungSongId: null,
 };
-
-function getSectionGroup(song: SongSummary, sort: string): string {
-  if (sort === 'Title A–Z' || sort === 'Artist A–Z') {
-    const raw = sort === 'Artist A–Z' ? song.artist : song.title;
-    const clean = (raw || '').replace(/^(the|a) /i, '').trim();
-    const c = (clean[0] || '#').toUpperCase();
-    return /[A-Z]/.test(c) ? c : '#';
-  }
-  if (sort === 'Newest first' || sort === 'Oldest first') {
-    if (song.year && song.year > 0) {
-      return `${Math.floor(song.year / 10) * 10}s`;
-    }
-    return 'Unknown year';
-  }
-  if (sort === 'Recently added') {
-    return 'Earlier';
-  }
-  return '#';
-}
 
 export function LibraryScreen() {
   const { openGetReady, openTab, addToast } = useShell();
@@ -149,8 +141,10 @@ export function LibraryScreen() {
   const currentSort = availableSorts[activeSortIndex % availableSorts.length] || 'Relevance';
   const isSectioned = currentSort !== 'Relevance' && currentSort !== 'Last played';
 
-  const [songs, setSongs] = useState<SongSummary[]>([]);
+  const [totalSongs, setTotalSongs] = useState<number>(0);
   const [sections, setSections] = useState<LibrarySection[]>([]);
+  const [songMap, setSongMap] = useState<Map<number, SongSummary>>(new Map());
+
   const [focusedIndex, setFocusedIndex] = useState<number>(sessionMemory.focusedIndex);
   const [focusedCol, setFocusedCol] = useState<number>(sessionMemory.focusedCol);
   const [focusedZone, setFocusedZone] = useState<'grid' | 'topline'>('grid');
@@ -166,6 +160,8 @@ export function LibraryScreen() {
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gridContainerRef = useRef<HTMLDivElement | null>(null);
+  const fetchingPagesRef = useRef<Set<number>>(new Set());
+  const isRestoringOnMountRef = useRef<boolean>(true);
 
   const triggerFlash = useCallback((label: string) => {
     setFlashLabel(label);
@@ -175,6 +171,141 @@ export function LibraryScreen() {
     }, 500);
   }, []);
 
+  // Grid layout calculation
+  // Stage reference width 1920, content width 1728
+  // Grid viewport width = 1224 px
+  const layout = useMemo(() => {
+    const numCols = isSectioned ? 5 : 6;
+    const tw = isSectioned ? 192 : 180;
+    const th = tw + 74;
+    const gx = 28;
+    const gy = 40;
+    const rh = th + gy;
+    const gutWidth = isSectioned ? 150 : 0;
+    const dividerHeight = 78;
+
+    const rows: VirtualRow[] = [];
+    const secs: GridSection[] = [];
+
+    let currentY = 10;
+
+    if (!isSectioned) {
+      const totalRows = Math.ceil(totalSongs / numCols);
+      for (let r = 0; r < totalRows; r++) {
+        const startIndex = r * numCols;
+        const count = Math.min(numCols, totalSongs - startIndex);
+        rows.push({
+          rowIndex: r,
+          y: currentY,
+          sectionIndex: -1,
+          startIndex,
+          count,
+        });
+        currentY += (r < totalRows - 1) ? rh : th;
+      }
+    } else {
+      sections.forEach((sec, sIdx) => {
+        if (sIdx > 0) {
+          currentY += dividerHeight;
+        }
+        const secFirstRow = rows.length;
+        const secRows = Math.ceil(sec.count / numCols);
+
+        secs.push({
+          label: sec.label,
+          y: currentY,
+          firstIndex: sec.offset,
+          count: sec.count,
+          firstRowIndex: secFirstRow,
+          rowCount: secRows,
+        });
+
+        for (let r = 0; r < secRows; r++) {
+          const startIndex = sec.offset + r * numCols;
+          const count = Math.min(numCols, sec.count - r * numCols);
+          rows.push({
+            rowIndex: rows.length,
+            y: currentY,
+            sectionIndex: sIdx,
+            startIndex,
+            count,
+          });
+          currentY += (r < secRows - 1) ? rh : th;
+        }
+      });
+    }
+
+    const totalHeight = currentY + 16;
+
+    return {
+      rows,
+      sections: secs,
+      totalHeight,
+      numCols,
+      tw,
+      th,
+      gx,
+      gy,
+      rh,
+      gutWidth,
+    };
+  }, [totalSongs, sections, isSectioned]);
+
+  const { rows, sections: gridSections, totalHeight, numCols, tw, th, gx, rh, gutWidth } = layout;
+
+  // Helper to get row, col, x, y for any song index
+  const getSongPosition = useCallback(
+    (songIdx: number): { row: number; col: number; x: number; y: number } | null => {
+      if (songIdx < 0 || songIdx >= totalSongs) return null;
+      if (!isSectioned) {
+        const row = Math.floor(songIdx / numCols);
+        const col = songIdx % numCols;
+        const r = rows[row];
+        if (!r) return null;
+        return {
+          row,
+          col,
+          x: 2 + col * (tw + gx),
+          y: r.y,
+        };
+      }
+
+      // Sectioned: binary search section
+      let low = 0;
+      let high = gridSections.length - 1;
+      let targetSec: GridSection | null = null;
+      while (low <= high) {
+        const mid = (low + high) >> 1;
+        const s = gridSections[mid];
+        if (songIdx < s.firstIndex) {
+          high = mid - 1;
+        } else if (songIdx >= s.firstIndex + s.count) {
+          low = mid + 1;
+        } else {
+          targetSec = s;
+          break;
+        }
+      }
+
+      if (!targetSec) return null;
+
+      const relIndex = songIdx - targetSec.firstIndex;
+      const rowInSec = Math.floor(relIndex / numCols);
+      const col = relIndex % numCols;
+      const rowIndex = targetSec.firstRowIndex + rowInSec;
+      const r = rows[rowIndex];
+      if (!r) return null;
+
+      return {
+        row: rowIndex,
+        col,
+        x: gutWidth + col * (tw + gx),
+        y: r.y,
+      };
+    },
+    [totalSongs, isSectioned, numCols, rows, tw, gx, gutWidth, gridSections]
+  );
+
   // Update session memory on changes
   useEffect(() => {
     sessionMemory.activeShelf = activeShelf;
@@ -182,8 +313,8 @@ export function LibraryScreen() {
     sessionMemory.focusedIndex = focusedIndex;
     sessionMemory.focusedCol = focusedCol;
     sessionMemory.scrollOffset = scrollOffset;
-    sessionMemory.focusedSongId = songs[focusedIndex]?.id || null;
-  }, [activeShelf, currentSort, focusedIndex, focusedCol, scrollOffset, songs]);
+    sessionMemory.focusedSongId = songMap.get(focusedIndex)?.id || null;
+  }, [activeShelf, currentSort, focusedIndex, focusedCol, scrollOffset, songMap]);
 
   // Adjust sort when shelf switches to/from Recently played
   useEffect(() => {
@@ -195,49 +326,85 @@ export function LibraryScreen() {
     }
   }, [activeShelf, currentSort, availableSorts]);
 
-  const isRestoringOnMountRef = useRef<boolean>(true);
-
-  // Load shelves & initial songs
+  // Reload library structure (shelves, sections, initial query)
   const reloadLibrary = useCallback(async () => {
     const shelfId = SHELF_TO_ID[activeShelf] || 'all';
     const sortId = SORT_TO_ID[currentSort] || 'relevance';
 
-    try {
-      const res = await queryLibrary({
-        shelf: shelfId,
-        sort: sortId,
-        text: null,
-        offset: 0,
-        limit: 10000,
-      });
-      const loadedSongs = res.songs || [];
-      setSongs(loadedSongs);
+    fetchingPagesRef.current.clear();
+    setSongMap(new Map());
 
-      // Focus memory restoration: only on mount or returning from Get Ready/results
+    try {
+      let totalCount = 0;
+      let initialSongs: SongSummary[] = [];
+
+      if (isSectioned) {
+        const secs = await getLibrarySections({ shelf: shelfId, sort: sortId, text: null }).catch(() => []);
+        setSections(secs || []);
+        totalCount = (secs || []).reduce((acc, s) => acc + s.count, 0);
+        setTotalSongs(totalCount);
+
+        // Fetch first page
+        if (totalCount > 0) {
+          const res = await queryLibrary({
+            shelf: shelfId,
+            sort: sortId,
+            text: null,
+            offset: 0,
+            limit: PAGE_SIZE,
+          });
+          initialSongs = res.songs || [];
+        }
+      } else {
+        setSections([]);
+        const res = await queryLibrary({
+          shelf: shelfId,
+          sort: sortId,
+          text: null,
+          offset: 0,
+          limit: PAGE_SIZE,
+        });
+        initialSongs = res.songs || [];
+        totalCount = res.total;
+        setTotalSongs(totalCount);
+      }
+
+      // Populate initial page into cache
+      if (initialSongs.length > 0) {
+        setSongMap((prev) => {
+          const next = new Map(prev);
+          initialSongs.forEach((s, idx) => {
+            next.set(idx, s);
+          });
+          return next;
+        });
+      }
+
+      // Focus memory restoration
       const targetId =
         sessionMemory.lastSungSongId ||
         (isRestoringOnMountRef.current ? sessionMemory.focusedSongId : null);
       sessionMemory.lastSungSongId = null;
       isRestoringOnMountRef.current = false;
 
-      let foundIdx = -1;
-      if (targetId && loadedSongs.length > 0) {
-        foundIdx = loadedSongs.findIndex((s) => s.id === targetId);
+      let restoredIdx = -1;
+      if (targetId && totalCount > 0) {
+        const foundPos = await getLibrarySongPosition({
+          song_id: targetId,
+          shelf: shelfId,
+          sort: sortId,
+        }).catch(() => null);
+        if (foundPos !== null && foundPos !== undefined && foundPos >= 0 && foundPos < totalCount) {
+          restoredIdx = foundPos;
+        }
       }
 
-      if (foundIdx >= 0) {
-        setFocusedIndex(foundIdx);
+      if (restoredIdx >= 0) {
+        setFocusedIndex(restoredIdx);
         setScrollOffset(sessionMemory.scrollOffset);
       } else {
         setFocusedIndex(0);
         setScrollOffset(0);
-      }
-
-      if (isSectioned) {
-        const secs = await getLibrarySections({ shelf: shelfId, sort: sortId, text: null }).catch(() => []);
-        setSections(secs || []);
-      } else {
-        setSections([]);
       }
     } catch (e) {
       console.warn('Failed to query library:', e);
@@ -250,39 +417,66 @@ export function LibraryScreen() {
 
   // Load shelves list & counts
   useEffect(() => {
-    getLibraryShelves().then((sh) => {
-      if (sh && sh.length > 0) {
-        const counts: Record<string, number> = {};
-        for (const item of sh) {
-          counts[item.label] = item.count;
+    getLibraryShelves()
+      .then((sh) => {
+        if (sh && sh.length > 0) {
+          const counts: Record<string, number> = {};
+          for (const item of sh) {
+            counts[item.label] = item.count;
+          }
+          setShelfCounts(counts);
         }
-        setShelfCounts(counts);
-      }
-    }).catch(() => {});
+      })
+      .catch(() => {});
   }, []);
+
+  // Poll periodically while totalSongs === 0 so a background scan on launch updates immediately
+  useEffect(() => {
+    if (totalSongs > 0) return;
+    const interval = setInterval(() => {
+      reloadLibrary();
+      getLibraryShelves()
+        .then((sh) => {
+          if (sh && sh.length > 0) {
+            const counts: Record<string, number> = {};
+            for (const item of sh) {
+              counts[item.label] = item.count;
+            }
+            setShelfCounts(counts);
+          }
+        })
+        .catch(() => {});
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [totalSongs, reloadLibrary]);
 
   // Listen to scan progress to reload on scan completion
   useEffect(() => {
     let unlisten: (() => void) | undefined;
-    events.libraryScanProgress.listen((e) => {
-      if (e.payload) {
-        setIsScanning(!e.payload.done);
-        if (e.payload.done) {
-          reloadLibrary();
-          getLibraryShelves().then((sh) => {
-            if (sh && sh.length > 0) {
-              const counts: Record<string, number> = {};
-              for (const item of sh) {
-                counts[item.label] = item.count;
-              }
-              setShelfCounts(counts);
-            }
-          }).catch(() => {});
+    events.libraryScanProgress
+      .listen((e) => {
+        if (e.payload) {
+          setIsScanning(!e.payload.done);
+          if (e.payload.done) {
+            reloadLibrary();
+            getLibraryShelves()
+              .then((sh) => {
+                if (sh && sh.length > 0) {
+                  const counts: Record<string, number> = {};
+                  for (const item of sh) {
+                    counts[item.label] = item.count;
+                  }
+                  setShelfCounts(counts);
+                }
+              })
+              .catch(() => {});
+          }
         }
-      }
-    }).then((fn) => {
-      unlisten = fn;
-    }).catch(console.warn);
+      })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(console.warn);
 
     return () => {
       if (unlisten) unlisten();
@@ -292,11 +486,135 @@ export function LibraryScreen() {
   useEffect(() => {
     return () => {
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      if (scrollEndTimerRef.current) clearTimeout(scrollEndTimerRef.current);
     };
   }, []);
 
+  // Virtualization window calculation
+  const { minRow, maxRow, visibleSongIndices, visibleSections } = useMemo(() => {
+    if (rows.length === 0 || totalSongs === 0) {
+      return { minRow: 0, maxRow: 0, visibleSongIndices: [], visibleSections: [] };
+    }
+
+    const startY = Math.max(0, scrollOffset - OVERSCAN_PX);
+    const endY = scrollOffset + VIEWPORT_HEIGHT + OVERSCAN_PX;
+
+    let minR = 0;
+    let maxR = rows.length - 1;
+
+    let l = 0;
+    let h = rows.length - 1;
+    while (l <= h) {
+      const m = (l + h) >> 1;
+      if (rows[m].y + rh >= startY) {
+        minR = m;
+        h = m - 1;
+      } else {
+        l = m + 1;
+      }
+    }
+
+    l = minR;
+    h = rows.length - 1;
+    while (l <= h) {
+      const m = (l + h) >> 1;
+      if (rows[m].y <= endY) {
+        maxR = m;
+        l = m + 1;
+      } else {
+        h = m - 1;
+      }
+    }
+
+    const indices: number[] = [];
+    for (let r = minR; r <= maxR; r++) {
+      const row = rows[r];
+      for (let c = 0; c < row.count; c++) {
+        indices.push(row.startIndex + c);
+      }
+    }
+
+    // Always include focusedIndex so focus ring is never lost
+    if (focusedIndex >= 0 && focusedIndex < totalSongs && !indices.includes(focusedIndex)) {
+      indices.push(focusedIndex);
+    }
+
+    const vSecs = gridSections.filter((sec) => {
+      const secEndY = sec.y + sec.rowCount * rh;
+      return secEndY >= startY && sec.y <= endY;
+    });
+
+    return {
+      minRow: minR,
+      maxRow: maxR,
+      visibleSongIndices: indices,
+      visibleSections: vSecs,
+    };
+  }, [rows, totalSongs, scrollOffset, rh, focusedIndex, gridSections]);
+
+  // On-demand page fetching for visible / needed items
+  useEffect(() => {
+    if (totalSongs === 0) return;
+
+    const neededPages = new Set<number>();
+    visibleSongIndices.forEach((idx) => {
+      neededPages.add(Math.floor(idx / PAGE_SIZE));
+    });
+
+    // Prefetch previous & next pages
+    Array.from(neededPages).forEach((p) => {
+      if (p > 0) neededPages.add(p - 1);
+      if ((p + 1) * PAGE_SIZE < totalSongs) neededPages.add(p + 1);
+    });
+
+    const shelfId = SHELF_TO_ID[activeShelf] || 'all';
+    const sortId = SORT_TO_ID[currentSort] || 'relevance';
+
+    neededPages.forEach((page) => {
+      if (fetchingPagesRef.current.has(page)) return;
+
+      const pageStart = page * PAGE_SIZE;
+      const pageEnd = Math.min(totalSongs, pageStart + PAGE_SIZE);
+      let hasMissing = false;
+      for (let i = pageStart; i < pageEnd; i++) {
+        if (!songMap.has(i)) {
+          hasMissing = true;
+          break;
+        }
+      }
+
+      if (!hasMissing) return;
+
+      fetchingPagesRef.current.add(page);
+      queryLibrary({
+        shelf: shelfId,
+        sort: sortId,
+        text: null,
+        offset: pageStart,
+        limit: PAGE_SIZE,
+      })
+        .then((res) => {
+          fetchingPagesRef.current.delete(page);
+          const loaded = res.songs || [];
+          if (loaded.length > 0) {
+            setSongMap((prev) => {
+              const next = new Map(prev);
+              loaded.forEach((song, i) => {
+                next.set(pageStart + i, song);
+              });
+              return next;
+            });
+          }
+        })
+        .catch((err) => {
+          fetchingPagesRef.current.delete(page);
+          console.warn(`Failed to fetch page ${page}:`, err);
+        });
+    });
+  }, [visibleSongIndices, totalSongs, activeShelf, currentSort, songMap]);
+
   // Focused song
-  const focusedSong = songs[focusedIndex] || null;
+  const focusedSong = songMap.get(focusedIndex) || null;
 
   // Track preview for focused song
   const previewTrack = useMemo(() => {
@@ -324,133 +642,43 @@ export function LibraryScreen() {
       return;
     }
     let cancelled = false;
-    getLibrarySong(focusedSong.id).then((det) => {
-      if (!cancelled) setSongDetail(det);
-    }).catch(() => {
-      if (!cancelled) setSongDetail(null);
-    });
+    getLibrarySong(focusedSong.id)
+      .then((det) => {
+        if (!cancelled) setSongDetail(det);
+      })
+      .catch(() => {
+        if (!cancelled) setSongDetail(null);
+      });
     return () => {
       cancelled = true;
     };
   }, [focusedSong?.id]);
 
-  // Layout calculation
-  // Stage reference width 1920, content width 1728
-  // Grid viewport width = 1224 px
-  const { gridRows, gridSections, songPositions, totalHeight, tileWidth } = useMemo(() => {
-    const gutWidth = isSectioned ? 150 : 0;
-    const tw = isSectioned ? 192 : 180;
-    const gx = 28;
-    const gy = 40;
-    const th = tw + 74;
-    const rh = th + gy;
-    const numCols = isSectioned ? 5 : 6;
-
-    const rows: GridRow[] = [];
-    const secs: GridSection[] = [];
-    const positions: { row: number; col: number; x: number; y: number }[] = [];
-
-    let currentY = 10;
-
-    if (!isSectioned) {
-      for (let j = 0; j < songs.length; j += numCols) {
-        const rowItems: { col: number; songIndex: number }[] = [];
-        const rowIndex = rows.length;
-        const rowSongs = songs.slice(j, j + numCols);
-        rowSongs.forEach((_, colIdx) => {
-          const songIdx = j + colIdx;
-          rowItems.push({ col: colIdx, songIndex: songIdx });
-          positions[songIdx] = {
-            row: rowIndex,
-            col: colIdx,
-            x: 2 + colIdx * (tw + gx),
-            y: currentY,
-          };
-        });
-        rows.push({ y: currentY, items: rowItems, sectionIndex: -1 });
-        currentY += (j + numCols < songs.length) ? rh : th;
-      }
-    } else {
-      let rawSecs: { label: string; firstIndex: number; count: number }[] = [];
-      if (sections.length > 0) {
-        rawSecs = sections.map((s) => ({ label: s.label, firstIndex: s.offset, count: s.count }));
-      } else {
-        // Fallback local grouping
-        let currentLabel: string | null = null;
-        songs.forEach((s, idx) => {
-          const lab = getSectionGroup(s, currentSort);
-          if (lab !== currentLabel) {
-            rawSecs.push({ label: lab, firstIndex: idx, count: 0 });
-            currentLabel = lab;
-          }
-          rawSecs[rawSecs.length - 1].count++;
-        });
-      }
-
-      rawSecs.forEach((sec, secIdx) => {
-        if (secIdx > 0) {
-          currentY += 38; // space before divider
-          currentY += 2;  // divider line
-          currentY += 38; // space after divider
-        }
-        secs.push({ label: sec.label, y: currentY, firstIndex: sec.firstIndex });
-
-        const secSongs = songs.slice(sec.firstIndex, sec.firstIndex + sec.count);
-        for (let j = 0; j < secSongs.length; j += numCols) {
-          const rowItems: { col: number; songIndex: number }[] = [];
-          const rowIndex = rows.length;
-          const chunk = secSongs.slice(j, j + numCols);
-          chunk.forEach((_, colIdx) => {
-            const songIdx = sec.firstIndex + j + colIdx;
-            rowItems.push({ col: colIdx, songIndex: songIdx });
-            positions[songIdx] = {
-              row: rowIndex,
-              col: colIdx,
-              x: gutWidth + colIdx * (tw + gx),
-              y: currentY,
-            };
-          });
-          rows.push({ y: currentY, items: rowItems, sectionIndex: secIdx });
-          currentY += (j + numCols < secSongs.length) ? rh : th;
-        }
-      });
-    }
-
-    return {
-      gridRows: rows,
-      gridSections: secs,
-      songPositions: positions,
-      totalHeight: currentY + 16,
-      cols: numCols,
-      tileWidth: tw,
-      gapX: gx,
-      gut: gutWidth,
-    };
-  }, [songs, sections, isSectioned, currentSort]);
-
   // Adjust scroll when focusedIndex changes
-  const adjustScroll = useCallback((index: number) => {
-    const pos = songPositions[index];
-    if (!pos || gridRows.length === 0) return;
-    const r = gridRows[pos.row];
-    if (!r) return;
+  const adjustScroll = useCallback(
+    (index: number) => {
+      const pos = getSongPosition(index);
+      if (!pos || rows.length === 0) return;
+      const r = rows[pos.row];
+      if (!r) return;
 
-    const viewportHeight = 800;
-    setScrollOffset((prev) => {
-      let next = prev;
-      if (pos.row === 0) {
-        next = 0;
-      } else {
-        if (r.y - 10 < next) {
-          next = Math.max(0, r.y - 10);
+      setScrollOffset((prev) => {
+        let next = prev;
+        if (pos.row === 0) {
+          next = 0;
+        } else {
+          if (r.y - 10 < next) {
+            next = Math.max(0, r.y - 10);
+          }
+          if (r.y + th + 16 > next + VIEWPORT_HEIGHT) {
+            next = r.y + th + 16 - VIEWPORT_HEIGHT;
+          }
         }
-        if (r.y + (tileWidth + 74) + 16 > next + viewportHeight) {
-          next = r.y + (tileWidth + 74) + 16 - viewportHeight;
-        }
-      }
-      return next;
-    });
-  }, [songPositions, gridRows, tileWidth]);
+        return next;
+      });
+    },
+    [getSongPosition, rows, th]
+  );
 
   useEffect(() => {
     adjustScroll(focusedIndex);
@@ -502,201 +730,217 @@ export function LibraryScreen() {
   }, [visibleShelves, activeShelf, selectShelf]);
 
   // Toggle favorite
-  const toggleFavorite = useCallback(async (song?: SongSummary) => {
-    const target = song || focusedSong;
-    if (!target) return;
-    const nextVal = !target.is_favorite;
-    const targetId = target.id;
+  const toggleFavorite = useCallback(
+    async (song?: SongSummary) => {
+      const target = song || focusedSong;
+      if (!target) return;
+      const nextVal = !target.is_favorite;
+      const targetId = target.id;
 
-    try {
-      await apiSetFavorite(targetId, nextVal);
+      try {
+        await apiSetFavorite(targetId, nextVal);
 
-      setShelfCounts((prev) => {
-        const cur = prev['Favorites'] ?? 0;
-        return { ...prev, Favorites: nextVal ? cur + 1 : Math.max(0, cur - 1) };
-      });
+        setShelfCounts((prev) => {
+          const cur = prev['Favorites'] ?? 0;
+          return { ...prev, Favorites: nextVal ? cur + 1 : Math.max(0, cur - 1) };
+        });
 
-      if (activeShelf === 'Favorites' && !nextVal) {
-        // Disappearing focus on Favorites shelf: moves to next song
-        const targetIdx = songs.findIndex((s) => s.id === targetId);
-        const nextSongs = songs.filter((s) => s.id !== targetId);
-        setSongs(nextSongs);
-
-        if (nextSongs.length === 0) {
-          setFocusedIndex(0);
-          setFocusedCol(0);
-        } else if (targetIdx < nextSongs.length) {
-          setFocusedIndex(targetIdx);
+        if (activeShelf === 'Favorites' && !nextVal) {
+          reloadLibrary();
         } else {
-          setFocusedIndex(nextSongs.length - 1);
+          setSongMap((prev) => {
+            const next = new Map(prev);
+            prev.forEach((val, k) => {
+              if (val.id === targetId) {
+                next.set(k, { ...val, is_favorite: nextVal });
+              }
+            });
+            return next;
+          });
         }
-        setFocusedZone('grid');
-      } else {
-        setSongs((prev) =>
-          prev.map((s) => (s.id === targetId ? { ...s, is_favorite: nextVal } : s))
-        );
+      } catch (e) {
+        console.warn('Failed to set favorite:', e);
       }
-    } catch (e) {
-      console.warn('Failed to set favorite:', e);
-    }
-  }, [focusedSong, activeShelf, songs]);
+    },
+    [focusedSong, activeShelf, reloadLibrary]
+  );
 
   // Sing song (opens get-ready)
-  const handleSingSong = useCallback((song?: SongSummary) => {
-    const target = song || focusedSong;
-    if (!target) return;
-    if (target.broken_reason) {
-      addToast('This song cannot be played: broken or missing files', { type: 'error' });
-      return;
-    }
-    sessionMemory.lastSungSongId = target.id;
-    sessionMemory.focusedSongId = target.id;
-    sessionMemory.activeShelf = activeShelf;
-    sessionMemory.activeSort = currentSort;
-    sessionMemory.focusedIndex = focusedIndex;
-    sessionMemory.focusedCol = focusedCol;
-    sessionMemory.scrollOffset = scrollOffset;
-    openGetReady(target.id, target);
-  }, [focusedSong, openGetReady, addToast, activeShelf, currentSort, focusedIndex, focusedCol, scrollOffset]);
+  const handleSingSong = useCallback(
+    (song?: SongSummary) => {
+      const target = song || focusedSong;
+      if (!target) return;
+      if (target.broken_reason) {
+        addToast('This song cannot be played: broken or missing files', { type: 'error' });
+        return;
+      }
+      sessionMemory.lastSungSongId = target.id;
+      sessionMemory.focusedSongId = target.id;
+      sessionMemory.activeShelf = activeShelf;
+      sessionMemory.activeSort = currentSort;
+      sessionMemory.focusedIndex = focusedIndex;
+      sessionMemory.focusedCol = focusedCol;
+      sessionMemory.scrollOffset = scrollOffset;
+      openGetReady(target.id, target);
+    },
+    [focusedSong, openGetReady, addToast, activeShelf, currentSort, focusedIndex, focusedCol, scrollOffset]
+  );
 
   // Random song
-  const handleRandom = useCallback(() => {
-    if (songs.length === 0) return;
-    const valid = songs.filter((s, idx) => idx !== focusedIndex && !s.broken_reason);
-    const pick = valid.length > 0 ? valid[Math.floor(Math.random() * valid.length)] : songs[0];
-    const newIdx = songs.indexOf(pick);
-    if (newIdx >= 0) {
-      setFocusedIndex(newIdx);
-      const pos = songPositions[newIdx];
-      if (pos) setFocusedCol(pos.col);
-      setFocusedZone('grid');
-      adjustScroll(newIdx);
+  const handleRandom = useCallback(async () => {
+    if (totalSongs === 0) return;
+    const shelfId = SHELF_TO_ID[activeShelf] || 'all';
+    const sortId = SORT_TO_ID[currentSort] || 'relevance';
+
+    try {
+      const randomId = await getLibraryRandomSong(shelfId, focusedSong?.id || null);
+      if (randomId) {
+        const pos = await getLibrarySongPosition({ song_id: randomId, shelf: shelfId, sort: sortId });
+        if (pos !== null && pos !== undefined && pos >= 0 && pos < totalSongs) {
+          setFocusedIndex(pos);
+          const p = getSongPosition(pos);
+          if (p) setFocusedCol(p.col);
+          setFocusedZone('grid');
+          adjustScroll(pos);
+          return;
+        }
+      }
+    } catch {
+      // Fallback local random pick
     }
-  }, [songs, focusedIndex, songPositions, adjustScroll]);
+
+    const newIdx = Math.floor(Math.random() * totalSongs);
+    setFocusedIndex(newIdx);
+    const p = getSongPosition(newIdx);
+    if (p) setFocusedCol(p.col);
+    setFocusedZone('grid');
+    adjustScroll(newIdx);
+  }, [totalSongs, activeShelf, currentSort, focusedSong?.id, getSongPosition, adjustScroll]);
 
   // Section / Page jumps
-  const jumpSection = useCallback((dir: number) => {
-    if (!isSectioned || gridSections.length === 0) {
-      // Relevance / no sections: page jump (2 rows)
-      const pos = songPositions[focusedIndex];
-      if (!pos) return;
-      const targetRow = Math.max(0, Math.min(gridRows.length - 1, pos.row + dir * 2));
-      const r = gridRows[targetRow];
-      if (r && r.items.length > 0) {
-        let best = r.items[0];
-        r.items.forEach((it) => {
-          if (Math.abs(it.col - focusedCol) < Math.abs(best.col - focusedCol)) {
-            best = it;
-          }
-        });
-        setFocusedIndex(best.songIndex);
-        setFocusedCol(best.col);
-        setFocusedZone('grid');
+  const jumpSection = useCallback(
+    (dir: number) => {
+      if (!isSectioned || gridSections.length === 0) {
+        // Relevance / no sections: page jump (2 rows)
+        const pos = getSongPosition(focusedIndex);
+        if (!pos) return;
+        const targetRow = Math.max(0, Math.min(rows.length - 1, pos.row + dir * 2));
+        const r = rows[targetRow];
+        if (r && r.count > 0) {
+          const col = Math.min(focusedCol, r.count - 1);
+          const targetSongIndex = r.startIndex + col;
+          setFocusedIndex(targetSongIndex);
+          setFocusedCol(col);
+          setFocusedZone('grid');
+        }
+        return;
       }
-      return;
-    }
 
-    // Section jump
-    let curSec = 0;
-    gridSections.forEach((s, idx) => {
-      if (s.firstIndex <= focusedIndex) curSec = idx;
-    });
-    const nextSec = Math.max(0, Math.min(gridSections.length - 1, curSec + dir));
-    const targetSongIndex = gridSections[nextSec].firstIndex;
-    setFocusedIndex(targetSongIndex);
-    const pos = songPositions[targetSongIndex];
-    if (pos) setFocusedCol(pos.col);
-    setFocusedZone('grid');
-    triggerFlash(gridSections[nextSec].label);
-  }, [isSectioned, gridSections, songPositions, focusedIndex, gridRows, focusedCol, triggerFlash]);
+      // Section jump
+      let curSec = 0;
+      gridSections.forEach((s, idx) => {
+        if (s.firstIndex <= focusedIndex) curSec = idx;
+      });
+      const nextSec = Math.max(0, Math.min(gridSections.length - 1, curSec + dir));
+      const targetSongIndex = gridSections[nextSec].firstIndex;
+      setFocusedIndex(targetSongIndex);
+      const pos = getSongPosition(targetSongIndex);
+      if (pos) setFocusedCol(pos.col);
+      setFocusedZone('grid');
+      triggerFlash(gridSections[nextSec].label);
+    },
+    [isSectioned, gridSections, getSongPosition, focusedIndex, rows, focusedCol, triggerFlash]
+  );
 
   // Total top-line items count: visible shelves (N), Sort (1), Search (1), Gear (1)
   const totalTopLineItems = visibleShelves.length + 3;
 
   // Move Actions (directional)
-  const handleNavigate = useCallback((direction: 'up' | 'down' | 'left' | 'right') => {
-    if (focusedZone === 'topline') {
+  const handleNavigate = useCallback(
+    (direction: 'up' | 'down' | 'left' | 'right') => {
+      if (focusedZone === 'topline') {
+        if (direction === 'left') {
+          setFocusedTopLineItem((prev) => Math.max(0, prev - 1));
+        } else if (direction === 'right') {
+          setFocusedTopLineItem((prev) => Math.min(totalTopLineItems - 1, prev + 1));
+        } else if (direction === 'down') {
+          setFocusedZone('grid');
+        }
+        return;
+      }
+
+      // Inside grid
+      const pos = getSongPosition(focusedIndex);
+      if (!pos || rows.length === 0) return;
+
       if (direction === 'left') {
-        setFocusedTopLineItem((prev) => Math.max(0, prev - 1));
+        if (pos.col > 0) {
+          setFocusedIndex(focusedIndex - 1);
+          setFocusedCol(pos.col - 1);
+        }
       } else if (direction === 'right') {
-        setFocusedTopLineItem((prev) => Math.min(totalTopLineItems - 1, prev + 1));
+        const curRow = rows[pos.row];
+        if (curRow && pos.col < curRow.count - 1) {
+          setFocusedIndex(focusedIndex + 1);
+          setFocusedCol(pos.col + 1);
+        }
+      } else if (direction === 'up') {
+        if (pos.row === 0) {
+          // Up from any column of the top row reaches Search
+          setFocusedZone('topline');
+          setFocusedTopLineItem(visibleShelves.length + 1);
+        } else {
+          const prevRow = rows[pos.row - 1];
+          if (prevRow) {
+            const targetCol = Math.min(focusedCol, prevRow.count - 1);
+            setFocusedIndex(prevRow.startIndex + targetCol);
+          }
+        }
       } else if (direction === 'down') {
-        setFocusedZone('grid');
-      }
-      return;
-    }
-
-    // Inside grid
-    const pos = songPositions[focusedIndex];
-    if (!pos || gridRows.length === 0) return;
-
-    if (direction === 'left') {
-      const curRow = gridRows[pos.row];
-      const p = curRow.items.findIndex((it) => it.songIndex === focusedIndex);
-      if (p > 0) {
-        setFocusedIndex(curRow.items[p - 1].songIndex);
-        setFocusedCol(curRow.items[p - 1].col);
-      }
-    } else if (direction === 'right') {
-      const curRow = gridRows[pos.row];
-      const p = curRow.items.findIndex((it) => it.songIndex === focusedIndex);
-      if (p < curRow.items.length - 1) {
-        setFocusedIndex(curRow.items[p + 1].songIndex);
-        setFocusedCol(curRow.items[p + 1].col);
-      }
-    } else if (direction === 'up') {
-      if (pos.row === 0) {
-        // Up from any column of the top row reaches Search
-        setFocusedZone('topline');
-        setFocusedTopLineItem(visibleShelves.length + 1);
-      } else {
-        const prevRow = gridRows[pos.row - 1];
-        let best = prevRow.items[0];
-        prevRow.items.forEach((it) => {
-          if (Math.abs(it.col - focusedCol) < Math.abs(best.col - focusedCol)) {
-            best = it;
+        if (pos.row < rows.length - 1) {
+          const nextRow = rows[pos.row + 1];
+          if (nextRow) {
+            const targetCol = Math.min(focusedCol, nextRow.count - 1);
+            setFocusedIndex(nextRow.startIndex + targetCol);
           }
-        });
-        setFocusedIndex(best.songIndex);
+        }
       }
-    } else if (direction === 'down') {
-      if (pos.row < gridRows.length - 1) {
-        const nextRow = gridRows[pos.row + 1];
-        let best = nextRow.items[0];
-        nextRow.items.forEach((it) => {
-          if (Math.abs(it.col - focusedCol) < Math.abs(best.col - focusedCol)) {
-            best = it;
-          }
-        });
-        setFocusedIndex(best.songIndex);
-      }
-    }
-  }, [focusedZone, totalTopLineItems, visibleShelves.length, songPositions, focusedIndex, gridRows, focusedCol]);
+    },
+    [focusedZone, totalTopLineItems, visibleShelves.length, getSongPosition, focusedIndex, rows, focusedCol]
+  );
 
   // Action Registrations
   useAction('move', (dir) => handleNavigate(dir), { scope: 'screen' });
 
-  useAction('confirm', () => {
-    if (focusedZone === 'topline') {
-      if (focusedTopLineItem < visibleShelves.length) {
-        selectShelf(visibleShelves[focusedTopLineItem]);
-      } else if (focusedTopLineItem === visibleShelves.length) {
-        cycleSort();
-      } else if (focusedTopLineItem === visibleShelves.length + 1) {
-        setIsSearchOpen(true);
-      } else if (focusedTopLineItem === visibleShelves.length + 2) {
-        openTab('settings');
+  useAction(
+    'confirm',
+    () => {
+      if (focusedZone === 'topline') {
+        if (focusedTopLineItem < visibleShelves.length) {
+          selectShelf(visibleShelves[focusedTopLineItem]);
+        } else if (focusedTopLineItem === visibleShelves.length) {
+          cycleSort();
+        } else if (focusedTopLineItem === visibleShelves.length + 1) {
+          setIsSearchOpen(true);
+        } else if (focusedTopLineItem === visibleShelves.length + 2) {
+          openTab('settings');
+        }
+      } else {
+        handleSingSong();
       }
-    } else {
-      handleSingSong();
-    }
-  }, { scope: 'screen' });
+    },
+    { scope: 'screen' }
+  );
 
-  useAction('back', () => {
-    if (focusedZone === 'topline') {
-      setFocusedZone('grid');
-    }
-  }, { scope: 'screen' });
+  useAction(
+    'back',
+    () => {
+      if (focusedZone === 'topline') {
+        setFocusedZone('grid');
+      }
+    },
+    { scope: 'screen' }
+  );
 
   useAction('secondary', () => toggleFavorite(), { scope: 'screen' });
   useAction('search', () => setIsSearchOpen(true), { scope: 'screen' });
@@ -755,8 +999,12 @@ export function LibraryScreen() {
       activeShelf,
       sortIndex: SORT_STOPS.indexOf(currentSort),
       currentSort,
-      songs,
+      totalSongs,
+      renderedTilesCount: visibleSongIndices.length,
+      songMap,
+      songs: Array.from(songMap.values()),
       focusedIndex,
+      focusedCol,
       focusedZone,
       focusedTopLineItem,
       handleSingSong,
@@ -847,16 +1095,16 @@ export function LibraryScreen() {
     scrollOffset > 0 ? 'transparent 0, transparent 24px, #000 48px' : '#000 0';
   const maskStyle = `linear-gradient(to bottom, ${topFade}, #000 calc(100% - 34px), transparent 100%)`;
 
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
   return (
     <div className="w-full h-full relative" data-screen-type="new-stage">
       {/* Full-window screen color background */}
       <ScreenColor color={focusedSong?.screen_color || null} />
 
-      <Screen
-        variant="library"
-        topLine={renderTopLine()}
-        hints={hints}
-      >
+      <Screen variant="library" topLine={renderTopLine()} hints={hints}>
         <div className="w-full h-full relative">
           {/* Grid Viewport */}
           <div
@@ -883,10 +1131,10 @@ export function LibraryScreen() {
                 width: 1224,
                 height: totalHeight,
                 transform: `translateY(-${scrollOffset}px)`,
-                transition: 'transform 200ms cubic-bezier(.2,.8,.2,1)',
+                transition: prefersReducedMotion ? 'none' : 'transform 200ms cubic-bezier(.2,.8,.2,1)',
               }}
             >
-              {songs.length === 0 ? (
+              {totalSongs === 0 ? (
                 <div
                   style={{
                     display: 'flex',
@@ -905,51 +1153,66 @@ export function LibraryScreen() {
                 </div>
               ) : (
                 <>
-                  {/* Section labels and dividers */}
+                  {/* Virtualized Section labels and dividers */}
                   {isSectioned &&
-                    gridSections.map((sec, sIdx) => (
-                      <React.Fragment key={`sec-${sec.label}-${sIdx}`}>
-                        {sIdx > 0 && (
+                    visibleSections.map((sec, sIdx) => (
+                      <React.Fragment key={`sec-${sec.label}-${sec.firstIndex}`}>
+                        {sec.firstIndex > 0 && (
                           <SectionDivider top={sec.y - 40} width={1220} style={{ left: 0 }} />
                         )}
                         <SectionLabel label={sec.label} top={sec.y} width={140} style={{ left: 0 }} />
                       </React.Fragment>
                     ))}
 
-                  {/* Song Tiles */}
-                  {songs.map((song, idx) => {
-                    const pos = songPositions[idx];
+                  {/* Virtualized Song Tiles */}
+                  {visibleSongIndices.map((idx) => {
+                    const pos = getSongPosition(idx);
                     if (!pos) return null;
+                    const song = songMap.get(idx);
                     const isFoc = focusedZone === 'grid' && focusedIndex === idx;
 
                     return (
                       <div
-                        key={song.id}
+                        key={`tile-${idx}`}
+                        data-tile-index={idx}
+                        data-song-id={song?.id}
                         style={{
                           position: 'absolute',
                           left: pos.x,
                           top: pos.y,
-                          width: tileWidth,
+                          width: tw,
                         }}
                       >
-                        <SongTile
-                          song={song}
-                          focused={isFoc}
-                          width={tileWidth}
-                          onClick={() => {
-                            setFocusedIndex(idx);
-                            setFocusedCol(pos.col);
-                            setFocusedZone('grid');
-                            handleSingSong(song);
-                          }}
-                          onMouseEnter={() => {
-                            if (device === 'mouse') {
+                        {song ? (
+                          <SongTile
+                            song={song}
+                            focused={isFoc}
+                            width={tw}
+                            onClick={() => {
                               setFocusedIndex(idx);
                               setFocusedCol(pos.col);
-                            }
-                          }}
-                          onToggleFavorite={() => toggleFavorite(song)}
-                        />
+                              setFocusedZone('grid');
+                              handleSingSong(song);
+                            }}
+                            onMouseEnter={() => {
+                              if (device === 'mouse') {
+                                setFocusedIndex(idx);
+                                setFocusedCol(pos.col);
+                              }
+                            }}
+                            onToggleFavorite={() => toggleFavorite(song)}
+                          />
+                        ) : (
+                          <div
+                            className="ah-tile-skeleton"
+                            style={{
+                              width: tw,
+                              height: tw + 74,
+                              borderRadius: 'var(--radius-lg, 18px)',
+                              backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                            }}
+                          />
+                        )}
                       </div>
                     );
                   })}
@@ -981,24 +1244,23 @@ export function LibraryScreen() {
         onSelectLetter={(letter) => {
           setIsSearchOpen(false);
           if (letter === '#') {
-            const idx = songs.findIndex((s) => !/^[A-Z]/i.test(s.title));
-            if (idx >= 0) {
-              setFocusedIndex(idx);
+            const sec = gridSections.find((s) => s.label === '#');
+            if (sec) {
+              setFocusedIndex(sec.firstIndex);
+              adjustScroll(sec.firstIndex);
               setFocusedZone('grid');
             }
           } else {
-            const idx = songs.findIndex((s) =>
-              s.title.toUpperCase().startsWith(letter)
-            );
-            if (idx >= 0) {
-              setFocusedIndex(idx);
+            const sec = gridSections.find((s) => s.label.toUpperCase() === letter.toUpperCase());
+            if (sec) {
+              setFocusedIndex(sec.firstIndex);
+              adjustScroll(sec.firstIndex);
               setFocusedZone('grid');
             }
           }
         }}
-        totalMatches={songs.length}
+        totalMatches={totalSongs}
       />
     </div>
   );
 }
-
