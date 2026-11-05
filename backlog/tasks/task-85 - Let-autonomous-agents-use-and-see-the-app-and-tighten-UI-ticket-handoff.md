@@ -1,30 +1,41 @@
 ---
 id: TASK-85
-title: Let autonomous agents use and see the app, and tighten UI ticket handoff
+title: Move agent work to git worktrees and an Antigravity orchestrator
 status: In Progress
 assignee:
   - agent
 created_date: '2026-11-05T00:56:00Z'
-updated_date: '2026-11-05T07:35:00Z'
+updated_date: '2026-11-05T08:45:00Z'
 labels:
   - tooling
   - docs
 milestone: m-2
 dependencies: []
 modified_files:
+  - .gitignore
+  - .cursorrules
+  - AGENTS.md
+  - CLAUDE.md
+  - package.json
+  - backlog/config.yml
+  - scripts/task-agent.ts
+  - scripts/check-handoff.ts
+  - scripts/setup-worktree.ts
+  - scripts/verify.ts
+  - .agents/agents/orchestrator.md
+  - .agents/agents/implementer.md
+  - .agents/agents/reviewer.md
+  - .agents/rules/runs.md
+  - .agents/mcp_config.json
   - tools/dev-harness/test-library.ts
   - tools/dev-harness/tools.ts
   - tools/dev-harness/main.ts
   - tools/dev-harness/png.ts
-  - scripts/task-agent.ts
   - backlog/docs/screens/references/library/index.html
   - backlog/docs/screens/references/library/data.js
   - backlog/docs/process/doc-4 - Spec-Process.md
   - backlog/docs/screens/doc-7 - Screen-Spec-Template.md
   - backlog/docs/screens/doc-24 - Library-Screen-Spec.md
-  - AGENTS.md
-  - CLAUDE.md
-  - .cursorrules
   - >-
     backlog/decisions/decision-25 -
     Hand-off-UI-tickets-so-autonomous-agents-can-see-their-work.md
@@ -34,15 +45,17 @@ ordinal: 26000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-TASK-11 was discarded after a Flash agent shipped a Library it never looked at. Its session log shows 0 images opened, no harness tools in agy, no design reference, and an old brief. Gemini Flash codes all tasks autonomously, so tools, references, tickets and gates must be good enough for that. Post-mortem and rules go in a decision record.
+TASK-11 was discarded after a Flash agent shipped a Library it never looked at. Its session log shows 0 images opened, no harness tools, no design reference, and an old brief. Then jj proved a poor fit for agents. So the project moves to git and retires pnpm task and agy: an orchestrator in Antigravity delegates subtasks to Gemini 3.8 Flash High implementers in their own worktrees, and a run ends in one branch for the product owner to test by hand. Post-mortem and rules are in decision-25.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A launcher-started ui agent has the harness tools and receives screenshots as images
-- [x] #2 The launcher refuses needs-brief tickets, tickets differing from the base and ui tickets without references, and holds ui tickets without evidence
+- [x] #1 The repo uses git only: all earlier jj heads have branches, and no project instruction or script needs jj, agy or pnpm task
+- [x] #2 pnpm check-handoff refuses needs-brief, briefs differing from main, ui tickets without references, missing links, no acceptance criteria, unfinished outside dependencies and cycles, and prints the rounds
 - [x] #3 pnpm verify passes with the new harness tools and test songs
-- [ ] #4 A Flash pilot finds the misplaced card, the background not filling the window, the blank icons and the Click hints in the discarded Library unprompted
+- [ ] #4 In Antigravity with Flash 3.8 High, an implementer gets its own worktree, inherits the model, drives the harness in that worktree, and receives screenshots as images, without asking for permission
+- [ ] #5 A dry run with subtasks 1 and 2 in parallel and 3 needing both ends in one branch containing all three
+- [ ] #6 A reviewer finds the misplaced card, the background not filling the window, the blank icons and the Click hints in archive/library-attempt, unprompted
 <!-- AC:END -->
 
 ## Definition of Done
@@ -58,4 +71,6 @@ TASK-11 was discarded after a Flash agent shipped a Library it never looked at. 
 
 <!-- SECTION:NOTES:BEGIN -->
 Launcher gates tested in a throwaway repo with a fake agent. pnpm verify passed; one earlier failure in test-score came from the machine sleeping during the run. The pilot has to be run by the product owner, because the sandbox blocks starting agy with --dangerously-skip-permissions and npx downloads; Playwright MCP flags are untested until then.
+
+Moved from jj on 2026-11-05. Branches agent-handoff and archive/* hold all earlier heads; .jj is backed up at ../karaoke_ai.jj-backup. The launcher's handoff gates moved to check-handoff, tested in a throwaway repo. Backlog's CLI reads only the local checkout, so a status on another branch doesn't show in task view or list even with checkActiveBranches on. Antigravity runs have to be started by the product owner.
 <!-- SECTION:NOTES:END -->

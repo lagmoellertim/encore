@@ -19,6 +19,7 @@ This repository uses **`AGENTS.md`** as the single source of truth for architect
    - Record the ticket's findings in its final summary and mark it Done in the same commit.
    - Commit immediately after verification with conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`).
    - Commit only your own changes: stage paths explicitly and leave other uncommitted work untouched.
+   - Edit files only in a git worktree, never in the main checkout.
 
 <!-- groma:start -->
 ## Groma

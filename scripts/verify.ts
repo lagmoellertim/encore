@@ -159,7 +159,7 @@ async function main() {
   console.log('===> [4/4] Running Dev Harness suites and native WebDriver test in parallel...');
   const stageEnv: NodeJS.ProcessEnv = { ...env, AURA_SKIP_BUILD: '1' };
   const runs = [
-    ...['test-input-router', 'test-focus-manager', 'test-shell', 'test-mic-registry', 'smokewalk', 'test-score'].map((suite) =>
+    ...['test-input-router', 'test-focus-manager', 'test-shell', 'test-mic-registry', 'smokewalk'].map((suite) =>
       runBuffered(suite, [`tools/dev-harness/${suite}.ts`], { ...stageEnv, AURA_HARNESS_INSTANCE: suite })
     ),
     runBuffered('native e2e', ['scripts/test-tauri-ui.ts'], stageEnv),
@@ -168,6 +168,16 @@ async function main() {
   if (failed.length > 0) {
     throw new Error(`Failed: ${failed.map((r) => r.name).join(', ')}`);
   }
+
+  // test-score sings in real time against a fake mic, so machine load lowers its score (TASK-86).
+  // It runs alone, and gets one retry because other worktrees may still be busy.
+  const scoreEnv = { ...stageEnv, AURA_HARNESS_INSTANCE: 'test-score' };
+  let score = await runBuffered('test-score', ['tools/dev-harness/test-score.ts'], scoreEnv);
+  if (!score.ok) {
+    console.log('===> [test-score] Retrying once, because this test is sensitive to machine load (TASK-86).');
+    score = await runBuffered('test-score', ['tools/dev-harness/test-score.ts'], scoreEnv);
+  }
+  if (!score.ok) throw new Error('Failed: test-score');
 
   console.log('===> All verification checks PASSED!');
 }

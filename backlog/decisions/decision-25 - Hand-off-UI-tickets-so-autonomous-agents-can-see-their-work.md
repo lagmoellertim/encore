@@ -1,6 +1,6 @@
 ---
 id: decision-25
-title: Hand off UI tickets so autonomous agents can see their work
+title: Run tickets through autonomous agents that can see their work
 date: '2026-11-05T01:22:00Z'
 status: accepted
 ---
@@ -18,16 +18,19 @@ The agent's session log showed why:
 
 ## Decision
 
-Gemini Flash codes all tickets, fully autonomously. A contradiction or gap that reaches the coding agent is a planning and handoff failure, so we fix the handoff rather than the agent's model or its ability to ask.
+Gemini 3.8 Flash High does all agent work, fully autonomously. A contradiction or gap that reaches an agent is a planning and handoff failure, so we fix the handoff rather than asking the agent to stop and ask.
 
-1. The planner walks "Ready for agent" in [doc-4](../docs/process/doc-4%20-%20Spec-Process.md) before handing off, and tickets stay small enough to finish in one session.
-2. Agents on `ui` tickets use and look at the real app through the harness, and get the images and prototype they should match, committed with the spec.
-3. `ui` tickets need screenshots as evidence, an independent review and product owner approval before they land.
-4. If sources still disagree, the agent follows the approved spec, then the ticket, then other documents, and reports it.
+1. We use git and worktrees. jj didn't work well for agents, and `pnpm task` and the `agy` launcher are retired.
+2. Any agent that edits files works in a worktree, created by Antigravity. An orchestrator delegates each subtask to an implementer, in the order set by Backlog dependencies.
+3. A run ends in a `run/<ticket>` branch. The product owner tests it by hand and merges it.
+4. The planner walks "Ready for agent" in [doc-4](../docs/process/doc-4%20-%20Spec-Process.md) before a run, and tickets stay small enough to finish in one session.
+5. Agents on `ui` tickets use and look at the real app through the harness, and get the images and prototype they should match, committed with the spec. A separate reviewer checks the result.
+6. If sources still disagree, the agent follows the approved spec, then the ticket, then other documents, and reports it.
 
 ## Consequences
 
-- `pnpm task` refuses incomplete handoffs and doesn't land `ui` tickets by itself. Run `pnpm task <id> --land` after review.
-- Each `ui` run adds session-only MCP servers to the global `agy` list and removes them afterwards.
+- Agent behavior lives in `.agents/`, and `pnpm check-handoff` refuses incomplete briefs.
+- Without the launcher, nothing forces agents to follow these steps. The branch only reaches `main` through the product owner's manual test, which is the final gate.
+- Each worktree builds separately, so a run is limited to 3 implementers at once.
 - Tests still can't judge how a screen looks, so review stays necessary.
 - A headless window doesn't run animations or transitions, so these have to be judged with a visible window.

@@ -114,10 +114,10 @@ server.tool(
 // 4. app_status
 server.tool(
   'app_status',
-  'Check running status, uptime, PID, and crash diagnostics',
+  'Check running status, uptime, PID, crash diagnostics, and which checkout this server acts on (repo_root)',
   {},
   async () => {
-    const res = tools.appStatus();
+    const res = { ...tools.appStatus(), repo_root: repoRoot };
     return {
       content: [{ type: 'text', text: JSON.stringify(res, null, 2) }],
     };

@@ -17,7 +17,7 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 | Task | Command | Notes |
 | :--- | :--- | :--- |
 | Find project knowledge | `backlog search "<query>" --plain` | Tickets, documents and decisions together. See §11. |
-| Verify everything | `pnpm verify` | Rust tests → bindings freshness → frontend build + bundle leak check → dev harness self-test → harness suites (input router, focus, shell, mic registry, smoke walk) and native UI test in parallel. The self-test does the build; the parallel stage runs with `AURA_SKIP_BUILD=1` because any `cargo build`, even a no-op, deletes and recreates the binary. About 1 min warm; failing runs print their output (`VERIFY_VERBOSE=1` prints all). Run before every commit. |
+| Verify everything | `pnpm verify` | Rust tests → bindings freshness → frontend build + bundle leak check → dev harness self-test → harness suites (input router, focus, shell, mic registry, smoke walk) and native UI test in parallel → the scoring test alone. The self-test does the build; the parallel stage runs with `AURA_SKIP_BUILD=1` because any `cargo build`, even a no-op, deletes and recreates the binary. About 1 min warm; failing runs print their output (`VERIFY_VERBOSE=1` prints all). Run before every commit. |
 | Rust tests | `cargo test --workspace` | Single crate: `cargo test -p karaoke-core`. |
 | Frontend build | `pnpm --filter aura-desktop build` (or `npm --prefix apps/desktop run build`) | `tsc && vite build`; must pass with 0 errors. |
 | Dev harness self-test | `pnpm harness:selftest` (or `node tools/dev-harness/selftest.ts`) | Self-test exercising lifecycle, UI tools, screenshot, and console logs. |
@@ -25,7 +25,8 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 | Native UI test | `pnpm test:e2e` | Builds `aura-karaoke` (debug) and runs WebdriverIO (`wdio.conf.ts`, specs in `tests/e2e/`) against the real Tauri binary. Headless and muted by default; `AURA_HEADLESS=0 pnpm test:e2e` shows the window. |
 | Check release bundle | `pnpm check-release` | Verifies production release build strips all debug commands, state inspection, and HUD. The release build goes to the **main checkout's** `target/release`, shared by all worktrees. |
 | Prune build cache | `pnpm prune-target` (`--force` to prune now) | Cargo never deletes old build variants, so `target/debug` grows by GBs a day. Over the limit (`AURA_TARGET_LIMIT_GB`, default 8) it cleans the workspace crates, then the whole dev profile if needed; next build ~2 min. Runs at the start of `pnpm verify`. |
-| Run a ticket with an agent | `pnpm task <id>` (`--headless`, `--base <bookmark>`) | Creates `.workspace/task-<id>` on `main`, starts the Antigravity CLI there without permission prompts, and tells it to implement the ticket. The agent closes by itself when its turn ends, then a finished ticket is stacked on `main`, `main` moves and the workspace is deleted. If it isn't finished, the workspace stays; run the same command to resume. |
+| Run a ticket with agents | In Antigravity, select Gemini 3.8 Flash High and say `Run TASK-<id>` | An orchestrator and its subagents work in their own worktrees and end in a `run/<ticket>` branch to test by hand. See "Agent runs" in the [Spec Process](backlog/docs/process/doc-4%20-%20Spec-Process.md). |
+| Check a ticket can be handed off | `pnpm check-handoff <id>` | Checks a ticket and its subtasks, and prints the rounds to run them in. |
 | Run the app | `cargo run --bin aura-karaoke` (or `npm start`) | Native app with audio capture, playback and video. |
 | Frontend only | `pnpm --filter aura-desktop dev` (or `npm --prefix apps/desktop run dev`) | Vite on :5173, no Tauri IPC (most features won't work). Use for the component gallery at `/?ah-gallery`. |
 | Regenerate design tokens | `pnpm --filter aura-desktop tokens` (or `npm --prefix apps/desktop run tokens`) | After editing `apps/desktop/src/design-system/tokens.json`. |
@@ -42,10 +43,10 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
    - Cross-platform check: walk the platform checklist in [Platforms](backlog/docs/engineering/doc-9%20-%20Platforms.md).
 3. **Record findings:** when a ticket lands, its final summary (`backlog task edit <id> --final-summary "..."`) says what was done, deviations from the plan, measurements and follow-ups, in the same commit. A ticket without one isn't done.
 4. **Commit immediately after verification** with conventional commits: `feat(<scope>):`, `fix(<scope>):`, `refactor(<scope>):`, `docs(<scope>):`, `test(<scope>):`.
-5. **Commit only your own changes.** If the tree already has someone else's uncommitted work, leave it alone: name your paths explicitly (`jj commit <paths> -m "..."`), never a bare `jj commit`, which takes the whole working copy. If a check fails because of that other work, say so instead of "fixing" it.
+5. **Commit only your own changes.** Stage your paths by name (`git add <paths>`), never `git add -A` or `git commit -a`. If a check fails because of someone else's work, say so instead of "fixing" it.
 6. Don't commit debug artifacts (`debug_singing_*.wav`, `debug_pitch_trace_*.json` in `<app_data_dir>/debug/`, produced by F9).
-7. **Use jj only, never git commands.** All version control goes through jj (`jj status`, `jj diff`, `jj log`, `jj commit`), including read-only checks. The repo also has git alongside jj, so git commands will still appear to work: don't use them.
-8. **Tickets live in `backlog/`** and are managed with the Backlog.md CLI or its MCP server (§11). Use those to change them, not manual edits. Find work with `backlog task list --ready -s "To Do" -a agent --plain` from an up-to-date checkout of `main`, and read a ticket with `backlog task view <id> --plain`. Move it to In Progress when you start, check off acceptance criteria and the Definition of Done only with evidence, and mark it Done in the same commit as its code, so a ticket is Done exactly when its code is on `main`; dependents become ready from that point. Add new tickets on top of `main`, one change at a time, so IDs don't collide. A ticket labelled `needs-brief` gets its final brief before work starts. A screen ticket depends on its spec ticket, so it can't become ready before the product owner has approved that spec; never write or approve a spec on your own.
+7. **Edit files only in a git worktree, never in the main checkout.** This covers code, docs and tickets, for every agent; read-only work can stay in the main checkout. Antigravity agents get a worktree with `workspace: "branch"`. Finished work reaches `main` through a branch that the product owner merges. Never push.
+8. **Tickets live in `backlog/`** and are managed with the Backlog.md CLI or its MCP server (§11). Use those to change them, not manual edits. Find work with `backlog task list --ready -s "To Do" -a agent --plain`, and read a ticket with `backlog task view <id> --plain`. Move it to In Progress when you start, check off acceptance criteria and the Definition of Done only with evidence, and mark it Done in the same commit as its code. Only the planner creates tickets, one change at a time on top of `main`, so IDs don't collide. A ticket labelled `needs-brief` gets its final brief before work starts. A screen ticket depends on its spec ticket, so it can't become ready before the product owner has approved that spec; never write or approve a spec on your own.
 
 ---
 
@@ -85,9 +86,10 @@ karaoke_ai/
 │       ├── hooks/                  # useGameInput (thin adapter over useAction), useSettings, useAudioPreview
 │       ├── services/               # api.ts (typed IPC wrappers over ipc/bindings.ts)
 │       └── audio/gameAudio.ts      # UI sound effects (dispatched to Rust AudioEngine sfx bus)
+├── .agents/                        # Antigravity: orchestrator, implementer and reviewer agents, rules, MCP config
 ├── tools/dev-harness/              # Standalone MCP test harness & WebDriver automation (main.ts, selftest.ts, smokewalk.ts)
 ├── tests/e2e/                      # WebdriverIO specs against the native binary (wdio.conf.ts at the root)
-├── scripts/                        # TypeScript scripts: verify.ts, test-tauri-ui.ts, check-release.ts, prune-target.ts, release-target.ts, setup-worktree.ts, clean-targets.ts, task-agent.ts
+├── scripts/                        # TypeScript scripts: verify.ts, test-tauri-ui.ts, check-release.ts, prune-target.ts, release-target.ts, setup-worktree.ts, clean-targets.ts, check-handoff.ts
 └── backlog/                        # Backlog.md: the primary project knowledge base (§11)
     ├── config.yml                  # Statuses, labels, project Definition of Done
     ├── tasks/                      # Tickets, grouped into phases by milestone (archive/ keeps retired ones)
@@ -132,7 +134,7 @@ The dev harness (`tools/dev-harness/`) runs as a standalone MCP server outside t
 | `inject_pitch` | Inject synthetic pitch packets (debug builds only) |
 | `record_voice_sample` | Record voice debug WAV to `<app_data_dir>/debug/` |
 
-**Look at the screen.** Tests check text and routes, not what a screen looks like, so UI work needs real screenshots at several window sizes. A headless window doesn't run animations, transitions or `requestAnimationFrame`: to judge colors, motion or anything that changes over time, use `app_start` with `headless: false`. `pnpm task` registers the harness for the `agy` agent on `ui` tickets, as `aurakaraoke-task-<id>`; `agy` doesn't read `.mcp.json`.
+**Look at the screen.** Tests check text and routes, not what a screen looks like, so UI work needs real screenshots at several window sizes. A headless window doesn't run animations, transitions or `requestAnimationFrame`: to judge colors, motion or anything that changes over time, use `app_start` with `headless: false`. Antigravity gets the harness from `.agents/mcp_config.json`, not `.mcp.json`; `app_status` reports which checkout a server acts on as `repo_root`.
 
 ---
 
@@ -288,11 +290,11 @@ The `backlog` MCP server (registered in `.mcp.json` and `opencode.json`) offers 
 - **Backlog IDs only.** Refer to work as `TASK-<n>`, documents as `doc-<n>` and decisions as `decision-<n>`. Don't invent numbering schemes, and don't put an ID in a title.
 - **Everything has one home.** A finding goes in its ticket's final summary. A choice that outlives its ticket becomes a decision record. Reference material goes in a document. Phase-level goals and rules go in the milestone. Don't start a separate markdown file under `docs/`.
 - **Write a ticket as a work order for a stranger:** why it exists in the description, testable outcomes as acceptance criteria, links in `--doc` / `--ref`, order in `--dep`, the phase in `-m`. New tickets inherit the project Definition of Done from `config.yml`.
-- **Hand off for an autonomous coding agent:** Gemini Flash codes every ticket without asking questions, so walk "Ready for agent" in the [Spec Process](backlog/docs/process/doc-4%20-%20Spec-Process.md) before assigning `agent`. Screen tickets also follow its "UI tickets" section.
+- **Hand off for autonomous agents:** Gemini 3.8 Flash High does all the agent work without asking questions, so walk "Ready for agent" in the [Spec Process](backlog/docs/process/doc-4%20-%20Spec-Process.md) before assigning `agent`. Screen tickets also follow its "UI tickets" section.
 - **Assignees:** only `agent` and `human`. `agent` can be picked up, `human` can't. The project has one human, who is also the product owner, so specs and approvals are `human` too. A ticket with no assignee isn't briefed yet (label `needs-brief`); assign it `agent` once its brief is final. We don't use Backlog drafts, because a draft's ID changes when it's promoted and dependencies on it break.
 - **Change things through the CLI or MCP, not by hand.** The one exception: the CLI only sets a decision's title and status, so after `backlog decision create` you fill in its Context, Decision and Consequences in the file.
 - **Retire instead of deleting:** `backlog task archive` for canceled or duplicate tickets, `backlog doc archive` for documents that no longer apply. `backlog cleanup` archives old Done tickets.
-- **After merging workspaces,** run `backlog doctor`: it reports duplicate IDs and dependency cycles.
+- **After merging branches,** run `backlog doctor`: it reports duplicate IDs and dependency cycles.
 
 <!-- groma:start -->
 ## Groma

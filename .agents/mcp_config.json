@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "aurakaraoke": {
+      "command": "node",
+      "args": ["tools/dev-harness/main.ts"]
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest", "--headless", "--isolated", "--allow-unrestricted-file-access"]
+    }
+  }
+}

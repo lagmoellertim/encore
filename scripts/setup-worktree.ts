@@ -152,6 +152,10 @@ async function main() {
     });
   }
 
+  // The Rust crate can't compile without the built frontend, so a fresh worktree needs it before cargo test.
+  console.log('\n===> [Worktree Setup] Building the frontend...');
+  execSync('pnpm --filter aura-desktop build', { stdio: 'inherit' });
+
   if (sccacheCheck.ok) {
     console.log('\n===> [Worktree Setup] Current sccache statistics:');
     try {

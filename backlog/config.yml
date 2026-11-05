@@ -1,7 +1,7 @@
 project_name: "AuraKaraoke"
 default_status: "To Do"
 statuses: ["To Do", "In Progress", "Done"]
-labels: ["audio","pitch","ui","shell","input","store","library","tooling","docs","spec","design","hardware","platform","scoring","plugins","session","needs-brief"]
+labels: ["audio", "pitch", "ui", "shell", "input", "store", "library", "tooling", "docs", "spec", "design", "hardware", "platform", "scoring", "plugins", "session", "needs-brief"]
 definition_of_done: ["pnpm verify passes", "Platform checklist in the Platforms doc is walked", "UI work: the full app is exercised through the dev harness and the Definition of Done in the UI/UX Guidelines doc is walked", "Final summary records what landed and any deviations and measurements and follow-ups", "Ticket is marked Done in the same conventional commit as its code and that commit names only your own paths"]
 date_format: yyyy-mm-dd
 max_column_width: 20
@@ -9,8 +9,8 @@ auto_open_browser: true
 default_port: 6420
 remote_operations: false
 auto_commit: false
-filesystem_only: true
+filesystem_only: false
 bypass_git_hooks: false
-check_active_branches: false
+check_active_branches: true
 active_branch_days: 30
 task_prefix: "task"

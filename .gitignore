@@ -49,3 +49,5 @@ library_folders.json
 /target/dev-harness/
 /songs/
 
+# Local git worktrees
+/.worktrees/
