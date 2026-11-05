@@ -22,7 +22,7 @@ The Settings Console (`ConsoleSettingsDeck.tsx`) provides a 10-foot TV-optimized
   * **Right Interactive Deck**:
     * Contextual controls matching the selected category.
 * **Key Category Modules**:
-  * **Microphones (`mics`)**: Hardware device picker, channel routing, live VU test meter. *(Mic monitoring and vocal FX were removed in aura-y5r.11).*
+  * **Microphones (`mics`)**: Hardware device picker, channel routing, live VU test meter. *(Mic monitoring and vocal FX were removed in bd-p0.11).*
   * *(Historical note: Vocal FX (`vocalfx`) and Echo Canceller (`echo`) were removed in Phases 0.10 and 0.11).*
   * **Latency Calibration (`latency`)**: Stepper for hardware mic input delay ($0 - 200\text{ms}$) with visual sync guide.
   * **Song Library (`library`)**: Folder manager, directory picker, library re-indexing.

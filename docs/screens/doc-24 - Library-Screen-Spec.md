@@ -12,7 +12,7 @@ tags:
 
 > The home screen: find a song and start it. Derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md) §5.2 and decided in product-owner prototype reviews on 2026-11-04. Rules: [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md). Components: [Design System](../design/doc-6%20-%20Design-System.md). Where this spec differs from the [Shell spec](doc-8%20-%20Shell-Screen-Spec.md) or [Input Map](../product/doc-3%20-%20Input-Map-and-Domain-Model.md), see "Changes to other documents".
 
-**Status:** approved 2026-11-04 · planned (aura-ccq.11) · **Reference:** [interactive prototype](references/library/index.html) and [screenshots](references/library/screens/), with generated covers instead of the album art used in the reviews, so their colors differ from what was reviewed. The screen color transition in its source (`applyBg`) is the approved behavior. Search is specified by aura-ccq.18; the empty, scanning and broken-song states by aura-ccq.19.
+**Status:** approved 2026-11-04 · planned (bd-p2.11) · **Reference:** [interactive prototype](references/library/index.html) and [screenshots](references/library/screens/), with generated covers instead of the album art used in the reviews, so their colors differ from what was reviewed. The screen color transition in its source (`applyBg`) is the approved behavior. Search is specified by bd-p2.18; the empty, scanning and broken-song states by bd-p2.19.
 
 ## Purpose
 
@@ -101,7 +101,7 @@ The vivid color carries over to Get Ready. The bottom of the gradient is the sam
 | Sort or Random feedback | `JumpFlash` (new; the short label shown after a sort or jump). A timer removes it, not a CSS animation, because Reduce motion turns animations off. |
 | Hint bar | `HintBar`, `InputGlyph` |
 
-**New components needed:** `ShelfBar`, `CoverGrid`, `SectionLabel`, `SongDetailCard`, `ScreenColor`, `JumpFlash`, plus a `library` variant of `Screen`. Search and state components come from aura-ccq.18 and aura-ccq.19.
+**New components needed:** `ShelfBar`, `CoverGrid`, `SectionLabel`, `SongDetailCard`, `ScreenColor`, `JumpFlash`, plus a `library` variant of `Screen`. Search and state components come from bd-p2.18 and bd-p2.19.
 
 **Changes to existing components:**
 
@@ -135,7 +135,7 @@ The vivid color carries over to Get Ready. The bottom of the gradient is the sam
 | `edition`, `has_video` and part names on `SongSummary`; play count on `SongDetail`; a `creator` field on the song record | Tile and card details; UltraStar's creator is parsed but not stored |
 | Store the screen color per song; compute it during scan | Screen color |
 
-`library_letters` and the `decade:`, `genre:` and `language:` shelves aren't used by this screen. Keep or remove them in aura-ccq.11.
+`library_letters` and the `decade:`, `genre:` and `language:` shelves aren't used by this screen. Keep or remove them in bd-p2.11.
 
 ## Input mapping
 
@@ -145,7 +145,7 @@ The vivid color carries over to Get Ready. The bottom of the gradient is the sam
 | Sing focused song | A | Enter | Click tile |
 | Back | B: closes the overlay; otherwise nothing | Esc | Right-click: same |
 | Favorite | X | F | Heart on hovered tile |
-| Search (aura-ccq.18) | Y | `/`, Cmd/Ctrl+F | Search icon |
+| Search (bd-p2.18) | Y | `/`, Cmd/Ctrl+F | Search icon |
 | Random | Menu | R | Click "Random" in the hint bar |
 | Previous / next shelf | LB / RB | Q / E | Click a shelf |
 | Next sort | View | S | Sort button |
@@ -190,10 +190,10 @@ A jump focuses the group's first song and briefly flashes its label.
 - **Regions:** top line and grid. Up from the top row goes to the Search icon, so Search is one press away from any column. Left and Right move along the top line; Down returns to the grid at the song last focused. Top-line focus doesn't wrap. The card isn't focusable.
 - **Grid movement:** straight lines, no wrapping. Down into a shorter row goes to the nearest column, and the original column is remembered for the next move. Left at the start of a row and Right at its end do nothing.
 - **Focus memory:** shelf, sort, focus and scroll are kept for the session across Settings and Get Songs.
-  - Back from Get Ready returns to where you came from, including search with its query (aura-ccq.18).
+  - Back from Get Ready returns to where you came from, including search with its query (bd-p2.18).
   - After Results, return to the same shelf and focus the song just sung if it's on that shelf; otherwise focus the song that was last focused there.
   - Changing the shelf or sort goes to the first song.
-- **Disappearing focus:** next song, else previous song, else the shelf's empty state (aura-ccq.19). Unfavoriting on Favorites follows this rule; the shelf stays selected until you leave it.
+- **Disappearing focus:** next song, else previous song, else the shelf's empty state (bd-p2.19). Unfavoriting on Favorites follows this rule; the shelf stays selected until you leave it.
 - **Empty shelves:** hidden from the top line and skipped by LB/RB, except a shelf you are currently on. All songs always shows.
 - **Loops:** LB/RB don't wrap, matching Shell tabs.
 
@@ -203,7 +203,7 @@ This screen shows no mics or players, so 1, 2, 4 or 8 singers and any party size
 
 ## States
 
-Empty library, scanning, empty shelves and broken songs are specified by aura-ccq.19. Search states are specified by aura-ccq.18. Until those land, the first version does this:
+Empty library, scanning, empty shelves and broken songs are specified by bd-p2.19. Search states are specified by bd-p2.18. Until those land, the first version does this:
 
 - **No songs, scanning, empty shelf:** one plain centered line of text saying so.
 - **Broken song:** selecting it shows a toast with the reason.
@@ -233,12 +233,12 @@ Approved by the product owner on 2026-11-04. The document changes were applied o
 
 | Document or ticket | Change |
 | --- | --- |
-| [Shell spec](doc-8%20-%20Shell-Screen-Spec.md) and aura-ccq.3's header | The Library replaces the full header with the top line: no tabs or mic strip, top line in the focus graph, LB/RB switch shelves. Settings is reached from the gear. Settings' own header and how Get Songs is reached in Phase 3 need updating. |
+| [Shell spec](doc-8%20-%20Shell-Screen-Spec.md) and bd-p2.3's header | The Library replaces the full header with the top line: no tabs or mic strip, top line in the focus graph, LB/RB switch shelves. Settings is reached from the gear. Settings' own header and how Get Songs is reached in Phase 3 need updating. |
 | [Input Map](../product/doc-3%20-%20Input-Map-and-Domain-Model.md), [UX Concept](../product/doc-1%20-%20UX-Concept.md) §4, §5.2, §9 | Menu means Random on the Library and Mic check elsewhere. View cycles a new sort list. No letter rail. Decade, genre and language shelves are out of v1. |
 | [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md) | Exceptions: hover-only empty heart (X and F remain); no direct section jump for mouse users. A screen color comes from artwork, outside `tokens.json`; `screen-default` and `card-veil` are added to it. |
 | [Design System](../design/doc-6%20-%20Design-System.md) | New components, the `SongTile` change and the screen-color rule. |
-| Get Ready spec (aura-ccq.8) | Uses the Library's screen color. Owns the "Set up mics" path and keeps Menu as Mic check. |
-| aura-an1.2 | Include sectioned scrolling and screen-color performance at 10,000 songs and on TV-level hardware. |
+| Get Ready spec (bd-p2.8) | Uses the Library's screen color. Owns the "Set up mics" path and keeps Menu as Mic check. |
+| bd-p6.2 | Include sectioned scrolling and screen-color performance at 10,000 songs and on TV-level hardware. |
 
 ## Decisions (2026-11-04, 11 and 12 on 2026-11-05)
 
@@ -252,9 +252,9 @@ Approved by the product owner on 2026-11-04. The document changes were applied o
 8. Random on Menu for now; it moves focus and previews. Mouse users click its hint-bar entry, for now.
 9. A song with no preview position starts its preview 30% of the way in.
 10. Existing kit text below the 20 px minimum stays unchanged here: `StatTile` overline at 16 px, `Tag` at 19 px and the "DUET" badge at 14 px.
-11. Search moves to aura-ccq.18, and empty, scanning and broken-song states to aura-ccq.19, each with its own prototype.
+11. Search moves to bd-p2.18, and empty, scanning and broken-song states to bd-p2.19, each with its own prototype.
 12. The window fills with no black bars and no separate prototype; unusual aspect ratios may look wrong for now.
 
 ## Open questions
 
-None. Search and the screen states are open in aura-ccq.18 and aura-ccq.19.
+None. Search and the screen states are open in bd-p2.18 and bd-p2.19.

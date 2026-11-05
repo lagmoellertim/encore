@@ -22,7 +22,7 @@ Specs are product decisions: they need the product owner, and an agent never wri
 
 ## Ready for agent
 
-Gemini 3.8 Flash High does all agent work, fully autonomously: nobody answers questions during a run. A contradiction or gap that reaches the coding agent is a planning and handoff failure (`aura-jl1`), so the planner checks all of this before a ticket gets the `agent` assignee:
+Gemini 3.8 Flash High does all agent work, fully autonomously: nobody answers questions during a run. A contradiction or gap that reaches the coding agent is a planning and handoff failure (`bd-jl1`), so the planner checks all of this before a ticket gets the `agent` assignee:
 
 - **Spec against code:** every icon, key, component and piece of data the spec names exists or is listed as new work.
 - **No contradictions:** the ticket, spec, linked documents and code agree. Resolve any conflict with the product owner, and apply the spec's "Changes to other documents" first.

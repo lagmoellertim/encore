@@ -38,7 +38,7 @@ The frontend does visualization, UI, UX and presentation. Everything that comput
 | **Scoring** (note hits, golden notes, combo, accuracy, rating) | Hand-written in `GameplayView` (`noteHitsRef`, `calculateRating`); `karaoke-core::ScoreCalculator` exists but **is not used by the app** | One Rust scorer per mic slot, with difficulty tolerances and key transpose. Emits live score updates and the final result. |
 | **Persistence**: mics, latency, difficulty, volumes, UI SFX, highway layout, scores, favorites, last key, profiles, sessions | 10 `localStorage` keys in 4 files, incl. two competing latency keys (`aura_latency_offset`, `aurakaraoke_mic_latency`) | One Rust store in the app data dir (SQLite). No migration; old local data is dropped. |
 | **Library queries**: search, fuzzy match, shelves, sort, filters | `.filter()` chains in `SongSelectionStage` | Rust query API (works at 10k songs); the frontend asks for "shelf X, sorted by Y, page Z". |
-| **All audio**: song playback, library preview, key preview, UI sounds | Song in Rust; preview via two `HTMLAudioElement`s; UI sounds via Web Audio | One Rust `AudioEngine` with a single output stream and buses (music, preview, sfx); the webview plays nothing (aura-y5r.19). Key preview uses the same preview source with the Rust pitch shifter. |
+| **All audio**: song playback, library preview, key preview, UI sounds | Song in Rust; preview via two `HTMLAudioElement`s; UI sounds via Web Audio | One Rust `AudioEngine` with a single output stream and buses (music, preview, sfx); the webview plays nothing (bd-p0.19). Key preview uses the same preview source with the Rust pitch shifter. |
 | **Downloads**: queue, progress, validation, library insert | Frontend calls the plugin and waits | Rust download manager, emits progress events; the frontend only shows the tray. |
 | **Session / profile / record logic** | — | Rust. |
 | **IPC types** | Hand-written duplicates in `types.ts` (400 lines) | Generated from Rust (e.g. `tauri-specta` or `ts-rs`), so the contract can't drift. |
@@ -94,7 +94,7 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 | Out-of-scope features | Vocal FX, echo canceller + room calibration, mic monitoring ("hear yourself"), AI lyric sync / LRCLIB (`karaoke-ai-sync`). |
 | Debug tooling | Telemetry HUD (D), F9 voice recorder, pitch trace writer: always on; `debug_pitch_trace.json` is committed in the repo root. |
 | Tests | 33 Rust tests, one e2e spec, no frontend unit tests; the pitch invariants are untested. |
-| Plugins | JSON-RPC host plus a Python USDB/YouTube plugin, built without a plan; protocol has `search` and `download` only. Removed in aura-y5r.16. |
+| Plugins | JSON-RPC host plus a Python USDB/YouTube plugin, built without a plan; protocol has `search` and `download` only. Removed in bd-p0.16. |
 | Uncommitted song-select work | Discarded 2026-11-02. |
 
 ---

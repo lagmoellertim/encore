@@ -12,7 +12,7 @@ tags:
 
 > The frame around every screen: header, hint bar, overlays and toasts. Derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md) §4 and §5.8, input map from [Input Map and Domain Model](../product/doc-3%20-%20Input-Map-and-Domain-Model.md). Rules: [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md). Components: [Design System](../design/doc-6%20-%20Design-System.md).
 
-**Status:** approved 2026-11-02 · planned (`apps/desktop/src/shell/`, aura-259.11 + aura-ccq.3) · **Design:** not designed — built from guidelines
+**Status:** approved 2026-11-02 · planned (`apps/desktop/src/shell/`, bd-p1.11 + bd-p2.3) · **Design:** not designed — built from guidelines
 
 ## Purpose
 
@@ -70,7 +70,7 @@ Status order, right to left: download badge, mic strip, session chip. Gaps 24 px
 
 Up to 8 dots render at full size (40 px). From 9 mics on, dots shrink to fit the 420 px (down to 28 px at 12 mics); beyond 12 the strip grows left into the free middle. The number stays on every dot. The whole strip is one click target that opens Mic check.
 
-The header never takes its own mic lease: levels show only while the screen underneath holds one (concept §4, aura-259.5).
+The header never takes its own mic lease: levels show only while the screen underneath holds one (concept §4, bd-p1.5).
 
 **Hint bar.** `HintBar` pinned at the bottom, 4–6 hints in this order: the screen's confirm action, secondary / search, jumps / sort, Mic check, Back. Back is left out where it does nothing (Library). Tab switching isn't listed: the `TabBar` shows its own LB/RB glyphs.
 
@@ -90,18 +90,18 @@ The header never takes its own mic lease: levels show only while the screen unde
 | Confirm dialog | `Overlay` + `Button` ×2 |
 | Toasts | `Toast` (new) |
 
-New components needed: `MicStrip`, `Overlay`, `Toast` and the `Screen` header variants in aura-ccq.3; `DownloadBadge` with Phase 3, `SessionChip` with Phase 5.
+New components needed: `MicStrip`, `Overlay`, `Toast` and the `Screen` header variants in bd-p2.3; `DownloadBadge` with Phase 3, `SessionChip` with Phase 5.
 
 **Data from Rust**
 
 | Data | Source | Used for |
 | --- | --- | --- |
-| Configured mics: number, color key, state (connected / missing / needs identifying) | `mics_list`, `mics_changed` (aura-259.5) | Mic strip dots |
-| Live levels | `mic_levels` while the screen holds a lease (aura-259.5) | Level bars on listening screens |
+| Configured mics: number, color key, state (connected / missing / needs identifying) | `mics_list`, `mics_changed` (bd-p1.5) | Mic strip dots |
+| Live levels | `mic_levels` while the screen holds a lease (bd-p1.5) | Level bars on listening screens |
 | Active + failed download count | Phase 3 | Download badge |
 | Session line-up size | Phase 5 | Session chip |
 
-Gap for aura-259.5: `mics_changed` currently carries `connected: bool`; the strip needs the three-way state including *needs identifying*.
+Gap for bd-p1.5: `mics_changed` currently carries `connected: bool`; the strip needs the three-way state including *needs identifying*.
 
 ## Input mapping
 
@@ -169,7 +169,7 @@ The header shows mics, never people. 1, 2 and 4 mics: full-size dots. 8 mics: 8 
 | Mic reconnected | Dot back to connected; toast "Mic 2 is back" |
 | Needs identifying | Ringed dot; Mic check resolves it |
 | No downloads (Phase 3) | Badge hidden |
-| Library scanning | Owned by the Library spec (aura-ccq.7) (progress line under the header) |
+| Library scanning | Owned by the Library spec (bd-p2.7) (progress line under the header) |
 
 ## Copy
 
@@ -183,7 +183,7 @@ The header shows mics, never people. 1, 2 and 4 mics: full-size dots. 8 mics: 8 
 
 ## Decisions (2026-11-02)
 
-1. **LB/RB in Settings** always switch top-level tabs. Settings sections are a list in the left column, reached with Left; `SideNav` no longer takes LB/RB (its note in [Design System](../design/doc-6%20-%20Design-System.md) changes in aura-ccq.3).
+1. **LB/RB in Settings** always switch top-level tabs. Settings sections are a list in the left column, reached with Left; `SideNav` no longer takes LB/RB (its note in [Design System](../design/doc-6%20-%20Design-System.md) changes in bd-p2.3).
 2. **Menu in Mic check closes it**, so Menu toggles the overlay.
 3. **The Library has no tabs:** LB/RB switch its shelves, and Settings is reached from its gear (decided in its spec, 2026-11-04). LB/RB in Settings still switch to the Library.
 4. **Players and the Downloads tray with the pad:** Players opens from Settings › Players and from the singer picker; the tray from the Get songs tab. The Phase 3 and 5 specs confirm the details.

@@ -27,9 +27,9 @@ Modals and overlays provide non-disruptive, focused workflows that appear over t
 
 ---
 
-## 2. Community Plugin Downloader (`PluginDownloader.tsx` — Historical / Removed in aura-y5r.16)
+## 2. Community Plugin Downloader (`PluginDownloader.tsx` — Historical / Removed in bd-p0.16)
 
-*(Historical note: removed in aura-y5r.16 along with `karaoke-plugin-host` and community downloader plugins; song provider plugins will be rewritten from scratch in Phase 3 under plugin contract v2).*
+*(Historical note: removed in bd-p0.16 along with `karaoke-plugin-host` and community downloader plugins; song provider plugins will be rewritten from scratch in Phase 3 under plugin contract v2).*
 
 * **Historical Purpose**: Browse and download community songs from providers such as UltraStar USDB via subprocess plugins.
 * **Layout**:
@@ -42,9 +42,9 @@ Modals and overlays provide non-disruptive, focused workflows that appear over t
 
 ---
 
-## 3. AI Stem & Lyric Sync Modal (`AiSyncModal.tsx` — Historical / Removed in aura-y5r.10)
+## 3. AI Stem & Lyric Sync Modal (`AiSyncModal.tsx` — Historical / Removed in bd-p0.10)
 
-*(Historical note: removed in aura-y5r.10 along with `karaoke-ai-sync` and LRCLIB integration; UltraStar songs are parsed directly from disk).*
+*(Historical note: removed in bd-p0.10 along with `karaoke-ai-sync` and LRCLIB integration; UltraStar songs are parsed directly from disk).*
 
 * **Historical Purpose**: Automatic lyric alignment and vocal stem separation using `karaoke-ai-sync` and LRCLIB.
 * **Layout**:

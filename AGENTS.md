@@ -284,7 +284,7 @@ Everything we know about the project that isn't code or this handbook lives in b
 
 **Rules**
 
-- **Native IDs only.** Refer to tickets, phases and decisions by their bead ID (`aura-xxx`, children `aura-xxx.1`) and to documents as `doc-<n>`. Don't invent numbering schemes, and don't put an ID in a title.
+- **IDs follow the phase.** Phase epics are `bd-p<n>` (`bd-later` for later work), their tickets `bd-p2.11` and subtasks `bd-p2.11.1`; `bd create --parent` numbers these for you. Decisions and tickets with no parent keep a hash (`bd-u8a`). A new phase's epic is created with `--id bd-p<n>`. A ticket that moves phase gets its new ID with `bd rename <old> <new>`. Refer to documents as `doc-<n>`. Don't invent numbering schemes, and don't put an ID in a title.
 - **Everything has one home.** A finding goes in its ticket's final summary (close reason). A choice that outlives its ticket becomes a decision bead (`bd create -t decision`, with Context, Decision and Consequences in its description, closed with reason `accepted`). Reference material goes in a document under `docs/`. Phase-level goals and rules go in the phase's epic. A ticket with subtasks is an epic too.
 - **Write a ticket as a work order for a stranger:** why it exists in the description, testable outcomes as `--acceptance`, order with `--deps blocked-by:<id>`, the phase with `--parent <epic>`, the spec with `--spec-id "docs/screens/..."`, and other links as metadata: `--metadata '{"documentation":["docs/..."],"references":["docs/..."]}'`. End its acceptance criteria with a `## Definition of Done` checklist holding the project's items:
 

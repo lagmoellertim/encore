@@ -2,6 +2,6 @@
   "database": "dolt",
   "backend": "dolt",
   "dolt_mode": "embedded",
-  "dolt_database": "aura",
+  "dolt_database": "bd",
   "project_id": "6f0184d1-87cf-4b49-8741-6b6f2786f425"
 }

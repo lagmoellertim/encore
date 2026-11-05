@@ -73,7 +73,7 @@ flowchart TD
   - `input.rs`: Real-time low-latency microphone capture with `cpal`, ring-buffering, and 5-second debug WAV recording.
   - `playback.rs`: Multi-track Symphonia audio playback (backing track + vocals) with hardware clock synchronization.
   - `video.rs`: Decoupled FFmpeg hardware-accelerated video decoding over MJPEG HTTP stream with sub-frame `videogap` sync.
-  - `dsp.rs`: Audio DSP utilities including soft-knee limiter clipping. *(Historical note: echo cancellation, vocal FX, and mic monitoring were removed in aura-y5r.11 and aura-y5r.12; see the Phase 0 milestone).*
+  - `dsp.rs`: Audio DSP utilities including soft-knee limiter clipping. *(Historical note: echo cancellation, vocal FX, and mic monitoring were removed in bd-p0.11 and bd-p0.12; see the Phase 0 milestone).*
 - **`apps/desktop/src/components/GameplayView.tsx`**:
   - Full-screen high-performance HTML5 Canvas note highway.
   - Fluid visual pitch smoothing, progressive magnetic lock, and real-time liquid neon hit fills.

@@ -169,12 +169,12 @@ async function main() {
     throw new Error(`Failed: ${failed.map((r) => r.name).join(', ')}`);
   }
 
-  // test-score sings in real time against a fake mic, so machine load lowers its score (aura-ccq.21).
+  // test-score sings in real time against a fake mic, so machine load lowers its score (bd-p2.21).
   // It runs alone, and gets one retry because other worktrees may still be busy.
   const scoreEnv = { ...stageEnv, AURA_HARNESS_INSTANCE: 'test-score' };
   let score = await runBuffered('test-score', ['tools/dev-harness/test-score.ts'], scoreEnv);
   if (!score.ok) {
-    console.log('===> [test-score] Retrying once, because this test is sensitive to machine load (aura-ccq.21).');
+    console.log('===> [test-score] Retrying once, because this test is sensitive to machine load (bd-p2.21).');
     score = await runBuffered('test-score', ['tools/dev-harness/test-score.ts'], scoreEnv);
   }
   if (!score.ok) throw new Error('Failed: test-score');

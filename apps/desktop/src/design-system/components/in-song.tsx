@@ -83,7 +83,7 @@ export interface PitchLaneProps {
 
 /**
  * DOM reference implementation of a pitch lane: one lane per PART, never per person.
- * The production highway (GameplayView canvas) must match this look; see the Sing spec (aura-ccq.9).
+ * The production highway (GameplayView canvas) must match this look; see the Sing spec (bd-p2.9).
  */
 export function PitchLane({ notes, now = 0, bubbles = [], part, singers = [], height = 252, width = 1728, nowX = 420, pxPerSec = 300, className }: PitchLaneProps) {
   const H = height;
