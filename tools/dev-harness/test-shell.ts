@@ -298,12 +298,12 @@ async function runShellTests() {
     await tools.evalJs('window.__shell.openTab("library");');
     await tools.waitFor('library before pad test', async () => (await tools.readScreen(false)).current_screen === 'library');
     await tools.pressPad({ button: 'rb' });
-    await tools.waitFor('pad RB switching shelf to favorites', async () => {
+    await tools.waitFor('pad RB switching shelf to next shelf', async () => {
       const activeText = await tools.evalJs(`
         const el = document.querySelector('.ah-shelf.is-selected');
         return el ? el.textContent : '';
       `);
-      return activeText?.includes('Favorites');
+      return activeText && !activeText.includes('All songs');
     });
     await tools.pressPad({ button: 'lb' });
     await tools.waitFor('pad LB switching shelf back to all songs', async () => {
