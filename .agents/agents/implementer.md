@@ -38,23 +38,18 @@ Check your work with quick checks for what you changed, and don't run `pnpm veri
 
 You must look at what you build, not only run tests. Tests can't see a card running off the screen.
 
-Use the harness from this worktree's shell: `node tools/dev-harness/cli.ts <tool> '<json args>'`. Run it with no arguments to list the tools.
-
-- `app_start`: `'{"library_size":200}'` gives a full library, and add `"headless":false` to judge colors, motion or anything that changes over time.
-- `screenshot`: `'{"name":"library-mouse-1280x720"}'` saves it as evidence and prints a `view_this_image` path. Open that file with `view_file` to see it.
-- `press`, `press_pad`, `click`, `move_mouse`, `wheel`, `resize_window`, `read_screen`, `logs`, and `app_stop` when you are done.
-
-First run `app_status` and check that `repo_root` is this worktree. If you can't see images, say so in your report.
+To drive the app directly, use `node tools/dev-harness/cli.ts <tool> '<json args>'` from this worktree. Run it with no arguments to list the tools. Its `screenshot` prints a `view_this_image` path to open with `view_file`. If you can't see images, say so in your report.
 
 Before coding, study each linked reference: open the images, and click through prototypes with the `playwright` browser tools. Prototype source is part of the reference, so reuse solved behavior from it.
 
 Then work in small visible pieces, and for each one:
 
 1. Build the piece.
-2. Start the app and use it with the keyboard, the pad and the mouse. Move the mouse too, because the screen changes with the last input.
-3. Take screenshots with descriptive names at 1280x720, 1920x1080 and at least one other shape, such as 2560x1080.
-4. Compare each one with the reference. Check position, clipping, empty or missing icons, colors, text and hints. Check the logs for errors.
-5. Fix what differs, and look again.
+2. Run `pnpm capture <screen>`. In about a minute it walks the screen through its window sizes and inputs, and prints a report and a folder of images. If this screen has no capture yet, add its steps to `screens` in `tools/dev-harness/capture.ts` first.
+3. Open the images with `view_file`, several in one step where you can. Where an image has two parts, the top is the approved reference and the bottom is the app. Check position, clipping, empty or missing icons, colors, focus rings, text and hints.
+4. Fix what differs, and capture again.
+
+Each step costs real time, so use the capture rather than driving the app by hand. Use the harness directly only for what the capture doesn't cover.
 
 If your context gets compacted, read the spec and references again before you continue.
 

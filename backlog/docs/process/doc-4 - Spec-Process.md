@@ -33,7 +33,9 @@ Gemini 3.8 Flash High does all agent work, fully autonomously: nobody answers qu
 
 ## UI tickets
 
-Label them `ui`. Implementers then follow the working order below, and reviewers check the result.
+Label them `ui`. Implementers then follow the working order below, and a reviewer checks the final branch.
+
+**Capture.** Each screen has steps in `tools/dev-harness/capture.ts`, so looking at it costs a few agent steps rather than many. A ticket that adds a screen adds its capture.
 
 **References.** UI images and interactive prototypes are committed under `backlog/docs/screens/references/<screen>/` and linked with `--ref`. A `ui` ticket without one can't start. Replace third-party art with generated placeholders. Prototype source is part of the reference, so solved behavior gets reused.
 
@@ -43,8 +45,8 @@ Label them `ui`. Implementers then follow the working order below, and reviewers
 
 1. Study the reference: open the images and click through the prototype.
 2. Build one visible piece.
-3. Use the running app with pad, keyboard and mouse, at several window sizes and shapes.
-4. Compare screenshots with the reference, and fix what differs.
+3. Run `pnpm capture <screen>`, which walks the screen through its window sizes and inputs in about a minute.
+4. Compare its images with the reference, and fix what differs.
 5. Repeat for the next piece.
 
 **Proof.** The harness `screenshot` tool saves to `target/evidence/<worktree>/`, and the orchestrator keeps those screenshots per subtask. The final summary lists what was looked at, every difference from the spec, every changed test with its reason, and any contradiction found. If sources still disagree, the agent follows the approved spec, then the ticket, then other documents.
@@ -57,6 +59,6 @@ Say `Run TASK-<id>` in Antigravity, with Gemini 3.8 Flash High selected. Everyth
 
 1. **Orchestrator:** starts in its own worktree, creates `run/<ticket>` from `main`, and runs `pnpm check-handoff`, which prints the rounds. If that fails, it stops: a gap in the brief is the planner's to fix.
 2. **Implementers:** one per subtask in a round, at most 3 at once, each in its own worktree and on its own `task/<id>` branch from the current run branch. Implementers run quick checks for what they changed. The orchestrator merges each one into the run branch, so later rounds build on earlier ones, and frees that worktree's `target/`.
-3. **Reviewers:** a fresh agent checks each `ui` subtask and the final branch against the spec, references and running app, without seeing the implementer's reasoning. Findings go back to an implementer, at most twice per subtask.
+3. **Reviewer:** one fresh agent checks the final branch, using `pnpm capture <screen>`, within 25 steps. It reports what looks different and doesn't debug. Its findings go back to one implementer, once.
 4. **Full verification:** the orchestrator runs `pnpm verify` once, on the final branch, and has any failure fixed.
 5. **Product owner:** tests the `run/<ticket>` branch by hand, using the orchestrator's report and screenshots, and merges it. Agents never merge into or push `main`.

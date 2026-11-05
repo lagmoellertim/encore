@@ -33,5 +33,6 @@ Gemini 3.8 Flash High does all agent work, fully autonomously. A contradiction o
 - Without the launcher, nothing forces agents to follow these steps. The branch only reaches `main` through the product owner's manual test, which is the final gate.
 - Worktrees share one Cargo build folder, set in `.cargo/config.toml` and watched by `prune-target`. Each keeps its own app in `target/`. Measured on 2026-11-05: a new worktree builds in about 11 s instead of 80 s, and uses 68 MB instead of 2.4 GB.
 - Implementers run quick checks, and `pnpm verify` runs once per run on the final branch, so a failure shows up late.
+- Agent steps are the main cost, at about 13 s each. An open-ended review took 33 minutes and 109 steps, 70% of it waiting on the model. So `pnpm capture` gets the screenshots in about a minute with no model, the reviewer has a budget of 25 steps and doesn't debug, and there is one review per run.
 - Tests still can't judge how a screen looks, so review stays necessary.
 - A headless window doesn't run animations or transitions, so these have to be judged with a visible window.

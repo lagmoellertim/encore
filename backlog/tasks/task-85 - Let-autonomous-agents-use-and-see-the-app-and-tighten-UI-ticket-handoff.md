@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - agent
 created_date: '2026-11-05T00:56:00Z'
-updated_date: '2026-11-05T16:24:00Z'
+updated_date: '2026-11-05T18:51:00Z'
 labels:
   - tooling
   - docs
@@ -55,7 +55,7 @@ TASK-11 was discarded after a Flash agent shipped a Library it never looked at. 
 - [x] #3 pnpm verify passes with the new harness tools and test songs
 - [ ] #4 In Antigravity with Flash 3.8 High, an implementer gets its own worktree, inherits the model, drives the harness in that worktree, and receives screenshots as images, without asking for permission
 - [x] #5 A dry run with subtasks 1 and 2 in parallel and 3 needing both ends in one branch containing all three
-- [ ] #6 A reviewer finds the misplaced card, the background not filling the window, the blank icons and the Click hints in archive/library-attempt, unprompted
+- [x] #6 A reviewer finds the misplaced card, the background not filling the window, the blank icons and the Click hints in archive/library-attempt, unprompted
 <!-- AC:END -->
 
 ## Definition of Done
@@ -81,4 +81,6 @@ Spike 1 in Antigravity: the worktree was created and Flash 3.8 High was inherite
 Dry run passed on Antigravity in about 25 minutes for three trivial subtasks, using 13 GB of worktrees. Worktrees now share a Cargo build-dir, pnpm verify runs once per run, and the orchestrator frees each merged worktree's target. A cold worktree build took 11 s instead of 80 s in a test using the equivalent environment variable.
 
 Second dry run also passed, in 28.5 minutes, with worktrees using 1.3 GB instead of 13 GB. Time went to 10 API connection resets, setup failing in the sandbox and being retried, and two Rust versions on the machine (Homebrew 1.99, rustup 1.96) that can't share build files. Agents now skip the sandbox from the first try for setup, pnpm, cargo and the harness.
+
+Review pilot passed on quality: it found the four known defects unprompted, plus a blank Library on first launch, two lime focus rings and a clipped first column. But it took 33 minutes and 109 steps, 70% of it waiting on the model. Added pnpm capture (56 s on the discarded Library) and a reviewer budget of 25 steps with no debugging, with one review per run.
 <!-- SECTION:NOTES:END -->

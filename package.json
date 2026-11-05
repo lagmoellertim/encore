@@ -20,6 +20,7 @@
     "check-release": "node scripts/check-release.ts",
     "setup": "node scripts/setup-worktree.ts",
     "check-handoff": "node scripts/check-handoff.ts",
+    "capture": "node tools/dev-harness/capture.ts",
     "prune-target": "node scripts/prune-target.ts",
     "clean-targets": "node scripts/clean-targets.ts"
   },
