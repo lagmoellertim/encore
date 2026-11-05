@@ -43,6 +43,65 @@ export function TabBar({ tabs, value = 0, onChange, device: explicit, family: ex
   );
 }
 
+export interface ShelfBarProps {
+  shelves: string[];
+  activeShelf: string;
+  onSelectShelf?: (shelf: string) => void;
+  focusedShelf?: string | null;
+  className?: string;
+}
+
+/** Top-line shelf bar for Library screen. Switched with LB/RB, Q/E or click. */
+export function ShelfBar({
+  shelves,
+  activeShelf,
+  onSelectShelf,
+  focusedShelf,
+  className,
+}: ShelfBarProps) {
+  const { device, padFamily } = useInputDevice();
+  const family = padFamily === 'steam' ? 'xbox' : padFamily;
+  const showGlyphs = device !== 'mouse';
+
+  return (
+    <div className={cx('ah-shelfbar', className)} role="tablist" aria-label="Shelves">
+      {showGlyphs ? (
+        <span className="ah-shelfbar-glyph" style={{ marginRight: 8 }}>
+          <InputGlyph label={getGlyph('prev', device, family)} device={device} family={family} decorative />
+        </span>
+      ) : null}
+      <div className="ah-shelfbar-items" style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        {shelves.map((shelf) => {
+          const isSelected = shelf === activeShelf;
+          const isFocused = shelf === focusedShelf;
+          return (
+            <button
+              key={shelf}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              className={cx(
+                'ah-shelf',
+                'ah-int',
+                isSelected && 'is-selected',
+                isFocused && 'ah-focused'
+              )}
+              onClick={() => onSelectShelf?.(shelf)}
+            >
+              {shelf}
+            </button>
+          );
+        })}
+      </div>
+      {showGlyphs ? (
+        <span className="ah-shelfbar-glyph" style={{ marginLeft: 8 }}>
+          <InputGlyph label={getGlyph('next', device, family)} device={device} family={family} decorative />
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
 export interface LetterRailProps {

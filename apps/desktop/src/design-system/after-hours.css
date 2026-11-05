@@ -114,14 +114,20 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-art-loading-bar > span { display: block; height: 100%; background: var(--ink); }
 
 /* ---------- SongTile ---------- */
-.ah-tile { display: flex; flex-direction: column; gap: 14px; padding: 0; border: none; background: transparent; cursor: pointer; text-align: left; border-radius: 20px; color: var(--ink); width: 100%; }
-.ah-tile.is-dim { opacity: var(--dim-opacity); }
-.ah-tile:hover { opacity: 1; }
-.ah-tile:hover .ah-art { filter: brightness(1.1); }
-.ah-tile.ah-focused, .ah-tile:focus-visible { transform: scale(var(--focus-scale)); opacity: 1; }
-.ah-tile-text { display: flex; flex-direction: column; gap: 4px; padding: 0 4px; min-width: 0; }
-.ah-tile-title { font-size: 24px; font-weight: 800; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ah-tile-sub { font-size: 20px; font-weight: 600; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ah-tile { display: flex; flex-direction: column; padding: 0; border: none; background: transparent; cursor: pointer; text-align: left; border-radius: 14px; color: var(--ink); position: relative; outline: none !important; }
+.ah-tile.ah-focused { z-index: 2; outline: none !important; }
+.ah-tile-cover-wrap { position: relative; width: 100%; aspect-ratio: 1; border-radius: 14px; }
+.ah-tile-cover { width: 100%; height: 100%; border-radius: 14px; background: var(--surface) center / cover no-repeat; position: relative; overflow: hidden; opacity: 0.82; transition: opacity 180ms; }
+.ah-tile:hover .ah-tile-cover, .ah-tile.ah-focused .ah-tile-cover { opacity: 1; }
+.ah-tile.ah-focused .ah-tile-cover { outline: 4px solid var(--focus); outline-offset: 4px; box-shadow: 0 0 0 4px rgba(13,11,20,.85); }
+[data-input-device="mouse"] .ah-tile.ah-focused:not(:focus-visible) .ah-tile-cover { outline-color: transparent; box-shadow: none; }
+[data-input-device="mouse"] .ah-tile.ah-focused:not(:hover):not(:focus-visible) { transform: none; }
+.ah-tile-title { font-family: var(--font-sans); font-size: 23px; font-weight: 800; line-height: 1.2; margin-top: 14px; padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); display: block; }
+.ah-tile-artist { font-family: var(--font-sans); font-size: 20px; font-weight: 600; color: var(--ink-soft); margin-top: 5px; padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.ah-tile.ah-focused .ah-tile-artist { color: #FFFFFF; }
+.ah-tile-badge { position: absolute; left: 8px; top: 8px; height: 28px; padding: 0 9px; border-radius: var(--radius-pill); background: rgba(13,11,20,.85); font-size: 14px; font-weight: 800; letter-spacing: .08em; display: flex; align-items: center; color: var(--ink); pointer-events: none; z-index: 1; }
+.ah-tile-heart { position: absolute; right: 7px; top: 7px; width: 38px; height: 38px; border-radius: var(--radius-pill); background: rgba(13,11,20,.78); border: none; padding: 0; display: none; align-items: center; justify-content: center; cursor: pointer; color: var(--ink); z-index: 2; }
+.ah-tile-heart.is-fav, .ah-tile:hover .ah-tile-heart { display: flex; }
 
 /* ---------- SongRow ---------- */
 .ah-row-song { display: flex; align-items: center; gap: var(--space-5); padding: 14px; border-radius: var(--radius-lg); background: var(--surface); text-decoration: none; color: var(--ink); border: none; width: 100%; box-sizing: border-box; cursor: pointer; text-align: left; outline-offset: 4px; }
@@ -518,3 +524,108 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
   color: var(--ink-soft);
   margin-left: 8px;
 }
+
+/* ---------- Library Screen & Top Line ---------- */
+.ah-screen-header-library {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 52px;
+}
+.ah-shelfbar {
+  display: flex;
+  align-items: center;
+}
+.ah-shelf {
+  height: 52px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 24px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  outline-offset: 2px;
+  transition: color 160ms, background-color 160ms;
+}
+.ah-shelf:hover {
+  color: var(--ink);
+}
+.ah-shelf.is-selected {
+  color: var(--ink);
+  font-weight: 800;
+  background: var(--scrim, rgba(13, 11, 20, 0.42));
+}
+.ah-shelf.ah-focused {
+  outline: 4px solid var(--focus);
+  outline-offset: 2px;
+  color: var(--ink);
+}
+[data-input-device="mouse"] .ah-shelf.ah-focused:not(:focus-visible) {
+  outline-color: transparent;
+}
+.ah-topline-btn {
+  height: 52px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 24px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  outline-offset: 2px;
+  transition: color 160ms, background-color 160ms;
+}
+.ah-topline-btn:hover {
+  color: var(--ink);
+}
+.ah-topline-btn.ah-focused {
+  outline: 4px solid var(--focus);
+  outline-offset: 2px;
+  color: var(--ink);
+}
+[data-input-device="mouse"] .ah-topline-btn.ah-focused:not(:focus-visible) {
+  outline-color: transparent;
+}
+.ah-topline-icon-btn {
+  height: 52px;
+  width: 52px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  outline-offset: 2px;
+  transition: color 160ms, background-color 160ms;
+}
+.ah-topline-icon-btn:hover {
+  color: var(--ink);
+}
+.ah-topline-icon-btn.ah-focused {
+  outline: 4px solid var(--focus);
+  outline-offset: 2px;
+  color: var(--ink);
+}
+[data-input-device="mouse"] .ah-topline-icon-btn.ah-focused:not(:focus-visible) {
+  outline-color: transparent;
+}
+

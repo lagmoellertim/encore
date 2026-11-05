@@ -11,6 +11,8 @@ import {
   BestScoreInfo,
   SearchMatchField,
   LibraryScanProgressEvent,
+  LibrarySection,
+  LibrarySectionArgs,
   AudioDeviceInfo,
   Mic,
   MicColor,
@@ -32,6 +34,8 @@ import {
 } from '../types';
 
 export type {
+  Song,
+  SongSummary,
   LibraryQueryArgs,
   LibraryQueryResult,
   ShelfInfo,
@@ -39,6 +43,8 @@ export type {
   BestScoreInfo,
   SearchMatchField,
   LibraryScanProgressEvent,
+  LibrarySection,
+  LibrarySectionArgs,
 };
 
 export { isTauri, convertFileSrc };
@@ -121,6 +127,13 @@ export async function getLibraryShelves(): Promise<ShelfInfo[]> {
 export async function getLibraryLetters(shelf: string, sort: string): Promise<string[]> {
   if (isTauri()) {
     return await unwrap(commands.libraryLetters(shelf, sort));
+  }
+  return [];
+}
+
+export async function getLibrarySections(args: LibrarySectionArgs): Promise<LibrarySection[]> {
+  if (isTauri()) {
+    return await unwrap(commands.librarySections(args));
   }
   return [];
 }

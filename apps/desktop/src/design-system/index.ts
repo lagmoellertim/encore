@@ -12,12 +12,14 @@ export { InputGlyph, HintBar, type InputGlyphProps, type Hint, type HintBarProps
 // Actions
 export { Button, IconButton, type ButtonProps, type IconButtonProps } from './components/actions';
 // Navigation
-export { TabBar, LetterRail, SideNav, type TabBarProps, type LetterRailProps, type SideNavProps } from './components/navigation';
+export { TabBar, LetterRail, SideNav, ShelfBar, type TabBarProps, type LetterRailProps, type SideNavProps, type ShelfBarProps } from './components/navigation';
 // Songs
 export {
   SongArt, SongTile, SongRow, Tag, DifficultyMeter, StarRating, StatTile, PreviewIndicator, ProgressBar,
+  SectionLabel, SectionDivider, SongDetailCard, JumpFlash,
   type SongArtProps, type SongTileProps, type SongRowProps, type TagProps, type DifficultyMeterProps,
   type StarRatingProps, type StatTileProps, type PreviewIndicatorProps, type ProgressBarProps,
+  type SectionLabelProps, type SectionDividerProps, type SongDetailCardProps, type JumpFlashProps,
 } from './components/songs';
 // People & mics
 export {
@@ -38,9 +40,9 @@ export {
 } from './components/in-song';
 // Surfaces
 export {
-  Panel, Menu, EmptyState, Notice, Overlay, Toast,
+  Panel, Menu, EmptyState, Notice, Overlay, Toast, ScreenColor,
   type PanelProps, type MenuItem, type MenuProps, type EmptyStateProps, type NoticeProps,
-  type OverlayProps, type ToastProps,
+  type OverlayProps, type ToastProps, type ScreenColorProps,
 } from './components/surfaces';
 // Layout (app-side, not in the reference bundle)
 export { Stage, Screen, type StageProps, type ScreenProps } from './components/layout';

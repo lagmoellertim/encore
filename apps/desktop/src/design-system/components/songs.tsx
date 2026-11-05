@@ -1,6 +1,8 @@
-import { memo, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { memo, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from 'react';
 import { clamp, cx, micColor, type MicColor, type MicNumber, type Song, type SongArtSpec } from '../lib';
 import { Icon, type IconProps } from './foundations';
+import type { SongSummary, SongDetail, BestScoreInfo } from '../../types';
+import { getMediaUrlSync } from '../../services/api';
 
 export interface SongArtProps {
   art?: SongArtSpec;
@@ -36,8 +38,8 @@ export function SongArt({ art, size = '100%', radius, artistLabel, alt, children
   );
 }
 
-export interface SongTileProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  song: Song;
+export interface SongTileProps extends HTMLAttributes<HTMLDivElement> {
+  song: Song | SongSummary;
   focused?: boolean;
   /** Defaults to !focused: unfocused tiles in a browse grid dim. */
   dimmed?: boolean;
@@ -45,33 +47,68 @@ export interface SongTileProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   duet?: boolean;
   /** 0–1 while downloading */
   downloading?: number;
+  coverUrl?: string | null;
+  onToggleFavorite?: (e: React.MouseEvent) => void;
+  width?: number;
 }
 
 /** Grid tile for browsing. Memoized: moving focus re-renders only the two tiles that change. */
-export const SongTile = memo(function SongTile({ song, focused, dimmed, favorite, duet, downloading, className, ...rest }: SongTileProps) {
+export const SongTile = memo(function SongTile({
+  song,
+  focused,
+  dimmed,
+  favorite,
+  duet,
+  downloading,
+  coverUrl,
+  onToggleFavorite,
+  width,
+  className,
+  style,
+  ...rest
+}: SongTileProps) {
   const dim = dimmed ?? !focused;
+  const isDuet = duet ?? (song as any).is_duet;
+  const isFav = favorite ?? (song as any).is_favorite;
+  const resolvedCover = coverUrl || getMediaUrlSync((song as any).cover);
+
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={focused ? 0 : -1}
       {...rest}
-      className={cx('ah-tile', 'ah-int', dim && 'is-dim', focused && 'ah-focused', className)}
-      aria-label={`${song.title} by ${song.artist}${duet ? ', duet' : ''}${favorite ? ', favorite' : ''}`}
+      className={cx('ah-tile', dim && 'is-dim', focused && 'ah-focused', className)}
+      style={{ width: width ?? undefined, ...style }}
+      aria-label={`${song.title} by ${song.artist}${isDuet ? ', duet' : ''}${isFav ? ', favorite' : ''}`}
     >
-      <SongArt art={song.art} artistLabel={song.artist}>
-        {duet ? <span className="ah-art-badge">DUET</span> : null}
-        {favorite ? <span className="ah-art-fav"><Icon name="heart" size={20} filled /></span> : null}
-        {downloading != null ? (
-          <span className="ah-art-loading">
-            <Icon name="download" size={40} />
-            <span className="ah-art-loading-bar"><span style={{ width: `${Math.round(clamp(downloading, 0, 1) * 100)}%` }} /></span>
-          </span>
-        ) : null}
-      </SongArt>
-      <span className="ah-tile-text">
-        <span className="ah-tile-title">{song.title}</span>
-        <span className="ah-tile-sub">{song.artist + (song.year ? ` · ${song.year}` : '')}</span>
-      </span>
-    </button>
+      <div className="ah-tile-cover-wrap" style={{ width: width ?? '100%', height: width ?? '100%' }}>
+        {resolvedCover ? (
+          <div
+            className="ah-tile-cover"
+            style={{ backgroundImage: `url("${resolvedCover}")` }}
+          />
+        ) : (
+          <div className="ah-tile-cover">
+            <SongArt art={(song as any).art} artistLabel={song.artist} radius={14} />
+          </div>
+        )}
+        {isDuet ? <span className="ah-tile-badge">DUET</span> : null}
+        <button
+          type="button"
+          tabIndex={-1}
+          className={cx('ah-tile-heart', isFav && 'is-fav')}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite?.(e);
+          }}
+          aria-label={isFav ? 'Remove favorite' : 'Add favorite'}
+        >
+          <Icon name="heart" size={21} filled={isFav} strokeWidth={2.2} />
+        </button>
+      </div>
+      <span className="ah-tile-title">{song.title}</span>
+      <span className="ah-tile-artist">{song.artist}</span>
+    </div>
   );
 });
 
@@ -195,3 +232,422 @@ export function ProgressBar({ value, start, end, size, label, className }: Progr
     </div>
   );
 }
+
+export interface SectionLabelProps {
+  label: string;
+  top: number;
+  width?: number;
+  className?: string;
+  style?: React.CSSProperties;
+}
+
+export function SectionLabel({ label, top, width = 122, className, style }: SectionLabelProps) {
+  const sz = label.length <= 2 ? 56 : label.length <= 5 ? 38 : 30;
+  return (
+    <div
+      className={cx('ah-section-label', className)}
+      style={{
+        position: 'absolute',
+        left: 0,
+        top,
+        width,
+        fontFamily: 'var(--font-display)',
+        fontSize: sz,
+        fontWeight: 800,
+        lineHeight: 1.02,
+        color: 'var(--ink)',
+        ...style,
+      }}
+    >
+      {label}
+    </div>
+  );
+}
+
+export interface SectionDividerProps {
+  top: number;
+  width: number;
+  className?: string;
+  style?: React.CSSProperties;
+}
+
+export function SectionDivider({ top, width, className, style }: SectionDividerProps) {
+  return (
+    <hr
+      className={cx('ah-section-divider', className)}
+      style={{
+        position: 'absolute',
+        left: 0,
+        top,
+        width,
+        height: 2,
+        border: 'none',
+        background: 'rgba(255, 255, 255, 0.28)',
+        margin: 0,
+        padding: 0,
+        ...style,
+      }}
+    />
+  );
+}
+
+export interface SongDetailCardProps {
+  song: SongSummary | null;
+  detail?: SongDetail | null;
+  bestScore?: BestScoreInfo | null;
+  className?: string;
+  style?: React.CSSProperties;
+}
+
+export function SongDetailCard({
+  song,
+  detail,
+  bestScore,
+  className,
+  style,
+}: SongDetailCardProps) {
+  if (!song) return null;
+
+  const coverUrl = getMediaUrlSync(song.cover);
+  const durationMs = song.duration_ms || detail?.song.duration_ms || 0;
+  const minutes = Math.floor(durationMs / 60000);
+  const seconds = Math.floor((durationMs % 60000) / 1000);
+  const durationStr = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+
+  const bestScoreVal = bestScore?.score || detail?.best_score?.score;
+  const bestScoreHolder = bestScore?.singer_name || detail?.best_score?.singer_name;
+  const playCount = detail?.play_count ?? 0;
+
+  return (
+    <div
+      id="card"
+      className={cx('ah-song-detail-card', className)}
+      style={{
+        position: 'absolute',
+        right: 0,
+        top: 0,
+        width: 464,
+        boxSizing: 'border-box',
+        background: 'var(--card-veil, rgba(13, 11, 20, 0.56))',
+        border: '2px solid rgba(255, 255, 255, 0.16)',
+        borderRadius: 32,
+        padding: 32,
+        ...style,
+      }}
+    >
+      {/* 1. 176px cover; beside it preview indicator on top, preview bar & length */}
+      <div style={{ display: 'flex', gap: 20 }}>
+        <div
+          style={{
+            width: 176,
+            height: 176,
+            borderRadius: 18,
+            overflow: 'hidden',
+            flexShrink: 0,
+            background: 'var(--surface) center / cover no-repeat',
+            backgroundImage: coverUrl ? `url("${coverUrl}")` : undefined,
+          }}
+        >
+          {!coverUrl && (
+            <SongArt
+              art={(song as any).art}
+              artistLabel={song.artist}
+              size={176}
+              radius={18}
+            />
+          )}
+        </div>
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              gap: 10,
+              alignItems: 'center',
+              fontSize: 21,
+              fontWeight: 800,
+              fontFamily: 'var(--font-sans)',
+              color: 'var(--ink)',
+            }}
+          >
+            <span style={{ display: 'flex', gap: 4, alignItems: 'flex-end', height: 24 }}>
+              <span style={{ width: 6, height: 12, background: 'var(--ink)', borderRadius: 3 }} />
+              <span style={{ width: 6, height: 24, background: 'var(--ink)', borderRadius: 3 }} />
+              <span style={{ width: 6, height: 16, background: 'var(--ink)', borderRadius: 3 }} />
+              <span style={{ width: 6, height: 20, background: 'var(--ink)', borderRadius: 3 }} />
+            </span>
+            <span>Preview</span>
+          </div>
+          <div>
+            <div
+              style={{
+                height: 6,
+                borderRadius: 3,
+                background: 'rgba(245, 242, 250, 0.2)',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  height: '100%',
+                  width: '38%',
+                  background: 'var(--ink)',
+                  borderRadius: 3,
+                }}
+              />
+            </div>
+            <div
+              style={{
+                fontSize: 20,
+                color: 'var(--ink-soft, rgba(255, 255, 255, 0.82))',
+                marginTop: 10,
+                textAlign: 'right',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {durationStr}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Title: 44px display type, up to 2 lines */}
+      <div
+        style={{
+          fontFamily: 'var(--font-display)',
+          fontSize: 44,
+          fontWeight: 800,
+          lineHeight: 1.06,
+          marginTop: 24,
+          maxHeight: 94,
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          display: '-webkit-box',
+          WebkitLineClamp: 2,
+          WebkitBoxOrient: 'vertical',
+          color: 'var(--ink)',
+        }}
+      >
+        {song.title}
+      </div>
+
+      {/* 3. Artist: 28px, one line */}
+      <div
+        style={{
+          fontSize: 28,
+          fontWeight: 600,
+          color: 'var(--ink-soft, rgba(255, 255, 255, 0.82))',
+          marginTop: 8,
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+        }}
+      >
+        {song.artist}
+      </div>
+
+      {/* 4. Tags: year, genre, Duet when applicable */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 20 }}>
+        {song.year ? (
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              height: 40,
+              padding: '0 16px',
+              borderRadius: 'var(--radius-pill, 9999px)',
+              background: 'rgba(255, 255, 255, 0.14)',
+              fontSize: 19,
+              fontWeight: 700,
+              color: 'var(--ink)',
+            }}
+          >
+            {song.year}
+          </span>
+        ) : null}
+        {song.genre ? (
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              height: 40,
+              padding: '0 16px',
+              borderRadius: 'var(--radius-pill, 9999px)',
+              background: 'rgba(255, 255, 255, 0.14)',
+              fontSize: 19,
+              fontWeight: 700,
+              color: 'var(--ink)',
+              maxWidth: 190,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {song.genre}
+          </span>
+        ) : null}
+        {song.is_duet ? (
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              height: 40,
+              padding: '0 16px',
+              borderRadius: 'var(--radius-pill, 9999px)',
+              background: 'rgba(255, 255, 255, 0.14)',
+              fontSize: 19,
+              fontWeight: 700,
+              color: 'var(--ink)',
+            }}
+          >
+            Duet
+          </span>
+        ) : null}
+      </div>
+
+      {/* 5. Stat tiles: Best score, Sung */}
+      <div style={{ display: 'flex', gap: 12, marginTop: 24 }}>
+        <div
+          style={{
+            flex: 1,
+            background: 'rgba(13, 11, 20, 0.5)',
+            borderRadius: 18,
+            padding: '18px 20px',
+            minWidth: 0,
+          }}
+        >
+          <u
+            style={{
+              display: 'block',
+              textDecoration: 'none',
+              fontSize: 16,
+              fontWeight: 800,
+              letterSpacing: '0.1em',
+              color: 'rgba(255, 255, 255, 0.76)',
+            }}
+          >
+            BEST SCORE
+          </u>
+          <b
+            style={{
+              display: 'block',
+              marginTop: 8,
+              fontSize: 30,
+              fontFamily: 'var(--font-display)',
+              fontWeight: 800,
+              color: bestScoreVal ? 'var(--gold, #FFC94D)' : 'rgba(255, 255, 255, 0.62)',
+            }}
+          >
+            {bestScoreVal ? bestScoreVal.toLocaleString('en-US') : 'None yet'}
+          </b>
+          <i
+            style={{
+              display: 'block',
+              fontStyle: 'normal',
+              fontSize: 20,
+              color: 'var(--ink-soft, #C9C3D6)',
+              marginTop: 2,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {bestScoreHolder || '\u00A0'}
+          </i>
+        </div>
+        <div
+          style={{
+            flex: 1,
+            background: 'rgba(13, 11, 20, 0.5)',
+            borderRadius: 18,
+            padding: '18px 20px',
+            minWidth: 0,
+          }}
+        >
+          <u
+            style={{
+              display: 'block',
+              textDecoration: 'none',
+              fontSize: 16,
+              fontWeight: 800,
+              letterSpacing: '0.1em',
+              color: 'rgba(255, 255, 255, 0.76)',
+            }}
+          >
+            SUNG
+          </u>
+          <b
+            style={{
+              display: 'block',
+              marginTop: 8,
+              fontSize: 30,
+              fontFamily: 'var(--font-display)',
+              fontWeight: 800,
+              color: playCount > 0 ? 'var(--ink, #F5F2FA)' : 'rgba(255, 255, 255, 0.62)',
+            }}
+          >
+            {playCount > 0 ? `${playCount}×` : 'Never'}
+          </b>
+          <i
+            style={{
+              display: 'block',
+              fontStyle: 'normal',
+              fontSize: 20,
+              color: 'var(--ink-soft, #C9C3D6)',
+              marginTop: 2,
+            }}
+          >
+            {'\u00A0'}
+          </i>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export interface JumpFlashProps {
+  label: string | null;
+  className?: string;
+}
+
+export function JumpFlash({ label, className }: JumpFlashProps) {
+  if (!label) return null;
+  const isLarge = label.length <= 3;
+  return (
+    <div
+      className={cx('ah-jump-flash', className)}
+      style={{
+        position: 'absolute',
+        left: 720,
+        top: 540,
+        transform: 'translate(-50%, -50%)',
+        minWidth: 220,
+        height: 220,
+        padding: '0 30px',
+        boxSizing: 'border-box',
+        borderRadius: 40,
+        background: 'rgba(13, 11, 20, 0.88)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontSize: isLarge ? 110 : 64,
+        fontFamily: 'var(--font-display)',
+        fontWeight: 800,
+        color: 'var(--ink, #F5F2FA)',
+        zIndex: 50,
+        pointerEvents: 'none',
+      }}
+      aria-hidden="true"
+    >
+      {label}
+    </div>
+  );
+}
+

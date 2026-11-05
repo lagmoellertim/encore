@@ -3,6 +3,7 @@ import { Stage, Screen, TabBar, MicStrip, type Hint } from '../design-system';
 import { useSettings } from '../hooks/useSettings';
 import { useShell } from './ShellContext';
 import type { ScreenRoute, TabRoute } from './types';
+import { LibraryScreen } from '../components/library/LibraryScreen';
 
 interface NewStageRouterProps {
   route: ScreenRoute;
@@ -21,15 +22,6 @@ export function NewStageRouter({ route }: NewStageRouterProps) {
           { action: 'search', label: 'Search' },
           { action: 'menu', label: 'Mic check' },
           { action: 'back', label: 'Back' },
-        ];
-      case 'library':
-        return [
-          { action: 'confirm', label: 'Sing' },
-          { action: 'secondary', label: 'Favorite' },
-          { action: 'search', label: 'Search' },
-          { action: 'jumpNext', label: 'A–Z' },
-          { action: 'options', label: 'Sort' },
-          { action: 'menu', label: 'Mic check' },
         ];
       case 'settings':
         return [
@@ -62,7 +54,6 @@ export function NewStageRouter({ route }: NewStageRouterProps) {
 
   // Determine header variant
   const isTabRoute =
-    route.screen === 'library' ||
     route.screen === 'get-songs' ||
     route.screen === 'settings';
 
@@ -76,13 +67,13 @@ export function NewStageRouter({ route }: NewStageRouterProps) {
   // Tabs for full header variant
   const tabKeys: TabRoute[] =
     route.screen === 'get-songs'
-      ? ['library', 'get-songs', 'settings']
-      : ['library', 'settings'];
+      ? ['get-songs', 'settings']
+      : ['settings'];
 
   const tabLabels =
     route.screen === 'get-songs'
-      ? ['Library', 'Get songs', 'Settings']
-      : ['Library', 'Settings'];
+      ? ['Get songs', 'Settings']
+      : ['Settings'];
 
   const activeTabIndex = Math.max(0, tabKeys.indexOf(route.screen as TabRoute));
 
@@ -100,42 +91,46 @@ export function NewStageRouter({ route }: NewStageRouterProps) {
   return (
     <Stage reduceMotion={settings.reduce_motion}>
       <div className="w-full h-full relative" data-screen-type="new-stage">
-        <Screen
-          variant={headerVariant}
-          tabs={
-            isTabRoute ? (
-              <TabBar
-                tabs={tabLabels}
-                value={activeTabIndex}
-                onChange={(idx) => openTab(tabKeys[idx])}
-              />
-            ) : undefined
-          }
-          title={songTitle}
-          artist={songArtist}
-          onBack={isReducedHeader ? back : undefined}
-          status={
-            !isNoHeader ? (
-              <MicStrip
-                mics={configuredMics}
-                levels={micLevels}
-                onOpenMicCheck={() => pushOverlay('mic-check')}
-              />
-            ) : undefined
-          }
-          hints={getHints()}
-        >
-          {route.screen === 'get-songs' && (
-            <div className="w-full h-full flex flex-col items-center justify-center text-center">
-              <h2 className="text-3xl font-black uppercase tracking-wider text-white mb-4">
-                Get Songs
-              </h2>
-              <p className="text-white/60 max-w-md">
-                Song downloads via unified sources will become available in Phase 3.
-              </p>
-            </div>
-          )}
-        </Screen>
+        {route.screen === 'library' ? (
+          <LibraryScreen />
+        ) : (
+          <Screen
+            variant={headerVariant}
+            tabs={
+              isTabRoute ? (
+                <TabBar
+                  tabs={tabLabels}
+                  value={activeTabIndex}
+                  onChange={(idx) => openTab(tabKeys[idx])}
+                />
+              ) : undefined
+            }
+            title={songTitle}
+            artist={songArtist}
+            onBack={isReducedHeader ? back : undefined}
+            status={
+              !isNoHeader ? (
+                <MicStrip
+                  mics={configuredMics}
+                  levels={micLevels}
+                  onOpenMicCheck={() => pushOverlay('mic-check')}
+                />
+              ) : undefined
+            }
+            hints={getHints()}
+          >
+            {route.screen === 'get-songs' && (
+              <div className="w-full h-full flex flex-col items-center justify-center text-center">
+                <h2 className="text-3xl font-black uppercase tracking-wider text-white mb-4">
+                  Get Songs
+                </h2>
+                <p className="text-white/60 max-w-md">
+                  Song downloads via unified sources will become available in Phase 3.
+                </p>
+              </div>
+            )}
+          </Screen>
+        )}
       </div>
     </Stage>
   );
