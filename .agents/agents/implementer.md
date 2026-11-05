@@ -40,12 +40,17 @@ You must look at what you build, not only run tests. Tests can't see a card runn
 
 To drive the app directly, use `node tools/dev-harness/cli.ts <tool> '<json args>'` from this worktree. Run it with no arguments to list the tools. Its `screenshot` prints a `view_this_image` path to open with `view_file`. If you can't see images, say so in your report.
 
-Before coding, study each linked reference: open the images, and click through prototypes with the `playwright` browser tools. Prototype source is part of the reference, so reuse solved behavior from it.
+Before coding, study each linked reference. They are committed, so they are in this worktree, usually under `backlog/docs/screens/references/<screen>/`:
+
+- **Images:** open them with `view_file`.
+- **Prototypes:** read the source with `view_file`, and reuse solved behavior from it. To click through one, open `file://<this worktree's absolute path>/<its path>` with the `playwright` browser tools. If those tools don't work, carry on from the images and source, and say so in your report.
+
+Don't change reference images or prototypes, because they are the approved design.
 
 Then work in small visible pieces, and for each one:
 
 1. Build the piece.
-2. Run `pnpm capture <screen>`. In about a minute it walks the screen through its window sizes and inputs, and prints a report and a folder of images. If this screen has no capture yet, add its steps to `screens` in `tools/dev-harness/capture.ts` first.
+2. Run `pnpm capture <screen>`. In about a minute it walks the screen through its window sizes and inputs, and prints a report and a folder of images. Keep its steps in `screens` in `tools/dev-harness/capture.ts` up to date: add them if the screen has none, and add or change them whenever your subtask adds a state, an input or a behavior the capture doesn't reach, or when the ticket asks for it. Commit that with your code. Link a shot to a reference image when one exists.
 3. Open the images with `view_file`, several in one step where you can. Where an image has two parts, the top is the approved reference and the bottom is the app. Check position, clipping, empty or missing icons, colors, focus rings, text and hints.
 4. Fix what differs, and capture again.
 

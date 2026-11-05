@@ -33,7 +33,7 @@ Only if one specific thing can't be judged from the images, use the harness to c
 
 1. Whether the capture worked.
 2. Every visible difference, most serious first, each with the image that shows it.
-3. Acceptance criteria you could not confirm from the images.
+3. Acceptance criteria you could not confirm from the images, including any the capture doesn't reach, so its steps can be added.
 4. Tests that got weaker.
 
 Only report what you actually saw. Stop as soon as you have reported.

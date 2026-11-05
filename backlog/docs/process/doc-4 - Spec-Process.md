@@ -26,6 +26,7 @@ Gemini 3.8 Flash High does all agent work, fully autonomously: nobody answers qu
 - **Spec against code:** every icon, key, component and piece of data the spec names exists or is listed as new work.
 - **No contradictions:** the ticket, spec, linked documents and code agree. Resolve any conflict with the product owner, and apply the spec's "Changes to other documents" first.
 - **Links:** `--doc` links the spec and rules, `--ref` links the references. The ticket has no outdated content.
+- **Capture:** a `ui` ticket says which states and inputs its capture has to show, when that isn't obvious from its criteria.
 - **Observable criteria:** each acceptance criterion names what someone sees and how to reach it, including window sizes and inputs. "Built from the spec" isn't one.
 - **Size:** one subsystem and one visible outcome. Data work is separate from UI work. Anything larger becomes subtasks (`backlog task create --parent <id>`), small enough to finish without the agent's context being compacted.
 - **Order:** dependencies between subtasks (`--dep`) say what runs in parallel and what builds on what.
@@ -35,7 +36,7 @@ Gemini 3.8 Flash High does all agent work, fully autonomously: nobody answers qu
 
 Label them `ui`. Implementers then follow the working order below, and a reviewer checks the final branch.
 
-**Capture.** Each screen has steps in `tools/dev-harness/capture.ts`, so looking at it costs a few agent steps rather than many. A ticket that adds a screen adds its capture.
+**Capture.** Each screen has steps in `tools/dev-harness/capture.ts`, so looking at it costs a few agent steps rather than many. Implementers keep it up to date in the same commit as their code: a ticket that adds a screen adds its capture, and one that adds a state, input or behavior extends it. A ticket can name the shots it wants. Reference images and prototypes stay as approved, and only change through the spec process.
 
 **References.** UI images and interactive prototypes are committed under `backlog/docs/screens/references/<screen>/` and linked with `--ref`. A `ui` ticket without one can't start. Replace third-party art with generated placeholders. Prototype source is part of the reference, so solved behavior gets reused.
 

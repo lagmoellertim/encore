@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - agent
 created_date: '2026-11-05T00:56:00Z'
-updated_date: '2026-11-05T18:51:00Z'
+updated_date: '2026-11-05T18:55:00Z'
 labels:
   - tooling
   - docs
@@ -83,4 +83,6 @@ Dry run passed on Antigravity in about 25 minutes for three trivial subtasks, us
 Second dry run also passed, in 28.5 minutes, with worktrees using 1.3 GB instead of 13 GB. Time went to 10 API connection resets, setup failing in the sandbox and being retried, and two Rust versions on the machine (Homebrew 1.99, rustup 1.96) that can't share build files. Agents now skip the sandbox from the first try for setup, pnpm, cargo and the harness.
 
 Review pilot passed on quality: it found the four known defects unprompted, plus a blank Library on first launch, two lime focus rings and a clipped first column. But it took 33 minutes and 109 steps, 70% of it waiting on the model. Added pnpm capture (56 s on the discarded Library) and a reviewer budget of 25 steps with no debugging, with one review per run.
+
+Implementers now keep tools/dev-harness/capture.ts up to date with their code. Reference images and prototypes are committed, so every worktree has them; the playwright tools for clicking through a prototype are still unproven in a subagent, so implementers fall back to the images and source.
 <!-- SECTION:NOTES:END -->
