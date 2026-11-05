@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - agent
 created_date: '2026-11-05T00:56:00Z'
-updated_date: '2026-11-05T13:24:00Z'
+updated_date: '2026-11-05T16:24:00Z'
 labels:
   - tooling
   - docs
@@ -79,4 +79,6 @@ Groma is not used for now, at the product owner's request: its instructions are 
 Spike 1 in Antigravity: the worktree was created and Flash 3.8 High was inherited, with no permission prompts. The subagent had no terminal, because the tools field defaults to an empty list, and MCP stdio servers start in /, so a relative harness path fails and the config can't name a worktree. Agents now list their tools, and use tools/dev-harness/cli.ts from their worktree's shell. Tool names come from the docs, because a wrong one can hang a subagent.
 
 Dry run passed on Antigravity in about 25 minutes for three trivial subtasks, using 13 GB of worktrees. Worktrees now share a Cargo build-dir, pnpm verify runs once per run, and the orchestrator frees each merged worktree's target. A cold worktree build took 11 s instead of 80 s in a test using the equivalent environment variable.
+
+Second dry run also passed, in 28.5 minutes, with worktrees using 1.3 GB instead of 13 GB. Time went to 10 API connection resets, setup failing in the sandbox and being retried, and two Rust versions on the machine (Homebrew 1.99, rustup 1.96) that can't share build files. Agents now skip the sandbox from the first try for setup, pnpm, cargo and the harness.
 <!-- SECTION:NOTES:END -->

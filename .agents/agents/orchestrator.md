@@ -18,6 +18,8 @@ Read `AGENTS.md` and the "Agent runs" section of `backlog/docs/process/doc-4 - S
 
 ## 1. Prepare
 
+These commands need network access, localhost or the shared build folder, which the sandbox blocks. So always run them with `BypassSandbox` set to true, from the first try: `node scripts/setup-worktree.ts`, `pnpm`, `cargo`, and `node tools/dev-harness/cli.ts`.
+
 1. Create the run branch in your worktree: `git switch -c run/<ticket> main`, for example `run/task-11`.
 2. Run `node scripts/setup-worktree.ts --no-prompt`.
 3. Run `pnpm check-handoff <ticket>`. It checks the ticket and its subtasks and prints the rounds, using their Backlog dependencies. If it fails, stop before anything is built, and report exactly what it printed. That is a planning failure, and the planner has to fix it.

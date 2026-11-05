@@ -16,6 +16,8 @@ You implement one Backlog subtask, fully autonomously. Nobody answers questions 
 
 ## Setup
 
+These commands need network access, localhost or the shared build folder, which the sandbox blocks. So always run them with `BypassSandbox` set to true, from the first try: `node scripts/setup-worktree.ts`, `pnpm`, `cargo`, and `node tools/dev-harness/cli.ts`.
+
 1. Create your branch from the base you were given, whatever this worktree started on: `git switch -c <your branch> <base branch>`.
 2. Run `node scripts/setup-worktree.ts --no-prompt`.
 3. Read `AGENTS.md`.

@@ -51,6 +51,8 @@ Label them `ui`. Implementers then follow the working order below, and reviewers
 
 ## Agent runs
 
+The project's permission preset has to let commands leave the sandbox without a prompt, because setup, builds, `pnpm verify` and the harness all need to. The agents skip the sandbox for exactly those commands.
+
 Say `Run TASK-<id>` in Antigravity, with Gemini 3.8 Flash High selected. Everything else is automatic, and defined in `.agents/`:
 
 1. **Orchestrator:** starts in its own worktree, creates `run/<ticket>` from `main`, and runs `pnpm check-handoff`, which prints the rounds. If that fails, it stops: a gap in the brief is the planner's to fix.
