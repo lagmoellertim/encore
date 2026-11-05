@@ -21,6 +21,7 @@ export function InputGlyph({ label, action, device: explicit, family: explicitFa
   const { device: currentDevice, padFamily } = useInputDevice();
   const device = explicit ?? currentDevice;
   const family = explicitFamily ?? (padFamily === 'steam' ? 'xbox' : padFamily);
+  if (device === 'mouse') return null;
   return (
     <span
       className={cx('ah-glyph', `ah-glyph-${device}`, `ah-glyph-${size}`, tone === 'onAccent' && 'is-on-accent', tone === 'raised' && 'is-raised', className)}
@@ -56,7 +57,7 @@ export function HintBar({ hints, device: explicit, family: explicitFamily, child
   return (
     <div className={cx('ah-hintbar', className)} role="note" aria-label="Controls">
       {hints.map((x, i) => {
-        const keys = x.keys || (x.action ? [getGlyph(x.action, device, family)] : []);
+        const keys = device === 'mouse' ? [] : (x.keys || (x.action ? [getGlyph(x.action, device, family)] : []));
         return (
           <div key={i} className="ah-hint">
             {keys.map((k, j) => <InputGlyph key={j} label={k} device={device} family={family} />)}

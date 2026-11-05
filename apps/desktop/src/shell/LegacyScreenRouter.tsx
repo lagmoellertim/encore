@@ -200,7 +200,7 @@ export function LegacyScreenRouter() {
           { gamepadBtn: 'B', keyboardKey: 'Esc', label: 'Back to Songs' },
           { gamepadBtn: 'D-Pad', keyboardKey: 'Arrows', label: 'Navigate' },
           { gamepadBtn: 'A', keyboardKey: 'Enter', label: 'Select' },
-          { gamepadBtn: 'X', keyboardKey: 'R', label: 'Surprise Me' },
+          { gamepadBtn: 'X', keyboardKey: 'F', label: 'Surprise Me' },
         ];
       }
       if (navZone === 'sub_filters') {
@@ -208,14 +208,14 @@ export function LegacyScreenRouter() {
           { gamepadBtn: 'B', keyboardKey: 'Esc', label: 'Back to Songs' },
           { gamepadBtn: 'D-Pad', keyboardKey: 'Arrows', label: 'Navigate' },
           { gamepadBtn: 'A', keyboardKey: 'Enter', label: 'Apply Filter' },
-          { gamepadBtn: 'X', keyboardKey: 'R', label: 'Surprise Me' },
+          { gamepadBtn: 'X', keyboardKey: 'F', label: 'Surprise Me' },
         ];
       }
       return [
         { gamepadBtn: 'B', keyboardKey: 'Esc', label: 'Back' },
         { gamepadBtn: 'D-Pad', keyboardKey: 'Arrows', label: 'Browse' },
         { gamepadBtn: 'A', keyboardKey: 'Enter', label: 'Confirm' },
-        { gamepadBtn: 'X', keyboardKey: 'R', label: 'Surprise Me' },
+        { gamepadBtn: 'X', keyboardKey: 'F', label: 'Surprise Me' },
         { gamepadBtn: 'Y', keyboardKey: '/', label: 'Search' },
       ];
     }

@@ -71,7 +71,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   const resultsHints: ControllerHintItem[] = [
     { gamepadBtn: 'A', keyboardKey: 'Enter', label: 'Select' },
     { gamepadBtn: 'B', keyboardKey: 'Esc', label: 'Library' },
-    { gamepadBtn: 'X', keyboardKey: 'R', label: 'Sing Again' },
+    { gamepadBtn: 'X', keyboardKey: 'F', label: 'Sing Again' },
     { gamepadBtn: 'D-Pad', keyboardKey: '←/→', label: 'Choose' },
   ];
 

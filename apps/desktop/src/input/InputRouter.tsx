@@ -507,13 +507,18 @@ export function InputRouter({
 
         case 'f':
         case 'F':
-        case 'x':
-        case 'X':
-        case 'r':
-        case 'R':
-        case 'Tab':
           e.preventDefault();
           triggerAction('secondary');
+          break;
+
+        case 'r':
+        case 'R':
+          e.preventDefault();
+          triggerAction('random');
+          break;
+
+        case 'Tab':
+          e.preventDefault();
           break;
 
         case '/':

@@ -7,7 +7,8 @@ export interface GameInputHandlers {
   onNavigate?: (direction: 'up' | 'down' | 'left' | 'right') => void;
   onConfirm?: () => void; // A / Enter / Space
   onCancel?: () => void; // B / Escape
-  onActionX?: () => void; // X / Tab / M (toggle multiplayer / secondary)
+  onActionX?: () => void; // F / Pad X (secondary / favorite)
+  onRandom?: () => void; // R / Pad Menu (random)
   onActionY?: () => void; // Y / Slash (search)
   onPrevTab?: () => void; // LB / Q / [
   onNextTab?: () => void; // RB / E / ]
@@ -71,6 +72,9 @@ export function useGameInput(handlers: GameInputHandlers) {
       },
       options: () => {
         handlersRef.current.onSelect?.();
+      },
+      random: () => {
+        handlersRef.current.onRandom?.();
       },
     },
     {

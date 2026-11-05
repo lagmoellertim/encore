@@ -826,7 +826,7 @@ export const GameplayView: React.FC<GameplayViewProps> = React.memo(({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === 'r' || e.key === 'R') {
+      if (e.key === 'f' || e.key === 'F') {
         handleRestart();
       } else if (e.key === 'v' || e.key === 'V') {
         if (normalizedSingers.length >= 2) {

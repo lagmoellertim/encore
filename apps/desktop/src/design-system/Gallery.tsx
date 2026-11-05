@@ -2,7 +2,7 @@
 // Use it to eyeball components against the After Hours design system after changing them.
 import { useState, useEffect } from 'react';
 import {
-  Avatar, Button, DifficultyMeter, IconButton, InputGlyph, LetterRail, LyricLine, MicCard, MicLevel, MicTag, Notice, PartyStatus,
+  Avatar, Button, DifficultyMeter, Icon, iconNames, IconButton, InputGlyph, LetterRail, LyricLine, MicCard, MicLevel, MicTag, Notice, PartyStatus,
   Picker, PitchLane, PlayerChip, ScoreCard, Screen, Segmented, SettingRow, Slider, SongTile, Stage, StarRating, TabBar, Tag, Toggle,
   Overlay, Toast, MicStrip, KeyButton, SideNav, MIC_COLORS,
   type Song, type MicStripItem,
@@ -236,6 +236,19 @@ export default function Gallery() {
               <Button variant="secondary" size="m" onClick={() => setOverlayOpen(true)}>
                 Open Overlay Demo
               </Button>
+            </div>
+          </div>
+
+          {/* Icons */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <span className="ah-text-title-m">Icons</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+              {iconNames.map((name) => (
+                <div key={name} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, minWidth: 64 }} data-gallery-icon={name}>
+                  <Icon name={name} size={28} />
+                  <span className="ah-text-caption text-white/70">{name}</span>
+                </div>
+              ))}
             </div>
           </div>
 
