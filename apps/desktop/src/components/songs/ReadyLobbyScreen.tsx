@@ -739,7 +739,7 @@ export const ReadyLobbyScreen: React.FC<ReadyLobbyScreenProps> = ({
 
           <div className="flex items-center space-x-1.5">
             <span className="px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-white/90 font-mono text-[10px]">
-              {inputType === 'gamepad' ? 'X' : 'Tab'}
+              {inputType === 'gamepad' ? 'X' : 'F'}
             </span>
             <span>Toggle Solo/Duet</span>
           </div>

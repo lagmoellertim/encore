@@ -73,6 +73,38 @@ const screens: Record<string, Screen> = {
       { name: 'size-2560x1080', act: size(2560, 1080) },
     ],
   },
+  gallery: {
+    library_size: 10,
+    references: '',
+    steps: [
+      {
+        name: 'gallery-components',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs(`
+            if (window.__setShowGallery) {
+              window.__setShowGallery(true);
+            }
+          `);
+        },
+      },
+      {
+        name: 'gallery-mouse',
+        act: async () => {
+          await tools.moveMouse({ x: 400, y: 400 });
+        },
+      },
+      {
+        name: 'gallery-icons',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('[data-gallery-icon="gear"]');
+            if (el) el.scrollIntoView({ block: 'center' });
+          `);
+        },
+      },
+    ],
+  },
 };
 
 /** Runs in the page. Returns one line per problem it can measure. */

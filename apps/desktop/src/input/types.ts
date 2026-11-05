@@ -19,7 +19,8 @@ export type Action =
   | 'scroll'
   | 'options'
   | 'menu'
-  | 'pause';
+  | 'pause'
+  | 'random';
 
 export type ConfirmButtonSetting = 'auto' | 'bottom' | 'right';
 

@@ -35,7 +35,8 @@ export type GlyphAction =
   | 'menu'
   | 'pause'
   | 'move'
-  | 'scroll';
+  | 'scroll'
+  | 'random';
 
 export interface SongArtSpec { bg: string; fg: string; cx?: number; cy?: number; cs?: number; band?: number }
 
@@ -58,6 +59,7 @@ export const padGlyphs: Record<LabelFamily, Record<GlyphAction, string>> = {
     options: '⧉',
     menu: '☰',
     pause: '☰',
+    random: '☰',
     move: 'D-pad',
     scroll: 'R-stick',
   },
@@ -74,6 +76,7 @@ export const padGlyphs: Record<LabelFamily, Record<GlyphAction, string>> = {
     options: 'Create',
     menu: 'Options',
     pause: 'Options',
+    random: 'Options',
     move: 'D-pad',
     scroll: 'R-stick',
   },
@@ -92,6 +95,7 @@ export const padGlyphs: Record<LabelFamily, Record<GlyphAction, string>> = {
     options: '−',
     menu: '+',
     pause: '+',
+    random: '+',
     move: 'D-pad',
     scroll: 'R-stick',
   },
@@ -108,6 +112,7 @@ export const padGlyphs: Record<LabelFamily, Record<GlyphAction, string>> = {
     options: '⧉',
     menu: '☰',
     pause: '☰',
+    random: '☰',
     move: 'D-pad',
     scroll: 'R-stick',
   },
@@ -129,6 +134,7 @@ export const glyphs: Record<GlyphDevice, Record<GlyphAction, string>> = {
     options: 'S',
     menu: 'M',
     pause: 'Esc',
+    random: 'R',
     move: '← ↑ → ↓',
     scroll: 'Home/End',
   },
@@ -145,6 +151,7 @@ export const glyphs: Record<GlyphDevice, Record<GlyphAction, string>> = {
     options: 'Click',
     menu: 'Click',
     pause: 'Click',
+    random: 'Click',
     move: 'Hover',
     scroll: 'Wheel',
   },

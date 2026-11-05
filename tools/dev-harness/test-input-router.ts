@@ -72,6 +72,103 @@ async function runInputRouterTests() {
     `);
     console.log(`[Input Router Test] Scope stack check: ${scopeStackPassed}`);
 
+    // 6. Test action routing for keys: R -> random, F -> secondary, X & Tab -> nothing
+    console.log('[Input Router Test] 6. Testing action routing for R, F, X, Tab...');
+    const actionTestPassed = await tools.evalJs(`
+      return new Promise((resolve) => {
+        const router = window.__inputRouter;
+        if (!router) {
+          resolve({ ok: false, error: 'window.__inputRouter not found' });
+          return;
+        }
+
+        const events = [];
+        const unregSecondary = router.registerAction('secondary', () => {
+          events.push('secondary');
+        }, { scope: 'screen' });
+
+        const unregRandom = router.registerAction('random', () => {
+          events.push('random');
+        }, { scope: 'screen' });
+
+        // Dispatch 'r' keydown
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true, cancelable: true }));
+        // Dispatch 'f' keydown
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true, cancelable: true }));
+        // Dispatch 'x' keydown
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true }));
+        // Dispatch 'Tab' keydown
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+
+        unregSecondary();
+        unregRandom();
+
+        // Expect: events to contain exactly ['random', 'secondary']
+        const ok = events.length === 2 && events[0] === 'random' && events[1] === 'secondary';
+        resolve({ ok, events });
+      });
+    `);
+
+    console.log(`[Input Router Test] R/F/X/Tab action test:`, actionTestPassed);
+    if (!actionTestPassed.ok) {
+      throw new Error(`Action test failed: expected ['random', 'secondary'], got ${JSON.stringify(actionTestPassed.events)}`);
+    }
+
+    // 7. Test pad buttons: west -> secondary, south -> confirm
+    console.log('[Input Router Test] 7. Testing pad button routing...');
+    await tools.evalJs(`
+      window.__testPadActions = [];
+      const router = window.__inputRouter;
+      window.__unregPadTest = [
+        router.registerAction('confirm', () => window.__testPadActions.push('confirm'), { scope: 'screen' }),
+        router.registerAction('secondary', () => window.__testPadActions.push('secondary'), { scope: 'screen' }),
+      ];
+    `);
+
+    await tools.pressPad({ button: 'west', delay_ms: 200 });
+
+    const padActions = await tools.evalJs(`
+      const actions = [...(window.__testPadActions || [])];
+      if (window.__unregPadTest) {
+        window.__unregPadTest.forEach(u => u());
+        delete window.__unregPadTest;
+      }
+      return actions;
+    `);
+
+    console.log(`[Input Router Test] Pad actions:`, padActions);
+    if (!padActions.includes('secondary')) {
+      throw new Error(`Pad test failed: west did not trigger secondary: ${JSON.stringify(padActions)}`);
+    }
+
+    // 8. Test mouse movement and hint bar: device becomes mouse, hint bar shows labels only with no glyph/badge
+    console.log('[Input Router Test] 8. Testing mouse hint bar behavior...');
+    await tools.moveMouse({ x: 300, y: 300 });
+    await new Promise((r) => setTimeout(r, 200));
+
+    const mouseHintsCheck = await tools.evalJs(`
+      const device = document.documentElement.getAttribute('data-input-device');
+      // Look for hint glyphs
+      const hintGlyphs = Array.from(document.querySelectorAll('.ah-hint .ah-glyph, .ah-glyph'));
+      const clickBadges = Array.from(document.querySelectorAll('*')).filter(el => {
+        return (el.classList.contains('ah-glyph') || el.classList.contains('font-mono')) &&
+          (el.textContent || '').trim().toLowerCase() === 'click';
+      });
+      return {
+        device,
+        glyphCount: hintGlyphs.length,
+        clickBadgeCount: clickBadges.length,
+      };
+    `);
+
+    console.log(`[Input Router Test] Mouse hints check:`, mouseHintsCheck);
+    if (mouseHintsCheck.device !== 'mouse') {
+      throw new Error(`Expected input device to be 'mouse', got '\${mouseHintsCheck.device}'`);
+    }
+    if (mouseHintsCheck.glyphCount > 0 || mouseHintsCheck.clickBadgeCount > 0) {
+      throw new Error(`Expected 0 hint glyphs and 0 Click badges on mouse input, got glyphs=\${mouseHintsCheck.glyphCount}, clickBadges=\${mouseHintsCheck.clickBadgeCount}`);
+    }
+
     console.log('===> [Input Router Test] ALL TESTS PASSED!');
   } finally {
     await tools.appStop();

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useActiveInputType } from '../../hooks/useGameInput';
+import { useInputDevice } from '../../input';
 
 export interface ControllerHintItem {
   gamepadBtn: 'A' | 'B' | 'X' | 'Y' | 'LB' | 'RB' | 'LT' | 'RT' | 'Start' | 'Select' | 'D-Pad';
@@ -16,6 +17,7 @@ export const ControllerHintBar: React.FC<ControllerHintBarProps> = ({
   hints,
   className = '',
 }) => {
+  const { device } = useInputDevice();
   const inputType = useActiveInputType();
 
   const getGamepadBadge = (btn: ControllerHintItem['gamepadBtn']) => {
@@ -74,9 +76,9 @@ export const ControllerHintBar: React.FC<ControllerHintBarProps> = ({
       <div className="flex items-center space-x-7">
         {hints.map((hint, idx) => (
           <div key={idx} className="flex items-center space-x-2 text-[11px] font-bold text-white/70 tracking-wider uppercase drop-shadow-sm">
-            {inputType === 'gamepad'
+            {device !== 'mouse' && (inputType === 'gamepad'
               ? getGamepadBadge(hint.gamepadBtn)
-              : getKeyboardBadge(hint.keyboardKey)}
+              : getKeyboardBadge(hint.keyboardKey))}
             <span>{hint.label}</span>
           </div>
         ))}
