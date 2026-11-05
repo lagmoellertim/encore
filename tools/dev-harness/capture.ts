@@ -47,7 +47,7 @@ const size = (width: number, height: number) => () => tools.resizeWindow(width, 
 const screens: Record<string, Screen> = {
   library: {
     library_size: 200,
-    references: 'backlog/docs/screens/references/library',
+    references: 'docs/screens/references/library',
     mustFillWindow: ['.ah-screen-color-bg'],
     steps: [
       { name: 'relevance-focus-first', act: size(1920, 1080), reference: '01-relevance-focus-first' },

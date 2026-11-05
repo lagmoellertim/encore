@@ -1,6 +1,6 @@
 # AuraKaraoke — Agent & Developer Handbook
 
-Read this first. It says what the product is, where the code lives, how to verify and commit, and which rules must never break. Deeper material is linked, not repeated: **project knowledge (tickets, phases, decisions, documents) lives in Backlog.md, see §11.**
+Read this first. It says what the product is, where the code lives, how to verify and commit, and which rules must never break. Deeper material is linked, not repeated: **project knowledge (tickets, phases, decisions, documents) lives in beads and `docs/`, see §11.**
 
 ---
 
@@ -16,7 +16,7 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 
 | Task | Command | Notes |
 | :--- | :--- | :--- |
-| Find project knowledge | `backlog search "<query>" --plain` | Tickets, documents and decisions together. See §11. |
+| Find project knowledge | `bd search "<query>"` and `rg -il "<query>" docs` | Tickets and decisions, then documents. See §11. |
 | Verify everything | `pnpm verify` | Rust tests → bindings freshness → frontend build + bundle leak check → dev harness self-test → harness suites (input router, focus, shell, mic registry, smoke walk) and native UI test in parallel → the scoring test alone. The self-test does the build; the parallel stage runs with `AURA_SKIP_BUILD=1` because any `cargo build`, even a no-op, deletes and recreates the binary. About 1 min warm; failing runs print their output (`VERIFY_VERBOSE=1` prints all). Run before every commit, except in an agent run, where the orchestrator runs it once at the end. |
 | Rust tests | `cargo test --workspace` | Single crate: `cargo test -p karaoke-core`. |
 | Frontend build | `pnpm --filter aura-desktop build` (or `npm --prefix apps/desktop run build`) | `tsc && vite build`; must pass with 0 errors. |
@@ -25,7 +25,7 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 | Native UI test | `pnpm test:e2e` | Builds `aura-karaoke` (debug) and runs WebdriverIO (`wdio.conf.ts`, specs in `tests/e2e/`) against the real Tauri binary. Headless and muted by default; `AURA_HEADLESS=0 pnpm test:e2e` shows the window. |
 | Check release bundle | `pnpm check-release` | Verifies production release build strips all debug commands, state inspection, and HUD. The release build goes to the **main checkout's** `target/release`, shared by all worktrees. |
 | Prune build cache | `pnpm prune-target` (`--force` to prune now) | Cargo never deletes old build variants, so `target/debug` grows by GBs a day. Over the limit (`AURA_TARGET_LIMIT_GB`, default 8) it cleans the workspace crates, then the whole dev profile if needed; next build ~2 min. Runs at the start of `pnpm verify`. |
-| Run a ticket with agents | In Antigravity, select Gemini 3.8 Flash High and say `Run TASK-<id>` | An orchestrator and its subagents work in their own worktrees and end in a `run/<ticket>` branch to test by hand. See "Agent runs" in the [Spec Process](backlog/docs/process/doc-4%20-%20Spec-Process.md). |
+| Run a ticket with agents | In Antigravity, select Gemini 3.8 Flash High and say `Run <bead-id>` | An orchestrator and its subagents work in their own worktrees and end in a `run/<ticket>` branch to test by hand. See "Agent runs" in the [Spec Process](docs/process/doc-4%20-%20Spec-Process.md). |
 | Check how a screen looks | `pnpm capture <screen>` | About a minute, no model involved. Measures layout problems, and saves screenshots at several window sizes and inputs, next to their references, to `target/evidence/`. The window stays hidden, with motion off so each shot shows the final state. |
 | Check a ticket can be handed off | `pnpm check-handoff <id>` | Checks a ticket and its subtasks, and prints the rounds to run them in. |
 | Run the app | `cargo run --bin aura-karaoke` (or `npm start`) | Native app with audio capture, playback and video. |
@@ -40,14 +40,14 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 2. **Verify before committing:**
    - Rust: `cargo test --workspace` passes.
    - Frontend: the build passes, **and** the full app is exercised: `pnpm test:e2e` and/or the dev harness MCP tools (§5): navigate with keys, take a screenshot, check `eval_js`/DevTools for console errors. Never verify against the frontend-only Vite page alone. The e2e spec checks content, not console errors, so check those yourself.
-   - UI work: use and look at the real app, compare it with the reference, and walk the Definition of Done in the [UI/UX Guidelines](backlog/docs/design/doc-5%20-%20UI-UX-Guidelines.md).
-   - Cross-platform check: walk the platform checklist in [Platforms](backlog/docs/engineering/doc-9%20-%20Platforms.md).
-3. **Record findings:** when a ticket lands, its final summary (`backlog task edit <id> --final-summary "..."`) says what was done, deviations from the plan, measurements and follow-ups, in the same commit. A ticket without one isn't done.
-4. **Commit immediately after verification** with conventional commits: `feat(<scope>):`, `fix(<scope>):`, `refactor(<scope>):`, `docs(<scope>):`, `test(<scope>):`.
+   - UI work: use and look at the real app, compare it with the reference, and walk the Definition of Done in the [UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guidelines.md).
+   - Cross-platform check: walk the platform checklist in [Platforms](docs/engineering/doc-9%20-%20Platforms.md).
+3. **Record findings:** when a ticket lands, its final summary (`bd close <id> --reason "..."`) says what was done, deviations from the plan, measurements and follow-ups, right after the commit. A ticket without one isn't done.
+4. **Commit immediately after verification** with conventional commits: `feat(<scope>):`, `fix(<scope>):`, `refactor(<scope>):`, `docs(<scope>):`, `test(<scope>):`. Name the bead ID in the message when there is a ticket.
 5. **Commit only your own changes.** Stage your paths by name (`git add <paths>`), never `git add -A` or `git commit -a`. If a check fails because of someone else's work, say so instead of "fixing" it.
 6. Don't commit debug artifacts (`debug_singing_*.wav`, `debug_pitch_trace_*.json` in `<app_data_dir>/debug/`, produced by F9).
-7. **Edit files only in a git worktree, never in the main checkout.** This covers code, docs and tickets, for every agent; read-only work can stay in the main checkout. Antigravity agents get a worktree with `workspace: "branch"`. Finished work reaches `main` through a branch that the product owner merges. Never push.
-8. **Tickets live in `backlog/`** and are managed with the Backlog.md CLI or its MCP server (§11). Use those to change them, not manual edits. Find work with `backlog task list --ready -s "To Do" -a agent --plain`, and read a ticket with `backlog task view <id> --plain`. Move it to In Progress when you start, check off acceptance criteria and the Definition of Done only with evidence, and mark it Done in the same commit as its code. Only the planner creates tickets, one change at a time on top of `main`, so IDs don't collide. A ticket labelled `needs-brief` gets its final brief before work starts. Don't create an implementation ticket before its spec is approved: a spec ticket creates its follow-ups as part of finishing, so the board holds no placeholders. Never write or approve a spec on your own.
+7. **Edit files only in a git worktree, never in the main checkout.** This covers code, docs and tickets, for every agent; read-only work can stay in the main checkout. Antigravity agents get a worktree with `workspace: "branch"`. Finished work reaches `main` through a branch that the product owner merges. Never push. `bd` itself writes to `.beads/` in the main checkout; that is the one exception (§11).
+8. **Tickets live in beads** and are managed with the `bd` CLI (§11). Find work with `bd ready -a agent`, and read a ticket with `bd show <id>`. Set it to `in_progress` when you start (`bd update <id> --status in_progress`), check off acceptance criteria and the Definition of Done only with evidence, and close it right after its commit. Only the planner creates tickets. A ticket labelled `needs-brief` gets its final brief before work starts. Don't create an implementation ticket before its spec is approved: a spec ticket creates its follow-ups as part of finishing, so the board holds no placeholders. Never write or approve a spec on your own.
 
 ---
 
@@ -91,12 +91,8 @@ karaoke_ai/
 ├── tools/dev-harness/              # Standalone test harness & WebDriver automation: MCP server (main.ts), CLI for agents (cli.ts), selftest.ts, smokewalk.ts
 ├── tests/e2e/                      # WebdriverIO specs against the native binary (wdio.conf.ts at the root)
 ├── scripts/                        # TypeScript scripts: verify.ts, test-tauri-ui.ts, check-release.ts, prune-target.ts, release-target.ts, setup-worktree.ts, clean-targets.ts, check-handoff.ts
-└── backlog/                        # Backlog.md: the primary project knowledge base (§11)
-    ├── config.yml                  # Statuses, labels, project Definition of Done
-    ├── tasks/                      # Tickets, grouped into phases by milestone (archive/ keeps retired ones)
-    ├── milestones/                 # One per phase: goal, exit criteria, rules, order, risks
-    ├── decisions/                  # Decision records
-    └── docs/                       # product/ (concept, roadmap, input map) · design/ (guidelines, design system)
+├── .beads/                         # beads: tickets, phases and decisions (§11). issues.jsonl is the committed copy; the database is ignored
+└── docs/                           # product/ (concept, roadmap, input map) · design/ (guidelines, design system)
                                     # engineering/ (platforms, DSP & post-mortems, song format) · process/ · screens/
 ```
 
@@ -141,7 +137,7 @@ The dev harness (`tools/dev-harness/`) runs as a standalone MCP server outside t
 
 ## 6. Architecture & pitch invariants (non-negotiable)
 
-Preserve these when touching architecture, pitch detection, audio or the highway canvas. Background and derivations: [Architecture and Learnings](backlog/docs/engineering/doc-10%20-%20Architecture-and-Learnings.md).
+Preserve these when touching architecture, pitch detection, audio or the highway canvas. Background and derivations: [Architecture and Learnings](docs/engineering/doc-10%20-%20Architecture-and-Learnings.md).
 
 ### 6.1 Core architectural rules
 
@@ -190,7 +186,7 @@ Mics are physical input channels numbered 1, 2, ... and owned by Rust (`apps/des
   - Scope stack: `useScope(name)` / `<ScopeProvider name="...">` isolates input so only the top active scope (e.g. overlays, modals) receives actions.
   - `useInputDevice()` returns `{ device, padFamily, gamepadConnected }`.
 - **Focus Manager (`apps/desktop/src/focus/`):**
-  - TV spatial navigation engine adhering strictly to the 7-rule focus contract ([UI/UX Guidelines](backlog/docs/design/doc-5%20-%20UI-UX-Guidelines.md) §5).
+  - TV spatial navigation engine adhering strictly to the 7-rule focus contract ([UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guidelines.md) §5).
   - `useFocusable({ id, onConfirm, onFocus })` provides `{ ref, focused, focusSelf, focusProps }`.
   - `FocusRegion` scrolls grids using GPU `translate3d`, never `scrollIntoView`.
   - Hovering sets logical focus without drawing the lime focus ring or scrolling.
@@ -212,7 +208,7 @@ Mics are physical input channels numbered 1, 2, ... and owned by Rust (`apps/des
 
 ## 7. UI/UX: rules, design system and screen specs
 
-All UI work follows the **[UI/UX Guidelines](backlog/docs/design/doc-5%20-%20UI-UX-Guidelines.md)** and is built from the **After Hours** design system in `apps/desktop/src/design-system` ([Design System](backlog/docs/design/doc-6%20-%20Design-System.md)). Read both before touching `apps/desktop/src`.
+All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guidelines.md)** and is built from the **After Hours** design system in `apps/desktop/src/design-system` ([Design System](docs/design/doc-6%20-%20Design-System.md)). Read both before touching `apps/desktop/src`.
 
 **Hard constraints** (details in the guidelines):
 
@@ -228,13 +224,13 @@ All UI work follows the **[UI/UX Guidelines](backlog/docs/design/doc-5%20-%20UI-
 
 **Building a new screen:**
 
-1. Start from the approved spec. A spec is a Backlog document under `screens/` based on the [Screen Spec Template](backlog/docs/screens/doc-7%20-%20Screen-Spec-Template.md) with layout, components, pad/keyboard/mouse mapping and focus rules; see the [Spec Process](backlog/docs/process/doc-4%20-%20Spec-Process.md).
+1. Start from the approved spec. A spec is a document under `docs/screens/` based on the [Screen Spec Template](docs/screens/doc-7%20-%20Screen-Spec-Template.md) with layout, components, pad/keyboard/mouse mapping and focus rules; see the [Spec Process](docs/process/doc-4%20-%20Spec-Process.md).
 2. Build it inside `<Stage>` + `<Screen>` with design-system components; show a `HintBar`. Missing a component? Add it to the design system first.
 3. Check it in the gallery (`/?ah-gallery`) and in the full app; walk the Definition of Done (incl. 1, 2, 4 and 8 singers).
 
-**Screen specs:** [Shell](backlog/docs/screens/doc-8%20-%20Shell-Screen-Spec.md) is approved. The older specs (song select, search, who's singing, singing, settings) are in `backlog/docs/screens/superseded/`, tagged `superseded`: [UX Concept](backlog/docs/product/doc-1%20-%20UX-Concept.md) overrides them, and each is replaced when its screen is rebuilt. Results, player management, mic identify, first-run, loading and error states are described in the [UX Concept](backlog/docs/product/doc-1%20-%20UX-Concept.md).
+**Screen specs:** [Shell](docs/screens/doc-8%20-%20Shell-Screen-Spec.md) is approved. The older specs (song select, search, who's singing, singing, settings) are in `docs/screens/superseded/`, tagged `superseded`: [UX Concept](docs/product/doc-1%20-%20UX-Concept.md) overrides them, and each is replaced when its screen is rebuilt. Results, player management, mic identify, first-run, loading and error states are described in the [UX Concept](docs/product/doc-1%20-%20UX-Concept.md).
 
-**Legacy screens** (`ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `ConsoleSettingsDeck`, overlays; song select is mid-migration) still use the old Royal Indigo look; their specs are in `backlog/docs/screens/legacy/`. Don't extend that look; migrate a screen to its new spec when you change it substantially.
+**Legacy screens** (`ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `ConsoleSettingsDeck`, overlays; song select is mid-migration) still use the old Royal Indigo look; their specs are in `docs/screens/legacy/`. Don't extend that look; migrate a screen to its new spec when you change it substantially.
 
 **Known gap:** `hooks/useGameInput.ts` key bindings predate the new input map (F = search, X/R/Tab/M = X action, WASD = movement). Align it in its own commit when the first new screen needs it.
 
@@ -255,44 +251,55 @@ All in-game diagnostic tools are strictly gated behind debug builds (`import.met
 ## 9. Product concept & architecture roadmap
 
 The product direction, visual concepts, and technical roadmap have been settled. See:
-- **[UX Concept](backlog/docs/product/doc-1%20-%20UX-Concept.md)**: Product identity, party ergonomics, screen layouts, and domain model (party vs. mics, song parts, scoring).
-- **[Roadmap](backlog/docs/product/doc-2%20-%20Roadmap.md)**: Strategy for moving from today's code to the concept, and what stays out of v1.
-- **Milestones** (`backlog milestone list --plain --show-completed`): one per phase, with its goal, exit criteria, order and risks. Its steps are tickets in that milestone.
-- **[Input Map and Domain Model](backlog/docs/product/doc-3%20-%20Input-Map-and-Domain-Model.md)**: the confirmed input map, mics and parts.
-- **[Spec Process](backlog/docs/process/doc-4%20-%20Spec-Process.md)**: specs are the product owner's decisions: agents never write or approve them on their own.
+- **[UX Concept](docs/product/doc-1%20-%20UX-Concept.md)**: Product identity, party ergonomics, screen layouts, and domain model (party vs. mics, song parts, scoring).
+- **[Roadmap](docs/product/doc-2%20-%20Roadmap.md)**: Strategy for moving from today's code to the concept, and what stays out of v1.
+- **Milestones** (`bd list -t milestone --all`): one bead per phase, with its goal, exit criteria, order and risks. Its steps are its child tickets.
+- **[Input Map and Domain Model](docs/product/doc-3%20-%20Input-Map-and-Domain-Model.md)**: the confirmed input map, mics and parts.
+- **[Spec Process](docs/process/doc-4%20-%20Spec-Process.md)**: specs are the product owner's decisions: agents never write or approve them on their own.
 
 ---
 
 ## 10. Further reading
 
-- [Architecture and Learnings](backlog/docs/engineering/doc-10%20-%20Architecture-and-Learnings.md): audio pipeline and latency anatomy, MPM in Rust, vocal physiology vs. DSP, highway smoothing, and post-mortems of past engine bugs. Read the relevant post-mortem before changing pitch or highway code.
-- [Song File Format](backlog/docs/engineering/doc-11%20-%20Song-File-Format.md): why UltraStar with a format-agnostic core, and when to revisit that.
+- [Architecture and Learnings](docs/engineering/doc-10%20-%20Architecture-and-Learnings.md): audio pipeline and latency anatomy, MPM in Rust, vocal physiology vs. DSP, highway smoothing, and post-mortems of past engine bugs. Read the relevant post-mortem before changing pitch or highway code.
+- [Song File Format](docs/engineering/doc-11%20-%20Song-File-Format.md): why UltraStar with a format-agnostic core, and when to revisit that.
 
 ---
 
-## 11. Backlog.md: the primary project knowledge base
+## 11. Beads and docs: the project knowledge base
 
-Everything we know about the project that isn't code or this handbook lives in `backlog/`. **Search it before planning or answering a question about the project.**
+Everything we know about the project that isn't code or this handbook lives in beads (tickets, phases, decisions) or `docs/` (documents). **Search them before planning or answering a question about the project.**
 
 | Looking for | Where | How |
 | --- | --- | --- |
-| Anything | Tickets, documents, decisions | `backlog search "<query>" --plain` |
-| What to do next | Tickets | `backlog task list --ready -s "To Do" -a agent --plain` |
-| What a landed step did and found | Final summary of its Done ticket | `backlog task view <id> --plain` |
-| Phases and their progress | Milestones | `backlog milestone list --plain --show-completed`; goal and exit criteria are in `backlog/milestones/` |
-| Why something is the way it is | Decision records | `backlog decision list --plain` |
-| Concept, guidelines, specs, post-mortems | Documents | `backlog doc list --plain`, `backlog doc view doc-<n>` |
-| The big picture | Board, web UI | `backlog board`, `backlog overview`, `backlog browser` |
-
-The `backlog` MCP server (registered in `.mcp.json` and `opencode.json`) offers the same operations; its workflow guides are also in `backlog instructions`.
+| Tickets and decisions | Beads, by title | `bd search "<query>"`; add `--desc-contains "<text>"` for descriptions. Closed beads are included. |
+| Documents | `docs/` | `rg -il "<query>" docs` |
+| What to do next | Tickets | `bd ready -a agent` |
+| What a landed step did and found | The close reason of its closed ticket | `bd show <id>` |
+| Phases and their progress | Milestone beads | `bd list -t milestone --all`, `bd show <id>`, `bd children <id>` |
+| Why something is the way it is | Decision beads | `bd list -t decision --all`, `bd show <id>` |
+| Concept, guidelines, specs, post-mortems | Documents | `ls -R docs`; a document's `doc-<n>` is in its file name |
+| An old ID from a commit message (`TASK-11`, `decision-6`, `m-2`) | The bead's external reference | `grep '"TASK-11"' .beads/issues.jsonl` |
+| The big picture | Tree of open work | `bd list --status open --limit 0` |
 
 **Rules**
 
-- **Backlog IDs only.** Refer to work as `TASK-<n>`, documents as `doc-<n>` and decisions as `decision-<n>`. Don't invent numbering schemes, and don't put an ID in a title.
-- **Everything has one home.** A finding goes in its ticket's final summary. A choice that outlives its ticket becomes a decision record. Reference material goes in a document. Phase-level goals and rules go in the milestone. Don't start a separate markdown file under `docs/`.
-- **Write a ticket as a work order for a stranger:** why it exists in the description, testable outcomes as acceptance criteria, links in `--doc` / `--ref`, order in `--dep`, the phase in `-m`. New tickets inherit the project Definition of Done from `config.yml`.
-- **Hand off for autonomous agents:** Gemini 3.8 Flash High does all the agent work without asking questions, so walk "Ready for agent" in the [Spec Process](backlog/docs/process/doc-4%20-%20Spec-Process.md) before assigning `agent`. Screen tickets also follow its "UI tickets" section.
-- **Assignees:** only `agent` and `human`. `agent` can be picked up, `human` can't. The project has one human, who is also the product owner, so specs and approvals are `human` too. A ticket with no assignee isn't briefed yet (label `needs-brief`); assign it `agent` once its brief is final. We don't use Backlog drafts, because a draft's ID changes when it's promoted and dependencies on it break.
-- **Change things through the CLI or MCP, not by hand.** The one exception: the CLI only sets a decision's title and status, so after `backlog decision create` you fill in its Context, Decision and Consequences in the file.
-- **Retire instead of deleting:** `backlog task archive` for canceled or duplicate tickets, `backlog doc archive` for documents that no longer apply. `backlog cleanup` archives old Done tickets.
-- **After merging branches,** run `backlog doctor`: it reports duplicate IDs and dependency cycles.
+- **Native IDs only.** Refer to tickets, phases and decisions by their bead ID (`aura-xxx`, children `aura-xxx.1`) and to documents as `doc-<n>`. Don't invent numbering schemes, and don't put an ID in a title.
+- **Everything has one home.** A finding goes in its ticket's final summary (close reason). A choice that outlives its ticket becomes a decision bead (`bd create -t decision`, with Context, Decision and Consequences in its description, closed with reason `accepted`). Reference material goes in a document under `docs/`. Phase-level goals and rules go in the milestone.
+- **Write a ticket as a work order for a stranger:** why it exists in the description, testable outcomes as `--acceptance`, order with `--deps blocked-by:<id>`, the phase with `--parent <milestone>`, and links as metadata: `--metadata '{"documentation":["docs/..."],"references":["docs/..."]}'`. End its acceptance criteria with a `## Definition of Done` checklist holding the project's items:
+
+1. `pnpm verify` passes.
+2. The platform checklist in the Platforms doc is walked.
+3. UI work: the full app is exercised through the dev harness and the Definition of Done in the UI/UX Guidelines doc is walked.
+4. The final summary records what landed, any deviations and measurements, and follow-ups.
+5. The ticket is closed with its final summary right after its conventional commit, which names the bead ID and only your own paths.
+
+- **Check boxes by rewriting the field.** Beads has no tick command: read the text from `bd show <id> --json`, then set the whole of it with `bd update <id> --acceptance "..."`.
+- **Hand off for autonomous agents:** Gemini 3.8 Flash High does all the agent work without asking questions, so walk "Ready for agent" in the [Spec Process](docs/process/doc-4%20-%20Spec-Process.md) before assigning `agent`. Screen tickets also follow its "UI tickets" section.
+- **Assignees:** only `agent` and `human`. `agent` can be picked up, `human` can't. The project has one human, who is also the product owner, so specs and approvals are `human` too. A ticket with no assignee isn't briefed yet (label `needs-brief`); assign it `agent` once its brief is final. Don't use `bd update --claim`: it replaces the assignee with your own name.
+- **Ticket state is global.** All branches and worktrees share one database, so a change is visible at once, and doesn't travel with a commit. If a branch with closed subtasks is abandoned, `bd reopen` them.
+- **Change things through `bd`, not by editing `.beads/`.**
+- **Retire instead of deleting:** `bd close <id> --reason "..."` plus `bd label add <id> archived` for canceled or duplicate tickets; move documents that no longer apply to `docs/screens/superseded/` or tag them `superseded`.
+- **Keep the committed copy current.** The database is local and ignored by git, and `bd` refreshes `.beads/issues.jsonl` in the main checkout. With no git remote, that file is the only backup. The product owner commits it there (`chore(beads): sync issues`) when merging a branch. After a fresh clone, run `bd bootstrap`, which rebuilds the database from it, then `chmod 700 .beads` and `git config beads.role maintainer`.
+- **After merging branches,** run `bd dep cycles`. (`bd doctor` isn't supported with the embedded database; only its `--check=` variants are.)
+- **`bd` needs to leave the sandbox** in an agent worktree, because the database is in the main checkout.

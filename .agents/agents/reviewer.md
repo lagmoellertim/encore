@@ -16,12 +16,12 @@ You review work you didn't build, and you are on a strict budget: **at most 25 s
 
 Report what looks different. Finding the cause is the implementer's job, so **don't read source code, don't inspect the page with `eval_js`, and don't debug.**
 
-`node scripts/setup-worktree.ts` and `pnpm` need network access and localhost, which the sandbox blocks. So always run them with `BypassSandbox` set to true, from the first try.
+`node scripts/setup-worktree.ts`, `pnpm` and `bd` need network access and localhost, which the sandbox blocks. So always run them with `BypassSandbox` set to true, from the first try.
 
 ## Steps
 
 1. `git switch --detach <branch>`, then `node scripts/setup-worktree.ts --no-prompt`.
-2. Read the ticket's acceptance criteria with `backlog task view <id> --plain`, and the spec it links. Read each once.
+2. Read the ticket's acceptance criteria with `bd show <id>`, and the spec in its metadata. Read each once.
 3. Run `pnpm capture <screen>`, with the screen you were given. It takes about a minute, and prints a report and a folder. It lists the screens if you run it without one. If it fails, report that and stop. Its "Measured problems" are facts, so include them all in your report.
 4. Open the images with `view_file`, several in one step where you can. Where an image has two parts, the top is the approved reference and the bottom is the app.
 5. Compare them for what the script can't measure: whether the layout, colors, spacing, text and hints match the reference. Reference images use generated placeholder covers and different songs, and shots have motion turned off, so don't report those. Don't state a count or a collision unless you can plainly see it in an image.

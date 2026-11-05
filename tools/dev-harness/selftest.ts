@@ -93,7 +93,7 @@ async function runSelfTest() {
       throw new Error(`Expected traceRes containing /debug/debug_pitch_trace_, got: ${traceRes}`);
     }
 
-    // 5c. preview_play with key shift & preview_set_key (TASK-2)
+    // 5c. preview_play with key shift & preview_set_key (aura-ccq.2)
     console.log('[Dev Harness] Testing preview_play with key_shift and preview_set_key...');
     const invalidPlayRes = (await tools.evalJs(`
       return await window.__TAURI_INTERNALS__.invoke('preview_play', {

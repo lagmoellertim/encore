@@ -1,5 +1,5 @@
 // Shared helpers and types for the After Hours design system.
-// Ported from the After Hours reference bundle (window.AfterHours); see the Design System doc (Backlog doc-6).
+// Ported from the After Hours reference bundle (window.AfterHours); see the Design System doc (doc-6).
 
 /** Which input the player last used. Drives every glyph in the UI. */
 export type Device = 'pad' | 'key' | 'mouse';
@@ -10,7 +10,7 @@ import tokens from './tokens.json';
 /** Controller family of the last-used pad, as the Rust gamepad service reports it. */
 export type { PadFamily, MicColor };
 
-/** Families with their own pad labels. Steam pads show Xbox labels in v1 (UI/UX Guidelines, Backlog doc-5, §4). */
+/** Families with their own pad labels. Steam pads show Xbox labels in v1 (UI/UX Guidelines, doc-5, §4). */
 type LabelFamily = Exclude<PadFamily, 'steam'>;
 
 /** Device or pad family identifier for glyph lookup. */

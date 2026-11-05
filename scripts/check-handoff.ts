@@ -1,45 +1,40 @@
 import { spawnSync } from 'node:child_process';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import { parseArgs } from 'node:util';
 
 /**
  * Checks that a ticket and its subtasks can be handed to autonomous agents, and prints the order to
  * run them in:
  *
- *   pnpm check-handoff <id> [--base <branch>]
+ *   pnpm check-handoff <bead-id> [--base <branch>]
  *
  * The orchestrator runs this before building anything. See "Ready for agent" in doc-4. It only reads:
  * a failure is the planner's to fix.
  */
 
-interface Check {
-  index: number;
-  text: string;
-  checked: boolean;
+interface Dependency {
+  id: string;
+  status: string;
+  dependency_type: string;
 }
 
 interface Ticket {
   id: string;
   title: string;
   status: string;
-  labels: string[];
-  references: string[];
-  documentation: string[];
-  assignees: string[];
-  dependencies: string[];
-  subtasks?: Array<string | { id: string }>;
-  acceptanceCriteria: Check[];
-  path: string;
+  assignee?: string;
+  labels?: string[];
+  acceptance_criteria?: string;
+  metadata?: { documentation?: string[]; references?: string[] };
+  dependencies?: Dependency[];
 }
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { base: { type: 'string', default: 'main' } },
 });
-const rootId = positionals[0]?.replace(/^task-/i, '');
-if (positionals.length !== 1 || !rootId || !/^\d+(\.\d+)*$/.test(rootId)) {
-  console.error('Usage: pnpm check-handoff <id> [--base <branch>]');
+const rootId = positionals[0];
+if (positionals.length !== 1 || !rootId) {
+  console.error('Usage: pnpm check-handoff <bead-id> [--base <branch>]');
   process.exit(2);
 }
 const base = values.base!;
@@ -50,54 +45,61 @@ function run(cmd: string, args: string[]) {
 }
 
 function readTicket(id: string): Ticket | null {
-  const res = run('backlog', ['task', 'view', id.replace(/^task-/i, ''), '--json']);
-  return res.ok ? (JSON.parse(res.stdout).task as Ticket) : null;
+  const res = run('bd', ['show', id, '--json']);
+  return res.ok ? (JSON.parse(res.stdout)[0] as Ticket) : null;
 }
 
-const key = (id: string) => id.toUpperCase();
 const root = readTicket(rootId);
 if (!root) {
-  console.error(`TASK-${rootId} doesn't exist.`);
+  console.error(`${rootId} doesn't exist.`);
   process.exit(1);
 }
 
-const subtasks = (root.subtasks ?? [])
-  .map((sub) => readTicket(typeof sub === 'string' ? sub : sub.id))
+const children = run('bd', ['children', rootId, '--json']);
+const subtasks = (children.ok ? (JSON.parse(children.stdout || '[]') as Ticket[]) : [])
+  .map((child) => child.id)
+  .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  .map(readTicket)
   .filter((t): t is Ticket => t !== null);
 const work = subtasks.length > 0 ? subtasks : [root];
-const inRun = new Set(work.map((t) => key(t.id)));
+const inRun = new Set(work.map((t) => t.id));
 const problems: string[] = [];
 
-/** Repo-relative files a ticket links. Web links and Groma element IDs aren't checked. */
+const blockers = (ticket: Ticket) => (ticket.dependencies ?? []).filter((dep) => dep.dependency_type === 'blocks');
+
+/** Acceptance criteria are the checklist above the "Definition of Done" heading. */
+function criteriaCount(ticket: Ticket): number {
+  const criteria = (ticket.acceptance_criteria ?? '').split('## Definition of Done')[0];
+  return criteria.split('\n').filter((line) => /^\s*- \[[ x]\]/.test(line)).length;
+}
+
+/** Repo-relative files a ticket links. Web links aren't checked. */
 function linkedFiles(ticket: Ticket): string[] {
-  return [...ticket.documentation, ...ticket.references].filter((link) => !/^[a-z]+:\/\//i.test(link) && link.includes('/'));
+  const { documentation = [], references = [] } = ticket.metadata ?? {};
+  return [...documentation, ...references].filter((link) => !/^[a-z]+:\/\//i.test(link) && link.includes('/'));
 }
 
 function checkBrief(ticket: Ticket): void {
-  const file = path.relative(process.cwd(), ticket.path);
-  if (!run('git', ['diff', '--quiet', base, '--', file]).ok || run('git', ['ls-files', '--others', '--', file]).stdout) {
-    problems.push(`${ticket.id} differs from ${base}. Agents only get the committed brief, so land it there first.`);
-  }
-  if (ticket.labels.includes('needs-brief')) problems.push(`${ticket.id} is labelled needs-brief.`);
+  if (ticket.labels?.includes('needs-brief')) problems.push(`${ticket.id} is labelled needs-brief.`);
   for (const link of linkedFiles(ticket)) {
-    if (!fs.existsSync(link)) problems.push(`${ticket.id} links a file that doesn't exist: ${link}`);
+    if (!run('git', ['cat-file', '-e', `${base}:${link}`]).ok) {
+      problems.push(`${ticket.id} links a file that isn't on ${base}: ${link}`);
+    }
   }
 }
 
 checkBrief(root);
 for (const ticket of work) {
   if (ticket !== root) checkBrief(ticket);
-  if (ticket.status !== 'To Do') problems.push(`${ticket.id} has status "${ticket.status}", not To Do.`);
-  if (!ticket.assignees.includes('agent')) problems.push(`${ticket.id} isn't assigned to agent.`);
-  if (ticket.acceptanceCriteria.length === 0) problems.push(`${ticket.id} has no acceptance criteria.`);
-  if (ticket.labels.includes('ui') && ticket.references.length === 0) {
-    problems.push(`${ticket.id} is a ui ticket with no linked reference. Add its images or prototype with --ref.`);
+  if (ticket.status !== 'open') problems.push(`${ticket.id} has status "${ticket.status}", not open.`);
+  if (ticket.assignee !== 'agent') problems.push(`${ticket.id} isn't assigned to agent.`);
+  if (criteriaCount(ticket) === 0) problems.push(`${ticket.id} has no acceptance criteria.`);
+  if (ticket.labels?.includes('ui') && (ticket.metadata?.references ?? []).length === 0) {
+    problems.push(`${ticket.id} is a ui ticket with no linked reference. Add its images or prototype to its metadata.`);
   }
-  for (const dep of ticket.dependencies) {
-    if (inRun.has(key(dep))) continue;
-    const other = readTicket(dep);
-    if (!other) problems.push(`${ticket.id} depends on ${dep}, which doesn't exist.`);
-    else if (other.status !== 'Done') problems.push(`${ticket.id} depends on ${dep}, which isn't Done.`);
+  for (const dep of blockers(ticket)) {
+    if (inRun.has(dep.id)) continue;
+    if (dep.status !== 'closed') problems.push(`${ticket.id} depends on ${dep.id}, which isn't closed.`);
   }
 }
 
@@ -106,14 +108,14 @@ const rounds: string[][] = [];
 const placed = new Set<string>();
 while (placed.size < work.length) {
   const round = work.filter(
-    (t) => !placed.has(key(t.id)) && t.dependencies.every((dep) => !inRun.has(key(dep)) || placed.has(key(dep))),
+    (t) => !placed.has(t.id) && blockers(t).every((dep) => !inRun.has(dep.id) || placed.has(dep.id)),
   );
   if (round.length === 0) {
-    const stuck = work.filter((t) => !placed.has(key(t.id))).map((t) => t.id);
+    const stuck = work.filter((t) => !placed.has(t.id)).map((t) => t.id);
     problems.push(`These tickets depend on each other in a cycle: ${stuck.join(', ')}`);
     break;
   }
-  for (const t of round) placed.add(key(t.id));
+  for (const t of round) placed.add(t.id);
   rounds.push(round.map((t) => t.id));
 }
 

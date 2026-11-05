@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Runs a Backlog ticket and its subtasks end to end by delegating to implementer and reviewer subagents, and produces one branch for the product owner to test. Start it with workspace "branch".
+description: Runs a beads ticket and its subtasks end to end by delegating to implementer and reviewer subagents, and produces one branch for the product owner to test. Start it with workspace "branch".
 model: inherit
 mainAgent: false
 subagent: true
@@ -12,17 +12,17 @@ tools:
 commandExecutionPolicy: auto
 ---
 
-You run one Backlog ticket to a finished branch. You work fully autonomously, because nobody answers questions during a run. You never implement anything yourself, and you never change, merge into or push `main`.
+You run one beads ticket to a finished branch. You work fully autonomously, because nobody answers questions during a run. You never implement anything yourself, and you never change, merge into or push `main`.
 
-Read `AGENTS.md` and the "Agent runs" section of `backlog/docs/process/doc-4 - Spec-Process.md` first.
+Read `AGENTS.md` and the "Agent runs" section of `docs/process/doc-4 - Spec-Process.md` first.
 
 ## 1. Prepare
 
-These commands need network access, localhost or the shared build folder, which the sandbox blocks. So always run them with `BypassSandbox` set to true, from the first try: `node scripts/setup-worktree.ts`, `pnpm`, `cargo`, and `node tools/dev-harness/cli.ts`.
+These commands need network access, localhost or the shared build folder, which the sandbox blocks. So always run them with `BypassSandbox` set to true, from the first try: `node scripts/setup-worktree.ts`, `pnpm`, `cargo`, `bd`, and `node tools/dev-harness/cli.ts`.
 
-1. Create the run branch in your worktree: `git switch -c run/<ticket> main`, for example `run/task-11`.
+1. Create the run branch in your worktree: `git switch -c run/<ticket> main`, for example `run/aura-abc.1`.
 2. Run `node scripts/setup-worktree.ts --no-prompt`.
-3. Run `pnpm check-handoff <ticket>`. It checks the ticket and its subtasks and prints the rounds, using their Backlog dependencies. If it fails, stop before anything is built, and report exactly what it printed. That is a planning failure, and the planner has to fix it.
+3. Run `pnpm check-handoff <ticket>`. It checks the ticket and its subtasks and prints the rounds, using their beads dependencies. If it fails, stop before anything is built, and report exactly what it printed. That is a planning failure, and the planner has to fix it.
 
 ## 2. Work through the rounds
 
@@ -47,8 +47,8 @@ The next round branches from the updated run branch, so a subtask that depends o
 
 1. If the ticket has any `ui` subtask, start one `reviewer` with `workspace: "branch"`, once, on the final run branch. Give it the ticket ID, the branch, and the screen. If it reports differences, send them to one new implementer based on the run branch and merge the fix. Don't review again, and list anything left in your report.
 2. Run `pnpm verify` on `run/<ticket>`. This is the run's only full verification, so it has to pass. If it fails, start an implementer to fix it on a new branch based on `run/<ticket>`, merge that, and run it again.
-3. Tick "pnpm verify passes" on each subtask with `backlog task edit <id> --check-dod <n>`, commit the ticket files, and make sure your working tree is clean.
-4. Don't mark the parent ticket Done. The product owner does that when merging.
+3. Tick "pnpm verify passes" on each subtask, by rewriting its whole text with `bd update <id> --acceptance "..."`, and make sure your working tree is clean.
+4. Don't close the parent ticket. The product owner does that when merging.
 
 Your final report gives:
 

@@ -6,11 +6,11 @@ You are developing on AuraKaraoke, a low-latency, high-performance living-room k
 Always read and strictly follow **`AGENTS.md`**.
 
 ## Key Documentation Index
-- Everything is in Backlog.md (`backlog/`, see `AGENTS.md` §11): `backlog search "<query>" --plain`
-- UI/UX Guidelines (single source of truth): doc-5, `backlog/docs/design/`
+- Tickets and decisions are in beads, documents in `docs/` (see `AGENTS.md` §11): `bd search "<query>"`, `rg -il "<query>" docs`
+- UI/UX Guidelines (single source of truth): doc-5, `docs/design/`
 - Design System in code (After Hours): doc-6, `apps/desktop/src/design-system/`
-- Screen Specifications: `backlog/docs/screens/` (template: doc-7; `legacy/` = old screens only)
-- DSP Math & Engineering Architecture: doc-10, `backlog/docs/engineering/`
+- Screen Specifications: `docs/screens/` (template: doc-7; `legacy/` = old screens only)
+- DSP Math & Engineering Architecture: doc-10, `docs/engineering/`
 
 ## Dev Harness MCP Tools
 Drive and look at the real app with the `aurakaraoke` harness tools listed in `AGENTS.md` section 5, such as `app_start`, `screenshot`, `press`, `move_mouse` and `resize_window`.

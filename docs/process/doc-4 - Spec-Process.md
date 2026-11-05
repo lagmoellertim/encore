@@ -1,0 +1,66 @@
+---
+id: doc-4
+title: Spec Process
+type: guide
+created_date: '2026-11-04T14:34:00Z'
+updated_date: '2026-11-04T17:03:00Z'
+tags:
+  - process
+  - spec
+---
+# Spec Process
+
+Specs are product decisions: they need the product owner, and an agent never writes or approves one alone. Every spec is its own ticket assigned to `human`. Its implementation ticket doesn't exist until the spec is approved, so the board holds no placeholders.
+
+## How a spec gets done
+
+1. Draft as a document under `docs/screens/` from [Screen Spec Template](../screens/doc-7%20-%20Screen-Spec-Template.md), derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md). An agent may prepare a draft, but the decisions are the product owner's.
+2. Each spec lists the **design-system components** it needs and the **data it needs from Rust**.
+3. The product owner approves it: the spec document gets the `approved` tag and an *approved* status line with the date, and its ticket is closed.
+4. Finishing the ticket also means creating its follow-ups: implementation tickets, fully briefed per "Ready for agent", with subtasks, dependencies and references, on `main`. Notes on what is already known go on the spec ticket until then.
+5. Gaps the spec finds in steps that have already landed become new changesets in the current or next phase. They don't reopen a landed step.
+
+## Ready for agent
+
+Gemini 3.8 Flash High does all agent work, fully autonomously: nobody answers questions during a run. A contradiction or gap that reaches the coding agent is a planning and handoff failure (`aura-jl1`), so the planner checks all of this before a ticket gets the `agent` assignee:
+
+- **Spec against code:** every icon, key, component and piece of data the spec names exists or is listed as new work.
+- **No contradictions:** the ticket, spec, linked documents and code agree. Resolve any conflict with the product owner, and apply the spec's "Changes to other documents" first.
+- **Links:** `--metadata` holds `documentation` (the spec and rules) and `references`. The ticket has no outdated content.
+- **Capture:** a `ui` ticket says which states and inputs its capture has to show, when that isn't obvious from its criteria.
+- **Observable criteria:** each acceptance criterion names what someone sees and how to reach it, including window sizes and inputs. "Built from the spec" isn't one.
+- **Size:** one subsystem and one visible outcome. Data work is separate from UI work. Anything larger becomes subtasks (`bd create --parent <id>`), small enough to finish without the agent's context being compacted.
+- **Order:** dependencies between subtasks (`bd dep add <blocked> <blocker>`) say what runs in parallel and what builds on what.
+- **Committed:** what the ticket links is on `main`, because agents build from there. The ticket itself is in beads, so it needs no commit. `pnpm check-handoff <id>` refuses `needs-brief`, links to files missing from `main`, and a `ui` ticket without a reference.
+
+## UI tickets
+
+Label them `ui`. Implementers then follow the working order below, and a reviewer checks the final branch.
+
+**Capture.** Each screen has steps in `tools/dev-harness/capture.ts`, so looking at it costs a few agent steps rather than many. It also measures what a script can judge exactly: things past the window edge or outside the safe area, empty icons, backgrounds that must fill the window, focus rings, and "Click" hints. Those go first in its report as facts, and it always runs hidden. Implementers keep it up to date in the same commit as their code: a ticket that adds a screen adds its capture, and one that adds a state, input or behavior extends it. A ticket can name the shots it wants. Reference images and prototypes stay as approved, and only change through the spec process.
+
+**References.** UI images and interactive prototypes are committed under `docs/screens/references/<screen>/` and linked as `references` in the ticket's metadata. A `ui` ticket without one can't start. Replace third-party art with generated placeholders. Prototype source is part of the reference, so solved behavior gets reused.
+
+**Definition of Done.** Replace "walk the UI/UX Definition of Done" and the platform item with their actual rules as separate boxes in its `## Definition of Done` checklist, so each is checked on its own.
+
+**Working order for the agent**
+
+1. Study the reference: open the images and click through the prototype.
+2. Build one visible piece.
+3. Run `pnpm capture <screen>`, which walks the screen through its window sizes and inputs in about a minute.
+4. Compare its images with the reference, and fix what differs.
+5. Repeat for the next piece.
+
+**Proof.** The harness `screenshot` tool saves to `target/evidence/<worktree>/`, and the orchestrator keeps those screenshots per subtask. The final summary lists what was looked at, every difference from the spec, every changed test with its reason, and any contradiction found. If sources still disagree, the agent follows the approved spec, then the ticket, then other documents.
+
+## Agent runs
+
+The project's permission preset has to let commands leave the sandbox without a prompt, because setup, builds, `pnpm verify` and the harness all need to. The same goes for `bd`, whose database is in the main checkout. The agents skip the sandbox for exactly those commands.
+
+Say `Run <bead-id>` in Antigravity, with Gemini 3.8 Flash High selected. Everything else is automatic, and defined in `.agents/`:
+
+1. **Orchestrator:** starts in its own worktree, creates `run/<ticket>` from `main`, and runs `pnpm check-handoff`, which prints the rounds. If that fails, it stops: a gap in the brief is the planner's to fix.
+2. **Implementers:** one per subtask in a round, at most 3 at once, each in its own worktree and on its own `task/<id>` branch from the current run branch. Implementers run quick checks for what they changed. The orchestrator merges each one into the run branch, so later rounds build on earlier ones, and frees that worktree's `target/`.
+3. **Reviewer:** one fresh agent checks the final branch, using `pnpm capture <screen>`, within 25 steps. It reports what looks different and doesn't debug. Its findings go back to one implementer, once.
+4. **Full verification:** the orchestrator runs `pnpm verify` once, on the final branch, and has any failure fixed.
+5. **Product owner:** tests the `run/<ticket>` branch by hand, using the orchestrator's report and screenshots, and merges it. Agents never merge into or push `main`. Ticket state is shared, so if a run is abandoned, the product owner reopens its closed subtasks with `bd reopen`.

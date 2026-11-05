@@ -54,3 +54,6 @@ library_folders.json
 
 # Personal Claude Code permissions
 /.claude/settings.local.json
+
+# beads lock file, next to .beads/
+.beads.gate.lock
