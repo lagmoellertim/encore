@@ -63,6 +63,16 @@ const screens: Record<string, Screen> = {
       { name: 'pad-input', act: () => tools.pressPad({ button: 'right' }) },
     ],
   },
+  settings: {
+    library_size: 1,
+    references: '',
+    steps: [
+      { name: 'size-1920x1080', act: async () => { await tools.evalJs('window.__shell.openTab("settings")'); await size(1920, 1080)(); } },
+      { name: 'size-1280x720', act: size(1280, 720) },
+      { name: 'size-1728x1117', act: size(1728, 1117) },
+      { name: 'size-2560x1080', act: size(2560, 1080) },
+    ],
+  },
 };
 
 /** Runs in the page. Returns one line per problem it can measure. */

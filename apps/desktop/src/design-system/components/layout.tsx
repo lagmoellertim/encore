@@ -14,22 +14,50 @@ export interface StageProps {
 }
 
 /**
- * The 1920×1080 design canvas, scaled uniformly to fit the window (letterboxed on stage color).
+ * The design canvas, scaled so that 1920×1080 fits the window (min(w/1920, h/1080)),
+ * and grown in the longer direction to fill the window with no black bars.
  * Every After Hours screen is laid out in 1080p pixels inside this; never design for the window size.
  */
 export function Stage({ children, reduceMotion, className }: StageProps) {
-  const [scale, setScale] = useState(1);
+  const [dimensions, setDimensions] = useState(() => {
+    if (typeof window === 'undefined') {
+      return { width: STAGE_W, height: STAGE_H, scale: 1 };
+    }
+    const scale = Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H) || 1;
+    return {
+      width: window.innerWidth / scale,
+      height: window.innerHeight / scale,
+      scale,
+    };
+  });
+
   useLayoutEffect(() => {
-    const fit = () => setScale(Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H));
+    const fit = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      if (!w || !h) return;
+      const scale = Math.min(w / STAGE_W, h / STAGE_H);
+      setDimensions({
+        width: w / scale,
+        height: h / scale,
+        scale,
+      });
+    };
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
   }, []);
+
   return (
     <div className="ah-stage-frame">
       <div
         className={cx('ah-root', 'ah-stage', reduceMotion && 'ah-reduce-motion', className)}
-        style={{ width: STAGE_W, height: STAGE_H, transform: `translate(-50%, -50%) scale(${scale})` }}
+        style={{
+          width: dimensions.width,
+          height: dimensions.height,
+          transform: `scale(${dimensions.scale})`,
+          transformOrigin: '0 0',
+        }}
       >
         {children}
       </div>
