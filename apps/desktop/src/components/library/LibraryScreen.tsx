@@ -1040,6 +1040,7 @@ export function LibraryScreen() {
         <button
           type="button"
           data-action="sort"
+          data-focus-id="topline-sort"
           className={cx(
             'ah-topline-btn',
             'ah-int',
@@ -1058,6 +1059,7 @@ export function LibraryScreen() {
         <button
           type="button"
           data-action="search"
+          data-focus-id="topline-search"
           className={cx(
             'ah-topline-icon-btn',
             'ah-int',
@@ -1075,6 +1077,7 @@ export function LibraryScreen() {
         <button
           type="button"
           data-action="settings"
+          data-focus-id="topline-settings"
           className={cx(
             'ah-topline-icon-btn',
             'ah-int',
