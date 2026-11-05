@@ -1235,10 +1235,12 @@ impl AudioEngine {
     }
 
     pub fn attach_song(&self, session: Arc<SongSession>) {
+        crate::input::set_active_audio_clock(Some(session.clock()));
         *self.inner.song_session.lock() = Some(session);
     }
 
     pub fn detach_song(&self) {
+        crate::input::set_active_audio_clock(None);
         *self.inner.song_session.lock() = None;
     }
 

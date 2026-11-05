@@ -116,11 +116,8 @@ E
       return mics.includes('1') || mics.includes('mic-1');
     });
 
-    // 6. Rewind fake mic so audio starts synchronized from 0ms
-    console.log('[Score Test] 6. Rewinding fake mic to start synchronized...');
-    await tools.evalJs(`
-      await window.__TAURI_INTERNALS__.invoke('debug_rewind_fake_mics');
-    `);
+    // 6. Fake mic audio is automatically synchronized with song playback from 0ms (bd-p2.21)
+    console.log('[Score Test] 6. Fake mic locked to song clock, singing in progress...');
 
     // 7. Let the song sing to completion (~7.5s audio duration) and transition to results
     console.log('[Score Test] 7. Singing song to completion (waiting for results screen)...');
