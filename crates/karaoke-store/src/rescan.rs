@@ -1,8 +1,9 @@
-use crate::identity::{compute_meta_key, compute_notes_fingerprint};
+use crate::identity::{compute_meta_key, compute_notes_fingerprint, compute_sort_key};
 use crate::schema::{SongRecord, SongStatus};
 use crate::{Store, StoreError};
 use karaoke_core::Song;
 use std::collections::HashMap;
+use std::path::Path;
 use uuid::Uuid;
 
 pub const THIRTY_DAYS_SECONDS: i64 = 30 * 24 * 3600;
@@ -36,6 +37,12 @@ pub struct ParsedSongData {
     pub video_path: Option<String>,
     pub broken_reason: Option<String>,
     pub lyrics: String,
+    pub creator: Option<String>,
+    pub p1_name: Option<String>,
+    pub p2_name: Option<String>,
+    pub screen_color: Option<String>,
+    pub sort_title: String,
+    pub sort_artist: String,
 }
 
 impl ParsedSongData {
@@ -64,6 +71,23 @@ impl ParsedSongData {
             .lines()
             .any(|l| l.notes.iter().any(|n| n.note_type.is_golden()));
 
+        let screen_color = cover_path
+            .as_deref()
+            .and_then(|cp| crate::color::extract_screen_color_from_file(Path::new(cp)));
+
+        let sort_title = compute_sort_key(&song.header.title);
+        let sort_artist = compute_sort_key(&song.header.artist);
+        let p1_name = song
+            .header
+            .p1_name
+            .clone()
+            .or_else(|| song.parts.first().map(|p| p.name.clone()));
+        let p2_name = song
+            .header
+            .p2_name
+            .clone()
+            .or_else(|| song.parts.get(1).map(|p| p.name.clone()));
+
         Self {
             notes_fingerprint,
             meta_key,
@@ -85,6 +109,12 @@ impl ParsedSongData {
             video_path,
             broken_reason: None,
             lyrics,
+            creator: song.header.creator.clone(),
+            p1_name,
+            p2_name,
+            screen_color,
+            sort_title,
+            sort_artist,
         }
     }
 }
@@ -223,6 +253,12 @@ where
                         updated.broken_reason = parsed.broken_reason;
                         updated.status = SongStatus::Ok;
                         updated.missing_since = None;
+                        updated.creator = parsed.creator;
+                        updated.p1_name = parsed.p1_name;
+                        updated.p2_name = parsed.p2_name;
+                        updated.screen_color = parsed.screen_color;
+                        updated.sort_title = Some(parsed.sort_title);
+                        updated.sort_artist = Some(parsed.sort_artist);
 
                         batch.updates.push((updated.clone(), parsed.lyrics));
 
@@ -285,6 +321,12 @@ where
             matched.audio_path = parsed.audio_path;
             matched.video_path = parsed.video_path;
             matched.broken_reason = parsed.broken_reason;
+            matched.creator = parsed.creator;
+            matched.p1_name = parsed.p1_name;
+            matched.p2_name = parsed.p2_name;
+            matched.screen_color = parsed.screen_color;
+            matched.sort_title = Some(parsed.sort_title);
+            matched.sort_artist = Some(parsed.sort_artist);
 
             batch.updates.push((matched.clone(), parsed.lyrics));
 
@@ -341,6 +383,12 @@ where
             matched.audio_path = parsed.audio_path;
             matched.video_path = parsed.video_path;
             matched.broken_reason = parsed.broken_reason;
+            matched.creator = parsed.creator;
+            matched.p1_name = parsed.p1_name;
+            matched.p2_name = parsed.p2_name;
+            matched.screen_color = parsed.screen_color;
+            matched.sort_title = Some(parsed.sort_title);
+            matched.sort_artist = Some(parsed.sort_artist);
 
             batch.updates.push((matched.clone(), parsed.lyrics));
 
@@ -384,6 +432,12 @@ where
             status: SongStatus::Ok,
             missing_since: None,
             duplicate_of: None,
+            creator: parsed.creator,
+            p1_name: parsed.p1_name,
+            p2_name: parsed.p2_name,
+            screen_color: parsed.screen_color,
+            sort_title: Some(parsed.sort_title),
+            sort_artist: Some(parsed.sort_artist),
         };
 
         batch.inserts.push((new_song.clone(), parsed.lyrics));
@@ -489,6 +543,12 @@ mod tests {
             video_path: None,
             broken_reason: None,
             lyrics: "la la la".to_string(),
+            creator: None,
+            p1_name: None,
+            p2_name: None,
+            screen_color: None,
+            sort_title: compute_sort_key(title),
+            sort_artist: compute_sort_key(artist),
         }
     }
 
@@ -523,6 +583,12 @@ mod tests {
             status: SongStatus::Ok,
             missing_since: None,
             duplicate_of: None,
+            creator: None,
+            p1_name: None,
+            p2_name: None,
+            screen_color: None,
+            sort_title: None,
+            sort_artist: None,
         };
         store.insert_song(&s).unwrap();
 
@@ -576,6 +642,12 @@ mod tests {
             status: SongStatus::Ok,
             missing_since: None,
             duplicate_of: None,
+            creator: None,
+            p1_name: None,
+            p2_name: None,
+            screen_color: None,
+            sort_title: None,
+            sort_artist: None,
         };
         store.insert_song(&s).unwrap();
 
@@ -629,6 +701,12 @@ mod tests {
             status: SongStatus::Ok,
             missing_since: None,
             duplicate_of: None,
+            creator: None,
+            p1_name: None,
+            p2_name: None,
+            screen_color: None,
+            sort_title: None,
+            sort_artist: None,
         };
         store.insert_song(&s).unwrap();
 
@@ -683,6 +761,12 @@ mod tests {
             status: SongStatus::Ok,
             missing_since: None,
             duplicate_of: None,
+            creator: None,
+            p1_name: None,
+            p2_name: None,
+            screen_color: None,
+            sort_title: None,
+            sort_artist: None,
         };
         store.insert_song(&s).unwrap();
 
@@ -738,6 +822,12 @@ mod tests {
             status: SongStatus::Ok,
             missing_since: None,
             duplicate_of: None,
+            creator: None,
+            p1_name: None,
+            p2_name: None,
+            screen_color: None,
+            sort_title: None,
+            sort_artist: None,
         };
         let s2 = SongRecord {
             id: "song-2".to_string(),
@@ -767,6 +857,12 @@ mod tests {
             status: SongStatus::Ok,
             missing_since: None,
             duplicate_of: None,
+            creator: None,
+            p1_name: None,
+            p2_name: None,
+            screen_color: None,
+            sort_title: None,
+            sort_artist: None,
         };
         store.insert_song(&s1).unwrap();
         store.insert_song(&s2).unwrap();
@@ -858,6 +954,12 @@ mod tests {
             status: SongStatus::Ok,
             missing_since: None,
             duplicate_of: None,
+            creator: None,
+            p1_name: None,
+            p2_name: None,
+            screen_color: None,
+            sort_title: None,
+            sort_artist: None,
         };
         store.insert_song(&s).unwrap();
 
@@ -883,5 +985,42 @@ mod tests {
         let res3 = execute_rescan(&store, &[], t3, |_| panic!("No files to parse")).unwrap();
         assert_eq!(res3.pruned, 1);
         assert!(store.get_song("song-missing").unwrap().is_none());
+    }
+
+    #[test]
+    fn test_rescan_cover_change_updates_screen_color() {
+        let store = Store::open_in_memory().unwrap();
+        let path = "/music/song.txt".to_string();
+
+        let mut p1 = dummy_parsed("Song", "Artist", "fp1");
+        p1.cover_path = Some("/music/cover1.png".to_string());
+        p1.screen_color = Some("#ff0000".to_string());
+
+        let sf1 = ScannedFileInfo {
+            path: path.clone(),
+            folder: "/music".to_string(),
+            mtime: 1000,
+        };
+
+        execute_rescan(&store, &[sf1], 2000, |_| Ok(p1.clone())).unwrap();
+        let song = store.get_all_songs().unwrap().into_iter().next().unwrap();
+        assert_eq!(song.screen_color, Some("#ff0000".to_string()));
+        assert_eq!(song.cover_path, Some("/music/cover1.png".to_string()));
+
+        // Now cover changes and mtime updates
+        let mut p2 = dummy_parsed("Song", "Artist", "fp1");
+        p2.cover_path = Some("/music/cover2.png".to_string());
+        p2.screen_color = Some("#0000ff".to_string());
+
+        let sf2 = ScannedFileInfo {
+            path: path.clone(),
+            folder: "/music".to_string(),
+            mtime: 1001,
+        };
+
+        execute_rescan(&store, &[sf2], 2000, |_| Ok(p2.clone())).unwrap();
+        let song_updated = store.get_all_songs().unwrap().into_iter().next().unwrap();
+        assert_eq!(song_updated.screen_color, Some("#0000ff".to_string()));
+        assert_eq!(song_updated.cover_path, Some("/music/cover2.png".to_string()));
     }
 }

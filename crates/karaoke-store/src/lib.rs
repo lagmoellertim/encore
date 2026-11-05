@@ -1,3 +1,4 @@
+pub mod color;
 pub mod identity;
 pub mod migrations;
 pub mod rescan;
@@ -7,16 +8,18 @@ pub mod search;
 pub mod settings;
 pub mod store;
 
-pub use identity::{compute_meta_key, compute_notes_fingerprint, normalise_text};
+pub use identity::{
+    compute_meta_key, compute_notes_fingerprint, compute_sort_key, normalise_text, strip_diacritics,
+};
 pub use migrations::{get_user_version, run_migrations};
 pub use rescan::{
     execute_rescan, is_canonical_over, ParsedSongData, RescanAction, RescanBatch, RescanResult,
     ScannedFileInfo, THIRTY_DAYS_SECONDS,
 };
 pub use schema::{
-    BestScoreInfo, FavoriteRecord, LibraryFolderRecord, LibraryQueryArgs, LibraryQueryResult,
-    MicRecord, ScoreRecord, SearchMatchField, ShelfInfo, SongDetail, SongPrefsRecord, SongRecord,
-    SongStatus, SongSummary,
+    BestScoreInfo, FavoriteRecord, LibraryFolderRecord, LibraryPositionArgs, LibraryQueryArgs,
+    LibraryQueryResult, LibrarySection, LibrarySectionArgs, MicRecord, ScoreRecord,
+    SearchMatchField, ShelfInfo, SongDetail, SongPrefsRecord, SongRecord, SongStatus, SongSummary,
 };
 pub use search::{SearchHit, SearchIndex, SqliteSearchIndex};
 pub use settings::{ConfirmButton, Difficulty, Settings, SettingsPatch};

@@ -241,6 +241,12 @@ pub fn parse_song_file_for_rescan(txt_path: &str) -> Result<ParsedSongData, Stri
                 video_path: None,
                 broken_reason: Some(format!("Parse error: {}", err)),
                 lyrics: String::new(),
+                creator: None,
+                p1_name: None,
+                p2_name: None,
+                screen_color: None,
+                sort_title: "broken song".to_string(),
+                sort_artist: "unknown artist".to_string(),
             };
             return Ok(data);
         }

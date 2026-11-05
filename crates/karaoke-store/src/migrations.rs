@@ -4,6 +4,7 @@ use rusqlite::Connection;
 pub const MIGRATIONS: &[(i32, &str)] = &[
     (1, include_str!("../migrations/0001_init.sql")),
     (2, include_str!("../migrations/0002_device_latencies.sql")),
+    (3, include_str!("../migrations/0003_library_screen_fields.sql")),
 ];
 
 /// Get current database user_version.
@@ -45,7 +46,7 @@ mod tests {
 
         // Run migrations
         run_migrations(&mut conn).expect("run migrations");
-        assert_eq!(get_user_version(&conn).unwrap(), 2);
+        assert_eq!(get_user_version(&conn).unwrap(), 3);
 
         // Verify tables exist
         let count: i32 = conn
@@ -69,6 +70,6 @@ mod tests {
 
         // Running again is idempotent
         run_migrations(&mut conn).expect("run migrations again");
-        assert_eq!(get_user_version(&conn).unwrap(), 2);
+        assert_eq!(get_user_version(&conn).unwrap(), 3);
     }
 }
