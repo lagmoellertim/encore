@@ -31,7 +31,8 @@ export function getStageScale(node: HTMLElement | null): number {
   if (!stageEl) return 1;
   const rect = stageEl.getBoundingClientRect();
   if (rect.width > 0) {
-    return rect.width / 1920;
+    const unscaledWidth = stageEl.offsetWidth || 1920;
+    return rect.width / unscaledWidth;
   }
   return 1;
 }

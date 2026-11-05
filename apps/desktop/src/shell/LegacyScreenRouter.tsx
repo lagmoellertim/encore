@@ -273,7 +273,7 @@ export function LegacyScreenRouter() {
       )}
 
       {/* Main Screen Content */}
-      <main className="flex-1 flex overflow-hidden relative z-10 pb-10">
+      <main className={`flex-1 flex overflow-hidden relative z-10 ${route.screen === 'library' ? 'pb-10' : ''}`}>
         {route.screen === 'sing' ? (
           <GameplayView
             song={route.setup.song}
