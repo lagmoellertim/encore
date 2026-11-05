@@ -37,6 +37,7 @@ export interface Hint {
   /** Literal keys; only for actions not in `glyphs`. Otherwise use `action`. */
   keys?: string[];
   action?: GlyphAction;
+  onClick?: () => void;
 }
 
 export interface HintBarProps {
@@ -58,8 +59,15 @@ export function HintBar({ hints, device: explicit, family: explicitFamily, child
     <div className={cx('ah-hintbar', className)} role="note" aria-label="Controls">
       {hints.map((x, i) => {
         const keys = device === 'mouse' ? [] : (x.keys || (x.action ? [getGlyph(x.action, device, family)] : []));
+        const isClickable = device === 'mouse' && !!x.onClick;
         return (
-          <div key={i} className="ah-hint">
+          <div
+            key={i}
+            className={cx('ah-hint', isClickable && 'cursor-pointer hover:text-white')}
+            onClick={isClickable ? x.onClick : undefined}
+            role={isClickable ? 'button' : undefined}
+            tabIndex={-1}
+          >
             {keys.map((k, j) => <InputGlyph key={j} label={k} device={device} family={family} />)}
             <span className="ah-hint-label">{x.label}</span>
           </div>

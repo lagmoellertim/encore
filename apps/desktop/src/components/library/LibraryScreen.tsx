@@ -78,20 +78,83 @@ interface GridSection {
   firstIndex: number;
 }
 
+interface LibrarySessionMemory {
+  activeShelf: string;
+  activeSort: string;
+  focusedSongId: string | null;
+  focusedIndex: number;
+  focusedCol: number;
+  scrollOffset: number;
+  lastSungSongId: string | null;
+}
+
+const sessionMemory: LibrarySessionMemory = {
+  activeShelf: 'All songs',
+  activeSort: 'Relevance',
+  focusedSongId: null,
+  focusedIndex: 0,
+  focusedCol: 0,
+  scrollOffset: 0,
+  lastSungSongId: null,
+};
+
+function getSectionGroup(song: SongSummary, sort: string): string {
+  if (sort === 'Title A–Z' || sort === 'Artist A–Z') {
+    const raw = sort === 'Artist A–Z' ? song.artist : song.title;
+    const clean = (raw || '').replace(/^(the|a) /i, '').trim();
+    const c = (clean[0] || '#').toUpperCase();
+    return /[A-Z]/.test(c) ? c : '#';
+  }
+  if (sort === 'Newest first' || sort === 'Oldest first') {
+    if (song.year && song.year > 0) {
+      return `${Math.floor(song.year / 10) * 10}s`;
+    }
+    return 'Unknown year';
+  }
+  if (sort === 'Recently added') {
+    return 'Earlier';
+  }
+  return '#';
+}
+
 export function LibraryScreen() {
   const { openGetReady, openTab, addToast } = useShell();
   const { device } = useInputDevice();
 
-  const [shelves, setShelves] = useState<string[]>(DEFAULT_SHELVES);
-  const [activeShelf, setActiveShelf] = useState<string>('All songs');
-  const [activeSortIndex, setActiveSortIndex] = useState<number>(0);
+  const [shelfCounts, setShelfCounts] = useState<Record<string, number>>({});
+  const [activeShelf, setActiveShelf] = useState<string>(sessionMemory.activeShelf);
+
+  const visibleShelves = useMemo(() => {
+    if (Object.keys(shelfCounts).length === 0) {
+      return DEFAULT_SHELVES;
+    }
+    return DEFAULT_SHELVES.filter(
+      (s) => s === 'All songs' || s === activeShelf || (shelfCounts[s] ?? 0) > 0
+    );
+  }, [activeShelf, shelfCounts]);
+
+  const availableSorts = useMemo(() => {
+    if (activeShelf === 'Recently played') {
+      return ['Last played', ...SORT_STOPS];
+    }
+    return SORT_STOPS;
+  }, [activeShelf]);
+
+  const [activeSortIndex, setActiveSortIndex] = useState<number>(() => {
+    const idx = availableSorts.indexOf(sessionMemory.activeSort);
+    return idx >= 0 ? idx : 0;
+  });
+
+  const currentSort = availableSorts[activeSortIndex % availableSorts.length] || 'Relevance';
+  const isSectioned = currentSort !== 'Relevance' && currentSort !== 'Last played';
+
   const [songs, setSongs] = useState<SongSummary[]>([]);
   const [sections, setSections] = useState<LibrarySection[]>([]);
-  const [focusedIndex, setFocusedIndex] = useState<number>(0);
-  const [focusedCol, setFocusedCol] = useState<number>(0);
+  const [focusedIndex, setFocusedIndex] = useState<number>(sessionMemory.focusedIndex);
+  const [focusedCol, setFocusedCol] = useState<number>(sessionMemory.focusedCol);
   const [focusedZone, setFocusedZone] = useState<'grid' | 'topline'>('grid');
   const [focusedTopLineItem, setFocusedTopLineItem] = useState<number>(0);
-  const [scrollOffset, setScrollOffset] = useState<number>(0);
+  const [scrollOffset, setScrollOffset] = useState<number>(sessionMemory.scrollOffset);
   const [flashLabel, setFlashLabel] = useState<string | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -101,23 +164,35 @@ export function LibraryScreen() {
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gridContainerRef = useRef<HTMLDivElement | null>(null);
 
-  const availableSorts = useMemo(() => {
-    if (activeShelf === 'Recently played') {
-      return ['Last played', ...SORT_STOPS];
-    }
-    return SORT_STOPS;
-  }, [activeShelf]);
-
-  const currentSort = availableSorts[activeSortIndex % availableSorts.length] || 'Relevance';
-  const isSectioned = currentSort !== 'Relevance' && currentSort !== 'Last played';
-
   const triggerFlash = useCallback((label: string) => {
     setFlashLabel(label);
     if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
     flashTimerRef.current = setTimeout(() => {
       setFlashLabel(null);
-    }, 300);
+    }, 500);
   }, []);
+
+  // Update session memory on changes
+  useEffect(() => {
+    sessionMemory.activeShelf = activeShelf;
+    sessionMemory.activeSort = currentSort;
+    sessionMemory.focusedIndex = focusedIndex;
+    sessionMemory.focusedCol = focusedCol;
+    sessionMemory.scrollOffset = scrollOffset;
+    sessionMemory.focusedSongId = songs[focusedIndex]?.id || null;
+  }, [activeShelf, currentSort, focusedIndex, focusedCol, scrollOffset, songs]);
+
+  // Adjust sort when shelf switches to/from Recently played
+  useEffect(() => {
+    if (activeShelf === 'Recently played' && currentSort === 'Relevance') {
+      const lpIdx = availableSorts.indexOf('Last played');
+      if (lpIdx >= 0) setActiveSortIndex(lpIdx);
+    } else if (activeShelf !== 'Recently played' && currentSort === 'Last played') {
+      setActiveSortIndex(0);
+    }
+  }, [activeShelf, currentSort, availableSorts]);
+
+  const isRestoringOnMountRef = useRef<boolean>(true);
 
   // Load shelves & initial songs
   const reloadLibrary = useCallback(async () => {
@@ -132,7 +207,28 @@ export function LibraryScreen() {
         offset: 0,
         limit: 10000,
       });
-      setSongs(res.songs || []);
+      const loadedSongs = res.songs || [];
+      setSongs(loadedSongs);
+
+      // Focus memory restoration: only on mount or returning from Get Ready/results
+      const targetId =
+        sessionMemory.lastSungSongId ||
+        (isRestoringOnMountRef.current ? sessionMemory.focusedSongId : null);
+      sessionMemory.lastSungSongId = null;
+      isRestoringOnMountRef.current = false;
+
+      let foundIdx = -1;
+      if (targetId && loadedSongs.length > 0) {
+        foundIdx = loadedSongs.findIndex((s) => s.id === targetId);
+      }
+
+      if (foundIdx >= 0) {
+        setFocusedIndex(foundIdx);
+        setScrollOffset(sessionMemory.scrollOffset);
+      } else {
+        setFocusedIndex(0);
+        setScrollOffset(0);
+      }
 
       if (isSectioned) {
         const secs = await getLibrarySections({ shelf: shelfId, sort: sortId, text: null }).catch(() => []);
@@ -149,12 +245,15 @@ export function LibraryScreen() {
     reloadLibrary();
   }, [reloadLibrary]);
 
-  // Load shelves list
+  // Load shelves list & counts
   useEffect(() => {
     getLibraryShelves().then((sh) => {
       if (sh && sh.length > 0) {
-        // Keep known standard order but verify
-        setShelves(DEFAULT_SHELVES);
+        const counts: Record<string, number> = {};
+        for (const item of sh) {
+          counts[item.label] = item.count;
+        }
+        setShelfCounts(counts);
       }
     }).catch(() => {});
   }, []);
@@ -167,6 +266,15 @@ export function LibraryScreen() {
         setIsScanning(!e.payload.done);
         if (e.payload.done) {
           reloadLibrary();
+          getLibraryShelves().then((sh) => {
+            if (sh && sh.length > 0) {
+              const counts: Record<string, number> = {};
+              for (const item of sh) {
+                counts[item.label] = item.count;
+              }
+              setShelfCounts(counts);
+            }
+          }).catch(() => {});
         }
       }
     }).then((fn) => {
@@ -206,16 +314,15 @@ export function LibraryScreen() {
 
   // Layout calculation
   // Stage reference width 1920, content width 1728
-  // Grid viewport width = 1224 px, available width with 10px safety margins = 1204 px
-  const { gridRows, gridSections, songPositions, totalHeight, cols, tileWidth, gapX, gut } = useMemo(() => {
-    const availWidth = 1204;
-    const gutWidth = isSectioned ? 140 : 0;
-    const tw = isSectioned ? 188 : 176;
-    const gx = 24;
+  // Grid viewport width = 1224 px
+  const { gridRows, gridSections, songPositions, totalHeight, tileWidth } = useMemo(() => {
+    const gutWidth = isSectioned ? 150 : 0;
+    const tw = isSectioned ? 192 : 180;
+    const gx = 28;
     const gy = 40;
     const th = tw + 74;
     const rh = th + gy;
-    const numCols = Math.max(1, Math.floor((availWidth - gutWidth + gx) / (tw + gx)));
+    const numCols = isSectioned ? 5 : 6;
 
     const rows: GridRow[] = [];
     const secs: GridSection[] = [];
@@ -234,7 +341,7 @@ export function LibraryScreen() {
           positions[songIdx] = {
             row: rowIndex,
             col: colIdx,
-            x: 10 + gutWidth + colIdx * (tw + gx),
+            x: 2 + colIdx * (tw + gx),
             y: currentY,
           };
         });
@@ -242,7 +349,6 @@ export function LibraryScreen() {
         currentY += (j + numCols < songs.length) ? rh : th;
       }
     } else {
-      // Build sections from backend or fallback to group by first character
       let rawSecs: { label: string; firstIndex: number; count: number }[] = [];
       if (sections.length > 0) {
         rawSecs = sections.map((s) => ({ label: s.label, firstIndex: s.offset, count: s.count }));
@@ -250,10 +356,7 @@ export function LibraryScreen() {
         // Fallback local grouping
         let currentLabel: string | null = null;
         songs.forEach((s, idx) => {
-          const key = currentSort.includes('Artist') ? s.artist : s.title;
-          const clean = key.replace(/^(the|a) /i, '');
-          const c = (clean[0] || '#').toUpperCase();
-          const lab = /[A-Z]/.test(c) ? c : '#';
+          const lab = getSectionGroup(s, currentSort);
           if (lab !== currentLabel) {
             rawSecs.push({ label: lab, firstIndex: idx, count: 0 });
             currentLabel = lab;
@@ -265,7 +368,7 @@ export function LibraryScreen() {
       rawSecs.forEach((sec, secIdx) => {
         if (secIdx > 0) {
           currentY += 38; // space before divider
-          currentY += 2; // divider line
+          currentY += 2;  // divider line
           currentY += 38; // space after divider
         }
         secs.push({ label: sec.label, y: currentY, firstIndex: sec.firstIndex });
@@ -281,7 +384,7 @@ export function LibraryScreen() {
             positions[songIdx] = {
               row: rowIndex,
               col: colIdx,
-              x: 10 + gutWidth + colIdx * (tw + gx),
+              x: gutWidth + colIdx * (tw + gx),
               y: currentY,
             };
           });
@@ -340,6 +443,12 @@ export function LibraryScreen() {
     setFocusedIndex(0);
     setFocusedCol(0);
     setScrollOffset(0);
+    setFocusedZone('grid');
+    sessionMemory.activeSort = label;
+    sessionMemory.focusedIndex = 0;
+    sessionMemory.focusedCol = 0;
+    sessionMemory.scrollOffset = 0;
+    sessionMemory.focusedSongId = null;
   }, [activeSortIndex, availableSorts, triggerFlash]);
 
   // Shelf switching
@@ -349,36 +458,66 @@ export function LibraryScreen() {
     setFocusedCol(0);
     setScrollOffset(0);
     setFocusedZone('grid');
+    sessionMemory.activeShelf = shelf;
+    sessionMemory.focusedIndex = 0;
+    sessionMemory.focusedCol = 0;
+    sessionMemory.scrollOffset = 0;
+    sessionMemory.focusedSongId = null;
   }, []);
 
   const prevShelf = useCallback(() => {
-    const curIdx = shelves.indexOf(activeShelf);
+    const curIdx = visibleShelves.indexOf(activeShelf);
     if (curIdx > 0) {
-      selectShelf(shelves[curIdx - 1]);
+      selectShelf(visibleShelves[curIdx - 1]);
     }
-  }, [shelves, activeShelf, selectShelf]);
+  }, [visibleShelves, activeShelf, selectShelf]);
 
   const nextShelf = useCallback(() => {
-    const curIdx = shelves.indexOf(activeShelf);
-    if (curIdx >= 0 && curIdx < shelves.length - 1) {
-      selectShelf(shelves[curIdx + 1]);
+    const curIdx = visibleShelves.indexOf(activeShelf);
+    if (curIdx >= 0 && curIdx < visibleShelves.length - 1) {
+      selectShelf(visibleShelves[curIdx + 1]);
     }
-  }, [shelves, activeShelf, selectShelf]);
+  }, [visibleShelves, activeShelf, selectShelf]);
 
-  // Toggle favorite on focused song
+  // Toggle favorite
   const toggleFavorite = useCallback(async (song?: SongSummary) => {
     const target = song || focusedSong;
     if (!target) return;
     const nextVal = !target.is_favorite;
+    const targetId = target.id;
+
     try {
-      await apiSetFavorite(target.id, nextVal);
-      setSongs((prev) =>
-        prev.map((s) => (s.id === target.id ? { ...s, is_favorite: nextVal } : s))
-      );
+      await apiSetFavorite(targetId, nextVal);
+
+      setShelfCounts((prev) => {
+        const cur = prev['Favorites'] ?? 0;
+        return { ...prev, Favorites: nextVal ? cur + 1 : Math.max(0, cur - 1) };
+      });
+
+      if (activeShelf === 'Favorites' && !nextVal) {
+        // Disappearing focus on Favorites shelf: moves to next song
+        const targetIdx = songs.findIndex((s) => s.id === targetId);
+        const nextSongs = songs.filter((s) => s.id !== targetId);
+        setSongs(nextSongs);
+
+        if (nextSongs.length === 0) {
+          setFocusedIndex(0);
+          setFocusedCol(0);
+        } else if (targetIdx < nextSongs.length) {
+          setFocusedIndex(targetIdx);
+        } else {
+          setFocusedIndex(nextSongs.length - 1);
+        }
+        setFocusedZone('grid');
+      } else {
+        setSongs((prev) =>
+          prev.map((s) => (s.id === targetId ? { ...s, is_favorite: nextVal } : s))
+        );
+      }
     } catch (e) {
       console.warn('Failed to set favorite:', e);
     }
-  }, [focusedSong]);
+  }, [focusedSong, activeShelf, songs]);
 
   // Sing song (opens get-ready)
   const handleSingSong = useCallback((song?: SongSummary) => {
@@ -388,8 +527,15 @@ export function LibraryScreen() {
       addToast('This song cannot be played: broken or missing files', { type: 'error' });
       return;
     }
+    sessionMemory.lastSungSongId = target.id;
+    sessionMemory.focusedSongId = target.id;
+    sessionMemory.activeShelf = activeShelf;
+    sessionMemory.activeSort = currentSort;
+    sessionMemory.focusedIndex = focusedIndex;
+    sessionMemory.focusedCol = focusedCol;
+    sessionMemory.scrollOffset = scrollOffset;
     openGetReady(target.id, target);
-  }, [focusedSong, openGetReady, addToast]);
+  }, [focusedSong, openGetReady, addToast, activeShelf, currentSort, focusedIndex, focusedCol, scrollOffset]);
 
   // Random song
   const handleRandom = useCallback(() => {
@@ -402,8 +548,9 @@ export function LibraryScreen() {
       const pos = songPositions[newIdx];
       if (pos) setFocusedCol(pos.col);
       setFocusedZone('grid');
+      adjustScroll(newIdx);
     }
-  }, [songs, focusedIndex, songPositions]);
+  }, [songs, focusedIndex, songPositions, adjustScroll]);
 
   // Section / Page jumps
   const jumpSection = useCallback((dir: number) => {
@@ -422,6 +569,7 @@ export function LibraryScreen() {
         });
         setFocusedIndex(best.songIndex);
         setFocusedCol(best.col);
+        setFocusedZone('grid');
       }
       return;
     }
@@ -436,11 +584,12 @@ export function LibraryScreen() {
     setFocusedIndex(targetSongIndex);
     const pos = songPositions[targetSongIndex];
     if (pos) setFocusedCol(pos.col);
+    setFocusedZone('grid');
     triggerFlash(gridSections[nextSec].label);
   }, [isSectioned, gridSections, songPositions, focusedIndex, gridRows, focusedCol, triggerFlash]);
 
-  // Total top-line items count: shelves (N), Sort (1), Search (1), Gear (1)
-  const totalTopLineItems = shelves.length + 3;
+  // Total top-line items count: visible shelves (N), Sort (1), Search (1), Gear (1)
+  const totalTopLineItems = visibleShelves.length + 3;
 
   // Move Actions (directional)
   const handleNavigate = useCallback((direction: 'up' | 'down' | 'left' | 'right') => {
@@ -475,9 +624,9 @@ export function LibraryScreen() {
       }
     } else if (direction === 'up') {
       if (pos.row === 0) {
-        // Go to search button on top line
+        // Up from any column of the top row reaches Search
         setFocusedZone('topline');
-        setFocusedTopLineItem(shelves.length + 1); // Search button
+        setFocusedTopLineItem(visibleShelves.length + 1);
       } else {
         const prevRow = gridRows[pos.row - 1];
         let best = prevRow.items[0];
@@ -500,24 +649,30 @@ export function LibraryScreen() {
         setFocusedIndex(best.songIndex);
       }
     }
-  }, [focusedZone, focusedTopLineItem, totalTopLineItems, shelves.length, songPositions, focusedIndex, gridRows, focusedCol]);
+  }, [focusedZone, totalTopLineItems, visibleShelves.length, songPositions, focusedIndex, gridRows, focusedCol]);
 
   // Action Registrations
   useAction('move', (dir) => handleNavigate(dir), { scope: 'screen' });
 
   useAction('confirm', () => {
     if (focusedZone === 'topline') {
-      if (focusedTopLineItem < shelves.length) {
-        selectShelf(shelves[focusedTopLineItem]);
-      } else if (focusedTopLineItem === shelves.length) {
+      if (focusedTopLineItem < visibleShelves.length) {
+        selectShelf(visibleShelves[focusedTopLineItem]);
+      } else if (focusedTopLineItem === visibleShelves.length) {
         cycleSort();
-      } else if (focusedTopLineItem === shelves.length + 1) {
+      } else if (focusedTopLineItem === visibleShelves.length + 1) {
         setIsSearchOpen(true);
-      } else if (focusedTopLineItem === shelves.length + 2) {
+      } else if (focusedTopLineItem === visibleShelves.length + 2) {
         openTab('settings');
       }
     } else {
       handleSingSong();
+    }
+  }, { scope: 'screen' });
+
+  useAction('back', () => {
+    if (focusedZone === 'topline') {
+      setFocusedZone('grid');
     }
   }, { scope: 'screen' });
 
@@ -539,28 +694,6 @@ export function LibraryScreen() {
     });
   };
 
-  // Keyboard shortcut fallback for 's', 'r', 'f' when not trapped
-  useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if (isSearchOpen || (e.target as HTMLElement)?.tagName === 'INPUT') return;
-      if (e.key === 's' || e.key === 'S') {
-        e.preventDefault();
-        cycleSort();
-      } else if (e.key === 'r' || e.key === 'R') {
-        e.preventDefault();
-        handleRandom();
-      } else if (e.key === 'PageUp') {
-        e.preventDefault();
-        jumpSection(-1);
-      } else if (e.key === 'PageDown') {
-        e.preventDefault();
-        jumpSection(1);
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [isSearchOpen, cycleSort, handleRandom, jumpSection]);
-
   const jumpLabel = isSectioned
     ? currentSort.includes('A–Z')
       ? 'A–Z'
@@ -569,26 +702,28 @@ export function LibraryScreen() {
       : 'Section'
     : 'Page';
 
+  const jumpKeys = device === 'key' ? ['PgUp', 'PgDn'] : ['LT', 'RT'];
+
   const hints: Hint[] =
     focusedZone === 'topline'
       ? [
           { action: 'confirm', label: 'Select' },
           { action: 'search', label: 'Search' },
-          { action: 'random', label: 'Random' },
+          { action: 'random', label: 'Random', onClick: handleRandom },
           { action: 'options', label: 'Sort' },
         ]
       : [
           { action: 'confirm', label: 'Sing' },
           { action: 'secondary', label: 'Favorite' },
           { action: 'search', label: 'Search' },
-          { action: 'random', label: 'Random' },
+          { action: 'random', label: 'Random', onClick: handleRandom },
           { action: 'options', label: 'Sort' },
-          { action: 'jumpNext', label: jumpLabel },
+          { keys: jumpKeys, label: jumpLabel },
         ];
 
   if (typeof window !== 'undefined') {
     (window as any).__libraryState = {
-      shelfIndex: shelves.indexOf(activeShelf),
+      shelfIndex: visibleShelves.indexOf(activeShelf),
       activeShelf,
       sortIndex: SORT_STOPS.indexOf(currentSort),
       currentSort,
@@ -615,12 +750,12 @@ export function LibraryScreen() {
       }}
     >
       <ShelfBar
-        shelves={shelves}
+        shelves={visibleShelves}
         activeShelf={activeShelf}
         onSelectShelf={selectShelf}
         focusedShelf={
-          focusedZone === 'topline' && focusedTopLineItem < shelves.length
-            ? shelves[focusedTopLineItem]
+          focusedZone === 'topline' && focusedTopLineItem < visibleShelves.length
+            ? visibleShelves[focusedTopLineItem]
             : null
         }
       />
@@ -633,7 +768,7 @@ export function LibraryScreen() {
             'ah-topline-btn',
             'ah-int',
             focusedZone === 'topline' &&
-              focusedTopLineItem === shelves.length &&
+              focusedTopLineItem === visibleShelves.length &&
               'ah-focused'
           )}
           onClick={cycleSort}
@@ -651,7 +786,7 @@ export function LibraryScreen() {
             'ah-topline-icon-btn',
             'ah-int',
             focusedZone === 'topline' &&
-              focusedTopLineItem === shelves.length + 1 &&
+              focusedTopLineItem === visibleShelves.length + 1 &&
               'ah-focused'
           )}
           onClick={() => setIsSearchOpen(true)}
@@ -668,7 +803,7 @@ export function LibraryScreen() {
             'ah-topline-icon-btn',
             'ah-int',
             focusedZone === 'topline' &&
-              focusedTopLineItem === shelves.length + 2 &&
+              focusedTopLineItem === visibleShelves.length + 2 &&
               'ah-focused'
           )}
           onClick={() => openTab('settings')}
@@ -693,18 +828,6 @@ export function LibraryScreen() {
         variant="library"
         topLine={renderTopLine()}
         hints={hints}
-        hintEnd={
-          device === 'mouse' ? (
-            <button
-              type="button"
-              className="hover:text-white cursor-pointer"
-              onClick={handleRandom}
-              style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', color: 'inherit' }}
-            >
-              Random
-            </button>
-          ) : undefined
-        }
       >
         <div className="w-full h-full relative">
           {/* Grid Viewport */}
@@ -759,9 +882,9 @@ export function LibraryScreen() {
                     gridSections.map((sec, sIdx) => (
                       <React.Fragment key={`sec-${sec.label}-${sIdx}`}>
                         {sIdx > 0 && (
-                          <SectionDivider top={sec.y - 40} width={1186} style={{ left: 10 }} />
+                          <SectionDivider top={sec.y - 40} width={1220} style={{ left: 0 }} />
                         )}
-                        <SectionLabel label={sec.label} top={sec.y} width={120} style={{ left: 10 }} />
+                        <SectionLabel label={sec.label} top={sec.y} width={140} style={{ left: 0 }} />
                       </React.Fragment>
                     ))}
 
@@ -792,9 +915,10 @@ export function LibraryScreen() {
                             handleSingSong(song);
                           }}
                           onMouseEnter={() => {
-                            setFocusedIndex(idx);
-                            setFocusedCol(pos.col);
-                            setFocusedZone('grid');
+                            if (device === 'mouse') {
+                              setFocusedIndex(idx);
+                              setFocusedCol(pos.col);
+                            }
                           }}
                           onToggleFavorite={() => toggleFavorite(song)}
                         />
@@ -847,3 +971,4 @@ export function LibraryScreen() {
     </div>
   );
 }
+

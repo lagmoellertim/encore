@@ -54,13 +54,50 @@ const screens: Record<string, Screen> = {
       { name: 'focus-moved', act: press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown'), reference: '02-focus-moved-color-follows' },
       { name: 'title-sort', act: press('s'), reference: '03-title-sort-with-side-labels' },
       { name: 'newest-first', act: press('s', 's'), reference: '04-newest-first-decades' },
-      { name: 'top-line-focus', act: press('s', 's', 's', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp'), reference: '05-top-line-focus' },
+      {
+        name: 'top-line-focus',
+        act: async () => {
+          await tools.press({ keys: ['s'], delay_ms: 120 });
+          await tools.press({ keys: ['s'], delay_ms: 120 });
+          await tools.press({ keys: ['s'], delay_ms: 120 });
+          await new Promise((r) => setTimeout(r, 300));
+          await tools.press({ keys: ['ArrowUp'], delay_ms: 80 });
+        },
+        reference: '05-top-line-focus',
+      },
       { name: 'size-1280x720', act: async () => { await press('ArrowDown')(); await size(1280, 720)(); } },
       { name: 'size-1728x1117', act: size(1728, 1117) },
       { name: 'size-2560x1080', act: size(2560, 1080) },
       { name: 'scrolled-down', act: async () => { await size(1920, 1080)(); await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown')(); } },
       { name: 'mouse-hover', act: () => tools.moveMouse({ x: 500, y: 400 }) },
       { name: 'pad-input', act: () => tools.pressPad({ button: 'right' }) },
+      {
+        name: 'random-song',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.press({ keys: ['r'], delay_ms: 100 });
+        },
+      },
+      {
+        name: 'switch-shelf',
+        act: async () => {
+          await tools.press({ keys: ['e'], delay_ms: 100 });
+        },
+      },
+      {
+        name: 'favorite-toggle',
+        act: async () => {
+          await tools.press({ keys: ['f'], delay_ms: 100 });
+        },
+      },
+      {
+        name: 'get-ready-return',
+        act: async () => {
+          await tools.press({ keys: ['Enter'], delay_ms: 300 });
+          await new Promise((r) => setTimeout(r, 500));
+          await tools.press({ keys: ['Escape'], delay_ms: 300 });
+        },
+      },
     ],
   },
   settings: {
