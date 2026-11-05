@@ -157,7 +157,7 @@ const NO_MOTION = `
   if (!document.getElementById('capture-no-motion')) {
     const style = document.createElement('style');
     style.id = 'capture-no-motion';
-    style.textContent = '*, *::before, *::after { transition: none !important; animation: none !important; }';
+    style.textContent = '*, *::before, *::after { transition: none !important; animation-duration: 0s !important; animation-delay: 0s !important; }';
     document.head.append(style);
     document.querySelector('.ah-stage')?.classList.add('ah-reduce-motion');
   }
