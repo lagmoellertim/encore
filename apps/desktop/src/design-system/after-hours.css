@@ -136,12 +136,20 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-tile-heart.is-fav, .ah-tile:hover .ah-tile-heart { display: flex; }
 
 /* ---------- SongRow ---------- */
-.ah-row-song { display: flex; align-items: center; gap: var(--space-5); padding: 14px; border-radius: var(--radius-lg); background: var(--surface); text-decoration: none; color: var(--ink); border: none; width: 100%; box-sizing: border-box; cursor: pointer; text-align: left; outline-offset: 4px; }
-.ah-row-song.ah-focused, .ah-row-song:hover { background: var(--surface-raised); }
+.ah-row-song { display: flex; align-items: center; gap: var(--space-5); height: 124px; padding: 14px; border-radius: var(--radius-lg); background: var(--card-veil, rgba(13,11,20,.56)); text-decoration: none; color: var(--ink); border: none; width: 100%; box-sizing: border-box; cursor: pointer; text-align: left; outline-offset: 4px; }
+.ah-row-song.ah-focused, .ah-row-song:hover { background: var(--overlay, rgba(13,11,20,.72)); }
+.ah-row-song-art { flex-shrink: 0; display: inline-flex; }
 .ah-row-song-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .ah-row-song-title { font-size: 28px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ah-row-song-sub { font-size: 21px; font-weight: 600; color: var(--ink-muted); }
-.ah-row-song-dur { font-size: 20px; font-weight: 700; color: var(--ink-muted); padding-right: 12px; }
+.ah-row-song-sub { font-size: 21px; font-weight: 600; color: var(--ink-soft); }
+.ah-row-song-dur { font-size: 20px; font-weight: 700; color: var(--ink-soft); padding-right: 12px; min-width: 56px; text-align: right; display: flex; justify-content: flex-end; align-items: center; }
+.ah-row-song-heart { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; visibility: hidden; flex-shrink: 0; border-radius: var(--radius-pill); background: transparent; border: none; color: var(--ink); cursor: pointer; padding: 0; transition: background 0.15s ease; }
+.ah-row-song-heart.is-on { visibility: visible; }
+.ah-row-song:hover .ah-row-song-heart { visibility: visible; }
+.ah-row-song-heart:hover { background: rgba(255, 255, 255, 0.14); }
+.ah-row-song.is-broken .ah-row-song-art,
+.ah-row-song.is-broken .ah-row-song-text,
+.ah-row-song.is-broken .ah-row-song-dur { opacity: 0.48; }
 .ah-hit { background: transparent; color: var(--focus); text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 3px; }
 
 /* ---------- Tag ---------- */
@@ -247,15 +255,30 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-setting.is-focused { background: var(--surface-raised); outline-color: var(--focus); }
 .ah-setting-label { flex: 1; min-width: 0; height: 100%; padding: 0 0 0 28px; border: none; background: transparent; text-align: left; cursor: pointer; font-size: 25px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
 .ah-setting-label:focus { outline: none; }
-.ah-search { position: relative; height: var(--control-xl); border-radius: 28px; background: var(--surface); border: 3px solid var(--line-strong); display: flex; align-items: center; gap: 20px; padding: 0 32px; box-sizing: border-box; color: var(--ink-muted); }
+/* ---------- SearchField ---------- */
+.ah-search { position: relative; height: var(--control-xl); border-radius: 28px; background: var(--card-veil, rgba(13,11,20,.56)); border: 3px solid rgba(255, 255, 255, 0.2); display: flex; align-items: center; gap: 20px; padding: 0 20px 0 32px; box-sizing: border-box; color: var(--ink-soft); }
 .ah-search.is-focused, .ah-search:focus-within { border-color: var(--focus); color: var(--focus); }
 .ah-search input { flex: 1; min-width: 0; background: transparent; border: none; color: var(--ink); font-family: var(--font-display); font-size: 48px; font-weight: 700; letter-spacing: -.01em; caret-color: var(--focus); outline: none; }
-.ah-search input::placeholder { color: var(--ink-muted); }
-.ah-search-count { font-size: 20px; font-weight: 700; color: var(--ink-muted); white-space: nowrap; }
+.ah-search input::placeholder { color: rgba(255, 255, 255, 0.62); }
+.ah-search-count { font-size: 20px; font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
+.ah-search-close { flex-shrink: 0; width: 64px; height: 64px; border-radius: var(--radius-pill); border: none; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--ink); }
+.ah-search-close:hover { background: rgba(255, 255, 255, 0.14); }
+
+/* ---------- KeyButton ---------- */
 .ah-key { height: 88px; min-width: 88px; border-radius: 20px; border: none; background: var(--line-faint); color: var(--ink); font-family: var(--font-display); font-size: 34px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 14px; padding: 0 16px; box-sizing: border-box; outline-offset: 4px; }
 .ah-key:hover { background: var(--line-strong); }
 .ah-key.is-wide { font-family: var(--font-sans); font-size: 24px; font-weight: 800; }
+
+/* Compact 72px KeyButton */
+.ah-key.is-compact { height: var(--key-compact, 72px); min-width: var(--key-compact, 72px); border-radius: 14px; font-size: 28px; gap: 8px; background: var(--line-faint); padding: 0 8px; }
+.ah-key.is-compact:hover { background: var(--line-strong); }
+.ah-key.is-compact.is-wide { font-family: var(--font-sans); font-size: 21px; font-weight: 800; }
+
+/* Focused key: lime fill, dark text */
 .ah-key.ah-focused { background: var(--focus); color: var(--on-focus); transform: scale(1.06); outline-color: transparent; }
+
+/* ---------- OnScreenKeyboard ---------- */
+.ah-osk { width: 712px; display: grid; grid-template-columns: repeat(9, var(--key-compact, 72px)); grid-template-rows: repeat(4, var(--key-compact, 72px)); gap: 8px; box-sizing: border-box; outline: none; }
 
 /* ---------- In song ---------- */
 .ah-score { position: relative; height: 88px; box-sizing: border-box; padding: 0 16px 0 22px; border-radius: var(--radius-lg); background: var(--overlay); display: flex; align-items: center; gap: 14px; min-width: 0; }
@@ -633,5 +656,27 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 }
 [data-input-device="mouse"] .ah-topline-icon-btn.ah-focused:not(:focus-visible) {
   outline-color: transparent;
+}
+
+/* ---------- Search Overlay Fade ---------- */
+@keyframes ah-search-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.ah-search-overlay {
+  animation: ah-search-fade 120ms ease-out;
+  transition: opacity 120ms ease-out;
+}
+
+.ah-search-overlay.is-closing {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ah-search-overlay {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 

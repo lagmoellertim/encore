@@ -31,6 +31,9 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
 
         case 'OPEN_GET_READY': {
           if (currentScreen === 'library' || currentScreen === 'results') {
+            const from =
+              transition.from ??
+              (state.overlays[state.overlays.length - 1] === 'search' ? 'search' : 'library');
             return {
               ...state,
               route: {
@@ -38,6 +41,7 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
                 songId: transition.songId,
                 summary: transition.summary,
                 song: transition.song,
+                from,
               },
               overlays: [],
             };
@@ -150,11 +154,23 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
       switch (state.route.screen) {
         case 'settings':
         case 'get-songs':
-        case 'get-ready':
         case 'results':
           return {
             ...state,
             route: { screen: 'library' },
+          };
+        case 'get-ready':
+          if (state.route.from === 'search') {
+            return {
+              ...state,
+              route: { screen: 'library' },
+              overlays: ['search'],
+            };
+          }
+          return {
+            ...state,
+            route: { screen: 'library' },
+            overlays: [],
           };
         case 'sing':
           // Handled inside gameplay

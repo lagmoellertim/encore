@@ -5,6 +5,7 @@ import {
   Avatar, Button, DifficultyMeter, Icon, iconNames, IconButton, InputGlyph, LetterRail, LyricLine, MicCard, MicLevel, MicTag, Notice, PartyStatus,
   Picker, PitchLane, PlayerChip, ScoreCard, Screen, Segmented, SettingRow, Slider, SongTile, Stage, StarRating, TabBar, Tag, Toggle,
   Overlay, Toast, MicStrip, KeyButton, SideNav, MIC_COLORS,
+  SearchField, SongRow, OnScreenKeyboard,
   type Song, type MicStripItem,
 } from '.';
 import { FocusGalleryTest } from './FocusGalleryTest';
@@ -245,6 +246,94 @@ export default function Gallery() {
               <Button variant="secondary" size="m" onClick={() => setOverlayOpen(true)}>
                 Open Overlay Demo
               </Button>
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <span className="ah-text-caption text-white/70" style={{ width: 140 }}>Compact 72 px:</span>
+              <KeyButton label="A" size="compact" />
+              <KeyButton label="123" size="compact" span={2} />
+              <KeyButton label="Space" size="compact" span={3} focused />
+              <KeyButton label="Delete" size="compact" span={2} />
+              <KeyButton label="Done" size="compact" span={2} />
+            </div>
+          </div>
+
+          {/* SearchField */}
+          <div data-gallery-searchfield style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <span className="ah-text-title-m">SearchField</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: 900 }}>
+              <div>
+                <span className="ah-text-caption text-white/70">With query and count:</span>
+                <SearchField value="queen" count={6} onChange={() => {}} />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70">With no count:</span>
+                <SearchField value="xyz" count={0} onChange={() => {}} />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70">With close button:</span>
+                <SearchField value="bohemian" showClose onClose={() => {}} onChange={() => {}} />
+              </div>
+            </div>
+          </div>
+
+          {/* SongRow */}
+          <div data-gallery-songrow style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <span className="ah-text-title-m">SongRow</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: 900 }}>
+              <div>
+                <span className="ah-text-caption text-white/70">Exact highlight:</span>
+                <SongRow
+                  song={{ title: 'Dancing Queen', artist: 'ABBA', year: 1976, duration: '3:51', art: { bg: '#8B1E4A', fg: '#FFB5D5' } }}
+                  titleRanges={[[8, 13]]}
+                />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70">Whole-word typo highlight:</span>
+                <SongRow
+                  song={{ title: 'Bohemian Rhapsody', artist: 'Queen', year: 1975, duration: '5:55', art: { bg: '#1B3B6F', fg: '#99C1DE' } }}
+                  titleRanges={[[0, 8]]}
+                />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70">Filled heart (favorited):</span>
+                <SongRow
+                  song={{ title: 'Another One Bites the Dust', artist: 'Queen', year: 1980, duration: '3:34', art: { bg: '#5E2B87', fg: '#C77DFF' } }}
+                  favorite={true}
+                />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70">Dimmed broken row:</span>
+                <SongRow
+                  song={{ title: 'Toxic', artist: 'Britney Spears', year: 2003, duration: '3:18', art: { bg: '#2D6A4F', fg: '#74C69D' } }}
+                  broken={true}
+                />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70">Playing row (preview indicator):</span>
+                <SongRow
+                  song={{ title: 'Paper Crowns', artist: 'Juno Vale', year: 2019, duration: '3:45', art: { bg: '#2B2D7A', fg: '#FF8A5B' } }}
+                  playing={true}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* OnScreenKeyboard */}
+          <div data-gallery-keyboard style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <span className="ah-text-title-m">OnScreenKeyboard</span>
+            <div style={{ display: 'flex', gap: 48, flexWrap: 'wrap' }}>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Letters layer (interactive — arrow keys move across wide keys, LT/[ switches layer, Enter presses):
+                </span>
+                <OnScreenKeyboard />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Digits layer (bottom row stays in place at grid row 4):
+                </span>
+                <OnScreenKeyboard layer="digits" defaultLayer="digits" />
+              </div>
             </div>
           </div>
 

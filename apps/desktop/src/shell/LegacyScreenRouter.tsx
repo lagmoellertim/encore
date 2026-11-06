@@ -123,24 +123,26 @@ export function LegacyScreenRouter() {
             onBackToLibrary={back}
           />
         ) : route.screen === 'get-ready' && route.summary ? (
-          <ReadyLobbyScreen
-            song={route.summary}
-            mics={mics}
-            players={players}
-            pitchDifficulty={pitchDifficulty}
-            onChangePitchDifficulty={handlePitchDifficultyChange}
-            onStartSong={(song, summary, singers, transpose) => {
-              startSinging({
-                songId: summary.id,
-                song,
-                summary,
-                singers,
-                transposition: transpose,
-                isMultiplayer: singers.length > 1,
-              });
-            }}
-            onClose={back}
-          />
+          <ScopeProvider name="get-ready">
+            <ReadyLobbyScreen
+              song={route.summary}
+              mics={mics}
+              players={players}
+              pitchDifficulty={pitchDifficulty}
+              onChangePitchDifficulty={handlePitchDifficultyChange}
+              onStartSong={(song, summary, singers, transpose) => {
+                startSinging({
+                  songId: summary.id,
+                  song,
+                  summary,
+                  singers,
+                  transposition: transpose,
+                  isMultiplayer: singers.length > 1,
+                });
+              }}
+              onClose={back}
+            />
+          </ScopeProvider>
         ) : (
           <ScopeProvider name="settings">
             <ConsoleSettingsDeck

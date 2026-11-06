@@ -112,34 +112,131 @@ export const SongTile = memo(function SongTile({
   );
 });
 
-function highlight(text: string, q?: string): ReactNode {
+export function highlight(text: string, q?: string): ReactNode {
   if (!q) return text;
   const i = text.toLowerCase().indexOf(q.toLowerCase());
   if (i < 0) return text;
   return [text.slice(0, i), <mark key="m" className="ah-hit">{text.slice(i, i + q.length)}</mark>, text.slice(i + q.length)];
 }
 
-export interface SongRowProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+export function highlightRanges(text: string, ranges?: [number, number][]): ReactNode {
+  if (!ranges || ranges.length === 0) return text;
+  const sorted = ranges.slice().sort((a, b) => a[0] - b[0]);
+  const nodes: ReactNode[] = [];
+  let at = 0;
+  sorted.forEach(([start, end], idx) => {
+    if (end <= at) return;
+    const s = Math.max(start, at);
+    if (s > at) {
+      nodes.push(text.slice(at, s));
+    }
+    nodes.push(
+      <mark key={`hit-${idx}-${s}`} className="ah-hit">
+        {text.slice(s, end)}
+      </mark>
+    );
+    at = end;
+  });
+  if (at < text.length) {
+    nodes.push(text.slice(at));
+  }
+  return nodes;
+}
+
+export interface SongRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'title'> {
   song: Song;
-  /** Highlights the matched text (search results). */
+  /** Match ranges [start, end] for highlighting title. */
+  titleRanges?: [number, number][];
+  /** Match ranges [start, end] for highlighting artist. */
+  artistRanges?: [number, number][];
+  /** Unified match ranges object. */
+  matchRanges?: { title?: [number, number][]; artist?: [number, number][] };
+  /** Fallback: query string highlight (substring). */
   query?: string;
   focused?: boolean;
+  favorite?: boolean;
+  onToggleFavorite?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  playing?: boolean;
+  broken?: boolean;
+  coverUrl?: string | null;
   href?: string;
 }
 
 /** List row for search results and recents. */
-export const SongRow = memo(function SongRow({ song, query, focused, href, className, ...rest }: SongRowProps) {
-  const cls = cx('ah-row-song', 'ah-int', focused && 'ah-focused', className);
+export const SongRow = memo(function SongRow({
+  song,
+  titleRanges,
+  artistRanges,
+  matchRanges,
+  query,
+  focused,
+  favorite,
+  onToggleFavorite,
+  playing,
+  broken,
+  coverUrl,
+  href,
+  className,
+  ...rest
+}: SongRowProps) {
+  const isFav = favorite ?? !!song.favorite;
+  const isBroken = broken ?? !!song.broken;
+  const cls = cx(
+    'ah-row-song',
+    'ah-int',
+    focused && 'ah-focused',
+    isBroken && 'is-broken',
+    className
+  );
+
+  const tRanges = titleRanges ?? matchRanges?.title;
+  const aRanges = artistRanges ?? matchRanges?.artist;
+
+  const titleNode = tRanges ? highlightRanges(song.title || '', tRanges) : highlight(song.title || '', query);
+  const artistNode = aRanges ? highlightRanges(song.artist || '', aRanges) : highlight(song.artist || '', query);
+
+  const resolvedCover = coverUrl || (song as any).coverUrl || getMediaUrlSync((song as any).cover);
+
   const kids = (
     <>
-      <SongArt art={song.art} size={96} radius={16} />
-      <span className="ah-row-song-text">
-        <span className="ah-row-song-title">{highlight(song.title || '', query)}</span>
-        <span className="ah-row-song-sub">{highlight(song.artist || '', query)}{song.year ? ` · ${song.year}` : ''}</span>
+      <span className="ah-row-song-art">
+        {resolvedCover ? (
+          <div
+            className="w-[96px] h-[96px] rounded-[16px] bg-[#17141F] bg-cover bg-center flex-shrink-0"
+            style={{ backgroundImage: `url("${resolvedCover}")` }}
+          />
+        ) : (
+          <SongArt art={song.art} size={96} radius={16} />
+        )}
       </span>
-      {song.duration ? <span className="ah-row-song-dur">{song.duration}</span> : null}
+      <span className="ah-row-song-text">
+        <span className="ah-row-song-title">{titleNode}</span>
+        <span className="ah-row-song-sub">
+          {artistNode}
+          {song.year ? ` · ${song.year}` : ''}
+        </span>
+      </span>
+      <button
+        type="button"
+        className={cx('ah-row-song-heart', isFav && 'is-on')}
+        aria-label={isFav ? 'Remove favorite' : 'Add favorite'}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleFavorite?.(e);
+        }}
+      >
+        <Icon name="heart" size={28} filled={isFav} strokeWidth={2.2} />
+      </button>
+      <span className="ah-row-song-dur">
+        {playing ? (
+          <PreviewIndicator label="" playing={true} />
+        ) : (
+          song.duration || null
+        )}
+      </span>
     </>
   );
+
   if (href) return <a {...(rest as AnchorHTMLAttributes<HTMLAnchorElement>)} href={href} className={cls}>{kids}</a>;
   return <button type="button" {...rest} className={cls}>{kids}</button>;
 });
@@ -216,7 +313,7 @@ export function PreviewIndicator({ label, playing, className }: PreviewIndicator
       <span className={cx('ah-eq', playing === false && 'is-paused')} aria-hidden="true">
         {[0, 220, 440, 120].map((d, i) => <span key={i} className="ah-eq-bar" style={{ animationDelay: `${d}ms` }} />)}
       </span>
-      {label || 'Previewing'}
+      {label === '' ? null : (label || 'Previewing')}
     </span>
   );
 }

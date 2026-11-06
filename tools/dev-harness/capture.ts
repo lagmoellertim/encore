@@ -101,6 +101,137 @@ const screens: Record<string, Screen> = {
       },
     ],
   },
+  search: {
+    library_size: 200,
+    references: 'docs/screens/references/search',
+    mustFillWindow: ['.ah-screen-color-bg'],
+    steps: [
+      {
+        name: 'pad-layout-empty',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.pressPad({ button: 'y' });
+          await new Promise((r) => setTimeout(r, 400));
+        },
+      },
+      {
+        name: 'pad-layout-results',
+        act: async () => {
+          await tools.pressPad({ button: 'south' }); // press 'A' on on-screen keyboard
+          await new Promise((r) => setTimeout(r, 500));
+        },
+      },
+      {
+        name: 'digits-layer',
+        act: async () => {
+          await tools.pressPad({ button: 'lt' }); // switch to digits layer
+          await new Promise((r) => setTimeout(r, 400));
+        },
+      },
+      {
+        name: 'kbm-layout-results',
+        act: async () => {
+          await tools.press({ keys: ['e'], delay_ms: 80 }); // real key switches to kbm layout
+          await new Promise((r) => setTimeout(r, 500));
+        },
+      },
+      {
+        name: 'no-results',
+        act: async () => {
+          await tools.evalJs(`
+            const inp = document.querySelector('#search-input');
+            if (inp) {
+              const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+              nativeInputValueSetter.call(inp, 'zzzz');
+              inp.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          `);
+          await new Promise((r) => setTimeout(r, 400));
+        },
+      },
+      {
+        name: 'typo-query',
+        act: async () => {
+          await tools.evalJs(`
+            const inp = document.querySelector('#search-input');
+            if (inp) {
+              const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+              nativeInputValueSetter.call(inp, 'abbba');
+              inp.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          `);
+          await new Promise((r) => setTimeout(r, 500));
+        },
+      },
+      {
+        name: 'broken-row',
+        act: async () => {
+          await tools.evalJs(`
+            const inp = document.querySelector('#search-input');
+            if (inp) {
+              const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+              nativeInputValueSetter.call(inp, 'broken');
+              inp.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          `);
+          await new Promise((r) => setTimeout(r, 500));
+          // Move into results and select the broken song to trigger the toast
+          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          await new Promise((r) => setTimeout(r, 100));
+          await tools.press({ keys: ['Enter'], delay_ms: 80 });
+          await new Promise((r) => setTimeout(r, 400));
+        },
+      },
+      {
+        name: 'return-from-get-ready',
+        act: async () => {
+          await tools.evalJs(`
+            const inp = document.querySelector('#search-input');
+            if (inp) {
+              inp.focus();
+              const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+              nativeInputValueSetter.call(inp, 'abbba');
+              inp.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          `);
+          await new Promise((r) => setTimeout(r, 500));
+          // Enter results and select the first song
+          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          await new Promise((r) => setTimeout(r, 100));
+          await tools.press({ keys: ['Enter'], delay_ms: 80 });
+          await tools.waitFor('get-ready screen', async () => (await tools.readScreen(false)).current_screen === 'get-ready', 5000);
+          await new Promise((r) => setTimeout(r, 400));
+          // Press Back on Get Ready to return to search
+          await tools.press({ keys: ['Escape'], delay_ms: 80 });
+          await tools.waitFor('search overlay returned', async () => (await tools.readScreen(false)).current_overlay === 'search', 5000);
+          await new Promise((r) => setTimeout(r, 500));
+        },
+      },
+      {
+        name: 'recently-played',
+        act: async () => {
+          await tools.evalJs(`
+            return (async () => {
+              if (window.__simulateSongPlayed && window.__shell?.songs?.[0]) {
+                await window.__simulateSongPlayed(window.__shell.songs[0]);
+                if (window.__shell.songs[1]) {
+                  await window.__simulateSongPlayed(window.__shell.songs[1]);
+                }
+              }
+              const inp = document.querySelector('#search-input');
+              if (inp) {
+                inp.focus();
+                const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                nativeInputValueSetter.call(inp, '');
+                inp.dispatchEvent(new Event('input', { bubbles: true }));
+              }
+            })();
+          `);
+          await new Promise((r) => setTimeout(r, 800));
+        },
+      },
+    ],
+  },
   settings: {
     library_size: 1,
     references: '',
@@ -139,6 +270,49 @@ const screens: Record<string, Screen> = {
             const el = document.querySelector('[data-gallery-icon="gear"]');
             if (el) el.scrollIntoView({ block: 'center' });
           `);
+        },
+      },
+      {
+        name: 'gallery-searchfield',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('[data-gallery-searchfield]');
+            if (el) el.scrollIntoView({ block: 'center' });
+          `);
+        },
+      },
+      {
+        name: 'gallery-songrow',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('[data-gallery-songrow]');
+            if (el) el.scrollIntoView({ block: 'center' });
+          `);
+        },
+      },
+      {
+        name: 'gallery-keyboard',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('[data-gallery-keyboard]');
+            if (el) el.scrollIntoView({ block: 'center' });
+          `);
+        },
+      },
+      {
+        name: 'gallery-keyboard-nav',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('.ah-osk');
+            if (el) el.focus();
+          `);
+          await tools.press({ keys: ['ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown'], delay_ms: 100 });
+        },
+      },
+      {
+        name: 'gallery-keyboard-layer-switch',
+        act: async () => {
+          await tools.press({ keys: ['['], delay_ms: 100 });
         },
       },
     ],

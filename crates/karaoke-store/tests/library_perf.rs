@@ -114,6 +114,22 @@ fn test_library_perf_10k_songs() {
             offset: 0,
             limit: 50,
         },
+        // One-letter query on 10,000 songs (< 100 ms in release)
+        LibraryQueryArgs {
+            shelf: "all".to_string(),
+            sort: "title".to_string(),
+            text: Some("a".to_string()),
+            offset: 0,
+            limit: 50,
+        },
+        // Typo query on 10,000 songs (< 100 ms in release)
+        LibraryQueryArgs {
+            shelf: "all".to_string(),
+            sort: "title".to_string(),
+            text: Some("synthetc".to_string()),
+            offset: 0,
+            limit: 50,
+        },
     ];
 
     for (idx, q) in queries.into_iter().enumerate() {
@@ -121,17 +137,25 @@ fn test_library_perf_10k_songs() {
         let result = store.library_query(&q).unwrap();
         let q_duration = q_start.elapsed();
         println!(
-            "Query {} (returned {} / total {}) took {:?}",
+            "Query {} (text={:?}, returned {} / total {}) took {:?}",
             idx,
+            q.text,
             result.songs.len(),
             result.total,
             q_duration
         );
+        let max_allowed = if q.text.is_some() {
+            std::time::Duration::from_millis(100)
+        } else {
+            std::time::Duration::from_millis(50)
+        };
         assert!(
-            q_duration < std::time::Duration::from_millis(50),
-            "Query {} took {:?}, expected < 50ms",
+            q_duration < max_allowed,
+            "Query {} (text={:?}) took {:?}, expected < {:?}",
             idx,
-            q_duration
+            q.text,
+            q_duration,
+            max_allowed
         );
     }
 }

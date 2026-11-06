@@ -342,8 +342,6 @@ export type ScoreStats = {
 	rating: RatingGrade,
 };
 
-export type SearchMatchField = "title" | "artist" | "lyrics";
-
 export type Settings = {
 	default_latency_ms?: number,
 	default_difficulty?: Difficulty,
@@ -538,8 +536,8 @@ export type SongSummary = {
 	is_favorite: boolean,
 	broken_reason: string | null,
 	screen_color: string | null,
-	match_field: SearchMatchField | null,
-	match_snippet: string | null,
+	title_matches?: ([number, number])[],
+	artist_matches?: ([number, number])[],
 };
 
 export type UiSoundKind = "navigate" | "confirm" | "cancel" | "tab" | "toggle" | "start";

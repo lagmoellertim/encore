@@ -67,12 +67,27 @@ export function ensureTestLibrary(dir: string = path.resolve('target/test-songs'
       const year = 1970 + (i % 55);
       const genre = ['Rock', 'Pop', 'Synthpop', 'Dance Pop', 'Classic Rock'][i % 5];
       const duration = i + 1;
-      const content = `#VERSION:1.1.0\n#TITLE:Synthetic Track ${i}\n#ARTIST:Artist ${i % 100}\n#MP3:audio.wav\n#COVER:cover.png\n#BPM:120.00\n#GAP:1000\n#GENRE:${genre}\n#YEAR:${year}\n#LANGUAGE:English\n: 0 ${duration} 60 Syn- \n: 4 4 62 the- \n: 8 4 64 tic \n- 14\n: 16 4 65 song \n* 20 4 67 star \nE\n`;
+      let title = `Synthetic Track ${i}`;
+      let artist = `Artist ${i % 100}`;
+      let audioFile = 'audio.wav';
+      if (i === 1) {
+        title = 'Dancing Queen';
+        artist = 'ABBA';
+      } else if (i === 2) {
+        title = 'Take On Me Broken';
+        artist = 'A-ha';
+        audioFile = 'missing.wav';
+      }
+      const content = `#VERSION:1.1.0\n#TITLE:${title}\n#ARTIST:${artist}\n#MP3:${audioFile}\n#COVER:cover.png\n#BPM:120.00\n#GAP:1000\n#GENRE:${genre}\n#YEAR:${year}\n#LANGUAGE:English\n: 0 ${duration} 60 Syn- \n: 4 4 62 the- \n: 8 4 64 tic \n- 14\n: 16 4 65 song \n* 20 4 67 star \nE\n`;
       writeIfChanged(path.join(songDir, `${dirName}.txt`), content);
       // Every 17th song has no cover at all.
       if (i % 17 === 16) fs.rmSync(path.join(songDir, 'cover.png'), { force: true });
       else writeIfChanged(path.join(songDir, 'cover.png'), covers[i % covers.length]);
-      writeIfChanged(path.join(songDir, 'audio.wav'), dummyWav);
+      if (audioFile === 'audio.wav') {
+        writeIfChanged(path.join(songDir, 'audio.wav'), dummyWav);
+      } else {
+        fs.rmSync(path.join(songDir, 'audio.wav'), { force: true });
+      }
     }
     return targetDir;
   }
@@ -190,6 +205,42 @@ E
 : 48 8 62 what 
 : 56 12 64 to 
 : 68 8 65 say
+E
+`,
+    },
+    {
+      dirName: 'ABBA - Dancing Queen',
+      txtFileName: 'ABBA - Dancing Queen.txt',
+      content: `#TITLE:Dancing Queen
+#ARTIST:ABBA
+#MP3:audio.wav
+#COVER:cover.png
+#BPM:100.00
+#GAP:1000
+#GENRE:Pop
+#YEAR:1976
+#LANGUAGE:English
+: 0 4 60 You 
+: 4 4 62 can 
+: 8 8 64 dance
+E
+`,
+    },
+    {
+      dirName: 'A-ha - Take On Me Broken',
+      txtFileName: 'A-ha - Take On Me Broken.txt',
+      content: `#TITLE:Take On Me Broken
+#ARTIST:A-ha
+#MP3:missing.wav
+#COVER:cover.png
+#BPM:120.00
+#GAP:1000
+#GENRE:Pop
+#YEAR:1985
+#LANGUAGE:English
+: 0 4 60 Take 
+: 4 4 62 on 
+: 8 8 64 me
 E
 `,
     },

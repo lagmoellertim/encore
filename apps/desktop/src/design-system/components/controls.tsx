@@ -1,4 +1,4 @@
-import type { ChangeEventHandler, ReactNode } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type ChangeEventHandler, type MutableRefObject, type ReactNode, type Ref } from 'react';
 import { useDevice } from '../InputDevice';
 import { clamp, cx, type Device, type GlyphAction } from '../lib';
 import { IconButton } from './actions';
@@ -131,15 +131,49 @@ export interface SearchFieldProps {
   label?: string;
   id?: string;
   className?: string;
+  /** Controlled cursor position (selectionStart and selectionEnd). */
+  cursorPosition?: number;
+  inputRef?: Ref<HTMLInputElement>;
+  onClose?: () => void;
+  showClose?: boolean;
+  /** Custom close button slot. */
+  closeButton?: ReactNode;
 }
 
 /** The big search field; the keyboard types into it directly. */
-export function SearchField({ value, defaultValue, onChange, placeholder, count, focused, label, id = 'ah-search', className }: SearchFieldProps) {
+export function SearchField({
+  value,
+  defaultValue,
+  onChange,
+  placeholder,
+  count,
+  focused,
+  label,
+  id = 'ah-search',
+  className,
+  cursorPosition,
+  inputRef,
+  onClose,
+  showClose,
+  closeButton,
+}: SearchFieldProps) {
+  const internalInputRef = useRef<HTMLInputElement>(null);
+  const resolvedRef = (inputRef as MutableRefObject<HTMLInputElement | null>) || internalInputRef;
+
+  useLayoutEffect(() => {
+    if (cursorPosition != null && resolvedRef.current) {
+      resolvedRef.current.setSelectionRange(cursorPosition, cursorPosition);
+    }
+  }, [cursorPosition, resolvedRef]);
+
+  const hasClose = showClose ?? (onClose != null);
+
   return (
     <label htmlFor={id} className={cx('ah-search', focused && 'is-focused', className)}>
       <Icon name="search" size={36} strokeWidth={2.4} />
       <span className="ah-sr">{label || 'Search songs and artists'}</span>
       <input
+        ref={resolvedRef}
         id={id}
         value={value}
         defaultValue={value == null ? defaultValue : undefined}
@@ -147,7 +181,23 @@ export function SearchField({ value, defaultValue, onChange, placeholder, count,
         placeholder={placeholder || 'Start typing…'}
         autoComplete="off"
       />
-      {count != null ? <span className="ah-search-count">{count + (count === 1 ? ' match' : ' matches')}</span> : null}
+      {count != null && count > 0 ? (
+        <span className="ah-search-count">{count + (count === 1 ? ' match' : ' matches')}</span>
+      ) : null}
+      {closeButton ? (
+        closeButton
+      ) : hasClose ? (
+        <IconButton
+          icon="close"
+          label="Close search"
+          size="m"
+          className="ah-search-close"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose?.();
+          }}
+        />
+      ) : null}
     </label>
   );
 }
@@ -161,25 +211,50 @@ export interface KeyButtonProps {
   focused?: boolean;
   /** Grid columns to span. */
   span?: number;
+  /** 'compact' (72px) for search on-screen keyboard, or 'default' (88px). */
+  size?: 'default' | 'compact';
   onPress?: () => void;
   ariaLabel?: string;
   className?: string;
+  style?: CSSProperties;
 }
 
 /** On-screen keyboard key for pad text entry. */
-export function KeyButton({ label, action, device: explicit, icon, focused, span, onPress, ariaLabel, className }: KeyButtonProps) {
+export function KeyButton({
+  label,
+  action,
+  device: explicit,
+  icon,
+  focused,
+  span,
+  size = 'default',
+  onPress,
+  ariaLabel,
+  className,
+  style,
+}: KeyButtonProps) {
   const device = useDevice(explicit);
   const wide = !!(action || icon || (label && String(label).length > 2));
+  const shortcut: GlyphAction | undefined = action ?? (
+    label === 'Space' ? 'jumpNext' :
+    (label === '123' || label === 'ABC') ? 'jumpPrev' :
+    label === 'Delete' ? 'secondary' :
+    undefined
+  );
+
   return (
     <button
       type="button"
-      className={cx('ah-key', 'ah-int', wide && 'is-wide', focused && 'ah-focused', className)}
-      style={span ? { gridColumn: `span ${span}` } : undefined}
+      className={cx('ah-key', 'ah-int', size === 'compact' && 'is-compact', wide && 'is-wide', focused && 'ah-focused', className)}
+      style={{
+        ...(span ? { gridColumn: `span ${span}` } : {}),
+        ...style,
+      }}
       onClick={onPress}
       aria-label={ariaLabel}
     >
-      {action ? <InputGlyph action={action} device={device} tone={focused ? 'onAccent' : undefined} decorative /> : null}
-      {icon ? <Icon name={icon} size={30} /> : null}
+      {shortcut ? <InputGlyph action={shortcut} device={device} size={size === 'compact' ? 's' : 'm'} tone={focused ? 'onAccent' : undefined} decorative /> : null}
+      {icon ? <Icon name={icon} size={size === 'compact' ? 24 : 30} /> : null}
       {label}
     </button>
   );

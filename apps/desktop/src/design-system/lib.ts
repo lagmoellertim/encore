@@ -40,7 +40,15 @@ export type GlyphAction =
 
 export interface SongArtSpec { bg: string; fg: string; cx?: number; cy?: number; cs?: number; band?: number }
 
-export interface Song { title: string; artist: string; year?: number; duration?: string; art?: SongArtSpec }
+export interface Song {
+  title: string;
+  artist: string;
+  year?: number;
+  duration?: string;
+  art?: SongArtSpec;
+  favorite?: boolean;
+  broken?: boolean;
+}
 
 export type Rating = 'perfect' | 'golden' | 'great' | 'good' | 'missed';
 

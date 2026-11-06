@@ -2,6 +2,7 @@ export interface AppStartOptions {
   headless?: boolean;
   muted?: boolean;
   library_dir?: string;
+  library_size?: number;
   data_dir?: string;
   fake_mics?: string[];
   rebuild?: boolean;
