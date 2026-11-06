@@ -21,8 +21,9 @@ These commands need network access, localhost or the shared build folder, which 
 1. Create your branch from the base you were given, whatever this worktree started on: `git switch -c <your branch> <base branch>`.
 2. Run `node scripts/setup-worktree.ts --no-prompt`.
 3. Read `AGENTS.md`.
-4. Read the subtask with `bd show <id>`, and its spec (`spec_id`) and every document and reference in its metadata.
-5. Move it to In Progress, and record your plan with `bd update <id> --status in_progress --design "..."`.
+4. Read the subtask with `bd show <id>`, and its spec (`spec_id`) and every document and reference in its metadata. If it has a parent, the parent's `## Definition of Done` applies to it too: read it with `bd show <parent>`.
+5. Read the files in the subtask's `## Starting point`, whole and several in one step, before searching for anything else.
+6. Move it to In Progress, and record your plan with `bd update <id> --status in_progress --design "..."`.
 
 ## Work
 
@@ -33,6 +34,11 @@ Check your work with quick checks for what you changed, and don't run `pnpm veri
 - Rust: `cargo test -p <crate>` for each crate you changed.
 - Frontend: `pnpm --filter aura-desktop build`.
 - A harness suite when you changed what it covers, for example `pnpm harness:shell`.
+- A `ui` subtask: `pnpm harness:screen-rules <screen>`. If your subtask adds a screen, add it to `screens` in `tools/dev-harness/test-screen-rules.ts`.
+
+Harness suites rebuild the app first. Don't set `AURA_SKIP_BUILD` while checking a change, because the app would then run your old code.
+
+In the harness, `move_mouse` only switches to mouse mode, and `hover` triggers hover handlers. Neither can produce CSS `:hover`, so name how hover looks in your report as something to test by hand. Call `settle` before you measure a position or size.
 
 ## If the subtask has the `ui` label
 
@@ -60,7 +66,7 @@ If your context gets compacted, read the spec and references again before you co
 
 ## Finish
 
-1. With evidence for each, check off the acceptance criteria and the Definition of Done, by rewriting the whole text with `bd update <id> --acceptance "..."`. Never tick something you haven't personally seen working. Leave "pnpm verify passes" unticked for the orchestrator.
+1. With evidence for each, check off the subtask's acceptance criteria, and its Definition of Done if it has one, by rewriting the whole text with `bd update <id> --acceptance "..."`. Never tick something you haven't personally seen working. Leave "pnpm verify passes" unticked for the orchestrator. Report any item of the parent's Definition of Done that your subtask breaks or couldn't check.
 2. Write the final summary. It lists what you did, the screenshots you looked at and what you checked in each, every remaining difference from the spec or reference, and every test you changed and why. Write "None" for differences only if you compared them all.
 3. Commit your code in a conventional commit naming the bead ID: `git add <paths>`, then `git commit`. Afterwards `git status` must be clean.
 4. Close the subtask with the summary: `bd close <id> --reason "..."`.

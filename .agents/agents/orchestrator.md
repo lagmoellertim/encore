@@ -47,7 +47,7 @@ The next round branches from the updated run branch, so a subtask that depends o
 
 1. If the ticket has any `ui` subtask, start one `reviewer` with `workspace: "branch"`, once, on the final run branch. Give it the ticket ID, the branch, and the screen. If it reports differences, send them to one new implementer based on the run branch and merge the fix. Don't review again, and list anything left in your report.
 2. Run `pnpm verify` on `run/<ticket>`. This is the run's only full verification, so it has to pass. If it fails, start an implementer to fix it on a new branch based on `run/<ticket>`, merge that, and run it again.
-3. Tick "pnpm verify passes" on each subtask, by rewriting its whole text with `bd update <id> --acceptance "..."`, and make sure your working tree is clean.
+3. Tick "pnpm verify passes" on each ticket that holds that item, usually only the parent, by rewriting its whole text with `bd update <id> --acceptance "..."`, and make sure your working tree is clean.
 4. Don't close the parent ticket. The product owner does that when merging.
 
 Your final report gives:

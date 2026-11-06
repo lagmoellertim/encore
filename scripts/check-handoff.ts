@@ -23,6 +23,7 @@ interface Ticket {
   status: string;
   assignee?: string;
   labels?: string[];
+  description?: string;
   acceptance_criteria?: string;
   spec_id?: string;
   metadata?: { documentation?: string[]; references?: string[] };
@@ -81,6 +82,13 @@ function linkedFiles(ticket: Ticket): string[] {
   return [...spec, ...documentation, ...references].filter((link) => !/^[a-z]+:\/\//i.test(link) && link.includes('/'));
 }
 
+/** Files on the "- Change:" line of a ticket's starting point. Only called for a ticket that has one. */
+function filesChanged(ticket: Ticket): string[] {
+  const start = (ticket.description ?? '').split('## Starting point')[1] ?? '';
+  const line = start.split('\n').find((l) => /^\s*- Change:/.test(l)) ?? '';
+  return [...line.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+}
+
 function checkBrief(ticket: Ticket): void {
   if (ticket.labels?.includes('needs-brief')) problems.push(`${ticket.id} is labelled needs-brief.`);
   for (const link of linkedFiles(ticket)) {
@@ -96,6 +104,9 @@ for (const ticket of work) {
   if (ticket.status !== 'open') problems.push(`${ticket.id} has status "${ticket.status}", not open.`);
   if (ticket.assignee !== 'agent') problems.push(`${ticket.id} isn't assigned to agent.`);
   if (criteriaCount(ticket) === 0) problems.push(`${ticket.id} has no acceptance criteria.`);
+  if (filesChanged(ticket).length === 0) {
+    problems.push(`${ticket.id} has no "## Starting point" listing its files on a "- Change:" line. See "Ticket template" in doc-4.`);
+  }
   if (ticket.labels?.includes('ui') && (ticket.metadata?.references ?? []).length === 0) {
     problems.push(`${ticket.id} is a ui ticket with no linked reference. Add its images or prototype to its metadata.`);
   }
@@ -118,6 +129,14 @@ while (placed.size < work.length) {
     break;
   }
   for (const t of round) placed.add(t.id);
+  // A run merges each round, so two subtasks changing one file conflict and one gets redone.
+  const owner = new Map<string, string>();
+  for (const t of round) {
+    for (const file of filesChanged(t)) {
+      if (owner.has(file)) problems.push(`${owner.get(file)} and ${t.id} run in the same round and both change ${file}. Split the file or add a dependency.`);
+      owner.set(file, t.id);
+    }
+  }
   rounds.push(round.map((t) => t.id));
 }
 

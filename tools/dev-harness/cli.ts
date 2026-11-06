@@ -38,6 +38,8 @@ const commands: Record<string, (args: Args) => unknown> = {
   press_pad: (a) => tools.pressPad(a as any),
   click: (a) => tools.click(a),
   move_mouse: (a) => tools.moveMouse(a),
+  hover: (a) => tools.hover(a),
+  settle: (a) => tools.settle(a.wait_ms),
   wheel: (a) => tools.wheel(a as any),
   resize_window: (a) => tools.resizeWindow(a.width, a.height),
   read_screen: (a) => tools.readScreen(a.include_text ?? true),

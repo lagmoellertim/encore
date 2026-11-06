@@ -7,7 +7,7 @@
  * 1. Rust workspace tests (including pitch golden test)
  * 2. Frontend desktop app build & production bundle leak check
  * 3. Dev harness self-test
- * 4. Dev harness suites (input router, focus, shell, mic registry, smoke walk) and the native
+ * 4. Dev harness suites (input router, focus, shell, mic registry, screen rules, smoke walk) and the native
  *    WebDriver UI test, in parallel
  */
 
@@ -159,7 +159,7 @@ async function main() {
   console.log('===> [4/4] Running Dev Harness suites and native WebDriver test in parallel...');
   const stageEnv: NodeJS.ProcessEnv = { ...env, AURA_SKIP_BUILD: '1' };
   const runs = [
-    ...['test-input-router', 'test-focus-manager', 'test-shell', 'test-mic-registry', 'test-library-mouse', 'smokewalk'].map((suite) =>
+    ...['test-input-router', 'test-focus-manager', 'test-shell', 'test-mic-registry', 'test-library-mouse', 'test-screen-rules', 'smokewalk'].map((suite) =>
       runBuffered(suite, [`tools/dev-harness/${suite}.ts`], { ...stageEnv, AURA_HARNESS_INSTANCE: suite })
     ),
     runBuffered('native e2e', ['scripts/test-tauri-ui.ts'], stageEnv),
