@@ -194,7 +194,7 @@ The app owns focus; components only render it (`focused` prop, plus `:focus-visi
 3. **Values change in place:** left/right on a focused setting changes its value. No edit mode.
 4. **Focus memory:** returning to a screen restores the item that was focused when you left it.
 5. **Focus is never lost:** when the focused item disappears (filtered out, deleted, unplugged mic), move focus to the nearest remaining item, or to the screen's primary action if the list is empty.
-6. **Mouse:** hover brightens and may move the logical focus, but never draws the ring and never scrolls the content.
+6. **Mouse:** hover brightens and may move the logical focus, but never draws the ring and never scrolls the content. `pnpm harness:screen-rules` checks that it never scrolls, and that the ring stays whole.
 7. **Dimming:** in browse grids every unfocused tile dims (`SongTile` does this by default).
 
 ---

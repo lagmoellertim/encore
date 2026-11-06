@@ -6,16 +6,11 @@ const scrollY = async () =>
     `return new DOMMatrix(getComputedStyle(document.getElementById('content')).transform).m42;`
   )) as number;
 
-/** A hidden window doesn't advance transitions, so end them before measuring. */
-const settle = async () => {
-  await new Promise((r) => setTimeout(r, 300));
-  await tools.evalJs('document.getAnimations().filter((a) => a instanceof CSSTransition).forEach((a) => a.finish());');
-};
+const settle = () => tools.settle();
 
-/** Presses keys one by one and checks where focus ended up, so no later check passes by accident. */
+/** Presses keys and checks where focus ended up, so no later check passes by accident. */
 const moveTo = async (keys: string[], expectedIndex: number) => {
-  // One at a time: a keys array is held down together, and a held key counts as one press.
-  for (const key of keys) await tools.press({ keys: [key], delay_ms: 150 });
+  await tools.press({ keys, delay_ms: 150 });
   await settle();
   const index = await tools.evalJs('return window.__libraryState.focusedIndex;');
   if (index !== expectedIndex) throw new Error(`Expected focus on song ${expectedIndex}, got ${index}`);
@@ -93,15 +88,10 @@ async function main() {
       return { index: Number(tile.getAttribute('data-tile-index')), x: Math.round(r.left + r.width / 2), y: Math.round(view.bottom - 10) };
     `)) as { index: number; x: number; y: number } | null;
     if (!target) throw new Error('No partly hidden tile to hover');
-    // A hidden window gets pointermove but never hover, so moving the pointer alone would test nothing.
-    // Switch to mouse mode with real moves, then send the event React builds onMouseEnter from.
+    // The first move only switches to mouse mode, as it does for a real mouse.
     await tools.moveMouse({ x: target.x, y: target.y - 60 });
-    await tools.moveMouse({ x: target.x, y: target.y });
     await settle();
-    await tools.evalJs(`
-      const el = document.querySelector('[data-tile-index="${target.index}"] .ah-tile');
-      el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }));
-    `);
+    await tools.hover({ x: target.x, y: target.y });
     await settle();
     const hovered = await tools.evalJs('return window.__libraryState.focusedIndex;');
     if (hovered !== target.index) {

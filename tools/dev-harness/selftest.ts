@@ -29,9 +29,17 @@ async function runSelfTest() {
 
     // 3. press
     console.log('[Dev Harness] 3. Testing press...');
-    const pressRes = await tools.press({ keys: ['ArrowDown', 'Enter'] });
+    await tools.evalJs(`
+      window.__keysSeen = [];
+      window.addEventListener('keydown', (e) => window.__keysSeen.push((e.ctrlKey ? 'Control+' : '') + e.key), true);
+    `);
+    const pressRes = await tools.press({ keys: ['x', 'x', 'Control+k'] });
     if (!pressRes.ok) {
       throw new Error('press failed');
+    }
+    const keysSeen = (await tools.evalJs('return window.__keysSeen.filter((k) => !k.endsWith("Control"));')) as string[];
+    if (JSON.stringify(keysSeen) !== JSON.stringify(['x', 'x', 'Control+k'])) {
+      throw new Error(`press should send keys in order with chords held, the app saw ${JSON.stringify(keysSeen)}`);
     }
     console.log('[Dev Harness] Pressed keys successfully');
 

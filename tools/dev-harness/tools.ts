@@ -80,7 +80,10 @@ async function pointFor(options: { selector?: string; x?: number; y?: number }):
   return { x: options.x, y: options.y };
 }
 
-/** Moves the mouse, so the app switches to mouse mode and hover states appear. */
+/**
+ * Moves the mouse, so the app switches to mouse mode. WebDriver sends pointermove only, so this
+ * triggers no hover handlers and no CSS :hover. Use `hover` for handlers.
+ */
 export async function moveMouse(options: { selector?: string; x?: number; y?: number }): Promise<{ ok: boolean; x: number; y: number }> {
   const browser = await appController.getBrowser();
   const { x, y } = await pointFor(options);
@@ -88,6 +91,42 @@ export async function moveMouse(options: { selector?: string; x?: number; y?: nu
   const approach = { x: Math.max(0, x - 24), y: Math.max(0, y - 24), origin: 'viewport' as const };
   await browser.action('pointer', { parameters: { pointerType: 'mouse' } }).move(approach).move({ x, y, origin: 'viewport' }).perform();
   return { ok: true, x, y };
+}
+
+/**
+ * Moves the mouse onto what is at a point, and sends the mouseout and mouseover that React builds
+ * onMouseEnter and onMouseLeave from. CSS :hover stays off: no tool can produce it under WebDriver,
+ * so a person has to check how hover looks.
+ */
+export async function hover(options: { selector?: string; x?: number; y?: number }): Promise<{ ok: boolean; x: number; y: number; target: string }> {
+  const browser = await appController.getBrowser();
+  const { x, y } = await moveMouse(options);
+  const target = (await browser.execute((px, py) => {
+    const el = document.elementFromPoint(px, py);
+    if (!el) return null;
+    const w = window as any;
+    const previous: Element | null = w.__harnessHovered?.isConnected ? w.__harnessHovered : null;
+    const init = { bubbles: true, cancelable: true, clientX: px, clientY: py };
+    if (previous !== el) {
+      previous?.dispatchEvent(new MouseEvent('mouseout', { ...init, relatedTarget: el }));
+      el.dispatchEvent(new MouseEvent('mouseover', { ...init, relatedTarget: previous }));
+    }
+    w.__harnessHovered = el;
+    const cls = typeof el.className === 'string' ? el.className.split(' ')[0] : '';
+    return cls ? `${el.tagName.toLowerCase()}.${cls}` : el.tagName.toLowerCase();
+  }, x, y)) as string | null;
+  if (!target) throw new Error(`Nothing to hover at (${x}, ${y})`);
+  return { ok: true, x, y, target };
+}
+
+/**
+ * Lets the app react, then ends running transitions. A hidden window doesn't advance them, so call
+ * this before measuring positions or sizes. Infinite animations keep running.
+ */
+export async function settle(wait_ms = 300): Promise<{ ok: boolean }> {
+  await new Promise((r) => setTimeout(r, wait_ms));
+  await evalJs('document.getAnimations().filter((a) => a instanceof CSSTransition).forEach((a) => a.finish());');
+  return { ok: true };
 }
 
 /** Turns the mouse wheel over a point. Positive delta_y scrolls down. */
@@ -118,15 +157,19 @@ export async function waitFor<T>(what: string, check: () => Promise<T>, timeoutM
   }
 }
 
+/** Presses keys one after another. "Control+f" holds keys together as a chord. */
 export async function press(options: PressOptions): Promise<{ ok: boolean; keys: string[] }> {
   const browser = await appController.getBrowser();
   const repeat = Math.max(1, options.repeat || 1);
   const delay = options.delay_ms ?? 50;
 
   for (let i = 0; i < repeat; i++) {
-    await browser.keys(options.keys);
-    if (delay > 0) {
-      await new Promise((r) => setTimeout(r, delay));
+    for (const key of options.keys) {
+      // WebDriver holds a whole array down together, so repeated keys in one array count as one press.
+      await browser.keys(key.length > 1 && key.includes('+') ? key.split('+') : [key]);
+      if (delay > 0) {
+        await new Promise((r) => setTimeout(r, delay));
+      }
     }
   }
 

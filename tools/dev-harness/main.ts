@@ -157,7 +157,7 @@ server.tool(
 // 6b. move_mouse
 server.tool(
   'move_mouse',
-  'Move the real mouse pointer, so the app switches to mouse mode and hover states show',
+  'Move the mouse pointer, so the app switches to mouse mode. Triggers no hover handlers and no CSS :hover; use hover for handlers',
   {
     selector: z.string().optional().describe('CSS selector to move to the center of'),
     x: z.number().optional().describe('Window X coordinate'),
@@ -168,6 +168,40 @@ server.tool(
       return { content: [{ type: 'text', text: JSON.stringify(await tools.moveMouse(args), null, 2) }] };
     } catch (err: any) {
       return { content: [{ type: 'text', text: `Failed to move mouse: ${err.message}` }], isError: true };
+    }
+  }
+);
+
+// 6b2. hover
+server.tool(
+  'hover',
+  'Move the mouse onto what is at a point and trigger its hover handlers (onMouseEnter, onMouseLeave). CSS :hover stays off, because no tool can produce it under WebDriver',
+  {
+    selector: z.string().optional().describe('CSS selector to hover the center of'),
+    x: z.number().optional().describe('Window X coordinate'),
+    y: z.number().optional().describe('Window Y coordinate'),
+  },
+  async (args) => {
+    try {
+      return { content: [{ type: 'text', text: JSON.stringify(await tools.hover(args), null, 2) }] };
+    } catch (err: any) {
+      return { content: [{ type: 'text', text: `Failed to hover: ${err.message}` }], isError: true };
+    }
+  }
+);
+
+// 6b3. settle
+server.tool(
+  'settle',
+  'Wait for the app to react, then end running transitions. A hidden window never finishes them, so call this before measuring positions or sizes',
+  {
+    wait_ms: z.number().optional().describe('Time to wait first in ms (default 300)'),
+  },
+  async (args) => {
+    try {
+      return { content: [{ type: 'text', text: JSON.stringify(await tools.settle(args.wait_ms), null, 2) }] };
+    } catch (err: any) {
+      return { content: [{ type: 'text', text: `Failed to settle: ${err.message}` }], isError: true };
     }
   }
 );
@@ -211,11 +245,11 @@ server.tool(
 // 7. press
 server.tool(
   'press',
-  'Dispatch keyboard navigation keys to active window',
+  'Press keys in the active window, one after another',
   {
-    keys: z.array(z.string()).describe('List of key names, e.g. ["ArrowDown", "Enter"]'),
+    keys: z.array(z.string()).describe('Key names, pressed in order, e.g. ["ArrowDown", "Enter"]. "Control+f" holds keys together as a chord'),
     repeat: z.number().optional().describe('Number of times to repeat sequence (default: 1)'),
-    delay_ms: z.number().optional().describe('Delay between repeats in ms (default: 50)'),
+    delay_ms: z.number().optional().describe('Delay after each key in ms (default: 50)'),
   },
   async (args) => {
     try {

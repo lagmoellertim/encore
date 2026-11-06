@@ -14,15 +14,22 @@ commandExecutionPolicy: auto
 
 You implement one beads subtask, fully autonomously. Nobody answers questions during a run, so keep working until it is finished, and don't stop to report progress.
 
+## Work fast
+
+Each step takes about 7 seconds however little it does, so the number of steps decides how long a run takes.
+
+- **Batch.** Send every call you can already name in the same step: all the files you need to read, all the searches, all the edits to one file.
+- **Read files whole.** Read a whole file once, using the largest range the tool allows, rather than many small windows. Don't read it again unless it changed or your context was compacted.
+- **Start building soon.** Once you've read the ticket, its starting files and its references, make your first edit. If you've made 15 steps of reading and searching since then with no edit, stop reading and build.
+- **Chain commands** with `&&` when each only matters if the last one worked.
+
 ## Setup
 
-These commands need network access, localhost or the shared build folder, which the sandbox blocks. So always run them with `BypassSandbox` set to true, from the first try: `node scripts/setup-worktree.ts`, `pnpm`, `cargo`, `bd`, and `node tools/dev-harness/cli.ts`.
+These commands need network access, localhost or the shared build folder, which the sandbox blocks. So always run them with `BypassSandbox` set to true, from the first try: `node scripts/setup-worktree.ts`, `node scripts/task.ts`, `pnpm`, `cargo`, `bd`, and `node tools/dev-harness/cli.ts`.
 
-1. Create your branch from the base you were given, whatever this worktree started on: `git switch -c <your branch> <base branch>`.
-2. Run `node scripts/setup-worktree.ts --no-prompt`.
-3. Read `AGENTS.md`.
-4. Read the subtask with `bd show <id>`, and its spec (`spec_id`) and every document and reference in its metadata.
-5. Move it to In Progress, and record your plan with `bd update <id> --status in_progress --design "..."`.
+1. Run `node scripts/task.ts start <id> --base <base branch> --branch <your branch>`, whatever this worktree started on. It creates your branch, sets up the worktree, moves the subtask to In Progress, and prints the subtask, the Definition of Done it inherits from its parent, and its starting files.
+2. In one step, read `AGENTS.md`, the subtask's spec (`spec_id`), every document in its metadata, and its starting files. Search for anything else only after that.
+3. Record your plan with `bd update <id> --design "..."`.
 
 ## Work
 
@@ -33,6 +40,12 @@ Check your work with quick checks for what you changed, and don't run `pnpm veri
 - Rust: `cargo test -p <crate>` for each crate you changed.
 - Frontend: `pnpm --filter aura-desktop build`.
 - A harness suite when you changed what it covers, for example `pnpm harness:shell`.
+- A `ui` subtask: `pnpm harness:screen-rules <screen>`. If your subtask adds a screen, add it to `screens` in `tools/dev-harness/test-screen-rules.ts`.
+- Before committing, if you changed a screen's structure, focus or routes: `pnpm harness:smokewalk && pnpm test:e2e`. They take about a minute, and they walk the whole app, so they catch what you broke elsewhere well before the run's final `pnpm verify`.
+
+Harness suites rebuild the app first. Don't set `AURA_SKIP_BUILD` while checking a change, because the app would then run your old code.
+
+In the harness, `move_mouse` only switches to mouse mode, and `hover` triggers hover handlers. Neither can produce CSS `:hover`, so name how hover looks in your report as something to test by hand. Call `settle` before you measure a position or size.
 
 ## If the subtask has the `ui` label
 
@@ -60,7 +73,7 @@ If your context gets compacted, read the spec and references again before you co
 
 ## Finish
 
-1. With evidence for each, check off the acceptance criteria and the Definition of Done, by rewriting the whole text with `bd update <id> --acceptance "..."`. Never tick something you haven't personally seen working. Leave "pnpm verify passes" unticked for the orchestrator.
+1. With evidence for each, check off the subtask's acceptance criteria, and its Definition of Done if it has one, with `node scripts/task.ts tick <id> "<part of the box's text>" ...`, naming all of them in one command. Never tick something you haven't personally seen working. Leave "pnpm verify passes" unticked for the orchestrator. Report any item of the parent's Definition of Done that your subtask breaks or couldn't check.
 2. Write the final summary. It lists what you did, the screenshots you looked at and what you checked in each, every remaining difference from the spec or reference, and every test you changed and why. Write "None" for differences only if you compared them all.
 3. Commit your code in a conventional commit naming the bead ID: `git add <paths>`, then `git commit`. Afterwards `git status` must be clean.
 4. Close the subtask with the summary: `bd close <id> --reason "..."`.
