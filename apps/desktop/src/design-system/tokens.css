@@ -10,7 +10,6 @@
   --line: #26212F;
   --line-strong: #2E2939;
   --track: #3A3447;
-  --key-shadow: #1A1622;
   --ink: #F5F2FA;
   --ink-soft: #C9C3D6;
   --ink-muted: #A39DB3;
@@ -27,6 +26,7 @@
   --overlay: rgba(13,11,20,0.72);
   --overlay-strong: rgba(13,11,20,0.82);
   --pause-scrim: rgba(13,11,20,0.86);
+  --glyph-on-color: rgba(13,11,20,0.42);
   --card-veil: rgba(13,11,20,0.56);
   --screen-default: #1C1924;
   --note-target: rgba(245,242,250,0.14);

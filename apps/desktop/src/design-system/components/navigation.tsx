@@ -19,8 +19,8 @@ export interface TabBarProps {
 
 /** Category tabs. Switched from anywhere with prev/next (LB/RB, Q/E). */
 export function TabBar({ tabs, value = 0, onChange, device: explicit, family: explicitFamily, showGlyphs, focusedIndex, label, className }: TabBarProps) {
-  const { device: currentDevice, padFamily } = useInputDevice();
-  const device = explicit ?? currentDevice;
+  const { glyphDevice, padFamily } = useInputDevice();
+  const device = explicit ?? glyphDevice;
   const family = explicitFamily ?? (padFamily === 'steam' ? 'xbox' : padFamily);
   const glyphsOn = showGlyphs !== false && device !== 'mouse';
   return (
@@ -59,17 +59,14 @@ export function ShelfBar({
   focusedShelf,
   className,
 }: ShelfBarProps) {
-  const { device, padFamily } = useInputDevice();
+  const { glyphDevice: device, padFamily } = useInputDevice();
   const family = padFamily === 'steam' ? 'xbox' : padFamily;
-  const showGlyphs = device !== 'mouse';
 
   return (
     <div className={cx('ah-shelfbar', className)} role="tablist" aria-label="Shelves">
-      {showGlyphs ? (
-        <span className="ah-shelfbar-glyph" style={{ marginRight: 8 }}>
-          <InputGlyph label={getGlyph('prev', device, family)} device={device} family={family} decorative />
-        </span>
-      ) : null}
+      <span className="ah-shelfbar-glyph" style={{ marginRight: 8 }}>
+        <InputGlyph label={getGlyph('prev', device, family)} device={device} family={family} decorative />
+      </span>
       <div className="ah-shelfbar-items" style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
         {shelves.map((shelf) => {
           const isSelected = shelf === activeShelf;
@@ -93,11 +90,9 @@ export function ShelfBar({
           );
         })}
       </div>
-      {showGlyphs ? (
-        <span className="ah-shelfbar-glyph" style={{ marginLeft: 8 }}>
-          <InputGlyph label={getGlyph('next', device, family)} device={device} family={family} decorative />
-        </span>
-      ) : null}
+      <span className="ah-shelfbar-glyph" style={{ marginLeft: 8 }}>
+        <InputGlyph label={getGlyph('next', device, family)} device={device} family={family} decorative />
+      </span>
     </div>
   );
 }

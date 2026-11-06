@@ -18,8 +18,8 @@ export interface InputGlyphProps {
 
 /** A pad button, key cap or mouse hint. */
 export function InputGlyph({ label, action, device: explicit, family: explicitFamily, size = 'm', tone, decorative, className }: InputGlyphProps) {
-  const { device: currentDevice, padFamily } = useInputDevice();
-  const device = explicit ?? currentDevice;
+  const { glyphDevice, padFamily } = useInputDevice();
+  const device = explicit ?? glyphDevice;
   const family = explicitFamily ?? (padFamily === 'steam' ? 'xbox' : padFamily);
   if (device === 'mouse') return null;
   return (
@@ -52,14 +52,14 @@ export interface HintBarProps {
 
 /** The controls strip pinned to the bottom of every screen. */
 export function HintBar({ hints, device: explicit, family: explicitFamily, children, className }: HintBarProps) {
-  const { device: currentDevice, padFamily } = useInputDevice();
-  const device = explicit ?? currentDevice;
+  const { device: currentDevice, glyphDevice, padFamily } = useInputDevice();
+  const device = explicit ?? glyphDevice;
   const family = explicitFamily ?? (padFamily === 'steam' ? 'xbox' : padFamily);
   return (
     <div className={cx('ah-hintbar', className)} role="note" aria-label="Controls">
       {hints.map((x, i) => {
         const keys = device === 'mouse' ? [] : (x.keys || (x.action ? [getGlyph(x.action, device, family)] : []));
-        const isClickable = device === 'mouse' && !!x.onClick;
+        const isClickable = (explicit ?? currentDevice) === 'mouse' && !!x.onClick;
         return (
           <div
             key={i}

@@ -189,7 +189,8 @@ const MEASURE = `
   if (sx || st || sb) {
     const beyond = (r) => Math.round(Math.max(stage.left + sx - r.left, r.right - (stage.right - sx), stage.top + st - r.top, r.bottom - (stage.bottom - sb)) / scale);
     for (const el of root.querySelectorAll('*')) {
-      if (!shown(el) || clipper(el) || el.closest('svg')) continue;
+      // data-ring-bleed: room for the focus ring around content that itself stays inside the margins.
+      if (!shown(el) || clipper(el) || el.closest('svg') || el.hasAttribute('data-ring-bleed')) continue;
       const r = el.getBoundingClientRect();
       if (r.width >= stage.width * 0.95 || fill.some((sel) => el.matches(sel))) continue;
       const out = beyond(r);
@@ -218,11 +219,19 @@ const MEASURE = `
   const focused = [...root.querySelectorAll('.ah-focused')].filter(shown);
   if (focused.length > 1) problems.push('More than one focus ring: ' + focused.map(describe).join(', '));
   for (const el of focused) {
-    const c = clipper(el);
-    if (!c) continue;
-    const r = el.getBoundingClientRect(), b = c.getBoundingClientRect();
-    if (r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 1 || r.bottom > b.bottom + 1) {
-      problems.push('Focus ring is cut off: ' + describe(el));
+    // The ring is an outline, often on a child, and bounding boxes leave outlines out.
+    for (const ringEl of [el, ...el.querySelectorAll('*')]) {
+      const s = getComputedStyle(ringEl);
+      const width = s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth) || 0;
+      if (!width || s.outlineColor === 'rgba(0, 0, 0, 0)') continue;
+      const c = clipper(ringEl);
+      if (!c) continue;
+      const scale = root.getBoundingClientRect().width / (root.offsetWidth || 1);
+      const out = (width + (parseFloat(s.outlineOffset) || 0)) * scale;
+      const r = ringEl.getBoundingClientRect(), b = c.getBoundingClientRect();
+      if (r.left - out < b.left - 1 || r.right + out > b.right + 1 || r.top - out < b.top - 1 || r.bottom + out > b.bottom + 1) {
+        problems.push('Focus ring is cut off: ' + describe(el));
+      }
     }
   }
 

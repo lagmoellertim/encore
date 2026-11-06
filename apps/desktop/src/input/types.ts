@@ -1,4 +1,6 @@
 export type Device = 'pad' | 'key' | 'mouse';
+/** The devices with buttons to show. Glyphs stay on the last of these while the mouse is in use. */
+export type GlyphDevice = Exclude<Device, 'mouse'>;
 
 import type { PadFamily } from '../ipc/bindings';
 

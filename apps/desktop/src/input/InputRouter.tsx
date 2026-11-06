@@ -15,6 +15,7 @@ import type {
   ActionOptions,
   ConfirmButtonSetting,
   Device,
+  GlyphDevice,
   Direction,
   PadFamily,
 } from './types';
@@ -62,6 +63,8 @@ export function InputRouter({
   confirmButtonSetting = 'auto',
 }: InputRouterProps) {
   const [device, setDevice] = useState<Device>('key');
+  const glyphDeviceRef = useRef<GlyphDevice>('key');
+  if (device !== 'mouse') glyphDeviceRef.current = device;
   const [padFamily, setPadFamily] = useState<PadFamily>('generic');
   const [gamepadConnected, setGamepadConnected] = useState<boolean>(false);
   const [scopeStack, setScopeStack] = useState<string[]>(['screen']);
@@ -630,6 +633,7 @@ export function InputRouter({
 
   const contextValue = {
     device,
+    glyphDevice: glyphDeviceRef.current,
     padFamily,
     gamepadConnected,
     scopeStack,

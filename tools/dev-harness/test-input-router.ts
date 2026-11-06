@@ -141,7 +141,7 @@ async function runInputRouterTests() {
       throw new Error(`Pad test failed: west did not trigger secondary: ${JSON.stringify(padActions)}`);
     }
 
-    // 8. Test mouse movement and hint bar: device becomes mouse, hint bar shows labels only with no glyph/badge
+    // 8. Test mouse movement and hint bar: device becomes mouse, hints stay on the last pad or keyboard, with no Click badge
     console.log('[Input Router Test] 8. Testing mouse hint bar behavior...');
     await tools.moveMouse({ x: 300, y: 300 });
     await new Promise((r) => setTimeout(r, 200));
@@ -163,10 +163,29 @@ async function runInputRouterTests() {
 
     console.log(`[Input Router Test] Mouse hints check:`, mouseHintsCheck);
     if (mouseHintsCheck.device !== 'mouse') {
-      throw new Error(`Expected input device to be 'mouse', got '\${mouseHintsCheck.device}'`);
+      throw new Error(`Expected input device to be mouse, got ${mouseHintsCheck.device}`);
     }
-    if (mouseHintsCheck.glyphCount > 0 || mouseHintsCheck.clickBadgeCount > 0) {
-      throw new Error(`Expected 0 hint glyphs and 0 Click badges on mouse input, got glyphs=\${mouseHintsCheck.glyphCount}, clickBadges=\${mouseHintsCheck.clickBadgeCount}`);
+    if (mouseHintsCheck.glyphCount === 0 || mouseHintsCheck.clickBadgeCount > 0) {
+      throw new Error(`Expected hint glyphs and no Click badges on mouse input, got glyphs=${mouseHintsCheck.glyphCount}, clickBadges=${mouseHintsCheck.clickBadgeCount}`);
+    }
+
+    const glyphTexts = async () =>
+      (await tools.evalJs(`return Array.from(document.querySelectorAll('.ah-hint .ah-glyph')).map((g) => g.textContent.trim());`)) as string[];
+    const nudgeMouse = async (x: number) => {
+      await tools.moveMouse({ x, y: 300 });
+      await new Promise((r) => setTimeout(r, 200));
+    };
+    await tools.press({ keys: ['ArrowRight'] });
+    await nudgeMouse(340);
+    const afterKey = await glyphTexts();
+    if (!afterKey.includes('Enter')) {
+      throw new Error(`Expected keyboard hints to stay after moving the mouse, got ${JSON.stringify(afterKey)}`);
+    }
+    await tools.pressPad({ button: 'right' });
+    await nudgeMouse(300);
+    const afterPad = await glyphTexts();
+    if (afterPad.includes('Enter') || afterPad.length === 0) {
+      throw new Error(`Expected pad hints to stay after moving the mouse, got ${JSON.stringify(afterPad)}`);
     }
 
     console.log('===> [Input Router Test] ALL TESTS PASSED!');
