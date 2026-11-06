@@ -29,7 +29,7 @@ import {
   type SongDetail,
 } from '../../services/api';
 import { events } from '../../ipc/bindings';
-import { SearchOverlay } from '../search/SearchOverlay';
+import { SearchOverlay, clearSearchSession } from '../search/SearchOverlay';
 import { useAudioPreview } from '../../hooks/useAudioPreview';
 
 const DEFAULT_SHELVES = [
@@ -925,6 +925,11 @@ export function LibraryScreen() {
   // Action Registrations
   useAction('move', (dir) => handleNavigate(dir), { scope: 'screen' });
 
+  const openSearch = useCallback(() => {
+    clearSearchSession();
+    pushOverlay('search');
+  }, [pushOverlay]);
+
   useAction(
     'confirm',
     () => {
@@ -934,7 +939,7 @@ export function LibraryScreen() {
         } else if (focusedTopLineItem === visibleShelves.length) {
           cycleSort();
         } else if (focusedTopLineItem === visibleShelves.length + 1) {
-          pushOverlay('search');
+          openSearch();
         } else if (focusedTopLineItem === visibleShelves.length + 2) {
           openTab('settings');
         }
@@ -956,7 +961,7 @@ export function LibraryScreen() {
   );
 
   useAction('secondary', () => toggleFavorite(), { scope: 'screen' });
-  useAction('search', () => pushOverlay('search'), { scope: 'screen' });
+  useAction('search', openSearch, { scope: 'screen' });
   useAction('options', () => cycleSort(), { scope: 'screen' });
   useAction('random', () => handleRandom(), { scope: 'screen' });
   useAction('menu', () => handleRandom(), { scope: 'screen' });
@@ -1080,7 +1085,7 @@ export function LibraryScreen() {
               focusedTopLineItem === visibleShelves.length + 1 &&
               'ah-focused'
           )}
-          onClick={() => pushOverlay('search')}
+          onClick={openSearch}
           aria-label="Search"
         >
           <Icon name="search" size={28} />
@@ -1261,7 +1266,7 @@ export function LibraryScreen() {
         <SearchOverlay
           onClose={popOverlay}
           onSelectSong={(song) => {
-            openGetReady(song.id, song);
+            openGetReady(song.id, song, undefined, 'search');
           }}
         />
       )}

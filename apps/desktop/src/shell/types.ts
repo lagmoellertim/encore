@@ -34,7 +34,7 @@ export type ScreenRoute =
   | { screen: 'library' }
   | { screen: 'get-songs' }
   | { screen: 'settings' }
-  | { screen: 'get-ready'; songId: string; summary?: SongSummary; song?: Song }
+  | { screen: 'get-ready'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
   | { screen: 'sing'; setup: SingSetup }
   | { screen: 'results'; resultId: string; data: ResultsData };
 
@@ -51,7 +51,7 @@ export type ValidTransition<From extends ScreenName> =
   From extends 'library'
     ?
         | { type: 'SWITCH_TAB'; tab: 'get-songs' | 'settings' }
-        | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song }
+        | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
     : From extends 'get-songs'
     ?
         | { type: 'SWITCH_TAB'; tab: 'library' | 'settings' }
@@ -76,7 +76,7 @@ export type ValidTransition<From extends ScreenName> =
 
 export type AnyTransition =
   | { type: 'SWITCH_TAB'; tab: TabRoute }
-  | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song }
+  | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
   | { type: 'START_SINGING'; setup: SingSetup }
   | { type: 'FINISH_SINGING'; data: ResultsData }
   | { type: 'EXIT_SINGING' }

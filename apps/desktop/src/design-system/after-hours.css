@@ -656,3 +656,25 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
   outline-color: transparent;
 }
 
+/* ---------- Search Overlay Fade ---------- */
+@keyframes ah-search-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.ah-search-overlay {
+  animation: ah-search-fade 120ms ease-out;
+  transition: opacity 120ms ease-out;
+}
+
+.ah-search-overlay.is-closing {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ah-search-overlay {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+

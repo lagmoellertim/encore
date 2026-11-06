@@ -134,6 +134,101 @@ const screens: Record<string, Screen> = {
           await new Promise((r) => setTimeout(r, 500));
         },
       },
+      {
+        name: 'no-results',
+        act: async () => {
+          await tools.evalJs(`
+            const inp = document.querySelector('#search-input');
+            if (inp) {
+              const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+              nativeInputValueSetter.call(inp, 'zzzz');
+              inp.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          `);
+          await new Promise((r) => setTimeout(r, 400));
+        },
+      },
+      {
+        name: 'typo-query',
+        act: async () => {
+          await tools.evalJs(`
+            const inp = document.querySelector('#search-input');
+            if (inp) {
+              const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+              nativeInputValueSetter.call(inp, 'abbba');
+              inp.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          `);
+          await new Promise((r) => setTimeout(r, 500));
+        },
+      },
+      {
+        name: 'broken-row',
+        act: async () => {
+          await tools.evalJs(`
+            const inp = document.querySelector('#search-input');
+            if (inp) {
+              const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+              nativeInputValueSetter.call(inp, 'broken');
+              inp.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          `);
+          await new Promise((r) => setTimeout(r, 500));
+          // Move into results and select the broken song to trigger the toast
+          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          await new Promise((r) => setTimeout(r, 100));
+          await tools.press({ keys: ['Enter'], delay_ms: 80 });
+          await new Promise((r) => setTimeout(r, 400));
+        },
+      },
+      {
+        name: 'return-from-get-ready',
+        act: async () => {
+          await tools.evalJs(`
+            const inp = document.querySelector('#search-input');
+            if (inp) {
+              inp.focus();
+              const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+              nativeInputValueSetter.call(inp, 'abbba');
+              inp.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          `);
+          await new Promise((r) => setTimeout(r, 500));
+          // Enter results and select the first song
+          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          await new Promise((r) => setTimeout(r, 100));
+          await tools.press({ keys: ['Enter'], delay_ms: 80 });
+          await tools.waitFor('get-ready screen', async () => (await tools.readScreen(false)).current_screen === 'get-ready', 5000);
+          await new Promise((r) => setTimeout(r, 400));
+          // Press Back on Get Ready to return to search
+          await tools.press({ keys: ['Escape'], delay_ms: 80 });
+          await tools.waitFor('search overlay returned', async () => (await tools.readScreen(false)).current_overlay === 'search', 5000);
+          await new Promise((r) => setTimeout(r, 500));
+        },
+      },
+      {
+        name: 'recently-played',
+        act: async () => {
+          await tools.evalJs(`
+            return (async () => {
+              if (window.__simulateSongPlayed && window.__shell?.songs?.[0]) {
+                await window.__simulateSongPlayed(window.__shell.songs[0]);
+                if (window.__shell.songs[1]) {
+                  await window.__simulateSongPlayed(window.__shell.songs[1]);
+                }
+              }
+              const inp = document.querySelector('#search-input');
+              if (inp) {
+                inp.focus();
+                const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                nativeInputValueSetter.call(inp, '');
+                inp.dispatchEvent(new Event('input', { bubbles: true }));
+              }
+            })();
+          `);
+          await new Promise((r) => setTimeout(r, 800));
+        },
+      },
     ],
   },
   settings: {

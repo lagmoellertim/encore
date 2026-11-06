@@ -24,6 +24,23 @@ import {
   type SongSummary,
 } from '../../services/api';
 import { useShell } from '../../shell/ShellContext';
+import { useAudioPreview } from '../../hooks/useAudioPreview';
+
+export interface SearchSession {
+  query: string;
+  layer: KeyboardLayer;
+  lastSelectedSongId: string | null;
+}
+
+let activeSession: SearchSession | null = null;
+
+export function clearSearchSession() {
+  activeSession = null;
+}
+
+export function setSearchSession(session: SearchSession) {
+  activeSession = session;
+}
 
 export interface SearchOverlayProps {
   onClose: () => void;
@@ -45,18 +62,37 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
   const { device } = useInputDevice();
   const isPadLayout = device === 'pad';
 
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
   // Scope isolation: search disables all library and shell actions
   useScope('search', true);
 
-  const [query, setQueryState] = useState<string>('');
-  const [layer, setLayer] = useState<KeyboardLayer>('letters');
-  const [zone, setZone] = useState<SearchZone>(isPadLayout ? 'keyboard' : 'field');
+  const isReturningFromReady = useRef<boolean>(!!activeSession?.lastSelectedSongId);
+  const pendingSongIdRef = useRef<string | null>(activeSession?.lastSelectedSongId ?? null);
+
+  const [query, setQueryState] = useState<string>(
+    activeSession?.lastSelectedSongId ? activeSession.query : ''
+  );
+  const [layer, setLayer] = useState<KeyboardLayer>(
+    activeSession?.lastSelectedSongId ? activeSession.layer : 'letters'
+  );
+  const [zone, setZone] = useState<SearchZone>(
+    isReturningFromReady.current ? 'results' : isPadLayout ? 'keyboard' : 'field'
+  );
+  const [isClosing, setIsClosing] = useState<boolean>(false);
   const [results, setResults] = useState<SongSummary[]>([]);
   const [recentSongs, setRecentSongs] = useState<SongSummary[]>([]);
   const [totalMatches, setTotalMatches] = useState<number>(0);
   const [focusedIndex, setFocusedIndex] = useState<number>(0);
   const [showRing, setShowRing] = useState<boolean>(true);
   const [scrollOffset, setScrollOffset] = useState<number>(0);
+
+  // Clear single-use restoration flag from activeSession
+  if (activeSession) {
+    activeSession.lastSelectedSongId = null;
+  }
 
   // Stored keyboard coordinate when entering results so returning restores exact key
   const [savedCoord, setSavedCoord] = useState<{ row: number; col: number }>({ row: 0, col: 0 });
@@ -70,7 +106,10 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
   useEffect(() => {
     if (!hasMountedRef.current) {
       hasMountedRef.current = true;
-      if (device === 'pad') {
+      if (isReturningFromReady.current) {
+        setZone('results');
+        setShowRing(true);
+      } else if (device === 'pad') {
         setZone('keyboard');
         setShowRing(true);
       } else {
@@ -99,20 +138,32 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
     }
   }, [device, zone]);
 
-  // Load recently played songs on mount
+  // Load recently played songs on mount or when query becomes empty
   useEffect(() => {
     let cancelled = false;
-    queryLibrary({ shelf: 'recent', sort: 'last_played', text: null, offset: 0, limit: 5 })
-      .then((res) => {
-        if (!cancelled) {
-          setRecentSongs(res.songs);
-        }
-      })
-      .catch(() => {});
+    if (!query.trim()) {
+      queryLibrary({ shelf: 'recent', sort: 'last_played', text: null, offset: 0, limit: 5 })
+        .then((res) => {
+          if (!cancelled) {
+            setRecentSongs(res.songs);
+            if (pendingSongIdRef.current) {
+              const targetId = pendingSongIdRef.current;
+              const idx = res.songs.findIndex((s) => s.id === targetId);
+              if (idx >= 0) {
+                pendingSongIdRef.current = null;
+                setFocusedIndex(idx);
+                setZone('results');
+                setShowRing(true);
+              }
+            }
+          }
+        })
+        .catch(() => {});
+    }
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [query]);
 
   // Perform search whenever query changes
   useEffect(() => {
@@ -120,8 +171,10 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
     if (!trimmed) {
       setResults([]);
       setTotalMatches(0);
-      setFocusedIndex(0);
-      setScrollOffset(0);
+      if (!pendingSongIdRef.current) {
+        setFocusedIndex(0);
+        setScrollOffset(0);
+      }
       return;
     }
 
@@ -131,11 +184,25 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
         if (!cancelled) {
           setResults(res.songs);
           setTotalMatches(res.total);
-          setFocusedIndex(0);
-          setScrollOffset(0);
-          if (res.songs.length === 0 && zone === 'results') {
-            setZone(isPadLayout ? 'keyboard' : 'field');
-            if (!isPadLayout) inputRef.current?.focus();
+          if (pendingSongIdRef.current) {
+            const targetId = pendingSongIdRef.current;
+            pendingSongIdRef.current = null;
+            const idx = res.songs.findIndex((s) => s.id === targetId);
+            if (idx >= 0) {
+              setFocusedIndex(idx);
+              setZone('results');
+              setShowRing(true);
+            } else {
+              setFocusedIndex(0);
+              setScrollOffset(0);
+            }
+          } else {
+            setFocusedIndex(0);
+            setScrollOffset(0);
+            if (res.songs.length === 0 && zone === 'results') {
+              setZone(isPadLayout ? 'keyboard' : 'field');
+              if (!isPadLayout) inputRef.current?.focus();
+            }
           }
         }
       })
@@ -156,6 +223,64 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
   const currentRows = isQueryEmpty ? recentSongs : results;
   const noMatches = !isQueryEmpty && results.length === 0;
 
+  // Fast scrolling detection for preview
+  const [isScrolling, setIsScrolling] = useState<boolean>(false);
+  const scrollTimerRef = useRef<number | null>(null);
+
+  const markScrolling = useCallback(() => {
+    setIsScrolling(true);
+    if (scrollTimerRef.current) {
+      window.clearTimeout(scrollTimerRef.current);
+    }
+    scrollTimerRef.current = window.setTimeout(() => {
+      setIsScrolling(false);
+      scrollTimerRef.current = null;
+    }, 200);
+  }, []);
+
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+
+  const previewSong = useMemo(() => {
+    if (zone === 'results') {
+      return currentRows[focusedIndex] || null;
+    }
+    if (zone === 'field' && hoveredIndex !== null) {
+      return currentRows[hoveredIndex] || null;
+    }
+    return null;
+  }, [zone, currentRows, focusedIndex, hoveredIndex]);
+
+  const previewTrack = useMemo(() => {
+    if (!previewSong || previewSong.broken_reason) return null;
+    return {
+      audioPath: previewSong.mp3,
+      vocalsPath: previewSong.vocals,
+      previewAudioPath: previewSong.preview_mp3,
+      startMs: previewSong.preview_start_ms,
+      durationMs: previewSong.duration_ms,
+      brokenReason: previewSong.broken_reason,
+    };
+  }, [previewSong]);
+
+  const { isPlaying: isPreviewPlaying, stop: previewStop } = useAudioPreview(previewTrack, {
+    debounceMs: 600,
+    isScrolling,
+  });
+
+  const handleClose = useCallback(() => {
+    previewStop();
+    if (prefersReducedMotion) {
+      clearSearchSession();
+      onClose();
+      return;
+    }
+    setIsClosing(true);
+    window.setTimeout(() => {
+      clearSearchSession();
+      onClose();
+    }, 120);
+  }, [onClose, prefersReducedMotion, previewStop]);
+
   // Caret helpers for pad text editing
   const getCaret = useCallback(() => {
     const input = inputRef.current;
@@ -164,6 +289,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
 
   const typeChar = useCallback(
     (ch: string) => {
+      previewStop();
       const c = getCaret();
       const nextQuery = query.slice(0, c) + ch + query.slice(c);
       const nextCaret = c + ch.length;
@@ -172,10 +298,11 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
         inputRef.current?.setSelectionRange(nextCaret, nextCaret);
       });
     },
-    [getCaret, query]
+    [getCaret, query, previewStop]
   );
 
   const deleteChar = useCallback(() => {
+    previewStop();
     const c = getCaret();
     if (c > 0) {
       const nextQuery = query.slice(0, c - 1) + query.slice(c);
@@ -185,7 +312,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
         inputRef.current?.setSelectionRange(nextCaret, nextCaret);
       });
     }
-  }, [getCaret, query]);
+  }, [getCaret, query, previewStop]);
 
   // Adjust scroll offset to keep focused row in view
   const adjustScroll = useCallback(
@@ -220,6 +347,8 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
   );
 
   const leaveResults = useCallback(() => {
+    previewStop();
+    setHoveredIndex(null);
     if (isPadLayout) {
       setZone('keyboard');
       setShowRing(true);
@@ -229,7 +358,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
       setShowRing(true);
       inputRef.current?.focus();
     }
-  }, [isPadLayout, savedCoord]);
+  }, [isPadLayout, savedCoord, previewStop]);
 
   const toggleFavorite = useCallback(
     (song: SongSummary) => {
@@ -249,9 +378,15 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
         addToast(song.broken_reason, { type: 'error' });
         return;
       }
+      previewStop();
+      setSearchSession({
+        query,
+        layer,
+        lastSelectedSongId: song.id,
+      });
       onSelectSong(song);
     },
-    [addToast, onSelectSong]
+    [addToast, onSelectSong, previewStop, query, layer]
   );
 
   // ---------- Action Handlers ----------
@@ -320,7 +455,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
       if (zone === 'results') {
         leaveResults();
       } else {
-        onClose();
+        handleClose();
       }
     },
     { scope: 'search' }
@@ -347,6 +482,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
       if (zone === 'keyboard') {
         keyboardRef.current?.toggleLayer();
       } else if (zone === 'results') {
+        markScrolling();
         const next = Math.max(0, focusedIndex - 5);
         setFocusedIndex(next);
         setShowRing(true);
@@ -363,6 +499,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
       if (zone === 'keyboard') {
         typeChar(' ');
       } else if (zone === 'results') {
+        markScrolling();
         const next = Math.min(currentRows.length - 1, focusedIndex + 5);
         setFocusedIndex(next);
         setShowRing(true);
@@ -440,13 +577,15 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
   // Wheel scrolling in results
   const handleWheel = (e: React.WheelEvent) => {
     e.preventDefault();
+    markScrolling();
     const maxOffset = Math.max(0, currentRows.length * 136 - 760);
     setScrollOffset((prev) => Math.max(0, Math.min(maxOffset, prev + e.deltaY)));
   };
 
   // Row mouse hover: moves logical selection without lime ring
   const handleRowHover = (index: number) => {
-    if (device === 'mouse' || device === 'key') {
+    setHoveredIndex(index);
+    if (zone === 'results' && (device === 'mouse' || device === 'key')) {
       setFocusedIndex(index);
       setShowRing(false);
     }
@@ -494,7 +633,10 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
   return (
     <div
       ref={overlayRef}
-      className="absolute inset-0 z-20 pointer-events-auto select-none overflow-hidden animate-in fade-in duration-100"
+      className={cx(
+        'ah-search-overlay absolute inset-0 z-20 pointer-events-auto select-none overflow-hidden',
+        isClosing && 'is-closing'
+      )}
       style={{
         width: '1920px',
         height: '1080px',
@@ -503,7 +645,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
       onClick={(e) => {
         // Clicking outside field and rows closes search
         if (e.target === overlayRef.current) {
-          onClose();
+          handleClose();
         }
       }}
       onContextMenu={(e) => {
@@ -511,7 +653,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
         if (zone === 'results') {
           leaveResults();
         } else {
-          onClose();
+          handleClose();
         }
       }}
     >
@@ -524,12 +666,15 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
           id="search-input"
           inputRef={inputRef}
           value={query}
-          onChange={(e) => setQueryState(e.target.value)}
+          onChange={(e) => {
+            previewStop();
+            setQueryState(e.target.value);
+          }}
           placeholder="Start typing…"
           focused={zone === 'field'}
           count={!isQueryEmpty && totalMatches > 0 ? totalMatches : undefined}
           showClose={!isPadLayout}
-          onClose={onClose}
+          onClose={handleClose}
         />
       </div>
 
@@ -567,6 +712,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
             'linear-gradient(to bottom, #000 calc(100% - 34px), transparent 100%)',
         }}
         onWheel={handleWheel}
+        onMouseLeave={() => setHoveredIndex(null)}
         onClick={(e) => {
           // If clicked inside the empty background of results view, don't close
           e.stopPropagation();
@@ -607,6 +753,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
                   focused={isFoc && showRing}
                   favorite={song.is_favorite}
                   broken={!!song.broken_reason}
+                  playing={isPreviewPlaying && previewSong?.id === song.id}
                   onToggleFavorite={() => toggleFavorite(song)}
                   onClick={() => handleSelectSong(song)}
                   onMouseEnter={() => handleRowHover(i)}
