@@ -15,10 +15,11 @@ Always read and strictly follow **`AGENTS.md`**.
 ## Dev Harness MCP Tools
 Drive and look at the real app with the `aurakaraoke` harness tools listed in `AGENTS.md` section 5, such as `app_start`, `screenshot`, `press`, `move_mouse` and `resize_window`.
 
-## Mandatory Workflow: Atomic Changeset & Commit Protocol
+## Workflow: Atomic Changeset & Commit Protocol
 1. Break tasks into small, self-contained units of work.
-2. Run `./scripts/verify.sh` before committing to verify Rust tests and TypeScript/Vite builds.
-3. Commit immediately after verification with conventional commit syntax (`feat:`, `fix:`, `refactor:`, `docs:`).
+2. Every subagent works in its own git worktree and follows `AGENTS.md` §3.
+3. The main agent works in the current checkout, and uses a worktree, runs `pnpm verify`, walks the platform checklist, commits or closes a ticket only when told.
+4. Commits use conventional commit syntax (`feat:`, `fix:`, `refactor:`, `docs:`).
 
 ## Core Invariants
 1. **Continuous Linear Pitch Projection**: `targetPitch = filteredMidi - baseOffset` (no `% 12` wrapping for highway coordinates).

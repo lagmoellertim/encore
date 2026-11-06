@@ -86,9 +86,9 @@ Gamepads are read directly in the Rust backend via `gilrs` at ~250 Hz rather tha
 
 ---
 
-## 4. Platform Checklist for Every Changeset
+## 4. Platform Checklist for Changesets
 
-Review every changeset against this checklist before merging:
+Subagents review their changeset against this checklist; a main agent does so when told (`AGENTS.md` §3):
 
 - [ ] **Paths:** Are all filesystem paths constructed using `PathBuf`, `path.join()`, or Tauri path APIs? (Never hard-code `/`, `\`, `/Users/`, `C:\`, or home directory strings).
 - [ ] **No Shell Execution to OS-Specific Utilities:** No shelling out to platform binaries (`osascript`, `powershell`, `cmd`, `xdg-open`, `open`, `which`, `grep`, `strings`). Use Rust standard libraries or Tauri plugins (`tauri-plugin-dialog`, `tauri-plugin-opener`).

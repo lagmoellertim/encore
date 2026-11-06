@@ -17,7 +17,7 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 | Task | Command | Notes |
 | :--- | :--- | :--- |
 | Find project knowledge | `bd search "<query>"` and `rg -il "<query>" docs` | Tickets and decisions, then documents. See §11. |
-| Verify everything | `pnpm verify` | Rust tests → bindings freshness → frontend build + bundle leak check → dev harness self-test → harness suites (input router, focus, shell, mic registry, smoke walk) and native UI test in parallel → the scoring test alone. The self-test does the build; the parallel stage runs with `AURA_SKIP_BUILD=1` because any `cargo build`, even a no-op, deletes and recreates the binary. About 1 min warm; failing runs print their output (`VERIFY_VERBOSE=1` prints all). Run before every commit, except in an agent run, where the orchestrator runs it once at the end. |
+| Verify everything | `pnpm verify` | Rust tests → bindings freshness → frontend build + bundle leak check → dev harness self-test → harness suites (input router, focus, shell, mic registry, smoke walk) and native UI test in parallel → the scoring test alone. The self-test does the build; the parallel stage runs with `AURA_SKIP_BUILD=1` because any `cargo build`, even a no-op, deletes and recreates the binary. About 1 min warm; failing runs print their output (`VERIFY_VERBOSE=1` prints all). A main agent runs it when told (§3); in an agent run, the orchestrator runs it once at the end. |
 | Rust tests | `cargo test --workspace` | Single crate: `cargo test -p karaoke-core`. |
 | Frontend build | `pnpm --filter aura-desktop build` (or `npm --prefix apps/desktop run build`) | `tsc && vite build`; must pass with 0 errors. |
 | Dev harness self-test | `pnpm harness:selftest` (or `node tools/dev-harness/selftest.ts`) | Self-test exercising lifecycle, UI tools, screenshot, and console logs. |
@@ -38,17 +38,22 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 
 ## 3. Working protocol: atomic changesets
 
+**Who does what.** A main agent is the one the product owner talks to directly; a subagent is one started by another agent.
+
+- **Subagents** each work in their own git worktree, never a shared one, and follow this protocol, except where their instructions in `.agents/agents/` say otherwise.
+- **Main agents** work in the current checkout. They use a worktree, verify, walk the platform checklist, commit or close a ticket only when told, and being told to do one doesn't imply the others. A ticket's Definition of Done still has to hold before it is closed.
+
 1. **Scope:** one self-contained unit of work per changeset (one screen feature, one DSP fix, one refactor). Don't mix unrelated subsystems.
-2. **Verify before committing:**
+2. **Verify:**
    - Rust: `cargo test --workspace` passes.
    - Frontend: the build passes, **and** the full app is exercised: `pnpm test:e2e` and/or the dev harness MCP tools (§5): navigate with keys, take a screenshot, check `eval_js`/DevTools for console errors. Never verify against the frontend-only Vite page alone. The e2e spec checks content, not console errors, so check those yourself.
    - UI work: use and look at the real app, compare it with the reference, and walk the Definition of Done in the [UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guidelines.md).
    - Cross-platform check: walk the platform checklist in [Platforms](docs/engineering/doc-9%20-%20Platforms.md).
 3. **Record findings:** when a ticket lands, its final summary (`bd close <id> --reason "..."`) says what was done, deviations from the plan, measurements and follow-ups, right after the commit. A ticket without one isn't done.
-4. **Commit immediately after verification** with conventional commits: `feat(<scope>):`, `fix(<scope>):`, `refactor(<scope>):`, `docs(<scope>):`, `test(<scope>):`. Name the bead ID in the message when there is a ticket.
+4. **Commit** with conventional commits, and as a subagent, immediately after verification: `feat(<scope>):`, `fix(<scope>):`, `refactor(<scope>):`, `docs(<scope>):`, `test(<scope>):`. Name the bead ID in the message when there is a ticket.
 5. **Commit only your own changes.** Stage your paths by name (`git add <paths>`), never `git add -A` or `git commit -a`. If a check fails because of someone else's work, say so instead of "fixing" it.
 6. Don't commit debug artifacts (`debug_singing_*.wav`, `debug_pitch_trace_*.json` in `<app_data_dir>/debug/`, produced by F9).
-7. **Edit files only in a git worktree, never in the main checkout.** This covers code, docs and tickets, for every agent; read-only work can stay in the main checkout. Antigravity agents get a worktree with `workspace: "branch"`. Finished work reaches `main` through a branch that the product owner merges. Never push. `bd` itself writes to `.beads/` in the main checkout; that is the one exception (§11).
+7. **Every subagent gets its own git worktree.** Antigravity subagents get one with `workspace: "branch"`. Their work reaches `main` through a branch that the product owner merges. Never push. `bd` itself writes to `.beads/` in the main checkout, including from a subagent's worktree (§11).
 8. **Tickets live in beads** and are managed with the `bd` CLI (§11). Find work with `bd ready -a agent`, and read a ticket with `bd show <id>`. Set it to `in_progress` when you start (`bd update <id> --status in_progress`), check off acceptance criteria and the Definition of Done only with evidence, and close it right after its commit. Only the planner creates tickets. A ticket labelled `needs-brief` gets its final brief before work starts. Don't create an implementation ticket before its spec is approved: a spec ticket creates its follow-ups as part of finishing, so the board holds no placeholders. Never write or approve a spec on your own.
 
 ---
