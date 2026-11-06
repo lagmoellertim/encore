@@ -15,6 +15,7 @@ pub async fn sing_session_start(
     key_shift: i32,
     slots: Vec<SingSlotConfig>,
 ) -> Result<(), AppError> {
+    karaoke_audio::input::rewind_fake_mics();
     let session = SingSession::new(
         song_id,
         song,
@@ -69,6 +70,7 @@ pub async fn sing_session_restart(
 ) -> Result<(), AppError> {
     let mut session_guard = state.sing_session.lock();
     if let Some(ref mut session) = *session_guard {
+        karaoke_audio::input::rewind_fake_mics();
         session.restart();
         Ok(())
     } else {
