@@ -1,8 +1,9 @@
 import { createContext, useContext } from 'react';
-import type { Action, ActionHandler, ActionOptions, Device, PadFamily } from './types';
+import type { Action, ActionHandler, ActionOptions, Device, GlyphDevice, PadFamily } from './types';
 
 export interface InputRouterContextValue {
   device: Device;
+  glyphDevice: GlyphDevice;
   padFamily: PadFamily;
   gamepadConnected: boolean;
   scopeStack: string[];

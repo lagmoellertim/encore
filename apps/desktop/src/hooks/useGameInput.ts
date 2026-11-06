@@ -22,8 +22,8 @@ export interface GameInputHandlers {
 }
 
 export function useActiveInputType(): InputType {
-  const { device } = useInputDevice();
-  return device === 'pad' ? 'gamepad' : 'keyboard';
+  const { glyphDevice } = useInputDevice();
+  return glyphDevice === 'pad' ? 'gamepad' : 'keyboard';
 }
 
 /**

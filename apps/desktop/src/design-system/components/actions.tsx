@@ -23,8 +23,8 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
 }
 
 export function Button({ variant = 'primary', size = 'l', action, glyph, device: explicit, family: explicitFamily, icon, focused, block, href, disabled, className, children, ...rest }: ButtonProps) {
-  const { device: currentDevice, padFamily } = useInputDevice();
-  const device = explicit ?? currentDevice;
+  const { glyphDevice, padFamily } = useInputDevice();
+  const device = explicit ?? glyphDevice;
   const family = explicitFamily ?? (padFamily === 'steam' ? 'xbox' : padFamily);
   const glyphLabel = glyph ?? (action && device !== 'mouse' ? getGlyph(action, device, family) : undefined);
   const cls = cx('ah-btn', 'ah-int', `ah-btn-${variant}`, `ah-btn-${size}`, block && 'ah-btn-block', focused && 'ah-focused', disabled && 'is-disabled', className);

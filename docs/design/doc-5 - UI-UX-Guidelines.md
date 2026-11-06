@@ -29,7 +29,7 @@ This is the **single source of truth for how the game looks, reads and responds*
 
 1. **Big screen first.** Built for a TV at 1920×1080, read from the couch (~3 m). Every layout is designed in 1080p pixels inside `<Stage>`, which scales it to the window and grows its canvas so there are no black bars. So a canvas is never smaller than 1920×1080, and a layout must use extra width or height sensibly. Nothing is designed phone-first.
 2. **Three inputs, all first-class: game controller, keyboard, mouse.** Every action works with each of them. Nothing is reachable by only one.
-3. **The UI follows the last input used.** All button hints switch to the device touched most recently: pad (A/B/X/Y/LB/RB…), keyboard (Enter/Esc/F/Q/E…) or mouse (Click…). Never show two devices' glyphs at once. The mouse cursor hides 3 s after another input takes over. (`InputDeviceProvider` does this; see §4.)
+3. **Button hints follow the last pad or keyboard used.** They switch between pad (A/B/X/Y/LB/RB…) and keyboard (Enter/Esc/F/Q/E…). Using the mouse changes nothing about them: it has no glyphs, and the hints stay as they were. Never show two devices' glyphs at once. The mouse cursor hides 3 s after another input takes over. (`InputDeviceProvider` does this; see §4.)
 4. **Any number of players.** Usually 2, often 4, sometimes more. The party is a list of any length. Never assume "Player 1 / Player 2".
 5. **Players and microphones are separate things.**
    - A **player** is a person in this session's party: a name and initials. Players have **no color**.
@@ -131,7 +131,7 @@ Rules:
 
 ## 4. Input handling contract
 
-- **Device detection.** `InputDeviceProvider` (mounted in `main.tsx`) tracks the last-used device (`pad` | `key` | `mouse`) and hides the cursor. Components that show glyphs (`HintBar`, `InputGlyph`, `Button action=…`, `TabBar`, `KeyButton`) read it automatically. Read it yourself with `useInputDevice()`. Never pass a hard-coded `device`.
+- **Device detection.** `InputDeviceProvider` (mounted in `main.tsx`) tracks the last-used device (`pad` | `key` | `mouse`) and hides the cursor. Components that show glyphs (`HintBar`, `InputGlyph`, `Button action=…`, `TabBar`, `KeyButton`) read the last pad or keyboard (`glyphDevice`) automatically. Read them yourself with `useInputDevice()`: `device` for how the screen behaves, such as the focus ring, and `glyphDevice` for which buttons to show. Never pass a hard-coded `device`.
 - **Name actions, not keys.** Refer to semantic actions (`confirm`, `back`, `secondary`, `favorite`, `search`, `prev`, `next`, `jumpPrev`, `jumpNext`, `options`, `menu`, `pause`, `move`, `scroll`). Labels come from `glyphs[device][action]` or `getGlyph(action, device, family)`. Only use literal `keys` in a hint for an action outside this list.
 - **Every screen defines its mapping** in its spec (pad / keyboard / mouse column for every action) and **shows a `HintBar`** with the actions that matter right now.
 - **Every screen is fully operable with each input alone**: pad only, keyboard only, mouse only. Shortcuts (shoulders, letters) are accelerators; everything is also reachable by moving focus + confirm, and by clicking.
@@ -353,7 +353,7 @@ Carried over from the previous baseline; they still apply to every screen.
 ## 10. Definition of done for UI work
 
 - [ ] Uses design-system components and tokens; no hex, no legacy `aura-*` colors, no emoji.
-- [ ] Works with pad only, keyboard only and mouse only; glyphs follow the last input.
+- [ ] Works with pad only, keyboard only and mouse only; glyphs follow the last pad or keyboard used and stay while the mouse is in use.
 - [ ] Has a `HintBar` and a spec in `docs/screens/` with the full pad/keyboard/mouse mapping.
 - [ ] One lime focus, restored on return, never lost.
 - [ ] Readable at 1080p from the couch: body ≥ 20 px, controls ≥ 44 px, everything inside the safe area.

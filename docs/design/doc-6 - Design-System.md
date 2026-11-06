@@ -75,13 +75,13 @@ Every interactive component takes `focused` (draw the lime ring because *your* f
 ### Actions
 | Component | Notes |
 | --- | --- |
-| `Button` | `primary` (lime) once per screen for the thing the screen is for. `secondary` outline for the alternative, `ghost` for lists of choices. Sizes `m` 64, `l` 84, `xl` 104 (the one start button). Pass `action="confirm"` to put the confirm glyph inside the primary button (hidden for mouse). Disabled primary says what's missing ("Choose singers first"). |
+| `Button` | `primary` (lime) once per screen for the thing the screen is for. `secondary` outline for the alternative, `ghost` for lists of choices. Sizes `m` 64, `l` 84, `xl` 104 (the one start button). Pass `action="confirm"` to put the confirm glyph inside the primary button. Disabled primary says what's missing ("Choose singers first"). |
 | `IconButton` | Icon-only button; `label` is required (accessible name). `pressed` makes it a toggle (favorite). Sizes `s` 40, `m` 64 (header back), `l` 84. |
 
 ### Navigation
 | Component | Notes |
 | --- | --- |
-| `TabBar` | Category pills with LB/RB (Q/E) glyphs at the ends (hidden for mouse). 5–8 short labels. Prev/next work from anywhere; changing tab resets grid focus to the first item. |
+| `TabBar` | Category pills with LB/RB (Q/E) glyphs at the ends. 5–8 short labels. Prev/next work from anywhere; changing tab resets grid focus to the first item. |
 | `LetterRail` | No longer used by the Library; remove it when nothing else uses it. A–Z jump list. Letters with no songs are disabled and skipped; the focused song's letter is lime. The one control below 44 px, because it's never the only way. |
 | `SideNav` | Vertical sections (Settings). Current section is an ink block with a lime icon. Reached with Left; LB/RB or Q/E always switch top-level tabs. |
 
@@ -144,8 +144,8 @@ Every interactive component takes `focused` (draw the lime ring because *your* f
 
 The reference components are React 18 globals (`window.AfterHours`). Here they are typed ES modules for React 19 with the same class names and markup, plus:
 
-- `InputDeviceProvider` & `useInputDevice`: Moved to `apps/desktop/src/input/` (integrated with the input router, Rust gamepad events, repeat timers, and scope stack). Re-exported from `design-system` for backward compatibility. Glyph components read the last-used device from context; `device` props are optional overrides.
-- `Button` gained `action` (glyph from the current device, hidden for mouse) next to the literal `glyph`.
+- `InputDeviceProvider` & `useInputDevice`: Moved to `apps/desktop/src/input/` (integrated with the input router, Rust gamepad events, repeat timers, and scope stack). Re-exported from `design-system` for backward compatibility. Glyph components read the last pad or keyboard used from context; `device` props are optional overrides.
+- `Button` gained `action` (glyph from the last pad or keyboard used) next to the literal `glyph`.
 - `SongTile`, `SongRow`, `PlayerChip`, `ScoreCard` are `React.memo`.
 - `ScoreCard` formats numbers in the player's locale (reference: en-US).
 - `Stage` and `Screen` (layout) are app-side additions.

@@ -107,7 +107,7 @@ The vivid color carries over to Get Ready. The bottom of the gradient is the sam
 
 - `Stage`: fills the window, see "Window sizes".
 - `Icon`: add `gear` and `sliders`, used by Settings and the sort button. They don't exist yet.
-- `HintBar`, `InputGlyph`: with the mouse as the last input, show plain labels with no glyph or "Click" badge, on every screen. This also hides LB and RB beside the shelves.
+- `HintBar`, `InputGlyph`: moving the mouse never changes or hides glyphs, on every screen. They stay on whichever of pad or keyboard was used last, including LB and RB beside the shelves. There is never a "Click" badge. Key and pad glyphs share one style and differ only in shape; on the screen color their fill is `glyph-on-color`.
 
 - `SongTile`: filled white heart when favorited, empty heart only on mouse hover, and the heart click toggles without singing. Replaces the lime favorite badge, which breaks "one lime". Year leaves the subtitle.
 - `LetterRail`: no longer used here. Remove it when nothing else uses it.
@@ -141,7 +141,7 @@ The vivid color carries over to Get Ready. The bottom of the gradient is the sam
 
 | Action | Pad | Keyboard | Mouse |
 | --- | --- | --- | --- |
-| Move focus | D-pad, left stick | Arrows | Hover moves logical focus, no ring |
+| Move focus | D-pad, left stick | Arrows | Hover moves logical focus, with no ring and no scrolling |
 | Sing focused song | A | Enter | Click tile |
 | Back | B: closes the overlay; otherwise nothing | Esc | Right-click: same |
 | Favorite | X | F | Heart on hovered tile |
@@ -158,7 +158,7 @@ Pressing A on a top-line item selects it.
 **Hint bar**, in order: Ⓐ Sing · Ⓧ Favorite · Ⓨ Search · ☰ Random · ⧉ Sort · LT/RT with the current jump (A–Z, Decade, Section or Page).
 
 - Top line focused: Ⓐ Select · Ⓨ Search · ☰ Random · ⧉ Sort.
-- Mouse-driven: same labels without glyphs. Random is a clickable entry here, and only here.
+- Mouse-driven: the same hints, with the glyphs of the last pad or keyboard used. Random is a clickable entry here, and only here.
 
 **Keys.** The Library's keyboard map needs these changes to the input router:
 
@@ -240,7 +240,7 @@ Approved by the product owner on 2026-11-04. The document changes were applied o
 | Get Ready spec (bd-p2.8) | Uses the Library's screen color. Owns the "Set up mics" path and keeps Menu as Mic check. |
 | bd-p6.2 | Include sectioned scrolling and screen-color performance at 10,000 songs and on TV-level hardware. |
 
-## Decisions (2026-11-04, 11 and 12 on 2026-11-05)
+## Decisions (2026-11-04, 11 and 12 on 2026-11-05, 13 on 2026-11-06)
 
 1. No tabs or mic status on the Library. Search and Settings are icons at the top right.
 2. Shelves are six named text items, not a sidebar. Decade comes through the Year sorts; genre and language shelves are out of v1. Playlists get their own view later.
@@ -254,6 +254,7 @@ Approved by the product owner on 2026-11-04. The document changes were applied o
 10. Existing kit text below the 20 px minimum stays unchanged here: `StatTile` overline at 16 px, `Tag` at 19 px and the "DUET" badge at 14 px.
 11. Search moves to bd-p2.18, and empty, scanning and broken-song states to bd-p2.19, each with its own prototype.
 12. The window fills with no black bars and no separate prototype; unusual aspect ratios may look wrong for now.
+13. (2026-11-06) Glyphs stay on the last pad or keyboard while the mouse is in use, replacing "plain labels for the mouse". Key and pad glyphs look alike. The mouse scrolls only with the wheel.
 
 ## Open questions
 

@@ -71,6 +71,12 @@ const SORT_TO_ID: Record<string, string> = {
 
 const PAGE_SIZE = 100;
 const VIEWPORT_HEIGHT = 800;
+/** Room around the grid for the focus ring, which sits 8 px outside the cover. */
+const RING_BLEED = 12;
+/** Fades over the grid, measured from its top and bottom edges. */
+const TOP_FADE_END = 48;
+const BOTTOM_FADE = 34;
+const RING_OUTSET = 8;
 const OVERSCAN_PX = 600;
 
 interface VirtualRow {
@@ -112,7 +118,7 @@ const sessionMemory: LibrarySessionMemory = {
 
 export function LibraryScreen() {
   const { openGetReady, openTab, addToast } = useShell();
-  const { device } = useInputDevice();
+  const { device, glyphDevice } = useInputDevice();
 
   const [shelfCounts, setShelfCounts] = useState<Record<string, number>>({});
   const [activeShelf, setActiveShelf] = useState<string>(sessionMemory.activeShelf);
@@ -654,6 +660,11 @@ export function LibraryScreen() {
     };
   }, [focusedSong?.id]);
 
+  const getViewHeight = useCallback(
+    () => (gridContainerRef.current?.clientHeight ?? VIEWPORT_HEIGHT + RING_BLEED) - RING_BLEED,
+    []
+  );
+
   // Adjust scroll when focusedIndex changes
   const adjustScroll = useCallback(
     (index: number) => {
@@ -662,27 +673,31 @@ export function LibraryScreen() {
       const r = rows[pos.row];
       if (!r) return;
 
+      // Keep the whole tile and its ring clear of the fades at both edges.
+      const viewHeight = getViewHeight();
       setScrollOffset((prev) => {
         let next = prev;
         if (pos.row === 0) {
           next = 0;
         } else {
-          if (r.y - 10 < next) {
-            next = Math.max(0, r.y - 10);
+          if (r.y + th + BOTTOM_FADE > next + viewHeight) {
+            next = r.y + th + BOTTOM_FADE - viewHeight;
           }
-          if (r.y + th + 16 > next + VIEWPORT_HEIGHT) {
-            next = r.y + th + 16 - VIEWPORT_HEIGHT;
+          if (r.y - TOP_FADE_END - RING_OUTSET < next) {
+            next = Math.max(0, r.y - TOP_FADE_END - RING_OUTSET);
           }
         }
         return next;
       });
     },
-    [getSongPosition, rows, th]
+    [getSongPosition, getViewHeight, rows, th]
   );
 
+  // Hover moves logical focus but never scrolls; with the mouse, the wheel does that.
   useEffect(() => {
+    if (device === 'mouse') return;
     adjustScroll(focusedIndex);
-  }, [focusedIndex, adjustScroll]);
+  }, [focusedIndex, adjustScroll, device]);
 
   // Cycle Sort
   const cycleSort = useCallback(() => {
@@ -961,7 +976,7 @@ export function LibraryScreen() {
     }, 400);
 
     setScrollOffset((prev) => {
-      const maxScroll = Math.max(0, totalHeight - 768);
+      const maxScroll = Math.max(0, totalHeight + BOTTOM_FADE - getViewHeight());
       return Math.max(0, Math.min(maxScroll, prev + e.deltaY));
     });
   };
@@ -974,7 +989,7 @@ export function LibraryScreen() {
       : 'Section'
     : 'Page';
 
-  const jumpKeys = device === 'key' ? ['PgUp', 'PgDn'] : ['LT', 'RT'];
+  const jumpKeys = glyphDevice === 'key' ? ['PgUp', 'PgDn'] : ['LT', 'RT'];
 
   const hints: Hint[] =
     focusedZone === 'topline'
@@ -1095,8 +1110,10 @@ export function LibraryScreen() {
   );
 
   const topFade =
-    scrollOffset > 0 ? 'transparent 0, transparent 24px, #000 48px' : '#000 0';
-  const maskStyle = `linear-gradient(to bottom, ${topFade}, #000 calc(100% - 34px), transparent 100%)`;
+    scrollOffset > 0
+      ? `transparent 0, transparent ${RING_BLEED + 24}px, #000 ${RING_BLEED + TOP_FADE_END}px`
+      : '#000 0';
+  const maskStyle = `linear-gradient(to bottom, ${topFade}, #000 calc(100% - ${BOTTOM_FADE}px), transparent 100%)`;
 
   const prefersReducedMotion =
     typeof window !== 'undefined' &&
@@ -1113,13 +1130,14 @@ export function LibraryScreen() {
           <div
             ref={gridContainerRef}
             id="view"
+            data-ring-bleed
             onWheel={handleWheel}
             style={{
               position: 'absolute',
-              left: 0,
-              top: 0,
-              width: 1224,
-              height: '100%',
+              left: -RING_BLEED,
+              top: -RING_BLEED,
+              width: 1224 + RING_BLEED * 2,
+              height: `calc(100% + ${RING_BLEED}px)`,
               overflow: 'hidden',
               WebkitMaskImage: maskStyle,
               maskImage: maskStyle,
@@ -1129,8 +1147,8 @@ export function LibraryScreen() {
               id="content"
               style={{
                 position: 'absolute',
-                left: 0,
-                top: 0,
+                left: RING_BLEED,
+                top: RING_BLEED,
                 width: 1224,
                 height: totalHeight,
                 transform: `translateY(-${scrollOffset}px)`,

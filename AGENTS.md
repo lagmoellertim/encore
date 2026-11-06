@@ -120,7 +120,7 @@ The dev harness (`tools/dev-harness/`) runs as a standalone MCP server outside t
 | `screenshot` | Return the window as an image and save the full-size PNG to `target/evidence/<workspace>/` |
 | `press` | Send keyboard or gamepad navigation keys |
 | `click` | Click elements or coordinates in the webview |
-| `move_mouse` | Move the real pointer, which switches the app to mouse mode and shows hover states |
+| `move_mouse` | Move the real pointer, which switches the app to mouse mode (no focus ring) and shows hover states |
 | `wheel` | Turn the mouse wheel over an element or point |
 | `resize_window` | Resize the window, to check other sizes and shapes |
 | `read_screen` | Read visible text, active element, and UI screen state |
@@ -184,7 +184,7 @@ Mics are physical input channels numbered 1, 2, ... and owned by Rust (`apps/des
   - Keyboard and mouse pointer events are captured in the webview.
   - `useAction(action, handler, options)` and `useActions` register semantic action handlers (`move`, `confirm`, `back`, `secondary`, `search`, `prev`, `next`, `jumpPrev`, `jumpNext`, `menu`, `pause`, etc.).
   - Scope stack: `useScope(name)` / `<ScopeProvider name="...">` isolates input so only the top active scope (e.g. overlays, modals) receives actions.
-  - `useInputDevice()` returns `{ device, padFamily, gamepadConnected }`.
+  - `useInputDevice()` returns `{ device, glyphDevice, padFamily, gamepadConnected }`. `glyphDevice` is the last pad or keyboard used, which is what button hints show.
 - **Focus Manager (`apps/desktop/src/focus/`):**
   - TV spatial navigation engine adhering strictly to the 7-rule focus contract ([UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guidelines.md) §5).
   - `useFocusable({ id, onConfirm, onFocus })` provides `{ ref, focused, focusSelf, focusProps }`.
@@ -214,7 +214,7 @@ All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guide
 
 1. Big screen first: designed at a 1920×1080 reference inside `<Stage>`, which fills the window with no black bars; read from ~3 m.
 2. Pad, keyboard and mouse are all first-class; every action works with each alone.
-3. Glyphs follow the last input used (`InputDeviceProvider`); never two devices at once.
+3. Glyphs follow the last pad or keyboard used (`InputDeviceProvider`) and stay while the mouse is in use; never two devices at once.
 4. Any number of players; never a fixed "Player 1 / Player 2".
 5. Players and mics are separate: **color and number belong to the mic, the name belongs to the player.**
 6. Scale by part, not by person: one pitch lane per part, one score card per active mic.
