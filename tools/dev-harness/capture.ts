@@ -100,6 +100,42 @@ const screens: Record<string, Screen> = {
       },
     ],
   },
+  search: {
+    library_size: 200,
+    references: 'docs/screens/references/search',
+    mustFillWindow: ['.ah-screen-color-bg'],
+    steps: [
+      {
+        name: 'pad-layout-empty',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.pressPad({ button: 'y' });
+          await new Promise((r) => setTimeout(r, 400));
+        },
+      },
+      {
+        name: 'pad-layout-results',
+        act: async () => {
+          await tools.pressPad({ button: 'south' }); // press 'A' on on-screen keyboard
+          await new Promise((r) => setTimeout(r, 500));
+        },
+      },
+      {
+        name: 'digits-layer',
+        act: async () => {
+          await tools.pressPad({ button: 'lt' }); // switch to digits layer
+          await new Promise((r) => setTimeout(r, 400));
+        },
+      },
+      {
+        name: 'kbm-layout-results',
+        act: async () => {
+          await tools.press({ keys: ['e'], delay_ms: 80 }); // real key switches to kbm layout
+          await new Promise((r) => setTimeout(r, 500));
+        },
+      },
+    ],
+  },
   settings: {
     library_size: 1,
     references: '',

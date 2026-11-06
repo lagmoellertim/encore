@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { forwardRef, useCallback, useImperativeHandle, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { cx } from '../lib';
 import { KeyButton } from './controls';
 
@@ -10,6 +10,18 @@ export interface KeyItem {
   ch?: string;
   span?: number;
   glyph?: string;
+}
+
+export interface OnScreenKeyboardHandle {
+  moveLeft: () => void;
+  moveRight: () => void;
+  moveUp: () => void;
+  moveDown: () => void;
+  pressCurrentKey: () => void;
+  toggleLayer: () => void;
+  getCurrentKey: () => KeyItem | undefined;
+  getCoord: () => { row: number; col: number };
+  setCoord: (coord: { row: number; col: number }) => void;
 }
 
 export interface OnScreenKeyboardProps {
@@ -67,22 +79,26 @@ const DIGITS_ROWS: KeyItem[][] = [
   ],
 ];
 
-export function OnScreenKeyboard({
-  layer: layerProp,
-  defaultLayer = 'letters',
-  onLayerChange,
-  onKeyPress,
-  onLeaveRight,
-  focused = true,
-  focusedKey,
-  onFocusChange,
-  className,
-  style,
-}: OnScreenKeyboardProps) {
-  const [internalLayer, setInternalLayer] = useState<KeyboardLayer>(defaultLayer);
-  const currentLayer = layerProp ?? internalLayer;
+export const OnScreenKeyboard = forwardRef<OnScreenKeyboardHandle, OnScreenKeyboardProps>(
+  function OnScreenKeyboard(
+    {
+      layer: layerProp,
+      defaultLayer = 'letters',
+      onLayerChange,
+      onKeyPress,
+      onLeaveRight,
+      focused = true,
+      focusedKey,
+      onFocusChange,
+      className,
+      style,
+    },
+    ref
+  ) {
+    const [internalLayer, setInternalLayer] = useState<KeyboardLayer>(defaultLayer);
+    const currentLayer = layerProp ?? internalLayer;
 
-  const [coord, setCoord] = useState<{ row: number; col: number }>({ row: 0, col: 0 });
+    const [coord, setCoord] = useState<{ row: number; col: number }>({ row: 0, col: 0 });
 
   const grid = useMemo(() => (currentLayer === 'digits' ? DIGITS_ROWS : LETTERS_ROWS), [currentLayer]);
 
@@ -235,6 +251,29 @@ export function OnScreenKeyboard({
     }
   };
 
+  useImperativeHandle(
+    ref,
+    () => ({
+      moveLeft,
+      moveRight,
+      moveUp,
+      moveDown,
+      pressCurrentKey: () => {
+        const cur = grid[coord.row]?.[coord.col];
+        if (cur) handlePressKey(cur);
+      },
+      toggleLayer,
+      getCurrentKey: () => grid[coord.row]?.[coord.col],
+      getCoord: () => coord,
+      setCoord: (c: { row: number; col: number }) => {
+        setCoord(c);
+        const k = grid[c.row]?.[c.col];
+        if (k) onFocusChange?.(k.id, c.row, c.col);
+      },
+    }),
+    [coord, grid, handlePressKey, moveDown, moveLeft, moveRight, moveUp, onFocusChange, toggleLayer]
+  );
+
   const bottomKeys: KeyItem[] = useMemo(
     () => [
       { id: 'layer', label: currentLayer === 'digits' ? 'ABC' : '123', span: 2, glyph: 'LT' },
@@ -325,4 +364,4 @@ export function OnScreenKeyboard({
       })}
     </div>
   );
-}
+});
