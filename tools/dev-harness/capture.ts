@@ -140,6 +140,49 @@ const screens: Record<string, Screen> = {
           `);
         },
       },
+      {
+        name: 'gallery-searchfield',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('[data-gallery-searchfield]');
+            if (el) el.scrollIntoView({ block: 'center' });
+          `);
+        },
+      },
+      {
+        name: 'gallery-songrow',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('[data-gallery-songrow]');
+            if (el) el.scrollIntoView({ block: 'center' });
+          `);
+        },
+      },
+      {
+        name: 'gallery-keyboard',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('[data-gallery-keyboard]');
+            if (el) el.scrollIntoView({ block: 'center' });
+          `);
+        },
+      },
+      {
+        name: 'gallery-keyboard-nav',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('.ah-osk');
+            if (el) el.focus();
+          `);
+          await tools.press({ keys: ['ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown'], delay_ms: 100 });
+        },
+      },
+      {
+        name: 'gallery-keyboard-layer-switch',
+        act: async () => {
+          await tools.press({ keys: ['['], delay_ms: 100 });
+        },
+      },
     ],
   },
 };

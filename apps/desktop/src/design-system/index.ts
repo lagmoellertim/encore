@@ -17,7 +17,7 @@ export { TabBar, LetterRail, SideNav, ShelfBar, type TabBarProps, type LetterRai
 // Songs
 export {
   SongArt, SongTile, SongRow, Tag, DifficultyMeter, StarRating, StatTile, PreviewIndicator, ProgressBar,
-  SectionLabel, SectionDivider, SongDetailCard, JumpFlash,
+  SectionLabel, SectionDivider, SongDetailCard, JumpFlash, highlight, highlightRanges,
   type SongArtProps, type SongTileProps, type SongRowProps, type TagProps, type DifficultyMeterProps,
   type StarRatingProps, type StatTileProps, type PreviewIndicatorProps, type ProgressBarProps,
   type SectionLabelProps, type SectionDividerProps, type SongDetailCardProps, type JumpFlashProps,
@@ -34,6 +34,10 @@ export {
   type SegmentedProps, type ToggleProps, type SliderProps, type PickerProps, type SettingRowProps,
   type SearchFieldProps, type KeyButtonProps,
 } from './components/controls';
+export {
+  OnScreenKeyboard,
+  type OnScreenKeyboardProps, type KeyboardLayer, type KeyItem,
+} from './components/OnScreenKeyboard';
 // In song
 export {
   ScoreCard, RatingPop, PitchLane, LyricLine,
