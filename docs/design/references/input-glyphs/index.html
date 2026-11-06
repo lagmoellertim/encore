@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Input Glyph Sheet</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&family=Manrope:wght@600;700;800&display=swap">
+<style>
+/* Reference for InputGlyph (doc-6, "Input glyphs"). The app's own world, so one dark theme.
+   Layout idea: the answer first (three real hint bars), then the rules that produce them. */
+:root {
+  color-scheme: dark;
+  --stage: #0D0B14; --surface: #17141F; --surface-raised: #211D2B; --line: #26212F;
+  --ink: #F5F2FA; --ink-soft: #C9C3D6; --ink-muted: #A39DB3;
+  --focus: #D7FF3A; --on-focus: #0D0B14;
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-sans: Manrope, system-ui, sans-serif;
+  /* The glyph token this sheet adds to tokens.json */
+  --glyph-fill: rgba(245,242,250,0.14);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--stage); color: var(--ink); font-family: var(--font-sans); font-weight: 600; }
+main { max-width: 1240px; margin: 0 auto; padding: 56px 32px 96px; display: grid; gap: 72px; }
+h1, h2 { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+h1 { font-size: 56px; line-height: 1; }
+h2 { font-size: 30px; line-height: 1.1; }
+p { margin: 0; max-width: 66ch; line-height: 1.5; color: var(--ink-soft); font-size: 18px; }
+section { display: grid; gap: 24px; }
+.head { display: grid; gap: 16px; }
+.over { font-size: 13px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-muted); }
+
+/* ---------- InputGlyph: the same rules as after-hours.css ---------- */
+.ah-glyph { --g: 42px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; height: var(--g); background: var(--glyph-fill); color: var(--ink); font-family: var(--font-sans); font-weight: 800; font-size: calc(var(--g) * 0.42); line-height: 1; white-space: nowrap; }
+.ah-glyph.is-letter { font-size: calc(var(--g) * 0.52); }
+.ah-glyph svg { width: calc(var(--g) * 0.62); height: calc(var(--g) * 0.62); display: block; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.ah-glyph-s { --g: 30px; }
+.ah-glyph-m { --g: 42px; }
+.ah-glyph-l { --g: 48px; }
+.ah-glyph.is-on-accent { background: var(--on-focus); color: var(--focus); }
+[data-shape="face"], [data-shape="dpad"], [data-shape="stick"] { width: var(--g); border-radius: 50%; }
+[data-shape="key"] { min-width: var(--g); padding-left: calc(var(--g) * 0.28); padding-right: calc(var(--g) * 0.28); border-radius: calc(var(--g) * 0.24); }
+[data-shape="key"].is-letter, [data-shape="key"].is-symbol { padding-left: 0; padding-right: 0; }
+[data-shape="system"] { width: calc(var(--g) * 1.4); border-radius: calc(var(--g) / 2); }
+[data-shape="bumper-l"] { width: calc(var(--g) * 1.4); border-radius: calc(var(--g) * 0.6) calc(var(--g) * 0.26) calc(var(--g) * 0.2) calc(var(--g) * 0.2); }
+[data-shape="bumper-r"] { width: calc(var(--g) * 1.4); border-radius: calc(var(--g) * 0.26) calc(var(--g) * 0.6) calc(var(--g) * 0.2) calc(var(--g) * 0.2); }
+[data-shape="trigger"] { width: calc(var(--g) * 1.16); border-radius: calc(var(--g) * 0.58) calc(var(--g) * 0.58) calc(var(--g) * 0.16) calc(var(--g) * 0.16); }
+
+/* ---------- Sheet ---------- */
+.ctx { display: grid; gap: 16px; }
+.screen { padding: 22px 28px; border-radius: 20px; display: grid; gap: 18px; }
+.screen-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.screen-tag { font-size: 13px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft); }
+.shelf { display: flex; align-items: center; gap: 22px; margin-left: auto; font-size: 21px; font-weight: 800; flex-wrap: wrap; }
+.shelf span.dim { color: var(--ink-soft); font-weight: 700; }
+.hints { display: flex; flex-wrap: wrap; gap: 14px 34px; align-items: center; }
+.hint { display: flex; align-items: center; gap: 12px; font-size: 21px; font-weight: 700; color: var(--ink-soft); }
+.hint > .pair { display: flex; gap: 8px; }
+
+.shapes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+.shape { background: var(--surface); border-radius: 18px; padding: 24px; display: grid; gap: 14px; align-content: start; }
+.shape .row { display: flex; gap: 10px; min-height: 48px; align-items: center; flex-wrap: wrap; }
+.shape b { font-size: 20px; font-weight: 800; }
+.shape span { font-size: 16px; line-height: 1.4; color: var(--ink-muted); }
+
+.tablewrap { overflow-x: auto; background: var(--surface); border-radius: 18px; }
+table { border-collapse: collapse; width: 100%; min-width: 760px; }
+th, td { padding: 12px 22px; text-align: left; vertical-align: middle; }
+thead th { font-size: 13px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-muted); padding-top: 20px; }
+tbody th { font-size: 17px; font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
+tbody tr + tr > * { border-top: 1px solid var(--line); }
+td .pair { display: flex; gap: 8px; }
+
+.surfaces { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; }
+.swatch { border-radius: 18px; padding: 22px; display: grid; gap: 14px; min-height: 120px; }
+.swatch .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.swatch small { font-size: 14px; font-weight: 700; color: var(--ink-soft); }
+.lime-btn { display: inline-flex; align-items: center; gap: 14px; height: 84px; padding: 0 30px; border-radius: 24px; background: var(--focus); color: var(--on-focus); font-size: 27px; font-weight: 800; width: fit-content; }
+.sizes { display: flex; flex-wrap: wrap; gap: 24px 56px; background: var(--surface); padding: 24px; border-radius: 18px; }
+.sizes > div { display: grid; gap: 14px; }
+.sizes .row { display: flex; gap: 10px; align-items: center; }
+
+ol { margin: 0; padding: 0 0 0 22px; display: grid; gap: 10px; max-width: 76ch; color: var(--ink-soft); font-size: 18px; line-height: 1.45; }
+@media (max-width: 500px) { main { padding: 32px 16px 64px; gap: 48px; } h1 { font-size: 40px; } .screen { padding: 18px; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="head">
+    <div class="over">After Hours · InputGlyph · 1080p reference sizes</div>
+    <h1>One glyph system for every button prompt</h1>
+    <p>Shape says which kind of control to reach for, the drawn legend says which one. Pad and keyboard share one surface, so switching device only changes the shapes and legends. Glyphs carry no color, because color means a mic and lime means focus.</p>
+  </header>
+
+  <section class="ctx" aria-label="Glyphs in a hint bar">
+    <h2>In a real hint bar</h2>
+    <div id="contexts" class="ctx"></div>
+  </section>
+
+  <section>
+    <h2>Shape is the control</h2>
+    <div class="shapes" id="shapes"></div>
+  </section>
+
+  <section>
+    <h2>Every action, every device</h2>
+    <div class="tablewrap"><table id="matrix"></table></div>
+    <p>Steam and unknown pads show the Xbox column, as the input map says. Nintendo uses the same shapes with its own letters and + and − symbols.</p>
+  </section>
+
+  <section>
+    <h2>Three sizes, one surface</h2>
+    <div class="sizes" id="sizes"></div>
+    <div class="surfaces" id="surfaces"></div>
+  </section>
+
+  <section>
+    <h2>Rules for new screens</h2>
+    <ol>
+      <li>Every button prompt is an <code>InputGlyph</code>, a <code>HintBar</code> hint or a <code>Button</code> with <code>action</code>. Screens never draw their own chip.</li>
+      <li>Pass an action, never a button name, so the glyph follows the pad family. A literal <code>LT</code> is wrong on a PlayStation pad.</li>
+      <li>Screens never restyle a glyph. Only three sizes and one tone exist: <code>s</code> 30, <code>m</code> 42, <code>l</code> 48, and <code>onAccent</code>, which every glyph on lime must use.</li>
+      <li>Symbols are drawn SVG on a 24 px grid with a 2.6 px round stroke. Never use font characters or emoji for a button.</li>
+      <li>No brand logos and no colored face buttons.</li>
+    </ol>
+  </section>
+</main>
+
+<script>
+const S = {
+  Cross: '<path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"/>',
+  Circle: '<circle cx="12" cy="12" r="6.6"/>',
+  Square: '<rect x="6" y="6" width="12" height="12" rx="1"/>',
+  Triangle: '<path d="M12 4.8 19 17H5Z"/>',
+  Menu: '<path d="M5.5 7.5H18.5M5.5 12H18.5M5.5 16.5H18.5"/>',
+  Options: '<path d="M5.5 7.5H18.5M5.5 12H18.5M5.5 16.5H18.5"/>',
+  View: '<rect x="4.5" y="9.5" width="10" height="10" rx="1.5"/><path d="M9.5 5.5H18a1.5 1.5 0 0 1 1.5 1.5v8.5"/>',
+  Create: '<path d="M12 6.5V15M5.5 10 10 15M18.5 10 14 15"/>',
+  Plus: '<path d="M12 6V18M6 12H18"/>',
+  Minus: '<path d="M6 12H18"/>',
+  'D-pad': '<path d="M9.5 4.5h5v5h5v5h-5v5h-5v-5h-5v-5h5Z"/>',
+  'R-stick': '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/>',
+  Arrows: '<path d="M9 7 12 4 15 7M9 17 12 20 15 17M7 9 4 12 7 15M17 9 20 12 17 15"/>',
+};
+const SHAPE = {
+  A:'face',B:'face',X:'face',Y:'face',Cross:'face',Circle:'face',Square:'face',Triangle:'face',
+  LB:'bumper-l',RB:'bumper-r',L1:'bumper-l',R1:'bumper-r',L:'bumper-l',R:'bumper-r',
+  LT:'trigger',RT:'trigger',L2:'trigger',R2:'trigger',ZL:'trigger',ZR:'trigger',
+  Menu:'system',View:'system',Options:'system',Create:'system',Plus:'system',Minus:'system',
+  'D-pad':'dpad','R-stick':'stick',
+};
+function glyph(label, device, size = 'm', tone = '') {
+  const shape = device === 'key' ? 'key' : (SHAPE[label] || 'face');
+  const sym = S[label];
+  const cls = ['ah-glyph', 'ah-glyph-' + device, 'ah-glyph-' + size];
+  if (sym) cls.push('is-symbol'); else if (label.length === 1) cls.push('is-letter');
+  if (tone) cls.push('is-on-accent');
+  return `<span class="${cls.join(' ')}" data-shape="${shape}" role="img" aria-label="${label}">${sym ? `<svg viewBox="0 0 24 24" aria-hidden="true">${sym}</svg>` : label}</span>`;
+}
+const ACTIONS = [
+  ['Confirm', ['A'], ['Cross'], ['A'], ['Enter']],
+  ['Back', ['B'], ['Circle'], ['B'], ['Esc']],
+  ['Favorite / secondary', ['X'], ['Square'], ['Y'], ['F']],
+  ['Search', ['Y'], ['Triangle'], ['X'], ['/']],
+  ['Previous / next tab', ['LB','RB'], ['L1','R1'], ['L','R'], ['Q','E']],
+  ['Jump page', ['LT','RT'], ['L2','R2'], ['ZL','ZR'], ['PgUp','PgDn']],
+  ['Sort (options)', ['View'], ['Create'], ['Minus'], ['S']],
+  ['Mic check (menu)', ['Menu'], ['Options'], ['Plus'], ['M']],
+  ['Move', ['D-pad'], ['D-pad'], ['D-pad'], ['Arrows']],
+  ['Scroll', ['R-stick'], ['R-stick'], ['R-stick'], ['Home/End']],
+];
+const pair = (labels, device, size) => `<div class="pair">${labels.map(l => glyph(l, device, size)).join('')}</div>`;
+
+const HINTS = (a,b,c,d,e,f) => [['Sing',[a]],['Favorite',[b]],['Search',[c]],['Sort',[d]],['Page',e],['Mic check',[f]]];
+document.getElementById('contexts').innerHTML = [
+  ['Xbox', 'pad', '#3b2152', ['LB','RB'], HINTS('A','X','Y','View',['LT','RT'],'Menu')],
+  ['PlayStation', 'pad', '#123c52', ['L1','R1'], HINTS('Cross','Square','Triangle','Create',['L2','R2'],'Options')],
+  ['Keyboard', 'key', '#1C1924', ['Q','E'], HINTS('Enter','F','/','S',['PgUp','PgDn'],'M')],
+].map(([name, device, bg, tabs, hints]) => `
+  <div class="screen" style="background:${bg}">
+    <div class="screen-top">
+      <span class="screen-tag">${name}</span>
+      <div class="shelf">${glyph(tabs[0], device)}<span>All songs</span><span class="dim">New</span><span class="dim">Duets</span>${glyph(tabs[1], device)}</div>
+    </div>
+    <div class="hints">${hints.map(([t, ks]) => `<div class="hint">${pair(ks, device)}<span>${t}</span></div>`).join('')}</div>
+  </div>`).join('');
+
+document.getElementById('shapes').innerHTML = [
+  ['Face button', 'Circle. The four buttons on the right of a pad.', pair(['A','Cross','Triangle'], 'pad')],
+  ['Bumper', 'Wide shoulder, rounder toward the outside, so a left and right pair bookend a tab row.', pair(['LB','RB','L1','R1'], 'pad')],
+  ['Trigger', 'Narrower and fully arched on top, the shape of a trigger seen from the front.', pair(['LT','RT','L2','R2'], 'pad')],
+  ['System button', 'Capsule with a drawn symbol. The small buttons in the middle of a pad.', pair(['Menu','View','Options','Create'], 'pad')],
+  ['Key', 'Square cap that grows with its word. Letters are larger than words.', pair(['F','/','Enter','PgUp'], 'key')],
+  ['D-pad and stick', 'A round cap holding the control itself. Arrow keys get the same four-way idea.', pair(['D-pad','R-stick'], 'pad') + pair(['Arrows'], 'key')],
+].map(([t, d, r]) => `<div class="shape"><div class="row">${r}</div><b>${t}</b><span>${d}</span></div>`).join('');
+
+document.getElementById('matrix').innerHTML =
+  `<thead><tr><th scope="col">Action</th><th scope="col">Xbox</th><th scope="col">PlayStation</th><th scope="col">Nintendo</th><th scope="col">Keyboard</th></tr></thead><tbody>` +
+  ACTIONS.map(([n, x, p, s, k]) => `<tr><th scope="row">${n}</th><td>${pair(x,'pad')}</td><td>${pair(p,'pad')}</td><td>${pair(s,'pad')}</td><td>${pair(k,'key')}</td></tr>`).join('') + `</tbody>`;
+
+document.getElementById('sizes').innerHTML = [['s','s · 30 px, Button m and compact chips'],['m','m · 42 px, hint bars and tabs'],['l','l · 48 px, Button xl']].map(([z, t]) =>
+  `<div><div class="row">${['A','Cross','LB','L2','Options'].map(l => glyph(l,'pad',z)).join('')}${['Enter','F'].map(l => glyph(l,'key',z)).join('')}</div><span class="over">${t}</span></div>`).join('');
+
+const sample = glyph('A','pad') + glyph('Triangle','pad') + glyph('RB','pad') + glyph('Options','pad') + glyph('Enter','key') + glyph('Q','key');
+document.getElementById('surfaces').innerHTML = [
+  ['#0D0B14','Stage'], ['#211D2B','Raised surface'], ['#7a3b12','Screen color, warm'], ['#1f5e2c','Screen color, green'], ['#845261','Brightest legal screen color, warm'], ['#606358','Brightest legal screen color, gray-green'],
+].map(([bg, t]) => `<div class="swatch" style="background:${bg}"><div class="row">${sample}</div><small>${t}</small></div>`).join('') +
+  `<div class="swatch" style="background:var(--surface)"><div class="lime-btn">${glyph('Cross','pad','m','accent')}<span>Sing</span></div><small>Tone onAccent on lime: primary buttons and focused keyboard keys</small></div>`;
+</script>
+</body>
+</html>

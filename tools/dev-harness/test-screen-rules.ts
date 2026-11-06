@@ -72,13 +72,15 @@ interface Glyph {
   shadow: string;
   color: string;
   weight: string;
+  shape: string;
+  inlineStyle: string;
 }
 
 const glyphs = async () =>
   (await tools.evalJs(`
     return Array.from(document.querySelectorAll('.ah-glyph')).filter((g) => g.getBoundingClientRect().width > 1).map((g) => {
       const s = getComputedStyle(g);
-      const kind = ['ah-glyph-key', 'ah-glyph-pad', 'ah-glyph-mouse'].find((c) => g.classList.contains(c)) || '';
+      const kind = ['ah-glyph-key', 'ah-glyph-pad'].find((c) => g.classList.contains(c)) || '';
       return {
         text: g.textContent.trim(),
         kind,
@@ -88,6 +90,8 @@ const glyphs = async () =>
         shadow: s.boxShadow,
         color: s.color,
         weight: s.fontWeight,
+        shape: g.dataset.shape || '',
+        inlineStyle: g.getAttribute('style') || '',
       };
     });
   `)) as Glyph[];
@@ -127,6 +131,14 @@ async function checkGlyphs(screen: Screen) {
   }
   if (keysAfterMouse.length !== keys.length) fail(screen.name, rule, `${keys.length} key glyphs became ${keysAfterMouse.length}`);
   if (padsAfterMouse.length !== pads.length) fail(screen.name, rule, `${pads.length} pad glyphs became ${padsAfterMouse.length}`);
+
+  // A screen uses the glyph system as it is (doc-6, "Input glyphs"): the three sizes, and no styling of its own.
+  const glyphHeights: Record<string, number> = { 'ah-glyph-s': 30, 'ah-glyph-m': 42, 'ah-glyph-l': 48 };
+  for (const g of [...keys, ...pads]) {
+    if (!g.shape) fail(screen.name, 'glyph system', `"${g.text}" has no shape`);
+    if (g.inlineStyle) fail(screen.name, 'glyph system', `"${g.text}" is styled by the screen: ${g.inlineStyle}`);
+    if (g.height !== glyphHeights[g.size]) fail(screen.name, 'glyph system', `"${g.text}" is ${g.height} px high, ${g.size} is ${glyphHeights[g.size]} px`);
+  }
 
   // Only the shape may differ, so compare glyphs of one size on one screen.
   for (const key of keys) {

@@ -69,8 +69,34 @@ Every interactive component takes `focused` (draw the lime ring because *your* f
 ### Input
 | Component | Notes |
 | --- | --- |
-| `InputGlyph` | Key cap / pad button / mouse label. Pass `action` so the label follows the last-used device. On a lime fill use `tone="onAccent"`. |
-| `HintBar` | Bottom legend, 4–6 hints, most important first (confirm, then favorite/search, then navigation, then back). Short verb labels. `children` = passive status on the right. |
+| `InputGlyph` | Pad button or key cap, see [Input glyphs](#input-glyphs). Pass `action` so the glyph follows the last-used device and pad family. On a lime fill use `tone="onAccent"`. |
+| `HintBar` | Bottom legend, 4–6 hints, most important first (confirm, then favorite/search, then navigation, then back). Short verb labels. A hint takes `action`, or `actions` for a pair such as `jumpPrev` and `jumpNext`. `children` = passive status on the right. |
+
+### Input glyphs
+
+This look is decided. Screens use it as it is, and changing it is a design decision of its own, not part of building a screen. The reference is [the glyph sheet](references/input-glyphs/index.html), and `/?ah-gallery` shows the real component.
+
+Shape says which kind of control, the legend says which one:
+
+| Shape | Control | Examples |
+| --- | --- | --- |
+| Circle | Face button | A, B, X, Y · cross, circle, square, triangle |
+| Wide shoulder, rounder toward the outside | Bumper | LB, RB · L1, R1 · L, R |
+| Narrower, fully arched on top | Trigger | LT, RT · L2, R2 · ZL, ZR |
+| Capsule with a drawn symbol | System button | Menu, View · Options, Create · +, − |
+| Circle holding the control | D-pad and stick | D-pad, R-stick |
+| Square cap that grows with its word | Key | F, /, Enter, PgUp |
+
+Rules:
+
+1. Every button prompt is an `InputGlyph`, a `HintBar` hint or a `Button` with `action`. Screens never draw their own chip.
+2. Pass an action, never a button name, so the glyph follows the pad family. A literal `LT` is wrong on a PlayStation pad.
+3. Screens never restyle a glyph. Sizes are `s` 30, `m` 42 and `l` 48; the one tone is `onAccent`. `pnpm harness:screen-rules` fails on inline styles and other heights.
+4. All glyphs share one flat surface with no border: `--glyph-fill`, a light translucent fill that picks up the color behind it. Only the shape changes between devices. It reads on the stage, surfaces and screen colors, where doc-24 limits how bright a screen color can get (symbols measure at least 3.9:1 on the brightest ones). On a bright fill it does not read, so a glyph on lime uses `tone="onAccent"`, and a new bright surface needs the same check.
+5. Symbols are drawn SVG in `components/input.tsx`, on a 24 px grid with a 2.6 px round stroke. Never use font characters or emoji for a button.
+6. No brand logos and no colored face buttons: color means a mic and lime means focus.
+
+Steam and unknown pads show the Xbox set. A new button goes into `padGlyphs` in `lib.ts` and into the shape and symbol tables in `components/input.tsx`, and onto the sheet.
 
 ### Actions
 | Component | Notes |

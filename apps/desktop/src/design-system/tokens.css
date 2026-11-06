@@ -26,7 +26,7 @@
   --overlay: rgba(13,11,20,0.72);
   --overlay-strong: rgba(13,11,20,0.82);
   --pause-scrim: rgba(13,11,20,0.86);
-  --glyph-on-color: rgba(13,11,20,0.42);
+  --glyph-fill: rgba(245,242,250,0.14);
   --card-veil: rgba(13,11,20,0.56);
   --screen-default: #1C1924;
   --note-target: rgba(245,242,250,0.14);

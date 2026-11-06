@@ -118,7 +118,7 @@ const sessionMemory: LibrarySessionMemory = {
 
 export function LibraryScreen() {
   const { openGetReady, openTab, addToast } = useShell();
-  const { device, glyphDevice } = useInputDevice();
+  const { device } = useInputDevice();
 
   const [shelfCounts, setShelfCounts] = useState<Record<string, number>>({});
   const [activeShelf, setActiveShelf] = useState<string>(sessionMemory.activeShelf);
@@ -989,8 +989,6 @@ export function LibraryScreen() {
       : 'Section'
     : 'Page';
 
-  const jumpKeys = glyphDevice === 'key' ? ['PgUp', 'PgDn'] : ['LT', 'RT'];
-
   const hints: Hint[] =
     focusedZone === 'topline'
       ? [
@@ -1005,7 +1003,7 @@ export function LibraryScreen() {
           { action: 'search', label: 'Search' },
           { action: 'random', label: 'Random', onClick: handleRandom },
           { action: 'options', label: 'Sort' },
-          { keys: jumpKeys, label: jumpLabel },
+          { actions: ['jumpPrev', 'jumpNext'], label: jumpLabel },
         ];
 
   if (typeof window !== 'undefined') {

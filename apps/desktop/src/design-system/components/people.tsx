@@ -256,7 +256,7 @@ export function MicStrip({ mics = [], levels = {}, onOpenMicCheck, className }: 
           onClick={onOpenMicCheck}
           aria-label="Set up mics"
         >
-          <InputGlyph action="menu" size="s" tone="raised" decorative />
+          <InputGlyph action="menu" size="s" decorative />
           <span>Set up mics</span>
         </button>
       </div>

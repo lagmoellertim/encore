@@ -42,17 +42,21 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-icon { display: inline-block; flex-shrink: 0; vertical-align: middle; }
 
 /* ---------- InputGlyph ---------- */
-.ah-glyph { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; background: var(--line-strong); color: var(--ink); font-family: var(--font-sans); font-weight: 800; white-space: nowrap; flex-shrink: 0; }
-.ah-glyph-s { min-width: 30px; height: 30px; padding: 0 7px; font-size: 13px; }
-.ah-glyph-m { min-width: 42px; height: 42px; padding: 0 12px; font-size: 17px; }
-.ah-glyph-l { min-width: 48px; height: 48px; padding: 0 12px; font-size: 18px; }
-.ah-glyph-pad { border-radius: var(--radius-pill); }
-.ah-glyph-key { border-radius: var(--radius-sm); }
-.ah-glyph-mouse { border-radius: var(--radius-sm); font-weight: 700; }
+.ah-glyph { --g: 42px; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex-shrink: 0; height: var(--g); background: var(--glyph-fill); color: var(--ink); font-family: var(--font-sans); font-weight: 800; font-size: calc(var(--g) * 0.42); line-height: 1; white-space: nowrap; }
+.ah-glyph.is-letter { font-size: calc(var(--g) * 0.52); }
+.ah-glyph svg { display: block; width: calc(var(--g) * 0.62); height: calc(var(--g) * 0.62); fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.ah-glyph-s { --g: 30px; }
+.ah-glyph-m { --g: 42px; }
+.ah-glyph-l { --g: 48px; }
 .ah-glyph.is-on-accent { background: var(--on-focus); color: var(--focus); }
-.ah-glyph.is-raised { background: var(--track); }
-/* On the screen color, glyphs take on its hue rather than sitting on it as a solid chip. */
-[data-screen-type="new-stage"] .ah-glyph:not(.is-on-accent):not(.is-raised) { background: var(--glyph-on-color); box-shadow: inset 0 0 0 2px var(--line-faint); }
+/* Shape is the control. See "Input glyphs" in doc-6 before changing any of this. */
+.ah-glyph[data-shape="face"], .ah-glyph[data-shape="dpad"], .ah-glyph[data-shape="stick"] { width: var(--g); border-radius: 50%; }
+.ah-glyph[data-shape="key"] { min-width: var(--g); padding-left: calc(var(--g) * 0.28); padding-right: calc(var(--g) * 0.28); border-radius: calc(var(--g) * 0.24); }
+.ah-glyph[data-shape="key"].is-letter, .ah-glyph[data-shape="key"].is-symbol { padding-left: 0; padding-right: 0; }
+.ah-glyph[data-shape="system"] { width: calc(var(--g) * 1.4); border-radius: calc(var(--g) / 2); }
+.ah-glyph[data-shape="bumper-l"] { width: calc(var(--g) * 1.4); border-radius: calc(var(--g) * 0.6) calc(var(--g) * 0.26) calc(var(--g) * 0.2) calc(var(--g) * 0.2); }
+.ah-glyph[data-shape="bumper-r"] { width: calc(var(--g) * 1.4); border-radius: calc(var(--g) * 0.26) calc(var(--g) * 0.6) calc(var(--g) * 0.2) calc(var(--g) * 0.2); }
+.ah-glyph[data-shape="trigger"] { width: calc(var(--g) * 1.16); border-radius: calc(var(--g) * 0.58) calc(var(--g) * 0.58) calc(var(--g) * 0.16) calc(var(--g) * 0.16); }
 
 /* ---------- HintBar ---------- */
 .ah-hintbar { display: flex; align-items: center; gap: 40px; border-top: 2px solid var(--line-faint); padding-top: 20px; min-height: 62px; box-sizing: border-box; }

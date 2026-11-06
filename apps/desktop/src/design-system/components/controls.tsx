@@ -1,6 +1,6 @@
 import type { ChangeEventHandler, ReactNode } from 'react';
 import { useDevice } from '../InputDevice';
-import { clamp, cx, type Device } from '../lib';
+import { clamp, cx, type Device, type GlyphAction } from '../lib';
 import { IconButton } from './actions';
 import { Icon, type IconProps } from './foundations';
 import { InputGlyph } from './input';
@@ -154,8 +154,8 @@ export function SearchField({ value, defaultValue, onChange, placeholder, count,
 
 export interface KeyButtonProps {
   label?: ReactNode;
-  /** Shortcut glyph shown on the key (wide keys like Space drop any Y glyph). */
-  glyph?: string;
+  /** Pad shortcut shown on the key, so it follows the pad family (LT on Xbox, L2 on PlayStation). */
+  action?: GlyphAction;
   device?: Device;
   icon?: IconProps['name'];
   focused?: boolean;
@@ -167,9 +167,9 @@ export interface KeyButtonProps {
 }
 
 /** On-screen keyboard key for pad text entry. */
-export function KeyButton({ label, glyph, device: explicit, icon, focused, span, onPress, ariaLabel, className }: KeyButtonProps) {
+export function KeyButton({ label, action, device: explicit, icon, focused, span, onPress, ariaLabel, className }: KeyButtonProps) {
   const device = useDevice(explicit);
-  const wide = !!(glyph || icon || (label && String(label).length > 2));
+  const wide = !!(action || icon || (label && String(label).length > 2));
   return (
     <button
       type="button"
@@ -178,7 +178,7 @@ export function KeyButton({ label, glyph, device: explicit, icon, focused, span,
       onClick={onPress}
       aria-label={ariaLabel}
     >
-      {glyph ? <InputGlyph label={glyph} device={device} tone="raised" decorative /> : null}
+      {action ? <InputGlyph action={action} device={device} tone={focused ? 'onAccent' : undefined} decorative /> : null}
       {icon ? <Icon name={icon} size={30} /> : null}
       {label}
     </button>

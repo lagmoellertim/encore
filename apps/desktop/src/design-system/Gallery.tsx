@@ -16,6 +16,14 @@ const SONGS: Song[] = [
   { title: 'Slow Satellites', artist: 'Marlow', year: 1997, art: { bg: '#1E3D2F', fg: '#FFB3C7', cx: 62 } },
 ];
 
+const GLYPH_ACTIONS = ['confirm', 'back', 'secondary', 'search', 'prev', 'next', 'jumpPrev', 'jumpNext', 'options', 'menu', 'move', 'scroll'] as const;
+const GLYPH_ROWS = [
+  { name: 'Xbox', device: 'pad', family: 'xbox' },
+  { name: 'PlayStation', device: 'pad', family: 'playstation' },
+  { name: 'Nintendo', device: 'pad', family: 'nintendo' },
+  { name: 'Keyboard', device: 'key', family: undefined },
+] as const;
+
 export default function Gallery() {
   const [galleryMode, setGalleryMode] = useState<'components' | 'focus'>(() => {
     const params = new URLSearchParams(window.location.search);
@@ -231,7 +239,8 @@ export default function Gallery() {
               <KeyButton label="A" />
               <KeyButton label="B" />
               <KeyButton label="C" focused />
-              <KeyButton label="Space" span={3} />
+              <KeyButton label="Space" span={3} action="jumpNext" />
+              <KeyButton label="Delete" span={3} action="secondary" focused />
               <KeyButton label="Done" span={2} />
               <Button variant="secondary" size="m" onClick={() => setOverlayOpen(true)}>
                 Open Overlay Demo
@@ -252,18 +261,25 @@ export default function Gallery() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 24, alignItems: 'center' }}>
-            {(['xbox', 'playstation', 'nintendo', 'generic'] as const).map((fam) => (
-              <div key={fam} style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface)', padding: '8px 16px', borderRadius: 'var(--radius-pill)' }}>
-                <span className="ah-text-overline" style={{ opacity: 0.6 }}>{fam}</span>
-                <InputGlyph action="confirm" device="pad" family={fam} size="s" />
-                <InputGlyph action="back" device="pad" family={fam} size="s" />
-                <InputGlyph action="secondary" device="pad" family={fam} size="s" />
-                <InputGlyph action="search" device="pad" family={fam} size="s" />
-                <InputGlyph action="options" device="pad" family={fam} size="s" />
-                <InputGlyph action="menu" device="pad" family={fam} size="s" />
+          {/* Input glyphs: the reference is docs/design/references/input-glyphs/index.html */}
+          <div style={{ display: 'grid', gap: 16 }}>
+            <span className="ah-text-title-m">InputGlyph</span>
+            {GLYPH_ROWS.map((row) => (
+              <div key={row.name} style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', background: 'var(--surface)', padding: '12px 20px', borderRadius: 'var(--radius-md)' }}>
+                <span className="ah-text-overline" style={{ width: 150 }}>{row.name}</span>
+                {GLYPH_ACTIONS.map((a) => <InputGlyph key={a} action={a} device={row.device} family={row.family} />)}
               </div>
             ))}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              {(['s', 'm', 'l'] as const).map((size) => (
+                <span key={size} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <InputGlyph action="confirm" device="pad" family="playstation" size={size} />
+                  <InputGlyph action="prev" device="pad" family="xbox" size={size} />
+                  <InputGlyph action="confirm" device="key" size={size} />
+                </span>
+              ))}
+              <Button action="confirm" device="pad" family="playstation">Sing</Button>
+            </div>
           </div>
         </div>
       </Screen>
