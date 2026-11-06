@@ -3,9 +3,8 @@ use crate::rescan::RescanBatch;
 use crate::schema::{
     BestScoreInfo, FavoriteRecord, LibraryFolderRecord, LibraryPositionArgs, LibraryQueryArgs,
     LibraryQueryResult, LibrarySection, LibrarySectionArgs, MicRecord, ScoreRecord,
-    SearchMatchField, ShelfInfo, SongDetail, SongPrefsRecord, SongRecord, SongStatus, SongSummary,
+    ShelfInfo, SongDetail, SongPrefsRecord, SongRecord, SongStatus, SongSummary,
 };
-use crate::search::{SearchIndex, SqliteSearchIndex};
 use crate::settings::{Settings, SettingsPatch};
 use crate::StoreError;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -1349,31 +1348,11 @@ fn get_sort_order_sql(sort: &str) -> &'static str {
     }
 }
 
-type SearchHitMap = HashMap<String, (SearchMatchField, Option<String>, f64)>;
-
 fn build_library_where(
-    conn: &rusqlite::Connection,
+    _conn: &rusqlite::Connection,
     shelf: &str,
-    text: Option<&str>,
-) -> Result<(String, Vec<rusqlite::types::Value>, Option<SearchHitMap>), StoreError> {
+) -> Result<(String, Vec<rusqlite::types::Value>), StoreError> {
     let now = chrono::Utc::now().timestamp();
-    let search_index = SqliteSearchIndex;
-
-    let search_hits = if let Some(t) = text {
-        let trimmed = t.trim();
-        if !trimmed.is_empty() {
-            let hits = search_index.search(conn, trimmed, 1000)?;
-            if hits.is_empty() {
-                return Ok(("WHERE 1 = 0".to_string(), Vec::new(), None));
-            }
-            Some(hits)
-        } else {
-            None
-        }
-    } else {
-        None
-    };
-
     let mut where_clauses = vec![
         "s.status = 'ok'".to_string(),
         "s.duplicate_of IS NULL".to_string(),
@@ -1410,28 +1389,13 @@ fn build_library_where(
         params.push(lang.to_string().into());
     }
 
-    let search_hit_map = if let Some(ref hits) = search_hits {
-        let ids_placeholders = (0..hits.len()).map(|_| "?").collect::<Vec<_>>().join(",");
-        where_clauses.push(format!("s.id IN ({})", ids_placeholders));
-        for h in hits {
-            params.push(h.song_id.clone().into());
-        }
-        let map = hits
-            .iter()
-            .map(|h| (h.song_id.clone(), (h.field, h.snippet.clone(), h.rank)))
-            .collect();
-        Some(map)
-    } else {
-        None
-    };
-
     let where_sql = if where_clauses.is_empty() {
         String::new()
     } else {
         format!("WHERE {}", where_clauses.join(" AND "))
     };
 
-    Ok((where_sql, params, search_hit_map))
+    Ok((where_sql, params))
 }
 
 impl Store {
@@ -1441,8 +1405,136 @@ impl Store {
     ) -> Result<LibraryQueryResult, StoreError> {
         let args = args.clone();
         self.with_conn(move |conn| {
-            let (where_sql, params, search_hit_map) =
-                build_library_where(conn, &args.shelf, args.text.as_deref())?;
+            if let Some(ref text) = args.text {
+                let trimmed = text.trim();
+                if !trimmed.is_empty() {
+                    let hits = crate::search::search_catalog(conn, trimmed)?;
+                    let total = hits.len() as u32;
+                    if total == 0 {
+                        return Ok(LibraryQueryResult {
+                            songs: Vec::new(),
+                            total: 0,
+                        });
+                    }
+
+                    let offset = args.offset as usize;
+                    let limit = args.limit as usize;
+                    if offset >= hits.len() {
+                        return Ok(LibraryQueryResult {
+                            songs: Vec::new(),
+                            total,
+                        });
+                    }
+
+                    let end = (offset + limit).min(hits.len());
+                    let page_hits = &hits[offset..end];
+
+                    let page_ids: Vec<&str> = page_hits.iter().map(|h| h.song_id.as_str()).collect();
+                    let placeholders = (0..page_ids.len()).map(|_| "?").collect::<Vec<_>>().join(",");
+                    let sql = format!(
+                        "SELECT
+                            s.id, s.txt_path, s.title, s.artist, s.duration_ms, s.cover_path,
+                            s.video_path, s.audio_path, s.has_vocals_stem, s.preview_start_ms,
+                            s.genre, s.year, s.language, s.has_golden, s.is_duet, s.broken_reason,
+                            EXISTS (SELECT 1 FROM favorites f WHERE f.song_id = s.id) as is_fav,
+                            s.edition, s.has_video, s.p1_name, s.p2_name, s.screen_color
+                         FROM songs s
+                         WHERE s.id IN ({});",
+                        placeholders
+                    );
+
+                    let mut stmt = conn.prepare(&sql)?;
+                    let mut song_map = HashMap::new();
+                    let rows = stmt.query_map(rusqlite::params_from_iter(page_ids.iter()), |r| {
+                        let id: String = r.get(0)?;
+                        let path: String = r.get(1)?;
+                        let title: String = r.get(2)?;
+                        let artist: String = r.get(3)?;
+                        let duration_ms: f64 = r.get(4)?;
+                        let cover_path: Option<String> = r.get(5)?;
+                        let video_path: Option<String> = r.get(6)?;
+                        let audio_path: String = r.get(7)?;
+                        let has_vocals_int: i32 = r.get(8)?;
+                        let preview_start_ms: Option<f64> = r.get(9)?;
+                        let genre: Option<String> = r.get(10)?;
+                        let year: Option<u32> = r.get(11)?;
+                        let language: Option<String> = r.get(12)?;
+                        let has_golden_int: i32 = r.get(13)?;
+                        let is_duet_int: i32 = r.get(14)?;
+                        let broken_reason: Option<String> = r.get(15)?;
+                        let is_fav_int: i32 = r.get(16)?;
+                        let edition: Option<String> = r.get(17)?;
+                        let has_video_int: i32 = r.get(18)?;
+                        let p1_name: Option<String> = r.get(19)?;
+                        let p2_name: Option<String> = r.get(20)?;
+                        let screen_color: Option<String> = r.get(21)?;
+
+                        Ok((
+                            id, path, title, artist, duration_ms, cover_path, video_path,
+                            audio_path, has_vocals_int != 0, preview_start_ms, genre, year,
+                            language, has_golden_int != 0, is_duet_int != 0, broken_reason,
+                            is_fav_int != 0, edition, has_video_int != 0, p1_name, p2_name, screen_color,
+                        ))
+                    })?;
+
+                    for item in rows {
+                        let (
+                            id, path, title, artist, duration_ms, cover_path, video_path,
+                            audio_path, has_vocals, preview_start_ms, genre, year,
+                            language, has_golden, is_duet, broken_reason, is_fav,
+                            edition, has_video, p1_name, p2_name, screen_color,
+                        ) = item?;
+
+                        let vocals = if has_vocals { Some(audio_path.clone()) } else { None };
+                        let preview_mp3 = Some(audio_path.clone());
+
+                        let summary = SongSummary {
+                            id: id.clone(),
+                            path,
+                            title,
+                            artist,
+                            bpm: 120.0,
+                            duration_ms,
+                            cover: cover_path,
+                            video: video_path,
+                            mp3: Some(audio_path),
+                            vocals,
+                            preview_mp3,
+                            preview_start_ms,
+                            genre,
+                            year,
+                            language,
+                            edition,
+                            has_video,
+                            note_count: 0,
+                            has_golden_notes: has_golden,
+                            is_duet,
+                            p1_name,
+                            p2_name,
+                            is_favorite: is_fav,
+                            broken_reason,
+                            screen_color,
+                            title_matches: Vec::new(),
+                            artist_matches: Vec::new(),
+                        };
+                        song_map.insert(id, summary);
+                    }
+
+                    let mut songs = Vec::with_capacity(page_hits.len());
+                    for hit in page_hits {
+                        if let Some(mut song) = song_map.remove(&hit.song_id) {
+                            song.title_matches = hit.title_matches.clone();
+                            song.artist_matches = hit.artist_matches.clone();
+                            songs.push(song);
+                        }
+                    }
+
+                    return Ok(LibraryQueryResult { songs, total });
+                }
+            }
+
+            let (where_sql, params) =
+                build_library_where(conn, &args.shelf)?;
 
             // 1. Count query
             let count_sql = format!("SELECT COUNT(*) FROM songs s {}", where_sql);
@@ -1521,16 +1613,6 @@ impl Store {
                     edition, has_video, p1_name, p2_name, screen_color,
                 ) = item?;
 
-                let (match_field, match_snippet) = if let Some(ref hit_map) = search_hit_map {
-                    if let Some((f, snip, _)) = hit_map.get(&id) {
-                        (Some(*f), snip.clone())
-                    } else {
-                        (None, None)
-                    }
-                } else {
-                    (None, None)
-                };
-
                 let vocals = if has_vocals { Some(audio_path.clone()) } else { None };
                 let preview_mp3 = Some(audio_path.clone());
 
@@ -1560,20 +1642,9 @@ impl Store {
                     is_favorite: is_fav,
                     broken_reason,
                     screen_color,
-                    match_field,
-                    match_snippet,
+                    title_matches: Vec::new(),
+                    artist_matches: Vec::new(),
                 });
-            }
-
-            // If search was performed and default sort 'title' was used, rank by search score
-            if let Some(ref hit_map) = search_hit_map {
-                if args.sort == "title" {
-                    songs.sort_by(|a, b| {
-                        let rank_a = hit_map.get(&a.id).map(|(_, _, r)| *r).unwrap_or(0.0);
-                        let rank_b = hit_map.get(&b.id).map(|(_, _, r)| *r).unwrap_or(0.0);
-                        rank_b.partial_cmp(&rank_a).unwrap_or(std::cmp::Ordering::Equal)
-                    });
-                }
             }
 
             Ok(LibraryQueryResult { songs, total })
@@ -1586,7 +1657,7 @@ impl Store {
     ) -> Result<Vec<LibrarySection>, StoreError> {
         let args = args.clone();
         self.with_conn(move |conn| {
-            let (where_sql, params, _) = build_library_where(conn, &args.shelf, args.text.as_deref())?;
+            let (where_sql, params) = build_library_where(conn, &args.shelf)?;
 
             match args.sort.as_str() {
                 "relevance" | "most_sung" | "last_played" => Ok(Vec::new()),
@@ -1758,7 +1829,7 @@ impl Store {
     ) -> Result<Option<u32>, StoreError> {
         let args = args.clone();
         self.with_conn(move |conn| {
-            let (where_sql, mut params, _) = build_library_where(conn, &args.shelf, None)?;
+            let (where_sql, mut params) = build_library_where(conn, &args.shelf)?;
             let order_sql = get_sort_order_sql(&args.sort);
 
             let sql = format!(
@@ -1789,7 +1860,7 @@ impl Store {
         let shelf = shelf.to_string();
         let current_id = current_song_id.map(|s| s.to_string());
         self.with_conn(move |conn| {
-            let (mut where_sql, mut params, _) = build_library_where(conn, &shelf, None)?;
+            let (mut where_sql, mut params) = build_library_where(conn, &shelf)?;
             if where_sql.is_empty() {
                 where_sql = "WHERE s.broken_reason IS NULL".to_string();
             } else {
@@ -2723,9 +2794,9 @@ mod tests {
             .unwrap();
         assert_eq!(q_search_title.total, 1);
         assert_eq!(q_search_title.songs[0].id, "song-1");
-        assert_eq!(q_search_title.songs[0].match_field, Some(SearchMatchField::Title));
+        assert_eq!(q_search_title.songs[0].title_matches, vec![(0, 5)]);
 
-        // 11. Text search: artist substring
+        // 11. Text search: artist substring / word part
         let q_search_artist = store
             .library_query(&LibraryQueryArgs {
                 shelf: "all".to_string(),
@@ -2737,9 +2808,9 @@ mod tests {
             .unwrap();
         assert_eq!(q_search_artist.total, 1);
         assert_eq!(q_search_artist.songs[0].id, "song-2");
-        assert_eq!(q_search_artist.songs[0].match_field, Some(SearchMatchField::Artist));
+        assert!(!q_search_artist.songs[0].artist_matches.is_empty());
 
-        // 12. Text search: lyrics word
+        // 12. Text search: lyrics are NOT matched in v1 search
         let q_search_lyrics = store
             .library_query(&LibraryQueryArgs {
                 shelf: "all".to_string(),
@@ -2749,10 +2820,8 @@ mod tests {
                 limit: 10,
             })
             .unwrap();
-        assert_eq!(q_search_lyrics.total, 1);
-        assert_eq!(q_search_lyrics.songs[0].id, "song-3");
-        assert_eq!(q_search_lyrics.songs[0].match_field, Some(SearchMatchField::Lyrics));
-        assert!(q_search_lyrics.songs[0].match_snippet.is_some());
+        assert_eq!(q_search_lyrics.total, 0);
+        assert!(q_search_lyrics.songs.is_empty());
 
         // 13. Test library_shelves()
         let shelves = store.library_shelves().unwrap();

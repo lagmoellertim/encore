@@ -20,7 +20,6 @@ export type {
   BestScoreInfo,
   SongDetail,
   ShelfInfo,
-  SearchMatchField,
   LibraryQueryArgs,
   LibraryQueryResult,
   LibraryScanProgressEvent,
@@ -55,6 +54,8 @@ export type {
 } from './ipc';
 
 export type { AudioEngineState, BusGains } from './ipc/debug_bindings';
+
+export type SearchMatchField = 'title' | 'artist' | 'lyrics';
 
 import type { PitchResult as RustPitchResult } from './ipc';
 

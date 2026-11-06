@@ -159,8 +159,10 @@ pub struct SongSummary {
     pub is_favorite: bool,
     pub broken_reason: Option<String>,
     pub screen_color: Option<String>,
-    pub match_field: Option<SearchMatchField>,
-    pub match_snippet: Option<String>,
+    #[serde(default)]
+    pub title_matches: Vec<(usize, usize)>,
+    #[serde(default)]
+    pub artist_matches: Vec<(usize, usize)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
