@@ -28,7 +28,7 @@ Why it was needed: the guidelines, the concept and the code disagreed.
 
 1. **The pad decides.** Every action has exactly one pad button. Keyboard and mouse get the same set of actions, never more. A party mostly uses one controller passed around, or a wireless keyboard on the couch.
 2. **Buttons by position, labels by controller family.** Read buttons through the browser's standard gamepad mapping (bottom / right / left / top face, shoulders, triggers, View, Menu). Show the labels of the controller in hand.
-3. **Each button means the same everywhere.** Context changes *what* gets confirmed or which list is jumped, never the meaning of a button. Two exceptions: Menu pauses during a song, and Menu means Random on the Library, where Mic check isn't reachable.
+3. **Each button means the same everywhere.** Context changes *what* gets confirmed or which list is jumped, never the meaning of a button. Three exceptions: Menu pauses during a song, Menu means Random on the Library, where Mic check isn't reachable, and LT/RT are *123*/*ABC* and Space on the on-screen keyboard.
 4. **No holds, no combos, no stick clicks** in v1. They're hard to discover, and stick clicks are easy to hit by accident.
 5. **Keyboard shortcuts are single, mnemonic keys.** Typing goes into a text field only when one is focused. The pad has to open search with a button anyway, so the keyboard does the same.
 
@@ -64,7 +64,7 @@ Why it was needed: the guidelines, the concept and the code disagreed.
 **Rules from the review** (2026-11-02)
 
 - **Top face is always Search.** No screen gives it another meaning. Get Ready's *Preview in this key* is an ordinary button; in Get Songs, A on a result opens its details, and *Get* is a button there.
-- **On-screen keyboard:** X deletes (secondary) and LB/RB move the text cursor (previous/next). Space and *Done* are keys on the grid; Y stays Search and Menu stays Mic check. Right or *Done* moves into the results, Back closes search.
+- **On-screen keyboard:** X deletes (secondary), LB/RB move the text cursor (previous/next), LT switches between letters and digits, and RT adds a space. Space, Delete, *123*/*ABC* and *Done* are also keys on the grid. Y returns from results to the keyboard and does nothing on the grid. Menu does nothing in search. Right or *Done* moves into the results. Back from results returns to the keyboard, and Back from the keyboard closes search. See the [Search Overlay spec](../screens/doc-25%20-%20Search-Overlay-Spec.md).
 - **No keyboard combos** apart from Cmd/Ctrl+F. Get Ready has no Cmd/Ctrl+Enter: focus already starts on Start when the defaults are complete.
 - **Pause menu:** Back and Menu both resume (with the count-in), the same as choosing *Resume*.
 

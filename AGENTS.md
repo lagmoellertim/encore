@@ -197,7 +197,7 @@ Mics are physical input channels numbered 1, 2, ... and owned by Rust (`apps/des
   - Routes: Tabs (`library`, `get-songs` [hidden until Phase 3], `settings`), `get-ready(songId)`, `sing(setup)`, and `results(resultId)`.
   - Overlays: LIFO stack (`search`, `mic-check`, `players`, `downloads`), plus auto-dismissing floating toasts.
   - Invalid transitions are impossible by type (`ValidTransition<From>`).
-  - Back navigation contract: Back on a tab other than Library -> Library; Back on Library -> does nothing; Back on `get-ready` / `results` -> Library; Back always pops the top overlay first.
+  - Back navigation contract: Back on a tab other than Library -> Library; Back on Library -> does nothing; Back on `get-ready` -> where it was opened from (Library, or search with its query); Back on `results` -> Library; Back always pops the top overlay first.
 - **Stage vs Legacy Screens:**
   - New routes render inside `<Stage>` with an empty header slot and a `HintBar` slot fed by the active route.
   - Legacy routes render full-window outside `<Stage>` and keep their own chrome (`SongSelectionStage`, `ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `ConsoleSettingsDeck`).
@@ -228,7 +228,7 @@ All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guide
 2. Build it inside `<Stage>` + `<Screen>` with design-system components; show a `HintBar`. Missing a component? Add it to the design system first.
 3. Check it in the gallery (`/?ah-gallery`) and in the full app; walk the Definition of Done (incl. 1, 2, 4 and 8 singers).
 
-**Screen specs:** [Shell](docs/screens/doc-8%20-%20Shell-Screen-Spec.md) is approved. The older specs (song select, search, who's singing, singing, settings) are in `docs/screens/superseded/`, tagged `superseded`: [UX Concept](docs/product/doc-1%20-%20UX-Concept.md) overrides them, and each is replaced when its screen is rebuilt. Results, player management, mic identify, first-run, loading and error states are described in the [UX Concept](docs/product/doc-1%20-%20UX-Concept.md).
+**Screen specs:** [Shell](docs/screens/doc-8%20-%20Shell-Screen-Spec.md), [Library](docs/screens/doc-24%20-%20Library-Screen-Spec.md) and [Search Overlay](docs/screens/doc-25%20-%20Search-Overlay-Spec.md) are approved. The older specs (song select, search, who's singing, singing, settings) are in `docs/screens/superseded/`, tagged `superseded`: [UX Concept](docs/product/doc-1%20-%20UX-Concept.md) overrides them, and each is replaced when its screen is rebuilt. Results, player management, mic identify, first-run, loading and error states are described in the [UX Concept](docs/product/doc-1%20-%20UX-Concept.md).
 
 **Legacy screens** (`ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `ConsoleSettingsDeck`, overlays; song select is mid-migration) still use the old Royal Indigo look; their specs are in `docs/screens/legacy/`. Don't extend that look; migrate a screen to its new spec when you change it substantially.
 

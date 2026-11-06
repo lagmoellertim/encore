@@ -119,7 +119,7 @@ Rules:
 
 - **The header is not in the focus graph**, except the Library's top line, which its spec defines. Up from the top row of content does nothing. Tabs switch only with LB/RB · Q/E · click; the mic strip opens only with Menu · M · click.
 - **Tabs don't wrap.** LB on the first tab and RB on the last do nothing.
-- **Back** pops the top overlay first. With no overlay: on Get songs or Settings → Library; on Library → nothing; on Get Ready → Library; on Results → Library (same as *Back to library*). No exit by Back; quitting lives in Settings › About and the window's close button.
+- **Back** pops the top overlay first. With no overlay: on Get songs or Settings → Library; on Library → nothing; on Get Ready → where it was opened from: the Library, or search with its query; on Results → Library (same as *Back to library*). No exit by Back; quitting lives in Settings › About and the window's close button.
 - While an overlay is open, LB/RB/Q/E and the screen's shortcuts go to the overlay, never to the screen underneath.
 
 **Hint bar per route** (the screen specs refine their own rows; this is the frame's default):
@@ -134,8 +134,8 @@ Rules:
 | Sing | none |
 | Pause overlay | Ⓐ Select · Ⓑ Resume |
 | Results | Ⓐ (focused action) · ☰ Mic check · Ⓑ Back to library |
-| Search overlay, on-screen keyboard | Ⓐ Type · Ⓧ Delete · LB/RB Cursor · Ⓑ Close |
-| Search overlay, results | Ⓐ Sing · Ⓨ Search · Ⓑ Close |
+| Search overlay, on-screen keyboard | Ⓐ Type · Ⓧ Delete · RT Space · LT 123 or ABC · LB/RB Cursor · Ⓑ Close |
+| Search overlay, results | Ⓐ Sing · Ⓧ Favorite · LT/RT Page · Ⓨ Ⓑ Keyboard |
 | Mic check overlay | Ⓐ (focused action) · Ⓑ Close |
 | Confirm dialog | Ⓐ (focused option) · Ⓑ Cancel |
 
@@ -146,7 +146,7 @@ Glyphs follow the last input used. For mouse users the bar shows the same labels
 - **Initial focus on entry:** owned by each screen; the shell never holds focus.
 - **Focus order / regions:** header excluded. Content region, then overlays as their own focus scope.
 - **Focus memory:** each tab keeps its focus, scroll, filters and sort for the session (concept principle 7). Switching tabs restores them; it doesn't reset.
-- **Overlays:** one at a time, plus a confirm dialog on top of it. An overlay takes focus on open and gives it back to exactly where it was on close. Opening another overlay from inside one (Menu in Search → Mic check) **replaces** it; Back then returns to the screen underneath, not to the replaced overlay. Menu in Mic check closes it. A confirm dialog blocks every other overlay until answered.
+- **Overlays:** one at a time, plus a confirm dialog on top of it. An overlay takes focus on open and gives it back to exactly where it was on close. Opening another overlay from inside one **replaces** it; Back then returns to the screen underneath, not to the replaced overlay. Menu in Mic check closes it. A confirm dialog blocks every other overlay until answered.
 - **Disappearing focus:** if the focused item vanishes under an overlay (a song removed by a rescan), the screen applies its own nearest-neighbour rule when the overlay closes.
 
 ## Toasts

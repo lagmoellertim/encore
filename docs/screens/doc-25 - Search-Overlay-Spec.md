@@ -6,13 +6,13 @@ created_date: '2026-11-06T12:00:00Z'
 updated_date: '2026-11-06T12:00:00Z'
 tags:
   - spec
-  - draft
+  - approved
 ---
 # Screen: Search overlay
 
 > Find a song in the whole library by typing, from the Library. Derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md) §5.2 and decided by the product owner on 2026-11-06 in bd-p2.18, through prototype review. Decision bd-m00 sets the typo rules. Rules: [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md). Components: [Design System](../design/doc-6%20-%20Design-System.md). Where this spec differs from another document, see "Changes to other documents".
 
-**Status:** draft, not approved · planned · **Reference:** [interactive prototype](references/search/index.html). Its source solves ranking and typo matching (`match.js`, to be rebuilt in Rust), keyboard navigation with wide keys, and focus and Back between the keyboard, field and results. Its Library and Get Ready are stand-ins, and it plays no sound. Serve it over http, for example with the `screen-references` entry in `.claude/launch.json`.
+**Status:** approved 2026-11-06 · planned (bd-p2.22) · **Reference:** [interactive prototype](references/search/index.html). Its source solves ranking and typo matching (`match.js`, to be rebuilt in Rust), keyboard navigation with wide keys, and focus and Back between the keyboard, field and results. Its Library and Get Ready are stand-ins, and it plays no sound. Serve it over http, for example with the `screen-references` entry in `.claude/launch.json`.
 
 ## Purpose
 
@@ -97,7 +97,7 @@ The bottom row stays in place on both layers, so the focused key doesn't jump. A
 | 3 | Part of a title or artist word | Play count, then title |
 | 4 | Typo | Closeness, then play count, then title |
 
-**Typos (bd-m00).** Allowed per query word, compared with whole title and artist words: under 4 letters none, 4 to 7 letters one, 8 or more two. A typo is a missing, extra or wrong letter, or two neighboring letters swapped. A correct query's exact matches never change order, and typo matches only follow them. Typo rows look like any other, with the closest word highlighted in full.
+**Typos (bd-m00).** Allowed per query word, compared with whole title and artist words: under 4 letters none, 4 to 7 letters one, 8 or more two. A typo is a missing, extra or wrong letter, or two neighboring letters swapped. A correct query's exact matches never change order, and typo matches only follow them. Words are compared whole, so a part-typed misspelling such as `bohema` finds nothing until the word is finished. Typo rows look like any other, with the closest word highlighted in full.
 
 **Results.** All matches in a scrolling list with a live count and no cap.
 
@@ -169,6 +169,7 @@ This overlay shows no mics or players, so 1, 2, 4 or 8 singers and any party siz
 | Broken song | Stays listed and dimmed. Selecting it shows the Library's toast with the reason and doesn't open Get Ready. |
 | Long title or artist | One line each, with an ellipsis |
 | Long query | The field scrolls horizontally to keep the cursor visible |
+| Empty library | Search still opens, with an empty results area, until bd-p2.19 decides otherwise. |
 | Search online | Not built before Phase 3: no row exists, hidden or focusable, until then. |
 
 ## Copy
@@ -205,13 +206,14 @@ This overlay shows no mics or players, so 1, 2, 4 or 8 singers and any party siz
 
 ## Changes to other documents
 
-To apply when this spec is approved.
+Applied on 2026-11-06, when this spec was approved.
 
 | Document | Change |
 | --- | --- |
 | [UX Concept](../product/doc-1%20-%20UX-Concept.md) §5.2 and decisions table | Title and artist only, no lyrics; typo tolerance per bd-m00; no suggestions row; Search icon instead of a field to click; the "Search online" row arrives in Phase 3 instead of always being there |
 | [Roadmap](../product/doc-2%20-%20Roadmap.md) | Drop typo tolerance from the Later list; add lyrics search and suggestions to it |
 | [Input Map](../product/doc-3%20-%20Input-Map-and-Domain-Model.md) | On the on-screen keyboard, LT switches layers and RT types a space, as an exception to "each button means the same everywhere". Menu does nothing in search. Space and the layer switch have pad shortcuts as well as keys. |
+| [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md) | The same Input Map rules, which it repeats |
 | [Shell spec](doc-8%20-%20Shell-Screen-Spec.md) | The two search hint rows. Menu in Search no longer opens Mic check. Back from Get Ready can return to search. |
 | [Design System](../design/doc-6%20-%20Design-System.md) | `KeyButton`, `SearchField`, `SongRow`, and new `OnScreenKeyboard` |
 | [Library spec](doc-24%20-%20Library-Screen-Spec.md) | Point search at this spec, and remove the `QuickJumpOverlay` stand-in once this is built |
@@ -238,23 +240,17 @@ To apply when this spec is approved.
 17. Opening and closing search has a very short, undistracting animation.
 18. On the on-screen keyboard LT is `123`/`ABC` and RT is Space, even though they page in results. This is an accepted exception to "each button means the same everywhere".
 19. Every word in a query must match, exactly or as a typo, and a song takes the tier of its worst-matching word. Partial matches aren't listed.
-
-## To confirm in this review
-
-Chosen while building the prototype and not yet decided by the product owner. Each stands unless changed.
-
-| Choice | Reason |
-| --- | --- |
-| Enter in the field moves into the results | Enter has no other job there, and it doesn't start a song by accident. |
-| LT/RT and PgUp/PgDn page five rows | About one screen of results |
-| Rows and field use `card-veil`, not the kit's `surface` | Lets the screen color show through, like the Library's card |
-| The fade lasts about 120 ms | "Very short": long enough to soften the cut, too short to delay typing |
-| Keys are 72 px, not the kit's 88 px | The first, larger keys looked too big in review; 72 px hasn't been judged from 3 m |
-| Right stick and Home/End scroll results; a removed song moves focus to the next one | Follows the Library's rules; not in the prototype |
-| Hovering a row previews without taking focus from the field | Otherwise a resting pointer swallows typing |
-| Symbols on the digits layer | Punctuation is ignored in matching, so these only make the query look right |
+20. Typos are compared with whole words, so a part-typed misspelling finds nothing until the word is finished. Revisit if it feels wrong in play.
+21. Search still opens on an empty library, with an empty results area, until bd-p2.19 decides otherwise.
+22. Enter in the field moves into the results.
+23. LT/RT and PgUp/PgDn page five rows in results. The right stick and Home/End scroll them, as on the Library.
+24. Rows and the field use `card-veil` instead of the kit's `surface`, so the screen color shows through.
+25. Keys are 72 px instead of the kit's 88 px. Judge this from 3 m when it's built.
+26. The fade lasts about 120 ms.
+27. With the field focused, hovering a row previews it without taking focus, so the field keeps taking letters.
+28. If a rescan removes the focused song, focus goes to the next one, as on the Library.
+29. The digits layer has a few symbols, which matching ignores, so the query looks as typed.
 
 ## Open questions
 
-1. **Typos in a part-typed word.** Typos are compared with whole words, so `bohemain` finds Bohemian Rhapsody but `bohema`, on the way there, shows "No songs match". Matching typos against the start of a word would avoid that, at the cost of more loose matches and more work at 10,000 songs. Recommendation: keep whole words for v1, as bd-m00 says, and revisit if it feels wrong in play.
-2. **Search on an empty library.** Should the Search icon and Y still open it? This overlaps bd-p2.19. Recommendation: leave them working, with an empty results area, until bd-p2.19 decides.
+None.
