@@ -21,6 +21,10 @@ html,body{margin:0;height:100%;background:#050409;font-family:Manrope,system-ui,
 #bg0{position:absolute;inset:0}
 .layer{position:absolute;inset:0;display:none}
 .layer.on{display:block}
+/* Opening and closing search: a short fade over the screen color, which stays put. Input works throughout. */
+@keyframes layer-in{from{opacity:0}}
+#search.on,#library.on{animation:layer-in .12s ease-out}
+@media (prefers-reduced-motion:reduce){#search.on,#library.on{animation:none}}
 .abs{position:absolute}
 .d{font-family:'Bricolage Grotesque',system-ui,sans-serif;font-weight:800;letter-spacing:-.02em}
 .nw{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -121,7 +125,6 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 <div id="top">
   <div class="grp"><b>Input</b><button id="m-pad">Pad</button><button id="m-kbm">Keyboard &amp; mouse</button></div>
   <div class="grp" id="tries"><b>Try</b></div>
-  <div class="grp"><b>Color in search</b><button id="c-keep">Keep</button><button id="c-follow">Follow result</button></div>
   <span id="keys-help"></span>
   <span id="status"></span>
 </div>

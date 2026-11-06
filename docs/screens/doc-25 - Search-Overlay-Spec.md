@@ -140,7 +140,9 @@ Mouse-driven, hints show plain labels with no glyphs, as on the Library, and mov
 
 **Preview.** Same as the Library: starts 600 ms after focus rests on a result, crossfades when focus moves, and never starts during fast scrolling. Broken songs have none. It stops when you type, return to the keyboard or field, open Get Ready or close search. With the field focused, hovering a row previews it without moving focus, so the field keeps taking letters, and the preview stops when the pointer leaves the results. Opening search stops the Library's preview, and closing search lets it start again after the usual rest.
 
-**Screen color.** Stays the color the Library was showing. See "Open questions".
+**Screen color.** Stays the color the Library was showing, and doesn't follow the focused result, because results change on every letter. Get Ready uses its song's color as usual, and search returns to the fixed color after it.
+
+**Motion.** Opening and closing search is a very short fade (about 120 ms) with no movement, over the screen color, which doesn't change. Input works from the first frame. Reduce motion turns the fade off.
 
 ## Focus
 
@@ -161,6 +163,7 @@ This overlay shows no mics or players, so 1, 2, 4 or 8 singers and any party siz
 | State | Behavior |
 | --- | --- |
 | Empty query | The most recently played songs, as many as fit (5 rows at the reference size), under a "Recently played" label. No count. |
+| Empty query, nothing played yet | The results area stays empty, and the field's "Start typing…" is the only prompt. No label. |
 | No results | "No songs match ‘xyz’" in the results area, with no spelling hint and no count. Focus stays on the keyboard or field. |
 | Only punctuation typed | Treated as no results. |
 | Broken song | Stays listed and dimmed. Selecting it shows the Library's toast with the reason and doesn't open Get Ready. |
@@ -230,6 +233,10 @@ To apply when this spec is approved.
 12. Keyboard: 4 rows, digits behind `123`, 72 px keys.
 13. Space, Delete and the layer switch each have a pad shortcut.
 14. No suggestions row in v1.
+15. The screen color stays fixed in search, for now.
+16. With nothing played yet, an empty query shows an empty results area.
+17. Opening and closing search has a very short, undistracting animation.
+18. On the on-screen keyboard LT is `123`/`ABC` and RT is Space, even though they page in results. This is an accepted exception to "each button means the same everywhere".
 
 ## To confirm in this review
 
@@ -237,10 +244,10 @@ Chosen while building the prototype and not yet decided by the product owner. Ea
 
 | Choice | Reason |
 | --- | --- |
-| LT is `123`/`ABC` and RT is Space | Free on the keyboard, next to LB/RB, and Y is ruled out. They page in results, which is the exception noted for the Input Map. |
 | Enter in the field moves into the results | Enter has no other job there, and it doesn't start a song by accident. |
 | LT/RT and PgUp/PgDn page five rows | About one screen of results |
 | Rows and field use `card-veil`, not the kit's `surface` | Lets the screen color show through, like the Library's card |
+| The fade lasts about 120 ms | "Very short": long enough to soften the cut, too short to delay typing |
 | Keys are 72 px, not the kit's 88 px | The first, larger keys looked too big in review; 72 px hasn't been judged from 3 m |
 | Right stick and Home/End scroll results; a removed song moves focus to the next one | Follows the Library's rules; not in the prototype |
 | Hovering a row previews without taking focus from the field | Otherwise a resting pointer swallows typing |
@@ -250,7 +257,4 @@ Chosen while building the prototype and not yet decided by the product owner. Ea
 ## Open questions
 
 1. **Typos in a part-typed word.** Typos are compared with whole words, so `bohemain` finds Bohemian Rhapsody but `bohema`, on the way there, shows "No songs match". Matching typos against the start of a word would avoid that, at the cost of more loose matches and more work at 10,000 songs. Recommendation: keep whole words for v1, as bd-m00 says, and revisit if it feels wrong in play.
-2. **Screen color in search.** It stays fixed, as first proposed, or it could follow the focused result as on the Library. The prototype's review bar shows both. Recommendation: keep it fixed, because results change on every letter.
-3. **Empty query with no play history.** Nothing has been decided for a library nobody has sung from yet. Recommendation: leave the results area empty, with the field's "Start typing…" as the only prompt.
-4. **Search on an empty library.** Should the Search icon and Y still open it? This overlaps bd-p2.19. Recommendation: leave them working, with an empty results area, until bd-p2.19 decides.
-5. **Opening and closing motion.** The prototype cuts instantly, and the Shell spec has no overlay transition rule. Recommendation: cut instantly for now, because search is opened to type straight away.
+2. **Search on an empty library.** Should the Search icon and Y still open it? This overlaps bd-p2.19. Recommendation: leave them working, with an empty results area, until bd-p2.19 decides.

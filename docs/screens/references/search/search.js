@@ -35,12 +35,11 @@
     device: 'pad',       // last input: 'pad' or 'kbm'
     mouse: false,        // last input was the mouse: hints drop their glyphs
     emulate: true,       // keys stand in for a pad
-    colorMode: 'keep',
     readyFrom: 'library',
     readySong: null
   };
   var lib = { shelf: 0, i: 0, col: 0, off: 0, zone: 'grid', b: SHELVES.length + 1, list: [] };
-  var srch = { q: '', zone: 'keys', kx: 0, ky: 0, ri: 0, off: 0, ring: true, results: [], rows: [], keepSong: null, lastBgSong: null };
+  var srch = { q: '', zone: 'keys', kx: 0, ky: 0, ri: 0, off: 0, ring: true, results: [], rows: [], keepSong: null };
 
   // ---------- On-screen keyboard: 9 columns, alphabetical, with Space, Delete and Done on the grid.
   // 4 rows, digits behind a 123 key. Pad shortcuts: X Delete, LT 123/ABC, RT Space.
@@ -194,7 +193,6 @@
   function isPadLayout() { return S.device === 'pad'; }
   function openSearch() {
     srch.keepSong = lib.list[lib.i] || srch.keepSong;
-    srch.lastBgSong = srch.keepSong;
     srch.q = ''; srch.ri = 0; srch.off = 0;
     resetKeys();
     srch.zone = isPadLayout() ? 'keys' : 'field';
@@ -280,8 +278,7 @@
     document.querySelectorAll('#kb .key').forEach(function (d) { d.classList.toggle('foc', srch.zone === 'keys' && d.dataset.key === k.id && +d.dataset.y === srch.ky); });
     paintRowsMeta();
     if (srch.zone === 'results') fitResults();
-    var bgSong = S.colorMode === 'follow' ? (srch.zone === 'results' && srch.rows[srch.ri] ? srch.rows[srch.ri].song : srch.lastBgSong) : srch.keepSong;
-    if (bgSong) { srch.lastBgSong = bgSong; setBg(bgSong); }
+    if (srch.keepSong) setBg(srch.keepSong); // the screen color stays fixed in search
     var h;
     if (srch.zone === 'results') h = isPadLayout()
       ? [{ g: ['A'], t: 'Sing', pri: 1 }, { g: ['X'], t: 'Favorite' }, { g: ['LT', 'RT'], t: 'Page' }, { g: ['Y', 'B'], t: 'Keyboard' }]
@@ -514,8 +511,6 @@
   function paintBar() {
     $('m-pad').classList.toggle('on', S.device === 'pad');
     $('m-kbm').classList.toggle('on', S.device === 'kbm');
-    $('c-keep').classList.toggle('on', S.colorMode === 'keep');
-    $('c-follow').classList.toggle('on', S.colorMode === 'follow');
     $('keys-help').textContent = S.emulate
       ? 'Keys act as a pad: arrows D-pad · Enter A · Esc B · X · Y · Q/E LB/RB · [ ] LT/RT · M Menu'
       : S.device === 'pad' ? 'Controller active. Any key or click switches to keyboard & mouse.'
@@ -527,11 +522,7 @@
     if (!b) return;
     if (b.id === 'm-pad') { S.emulate = true; setDevice('pad'); }
     else if (b.id === 'm-kbm') { S.emulate = false; setDevice('kbm'); }
-    else if (b.id === 'c-keep' || b.id === 'c-follow') {
-      S.colorMode = b.id === 'c-keep' ? 'keep' : 'follow';
-      if (S.screen === 'search') paintSearch();
-      paintBar();
-    } else if (b.dataset.try) {
+    else if (b.dataset.try) {
       if (S.screen === 'ready') show('library');
       if (S.screen !== 'search') openSearch();
       if (srch.zone === 'results') srch.zone = isPadLayout() ? 'keys' : 'field';
