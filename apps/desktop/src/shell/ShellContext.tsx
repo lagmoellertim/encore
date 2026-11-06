@@ -37,6 +37,9 @@ import {
   micsList,
   micAdd,
   listenMicsChanged,
+  loadSongDetails,
+  singSessionStart,
+  singSessionFinish,
 } from '../services/api';
 import { events } from '../ipc/bindings';
 import { micHex, MIC_COLORS, type MicColor } from '../design-system';
@@ -61,7 +64,12 @@ export interface ShellContextValue {
 
   // Navigation
   openTab: (tab: TabRoute) => void;
-  openGetReady: (songId: string, summary?: SongSummary, song?: Song) => void;
+  openGetReady: (
+    songId: string,
+    summary?: SongSummary,
+    song?: Song,
+    from?: 'library' | 'search'
+  ) => void;
   startSinging: (setup: SingSetup) => void;
   finishSinging: (data: ResultsData) => void;
   exitSinging: () => void;
@@ -340,9 +348,15 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'NAVIGATE', transition: { type: 'SWITCH_TAB', tab } });
   }, []);
 
-  const openGetReady = useCallback((songId: string, summary?: SongSummary, song?: Song) => {
-    dispatch({ type: 'NAVIGATE', transition: { type: 'OPEN_GET_READY', songId, summary, song } });
-  }, []);
+  const openGetReady = useCallback(
+    (songId: string, summary?: SongSummary, song?: Song, from?: 'library' | 'search') => {
+      dispatch({
+        type: 'NAVIGATE',
+        transition: { type: 'OPEN_GET_READY', songId, summary, song, from },
+      });
+    },
+    []
+  );
 
   const startSinging = useCallback(
     (setup: SingSetup) => {
@@ -499,6 +513,13 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   useLayoutEffect(() => {
     (window as any).__shell = value;
+    (window as any).__simulateSongPlayed = async (song: SongSummary) => {
+      const songData = await loadSongDetails(song.path).catch(() => null);
+      if (songData) {
+        await singSessionStart(song.id, songData, 0, []);
+        await singSessionFinish();
+      }
+    };
   }, [value]);
 
   return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>;

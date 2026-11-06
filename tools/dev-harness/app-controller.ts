@@ -253,6 +253,7 @@ export class AppController {
         headless: options.headless ?? this.lastOptions.headless ?? true,
         muted: options.muted ?? this.lastOptions.muted ?? true,
         library_dir: options.library_dir ?? this.lastOptions.library_dir ?? path.resolve('target/test-songs'),
+        library_size: options.library_size ?? this.lastOptions.library_size,
         data_dir: options.data_dir ?? this.lastOptions.data_dir,
         fake_mics: options.fake_mics ?? this.lastOptions.fake_mics,
         // pnpm verify sets AURA_SKIP_BUILD for its parallel stage, having already built the binary.
@@ -340,7 +341,7 @@ export class AppController {
       this.port = port;
 
       const targetLib = mergedOptions.library_dir || path.resolve('target/test-songs');
-      ensureTestLibrary(targetLib);
+      ensureTestLibrary(targetLib, mergedOptions.library_size);
 
       let targetDataDir = mergedOptions.data_dir;
       if (!targetDataDir) {
