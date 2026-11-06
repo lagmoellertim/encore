@@ -237,6 +237,7 @@ To apply when this spec is approved.
 16. With nothing played yet, an empty query shows an empty results area.
 17. Opening and closing search has a very short, undistracting animation.
 18. On the on-screen keyboard LT is `123`/`ABC` and RT is Space, even though they page in results. This is an accepted exception to "each button means the same everywhere".
+19. Every word in a query must match, exactly or as a typo, and a song takes the tier of its worst-matching word. Partial matches aren't listed.
 
 ## To confirm in this review
 
@@ -251,7 +252,6 @@ Chosen while building the prototype and not yet decided by the product owner. Ea
 | Keys are 72 px, not the kit's 88 px | The first, larger keys looked too big in review; 72 px hasn't been judged from 3 m |
 | Right stick and Home/End scroll results; a removed song moves focus to the next one | Follows the Library's rules; not in the prototype |
 | Hovering a row previews without taking focus from the field | Otherwise a resting pointer swallows typing |
-| Every query word must match, and a song takes its worst word's tier | The ticket doesn't cover multi-word queries |
 | Symbols on the digits layer | Punctuation is ignored in matching, so these only make the query look right |
 
 ## Open questions
