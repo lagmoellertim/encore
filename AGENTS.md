@@ -166,7 +166,7 @@ Preserve these when touching architecture, pitch detection, audio or the highway
 ### 6.3 Persistence, store and `localStorage` allow-list
 
 All persistent application data (settings, volumes, latencies, profiles, scores, library folders) lives in SQLite (`<app_data_dir>/aura.db`) managed by `karaoke-store`.
-- **Data directory resolver:** `paths.rs` (`resolve_app_data_dir()`) resolves `<OS data dir>/com.aurakaraoke.app`. In debug builds, the `AURA_DATA_DIR` environment variable overrides it (used by the dev harness to isolate test data in `target/dev-harness/data-dirs/`).
+- **Data directory resolver:** `paths.rs` (`resolve_app_data_dir()`) resolves `<OS data dir>/com.aurakaraoke.app`. In debug builds, the `AURA_DATA_DIR` environment variable overrides it (used by the dev harness to isolate test data in `target/dev-harness/data-dirs/`). A debug run that sets `AURA_LIBRARY_DIR` without `AURA_DATA_DIR` gets a throwaway folder in the system temp dir, so test songs never reach the real library database.
 - `localStorage` is strictly restricted to per-screen UI conveniences only. Allowed keys:
   - `aurakaraoke_highway_layout`: legacy canvas highway layout (deleted with `GameplayView` in Phase 2).
   - `aura_players`: player configs (temporary until Phase 5 user profiles in Rust).

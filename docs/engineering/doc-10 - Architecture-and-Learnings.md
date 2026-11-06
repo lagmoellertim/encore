@@ -511,7 +511,7 @@ While bubble filling and phrase onsets were smooth and accurate, the teardrop po
 1. **No Songs in Git**: The repository must never contain bundled songs, sample audio, MP3s, or versioned UltraStar charts. The `songs/` folder in the repository root is deprecated and removed from git history.
 2. **Library in User Folder**: The default song library location is resolved in user space (`dirs::audio_dir()/AuraKaraoke` or `<user_home>/AuraKaraoke/songs`). Users configure their own folders via settings or config (`library_folders.json`).
 3. **No Bundled Demo Songs**: The application does not auto-generate demo songs or write sample MP3s into user directories. If a directory is empty, the UI displays an empty library state with guidance on adding songs.
-4. **Testing via Ephemeral Fixtures**: Dev harness, unit tests, and E2E WebDriver tests must never rely on committed repository songs. Instead, tests use `AURA_LIBRARY_DIR` pointing to an ephemeral test fixture directory (`target/test-songs`), generated on demand by `tools/dev-harness/test-library.ts` with minimal, synthetic, copyright-free audio.
+4. **Testing via Ephemeral Fixtures**: Dev harness, unit tests, and E2E WebDriver tests must never rely on committed repository songs. Instead, tests use `AURA_LIBRARY_DIR` pointing to an ephemeral test fixture directory (`target/test-songs`), generated on demand by `tools/dev-harness/test-library.ts` with minimal, synthetic, copyright-free audio. Such a run never opens the real `aura.db`: without `AURA_DATA_DIR`, `paths.rs` gives it a throwaway data folder.
 
 ---
 
