@@ -29,7 +29,7 @@ import {
   type SongDetail,
 } from '../../services/api';
 import { events } from '../../ipc/bindings';
-import { QuickJumpOverlay } from '../songs/QuickJumpOverlay';
+import { SearchOverlay } from '../search/SearchOverlay';
 import { useAudioPreview } from '../../hooks/useAudioPreview';
 
 const DEFAULT_SHELVES = [
@@ -117,7 +117,7 @@ const sessionMemory: LibrarySessionMemory = {
 };
 
 export function LibraryScreen() {
-  const { openGetReady, openTab, addToast } = useShell();
+  const { openGetReady, openTab, addToast, topOverlay, pushOverlay, popOverlay } = useShell();
   const { device, glyphDevice } = useInputDevice();
 
   const [shelfCounts, setShelfCounts] = useState<Record<string, number>>({});
@@ -157,8 +157,6 @@ export function LibraryScreen() {
   const [focusedTopLineItem, setFocusedTopLineItem] = useState<number>(0);
   const [scrollOffset, setScrollOffset] = useState<number>(sessionMemory.scrollOffset);
   const [flashLabel, setFlashLabel] = useState<string | null>(null);
-  const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
-  const [searchQuery, setSearchQuery] = useState<string>('');
   const [songDetail, setSongDetail] = useState<SongDetail | null>(null);
   const [isScanning, setIsScanning] = useState<boolean>(false);
   const [isFastScrolling, setIsFastScrolling] = useState<boolean>(false);
@@ -636,7 +634,7 @@ export function LibraryScreen() {
   }, [focusedSong]);
 
   const { isPlaying: isPreviewPlaying, progress: previewProgress } = useAudioPreview(previewTrack, {
-    enabled: !isSearchOpen,
+    enabled: topOverlay !== 'search',
     debounceMs: 600,
     isScrolling: isFastScrolling,
   });
@@ -936,7 +934,7 @@ export function LibraryScreen() {
         } else if (focusedTopLineItem === visibleShelves.length) {
           cycleSort();
         } else if (focusedTopLineItem === visibleShelves.length + 1) {
-          setIsSearchOpen(true);
+          pushOverlay('search');
         } else if (focusedTopLineItem === visibleShelves.length + 2) {
           openTab('settings');
         }
@@ -958,7 +956,7 @@ export function LibraryScreen() {
   );
 
   useAction('secondary', () => toggleFavorite(), { scope: 'screen' });
-  useAction('search', () => setIsSearchOpen(true), { scope: 'screen' });
+  useAction('search', () => pushOverlay('search'), { scope: 'screen' });
   useAction('options', () => cycleSort(), { scope: 'screen' });
   useAction('random', () => handleRandom(), { scope: 'screen' });
   useAction('menu', () => handleRandom(), { scope: 'screen' });
@@ -1082,7 +1080,7 @@ export function LibraryScreen() {
               focusedTopLineItem === visibleShelves.length + 1 &&
               'ah-focused'
           )}
-          onClick={() => setIsSearchOpen(true)}
+          onClick={() => pushOverlay('search')}
           aria-label="Search"
         >
           <Icon name="search" size={28} />
@@ -1124,7 +1122,8 @@ export function LibraryScreen() {
       {/* Full-window screen color background */}
       <ScreenColor color={focusedSong?.screen_color || null} />
 
-      <Screen variant="library" topLine={renderTopLine()} hints={hints}>
+      <div className={cx('w-full h-full relative', topOverlay === 'search' && 'hidden')}>
+        <Screen variant="library" topLine={renderTopLine()} hints={hints}>
         <div className="w-full h-full relative">
           {/* Grid Viewport */}
           <div
@@ -1255,33 +1254,17 @@ export function LibraryScreen() {
           <JumpFlash label={flashLabel} />
         </div>
       </Screen>
+      </div>
 
-      {/* QuickJumpOverlay for search */}
-      <QuickJumpOverlay
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        onSelectLetter={(letter) => {
-          setIsSearchOpen(false);
-          if (letter === '#') {
-            const sec = gridSections.find((s) => s.label === '#');
-            if (sec) {
-              setFocusedIndex(sec.firstIndex);
-              adjustScroll(sec.firstIndex);
-              setFocusedZone('grid');
-            }
-          } else {
-            const sec = gridSections.find((s) => s.label.toUpperCase() === letter.toUpperCase());
-            if (sec) {
-              setFocusedIndex(sec.firstIndex);
-              adjustScroll(sec.firstIndex);
-              setFocusedZone('grid');
-            }
-          }
-        }}
-        totalMatches={totalSongs}
-      />
+      {/* Search overlay */}
+      {topOverlay === 'search' && (
+        <SearchOverlay
+          onClose={popOverlay}
+          onSelectSong={(song) => {
+            openGetReady(song.id, song);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -158,6 +158,7 @@ export interface SongRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElemen
   onToggleFavorite?: (e: React.MouseEvent<HTMLButtonElement>) => void;
   playing?: boolean;
   broken?: boolean;
+  coverUrl?: string | null;
   href?: string;
 }
 
@@ -173,6 +174,7 @@ export const SongRow = memo(function SongRow({
   onToggleFavorite,
   playing,
   broken,
+  coverUrl,
   href,
   className,
   ...rest
@@ -193,10 +195,19 @@ export const SongRow = memo(function SongRow({
   const titleNode = tRanges ? highlightRanges(song.title || '', tRanges) : highlight(song.title || '', query);
   const artistNode = aRanges ? highlightRanges(song.artist || '', aRanges) : highlight(song.artist || '', query);
 
+  const resolvedCover = coverUrl || (song as any).coverUrl || getMediaUrlSync((song as any).cover);
+
   const kids = (
     <>
       <span className="ah-row-song-art">
-        <SongArt art={song.art} size={96} radius={16} />
+        {resolvedCover ? (
+          <div
+            className="w-[96px] h-[96px] rounded-[16px] bg-[#17141F] bg-cover bg-center flex-shrink-0"
+            style={{ backgroundImage: `url("${resolvedCover}")` }}
+          />
+        ) : (
+          <SongArt art={song.art} size={96} radius={16} />
+        )}
       </span>
       <span className="ah-row-song-text">
         <span className="ah-row-song-title">{titleNode}</span>

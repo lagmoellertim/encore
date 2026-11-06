@@ -36,7 +36,7 @@ export {
 } from './components/controls';
 export {
   OnScreenKeyboard,
-  type OnScreenKeyboardProps, type KeyboardLayer, type KeyItem,
+  type OnScreenKeyboardProps, type OnScreenKeyboardHandle, type KeyboardLayer, type KeyItem,
 } from './components/OnScreenKeyboard';
 // In song
 export {
