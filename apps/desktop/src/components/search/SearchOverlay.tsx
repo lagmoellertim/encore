@@ -773,7 +773,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
 
       {/* Hint Bar (left 96px, top 982px, width 1728px, height 54px) */}
       <div className="absolute left-[96px] top-[982px] w-[1728px] h-[54px] pointer-events-none">
-        <HintBar hints={hints} device={device} />
+        <HintBar hints={hints} />
       </div>
     </div>
   );

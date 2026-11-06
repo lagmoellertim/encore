@@ -136,7 +136,7 @@ Page and fast scroll aren't all in the prototype: it has LT/RT, PgUp/PgDn and th
 | Field | Not shown | ↓ Results · Esc Close; no Results hint when nothing matches |
 | Results | Ⓐ Sing · Ⓧ Favorite · LT RT Page · Ⓨ Ⓑ Keyboard | Enter Sing · F Favorite · ↑ Field · Esc Field |
 
-Mouse-driven, hints show plain labels with no glyphs, as on the Library, and movement hints are left out.
+Mouse-driven, hints keep the glyphs of the last pad or keyboard used, as on the Library, and movement hints are left out.
 
 **Preview.** Same as the Library: starts 600 ms after focus rests on a result, crossfades when focus moves, and never starts during fast scrolling. Broken songs have none. It stops when you type, return to the keyboard or field, open Get Ready or close search. With the field focused, hovering a row previews it without moving focus, so the field keeps taking letters, and the preview stops when the pointer leaves the results. Opening search stops the Library's preview, and closing search lets it start again after the usual rest.
 
@@ -250,6 +250,7 @@ Applied on 2026-11-06, when this spec was approved.
 27. With the field focused, hovering a row previews it without taking focus, so the field keeps taking letters.
 28. If a rescan removes the focused song, focus goes to the next one, as on the Library.
 29. The digits layer has a few symbols, which matching ignores, so the query looks as typed.
+30. Hints keep the glyphs of the last pad or keyboard used while the mouse is in use, replacing "plain labels for the mouse", as on the Library.
 
 ## Open questions
 
