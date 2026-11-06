@@ -423,7 +423,7 @@
       else if (e.key === 'PageUp') srch.ri = Math.max(0, srch.ri - 5);
       else if (e.key === 'Enter') return sing(srch.rows[srch.ri].song, 'search');
       else if (e.key === 'f' || e.key === 'F') return favorite(srch.ri);
-      else if (e.key === 'Escape') return leaveResults();
+      else if (e.key === 'Escape' || e.key === 'Backspace') return leaveResults();
       else return;
       srch.ring = true; paintSearch(); previewRest(srch.rows[srch.ri].song);
       return;
