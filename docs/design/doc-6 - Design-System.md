@@ -91,7 +91,7 @@ Every interactive component takes `focused` (draw the lime ring because *your* f
 | `SongArt` | Generative cover from the song's `bg`/`fg` (+ `cx`, `cy`, `cs`, `band`). Use real art when licensed. |
 | `SongTile` | Browse-grid tile with title and artist. Unfocused covers dim, text doesn't; focused scales to 1.04, with the ring around the cover. Hover only brightens. A favorite shows a white heart, and an empty heart appears only on mouse hover; clicking it toggles without singing. Badges `duet`, `downloading` (0–1; focusable but can't be sung). Memoized. |
 | `ShelfBar`, `CoverGrid`, `SectionLabel`, `SongDetailCard`, `ScreenColor`, `JumpFlash` | The Library's components, specified in the [Library spec](../screens/doc-24%20-%20Library-Screen-Spec.md). `ScreenColor` is the one place a screen takes its background from artwork. |
-| `SongRow` | List row for search results/recents; `query` highlights the match. Memoized. |
+| `SongRow` | List row for search results/recents; match ranges from Rust highlight the match. Favorite heart, dimmed broken state and playing state ([Search Overlay spec](../screens/doc-25%20-%20Search-Overlay-Spec.md), bd-p2.22). Memoized. |
 | `Tag` | Song facts and filters: `default`, `outline` (filter off), `light` (filter on), `overlay` (on art). `mics={[1,2]}` for Duet dots. |
 | `DifficultyMeter` | 1–5 bars + word. Lime is a value here, so keep it inside a `StatTile`. |
 | `StarRating` | 0–5 gold stars (best result). |
@@ -118,8 +118,9 @@ Every interactive component takes `focused` (draw the lime ring because *your* f
 | `Slider` | −/+ stepper, 0–100 in steps of 10 by default, no drag. Fill turns lime while its row is focused. |
 | `Picker` | ‹ value › for 2–5 named options, with position dots. Wraps. |
 | `SettingRow` | Label left, one control right. One row focused; up/down between rows, left/right changes the value in place. Help goes in a side panel. |
-| `SearchField` | 104 px search input; keyboard types directly. Shows the match count. |
-| `KeyButton` | On-screen keyboard key (9-column alphabetical grid). Wide keys show the pad shortcut glyph (Y = Space, X = Delete). |
+| `SearchField` | 104 px search input; keyboard types directly. Shows the match count, with a close button in the keyboard and mouse layout (bd-p2.22). |
+| `KeyButton` | On-screen keyboard key, with a compact 72 px size for search (bd-p2.22). Wide keys show the pad shortcut glyph (LT = 123/ABC, RT = Space, X = Delete). |
+| `OnScreenKeyboard` | 4-row, 9-column alphabetical grid with letters and digits layers (planned, bd-p2.22). |
 
 ### In song
 | Component | Notes |

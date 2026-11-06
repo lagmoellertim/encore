@@ -146,11 +146,11 @@ The layout, shelves, sorts and input are in the approved [Library spec](../scree
 - **Select (A/Enter/click)** → **Get Ready**.
 - **Favorite (X/F)** toggles a heart. Favorites are shared by the machine; per-profile favorites are listed under Later (§13).
 
-**Search overlay** (Y / `/` / Cmd/Ctrl+F / click the search field):
-- Full-width field on top, results replace the grid live as you type. Matches word starts and parts of titles and artists, plus words in the lyrics (marked "in lyrics"), ignoring accents and case. No typo tolerance in v1 (Later).
+**Search overlay** (Y / `/` / Cmd/Ctrl+F / click the Search icon; see the [Search Overlay spec](../screens/doc-25%20-%20Search-Overlay-Spec.md)):
+- Full-width field on top, results replace the grid live as you type. Matches word starts and parts of titles and artists, ignoring accents and case, and tolerates typos, which rank last. Lyrics aren't searched in v1 (Later).
 - **Physical keyboard:** types straight into the field. Typing elsewhere in the Library does *not* open search: letters like F, Q, E, S and M are shortcuts.
-- **Pad:** an on-screen keyboard (alphabetical grid, not QWERTY: fewer moves with a D-pad) sits beside the live results, with a suggestions row above it. X deletes, LB/RB move the cursor; Space and *Done* are keys on the grid. Right or *Done* moves into the results, Back closes search. It's hidden as soon as the last input is a keyboard or mouse.
-- **No local result?** The last row is always *"Search 'xyz' online"* → opens Get Songs with the query prefilled. This is the bridge between J1 and J7.
+- **Pad:** an on-screen keyboard (alphabetical grid, not QWERTY: fewer moves with a D-pad) sits beside the live results. X deletes, RT adds a space, LT switches to digits and LB/RB move the cursor; Space, Delete, *123* and *Done* are also keys on the grid. Right or *Done* moves into the results. Back from results returns to the keyboard, and Back from the keyboard closes search. It's hidden as soon as the last input is a keyboard or mouse.
+- **No local result?** From Phase 3, the last row is always *"Search 'xyz' online"* → opens Get Songs with the query prefilled. This is the bridge between J1 and J7.
 
 **States**
 - Empty library: big centered card "No songs yet" with *Get songs online* (primary) and *Add a song folder*.
@@ -527,12 +527,12 @@ A score sung at a different key is still valid; the key is stored with it and sh
 | Mic listening | Mics are open only on screens that listen (§4). |
 | Audio | Every sound comes from the app's own audio engine; UI sounds are replaceable audio files (§5.7). |
 | Platforms | macOS, Windows and Linux (incl. SteamOS), same UX on all three. |
-| Search | Word starts, parts and lyrics, accent-insensitive; no typo tolerance in v1. |
+| Search | Word starts and parts of title and artist, accent-insensitive, with typo tolerance; no lyrics in v1. |
 | Song files | UltraStar format, only read, never changed by the app in v1. |
 
 ## 13. Later (designed for, not built in v1)
 
-Party queue · game modes from §7 · phones as mics (QR pairing in Mic check) · per-profile favorites · voice range and key suggestions · wider key range · typo-tolerant search · **voice search through the karaoke mics** (hold Search and say a title or artist; recognised on the device and matched against the library) · typing on a phone as a remote keyboard · Steam's own on-screen keyboard and controller labels on SteamOS · picking a UI sound pack in Settings.
+Party queue · game modes from §7 · phones as mics (QR pairing in Mic check) · per-profile favorites · voice range and key suggestions · wider key range · lyrics search · search suggestions · **voice search through the karaoke mics** (hold Search and say a title or artist; recognised on the device and matched against the library) · typing on a phone as a remote keyboard · Steam's own on-screen keyboard and controller labels on SteamOS · picking a UI sound pack in Settings.
 
 ## 14. Open questions
 

@@ -12,7 +12,7 @@ tags:
 
 > The home screen: find a song and start it. Derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md) §5.2 and decided in product-owner prototype reviews on 2026-11-04. Rules: [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md). Components: [Design System](../design/doc-6%20-%20Design-System.md). Where this spec differs from the [Shell spec](doc-8%20-%20Shell-Screen-Spec.md) or [Input Map](../product/doc-3%20-%20Input-Map-and-Domain-Model.md), see "Changes to other documents".
 
-**Status:** approved 2026-11-04 · planned (bd-p2.11) · **Reference:** [interactive prototype](references/library/index.html) and [screenshots](references/library/screens/), with generated covers instead of the album art used in the reviews, so their colors differ from what was reviewed. The screen color transition in its source (`applyBg`) is the approved behavior. Search is specified by bd-p2.18; the empty, scanning and broken-song states by bd-p2.19.
+**Status:** approved 2026-11-04 · planned (bd-p2.11) · **Reference:** [interactive prototype](references/library/index.html) and [screenshots](references/library/screens/), with generated covers instead of the album art used in the reviews, so their colors differ from what was reviewed. The screen color transition in its source (`applyBg`) is the approved behavior. Search is specified in the [Search Overlay spec](doc-25%20-%20Search-Overlay-Spec.md); the empty, scanning and broken-song states by bd-p2.19.
 
 ## Purpose
 
@@ -101,7 +101,7 @@ The vivid color carries over to Get Ready. The bottom of the gradient is the sam
 | Sort or Random feedback | `JumpFlash` (new; the short label shown after a sort or jump). A timer removes it, not a CSS animation, because Reduce motion turns animations off. |
 | Hint bar | `HintBar`, `InputGlyph` |
 
-**New components needed:** `ShelfBar`, `CoverGrid`, `SectionLabel`, `SongDetailCard`, `ScreenColor`, `JumpFlash`, plus a `library` variant of `Screen`. Search and state components come from bd-p2.18 and bd-p2.19.
+**New components needed:** `ShelfBar`, `CoverGrid`, `SectionLabel`, `SongDetailCard`, `ScreenColor`, `JumpFlash`, plus a `library` variant of `Screen`. Search components are in the [Search Overlay spec](doc-25%20-%20Search-Overlay-Spec.md), and state components come from bd-p2.19.
 
 **Changes to existing components:**
 
@@ -145,7 +145,7 @@ The vivid color carries over to Get Ready. The bottom of the gradient is the sam
 | Sing focused song | A | Enter | Click tile |
 | Back | B: closes the overlay; otherwise nothing | Esc | Right-click: same |
 | Favorite | X | F | Heart on hovered tile |
-| Search (bd-p2.18) | Y | `/`, Cmd/Ctrl+F | Search icon |
+| Search ([spec](doc-25%20-%20Search-Overlay-Spec.md)) | Y | `/`, Cmd/Ctrl+F | Search icon |
 | Random | Menu | R | Click "Random" in the hint bar |
 | Previous / next shelf | LB / RB | Q / E | Click a shelf |
 | Next sort | View | S | Sort button |
@@ -190,7 +190,7 @@ A jump focuses the group's first song and briefly flashes its label.
 - **Regions:** top line and grid. Up from the top row goes to the Search icon, so Search is one press away from any column. Left and Right move along the top line; Down returns to the grid at the song last focused. Top-line focus doesn't wrap. The card isn't focusable.
 - **Grid movement:** straight lines, no wrapping. Down into a shorter row goes to the nearest column, and the original column is remembered for the next move. Left at the start of a row and Right at its end do nothing.
 - **Focus memory:** shelf, sort, focus and scroll are kept for the session across Settings and Get Songs.
-  - Back from Get Ready returns to where you came from, including search with its query (bd-p2.18).
+  - Back from Get Ready returns to where you came from, including search with its query.
   - After Results, return to the same shelf and focus the song just sung if it's on that shelf; otherwise focus the song that was last focused there.
   - Changing the shelf or sort goes to the first song.
 - **Disappearing focus:** next song, else previous song, else the shelf's empty state (bd-p2.19). Unfavoriting on Favorites follows this rule; the shelf stays selected until you leave it.
@@ -203,7 +203,7 @@ This screen shows no mics or players, so 1, 2, 4 or 8 singers and any party size
 
 ## States
 
-Empty library, scanning, empty shelves and broken songs are specified by bd-p2.19. Search states are specified by bd-p2.18. Until those land, the first version does this:
+Empty library, scanning, empty shelves and broken songs are specified by bd-p2.19. Search states are in the [Search Overlay spec](doc-25%20-%20Search-Overlay-Spec.md), built by bd-p2.22. Until those land, the first version does this:
 
 - **No songs, scanning, empty shelf:** one plain centered line of text saying so.
 - **Broken song:** selecting it shows a toast with the reason.
@@ -257,4 +257,4 @@ Approved by the product owner on 2026-11-04. The document changes were applied o
 
 ## Open questions
 
-None. Search and the screen states are open in bd-p2.18 and bd-p2.19.
+None. The screen states are open in bd-p2.19.
