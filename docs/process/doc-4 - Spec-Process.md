@@ -55,6 +55,7 @@ Why this exists, in a few lines.
 
 - **Starting point:** `Change` lists the files the ticket edits, in backticks, on one line. A file that doesn't exist yet is listed too. `Follow` names the existing code to copy, so the agent doesn't search for it.
 - **Split by file, not only by feature.** Subtasks that change no file in common can run in the same round, and `pnpm check-handoff` refuses a round where they do. If one large file blocks that, the first subtask splits it.
+- **Aim for a foundation, then parallel rounds.** Up to three implementers run at once, so one subtask that lays the shared structure followed by subtasks that fill it in is much faster than a chain. A dependency means "needs its result", not "comes later in the spec". `pnpm check-handoff` prints a note when a run would go one at a time.
 - **Build for the final scale at once.** Scale, speed and window sizes are criteria of the subtask that builds the thing, not a later subtask that rewrites it.
 - **Write behaviour as a check:** an action and what results from it, with one line per input where they differ. "Works with pad, keyboard and mouse" can't be checked.
 - **Turn a general rule into a criterion when it matters on this screen,** unless `pnpm harness:screen-rules` already checks it. A rule that only lives in a document gets missed.

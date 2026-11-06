@@ -18,11 +18,11 @@ Read `AGENTS.md` and the "Agent runs" section of `docs/process/doc-4 - Spec-Proc
 
 ## 1. Prepare
 
-These commands need network access, localhost or the shared build folder, which the sandbox blocks. So always run them with `BypassSandbox` set to true, from the first try: `node scripts/setup-worktree.ts`, `pnpm`, `cargo`, `bd`, and `node tools/dev-harness/cli.ts`.
+These commands need network access, localhost or the shared build folder, which the sandbox blocks. So always run them with `BypassSandbox` set to true, from the first try: `node scripts/setup-worktree.ts`, `node scripts/task.ts`, `pnpm`, `cargo`, `bd`, and `node tools/dev-harness/cli.ts`.
 
 1. Create the run branch in your worktree: `git switch -c run/<ticket> main`, for example `run/bd-p2.11`.
 2. Run `node scripts/setup-worktree.ts --no-prompt`.
-3. Run `pnpm check-handoff <ticket>`. It checks the ticket and its subtasks and prints the rounds, using their beads dependencies. If it fails, stop before anything is built, and report exactly what it printed. That is a planning failure, and the planner has to fix it.
+3. Run `pnpm check-handoff <ticket>`. It checks the ticket and its subtasks and prints the rounds, using their beads dependencies. Pass on any note it prints in your report. If it fails, stop before anything is built, and report exactly what it printed. That is a planning failure, and the planner has to fix it.
 
 ## 2. Work through the rounds
 
@@ -36,10 +36,8 @@ For each round, in order:
    Your branch: task/<id>
    ```
 
-2. When an implementer reports back, check that `task/<id>` exists and has commits. If it failed or its branch is missing, start one new implementer with what went wrong, then carry on.
-3. Copy its screenshots from the path it reports to `target/evidence/<id>/` in your worktree, before anything else happens to its worktree.
-4. Merge: `git merge --no-ff task/<id>`. If there is a conflict, abort the merge and start a new implementer on the same subtask from the current run branch, telling it about the conflict.
-5. Once it is merged, free its disk space with `rm -rf <its worktree>/target`.
+2. When an implementer reports back, run `node scripts/task.ts merge <id> --from <its worktree>`. It checks that `task/<id>` has commits, keeps its screenshots in `target/evidence/<id>/`, merges it, and frees its disk space.
+3. If it reports no commits or a missing branch, start one new implementer with what went wrong, then carry on. If it reports a conflict, it has already aborted the merge, so start a new implementer on the same subtask from the current run branch, telling it which files conflict.
 
 The next round branches from the updated run branch, so a subtask that depends on others contains their work.
 
@@ -47,7 +45,7 @@ The next round branches from the updated run branch, so a subtask that depends o
 
 1. If the ticket has any `ui` subtask, start one `reviewer` with `workspace: "branch"`, once, on the final run branch. Give it the ticket ID, the branch, and the screen. If it reports differences, send them to one new implementer based on the run branch and merge the fix. Don't review again, and list anything left in your report.
 2. Run `pnpm verify` on `run/<ticket>`. This is the run's only full verification, so it has to pass. If it fails, start an implementer to fix it on a new branch based on `run/<ticket>`, merge that, and run it again.
-3. Tick "pnpm verify passes" on each ticket that holds that item, usually only the parent, by rewriting its whole text with `bd update <id> --acceptance "..."`, and make sure your working tree is clean.
+3. Tick "pnpm verify passes" on each ticket that holds that item, usually only the parent, with `node scripts/task.ts tick <id> "pnpm verify"`, and make sure your working tree is clean.
 4. Don't close the parent ticket. The product owner does that when merging.
 
 Your final report gives:

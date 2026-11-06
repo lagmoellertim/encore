@@ -28,6 +28,7 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 | Run a ticket with agents | In Antigravity, select Gemini 3.8 Flash High and say `Run <bead-id>` | An orchestrator and its subagents work in their own worktrees and end in a `run/<ticket>` branch to test by hand. See "Agent runs" in the [Spec Process](docs/process/doc-4%20-%20Spec-Process.md). |
 | Check how a screen looks | `pnpm capture <screen>` | About a minute, no model involved. Measures layout problems, and saves screenshots at several window sizes and inputs, next to their references, to `target/evidence/`. The window stays hidden, with motion off so each shot shows the final state. |
 | Check a screen keeps the shared rules | `pnpm harness:screen-rules [screen]` | Walks each screen in `tools/dev-harness/test-screen-rules.ts` with keys, pad and mouse: focus ring whole at two window sizes, glyphs stay on mouse move, key and pad glyphs match, hover never scrolls. Part of `pnpm verify`. |
+| Routine steps of an agent run | `node scripts/task.ts start\|tick\|merge <id> ...` | Starts a subtask, ticks its boxes without rewriting the text, and merges a finished one. |
 | Check a ticket can be handed off | `pnpm check-handoff <id>` | Checks a ticket and its subtasks, and prints the rounds to run them in. |
 | Run the app | `cargo run --bin aura-karaoke` (or `npm start`) | Native app with audio capture, playback and video. |
 | Frontend only | `pnpm --filter aura-desktop dev` (or `npm --prefix apps/desktop run dev`) | Vite on :5173, no Tauri IPC (most features won't work). Use for the component gallery at `/?ah-gallery`. |
@@ -91,7 +92,7 @@ karaoke_ai/
 ├── .agents/                        # Antigravity: orchestrator, implementer and reviewer agents, rules, MCP config
 ├── tools/dev-harness/              # Standalone test harness & WebDriver automation: MCP server (main.ts), CLI for agents (cli.ts), selftest.ts, smokewalk.ts
 ├── tests/e2e/                      # WebdriverIO specs against the native binary (wdio.conf.ts at the root)
-├── scripts/                        # TypeScript scripts: verify.ts, test-tauri-ui.ts, check-release.ts, prune-target.ts, release-target.ts, setup-worktree.ts, clean-targets.ts, check-handoff.ts
+├── scripts/                        # TypeScript scripts: verify.ts, test-tauri-ui.ts, check-release.ts, prune-target.ts, release-target.ts, setup-worktree.ts, clean-targets.ts, check-handoff.ts, task.ts
 ├── .beads/                         # beads: tickets, phases and decisions (§11). issues.jsonl is the committed copy; the database is ignored
 └── docs/                           # product/ (concept, roadmap, input map) · design/ (guidelines, design system)
                                     # engineering/ (platforms, DSP & post-mortems, song format) · process/ · screens/
@@ -295,7 +296,7 @@ Everything we know about the project that isn't code or this handbook lives in b
 4. The final summary records what landed, any deviations and measurements, and follow-ups.
 5. The ticket is closed with its final summary right after its conventional commit, which names the bead ID and only your own paths.
 
-- **Check boxes by rewriting the field.** Beads has no tick command: read the text from `bd show <id> --json`, then set the whole of it with `bd update <id> --acceptance "..."`.
+- **Check boxes with `node scripts/task.ts tick <id> "<part of the box's text>" ...`.** Beads has no tick command of its own.
 - **Hand off for autonomous agents:** Gemini 3.8 Flash High does all the agent work without asking questions, so walk "Ready for agent" in the [Spec Process](docs/process/doc-4%20-%20Spec-Process.md) before assigning `agent`. Screen tickets also follow its "UI tickets" section.
 - **Assignees:** only `agent` and `human`. `agent` can be picked up, `human` can't. The project has one human, who is also the product owner, so specs and approvals are `human` too. A ticket with no assignee isn't briefed yet (label `needs-brief`); assign it `agent` once its brief is final. Don't use `bd update --claim`: it replaces the assignee with your own name.
 - **Ticket state is global.** All branches and worktrees share one database, so a change is visible at once, and doesn't travel with a commit. If a branch with closed subtasks is abandoned, `bd reopen` them.

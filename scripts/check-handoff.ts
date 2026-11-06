@@ -148,3 +148,6 @@ if (problems.length > 0) {
 
 console.log(`${root.id} is ready. Rounds:`);
 rounds.forEach((round, i) => console.log(`  ${i + 1}. ${round.join(', ')}`));
+if (work.length > 2 && rounds.length === work.length) {
+  console.log('Note: these subtasks run one at a time. Check that each dependency really needs the earlier result. See "Ticket template" in doc-4.');
+}
