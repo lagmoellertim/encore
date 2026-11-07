@@ -65,6 +65,7 @@ export function SingScreen({ setup }: SingScreenProps) {
     ratings,
     clock,
     framesRef,
+    frameLogRef,
     missingMics,
     isPaused,
     autoPauseState,
@@ -214,6 +215,7 @@ export function SingScreen({ setup }: SingScreenProps) {
           song={setup.song}
           clock={clock}
           framesRef={framesRef}
+          frameLogRef={frameLogRef}
           missingMics={missingMics}
           keyShift={keyShift}
           reduceMotion={Boolean(settings.reduce_motion)}

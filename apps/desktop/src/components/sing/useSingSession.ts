@@ -55,6 +55,8 @@ export interface SingSessionState {
   clock: PlaybackClock;
   /** Latest pitch frame per mic. A ref, not state: frames arrive faster than React should render. */
   framesRef: MutableRefObject<Record<number, ProcessedPitchFrame>>;
+  /** Every pitch frame per mic since the highway last drew; the highway empties it. */
+  frameLogRef: MutableRefObject<Record<number, ProcessedPitchFrame[]>>;
   missingMics: Set<number>;
   isPaused: boolean;
   autoPauseState: AutoPauseState;
@@ -82,6 +84,7 @@ export function useSingSession(setup: SingSetup) {
   const [scores, setScores] = useState<Record<number, { score: number; combo: number }>>({});
   const [ratings, setRatings] = useState<Record<number, SingerRatingState>>({});
   const framesRef = useRef<Record<number, ProcessedPitchFrame>>({});
+  const frameLogRef = useRef<Record<number, ProcessedPitchFrame[]>>({});
   const clockRef = useRef<PlaybackClock>(null as unknown as PlaybackClock);
   if (!clockRef.current) clockRef.current = new PlaybackClock();
   const clock = clockRef.current;
@@ -300,6 +303,7 @@ export function useSingSession(setup: SingSetup) {
     setScores({});
     setRatings({});
     framesRef.current = {};
+    frameLogRef.current = {};
     setIsPaused(false);
     setIsPlaying(true);
     setAutoPauseState(null);
@@ -445,6 +449,10 @@ export function useSingSession(setup: SingSetup) {
     listenSingFrame((event) => {
       if (!active) return;
       framesRef.current = { ...framesRef.current, [event.mic_number]: event.frame };
+      const log = (frameLogRef.current[event.mic_number] ??= []);
+      log.push(event.frame);
+      // Bounded while nothing draws (about 2.7 s of frames).
+      if (log.length > 256) log.splice(0, log.length - 256);
       if (event.frame.is_voicing) {
         setRatings((prev) => {
           const cur = prev[event.mic_number];
@@ -618,6 +626,7 @@ export function useSingSession(setup: SingSetup) {
     ratings,
     clock,
     framesRef,
+    frameLogRef,
     missingMics,
     isPaused,
     autoPauseState,

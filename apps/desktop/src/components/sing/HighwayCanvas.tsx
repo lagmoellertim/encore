@@ -1,5 +1,6 @@
 import { useEffect, useRef, useCallback, type MutableRefObject } from 'react';
 import type { PlaybackClock } from './playbackClock';
+import { PitchTrail, TRAIL_SECONDS, traceSmooth, withAlpha } from './pitchTrail';
 import type { SingLayout, LaneLayout } from './singLayout';
 import type { ProcessedPitchFrame, Song, Line } from '../../types';
 import { micColor, type MicColor } from '../../design-system/lib';
@@ -12,6 +13,8 @@ export interface HighwayCanvasProps {
   clock: PlaybackClock;
   /** Latest pitch frame per mic, read once per drawn frame. */
   framesRef: MutableRefObject<Record<number, ProcessedPitchFrame>>;
+  /** Every pitch frame per mic since the last drawn frame; emptied when drawn. */
+  frameLogRef: MutableRefObject<Record<number, ProcessedPitchFrame[]>>;
   missingMics?: Set<number>;
   keyShift?: number;
   reduceMotion?: boolean;
@@ -266,6 +269,7 @@ export function HighwayCanvas({
   song,
   clock,
   framesRef,
+  frameLogRef,
   missingMics,
   keyShift = 0,
   reduceMotion,
@@ -282,7 +286,7 @@ export function HighwayCanvas({
   const prevPosMsRef = useRef<number>(clock.now());
   const prevKeyShiftRef = useRef<number>(keyShift);
   const hitsRef = useRef<Map<string, Map<number, Array<[number, number]>>>>(new Map());
-  const trailsRef = useRef<Map<number, Array<{ t: number; p: number }>>>(new Map());
+  const trailsRef = useRef<Map<number, PitchTrail>>(new Map());
   const xOffsetsRef = useRef<Map<number, number>>(new Map());
   const partWindowsRef = useRef<Map<number, number>>(new Map());
   const particlesRef = useRef<Particle[]>([]);
@@ -418,21 +422,18 @@ export function HighwayCanvas({
         }
       }
 
-      // Update trails
-      for (const [micStr, frame] of Object.entries(frames)) {
+      // Update trails from every frame that arrived since the last drawn frame
+      const frameLog = frameLogRef.current;
+      frameLogRef.current = {};
+      for (const micStr of Object.keys(frameLog)) {
         const micNum = Number(micStr);
-        if (missingMics?.has(micNum)) continue;
-        let trail = trailsRef.current.get(micNum);
-        if (!trail) {
-          trail = [];
-          trailsRef.current.set(micNum, trail);
+        if (!missingMics?.has(micNum) && !trailsRef.current.has(micNum)) {
+          trailsRef.current.set(micNum, new PitchTrail());
         }
-        if (frame?.is_voicing) {
-          trail.push({ t: posSec, p: frame.display_pitch });
-        }
-        while (trail.length && posSec - trail[0].t > 0.55) {
-          trail.shift();
-        }
+      }
+      // Every trail ages each frame, even when its mic sends nothing.
+      for (const [micNum, trail] of trailsRef.current) {
+        trail.add(missingMics?.has(micNum) ? [] : (frameLog[micNum] ?? []), posSec);
       }
 
       // Update particles
@@ -570,30 +571,37 @@ export function HighwayCanvas({
         if (lane.kind !== 'dim' && activeMics.length > 0) {
           activeMics.forEach((m) => {
             const trail = trailsRef.current.get(m.micNumber);
-            if (!trail || trail.length < 2) return;
+            if (!trail) return;
+            const runs = trail.runs();
+            if (runs.length === 0) return;
             const color = resolveColor(m.color);
             const xOff = xOffsetsRef.current.get(m.micNumber) ?? 0;
+            const headX = lane.nowX + xOff;
+            const frame = frames[m.micNumber];
 
+            // Each run is one path stroked once, faded by a gradient along time, so a
+            // semi-transparent line never darkens where pieces overlap.
+            const fade = ctx.createLinearGradient(headX - TRAIL_SECONDS * lane.pps, 0, headX, 0);
+            fade.addColorStop(0, withAlpha(color, 0));
+            fade.addColorStop(1, withAlpha(color, 0.75));
             ctx.lineWidth = lane.h < 200 ? 5 : 7;
             ctx.lineCap = 'round';
-            ctx.strokeStyle = color;
-            for (let i = 1; i < trail.length; i++) {
-              const a = trail[i - 1];
-              const b = trail[i];
-              if (b.t - a.t > 0.1) continue;
-              ctx.globalAlpha = 0.75 * (1 - (posSec - b.t) / 0.55);
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = fade;
+            runs.forEach((run, i) => {
+              const pts = run.map((pt) => ({
+                x: headX + (pt.t - posSec) * lane.pps,
+                y: yOf(pt.p, centerPitch, lane.y, lane.h),
+              }));
+              // The newest run ends in the marker while the singer is still voicing.
+              if (i === runs.length - 1 && frame?.is_voicing) {
+                pts.push({ x: headX, y: yOf(frame.display_pitch, centerPitch, lane.y, lane.h) });
+              }
+              if (pts.length < 2) return;
               ctx.beginPath();
-              ctx.moveTo(
-                lane.nowX + (a.t - posSec) * lane.pps + xOff,
-                yOf(a.p, centerPitch, lane.y, lane.h)
-              );
-              ctx.lineTo(
-                lane.nowX + (b.t - posSec) * lane.pps + xOff,
-                yOf(b.p, centerPitch, lane.y, lane.h)
-              );
+              traceSmooth(ctx, pts);
               ctx.stroke();
-            }
-            ctx.globalAlpha = 1;
+            });
           });
         }
 
@@ -699,7 +707,7 @@ export function HighwayCanvas({
     },
     // Position and pitch frames are read inside, so the loop below is started once and never
     // torn down by playback updates (which used to add extra draws outside the display's frames).
-    [layout, song, clock, framesRef, missingMics, keyShift, isReducedMotion]
+    [layout, song, clock, framesRef, frameLogRef, missingMics, keyShift, isReducedMotion]
   );
 
   // Hidden-window fallback loop: when document.hidden is true, requestAnimationFrame
