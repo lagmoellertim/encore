@@ -212,6 +212,7 @@ export function SingScreen({ setup }: SingScreenProps) {
           frames={frames}
           missingMics={missingMics}
           keyShift={keyShift}
+          reduceMotion={Boolean(settings.reduce_motion)}
         />
 
         {/* Lyrics */}
