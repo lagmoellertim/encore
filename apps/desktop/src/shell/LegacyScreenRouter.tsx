@@ -2,7 +2,6 @@ import React from 'react';
 import { ControllerHintBar, ControllerHintItem } from '../components/shell/ControllerHintBar';
 import { AmbientBackdrop } from '../components/shell/AmbientBackdrop';
 import { ReadyLobbyScreen } from '../components/songs/ReadyLobbyScreen';
-import { ConsoleSettingsDeck } from '../components/settings/ConsoleSettingsDeck';
 import { ResultsView } from '../components/ResultsView';
 import { useShell } from './ShellContext';
 import { useSettings } from '../hooks/useSettings';
@@ -94,9 +93,7 @@ export function LegacyScreenRouter() {
       </main>
 
       {/* Bottom Contextual Console Hint Bar */}
-      {route.screen !== 'settings' && (
-        <ControllerHintBar hints={getContextualHints()} />
-      )}
+      <ControllerHintBar hints={getContextualHints()} />
     </>
   );
 }
