@@ -52,6 +52,8 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::settings::settings_get,
             commands::settings::settings_update,
             commands::singing::sing_session_start,
+            commands::singing::sing_session_seek,
+            commands::singing::sing_session_set_key,
             commands::singing::sing_session_finish,
             commands::singing::sing_session_stop,
             commands::singing::sing_session_restart,

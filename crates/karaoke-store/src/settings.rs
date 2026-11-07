@@ -16,6 +16,19 @@ impl Default for ConfirmButton {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum LaneMode {
+    Part,
+    Mic,
+}
+
+impl Default for LaneMode {
+    fn default() -> Self {
+        Self::Part
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "settings_changed")]
 #[serde(default)]
@@ -31,6 +44,7 @@ pub struct Settings {
     pub count_in_beats: u32,
     pub music_volume: f32,
     pub guide_vocal_volume: f32,
+    pub lane_mode: LaneMode,
 }
 
 impl Default for Settings {
@@ -47,6 +61,7 @@ impl Default for Settings {
             count_in_beats: 4,
             music_volume: 1.0,
             guide_vocal_volume: 0.5,
+            lane_mode: LaneMode::Part,
         }
     }
 }
@@ -86,6 +101,9 @@ impl Settings {
         if let Some(v) = patch.guide_vocal_volume {
             self.guide_vocal_volume = v;
         }
+        if let Some(v) = patch.lane_mode {
+            self.lane_mode = v;
+        }
     }
 }
 
@@ -102,6 +120,7 @@ pub struct SettingsPatch {
     pub count_in_beats: Option<u32>,
     pub music_volume: Option<f32>,
     pub guide_vocal_volume: Option<f32>,
+    pub lane_mode: Option<LaneMode>,
 }
 
 impl SettingsPatch {

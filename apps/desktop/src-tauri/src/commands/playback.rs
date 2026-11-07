@@ -21,9 +21,9 @@ pub struct RuntimeFlags {
 
 #[tauri::command]
 #[specta::specta]
-pub async fn start_media_playback(
-    app: AppHandle,
-    state: State<'_, AppState>,
+pub async fn start_media_playback_inner(
+    app: &AppHandle,
+    state: &AppState,
     backing_path: String,
     vocals_path: Option<String>,
     video_path_or_url: Option<String>,
@@ -101,6 +101,33 @@ pub async fn start_media_playback(
         video_stream_url,
         duration_ms,
     })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn start_media_playback(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    backing_path: String,
+    vocals_path: Option<String>,
+    video_path_or_url: Option<String>,
+    videogap_ms: Option<f64>,
+    initial_vocal_volume: Option<f32>,
+    start_ms: Option<f64>,
+    pitch_shift_semitones: Option<i32>,
+) -> Result<MediaSessionInfo, AppError> {
+    start_media_playback_inner(
+        &app,
+        &state,
+        backing_path,
+        vocals_path,
+        video_path_or_url,
+        videogap_ms,
+        initial_vocal_volume,
+        start_ms,
+        pitch_shift_semitones,
+    )
+    .await
 }
 
 #[tauri::command]
