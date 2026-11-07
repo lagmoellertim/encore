@@ -2412,6 +2412,35 @@ mod tests {
         assert_eq!(settings.count_in_beats, 4);
         assert!((settings.music_volume - 1.0).abs() < 1e-4);
         assert!((settings.guide_vocal_volume - 0.5).abs() < 1e-4);
+        assert_eq!(settings.lane_mode, crate::settings::LaneMode::Part);
+    }
+
+    #[test]
+    fn test_lane_mode_default_and_persists_across_restart() {
+        let temp = tempfile::tempdir().unwrap();
+        let db_path = temp.path().join("aura_test.db");
+
+        // 1. Initial open: defaults to part
+        {
+            let store = Store::open(&db_path).unwrap();
+            let settings = store.get_settings().unwrap();
+            assert_eq!(settings.lane_mode, crate::settings::LaneMode::Part);
+
+            // Update to mic
+            let patch = SettingsPatch {
+                lane_mode: Some(crate::settings::LaneMode::Mic),
+                ..Default::default()
+            };
+            let updated = store.update_settings(&patch).unwrap();
+            assert_eq!(updated.lane_mode, crate::settings::LaneMode::Mic);
+        }
+
+        // 2. Re-open (simulate app restart): mic survives
+        {
+            let store = Store::open(&db_path).unwrap();
+            let loaded = store.get_settings().unwrap();
+            assert_eq!(loaded.lane_mode, crate::settings::LaneMode::Mic);
+        }
     }
 
     #[test]

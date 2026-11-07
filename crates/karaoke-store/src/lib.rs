@@ -22,7 +22,7 @@ pub use schema::{
     SearchMatchField, ShelfInfo, SongDetail, SongPrefsRecord, SongRecord, SongStatus, SongSummary,
 };
 pub use search::{SearchHit, SearchIndex, SqliteSearchIndex};
-pub use settings::{ConfirmButton, Difficulty, Settings, SettingsPatch};
+pub use settings::{ConfirmButton, Difficulty, LaneMode, Settings, SettingsPatch};
 pub use store::Store;
 
 #[derive(Debug, thiserror::Error)]

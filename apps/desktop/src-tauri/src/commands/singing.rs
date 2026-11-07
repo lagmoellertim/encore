@@ -1,7 +1,7 @@
 use crate::error::AppError;
 use crate::singing::{SingSession, SingSessionResult, SingSlotConfig};
 use crate::state::AppState;
-use karaoke_core::Song;
+use karaoke_core::{compute_timeline, SingTimeline, Song};
 use std::sync::Arc;
 use tauri::{AppHandle, State};
 
@@ -14,8 +14,10 @@ pub async fn sing_session_start(
     song: Song,
     key_shift: i32,
     slots: Vec<SingSlotConfig>,
-) -> Result<(), AppError> {
+) -> Result<SingTimeline, AppError> {
     karaoke_audio::input::rewind_fake_mics();
+    let timeline = compute_timeline(&song);
+
     let session = SingSession::new(
         song_id,
         song,
@@ -35,6 +37,80 @@ pub async fn sing_session_start(
         }
     });
     state.mic_registry.set_pitch_callback(Some(cb));
+
+    Ok(timeline)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn sing_session_seek(
+    state: State<'_, AppState>,
+    position_ms: f64,
+) -> Result<(), AppError> {
+    let player_lock = state.media_player.lock().await;
+    if let Some(player) = player_lock.as_ref() {
+        player.seek(position_ms).await.map_err(|e| AppError::internal(e.to_string()))?;
+    }
+    drop(player_lock);
+
+    let mut session_guard = state.sing_session.lock();
+    if let Some(ref mut session) = *session_guard {
+        session.seek(position_ms);
+    }
+    Ok(())
+}
+
+pub fn validate_key_shift(key_shift: i32) -> Result<(), AppError> {
+    if !(-6..=6).contains(&key_shift) {
+        return Err(AppError::invalid_argument(format!(
+            "key_shift {} is out of range (-6 to +6)",
+            key_shift
+        )));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn sing_session_set_key(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    key_shift: i32,
+) -> Result<(), AppError> {
+    validate_key_shift(key_shift)?;
+
+    {
+        let mut session_guard = state.sing_session.lock();
+        if let Some(ref mut session) = *session_guard {
+            session.set_key(key_shift);
+        } else {
+            return Err(AppError::invalid_argument("No active sing session"));
+        }
+    }
+
+    let playback_info = {
+        let player_lock = state.media_player.lock().await;
+        player_lock.as_ref().map(|p| {
+            let params = p.params().clone();
+            let st = p.state();
+            (params, st.position_ms, st.vocal_volume)
+        })
+    };
+
+    if let Some((params, current_ms, vocal_vol)) = playback_info {
+        crate::commands::playback::start_media_playback_inner(
+            &app,
+            &state,
+            params.backing_path,
+            params.vocals_path,
+            params.video_path_or_url,
+            params.videogap_ms,
+            Some(vocal_vol),
+            Some(current_ms),
+            Some(key_shift),
+        )
+        .await?;
+    }
 
     Ok(())
 }

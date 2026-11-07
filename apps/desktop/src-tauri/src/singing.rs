@@ -3,7 +3,7 @@ use crate::mics::MicRegistry;
 use karaoke_audio::AudioEngine;
 use karaoke_core::difficulty::Difficulty;
 use karaoke_core::pitch::{PipelineConfig, PitchPipeline, ProcessedPitchFrame};
-use karaoke_core::scoring::{BestLineInfo, ScoreCalculator, ScoreStats};
+use karaoke_core::scoring::{BestLineInfo, LineRating, ScoreCalculator, ScoreStats};
 use karaoke_core::ultrastar::{Song, SongPart};
 use karaoke_core::PitchResult;
 use karaoke_store::Store;
@@ -54,6 +54,8 @@ pub struct SingLineEndEvent {
     pub part_index: usize,
     pub line_index: usize,
     pub hit_ratio: f32,
+    pub rating: Option<LineRating>,
+    pub silent: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -192,12 +194,14 @@ impl SingSession {
 
             // Process scorer and get finished lines
             let ended_lines = slot.scorer.process_frame(&frame);
-            for (line_index, hit_ratio) in ended_lines {
+            for ended in ended_lines {
                 let line_event = SingLineEndEvent {
                     mic_number,
                     part_index: slot.config.part_index,
-                    line_index,
-                    hit_ratio,
+                    line_index: ended.line_index,
+                    hit_ratio: ended.hit_ratio,
+                    rating: ended.rating,
+                    silent: ended.silent,
                 };
                 let _ = line_event.emit(&self.app_handle);
             }
@@ -224,6 +228,23 @@ impl SingSession {
                 };
                 let _ = score_event.emit(&self.app_handle);
             }
+        }
+    }
+
+    pub fn seek(&mut self, song_position_ms: f64) {
+        for slot in self.slots.values_mut() {
+            let latency_ms = slot.pipeline.config.mic_latency_ms;
+            let mic_local_ms = (song_position_ms - latency_ms).max(0.0);
+            slot.scorer.seek(mic_local_ms);
+            slot.pipeline.reset();
+        }
+    }
+
+    pub fn set_key(&mut self, key_shift: i32) {
+        self.key_shift = key_shift;
+        self.transposed_song = transpose_song(self.original_song.clone(), key_shift);
+        for slot in self.slots.values_mut() {
+            slot.pipeline.reset();
         }
     }
 
@@ -279,12 +300,14 @@ impl SingSession {
         for mic_num in mic_numbers {
             if let Some(slot) = self.slots.get_mut(&mic_num) {
                 let ended_lines = slot.scorer.settle_all();
-                for (line_index, hit_ratio) in ended_lines {
+                for ended in ended_lines {
                     let line_event = SingLineEndEvent {
                         mic_number: mic_num,
                         part_index: slot.config.part_index,
-                        line_index,
-                        hit_ratio,
+                        line_index: ended.line_index,
+                        hit_ratio: ended.hit_ratio,
+                        rating: ended.rating,
+                        silent: ended.silent,
                     };
                     let _ = line_event.emit(&self.app_handle);
                 }
@@ -341,5 +364,140 @@ impl SingSession {
         results_cache.lock().insert(result_id.clone(), session_result);
         self.result_id = Some(result_id.clone());
         Ok(result_id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use karaoke_core::ultrastar::SongHeader;
+    use karaoke_core::{Line, Note, NoteType};
+
+    #[test]
+    fn test_key_shift_validation() {
+        assert!(crate::commands::singing::validate_key_shift(0).is_ok());
+        assert!(crate::commands::singing::validate_key_shift(6).is_ok());
+        assert!(crate::commands::singing::validate_key_shift(-6).is_ok());
+
+        let err_plus_7 = crate::commands::singing::validate_key_shift(7).unwrap_err();
+        assert_eq!(err_plus_7.code, "invalid_argument");
+
+        let err_minus_7 = crate::commands::singing::validate_key_shift(-7).unwrap_err();
+        assert_eq!(err_minus_7.code, "invalid_argument");
+    }
+
+    #[test]
+    fn test_set_key_mid_session_moves_scoring() {
+        let note1 = Note {
+            note_type: NoteType::Regular,
+            start_beat: 0,
+            duration_beats: 4,
+            pitch: 60,
+            lyric: "La".to_string(),
+            start_ms: 1000.0,
+            end_ms: 2000.0,
+            duration_ms: 1000.0,
+        };
+        let note2 = Note {
+            note_type: NoteType::Regular,
+            start_beat: 8,
+            duration_beats: 4,
+            pitch: 60,
+            lyric: "Lu".to_string(),
+            start_ms: 3000.0,
+            end_ms: 4000.0,
+            duration_ms: 1000.0,
+        };
+        let line1 = Line {
+            start_beat: 0,
+            end_beat: 4,
+            notes: vec![note1],
+            start_ms: 1000.0,
+            end_ms: 2000.0,
+        };
+        let line2 = Line {
+            start_beat: 8,
+            end_beat: 12,
+            notes: vec![note2],
+            start_ms: 3000.0,
+            end_ms: 4000.0,
+        };
+        let part = SongPart {
+            name: "Lead".to_string(),
+            lines: vec![line1, line2],
+        };
+        let song = Song {
+            header: SongHeader {
+                bpm: 120.0,
+                gap: 0.0,
+                ..Default::default()
+            },
+            parts: vec![part.clone()],
+            is_duet: false,
+            min_pitch: 60,
+            max_pitch: 60,
+            total_duration_ms: 4000.0,
+            warnings: Vec::new(),
+        };
+
+        let mut scorer = ScoreCalculator::new(&part);
+        let config = PipelineConfig {
+            part_index: 0,
+            tolerance: 0.0,
+            octave_tolerance: false,
+            allow_onset_scoop: false,
+            mic_latency_ms: 0.0,
+        };
+        let mut pipeline = PitchPipeline::new(config);
+
+        // Frame during note 1: sing pitch 60 at original key 0
+        let mut current_song = transpose_song(song.clone(), 0);
+        let pitch_frame_1 = PitchResult {
+            frequency: 261.63, // C4 = 60
+            midi_note: 60.0,
+            semitone: 60,
+            cents_offset: 0.0,
+            note_name: "C4".to_string(),
+            clarity: 0.95,
+            rms: 0.1,
+            timestamp_ms: Some(1500.0),
+        };
+        let frame1 = pipeline.process(&pitch_frame_1, 1500.0, Some(&current_song));
+        assert!(frame1.is_hit, "Note 1 should hit with pitch 60 at key 0");
+        scorer.process_frame(&frame1);
+
+        // Key shifted to +2 mid-session!
+        current_song = transpose_song(song.clone(), 2);
+        pipeline.reset();
+
+        // Sing pitch 60 during note 2 (transposed to 62) -> should miss
+        let pitch_frame_old = PitchResult {
+            frequency: 261.63,
+            midi_note: 60.0,
+            semitone: 60,
+            cents_offset: 0.0,
+            note_name: "C4".to_string(),
+            clarity: 0.95,
+            rms: 0.1,
+            timestamp_ms: Some(3500.0),
+        };
+        let frame_miss = pipeline.process(&pitch_frame_old, 3500.0, Some(&current_song));
+        assert!(!frame_miss.is_hit, "Pitch 60 should miss when note was transposed to 62 (+2 shift)");
+        scorer.process_frame(&frame_miss);
+
+        // Sing pitch 62 during note 2 -> should hit!
+        let pitch_frame_transposed = PitchResult {
+            frequency: 293.66, // D4 = 62
+            midi_note: 62.0,
+            semitone: 62,
+            cents_offset: 0.0,
+            note_name: "D4".to_string(),
+            clarity: 0.95,
+            rms: 0.1,
+            timestamp_ms: Some(3600.0),
+        };
+        let frame_hit = pipeline.process(&pitch_frame_transposed, 3600.0, Some(&current_song));
+        assert!(frame_hit.is_hit, "Pitch 62 should hit transposed note 2");
+        scorer.process_frame(&frame_hit);
     }
 }

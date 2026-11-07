@@ -46,6 +46,36 @@ impl RatingGrade {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum LineRating {
+    Good,
+    Great,
+    Perfect,
+}
+
+impl LineRating {
+    pub fn from_hit_ratio(ratio: f32) -> Option<Self> {
+        if ratio >= 0.95 {
+            Some(Self::Perfect)
+        } else if ratio >= 0.75 {
+            Some(Self::Great)
+        } else if ratio >= 0.50 {
+            Some(Self::Good)
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct LineEndResult {
+    pub line_index: usize,
+    pub hit_ratio: f32,
+    pub rating: Option<LineRating>,
+    pub silent: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct BestLineInfo {
     pub line_index: usize,
@@ -87,8 +117,10 @@ pub struct TrackedLine {
     pub text: String,
     pub total_beats: u32,
     pub credited_beats: f64,
+    pub start_ms: f64,
     pub end_ms: f64,
     pub is_settled: bool,
+    pub any_voicing: bool,
 }
 
 pub struct ScoreCalculator {
@@ -101,6 +133,7 @@ pub struct ScoreCalculator {
     pub lines: Vec<TrackedLine>,
 
     prev_mic_local_ms: Option<f64>,
+    pub furthest_ms: f64,
 
     // Live state
     pub score_accum: f64,
@@ -148,8 +181,10 @@ impl ScoreCalculator {
                 text: line.full_text(),
                 total_beats: line_beats,
                 credited_beats: 0.0,
+                start_ms: line.start_ms,
                 end_ms: line.end_ms,
                 is_settled: false,
+                any_voicing: false,
             });
         }
 
@@ -173,6 +208,7 @@ impl ScoreCalculator {
             notes,
             lines,
             prev_mic_local_ms: None,
+            furthest_ms: 0.0,
             score_accum: 0.0,
             combo: 0,
             max_combo: 0,
@@ -187,26 +223,87 @@ impl ScoreCalculator {
         song.parts.get(part_index).map(Self::new)
     }
 
+    pub fn seek(&mut self, position_ms: f64) {
+        self.prev_mic_local_ms = None;
+        if position_ms > self.furthest_ms {
+            // Seeking forward gives up skipped notes
+            for note in &mut self.notes {
+                if !note.is_settled && position_ms >= note.end_ms {
+                    note.is_settled = true;
+                    if !note.note_type.is_freestyle() {
+                        let hit_ratio = if note.duration_ms > 0.0 {
+                            note.credited_ms / note.duration_ms
+                        } else {
+                            0.0
+                        };
+                        let is_hit = hit_ratio >= NOTE_HIT_THRESHOLD_RATIO;
+                        if is_hit {
+                            self.combo += 1;
+                            if self.combo > self.max_combo {
+                                self.max_combo = self.combo;
+                            }
+                            if note.note_type.is_golden() {
+                                self.golden_hits += 1;
+                            } else {
+                                self.regular_hits += 1;
+                            }
+                        } else {
+                            self.combo = 0;
+                        }
+
+                        if note.note_type.is_golden() {
+                            self.golden_total += 1;
+                        } else {
+                            self.regular_total += 1;
+                        }
+                    }
+                }
+            }
+            for line in &mut self.lines {
+                if !line.is_settled && position_ms >= line.end_ms {
+                    line.is_settled = true;
+                }
+            }
+            self.furthest_ms = position_ms;
+        }
+    }
+
     /// Process a frame from the pitch pipeline for this part slot.
-    /// Returns any lines that finished during this frame: Vec<(line_index, hit_ratio)>
-    pub fn process_frame(&mut self, frame: &ProcessedPitchFrame) -> Vec<(usize, f32)> {
+    /// Returns any lines that finished during this frame: Vec<LineEndResult>
+    pub fn process_frame(&mut self, frame: &ProcessedPitchFrame) -> Vec<LineEndResult> {
         let mic_local_ms = frame.mic_local_ms;
+        let old_furthest = self.furthest_ms;
+        if mic_local_ms > self.furthest_ms {
+            self.furthest_ms = mic_local_ms;
+        }
+
         let dt = match self.prev_mic_local_ms {
             Some(prev_ms) => mic_local_ms - prev_ms,
             None => 0.0,
         };
         self.prev_mic_local_ms = Some(mic_local_ms);
 
+        // Track voicing per line
+        if frame.is_voicing {
+            for line in &mut self.lines {
+                if mic_local_ms >= line.start_ms && mic_local_ms <= line.end_ms {
+                    line.any_voicing = true;
+                }
+            }
+        }
+
         // 1. Credit is time on the note, not frames.
         // Skip credit if clock jumped (dt <= 0 or dt > MAX_FRAME_GAP_MS)
-        if dt > 0.0 && dt <= MAX_FRAME_GAP_MS && frame.is_hit {
+        // or if below furthest point
+        if dt > 0.0 && dt <= MAX_FRAME_GAP_MS && frame.is_hit && mic_local_ms > old_furthest {
+            let effective_dt = dt.min(mic_local_ms - old_furthest);
             if let Some(ref active) = frame.active_note {
                 if !active.note_type.is_freestyle() {
                     if let Some(note) = self.notes.iter_mut().find(|n| {
                         n.line_index == active.line_index && n.note_index == active.note_index
                     }) {
                         let remaining_ms = (note.duration_ms - note.credited_ms).max(0.0);
-                        let credit_ms = dt.min(remaining_ms);
+                        let credit_ms = effective_dt.min(remaining_ms);
                         if credit_ms > 0.0 && note.duration_ms > 0.0 {
                             note.credited_ms += credit_ms;
                             let beats_credited = credit_ms * (note.duration_beats as f64 / note.duration_ms);
@@ -258,17 +355,27 @@ impl ScoreCalculator {
             }
         }
 
-        // 3. Check for lines that ended during this frame
+        // 3. Check for lines that ended during this frame.
+        // Lines ended below furthest point produce no line result.
         let mut finished_lines = Vec::new();
         for line in &mut self.lines {
             if !line.is_settled && mic_local_ms >= line.end_ms {
                 line.is_settled = true;
-                let ratio = if line.total_beats > 0 {
-                    ((line.credited_beats / line.total_beats as f64) as f32).clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                finished_lines.push((line.line_index, ratio));
+                if line.end_ms > old_furthest {
+                    let ratio = if line.total_beats > 0 {
+                        ((line.credited_beats / line.total_beats as f64) as f32).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    let rating = LineRating::from_hit_ratio(ratio);
+                    let silent = !line.any_voicing;
+                    finished_lines.push(LineEndResult {
+                        line_index: line.line_index,
+                        hit_ratio: ratio,
+                        rating,
+                        silent,
+                    });
+                }
             }
         }
 
@@ -276,7 +383,7 @@ impl ScoreCalculator {
     }
 
     /// Settle all remaining unsettled notes and lines (called when the song ends).
-    pub fn settle_all(&mut self) -> Vec<(usize, f32)> {
+    pub fn settle_all(&mut self) -> Vec<LineEndResult> {
         for note in &mut self.notes {
             if !note.is_settled {
                 note.is_settled = true;
@@ -314,12 +421,21 @@ impl ScoreCalculator {
         for line in &mut self.lines {
             if !line.is_settled {
                 line.is_settled = true;
-                let ratio = if line.total_beats > 0 {
-                    ((line.credited_beats / line.total_beats as f64) as f32).clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                finished_lines.push((line.line_index, ratio));
+                if line.end_ms > self.furthest_ms {
+                    let ratio = if line.total_beats > 0 {
+                        ((line.credited_beats / line.total_beats as f64) as f32).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    let rating = LineRating::from_hit_ratio(ratio);
+                    let silent = !line.any_voicing;
+                    finished_lines.push(LineEndResult {
+                        line_index: line.line_index,
+                        hit_ratio: ratio,
+                        rating,
+                        silent,
+                    });
+                }
             }
         }
 
@@ -963,8 +1079,8 @@ mod tests {
         // Advance past line 1 end without hits
         let ended_lines1 = scorer.process_frame(&make_test_frame(2010.0, false, None));
         assert_eq!(ended_lines1.len(), 1);
-        assert_eq!(ended_lines1[0].0, 0);
-        assert!((ended_lines1[0].1 - 0.50).abs() < 0.05);
+        assert_eq!(ended_lines1[0].line_index, 0);
+        assert!((ended_lines1[0].hit_ratio - 0.50).abs() < 0.05);
 
         // Line 2: Sing fully (1000 ms)
         let mut ended_lines2 = Vec::new();
@@ -975,12 +1091,321 @@ mod tests {
             t += 10.0;
         }
         assert_eq!(ended_lines2.len(), 1);
-        assert_eq!(ended_lines2[0].0, 1);
-        assert!((ended_lines2[0].1 - 1.0).abs() < 0.01);
+        assert_eq!(ended_lines2[0].line_index, 1);
+        assert!((ended_lines2[0].hit_ratio - 1.0).abs() < 0.01);
 
         let best = scorer.best_line().expect("Should have best line");
         assert_eq!(best.line_index, 1);
         assert_eq!(best.text, "Second line");
         assert!((best.hit_ratio - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn test_seek_backward_preserves_score_until_furthest_point() {
+        let note1 = Note {
+            note_type: NoteType::Regular,
+            start_beat: 0,
+            duration_beats: 50,
+            pitch: 12,
+            lyric: "Line 1".to_string(),
+            start_ms: 1000.0,
+            duration_ms: 5000.0,
+            end_ms: 6000.0,
+        };
+        let note2 = Note {
+            note_type: NoteType::Regular,
+            start_beat: 60,
+            duration_beats: 20,
+            pitch: 14,
+            lyric: "Line 2".to_string(),
+            start_ms: 7000.0,
+            duration_ms: 2000.0,
+            end_ms: 9000.0,
+        };
+        let part = SongPart {
+            name: "Lead".to_string(),
+            lines: vec![
+                Line {
+                    notes: vec![note1.clone()],
+                    start_beat: 0,
+                    end_beat: 50,
+                    start_ms: 1000.0,
+                    end_ms: 6000.0,
+                },
+                Line {
+                    notes: vec![note2.clone()],
+                    start_beat: 60,
+                    end_beat: 80,
+                    start_ms: 7000.0,
+                    end_ms: 9000.0,
+                },
+            ],
+        };
+
+        let mut scorer = ScoreCalculator::new(&part);
+        let ref1 = make_active_ref(&note1, 0, 0);
+        let ref2 = make_active_ref(&note2, 1, 0);
+
+        // Sing Line 1 perfectly (1000..6000 ms)
+        let mut t = 1000.0;
+        while t <= 6000.0 {
+            scorer.process_frame(&make_test_frame(t, true, Some(ref1.clone())));
+            t += 10.0;
+        }
+
+        let score_after_line1 = scorer.score_accum;
+        assert!(score_after_line1 > 0.0);
+        assert_eq!(scorer.furthest_ms, 6000.0);
+
+        // Seek back 5 s (to 1000 ms)
+        scorer.seek(1000.0);
+        assert_eq!(scorer.furthest_ms, 6000.0, "Furthest point must remain at 6000 ms");
+
+        // Sing Line 1 again perfectly (1000..6000 ms)
+        t = 1000.0;
+        while t <= 6000.0 {
+            scorer.process_frame(&make_test_frame(t, true, Some(ref1.clone())));
+            assert_eq!(
+                scorer.score_accum, score_after_line1,
+                "Score must remain unchanged below furthest point"
+            );
+            t += 10.0;
+        }
+
+        // Sing Line 2 past furthest point (7000..9000 ms)
+        t = 7000.0;
+        while t <= 9000.0 {
+            scorer.process_frame(&make_test_frame(t, true, Some(ref2.clone())));
+            t += 10.0;
+        }
+
+        assert!(
+            scorer.score_accum > score_after_line1,
+            "Scoring must continue after passing furthest point"
+        );
+    }
+
+    #[test]
+    fn test_seek_forward_skips_notes_and_continues_scoring() {
+        let note1 = Note {
+            note_type: NoteType::Regular,
+            start_beat: 0,
+            duration_beats: 10,
+            pitch: 12,
+            lyric: "Note 1".to_string(),
+            start_ms: 1000.0,
+            duration_ms: 1000.0,
+            end_ms: 2000.0,
+        };
+        let note2 = Note {
+            note_type: NoteType::Regular,
+            start_beat: 20,
+            duration_beats: 10,
+            pitch: 14,
+            lyric: "Note 2".to_string(),
+            start_ms: 3000.0,
+            duration_ms: 1000.0,
+            end_ms: 4000.0,
+        };
+        let note3 = Note {
+            note_type: NoteType::Regular,
+            start_beat: 40,
+            duration_beats: 10,
+            pitch: 16,
+            lyric: "Note 3".to_string(),
+            start_ms: 5000.0,
+            duration_ms: 1000.0,
+            end_ms: 6000.0,
+        };
+        let part = SongPart {
+            name: "Lead".to_string(),
+            lines: vec![
+                Line {
+                    notes: vec![note1.clone()],
+                    start_beat: 0,
+                    end_beat: 10,
+                    start_ms: 1000.0,
+                    end_ms: 2000.0,
+                },
+                Line {
+                    notes: vec![note2.clone()],
+                    start_beat: 20,
+                    end_beat: 30,
+                    start_ms: 3000.0,
+                    end_ms: 4000.0,
+                },
+                Line {
+                    notes: vec![note3.clone()],
+                    start_beat: 40,
+                    end_beat: 50,
+                    start_ms: 5000.0,
+                    end_ms: 6000.0,
+                },
+            ],
+        };
+
+        let mut scorer = ScoreCalculator::new(&part);
+        let ref1 = make_active_ref(&note1, 0, 0);
+        let ref3 = make_active_ref(&note3, 2, 0);
+
+        // Sing Note 1
+        let mut t = 1000.0;
+        while t <= 2000.0 {
+            scorer.process_frame(&make_test_frame(t, true, Some(ref1.clone())));
+            t += 10.0;
+        }
+        let score_after_1 = scorer.score_accum;
+        assert_eq!(scorer.combo, 1);
+        assert_eq!(scorer.regular_hits, 1);
+
+        // Seek forward to 4500 ms (skipping Note 2)
+        scorer.seek(4500.0);
+        assert_eq!(scorer.furthest_ms, 4500.0);
+        assert_eq!(scorer.combo, 0, "Combo must be reset on skipped note");
+        assert_eq!(scorer.regular_total, 2, "Note 2 must be counted in total");
+        assert_eq!(scorer.regular_hits, 1, "Skipped note must not count as hit");
+
+        // Sing Note 3 (5000..6000 ms)
+        t = 5000.0;
+        while t <= 6000.0 {
+            scorer.process_frame(&make_test_frame(t, true, Some(ref3.clone())));
+            t += 10.0;
+        }
+
+        assert!(
+            scorer.score_accum > score_after_1,
+            "Scoring must continue after skipped notes"
+        );
+        assert_eq!(scorer.combo, 1, "Combo must resume");
+        assert_eq!(scorer.regular_hits, 2);
+        assert_eq!(scorer.regular_total, 3);
+    }
+
+    #[test]
+    fn test_line_ended_below_furthest_point_produces_no_result() {
+        let note1 = Note {
+            note_type: NoteType::Regular,
+            start_beat: 0,
+            duration_beats: 20,
+            pitch: 12,
+            lyric: "Line 1".to_string(),
+            start_ms: 1000.0,
+            duration_ms: 2000.0,
+            end_ms: 3000.0,
+        };
+        let note2 = Note {
+            note_type: NoteType::Regular,
+            start_beat: 40,
+            duration_beats: 20,
+            pitch: 14,
+            lyric: "Line 2".to_string(),
+            start_ms: 5000.0,
+            duration_ms: 2000.0,
+            end_ms: 7000.0,
+        };
+        let part = SongPart {
+            name: "Lead".to_string(),
+            lines: vec![
+                Line {
+                    notes: vec![note1.clone()],
+                    start_beat: 0,
+                    end_beat: 20,
+                    start_ms: 1000.0,
+                    end_ms: 3000.0,
+                },
+                Line {
+                    notes: vec![note2.clone()],
+                    start_beat: 40,
+                    end_beat: 60,
+                    start_ms: 5000.0,
+                    end_ms: 7000.0,
+                },
+            ],
+        };
+
+        let mut scorer = ScoreCalculator::new(&part);
+        let ref1 = make_active_ref(&note1, 0, 0);
+
+        // Seek forward to 6000 ms without singing Line 1
+        scorer.seek(6000.0);
+        assert_eq!(scorer.furthest_ms, 6000.0);
+
+        // Seek back to 500 ms
+        scorer.seek(500.0);
+        assert_eq!(scorer.furthest_ms, 6000.0);
+
+        // Advance frames through Line 1 (1000..3010 ms)
+        let mut ended_lines = Vec::new();
+        let mut t = 1000.0;
+        while t <= 3010.0 {
+            ended_lines.extend(scorer.process_frame(&make_test_frame(t, true, Some(ref1.clone()))));
+            t += 10.0;
+        }
+
+        // Line 1 ended at 3000 ms, which is below furthest_ms (6000 ms)
+        assert!(
+            ended_lines.is_empty(),
+            "A line ended below furthest point must produce no line result"
+        );
+    }
+
+    #[test]
+    fn test_line_ratings_and_silent_line() {
+        assert_eq!(LineRating::from_hit_ratio(0.49), None);
+        assert_eq!(LineRating::from_hit_ratio(0.50), Some(LineRating::Good));
+        assert_eq!(LineRating::from_hit_ratio(0.74), Some(LineRating::Good));
+        assert_eq!(LineRating::from_hit_ratio(0.75), Some(LineRating::Great));
+        assert_eq!(LineRating::from_hit_ratio(0.94), Some(LineRating::Great));
+        assert_eq!(LineRating::from_hit_ratio(0.95), Some(LineRating::Perfect));
+        assert_eq!(LineRating::from_hit_ratio(1.00), Some(LineRating::Perfect));
+
+        // Test silent line tracking
+        let note = Note {
+            note_type: NoteType::Regular,
+            start_beat: 0,
+            duration_beats: 10,
+            pitch: 12,
+            lyric: "SilentLine".to_string(),
+            start_ms: 1000.0,
+            duration_ms: 1000.0,
+            end_ms: 2000.0,
+        };
+        let part = SongPart {
+            name: "Lead".to_string(),
+            lines: vec![Line {
+                notes: vec![note.clone()],
+                start_beat: 0,
+                end_beat: 10,
+                start_ms: 1000.0,
+                end_ms: 2000.0,
+            }],
+        };
+
+        // Case 1: mic voiced nothing during line -> silent: true
+        let mut scorer_silent = ScoreCalculator::new(&part);
+        let mut t = 1000.0;
+        let mut ended = Vec::new();
+        while t <= 2010.0 {
+            let mut frame = make_test_frame(t, false, None);
+            frame.is_voicing = false;
+            ended.extend(scorer_silent.process_frame(&frame));
+            t += 10.0;
+        }
+        assert_eq!(ended.len(), 1);
+        assert!(ended[0].silent, "Line with no voicing must have silent = true");
+        assert_eq!(ended[0].rating, None);
+
+        // Case 2: mic voiced during line -> silent: false
+        let mut scorer_voiced = ScoreCalculator::new(&part);
+        t = 1000.0;
+        ended.clear();
+        while t <= 2010.0 {
+            let mut frame = make_test_frame(t, false, None);
+            frame.is_voicing = t == 1500.0; // voiced for 1 frame
+            ended.extend(scorer_voiced.process_frame(&frame));
+            t += 10.0;
+        }
+        assert_eq!(ended.len(), 1);
+        assert!(!ended[0].silent, "Line with voicing must have silent = false");
     }
 }

@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
-import { commands, events, unwrap, Settings, SettingsPatch, Difficulty, ConfirmButton } from '../ipc';
+import { commands, events, unwrap, Settings, SettingsPatch, Difficulty, ConfirmButton, LaneMode } from '../ipc';
 
-export type { Settings, SettingsPatch, Difficulty, ConfirmButton };
+export type { Settings, SettingsPatch, Difficulty, ConfirmButton, LaneMode };
 
 export type FullSettings = {
   default_latency_ms: number;
@@ -16,6 +16,7 @@ export type FullSettings = {
   count_in_beats: number;
   music_volume: number;
   guide_vocal_volume: number;
+  lane_mode: LaneMode;
 };
 
 export const DEFAULT_SETTINGS: FullSettings = {
@@ -30,6 +31,7 @@ export const DEFAULT_SETTINGS: FullSettings = {
   count_in_beats: 4,
   music_volume: 1.0,
   guide_vocal_volume: 0.5,
+  lane_mode: 'part',
 };
 
 let currentSettings: FullSettings = { ...DEFAULT_SETTINGS };
@@ -78,6 +80,9 @@ function mergeSettings(raw: Partial<Settings> | Partial<SettingsPatch>): FullSet
     guide_vocal_volume: (raw.guide_vocal_volume !== null && raw.guide_vocal_volume !== undefined)
       ? raw.guide_vocal_volume
       : currentSettings.guide_vocal_volume,
+    lane_mode: (raw.lane_mode !== null && raw.lane_mode !== undefined)
+      ? raw.lane_mode
+      : currentSettings.lane_mode,
   };
 }
 
@@ -129,6 +134,7 @@ export async function updateSettings(patch: Partial<SettingsPatch>): Promise<Ful
     count_in_beats: patch.count_in_beats !== undefined ? patch.count_in_beats : null,
     music_volume: patch.music_volume !== undefined ? patch.music_volume : null,
     guide_vocal_volume: patch.guide_vocal_volume !== undefined ? patch.guide_vocal_volume : null,
+    lane_mode: patch.lane_mode !== undefined ? patch.lane_mode : null,
   };
 
   currentSettings = mergeSettings(patch);

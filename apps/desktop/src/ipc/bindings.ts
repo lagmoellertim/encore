@@ -47,7 +47,9 @@ export const commands = {
 	uiSound: (kind: UiSoundKind) => typedError<null, AppError>(__TAURI_INVOKE("ui_sound", { kind })),
 	settingsGet: () => typedError<Settings, AppError>(__TAURI_INVOKE("settings_get")),
 	settingsUpdate: (patch: SettingsPatch) => typedError<Settings, AppError>(__TAURI_INVOKE("settings_update", { patch })),
-	singSessionStart: (songId: string, song: Song, keyShift: number, slots: SingSlotConfig[]) => typedError<null, AppError>(__TAURI_INVOKE("sing_session_start", { songId, song, keyShift, slots })),
+	singSessionStart: (songId: string, song: Song, keyShift: number, slots: SingSlotConfig[]) => typedError<SingTimeline, AppError>(__TAURI_INVOKE("sing_session_start", { songId, song, keyShift, slots })),
+	singSessionSeek: (positionMs: number) => typedError<null, AppError>(__TAURI_INVOKE("sing_session_seek", { positionMs })),
+	singSessionSetKey: (keyShift: number) => typedError<null, AppError>(__TAURI_INVOKE("sing_session_set_key", { keyShift })),
 	singSessionFinish: () => typedError<string, AppError>(__TAURI_INVOKE("sing_session_finish")),
 	singSessionStop: () => typedError<null, AppError>(__TAURI_INVOKE("sing_session_stop")),
 	singSessionRestart: () => typedError<null, AppError>(__TAURI_INVOKE("sing_session_restart")),
@@ -117,6 +119,8 @@ export type ConfirmButton = "auto" | "bottom" | "right";
 
 export type Difficulty = "easy" | "normal" | "medium" | "hard" | "strict";
 
+export type GapKind = "intro" | "break" | "outro";
+
 export type GlitchInfo = {
 	song_ms: number,
 	delta: number,
@@ -126,6 +130,8 @@ export type GlitchInfo = {
 	smoothed_pitch: number,
 	cause: string,
 };
+
+export type LaneMode = "part" | "mic";
 
 export type LibraryPositionArgs = {
 	song_id: string,
@@ -171,6 +177,8 @@ export type Line = {
 	start_ms: number,
 	end_ms: number,
 };
+
+export type LineRating = "good" | "great" | "perfect";
 
 export type MediaSessionInfo = {
 	video_stream_url: string | null,
@@ -359,6 +367,7 @@ export type Settings = {
 	count_in_beats?: number,
 	music_volume?: number,
 	guide_vocal_volume?: number,
+	lane_mode?: LaneMode,
 };
 
 export type SettingsPatch = {
@@ -373,6 +382,7 @@ export type SettingsPatch = {
 	count_in_beats: number | null,
 	music_volume: number | null,
 	guide_vocal_volume: number | null,
+	lane_mode: LaneMode | null,
 };
 
 export type ShelfInfo = {
@@ -391,6 +401,8 @@ export type SingLineEndEvent = {
 	part_index: number,
 	line_index: number,
 	hit_ratio: number,
+	rating: LineRating | null,
+	silent: boolean,
 };
 
 export type SingScoreEvent = {
@@ -421,6 +433,10 @@ export type SingSlotResult = {
 	stats: ScoreStats,
 	best_line: BestLineInfo | null,
 	received_frames: boolean,
+};
+
+export type SingTimeline = {
+	gaps: TimelineGap[],
 };
 
 export type Singer = { type: "anonymous" } | { type: "named"; name: string; profile_id: string | null; is_guest: boolean };
@@ -543,6 +559,13 @@ export type SongSummary = {
 	screen_color: string | null,
 	title_matches?: ([number, number])[],
 	artist_matches?: ([number, number])[],
+};
+
+export type TimelineGap = {
+	kind: GapKind,
+	start_ms: number,
+	end_ms: number,
+	landing_ms: number | null,
 };
 
 export type UiSoundKind = "navigate" | "confirm" | "cancel" | "tab" | "toggle" | "start";

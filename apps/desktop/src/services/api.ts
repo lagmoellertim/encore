@@ -31,6 +31,7 @@ import {
   SingScoreEvent,
   SingLineEndEvent,
   SingSessionResult,
+  SingTimeline,
   ProcessedPitchFrame,
 } from '../types';
 
@@ -693,9 +694,22 @@ export async function singSessionStart(
   song: Song,
   keyShift: number,
   slots: SingSlotConfig[]
-): Promise<void> {
+): Promise<SingTimeline> {
   if (isTauri()) {
-    await unwrap(commands.singSessionStart(songId, song, keyShift, slots));
+    return await unwrap(commands.singSessionStart(songId, song, keyShift, slots));
+  }
+  return { gaps: [] };
+}
+
+export async function singSessionSeek(positionMs: number): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.singSessionSeek(positionMs));
+  }
+}
+
+export async function singSessionSetKey(keyShift: number): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.singSessionSetKey(keyShift));
   }
 }
 
