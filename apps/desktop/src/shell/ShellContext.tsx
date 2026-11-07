@@ -236,27 +236,31 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Expose __setMics in DEV mode for dev-harness and automated tests
+  // Expose test helpers for dev-harness and automated tests
   useEffect(() => {
-    if (import.meta.env.DEV) {
-      (window as any).__setMics = async (newMics: MicConfig[]) => {
-        setMics(newMics);
-        const existing = await micsList().catch(() => []);
-        for (const mic of newMics) {
-          const match = existing.find(
-            (m) => m.device_id === mic.deviceId && m.channel === mic.channel
-          );
-          if (!match) {
-            try {
-              const colorKey = MIC_COLORS.find((c) => c === mic.color) || null;
-              await micAdd(mic.deviceId, mic.channel, colorKey);
-            } catch (e) {
-              console.warn('Failed to add mic to registry from __setMics:', e);
-            }
+    (window as any).__setConfiguredMics = (newMics: Mic[]) => {
+      setConfiguredMics(newMics);
+    };
+    (window as any).__setMicLevels = (newLevels: Record<number, number>) => {
+      setMicLevels(newLevels);
+    };
+    (window as any).__setMics = async (newMics: MicConfig[]) => {
+      setMics(newMics);
+      const existing = await micsList().catch(() => []);
+      for (const mic of newMics) {
+        const match = existing.find(
+          (m) => m.device_id === mic.deviceId && m.channel === mic.channel
+        );
+        if (!match) {
+          try {
+            const colorKey = MIC_COLORS.find((c) => c === mic.color) || null;
+            await micAdd(mic.deviceId, mic.channel, colorKey);
+          } catch (e) {
+            console.warn('Failed to add mic to registry from __setMics:', e);
           }
         }
-      };
-    }
+      }
+    };
   }, []);
 
   // Navigation action creators

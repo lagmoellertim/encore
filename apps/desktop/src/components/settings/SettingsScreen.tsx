@@ -18,6 +18,17 @@ import { GameplaySection } from './sections/GameplaySection';
 import { DisplaySection } from './sections/DisplaySection';
 import { LibrarySection } from './sections/LibrarySection';
 import { AboutSection } from './sections/AboutSection';
+import { MicPage } from './MicPage';
+import { InputChooser } from './InputChooser';
+import { CalibrateLatency } from './CalibrateLatency';
+import {
+  micsListen,
+  micsRelease,
+  micSetColor,
+  micSetGain,
+  deviceSetLatency,
+  type Mic,
+} from '../../services/api';
 
 export function SettingsScreen() {
   const { configuredMics, micLevels, openTab, pushOverlay, addToast } = useShell();
@@ -28,6 +39,11 @@ export function SettingsScreen() {
   const rowsContainerRef = useRef<HTMLDivElement>(null);
   const rowsInnerRef = useRef<HTMLDivElement>(null);
   const [scrollOffset, setScrollOffset] = useState(0);
+
+  // Modal states
+  const [chooserOpen, setChooserOpen] = useState(false);
+  const [chooserTargetMic, setChooserTargetMic] = useState<Mic | null>(null);
+  const [calibrateOpen, setCalibrateOpen] = useState(false);
 
   const handleSave = useCallback(
     async (patch: Partial<SettingsPatch>) => {
@@ -40,6 +56,20 @@ export function SettingsScreen() {
     [updateSettings, addToast]
   );
 
+  const handleOpenAddMic = useCallback(() => {
+    setChooserTargetMic(null);
+    setChooserOpen(true);
+  }, []);
+
+  const handleOpenCalibrate = useCallback(() => {
+    const hasConnected = configuredMics.some((m) => m.status !== 'missing');
+    if (!hasConnected) {
+      addToast('Add a mic first.', { type: 'warning' });
+    } else {
+      setCalibrateOpen(true);
+    }
+  }, [configuredMics, addToast]);
+
   const {
     selectedSection,
     setSelectedSection,
@@ -47,6 +77,8 @@ export function SettingsScreen() {
     setZone,
     currentRowIndex,
     setRowForSection,
+    activeMicNumber,
+    setActiveMicNumber,
     hints,
     helpTitle,
     helpText,
@@ -54,7 +86,51 @@ export function SettingsScreen() {
     settings,
     onSave: handleSave,
     isMouseMode,
+    configuredMics,
+    onOpenAddMic: handleOpenAddMic,
+    onOpenCalibrate: handleOpenCalibrate,
+    onOpenChooserForMic: () => {
+      const current = configuredMics.find((m) => m.number === activeMicNumber);
+      if (current) {
+        setChooserTargetMic(current);
+        setChooserOpen(true);
+      }
+    },
+    onConfirmRemoveMic: () => {
+      // The MicPage handles the ConfirmDialog internally, but if triggered via confirm:
+      const el = rowsInnerRef.current?.querySelector('.ah-setting.is-danger') as HTMLElement | null;
+      el?.click();
+    },
   });
+
+  useEffect(() => {
+    (window as any).__settingsOpenChooser = (targetMic: Mic | null) => {
+      setChooserTargetMic(targetMic);
+      setChooserOpen(true);
+    };
+    (window as any).__settingsOpenMicPage = (micNumber: number) => {
+      setActiveMicNumber(micNumber);
+      setZone('rows');
+      setRowForSection(0, 0);
+    };
+  }, [setZone, setRowForSection, setActiveMicNumber]);
+
+  // Mics section lease: active only while on Mics section (selectedSection === 0)
+  useEffect(() => {
+    let leaseId: string | null = null;
+    if (selectedSection === 0) {
+      micsListen({ mics: 'all', mode: 'level' })
+        .then((id) => {
+          leaseId = id;
+        })
+        .catch(console.warn);
+    }
+    return () => {
+      if (leaseId) {
+        micsRelease(leaseId).catch(console.warn);
+      }
+    };
+  }, [selectedSection]);
 
   // Vertical scroll calculation for rows column (hover never scrolls)
   useLayoutEffect(() => {
@@ -84,12 +160,12 @@ export function SettingsScreen() {
       const maxY = Math.max(0, inner.scrollHeight - containerH);
       return Math.max(0, Math.min(y, maxY));
     });
-  }, [zone, currentRowIndex, selectedSection, isMouseMode]);
+  }, [zone, currentRowIndex, selectedSection, isMouseMode, activeMicNumber]);
 
-  // Reset scroll when section changes
+  // Reset scroll when section or page changes
   useEffect(() => {
     setScrollOffset(0);
-  }, [selectedSection]);
+  }, [selectedSection, activeMicNumber]);
 
   const handleFocusRow = useCallback(
     (index: number) => {
@@ -98,6 +174,8 @@ export function SettingsScreen() {
     },
     [selectedSection, setZone, setRowForSection]
   );
+
+  const activeMic = configuredMics.find((m) => m.number === activeMicNumber);
 
   return (
     <ScopeProvider name="settings">
@@ -147,10 +225,48 @@ export function SettingsScreen() {
                 }}
               >
                 {selectedSection === 0 && (
-                  <MicsSection
-                    focusedRow={zone === 'rows' ? currentRowIndex : -1}
-                    onFocusRow={handleFocusRow}
-                  />
+                  activeMic ? (
+                    <MicPage
+                      mic={activeMic}
+                      allMics={configuredMics}
+                      level={micLevels[activeMic.number] ?? 0}
+                      focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                      onFocusRow={handleFocusRow}
+                      onOpenChooser={() => {
+                        setChooserTargetMic(activeMic);
+                        setChooserOpen(true);
+                      }}
+                      onColorChange={(color) => {
+                        micSetColor(activeMic.number, color).catch(console.warn);
+                      }}
+                      onGainChange={(gain) => {
+                        micSetGain(activeMic.number, gain).catch(console.warn);
+                      }}
+                      onLatencyChange={(ms) => {
+                        deviceSetLatency(activeMic.device_id, ms, activeMic.calibrated).catch(console.warn);
+                      }}
+                      onMicRemoved={() => {
+                        setActiveMicNumber(null);
+                        const removedIdx = configuredMics.findIndex((m) => m.number === activeMic.number);
+                        const nextIdx = Math.min(removedIdx, Math.max(0, configuredMics.length - 2));
+                        setRowForSection(0, nextIdx);
+                      }}
+                    />
+                  ) : (
+                    <MicsSection
+                      mics={configuredMics}
+                      micLevels={micLevels}
+                      focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                      onFocusRow={handleFocusRow}
+                      onOpenMicPage={(micNumber) => {
+                        setActiveMicNumber(micNumber);
+                        setRowForSection(0, 0);
+                        setZone('rows');
+                      }}
+                      onOpenAddMic={handleOpenAddMic}
+                      onOpenCalibrate={handleOpenCalibrate}
+                    />
+                  )
                 )}
                 {selectedSection === 1 && (
                   <AudioSection
@@ -208,6 +324,28 @@ export function SettingsScreen() {
             </Panel>
           </div>
         </Screen>
+
+        {/* Input Chooser Modal */}
+        <InputChooser
+          isOpen={chooserOpen}
+          targetMic={chooserTargetMic}
+          configuredMics={configuredMics}
+          onClose={() => setChooserOpen(false)}
+          onAdded={(micNum) => {
+            const nextIdx = configuredMics.length;
+            setZone('rows');
+            setRowForSection(0, nextIdx);
+          }}
+          onChangedInput={() => {
+            // Updated input stays on mic page
+          }}
+        />
+
+        {/* Calibrate Latency Modal */}
+        <CalibrateLatency
+          isOpen={calibrateOpen}
+          onClose={() => setCalibrateOpen(false)}
+        />
       </div>
     </ScopeProvider>
   );

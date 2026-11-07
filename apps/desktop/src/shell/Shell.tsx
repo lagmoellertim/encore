@@ -43,10 +43,10 @@ export function Shell() {
 
   // Tab switching via LB/RB (Q/E) without wrap
   const isTabRoute =
-    route.screen === 'library' ||
+    route.screen === 'get-songs' ||
     route.screen === 'settings';
 
-  const tabList: TabRoute[] = ['library', 'settings'];
+  const tabList: TabRoute[] = ['get-songs', 'settings'];
 
   const currentTabIndex = tabList.indexOf(route.screen as TabRoute);
 

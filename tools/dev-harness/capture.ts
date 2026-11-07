@@ -248,6 +248,116 @@ const screens: Record<string, Screen> = {
         },
       },
       {
+        name: 'mics-0-mics',
+        act: async () => {
+          await tools.evalJs(`
+            window.__setConfiguredMics([]);
+            window.__setMicLevels({});
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'mics-2-mics',
+        act: async () => {
+          await tools.evalJs(`
+            window.__setConfiguredMics([
+              { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
+              { number: 2, device_id: 'usb:2', device_name: 'USB Audio Device (2)', channel: 1, color: 'pink', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: false },
+            ]);
+            window.__setMicLevels({ 1: 0.65, 2: 0.35 });
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'mics-8-mics',
+        act: async () => {
+          await tools.evalJs(`
+            const colors = ['cyan', 'pink', 'yellow', 'purple', 'orange', 'green', 'blue', 'red'];
+            window.__setConfiguredMics(colors.map((c, i) => ({
+              number: i + 1,
+              device_id: 'scarlett:1',
+              device_name: 'Scarlett 18i20',
+              channel: i + 1,
+              color: c,
+              gain: 1,
+              connected: true,
+              status: 'connected',
+              latency_ms: 20,
+              calibrated: i % 2 === 0,
+            })));
+            window.__setMicLevels({ 1: 0.7, 2: 0.4, 3: 0.5, 4: 0.2 });
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'mics-missing-mic',
+        act: async () => {
+          await tools.evalJs(`
+            window.__setConfiguredMics([
+              { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
+              { number: 2, device_id: 'usb:2', device_name: 'USB Audio Device (2)', channel: 1, color: 'pink', gain: 1, connected: false, status: 'missing', latency_ms: 45, calibrated: false },
+            ]);
+            window.__setMicLevels({ 1: 0.6 });
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'mic-page',
+        act: async () => {
+          await tools.evalJs(`
+            window.__settingsOpenMicPage(2);
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'chooser-32-inputs',
+        act: async () => {
+          await tools.evalJs(`
+            window.__mockAudioDevices = [
+              { id: 'xusb', name: 'X-USB Mixer', display_name: 'X-USB Mixer', default: true, max_channels: 32 },
+              { id: 'scarlett', name: 'Scarlett 4i4', display_name: 'Scarlett 4i4', default: false, max_channels: 4 },
+            ];
+            window.__settingsOpenChooser(null);
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'chooser-find-by-singing',
+        act: async () => {
+          await tools.evalJs(`
+            const btn = document.querySelector('button.ah-btn-secondary');
+            if (btn) btn.click();
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'mics-cleanup-and-audio',
+        act: async () => {
+          await tools.evalJs(`
+            window.__mockAudioDevices = null;
+            window.__settingsOpenChooser(null);
+          `);
+          await tools.press({ keys: ['Escape'] });
+          await tools.evalJs(`
+            window.__settingsOpenMicPage(null);
+            window.__setConfiguredMics([
+              { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
+              { number: 2, device_id: 'usb:2', device_name: 'USB Audio Device (2)', channel: 1, color: 'pink', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: false },
+            ]);
+          `);
+          await tools.press({ keys: ['Escape'] });
+          await tools.press({ keys: ['PageDown'] });
+          await tools.settle();
+        },
+      },
+      {
         name: 'audio-section-rows',
         act: async () => {
           await tools.press({ keys: ['PageDown'] });
