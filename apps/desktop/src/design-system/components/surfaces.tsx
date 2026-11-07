@@ -131,11 +131,12 @@ export interface MenuProps {
   /** Note line displayed under the menu items. */
   note?: ReactNode;
   onClose?: () => void;
+  onItemFocus?: (index: number) => void;
   className?: string;
 }
 
 /** Dialog menu, e.g. the pause menu. Built on Overlay when scrim is requested. */
-export function Menu({ title, subtitle, items, focusedIndex, scrim, note, onClose, className }: MenuProps) {
+export function Menu({ title, subtitle, items, focusedIndex, scrim, note, onClose, onItemFocus, className }: MenuProps) {
   const card = (
     <div className={cx('ah-menu', className)} role="menu" aria-label={title}>
       {title ? <h2 className="ah-menu-title">{title}</h2> : null}
@@ -161,11 +162,11 @@ export function Menu({ title, subtitle, items, focusedIndex, scrim, note, onClos
         );
 
         return it.href ? (
-          <a key={i} href={it.href} className={cls}>
+          <a key={i} href={it.href} className={cls} onMouseEnter={() => onItemFocus?.(i)}>
             {content}
           </a>
         ) : (
-          <button key={i} type="button" className={cls} onClick={it.onClick}>
+          <button key={i} type="button" className={cls} onClick={it.onClick} onMouseEnter={() => onItemFocus?.(i)}>
             {content}
           </button>
         );

@@ -8,6 +8,7 @@ export interface HighwayCanvasProps {
   song: Song;
   positionMs: number;
   frames: Record<number, ProcessedPitchFrame>;
+  missingMics?: Set<number>;
   keyShift?: number;
 }
 
@@ -18,6 +19,7 @@ export function HighwayCanvas({
   song,
   positionMs,
   frames,
+  missingMics,
   keyShift = 0,
 }: HighwayCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -136,9 +138,10 @@ export function HighwayCanvas({
         }
 
         // Draw pointers for lane mics
-        if (lane.kind !== 'dim' && lane.mics.length > 0) {
+        const activeMics = lane.mics.filter((m) => !missingMics?.has(m.micNumber));
+        if (lane.kind !== 'dim' && activeMics.length > 0) {
           const R = lane.h < 200 ? 13 : lane.h < 320 ? 15 : 18;
-          lane.mics.forEach((m) => {
+          activeMics.forEach((m) => {
             const frame = frames[m.micNumber];
             const pitch = frame?.display_pitch ?? 60;
             const isVoicing = frame?.is_voicing ?? false;
@@ -188,7 +191,7 @@ export function HighwayCanvas({
 
       ctx.restore();
     },
-    [layout, song, positionMs, frames, keyShift]
+    [layout, song, positionMs, frames, missingMics, keyShift]
   );
 
   // Hidden-window fallback loop: when document.hidden is true, requestAnimationFrame
