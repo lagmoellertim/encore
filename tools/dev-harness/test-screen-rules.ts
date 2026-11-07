@@ -33,6 +33,10 @@ const openTab = (tab: string) => async () => {
 const openSing = async () => {
   const curScreen = (await tools.readScreen(false)).current_screen;
   if (curScreen !== 'sing') {
+    if (curScreen !== 'library') {
+      await tools.evalJs(`window.__shell.openTab('library');`);
+      await tools.settle();
+    }
     await tools.press({ keys: ['Enter'], delay_ms: 80 });
     await tools.waitFor('get-ready screen', async () => (await tools.readScreen(false)).current_screen === 'get-ready', 5000);
     await tools.evalJs(`
