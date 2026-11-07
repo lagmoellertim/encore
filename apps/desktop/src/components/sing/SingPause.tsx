@@ -73,6 +73,16 @@ export function SingPause({
     onResume(pendingKey);
   }, [onResume, pendingKey]);
 
+  // B, Esc, Backspace, right-click and a backdrop click all land here, through the Overlay. A
+  // confirmation goes back to the pause menu; everything else resumes.
+  const handleBack = useCallback(() => {
+    if (dialogMode === 'confirmRestart' || dialogMode === 'confirmQuit') {
+      setDialogMode('pause');
+    } else {
+      handleResume();
+    }
+  }, [dialogMode, handleResume]);
+
   // Build items and dialog content
   const { title, subtitle, items, note } = useMemo(() => {
     if (dialogMode === 'confirmQuit') {
@@ -279,18 +289,6 @@ export function SingPause({
   );
 
   useAction(
-    'back',
-    () => {
-      if (dialogMode === 'pause' || dialogMode === 'autoMic' || dialogMode === 'autoOut') {
-        handleResume();
-      } else if (dialogMode === 'confirmRestart' || dialogMode === 'confirmQuit') {
-        setDialogMode('pause');
-      }
-    },
-    { scope: 'sing-pause' }
-  );
-
-  useAction(
     'menu',
     () => {
       if (dialogMode === 'pause') {
@@ -300,18 +298,21 @@ export function SingPause({
     { scope: 'sing-pause' }
   );
 
-  // Additional keyboard triggers: Space and P resume when in pause menu
+  // Additional keyboard triggers: Space and P resume when in pause menu. The input router maps
+  // Space to confirm, so take the key first (capture) and stop it there: otherwise Space on
+  // "Restart song" would open the confirmation and resume at the same time.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (dialogMode === 'pause') {
         if (e.key === ' ' || e.key === 'p' || e.key === 'P') {
           e.preventDefault();
+          e.stopImmediatePropagation();
           handleResume();
         }
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [dialogMode, handleResume]);
 
   // Hint bar hints
@@ -345,7 +346,7 @@ export function SingPause({
     <Overlay
       title={title}
       scope="sing-pause"
-      onClose={handleResume}
+      onClose={handleBack}
       className="bg-black/86"
     >
       <div className="w-[680px]">
@@ -356,7 +357,7 @@ export function SingPause({
           focusedIndex={focusedIndex}
           note={note}
           onItemFocus={setFocusedIndex}
-          onClose={handleResume}
+          onClose={handleBack}
         />
       </div>
 

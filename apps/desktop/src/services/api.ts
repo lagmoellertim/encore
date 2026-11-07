@@ -612,6 +612,7 @@ export async function startMicStream(deviceId?: string, onPitch?: (p: PitchResul
 export async function startMediaPlayback(params: {
   backingPath: string;
   vocalsPath?: string | null;
+  instrumentalPath?: string | null;
   videoPathOrUrl?: string | null;
   videogapMs?: number | null;
   initialVocalVolume?: number | null;
@@ -623,6 +624,7 @@ export async function startMediaPlayback(params: {
       commands.startMediaPlayback(
         params.backingPath,
         params.vocalsPath || null,
+        params.instrumentalPath || null,
         params.videoPathOrUrl || null,
         params.videogapMs !== undefined ? params.videogapMs : null,
         params.initialVocalVolume !== undefined ? params.initialVocalVolume : null,
@@ -631,7 +633,7 @@ export async function startMediaPlayback(params: {
       )
     );
   }
-  return { duration_ms: 30000, video_stream_url: null };
+  return { duration_ms: 30000, video_stream_url: null, guide_vocal: false };
 }
 
 export async function pauseMediaPlayback(): Promise<void> {

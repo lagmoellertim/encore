@@ -79,11 +79,7 @@ export function SingScreen({ setup }: SingScreenProps) {
     exit,
   } = session;
 
-  const hasVocals = !!(
-    setup.summary.vocals ||
-    setup.song.header?.vocals ||
-    (setup.song as any).vocals
-  );
+  const hasVocals = session.guideVocal;
 
   const countRemaining = countUntilMs
     ? Math.max(0, Math.ceil((countUntilMs - positionMs) / 1000))

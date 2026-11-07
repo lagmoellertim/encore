@@ -58,6 +58,8 @@ export interface SingSessionState {
   keyShift: number;
   timeline: SingTimeline | null;
   videoStreamUrl: string | null;
+  /** The song plays over a separate vocal stem, so the guide vocal level can change. */
+  guideVocal: boolean;
 }
 
 export function useSingSession(setup: SingSetup) {
@@ -83,6 +85,13 @@ export function useSingSession(setup: SingSetup) {
   const [keyShift, setKeyShift] = useState<number>(setup.transposition || 0);
   const [timeline, setTimeline] = useState<SingTimeline | null>(null);
   const [videoStreamUrl, setVideoStreamUrl] = useState<string | null>(null);
+  const [guideVocal, setGuideVocal] = useState<boolean>(false);
+
+  // Settings are read once when the song starts. Saving one mid-song, such as the guide vocal
+  // level from the pause menu, must not restart the session.
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const resumingRef = useRef<boolean>(false);
 
   const finishedRef = useRef<boolean>(false);
   const isPausedRef = useRef<boolean>(false);
@@ -203,6 +212,9 @@ export function useSingSession(setup: SingSetup) {
 
   const resume = useCallback(
     async (appliedKeyShift?: number) => {
+      // Back, Esc and the menu button can all fire for one press; resume once.
+      if (resumingRef.current) return;
+      resumingRef.current = true;
       try {
         const currentMs = positionMsRef.current;
         const activeLines = setup.song.parts
@@ -222,22 +234,36 @@ export function useSingSession(setup: SingSetup) {
         countUntilMsRef.current = toMs + 3000;
         setCountUntilMs(toMs + 3000);
 
-        await singSessionSeek(toMs);
-        setPositionMs(toMs);
-        positionMsRef.current = toMs;
-
-        if (appliedKeyShift !== undefined && appliedKeyShift !== keyShiftRef.current) {
-          await singSessionSetKey(appliedKeyShift);
-          setKeyShift(appliedKeyShift);
-          keyShiftRef.current = appliedKeyShift;
+        // Each step can fail on its own (a video that can't seek, a key change the session
+        // rejects). None of them may keep the menu open: that leaves nothing to press.
+        try {
+          await singSessionSeek(toMs);
+          setPositionMs(toMs);
+          positionMsRef.current = toMs;
+        } catch (err) {
+          console.warn('[useSingSession] resume seek failed:', err);
         }
 
-        await resumeMediaPlayback();
+        if (appliedKeyShift !== undefined && appliedKeyShift !== keyShiftRef.current) {
+          try {
+            await singSessionSetKey(appliedKeyShift);
+            setKeyShift(appliedKeyShift);
+            keyShiftRef.current = appliedKeyShift;
+          } catch (err) {
+            console.warn('[useSingSession] resume key change failed:', err);
+          }
+        }
+
+        try {
+          await resumeMediaPlayback();
+        } catch (err) {
+          console.warn('[useSingSession] resumeMediaPlayback failed:', err);
+        }
         setIsPaused(false);
         setIsPlaying(true);
         setAutoPauseState(null);
-      } catch (err) {
-        console.warn('[useSingSession] resume failed:', err);
+      } finally {
+        resumingRef.current = false;
       }
     },
     [setup.song.parts]
@@ -271,6 +297,7 @@ export function useSingSession(setup: SingSetup) {
   useEffect(() => {
     let active = true;
     finishedRef.current = false;
+    const settings = settingsRef.current;
 
     const diff: Difficulty =
       settings.default_difficulty === 'strict' || settings.default_difficulty === 'hard'
@@ -321,8 +348,10 @@ export function useSingSession(setup: SingSetup) {
       setup.song.header?.mp3 ||
       (setup.summary as any).audio_path ||
       (setup.song as any).audio;
-    const vocalsPath =
-      setup.summary.vocals || setup.song.header?.vocals || (setup.song as any).vocals;
+    // The library's `vocals` field is the full mix, not a stem. Pass the song's own stem names;
+    // Rust finds the files and decides whether the guide vocal can be changed.
+    const vocalsPath = setup.song.header?.vocals ?? null;
+    const instrumentalPath = setup.song.header?.instrumental ?? null;
     const videoEnabled = settings.video_default !== false;
     const rawVideoPath =
       setup.summary.video || setup.song.header?.video || (setup.song as any).video;
@@ -340,6 +369,7 @@ export function useSingSession(setup: SingSetup) {
       startMediaPlayback({
         backingPath,
         vocalsPath,
+        instrumentalPath,
         videoPathOrUrl,
         videogapMs,
         initialVocalVolume,
@@ -348,6 +378,7 @@ export function useSingSession(setup: SingSetup) {
       })
         .then((session) => {
           if (active) {
+            setGuideVocal(session.guide_vocal);
             if (session.video_stream_url) {
               setVideoStreamUrl(session.video_stream_url);
             }
@@ -550,8 +581,6 @@ export function useSingSession(setup: SingSetup) {
     };
   }, [
     setup,
-    settings.default_difficulty,
-    settings.guide_vocal_volume,
     handleFinish,
     pause,
     sessionMicNumbers,
@@ -577,6 +606,7 @@ export function useSingSession(setup: SingSetup) {
     keyShift,
     timeline,
     videoStreamUrl,
+    guideVocal,
     pause,
     resume,
     restart,

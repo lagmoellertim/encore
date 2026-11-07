@@ -11,6 +11,52 @@ use tauri_specta::Event;
 pub struct MediaSessionInfo {
     pub video_stream_url: Option<String>,
     pub duration_ms: f64,
+    /// True when the song plays as instrumental plus a separate vocal stem, so the guide vocal
+    /// level can be changed. False when only the full mix plays.
+    pub guide_vocal: bool,
+}
+
+/// Picks the music bus tracks for a song: `(backing, vocal stem)`.
+///
+/// The guide vocal can only be turned down when there is a vocal stem *and* an instrumental to
+/// play under it. Otherwise the full mix plays alone: a vocal stem added on top of a mix that
+/// already holds the vocals could be turned up, never off.
+pub fn resolve_song_stems(
+    full_mix: String,
+    vocals: Option<&str>,
+    instrumental: Option<&str>,
+) -> (String, Option<String>) {
+    use crate::library::{resolve_backing_file, resolve_path_case_insensitive, resolve_vocal_file};
+
+    let Some(parent) = Path::new(&full_mix).parent().map(Path::to_path_buf) else {
+        return (full_mix, None);
+    };
+    let differs = |a: &str, b: &str| Path::new(a) != Path::new(b);
+
+    let Some(vocal) = resolve_vocal_file(&parent, vocals).filter(|v| differs(v, &full_mix)) else {
+        return (full_mix, None);
+    };
+
+    let named = instrumental
+        .and_then(|name| resolve_path_case_insensitive(&parent, name))
+        .map(|p| p.to_string_lossy().to_string());
+    // Without a named instrumental, only accept the conventional `instrumental.<ext>` file: the
+    // general backing resolver falls back to any audio file in the folder.
+    let conventional = || {
+        resolve_backing_file(&parent, None, true).filter(|p| {
+            Path::new(p)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .is_some_and(|s| s.eq_ignore_ascii_case("instrumental"))
+        })
+    };
+    match named
+        .or_else(conventional)
+        .filter(|i| differs(i, &full_mix) && differs(i, &vocal))
+    {
+        Some(inst) => (inst, Some(vocal)),
+        None => (full_mix, None),
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -70,6 +116,7 @@ pub async fn start_media_playback_inner(
     .await
     .map_err(|e| AppError::internal(format!("Failed to start media playback: {:#}", e)))?;
 
+    let guide_vocal = manager.params().vocals_path.is_some();
     let video_stream_url = manager.video_stream_url();
     let state_init = manager.state();
     let duration_ms = state_init.duration_ms;
@@ -100,6 +147,7 @@ pub async fn start_media_playback_inner(
     Ok(MediaSessionInfo {
         video_stream_url,
         duration_ms,
+        guide_vocal,
     })
 }
 
@@ -110,12 +158,25 @@ pub async fn start_media_playback(
     state: State<'_, AppState>,
     backing_path: String,
     vocals_path: Option<String>,
+    instrumental_path: Option<String>,
     video_path_or_url: Option<String>,
     videogap_ms: Option<f64>,
     initial_vocal_volume: Option<f32>,
     start_ms: Option<f64>,
     pitch_shift_semitones: Option<i32>,
 ) -> Result<MediaSessionInfo, AppError> {
+    // A relative video name belongs to the song folder, which is the full mix's folder, not
+    // necessarily the instrumental's (e.g. `#INSTRUMENTAL:stems/inst.ogg`).
+    let video_path_or_url = video_path_or_url.map(|v| {
+        match Path::new(&backing_path).parent().map(|p| p.join(&v)) {
+            Some(candidate) if !v.contains("://") && !v.starts_with('/') && candidate.is_file() => {
+                candidate.to_string_lossy().to_string()
+            }
+            _ => v,
+        }
+    });
+    let (backing_path, vocals_path) =
+        resolve_song_stems(backing_path, vocals_path.as_deref(), instrumental_path.as_deref());
     start_media_playback_inner(
         &app,
         &state,
@@ -265,4 +326,59 @@ pub async fn set_media_vocal_volume(state: State<'_, AppState>, volume: f32) -> 
 pub async fn get_media_playback_state(state: State<'_, AppState>) -> Result<Option<PlaybackState>, AppError> {
     let lock = state.media_player.lock().await;
     Ok(lock.as_ref().map(|p| p.state()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_song_stems;
+    use std::path::PathBuf;
+
+    fn song_dir(name: &str, files: &[&str]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("aura-stems-{}-{}", name, std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for f in files {
+            let path = dir.join(f);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"x").unwrap();
+        }
+        dir
+    }
+
+    fn s(dir: &PathBuf, f: &str) -> String {
+        dir.join(f).to_string_lossy().to_string()
+    }
+
+    #[test]
+    fn plays_instrumental_under_the_vocal_stem() {
+        let dir = song_dir("both", &["song.mp3", "vocals.mp3", "instrumental.mp3"]);
+        let (backing, vocals) = resolve_song_stems(s(&dir, "song.mp3"), Some("vocals.mp3"), None);
+        assert_eq!(backing, s(&dir, "instrumental.mp3"));
+        assert_eq!(vocals, Some(s(&dir, "vocals.mp3")));
+    }
+
+    #[test]
+    fn uses_the_named_instrumental() {
+        let dir = song_dir("named", &["song.mp3", "v.ogg", "stems/inst.ogg"]);
+        let (backing, vocals) =
+            resolve_song_stems(s(&dir, "song.mp3"), Some("v.ogg"), Some("stems/inst.ogg"));
+        assert_eq!(backing, s(&dir, "stems/inst.ogg"));
+        assert_eq!(vocals, Some(s(&dir, "v.ogg")));
+    }
+
+    #[test]
+    fn full_mix_alone_without_an_instrumental() {
+        let dir = song_dir("noinst", &["song.mp3", "vocals.mp3", "preview.mp3"]);
+        let (backing, vocals) = resolve_song_stems(s(&dir, "song.mp3"), Some("vocals.mp3"), None);
+        assert_eq!(backing, s(&dir, "song.mp3"));
+        assert_eq!(vocals, None);
+    }
+
+    #[test]
+    fn full_mix_is_never_its_own_vocal_stem() {
+        let dir = song_dir("same", &["song.mp3", "instrumental.mp3"]);
+        let full = s(&dir, "song.mp3");
+        let (backing, vocals) = resolve_song_stems(full.clone(), Some(&full), None);
+        assert_eq!(backing, full);
+        assert_eq!(vocals, None);
+    }
 }

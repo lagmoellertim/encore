@@ -32,7 +32,7 @@ export const commands = {
 	removeLibraryFolder: (folderPath: string) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("remove_library_folder", { folderPath })),
 	loadSongFile: (filePath: string) => typedError<Song, AppError>(__TAURI_INVOKE("load_song_file", { filePath })),
 	parseUltrastarRaw: (content: string) => typedError<Song, AppError>(__TAURI_INVOKE("parse_ultrastar_raw", { content })),
-	startMediaPlayback: (backingPath: string, vocalsPath: string | null, videoPathOrUrl: string | null, videogapMs: number | null, initialVocalVolume: number | null, startMs: number | null, pitchShiftSemitones: number | null) => typedError<MediaSessionInfo, AppError>(__TAURI_INVOKE("start_media_playback", { backingPath, vocalsPath, videoPathOrUrl, videogapMs, initialVocalVolume, startMs, pitchShiftSemitones })),
+	startMediaPlayback: (backingPath: string, vocalsPath: string | null, instrumentalPath: string | null, videoPathOrUrl: string | null, videogapMs: number | null, initialVocalVolume: number | null, startMs: number | null, pitchShiftSemitones: number | null) => typedError<MediaSessionInfo, AppError>(__TAURI_INVOKE("start_media_playback", { backingPath, vocalsPath, instrumentalPath, videoPathOrUrl, videogapMs, initialVocalVolume, startMs, pitchShiftSemitones })),
 	pauseMediaPlayback: () => typedError<null, AppError>(__TAURI_INVOKE("pause_media_playback")),
 	resumeMediaPlayback: () => typedError<null, AppError>(__TAURI_INVOKE("resume_media_playback")),
 	seekMediaPlayback: (positionMs: number) => typedError<null, AppError>(__TAURI_INVOKE("seek_media_playback", { positionMs })),
@@ -190,6 +190,11 @@ export type LineRating = "good" | "great" | "perfect";
 export type MediaSessionInfo = {
 	video_stream_url: string | null,
 	duration_ms: number,
+	/**
+	 *  True when the song plays as instrumental plus a separate vocal stem, so the guide vocal
+	 *  level can be changed. False when only the full mix plays.
+	 */
+	guide_vocal: boolean,
 };
 
 export type Mic = {
