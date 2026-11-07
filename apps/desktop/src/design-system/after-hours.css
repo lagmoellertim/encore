@@ -1186,3 +1186,61 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
   }
 }
 
+/* ---------- Settings Screen Layout ---------- */
+.ah-settings-body {
+  display: flex;
+  gap: 48px;
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.ah-settings-nav {
+  width: 360px;
+  flex-shrink: 0;
+}
+
+.ah-settings-rows {
+  width: 880px;
+  max-width: 960px;
+  flex: 1;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+.ah-settings-rows-inner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 4px 24px;
+  transition: transform 180ms cubic-bezier(.2,.8,.2,1);
+}
+
+.ah-reduce-motion .ah-settings-rows-inner {
+  transition: none !important;
+}
+
+.ah-settings-help {
+  width: 392px;
+  flex-shrink: 0;
+  height: fit-content;
+}
+
+.ah-setting.is-text {
+  cursor: default;
+  background: transparent;
+}
+
+[data-input-device="mouse"] .ah-setting.is-focused:not(:focus-visible) {
+  outline-color: transparent !important;
+}
+
+[data-input-device="mouse"] .ah-nav-item.ah-focused:not(:focus-visible) {
+  outline-color: transparent !important;
+}
+

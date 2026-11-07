@@ -43,10 +43,10 @@ export function Shell() {
 
   // Tab switching via LB/RB (Q/E) without wrap
   const isTabRoute =
-    route.screen === 'get-songs' ||
+    route.screen === 'library' ||
     route.screen === 'settings';
 
-  const tabList: TabRoute[] = ['get-songs', 'settings'];
+  const tabList: TabRoute[] = ['library', 'settings'];
 
   const currentTabIndex = tabList.indexOf(route.screen as TabRoute);
 
@@ -71,8 +71,7 @@ export function Shell() {
 
   const isLegacyRoute =
     route.screen === 'get-ready' ||
-    route.screen === 'results' ||
-    route.screen === 'settings';
+    route.screen === 'results';
 
   return (
     <div
