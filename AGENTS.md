@@ -88,9 +88,9 @@ karaoke_ai/
 │       ├── focus/                  # 2D spatial navigation engine, useFocusable, FocusRegion (translate3d GPU scroll)
 │       ├── ipc/                    # Generated Specta bindings: bindings.ts, debug_bindings.ts (DO NOT EDIT)
 │       ├── design-system/          # "After Hours" UI kit: tokens, 38 components, Stage/Screen, Gallery
-│       ├── components/             # Screens. library/ (LibraryScreen on Stage), legacy look to be migrated:
-│       │                           # ReadyLobbyScreen, QuickJumpOverlay, GameplayView.tsx (canvas highway +
-│       │                           # score totals + telemetry HUD), ResultsView, settings/ (ConsoleSettingsDeck.tsx), shell/, ui/
+│       ├── components/             # Screens: library/ (LibraryScreen on Stage), sing/ (SingScreen on Stage);
+│       │                           # legacy look to be migrated: ReadyLobbyScreen, ResultsView,
+│       │                           # settings/ (ConsoleSettingsDeck.tsx), shell/, ui/
 │       ├── hooks/                  # useGameInput (thin adapter over useAction), useSettings, useAudioPreview
 │       ├── services/               # api.ts (typed IPC wrappers over ipc/bindings.ts)
 │       └── audio/gameAudio.ts      # UI sound effects (dispatched to Rust AudioEngine sfx bus)
@@ -103,7 +103,7 @@ karaoke_ai/
                                     # engineering/ (platforms, DSP & post-mortems, song format) · process/ · screens/
 ```
 
-**Where pitch and scoring logic actually live:** raw pitch detection is Rust (`karaoke-core/src/pitch`, fed by `karaoke-audio/src/input.rs`). The post-processing that the invariants in §6 protect (register offset, plosive floor, latency compensation, smoothing, glitch detection) is in **`karaoke-core/src/pitch/pipeline.rs`**, and scoring is in **`karaoke-core/src/scoring/mod.rs`** (10,000 pts/part, tempo-independent, golden split, note threshold, combo, best-line), run per mic slot by `apps/desktop/src-tauri/src/singing.rs`. `apps/desktop/src/components/GameplayView.tsx` receives the results as `sing_frame` and `sing_score` events: it draws them, records glitches for the HUD, and displays the authoritative Rust-calculated scores.
+**Where pitch and scoring logic actually live:** raw pitch detection is Rust (`karaoke-core/src/pitch`, fed by `karaoke-audio/src/input.rs`). The post-processing that the invariants in §6 protect (register offset, plosive floor, latency compensation, smoothing, glitch detection) is in **`karaoke-core/src/pitch/pipeline.rs`**, and scoring is in **`karaoke-core/src/scoring/mod.rs`** (10,000 pts/part, tempo-independent, golden split, note threshold, combo, best-line), run per mic slot by `apps/desktop/src-tauri/src/singing.rs`. `apps/desktop/src/components/sing/SingScreen.tsx` receives the results as `sing_frame` and `sing_score` events: it draws them and displays the authoritative Rust-calculated scores.
 
 ---
 
@@ -168,7 +168,6 @@ Preserve these when touching architecture, pitch detection, audio or the highway
 All persistent application data (settings, volumes, latencies, profiles, scores, library folders) lives in SQLite (`<app_data_dir>/aura.db`) managed by `karaoke-store`.
 - **Data directory resolver:** `paths.rs` (`resolve_app_data_dir()`) resolves `<OS data dir>/com.aurakaraoke.app`. In debug builds, the `AURA_DATA_DIR` environment variable overrides it (used by the dev harness to isolate test data in `target/dev-harness/data-dirs/`). A debug run that sets `AURA_LIBRARY_DIR` without `AURA_DATA_DIR` gets a throwaway folder in the system temp dir, so test songs never reach the real library database.
 - `localStorage` is strictly restricted to per-screen UI conveniences only. Allowed keys:
-  - `aurakaraoke_highway_layout`: legacy canvas highway layout (deleted with `GameplayView` in Phase 2).
   - `aura_players`: player configs (temporary until Phase 5 user profiles in Rust).
   Never add new keys to `localStorage`.
 
@@ -209,7 +208,7 @@ Mics are physical input channels numbered 1, 2, ... and owned by Rust (`apps/des
   - Back navigation contract: Back on a tab other than Library -> Library; Back on Library -> does nothing; Back on `get-ready` -> where it was opened from (Library, or search with its query); Back on `results` -> Library; Back always pops the top overlay first.
 - **Stage vs Legacy Screens:**
   - New routes render inside `<Stage>` with an empty header slot and a `HintBar` slot fed by the active route.
-  - Legacy routes render full-window outside `<Stage>` and keep their own chrome (`ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `ConsoleSettingsDeck`).
+  - Legacy routes render full-window outside `<Stage>` and keep their own chrome (`ReadyLobbyScreen`, `ResultsView`, `ConsoleSettingsDeck`).
   - The root element carries `data-screen="<route>"` and `data-overlay="<top overlay>"` (inspected by `read_screen`).
   - `App.tsx` is strictly minimal (< 80 lines, currently 18 lines) containing only `<ShellProvider>` and `<Shell />`.
 
@@ -239,17 +238,13 @@ All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guide
 
 **Screen specs:** [Shell](docs/screens/doc-8%20-%20Shell-Screen-Spec.md), [Library](docs/screens/doc-24%20-%20Library-Screen-Spec.md), [Search Overlay](docs/screens/doc-25%20-%20Search-Overlay-Spec.md) and [Sing](docs/screens/doc-26%20-%20Sing-Screen-Spec.md) are approved. The older specs (song select, search, who's singing, singing, settings) are in `docs/screens/superseded/`, tagged `superseded`: [UX Concept](docs/product/doc-1%20-%20UX-Concept.md) overrides them, and each is replaced when its screen is rebuilt. Results, player management, mic identify, first-run, loading and error states are described in the [UX Concept](docs/product/doc-1%20-%20UX-Concept.md).
 
-**Legacy screens** (`ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `ConsoleSettingsDeck`, overlays; song select is mid-migration) still use the old Royal Indigo look; their specs are in `docs/screens/legacy/`. Don't extend that look; migrate a screen to its new spec when you change it substantially.
+**Legacy screens** (`ReadyLobbyScreen`, `ResultsView`, `ConsoleSettingsDeck`, overlays; song select is mid-migration) still use the old Royal Indigo look; their specs are in `docs/screens/legacy/`. Don't extend that look; migrate a screen to its new spec when you change it substantially.
 
 ---
 
-## 8. In-game diagnostics (debug builds only)
+## 8. Diagnostics and harness recording
 
-All in-game diagnostic tools are strictly gated behind debug builds (`import.meta.env.DEV` in frontend and `#[cfg(debug_assertions)]` in Rust) and are dead-code eliminated from production release bundles.
-
-1. **Telemetry HUD — press D during gameplay.** Available in dev builds (`import.meta.env.DEV`). Live raw MIDI, frequency, note, octave shift, target/display/active pitch, clarity and RMS, plus a 3-second oscilloscope (amber = target note, cyan = needle). If cyan steps up after amber, raise the latency with the `+5ms` / `+10ms` buttons until they align.
-2. **Glitch flight recorder** (top of the HUD): captures needle jumps ≥ 2.8 st; "Copy Report" copies the JSON trace. Only active in dev builds.
-3. **Voice debug recorder — press F9 in game:** debug builds only. Records 5 s of 48 kHz mic audio to `<app_data_dir>/debug/debug_singing_<timestamp>.wav` and writes `<app_data_dir>/debug/debug_pitch_trace_<timestamp>.json` (frame-by-frame pitch, locked offsets, smoothed values). Never commit debug artifacts.
+The in-game telemetry HUD (D) and F9 key were removed with `GameplayView` (see `docs/screens/doc-26 - Sing-Screen-Spec.md`). The dev harness tool `record_voice_sample` and the Rust command `record_voice_debug_sample` remain available for automated testing. Glitch detection stays in `pipeline.rs` (invariant §6.2.6).
 
 `<app_data_dir>` is one folder for everything the app writes (debug captures, `ui-sounds/` overrides, `library_folders.json`): `<OS data dir>/com.aurakaraoke.app`, the same as Tauri's `app_data_dir()`. Debug builds: `AURA_DATA_DIR` overrides it.
 

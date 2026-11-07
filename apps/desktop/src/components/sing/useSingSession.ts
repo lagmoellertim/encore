@@ -19,6 +19,7 @@ import {
   listenSingLineEnd,
   listenMicsChanged,
   listenAudioOutputState,
+  useMicListening,
 } from '../../services/api';
 import type { Rating } from '../../design-system/lib';
 import type {
@@ -106,6 +107,15 @@ export function useSingSession(setup: SingSetup) {
       })
     );
   }, [setup.singers]);
+
+  const micListenRequest = useMemo(
+    () => ({
+      mics: Array.from(sessionMicNumbers),
+      mode: 'pitch' as const,
+    }),
+    [sessionMicNumbers]
+  );
+  useMicListening(micListenRequest);
 
   const handleFinish = useCallback(async () => {
     if (finishedRef.current) return;

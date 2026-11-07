@@ -23,17 +23,13 @@ import { shellReducer, INITIAL_SHELL_STATE } from './stateMachine';
 import type {
   Song,
   SongSummary,
-  PitchResult,
   PlayerConfig,
   MicConfig,
-  ActiveSinger,
   Mic,
   MicStatus,
 } from '../types';
 import {
   fetchSongLibrary,
-  startIndividualMic,
-  stopAllMics,
   micsList,
   micAdd,
   listenMicsChanged,
@@ -97,13 +93,6 @@ export interface ShellContextValue {
   setPlayers: React.Dispatch<React.SetStateAction<PlayerConfig[]>>;
   songs: SongSummary[];
   loadSongs: () => Promise<void>;
-
-  // Audio / mic refs for gameplay
-  micPitchRefs: React.MutableRefObject<Record<string, PitchResult | null>>;
-  pitchP1Ref: React.MutableRefObject<PitchResult | null>;
-  pitchP2Ref: React.MutableRefObject<PitchResult | null>;
-  startMicsForGameplay: (singers: ActiveSinger[]) => Promise<void>;
-  stopActiveMics: () => void;
 }
 
 const ShellContext = createContext<ShellContextValue | null>(null);
@@ -268,81 +257,6 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Audio / mic refs
-  const micPitchRefs = useRef<Record<string, PitchResult | null>>({});
-  const pitchP1Ref = useRef<PitchResult | null>(null);
-  const pitchP2Ref = useRef<PitchResult | null>(null);
-  const activeMicCleanupsRef = useRef<Record<string, () => void>>({});
-
-  const stopActiveMics = useCallback(() => {
-    Object.values(activeMicCleanupsRef.current).forEach((cleanup) => {
-      try {
-        cleanup();
-      } catch (e) {
-        console.warn('Error cleaning up mic stream:', e);
-      }
-    });
-    activeMicCleanupsRef.current = {};
-    micPitchRefs.current = {};
-    pitchP1Ref.current = null;
-    pitchP2Ref.current = null;
-    stopAllMics();
-  }, []);
-
-  const startMicsForGameplay = useCallback(
-    async (singers: ActiveSinger[]) => {
-      stopActiveMics();
-
-      const uniqueMics = new Map<string, MicConfig>();
-      for (const singer of singers) {
-        if (singer.mic && singer.mic.id) {
-          uniqueMics.set(singer.mic.id, singer.mic);
-        }
-      }
-
-      if (uniqueMics.size === 0 && mics.length > 0) {
-        uniqueMics.set(mics[0].id, mics[0]);
-      }
-
-      for (const mic of uniqueMics.values()) {
-        try {
-          const cleanup = await startIndividualMic(
-            mic.id,
-            mic.deviceId || undefined,
-            mic.channel,
-            (pitch) => {
-              const pitchWithTime = { ...pitch, receivedAt: performance.now() };
-              micPitchRefs.current[mic.id] = pitchWithTime;
-              if (mic.id === mics[0]?.id) {
-                pitchP1Ref.current = pitchWithTime;
-              } else if (mic.id === mics[1]?.id) {
-                pitchP2Ref.current = pitchWithTime;
-              }
-            },
-            mic.gain
-          );
-          activeMicCleanupsRef.current[mic.id] = cleanup;
-        } catch (err) {
-          console.warn(`Failed to start mic ${mic.name} (${mic.id}):`, err);
-        }
-      }
-    },
-    [mics, stopActiveMics]
-  );
-
-  // Stop mics whenever navigating away from sing or on unmount
-  useEffect(() => {
-    if (state.route.screen !== 'sing') {
-      stopActiveMics();
-    }
-  }, [state.route.screen, stopActiveMics]);
-
-  useEffect(() => {
-    return () => {
-      stopActiveMics();
-    };
-  }, [stopActiveMics]);
-
   // Navigation action creators
   const openTab = useCallback((tab: TabRoute) => {
     dispatch({ type: 'NAVIGATE', transition: { type: 'SWITCH_TAB', tab } });
@@ -361,25 +275,20 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   const startSinging = useCallback(
     (setup: SingSetup) => {
       dispatch({ type: 'NAVIGATE', transition: { type: 'START_SINGING', setup } });
-      startMicsForGameplay(setup.singers).catch((err) =>
-        console.warn('Mic start warning:', err)
-      );
     },
-    [startMicsForGameplay]
+    []
   );
 
   const finishSinging = useCallback(
     (data: ResultsData) => {
-      stopActiveMics();
       dispatch({ type: 'NAVIGATE', transition: { type: 'FINISH_SINGING', data } });
     },
-    [stopActiveMics]
+    []
   );
 
   const exitSinging = useCallback(() => {
-    stopActiveMics();
     dispatch({ type: 'NAVIGATE', transition: { type: 'EXIT_SINGING' } });
-  }, [stopActiveMics]);
+  }, []);
 
   const singAgain = useCallback(
     (setup?: SingSetup) => {
@@ -503,12 +412,6 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     setPlayers,
     songs,
     loadSongs,
-
-    micPitchRefs,
-    pitchP1Ref,
-    pitchP2Ref,
-    startMicsForGameplay,
-    stopActiveMics,
   };
 
   useLayoutEffect(() => {
