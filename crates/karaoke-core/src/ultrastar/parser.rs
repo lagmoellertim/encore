@@ -97,6 +97,8 @@ pub fn parse_from_str(content: &str) -> Result<(Song, Vec<String>), ParseError> 
     let mut raw_lines: Vec<(usize, Vec<Note>)> = Vec::new(); // (part_index, notes)
     let mut current_line_notes: Vec<Note> = Vec::new();
     let mut current_part_idx: usize = 0;
+    // #RELATIVE:YES songs count each line's beats from the previous line break, per part.
+    let mut relative_offset: [i64; 2] = [0, 0];
     let mut has_duet_markers = false;
     let mut warnings: Vec<String> = Vec::new();
 
@@ -271,6 +273,11 @@ pub fn parse_from_str(content: &str) -> Result<(Song, Vec<String>), ParseError> 
                     max_pitch = pitch;
                 }
 
+                let start_beat = if header.relative {
+                    start_beat + relative_offset[current_part_idx.min(1)]
+                } else {
+                    start_beat
+                };
                 current_line_notes.push(Note {
                     note_type,
                     start_beat,
@@ -285,6 +292,17 @@ pub fn parse_from_str(content: &str) -> Result<(Song, Vec<String>), ParseError> 
             '-' => {
                 if !current_line_notes.is_empty() {
                     raw_lines.push((current_part_idx, std::mem::take(&mut current_line_notes)));
+                }
+                if header.relative {
+                    // "- a b": the next line starts b beats on (or a, when b is missing).
+                    let mut nums = line[1..].split_whitespace().filter_map(|t| t.parse::<i64>().ok());
+                    let first = nums.next();
+                    let second = nums.next();
+                    if let Some(shift) = second.or(first) {
+                        relative_offset[current_part_idx.min(1)] += shift;
+                    } else {
+                        warnings.push(format!("Relative line break without beats at line {}: {}", line_num, line));
+                    }
                 }
             }
             'E' | 'e' => {

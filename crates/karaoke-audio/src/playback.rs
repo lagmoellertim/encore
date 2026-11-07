@@ -22,6 +22,10 @@ pub struct PlaybackState {
     pub vocal_volume: f32,
     #[serde(default = "default_one")]
     pub master_volume: f32,
+    /// How far the speakers trail the audio handed to the output, as the audio backend reports
+    /// it. `position_ms` already accounts for it.
+    #[serde(default)]
+    pub output_latency_ms: f64,
 }
 
 fn default_one() -> f32 {
@@ -1353,6 +1357,49 @@ mod tests {
         let stream = open_audio_stream(FIXTURE).expect("Failed to open fixture WAV");
         assert!(stream.decoded_frames.load(Ordering::Relaxed) > 1000);
         assert!(stream.duration_ms() > 1000.0);
+    }
+
+    /// Where a tone burst starts, by energy over 5 ms windows.
+    fn onset_frame(samples: &[f32], sr: usize) -> usize {
+        let win = sr / 200;
+        let frames = samples.len() / 2;
+        let mut i = 0;
+        while i + win < frames {
+            let e: f32 = (i..i + win).map(|f| samples[f * 2] * samples[f * 2]).sum::<f32>() / win as f32;
+            if e > 0.01 {
+                return i;
+            }
+            i += win / 4;
+        }
+        frames
+    }
+
+    #[test]
+    fn transposing_keeps_audio_on_time() {
+        // 2 s of silence, then a tone: after shifting the key, the tone must still start at 2 s,
+        // or every note after a key change would be off by the shifter's delay.
+        let sr = 44_100usize;
+        let mut raw = vec![0.0f32; sr * 4 * 2];
+        for f in sr * 2..sr * 4 {
+            let v = (f as f32 * 440.0 * std::f32::consts::TAU / sr as f32).sin() * 0.5;
+            raw[f * 2] = v;
+            raw[f * 2 + 1] = v;
+        }
+        let song = RawSongAudio { sample_rate: sr as u32, backing: Arc::new(raw), vocals: None };
+        for semis in [-3, 2, 5] {
+            for start_ms in [0.0, 1000.0] {
+                let (s, _) = open_audio_streams_from_raw(&song, semis, start_ms);
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+                while !s.is_finished.load(Ordering::Relaxed) && std::time::Instant::now() < deadline {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                let onset = onset_frame(&s.samples.read(), sr) as f64 / sr as f64 * 1000.0;
+                assert!(
+                    (onset - 2000.0).abs() < 25.0,
+                    "{semis:+} semitones from {start_ms} ms: tone starts at {onset:.1} ms instead of 2000 ms"
+                );
+            }
+        }
     }
 
     #[test]

@@ -63,7 +63,8 @@ export function SingScreen({ setup }: SingScreenProps) {
     durationMs,
     scores,
     ratings,
-    frames,
+    clock,
+    framesRef,
     missingMics,
     isPaused,
     autoPauseState,
@@ -204,14 +205,15 @@ export function SingScreen({ setup }: SingScreenProps) {
           summary={setup.summary}
           videoStreamUrl={videoStreamUrl}
           isPlaying={!isPaused}
+          clock={clock}
         />
 
         {/* Highway Canvas: lanes, notes, pointers */}
         <HighwayCanvas
           layout={layout}
           song={setup.song}
-          positionMs={positionMs}
-          frames={frames}
+          clock={clock}
+          framesRef={framesRef}
           missingMics={missingMics}
           keyShift={keyShift}
           reduceMotion={Boolean(settings.reduce_motion)}
@@ -221,7 +223,7 @@ export function SingScreen({ setup }: SingScreenProps) {
         <SingLyrics
           layout={layout}
           song={setup.song}
-          positionMs={positionMs}
+          clock={clock}
           timeline={timeline}
         />
 

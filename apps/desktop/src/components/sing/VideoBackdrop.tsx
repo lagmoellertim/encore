@@ -2,11 +2,20 @@ import { useMemo, useState, useEffect, useRef } from 'react';
 import type { SongSummary } from '../../types';
 import { useSettings } from '../../hooks/useSettings';
 import { getMediaUrlSync } from '../../services/api';
+import type { PlaybackClock } from './playbackClock';
 
 export interface VideoBackdropProps {
   summary: SongSummary;
   videoStreamUrl?: string | null;
   isPlaying?: boolean;
+  /** The heard song position; each video frame shows when its time comes up on it. */
+  clock?: PlaybackClock;
+}
+
+/** A decoded frame waiting for its song time. */
+interface QueuedFrame {
+  songMs: number;
+  bitmap: ImageBitmap;
 }
 
 export {
@@ -17,9 +26,15 @@ export {
 import {
   computeFittedVideoGeometry,
   drawSoftBlurFrame,
+  fadeVideoEdges,
+  softBlurPixels,
 } from './videoBackdropUtils';
 
-export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: VideoBackdropProps) {
+export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true, clock }: VideoBackdropProps) {
+  const clockRef = useRef(clock);
+  clockRef.current = clock;
+  // Frames arrive about 200 ms early with their song time, and wait here, oldest first.
+  const queueRef = useRef<QueuedFrame[]>([]);
   const { settings } = useSettings();
   const videoEnabled = settings.video_default !== false;
 
@@ -47,6 +62,10 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: Vid
 
   // Performance tracking for 60fps & frame times profiling
   const lastFrameTimeRef = useRef<number>(0);
+  const lastVideoTimeRef = useRef<number>(-1);
+  const lastGeoKeyRef = useRef<string>('');
+  const lastBlurAtRef = useRef<number>(0);
+  const blendCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const frameDeltasRef = useRef<number[]>([]);
   const totalFramesRenderedRef = useRef<number>(0);
 
@@ -139,7 +158,10 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: Vid
         if (!isSubscribed) return;
 
         try {
-          const blob = new Blob([event.data], { type: 'image/jpeg' });
+          const buf = event.data as ArrayBuffer;
+          if (buf.byteLength <= 8) return;
+          const songMs = new DataView(buf).getFloat64(0, true);
+          const blob = new Blob([buf.slice(8)], { type: 'image/jpeg' });
           const bitmap = await createImageBitmap(blob);
 
           if (!isSubscribed) {
@@ -147,10 +169,16 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: Vid
             return;
           }
 
-          if (pendingBitmapRef.current && pendingBitmapRef.current !== activeBitmapRef.current) {
-            pendingBitmapRef.current.close();
+          const queue = queueRef.current;
+          // A frame from before the queued ones means a seek back: the queue is from elsewhere.
+          const last = queue[queue.length - 1];
+          if (last && songMs < last.songMs - 100) {
+            for (const f of queue) f.bitmap.close();
+            queue.length = 0;
           }
-          pendingBitmapRef.current = bitmap;
+          queue.push({ songMs, bitmap });
+          // Never hold more than about a second of frames.
+          while (queue.length > 60) queue.shift()!.bitmap.close();
         } catch (err) {
           console.warn('[VideoBackdrop] Failed to decode video frame:', err);
         }
@@ -173,6 +201,8 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: Vid
         pendingBitmapRef.current.close();
         pendingBitmapRef.current = null;
       }
+      for (const f of queueRef.current) f.bitmap.close();
+      queueRef.current = [];
       if (activeBitmapRef.current) {
         activeBitmapRef.current.close();
         activeBitmapRef.current = null;
@@ -191,8 +221,40 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: Vid
       let source: CanvasImageSource | null = null;
       let frameW = 0;
       let frameH = 0;
+      // Only a new video frame (30 a second) is drawn. Redrawing the same full-size frame and
+      // re-blending the blur on every display frame cost time each frame for nothing.
+      let isNewFrame = false;
+
+      // The newest queued frame whose song time has come up on the heard clock.
+      const queue = queueRef.current;
+      if (queue.length > 0) {
+        const now = clockRef.current ? clockRef.current.now() : Infinity;
+        let pick = -1;
+        while (pick + 1 < queue.length && queue[pick + 1].songMs <= now) pick++;
+        // After a seek forward the clock is past everything queued; a seek back is handled when
+        // the frames arrive. Frames far ahead of the clock wait.
+        if (pick >= 0) {
+          for (let i = 0; i < pick; i++) queue[i].bitmap.close();
+          const chosen = queue[pick];
+          queue.splice(0, pick + 1);
+          if (now - chosen.songMs > 500) {
+            // From before a seek forward: showing it would flash the old scene.
+            chosen.bitmap.close();
+          } else {
+            if (pendingBitmapRef.current && pendingBitmapRef.current !== activeBitmapRef.current) {
+              pendingBitmapRef.current.close();
+            }
+            pendingBitmapRef.current = chosen.bitmap;
+            // Telemetry for tests: when each frame showed, and how late against its song time.
+            const shown = ((window as any).__videoFramesShown ??= []) as Array<[number, number]>;
+            shown.push([performance.now(), now - chosen.songMs]);
+            if (shown.length > 600) shown.shift();
+          }
+        }
+      }
 
       if (pendingBitmapRef.current) {
+        isNewFrame = true;
         source = pendingBitmapRef.current;
         frameW = pendingBitmapRef.current.width;
         frameH = pendingBitmapRef.current.height;
@@ -205,6 +267,8 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: Vid
         source = videoElRef.current;
         frameW = videoElRef.current.videoWidth;
         frameH = videoElRef.current.videoHeight;
+        isNewFrame = videoElRef.current.currentTime !== lastVideoTimeRef.current;
+        lastVideoTimeRef.current = videoElRef.current.currentTime;
       } else if (activeBitmapRef.current) {
         source = activeBitmapRef.current;
         frameW = activeBitmapRef.current.width;
@@ -231,10 +295,13 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: Vid
         const curW = containerSizeRef.current.width || 1920;
         const curH = containerSizeRef.current.height || 1080;
         const geo = computeFittedVideoGeometry(curW, curH, frameW, frameH);
+        const geoKey = `${geo.x},${geo.y},${geo.w},${geo.h}`;
+        const geoChanged = geoKey !== lastGeoKeyRef.current;
+        lastGeoKeyRef.current = geoKey;
 
         // 1. Render Foreground Fitted Video
         const fgCanvas = fgCanvasRef.current;
-        if (fgCanvas) {
+        if (fgCanvas && (isNewFrame || geoChanged)) {
           if (fgCanvas.width !== geo.w || fgCanvas.height !== geo.h) {
             fgCanvas.width = geo.w;
             fgCanvas.height = geo.h;
@@ -242,32 +309,50 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: Vid
           const fgCtx = fgCanvas.getContext('2d');
           if (fgCtx) {
             fgCtx.drawImage(source, 0, 0, geo.w, geo.h);
+            fadeVideoEdges(fgCtx, geo);
           }
 
           fgCanvas.style.left = `${geo.x}px`;
           fgCanvas.style.top = `${geo.y}px`;
           fgCanvas.style.width = `${geo.w}px`;
           fgCanvas.style.height = `${geo.h}px`;
-          fgCanvas.style.webkitMaskImage = geo.maskStyle.WebkitMaskImage;
-          fgCanvas.style.maskImage = geo.maskStyle.maskImage;
         }
 
         // 2. Render Soft Blur Canvas (unless fallen back to cover)
         if (!fallbackTriggeredRef.current) {
           const blurCanvas = blurCanvasRef.current;
-          if (blurCanvas) {
-            const blurCtx = blurCanvas.getContext('2d');
-            if (blurCtx && (isPlaying || !backdropStartedRef.current)) {
+          // Frames blend into a hidden 160x90 canvas; the visible one shows that blend with the
+          // blur's look applied (softBlurPixels).
+          if (!blendCanvasRef.current && typeof document !== 'undefined') {
+            const c = document.createElement('canvas');
+            c.width = 160;
+            c.height = 90;
+            blendCanvasRef.current = c;
+          }
+          const blendCanvas = blendCanvasRef.current;
+          if (blurCanvas && blendCanvas) {
+            const blurCtx = blendCanvas.getContext('2d', { willReadFrequently: true });
+            const shownCtx = blurCanvas.getContext('2d');
+            if (blurCtx && shownCtx && isNewFrame && (isPlaying || !backdropStartedRef.current)) {
+              // 5% per 60 Hz frame, by elapsed time: a cut fades over about a second however
+              // often frames arrive.
+              const since = now - lastBlurAtRef.current;
+              lastBlurAtRef.current = now;
+              const alpha = 1 - Math.pow(0.95, Math.min(since, 250) / (1000 / 60));
               const drew = drawSoftBlurFrame(
                 blurCtx,
                 source,
                 frameW,
                 frameH,
                 !backdropStartedRef.current,
-                reducedMotionRef.current
+                reducedMotionRef.current,
+                alpha
               );
               if (drew) {
                 backdropStartedRef.current = true;
+                const img = blurCtx.getImageData(0, 0, 160, 90);
+                softBlurPixels(img.data, 160, 90);
+                shownCtx.putImageData(img, 0, 0);
               }
             }
           }
@@ -322,7 +407,7 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: Vid
         )
       )}
 
-      {/* Live Video Soft Blur Layer (160x90 low-res canvas with 12px blur, satisfying AC 7) */}
+      {/* Live video soft blur: a 160x90 canvas, blurred as it is drawn, scaled up to cover the screen */}
       {showVideoLayers && !fallbackToCover && (
         <canvas
           ref={blurCanvasRef}
@@ -331,7 +416,6 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: Vid
           height={90}
           className="absolute inset-[-40px] w-[calc(100%+80px)] h-[calc(100%+80px)] object-cover pointer-events-none"
           style={{
-            filter: 'blur(12px) brightness(0.55) saturate(1.2)',
             transform: 'scale(1.08)',
             display: hasActiveVideo ? 'block' : 'none',
           }}

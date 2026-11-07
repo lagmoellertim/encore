@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo, type MutableRefObject } from 'react';
 import type { SingSetup } from '../../shell/types';
 import { useSettings } from '../../hooks/useSettings';
 import { useShell } from '../../shell/ShellContext';
@@ -22,6 +22,7 @@ import {
   useMicListening,
 } from '../../services/api';
 import type { Rating } from '../../design-system/lib';
+import { PlaybackClock } from './playbackClock';
 import type {
   Difficulty,
   ProcessedPitchFrame,
@@ -50,7 +51,10 @@ export interface SingSessionState {
   vocalVolume: number;
   scores: Record<number, { score: number; combo: number }>;
   ratings: Record<number, SingerRatingState>;
-  frames: Record<number, ProcessedPitchFrame>;
+  /** Smooth song position for anything drawn every display frame. */
+  clock: PlaybackClock;
+  /** Latest pitch frame per mic. A ref, not state: frames arrive faster than React should render. */
+  framesRef: MutableRefObject<Record<number, ProcessedPitchFrame>>;
   missingMics: Set<number>;
   isPaused: boolean;
   autoPauseState: AutoPauseState;
@@ -77,7 +81,10 @@ export function useSingSession(setup: SingSetup) {
   );
   const [scores, setScores] = useState<Record<number, { score: number; combo: number }>>({});
   const [ratings, setRatings] = useState<Record<number, SingerRatingState>>({});
-  const [frames, setFrames] = useState<Record<number, ProcessedPitchFrame>>({});
+  const framesRef = useRef<Record<number, ProcessedPitchFrame>>({});
+  const clockRef = useRef<PlaybackClock>(null as unknown as PlaybackClock);
+  if (!clockRef.current) clockRef.current = new PlaybackClock();
+  const clock = clockRef.current;
   const [missingMics, setMissingMics] = useState<Set<number>>(new Set());
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [autoPauseState, setAutoPauseState] = useState<AutoPauseState>(null);
@@ -174,6 +181,7 @@ export function useSingSession(setup: SingSetup) {
   const pause = useCallback(async () => {
     try {
       await pauseMediaPlayback();
+      clock.sync(positionMsRef.current, false);
       setIsPaused(true);
       setIsPlaying(false);
     } catch (err) {
@@ -186,6 +194,7 @@ export function useSingSession(setup: SingSetup) {
       countUntilMsRef.current = null;
       setCountUntilMs(null);
       await singSessionSeek(posMs);
+      clock.sync(posMs, clock.isPlaying);
       setPositionMs(posMs);
       positionMsRef.current = posMs;
       setRatings((prev) => {
@@ -238,6 +247,7 @@ export function useSingSession(setup: SingSetup) {
         // rejects). None of them may keep the menu open: that leaves nothing to press.
         try {
           await singSessionSeek(toMs);
+          clock.sync(toMs, false);
           setPositionMs(toMs);
           positionMsRef.current = toMs;
         } catch (err) {
@@ -256,6 +266,7 @@ export function useSingSession(setup: SingSetup) {
 
         try {
           await resumeMediaPlayback();
+          clock.sync(positionMsRef.current, true);
         } catch (err) {
           console.warn('[useSingSession] resumeMediaPlayback failed:', err);
         }
@@ -278,6 +289,7 @@ export function useSingSession(setup: SingSetup) {
     try {
       await singSessionSeek(0);
       await resumeMediaPlayback();
+      clock.sync(0, true);
     } catch (err) {
       console.warn('[useSingSession] restart seek/playback failed:', err);
     }
@@ -287,7 +299,7 @@ export function useSingSession(setup: SingSetup) {
     setCountUntilMs(null);
     setScores({});
     setRatings({});
-    setFrames({});
+    framesRef.current = {};
     setIsPaused(false);
     setIsPlaying(true);
     setAutoPauseState(null);
@@ -402,7 +414,10 @@ export function useSingSession(setup: SingSetup) {
 
     listenPlaybackTick((tick) => {
       if (!active) return;
-      setPositionMs(tick.position_ms);
+      clock.sync(tick.position_ms, tick.is_playing);
+      // React state only for what changes slowly (time, overview, count-in, prompts): ten
+      // renders a second, not one per tick. Smooth drawing reads the clock.
+      setPositionMs(Math.floor(tick.position_ms / 100) * 100);
       positionMsRef.current = tick.position_ms;
       // Only playing audio ends the count-in. A tick sent while paused still carries the pause
       // point, which is past the count-in's end, and would cancel it before it shows.
@@ -429,10 +444,7 @@ export function useSingSession(setup: SingSetup) {
 
     listenSingFrame((event) => {
       if (!active) return;
-      setFrames((prev) => ({
-        ...prev,
-        [event.mic_number]: event.frame,
-      }));
+      framesRef.current = { ...framesRef.current, [event.mic_number]: event.frame };
       if (event.frame.is_voicing) {
         setRatings((prev) => {
           const cur = prev[event.mic_number];
@@ -604,7 +616,8 @@ export function useSingSession(setup: SingSetup) {
     vocalVolume,
     scores,
     ratings,
-    frames,
+    clock,
+    framesRef,
     missingMics,
     isPaused,
     autoPauseState,

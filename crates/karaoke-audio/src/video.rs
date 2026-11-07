@@ -77,14 +77,46 @@ pub fn os_hwaccel_name() -> Option<&'static str> {
     return None;
 }
 
-pub fn normalize_videogap_to_ms(gap: f64) -> f64 {
-    // In UltraStar, VIDEOGAP is conventionally in seconds (e.g. 1.5, -2.0).
-    // If abs(gap) < 50.0, convert seconds to milliseconds.
-    if gap.abs() < 50.0 {
-        gap * 1000.0
-    } else {
-        gap
-    }
+/// How early a frame is sent before its time. The screen decodes it ahead and shows it on the
+/// display refresh where its time comes up, so network and decode delays don't move it.
+pub const FRAME_LEAD_MS: f64 = 200.0;
+
+/// Song time a video frame belongs to. VIDEOGAP is how far into the video the song starts, so
+/// video time = song time + gap, and ffmpeg can't start before the video's own start.
+pub fn frame_song_ms(start_ms: f64, videogap_ms: f64, frame_idx: u64, frame_ms: f64) -> f64 {
+    let video_start = (start_ms + videogap_ms).max(0.0);
+    video_start - videogap_ms + frame_idx as f64 * frame_ms
+}
+
+/// A frame on the wire: the song time it belongs to (f64, little-endian), then the JPEG.
+fn frame_message(song_ms: f64, jpeg: &[u8]) -> Vec<u8> {
+    let mut msg = Vec::with_capacity(8 + jpeg.len());
+    msg.extend_from_slice(&song_ms.to_le_bytes());
+    msg.extend_from_slice(jpeg);
+    msg
+}
+
+/// The video's own frame rate, read from ffmpeg's description of the file. Forcing 30 fps made
+/// a 25 fps video repeat every fifth frame, a visible judder.
+async fn probe_frame_rate(ffmpeg_bin: &std::path::Path, source: &str) -> Option<f64> {
+    let out = Command::new(ffmpeg_bin)
+        .arg("-hide_banner")
+        .arg("-i")
+        .arg(source)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()
+        .await
+        .ok()?;
+    parse_frame_rate(&String::from_utf8_lossy(&out.stderr))
+}
+
+/// The first video stream's "N fps" from ffmpeg's stream description.
+fn parse_frame_rate(description: &str) -> Option<f64> {
+    let line = description.lines().find(|l| l.contains("Video:"))?;
+    let at = line.find(" fps")?;
+    let fps: f64 = line[..at].rsplit([' ', ',']).next()?.parse().ok()?;
+    (fps.is_finite() && fps > 0.0).then_some(fps)
 }
 
 fn build_ffmpeg_command(
@@ -92,6 +124,7 @@ fn build_ffmpeg_command(
     source: &str,
     videogap_ms: f64,
     start_ms: f64,
+    fps: f64,
     hwaccel: Option<&str>,
 ) -> Command {
     let is_live_stream = source.starts_with("rtsp://")
@@ -113,9 +146,11 @@ fn build_ffmpeg_command(
 
     cmd.arg("-i")
         .arg(source)
-        // Fix frame rate strictly to 30 fps and preserve Full HD resolution up to 1080p
+        // The video's own frame rate (constant), at most Full HD
         .arg("-vf")
-        .arg("fps=30,scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2")
+        .arg(format!(
+            "fps={fps},scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
+        ))
         .arg("-f")
         .arg("image2pipe")
         .arg("-vcodec")
@@ -137,6 +172,8 @@ pub struct VideoEngine {
     generation: Arc<AtomicUsize>,
     source: String,
     videogap_ms: f64,
+    /// Frames per second ffmpeg is asked for: the video's own rate, 10 to 60.
+    fps: f64,
     ffmpeg_bin: PathBuf,
     ffmpeg_killer: Arc<tokio::sync::Mutex<Option<tokio::process::Child>>>,
     frame_tx: broadcast::Sender<Arc<Vec<u8>>>,
@@ -210,7 +247,13 @@ impl VideoEngine {
             }
         });
 
-        let videogap_ms = normalize_videogap_to_ms(videogap);
+        // `videogap` is in milliseconds (the screen converts the song's seconds). Guessing the
+        // unit by size turned a 20 ms gap into 20 seconds.
+        let videogap_ms = videogap;
+        let is_file = !source.contains("://") && !source.ends_with(".m3u8");
+        let fps = if is_file { probe_frame_rate(&ffmpeg_bin, &source).await } else { None }
+            .unwrap_or(30.0)
+            .clamp(10.0, 60.0);
 
         let engine = Self {
             port,
@@ -218,6 +261,7 @@ impl VideoEngine {
             generation,
             source,
             videogap_ms,
+            fps,
             ffmpeg_bin,
             ffmpeg_killer,
             frame_tx,
@@ -248,6 +292,7 @@ impl VideoEngine {
             &self.source,
             self.videogap_ms,
             start_ms,
+            self.fps,
             initial_hwaccel,
         );
 
@@ -285,6 +330,7 @@ impl VideoEngine {
         let generation = Arc::clone(&self.generation);
         let clock = self.clock.clone();
         let videogap_ms = self.videogap_ms;
+        let fps = self.fps;
         let ffmpeg_bin = self.ffmpeg_bin.clone();
         let source = self.source.clone();
         let killer_ref = Arc::clone(&self.ffmpeg_killer);
@@ -312,6 +358,7 @@ impl VideoEngine {
                                 &source,
                                 videogap_ms,
                                 start_ms,
+                                fps,
                                 None, // Software decoding fallback
                             );
                             if let Ok(mut sw_child) = sw_cmd.spawn() {
@@ -332,40 +379,35 @@ impl VideoEngine {
                     }
                 };
 
-                let frame_video_time_ms = (frame_idx as f64) * (1000.0 / 30.0);
-                let target_audio_ms = start_ms + videogap_ms + frame_video_time_ms;
+                let song_ms = frame_song_ms(start_ms, videogap_ms, frame_idx, 1000.0 / fps);
 
-                // Pacing loop locked to CPAL audio master clock
+                // Send each frame FRAME_LEAD_MS before its time, paused or playing: the screen
+                // queues it and shows it on time by the clock of what is heard.
                 loop {
                     if !running.load(Ordering::Relaxed) || generation.load(Ordering::Relaxed) != gen {
                         return;
                     }
 
                     let audio_ms = clock.get_position_ms();
-                    let is_playing = clock.is_playing();
 
-                    // If audio is paused, sleep and do not emit
-                    if !is_playing {
-                        tokio::time::sleep(tokio::time::Duration::from_millis(15)).await;
+                    if audio_ms < song_ms - FRAME_LEAD_MS {
+                        let wait = if clock.is_playing() {
+                            (song_ms - FRAME_LEAD_MS - audio_ms).clamp(1.0, 20.0)
+                        } else {
+                            15.0
+                        };
+                        tokio::time::sleep(tokio::time::Duration::from_millis(wait as u64)).await;
                         continue;
                     }
 
-                    // If ahead of audio clock, wait until audio catches up
-                    if audio_ms < target_audio_ms {
-                        let diff = target_audio_ms - audio_ms;
-                        let sleep_ms = diff.clamp(1.0, 20.0) as u64;
-                        tokio::time::sleep(tokio::time::Duration::from_millis(sleep_ms)).await;
-                        continue;
-                    }
-
-                    // If behind audio by more than 80ms, drop frame to catch up immediately
-                    if audio_ms > target_audio_ms + 80.0 {
+                    // Far behind (a slow start or a stall): skip to catch up. The screen trails
+                    // this clock by the output latency, so allow for that.
+                    if clock.is_playing() && audio_ms > song_ms + 500.0 {
                         frame_idx += 1;
                         break;
                     }
 
-                    // Target time reached: emit frame
-                    let arc_frame = Arc::new(frame_bytes);
+                    let arc_frame = Arc::new(frame_message(song_ms, &frame_bytes));
                     if let Ok(mut l) = latest_frame.write() {
                         *l = Some(Arc::clone(&arc_frame));
                     }
@@ -447,11 +489,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_videogap_normalization() {
-        assert_eq!(normalize_videogap_to_ms(1.5), 1500.0);
-        assert_eq!(normalize_videogap_to_ms(-2.0), -2000.0);
-        assert_eq!(normalize_videogap_to_ms(1500.0), 1500.0);
-        assert_eq!(normalize_videogap_to_ms(-2000.0), -2000.0);
+    fn frames_belong_to_song_time_minus_the_gap() {
+        // Gap 1.5 s: the song starts 1.5 s into the video, so the video's first frame belongs
+        // to song time 0 when playback starts at 0.
+        assert_eq!(frame_song_ms(0.0, 1500.0, 0, 40.0), 0.0);
+        assert_eq!(frame_song_ms(0.0, 1500.0, 25, 40.0), 1000.0);
+        // Started at 10 s: frames count from 10 s.
+        assert_eq!(frame_song_ms(10_000.0, 1500.0, 1, 40.0), 10_040.0);
+        // Gap -2 s: the video starts 2 s into the song; before that there is no frame.
+        assert_eq!(frame_song_ms(0.0, -2000.0, 0, 40.0), 2000.0);
+        assert_eq!(frame_song_ms(5000.0, -2000.0, 0, 40.0), 5000.0);
+    }
+
+    #[test]
+    fn reads_the_video_frame_rate() {
+        let desc = "  Stream #0:0[0x1](und): Video: h264 (High), yuv420p(tv, bt709), 1920x1080 [SAR 1:1 DAR 16:9], 4970 kb/s, 25 fps, 25 tbr, 12800 tbn (default)";
+        assert_eq!(parse_frame_rate(desc), Some(25.0));
+        let ntsc = "Stream #0:0: Video: h264, yuv420p, 1280x720, 29.97 fps, 29.97 tbr";
+        assert_eq!(parse_frame_rate(ntsc), Some(29.97));
+        assert_eq!(parse_frame_rate("Stream #0:1: Audio: aac, 44100 Hz"), None);
+    }
+
+    #[test]
+    fn frame_message_carries_its_song_time() {
+        let msg = frame_message(1234.5, &[0xFF, 0xD8]);
+        assert_eq!(f64::from_le_bytes(msg[..8].try_into().unwrap()), 1234.5);
+        assert_eq!(&msg[8..], &[0xFF, 0xD8]);
     }
 
     #[test]

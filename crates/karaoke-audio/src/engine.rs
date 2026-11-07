@@ -880,6 +880,17 @@ impl PreviewState {
     }
 }
 
+/// When the start of the last music buffer reaches the speakers: written at each audio callback.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct HeardAnchor {
+    /// Song position of the buffer's first frame.
+    pub start_ms: f64,
+    /// When the callback ran.
+    pub at: Option<std::time::Instant>,
+    /// Callback to speaker, as the audio backend reports it (buffer, device latency, safety offset).
+    pub latency_ms: f64,
+}
+
 pub struct SongSession {
     pub backing: StreamingAudio,
     pub vocals: Option<StreamingAudio>,
@@ -889,6 +900,7 @@ pub struct SongSession {
     pub sample_rate: u32,
     pub is_playing: Arc<AtomicBool>,
     pub is_finished: Arc<AtomicBool>,
+    pub heard: Arc<parking_lot::Mutex<HeardAnchor>>,
 }
 
 impl SongSession {
@@ -910,6 +922,7 @@ impl SongSession {
             read_pos: Arc::new(parking_lot::Mutex::new(initial_frame as f64)),
             is_playing: Arc::new(AtomicBool::new(false)),
             is_finished: Arc::new(AtomicBool::new(false)),
+            heard: Arc::new(parking_lot::Mutex::new(HeardAnchor::default())),
         }
     }
 
@@ -925,6 +938,7 @@ impl SongSession {
             read_pos: Arc::clone(&self.read_pos),
             is_playing: Arc::clone(&self.is_playing),
             is_finished: Arc::clone(&self.is_finished),
+            heard: Arc::clone(&self.heard),
         }
     }
 
@@ -963,9 +977,29 @@ impl SongSession {
         f32::from_bits(self.vocal_gain.load(Ordering::Relaxed))
     }
 
+    /// The position of the audio handed to the output so far. Scoring and video pacing use this.
     pub fn get_position_ms(&self) -> f64 {
         let frame = self.current_frame.load(Ordering::Relaxed);
         (frame as f64 / self.sample_rate as f64) * 1000.0
+    }
+
+    /// The position coming out of the speakers now: what the screen should show. It trails
+    /// [`Self::get_position_ms`] by the output latency (about 20 ms on built-in speakers, much
+    /// more on Bluetooth or some TVs). Notes and lyrics drawn from the written position ran ahead
+    /// of what people hear.
+    pub fn heard_position_ms(&self) -> f64 {
+        let written = self.get_position_ms();
+        if !self.is_playing() {
+            return written;
+        }
+        let anchor = *self.heard.lock();
+        let Some(at) = anchor.at else { return written };
+        let heard = anchor.start_ms + at.elapsed().as_secs_f64() * 1000.0 - anchor.latency_ms;
+        // An anchor from before a seek is far off: fall back to the written position less latency.
+        if heard > written || written - heard > anchor.latency_ms + 500.0 {
+            return (written - anchor.latency_ms).max(0.0);
+        }
+        heard.max(0.0)
     }
 
     pub fn duration_ms(&self) -> f64 {
@@ -982,12 +1016,13 @@ impl SongSession {
 
     pub fn state(&self, master_volume: f32) -> PlaybackState {
         PlaybackState {
-            position_ms: self.get_position_ms(),
+            position_ms: self.heard_position_ms(),
             duration_ms: self.duration_ms(),
             is_playing: self.is_playing(),
             finished: self.is_finished(),
             vocal_volume: self.vocal_volume(),
             master_volume,
+            output_latency_ms: self.heard.lock().latency_ms,
         }
     }
 }
@@ -1047,6 +1082,13 @@ impl EngineInner {
     }
 
     pub fn render(&self, data: &mut [f32]) {
+        self.render_at(data, None);
+    }
+
+    /// Renders one output buffer. `latency` is how long until its first frame is heard, when the
+    /// audio backend reports it.
+    pub fn render_at(&self, data: &mut [f32], latency: Option<std::time::Duration>) {
+        let callback_at = std::time::Instant::now();
         let out_sample_rate = self.output_sample_rate.load(Ordering::Relaxed);
         let master_gain = f32::from_bits(self.master_gain.load(Ordering::Relaxed));
         let music_gain = f32::from_bits(self.music_gain.load(Ordering::Relaxed));
@@ -1059,6 +1101,7 @@ impl EngineInner {
         // 1. Prepare song session (music bus)
         let session_opt = self.song_session.lock().clone();
         let mut session_pos = session_opt.as_ref().map(|s| *s.read_pos.lock());
+        let buffer_start_pos = session_pos;
 
         // 2. Prepare preview state
         let mut preview_guard = self.preview_state.lock();
@@ -1145,6 +1188,13 @@ impl EngineInner {
         if let (Some(ref session), Some(pos)) = (&session_opt, session_pos) {
             *session.read_pos.lock() = pos;
             session.current_frame.store(pos.round() as usize, Ordering::Relaxed);
+            if let Some(start) = buffer_start_pos {
+                *session.heard.lock() = HeardAnchor {
+                    start_ms: start / session.sample_rate as f64 * 1000.0,
+                    at: Some(callback_at),
+                    latency_ms: latency.map_or(0.0, |l| l.as_secs_f64() * 1000.0),
+                };
+            }
         }
     }
 }
@@ -1294,8 +1344,9 @@ impl AudioEngine {
                             let inner_cb = Arc::clone(&inner_worker);
                             let stream_res = dev.build_output_stream(
                                 config,
-                                move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                                    inner_cb.render(data);
+                                move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
+                                    let ts = info.timestamp();
+                                    inner_cb.render_at(data, Some(ts.playback.duration_since(ts.callback)));
                                 },
                                 {
                                     let inner_err = Arc::clone(&inner_worker);

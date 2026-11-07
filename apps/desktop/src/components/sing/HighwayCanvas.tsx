@@ -1,4 +1,5 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, useCallback, type MutableRefObject } from 'react';
+import type { PlaybackClock } from './playbackClock';
 import type { SingLayout, LaneLayout } from './singLayout';
 import type { ProcessedPitchFrame, Song, Line } from '../../types';
 import { micColor, type MicColor } from '../../design-system/lib';
@@ -7,8 +8,10 @@ import { useSettings } from '../../hooks/useSettings';
 export interface HighwayCanvasProps {
   layout: SingLayout;
   song: Song;
-  positionMs: number;
-  frames: Record<number, ProcessedPitchFrame>;
+  /** Read once per drawn frame, so notes move at the display's own rate. */
+  clock: PlaybackClock;
+  /** Latest pitch frame per mic, read once per drawn frame. */
+  framesRef: MutableRefObject<Record<number, ProcessedPitchFrame>>;
   missingMics?: Set<number>;
   keyShift?: number;
   reduceMotion?: boolean;
@@ -261,8 +264,8 @@ function drawLaneBadge(
 export function HighwayCanvas({
   layout,
   song,
-  positionMs,
-  frames,
+  clock,
+  framesRef,
   missingMics,
   keyShift = 0,
   reduceMotion,
@@ -276,7 +279,7 @@ export function HighwayCanvas({
   const isReducedMotion = reduceMotion ?? Boolean(settings.reduce_motion || prefersReduced);
 
   // References for state preserved across frames
-  const prevPosMsRef = useRef<number>(positionMs);
+  const prevPosMsRef = useRef<number>(clock.now());
   const prevKeyShiftRef = useRef<number>(keyShift);
   const hitsRef = useRef<Map<string, Map<number, Array<[number, number]>>>>(new Map());
   const trailsRef = useRef<Map<number, Array<{ t: number; p: number }>>>(new Map());
@@ -342,6 +345,8 @@ export function HighwayCanvas({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
+      const positionMs = clock.now();
+      const frames = framesRef.current;
       const posSec = positionMs / 1000;
 
       // Reset or trim on seek / key change / restart
@@ -688,10 +693,13 @@ export function HighwayCanvas({
       }
       if (typeof window !== 'undefined') {
         (window as any).__highwayLastDrawMs = elapsed;
+        (window as any).__highwayDraws = ((window as any).__highwayDraws ?? 0) + 1;
         (window as any).__highwaySamples = perfSamplesRef.current;
       }
     },
-    [layout, song, positionMs, frames, missingMics, keyShift, isReducedMotion]
+    // Position and pitch frames are read inside, so the loop below is started once and never
+    // torn down by playback updates (which used to add extra draws outside the display's frames).
+    [layout, song, clock, framesRef, missingMics, keyShift, isReducedMotion]
   );
 
   // Hidden-window fallback loop: when document.hidden is true, requestAnimationFrame

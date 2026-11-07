@@ -50,6 +50,11 @@ export type PlaybackState = {
 	finished: boolean,
 	vocal_volume: number,
 	master_volume?: number,
+	/**
+	 *  How far the speakers trail the audio handed to the output, as the audio backend reports
+	 *  it. `position_ms` already accounts for it.
+	 */
+	output_latency_ms?: number,
 };
 
 /* Tauri Specta runtime */

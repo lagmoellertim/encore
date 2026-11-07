@@ -330,6 +330,22 @@ E
     }
 
     #[test]
+    fn relative_songs_count_beats_from_each_line_break() {
+        // The same two lines, written absolute and relative, must time identically.
+        let absolute = "#TITLE:A\n#ARTIST:B\n#MP3:a.mp3\n#BPM:300\n#GAP:1000\n\
+: 0 4 60 One\n: 4 4 62 two\n- 10\n: 12 4 64 three\n: 16 4 65 four\n- 22\n: 24 2 60 five\nE\n";
+        let relative = "#TITLE:A\n#ARTIST:B\n#MP3:a.mp3\n#BPM:300\n#GAP:1000\n#RELATIVE:YES\n\
+: 0 4 60 One\n: 4 4 62 two\n- 10 12\n: 0 4 64 three\n: 4 4 65 four\n- 10 12\n: 0 2 60 five\nE\n";
+        let (a, _) = parse_from_str(absolute).expect("absolute");
+        let (r, _) = parse_from_str(relative).expect("relative");
+        let starts = |s: &Song| s.parts[0].lines.iter().flat_map(|l| l.notes.iter().map(|n| n.start_ms)).collect::<Vec<_>>();
+        assert_eq!(starts(&a), starts(&r));
+        assert_eq!(r.parts[0].lines.len(), 3);
+        // Line 3 starts at beat 24: 1000 ms + 24 * 50 ms.
+        assert!((r.parts[0].lines[2].notes[0].start_ms - 2200.0).abs() < 1e-6);
+    }
+
+    #[test]
     fn test_ultrastar_v1_import_and_warnings() {
         let v1_txt = r#"#VERSION:1.1.0
 #TITLE:Modern Anthem
