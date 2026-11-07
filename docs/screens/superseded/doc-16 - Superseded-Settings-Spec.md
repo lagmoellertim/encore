@@ -12,7 +12,7 @@ tags:
 > [!WARNING]
 > **Superseded by the [Settings spec](../doc-27%20-%20Settings-Screen-Spec.md)** (approved 2026-11-07). This specification reflects an earlier design iteration.
 
-**Status:** designed, not built (current: `SettingsView.tsx` / `ConsoleSettingsDeck.tsx`, see [legacy spec](../legacy/doc-22%20-%20Legacy-Settings-Console.md)) · **Design:** artboard 06 on https://claude.ai/artifact/4qa8RsrrMbPu8w4e8wfa2K
+**Status:** superseded by [doc-27](../doc-27%20-%20Settings-Screen-Spec.md) (`ConsoleSettingsDeck.tsx` deleted in bd-p2.26.9) · **Design:** artboard 06 on https://claude.ai/artifact/4qa8RsrrMbPu8w4e8wfa2K
 
 ## Purpose
 
