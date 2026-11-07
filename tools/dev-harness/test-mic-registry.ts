@@ -243,31 +243,102 @@ async function runMicRegistryTest() {
     // Close mic-check overlay
     await tools.evalJs('window.__shell.back();');
 
-    // 8. Test Settings deck offers all 12 colors and color persists across restart (AC 7)
+    // 8. Test Settings screen MicColorPicker cycles colors and color persists across restart (AC 7)
     console.log('[Mic Registry Test] 8. Testing Settings deck 12 colors and persistence across restart...');
     await tools.evalJs('window.__shell.openTab("settings");');
-    const settingsCheck = await tools.waitFor('settings deck renders 12 color swatches for mic 1', async () => {
+
+    // Wait for Settings screen
+    await tools.waitFor('settings screen renders', async () => {
+      return await tools.evalJs('return !!document.querySelector("[data-screen=\\"settings\\"]");');
+    }, 4000, 200);
+
+    // Open Mic 1 page
+    await tools.evalJs(`
+      if (typeof window.__settingsOpenMicPage === 'function') {
+        window.__settingsOpenMicPage(1);
+      } else {
+        const rows = Array.from(document.querySelectorAll('.ah-setting'));
+        const mic1Row = rows.find(r => r.textContent?.includes('Mic 1'));
+        if (mic1Row) {
+          (mic1Row.querySelector('.ah-setting-label') || mic1Row).click();
+        }
+      }
+    `);
+
+    // Wait for Mic 1 MicColorPicker to render
+    const pickerCheck = await tools.waitFor('mic 1 MicColorPicker renders', async () => {
       return await tools.evalJs(`
-        const buttons = Array.from(document.querySelectorAll('button[title]'));
-        const paletteKeys = ['red', 'blue', 'green', 'yellow', 'orange', 'purple', 'pink', 'cyan', 'white', 'grey', 'mint', 'magenta'];
-        const colorButtons = buttons.filter(b => paletteKeys.includes(b.getAttribute('title')));
-        const mic1Buttons = colorButtons.slice(0, 12);
-        const titles = mic1Buttons.map(b => b.getAttribute('title'));
-        const hasAll12 = paletteKeys.every(k => titles.includes(k));
-        return hasAll12 ? titles : null;
+        const picker = document.querySelector('.ah-color-picker');
+        if (!picker) return null;
+        const val = picker.querySelector('.ah-color-picker-value');
+        const swatch = picker.querySelector('.ah-color-swatch');
+        const nextBtn = picker.querySelector('button[aria-label="Next color"]');
+        const prevBtn = picker.querySelector('button[aria-label="Previous color"]');
+        if (val && swatch && nextBtn && prevBtn) {
+          return {
+            text: val.textContent?.trim(),
+            swatch: swatch.style.background,
+          };
+        }
+        return null;
       `);
     }, 4000, 200);
-    console.log('[Mic Registry Test] Settings deck color buttons found:', settingsCheck);
+    console.log('[Mic Registry Test] Mic 1 MicColorPicker found:', pickerCheck);
 
-    // In settings, change mic 1 color to mint by clicking the swatch button
+    // Cycle forward until mic 1 color reaches 'mint' (skipping taken color 'pink')
+    const colorsSeen: string[] = [pickerCheck.text.toLowerCase()];
+    while (!colorsSeen.includes('mint')) {
+      const cur = colorsSeen[colorsSeen.length - 1];
+      await tools.evalJs(`
+        const nextBtn = document.querySelector('.ah-color-picker button[aria-label="Next color"]');
+        if (nextBtn) nextBtn.click();
+      `);
+      const next = await tools.waitFor(`color stepped from ${cur}`, async () => {
+        const val = await tools.evalJs(`
+          const el = document.querySelector('.ah-color-picker .ah-color-picker-value');
+          return el?.textContent?.trim().toLowerCase();
+        `);
+        return val && val !== cur ? val : null;
+      }, 4000, 100);
+      colorsSeen.push(next);
+    }
+    console.log('[Mic Registry Test] Colors seen while cycling forward to mint:', colorsSeen);
+
+    // Verify 'pink' was skipped because it is taken by mic 2
+    if (colorsSeen.includes('pink')) {
+      throw new Error(`Expected taken color 'pink' to be skipped by MicColorPicker, but it was visited: ${colorsSeen}`);
+    }
+
+    // Test stepping backward with Previous color button
     await tools.evalJs(`
-      const buttons = Array.from(document.querySelectorAll('button[title="mint"]'));
-      if (buttons.length > 0) buttons[0].click();
+      const prevBtn = document.querySelector('.ah-color-picker button[aria-label="Previous color"]');
+      if (prevBtn) prevBtn.click();
     `);
+    const steppedBack = await tools.waitFor('color steps back to grey', async () => {
+      const val = await tools.evalJs(`
+        const el = document.querySelector('.ah-color-picker .ah-color-picker-value');
+        return el?.textContent?.trim().toLowerCase();
+      `);
+      return val === 'grey' ? val : null;
+    }, 4000, 100);
+    console.log('[Mic Registry Test] Stepped back to:', steppedBack);
+
+    // Step forward again to mint
+    await tools.evalJs(`
+      const nextBtn = document.querySelector('.ah-color-picker button[aria-label="Next color"]');
+      if (nextBtn) nextBtn.click();
+    `);
+    await tools.waitFor('color returns to mint', async () => {
+      const val = await tools.evalJs(`
+        const el = document.querySelector('.ah-color-picker .ah-color-picker-value');
+        return el?.textContent?.trim().toLowerCase();
+      `);
+      return val === 'mint' ? val : null;
+    }, 4000, 100);
 
     // Verify mic 1 is now mint in store
     const mintCheck = await tools.waitFor('mic 1 changed to mint', async () => {
-      const mics = await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('mics_list');`);
+      const mics = await tools.evalJs('return await window.__TAURI_INTERNALS__.invoke("mics_list");');
       const m1 = mics.find((m: any) => m.number === 1);
       return m1?.color === 'mint' ? m1 : null;
     }, 4000, 200);
