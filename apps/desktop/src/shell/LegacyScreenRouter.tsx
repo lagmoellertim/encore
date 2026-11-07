@@ -30,10 +30,6 @@ export function LegacyScreenRouter() {
     updateSettings({ default_difficulty: diff as any }).catch(() => {});
   };
 
-  const handleLatencyChange = (lat: number) => {
-    updateSettings({ default_latency_ms: lat }).catch(() => {});
-  };
-
   const getContextualHints = (): ControllerHintItem[] => {
     if (route.screen === 'settings') {
       return [
@@ -112,8 +108,6 @@ export function LegacyScreenRouter() {
               onChangeMics={setMics}
               players={players}
               onChangePlayers={setPlayers}
-              latencyOffset={settings.default_latency_ms}
-              onChangeLatency={handleLatencyChange}
               pitchDifficulty={pitchDifficulty}
               onChangePitchDifficulty={handlePitchDifficultyChange}
               onLibraryUpdated={loadSongs}

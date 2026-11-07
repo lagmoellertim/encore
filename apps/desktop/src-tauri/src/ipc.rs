@@ -12,6 +12,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::mics::mics_list,
             commands::mics::mic_add,
             commands::mics::mic_remove,
+            commands::mics::mic_set_input,
             commands::mics::mic_set_gain,
             commands::mics::mic_set_color,
             commands::mics::device_set_latency,

@@ -103,6 +103,7 @@ pub struct Mic {
     pub connected: bool,
     pub status: MicStatus,
     pub latency_ms: i64,
+    pub calibrated: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
@@ -414,7 +415,14 @@ impl MicRegistry {
     }
 
     pub fn add_mic(&self, device_id: String, channel: u32, color: Option<MicColor>) -> Result<u32, AppError> {
-        let devs = karaoke_audio::list_input_devices().map_err(|e| AppError::device(e.to_string()))?;
+        let devs = {
+            let inner_devs = self.inner.lock().devices.clone();
+            if inner_devs.iter().any(|d| d.id == device_id) {
+                inner_devs
+            } else {
+                karaoke_audio::list_input_devices().map_err(|e| AppError::device(e.to_string()))?
+            }
+        };
         let dev = devs
             .iter()
             .find(|d| d.id == device_id)
@@ -436,7 +444,15 @@ impl MicRegistry {
                 .filter_map(|m| m.color.as_deref().and_then(MicColor::from_str_opt))
                 .collect();
             let c = match color {
-                Some(col) => col,
+                Some(col) => {
+                    if used.contains(&col) {
+                        return Err(AppError::invalid_argument(format!(
+                            "Color '{}' is already in use by another mic",
+                            col
+                        )));
+                    }
+                    col
+                }
                 None => get_default_color(num, &used),
             };
             (num, c)
@@ -480,14 +496,70 @@ impl MicRegistry {
         Ok(())
     }
 
-    pub fn set_gain(&self, number: u32, gain: f64) -> Result<(), AppError> {
-        let clamped = gain.clamp(0.1, 8.0);
-        self.store.update_mic_gain(number, clamped).map_err(|e| AppError::internal(e.to_string()))?;
+    pub fn set_input(&self, number: u32, device_id: String, channel: u32) -> Result<(), AppError> {
+        let devs = {
+            let inner_devs = self.inner.lock().devices.clone();
+            if inner_devs.iter().any(|d| d.id == device_id) {
+                inner_devs
+            } else {
+                karaoke_audio::list_input_devices().map_err(|e| AppError::device(e.to_string()))?
+            }
+        };
+        let dev = devs
+            .iter()
+            .find(|d| d.id == device_id)
+            .ok_or_else(|| AppError::device(format!("Device '{}' not found", device_id)))?;
+
+        {
+            let inner = self.inner.lock();
+            if !inner.configured.iter().any(|m| m.number == number) {
+                return Err(AppError::device(format!("Mic {} not found", number)));
+            }
+            if inner
+                .configured
+                .iter()
+                .any(|m| m.number != number && m.device_id == device_id && m.channel == channel)
+            {
+                return Err(AppError::invalid_argument(format!(
+                    "Device '{}' input channel {} is already assigned to another mic",
+                    device_id, channel
+                )));
+            }
+        }
+
+        self.store
+            .update_mic_input(number, &dev.id, &dev.display_name, channel)
+            .map_err(|e| AppError::internal(e.to_string()))?;
 
         {
             let mut inner = self.inner.lock();
             if let Some(m) = inner.configured.iter_mut().find(|m| m.number == number) {
-                m.gain = clamped;
+                m.device_id = dev.id.clone();
+                m.device_name = dev.display_name.clone();
+                m.channel = channel;
+            }
+            inner.devices = devs;
+            if let Some(s) = inner.streams.remove(&number) {
+                s.stream.stop();
+            }
+        }
+
+        self.refresh_matching()?;
+        Ok(())
+    }
+
+    pub fn set_gain(&self, number: u32, gain: f64) -> Result<(), AppError> {
+        if !(0.1..=2.0).contains(&gain) || gain.is_nan() {
+            return Err(AppError::invalid_argument(format!(
+                "Gain out of range (0.1..=2.0): {gain}"
+            )));
+        }
+        self.store.update_mic_gain(number, gain).map_err(|e| AppError::internal(e.to_string()))?;
+
+        {
+            let mut inner = self.inner.lock();
+            if let Some(m) = inner.configured.iter_mut().find(|m| m.number == number) {
+                m.gain = gain;
             }
         }
 
@@ -497,6 +569,20 @@ impl MicRegistry {
     }
 
     pub fn set_color(&self, number: u32, color: MicColor) -> Result<(), AppError> {
+        {
+            let inner = self.inner.lock();
+            if !inner.configured.iter().any(|m| m.number == number) {
+                return Err(AppError::device(format!("Mic {} not found", number)));
+            }
+            if inner.configured.iter().any(|m| {
+                m.number != number && m.color.as_deref().and_then(MicColor::from_str_opt) == Some(color)
+            }) {
+                return Err(AppError::invalid_argument(format!(
+                    "Color '{}' is already in use by another mic",
+                    color
+                )));
+            }
+        }
         self.store.update_mic_color(number, color.as_str()).map_err(|e| AppError::internal(e.to_string()))?;
 
         {
@@ -510,9 +596,9 @@ impl MicRegistry {
         Ok(())
     }
 
-    pub fn set_device_latency(&self, device_id: String, ms: i64) -> Result<(), AppError> {
-        self.store.set_device_latency(&device_id, ms).map_err(|e| AppError::internal(e.to_string()))?;
-        self.emit_mics_changed();
+    pub fn set_device_latency(&self, device_id: String, ms: i64, calibrated: Option<bool>) -> Result<(), AppError> {
+        self.store.set_device_latency(&device_id, ms, calibrated).map_err(|e| AppError::internal(e.to_string()))?;
+        let _ = self.refresh_matching()?;
         Ok(())
     }
 
@@ -628,7 +714,10 @@ impl MicRegistry {
 
             let mut mics = Vec::new();
             for rm in resolved {
-                let lat = self.store.get_device_latency(&rm.device_id).unwrap_or(None).unwrap_or(50);
+                let (lat, calibrated) = self
+                    .store
+                    .get_device_latency_and_calibrated(&rm.device_id)
+                    .unwrap_or((50, false));
                 mics.push(Mic {
                     number: rm.number,
                     device_id: rm.device_id,
@@ -639,6 +728,7 @@ impl MicRegistry {
                     connected: rm.status == MicStatus::Connected,
                     status: rm.status,
                     latency_ms: lat,
+                    calibrated,
                 });
             }
             (rebinds, mics)
@@ -819,7 +909,10 @@ impl MicRegistry {
                 let (resolved, _) = match_mics_to_devices(&inner.configured, &inner.devices);
                 let mut list = Vec::new();
                 for rm in resolved {
-                    let lat = self.store.get_device_latency(&rm.device_id).unwrap_or(None).unwrap_or(50);
+                    let (lat, calibrated) = self
+                        .store
+                        .get_device_latency_and_calibrated(&rm.device_id)
+                        .unwrap_or((50, false));
                     list.push(Mic {
                         number: rm.number,
                         device_id: rm.device_id,
@@ -830,6 +923,7 @@ impl MicRegistry {
                         connected: rm.status == MicStatus::Connected,
                         status: rm.status,
                         latency_ms: lat,
+                        calibrated,
                     });
                 }
                 list
@@ -1108,5 +1202,205 @@ mod tests {
         assert_ne!(resolved[0].color, resolved[1].color);
         assert_eq!(resolved[0].color, MicColor::Red);
         assert_eq!(resolved[1].color, MicColor::Blue);
+    }
+
+    #[test]
+    fn test_mic_gain_bounds_enforced() {
+        let store = Store::open_in_memory().unwrap();
+        let registry = MicRegistry::new(store);
+        registry.update_devices(vec![AudioDeviceInfo {
+            id: "dev-1".to_string(),
+            name: "Mic 1".to_string(),
+            display_name: "Mic 1".to_string(),
+            default: true,
+            max_channels: 2,
+        }]);
+
+        // Manually insert mic 1
+        let record = MicRecord {
+            number: 1,
+            device_id: "dev-1".to_string(),
+            device_name: "Mic 1".to_string(),
+            channel: 1,
+            gain: 1.0,
+            created_at: 100,
+            color: Some("red".to_string()),
+        };
+        registry.store.upsert_mic(&record).unwrap();
+        registry.inner.lock().configured.push(record);
+        registry.refresh_matching().unwrap();
+
+        // 0.05 and 2.5 refused
+        assert!(registry.set_gain(1, 0.05).is_err());
+        assert!(registry.set_gain(1, 2.5).is_err());
+
+        // 0.1 and 2.0 stored
+        assert!(registry.set_gain(1, 0.1).is_ok());
+        let mics = registry.list_mics().unwrap();
+        assert_eq!(mics[0].gain, 0.1);
+
+        assert!(registry.set_gain(1, 2.0).is_ok());
+        let mics = registry.list_mics().unwrap();
+        assert_eq!(mics[0].gain, 2.0);
+    }
+
+    #[test]
+    fn test_mic_color_uniqueness_and_defaulting() {
+        let store = Store::open_in_memory().unwrap();
+        let registry = MicRegistry::new(store);
+        registry.update_devices(vec![
+            AudioDeviceInfo {
+                id: "dev-1".to_string(),
+                name: "Mic 1".to_string(),
+                display_name: "Mic 1".to_string(),
+                default: true,
+                max_channels: 2,
+            },
+            AudioDeviceInfo {
+                id: "dev-2".to_string(),
+                name: "Mic 2".to_string(),
+                display_name: "Mic 2".to_string(),
+                default: false,
+                max_channels: 2,
+            },
+        ]);
+
+        let r1 = MicRecord {
+            number: 1,
+            device_id: "dev-1".to_string(),
+            device_name: "Mic 1".to_string(),
+            channel: 1,
+            gain: 1.0,
+            created_at: 100,
+            color: Some("red".to_string()),
+        };
+        let r2 = MicRecord {
+            number: 2,
+            device_id: "dev-2".to_string(),
+            device_name: "Mic 2".to_string(),
+            channel: 1,
+            gain: 1.0,
+            created_at: 101,
+            color: Some("blue".to_string()),
+        };
+        registry.store.upsert_mic(&r1).unwrap();
+        registry.store.upsert_mic(&r2).unwrap();
+        registry.inner.lock().configured.extend(vec![r1, r2]);
+        registry.refresh_matching().unwrap();
+
+        // Mic 1 cannot take blue because mic 2 uses it
+        assert!(registry.set_color(1, MicColor::Blue).is_err());
+
+        // Mic 1 can take green (unused)
+        assert!(registry.set_color(1, MicColor::Green).is_ok());
+        let mics = registry.list_mics().unwrap();
+        assert_eq!(mics[0].color, MicColor::Green);
+    }
+
+    #[test]
+    fn test_mic_set_input_moves_input_and_refuses_conflict() {
+        let store = Store::open_in_memory().unwrap();
+        let registry = MicRegistry::new(store);
+        registry.update_devices(vec![
+            AudioDeviceInfo {
+                id: "dev-1".to_string(),
+                name: "Mic 1".to_string(),
+                display_name: "Mic 1".to_string(),
+                default: true,
+                max_channels: 2,
+            },
+            AudioDeviceInfo {
+                id: "dev-2".to_string(),
+                name: "Mic 2".to_string(),
+                display_name: "Mic 2".to_string(),
+                default: false,
+                max_channels: 2,
+            },
+        ]);
+
+        let r1 = MicRecord {
+            number: 1,
+            device_id: "dev-1".to_string(),
+            device_name: "Mic 1".to_string(),
+            channel: 1,
+            gain: 1.5,
+            created_at: 100,
+            color: Some("cyan".to_string()),
+        };
+        let r2 = MicRecord {
+            number: 2,
+            device_id: "dev-2".to_string(),
+            device_name: "Mic 2".to_string(),
+            channel: 1,
+            gain: 1.0,
+            created_at: 101,
+            color: Some("magenta".to_string()),
+        };
+        registry.store.upsert_mic(&r1).unwrap();
+        registry.store.upsert_mic(&r2).unwrap();
+        registry.inner.lock().configured.extend(vec![r1, r2]);
+        registry.refresh_matching().unwrap();
+
+        // Moving mic 1 to (dev-2, 1) is refused because mic 2 uses it
+        assert!(registry.set_input(1, "dev-2".to_string(), 1).is_err());
+
+        // Moving mic 1 to (dev-1, 2) succeeds
+        assert!(registry.set_input(1, "dev-1".to_string(), 2).is_ok());
+
+        // Verify mic 1 kept its number, color, and gain
+        let mics = registry.list_mics().unwrap();
+        let mic1 = mics.iter().find(|m| m.number == 1).unwrap();
+        assert_eq!(mic1.channel, 2);
+        assert_eq!(mic1.device_id, "dev-1");
+        assert_eq!(mic1.gain, 1.5);
+        assert_eq!(mic1.color, MicColor::Cyan);
+    }
+
+    #[test]
+    fn test_device_set_latency_calibrated_flag() {
+        let store = Store::open_in_memory().unwrap();
+        let registry = MicRegistry::new(store);
+        registry.update_devices(vec![AudioDeviceInfo {
+            id: "dev-1".to_string(),
+            name: "Mic 1".to_string(),
+            display_name: "Mic 1".to_string(),
+            default: true,
+            max_channels: 2,
+        }]);
+
+        let r1 = MicRecord {
+            number: 1,
+            device_id: "dev-1".to_string(),
+            device_name: "Mic 1".to_string(),
+            channel: 1,
+            gain: 1.0,
+            created_at: 100,
+            color: Some("pink".to_string()),
+        };
+        registry.store.upsert_mic(&r1).unwrap();
+        registry.inner.lock().configured.push(r1);
+        registry.refresh_matching().unwrap();
+
+        // Initially not calibrated
+        let mics = registry.list_mics().unwrap();
+        assert!(!mics[0].calibrated);
+
+        // Calibrated: Some(true)
+        registry.set_device_latency("dev-1".to_string(), 30, Some(true)).unwrap();
+        let mics = registry.list_mics().unwrap();
+        assert_eq!(mics[0].latency_ms, 30);
+        assert!(mics[0].calibrated);
+
+        // Calibrated: None preserves existing calibrated flag
+        registry.set_device_latency("dev-1".to_string(), 45, None).unwrap();
+        let mics = registry.list_mics().unwrap();
+        assert_eq!(mics[0].latency_ms, 45);
+        assert!(mics[0].calibrated);
+
+        // Calibrated: Some(false)
+        registry.set_device_latency("dev-1".to_string(), 20, Some(false)).unwrap();
+        let mics = registry.list_mics().unwrap();
+        assert_eq!(mics[0].latency_ms, 20);
+        assert!(!mics[0].calibrated);
     }
 }

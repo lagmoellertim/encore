@@ -213,14 +213,44 @@ pub async fn open_folder_dialog(app: tauri::AppHandle) -> Result<Option<String>,
     Ok(folder.map(|p| p.to_string()))
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+pub struct LibraryFolderInfo {
+    pub path: String,
+    pub song_count: u32,
+    pub is_default: bool,
+}
+
 #[tauri::command]
 #[specta::specta]
-pub fn get_library_folders(state: State<'_, AppState>) -> Result<Vec<String>, AppError> {
+pub fn get_library_folders(state: State<'_, AppState>) -> Result<Vec<LibraryFolderInfo>, AppError> {
     let folders = state
         .store
         .get_library_folders()
         .map_err(|e| AppError::internal(e.to_string()))?;
-    Ok(folders.into_iter().map(|f| f.path).collect())
+
+    let default_dir = get_default_user_library_dir();
+    let default_str = default_dir.to_string_lossy().to_string();
+    let default_norm = default_str.trim_end_matches(['/', '\\']);
+    let default_canon = std::fs::canonicalize(&default_dir).ok();
+
+    let mut result = Vec::new();
+    for f in folders {
+        let f_norm = f.path.trim_end_matches(['/', '\\']);
+        let is_default = f_norm == default_norm
+            || (default_canon.is_some() && std::fs::canonicalize(&f.path).ok() == default_canon);
+
+        let song_count = state
+            .store
+            .count_songs_in_folder(&f.path)
+            .map_err(|e| AppError::internal(e.to_string()))?;
+
+        result.push(LibraryFolderInfo {
+            path: f.path,
+            song_count,
+            is_default,
+        });
+    }
+    Ok(result)
 }
 
 #[tauri::command]
@@ -235,6 +265,25 @@ pub fn add_library_folder(
     if !path.exists() {
         return Err(AppError::not_found(format!(
             "Directory '{}' does not exist",
+            folder_path
+        )));
+    }
+
+    let existing_folders = state
+        .store
+        .get_library_folders()
+        .map_err(|e| AppError::internal(e.to_string()))?;
+
+    let norm_path = folder_path.trim_end_matches(['/', '\\']);
+    let canon_path = std::fs::canonicalize(&path).ok();
+    let is_duplicate = existing_folders.iter().any(|f| {
+        let f_norm = f.path.trim_end_matches(['/', '\\']);
+        f_norm == norm_path || (canon_path.is_some() && std::fs::canonicalize(&f.path).ok() == canon_path)
+    });
+
+    if is_duplicate {
+        return Err(AppError::invalid_argument(format!(
+            "Folder '{}' is already in your library",
             folder_path
         )));
     }

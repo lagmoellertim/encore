@@ -35,11 +35,13 @@ import {
   SingSessionResult,
   SingTimeline,
   ProcessedPitchFrame,
+  LibraryFolderInfo,
 } from '../types';
 
 export type {
   Song,
   SongSummary,
+  LibraryFolderInfo,
   LibraryQueryArgs,
   LibraryQueryResult,
   ShelfInfo,
@@ -207,7 +209,7 @@ export async function removeLibraryFolder(folderPath: string): Promise<SongSumma
   return MOCK_SONGS;
 }
 
-export async function getLibraryFolders(): Promise<string[]> {
+export async function getLibraryFolders(): Promise<LibraryFolderInfo[]> {
   if (isTauri()) {
     try {
       return await unwrap(commands.getLibraryFolders());
@@ -215,7 +217,7 @@ export async function getLibraryFolders(): Promise<string[]> {
       console.warn('Failed to get library folders:', e);
     }
   }
-  return ['songs'];
+  return [{ path: 'songs', song_count: 0, is_default: false }];
 }
 
 export async function loadSongDetails(filePath: string): Promise<Song> {
@@ -412,15 +414,21 @@ export async function micSetGain(number: number, gain: number): Promise<void> {
   }
 }
 
+export async function micSetInput(number: number, deviceId: string, channel: number): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.micSetInput(number, deviceId, channel));
+  }
+}
+
 export async function micSetColor(number: number, color: MicColor): Promise<void> {
   if (isTauri()) {
     await unwrap(commands.micSetColor(number, color));
   }
 }
 
-export async function deviceSetLatency(deviceId: string, ms: number): Promise<void> {
+export async function deviceSetLatency(deviceId: string, ms: number, calibrated?: boolean | null): Promise<void> {
   if (isTauri()) {
-    await unwrap(commands.deviceSetLatency(deviceId, ms));
+    await unwrap(commands.deviceSetLatency(deviceId, ms, calibrated ?? null));
   }
 }
 

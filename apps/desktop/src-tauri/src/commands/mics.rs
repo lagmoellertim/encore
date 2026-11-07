@@ -41,8 +41,24 @@ pub fn mic_set_color(state: State<'_, AppState>, number: u32, color: MicColor) -
 
 #[tauri::command]
 #[specta::specta]
-pub fn device_set_latency(state: State<'_, AppState>, device_id: String, ms: i64) -> Result<(), AppError> {
-    state.mic_registry.set_device_latency(device_id, ms)
+pub fn mic_set_input(
+    state: State<'_, AppState>,
+    number: u32,
+    device_id: String,
+    channel: u32,
+) -> Result<(), AppError> {
+    state.mic_registry.set_input(number, device_id, channel)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn device_set_latency(
+    state: State<'_, AppState>,
+    device_id: String,
+    ms: i64,
+    calibrated: Option<bool>,
+) -> Result<(), AppError> {
+    state.mic_registry.set_device_latency(device_id, ms, calibrated)
 }
 
 #[tauri::command]
