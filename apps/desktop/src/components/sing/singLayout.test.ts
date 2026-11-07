@@ -186,6 +186,62 @@ function runTests() {
     console.log('✓ Test 5 passed: part with no mic is marked dim, has lane and lyrics');
   }
 
+  // Test 6: Per-mic lane mode scaling for 1..8 mics:
+  // - 1 mic: 1 full-width lane
+  // - 2 mics: 2 stacked full-width lanes
+  // - 3 or 4 mics: 2 columns x 2 rows (2x2 grid) of half-width lanes
+  // - 5 to 8 mics: 2 columns x rows (3 rows for 5-6, 4 rows for 7-8)
+  for (let micCount = 1; micCount <= 8; micCount++) {
+    const singers = Array.from({ length: micCount }, (_, i) => ({
+      micNumber: i + 1,
+      partIndex: 0,
+      name: `Singer ${i + 1}`,
+      color: 'cyan',
+    }));
+    const layout = computeSingLayout({
+      parts: 1,
+      singers,
+      laneMode: 'mic',
+      stageWidth: 1920,
+      stageHeight: 1080,
+    });
+    assert.strictEqual(layout.lanes.length, micCount, `Expected ${micCount} lanes for ${micCount} mics in per-mic mode`);
+    if (micCount === 1) {
+      assert(!layout.lanes[0].isHalfWidth, '1 mic should be full width');
+      assert.strictEqual(layout.lanes[0].w, layout.safeArea.width, '1 mic lane width should match safe area');
+    } else if (micCount === 2) {
+      assert(!layout.lanes[0].isHalfWidth, 'Mic 1 should be full width');
+      assert(!layout.lanes[1].isHalfWidth, 'Mic 2 should be full width');
+      assert.strictEqual(layout.lanes[0].w, layout.safeArea.width);
+      assert.strictEqual(layout.lanes[1].w, layout.safeArea.width);
+      assert(layout.lanes[1].y > layout.lanes[0].y, 'Mic 2 should be stacked below Mic 1');
+    } else if (micCount <= 4) {
+      assert(layout.lanes.every((l) => l.isHalfWidth), `${micCount} mics should be half width (2x2 grid)`);
+      assert.strictEqual(layout.lanes[0].y, layout.lanes[1].y, 'Row 0 lanes should align');
+      if (micCount >= 3) {
+        assert(layout.lanes[2].y > layout.lanes[0].y, 'Row 1 should be below row 0');
+      }
+      if (micCount === 4) {
+        assert.strictEqual(layout.lanes[2].y, layout.lanes[3].y, 'Row 1 lanes should align');
+      }
+    } else if (micCount <= 6) {
+      assert(layout.lanes.every((l) => l.isHalfWidth), `${micCount} mics should be half width (2 cols x 3 rows)`);
+      const rowTops = Array.from(new Set(layout.lanes.map((l) => Math.round(l.y))));
+      assert.strictEqual(rowTops.length, 3, `Expected 3 rows for ${micCount} mics`);
+    } else {
+      assert(layout.lanes.every((l) => l.isHalfWidth), `${micCount} mics should be half width (2 cols x 4 rows)`);
+      const rowTops = Array.from(new Set(layout.lanes.map((l) => Math.round(l.y))));
+      assert.strictEqual(rowTops.length, 4, `Expected 4 rows for ${micCount} mics`);
+    }
+
+    // Verify safe area bounds
+    for (const lane of layout.lanes) {
+      assert(lane.y >= layout.safeArea.top, `Lane top inside safeArea`);
+      assert(lane.y + lane.h <= layout.safeArea.bottom, `Lane bottom inside safeArea`);
+    }
+  }
+  console.log('✓ Test 6 passed: per-mic lane scaling for 1..8 mics');
+
   console.log('All singLayout tests passed successfully!');
 }
 

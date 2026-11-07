@@ -335,10 +335,9 @@ export function SingPause({
         { label: 'Cancel', action: 'back' },
       ];
     }
-    // autoMic, autoOut
+    // autoMic, autoOut: Enter/A selects the focused item (Continue without Mic / Try again / End song)
     return [
-      { label: 'Continue', action: 'confirm' },
-      { label: 'Continue', action: 'back' },
+      { label: 'Select', action: 'confirm' },
     ];
   }, [dialogMode, items, focusedIndex]);
 

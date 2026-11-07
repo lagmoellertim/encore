@@ -90,6 +90,7 @@ export function SingScreen({ setup }: SingScreenProps) {
     : 0;
 
   const layoutSingers: LayoutSinger[] = useMemo(() => {
+    const numSongParts = setup.song.parts?.length || 1;
     return setup.singers.map((s, idx) => {
       const micNum =
         s.mic && typeof (s.mic as any).number === 'number'
@@ -97,14 +98,16 @@ export function SingScreen({ setup }: SingScreenProps) {
           : s.mic?.id?.match(/\d+/)
           ? parseInt(s.mic.id.match(/\d+/)![0], 10)
           : idx + 1;
+      const rawPart = s.trackNumber > 0 ? s.trackNumber - 1 : 0;
+      const partIndex = Math.min(Math.max(0, rawPart), numSongParts - 1);
       return {
         micNumber: micNum,
-        partIndex: s.trackNumber > 0 ? s.trackNumber - 1 : idx,
+        partIndex,
         name: s.player?.name || `Player ${idx + 1}`,
         color: s.player?.color || s.mic?.color || 'cyan',
       };
     });
-  }, [setup.singers]);
+  }, [setup.singers, setup.song.parts]);
 
   const layoutParts: LayoutPart[] = useMemo(() => {
     if (setup.song.parts && setup.song.parts.length > 0) {
@@ -179,17 +182,18 @@ export function SingScreen({ setup }: SingScreenProps) {
     { scope: 'sing' }
   );
 
+  const isOverlayOpen = isPaused || autoPauseState != null;
+  const isSkipAllowed = !isOverlayOpen && Boolean(activeGap);
+
   useAction(
     'confirm',
     () => {
-      if (activeGap) {
+      if (isSkipAllowed) {
         handleSkip();
       }
     },
     { scope: 'sing' }
   );
-
-  const isOverlayOpen = isPaused || autoPauseState != null;
 
   return (
     <ScopeProvider name={isOverlayOpen ? 'sing-pause' : 'sing'}>
@@ -243,7 +247,8 @@ export function SingScreen({ setup }: SingScreenProps) {
           ratings={ratings}
           missingMics={missingMics}
           timeline={timeline}
-          onSkip={activeGap ? handleSkip : undefined}
+          isPaused={isOverlayOpen}
+          onSkip={isSkipAllowed ? handleSkip : undefined}
         />
 
         {/* Count-in over first lane */}

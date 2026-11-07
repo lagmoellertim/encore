@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react';
-import type { SingLayout } from './singLayout';
+import type { SingLayout, LaneLayout } from './singLayout';
 import type { ProcessedPitchFrame, Song, Line } from '../../types';
 import { micColor, type MicColor } from '../../design-system/lib';
 import { useSettings } from '../../hooks/useSettings';
@@ -135,6 +135,124 @@ function drawPointer(
     path();
     ctx.fillStyle = 'rgba(30,27,38,0.62)';
     ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawLaneBadge(
+  ctx: CanvasRenderingContext2D,
+  lane: LaneLayout,
+  isByMic: boolean,
+  isMultiPart: boolean
+) {
+  // Per doc-26 §Lanes:
+  // "Label: top left inside the lane. With more than one part, 'Part A' and the mic chips.
+  // In Per mic, the chip and the singer's name. With one part and Per part, no label."
+  if (!isMultiPart && !isByMic) return;
+
+  const partTag = isMultiPart && (!isByMic || lane.firstInPart) ? lane.partLabel : '';
+  const showSinger = isByMic && lane.mics.length > 0;
+  const singer = showSinger ? lane.mics[0] : null;
+  const chips = isByMic ? (singer ? [singer] : []) : lane.mics;
+
+  if (!partTag && chips.length === 0 && !singer) return;
+
+  // Scale badge height with lane height
+  const badgeH = Math.min(36, Math.max(26, Math.round(lane.h * 0.22)));
+  const chipR = Math.max(9, Math.round((badgeH - 10) / 2));
+  const fontSize = Math.max(13, Math.min(18, Math.round(badgeH * 0.5)));
+  const chipFontSize = Math.max(11, Math.min(14, Math.round(chipR * 1.15)));
+
+  ctx.save();
+  if (lane.kind === 'dim') {
+    ctx.globalAlpha = 0.6;
+  }
+  ctx.font = `800 ${fontSize}px Manrope, sans-serif`;
+  ctx.textBaseline = 'middle';
+
+  const padX = 14;
+  const gap = 8;
+  let contentW = 0;
+
+  let partTagW = 0;
+  if (partTag) {
+    partTagW = ctx.measureText(partTag).width;
+    contentW += partTagW;
+  }
+
+  const chipsW = chips.length > 0 ? chips.length * (chipR * 2) + (chips.length - 1) * 4 : 0;
+  if (chipsW > 0) {
+    if (contentW > 0) contentW += gap;
+    contentW += chipsW;
+  }
+
+  let singerName = '';
+  let singerW = 0;
+  if (singer) {
+    singerName = singer.name || `Mic ${singer.micNumber}`;
+    const maxAvailable = Math.max(40, lane.nowX - lane.x - contentW - padX * 2 - gap - 20);
+    singerW = ctx.measureText(singerName).width;
+    if (singerW > maxAvailable) {
+      while (singerName.length > 3 && ctx.measureText(singerName + '…').width > maxAvailable) {
+        singerName = singerName.slice(0, -1);
+      }
+      singerName += '…';
+      singerW = ctx.measureText(singerName).width;
+    }
+    if (contentW > 0) contentW += gap;
+    contentW += singerW;
+  }
+
+  const totalW = contentW + padX * 2;
+  const badgeX = lane.x + 14;
+  const badgeY = lane.y + Math.max(6, Math.min(10, Math.round((lane.h - badgeH) / 2)));
+
+  // Pill background
+  ctx.beginPath();
+  ctx.roundRect(badgeX, badgeY, totalW, badgeH, badgeH / 2);
+  ctx.fillStyle = 'rgba(13, 11, 20, 0.82)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(245, 242, 250, 0.15)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  let curX = badgeX + padX;
+  const centerY = badgeY + badgeH / 2;
+
+  if (partTag) {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#F5F2FA';
+    ctx.fillText(partTag, curX, centerY);
+    curX += partTagW + gap;
+  }
+
+  if (chips.length > 0) {
+    for (let i = 0; i < chips.length; i++) {
+      const m = chips[i];
+      const cx = curX + chipR;
+      ctx.beginPath();
+      ctx.arc(cx, centerY, chipR, 0, Math.PI * 2);
+      ctx.fillStyle = resolveColor(m.color);
+      ctx.fill();
+
+      // Mic number inside chip
+      ctx.font = `800 ${chipFontSize}px Manrope, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0D0B14';
+      ctx.fillText(String(m.micNumber), cx, centerY + 0.5);
+
+      curX += chipR * 2 + 4;
+    }
+    curX -= 4;
+    if (singer) curX += gap;
+  }
+
+  if (singer) {
+    ctx.font = `800 ${fontSize}px Manrope, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#F5F2FA';
+    ctx.fillText(singerName, curX, centerY);
   }
 
   ctx.restore();
@@ -323,6 +441,10 @@ export function HighwayCanvas({
         });
         particlesRef.current = particlesRef.current.filter((q) => q.life > 0);
       }
+
+      const isMultiPart =
+        (song.parts && song.parts.length > 1) || layout.lanes.some((l) => l.partIndex > 0);
+      const isByMic = layout.laneMode === 'mic';
 
       // Draw each lane
       for (const lane of layout.lanes) {
@@ -550,6 +672,9 @@ export function HighwayCanvas({
             );
           });
         }
+
+        // Draw lane label & singer chips (doc-26 §Lanes)
+        drawLaneBadge(ctx, lane, isByMic, isMultiPart);
 
         ctx.restore();
       }
