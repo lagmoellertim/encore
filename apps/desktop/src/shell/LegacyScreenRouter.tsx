@@ -156,6 +156,8 @@ export function LegacyScreenRouter() {
               pitchDifficulty={pitchDifficulty}
               onChangePitchDifficulty={handlePitchDifficultyChange}
               onLibraryUpdated={loadSongs}
+              laneMode={settings.lane_mode}
+              onChangeLaneMode={(mode) => updateSettings({ lane_mode: mode }).catch(() => {})}
             />
           </ScopeProvider>
         )}

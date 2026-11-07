@@ -58,6 +58,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	audioOutputState: makeEvent<AudioOutputStateEvent, AudioOutputStateEvent>("audio_output_state"),
 	libraryScanProgress: makeEvent<LibraryScanProgressEvent, LibraryScanProgressEvent>("library_scan_progress"),
 	micLevels: makeEvent<MicLevelsEvent, MicLevelsEvent>("mic_levels"),
 	micPitch: makeEvent<MicPitchEvent, MicPitchEvent>("mic_pitch"),
@@ -96,6 +97,12 @@ export type AudioDeviceInfo = {
 	default: boolean,
 	max_channels: number,
 };
+
+export type AudioOutputStateEvent = {
+	state: AudioOutputStatus,
+};
+
+export type AudioOutputStatus = "lost" | "restored";
 
 export type BestLineInfo = {
 	line_index: number,

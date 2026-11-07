@@ -473,6 +473,28 @@ server.tool(
   }
 );
 
+// 16. simulate_output_loss
+server.tool(
+  'simulate_output_loss',
+  'Simulate sound output loss or restore (debug builds only)',
+  {
+    lost: z.boolean(),
+  },
+  async (args) => {
+    try {
+      const res = await tools.simulateOutputLoss(args.lost);
+      return {
+        content: [{ type: 'text', text: JSON.stringify(res, null, 2) }],
+      };
+    } catch (err: any) {
+      return {
+        content: [{ type: 'text', text: `Failed to simulate output loss: ${err.message}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
