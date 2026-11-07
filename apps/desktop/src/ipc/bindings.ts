@@ -17,7 +17,7 @@ export const commands = {
 	inputDevicesList: () => typedError<AudioDeviceInfo[], AppError>(__TAURI_INVOKE("input_devices_list")),
 	micsListen: (request: MicListenRequest) => typedError<string, AppError>(__TAURI_INVOKE("mics_listen", { request })),
 	micsRelease: (leaseId: string) => typedError<null, AppError>(__TAURI_INVOKE("mics_release", { leaseId })),
-	micFirstVoice: (leaseId: string, timeoutMs: number, exclude: number[]) => typedError<number, AppError>(__TAURI_INVOKE("mic_first_voice", { leaseId, timeoutMs, exclude })),
+	micFirstVoice: (leaseId: string, timeoutMs: number, exclude: number[]) => typedError<FirstVoiceResult, AppError>(__TAURI_INVOKE("mic_first_voice", { leaseId, timeoutMs, exclude })),
 	scanLibrary: (libraryDir: string | null) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("scan_library", { libraryDir })),
 	libraryQuery: (args: LibraryQueryArgs) => typedError<LibraryQueryResult, AppError>(__TAURI_INVOKE("library_query", { args })),
 	libraryShelves: () => typedError<ShelfInfo[], AppError>(__TAURI_INVOKE("library_shelves")),
@@ -127,6 +127,17 @@ export type ConfirmButton = "auto" | "bottom" | "right";
 
 export type Difficulty = "easy" | "normal" | "medium" | "hard" | "strict";
 
+export type FirstVoiceResult = {
+	device_id: string,
+	channel: number,
+	mic_number: number | null,
+};
+
+export type FreeInputTarget = {
+	device_id: string,
+	channel: number,
+};
+
 export type GapKind = "intro" | "break" | "outro";
 
 export type GlitchInfo = {
@@ -220,7 +231,9 @@ export type Mic = {
 export type MicColor = "red" | "blue" | "green" | "yellow" | "orange" | "purple" | "pink" | "cyan" | "white" | "grey" | "mint" | "magenta";
 
 export type MicLevel = {
-	number: number,
+	number: number | null,
+	device_id: string,
+	channel: number,
 	rms: number,
 	voiced: boolean,
 };
@@ -234,7 +247,7 @@ export type MicListenRequest = {
 	mode: MicListenMode,
 };
 
-export type MicListenTarget = string | number[];
+export type MicListenTarget = string | number[] | FreeInputTarget[];
 
 export type MicPitchEvent = {
 	number: number,

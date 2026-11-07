@@ -17,6 +17,8 @@ export type {
   MicListenRequest,
   MicListenTarget,
   MicListenMode,
+  FreeInputTarget,
+  FirstVoiceResult,
   BestScoreInfo,
   SongDetail,
   ShelfInfo,

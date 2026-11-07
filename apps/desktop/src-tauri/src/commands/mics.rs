@@ -1,5 +1,5 @@
 use crate::error::AppError;
-use crate::mics::{Mic, MicColor, MicListenRequest};
+use crate::mics::{FirstVoiceResult, Mic, MicColor, MicListenRequest};
 use crate::state::AppState;
 use karaoke_audio::AudioDeviceInfo;
 use tauri::State;
@@ -98,6 +98,6 @@ pub fn mic_first_voice(
     lease_id: String,
     timeout_ms: u64,
     exclude: Vec<u32>,
-) -> Result<u32, AppError> {
+) -> Result<FirstVoiceResult, AppError> {
     state.mic_registry.first_voice(&lease_id, timeout_ms, &exclude)
 }
