@@ -496,8 +496,188 @@ E
         },
       },
       {
+        name: 'sing-1mic-part',
+        act: async () => {
+          await tools.evalJs(`
+            const curRoute = window.__shell.route;
+            if (curRoute.setup) {
+              const setup = curRoute.setup;
+              const singers = [{
+                player: { id: 'p1', name: 'Ana', color: 'cyan' },
+                mic: { id: 'mic-1', number: 1, name: 'Mic 1', color: 'cyan', channel: 1, deviceId: '', deviceName: '' },
+                trackNumber: 1,
+              }];
+              window.__shell.exitSinging();
+              window.__shell.openGetReady(setup.songId, setup.summary, setup.song);
+              window.__shell.startSinging({ ...setup, singers });
+            }
+          `);
+          await tools.settle(300);
+        },
+      },
+      {
+        name: 'sing-2mic-part',
+        act: async () => {
+          await tools.evalJs(`
+            const curRoute = window.__shell.route;
+            if (curRoute.setup) {
+              const setup = curRoute.setup;
+              const colors = ['cyan', 'pink'];
+              const names = ['Ana', 'Ben'];
+              const singers = names.map((name, i) => ({
+                player: { id: 'p' + (i + 1), name, color: colors[i] },
+                mic: { id: 'mic-' + (i + 1), number: i + 1, name: 'Mic ' + (i + 1), color: colors[i], channel: 1, deviceId: '', deviceName: '' },
+                trackNumber: i + 1,
+              }));
+              window.__shell.exitSinging();
+              window.__shell.openGetReady(setup.songId, setup.summary, setup.song);
+              window.__shell.startSinging({ ...setup, singers });
+            }
+          `);
+          await tools.settle(300);
+        },
+      },
+      {
+        name: 'sing-4mic-part',
+        act: async () => {
+          await tools.evalJs(`
+            const curRoute = window.__shell.route;
+            if (curRoute.setup) {
+              const setup = curRoute.setup;
+              const colors = ['cyan', 'pink', 'yellow', 'purple'];
+              const names = ['Ana', 'Ben', 'Chris', 'Dana'];
+              const singers = names.map((name, i) => ({
+                player: { id: 'p' + (i + 1), name, color: colors[i] },
+                mic: { id: 'mic-' + (i + 1), number: i + 1, name: 'Mic ' + (i + 1), color: colors[i], channel: 1, deviceId: '', deviceName: '' },
+                trackNumber: (i < 2 ? 1 : 2),
+              }));
+              window.__shell.exitSinging();
+              window.__shell.openGetReady(setup.songId, setup.summary, setup.song);
+              window.__shell.startSinging({ ...setup, singers });
+            }
+          `);
+          await tools.settle(300);
+        },
+      },
+      {
+        name: 'sing-8mic-part',
+        act: async () => {
+          await tools.evalJs(`
+            const curRoute = window.__shell.route;
+            if (curRoute.setup) {
+              const setup = curRoute.setup;
+              const colors = ['cyan', 'pink', 'yellow', 'purple', 'orange', 'green', 'blue', 'red'];
+              const names = ['Ana', 'Ben', 'Chris', 'Dana', 'Eli', 'Fay', 'Gus', 'Hana'];
+              const singers = names.map((name, i) => ({
+                player: { id: 'p' + (i + 1), name, color: colors[i] },
+                mic: { id: 'mic-' + (i + 1), number: i + 1, name: 'Mic ' + (i + 1), color: colors[i], channel: 1, deviceId: '', deviceName: '' },
+                trackNumber: (i < 4 ? 1 : 2),
+              }));
+              window.__shell.exitSinging();
+              window.__shell.openGetReady(setup.songId, setup.summary, setup.song);
+              window.__shell.startSinging({ ...setup, singers });
+            }
+          `);
+          await tools.settle(300);
+        },
+      },
+      {
+        name: 'sing-1mic-mic',
+        act: async () => {
+          await tools.evalJs(`
+            await window.__TAURI_INTERNALS__.invoke('settings_update', {
+              patch: { lane_mode: 'mic' }
+            });
+            const curRoute = window.__shell.route;
+            if (curRoute.setup) {
+              const setup = curRoute.setup;
+              const singers = [{
+                player: { id: 'p1', name: 'Ana', color: 'cyan' },
+                mic: { id: 'mic-1', number: 1, name: 'Mic 1', color: 'cyan', channel: 1, deviceId: '', deviceName: '' },
+                trackNumber: 1,
+              }];
+              window.__shell.exitSinging();
+              window.__shell.openGetReady(setup.songId, setup.summary, setup.song);
+              window.__shell.startSinging({ ...setup, singers });
+            }
+          `);
+          await tools.settle(300);
+        },
+      },
+      {
+        name: 'sing-2mic-mic',
+        act: async () => {
+          await tools.evalJs(`
+            const curRoute = window.__shell.route;
+            if (curRoute.setup) {
+              const setup = curRoute.setup;
+              const colors = ['cyan', 'pink'];
+              const names = ['Ana', 'Ben'];
+              const singers = names.map((name, i) => ({
+                player: { id: 'p' + (i + 1), name, color: colors[i] },
+                mic: { id: 'mic-' + (i + 1), number: i + 1, name: 'Mic ' + (i + 1), color: colors[i], channel: 1, deviceId: '', deviceName: '' },
+                trackNumber: i + 1,
+              }));
+              window.__shell.exitSinging();
+              window.__shell.openGetReady(setup.songId, setup.summary, setup.song);
+              window.__shell.startSinging({ ...setup, singers });
+            }
+          `);
+          await tools.settle(300);
+        },
+      },
+      {
+        name: 'sing-4mic-mic',
+        act: async () => {
+          await tools.evalJs(`
+            const curRoute = window.__shell.route;
+            if (curRoute.setup) {
+              const setup = curRoute.setup;
+              const colors = ['cyan', 'pink', 'yellow', 'purple'];
+              const names = ['Ana', 'Ben', 'Chris', 'Dana'];
+              const singers = names.map((name, i) => ({
+                player: { id: 'p' + (i + 1), name, color: colors[i] },
+                mic: { id: 'mic-' + (i + 1), number: i + 1, name: 'Mic ' + (i + 1), color: colors[i], channel: 1, deviceId: '', deviceName: '' },
+                trackNumber: (i < 2 ? 1 : 2),
+              }));
+              window.__shell.exitSinging();
+              window.__shell.openGetReady(setup.songId, setup.summary, setup.song);
+              window.__shell.startSinging({ ...setup, singers });
+            }
+          `);
+          await tools.settle(300);
+        },
+      },
+      {
+        name: 'sing-8mic-mic',
+        act: async () => {
+          await tools.evalJs(`
+            const curRoute = window.__shell.route;
+            if (curRoute.setup) {
+              const setup = curRoute.setup;
+              const colors = ['cyan', 'pink', 'yellow', 'purple', 'orange', 'green', 'blue', 'red'];
+              const names = ['Ana', 'Ben', 'Chris', 'Dana', 'Eli', 'Fay', 'Gus', 'Hana'];
+              const singers = names.map((name, i) => ({
+                player: { id: 'p' + (i + 1), name, color: colors[i] },
+                mic: { id: 'mic-' + (i + 1), number: i + 1, name: 'Mic ' + (i + 1), color: colors[i], channel: 1, deviceId: '', deviceName: '' },
+                trackNumber: (i < 4 ? 1 : 2),
+              }));
+              window.__shell.exitSinging();
+              window.__shell.openGetReady(setup.songId, setup.summary, setup.song);
+              window.__shell.startSinging({ ...setup, singers });
+            }
+          `);
+          await tools.settle(300);
+        },
+      },
+      {
         name: 'size-1280x720',
         act: async () => {
+          await tools.evalJs(`
+            await window.__TAURI_INTERNALS__.invoke('settings_update', {
+              patch: { lane_mode: 'part' }
+            });
+          `);
           await size(1280, 720)();
         },
       },

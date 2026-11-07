@@ -260,6 +260,7 @@ export const ReadyLobbyScreen: React.FC<ReadyLobbyScreenProps> = ({
 
   // 100% Gamepad & Keyboard 2D navigation
   useGameInput({
+    scope: 'get-ready',
     onNavigate: (dir) => {
       const order = getNavOrder();
       const currentIdx = order.indexOf(focusedTarget);

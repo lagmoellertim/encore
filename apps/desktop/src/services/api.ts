@@ -787,14 +787,6 @@ export async function recordVoiceDebugSample(durationSeconds: number = 5.0): Pro
   return 'debug_singing.wav';
 }
 
-export async function savePitchDebugTrace(traceJson: string): Promise<string> {
-  if (isTauri() && import.meta.env.DEV) {
-    const { debugCommands } = await import('../ipc/debug_bindings');
-    return await unwrap(debugCommands.savePitchDebugTrace(traceJson));
-  }
-  return 'debug_pitch_trace.json';
-}
-
 export async function simulateOutputLoss(lost: boolean): Promise<void> {
   if (isTauri() && import.meta.env.DEV) {
     const { debugCommands } = await import('../ipc/debug_bindings');
