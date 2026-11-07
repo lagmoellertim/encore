@@ -29,6 +29,8 @@ export type {
   MicPitchEvent,
   MicsChangedEvent,
   AudioDeviceInfo,
+  AudioOutputStateEvent,
+  AudioOutputStatus,
   MediaSessionInfo,
   PlaybackState,
   SingFrameEvent,

@@ -397,3 +397,13 @@ export async function recordVoiceSample(seconds = 5): Promise<{ wav_path: string
     return { wav_path: wavPath };
   }, seconds)) as { wav_path: string; trace_path?: string };
 }
+
+export async function simulateOutputLoss(lost: boolean): Promise<{ lost: boolean }> {
+  const browser = await appController.getBrowser();
+  return (await browser.execute(async (lostVal) => {
+    const internals = (window as any).__TAURI_INTERNALS__;
+    if (!internals) throw new Error('Tauri internals not available');
+    await internals.invoke('debug_simulate_output_loss', { lost: lostVal });
+    return { lost: lostVal };
+  }, lost)) as { lost: boolean };
+}

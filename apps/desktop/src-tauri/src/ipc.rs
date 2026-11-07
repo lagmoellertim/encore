@@ -67,6 +67,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::singing::SingScoreEvent,
             crate::singing::SingLineEndEvent,
             karaoke_audio::PlaybackState,
+            karaoke_audio::AudioOutputStateEvent,
             karaoke_store::Settings,
             commands::library::LibraryScanProgressEvent,
             crate::gamepad::PadInputEvent,
@@ -90,6 +91,7 @@ pub fn create_debug_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::debug::debug_inject_pitch,
             commands::debug::debug_pad,
             commands::debug::debug_rewind_fake_mics,
+            commands::debug::debug_simulate_output_loss,
         ])
 }
 

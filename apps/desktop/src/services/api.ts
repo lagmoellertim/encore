@@ -15,6 +15,8 @@ import {
   LibrarySectionArgs,
   LibraryPositionArgs,
   AudioDeviceInfo,
+  AudioOutputStateEvent,
+  AudioOutputStatus,
   Mic,
   MicColor,
   MicLevelsEvent,
@@ -48,6 +50,8 @@ export type {
   LibrarySection,
   LibrarySectionArgs,
   LibraryPositionArgs,
+  AudioOutputStateEvent,
+  AudioOutputStatus,
 };
 
 export { isTauri, convertFileSrc };
@@ -506,6 +510,15 @@ export async function listenMicsChanged(callback: (event: MicsChangedEvent) => v
   return () => {};
 }
 
+export async function listenAudioOutputState(callback: (event: AudioOutputStateEvent) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.audioOutputState.listen((e) => {
+      callback(e.payload);
+    });
+  }
+  return () => {};
+}
+
 export function useMicListening(request: MicListenRequest | null) {
   useEffect(() => {
     if (!request) return;
@@ -780,6 +793,13 @@ export async function savePitchDebugTrace(traceJson: string): Promise<string> {
     return await unwrap(debugCommands.savePitchDebugTrace(traceJson));
   }
   return 'debug_pitch_trace.json';
+}
+
+export async function simulateOutputLoss(lost: boolean): Promise<void> {
+  if (isTauri() && import.meta.env.DEV) {
+    const { debugCommands } = await import('../ipc/debug_bindings');
+    await unwrap(debugCommands.debugSimulateOutputLoss(lost));
+  }
 }
 
 export async function previewPlay(
