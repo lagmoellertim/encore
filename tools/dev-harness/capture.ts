@@ -439,6 +439,24 @@ E
         },
       },
       {
+        name: 'sing-confirm-restart',
+        act: async () => {
+          // Focus 'Restart song' and confirm
+          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          await tools.press({ keys: ['Enter'], delay_ms: 80 });
+          await sleep(500);
+        },
+      },
+      {
+        name: 'sing-autopause-mic',
+        act: async () => {
+          // Cancel confirmation back to pause menu, then trigger mic disconnect
+          await tools.press({ keys: ['Escape'], delay_ms: 80 });
+          await tools.evalJs('window.__singSimulateMicAutoPause?.(2, false)');
+          await sleep(500);
+        },
+      },
+      {
         name: 'sing-resumed',
         act: async () => {
           await tools.press({ keys: ['Enter'], delay_ms: 80 });

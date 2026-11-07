@@ -66,15 +66,28 @@ export function SingScreen({ setup }: SingScreenProps) {
     frames,
     missingMics,
     isPaused,
+    autoPauseState,
+    countUntilMs,
     keyShift,
     timeline,
     videoStreamUrl,
     pause,
     resume,
+    restart,
     seek,
     finish,
     exit,
   } = session;
+
+  const hasVocals = !!(
+    setup.summary.vocals ||
+    setup.song.header?.vocals ||
+    (setup.song as any).vocals
+  );
+
+  const countRemaining = countUntilMs
+    ? Math.max(0, Math.ceil((countUntilMs - positionMs) / 1000))
+    : 0;
 
   const layoutSingers: LayoutSinger[] = useMemo(() => {
     return setup.singers.map((s, idx) => {
@@ -140,6 +153,20 @@ export function SingScreen({ setup }: SingScreenProps) {
   useAction('menu', () => pause(), { scope: 'sing' });
   useAction('back', () => pause(), { scope: 'sing' });
 
+  // Keyboard Space key pauses during song
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === ' ' || e.key === 'Space') {
+        if (!isPaused && !autoPauseState) {
+          e.preventDefault();
+          pause();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isPaused, autoPauseState, pause]);
+
   useAction(
     'move',
     (dir) => {
@@ -162,8 +189,10 @@ export function SingScreen({ setup }: SingScreenProps) {
     { scope: 'sing' }
   );
 
+  const isOverlayOpen = isPaused || autoPauseState != null;
+
   return (
-    <ScopeProvider name={isPaused ? 'sing-pause' : 'sing'}>
+    <ScopeProvider name={isOverlayOpen ? 'sing-pause' : 'sing'}>
       <div
         data-screen="sing"
         className="relative w-full h-full overflow-hidden select-none bg-[#07051A]"
@@ -181,6 +210,7 @@ export function SingScreen({ setup }: SingScreenProps) {
           song={setup.song}
           positionMs={positionMs}
           frames={frames}
+          missingMics={missingMics}
           keyShift={keyShift}
         />
 
@@ -215,12 +245,36 @@ export function SingScreen({ setup }: SingScreenProps) {
           onSkip={activeGap ? handleSkip : undefined}
         />
 
-        {/* Pause Menu */}
-        {isPaused ? (
+        {/* Count-in over first lane */}
+        {countRemaining > 0 && !isOverlayOpen ? (
+          <div
+            className="absolute left-0 w-full text-center pointer-events-none select-none z-30 font-display font-extrabold text-[220px] text-[#F5F2FA] leading-none drop-shadow-[0_6px_40px_rgba(13,11,20,0.75)]"
+            style={{
+              top: Math.max(
+                160,
+                (layout.lanes[0]?.y ?? 160) +
+                  ((layout.lanes[0]?.h ?? 300) - 220) / 2
+              ),
+            }}
+            aria-live="polite"
+          >
+            {countRemaining}
+          </div>
+        ) : null}
+
+        {/* Pause Menu & Auto-pause Dialog */}
+        {isOverlayOpen ? (
           <SingPause
             summary={setup.summary}
+            song={setup.song}
+            autoPauseState={autoPauseState}
+            keyShift={keyShift}
+            initialVocalVolume={session.vocalVolume}
+            hasVocals={hasVocals}
             onResume={resume}
-            onExit={exit}
+            onRestart={restart}
+            onEndSong={finish}
+            onQuit={exit}
           />
         ) : null}
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import type { SingSetup } from '../../shell/types';
 import { useSettings } from '../../hooks/useSettings';
 import { useShell } from '../../shell/ShellContext';
@@ -8,6 +8,7 @@ import {
   singSessionSetKey,
   singSessionFinish,
   singSessionStop,
+  singSessionRestart,
   startMediaPlayback,
   pauseMediaPlayback,
   resumeMediaPlayback,
@@ -17,6 +18,7 @@ import {
   listenSingScore,
   listenSingLineEnd,
   listenMicsChanged,
+  listenAudioOutputState,
 } from '../../services/api';
 import type { Rating } from '../../design-system/lib';
 import type {
@@ -34,6 +36,11 @@ export interface SingerRatingState {
   silent?: boolean;
 }
 
+export type AutoPauseState =
+  | { type: 'mic'; micNumber: number; micName?: string; isBack: boolean }
+  | { type: 'output' }
+  | null;
+
 export interface SingSessionState {
   positionMs: number;
   durationMs: number;
@@ -45,6 +52,8 @@ export interface SingSessionState {
   frames: Record<number, ProcessedPitchFrame>;
   missingMics: Set<number>;
   isPaused: boolean;
+  autoPauseState: AutoPauseState;
+  countUntilMs: number | null;
   keyShift: number;
   timeline: SingTimeline | null;
   videoStreamUrl: string | null;
@@ -68,6 +77,8 @@ export function useSingSession(setup: SingSetup) {
   const [frames, setFrames] = useState<Record<number, ProcessedPitchFrame>>({});
   const [missingMics, setMissingMics] = useState<Set<number>>(new Set());
   const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [autoPauseState, setAutoPauseState] = useState<AutoPauseState>(null);
+  const [countUntilMs, setCountUntilMs] = useState<number | null>(null);
   const [keyShift, setKeyShift] = useState<number>(setup.transposition || 0);
   const [timeline, setTimeline] = useState<SingTimeline | null>(null);
   const [videoStreamUrl, setVideoStreamUrl] = useState<string | null>(null);
@@ -75,6 +86,26 @@ export function useSingSession(setup: SingSetup) {
   const finishedRef = useRef<boolean>(false);
   const isPausedRef = useRef<boolean>(false);
   isPausedRef.current = isPaused;
+  const positionMsRef = useRef<number>(0);
+  const countUntilMsRef = useRef<number | null>(null);
+  const keyShiftRef = useRef<number>(setup.transposition || 0);
+  const missingMicsRef = useRef<Set<number>>(new Set());
+  const initialMissingMicsRef = useRef<Set<number>>(new Set());
+  const initialMicsCheckedRef = useRef<boolean>(false);
+
+  const sessionMicNumbers = useMemo(() => {
+    return new Set(
+      setup.singers.map((s, idx) => {
+        const micNum =
+          s.mic && typeof (s.mic as any).number === 'number'
+            ? (s.mic as any).number
+            : s.mic?.id?.match(/\d+/)
+            ? parseInt(s.mic.id.match(/\d+/)![0], 10)
+            : idx + 1;
+        return micNum;
+      })
+    );
+  }, [setup.singers]);
 
   const handleFinish = useCallback(async () => {
     if (finishedRef.current) return;
@@ -131,20 +162,13 @@ export function useSingSession(setup: SingSetup) {
     }
   }, []);
 
-  const resume = useCallback(async () => {
-    try {
-      await resumeMediaPlayback();
-      setIsPaused(false);
-      setIsPlaying(true);
-    } catch (err) {
-      console.warn('[useSingSession] resumeMediaPlayback failed:', err);
-    }
-  }, []);
-
   const seek = useCallback(async (posMs: number) => {
     try {
+      countUntilMsRef.current = null;
+      setCountUntilMs(null);
       await singSessionSeek(posMs);
       setPositionMs(posMs);
+      positionMsRef.current = posMs;
       setRatings((prev) => {
         const next: Record<number, SingerRatingState> = {};
         for (const [k, v] of Object.entries(prev)) {
@@ -161,9 +185,76 @@ export function useSingSession(setup: SingSetup) {
     try {
       await singSessionSetKey(newKey);
       setKeyShift(newKey);
+      keyShiftRef.current = newKey;
     } catch (err) {
       console.warn('[useSingSession] singSessionSetKey failed:', err);
     }
+  }, []);
+
+  const resume = useCallback(
+    async (appliedKeyShift?: number) => {
+      try {
+        const currentMs = positionMsRef.current;
+        const activeLines = setup.song.parts
+          .flatMap((p) => p.lines)
+          .filter((l) => currentMs >= l.start_ms && currentMs <= l.end_ms);
+        const fromMs = activeLines.length > 0
+          ? Math.min(...activeLines.map((l) => l.start_ms))
+          : currentMs;
+
+        const currentCountUntil = countUntilMsRef.current;
+        const isCountInActive =
+          currentCountUntil != null && currentMs < currentCountUntil;
+        const toMs = isCountInActive
+          ? currentCountUntil - 3000
+          : Math.max(0, fromMs - 3000);
+
+        countUntilMsRef.current = toMs + 3000;
+        setCountUntilMs(toMs + 3000);
+
+        await singSessionSeek(toMs);
+        setPositionMs(toMs);
+        positionMsRef.current = toMs;
+
+        if (appliedKeyShift !== undefined && appliedKeyShift !== keyShiftRef.current) {
+          await singSessionSetKey(appliedKeyShift);
+          setKeyShift(appliedKeyShift);
+          keyShiftRef.current = appliedKeyShift;
+        }
+
+        await resumeMediaPlayback();
+        setIsPaused(false);
+        setIsPlaying(true);
+        setAutoPauseState(null);
+      } catch (err) {
+        console.warn('[useSingSession] resume failed:', err);
+      }
+    },
+    [setup.song.parts]
+  );
+
+  const restart = useCallback(async () => {
+    try {
+      await singSessionRestart();
+    } catch (err) {
+      console.warn('[useSingSession] singSessionRestart failed:', err);
+    }
+    try {
+      await singSessionSeek(0);
+      await resumeMediaPlayback();
+    } catch (err) {
+      console.warn('[useSingSession] restart seek/playback failed:', err);
+    }
+    setPositionMs(0);
+    positionMsRef.current = 0;
+    countUntilMsRef.current = null;
+    setCountUntilMs(null);
+    setScores({});
+    setRatings({});
+    setFrames({});
+    setIsPaused(false);
+    setIsPlaying(true);
+    setAutoPauseState(null);
   }, []);
 
   // Initialize session and playback
@@ -266,10 +357,16 @@ export function useSingSession(setup: SingSetup) {
     let unlistenScore: (() => void) | undefined;
     let unlistenLineEnd: (() => void) | undefined;
     let unlistenMics: (() => void) | undefined;
+    let unlistenOutput: (() => void) | undefined;
 
     listenPlaybackTick((tick) => {
       if (!active) return;
       setPositionMs(tick.position_ms);
+      positionMsRef.current = tick.position_ms;
+      if (countUntilMsRef.current != null && tick.position_ms >= countUntilMsRef.current) {
+        countUntilMsRef.current = null;
+        setCountUntilMs(null);
+      }
       if (tick.duration_ms && tick.duration_ms > 0) {
         setDurationMs(tick.duration_ms);
       }
@@ -355,16 +452,80 @@ export function useSingSession(setup: SingSetup) {
 
     listenMicsChanged((event) => {
       if (!active) return;
-      const missing = new Set<number>();
+      const currentMissing = new Set<number>();
       for (const mic of event.mics) {
         if (mic.status === 'missing') {
-          missing.add(mic.number);
+          currentMissing.add(mic.number);
         }
       }
-      setMissingMics(missing);
+
+      if (!initialMicsCheckedRef.current) {
+        initialMicsCheckedRef.current = true;
+        for (const num of currentMissing) {
+          if (sessionMicNumbers.has(num)) {
+            initialMissingMicsRef.current.add(num);
+          }
+        }
+        missingMicsRef.current = currentMissing;
+        setMissingMics(currentMissing);
+        return;
+      }
+
+      // Check if any mic in the session disconnected
+      for (const num of sessionMicNumbers) {
+        const isNowMissing = currentMissing.has(num);
+        const wasMissing = missingMicsRef.current.has(num);
+
+        if (isNowMissing && !wasMissing && !initialMissingMicsRef.current.has(num)) {
+          const micDev = event.mics.find((m) => m.number === num);
+          setAutoPauseState({
+            type: 'mic',
+            micNumber: num,
+            micName: micDev?.device_name,
+            isBack: false,
+          });
+          pause();
+        }
+      }
+
+      // Check if an auto-paused mic reconnected
+      setAutoPauseState((prev) => {
+        if (prev && prev.type === 'mic') {
+          const isStillMissing = currentMissing.has(prev.micNumber);
+          if (!isStillMissing && !prev.isBack) {
+            return { ...prev, isBack: true };
+          }
+        }
+        return prev;
+      });
+
+      missingMicsRef.current = currentMissing;
+      setMissingMics(currentMissing);
     }).then((un) => {
       unlistenMics = un;
     });
+
+    listenAudioOutputState((event) => {
+      if (!active) return;
+      if (event.state === 'lost') {
+        setAutoPauseState({ type: 'output' });
+        pause();
+      }
+    }).then((un) => {
+      unlistenOutput = un;
+    });
+
+    // Dev test helper
+    if (typeof window !== 'undefined') {
+      (window as any).__singSimulateMicAutoPause = (micNumber: number, isBack = false) => {
+        setAutoPauseState({ type: 'mic', micNumber, isBack });
+        pause();
+      };
+      (window as any).__singSimulateOutputAutoPause = () => {
+        setAutoPauseState({ type: 'output' });
+        pause();
+      };
+    }
 
     return () => {
       active = false;
@@ -373,10 +534,22 @@ export function useSingSession(setup: SingSetup) {
       unlistenScore?.();
       unlistenLineEnd?.();
       unlistenMics?.();
+      unlistenOutput?.();
       stopMediaPlayback().catch(() => {});
       singSessionStop().catch(() => {});
     };
-  }, [setup, settings.default_difficulty, settings.guide_vocal_volume, handleFinish]);
+  }, [
+    setup,
+    settings.default_difficulty,
+    settings.guide_vocal_volume,
+    handleFinish,
+    pause,
+    sessionMicNumbers,
+  ]);
+
+  const clearAutoPause = useCallback(() => {
+    setAutoPauseState(null);
+  }, []);
 
   return {
     positionMs,
@@ -389,13 +562,17 @@ export function useSingSession(setup: SingSetup) {
     frames,
     missingMics,
     isPaused,
+    autoPauseState,
+    countUntilMs,
     keyShift,
     timeline,
     videoStreamUrl,
     pause,
     resume,
+    restart,
     seek,
     setKey,
+    clearAutoPause,
     finish: handleFinish,
     exit: handleExit,
   };

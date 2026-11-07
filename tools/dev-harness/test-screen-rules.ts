@@ -30,11 +30,49 @@ const openTab = (tab: string) => async () => {
   await tools.settle();
 };
 
+const openSing = async () => {
+  const curScreen = (await tools.readScreen(false)).current_screen;
+  if (curScreen !== 'sing') {
+    await tools.press({ keys: ['Enter'], delay_ms: 80 });
+    await tools.waitFor('get-ready screen', async () => (await tools.readScreen(false)).current_screen === 'get-ready', 5000);
+    await tools.evalJs(`
+      (async () => {
+        const curRoute = window.__shell.route;
+        if (curRoute.screen === 'get-ready' && curRoute.summary) {
+          const res = await window.__TAURI_INTERNALS__.invoke('load_song_file', { filePath: curRoute.summary.path });
+          const song = res?.data ?? res;
+          window.__shell.startSinging({
+            songId: curRoute.songId,
+            song,
+            summary: curRoute.summary,
+            singers: [
+              { player: { id: 'p1', name: 'Ana', color: 'cyan' }, mic: { id: 'm1', number: 1, name: 'Mic 1', color: 'cyan', channel: 1, deviceId: '', deviceName: '' }, trackNumber: 1 }
+            ]
+          });
+        }
+      })();
+    `);
+    await tools.waitFor('sing screen', async () => (await tools.readScreen(false)).current_screen === 'sing', 5000);
+  }
+  const isMenuOpen = await tools.evalJs(`return !!document.querySelector('.ah-menu')`);
+  if (!isMenuOpen) {
+    await tools.press({ keys: ['p'], delay_ms: 80 });
+    await tools.waitFor('sing pause menu', async () => (await tools.evalJs(`return !!document.querySelector('.ah-menu')`)), 3000);
+  }
+  await tools.settle();
+};
+
 const screens: Screen[] = [
   { name: 'library', open: openTab('library'), hasGlyphs: true },
   { name: 'get-songs', open: openTab('get-songs'), hasGlyphs: true },
   // Settings shows its hints as text until its own screen lands in Phase 4.
   { name: 'settings', open: openTab('settings'), hasGlyphs: false },
+  {
+    name: 'sing',
+    open: openSing,
+    hasGlyphs: true,
+    walk: ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp'],
+  },
 ];
 
 const repeat = (key: string, times: number) => Array.from({ length: times }, () => key);
