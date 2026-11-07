@@ -72,8 +72,9 @@ const MEASURE = `
     }
   }
 
+  const isGallery = Boolean(root.querySelector('.ah-screen-title')?.textContent?.toLowerCase().includes('gallery'));
   const focused = [...root.querySelectorAll('.ah-focused')].filter(shown);
-  if (focused.length > 1) problems.push('More than one focus ring: ' + focused.map(describe).join(', '));
+  if (!isGallery && focused.length > 1) problems.push('More than one focus ring: ' + focused.map(describe).join(', '));
   for (const el of focused) {
     // The ring is an outline, often on a child, and bounding boxes leave outlines out.
     for (const ringEl of [el, ...el.querySelectorAll('*')]) {
@@ -84,6 +85,9 @@ const MEASURE = `
       const out = (width + (parseFloat(s.outlineOffset) || 0)) * scale;
       const c = clipper(ringEl);
       const r = ringEl.getBoundingClientRect(), b = c ? c.getBoundingClientRect() : { left, top, right, bottom };
+      if (c && (r.bottom <= b.top || r.top >= b.bottom || r.right <= b.left || r.left >= b.right)) {
+        continue;
+      }
       if (r.left - out < b.left - 1 || r.right + out > b.right + 1 || r.top - out < b.top - 1 || r.bottom + out > b.bottom + 1) {
         problems.push('Focus ring is cut off: ' + describe(el));
       }

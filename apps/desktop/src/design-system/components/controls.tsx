@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ChangeEventHandler, type MutableRefObject, type ReactNode, type Ref } from 'react';
 import { useDevice } from '../InputDevice';
-import { clamp, cx, type Device, type GlyphAction, type PadFamily } from '../lib';
+import { clamp, cx, MIC_COLORS, micColor, type Device, type GlyphAction, type MicColor, type PadFamily } from '../lib';
 import { IconButton } from './actions';
-import { Icon, type IconProps } from './foundations';
+import { Icon, type IconName, type IconProps } from './foundations';
 import { InputGlyph } from './input';
 
 export interface SegmentedProps {
@@ -147,14 +147,80 @@ export function Picker({ options, value = 0, onChange, label, focused, className
   );
 }
 
-export interface SettingRowProps { label: string; focused?: boolean; onFocus?: () => void; children?: ReactNode; className?: string }
+export interface SettingRowProps {
+  label: ReactNode;
+  sub?: ReactNode;
+  lead?: ReactNode;
+  icon?: IconName;
+  detail?: ReactNode;
+  opens?: boolean;
+  action?: boolean;
+  tone?: 'default' | 'danger';
+  dimmed?: boolean;
+  focused?: boolean;
+  onFocus?: () => void;
+  onClick?: () => void;
+  children?: ReactNode;
+  className?: string;
+}
 
-/** A settings row: label on the left, one Slider / Picker / Toggle / Button on the right. */
-export function SettingRow({ label, focused, onFocus, children, className }: SettingRowProps) {
+/** A settings row: label on the left, one Slider / Picker / Toggle / Button on the right, or action/folder/opening variants. */
+export function SettingRow({
+  label,
+  sub,
+  lead,
+  icon,
+  detail,
+  opens,
+  action,
+  tone = 'default',
+  dimmed,
+  focused,
+  onFocus,
+  onClick,
+  children,
+  className,
+}: SettingRowProps) {
+  const isDanger = tone === 'danger';
+  const effectiveLead = lead ?? (action && icon ? (
+    <span className="ah-setting-action-icon">
+      <Icon name={icon} size={28} />
+    </span>
+  ) : null);
+
+  const handleClick = () => {
+    onFocus?.();
+    onClick?.();
+  };
+
   return (
-    <div className={cx('ah-setting', focused && 'is-focused', className)}>
-      <button type="button" className="ah-setting-label" onClick={onFocus}>{label}</button>
-      {children}
+    <div
+      className={cx(
+        'ah-setting',
+        action && 'is-action',
+        isDanger && 'is-danger',
+        dimmed && 'is-dimmed',
+        Boolean(effectiveLead) && 'has-lead',
+        focused && 'is-focused',
+        className,
+      )}
+      onClick={handleClick}
+    >
+      {effectiveLead ? <div className="ah-setting-lead">{effectiveLead}</div> : null}
+      <button
+        type="button"
+        className="ah-setting-label"
+        onClick={(e) => {
+          e.stopPropagation();
+          handleClick();
+        }}
+      >
+        <span className="ah-setting-title">{label}</span>
+        {sub ? <span className="ah-setting-sub">{sub}</span> : null}
+      </button>
+      {children ? <div className="ah-setting-control">{children}</div> : null}
+      {detail ? <span className="ah-setting-detail">{detail}</span> : null}
+      {opens ? <Icon name="forward" size={28} className="ah-setting-chev" /> : null}
     </div>
   );
 }
@@ -403,6 +469,279 @@ export function SkipPrompt({
       <InputGlyph action={action} device={device} family={family} size="m" decorative />
       <span className="ah-skip-label">{label}</span>
     </button>
+  );
+}
+
+export function stepMicColor(
+  current: MicColor,
+  delta: number,
+  taken: (MicColor | string)[] = [],
+): MicColor {
+  const normTaken = new Set(taken.map((t) => t.toLowerCase()));
+  const total = MIC_COLORS.length;
+  const currentIndex = MIC_COLORS.indexOf(current.toLowerCase() as MicColor);
+  const start = currentIndex >= 0 ? currentIndex : 0;
+  const dir = delta >= 0 ? 1 : -1;
+
+  for (let k = 1; k <= total; k++) {
+    const nextIdx = (start + dir * k + total * 10) % total;
+    const candidate = MIC_COLORS[nextIdx];
+    if (!normTaken.has(candidate)) {
+      return candidate;
+    }
+  }
+  return current;
+}
+
+export interface MicColorPickerProps {
+  value: MicColor;
+  onChange?: (color: MicColor) => void;
+  taken?: (MicColor | string)[];
+  label?: string;
+  focused?: boolean;
+  className?: string;
+}
+
+/** ‹ swatch + color name ›, the 12 mic colors, no dots, wraps, and skips the colors passed as taken. Same height and arrows as Picker. */
+export function MicColorPicker({
+  value,
+  onChange,
+  taken = [],
+  label = 'Mic color',
+  focused,
+  className,
+}: MicColorPickerProps) {
+  const step = (delta: number) => {
+    const next = stepMicColor(value, delta, taken);
+    if (next !== value) {
+      onChange?.(next);
+    }
+  };
+
+  const displayName = value.charAt(0).toUpperCase() + value.slice(1);
+
+  return (
+    <div
+      className={cx('ah-picker', 'ah-color-picker', focused && 'is-focused', className)}
+      role="group"
+      aria-label={label}
+      tabIndex={focused ? 0 : -1}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          step(-1);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          step(1);
+        }
+      }}
+    >
+      <IconButton
+        icon="back"
+        size="s"
+        label="Previous color"
+        onClick={() => step(-1)}
+        className="ah-step"
+      />
+      <div className="ah-picker-mid">
+        <span className="ah-picker-value ah-color-picker-value" aria-live="polite">
+          <span
+            className="ah-color-swatch"
+            style={{ background: micColor(value) }}
+            aria-hidden="true"
+          />
+          <span>{displayName}</span>
+        </span>
+      </div>
+      <IconButton
+        icon="forward"
+        size="s"
+        label="Next color"
+        onClick={() => step(1)}
+        className="ah-step"
+      />
+    </div>
+  );
+}
+
+export function moveInputGrid(
+  current: number,
+  direction: 'left' | 'right' | 'up' | 'down',
+  totalInputs: number,
+  usedChannels: Set<number> | number[] | Record<number, any>,
+): { next: number; leave?: 'up' | 'down' } {
+  const usedSet =
+    usedChannels instanceof Set
+      ? usedChannels
+      : Array.isArray(usedChannels)
+      ? new Set(usedChannels)
+      : new Set(Object.keys(usedChannels).map(Number));
+
+  const free: number[] = [];
+  for (let c = 1; c <= totalInputs; c++) {
+    if (!usedSet.has(c)) {
+      free.push(c);
+    }
+  }
+
+  if (direction === 'left') {
+    const earlier = free.filter((c) => c < current);
+    if (earlier.length > 0) {
+      return { next: earlier[earlier.length - 1] };
+    }
+    return { next: current };
+  }
+
+  if (direction === 'right') {
+    const later = free.filter((c) => c > current);
+    if (later.length > 0) {
+      return { next: later[0] };
+    }
+    return { next: current };
+  }
+
+  if (direction === 'up') {
+    const target = current - 16;
+    if (target < 1) {
+      return { next: current, leave: 'up' };
+    }
+    const sorted = [...free].sort((a, b) => Math.abs(a - target) - Math.abs(b - target));
+    if (sorted.length > 0 && Math.abs(sorted[0] - target) < 16) {
+      return { next: sorted[0] };
+    }
+    return { next: current, leave: 'up' };
+  }
+
+  if (direction === 'down') {
+    const target = current + 16;
+    if (target > totalInputs) {
+      return { next: current, leave: 'down' };
+    }
+    const sorted = [...free].sort((a, b) => Math.abs(a - target) - Math.abs(b - target));
+    if (sorted.length > 0 && Math.abs(sorted[0] - target) < 16) {
+      return { next: sorted[0] };
+    }
+    return { next: current, leave: 'down' };
+  }
+
+  return { next: current };
+}
+
+export interface InputGridProps {
+  /** Number of inputs on this interface (e.g. 16, 32). */
+  inputs: number;
+  /** Selected input channel (1-indexed). */
+  selected?: number;
+  onSelect?: (channel: number) => void;
+  /**
+   * Channels in use by other mics, mapped to mic color (e.g. { 1: 'cyan', 2: 'pink' }).
+   * Used channels are dimmed and cannot be selected.
+   */
+  used?: Record<number, MicColor> | Map<number, MicColor>;
+  /** Channel currently lit (being sung into). */
+  litChannel?: number | null;
+  /** Live audio levels (0–1) per channel. */
+  levels?: Record<number, number>;
+  focused?: boolean;
+  onLeaveUp?: () => void;
+  onLeaveDown?: () => void;
+  className?: string;
+}
+
+/** An interface's inputs as numbered 56 × 64 px cells, 16 per row, each with a thin live level bar. */
+export function InputGrid({
+  inputs,
+  selected = 1,
+  onSelect,
+  used = {},
+  litChannel,
+  levels = {},
+  focused,
+  onLeaveUp,
+  onLeaveDown,
+  className,
+}: InputGridProps) {
+  const usedMap: Record<number, MicColor> =
+    used instanceof Map ? Object.fromEntries(used.entries()) : used;
+
+  const handleMove = (direction: 'left' | 'right' | 'up' | 'down') => {
+    const res = moveInputGrid(selected, direction, inputs, usedMap);
+    if (res.leave === 'up') {
+      onLeaveUp?.();
+    } else if (res.leave === 'down') {
+      onLeaveDown?.();
+    } else if (res.next !== selected) {
+      onSelect?.(res.next);
+    }
+  };
+
+  const cells = [];
+  for (let c = 1; c <= inputs; c++) {
+    const isUsed = c in usedMap;
+    const isSelected = c === selected;
+    const isLit = litChannel === c;
+    const micCol = usedMap[c];
+    const lvl = clamp(levels[c] ?? 0, 0, 1);
+
+    cells.push(
+      <button
+        key={c}
+        type="button"
+        className={cx(
+          'ah-input-cell',
+          isUsed && 'is-used',
+          isSelected && 'is-selected',
+          isLit && 'is-lit',
+        )}
+        disabled={isUsed}
+        aria-pressed={isSelected}
+        aria-label={`Input ${c}${isUsed ? `, used by ${micCol} mic` : ''}${isLit ? ', active audio' : ''}`}
+        onClick={() => {
+          if (!isUsed) onSelect?.(c);
+        }}
+      >
+        {isUsed && micCol ? (
+          <i
+            className="ah-input-dot"
+            style={{ background: micColor(micCol) }}
+            aria-hidden="true"
+          />
+        ) : null}
+        <span>{c}</span>
+        <span className="ah-input-lvl" aria-hidden="true">
+          <b
+            className="ah-input-lvl-fill"
+            style={{ width: `${Math.round(lvl * 100)}%` }}
+          />
+        </span>
+      </button>,
+    );
+  }
+
+  return (
+    <div
+      className={cx('ah-input-grid', focused && 'is-focused', className)}
+      role="grid"
+      aria-label="Audio inputs"
+      tabIndex={focused ? 0 : -1}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          handleMove('left');
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          handleMove('right');
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          handleMove('up');
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          handleMove('down');
+        }
+      }}
+    >
+      {cells}
+    </div>
   );
 }
 

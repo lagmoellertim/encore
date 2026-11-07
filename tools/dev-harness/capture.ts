@@ -317,6 +317,42 @@ const screens: Record<string, Screen> = {
           await tools.press({ keys: ['['], delay_ms: 100 });
         },
       },
+      {
+        name: 'gallery-settings-rows',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('[data-gallery-settingrows]');
+            if (el) el.scrollIntoView({ block: 'start' });
+          `);
+        },
+      },
+      {
+        name: 'gallery-settings-miccolorpicker',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('[data-gallery-miccolorpicker]');
+            if (el) el.scrollIntoView({ block: 'center' });
+          `);
+        },
+      },
+      {
+        name: 'gallery-settings-inputgrid',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('[data-gallery-inputgrid]');
+            if (el) el.scrollIntoView({ block: 'center' });
+          `);
+        },
+      },
+      {
+        name: 'gallery-settings-confirmdialog',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('[data-gallery-confirmdialog]');
+            if (el) el.scrollIntoView({ block: 'center' });
+          `);
+        },
+      },
     ],
   },
   sing: {
