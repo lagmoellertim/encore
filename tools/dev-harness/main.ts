@@ -27,7 +27,7 @@ server.tool(
   {
     headless: z.boolean().optional().describe('Run invisible without stealing focus (default: true)'),
     muted: z.boolean().optional().describe('Mute master audio output (default: true)'),
-    library_dir: z.string().optional().describe('Song library folder to scan (default: target/test-songs, 4 songs)'),
+    library_dir: z.string().optional().describe('Song library folder to scan (default: target/test-songs, 4 songs). Test songs are written only to folders inside target/; any other folder is scanned as it is'),
     library_size: z.number().optional().describe('Generate and use a library of this many songs with varied covers, e.g. 200'),
     data_dir: z.string().optional().describe('App data directory for SQLite db and settings (default: fresh temp dir)'),
     fake_mics: z.array(z.string()).optional().describe('Optional list of WAV file paths for synthetic mic inputs'),

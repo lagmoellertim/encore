@@ -3,7 +3,7 @@ import * as net from 'node:net';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { remote } from 'webdriverio';
-import { ensureTestLibrary } from './test-library.ts';
+import { ensureTestLibrary, isGeneratedLibraryDir } from './test-library.ts';
 import type {
   AppStartOptions,
   AppStartResult,
@@ -341,7 +341,11 @@ export class AppController {
       this.port = port;
 
       const targetLib = mergedOptions.library_dir || path.resolve('target/test-songs');
-      ensureTestLibrary(targetLib, mergedOptions.library_size);
+      if (isGeneratedLibraryDir(targetLib)) {
+        ensureTestLibrary(targetLib, mergedOptions.library_size);
+      } else {
+        this.addLog('info', 'harness', `Scanning ${targetLib} as it is: it is outside target/, so no test songs are written to it.`);
+      }
 
       let targetDataDir = mergedOptions.data_dir;
       if (!targetDataDir) {

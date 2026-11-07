@@ -46,8 +46,30 @@ export function makeCover(style: CoverStyle, hue: number): Buffer {
   return encodePng(size, size, rgb);
 }
 
+/** The build folders test songs may be written to: this checkout's target/, and the one under the working directory. */
+function generatedLibraryRoots(): string[] {
+  return [path.resolve(import.meta.dirname, '../../target'), path.resolve('target')];
+}
+
+/**
+ * Whether a library folder belongs to the harness. Only folders inside target/ are; any other
+ * folder is a real song library, which the harness scans as it is and never writes to.
+ */
+export function isGeneratedLibraryDir(dir: string): boolean {
+  const resolved = path.resolve(dir);
+  return generatedLibraryRoots().some((root) => {
+    const rel = path.relative(root, resolved);
+    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  });
+}
+
 export function ensureTestLibrary(dir: string = path.resolve('target/test-songs'), size?: number): string {
   const targetDir = path.resolve(dir);
+  if (!isGeneratedLibraryDir(targetDir)) {
+    throw new Error(
+      `Refusing to write test songs to ${targetDir}: it is outside target/, so it may be a real song library.`
+    );
+  }
   fs.mkdirSync(targetDir, { recursive: true });
 
   const fixtureAudio = path.resolve('crates/karaoke-audio/tests/fixtures/synthesized_test.wav');
