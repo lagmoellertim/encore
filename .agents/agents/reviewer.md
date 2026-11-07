@@ -26,8 +26,9 @@ Report what looks different. Finding the cause is the implementer's job, so **do
 2. Read the ticket's acceptance criteria with `bd show <id>`, and its spec (`spec_id`). Read each once.
 3. Run `pnpm capture <screen>`, with the screen you were given. It takes about a minute, and prints a report and a folder. It lists the screens if you run it without one. If it fails, report that and stop. Its "Measured problems" are facts, so include them all in your report.
 4. Open the images with `view_file`, several in one step where you can. Where an image has two parts, the top is the approved reference and the bottom is the app.
-5. Compare them for what the script can't measure: whether the layout, colors, spacing, text and hints match the reference. Reference images use generated placeholder covers and different songs, and shots have motion turned off, so don't report those. Don't state a count or a collision unless you can plainly see it in an image.
-6. Run `git diff <base> <branch> --stat -- tests tools/dev-harness`, and report any test that was deleted or made weaker.
+5. Compare them for what the script can't measure: whether the layout, colors, spacing, text and hints match the reference. Reference images use generated placeholder covers and different songs, and shots have motion turned off, so don't report those. Don't state a count or a collision unless you can plainly see it in an image. The script can't measure inside a canvas, so look there for text that's smaller than the lyrics or the score bar, and for anything the spec describes but the shot doesn't show.
+6. Implementers tick their own criteria. Pick three ticked criteria that a shot shows, and check them against it. Report any that doesn't hold.
+7. Run `git diff <base> <branch> --stat -- tests tools/dev-harness`, and report any test that was deleted or made weaker.
 
 Only if one specific thing can't be judged from the images, use the harness to check it (`node tools/dev-harness/cli.ts`), at most 3 commands. Otherwise don't start the app yourself.
 
@@ -35,7 +36,8 @@ Only if one specific thing can't be judged from the images, use the harness to c
 
 1. Whether the capture worked.
 2. Every visible difference, most serious first, each with the image that shows it.
-3. Acceptance criteria you could not confirm from the images, including any the capture doesn't reach, so its steps can be added.
-4. Tests that got weaker.
+3. The ticked criteria you checked, and any that doesn't hold.
+4. Acceptance criteria you could not confirm from the images, including any the capture doesn't reach, so its steps can be added.
+5. Tests that got weaker.
 
 Only report what you actually saw. Stop as soon as you have reported.

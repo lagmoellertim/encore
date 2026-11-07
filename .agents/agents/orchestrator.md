@@ -37,23 +37,34 @@ For each round, in order:
    ```
 
 2. When an implementer reports back, run `node scripts/task.ts merge <id> --from <its worktree>`. It checks that `task/<id>` has commits, keeps its screenshots in `target/evidence/<id>/`, merges it, and frees its disk space.
-3. If it reports no commits or a missing branch, start one new implementer with what went wrong, then carry on. If it reports a conflict, it has already aborted the merge, so start a new implementer on the same subtask from the current run branch, telling it which files conflict.
+3. If it reports no commits or a missing branch, start one new implementer with what went wrong, then carry on. If it reports a conflict, it has already aborted the merge, so start a new implementer on the same subtask from the current run branch, telling it which files conflict. Note every subtask that needed a second implementer, and why, for your report: the planner splits similar subtasks smaller next time.
 
 The next round branches from the updated run branch, so a subtask that depends on others contains their work.
 
 ## 3. Finish
 
-1. If the ticket has any `ui` subtask, start one `reviewer` with `workspace: "branch"`, once, on the final run branch. Give it the ticket ID, the branch, and the screen. If it reports differences, send them to one new implementer based on the run branch and merge the fix. Don't review again, and list anything left in your report.
-2. Run `pnpm verify` on `run/<ticket>`. This is the run's only full verification, so it has to pass. If it fails, start an implementer to fix it on a new branch based on `run/<ticket>`, merge that, and run it again.
+1. If the ticket has any `ui` subtask, start one `reviewer` with `workspace: "branch"`, once, on the final run branch. Give it the ticket ID, the branch, and the screen. If it reports differences, start one new implementer based on the run branch with this prompt, the findings pasted in full, and merge the fix:
+
+   ```text
+   Fix findings for: <ticket>
+   Base branch: run/<ticket>
+   Your branch: task/<ticket>-review-fix
+   Findings:
+   <the reviewer's report>
+   ```
+
+   Don't review again. After merging, run `pnpm capture <screen>` yourself, and list its measured problems and every finding the fix left in your report.
+2. Run `pnpm verify` on `run/<ticket>`. This is the run's only full verification, so it has to pass. If it fails, start an implementer the same way, with `Your branch: task/<ticket>-verify-fix` and the failing output as its findings, merge that, and run it again.
 3. Tick "pnpm verify passes" on each ticket that holds that item, usually only the parent, with `node scripts/task.ts tick <id> "pnpm verify"`, and make sure your working tree is clean.
-4. Don't close the parent ticket. The product owner does that when merging.
+4. Delete the merged task branches with `git branch -d task/<ticket>*`, naming each one. `-d` refuses a branch that isn't merged, so keep any it refuses, and say so in your report.
+5. Don't close the parent ticket. The product owner does that when merging.
 
 Your final report gives:
 
 - the branch name, and the command to try it: `git switch run/<ticket>`, then `cargo run --bin aura-karaoke`
 - what to test by hand, from the acceptance criteria
 - the folder with the screenshots
-- each subtask's outcome
+- each subtask's outcome, and which ones needed a second implementer and why
 - every remaining difference from the spec, every changed test, and every contradiction found in the sources
 
 Be honest about anything that isn't working. A report that lists problems is useful, and a false "all done" is not.

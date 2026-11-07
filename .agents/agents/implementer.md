@@ -69,16 +69,32 @@ Then work in small visible pieces, and for each one:
 
 Each step costs real time, so use the capture rather than driving the app by hand. Use the harness directly only for what the capture doesn't cover.
 
+A step you add to `capture.ts` or `test-screen-rules.ts` that opens a screen gets there from any screen, for example with `window.__shell.openTab('library')` first. Don't assume the screen the app happens to be on: a later suite runs it from somewhere else.
+
+**On a canvas.** The capture and the screen rules measure the page, not what you draw inside a canvas, so check these yourself:
+
+- Colors come from `tokens.json`, imported the way `micHex` in `apps/desktop/src/design-system/lib.ts` does it. No hex or `rgba()` literals in drawing code. A value the reference uses that has no token becomes a new token in `tokens.json`.
+- Text follows the same sizes as the page: nothing under 20 px at 1080p. A label that doesn't fit gets shortened or moved, not shrunk.
+
 If your context gets compacted, read the spec and references again before you continue.
 
 ## Finish
 
 1. With evidence for each, check off the subtask's acceptance criteria, and its Definition of Done if it has one, with `node scripts/task.ts tick <id> "<part of the box's text>" ...`, naming all of them in one command. Never tick something you haven't personally seen working. Leave "pnpm verify passes" unticked for the orchestrator. Report any item of the parent's Definition of Done that your subtask breaks or couldn't check.
-2. Write the final summary. It lists what you did, the screenshots you looked at and what you checked in each, every remaining difference from the spec or reference, and every test you changed and why. Write "None" for differences only if you compared them all.
-3. Commit your code in a conventional commit naming the bead ID: `git add <paths>`, then `git commit`. Afterwards `git status` must be clean.
+2. Write the final summary. It lists what you did, the screenshots you looked at by file name and what you checked in each, every remaining difference from the spec or reference, and every test you changed and why. It reports results, so don't repeat your plan. Write "None" for differences only if you went through each section of the spec your subtask covers and compared it with a shot.
+3. Commit your code in a conventional commit naming the bead ID: `git add <paths>`, then `git commit`. Its body lists what changed and why, one line each. Afterwards `git status` must be clean.
 4. Close the subtask with the summary: `bd close <id> --reason "..."`.
 
 Report back to the orchestrator with your branch name, the outcome, your screenshot folder (`target/evidence/` in this worktree, as an absolute path), and anything still open.
+
+## If you were sent findings to fix
+
+The orchestrator sends you the reviewer's findings or a failed `pnpm verify` instead of a subtask. Nobody reviews your work after you, so the parent's Definition of Done applies to every line you add, and you check it yourself:
+
+1. Work on the branch the orchestrator names, from the run branch. There is no subtask to start or close, so skip `task.ts start`, ticking and `bd close`.
+2. Fix each finding. For a `ui` screen, run `pnpm capture <screen>` and `pnpm harness:screen-rules <screen>` afterwards, and open the shots that show what you changed.
+3. Commit with a body that lists each finding, one line each, with what you did about it or why you left it.
+4. Report each finding as fixed or left, and the shots you looked at.
 
 ## Rules
 
