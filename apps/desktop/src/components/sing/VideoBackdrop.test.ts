@@ -131,3 +131,41 @@ function runTests() {
 }
 
 runTests();
+
+// Baked-in black bars: found when the same on both sides, ignored otherwise.
+import { detectFrameBars, frameCrop, mergeFrameBars } from './videoBackdropUtils.ts';
+{
+  const w = 128;
+  const h = 72;
+  const frame = (dark: (x: number, y: number) => boolean) => {
+    const d = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const v = dark(x, y) ? 8 : 120;
+        const i = (y * w + x) * 4;
+        d[i] = d[i + 1] = d[i + 2] = v;
+        d[i + 3] = 255;
+      }
+    }
+    return d;
+  };
+
+  // A 2.39:1 film in a 16:9 file: 9 black rows top and bottom.
+  const bars = detectFrameBars(frame((_, y) => y < 9 || y >= h - 9), w, h)!;
+  assert.strictEqual(bars.y, 10 / h, 'bars plus the mixed edge row');
+  assert.strictEqual(bars.x, 0);
+  const crop = frameCrop(bars, 1920, 1080);
+  assert.deepStrictEqual(crop, { x: 0, y: 150, w: 1920, h: 780 });
+
+  // Dark sky at the top only: the bar can be no thicker than the bright bottom allows.
+  const sky = detectFrameBars(frame((_, y) => y < 20), w, h)!;
+  assert.strictEqual(sky.y, 0);
+
+  // A black frame says nothing; bars only get thinner over the song.
+  assert.strictEqual(detectFrameBars(frame(() => true), w, h), null);
+  assert.deepStrictEqual(mergeFrameBars({ y: 0.2, x: null }, { y: 0.1, x: 0 }), { y: 0.1, x: 0 });
+  assert.deepStrictEqual(mergeFrameBars({ y: 0.1, x: 0 }, null), { y: 0.1, x: 0 });
+  // Thin edges are left alone.
+  assert.deepStrictEqual(frameCrop({ y: 0.01, x: null }, 1920, 1080), { x: 0, y: 0, w: 1920, h: 1080 });
+  console.log('✓ Baked-in black bars detected and cropped');
+}

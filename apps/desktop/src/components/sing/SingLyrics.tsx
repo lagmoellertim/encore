@@ -4,6 +4,12 @@ import type { PlaybackClock } from './playbackClock';
 import { useClockPosition } from './useClockPosition';
 import type { Song, SingTimeline } from '../../types';
 import { LyricLine } from '../../design-system';
+import { displayLine } from './lyricText';
+
+type Line = Song['parts'][number]['lines'][number];
+
+/** The line as shown, tildes and all fixed up. */
+const lineText = (l: Line) => displayLine(l.notes.map((n) => n.lyric)).join('');
 
 export interface SingLyricsProps {
   layout: SingLayout;
@@ -58,16 +64,17 @@ export function SingLyrics({ layout, song, clock, timeline }: SingLyricsProps) {
 
         if (act) {
           mode = 'line';
-          syllables = act.notes.map((n) => {
+          const texts = displayLine(act.notes.map((n) => n.lyric));
+          syllables = act.notes.map((n, i) => {
             const start = n.start_ms;
             const dur = Math.max(1, n.duration_ms);
             const wipe = Math.min(1, Math.max(0, (positionMs - start) / dur));
             return {
-              text: n.lyric,
+              text: texts[i],
               wipe,
             };
           });
-          nextText = nx ? nx.notes.map((n) => n.lyric).join('') : '';
+          nextText = nx ? lineText(nx) : '';
         } else if (currentGap && currentGap.kind === 'outro') {
           mode = 'blank';
           syllables = [];
@@ -75,9 +82,9 @@ export function SingLyrics({ layout, song, clock, timeline }: SingLyricsProps) {
         } else if (currentGap && nx && currentGap.end_ms - positionMs <= 5000) {
           // Last 5 seconds of a gap > 10s: upcoming line appears in main position
           mode = 'up';
-          syllables = nx.notes.map((n) => ({ text: n.lyric, wipe: 0 }));
+          syllables = displayLine(nx.notes.map((n) => n.lyric)).map((text) => ({ text, wipe: 0 }));
           const after = lines[lines.indexOf(nx) + 1];
-          nextText = after ? after.notes.map((n) => n.lyric).join('') : '';
+          nextText = after ? lineText(after) : '';
           const leftSec = (nx.start_ms - positionMs) / 1000;
           if (leftSec <= 3 && leftSec > 0) {
             leadIn = Math.min(3, Math.max(1, Math.ceil(leftSec)));
@@ -86,13 +93,13 @@ export function SingLyrics({ layout, song, clock, timeline }: SingLyricsProps) {
           // Gap > 10s with > 5s remaining: only next line shows small (unless title is showing)
           mode = 'blank';
           syllables = [];
-          nextText = !titleUp && nx ? nx.notes.map((n) => n.lyric).join('') : '';
+          nextText = !titleUp && nx ? lineText(nx) : '';
         } else if (nx) {
           // Normal inter-line space
           mode = 'up';
-          syllables = nx.notes.map((n) => ({ text: n.lyric, wipe: 0 }));
+          syllables = displayLine(nx.notes.map((n) => n.lyric)).map((text) => ({ text, wipe: 0 }));
           const after = lines[lines.indexOf(nx) + 1];
-          nextText = after ? after.notes.map((n) => n.lyric).join('') : '';
+          nextText = after ? lineText(after) : '';
 
           // Lead-in dots count last 3s before a line that follows a rest (>= 3s)
           const restSec = prev ? (nx.start_ms - prev.end_ms) / 1000 : nx.start_ms / 1000;

@@ -5,6 +5,7 @@ import type { SingLayout, LaneLayout } from './singLayout';
 import type { ProcessedPitchFrame, Song, Line } from '../../types';
 import { micColor, type MicColor } from '../../design-system/lib';
 import { useSettings } from '../../hooks/useSettings';
+import { displaySyllable } from './lyricText';
 
 export interface HighwayCanvasProps {
   layout: SingLayout;
@@ -53,6 +54,20 @@ function resolveColor(c?: string | MicColor): string {
   if (typeof c === 'string' && (c.startsWith('#') || c.startsWith('rgb'))) return c;
   const key = String(c).toLowerCase().replace(/^mic-/, '');
   return MIC_HEX_COLORS[key] || '#35D0F5';
+}
+
+/** Capital height of the current font, measured once per size. */
+const capHeights = new Map<string, number>();
+function capHeight(ctx: CanvasRenderingContext2D, fontPx: number): number {
+  const key = ctx.font;
+  let h = capHeights.get(key);
+  if (h === undefined) {
+    const m = ctx.measureText('H');
+    h = m.actualBoundingBoxAscent > 0 ? m.actualBoundingBoxAscent : fontPx * 0.72;
+    // Only keep it once the web font is in: the fallback font measures differently.
+    if (document.fonts?.check?.(key)) capHeights.set(key, h);
+  }
+  return h;
 }
 
 function capsule(
@@ -543,18 +558,24 @@ export function HighwayCanvas({
             ctx.stroke();
             ctx.setLineDash([]);
 
-            // Syllable inside note (dark halo, never shrinks below 20px, overflows cleanly)
-            const word = (note.lyric || '').trim();
+            // Syllable inside note (dark halo, never shrinks below 20px, overflows cleanly).
+            // A held note (`~`) shows no text: the bubble itself says the sound goes on.
+            const word = displaySyllable(note.lyric || '').trim();
             if (word) {
+              const fontPx = nh >= 36 ? 24 : nh >= 32 ? 22 : 20;
               ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.font = `800 ${nh >= 36 ? 24 : nh >= 32 ? 22 : 20}px Manrope, sans-serif`;
+              // Centred on the capital height from the alphabetic baseline: 'middle' centres
+              // the font's whole em box, which sat the letters off centre in the bubble.
+              ctx.textBaseline = 'alphabetic';
+              ctx.font = `800 ${fontPx}px Manrope, sans-serif`;
+              const textX = nx + effectiveW / 2;
+              const textY = ny + capHeight(ctx, fontPx) / 2;
               ctx.lineJoin = 'round';
               ctx.lineWidth = 4;
               ctx.strokeStyle = 'rgba(13,11,20,0.95)';
-              ctx.strokeText(word, nx + nw / 2, ny + 1);
+              ctx.strokeText(word, textX, textY);
               ctx.fillStyle = '#F5F2FA';
-              ctx.fillText(word, nx + nw / 2, ny + 1);
+              ctx.fillText(word, textX, textY);
             }
 
             if (isGold) {

@@ -473,6 +473,16 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
   white-space: nowrap;
   text-shadow: var(--text-edge);
 }
+/* Too long for one line even shrunk: two balanced lines, breaking only between words. */
+.ah-lyrics-line.is-wrap {
+  white-space: normal;
+  text-wrap: balance;
+  text-align: center;
+}
+.ah-word {
+  display: inline-block;
+  white-space: nowrap;
+}
 .ah-syl {
   position: relative;
   display: inline-block;

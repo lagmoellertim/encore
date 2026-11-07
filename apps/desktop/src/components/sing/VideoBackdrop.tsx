@@ -25,10 +25,18 @@ export {
 } from './videoBackdropUtils';
 import {
   computeFittedVideoGeometry,
+  detectFrameBars,
   drawSoftBlurFrame,
   fadeVideoEdges,
+  frameCrop,
+  mergeFrameBars,
   softBlurPixels,
+  type FrameBars,
 } from './videoBackdropUtils';
+
+const UNKNOWN_BARS: FrameBars = { y: null, x: null };
+/** How often a frame is checked for baked-in black bars. */
+const BAR_CHECK_MS = 400;
 
 export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true, clock }: VideoBackdropProps) {
   const clockRef = useRef(clock);
@@ -67,6 +75,10 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true, clock
   const lastBlurAtRef = useRef<number>(0);
   const blendCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const frameDeltasRef = useRef<number[]>([]);
+  // Black bars baked into this video's frames, cut off before it is fitted and blurred.
+  const barsRef = useRef<FrameBars>(UNKNOWN_BARS);
+  const barCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lastBarCheckRef = useRef<number>(0);
   const totalFramesRenderedRef = useRef<number>(0);
 
   // Reduced motion
@@ -134,6 +146,7 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true, clock
   // WebSocket frame receiver for ws:// streams
   useEffect(() => {
     backdropStartedRef.current = false;
+    barsRef.current = UNKNOWN_BARS;
     setHasActiveVideo(false);
 
     if (!videoStreamUrl || !videoEnabled) {
@@ -209,6 +222,26 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true, clock
       }
     };
   }, [videoStreamUrl, videoEnabled]);
+
+  /** Draws the frame small and measures its dark edges. */
+  const checkBars = (source: CanvasImageSource, frameW: number, frameH: number) => {
+    if (typeof document === 'undefined') return null;
+    const w = 128;
+    const h = Math.max(16, Math.round((w * frameH) / frameW));
+    let c = barCanvasRef.current;
+    if (!c) {
+      c = document.createElement('canvas');
+      barCanvasRef.current = c;
+    }
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+    }
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(source, 0, 0, w, h);
+    return detectFrameBars(ctx.getImageData(0, 0, w, h).data, w, h);
+  };
 
   // Main rendering loop (requestAnimationFrame)
   useEffect(() => {
@@ -292,9 +325,15 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true, clock
         lastFrameTimeRef.current = now;
         totalFramesRenderedRef.current++;
 
+        if (isNewFrame && now - lastBarCheckRef.current >= BAR_CHECK_MS) {
+          lastBarCheckRef.current = now;
+          barsRef.current = mergeFrameBars(barsRef.current, checkBars(source, frameW, frameH));
+        }
+        const crop = frameCrop(barsRef.current, frameW, frameH);
+
         const curW = containerSizeRef.current.width || 1920;
         const curH = containerSizeRef.current.height || 1080;
-        const geo = computeFittedVideoGeometry(curW, curH, frameW, frameH);
+        const geo = computeFittedVideoGeometry(curW, curH, crop.w, crop.h);
         const geoKey = `${geo.x},${geo.y},${geo.w},${geo.h}`;
         const geoChanged = geoKey !== lastGeoKeyRef.current;
         lastGeoKeyRef.current = geoKey;
@@ -308,7 +347,7 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true, clock
           }
           const fgCtx = fgCanvas.getContext('2d');
           if (fgCtx) {
-            fgCtx.drawImage(source, 0, 0, geo.w, geo.h);
+            fgCtx.drawImage(source, crop.x, crop.y, crop.w, crop.h, 0, 0, geo.w, geo.h);
             fadeVideoEdges(fgCtx, geo);
           }
 
@@ -346,7 +385,8 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true, clock
                 frameH,
                 !backdropStartedRef.current,
                 reducedMotionRef.current,
-                alpha
+                alpha,
+                crop
               );
               if (drew) {
                 backdropStartedRef.current = true;

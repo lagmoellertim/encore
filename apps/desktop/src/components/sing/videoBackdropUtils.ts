@@ -86,7 +86,9 @@ export function drawSoftBlurFrame(
   isFirstFrame: boolean,
   reducedMotion: boolean,
   /** How much of the new frame to blend in; 5% suits one frame at 60 Hz. */
-  alpha = 0.05
+  alpha = 0.05,
+  /** The part of the frame to use, without baked-in black bars. */
+  crop: { x: number; y: number; w: number; h: number } = { x: 0, y: 0, w: videoW, h: videoH }
 ): boolean {
   if (reducedMotion && !isFirstFrame) {
     return false;
@@ -94,9 +96,9 @@ export function drawSoftBlurFrame(
 
   const targetW = 160;
   const targetH = 90;
-  const s = Math.max(targetW / videoW, targetH / videoH);
-  const dw = videoW * s;
-  const dh = videoH * s;
+  const s = Math.max(targetW / crop.w, targetH / crop.h);
+  const dw = crop.w * s;
+  const dh = crop.h * s;
   const dx = (targetW - dw) / 2;
   const dy = (targetH - dh) / 2;
 
@@ -106,7 +108,7 @@ export function drawSoftBlurFrame(
   } else {
     ctx.globalAlpha = 1.0;
   }
-  ctx.drawImage(imageSource, dx, dy, dw, dh);
+  ctx.drawImage(imageSource, crop.x, crop.y, crop.w, crop.h, dx, dy, dw, dh);
   ctx.restore();
   return true;
 }
@@ -202,4 +204,90 @@ export function fadeVideoEdges(ctx: CanvasRenderingContext2D, geo: FittedVideoGe
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, geo.w, geo.h);
   ctx.restore();
+}
+
+/**
+ * Black bars baked into a video's frames, as shares of its height (taken off top and bottom
+ * each) and width (left and right each). null on an axis: not known yet.
+ */
+export interface FrameBars {
+  y: number | null;
+  x: number | null;
+}
+
+/** Brightest a bar pixel may be (0–255 luma): JPEG noise lifts true black to about 20. */
+const BAR_MAX_LUMA = 32;
+/** How bright the middle of the frame must be on average to judge it at all. */
+const CONTENT_MIN_LUMA = 24;
+/** Bars thinner than this are left alone; darker edges than this say nothing about bars. */
+const BAR_MIN = 0.02;
+const BAR_MAX = 0.3;
+
+/**
+ * Measures the dark edges of a frame, from a small RGBA copy of it (about 128 px wide).
+ *
+ * Many music videos are wide films stored in a 16:9 file with black above and below. Fitted
+ * as they are, the soft blur behind them shows those bars as black and the edge fade starts in
+ * them, so a dark band ends in a fade well inside the picture.
+ *
+ * A bar is black in every frame and on both sides, so the thinner dark edge of a frame is the
+ * most a bar can be. Returns null for a frame too dark to judge.
+ */
+export function detectFrameBars(data: Uint8ClampedArray, w: number, h: number): FrameBars | null {
+  const luma = (i: number) => 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+
+  let middle = 0;
+  let count = 0;
+  for (let y = Math.floor(h * 0.35); y < Math.ceil(h * 0.65); y++) {
+    for (let x = Math.floor(w * 0.35); x < Math.ceil(w * 0.65); x++) {
+      middle += luma((y * w + x) * 4);
+      count++;
+    }
+  }
+  if (count === 0 || middle / count < CONTENT_MIN_LUMA) return null;
+
+  const rowDark = (y: number) => {
+    for (let x = 0; x < w; x++) if (luma((y * w + x) * 4) > BAR_MAX_LUMA) return false;
+    return true;
+  };
+  const colDark = (x: number) => {
+    for (let y = 0; y < h; y++) if (luma((y * w + x) * 4) > BAR_MAX_LUMA) return false;
+    return true;
+  };
+  const run = (len: number, dark: (i: number) => boolean, fromEnd: boolean) => {
+    let n = 0;
+    while (n < len && dark(fromEnd ? len - 1 - n : n)) n++;
+    return n;
+  };
+  const side = (len: number, dark: (i: number) => boolean): number | null => {
+    const n = Math.min(run(len, dark, false), run(len, dark, true));
+    if (n === 0) return 0;
+    // The row where the picture starts is part dark from compression, so take it too.
+    const bar = (n + 1) / len;
+    return bar > BAR_MAX ? null : bar;
+  };
+
+  return { y: side(h, rowDark), x: side(w, colDark) };
+}
+
+/**
+ * Settles the bars over a song: they only ever get thinner, since a bar is black in every
+ * frame while a dark patch of scene that looked like one lights up sooner or later.
+ */
+export function mergeFrameBars(known: FrameBars, seen: FrameBars | null): FrameBars {
+  if (!seen) return known;
+  const min = (a: number | null, b: number | null) =>
+    a === null ? b : b === null ? a : Math.min(a, b);
+  return { y: min(known.y, seen.y), x: min(known.x, seen.x) };
+}
+
+/** The part of a frame to show once its bars are cut off, in frame pixels. */
+export function frameCrop(
+  bars: FrameBars,
+  frameW: number,
+  frameH: number
+): { x: number; y: number; w: number; h: number } {
+  const by = bars.y !== null && bars.y >= BAR_MIN ? Math.round(bars.y * frameH) : 0;
+  const bx = bars.x !== null && bars.x >= BAR_MIN ? Math.round(bars.x * frameW) : 0;
+  return { x: bx, y: by, w: frameW - 2 * bx, h: frameH - 2 * by };
 }

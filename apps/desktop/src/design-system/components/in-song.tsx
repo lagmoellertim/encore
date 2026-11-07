@@ -1,4 +1,4 @@
-import { memo, type Key, type ReactNode } from 'react';
+import { memo, useLayoutEffect, useRef, useState, type Key, type ReactNode } from 'react';
 import { clamp, cx, micColor, type MicColor, type MicNumber, type Part, type Rating } from '../lib';
 import { Icon } from './foundations';
 
@@ -249,9 +249,55 @@ export interface LyricLineProps {
   className?: string;
 }
 
+/** Room the lead-in dots take left of the line: three 16 px dots, two 9 px gaps, 22 px off. */
+const LEAD_ROOM = 88;
+/** A line shrinks to this share of its size on one line before it may wrap instead. */
+const MIN_ONE_LINE = 0.75;
+/** Balanced wrapping breaks only between words, so two lines never split the width evenly. */
+const WRAP_SLACK = 0.85;
+
+interface LyricFit {
+  scale: number;
+  wrap: boolean;
+  nextScale: number;
+}
+
+/** One word of the line: its syllables, which never break apart. */
+interface LyricWord {
+  syllables: { text: string; wipe: number }[];
+}
+
+/** Groups syllables into words, keeping the spaces between them outside the words. */
+function lyricWords(syllables: LyricLineProps['syllables']): (LyricWord | ' ')[] {
+  const out: (LyricWord | ' ')[] = [];
+  let word: LyricWord | null = null;
+  const space = () => {
+    word = null;
+    if (out.length > 0 && out[out.length - 1] !== ' ') out.push(' ');
+  };
+  for (const s of syllables) {
+    const wipe = clamp(s.wipe ?? 0, 0, 1);
+    if (/^\s/.test(s.text)) space();
+    const core = s.text.trim();
+    if (core) {
+      if (!word) {
+        word = { syllables: [] };
+        out.push(word);
+      }
+      word.syllables.push({ text: core, wipe });
+    }
+    if (/\s$/.test(s.text) && core) space();
+  }
+  if (out[out.length - 1] === ' ') out.pop();
+  return out;
+}
+
 /**
  * Current line large with a lime syllable wipe; next line small.
  * No box background, text carries a dark edge text-shadow, lead-in dots to the left.
+ *
+ * A line too long for the width shrinks to fit. Once it would drop below 75% of its size, it
+ * wraps onto two balanced lines instead, where the height leaves room for them.
  */
 export function LyricLine({
   syllables,
@@ -263,8 +309,90 @@ export function LyricLine({
   className,
 }: LyricLineProps) {
   const lead = clamp(leadIn, 0, 3);
+  const sectionRef = useRef<HTMLElement>(null);
+  const lineRef = useRef<HTMLParagraphElement>(null);
+  const nextRef = useRef<HTMLParagraphElement>(null);
+  const [fit, setFit] = useState<LyricFit>({ scale: 1, wrap: false, nextScale: 1 });
+  const lineText = syllables.map((s) => s.text).join('');
+
+  useLayoutEffect(() => {
+    const section = sectionRef.current;
+    const line = lineRef.current;
+    if (!section) return;
+
+    const measure = () => {
+      const width = section.clientWidth;
+      if (width <= 0) return;
+      let scale = 1;
+      let wrap = false;
+      let nextScale = 1;
+
+      const nextEl = nextRef.current;
+      if (nextEl) {
+        const base = nextSize ?? parseFloat(getComputedStyle(nextEl).fontSize);
+        nextEl.style.fontSize = `${base}px`;
+        const natural = nextEl.scrollWidth;
+        nextScale = natural > width ? width / natural : 1;
+        nextEl.style.fontSize = `${base * nextScale}px`;
+      }
+
+      if (line && lineText.trim()) {
+        const base = size ?? parseFloat(getComputedStyle(line).fontSize);
+        const avail = width - 2 * LEAD_ROOM;
+        line.classList.remove('is-wrap');
+        line.style.maxWidth = `${avail}px`;
+        line.style.fontSize = `${base}px`;
+        const natural = line.scrollWidth;
+        const oneLine = natural > avail ? avail / natural : 1;
+        scale = oneLine;
+        if (oneLine < MIN_ONE_LINE) {
+          const lineH = parseFloat(getComputedStyle(line).lineHeight) || base * 1.12;
+          const nextH = nextEl ? nextEl.offsetHeight + 6 : 0;
+          const byHeight = (section.clientHeight - nextH) / (2 * lineH);
+          const twoLines = Math.min(1, byHeight, ((2 * avail) / natural) * WRAP_SLACK);
+          // Try it: the words decide where the break falls, so step down until two lines fit.
+          line.classList.add('is-wrap');
+          for (let s = twoLines; s > oneLine; s *= 0.94) {
+            line.style.fontSize = `${base * s}px`;
+            const fitsWidth = line.scrollWidth <= avail + 1;
+            const fitsHeight = line.offsetHeight <= 2 * lineH * s + 2;
+            if (fitsWidth && fitsHeight) {
+              scale = s;
+              wrap = true;
+              break;
+            }
+          }
+        }
+        line.classList.toggle('is-wrap', wrap);
+        line.style.fontSize = `${base * scale}px`;
+        line.style.maxWidth = wrap ? `${avail}px` : '';
+      }
+
+      setFit((f) =>
+        f.scale === scale && f.wrap === wrap && f.nextScale === nextScale
+          ? f
+          : { scale, wrap, nextScale }
+      );
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(section);
+    let live = true;
+    // Web fonts measure differently from the fallback, so measure again once they are in.
+    document.fonts?.ready.then(() => live && measure());
+    return () => {
+      live = false;
+      ro.disconnect();
+    };
+  }, [lineText, next, size, nextSize, height]);
+
+  const lineSize = size ? size * fit.scale : undefined;
+  const words = lyricWords(syllables);
+
   return (
     <section
+      ref={sectionRef}
       className={cx('ah-lyrics', className)}
       aria-live="polite"
       aria-label="Lyrics"
@@ -277,22 +405,38 @@ export function LyricLine({
             <i key={k} className={cx('ah-lead-dot', lead >= k && 'is-on')} />
           ))}
         </div>
-        <p className="ah-lyrics-line" style={size ? { fontSize: size } : undefined}>
-          {syllables.map((s, i) => {
-            const w = Math.round(clamp(s.wipe ?? 0, 0, 1) * 100);
-            return (
-              <span key={i} className="ah-syl">
-                {s.text}
-                <span aria-hidden="true" style={{ width: `${w}%` }}>
-                  {s.text}
-                </span>
+        <p
+          ref={lineRef}
+          className={cx('ah-lyrics-line', fit.wrap && 'is-wrap')}
+          style={lineSize ? { fontSize: lineSize } : undefined}
+        >
+          {words.map((w, i) =>
+            w === ' ' ? (
+              ' '
+            ) : (
+              <span key={i} className="ah-word">
+                {w.syllables.map((s, j) => {
+                  const pct = Math.round(s.wipe * 100);
+                  return (
+                    <span key={j} className="ah-syl">
+                      {s.text}
+                      <span aria-hidden="true" style={{ width: `${pct}%` }}>
+                        {s.text}
+                      </span>
+                    </span>
+                  );
+                })}
               </span>
-            );
-          })}
+            )
+          )}
         </p>
       </div>
       {next ? (
-        <p className="ah-lyrics-next" style={nextSize ? { fontSize: nextSize } : undefined}>
+        <p
+          ref={nextRef}
+          className="ah-lyrics-next"
+          style={nextSize ? { fontSize: nextSize * fit.nextScale } : undefined}
+        >
           {next}
         </p>
       ) : null}
