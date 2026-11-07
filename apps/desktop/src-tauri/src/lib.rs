@@ -45,10 +45,7 @@ pub fn run() {
 
     let audio_engine = karaoke_audio::AudioEngine::new(Some(data_dir))
         .expect("error initializing AudioEngine");
-    audio_engine.set_ui_sound_config(
-        Some(initial_settings.ui_sfx_volume),
-        Some(initial_settings.ui_sfx_muted),
-    );
+    audio_engine.set_ui_sound_config(Some(initial_settings.ui_sfx_volume));
     audio_engine.set_music_gain(initial_settings.music_volume);
 
     let mic_registry = mics::MicRegistry::new(store.clone());
@@ -132,6 +129,7 @@ pub fn run() {
                 commands::library::run_background_scan(bg_handle).await;
             });
 
+            window::apply_window_mode(app.handle(), initial_settings.window_mode);
             if !is_headless {
                 window::show_main(app.handle());
             }

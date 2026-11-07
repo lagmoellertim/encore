@@ -51,7 +51,6 @@ export type SettingsCategory =
   | 'mics'
   | 'players'
   | 'library'
-  | 'latency'
   | 'gameplay'
   | 'controls';
 
@@ -61,8 +60,6 @@ interface ConsoleSettingsDeckProps {
   onChangeMics: (mics: MicConfig[]) => void;
   players: PlayerConfig[];
   onChangePlayers: (players: PlayerConfig[]) => void;
-  latencyOffset: number;
-  onChangeLatency: (ms: number) => void;
   pitchDifficulty: PitchDifficulty;
   onChangePitchDifficulty: (difficulty: PitchDifficulty) => void;
   onLibraryUpdated: () => void;
@@ -76,8 +73,6 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
   onChangeMics,
   players,
   onChangePlayers,
-  latencyOffset,
-  onChangeLatency,
   pitchDifficulty,
   onChangePitchDifficulty,
   onLibraryUpdated,
@@ -128,7 +123,7 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
 
   useEffect(() => {
     fetchAudioDevices().then(setDevices).catch(console.warn);
-    getLibraryFolders().then(setLibraryFolders).catch(console.warn);
+    getLibraryFolders().then((folders) => setLibraryFolders(folders.map((f) => f.path))).catch(console.warn);
 
     let unlisten: (() => void) | undefined;
     micsList().then(syncRegistryMics).catch(console.warn);
@@ -250,12 +245,6 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
       label: 'Microphones & Audio',
       icon: <Mic className="w-5 h-5" />,
       desc: 'Pair USB/XLR microphones, assign audio hardware interfaces, channels, and test live vocal pitch tracking.',
-    },
-    {
-      id: 'latency',
-      label: 'AV Latency Calibration',
-      icon: <Sliders className="w-5 h-5" />,
-      desc: 'Align TV display audio latency so your voice trail matches the notes perfectly.',
     },
     {
       id: 'players',
@@ -691,67 +680,7 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
               </div>
             )}
 
-            {/* 4. AV Latency Sync */}
-            {activeCategory === 'latency' && (
-              <div className="space-y-6">
-                <div className="p-6 rounded-2xl bg-black/40 border border-white/10 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-sm font-black text-white uppercase tracking-wider block">
-                        TV Audio/Visual Latency Offset
-                      </span>
-                      <span className="text-xs text-slate-400">
-                        Compensates for Bluetooth soundbars, HDMI ARC, or TV image processing lag
-                      </span>
-                    </div>
-                    <span className="font-mono text-lg font-black text-cyan-400">
-                      {latencyOffset >= 0 ? `+${latencyOffset}` : latencyOffset} ms
-                    </span>
-                  </div>
-
-                  {/* Stepper Buttons */}
-                  <div className="flex items-center space-x-2">
-                    <button
-                      type="button"
-                      onClick={() => onChangeLatency(latencyOffset - 10)}
-                      className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs cursor-pointer"
-                    >
-                      -10 ms
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onChangeLatency(latencyOffset - 1)}
-                      className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs cursor-pointer"
-                    >
-                      -1 ms
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onChangeLatency(45)}
-                      className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs cursor-pointer"
-                    >
-                      Reset (45 ms)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onChangeLatency(latencyOffset + 1)}
-                      className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs cursor-pointer"
-                    >
-                      +1 ms
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onChangeLatency(latencyOffset + 10)}
-                      className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs cursor-pointer"
-                    >
-                      +10 ms
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 5. Players & Profiles */}
+            {/* Players & Profiles */}
             {activeCategory === 'players' && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between mb-2">
@@ -821,7 +750,7 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
                         if (folder) {
                           await addLibraryFolder(folder);
                           const updated = await getLibraryFolders();
-                          setLibraryFolders(updated);
+                          setLibraryFolders(updated.map((f) => f.path));
                           onLibraryUpdated();
                         }
                       } catch (e) {
@@ -847,7 +776,7 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
                         try {
                           await removeLibraryFolder(folder);
                           const updated = await getLibraryFolders();
-                          setLibraryFolders(updated);
+                          setLibraryFolders(updated.map((f) => f.path));
                           onLibraryUpdated();
                         } catch (e) {
                           console.warn(e);

@@ -8,12 +8,12 @@ import { playUiSound } from '../services/api';
 import { getSettings, updateSettings } from '../hooks/useSettings';
 
 class GameSoundEngine {
-  public setMuted(muted: boolean) {
-    updateSettings({ ui_sfx_muted: muted }).catch(() => {});
+  public setMuted(_muted: boolean) {
+    // Deprecated: UI sfx mute is solely governed by volume <= 0.
   }
 
   public getMuted(): boolean {
-    return getSettings().ui_sfx_muted;
+    return this.getVolume() <= 0;
   }
 
   public setVolume(vol: number) {
@@ -29,7 +29,7 @@ class GameSoundEngine {
    * Subtle tick for D-Pad / Arrow navigation
    */
   public playNavigate() {
-    if (this.getMuted() || this.getVolume() <= 0) return;
+    if (this.getVolume() <= 0) return;
     playUiSound('navigate').catch(() => {});
   }
 
@@ -37,7 +37,7 @@ class GameSoundEngine {
    * Crisp, punchy blip for Confirm / Select (A / Enter)
    */
   public playConfirm() {
-    if (this.getMuted() || this.getVolume() <= 0) return;
+    if (this.getVolume() <= 0) return;
     playUiSound('confirm').catch(() => {});
   }
 
@@ -45,7 +45,7 @@ class GameSoundEngine {
    * Deep soft thud for Cancel / Back (B / Escape)
    */
   public playCancel() {
-    if (this.getMuted() || this.getVolume() <= 0) return;
+    if (this.getVolume() <= 0) return;
     playUiSound('cancel').catch(() => {});
   }
 
@@ -53,7 +53,7 @@ class GameSoundEngine {
    * Smooth tonal whoosh for switching tabs / bumpers (LB / RB)
    */
   public playTabSwitch() {
-    if (this.getMuted() || this.getVolume() <= 0) return;
+    if (this.getVolume() <= 0) return;
     playUiSound('tab').catch(() => {});
   }
 
@@ -61,7 +61,7 @@ class GameSoundEngine {
    * Triumphant chime for launching the song / ready up
    */
   public playStartShow() {
-    if (this.getMuted() || this.getVolume() <= 0) return;
+    if (this.getVolume() <= 0) return;
     playUiSound('start').catch(() => {});
   }
 
@@ -69,7 +69,7 @@ class GameSoundEngine {
    * Quick pleasant click for toggle switches or steppers
    */
   public playToggle() {
-    if (this.getMuted() || this.getVolume() <= 0) return;
+    if (this.getVolume() <= 0) return;
     playUiSound('toggle').catch(() => {});
   }
 }

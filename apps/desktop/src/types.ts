@@ -58,6 +58,8 @@ export type {
   PadDevicesEvent,
   PadFamily,
   PadInputEvent,
+  LibraryFolderInfo,
+  WindowMode,
 } from './ipc';
 
 export type { AudioEngineState, BusGains } from './ipc/debug_bindings';

@@ -1094,7 +1094,6 @@ impl EngineInner {
         let music_gain = f32::from_bits(self.music_gain.load(Ordering::Relaxed));
         let preview_gain = f32::from_bits(self.preview_gain.load(Ordering::Relaxed));
         let sfx_gain = f32::from_bits(self.sfx_gain.load(Ordering::Relaxed));
-        let sfx_muted = self.sfx_muted.load(Ordering::Relaxed);
 
         let num_frames = data.len() / 2;
 
@@ -1166,7 +1165,7 @@ impl EngineInner {
             let prev_r = prev_raw_r * preview_gain;
 
             // --- C. SFX Bus ---
-            let (sfx_raw_l, sfx_raw_r) = if sfx_muted { (0.0, 0.0) } else { sfx_guard.render_frame() };
+            let (sfx_raw_l, sfx_raw_r) = if sfx_gain <= 0.0 { (0.0, 0.0) } else { sfx_guard.render_frame() };
             let sfx_l = sfx_raw_l * sfx_gain;
             let sfx_r = sfx_raw_r * sfx_gain;
 
@@ -1599,7 +1598,7 @@ impl AudioEngine {
     }
 
     pub fn play_ui_sound(&self, kind: UiSoundKind) {
-        if self.inner.sfx_muted.load(Ordering::Relaxed) {
+        if f32::from_bits(self.inner.sfx_gain.load(Ordering::Relaxed)) <= 0.0 {
             return;
         }
         let buf = self.inner.ui_sounds.read().get(kind);
@@ -1608,12 +1607,9 @@ impl AudioEngine {
         }
     }
 
-    pub fn set_ui_sound_config(&self, volume: Option<f32>, muted: Option<bool>) {
+    pub fn set_ui_sound_config(&self, volume: Option<f32>) {
         if let Some(vol) = volume {
             self.inner.sfx_gain.store(vol.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
-        }
-        if let Some(m) = muted {
-            self.inner.sfx_muted.store(m, Ordering::Relaxed);
         }
     }
 
