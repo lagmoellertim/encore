@@ -23,6 +23,8 @@ import {
   MicPitchEvent,
   MicsChangedEvent,
   MicListenRequest,
+  FreeInputTarget,
+  FirstVoiceResult,
   PitchResult,
   ChannelRoute,
   MediaSessionInfo,
@@ -484,7 +486,7 @@ export async function micFirstVoice(
   leaseId: string,
   timeoutMs: number = 5000,
   exclude: number[] = []
-): Promise<number> {
+): Promise<FirstVoiceResult> {
   if (isTauri()) {
     return await unwrap(commands.micFirstVoice(leaseId, timeoutMs, exclude));
   }

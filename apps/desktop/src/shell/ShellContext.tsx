@@ -214,7 +214,9 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       lastLevelsTimeRef.current = Date.now();
       const map: Record<number, number> = {};
       for (const item of e.payload) {
-        map[item.number] = item.rms;
+        if (item.number != null) {
+          map[item.number] = item.rms;
+        }
       }
       setMicLevels(map);
     }).then((fn) => {
