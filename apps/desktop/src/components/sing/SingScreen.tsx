@@ -81,8 +81,10 @@ export function SingScreen({ setup }: SingScreenProps) {
 
   const hasVocals = session.guideVocal;
 
+  // The count-in is 3 s long, so it never shows more than 3: a playhead reported a moment
+  // before the seek target (or a tick from before the seek) used to show a 4.
   const countRemaining = countUntilMs
-    ? Math.max(0, Math.ceil((countUntilMs - positionMs) / 1000))
+    ? Math.min(3, Math.max(0, Math.ceil((countUntilMs - positionMs) / 1000)))
     : 0;
 
   const layoutSingers: LayoutSinger[] = useMemo(() => {

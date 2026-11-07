@@ -829,10 +829,55 @@ pub fn open_audio_streams_from<P: AsRef<Path>, Q: AsRef<Path>>(
     pitch_shift_semitones: i32,
     start_ms: f64,
 ) -> Result<(StreamingAudio, Option<StreamingAudio>)> {
-    let (sample_rate, raw_b) = decode_all_interleaved(backing_path.as_ref())?;
-    let raw_v = vocals_path.and_then(|vp| decode_all_interleaved(vp.as_ref()).ok().map(|(_, v)| v));
-    let with_vocals = raw_v.is_some();
-    let raw_v = raw_v.unwrap_or_default();
+    let raw = RawSongAudio::decode(backing_path.as_ref(), vocals_path.as_ref().map(|v| v.as_ref()))?;
+    Ok(open_audio_streams_from_raw(&raw, pitch_shift_semitones, start_ms))
+}
+
+/// A song's decoded, untransposed audio. Kept by the player so a key change only shifts, without
+/// decoding the files again (that took over a second for a 4-minute song with a vocal stem).
+#[derive(Clone)]
+pub struct RawSongAudio {
+    pub sample_rate: u32,
+    pub backing: Arc<Vec<f32>>,
+    pub vocals: Option<Arc<Vec<f32>>>,
+}
+
+impl RawSongAudio {
+    /// Decodes backing and vocal stem side by side.
+    pub fn decode(backing_path: &Path, vocals_path: Option<&Path>) -> Result<Self> {
+        let vocals_path = vocals_path.map(Path::to_path_buf);
+        let vocals = std::thread::spawn(move || {
+            vocals_path.and_then(|vp| decode_all_interleaved(vp).ok().map(|(_, v)| Arc::new(v)))
+        });
+        let (sample_rate, backing) = decode_all_interleaved(backing_path)?;
+        let vocals = vocals.join().unwrap_or(None);
+        Ok(Self { sample_rate, backing: Arc::new(backing), vocals })
+    }
+
+    /// The audio a stream already holds, once it is fully decoded and untransposed.
+    pub fn from_streams(backing: &StreamingAudio, vocals: Option<&StreamingAudio>) -> Option<Self> {
+        let done = |s: &StreamingAudio| s.is_finished.load(Ordering::Acquire);
+        if !done(backing) || !vocals.map_or(true, done) {
+            return None;
+        }
+        Some(Self {
+            sample_rate: backing.sample_rate,
+            backing: Arc::new(backing.samples.read().clone()),
+            vocals: vocals.map(|v| Arc::new(v.samples.read().clone())),
+        })
+    }
+}
+
+/// Like [`open_audio_streams_from`], from audio that is already decoded.
+pub fn open_audio_streams_from_raw(
+    raw: &RawSongAudio,
+    pitch_shift_semitones: i32,
+    start_ms: f64,
+) -> (StreamingAudio, Option<StreamingAudio>) {
+    let sample_rate = raw.sample_rate;
+    let raw_b = Arc::clone(&raw.backing);
+    let with_vocals = raw.vocals.is_some();
+    let raw_v = raw.vocals.clone().unwrap_or_default();
 
     let span = (raw_b.len() / 2).max(raw_v.len() / 2);
     let backing = OffsetTarget::new(raw_b.len() / 2);
@@ -856,18 +901,19 @@ pub fn open_audio_streams_from<P: AsRef<Path>, Q: AsRef<Path>>(
     );
 
     std::thread::spawn(move || {
-        while tail.step(&raw_b, &raw_v, &backing, &vocals) {}
+        let (raw_b, raw_v) = (&raw_b[..], &raw_v[..]);
+        while tail.step(raw_b, raw_v, &backing, &vocals) {}
         tail.finish(&backing, &vocals);
 
         let mut head = ShiftJob::new(sample_rate, pitch_shift_semitones, with_vocals, 0, from, false);
-        while head.step(&raw_b, &raw_v, &backing, &vocals) {}
+        while head.step(raw_b, raw_v, &backing, &vocals) {}
         head.finish(&backing, &vocals);
 
         backing.finished.store(true, Ordering::SeqCst);
         vocals.finished.store(true, Ordering::SeqCst);
     });
 
-    Ok(streams)
+    streams
 }
 
 /// Opens backing and vocal audio streams with phase-locked 4-channel pitch shifting.
@@ -1088,6 +1134,10 @@ pub struct MediaPlaybackManager {
     session: Arc<crate::engine::SongSession>,
     video: Option<crate::video::VideoEngine>,
     params: MediaPlaybackParams,
+    /// The key the session's audio is in.
+    pitch: i32,
+    /// Untransposed audio, kept after the first key change.
+    raw: Option<RawSongAudio>,
 }
 
 impl MediaPlaybackManager {
@@ -1198,7 +1248,49 @@ impl MediaPlaybackManager {
             session,
             video,
             params,
+            pitch: st,
+            raw: None,
         })
+    }
+
+    /// Changes the key without stopping anything: new transposed audio, shifted from the
+    /// playhead first, goes into the running session. The video keeps its stream and its clock,
+    /// so the screen's connection to it stays valid.
+    pub async fn set_key(&mut self, pitch_shift_semitones: i32) -> Result<()> {
+        let position_ms = self.session.get_position_ms();
+        // Untransposed audio: kept from an earlier key change, or what the song plays in its own
+        // key, or decoded from the files as a last resort.
+        let cached = self.raw.clone().or_else(|| {
+            (self.pitch == 0)
+                .then(|| RawSongAudio::from_streams(&self.session.backing, self.session.vocals.as_ref()))
+                .flatten()
+        });
+        let backing_path = self.params.backing_path.clone();
+        let vocals_path = self.params.vocals_path.clone();
+        let (raw, (backing, vocals)) = tokio::task::spawn_blocking(move || -> Result<_> {
+            let raw = match cached {
+                Some(raw) => raw,
+                None => RawSongAudio::decode(Path::new(&backing_path), vocals_path.as_deref().map(Path::new))?,
+            };
+            let streams = open_audio_streams_from_raw(&raw, pitch_shift_semitones, position_ms);
+            Ok((raw, streams))
+        })
+        .await
+        .context("Task join error opening transposed audio streams")??;
+        self.raw = Some(raw);
+        self.pitch = pitch_shift_semitones;
+
+        if backing.sample_rate != self.session.sample_rate {
+            anyhow::bail!(
+                "transposed audio has sample rate {} instead of {}",
+                backing.sample_rate,
+                self.session.sample_rate
+            );
+        }
+        let session = Arc::new(self.session.with_audio(backing, vocals));
+        self.engine.attach_song(Arc::clone(&session));
+        self.session = session;
+        Ok(())
     }
 
     pub fn params(&self) -> &MediaPlaybackParams {

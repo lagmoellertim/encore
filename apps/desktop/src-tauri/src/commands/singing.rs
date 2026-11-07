@@ -73,7 +73,6 @@ pub fn validate_key_shift(key_shift: i32) -> Result<(), AppError> {
 #[tauri::command]
 #[specta::specta]
 pub async fn sing_session_set_key(
-    app: AppHandle,
     state: State<'_, AppState>,
     key_shift: i32,
 ) -> Result<(), AppError> {
@@ -88,28 +87,14 @@ pub async fn sing_session_set_key(
         }
     }
 
-    let playback_info = {
-        let player_lock = state.media_player.lock().await;
-        player_lock.as_ref().map(|p| {
-            let params = p.params().clone();
-            let st = p.state();
-            (params, st.position_ms, st.vocal_volume)
-        })
-    };
-
-    if let Some((params, current_ms, vocal_vol)) = playback_info {
-        crate::commands::playback::start_media_playback_inner(
-            &app,
-            &state,
-            params.backing_path,
-            params.vocals_path,
-            params.video_path_or_url,
-            params.videogap_ms,
-            Some(vocal_vol),
-            Some(current_ms),
-            Some(key_shift),
-        )
-        .await?;
+    // Swap the transposed audio into the running player. Restarting the player gave the video a
+    // new stream that the screen never connected to, so the picture froze for good.
+    let mut player_lock = state.media_player.lock().await;
+    if let Some(player) = player_lock.as_mut() {
+        player
+            .set_key(key_shift)
+            .await
+            .map_err(|e| AppError::internal(format!("Failed to change key: {:#}", e)))?;
     }
 
     Ok(())

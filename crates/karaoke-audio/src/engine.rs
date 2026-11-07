@@ -913,6 +913,21 @@ impl SongSession {
         }
     }
 
+    /// The same session playing other audio: same playhead, play state and vocal level, so the
+    /// clock the video follows doesn't change. Used for a key change.
+    pub fn with_audio(&self, backing: StreamingAudio, vocals: Option<StreamingAudio>) -> Self {
+        Self {
+            sample_rate: self.sample_rate,
+            backing,
+            vocals,
+            vocal_gain: Arc::clone(&self.vocal_gain),
+            current_frame: Arc::clone(&self.current_frame),
+            read_pos: Arc::clone(&self.read_pos),
+            is_playing: Arc::clone(&self.is_playing),
+            is_finished: Arc::clone(&self.is_finished),
+        }
+    }
+
     pub fn clock(&self) -> AudioClock {
         AudioClock {
             current_frame: Arc::clone(&self.current_frame),
