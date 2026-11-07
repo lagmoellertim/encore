@@ -55,11 +55,15 @@ export const commands = {
 	singSessionStop: () => typedError<null, AppError>(__TAURI_INVOKE("sing_session_stop")),
 	singSessionRestart: () => typedError<null, AppError>(__TAURI_INVOKE("sing_session_restart")),
 	resultGet: (id: string) => typedError<SingSessionResult, AppError>(__TAURI_INVOKE("result_get", { id })),
+	latencyCalibrateStart: (deviceIds: string[]) => typedError<null, AppError>(__TAURI_INVOKE("latency_calibrate_start", { deviceIds })),
+	latencyCalibrateCancel: () => typedError<null, AppError>(__TAURI_INVOKE("latency_calibrate_cancel")),
 };
 
 /** Events */
 export const events = {
 	audioOutputState: makeEvent<AudioOutputStateEvent, AudioOutputStateEvent>("audio_output_state"),
+	latencyCalibrationClick: makeEvent<LatencyCalibrationClickEvent, LatencyCalibrationClickEvent>("latency_calibration_click"),
+	latencyCalibrationResult: makeEvent<LatencyCalibrationResultEvent, LatencyCalibrationResultEvent>("latency_calibration_result"),
 	libraryScanProgress: makeEvent<LibraryScanProgressEvent, LibraryScanProgressEvent>("library_scan_progress"),
 	micLevels: makeEvent<MicLevelsEvent, MicLevelsEvent>("mic_levels"),
 	micPitch: makeEvent<MicPitchEvent, MicPitchEvent>("mic_pitch"),
@@ -125,6 +129,15 @@ export type BpmChange = {
 
 export type ConfirmButton = "auto" | "bottom" | "right";
 
+export type DeviceCalibrationResult = {
+	device_id: string,
+	median_ms: number | null,
+	clicks_heard: number,
+	spread_ms: number | null,
+	good: boolean,
+	reason: string | null,
+};
+
 export type Difficulty = "easy" | "normal" | "medium" | "hard" | "strict";
 
 export type FirstVoiceResult = {
@@ -151,6 +164,15 @@ export type GlitchInfo = {
 };
 
 export type LaneMode = "part" | "mic";
+
+export type LatencyCalibrationClickEvent = {
+	click_index: number,
+	devices: string[],
+};
+
+export type LatencyCalibrationResultEvent = {
+	results: DeviceCalibrationResult[],
+};
 
 export type LibraryFolderInfo = {
 	path: string,

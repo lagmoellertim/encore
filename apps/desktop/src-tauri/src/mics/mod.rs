@@ -1,5 +1,5 @@
 use crate::error::AppError;
-use karaoke_audio::{AudioDeviceInfo, MicPitchStream};
+use karaoke_audio::{AudioDeviceInfo, MicPitchStream, SampleTapCallback};
 use karaoke_core::PitchResult;
 use karaoke_store::{MicRecord, Store};
 use serde::{Deserialize, Serialize};
@@ -418,6 +418,25 @@ impl MicRegistry {
 
     pub fn set_app_handle(&self, handle: AppHandle) {
         *self.app_handle.write() = Some(handle);
+    }
+
+    pub fn set_sample_tap(
+        &self,
+        device_id: &str,
+        channel: u32,
+        tap: Option<SampleTapCallback>,
+    ) {
+        let inner = self.inner.lock();
+        if let Some(active) = inner.streams.get(&(device_id.to_string(), channel)) {
+            active.stream.set_sample_tap(tap);
+        }
+    }
+
+    pub fn clear_all_sample_taps(&self) {
+        let inner = self.inner.lock();
+        for active in inner.streams.values() {
+            active.stream.set_sample_tap(None);
+        }
     }
 
     /// Update available audio devices from device watcher and emit mics_changed if statuses changed.
