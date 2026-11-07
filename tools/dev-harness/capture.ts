@@ -35,6 +35,8 @@ interface Screen {
   /** Elements that have to cover the whole window. */
   mustFillWindow?: string[];
   steps: Step[];
+  customStart?: () => Promise<tools.AppStartOptions>;
+  onBeforeSteps?: () => Promise<void>;
 }
 
 const SETTLE_MS = 1000;
@@ -317,6 +319,117 @@ const screens: Record<string, Screen> = {
       },
     ],
   },
+  sing: {
+    library_size: 1,
+    references: 'docs/screens/references/sing',
+    customStart: async () => {
+      const fixtureAudio = path.resolve('crates/karaoke-audio/tests/fixtures/synthesized_test.wav');
+      if (!fs.existsSync(fixtureAudio)) {
+        throw new Error(`Fixture audio not found at ${fixtureAudio}`);
+      }
+
+      const testDataDir = path.resolve('target/dev-harness/data-dirs/capture-sing');
+      fs.rmSync(testDataDir, { recursive: true, force: true });
+      fs.mkdirSync(testDataDir, { recursive: true });
+
+      const testSongsDir = path.resolve('target/dev-harness/test-sing-songs');
+      fs.rmSync(testSongsDir, { recursive: true, force: true });
+      fs.mkdirSync(testSongsDir, { recursive: true });
+
+      const songDir = path.join(testSongsDir, '000 - Sing Capture Song');
+      fs.mkdirSync(songDir, { recursive: true });
+
+      const dummyCover = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        'base64'
+      );
+      fs.writeFileSync(path.join(songDir, 'cover.png'), dummyCover);
+      fs.copyFileSync(fixtureAudio, path.join(songDir, 'audio.wav'));
+
+      const chartContent = `#TITLE:Sing Capture Song
+#ARTIST:Aura Stars
+#MP3:audio.wav
+#COVER:cover.png
+#BPM:120.00
+#GAP:500
+#GENRE:Test
+#YEAR:2026
+#LANGUAGE:English
+: 0 8 21 NoteA
+- 8
+* 8 8 12 NoteC
+E
+`;
+      fs.writeFileSync(path.join(songDir, '000 - Sing Capture Song.txt'), chartContent);
+
+      return {
+        data_dir: testDataDir,
+        library_dir: testSongsDir,
+        fake_mics: [fixtureAudio],
+        rebuild: false,
+      };
+    },
+    onBeforeSteps: async () => {
+      const devices = await tools.audioDevices();
+      const fakeDev = devices.find((d: any) => d.id.startsWith('fake:') || d.name.includes('Fake mic'));
+      if (fakeDev) {
+        await tools.evalJs(`
+          const internals = window.__TAURI_INTERNALS__;
+          await internals.invoke('mic_add', { deviceId: '${fakeDev.id}', channel: 1, color: 'cyan' });
+        `);
+      }
+
+      await tools.waitFor('capture song in library', async () => {
+        const state = await tools.appState();
+        return state.library_song_count > 0;
+      });
+
+      await tools.pressPad({ button: 'south', delay_ms: 100 });
+      await tools.waitFor('get-ready screen', async () => (await tools.readScreen(false)).current_screen === 'get-ready');
+
+      await tools.pressPad({ button: 'south', delay_ms: 0 });
+      await tools.waitFor('sing screen', async () => (await tools.readScreen(false)).current_screen === 'sing');
+      await sleep(500);
+    },
+    steps: [
+      { name: 'sing-gameplay-1920x1080', act: size(1920, 1080) },
+      {
+        name: 'sing-paused',
+        act: async () => {
+          await tools.press({ keys: ['p'], delay_ms: 80 });
+          await sleep(500);
+        },
+      },
+      {
+        name: 'sing-resumed',
+        act: async () => {
+          await tools.press({ keys: ['Enter'], delay_ms: 80 });
+          await sleep(500);
+        },
+      },
+      {
+        name: 'size-1280x720',
+        act: async () => {
+          await tools.evalJs('window.__TAURI_INTERNALS__.invoke("sing_session_seek", { positionMs: 2000 })');
+          await size(1280, 720)();
+        },
+      },
+      {
+        name: 'size-1728x1117',
+        act: async () => {
+          await tools.evalJs('window.__TAURI_INTERNALS__.invoke("sing_session_seek", { positionMs: 2000 })');
+          await size(1728, 1117)();
+        },
+      },
+      {
+        name: 'size-2560x1080',
+        act: async () => {
+          await tools.evalJs('window.__TAURI_INTERNALS__.invoke("sing_session_seek", { positionMs: 2000 })');
+          await size(2560, 1080)();
+        },
+      },
+    ],
+  },
 };
 
 /** Shows the final state of every transition, which a hidden window would otherwise never reach. */
@@ -374,19 +487,32 @@ async function main(): Promise<void> {
   };
 
   try {
-    await tools.appStart({ ...withLibrarySize({ library_size: screen.library_size }), headless: !args.includes('--visible'), muted: true });
+    let startOptions: tools.AppStartOptions = {
+      ...withLibrarySize({ library_size: screen.library_size }),
+      headless: !args.includes('--visible'),
+      muted: true,
+    };
+    if (screen.customStart) {
+      const custom = await screen.customStart();
+      startOptions = { ...startOptions, ...custom, headless: !args.includes('--visible'), muted: true };
+    }
+    await tools.appStart(startOptions);
 
-    await shot({ name: 'first-launch' }, 0);
-    const songs = await tools.waitFor('library scan', async () => {
-      const found = await tools.library(undefined, 1);
-      return found.length > 0 ? found : false;
-    }, 60000, 500);
-    await sleep(SETTLE_MS);
-    const { visible_text } = await tools.readScreen(true);
-    if (!visible_text?.includes(songs[0].title)) {
-      notes.push('The screen showed no songs after the scan finished, until it was reloaded. A real user would see this.');
-      await tools.evalJs('location.reload()');
-      await sleep(3000);
+    if (screen.onBeforeSteps) {
+      await screen.onBeforeSteps();
+    } else {
+      await shot({ name: 'first-launch' }, 0);
+      const songs = await tools.waitFor('library scan', async () => {
+        const found = await tools.library(undefined, 1);
+        return found.length > 0 ? found : false;
+      }, 60000, 500);
+      await sleep(SETTLE_MS);
+      const { visible_text } = await tools.readScreen(true);
+      if (!visible_text?.includes(songs[0].title)) {
+        notes.push('The screen showed no songs after the scan finished, until it was reloaded. A real user would see this.');
+        await tools.evalJs('location.reload()');
+        await sleep(3000);
+      }
     }
 
     let index = 1;

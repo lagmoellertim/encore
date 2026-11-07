@@ -3,20 +3,17 @@ import { ControllerHintBar, ControllerHintItem } from '../components/shell/Contr
 import { AmbientBackdrop } from '../components/shell/AmbientBackdrop';
 import { ReadyLobbyScreen } from '../components/songs/ReadyLobbyScreen';
 import { ConsoleSettingsDeck } from '../components/settings/ConsoleSettingsDeck';
-import { GameplayView } from '../components/GameplayView';
 import { ResultsView } from '../components/ResultsView';
 import { useShell } from './ShellContext';
 import { useSettings } from '../hooks/useSettings';
 import { ScopeProvider } from '../input';
-import type { PitchDifficulty, PlayerConfig } from '../types';
+import type { PitchDifficulty } from '../types';
 
 export function LegacyScreenRouter() {
   const {
     route,
     openGetReady,
     startSinging,
-    finishSinging,
-    exitSinging,
     singAgain,
     back,
     mics,
@@ -24,9 +21,6 @@ export function LegacyScreenRouter() {
     players,
     setPlayers,
     loadSongs,
-    micPitchRefs,
-    pitchP1Ref,
-    pitchP2Ref,
   } = useShell();
 
   const { settings, updateSettings } = useSettings();
@@ -54,17 +48,12 @@ export function LegacyScreenRouter() {
     ];
   };
 
-  const defaultP1Config: PlayerConfig = players[0] || { id: 1, name: 'Player 1' };
-  const defaultP2Config: PlayerConfig = players[1] || { id: 2, name: 'Player 2' };
-
   return (
     <>
       {/* Dynamic Ambient Backdrop */}
       <AmbientBackdrop
         coverPath={
-          route.screen === 'sing'
-            ? route.setup.summary.cover
-            : route.screen === 'get-ready'
+          route.screen === 'get-ready'
             ? route.summary?.cover
             : route.screen === 'results'
             ? route.data.summary.cover
@@ -74,35 +63,7 @@ export function LegacyScreenRouter() {
 
       {/* Main Screen Content */}
       <main className="flex-1 flex overflow-hidden relative z-10">
-        {route.screen === 'sing' ? (
-          <GameplayView
-            song={route.setup.song}
-            summary={route.setup.summary}
-            singers={route.setup.singers}
-            micPitchRefs={micPitchRefs}
-            pitchP1Ref={pitchP1Ref}
-            pitchP2Ref={pitchP2Ref}
-            isMultiplayer={route.setup.isMultiplayer ?? (route.setup.singers.length > 1)}
-            p1Config={route.setup.singers[0]?.player || defaultP1Config}
-            p2Config={route.setup.singers[1]?.player || defaultP2Config}
-            onFinishMatch={(results) => {
-              finishSinging({
-                resultId: results.resultId,
-                songId: route.setup.songId,
-                results,
-                summary: route.setup.summary,
-                song: route.setup.song,
-                singers: route.setup.singers,
-                transposition: route.setup.transposition,
-              });
-            }}
-            onExit={exitSinging}
-            transposition={route.setup.transposition ?? 0}
-            octaveTolerance={true}
-            pitchDifficulty={pitchDifficulty}
-            onUpdatePitchDifficulty={handlePitchDifficultyChange}
-          />
-        ) : route.screen === 'results' ? (
+        {route.screen === 'results' ? (
           <ResultsView
             results={route.data.results}
             summary={route.data.summary}

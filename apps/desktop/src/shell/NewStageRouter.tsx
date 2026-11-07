@@ -4,6 +4,7 @@ import { useSettings } from '../hooks/useSettings';
 import { useShell } from './ShellContext';
 import type { ScreenRoute, TabRoute } from './types';
 import { LibraryScreen } from '../components/library/LibraryScreen';
+import { SingScreen } from '../components/sing/SingScreen';
 
 interface NewStageRouterProps {
   route: ScreenRoute;
@@ -93,6 +94,8 @@ export function NewStageRouter({ route }: NewStageRouterProps) {
       <div className="w-full h-full relative" data-screen-type="new-stage">
         {route.screen === 'library' ? (
           <LibraryScreen />
+        ) : route.screen === 'sing' ? (
+          <SingScreen setup={route.setup} />
         ) : (
           <Screen
             variant={headerVariant}

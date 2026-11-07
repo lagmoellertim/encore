@@ -71,7 +71,6 @@ export function Shell() {
 
   const isLegacyRoute =
     route.screen === 'get-ready' ||
-    route.screen === 'sing' ||
     route.screen === 'results' ||
     route.screen === 'settings';
 
