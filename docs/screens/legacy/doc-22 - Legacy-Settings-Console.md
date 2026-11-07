@@ -9,6 +9,9 @@ tags:
 ---
 # Screen Spec: Settings Console Deck ⚙️🎛️
 
+> [!NOTE]
+> **Replaced by the [Settings spec](../doc-27%20-%20Settings-Screen-Spec.md)** (approved 2026-11-07). This page describes the current code only, until `ConsoleSettingsDeck` is deleted.
+
 The Settings Console (`ConsoleSettingsDeck.tsx`) provides a 10-foot TV-optimized hardware control center for audio calibration, microphone routing, latency tuning, and song library management.
 
 ---

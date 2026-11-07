@@ -119,7 +119,7 @@ Rules:
 
 - **The header is not in the focus graph**, except the Library's top line, which its spec defines. Up from the top row of content does nothing. Tabs switch only with LB/RB · Q/E · click; the mic strip opens only with Menu · M · click.
 - **Tabs don't wrap.** LB on the first tab and RB on the last do nothing.
-- **Back** pops the top overlay first. With no overlay: on Get songs or Settings → Library; on Library → nothing; on Get Ready → where it was opened from: the Library, or search with its query; on Results → Library (same as *Back to library*). No exit by Back; quitting lives in Settings › About and the window's close button.
+- **Back** pops the top overlay first. With no overlay: on Get songs or Settings → Library; on Library → nothing; on Get Ready → where it was opened from: the Library, or search with its query; on Results → Library (same as *Back to library*). No exit by Back; quitting is the window's close button. In Settings, Back goes from a row to the sections first ([Settings spec](doc-27%20-%20Settings-Screen-Spec.md)).
 - While an overlay is open, LB/RB/Q/E and the screen's shortcuts go to the overlay, never to the screen underneath.
 
 **Hint bar per route** (the screen specs refine their own rows; this is the frame's default):
@@ -129,7 +129,7 @@ Rules:
 | Library | Ⓐ Sing · Ⓧ Favorite · Ⓨ Search · LT/RT A–Z · ⧉ Sort · ☰ Mic check |
 | Library, empty | Ⓐ (focused button's verb) · ☰ Mic check |
 | Get songs (Phase 3) | Ⓐ Details · Ⓨ Search · ☰ Mic check · Ⓑ Back |
-| Settings | Ⓐ Change · ☰ Mic check · Ⓑ Back |
+| Settings | Per focused row, see the [Settings spec](doc-27%20-%20Settings-Screen-Spec.md): ◀▶ Change or Ⓐ (verb) · LT/RT Section · ☰ Mic check · Ⓑ Back |
 | Get Ready | Ⓐ Change · Ⓧ Remove mic · ☰ Mic check · Ⓑ Back |
 | Sing | none |
 | Pause overlay | Ⓐ Select · Ⓑ Resume |

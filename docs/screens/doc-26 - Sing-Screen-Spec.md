@@ -291,7 +291,7 @@ Everything is reachable by pad alone and keyboard alone. The mouse is a convenie
 
 `sing_frame` already carries what the bands need, so the frontend paints fills from `is_hit` and `active_note`. It computes nothing about scoring.
 
-**Settings until Phase 4.** The first Sing build adds a temporary **Lanes** row to `ConsoleSettingsDeck`. Otherwise Per mic couldn't be chosen before Phase 4. Guide vocal needs no temporary row, because the pause menu changes it.
+**Settings.** The first Sing build added a temporary **Lanes** row to `ConsoleSettingsDeck`. The new Settings screen ([Settings spec](doc-27%20-%20Settings-Screen-Spec.md), Phase 2) has Lanes in Gameplay. Guide vocal is only in the pause menu.
 
 ## Removals
 
@@ -349,7 +349,7 @@ Product owner's decisions in bd-p2.9:
 Recommended by the planner and accepted with the approval:
 
 22. A song with no video shows its cover, blurred and still.
-23. The lane setting goes in a temporary row on the current Settings screen until Phase 4.
+23. The lane setting goes in a temporary row on the current Settings screen until the new Settings screen replaces it (moved to Phase 2 on 2026-11-07).
 24. The first build connects to the existing Get Ready and Results screens, so Sing doesn't wait for bd-p2.8 and bd-p2.10.
 25. Restart and Quit ask first. End song saves the score. Quit saves nothing.
 26. A key change applies on resume, from the start of the current line.

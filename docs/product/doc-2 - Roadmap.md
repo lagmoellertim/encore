@@ -105,7 +105,7 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 - **Phase 1: Foundations**
 - **Phase 2: The core loop**
 - **Phase 3: Get Songs**
-- **Phase 4: Settings, Mic check, First run**
+- **Phase 4: Settings, Mic check, First run** (the first new Settings screen and latency calibration moved to Phase 2 on 2026-11-07; Phase 4 adds to them)
 - **Phase 5: Players, guests, profiles, sessions**
 - **Phase 6: v1 hardening**
 - **Later: Bundling and distribution**

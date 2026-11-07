@@ -64,7 +64,7 @@ Every interactive component takes `focused` (draw the lime ring because *your* f
 ### Foundations
 | Component | Notes |
 | --- | --- |
-| `Icon` | 24 px grid, 2.2 px round stroke, `currentColor`. Names in `iconNames`. `play`/`pause` are filled; `heart`/`star` fill with `filled`. Sizes in use: 18 (in-card arrows), 22–26 (chips, nav), 30–36 (buttons, search), 64 (empty states). Decorative unless `label`. Missing an icon? Add its path to the set, same style. |
+| `Icon` | 24 px grid, 2.2 px round stroke, `currentColor`. Names in `iconNames`. `play`/`pause` are filled; `heart`/`star` fill with `filled`. Sizes in use: 18 (in-card arrows), 22–26 (chips, nav), 30–36 (buttons, search), 64 (empty states). Decorative unless `label`. Missing an icon? Add its path to the set, same style. `folder` is planned for Settings. |
 
 ### Input
 | Component | Notes |
@@ -109,7 +109,7 @@ Steam and unknown pads show the Xbox set. A new button goes into `padGlyphs` in 
 | --- | --- |
 | `TabBar` | Category pills with LB/RB (Q/E) glyphs at the ends. 5–8 short labels. Prev/next work from anywhere; changing tab resets grid focus to the first item. |
 | `LetterRail` | No longer used by the Library; remove it when nothing else uses it. A–Z jump list. Letters with no songs are disabled and skipped; the focused song's letter is lime. The one control below 44 px, because it's never the only way. |
-| `SideNav` | Vertical sections (Settings). Current section is an ink block with a lime icon. Reached with Left; LB/RB or Q/E always switch top-level tabs. |
+| `SideNav` | Vertical sections (Settings). Current section is an ink block with a lime icon. Reached with Left or B from a row; LT/RT or PgUp/PgDn switch sections from anywhere on the screen; LB/RB or Q/E always switch top-level tabs. |
 
 ### Songs
 | Component | Notes |
@@ -143,7 +143,9 @@ Steam and unknown pads show the Xbox set. A new button goes into `padGlyphs` in 
 | `Toggle` | On = lime track. `label` required. |
 | `Slider` | −/+ stepper, 0–100 in steps of 10 by default, no drag. Fill turns lime while its row is focused. |
 | `Picker` | ‹ value › for 2–5 named options, with position dots. Wraps. |
-| `SettingRow` | Label left, one control right. One row focused; up/down between rows, left/right changes the value in place. Help goes in a side panel. |
+| `SettingRow` | Label left, one control right. One row focused; up/down between rows, left/right changes the value in place. Help goes in a side panel. Optional `detail` (text right, `ink-soft`), `opens` (adds the `forward` icon), `lead` (icon tile or `MicTag` before the label) and `sub` (a second line), and an action form: leading icon and label only (planned, [Settings spec](../screens/doc-27%20-%20Settings-Screen-Spec.md)). |
+| `MicColorPicker` | ‹ swatch + color name ›, 12 mic colors, no dots, wraps, skips colors other mics use (planned, Settings). |
+| `InputGrid` | An interface's inputs as numbered 56 × 64 cells, 16 per row, each with a thin live level; free, selected, used (mic color dot, dimmed) and lit states (planned, Settings). |
 | `SearchField` | 104 px search input; keyboard types directly. Shows the match count, with a close button in the keyboard and mouse layout (bd-p2.22). |
 | `KeyButton` | On-screen keyboard key, with a compact 72 px size for search (bd-p2.22). Wide keys show the pad shortcut glyph (LT = 123/ABC, RT = Space, X = Delete). |
 | `OnScreenKeyboard` | 4-row, 9-column alphabetical grid with letters and digits layers (planned, bd-p2.22). |
@@ -170,6 +172,7 @@ Components for the [Sing spec](../screens/doc-26%20-%20Sing-Screen-Spec.md):
 | `Panel` | `surface` card, 2 px `line` border, 32 px corners. `tone="sunken"` for a darker well with an overline `label`. |
 | `Menu` | Modal action list (pause menu). Primary item focused on open. Order: continue → change this song → leave. Rows can hold a `Stepper` or `Slider`, with a note line under them. `scrim` dims behind; B/Esc closes. Built on `Overlay`. |
 | `Overlay` | Modal container with scrim, its own focus scope (`ScopeProvider`), B/Esc close, gives focus back on close. Generalises `Menu`. |
+| `ConfirmDialog` | `Overlay` with one sentence naming what's lost, a danger button and Cancel; focus starts on Cancel (planned, Settings). |
 | `Toast` | Non-blocking bottom-right notification inside safe area, 4 s, never takes focus. Suppressed during Sing. |
 | `EmptyState` | Icon + what happened + what to do. Never blame the player. |
 | `Notice` | Inline `warn`/`info` next to what it's about. Say what will happen. Never blocks Start. |

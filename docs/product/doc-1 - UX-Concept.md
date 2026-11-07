@@ -124,7 +124,7 @@ The frame is hidden on **Sing**; Get Ready and Results show a reduced header (no
 | --- | --- | --- |
 | 1. Welcome | Name/logo, "Let's set up your mics". | No |
 | 2. Mics | "Sing into the mic you want to add": the app listens to every input (one mono channel) of every device and offers the one that hears a voice. The user confirms, it gets the next number, and they pick the color of its ring (one no other mic uses is preselected). Repeat per mic. Fallback: a list of inputs grouped by device and collapsed, so a 32-input interface is one row. Identical devices are told apart by a suffix ("USB Audio Device (2)"). Inputs nobody adds are ignored. | Yes ("Set up later") |
-| 3. Latency | 10-second clap/sing test per device in use that measures mic delay automatically; shows result, "Looks good" or "Try again". | Yes (uses default) |
+| 3. Latency | Calibrate latency from the [Settings spec](../screens/doc-27%20-%20Settings-Screen-Spec.md): every mic held near a speaker while the app plays 8 clicks; one result per interface, "Looks good" or "Try again". | Yes (uses default) |
 | 4. Songs | Pick a song folder **or** "Get songs online" (jumps into Get Songs after setup) **or** "Use the demo songs". | No |
 | 5. Done | Lands in the Library. | — |
 
@@ -311,19 +311,21 @@ The difficulty shows as a small badge next to the name on results, so scores are
 
 ### 5.7 Settings — *J5 adjust settings*
 
+> The Phase 2 screen is specified in the [Settings spec](../screens/doc-27%20-%20Settings-Screen-Spec.md): Mics (with the input chooser and latency calibration), Audio, Gameplay, Display (with Window mode), Library and About. The table below is the target; later phases add the rest.
+
 **Purpose:** everything that's set once, not per song. Two-column layout: sections on the left, options on the right; every change applies immediately (no Save button) and shows a short "what this does" line.
 
 | Section | Contents |
 | --- | --- |
-| **Mics** | List of mics with number/color (color changeable), assigned input device + channel, input gain with live meter, latency of its device, *Identify* (lights it up on screen when you sing), add (by sound, or from the inputs grouped by device, identical devices included: "USB Audio Device (2)") and remove. A mic whose device was replaced by an identical one shows "needs identifying" until someone sings into it. |
-| **Audio** | Output device ("Follow system default" or a chosen device; switching, e.g. to a TV on HDMI, never stops a song), music / guide vocal / UI sound volumes, **latency calibration** per device (re-run the clap test, manual ±ms). UI sounds come from audio files and can be replaced by dropping files with the same names into the app's `ui-sounds` folder; picking a sound pack here comes later. |
+| **Mics** | List of mics with number/color (color changeable), assigned interface + input (changeable), input level with live meter, latency of its device (set by *Calibrate latency* for every mic at once, fine-tuned per mic), *Identify* (lights it up on screen when you sing), add (choose interface and input, or find it by singing; identical devices included: "USB Audio Device (2)") and remove. A mic whose device was replaced by an identical one shows "needs identifying" until someone sings into it. |
+| **Audio** | Output device ("Follow system default" or a chosen device, later; switching, e.g. to a TV on HDMI, never stops a song), music and UI sound volumes (UI sounds at 0 are off; the guide vocal is set in the pause menu). UI sounds come from audio files and can be replaced by dropping files with the same names into the app's `ui-sounds` folder; picking a sound pack here comes later. |
 | **Gameplay** | Default difficulty for guests, lanes per part or per mic, line rating messages on/off, skip-intro behaviour. |
-| **Display** | Show video by default, lyrics size, colour-blind friendly note shapes, reduce motion, safe-area / overscan adjust for TVs. |
+| **Display** | Show video by default, lyrics size, colour-blind friendly note shapes, reduce motion, safe-area / overscan adjust for TVs., window mode (windowed or borderless fullscreen). |
 | **Library** | Song folders (add/remove, rescan), duplicate detection, hidden songs, reset scores. |
 | **Song sources** | Installed source plugins: enable/disable, each plugin's own options (rendered by the app from what the plugin declares, §8), sign-in where needed, download location, download video yes/no, max parallel downloads. |
 | **Players** | Profiles: edit, merge duplicates, delete (with their scores). *Event mode* on/off (§6). *End session*. |
 | **Controls** | Shows the pad / keyboard mapping with the connected controller's own labels. *Confirm button: Automatic / Bottom / Right* (Automatic = right face on Nintendo controllers, bottom face on all others). Optional rebinding. |
-| **About** | Version, licences, diagnostics export. |
+| **About** | Version, licences, diagnostics export. No Quit: the window's close button quits. |
 
 Destructive actions (reset scores, delete player, remove folder) always ask once, naming exactly what will be lost.
 
@@ -455,7 +457,7 @@ The only keyboard combo is Cmd/Ctrl+F. Details from the review of the map: [Inpu
 
 - **Any connected controller** drives the app; controllers don't belong to anyone (mics do).
 - **Text fields:** a physical keyboard types straight into a focused field. With a pad, focusing a field opens the on-screen keyboard (§5.2). Letters never open search on their own.
-- Back from a top-level tab goes to Library; Back from Library does nothing (no accidental exit). Quit lives in Settings › About and the window's close button.
+- Back from a top-level tab goes to Library; Back from Library does nothing (no accidental exit). Quitting is the window's close button; there's no Quit in the app.
 
 ---
 

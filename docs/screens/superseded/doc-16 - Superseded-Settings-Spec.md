@@ -10,7 +10,7 @@ tags:
 # Screen 06: Settings
 
 > [!WARNING]
-> **Superseded by [UX Concept](../../product/doc-1%20-%20UX-Concept.md).** This specification reflects an earlier design iteration and will be rewritten when the screen is rebuilt.
+> **Superseded by the [Settings spec](../doc-27%20-%20Settings-Screen-Spec.md)** (approved 2026-11-07). This specification reflects an earlier design iteration.
 
 **Status:** designed, not built (current: `SettingsView.tsx` / `ConsoleSettingsDeck.tsx`, see [legacy spec](../legacy/doc-22%20-%20Legacy-Settings-Console.md)) · **Design:** artboard 06 on https://claude.ai/artifact/4qa8RsrrMbPu8w4e8wfa2K
 
