@@ -69,8 +69,30 @@ const openSing = async () => {
 const screens: Screen[] = [
   { name: 'library', open: openTab('library'), hasGlyphs: true },
   { name: 'get-songs', open: openTab('get-songs'), hasGlyphs: true },
-  // Settings shows its hints as text until its own screen lands in Phase 4.
-  { name: 'settings', open: openTab('settings'), hasGlyphs: false },
+  {
+    name: 'settings',
+    open: openTab('settings'),
+    hasGlyphs: true,
+    walk: [
+      'ArrowLeft',
+      'ArrowDown',
+      'ArrowRight',
+      'ArrowRight',
+      'ArrowDown',
+      'ArrowLeft',
+      'Escape',
+      'ArrowDown',
+      'ArrowRight',
+      'ArrowDown',
+      'ArrowDown',
+      'ArrowLeft',
+      'ArrowDown',
+      'ArrowDown',
+      'ArrowDown',
+      'ArrowRight',
+      'ArrowUp',
+    ],
+  },
   {
     name: 'sing',
     open: openSing,

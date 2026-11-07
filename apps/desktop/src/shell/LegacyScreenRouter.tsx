@@ -17,10 +17,7 @@ export function LegacyScreenRouter() {
     singAgain,
     back,
     mics,
-    setMics,
     players,
-    setPlayers,
-    loadSongs,
   } = useShell();
 
   const { settings, updateSettings } = useSettings();
@@ -31,13 +28,6 @@ export function LegacyScreenRouter() {
   };
 
   const getContextualHints = (): ControllerHintItem[] => {
-    if (route.screen === 'settings') {
-      return [
-        { gamepadBtn: 'A', keyboardKey: 'Enter', label: 'Select' },
-        { gamepadBtn: 'B', keyboardKey: 'Esc', label: 'Back' },
-        { gamepadBtn: 'LB', keyboardKey: 'Q', label: 'Category' },
-      ];
-    }
     return [
       { gamepadBtn: 'A', keyboardKey: 'Enter', label: 'Select' },
       { gamepadBtn: 'B', keyboardKey: 'Esc', label: 'Back' },
@@ -100,26 +90,11 @@ export function LegacyScreenRouter() {
               onClose={back}
             />
           </ScopeProvider>
-        ) : (
-          <ScopeProvider name="settings">
-            <ConsoleSettingsDeck
-              onBackToLibrary={back}
-              mics={mics}
-              onChangeMics={setMics}
-              players={players}
-              onChangePlayers={setPlayers}
-              pitchDifficulty={pitchDifficulty}
-              onChangePitchDifficulty={handlePitchDifficultyChange}
-              onLibraryUpdated={loadSongs}
-              laneMode={settings.lane_mode}
-              onChangeLaneMode={(mode) => updateSettings({ lane_mode: mode }).catch(() => {})}
-            />
-          </ScopeProvider>
-        )}
+        ) : null}
       </main>
 
       {/* Bottom Contextual Console Hint Bar */}
-      {route.screen === 'settings' && (
+      {route.screen !== 'settings' && (
         <ControllerHintBar hints={getContextualHints()} />
       )}
     </>

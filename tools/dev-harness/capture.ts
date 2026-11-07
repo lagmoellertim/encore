@@ -236,12 +236,109 @@ const screens: Record<string, Screen> = {
   },
   settings: {
     library_size: 1,
-    references: '',
+    references: 'docs/screens/references/settings',
+    mustFillWindow: ['.ah-screen-color-bg'],
     steps: [
-      { name: 'size-1920x1080', act: async () => { await tools.evalJs('window.__shell.openTab("settings")'); await size(1920, 1080)(); } },
-      { name: 'size-1280x720', act: size(1280, 720) },
-      { name: 'size-1728x1117', act: size(1728, 1117) },
-      { name: 'size-2560x1080', act: size(2560, 1080) },
+      {
+        name: 'mics-first-row-1920x1080',
+        act: async () => {
+          await tools.evalJs('window.__shell.openTab("settings")');
+          await size(1920, 1080)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'audio-section-rows',
+        act: async () => {
+          await tools.press({ keys: ['PageDown'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'audio-volume-changed',
+        act: async () => {
+          await tools.press({ keys: ['ArrowLeft'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'gameplay-section',
+        act: async () => {
+          await tools.press({ keys: ['PageDown'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'display-section',
+        act: async () => {
+          await tools.press({ keys: ['PageDown'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'library-section',
+        act: async () => {
+          await tools.press({ keys: ['PageDown'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'about-section',
+        act: async () => {
+          await tools.press({ keys: ['PageDown'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'focus-in-sections',
+        act: async () => {
+          await tools.press({ keys: ['ArrowUp'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'help-panel-section-description',
+        act: async () => {
+          await tools.press({ keys: ['ArrowUp'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'size-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'size-1728x1117',
+        act: async () => {
+          await size(1728, 1117)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'size-2560x1080',
+        act: async () => {
+          await size(2560, 1080)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'pad-hints',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.pressPad({ button: 'down' });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'mouse-hover-no-ring',
+        act: async () => {
+          await tools.moveMouse({ x: 600, y: 300 });
+          await tools.settle();
+        },
+      },
     ],
   },
   gallery: {

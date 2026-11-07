@@ -5,6 +5,7 @@ import { useShell } from './ShellContext';
 import type { ScreenRoute, TabRoute } from './types';
 import { LibraryScreen } from '../components/library/LibraryScreen';
 import { SingScreen } from '../components/sing/SingScreen';
+import { SettingsScreen } from '../components/settings/SettingsScreen';
 
 interface NewStageRouterProps {
   route: ScreenRoute;
@@ -21,12 +22,6 @@ export function NewStageRouter({ route }: NewStageRouterProps) {
         return [
           { action: 'confirm', label: 'Details' },
           { action: 'search', label: 'Search' },
-          { action: 'menu', label: 'Mic check' },
-          { action: 'back', label: 'Back' },
-        ];
-      case 'settings':
-        return [
-          { action: 'confirm', label: 'Change' },
           { action: 'menu', label: 'Mic check' },
           { action: 'back', label: 'Back' },
         ];
@@ -54,9 +49,7 @@ export function NewStageRouter({ route }: NewStageRouterProps) {
   };
 
   // Determine header variant
-  const isTabRoute =
-    route.screen === 'get-songs' ||
-    route.screen === 'settings';
+  const isTabRoute = route.screen === 'get-songs';
 
   const isReducedHeader =
     route.screen === 'get-ready' || route.screen === 'results';
@@ -66,16 +59,8 @@ export function NewStageRouter({ route }: NewStageRouterProps) {
   const headerVariant = isNoHeader ? 'none' : isReducedHeader ? 'reduced' : 'full';
 
   // Tabs for full header variant
-  const tabKeys: TabRoute[] =
-    route.screen === 'get-songs'
-      ? ['get-songs', 'settings']
-      : ['settings'];
-
-  const tabLabels =
-    route.screen === 'get-songs'
-      ? ['Get songs', 'Settings']
-      : ['Settings'];
-
+  const tabKeys: TabRoute[] = ['get-songs', 'settings'];
+  const tabLabels = ['Get songs', 'Settings'];
   const activeTabIndex = Math.max(0, tabKeys.indexOf(route.screen as TabRoute));
 
   // Title and artist for reduced header
@@ -96,6 +81,8 @@ export function NewStageRouter({ route }: NewStageRouterProps) {
           <LibraryScreen />
         ) : route.screen === 'sing' ? (
           <SingScreen setup={route.setup} />
+        ) : route.screen === 'settings' ? (
+          <SettingsScreen />
         ) : (
           <Screen
             variant={headerVariant}
