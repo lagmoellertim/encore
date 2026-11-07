@@ -17,6 +17,7 @@ export interface SingHudProps {
   missingMics: Set<number>;
   timeline?: SingTimeline | null;
   onSkip?: () => void;
+  isPaused?: boolean;
 }
 
 function formatTime(ms: number): string {
@@ -37,6 +38,7 @@ export function SingHud({
   missingMics,
   timeline,
   onSkip,
+  isPaused,
 }: SingHudProps) {
   const { settings } = useSettings();
   const { scoreBar } = layout;
@@ -157,8 +159,8 @@ export function SingHud({
         </p>
       </div>
 
-      {/* Skip Prompt Bottom Right */}
-      {skipLabel && onSkip ? (
+      {/* Skip Prompt Bottom Right (hidden when paused or overlay is open) */}
+      {!isPaused && skipLabel && onSkip ? (
         <button
           type="button"
           onClick={onSkip}

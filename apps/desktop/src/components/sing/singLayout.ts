@@ -135,7 +135,8 @@ export function computeSingLayout({
 
   const HALF = (W - GAP) / 2;
 
-  const partMics = (partIdx: number) => singers.filter((s) => s.partIndex === partIdx);
+  const partMics = (partIdx: number) =>
+    singers.filter((s) => Math.min(Math.max(0, s.partIndex), normalizedParts.length - 1) === partIdx);
   const kind = (partIdx: number): 'lane' | 'dim' => (partMics(partIdx).length > 0 ? 'lane' : 'dim');
 
   const byMic = laneMode === 'mic';
