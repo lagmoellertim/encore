@@ -222,8 +222,10 @@ export function useSingSession(setup: SingSetup) {
       (setup.song as any).audio;
     const vocalsPath =
       setup.summary.vocals || setup.song.header?.vocals || (setup.song as any).vocals;
-    const videoPathOrUrl =
+    const videoEnabled = settings.video_default !== false;
+    const rawVideoPath =
       setup.summary.video || setup.song.header?.video || (setup.song as any).video;
+    const videoPathOrUrl = videoEnabled ? rawVideoPath : null;
     const videogapMs =
       setup.song.header?.videogap != null
         ? setup.song.header.videogap * 1000

@@ -172,6 +172,7 @@ export function SingScreen({ setup }: SingScreenProps) {
         <VideoBackdrop
           summary={setup.summary}
           videoStreamUrl={videoStreamUrl}
+          isPlaying={!isPaused}
         />
 
         {/* Highway Canvas: lanes, notes, pointers */}
