@@ -6,6 +6,7 @@ import {
   SideNav,
   Panel,
   ScreenColor,
+  ConfirmDialog,
   useInputDevice,
 } from '../../design-system';
 import { useShell } from '../../shell/ShellContext';
@@ -16,7 +17,7 @@ import { MicsSection } from './sections/MicsSection';
 import { AudioSection } from './sections/AudioSection';
 import { GameplaySection } from './sections/GameplaySection';
 import { DisplaySection } from './sections/DisplaySection';
-import { LibrarySection } from './sections/LibrarySection';
+import { LibrarySection, formatFolderPath } from './sections/LibrarySection';
 import { AboutSection } from './sections/AboutSection';
 import { MicPage } from './MicPage';
 import { InputChooser } from './InputChooser';
@@ -27,7 +28,14 @@ import {
   micSetColor,
   micSetGain,
   deviceSetLatency,
+  getLibraryFolders,
+  addLibraryFolder,
+  removeLibraryFolder,
+  openFolderDialog,
+  scanLibrary,
+  listenLibraryScanProgress,
   type Mic,
+  type LibraryFolderInfo,
 } from '../../services/api';
 
 export function SettingsScreen() {
@@ -44,6 +52,51 @@ export function SettingsScreen() {
   const [chooserOpen, setChooserOpen] = useState(false);
   const [chooserTargetMic, setChooserTargetMic] = useState<Mic | null>(null);
   const [calibrateOpen, setCalibrateOpen] = useState(false);
+
+  // Library section state
+  const [libraryFolders, setLibraryFolders] = useState<LibraryFolderInfo[]>([]);
+  const [scanning, setScanning] = useState(false);
+  const [scanCount, setScanCount] = useState(0);
+  const [confirmFolder, setConfirmFolder] = useState<LibraryFolderInfo | null>(null);
+  const lastProgressRefreshRef = useRef<number>(0);
+  const setRowForSectionRef = useRef<(sec: number, r: number) => void>(() => {});
+
+  const loadFolders = useCallback(async () => {
+    try {
+      const list = await getLibraryFolders();
+      setLibraryFolders(list);
+    } catch (e) {
+      console.warn('Failed to get library folders:', e);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadFolders();
+  }, [loadFolders]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    listenLibraryScanProgress((event) => {
+      setScanCount(event.found);
+      const now = Date.now();
+      if (now - lastProgressRefreshRef.current >= 1000) {
+        lastProgressRefreshRef.current = now;
+        loadFolders();
+      }
+      if (event.done) {
+        setScanning(false);
+        loadFolders();
+      }
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(console.warn);
+
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [loadFolders]);
 
   const handleSave = useCallback(
     async (patch: Partial<SettingsPatch>) => {
@@ -70,6 +123,76 @@ export function SettingsScreen() {
     }
   }, [configuredMics, addToast]);
 
+  const handlePromptRemoveFolder = useCallback((folder: LibraryFolderInfo) => {
+    setConfirmFolder(folder);
+  }, []);
+
+  const handleConfirmRemoveFolder = useCallback(async () => {
+    if (!confirmFolder) return;
+    const target = confirmFolder;
+    setConfirmFolder(null);
+
+    try {
+      await removeLibraryFolder(target.path);
+      const updated = await getLibraryFolders();
+      setLibraryFolders(updated);
+
+      const removedIdx = libraryFolders.findIndex((f) => f.path === target.path);
+      const nextIdx = Math.min(removedIdx >= 0 ? removedIdx : 0, updated.length);
+      setRowForSectionRef.current(4, nextIdx);
+    } catch (err) {
+      console.error('Failed to remove folder:', err);
+      addToast("Couldn't remove that folder.", { type: 'error' });
+    }
+  }, [confirmFolder, libraryFolders, addToast]);
+
+  const handleAddFolder = useCallback(async () => {
+    try {
+      const chosen = await openFolderDialog();
+      if (!chosen) return;
+
+      const isDuplicate = libraryFolders.some((f) => {
+        const normA = f.path.replace(/[\\/]+$/, '').toLowerCase();
+        const normB = chosen.replace(/[\\/]+$/, '').toLowerCase();
+        return normA === normB;
+      });
+
+      if (isDuplicate) {
+        addToast('That folder is already in your library.');
+        return;
+      }
+
+      try {
+        await addLibraryFolder(chosen);
+        await loadFolders();
+        setRowForSectionRef.current(4, libraryFolders.length + 1);
+      } catch (err: any) {
+        const msg = err?.message || String(err);
+        if (msg.includes('already in your library') || msg.includes('is_duplicate')) {
+          addToast('That folder is already in your library.');
+        } else {
+          addToast("Couldn't add that folder.", { type: 'error' });
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to add folder:', e);
+    }
+  }, [libraryFolders, loadFolders, addToast]);
+
+  const handleRescan = useCallback(async () => {
+    if (scanning) return;
+    setScanning(true);
+    setScanCount(0);
+    try {
+      await scanLibrary();
+      await loadFolders();
+    } catch (e) {
+      console.warn('Rescan failed:', e);
+    } finally {
+      setScanning(false);
+    }
+  }, [scanning, loadFolders]);
+
   const {
     selectedSection,
     setSelectedSection,
@@ -87,6 +210,9 @@ export function SettingsScreen() {
     onSave: handleSave,
     isMouseMode,
     configuredMics,
+    libraryFolders,
+    scanning,
+    scanCount,
     onOpenAddMic: handleOpenAddMic,
     onOpenCalibrate: handleOpenCalibrate,
     onOpenChooserForMic: () => {
@@ -101,7 +227,12 @@ export function SettingsScreen() {
       const el = rowsInnerRef.current?.querySelector('.ah-setting.is-danger') as HTMLElement | null;
       el?.click();
     },
+    onOpenAddFolder: handleAddFolder,
+    onRescan: handleRescan,
+    onPromptRemoveFolder: handlePromptRemoveFolder,
   });
+
+  setRowForSectionRef.current = setRowForSection;
 
   useEffect(() => {
     (window as any).__settingsOpenChooser = (targetMic: Mic | null) => {
@@ -112,6 +243,13 @@ export function SettingsScreen() {
       setActiveMicNumber(micNumber);
       setZone('rows');
       setRowForSection(0, 0);
+    };
+    (window as any).__setLibraryFolders = (folders: LibraryFolderInfo[]) => {
+      setLibraryFolders(folders);
+    };
+    (window as any).__setScanning = (isScanning: boolean, count: number = 0) => {
+      setScanning(isScanning);
+      setScanCount(count);
     };
   }, [setZone, setRowForSection, setActiveMicNumber]);
 
@@ -294,8 +432,14 @@ export function SettingsScreen() {
                 )}
                 {selectedSection === 4 && (
                   <LibrarySection
+                    folders={libraryFolders}
                     focusedRow={zone === 'rows' ? currentRowIndex : -1}
                     onFocusRow={handleFocusRow}
+                    scanning={scanning}
+                    scanCount={scanCount}
+                    onAddFolder={handleAddFolder}
+                    onRescan={handleRescan}
+                    onRemoveFolder={handlePromptRemoveFolder}
                   />
                 )}
                 {selectedSection === 5 && <AboutSection />}
@@ -346,6 +490,19 @@ export function SettingsScreen() {
           isOpen={calibrateOpen}
           onClose={() => setCalibrateOpen(false)}
         />
+
+        {/* Confirm Remove Folder Modal */}
+        {confirmFolder && (
+          <ConfirmDialog
+            title="Remove folder"
+            message={`Remove ${formatFolderPath(confirmFolder.path).displayPath}? Its ${confirmFolder.song_count.toLocaleString('en')} songs leave the library. The files stay on disk.`}
+            confirmLabel="Remove folder"
+            cancelLabel="Cancel"
+            initialFocus="cancel"
+            onConfirm={handleConfirmRemoveFolder}
+            onCancel={() => setConfirmFolder(null)}
+          />
+        )}
       </div>
     </ScopeProvider>
   );

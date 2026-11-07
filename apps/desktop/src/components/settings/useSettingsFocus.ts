@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useAction } from '../../input';
 import { useShell } from '../../shell/ShellContext';
-import { stepMicColor, type Hint, type IconName } from '../../design-system';
+import { stepMicColor, useInputDevice, type Hint, type IconName } from '../../design-system';
 import type { FullSettings, Difficulty } from '../../hooks/useSettings';
 import { gameSound } from '../../audio/gameAudio';
 import {
@@ -9,7 +9,9 @@ import {
   micSetGain,
   deviceSetLatency,
   type Mic,
+  type LibraryFolderInfo,
 } from '../../services/api';
+import { formatFolderPath } from './sections/LibrarySection';
 
 export interface SectionDef {
   id: string;
@@ -62,7 +64,7 @@ export type FocusZone = 'nav' | 'rows';
 export interface RowInfo {
   label: string;
   help: string;
-  kind: 'slider' | 'picker' | 'segmented' | 'toggle' | 'action' | 'open';
+  kind: 'slider' | 'picker' | 'segmented' | 'toggle' | 'action' | 'open' | 'folder';
 }
 
 // Session-level memory so navigating away and returning preserves focus
@@ -82,10 +84,16 @@ export interface UseSettingsFocusOptions {
   onSave: (patch: any) => Promise<void>;
   isMouseMode: boolean;
   configuredMics: Mic[];
+  libraryFolders: LibraryFolderInfo[];
+  scanning: boolean;
+  scanCount: number;
   onOpenAddMic: () => void;
   onOpenCalibrate: () => void;
   onOpenChooserForMic: () => void;
   onConfirmRemoveMic: () => void;
+  onOpenAddFolder: () => void;
+  onRescan: () => void;
+  onPromptRemoveFolder: (folder: LibraryFolderInfo) => void;
 }
 
 export function useSettingsFocus({
@@ -93,12 +101,19 @@ export function useSettingsFocus({
   onSave,
   isMouseMode,
   configuredMics,
+  libraryFolders,
+  scanning,
+  scanCount,
   onOpenAddMic,
   onOpenCalibrate,
   onOpenChooserForMic,
   onConfirmRemoveMic,
+  onOpenAddFolder,
+  onRescan,
+  onPromptRemoveFolder,
 }: UseSettingsFocusOptions) {
   const { openTab, addToast } = useShell();
+  const { device } = useInputDevice();
 
   const [selectedSection, setSelectedSectionState] = useState<number>(() => sessionSelectedSection);
   const [zone, setZoneState] = useState<FocusZone>(() => sessionZone);
@@ -133,6 +148,13 @@ export function useSettingsFocus({
     sessionRowMemory[sec] = r;
     setRowMemory((prev) => ({ ...prev, [sec]: r }));
   }, []);
+
+  // If in library section and no folders exist, focus should be on Add folder (0)
+  useEffect(() => {
+    if (libraryFolders.length === 0 && rowMemory[4] !== 0) {
+      setRowForSection(4, 0);
+    }
+  }, [libraryFolders.length, rowMemory, setRowForSection]);
 
   // Define rows per section dynamically
   const sectionRows = useMemo<Record<number, RowInfo[]>>(() => {
@@ -248,16 +270,48 @@ export function useSettingsFocus({
           kind: 'toggle',
         },
       ],
-      4: [
-        {
-          label: 'Add folder',
-          help: 'Pick a folder with UltraStar songs. Its subfolders are included.',
-          kind: 'action',
-        },
-      ],
+      4: (() => {
+        const rows: RowInfo[] = [];
+        if (libraryFolders.length === 0) {
+          rows.push({
+            label: 'Add folder',
+            help: 'Pick a folder with UltraStar songs. Its subfolders are included.',
+            kind: 'action',
+          });
+          rows.push({
+            label: 'Rescan library',
+            help: 'Look for songs added, changed or removed in your folders.',
+            kind: 'action',
+          });
+        } else {
+          libraryFolders.forEach((f) => {
+            const disp = formatFolderPath(f.path).displayPath;
+            rows.push({
+              label: disp,
+              help: `${f.song_count.toLocaleString('en')} songs. ${
+                device === 'key' || device === 'mouse'
+                  ? 'Press F to remove the folder.'
+                  : 'Press X to remove the folder.'
+              }`,
+              kind: 'folder',
+            });
+          });
+          rows.push({
+            label: 'Add folder',
+            help: 'Pick a folder with UltraStar songs. Its subfolders are included.',
+            kind: 'action',
+          });
+          rows.push({
+            label: 'Rescan library',
+            help: 'Look for songs added, changed or removed in your folders.',
+            kind: 'action',
+          });
+        }
+        return rows;
+      })(),
       5: [], // About has no focusable rows
     };
-  }, [configuredMics, activeMicNumber]);
+  }, [configuredMics, activeMicNumber, libraryFolders, device]);
 
   const currentRows = sectionRows[selectedSection] || [];
   const currentRowIndex = Math.min(rowMemory[selectedSection] ?? 0, Math.max(0, currentRows.length - 1));
@@ -382,6 +436,20 @@ export function useSettingsFocus({
           onConfirmRemoveMic();
         }
       }
+    } else if (selectedSection === 4) {
+      if (libraryFolders.length === 0) {
+        if (currentRowIndex === 0) {
+          onOpenAddFolder();
+        } else if (currentRowIndex === 1) {
+          if (!scanning) onRescan();
+        }
+      } else {
+        if (currentRowIndex === libraryFolders.length) {
+          onOpenAddFolder();
+        } else if (currentRowIndex === libraryFolders.length + 1) {
+          if (!scanning) onRescan();
+        }
+      }
     } else if (row.kind === 'toggle') {
       if (selectedSection === 2 && currentRowIndex === 2) {
         onSave({ line_ratings: !settings.line_ratings });
@@ -397,6 +465,8 @@ export function useSettingsFocus({
     selectedSection,
     activeMicNumber,
     configuredMics,
+    libraryFolders,
+    scanning,
     currentRowIndex,
     currentRows,
     settings,
@@ -406,6 +476,8 @@ export function useSettingsFocus({
     onOpenCalibrate,
     onOpenChooserForMic,
     onConfirmRemoveMic,
+    onOpenAddFolder,
+    onRescan,
     setRowForSection,
     addToast,
   ]);
@@ -483,6 +555,18 @@ export function useSettingsFocus({
     { scope: 'settings' }
   );
 
+  useAction(
+    'secondary',
+    () => {
+      if (selectedSection === 4 && zone === 'rows') {
+        if (currentRowIndex < libraryFolders.length) {
+          onPromptRemoveFolder(libraryFolders[currentRowIndex]);
+        }
+      }
+    },
+    { scope: 'settings' }
+  );
+
   // LT / RT and PgUp / PgDn switch sections from anywhere
   const switchSection = useCallback(
     (delta: number) => {
@@ -522,6 +606,8 @@ export function useSettingsFocus({
           list.push({ action: 'confirm', label: row.label });
         } else if (row.kind === 'open') {
           list.push({ action: 'confirm', label: 'Open' });
+        } else if (row.kind === 'folder') {
+          list.push({ action: 'secondary', label: 'Remove' });
         }
       }
     }

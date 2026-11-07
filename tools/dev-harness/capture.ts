@@ -360,7 +360,6 @@ const screens: Record<string, Screen> = {
       {
         name: 'audio-section-rows',
         act: async () => {
-          await tools.press({ keys: ['PageDown'] });
           await tools.settle();
         },
       },
@@ -386,15 +385,65 @@ const screens: Record<string, Screen> = {
         },
       },
       {
-        name: 'library-section',
+        name: 'library-folders',
         act: async () => {
           await tools.press({ keys: ['PageDown'] });
+          await tools.evalJs(`
+            if (window.__setLibraryFolders) {
+              window.__setLibraryFolders([
+                { path: '~/Music/AuraKaraoke', song_count: 86, is_default: true },
+                { path: '~/Music/Karaoke', song_count: 312, is_default: false },
+                { path: '/Volumes/Party Drive/Karaoke Backup/UltraStar Songs', song_count: 1840, is_default: false },
+                { path: '~/Downloads/New songs', song_count: 14, is_default: false },
+              ]);
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'library-folder-focused-remove-button',
+        act: async () => {
+          await tools.press({ keys: ['ArrowDown'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'library-scanning',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__setScanning) {
+              window.__setScanning(true, 1240);
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'library-no-folders',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__setScanning) {
+              window.__setScanning(false, 0);
+            }
+            if (window.__setLibraryFolders) {
+              window.__setLibraryFolders([]);
+            }
+          `);
           await tools.settle();
         },
       },
       {
         name: 'about-section',
         act: async () => {
+          await tools.evalJs(`
+            if (window.__setLibraryFolders) {
+              window.__setLibraryFolders([
+                { path: '~/Music/AuraKaraoke', song_count: 86, is_default: true },
+                { path: '~/Music/Karaoke', song_count: 312, is_default: false },
+              ]);
+            }
+          `);
           await tools.press({ keys: ['PageDown'] });
           await tools.settle();
         },

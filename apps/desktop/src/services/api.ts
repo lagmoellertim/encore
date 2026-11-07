@@ -234,6 +234,29 @@ export async function getLibraryFolders(): Promise<LibraryFolderInfo[]> {
   return [{ path: 'songs', song_count: 0, is_default: false }];
 }
 
+export async function scanLibrary(libraryDir: string | null = null): Promise<SongSummary[]> {
+  if (isTauri()) {
+    try {
+      return await unwrap(commands.scanLibrary(libraryDir));
+    } catch (e) {
+      console.error('Failed to scan library:', e);
+      throw e;
+    }
+  }
+  return MOCK_SONGS;
+}
+
+export async function listenLibraryScanProgress(
+  callback: (event: LibraryScanProgressEvent) => void
+): Promise<() => void> {
+  if (isTauri()) {
+    return await events.libraryScanProgress.listen((e) => {
+      callback(e.payload);
+    });
+  }
+  return () => {};
+}
+
 export async function loadSongDetails(filePath: string): Promise<Song> {
   if (isTauri()) {
     try {

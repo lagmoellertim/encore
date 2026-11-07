@@ -387,6 +387,29 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
   color: var(--ink-muted);
   font-weight: 700;
 }
+.ah-setting-remove {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+  visibility: hidden;
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+.ah-setting:hover .ah-setting-remove,
+.ah-setting.is-focused .ah-setting-remove {
+  visibility: visible;
+}
+.ah-setting-remove:hover {
+  background: var(--line-strong);
+  color: var(--ink);
+}
 
 /* ---------- MicColorPicker ---------- */
 .ah-color-picker-value {
