@@ -46,8 +46,10 @@ async function runShellTests() {
       throw new Error(`Expected screen 'settings', got '${settingsScreen.current_screen}'`);
     }
 
-    console.log('[Shell Test] Testing Back from settings -> library...');
-    await tools.press({ keys: ['Escape'] });
+    console.log('[Shell Test] Testing Back from settings -> library (rows -> sections -> library per doc-27)...');
+    await tools.press({ keys: ['Escape'] }); // rows -> sections
+    await new Promise((r) => setTimeout(r, 200));
+    await tools.press({ keys: ['Escape'] }); // sections -> library
     await new Promise((r) => setTimeout(r, 300));
     const backScreen = await tools.readScreen();
     console.log(`  Screen after Back: ${backScreen.current_screen}`);

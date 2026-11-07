@@ -187,9 +187,23 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-avatar-m { width: 56px; height: 56px; font-size: 19px; }
 .ah-avatar-l { width: 72px; height: 72px; font-size: 22px; }
 .ah-avatar.is-empty { background: transparent; border: 3px dashed var(--ink-disabled); }
-.ah-mictag { display: inline-flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 800; white-space: nowrap; }
-.ah-micnum { display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); color: var(--on-focus); font-weight: 800; flex-shrink: 0; width: 40px; height: 40px; font-size: 16px; }
-.ah-miccard { position: relative; box-sizing: border-box; border-radius: 28px; background: var(--surface); border: 2px solid var(--line-strong); overflow: hidden; display: flex; flex-direction: column; min-height: 200px; outline-offset: 6px; }
+.ah-micnum { display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); color: var(--on-focus); font-weight: 800; flex-shrink: 0; width: 40px; height: 40px; font-size: 16px; position: relative; box-sizing: border-box; }
+.ah-micnum.is-missing {
+  background: transparent !important;
+  border: 3px solid var(--line-strong);
+  color: var(--ink-muted);
+}
+.ah-micnum.is-missing::after {
+  content: '';
+  position: absolute;
+  width: 120%;
+  height: 3px;
+  background: var(--ink-muted);
+  transform: rotate(-45deg);
+}
+.ah-micnum.is-identifying {
+  box-shadow: 0 0 0 4px var(--screen-default), 0 0 0 7px var(--warn);
+}
 .ah-miccard.is-compact { min-height: 150px; }
 .ah-miccard.is-empty { background: var(--surface-sunken); border-color: var(--line-faint); }
 .ah-miccard-strip { height: 10px; }

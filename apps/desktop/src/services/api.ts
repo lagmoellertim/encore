@@ -19,6 +19,7 @@ import {
   AudioOutputStatus,
   Mic,
   MicColor,
+  MicStatus,
   MicLevelsEvent,
   MicPitchEvent,
   MicsChangedEvent,
@@ -62,6 +63,11 @@ export type {
   DeviceCalibrationResult,
   LatencyCalibrationClickEvent,
   LatencyCalibrationResultEvent,
+  AudioDeviceInfo,
+  Mic,
+  MicColor,
+  MicStatus,
+  FreeInputTarget,
 };
 
 export { isTauri, convertFileSrc };

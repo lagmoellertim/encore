@@ -37,15 +37,34 @@ export interface MicTagProps {
   color?: MicColor;
   /** `label`: mic icon + "Mic N" in the mic color. `number`: filled disc with the number. */
   variant?: 'label' | 'number';
+  status?: 'connected' | 'missing' | 'needs_identifying';
   label?: string;
   size?: number;
   className?: string;
 }
 
-export function MicTag({ mic, color, variant = 'label', label, size, className }: MicTagProps) {
+export function MicTag({ mic, color, variant = 'label', status = 'connected', label, size, className }: MicTagProps) {
   const c = color ? micColor(color) : undefined;
   if (variant === 'number') {
-    return <span className={cx('ah-micnum', className)} style={{ background: c, width: size, height: size }}>{mic}</span>;
+    const isMissing = status === 'missing';
+    const isIdent = status === 'needs_identifying';
+    return (
+      <span
+        className={cx(
+          'ah-micnum',
+          isMissing && 'is-missing',
+          isIdent && 'is-identifying',
+          className
+        )}
+        style={{
+          background: isMissing ? 'transparent' : c,
+          width: size,
+          height: size,
+        }}
+      >
+        {mic}
+      </span>
+    );
   }
   return (
     <span className={cx('ah-mictag', className)} style={{ color: c }}>

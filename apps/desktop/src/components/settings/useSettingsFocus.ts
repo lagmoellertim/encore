@@ -1,9 +1,15 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useAction } from '../../input';
 import { useShell } from '../../shell/ShellContext';
-import type { Hint, IconName } from '../../design-system';
+import { stepMicColor, type Hint, type IconName } from '../../design-system';
 import type { FullSettings, Difficulty } from '../../hooks/useSettings';
 import { gameSound } from '../../audio/gameAudio';
+import {
+  micSetColor,
+  micSetGain,
+  deviceSetLatency,
+  type Mic,
+} from '../../services/api';
 
 export interface SectionDef {
   id: string;
@@ -75,19 +81,42 @@ export interface UseSettingsFocusOptions {
   settings: FullSettings;
   onSave: (patch: any) => Promise<void>;
   isMouseMode: boolean;
+  configuredMics: Mic[];
+  onOpenAddMic: () => void;
+  onOpenCalibrate: () => void;
+  onOpenChooserForMic: () => void;
+  onConfirmRemoveMic: () => void;
 }
 
-export function useSettingsFocus({ settings, onSave, isMouseMode }: UseSettingsFocusOptions) {
-  const { openTab } = useShell();
+export function useSettingsFocus({
+  settings,
+  onSave,
+  isMouseMode,
+  configuredMics,
+  onOpenAddMic,
+  onOpenCalibrate,
+  onOpenChooserForMic,
+  onConfirmRemoveMic,
+}: UseSettingsFocusOptions) {
+  const { openTab, addToast } = useShell();
 
   const [selectedSection, setSelectedSectionState] = useState<number>(() => sessionSelectedSection);
   const [zone, setZoneState] = useState<FocusZone>(() => sessionZone);
   const [rowMemory, setRowMemory] = useState<Record<number, number>>(() => ({ ...sessionRowMemory }));
+  const [activeMicNumber, setActiveMicNumber] = useState<number | null>(null);
+
+  // If active mic is removed, return to mic list
+  useEffect(() => {
+    if (activeMicNumber !== null && !configuredMics.some((m) => m.number === activeMicNumber)) {
+      setActiveMicNumber(null);
+    }
+  }, [configuredMics, activeMicNumber]);
 
   const setSelectedSection = useCallback((sec: number | ((prev: number) => number)) => {
     setSelectedSectionState((prev) => {
       const next = typeof sec === 'function' ? sec(prev) : sec;
       sessionSelectedSection = next;
+      setActiveMicNumber(null);
       return next;
     });
   }, []);
@@ -105,16 +134,74 @@ export function useSettingsFocus({ settings, onSave, isMouseMode }: UseSettingsF
     setRowMemory((prev) => ({ ...prev, [sec]: r }));
   }, []);
 
-  // Define rows per section
+  // Define rows per section dynamically
   const sectionRows = useMemo<Record<number, RowInfo[]>>(() => {
-    return {
-      0: [
+    let micRows: RowInfo[] = [];
+    if (activeMicNumber !== null) {
+      const m = configuredMics.find((x) => x.number === activeMicNumber);
+      const dName = m?.device_name || 'Interface';
+      micRows = [
+        {
+          label: 'Input',
+          help: 'The interface and input this mic is plugged into.',
+          kind: 'open',
+        },
+        {
+          label: 'Color',
+          help: 'Pick the color of the ring on this mic.',
+          kind: 'picker',
+        },
+        {
+          label: 'Input level',
+          help: 'Raise it if this mic barely moves the meter when you sing.',
+          kind: 'slider',
+        },
+        {
+          label: 'Latency',
+          help: `Set by Calibrate latency. Change it only if your singing still shows up early or late. Shared by every mic on ${dName}.`,
+          kind: 'picker',
+        },
+        {
+          label: 'Remove mic',
+          help: 'The input becomes free again.',
+          kind: 'action',
+        },
+      ];
+    } else if (configuredMics.length === 0) {
+      micRows = [
         {
           label: 'Add a mic',
           help: 'Choose a free input, or sing into the mic to find it.',
           kind: 'open',
         },
-      ],
+        {
+          label: 'Calibrate latency',
+          help: 'Measure how late every mic hears the music, so your singing lines up. Takes about 10 seconds.',
+          kind: 'action',
+        },
+      ];
+    } else {
+      micRows = configuredMics.map((m) => ({
+        label: `Mic ${m.number}`,
+        help: `${m.device_name}, input ${m.channel}. Open it to change its color, level or latency.${
+          m.status === 'needs_identifying' ? ' It needs identifying: open Mic check and sing into it.' : ''
+        }`,
+        kind: 'open',
+      }));
+      micRows.push({
+        label: 'Add a mic',
+        help: 'Choose a free input, or sing into the mic to find it.',
+        kind: 'open',
+      });
+      micRows.push({
+        label: 'Calibrate latency',
+        help: 'Measure how late every mic hears the music, so your singing lines up. Takes about 10 seconds.',
+        kind: 'action',
+      });
+    }
+
+    return {
+      0: micRows,
       1: [
         {
           label: 'Music volume',
@@ -170,7 +257,7 @@ export function useSettingsFocus({ settings, onSave, isMouseMode }: UseSettingsF
       ],
       5: [], // About has no focusable rows
     };
-  }, []);
+  }, [configuredMics, activeMicNumber]);
 
   const currentRows = sectionRows[selectedSection] || [];
   const currentRowIndex = Math.min(rowMemory[selectedSection] ?? 0, Math.max(0, currentRows.length - 1));
@@ -180,7 +267,35 @@ export function useSettingsFocus({ settings, onSave, isMouseMode }: UseSettingsF
       const row = currentRows[currentRowIndex];
       if (!row) return;
 
-      if (selectedSection === 1) {
+      if (selectedSection === 0 && activeMicNumber !== null) {
+        const currentMic = configuredMics.find((m) => m.number === activeMicNumber);
+        if (!currentMic) return;
+
+        if (currentRowIndex === 1) {
+          // Color
+          const taken = configuredMics
+            .filter((m) => m.number !== currentMic.number)
+            .map((m) => m.color);
+          const nextCol = stepMicColor(currentMic.color, delta, taken);
+          if (nextCol !== currentMic.color) {
+            micSetColor(currentMic.number, nextCol).catch(console.warn);
+          }
+        } else if (currentRowIndex === 2) {
+          // Input level
+          const currentGain = Math.round(currentMic.gain * 100);
+          const nextGain = Math.max(10, Math.min(200, currentGain + delta * 10));
+          if (nextGain !== currentGain) {
+            micSetGain(currentMic.number, nextGain / 100).catch(console.warn);
+          }
+        } else if (currentRowIndex === 3) {
+          // Latency
+          const currentMs = currentMic.latency_ms;
+          const nextMs = Math.max(0, Math.min(300, currentMs + delta * 5));
+          if (nextMs !== currentMs) {
+            deviceSetLatency(currentMic.device_id, nextMs, currentMic.calibrated).catch(console.warn);
+          }
+        }
+      } else if (selectedSection === 1) {
         // Audio
         if (currentRowIndex === 0) {
           // Music volume
@@ -220,14 +335,54 @@ export function useSettingsFocus({ settings, onSave, isMouseMode }: UseSettingsF
         }
       }
     },
-    [selectedSection, currentRowIndex, currentRows, settings, onSave]
+    [selectedSection, currentRowIndex, currentRows, settings, onSave, activeMicNumber, configuredMics]
   );
 
   const confirmRow = useCallback(() => {
     const row = currentRows[currentRowIndex];
     if (!row) return;
 
-    if (row.kind === 'toggle') {
+    if (selectedSection === 0) {
+      if (activeMicNumber === null) {
+        if (configuredMics.length === 0) {
+          if (currentRowIndex === 0) {
+            onOpenAddMic();
+          } else if (currentRowIndex === 1) {
+            onOpenCalibrate();
+          }
+        } else {
+          if (currentRowIndex < configuredMics.length) {
+            // Open mic page
+            setActiveMicNumber(configuredMics[currentRowIndex].number);
+            setRowForSection(0, 0);
+          } else if (currentRowIndex === configuredMics.length) {
+            // Add a mic
+            onOpenAddMic();
+          } else if (currentRowIndex === configuredMics.length + 1) {
+            // Calibrate latency
+            const hasConnected = configuredMics.some((m) => m.status !== 'missing');
+            if (!hasConnected) {
+              addToast('Add a mic first.', { type: 'warning' });
+            } else {
+              onOpenCalibrate();
+            }
+          }
+        }
+      } else {
+        // On Mic page
+        if (currentRowIndex === 0) {
+          onOpenChooserForMic();
+        } else if (currentRowIndex === 1) {
+          changeValueInPlace(1);
+        } else if (currentRowIndex === 2) {
+          changeValueInPlace(1);
+        } else if (currentRowIndex === 3) {
+          changeValueInPlace(1);
+        } else if (currentRowIndex === 4) {
+          onConfirmRemoveMic();
+        }
+      }
+    } else if (row.kind === 'toggle') {
       if (selectedSection === 2 && currentRowIndex === 2) {
         onSave({ line_ratings: !settings.line_ratings });
       } else if (selectedSection === 3 && currentRowIndex === 0) {
@@ -238,7 +393,22 @@ export function useSettingsFocus({ settings, onSave, isMouseMode }: UseSettingsF
     } else if (row.kind === 'picker' || row.kind === 'segmented') {
       changeValueInPlace(1);
     }
-  }, [selectedSection, currentRowIndex, currentRows, settings, onSave, changeValueInPlace]);
+  }, [
+    selectedSection,
+    activeMicNumber,
+    configuredMics,
+    currentRowIndex,
+    currentRows,
+    settings,
+    onSave,
+    changeValueInPlace,
+    onOpenAddMic,
+    onOpenCalibrate,
+    onOpenChooserForMic,
+    onConfirmRemoveMic,
+    setRowForSection,
+    addToast,
+  ]);
 
   // Actions
   useAction(
@@ -271,6 +441,9 @@ export function useSettingsFocus({ settings, onSave, isMouseMode }: UseSettingsF
             changeValueInPlace(-1);
           } else {
             // Row has no left action (toggle, action, open) -> moves to sections
+            if (activeMicNumber !== null) {
+              setActiveMicNumber(null);
+            }
             setZone('nav');
           }
         }
@@ -296,7 +469,12 @@ export function useSettingsFocus({ settings, onSave, isMouseMode }: UseSettingsF
   useAction(
     'back',
     () => {
-      if (zone === 'rows') {
+      if (selectedSection === 0 && activeMicNumber !== null) {
+        const micNum = activeMicNumber;
+        setActiveMicNumber(null);
+        const idx = configuredMics.findIndex((m) => m.number === micNum);
+        setRowForSection(0, idx >= 0 ? idx : 0);
+      } else if (zone === 'rows') {
         setZone('nav');
       } else if (zone === 'nav') {
         openTab('library');
@@ -350,9 +528,12 @@ export function useSettingsFocus({ settings, onSave, isMouseMode }: UseSettingsF
 
     list.push({ actions: ['jumpPrev', 'jumpNext'], label: 'Section' });
     list.push({ action: 'menu', label: 'Mic check' });
-    list.push({ action: 'back', label: zone === 'nav' ? 'Library' : 'Back' });
+    list.push({
+      action: 'back',
+      label: zone === 'nav' ? 'Library' : activeMicNumber !== null ? 'Mics' : 'Back',
+    });
     return list;
-  }, [zone, selectedSection, currentRowIndex, currentRows, settings]);
+  }, [zone, selectedSection, currentRowIndex, currentRows, settings, activeMicNumber]);
 
   const activeRow = currentRows[currentRowIndex];
   const helpTitle = zone === 'nav' || !activeRow ? SECTIONS[selectedSection].label : activeRow.label;
@@ -365,6 +546,8 @@ export function useSettingsFocus({ settings, onSave, isMouseMode }: UseSettingsF
     setZone,
     currentRowIndex,
     setRowForSection,
+    activeMicNumber,
+    setActiveMicNumber,
     hints,
     helpTitle,
     helpText,

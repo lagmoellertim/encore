@@ -128,7 +128,7 @@ export function LibraryScreen() {
       return DEFAULT_SHELVES;
     }
     return DEFAULT_SHELVES.filter(
-      (s) => s === 'All songs' || s === activeShelf || (shelfCounts[s] ?? 0) > 0
+      (s) => s === 'All songs' || s === 'Favorites' || s === activeShelf || (shelfCounts[s] ?? 0) > 0
     );
   }, [activeShelf, shelfCounts]);
 
