@@ -299,8 +299,11 @@ export function InputRouter({
 
     events.padInput
       .listen((e) => {
-        const { button, pressed, value } = e.payload;
+        const { button, pressed, value, family: padFamilyOfInput } = e.payload;
         setDevice('pad');
+        // Set the ref too: the confirm check below must see this pad, not wait for a render.
+        padFamilyRef.current = padFamilyOfInput;
+        setPadFamily(padFamilyOfInput);
         setGamepadConnected(true);
 
         // Direction buttons / stick edges

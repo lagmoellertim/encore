@@ -188,6 +188,26 @@ async function runInputRouterTests() {
       throw new Error(`Expected pad hints to stay after moving the mouse, got ${JSON.stringify(afterPad)}`);
     }
 
+    // Glyphs follow the family on each pad input, because the first pad_devices event
+    // fires before the webview is listening.
+    const glyphsAfterPadInput = async (family: string) => {
+      await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('plugin:event|emit', {
+        event: 'pad_input',
+        payload: { button: 'west', pressed: false, value: 0, family: '${family}' },
+      });`);
+      await new Promise((r) => setTimeout(r, 200));
+      return glyphTexts();
+    };
+    const afterPlaystation = await glyphsAfterPadInput('playstation');
+    // Face buttons are drawn as shapes with no text, so check the triggers.
+    if (!afterPlaystation.includes('L2')) {
+      throw new Error(`Expected PlayStation hints after a PlayStation pad input, got ${JSON.stringify(afterPlaystation)}`);
+    }
+    const afterXbox = await glyphsAfterPadInput('xbox');
+    if (!afterXbox.includes('LT') || afterXbox.includes('L2')) {
+      throw new Error(`Expected Xbox hints after an Xbox pad input, got ${JSON.stringify(afterXbox)}`);
+    }
+
     console.log('===> [Input Router Test] ALL TESTS PASSED!');
   } finally {
     await tools.appStop();

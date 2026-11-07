@@ -162,6 +162,7 @@ pub async fn debug_pad(
             button,
             pressed: true,
             value: 1.0,
+            family: crate::gamepad::PadFamily::Generic,
         }).emit(&app);
 
     if hold > 0 {
@@ -170,6 +171,7 @@ pub async fn debug_pad(
                 button,
                 pressed: false,
                 value: 0.0,
+                family: crate::gamepad::PadFamily::Generic,
             }).emit(&app);
     }
 

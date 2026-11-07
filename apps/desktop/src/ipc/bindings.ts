@@ -260,6 +260,11 @@ export type PadInputEvent = {
 	button: PadButton,
 	pressed: boolean,
 	value: number,
+	/**
+	 *  Family of the pad that sent this, because glyphs follow the last pad used. `pad_devices`
+	 *  can't tell the frontend that: its first event fires before the webview is listening.
+	 */
+	family: PadFamily,
 };
 
 export type PitchResult = {
