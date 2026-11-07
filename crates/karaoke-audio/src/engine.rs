@@ -1,13 +1,13 @@
 use crate::dsp::soft_clip;
 use crate::input::AudioDeviceInfo;
-use crate::playback::{decode_all_interleaved, AudioClock, PlaybackState, StreamingAudio};
+use crate::playback::{decode_all_interleaved, open_preview_stream, AudioClock, PlaybackState, StreamingAudio};
 use anyhow::{Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::StreamConfig;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 const NAVIGATE_WAV: &[u8] = include_bytes!("../assets/ui-sounds/navigate.wav");
@@ -235,6 +235,42 @@ impl DecodedPreviewSource {
     }
 }
 
+/// Short, because the fade-in is part of how long a song takes to be heard after focus lands on it.
+const PREVIEW_FADE_IN_MS: f64 = 120.0;
+const PREVIEW_FADE_OUT_MS: f64 = 300.0;
+
+fn decode_preview_source(
+    audio_path: String,
+    vocals_path: Option<String>,
+) -> Result<DecodedPreviewSource> {
+    let (sample_rate_b, raw_b) = decode_all_interleaved(&audio_path)
+        .with_context(|| format!("Failed to decode preview audio: {}", audio_path))?;
+
+    let vocals_track = vocals_path.as_ref().and_then(|vp| {
+        decode_all_interleaved(vp).ok().map(|(sr_v, raw_v)| {
+            let aligned_samples = if sr_v != sample_rate_b {
+                resample_linear(&raw_v, sr_v, sample_rate_b)
+            } else {
+                raw_v
+            };
+            Arc::new(DecodedPreviewTrack {
+                sample_rate: sample_rate_b,
+                samples: aligned_samples,
+            })
+        })
+    });
+
+    Ok(DecodedPreviewSource {
+        audio_path,
+        vocals_path,
+        backing: Arc::new(DecodedPreviewTrack {
+            sample_rate: sample_rate_b,
+            samples: raw_b,
+        }),
+        vocals: vocals_track,
+    })
+}
+
 pub struct PreviewSlot {
     pub backing: StreamingAudio,
     pub vocals: Option<StreamingAudio>,
@@ -256,6 +292,30 @@ impl Drop for PreviewSlot {
 }
 
 impl PreviewSlot {
+    /// A preview of audio that is still being decoded, stopped through `cancel_worker`.
+    fn streaming(
+        backing: StreamingAudio,
+        source_start_frame: usize,
+        cancel_worker: Arc<AtomicBool>,
+        out_sample_rate: u32,
+    ) -> Self {
+        let fade_in_total = (PREVIEW_FADE_IN_MS / 1000.0 * out_sample_rate as f64).round() as usize;
+        let fade_out_total = (PREVIEW_FADE_OUT_MS / 1000.0 * out_sample_rate as f64).round() as usize;
+        Self {
+            sample_rate: backing.sample_rate,
+            backing,
+            vocals: None,
+            read_pos: 0.0,
+            source_start_frame,
+            key_shift: 0,
+            fade_in_remaining: fade_in_total,
+            fade_in_total,
+            fade_out_remaining: None,
+            fade_out_total,
+            cancel_worker,
+        }
+    }
+
     pub fn new(
         source: &DecodedPreviewSource,
         source_start_frame: usize,
@@ -664,6 +724,8 @@ impl PreviewSlot {
 
 pub struct PreviewState {
     pub source: Option<Arc<DecodedPreviewSource>>,
+    /// The file of a preview that is streaming, which has no decoded `source` until it needs one.
+    pub stream_path: Option<String>,
     pub current: Option<PreviewSlot>,
     pub crossfade: Option<PreviewSlot>,
 }
@@ -672,6 +734,7 @@ impl PreviewState {
     pub fn new() -> Self {
         Self {
             source: None,
+            stream_path: None,
             current: None,
             crossfade: None,
         }
@@ -684,21 +747,43 @@ impl PreviewState {
         key_shift: i32,
         out_sample_rate: u32,
     ) {
+        let new_slot = Self::build_slot(&source, start_ms, key_shift, out_sample_rate);
+        self.install(Some(source), None, new_slot, out_sample_rate);
+    }
+
+    /// Copies the samples a preview needs, so call it outside the lock on this state:
+    /// the audio callback takes that lock for every buffer.
+    fn build_slot(
+        source: &DecodedPreviewSource,
+        start_ms: f64,
+        key_shift: i32,
+        out_sample_rate: u32,
+    ) -> PreviewSlot {
+        let start_frame = ((start_ms.max(0.0) / 1000.0) * source.backing.sample_rate as f64).round() as usize;
+        PreviewSlot::new(
+            source,
+            start_frame,
+            key_shift,
+            PREVIEW_FADE_IN_MS,
+            PREVIEW_FADE_OUT_MS,
+            out_sample_rate,
+        )
+    }
+
+    fn install(
+        &mut self,
+        source: Option<Arc<DecodedPreviewSource>>,
+        stream_path: Option<String>,
+        new_slot: PreviewSlot,
+        out_sample_rate: u32,
+    ) {
         if let Some(mut old) = self.current.take() {
             old.cancel_worker.store(true, Ordering::Relaxed);
             old.start_fade_out(out_sample_rate);
             self.crossfade = Some(old);
         }
-        let start_frame = ((start_ms.max(0.0) / 1000.0) * source.backing.sample_rate as f64).round() as usize;
-        let new_slot = PreviewSlot::new(
-            &source,
-            start_frame,
-            key_shift,
-            1000.0, // 1 second fade-in on initial play
-            300.0,  // 300 ms fade-out when crossfading
-            out_sample_rate,
-        );
-        self.source = Some(source);
+        self.source = source;
+        self.stream_path = stream_path;
         self.current = Some(new_slot);
     }
 
@@ -724,8 +809,8 @@ impl PreviewState {
                 &source,
                 current_source_frame,
                 key_shift,
-                300.0, // 300 ms fade-in matching 300 ms fade-out
-                300.0,
+                PREVIEW_FADE_OUT_MS, // Matches the fade-out, so a retune keeps its level
+                PREVIEW_FADE_OUT_MS,
                 out_sample_rate,
             );
             self.current = Some(new_slot);
@@ -741,6 +826,7 @@ impl PreviewState {
             self.crossfade = Some(curr);
         }
         self.source = None;
+        self.stream_path = None;
     }
 
     pub fn render_frame(&mut self, out_sample_rate: u32) -> (f32, f32) {
@@ -774,6 +860,7 @@ impl PreviewState {
 
         if self.current.is_none() && self.crossfade.is_none() {
             self.source = None;
+            self.stream_path = None;
         }
 
         (cf_l + cur_l, cf_r + cur_r)
@@ -905,6 +992,9 @@ pub struct EngineInner {
     pub need_reopen: AtomicBool,
     pub song_session: parking_lot::Mutex<Option<Arc<SongSession>>>,
     pub preview_state: parking_lot::Mutex<PreviewState>,
+    /// Bumped by every preview play and stop, so a play that was still decoding
+    /// can tell it has been overtaken.
+    preview_generation: AtomicU64,
     pub sfx_state: parking_lot::Mutex<SfxState>,
     pub ui_sounds: parking_lot::RwLock<UiSoundBuffers>,
     pub app_data_dir: Option<PathBuf>,
@@ -1060,6 +1150,7 @@ impl AudioEngine {
             need_reopen: AtomicBool::new(false),
             song_session: parking_lot::Mutex::new(None),
             preview_state: parking_lot::Mutex::new(PreviewState::new()),
+            preview_generation: AtomicU64::new(0),
             sfx_state: parking_lot::Mutex::new(SfxState::new()),
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
             app_data_dir: app_data_dir.map(Path::to_path_buf),
@@ -1106,6 +1197,7 @@ impl AudioEngine {
             need_reopen: AtomicBool::new(false),
             song_session: parking_lot::Mutex::new(None),
             preview_state: parking_lot::Mutex::new(PreviewState::new()),
+            preview_generation: AtomicU64::new(0),
             sfx_state: parking_lot::Mutex::new(SfxState::new()),
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
             app_data_dir: app_data_dir.map(Path::to_path_buf),
@@ -1248,6 +1340,9 @@ impl AudioEngine {
         self.inner.song_session.lock().as_ref().map(|s| s.get_position_ms())
     }
 
+    /// Starts within milliseconds for a preview in the original key with no vocals, which streams
+    /// from the start position. Anything else decodes the whole song first, so don't call this on
+    /// the main thread. Does nothing if a later play or stop overtook it.
     pub fn preview_play(
         &self,
         audio_path: String,
@@ -1259,6 +1354,9 @@ impl AudioEngine {
         if !(-6..=6).contains(&key) {
             anyhow::bail!("key_shift must be between -6 and +6 semitones, got {}", key);
         }
+        let start_ms = start_ms.unwrap_or(0.0);
+
+        let generation = self.inner.preview_generation.fetch_add(1, Ordering::SeqCst) + 1;
 
         let existing_source = {
             let guard = self.inner.preview_state.lock();
@@ -1271,57 +1369,74 @@ impl AudioEngine {
             })
         };
 
-        let source = if let Some(s) = existing_source {
-            s
-        } else {
-            let (sample_rate_b, raw_b) = decode_all_interleaved(&audio_path)
-                .with_context(|| format!("Failed to decode preview audio: {}", audio_path))?;
+        if existing_source.is_none() && key == 0 && vocals_path.is_none() {
+            let cancel = Arc::new(AtomicBool::new(false));
+            match open_preview_stream(&audio_path, start_ms, Arc::clone(&cancel)) {
+                Ok((backing, start_frame)) => {
+                    let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
+                    let slot = PreviewSlot::streaming(backing, start_frame, cancel, out_rate);
+                    let mut state = self.inner.preview_state.lock();
+                    if self.inner.preview_generation.load(Ordering::SeqCst) == generation {
+                        state.install(None, Some(audio_path), slot, out_rate);
+                    }
+                    return Ok(());
+                }
+                Err(e) => tracing::debug!("Preview can't stream, decoding it whole: {:#}", e),
+            }
+        }
 
-            let vocals_track = if let Some(ref vp) = vocals_path {
-                decode_all_interleaved(vp).ok().map(|(sr_v, raw_v)| {
-                    let aligned_samples = if sr_v != sample_rate_b {
-                        resample_linear(&raw_v, sr_v, sample_rate_b)
-                    } else {
-                        raw_v
-                    };
-                    Arc::new(DecodedPreviewTrack {
-                        sample_rate: sample_rate_b,
-                        samples: aligned_samples,
-                    })
-                })
-            } else {
-                None
-            };
-
-            Arc::new(DecodedPreviewSource {
-                audio_path,
-                vocals_path,
-                backing: Arc::new(DecodedPreviewTrack {
-                    sample_rate: sample_rate_b,
-                    samples: raw_b,
-                }),
-                vocals: vocals_track,
-            })
+        let source = match existing_source {
+            Some(s) => s,
+            None => Arc::new(decode_preview_source(audio_path, vocals_path)?),
         };
-
-        let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
-        self.inner
-            .preview_state
-            .lock()
-            .play(source, start_ms.unwrap_or(0.0), key, out_rate);
-
+        self.install_preview(source, generation, start_ms, key);
         Ok(())
+    }
+
+    fn install_preview(
+        &self,
+        source: Arc<DecodedPreviewSource>,
+        generation: u64,
+        start_ms: f64,
+        key_shift: i32,
+    ) {
+        let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
+        let slot = PreviewState::build_slot(&source, start_ms, key_shift, out_rate);
+
+        // Checked under the lock: a stop that bumps the generation after this check
+        // then takes the lock after the install, and stops this preview.
+        let mut state = self.inner.preview_state.lock();
+        if self.inner.preview_generation.load(Ordering::SeqCst) == generation {
+            state.install(Some(source), None, slot, out_rate);
+        }
     }
 
     pub fn preview_set_key(&self, key_shift: i32) -> Result<()> {
         if !(-6..=6).contains(&key_shift) {
             anyhow::bail!("key_shift must be between -6 and +6 semitones, got {}", key_shift);
         }
+
+        // A streaming preview has only decoded from its start, and retuning needs the whole song.
+        let stream_path = {
+            let state = self.inner.preview_state.lock();
+            let same_key = state.current.as_ref().is_some_and(|c| c.key_shift == key_shift);
+            state.stream_path.clone().filter(|_| !same_key)
+        };
+        if let Some(path) = stream_path {
+            let source = Arc::new(decode_preview_source(path.clone(), None)?);
+            let mut state = self.inner.preview_state.lock();
+            if state.stream_path.as_ref() == Some(&path) {
+                state.source = Some(source);
+                state.stream_path = None;
+            }
+        }
+
         let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
         self.inner.preview_state.lock().set_key(key_shift, out_rate)
     }
 
     pub fn preview_stop(&self) {
+        self.inner.preview_generation.fetch_add(1, Ordering::SeqCst);
         let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
         self.inner.preview_state.lock().stop(out_rate);
     }
@@ -1808,5 +1923,86 @@ mod tests {
         assert!(engine.preview_set_key(7).is_err());
         assert!(engine.preview_set_key(-7).is_err());
         assert!(engine.preview_set_key(100).is_err());
+    }
+
+    fn fixture_path() -> String {
+        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/synthesized_test.wav").to_string()
+    }
+
+    #[test]
+    fn test_preview_stream_matches_the_full_decode_from_its_start() {
+        let (rate, full) = decode_all_interleaved(fixture_path()).unwrap();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (stream, start_frame) = open_preview_stream(fixture_path(), 1000.0, cancel).unwrap();
+
+        assert_eq!(stream.sample_rate, rate);
+        assert_eq!(start_frame, rate as usize, "Starts exactly at 1 s");
+
+        while !stream.is_finished.load(Ordering::SeqCst) {
+            std::thread::yield_now();
+        }
+        let streamed = stream.samples.read();
+        let expected = &full[start_frame * 2..];
+        assert_eq!(streamed.len(), expected.len(), "Streams to the end of the file");
+        for (a, b) in streamed.iter().zip(expected) {
+            assert!((a - b).abs() < 1e-3, "Streamed {} but the full decode has {}", a, b);
+        }
+    }
+
+    #[test]
+    fn test_preview_plays_a_stream_and_retunes_from_the_whole_song() {
+        let engine = AudioEngine::new_offline(44100, None);
+        engine.preview_play(fixture_path(), None, Some(1000.0), None).unwrap();
+        {
+            let state = engine.inner.preview_state.lock();
+            assert!(state.current.is_some());
+            assert!(state.source.is_none(), "Streaming doesn't decode the whole song");
+            assert_eq!(state.stream_path, Some(fixture_path()));
+        }
+
+        // The key it already has needs no decode.
+        engine.preview_set_key(0).unwrap();
+        assert!(engine.inner.preview_state.lock().source.is_none());
+
+        let frame_before = engine.inner.preview_state.lock().current.as_ref().unwrap().source_start_frame;
+        engine.preview_set_key(2).unwrap();
+        let state = engine.inner.preview_state.lock();
+        assert!(state.source.is_some());
+        assert!(state.stream_path.is_none());
+        let current = state.current.as_ref().unwrap();
+        assert_eq!(current.key_shift, 2);
+        assert!(current.source_start_frame >= frame_before, "Retuning keeps the position");
+    }
+
+    #[test]
+    fn test_preview_falls_back_to_the_full_decode_past_the_end() {
+        let engine = AudioEngine::new_offline(44100, None);
+        // Seeking past the end has nothing to stream, and must not fail or leave a stream behind.
+        engine.preview_play(fixture_path(), None, Some(1e9), None).unwrap();
+        assert!(engine.inner.preview_state.lock().stream_path.is_none());
+    }
+
+    #[test]
+    fn test_preview_of_a_missing_file_is_an_error() {
+        let engine = AudioEngine::new_offline(44100, None);
+        assert!(engine.preview_play("/no/such/file.mp3".to_string(), None, None, None).is_err());
+    }
+
+    #[test]
+    fn test_overtaken_preview_play_does_not_start() {
+        let engine = AudioEngine::new_offline(44100, None);
+        let source = Arc::new(DecodedPreviewSource::new_raw(
+            "a".to_string(),
+            None,
+            vec![0.5; 44100],
+            44100,
+            None,
+        ));
+
+        let generation = engine.inner.preview_generation.fetch_add(1, Ordering::SeqCst) + 1;
+        engine.preview_stop();
+        engine.install_preview(source, generation, 0.0, 0);
+
+        assert!(engine.inner.preview_state.lock().current.is_none());
     }
 }

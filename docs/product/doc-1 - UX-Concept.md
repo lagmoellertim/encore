@@ -142,7 +142,7 @@ The layout, shelves, sorts and input are in the approved [Library spec](../scree
 
 - **Shelves** are saved filters, not folders. "New" = downloaded/added in the last 14 days. "Never sung" helps discovery at parties. Decade, genre and language shelves are out of v1.
 - **Versions:** every version of a song is its own tile (solo and duet versions, other editions or charts), each with its own scores and favorite.
-- **Audio preview** starts after ~600 ms of rest on a song, fades in at the song's preview position, crossfades when focus moves. Never starts while scrolling fast.
+- **Audio preview** starts after ~150 ms of rest on a song, fades in at the song's preview position, crossfades when focus moves. Never starts while scrolling fast.
 - **Select (A/Enter/click)** → **Get Ready**.
 - **Favorite (X/F)** toggles a heart. Favorites are shared by the machine; per-profile favorites are listed under Later (§13).
 

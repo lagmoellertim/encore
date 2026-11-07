@@ -138,7 +138,7 @@ Page and fast scroll aren't all in the prototype: it has LT/RT, PgUp/PgDn and th
 
 Mouse-driven, hints keep the glyphs of the last pad or keyboard used, as on the Library, and movement hints are left out.
 
-**Preview.** Same as the Library: starts 600 ms after focus rests on a result, crossfades when focus moves, and never starts during fast scrolling. Broken songs have none. It stops when you type, return to the keyboard or field, open Get Ready or close search. With the field focused, hovering a row previews it without moving focus, so the field keeps taking letters, and the preview stops when the pointer leaves the results. Opening search stops the Library's preview, and closing search lets it start again after the usual rest.
+**Preview.** Same as the Library: starts 150 ms after focus rests on a result, crossfades when focus moves, and never starts during fast scrolling. Broken songs have none. It stops when you type, return to the keyboard or field, open Get Ready or close search. With the field focused, hovering a row previews it without moving focus, so the field keeps taking letters, and the preview stops when the pointer leaves the results. Opening search stops the Library's preview, and closing search lets it start again after the usual rest.
 
 **Screen color.** Stays the color the Library was showing, and doesn't follow the focused result, because results change on every letter. Get Ready uses its song's color as usual, and search returns to the fixed color after it.
 

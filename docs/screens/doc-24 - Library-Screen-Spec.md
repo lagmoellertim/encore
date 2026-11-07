@@ -182,7 +182,7 @@ A jump focuses the group's first song and briefly flashes its label.
 
 **Random.** Picks a song from the current shelf, excluding broken songs and the one in focus, then moves focus and scroll to it and starts its preview after the usual rest. It doesn't open Get Ready. Press again to re-roll.
 
-**Preview.** Starts after 600 ms of rest on a song, fading in from the song's preview position. If the song has none, it starts 30% of the way in. Moving focus crossfades to the next preview. It never starts during fast scrolling (held direction, right stick, wheel), and it stops when leaving the screen or opening any overlay. Broken songs have no preview.
+**Preview.** Starts after 150 ms of rest on a song, fading in from the song's preview position. If the song has none, it starts 30% of the way in. Moving focus crossfades to the next preview. It never starts during fast scrolling (held direction, right stick, wheel), and it stops when leaving the screen or opening any overlay. Broken songs have no preview.
 
 ## Focus
 

@@ -635,7 +635,7 @@ export function LibraryScreen() {
 
   const { isPlaying: isPreviewPlaying, progress: previewProgress } = useAudioPreview(previewTrack, {
     enabled: topOverlay !== 'search',
-    debounceMs: 600,
+    debounceMs: 150,
     isScrolling: isFastScrolling,
   });
 
@@ -976,7 +976,7 @@ export function LibraryScreen() {
     if (scrollEndTimerRef.current) clearTimeout(scrollEndTimerRef.current);
     scrollEndTimerRef.current = setTimeout(() => {
       setIsFastScrolling(false);
-    }, 400);
+    }, 200);
 
     setScrollOffset((prev) => {
       const maxScroll = Math.max(0, totalHeight + BOTTOM_FADE - getViewHeight());

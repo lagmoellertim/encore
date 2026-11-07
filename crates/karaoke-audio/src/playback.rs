@@ -6,10 +6,11 @@ use std::sync::Arc;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
 use symphonia::core::errors::Error;
-use symphonia::core::formats::FormatOptions;
+use symphonia::core::formats::{FormatOptions, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
+use symphonia::core::units::Time;
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "playback-tick")]
@@ -525,6 +526,151 @@ pub fn decode_all_interleaved<P: AsRef<Path>>(path: P) -> Result<(u32, Vec<f32>)
     }
 
     Ok((sample_rate, raw))
+}
+
+/// Starts playing a file from `start_ms` without decoding what comes before it, so a preview can
+/// start at once. Decodes the first second here and the rest on a thread, until `cancel` is set.
+/// Returns the audio and the frame of the file it starts at.
+///
+/// Fails for a file that can't be opened, sought or decoded this way, so the caller can fall back
+/// to [`decode_all_interleaved`].
+pub fn open_preview_stream<P: AsRef<Path>>(
+    path: P,
+    start_ms: f64,
+    cancel: Arc<AtomicBool>,
+) -> Result<(StreamingAudio, usize)> {
+    let path_ref = path.as_ref();
+    let file = std::fs::File::open(path_ref)
+        .with_context(|| format!("Failed to open audio file: {:?}", path_ref))?;
+    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+
+    let mut hint = Hint::new();
+    if let Some(ext) = path_ref.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+
+    let mut format = symphonia::default::get_probe()
+        .format(&hint, mss, &FormatOptions::default(), &MetadataOptions::default())
+        .with_context(|| format!("Failed to probe audio format: {:?}", path_ref))?
+        .format;
+    let track = format
+        .tracks()
+        .iter()
+        .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
+        .ok_or_else(|| anyhow::anyhow!("No valid audio track found in {:?}", path_ref))?;
+
+    let track_id = track.id;
+    let sample_rate = track
+        .codec_params
+        .sample_rate
+        .ok_or_else(|| anyhow::anyhow!("Unknown sample rate in {:?}", path_ref))?;
+    let channels = track.codec_params.channels.map(|c| c.count()).unwrap_or(2);
+    let file_frames = track.codec_params.n_frames.map(|n| n as usize);
+
+    let mut decoder = symphonia::default::get_codecs()
+        .make(&track.codec_params, &DecoderOptions::default())
+        .with_context(|| "Failed to create audio decoder")?;
+
+    // A coarse seek lands at or before the start: decode and drop the frames in between.
+    let (start_frame, mut frames_to_skip) = if start_ms > 0.0 {
+        let seeked = format
+            .seek(
+                SeekMode::Coarse,
+                SeekTo::Time {
+                    time: Time::from(start_ms / 1000.0),
+                    track_id: Some(track_id),
+                },
+            )
+            .with_context(|| format!("Failed to seek in {:?}", path_ref))?;
+        decoder.reset();
+        (
+            seeked.required_ts.max(seeked.actual_ts) as usize,
+            seeked.required_ts.saturating_sub(seeked.actual_ts) as usize,
+        )
+    } else {
+        (0, 0)
+    };
+
+    let mut decode_next = {
+        let mut sample_buf: Option<SampleBuffer<f32>> = None;
+        move |out: &mut Vec<f32>| -> bool {
+            loop {
+                let packet = match format.next_packet() {
+                    Ok(p) => p,
+                    Err(Error::ResetRequired) => {
+                        decoder.reset();
+                        continue;
+                    }
+                    Err(_) => return false,
+                };
+                if packet.track_id() != track_id {
+                    continue;
+                }
+                let Ok(decoded) = decoder.decode(&packet) else {
+                    continue;
+                };
+                let buf = sample_buf
+                    .get_or_insert_with(|| SampleBuffer::new(decoded.capacity() as u64, *decoded.spec()));
+                buf.copy_interleaved_ref(decoded);
+
+                let frames = buf.samples().chunks_exact(channels);
+                let skipped = frames_to_skip.min(frames.len());
+                frames_to_skip -= skipped;
+                for frame in frames.skip(skipped) {
+                    out.push(frame[0]);
+                    out.push(frame.get(1).copied().unwrap_or(frame[0]));
+                }
+                return true;
+            }
+        }
+    };
+
+    // Reserved up front, so appending never reallocates while holding the lock the audio callback
+    // reads under.
+    let expected_frames = file_frames
+        .unwrap_or(sample_rate as usize * 300)
+        .saturating_sub(start_frame);
+    let mut samples = Vec::with_capacity(expected_frames * 2 + 16 * 1024);
+
+    let mut more = true;
+    while more && samples.len() < sample_rate as usize * 2 {
+        more = decode_next(&mut samples);
+    }
+    if samples.is_empty() {
+        anyhow::bail!("Nothing to decode from {} ms in {:?}", start_ms, path_ref);
+    }
+
+    let stream = StreamingAudio {
+        sample_rate,
+        decoded_frames: Arc::new(AtomicUsize::new(samples.len() / 2)),
+        samples: Arc::new(parking_lot::RwLock::new(samples)),
+        is_finished: Arc::new(AtomicBool::new(!more)),
+        total_frames: Arc::new(AtomicUsize::new(expected_frames)),
+    };
+
+    if more {
+        let bg = stream.clone();
+        std::thread::spawn(move || {
+            let mut batch = Vec::with_capacity(32 * 1024);
+            let mut more = true;
+            while more && !cancel.load(Ordering::Relaxed) {
+                batch.clear();
+                while more && batch.len() < 16 * 1024 {
+                    more = decode_next(&mut batch);
+                }
+                let mut samples = bg.samples.write();
+                samples.extend_from_slice(&batch);
+                let frames = samples.len() / 2;
+                drop(samples);
+                bg.decoded_frames.store(frames, Ordering::Release);
+            }
+            bg.total_frames
+                .store(bg.decoded_frames.load(Ordering::Acquire), Ordering::Release);
+            bg.is_finished.store(true, Ordering::SeqCst);
+        });
+    }
+
+    Ok((stream, start_frame))
 }
 
 /// Opens backing and vocal audio streams with phase-locked 4-channel pitch shifting.

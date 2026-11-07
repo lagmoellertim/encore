@@ -22,6 +22,7 @@ import {
   queryLibrary,
   setFavorite as apiSetFavorite,
   type SongSummary,
+  getMediaUrlSync,
 } from '../../services/api';
 import { useShell } from '../../shell/ShellContext';
 import { useAudioPreview } from '../../hooks/useAudioPreview';
@@ -165,6 +166,13 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
     };
   }, [query]);
 
+  // Read, not depended on: switching input device or zone must not search again, which would
+  // send focus and scroll back to the first result.
+  const zoneRef = useRef(zone);
+  zoneRef.current = zone;
+  const isPadLayoutRef = useRef(isPadLayout);
+  isPadLayoutRef.current = isPadLayout;
+
   // Perform search whenever query changes
   useEffect(() => {
     const trimmed = query.trim();
@@ -199,9 +207,9 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
           } else {
             setFocusedIndex(0);
             setScrollOffset(0);
-            if (res.songs.length === 0 && zone === 'results') {
-              setZone(isPadLayout ? 'keyboard' : 'field');
-              if (!isPadLayout) inputRef.current?.focus();
+            if (res.songs.length === 0 && zoneRef.current === 'results') {
+              setZone(isPadLayoutRef.current ? 'keyboard' : 'field');
+              if (!isPadLayoutRef.current) inputRef.current?.focus();
             }
           }
         }
@@ -216,7 +224,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
     return () => {
       cancelled = true;
     };
-  }, [query, isPadLayout, zone]);
+  }, [query]);
 
   // Current display rows
   const isQueryEmpty = !query.trim();
@@ -263,7 +271,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
   }, [previewSong]);
 
   const { isPlaying: isPreviewPlaying, stop: previewStop } = useAudioPreview(previewTrack, {
-    debounceMs: 600,
+    debounceMs: 150,
     isScrolling,
   });
 
@@ -287,9 +295,15 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
     return input?.selectionStart ?? query.length;
   }, [query.length]);
 
+  // Typing stops the preview, and the next results mustn't preview what lands under the pointer.
+  const stopPreviewForTyping = useCallback(() => {
+    previewStop();
+    setHoveredIndex(null);
+  }, [previewStop]);
+
   const typeChar = useCallback(
     (ch: string) => {
-      previewStop();
+      stopPreviewForTyping();
       const c = getCaret();
       const nextQuery = query.slice(0, c) + ch + query.slice(c);
       const nextCaret = c + ch.length;
@@ -298,11 +312,11 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
         inputRef.current?.setSelectionRange(nextCaret, nextCaret);
       });
     },
-    [getCaret, query, previewStop]
+    [getCaret, query, stopPreviewForTyping]
   );
 
   const deleteChar = useCallback(() => {
-    previewStop();
+    stopPreviewForTyping();
     const c = getCaret();
     if (c > 0) {
       const nextQuery = query.slice(0, c - 1) + query.slice(c);
@@ -312,7 +326,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
         inputRef.current?.setSelectionRange(nextCaret, nextCaret);
       });
     }
-  }, [getCaret, query, previewStop]);
+  }, [getCaret, query, stopPreviewForTyping]);
 
   // Adjust scroll offset to keep focused row in view
   const adjustScroll = useCallback(
@@ -582,8 +596,23 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
     setScrollOffset((prev) => Math.max(0, Math.min(maxOffset, prev + e.deltaY)));
   };
 
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+    };
+    window.addEventListener('mousemove', onMove, true);
+    return () => window.removeEventListener('mousemove', onMove, true);
+  }, []);
+
   // Row mouse hover: moves logical selection without lime ring
-  const handleRowHover = (index: number) => {
+  const handleRowHover = (index: number, e: React.MouseEvent) => {
+    // Rows that move under a resting pointer fire this too, when results change or the list
+    // scrolls. Only a pointer that moved means hovering. The dev harness's own events are untrusted.
+    const last = lastPointerRef.current;
+    if (e.nativeEvent.isTrusted && last?.x === e.clientX && last?.y === e.clientY) return;
+    lastPointerRef.current = { x: e.clientX, y: e.clientY };
+
     setHoveredIndex(index);
     if (zone === 'results' && (device === 'mouse' || device === 'key')) {
       setFocusedIndex(index);
@@ -667,7 +696,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
           inputRef={inputRef}
           value={query}
           onChange={(e) => {
-            previewStop();
+            stopPreviewForTyping();
             setQueryState(e.target.value);
           }}
           placeholder="Start typing…"
@@ -747,7 +776,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
                     broken: !!song.broken_reason,
                     art: (song as any).art,
                   }}
-                  coverUrl={(song as any).cover}
+                  coverUrl={getMediaUrlSync(song.cover)}
                   titleRanges={song.title_matches}
                   artistRanges={song.artist_matches}
                   focused={isFoc && showRing}
@@ -756,7 +785,7 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
                   playing={isPreviewPlaying && previewSong?.id === song.id}
                   onToggleFavorite={() => toggleFavorite(song)}
                   onClick={() => handleSelectSong(song)}
-                  onMouseEnter={() => handleRowHover(i)}
+                  onMouseEnter={(e) => handleRowHover(i, e)}
                 />
               </div>
             );

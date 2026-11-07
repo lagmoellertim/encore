@@ -156,7 +156,8 @@ pub fn get_runtime_flags() -> RuntimeFlags {
     }
 }
 
-#[tauri::command]
+// `async` keeps it off the main thread, because it can decode a whole song.
+#[tauri::command(async)]
 #[specta::specta]
 pub fn preview_play(
     state: State<'_, AppState>,
@@ -178,7 +179,8 @@ pub fn preview_play(
         .map_err(|e| AppError::internal(e.to_string()))
 }
 
-#[tauri::command]
+// `async` for the same reason as `preview_play`.
+#[tauri::command(async)]
 #[specta::specta]
 pub fn preview_set_key(
     state: State<'_, AppState>,
