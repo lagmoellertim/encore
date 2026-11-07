@@ -1,0 +1,11 @@
+[package]
+name = "karaoke-stretch"
+description = "Safe Rust wrapper around the vendored Signalsmith Stretch C++ pitch shifter"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[build-dependencies]
+cc = "1"

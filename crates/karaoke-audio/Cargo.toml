@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 karaoke-core = { path = "../karaoke-core" }
+karaoke-stretch = { path = "../karaoke-stretch" }
 cpal = "0.18"
 crossbeam-channel = "0.5"
 parking_lot = "0.12"
@@ -22,7 +23,5 @@ tracing = { workspace = true }
 specta = { workspace = true }
 tauri-specta = { workspace = true }
 cute-dsp = "0.0.41"
-num-complex = "0.4"
 num-traits = "0.2"
 rustfft = "6.4"
-realfft = "3.5"

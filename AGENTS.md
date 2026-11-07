@@ -68,8 +68,10 @@ karaoke_ai/
 │   │   ├── src/ultrastar/          # UltraStar .txt model & parser (beats, golden/freestyle/rap notes, ms timing)
 │   │   └── src/scoring/            # Scoring rules
 │   ├── karaoke-audio/              # CPAL mic capture & fake mics (input.rs), Symphonia playback & clock (playback.rs),
-│   │                               # FFmpeg video (video.rs), DSP limiter (dsp.rs), unified device watcher
-│   └── karaoke-store/              # SQLite store (aura.db), migrations, song identity & rescan, settings, library query
+│   │                               # FFmpeg video (video.rs), DSP limiter (dsp.rs), key change (pitch_shift.rs),
+│   │                               # unified device watcher
+│   ├── karaoke-store/              # SQLite store (aura.db), migrations, song identity & rescan, settings, library query
+│   └── karaoke-stretch/            # Vendored Signalsmith Stretch (C++, MIT) behind a safe wrapper; built with `cc` only
 ├── apps/desktop/
 │   ├── src-tauri/src/
 │   │   ├── lib.rs                  # App run(), plugin setup, command mounting

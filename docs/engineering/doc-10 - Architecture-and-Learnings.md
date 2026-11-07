@@ -35,6 +35,7 @@ tags:
 9. [Key Invariants & Rules for Future Development](#9-key-invariants--rules-for-future-development)
 10. [Architectural Decision: Song Library Storage & Unversioned Songs](#10-architectural-decision-song-library-storage--unversioned-songs-2026-11-02)
 11. [Data Layer: SQLite Store, Song Identity & High-Performance Library Index](#11-data-layer-sqlite-store-song-identity--high-performance-library-index)
+14. [Key Change: Pitch Shifting with Signalsmith Stretch](#14-key-change-pitch-shifting-with-signalsmith-stretch-2026-11-07)
 
 ---
 
@@ -576,4 +577,22 @@ When rescanning library folders, files are matched to existing database records 
   - Incremental rescan with zero changes: **549 ms** (requirement: < 1 s).
   - Query latency for any 50-song page: **3.09 ms – 7.07 ms** (requirement: < 50 ms).
 
+---
+
+## 14. Key Change: Pitch Shifting with Signalsmith Stretch (2026-11-07)
+
+### Symptom
+Changing the key made songs sound warbly, "underwater" and dull.
+
+### Root Cause
+The hand-written phase vocoder in `karaoke-audio/src/pitch_shift.rs` used a 2048-sample window (about 43 ms, 21–23 Hz bins). Chord tones and bass partials sit closer than that, so they shared bins and beat against each other. Measured on a chord with harmonics shifted ±3 semitones: only 8–10 dB of signal over artefacts (a lone sine: about 79 dB). Smaller faults added to it: frames mapped start-to-start instead of centre-to-centre (output 2–5 ms off, growing with the shift); one peak map shared by backing and vocal stem; Catmull-Rom resampling with no anti-aliasing (−2.5 dB at 15 kHz, aliasing on upward shifts).
+
+### Fix
+Key changes use [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/) (MIT), vendored in `crates/karaoke-stretch` and compiled with `cc` only. Its crates.io wrapper runs `bindgen`, which needs libclang on every build machine. It was chosen by listening to A/B renders of real songs against the old shifter and a fixed version of it. No pure-Rust option was usable: `cute-dsp`'s Signalsmith port is a stub, `pitch_shift` uses an even smaller window, and `timestretch` dropped steady tones above about 8 kHz in tests and handles only 1–2 channels.
+
+`pitch_shift.rs` keeps its API. Output frame `i` is input frame `i` transposed, using the library's own `exact()` alignment: the first `input_latency` frames go in as pre-roll, the first `output_latency` output frames are dropped, and `input_latency` frames of silence flush the tail. Backing and vocal stem get one instance each, with the same latency, so they stay aligned.
+
+### Rules
+- After about 0.25 s of exact digital silence inside one `process` call, Signalsmith passes input straight through and restarts its phases when sound returns. Output then depends on chunk size in phase only, not timing (`test_sound_after_digital_silence_stays_on_time`).
+- Formant preservation is available (`setFormantSemitones(…, compensate_pitch)`), but it is not wired up yet.
 
