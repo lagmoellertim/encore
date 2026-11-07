@@ -62,6 +62,18 @@ opt-level = 3
 [profile.dev.package.symphonia-codec-pcm]
 opt-level = 3
 
+# OGG/Vorbis stems decode in full before a transposed song starts: 3.4 s per 3-min stem unoptimised,
+# 0.3 s with these two and symphonia-core optimised.
+[profile.dev.package.symphonia-codec-vorbis]
+opt-level = 3
+
+[profile.dev.package.symphonia-format-ogg]
+opt-level = 3
+
+# Shared decoder internals (MDCT, bit reading, sample conversion) used by every codec.
+[profile.dev.package.symphonia-core]
+opt-level = 3
+
 [profile.dev.package.image]
 opt-level = 3
 
