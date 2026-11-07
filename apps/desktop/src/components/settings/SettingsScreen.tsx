@@ -119,6 +119,7 @@ export function SettingsScreen() {
     if (!hasConnected) {
       addToast('Add a mic first.', { type: 'warning' });
     } else {
+      setChooserOpen(false);
       setCalibrateOpen(true);
     }
   }, [configuredMics, addToast]);
@@ -251,6 +252,16 @@ export function SettingsScreen() {
       setScanning(isScanning);
       setScanCount(count);
     };
+    (window as any).__settingsOpenCalibrate = () => {
+      setChooserOpen(false);
+      setCalibrateOpen(true);
+    };
+    (window as any).__settingsCloseCalibrate = () => {
+      setCalibrateOpen(false);
+    };
+    (window as any).__settingsCloseChooser = () => {
+      setChooserOpen(false);
+    };
   }, [setZone, setRowForSection, setActiveMicNumber]);
 
   // Mics section lease: active only while on Mics section (selectedSection === 0)
@@ -314,6 +325,7 @@ export function SettingsScreen() {
   );
 
   const activeMic = configuredMics.find((m) => m.number === activeMicNumber);
+  const isAnyOverlayOpen = chooserOpen || calibrateOpen || confirmFolder !== null;
 
   return (
     <ScopeProvider name="settings">
@@ -337,7 +349,7 @@ export function SettingsScreen() {
               onOpenMicCheck={() => pushOverlay('mic-check')}
             />
           }
-          hints={hints}
+          hints={isAnyOverlayOpen ? [] : hints}
         >
           <div className="ah-settings-body">
             {/* Column 1: Sections SideNav */}
@@ -488,6 +500,7 @@ export function SettingsScreen() {
         {/* Calibrate Latency Modal */}
         <CalibrateLatency
           isOpen={calibrateOpen}
+          configuredMics={configuredMics}
           onClose={() => setCalibrateOpen(false)}
         />
 

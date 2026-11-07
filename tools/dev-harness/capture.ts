@@ -338,14 +338,88 @@ const screens: Record<string, Screen> = {
         },
       },
       {
-        name: 'mics-cleanup-and-audio',
+        name: 'calibrate-prepare',
         act: async () => {
-          await tools.evalJs(`
-            window.__mockAudioDevices = null;
-            window.__settingsOpenChooser(null);
-          `);
           await tools.press({ keys: ['Escape'] });
           await tools.evalJs(`
+            window.__mockAudioDevices = null;
+            if (window.__settingsCloseChooser) window.__settingsCloseChooser();
+            window.__settingsOpenMicPage(null);
+            window.__setConfiguredMics([
+              { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
+              { number: 2, device_id: 'usb:2', device_name: 'USB Audio Device (2)', channel: 1, color: 'pink', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: false },
+            ]);
+            window.__setMicLevels({ 1: 0.65, 2: 0.4 });
+            window.__settingsOpenCalibrate();
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'calibrate-measuring',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__setCalibrateState) {
+              window.__setCalibrateState({
+                step: 'measuring',
+                clickCount: 4,
+                isPulsing: true,
+                heardClicks: {
+                  'usb:1': [true, true, true, true],
+                  'usb:2': [false, true, false, false],
+                },
+              });
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'calibrate-results',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__setCalibrateState) {
+              window.__setCalibrateState({
+                step: 'results',
+                clickCount: 8,
+                isPulsing: false,
+                heardClicks: {
+                  'usb:1': [true, true, true, true, true, true, true, true],
+                  'usb:2': [false, true, false, false, true, false, false, true],
+                },
+                results: {
+                  'usb:1': {
+                    device_id: 'usb:1',
+                    median_ms: 42,
+                    clicks_heard: 8,
+                    spread_ms: 2.1,
+                    good: true,
+                    reason: null,
+                  },
+                  'usb:2': {
+                    device_id: 'usb:2',
+                    median_ms: null,
+                    clicks_heard: 3,
+                    spread_ms: null,
+                    good: false,
+                    reason: "Didn't hear the clicks clearly. Move the mic closer to the speaker.",
+                  },
+                },
+                focusedButton: 'save',
+              });
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'mics-cleanup-and-audio',
+        act: async () => {
+          await tools.press({ keys: ['Escape'] });
+          await tools.evalJs(`
+            window.__mockAudioDevices = null;
+            if (window.__settingsCloseChooser) window.__settingsCloseChooser();
+            if (window.__settingsCloseCalibrate) window.__settingsCloseCalibrate();
             window.__settingsOpenMicPage(null);
             window.__setConfiguredMics([
               { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
