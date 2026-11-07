@@ -257,7 +257,7 @@ Everything is reachable by pad alone and keyboard alone. The mouse is a convenie
 - Skip: "Skip intro", "Skip break", "Skip outro".
 - Ratings: "Good", "Great!", "Perfect!". Card: "Not scored".
 - Pause: "Paused", "Resume", "Restart song", "Key", "Guide vocal", "End song", "Quit to library".
-- Note: "The new key applies when you resume, from the start of this line."
+- No note under the pause menu: a changed key is heard on resume, and nothing explains it (product owner, 2026-11-07).
 - Confirmations: "Quit without saving scores?", "Keep singing", "Restart the song?", "Scores so far are lost."
 - Auto-pause: as in the table above.
 - Lane labels: "Part A", "Part B", "Part C". Anonymous singer: "Mic 4".

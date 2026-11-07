@@ -240,7 +240,9 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-slider { display: flex; align-items: center; gap: 14px; }
 .ah-step { width: 52px; height: 52px; border-radius: var(--radius-pill); border: none; background: var(--line-strong); font-size: 28px; font-weight: 800; cursor: pointer; line-height: 1; display: flex; align-items: center; justify-content: center; color: var(--ink); flex-shrink: 0; outline-offset: 2px; }
 .ah-step:hover { background: var(--track); }
-.ah-slider-track { position: relative; width: 240px; height: 12px; border-radius: var(--radius-pill); background: var(--line-strong); }
+.ah-slider-track { position: relative; width: 240px; height: 12px; border-radius: var(--radius-pill); background: var(--line-strong); cursor: pointer; touch-action: none; }
+/* A 12 px track is too thin to grab: the hit area reaches 16 px above and below it. */
+.ah-slider-track::before { content: ''; position: absolute; inset: -16px 0; }
 .ah-slider-fill { height: 100%; border-radius: var(--radius-pill); background: var(--ink-soft); }
 .ah-slider.is-focused .ah-slider-fill { background: var(--focus); }
 .ah-slider-knob { position: absolute; top: 50%; width: 30px; height: 30px; border-radius: var(--radius-pill); background: var(--ink); transform: translate(-50%, -50%); }

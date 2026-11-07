@@ -216,7 +216,6 @@ export default function Gallery() {
                 title="Paused"
                 subtitle="Neon Harbor · The Late Trains"
                 focusedIndex={0}
-                note="The new key applies when you resume, from the start of this line."
                 items={[
                   { label: 'Resume', primary: true },
                   { label: 'Restart song' },

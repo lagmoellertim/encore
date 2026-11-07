@@ -75,11 +75,49 @@ export interface SliderProps {
 export function Slider({ value, min = 0, max = 100, step = 10, onChange, label, focused, format, className }: SliderProps) {
   const v = clamp(value ?? min, min, max);
   const pct = ((v - min) / (max - min)) * 100;
-  const set = (n: number) => onChange?.(clamp(n, min, max));
+  const set = (n: number) => {
+    const next = clamp(n, min, max);
+    if (next !== v) onChange?.(next);
+  };
+  const trackRef = useRef<HTMLDivElement>(null);
+  // Click or drag on the track: the pointer's spot, snapped to the slider's steps.
+  const setFromPointer = (clientX: number) => {
+    const rect = trackRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    const raw = min + clamp((clientX - rect.left) / rect.width, 0, 1) * (max - min);
+    set(min + Math.round((raw - min) / step) * step);
+  };
+  const setFromPointerRef = useRef(setFromPointer);
+  setFromPointerRef.current = setFromPointer;
   return (
     <div className={cx('ah-slider', focused && 'is-focused', className)}>
       <button type="button" className="ah-step ah-int" aria-label={`Decrease ${label || ''}`} onClick={() => set(v - step)}>−</button>
-      <div className="ah-slider-track" role="slider" aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={v}>
+      <div
+        ref={trackRef}
+        className="ah-slider-track"
+        role="slider"
+        aria-label={label}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={v}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          setFromPointer(e.clientX);
+          // Follow the pointer anywhere on the page until it's released, so a drag past either
+          // end pins the value there and a release off the track still ends the drag.
+          const move = (ev: PointerEvent) => setFromPointerRef.current(ev.clientX);
+          const end = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', end);
+            window.removeEventListener('pointercancel', end);
+          };
+          window.addEventListener('pointermove', move);
+          window.addEventListener('pointerup', end);
+          window.addEventListener('pointercancel', end);
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="ah-slider-fill" style={{ width: `${pct}%` }} />
         <span className="ah-slider-knob" style={{ left: `${pct}%` }} />
       </div>

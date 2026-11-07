@@ -272,7 +272,8 @@ export function LyricLine({
     >
       <div className="ah-lyrics-main">
         <div className="ah-leads" aria-hidden="true">
-          {[1, 2, 3].map((k) => (
+          {/* Dots go out from the left, so the last one left is the one next to the text. */}
+          {[3, 2, 1].map((k) => (
             <i key={k} className={cx('ah-lead-dot', lead >= k && 'is-on')} />
           ))}
         </div>

@@ -37,7 +37,7 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: Vid
   containerSizeRef.current = containerSize;
 
   const [hasActiveVideo, setHasActiveVideo] = useState(false);
-  const [fallbackToCover, setFallbackToCover] = useState(false);
+  const fallbackToCover = false;
   const fallbackTriggeredRef = useRef(false);
 
   const backdropStartedRef = useRef(false);
@@ -55,10 +55,10 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: Vid
     if (typeof window !== 'undefined' && window.matchMedia) {
       return (
         window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-        !!(settings as any).reduced_motion
+        !!settings.reduce_motion
       );
     }
-    return !!(settings as any).reduced_motion;
+    return !!settings.reduce_motion;
   });
   const reducedMotionRef = useRef(reducedMotion);
   reducedMotionRef.current = reducedMotion;
@@ -66,12 +66,13 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: Vid
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReducedMotion(mq.matches || !!settings.reduce_motion);
     const handler = (e: MediaQueryListEvent) => {
-      setReducedMotion(e.matches || !!(settings as any).reduced_motion);
+      setReducedMotion(e.matches || !!settings.reduce_motion);
     };
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
-  }, [(settings as any).reduced_motion]);
+  }, [settings.reduce_motion]);
 
   // Expose performance stats for telemetry / testing
   useEffect(() => {
@@ -95,9 +96,11 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: Vid
     if (!el) return;
 
     const updateDimensions = () => {
-      const rect = el.getBoundingClientRect();
-      const w = Math.round(rect.width);
-      const h = Math.round(rect.height);
+      // Layout size, not getBoundingClientRect: the stage scales the screen to the window, and
+      // a scaled size used as the canvas's own size got scaled a second time, so the video
+      // stopped short of the right and bottom edges.
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
       if (w > 0 && h > 0) {
         setContainerSize({ width: w, height: h });
       }
@@ -218,19 +221,9 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true }: Vid
             frameDeltasRef.current.shift();
           }
 
-          // Check average FPS after warmup (30 frames)
-          if (frameDeltasRef.current.length >= 30) {
-            const avgDelta =
-              frameDeltasRef.current.reduce((a, b) => a + b, 0) / frameDeltasRef.current.length;
-            const avgFps = 1000 / avgDelta;
-            if (avgFps < 55 && !fallbackTriggeredRef.current) {
-              console.warn(
-                `[VideoBackdrop] Average FPS (${avgFps.toFixed(1)}) dropped below 55. Falling back to blurred cover behind video.`
-              );
-              fallbackTriggeredRef.current = true;
-              setFallbackToCover(true);
-            }
-          }
+          // No fallback to the still cover when frames run slow: the spec's blur is the video
+          // itself. A page that dipped under 55 fps once (any debug build does) used to show a
+          // still cover, matching nothing behind the video, for the rest of the song.
         }
         lastFrameTimeRef.current = now;
         totalFramesRenderedRef.current++;

@@ -673,6 +673,203 @@ pub fn open_preview_stream<P: AsRef<Path>>(
     Ok((stream, start_frame))
 }
 
+/// Either shifter, so one worker can serve a song with or without a vocal stem.
+enum Shifter {
+    Stereo(crate::pitch_shift::StreamingPitchShifter),
+    Sync(crate::pitch_shift::Synchronized4ChPitchShifter),
+}
+
+impl Shifter {
+    fn new(sample_rate: u32, semitones: i32, with_vocals: bool) -> Self {
+        if with_vocals {
+            Shifter::Sync(crate::pitch_shift::Synchronized4ChPitchShifter::new(sample_rate, semitones))
+        } else {
+            Shifter::Stereo(crate::pitch_shift::StreamingPitchShifter::new(sample_rate, semitones))
+        }
+    }
+
+    fn process(&mut self, b_in: &[f32], v_in: &[f32], b_out: &mut Vec<f32>, v_out: &mut Option<Vec<f32>>) {
+        match self {
+            Shifter::Stereo(s) => s.process_interleaved(b_in, b_out),
+            Shifter::Sync(s) => s.process_interleaved_4ch(b_in, Some(v_in), b_out, v_out),
+        }
+    }
+
+    fn flush(&mut self, b_out: &mut Vec<f32>, v_out: &mut Option<Vec<f32>>) {
+        match self {
+            Shifter::Stereo(s) => s.flush_interleaved(b_out),
+            Shifter::Sync(s) => s.flush_interleaved_4ch(b_out, v_out),
+        }
+    }
+}
+
+/// A transposed stream that is being filled starting at some frame instead of at the start.
+struct OffsetTarget {
+    samples: Arc<parking_lot::RwLock<Vec<f32>>>,
+    decoded: Arc<AtomicUsize>,
+    finished: Arc<AtomicBool>,
+    total: usize,
+}
+
+impl OffsetTarget {
+    fn new(total_frames: usize) -> Self {
+        Self {
+            samples: Arc::new(parking_lot::RwLock::new(vec![0.0; total_frames * 2])),
+            decoded: Arc::new(AtomicUsize::new(0)),
+            finished: Arc::new(AtomicBool::new(false)),
+            total: total_frames,
+        }
+    }
+
+    /// Writes shifted samples at `frame`, never past `limit_frame`; returns the frames written.
+    fn write(&self, frame: usize, data: &[f32], limit_frame: usize) -> usize {
+        let limit = limit_frame.min(self.total);
+        if frame >= limit {
+            return 0;
+        }
+        let frames = (data.len() / 2).min(limit - frame);
+        let mut lock = self.samples.write();
+        lock[frame * 2..(frame + frames) * 2].copy_from_slice(&data[..frames * 2]);
+        frames
+    }
+
+    fn stream(&self, sample_rate: u32) -> StreamingAudio {
+        StreamingAudio {
+            sample_rate,
+            samples: Arc::clone(&self.samples),
+            decoded_frames: Arc::clone(&self.decoded),
+            is_finished: Arc::clone(&self.finished),
+            total_frames: Arc::new(AtomicUsize::new(self.total)),
+        }
+    }
+}
+
+/// Shifts frames `cursor..end` of raw stereo input in chunks, writing each result where it
+/// belongs. The vocoder's output keeps the input's timing, so output frame i of a job that
+/// starts at frame `a` belongs at frame `a + i`.
+struct ShiftJob {
+    shifter: Shifter,
+    cursor: usize,
+    end: usize,
+    at_b: usize,
+    at_v: usize,
+    with_vocals: bool,
+    /// Moves the playable watermark. Only the job that runs from the resume point does.
+    marks: bool,
+}
+
+impl ShiftJob {
+    const CHUNK: usize = 8 * 1024;
+
+    fn new(sample_rate: u32, semitones: i32, with_vocals: bool, start: usize, end: usize, marks: bool) -> Self {
+        Self {
+            shifter: Shifter::new(sample_rate, semitones, with_vocals),
+            cursor: start,
+            end,
+            at_b: start,
+            at_v: start,
+            with_vocals,
+            marks,
+        }
+    }
+
+    fn store(&mut self, b_out: &[f32], v_out: &Option<Vec<f32>>, backing: &OffsetTarget, vocals: &OffsetTarget) {
+        self.at_b += backing.write(self.at_b, b_out, self.end);
+        if let Some(vo) = v_out {
+            self.at_v += vocals.write(self.at_v, vo, self.end);
+        }
+        if self.marks {
+            backing.decoded.store(self.at_b.min(backing.total), Ordering::Release);
+            vocals.decoded.store(self.at_v.min(vocals.total), Ordering::Release);
+        }
+    }
+
+    /// Shifts one chunk; false once the input is used up.
+    fn step(&mut self, raw_b: &[f32], raw_v: &[f32], backing: &OffsetTarget, vocals: &OffsetTarget) -> bool {
+        if self.cursor >= self.end {
+            return false;
+        }
+        let next = (self.cursor + Self::CHUNK).min(self.end);
+        let cursor = self.cursor;
+        fn cut(raw: &[f32], from: usize, to: usize) -> &[f32] {
+            let len = raw.len() / 2;
+            if from >= len { &[] } else { &raw[from * 2..to.min(len) * 2] }
+        }
+        let (b_in, v_in) = (cut(raw_b, cursor, next), cut(raw_v, cursor, next));
+        let mut b_out = Vec::with_capacity(b_in.len());
+        let mut v_out = if self.with_vocals { Some(Vec::with_capacity(v_in.len())) } else { None };
+        self.shifter.process(b_in, v_in, &mut b_out, &mut v_out);
+        self.store(&b_out, &v_out, backing, vocals);
+        self.cursor = next;
+        true
+    }
+
+    fn finish(mut self, backing: &OffsetTarget, vocals: &OffsetTarget) {
+        let mut b_out = Vec::new();
+        let mut v_out = if self.with_vocals { Some(Vec::new()) } else { None };
+        self.shifter.flush(&mut b_out, &mut v_out);
+        self.store(&b_out, &v_out, backing, vocals);
+        if self.marks {
+            // Whatever the vocoder left short at the very end stays silent.
+            backing.decoded.store(backing.total, Ordering::Release);
+            vocals.decoded.store(vocals.total, Ordering::Release);
+        }
+    }
+}
+
+/// Opens transposed backing (and vocal) streams whose shifting starts at `start_ms`.
+///
+/// Transposing from the top of the song made a key change mid-song wait until the shifter caught
+/// up with the playhead, which takes seconds. This shifts from just before `start_ms` first, so
+/// playback goes on at once, then fills in the part before it. Until that part is filled in it
+/// is silent, which only matters when someone seeks back right away.
+pub fn open_audio_streams_from<P: AsRef<Path>, Q: AsRef<Path>>(
+    backing_path: P,
+    vocals_path: Option<Q>,
+    pitch_shift_semitones: i32,
+    start_ms: f64,
+) -> Result<(StreamingAudio, Option<StreamingAudio>)> {
+    let (sample_rate, raw_b) = decode_all_interleaved(backing_path.as_ref())?;
+    let raw_v = vocals_path.and_then(|vp| decode_all_interleaved(vp.as_ref()).ok().map(|(_, v)| v));
+    let with_vocals = raw_v.is_some();
+    let raw_v = raw_v.unwrap_or_default();
+
+    let span = (raw_b.len() / 2).max(raw_v.len() / 2);
+    let backing = OffsetTarget::new(raw_b.len() / 2);
+    let vocals = OffsetTarget::new(raw_v.len() / 2);
+
+    // Half a second of run-up lets the phase vocoder settle before the resume point.
+    let start_frame = ((start_ms.max(0.0) / 1000.0) * sample_rate as f64) as usize;
+    let from = start_frame.saturating_sub(sample_rate as usize / 2).min(span);
+    // Frames before the resume point read as silence until the head job fills them.
+    backing.decoded.store(from.min(backing.total), Ordering::Release);
+    vocals.decoded.store(from.min(vocals.total), Ordering::Release);
+
+    // Shift the first 2 s past the resume point before returning, so playback starts on sound.
+    let mut tail = ShiftJob::new(sample_rate, pitch_shift_semitones, with_vocals, from, span, true);
+    let primed = start_frame + sample_rate as usize * 2;
+    while tail.cursor < primed && tail.step(&raw_b, &raw_v, &backing, &vocals) {}
+
+    let streams = (
+        backing.stream(sample_rate),
+        if with_vocals { Some(vocals.stream(sample_rate)) } else { None },
+    );
+
+    std::thread::spawn(move || {
+        while tail.step(&raw_b, &raw_v, &backing, &vocals) {}
+        tail.finish(&backing, &vocals);
+
+        let mut head = ShiftJob::new(sample_rate, pitch_shift_semitones, with_vocals, 0, from, false);
+        while head.step(&raw_b, &raw_v, &backing, &vocals) {}
+        head.finish(&backing, &vocals);
+
+        backing.finished.store(true, Ordering::SeqCst);
+        vocals.finished.store(true, Ordering::SeqCst);
+    });
+
+    Ok(streams)
+}
+
 /// Opens backing and vocal audio streams with phase-locked 4-channel pitch shifting.
 /// Backing and vocals share the exact same temporal mapping, guaranteeing 0.00ms timing drift.
 pub fn open_synchronized_audio_streams<P: AsRef<Path>, Q: AsRef<Path>>(
@@ -938,7 +1135,14 @@ impl MediaPlaybackManager {
         let vp_opt = vocals_path.clone();
         let st = pitch_shift_semitones.unwrap_or(0);
 
-        let (backing, vocals) = if st != 0 && vp_opt.is_some() {
+        let (backing, vocals) = if st != 0 && start_ms > 0.0 {
+            // A key change mid-song: shift from the playhead first, not from the top.
+            tokio::task::spawn_blocking(move || {
+                open_audio_streams_from(&bp, vp_opt.as_deref(), st, start_ms)
+            })
+            .await
+            .context("Task join error opening transposed audio streams")??
+        } else if st != 0 && vp_opt.is_some() {
             tokio::task::spawn_blocking(move || {
                 open_synchronized_audio_streams(&bp, vp_opt.as_deref(), st)
             })
@@ -1057,6 +1261,31 @@ mod tests {
         let stream = open_audio_stream(FIXTURE).expect("Failed to open fixture WAV");
         assert!(stream.decoded_frames.load(Ordering::Relaxed) > 1000);
         assert!(stream.duration_ms() > 1000.0);
+    }
+
+    #[test]
+    fn transposed_stream_is_ready_at_the_resume_point_at_once() {
+        let full = open_audio_stream(FIXTURE).expect("fixture");
+        let start_ms = full.duration_ms() * 0.6;
+        let (stream, vocals) =
+            open_audio_streams_from(FIXTURE, None::<&str>, 2, start_ms).expect("transposed stream");
+        assert!(vocals.is_none());
+
+        let sr = stream.sample_rate as f64;
+        let start_frame = (start_ms / 1000.0 * sr) as usize;
+        let ready = stream.decoded_frames.load(Ordering::Relaxed);
+        assert!(ready > start_frame, "resume point must be playable at once: {ready} <= {start_frame}");
+        assert_eq!(stream.total_frames.load(Ordering::Relaxed), full.total_frames.load(Ordering::Relaxed));
+
+        // The part before the resume point is filled in afterwards.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !stream.is_finished.load(Ordering::Relaxed) && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(stream.is_finished.load(Ordering::Relaxed));
+        let head = stream.samples.read();
+        let energy: f32 = head[..(start_frame / 2) * 2].iter().map(|x| x * x).sum();
+        assert!(energy > 0.0, "head of the song stays silent");
     }
 
     #[test]

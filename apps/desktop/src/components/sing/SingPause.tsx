@@ -222,22 +222,16 @@ export function SingPause({
       }
     );
 
-    const noteText =
-      pendingKey !== keyShift
-        ? 'The new key applies when you resume, from the start of this line.'
-        : '';
-
     return {
       title: 'Paused',
       subtitle: `${summary.title} — ${summary.artist}`,
       items: it,
-      note: noteText,
+      note: null,
     };
   }, [
     dialogMode,
     autoPauseState,
     pendingKey,
-    keyShift,
     guideVol,
     hasVocals,
     focusedIndex,

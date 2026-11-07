@@ -404,7 +404,13 @@ export function useSingSession(setup: SingSetup) {
       if (!active) return;
       setPositionMs(tick.position_ms);
       positionMsRef.current = tick.position_ms;
-      if (countUntilMsRef.current != null && tick.position_ms >= countUntilMsRef.current) {
+      // Only playing audio ends the count-in. A tick sent while paused still carries the pause
+      // point, which is past the count-in's end, and would cancel it before it shows.
+      if (
+        tick.is_playing &&
+        countUntilMsRef.current != null &&
+        tick.position_ms >= countUntilMsRef.current
+      ) {
         countUntilMsRef.current = null;
         setCountUntilMs(null);
       }
