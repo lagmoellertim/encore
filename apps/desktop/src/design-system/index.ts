@@ -31,8 +31,10 @@ export {
 // Controls
 export {
   Segmented, Toggle, Slider, Picker, SettingRow, SearchField, KeyButton, Stepper, SkipPrompt,
+  MicColorPicker, stepMicColor, InputGrid, moveInputGrid,
   type SegmentedProps, type ToggleProps, type SliderProps, type PickerProps, type SettingRowProps,
   type SearchFieldProps, type KeyButtonProps, type StepperProps, type SkipPromptProps,
+  type MicColorPickerProps, type InputGridProps,
 } from './components/controls';
 export {
   OnScreenKeyboard,
@@ -46,8 +48,10 @@ export {
 // Surfaces
 export {
   Panel, Menu, EmptyState, Notice, Overlay, Toast, ScreenColor,
+  ConfirmDialog, ConfirmDialogCard,
   type PanelProps, type MenuItem, type MenuProps, type EmptyStateProps, type NoticeProps,
   type OverlayProps, type ToastProps, type ScreenColorProps,
+  type ConfirmDialogProps, type ConfirmDialogCardProps,
 } from './components/surfaces';
 // Layout (app-side, not in the reference bundle)
 export { Stage, Screen, type StageProps, type ScreenProps } from './components/layout';

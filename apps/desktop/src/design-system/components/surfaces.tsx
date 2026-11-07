@@ -426,3 +426,161 @@ export function ScreenColor({ color, reduceMotion, className, style }: ScreenCol
   );
 }
 
+export interface ConfirmDialogCardProps {
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  focusedButton?: 'confirm' | 'cancel';
+  onConfirm?: () => void;
+  onCancel?: () => void;
+  className?: string;
+}
+
+/** Standalone card for ConfirmDialog, usable inline in the gallery or inside an Overlay. */
+export function ConfirmDialogCard({
+  message,
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  focusedButton = 'cancel',
+  onConfirm,
+  onCancel,
+  className,
+}: ConfirmDialogCardProps) {
+  return (
+    <div className={cx('ah-confirm-dialog', className)} role="alertdialog" aria-modal="true">
+      <p className="ah-confirm-dialog-msg">{message}</p>
+      <div className="ah-confirm-dialog-actions">
+        <button
+          type="button"
+          className={cx(
+            'ah-confirm-btn',
+            'is-danger',
+            focusedButton === 'confirm' && 'ah-focused',
+          )}
+          onClick={onConfirm}
+        >
+          {confirmLabel}
+        </button>
+        <button
+          type="button"
+          className={cx(
+            'ah-confirm-btn',
+            focusedButton === 'cancel' && 'ah-focused',
+          )}
+          onClick={onCancel}
+        >
+          {cancelLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export interface ConfirmDialogProps {
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  onConfirm?: () => void;
+  onCancel?: () => void;
+  title?: string;
+  initialFocus?: 'cancel' | 'confirm';
+  className?: string;
+}
+
+/** ConfirmDialog: an Overlay with one sentence, a danger Button and Cancel, focus on Cancel. */
+export function ConfirmDialog({
+  message,
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  onConfirm,
+  onCancel,
+  title = 'Confirm',
+  initialFocus = 'cancel',
+  className,
+}: ConfirmDialogProps) {
+  return (
+    <Overlay title={title} scope="confirm-dialog" onClose={onCancel}>
+      <ConfirmDialogInner
+        message={message}
+        confirmLabel={confirmLabel}
+        cancelLabel={cancelLabel}
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+        initialFocus={initialFocus}
+        className={className}
+      />
+    </Overlay>
+  );
+}
+
+function ConfirmDialogInner({
+  message,
+  confirmLabel,
+  cancelLabel,
+  onConfirm,
+  onCancel,
+  initialFocus = 'cancel',
+  className,
+}: Omit<ConfirmDialogProps, 'title'>) {
+  const [focusedBtn, setFocusedBtn] = useState<'confirm' | 'cancel'>(initialFocus);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (focusedBtn === 'cancel') {
+      cancelRef.current?.focus();
+    } else {
+      confirmRef.current?.focus();
+    }
+  }, []);
+
+  useAction('move', (dir) => {
+    if (dir === 'left' || dir === 'up') {
+      setFocusedBtn('confirm');
+    } else if (dir === 'right' || dir === 'down') {
+      setFocusedBtn('cancel');
+    }
+  }, { scope: 'confirm-dialog' });
+
+  useAction('confirm', () => {
+    if (focusedBtn === 'confirm') {
+      onConfirm?.();
+    } else {
+      onCancel?.();
+    }
+  }, { scope: 'confirm-dialog' });
+
+  return (
+    <div className={cx('ah-confirm-dialog', className)} role="alertdialog" aria-modal="true">
+      <p className="ah-confirm-dialog-msg">{message}</p>
+      <div className="ah-confirm-dialog-actions">
+        <button
+          ref={confirmRef}
+          type="button"
+          className={cx(
+            'ah-confirm-btn',
+            'is-danger',
+            focusedBtn === 'confirm' && 'ah-focused',
+          )}
+          onClick={onConfirm}
+          onMouseEnter={() => setFocusedBtn('confirm')}
+        >
+          {confirmLabel}
+        </button>
+        <button
+          ref={cancelRef}
+          type="button"
+          className={cx(
+            'ah-confirm-btn',
+            focusedBtn === 'cancel' && 'ah-focused',
+          )}
+          onClick={onCancel}
+          onMouseEnter={() => setFocusedBtn('cancel')}
+        >
+          {cancelLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
