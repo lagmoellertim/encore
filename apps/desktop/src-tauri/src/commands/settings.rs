@@ -25,10 +25,10 @@ pub async fn settings_update(
         .map_err(AppError::invalid_argument)?;
 
     // Apply audio engine bus adjustments
-    if patch.ui_sfx_volume.is_some() || patch.ui_sfx_muted.is_some() {
+    if patch.ui_sfx_volume.is_some() {
         state
             .audio_engine
-            .set_ui_sound_config(patch.ui_sfx_volume, patch.ui_sfx_muted);
+            .set_ui_sound_config(patch.ui_sfx_volume);
     }
     if let Some(vol) = patch.music_volume {
         state.audio_engine.set_music_gain(vol);
@@ -36,6 +36,9 @@ pub async fn settings_update(
         if let Some(p) = player.as_ref() {
             p.set_master_gain(vol);
         }
+    }
+    if let Some(mode) = patch.window_mode {
+        crate::window::apply_window_mode(&app, mode);
     }
 
     let updated = state

@@ -29,6 +29,8 @@ const ICONS = {
   warning: 'M12 3l10 18H2z M12 10v5 M12 18h.01',
   info: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 11v6 M12 7.5h.01',
   backspace: 'M21 5H9l-6 7 6 7h12z M12 9l6 6 M18 9l-6 6',
+  folder: 'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
+  trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13',
 } as const;
 
 export type IconName = keyof typeof ICONS;

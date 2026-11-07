@@ -7,6 +7,11 @@ import './index.css';
 import { InputRouter } from './input';
 import { FocusProvider } from './focus';
 import Gallery from './design-system/Gallery';
+import { events } from './ipc';
+
+if (typeof window !== 'undefined') {
+  (window as any).__events = events;
+}
 
 // Webview console and error forwarding to backend stderr
 let isForwarding = false;

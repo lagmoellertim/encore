@@ -17,6 +17,8 @@ export type {
   MicListenRequest,
   MicListenTarget,
   MicListenMode,
+  FreeInputTarget,
+  FirstVoiceResult,
   BestScoreInfo,
   SongDetail,
   ShelfInfo,
@@ -58,6 +60,11 @@ export type {
   PadDevicesEvent,
   PadFamily,
   PadInputEvent,
+  LibraryFolderInfo,
+  WindowMode,
+  DeviceCalibrationResult,
+  LatencyCalibrationClickEvent,
+  LatencyCalibrationResultEvent,
 } from './ipc';
 
 export type { AudioEngineState, BusGains } from './ipc/debug_bindings';

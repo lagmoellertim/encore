@@ -187,9 +187,23 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-avatar-m { width: 56px; height: 56px; font-size: 19px; }
 .ah-avatar-l { width: 72px; height: 72px; font-size: 22px; }
 .ah-avatar.is-empty { background: transparent; border: 3px dashed var(--ink-disabled); }
-.ah-mictag { display: inline-flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 800; white-space: nowrap; }
-.ah-micnum { display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); color: var(--on-focus); font-weight: 800; flex-shrink: 0; width: 40px; height: 40px; font-size: 16px; }
-.ah-miccard { position: relative; box-sizing: border-box; border-radius: 28px; background: var(--surface); border: 2px solid var(--line-strong); overflow: hidden; display: flex; flex-direction: column; min-height: 200px; outline-offset: 6px; }
+.ah-micnum { display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); color: var(--on-focus); font-weight: 800; flex-shrink: 0; width: 40px; height: 40px; font-size: 16px; position: relative; box-sizing: border-box; }
+.ah-micnum.is-missing {
+  background: transparent !important;
+  border: 3px solid var(--line-strong);
+  color: var(--ink-muted);
+}
+.ah-micnum.is-missing::after {
+  content: '';
+  position: absolute;
+  width: 120%;
+  height: 3px;
+  background: var(--ink-muted);
+  transform: rotate(-45deg);
+}
+.ah-micnum.is-identifying {
+  box-shadow: 0 0 0 4px var(--screen-default), 0 0 0 7px var(--warn);
+}
 .ah-miccard.is-compact { min-height: 150px; }
 .ah-miccard.is-empty { background: var(--surface-sunken); border-color: var(--line-faint); }
 .ah-miccard-strip { height: 10px; }
@@ -254,10 +268,295 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-picker-dots > span { width: 8px; height: 6px; border-radius: var(--radius-pill); background: var(--track); transition: width 160ms; }
 .ah-picker-dots > span.is-on { width: 24px; background: var(--ink); }
 .ah-picker.is-focused .ah-picker-dots > span.is-on { background: var(--focus); }
-.ah-setting { height: 100px; box-sizing: border-box; padding: 0 20px 0 0; border-radius: 26px; background: var(--surface-row); display: flex; align-items: center; gap: 20px; outline: var(--focus-ring-width) solid transparent; outline-offset: 0; transition: background-color 160ms, outline-color 160ms; }
-.ah-setting.is-focused { background: var(--surface-raised); outline-color: var(--focus); }
-.ah-setting-label { flex: 1; min-width: 0; height: 100%; padding: 0 0 0 28px; border: none; background: transparent; text-align: left; cursor: pointer; font-size: 25px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
-.ah-setting-label:focus { outline: none; }
+/* ---------- SettingRow ---------- */
+.ah-setting {
+  height: 100px;
+  box-sizing: border-box;
+  padding: 0 20px 0 28px;
+  border-radius: 26px;
+  background: var(--surface-row);
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  outline: var(--focus-ring-width) solid transparent;
+  outline-offset: 0;
+  transition: background-color 160ms, outline-color 160ms;
+}
+.ah-setting.has-lead {
+  padding-left: 20px;
+}
+.ah-setting.is-focused {
+  background: var(--surface-raised);
+  outline-color: var(--focus);
+}
+.ah-setting.is-dimmed {
+  opacity: 0.45;
+}
+.ah-setting-lead {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.ah-setting-action-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-pill);
+  background: var(--line-strong);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ah-setting.is-action.is-danger .ah-setting-action-icon,
+.ah-setting.is-action.is-danger .ah-setting-title {
+  color: var(--danger);
+}
+.ah-setting-label {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0;
+  color: var(--ink);
+}
+.ah-setting-label:focus {
+  outline: none;
+}
+.ah-setting-title {
+  font-size: 25px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+.ah-setting-sub {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 4px;
+}
+.ah-setting-control {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ah-setting-detail {
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 480px;
+  text-align: right;
+}
+.ah-setting-chev {
+  width: 28px;
+  height: 28px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+.ah-setting-folder-tile {
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: var(--line-faint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-soft);
+  flex-shrink: 0;
+}
+.ah-setting-folder-path {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ah-setting-folder-path .dim {
+  color: var(--ink-muted);
+  font-weight: 700;
+}
+.ah-setting-remove {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+  visibility: hidden;
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+.ah-setting:hover .ah-setting-remove,
+.ah-setting.is-focused .ah-setting-remove {
+  visibility: visible;
+}
+.ah-setting-remove:hover {
+  background: var(--line-strong);
+  color: var(--ink);
+}
+
+/* ---------- MicColorPicker ---------- */
+.ah-color-picker-value {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 23px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.ah-color-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+}
+
+/* ---------- InputGrid ---------- */
+.ah-input-grid {
+  display: grid;
+  grid-template-columns: repeat(16, 56px);
+  gap: 6px;
+  padding: 10px;
+  margin: 0 -10px;
+  border-radius: 20px;
+  outline: var(--focus-ring-width) solid transparent;
+  outline-offset: 0;
+  box-sizing: border-box;
+}
+.ah-input-grid.is-focused {
+  outline-color: var(--focus);
+}
+.ah-input-cell {
+  height: 64px;
+  width: 56px;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 19px;
+  font-weight: 800;
+  position: relative;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  border: none;
+  padding: 0;
+  outline: none;
+  transition: background-color 120ms;
+  box-sizing: border-box;
+}
+.ah-input-cell:hover:not(.is-used) {
+  background: var(--line-strong);
+}
+.ah-input-cell.is-used {
+  opacity: 0.4;
+  cursor: default;
+}
+.ah-input-cell.is-selected {
+  background: var(--ink);
+  color: var(--stage);
+}
+.ah-input-cell.is-lit:not(.is-selected) {
+  background: var(--line-strong);
+}
+.ah-input-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+}
+.ah-input-lvl {
+  width: 36px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: rgba(245, 242, 250, 0.14);
+  overflow: hidden;
+}
+.ah-input-lvl-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--ink-soft);
+  transition: width 80ms linear;
+}
+.ah-input-cell.is-selected .ah-input-lvl-fill {
+  background: var(--stage);
+}
+
+/* ---------- ConfirmDialog ---------- */
+.ah-confirm-dialog {
+  width: 760px;
+  max-height: 820px;
+  box-sizing: border-box;
+  padding: 40px 48px;
+  border-radius: 40px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.ah-confirm-dialog-msg {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--ink);
+}
+.ah-confirm-dialog-actions {
+  display: flex;
+  gap: 16px;
+  margin-top: 8px;
+}
+.ah-confirm-btn {
+  flex: 1;
+  height: 84px;
+  border-radius: 24px;
+  border: none;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 26px;
+  font-weight: 800;
+  outline: var(--focus-ring-width) solid transparent;
+  outline-offset: 4px;
+  cursor: pointer;
+  transition: background-color 120ms, outline-color 120ms;
+}
+.ah-confirm-btn:hover {
+  background: var(--line-strong);
+}
+.ah-confirm-btn.is-danger {
+  background: var(--danger);
+  color: var(--on-focus);
+}
+.ah-confirm-btn.is-danger:hover {
+  opacity: 0.9;
+}
+.ah-confirm-btn.ah-focused {
+  outline-color: var(--focus);
+}
 /* ---------- SearchField ---------- */
 .ah-search { position: relative; height: var(--control-xl); border-radius: 28px; background: var(--card-veil, rgba(13,11,20,.56)); border: 3px solid rgba(255, 255, 255, 0.2); display: flex; align-items: center; gap: 20px; padding: 0 20px 0 32px; box-sizing: border-box; color: var(--ink-soft); }
 .ah-search.is-focused, .ah-search:focus-within { border-color: var(--focus); color: var(--focus); }
@@ -932,5 +1231,63 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ---------- Settings Screen Layout ---------- */
+.ah-settings-body {
+  display: flex;
+  gap: 48px;
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.ah-settings-nav {
+  width: 360px;
+  flex-shrink: 0;
+}
+
+.ah-settings-rows {
+  width: 880px;
+  max-width: 960px;
+  flex: 1;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+.ah-settings-rows-inner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 4px 24px;
+  transition: transform 180ms cubic-bezier(.2,.8,.2,1);
+}
+
+.ah-reduce-motion .ah-settings-rows-inner {
+  transition: none !important;
+}
+
+.ah-settings-help {
+  width: 392px;
+  flex-shrink: 0;
+  height: fit-content;
+}
+
+.ah-setting.is-text {
+  cursor: default;
+  background: transparent;
+}
+
+[data-input-device="mouse"] .ah-setting.is-focused:not(:focus-visible) {
+  outline-color: transparent !important;
+}
+
+[data-input-device="mouse"] .ah-nav-item.ah-focused:not(:focus-visible) {
+  outline-color: transparent !important;
 }
 

@@ -236,12 +236,342 @@ const screens: Record<string, Screen> = {
   },
   settings: {
     library_size: 1,
-    references: '',
+    references: 'docs/screens/references/settings',
+    mustFillWindow: ['.ah-screen-color-bg'],
     steps: [
-      { name: 'size-1920x1080', act: async () => { await tools.evalJs('window.__shell.openTab("settings")'); await size(1920, 1080)(); } },
-      { name: 'size-1280x720', act: size(1280, 720) },
-      { name: 'size-1728x1117', act: size(1728, 1117) },
-      { name: 'size-2560x1080', act: size(2560, 1080) },
+      {
+        name: 'mics-first-row-1920x1080',
+        act: async () => {
+          await tools.evalJs('window.__shell.openTab("settings")');
+          await size(1920, 1080)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'mics-0-mics',
+        act: async () => {
+          await tools.evalJs(`
+            window.__setConfiguredMics([]);
+            window.__setMicLevels({});
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'mics-2-mics',
+        act: async () => {
+          await tools.evalJs(`
+            window.__setConfiguredMics([
+              { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
+              { number: 2, device_id: 'usb:2', device_name: 'USB Audio Device (2)', channel: 1, color: 'pink', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: false },
+            ]);
+            window.__setMicLevels({ 1: 0.65, 2: 0.35 });
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'mics-8-mics',
+        act: async () => {
+          await tools.evalJs(`
+            const colors = ['cyan', 'pink', 'yellow', 'purple', 'orange', 'green', 'blue', 'red'];
+            window.__setConfiguredMics(colors.map((c, i) => ({
+              number: i + 1,
+              device_id: 'scarlett:1',
+              device_name: 'Scarlett 18i20',
+              channel: i + 1,
+              color: c,
+              gain: 1,
+              connected: true,
+              status: 'connected',
+              latency_ms: 20,
+              calibrated: i % 2 === 0,
+            })));
+            window.__setMicLevels({ 1: 0.7, 2: 0.4, 3: 0.5, 4: 0.2 });
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'mics-missing-mic',
+        act: async () => {
+          await tools.evalJs(`
+            window.__setConfiguredMics([
+              { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
+              { number: 2, device_id: 'usb:2', device_name: 'USB Audio Device (2)', channel: 1, color: 'pink', gain: 1, connected: false, status: 'missing', latency_ms: 45, calibrated: false },
+            ]);
+            window.__setMicLevels({ 1: 0.6 });
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'mic-page',
+        act: async () => {
+          await tools.evalJs(`
+            window.__settingsOpenMicPage(2);
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'chooser-32-inputs',
+        act: async () => {
+          await tools.evalJs(`
+            window.__mockAudioDevices = [
+              { id: 'xusb', name: 'X-USB Mixer', display_name: 'X-USB Mixer', default: true, max_channels: 32 },
+              { id: 'scarlett', name: 'Scarlett 4i4', display_name: 'Scarlett 4i4', default: false, max_channels: 4 },
+            ];
+            window.__settingsOpenChooser(null);
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'chooser-find-by-singing',
+        act: async () => {
+          await tools.evalJs(`
+            const btn = document.querySelector('button.ah-btn-secondary');
+            if (btn) btn.click();
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'calibrate-prepare',
+        act: async () => {
+          await tools.press({ keys: ['Escape'] });
+          await tools.evalJs(`
+            window.__mockAudioDevices = null;
+            if (window.__settingsCloseChooser) window.__settingsCloseChooser();
+            window.__settingsOpenMicPage(null);
+            window.__setConfiguredMics([
+              { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
+              { number: 2, device_id: 'usb:2', device_name: 'USB Audio Device (2)', channel: 1, color: 'pink', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: false },
+            ]);
+            window.__setMicLevels({ 1: 0.65, 2: 0.4 });
+            window.__settingsOpenCalibrate();
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'calibrate-measuring',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__setCalibrateState) {
+              window.__setCalibrateState({
+                step: 'measuring',
+                clickCount: 4,
+                isPulsing: true,
+                heardClicks: {
+                  'usb:1': [true, true, true, true],
+                  'usb:2': [false, true, false, false],
+                },
+              });
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'calibrate-results',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__setCalibrateState) {
+              window.__setCalibrateState({
+                step: 'results',
+                clickCount: 8,
+                isPulsing: false,
+                heardClicks: {
+                  'usb:1': [true, true, true, true, true, true, true, true],
+                  'usb:2': [false, true, false, false, true, false, false, true],
+                },
+                results: {
+                  'usb:1': {
+                    device_id: 'usb:1',
+                    median_ms: 42,
+                    clicks_heard: 8,
+                    spread_ms: 2.1,
+                    good: true,
+                    reason: null,
+                  },
+                  'usb:2': {
+                    device_id: 'usb:2',
+                    median_ms: null,
+                    clicks_heard: 3,
+                    spread_ms: null,
+                    good: false,
+                    reason: "Didn't hear the clicks clearly. Move the mic closer to the speaker.",
+                  },
+                },
+                focusedButton: 'save',
+              });
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'mics-cleanup-and-audio',
+        act: async () => {
+          await tools.press({ keys: ['Escape'] });
+          await tools.evalJs(`
+            window.__mockAudioDevices = null;
+            if (window.__settingsCloseChooser) window.__settingsCloseChooser();
+            if (window.__settingsCloseCalibrate) window.__settingsCloseCalibrate();
+            window.__settingsOpenMicPage(null);
+            window.__setConfiguredMics([
+              { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
+              { number: 2, device_id: 'usb:2', device_name: 'USB Audio Device (2)', channel: 1, color: 'pink', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: false },
+            ]);
+          `);
+          await tools.press({ keys: ['Escape'] });
+          await tools.press({ keys: ['PageDown'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'audio-section-rows',
+        act: async () => {
+          await tools.settle();
+        },
+      },
+      {
+        name: 'audio-volume-changed',
+        act: async () => {
+          await tools.press({ keys: ['ArrowLeft'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'gameplay-section',
+        act: async () => {
+          await tools.press({ keys: ['PageDown'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'display-section',
+        act: async () => {
+          await tools.press({ keys: ['PageDown'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'library-folders',
+        act: async () => {
+          await tools.press({ keys: ['PageDown'] });
+          await tools.evalJs(`
+            if (window.__setLibraryFolders) {
+              window.__setLibraryFolders([
+                { path: '~/Music/AuraKaraoke', song_count: 86, is_default: true },
+                { path: '~/Music/Karaoke', song_count: 312, is_default: false },
+                { path: '/Volumes/Party Drive/Karaoke Backup/UltraStar Songs', song_count: 1840, is_default: false },
+                { path: '~/Downloads/New songs', song_count: 14, is_default: false },
+              ]);
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'library-folder-focused-remove-button',
+        act: async () => {
+          await tools.press({ keys: ['ArrowDown'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'library-scanning',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__setScanning) {
+              window.__setScanning(true, 1240);
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'library-no-folders',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__setScanning) {
+              window.__setScanning(false, 0);
+            }
+            if (window.__setLibraryFolders) {
+              window.__setLibraryFolders([]);
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'about-section',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__setLibraryFolders) {
+              window.__setLibraryFolders([
+                { path: '~/Music/AuraKaraoke', song_count: 86, is_default: true },
+                { path: '~/Music/Karaoke', song_count: 312, is_default: false },
+              ]);
+            }
+          `);
+          await tools.press({ keys: ['PageDown'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'focus-in-sections',
+        act: async () => {
+          await tools.press({ keys: ['ArrowUp'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'help-panel-section-description',
+        act: async () => {
+          await tools.press({ keys: ['ArrowUp'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'size-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'size-1728x1117',
+        act: async () => {
+          await size(1728, 1117)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'size-2560x1080',
+        act: async () => {
+          await size(2560, 1080)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'pad-hints',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.pressPad({ button: 'down' });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'mouse-hover-no-ring',
+        act: async () => {
+          await tools.moveMouse({ x: 600, y: 300 });
+          await tools.settle();
+        },
+      },
     ],
   },
   gallery: {
@@ -315,6 +645,42 @@ const screens: Record<string, Screen> = {
         name: 'gallery-keyboard-layer-switch',
         act: async () => {
           await tools.press({ keys: ['['], delay_ms: 100 });
+        },
+      },
+      {
+        name: 'gallery-settings-rows',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('[data-gallery-settingrows]');
+            if (el) el.scrollIntoView({ block: 'start' });
+          `);
+        },
+      },
+      {
+        name: 'gallery-settings-miccolorpicker',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('[data-gallery-miccolorpicker]');
+            if (el) el.scrollIntoView({ block: 'center' });
+          `);
+        },
+      },
+      {
+        name: 'gallery-settings-inputgrid',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('[data-gallery-inputgrid]');
+            if (el) el.scrollIntoView({ block: 'center' });
+          `);
+        },
+      },
+      {
+        name: 'gallery-settings-confirmdialog',
+        act: async () => {
+          await tools.evalJs(`
+            const el = document.querySelector('[data-gallery-confirmdialog]');
+            if (el) el.scrollIntoView({ block: 'center' });
+          `);
         },
       },
     ],

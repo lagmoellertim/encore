@@ -8,15 +8,16 @@ export const commands = {
 	micsList: () => typedError<Mic[], AppError>(__TAURI_INVOKE("mics_list")),
 	micAdd: (deviceId: string, channel: number, color: MicColor | null) => typedError<number, AppError>(__TAURI_INVOKE("mic_add", { deviceId, channel, color })),
 	micRemove: (number: number) => typedError<null, AppError>(__TAURI_INVOKE("mic_remove", { number })),
+	micSetInput: (number: number, deviceId: string, channel: number) => typedError<null, AppError>(__TAURI_INVOKE("mic_set_input", { number, deviceId, channel })),
 	micSetGain: (number: number, gain: number) => typedError<null, AppError>(__TAURI_INVOKE("mic_set_gain", { number, gain })),
 	micSetColor: (number: number, color: MicColor) => typedError<null, AppError>(__TAURI_INVOKE("mic_set_color", { number, color })),
-	deviceSetLatency: (deviceId: string, ms: number) => typedError<null, AppError>(__TAURI_INVOKE("device_set_latency", { deviceId, ms })),
+	deviceSetLatency: (deviceId: string, ms: number, calibrated: boolean | null) => typedError<null, AppError>(__TAURI_INVOKE("device_set_latency", { deviceId, ms, calibrated })),
 	deviceGetLatency: (deviceId: string) => typedError<number, AppError>(__TAURI_INVOKE("device_get_latency", { deviceId })),
 	micSwap: (a: number, b: number) => typedError<null, AppError>(__TAURI_INVOKE("mic_swap", { a, b })),
 	inputDevicesList: () => typedError<AudioDeviceInfo[], AppError>(__TAURI_INVOKE("input_devices_list")),
 	micsListen: (request: MicListenRequest) => typedError<string, AppError>(__TAURI_INVOKE("mics_listen", { request })),
 	micsRelease: (leaseId: string) => typedError<null, AppError>(__TAURI_INVOKE("mics_release", { leaseId })),
-	micFirstVoice: (leaseId: string, timeoutMs: number, exclude: number[]) => typedError<number, AppError>(__TAURI_INVOKE("mic_first_voice", { leaseId, timeoutMs, exclude })),
+	micFirstVoice: (leaseId: string, timeoutMs: number, exclude: number[]) => typedError<FirstVoiceResult, AppError>(__TAURI_INVOKE("mic_first_voice", { leaseId, timeoutMs, exclude })),
 	scanLibrary: (libraryDir: string | null) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("scan_library", { libraryDir })),
 	libraryQuery: (args: LibraryQueryArgs) => typedError<LibraryQueryResult, AppError>(__TAURI_INVOKE("library_query", { args })),
 	libraryShelves: () => typedError<ShelfInfo[], AppError>(__TAURI_INVOKE("library_shelves")),
@@ -27,7 +28,7 @@ export const commands = {
 	librarySong: (id: string) => typedError<SongDetail | null, AppError>(__TAURI_INVOKE("library_song", { id })),
 	favoriteSet: (songId: string, on: boolean) => typedError<null, AppError>(__TAURI_INVOKE("favorite_set", { songId, on })),
 	openFolderDialog: () => typedError<string | null, AppError>(__TAURI_INVOKE("open_folder_dialog")),
-	getLibraryFolders: () => typedError<string[], AppError>(__TAURI_INVOKE("get_library_folders")),
+	getLibraryFolders: () => typedError<LibraryFolderInfo[], AppError>(__TAURI_INVOKE("get_library_folders")),
 	addLibraryFolder: (folderPath: string) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("add_library_folder", { folderPath })),
 	removeLibraryFolder: (folderPath: string) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("remove_library_folder", { folderPath })),
 	loadSongFile: (filePath: string) => typedError<Song, AppError>(__TAURI_INVOKE("load_song_file", { filePath })),
@@ -54,11 +55,15 @@ export const commands = {
 	singSessionStop: () => typedError<null, AppError>(__TAURI_INVOKE("sing_session_stop")),
 	singSessionRestart: () => typedError<null, AppError>(__TAURI_INVOKE("sing_session_restart")),
 	resultGet: (id: string) => typedError<SingSessionResult, AppError>(__TAURI_INVOKE("result_get", { id })),
+	latencyCalibrateStart: (deviceIds: string[]) => typedError<null, AppError>(__TAURI_INVOKE("latency_calibrate_start", { deviceIds })),
+	latencyCalibrateCancel: () => typedError<null, AppError>(__TAURI_INVOKE("latency_calibrate_cancel")),
 };
 
 /** Events */
 export const events = {
 	audioOutputState: makeEvent<AudioOutputStateEvent, AudioOutputStateEvent>("audio_output_state"),
+	latencyCalibrationClick: makeEvent<LatencyCalibrationClickEvent, LatencyCalibrationClickEvent>("latency_calibration_click"),
+	latencyCalibrationResult: makeEvent<LatencyCalibrationResultEvent, LatencyCalibrationResultEvent>("latency_calibration_result"),
 	libraryScanProgress: makeEvent<LibraryScanProgressEvent, LibraryScanProgressEvent>("library_scan_progress"),
 	micLevels: makeEvent<MicLevelsEvent, MicLevelsEvent>("mic_levels"),
 	micPitch: makeEvent<MicPitchEvent, MicPitchEvent>("mic_pitch"),
@@ -124,7 +129,27 @@ export type BpmChange = {
 
 export type ConfirmButton = "auto" | "bottom" | "right";
 
+export type DeviceCalibrationResult = {
+	device_id: string,
+	median_ms: number | null,
+	clicks_heard: number,
+	spread_ms: number | null,
+	good: boolean,
+	reason: string | null,
+};
+
 export type Difficulty = "easy" | "normal" | "medium" | "hard" | "strict";
+
+export type FirstVoiceResult = {
+	device_id: string,
+	channel: number,
+	mic_number: number | null,
+};
+
+export type FreeInputTarget = {
+	device_id: string,
+	channel: number,
+};
 
 export type GapKind = "intro" | "break" | "outro";
 
@@ -139,6 +164,21 @@ export type GlitchInfo = {
 };
 
 export type LaneMode = "part" | "mic";
+
+export type LatencyCalibrationClickEvent = {
+	click_index: number,
+	devices: string[],
+};
+
+export type LatencyCalibrationResultEvent = {
+	results: DeviceCalibrationResult[],
+};
+
+export type LibraryFolderInfo = {
+	path: string,
+	song_count: number,
+	is_default: boolean,
+};
 
 export type LibraryPositionArgs = {
 	song_id: string,
@@ -207,12 +247,15 @@ export type Mic = {
 	connected: boolean,
 	status: MicStatus,
 	latency_ms: number,
+	calibrated: boolean,
 };
 
 export type MicColor = "red" | "blue" | "green" | "yellow" | "orange" | "purple" | "pink" | "cyan" | "white" | "grey" | "mint" | "magenta";
 
 export type MicLevel = {
-	number: number,
+	number: number | null,
+	device_id: string,
+	channel: number,
 	rms: number,
 	voiced: boolean,
 };
@@ -226,7 +269,7 @@ export type MicListenRequest = {
 	mode: MicListenMode,
 };
 
-export type MicListenTarget = string | number[];
+export type MicListenTarget = string | number[] | FreeInputTarget[];
 
 export type MicPitchEvent = {
 	number: number,
@@ -373,33 +416,29 @@ export type ScoreStats = {
 };
 
 export type Settings = {
-	default_latency_ms?: number,
 	default_difficulty?: Difficulty,
 	video_default?: boolean,
 	reduce_motion?: boolean,
 	confirm_button?: ConfirmButton,
 	ui_sfx_volume?: number,
-	ui_sfx_muted?: boolean,
 	line_ratings?: boolean,
-	count_in_beats?: number,
 	music_volume?: number,
 	guide_vocal_volume?: number,
 	lane_mode?: LaneMode,
+	window_mode?: WindowMode,
 };
 
 export type SettingsPatch = {
-	default_latency_ms: number | null,
 	default_difficulty: Difficulty | null,
 	video_default: boolean | null,
 	reduce_motion: boolean | null,
 	confirm_button: ConfirmButton | null,
 	ui_sfx_volume: number | null,
-	ui_sfx_muted: boolean | null,
 	line_ratings: boolean | null,
-	count_in_beats: number | null,
 	music_volume: number | null,
 	guide_vocal_volume: number | null,
 	lane_mode: LaneMode | null,
+	window_mode: WindowMode | null,
 };
 
 export type ShelfInfo = {
@@ -586,6 +625,8 @@ export type TimelineGap = {
 };
 
 export type UiSoundKind = "navigate" | "confirm" | "cancel" | "tab" | "toggle" | "start";
+
+export type WindowMode = "windowed" | "fullscreen";
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

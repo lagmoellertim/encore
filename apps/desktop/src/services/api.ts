@@ -19,10 +19,13 @@ import {
   AudioOutputStatus,
   Mic,
   MicColor,
+  MicStatus,
   MicLevelsEvent,
   MicPitchEvent,
   MicsChangedEvent,
   MicListenRequest,
+  FreeInputTarget,
+  FirstVoiceResult,
   PitchResult,
   ChannelRoute,
   MediaSessionInfo,
@@ -35,11 +38,16 @@ import {
   SingSessionResult,
   SingTimeline,
   ProcessedPitchFrame,
+  LibraryFolderInfo,
+  DeviceCalibrationResult,
+  LatencyCalibrationClickEvent,
+  LatencyCalibrationResultEvent,
 } from '../types';
 
 export type {
   Song,
   SongSummary,
+  LibraryFolderInfo,
   LibraryQueryArgs,
   LibraryQueryResult,
   ShelfInfo,
@@ -52,6 +60,14 @@ export type {
   LibraryPositionArgs,
   AudioOutputStateEvent,
   AudioOutputStatus,
+  DeviceCalibrationResult,
+  LatencyCalibrationClickEvent,
+  LatencyCalibrationResultEvent,
+  AudioDeviceInfo,
+  Mic,
+  MicColor,
+  MicStatus,
+  FreeInputTarget,
 };
 
 export { isTauri, convertFileSrc };
@@ -207,7 +223,7 @@ export async function removeLibraryFolder(folderPath: string): Promise<SongSumma
   return MOCK_SONGS;
 }
 
-export async function getLibraryFolders(): Promise<string[]> {
+export async function getLibraryFolders(): Promise<LibraryFolderInfo[]> {
   if (isTauri()) {
     try {
       return await unwrap(commands.getLibraryFolders());
@@ -215,7 +231,30 @@ export async function getLibraryFolders(): Promise<string[]> {
       console.warn('Failed to get library folders:', e);
     }
   }
-  return ['songs'];
+  return [{ path: 'songs', song_count: 0, is_default: false }];
+}
+
+export async function scanLibrary(libraryDir: string | null = null): Promise<SongSummary[]> {
+  if (isTauri()) {
+    try {
+      return await unwrap(commands.scanLibrary(libraryDir));
+    } catch (e) {
+      console.error('Failed to scan library:', e);
+      throw e;
+    }
+  }
+  return MOCK_SONGS;
+}
+
+export async function listenLibraryScanProgress(
+  callback: (event: LibraryScanProgressEvent) => void
+): Promise<() => void> {
+  if (isTauri()) {
+    return await events.libraryScanProgress.listen((e) => {
+      callback(e.payload);
+    });
+  }
+  return () => {};
 }
 
 export async function loadSongDetails(filePath: string): Promise<Song> {
@@ -412,15 +451,21 @@ export async function micSetGain(number: number, gain: number): Promise<void> {
   }
 }
 
+export async function micSetInput(number: number, deviceId: string, channel: number): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.micSetInput(number, deviceId, channel));
+  }
+}
+
 export async function micSetColor(number: number, color: MicColor): Promise<void> {
   if (isTauri()) {
     await unwrap(commands.micSetColor(number, color));
   }
 }
 
-export async function deviceSetLatency(deviceId: string, ms: number): Promise<void> {
+export async function deviceSetLatency(deviceId: string, ms: number, calibrated?: boolean | null): Promise<void> {
   if (isTauri()) {
-    await unwrap(commands.deviceSetLatency(deviceId, ms));
+    await unwrap(commands.deviceSetLatency(deviceId, ms, calibrated ?? null));
   }
 }
 
@@ -476,7 +521,7 @@ export async function micFirstVoice(
   leaseId: string,
   timeoutMs: number = 5000,
   exclude: number[] = []
-): Promise<number> {
+): Promise<FirstVoiceResult> {
   if (isTauri()) {
     return await unwrap(commands.micFirstVoice(leaseId, timeoutMs, exclude));
   }
@@ -832,6 +877,36 @@ export async function playUiSound(
   if (isTauri()) {
     await unwrap(commands.uiSound(kind));
   }
+}
+
+export async function latencyCalibrateStart(deviceIds: string[]): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.latencyCalibrateStart(deviceIds));
+  }
+}
+
+export async function latencyCalibrateCancel(): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.latencyCalibrateCancel());
+  }
+}
+
+export function listenLatencyCalibrationClick(
+  handler: (event: LatencyCalibrationClickEvent) => void
+): Promise<() => void> {
+  if (isTauri()) {
+    return events.latencyCalibrationClick.listen((e) => handler(e.payload));
+  }
+  return Promise.resolve(() => {});
+}
+
+export function listenLatencyCalibrationResult(
+  handler: (event: LatencyCalibrationResultEvent) => void
+): Promise<() => void> {
+  if (isTauri()) {
+    return events.latencyCalibrationResult.listen((e) => handler(e.payload));
+  }
+  return Promise.resolve(() => {});
 }
 
 export { getSettings, updateSettings, useSettings } from '../hooks/useSettings';

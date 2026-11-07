@@ -1,5 +1,5 @@
 use crate::error::AppError;
-use crate::mics::{Mic, MicColor, MicListenRequest};
+use crate::mics::{FirstVoiceResult, Mic, MicColor, MicListenRequest};
 use crate::state::AppState;
 use karaoke_audio::AudioDeviceInfo;
 use tauri::State;
@@ -41,8 +41,24 @@ pub fn mic_set_color(state: State<'_, AppState>, number: u32, color: MicColor) -
 
 #[tauri::command]
 #[specta::specta]
-pub fn device_set_latency(state: State<'_, AppState>, device_id: String, ms: i64) -> Result<(), AppError> {
-    state.mic_registry.set_device_latency(device_id, ms)
+pub fn mic_set_input(
+    state: State<'_, AppState>,
+    number: u32,
+    device_id: String,
+    channel: u32,
+) -> Result<(), AppError> {
+    state.mic_registry.set_input(number, device_id, channel)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn device_set_latency(
+    state: State<'_, AppState>,
+    device_id: String,
+    ms: i64,
+    calibrated: Option<bool>,
+) -> Result<(), AppError> {
+    state.mic_registry.set_device_latency(device_id, ms, calibrated)
 }
 
 #[tauri::command]
@@ -82,6 +98,6 @@ pub fn mic_first_voice(
     lease_id: String,
     timeout_ms: u64,
     exclude: Vec<u32>,
-) -> Result<u32, AppError> {
+) -> Result<FirstVoiceResult, AppError> {
     state.mic_registry.first_voice(&lease_id, timeout_ms, &exclude)
 }

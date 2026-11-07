@@ -2,7 +2,6 @@ import React from 'react';
 import { ControllerHintBar, ControllerHintItem } from '../components/shell/ControllerHintBar';
 import { AmbientBackdrop } from '../components/shell/AmbientBackdrop';
 import { ReadyLobbyScreen } from '../components/songs/ReadyLobbyScreen';
-import { ConsoleSettingsDeck } from '../components/settings/ConsoleSettingsDeck';
 import { ResultsView } from '../components/ResultsView';
 import { useShell } from './ShellContext';
 import { useSettings } from '../hooks/useSettings';
@@ -17,10 +16,7 @@ export function LegacyScreenRouter() {
     singAgain,
     back,
     mics,
-    setMics,
     players,
-    setPlayers,
-    loadSongs,
   } = useShell();
 
   const { settings, updateSettings } = useSettings();
@@ -30,18 +26,7 @@ export function LegacyScreenRouter() {
     updateSettings({ default_difficulty: diff as any }).catch(() => {});
   };
 
-  const handleLatencyChange = (lat: number) => {
-    updateSettings({ default_latency_ms: lat }).catch(() => {});
-  };
-
   const getContextualHints = (): ControllerHintItem[] => {
-    if (route.screen === 'settings') {
-      return [
-        { gamepadBtn: 'A', keyboardKey: 'Enter', label: 'Select' },
-        { gamepadBtn: 'B', keyboardKey: 'Esc', label: 'Back' },
-        { gamepadBtn: 'LB', keyboardKey: 'Q', label: 'Category' },
-      ];
-    }
     return [
       { gamepadBtn: 'A', keyboardKey: 'Enter', label: 'Select' },
       { gamepadBtn: 'B', keyboardKey: 'Esc', label: 'Back' },
@@ -104,30 +89,11 @@ export function LegacyScreenRouter() {
               onClose={back}
             />
           </ScopeProvider>
-        ) : (
-          <ScopeProvider name="settings">
-            <ConsoleSettingsDeck
-              onBackToLibrary={back}
-              mics={mics}
-              onChangeMics={setMics}
-              players={players}
-              onChangePlayers={setPlayers}
-              latencyOffset={settings.default_latency_ms}
-              onChangeLatency={handleLatencyChange}
-              pitchDifficulty={pitchDifficulty}
-              onChangePitchDifficulty={handlePitchDifficultyChange}
-              onLibraryUpdated={loadSongs}
-              laneMode={settings.lane_mode}
-              onChangeLaneMode={(mode) => updateSettings({ lane_mode: mode }).catch(() => {})}
-            />
-          </ScopeProvider>
-        )}
+        ) : null}
       </main>
 
       {/* Bottom Contextual Console Hint Bar */}
-      {route.screen === 'settings' && (
-        <ControllerHintBar hints={getContextualHints()} />
-      )}
+      <ControllerHintBar hints={getContextualHints()} />
     </>
   );
 }

@@ -12,6 +12,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::mics::mics_list,
             commands::mics::mic_add,
             commands::mics::mic_remove,
+            commands::mics::mic_set_input,
             commands::mics::mic_set_gain,
             commands::mics::mic_set_color,
             commands::mics::device_set_latency,
@@ -58,11 +59,15 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::singing::sing_session_stop,
             commands::singing::sing_session_restart,
             commands::singing::result_get,
+            commands::calibration::latency_calibrate_start,
+            commands::calibration::latency_calibrate_cancel,
         ])
         .events(tauri_specta::collect_events![
             crate::mics::MicPitchEvent,
             crate::mics::MicLevelsEvent,
             crate::mics::MicsChangedEvent,
+            crate::calibration::LatencyCalibrationClickEvent,
+            crate::calibration::LatencyCalibrationResultEvent,
             crate::singing::SingFrameEvent,
             crate::singing::SingScoreEvent,
             crate::singing::SingLineEndEvent,

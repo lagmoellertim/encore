@@ -12,9 +12,15 @@ async function runMicRegistryTest() {
   const fake1Path = path.join(tempDir, 'fake_mic_1.wav');
   const fake2Path = path.join(tempDir, 'fake_mic_2.wav');
   const fake3Path = path.join(tempDir, 'fake_mic_3.wav');
+  const fake4Path = path.join(tempDir, 'fake_mic_4.wav');
+  const fake5Path = path.join(tempDir, 'fake_mic_5.wav');
+  const fake6Path = path.join(tempDir, 'fake_mic_6.wav');
 
   fs.copyFileSync(fixtureSrc, fake1Path);
   fs.copyFileSync(fixtureSrc, fake2Path);
+  fs.copyFileSync(fixtureSrc, fake4Path);
+  fs.copyFileSync(fixtureSrc, fake5Path);
+  fs.copyFileSync(fixtureSrc, fake6Path);
 
   const testDataDir = path.resolve('target/dev-harness/data-dirs/mic-reg-test');
   fs.rmSync(testDataDir, { recursive: true, force: true });
@@ -237,31 +243,102 @@ async function runMicRegistryTest() {
     // Close mic-check overlay
     await tools.evalJs('window.__shell.back();');
 
-    // 8. Test Settings deck offers all 12 colors and color persists across restart (AC 7)
+    // 8. Test Settings screen MicColorPicker cycles colors and color persists across restart (AC 7)
     console.log('[Mic Registry Test] 8. Testing Settings deck 12 colors and persistence across restart...');
     await tools.evalJs('window.__shell.openTab("settings");');
-    const settingsCheck = await tools.waitFor('settings deck renders 12 color swatches for mic 1', async () => {
+
+    // Wait for Settings screen
+    await tools.waitFor('settings screen renders', async () => {
+      return await tools.evalJs('return !!document.querySelector("[data-screen=\\"settings\\"]");');
+    }, 4000, 200);
+
+    // Open Mic 1 page
+    await tools.evalJs(`
+      if (typeof window.__settingsOpenMicPage === 'function') {
+        window.__settingsOpenMicPage(1);
+      } else {
+        const rows = Array.from(document.querySelectorAll('.ah-setting'));
+        const mic1Row = rows.find(r => r.textContent?.includes('Mic 1'));
+        if (mic1Row) {
+          (mic1Row.querySelector('.ah-setting-label') || mic1Row).click();
+        }
+      }
+    `);
+
+    // Wait for Mic 1 MicColorPicker to render
+    const pickerCheck = await tools.waitFor('mic 1 MicColorPicker renders', async () => {
       return await tools.evalJs(`
-        const buttons = Array.from(document.querySelectorAll('button[title]'));
-        const paletteKeys = ['red', 'blue', 'green', 'yellow', 'orange', 'purple', 'pink', 'cyan', 'white', 'grey', 'mint', 'magenta'];
-        const colorButtons = buttons.filter(b => paletteKeys.includes(b.getAttribute('title')));
-        const mic1Buttons = colorButtons.slice(0, 12);
-        const titles = mic1Buttons.map(b => b.getAttribute('title'));
-        const hasAll12 = paletteKeys.every(k => titles.includes(k));
-        return hasAll12 ? titles : null;
+        const picker = document.querySelector('.ah-color-picker');
+        if (!picker) return null;
+        const val = picker.querySelector('.ah-color-picker-value');
+        const swatch = picker.querySelector('.ah-color-swatch');
+        const nextBtn = picker.querySelector('button[aria-label="Next color"]');
+        const prevBtn = picker.querySelector('button[aria-label="Previous color"]');
+        if (val && swatch && nextBtn && prevBtn) {
+          return {
+            text: val.textContent?.trim(),
+            swatch: swatch.style.background,
+          };
+        }
+        return null;
       `);
     }, 4000, 200);
-    console.log('[Mic Registry Test] Settings deck color buttons found:', settingsCheck);
+    console.log('[Mic Registry Test] Mic 1 MicColorPicker found:', pickerCheck);
 
-    // In settings, change mic 1 color to mint by clicking the swatch button
+    // Cycle forward until mic 1 color reaches 'mint' (skipping taken color 'pink')
+    const colorsSeen: string[] = [pickerCheck.text.toLowerCase()];
+    while (!colorsSeen.includes('mint')) {
+      const cur = colorsSeen[colorsSeen.length - 1];
+      await tools.evalJs(`
+        const nextBtn = document.querySelector('.ah-color-picker button[aria-label="Next color"]');
+        if (nextBtn) nextBtn.click();
+      `);
+      const next = await tools.waitFor(`color stepped from ${cur}`, async () => {
+        const val = await tools.evalJs(`
+          const el = document.querySelector('.ah-color-picker .ah-color-picker-value');
+          return el?.textContent?.trim().toLowerCase();
+        `);
+        return val && val !== cur ? val : null;
+      }, 4000, 100);
+      colorsSeen.push(next);
+    }
+    console.log('[Mic Registry Test] Colors seen while cycling forward to mint:', colorsSeen);
+
+    // Verify 'pink' was skipped because it is taken by mic 2
+    if (colorsSeen.includes('pink')) {
+      throw new Error(`Expected taken color 'pink' to be skipped by MicColorPicker, but it was visited: ${colorsSeen}`);
+    }
+
+    // Test stepping backward with Previous color button
     await tools.evalJs(`
-      const buttons = Array.from(document.querySelectorAll('button[title="mint"]'));
-      if (buttons.length > 0) buttons[0].click();
+      const prevBtn = document.querySelector('.ah-color-picker button[aria-label="Previous color"]');
+      if (prevBtn) prevBtn.click();
     `);
+    const steppedBack = await tools.waitFor('color steps back to grey', async () => {
+      const val = await tools.evalJs(`
+        const el = document.querySelector('.ah-color-picker .ah-color-picker-value');
+        return el?.textContent?.trim().toLowerCase();
+      `);
+      return val === 'grey' ? val : null;
+    }, 4000, 100);
+    console.log('[Mic Registry Test] Stepped back to:', steppedBack);
+
+    // Step forward again to mint
+    await tools.evalJs(`
+      const nextBtn = document.querySelector('.ah-color-picker button[aria-label="Next color"]');
+      if (nextBtn) nextBtn.click();
+    `);
+    await tools.waitFor('color returns to mint', async () => {
+      const val = await tools.evalJs(`
+        const el = document.querySelector('.ah-color-picker .ah-color-picker-value');
+        return el?.textContent?.trim().toLowerCase();
+      `);
+      return val === 'mint' ? val : null;
+    }, 4000, 100);
 
     // Verify mic 1 is now mint in store
     const mintCheck = await tools.waitFor('mic 1 changed to mint', async () => {
-      const mics = await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('mics_list');`);
+      const mics = await tools.evalJs('return await window.__TAURI_INTERNALS__.invoke("mics_list");');
       const m1 = mics.find((m: any) => m.number === 1);
       return m1?.color === 'mint' ? m1 : null;
     }, 4000, 200);
@@ -286,6 +363,120 @@ async function runMicRegistryTest() {
       throw new Error(`Expected mic 1 to persist color 'mint' across restart, got '${rMic1Color}'`);
     }
     console.log('[Mic Registry Test] Color persistence across restart verified successfully!');
+
+    // 9. Test free inputs: lease on three free inputs sends levels for exactly those three, and releasing closes them (AC 1)
+    console.log('[Mic Registry Test] 9. Testing lease on three free inputs and verifying levels...');
+    await tools.appRestart({
+      headless: true,
+      muted: true,
+      data_dir: testDataDir,
+      fake_mics: [fake1Path, fake3Path, fake4Path, fake5Path, fake6Path],
+      rebuild: false,
+    });
+
+    const allDevices = await tools.audioDevices();
+    const currentMics = await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('mics_list');`);
+    const usedKeys = new Set(currentMics.map((m: any) => `${m.device_id}:${m.channel}`));
+    const fakeDevsList = allDevices.filter((d: any) => d.id.startsWith('fake:') || d.name.includes('Fake mic'));
+    const freeDevs = fakeDevsList.filter((d: any) => !usedKeys.has(`${d.id}:1`));
+    console.log('[Mic Registry Test] Free fake devices found:', freeDevs.map((d: any) => d.id));
+    if (freeDevs.length < 3) {
+      throw new Error(`Expected at least 3 free fake devices, got ${freeDevs.length}`);
+    }
+
+    const freeInputs = [
+      { device_id: freeDevs[0].id, channel: 1 },
+      { device_id: freeDevs[1].id, channel: 1 },
+      { device_id: freeDevs[2].id, channel: 1 },
+    ];
+
+    // Set up levels listener in JS
+    await tools.evalJs(`
+      window.__receivedLevels = [];
+      const unlisten = await window.__events.micLevels.listen((e) => {
+        window.__receivedLevels.push(e.payload);
+      });
+      window.__unlistenLevels = unlisten;
+    `);
+
+    const freeLeaseId = await tools.evalJs(`
+      return await window.__TAURI_INTERNALS__.invoke('mics_listen', {
+        request: { mics: ${JSON.stringify(freeInputs)}, mode: 'level' }
+      });
+    `);
+    console.log('[Mic Registry Test] Acquired lease on 3 free inputs:', freeLeaseId);
+
+    // Verify exactly 3 streams open in app state
+    const freeStateWithLease = await tools.appState();
+    console.log('[Mic Registry Test] Active mics with free lease:', freeStateWithLease.active_mics);
+    if (!freeStateWithLease.active_mics || freeStateWithLease.active_mics.length !== 3) {
+      throw new Error(`Expected exactly 3 active streams with free lease, got ${JSON.stringify(freeStateWithLease.active_mics)}`);
+    }
+
+    // Wait for levels event to arrive
+    const receivedLevelsPayload = await tools.waitFor('levels received for 3 free inputs', async () => {
+      const payloads = await tools.evalJs('return window.__receivedLevels;');
+      if (!payloads || payloads.length === 0) return null;
+      const last = payloads[payloads.length - 1];
+      if (last.length === 3) return last;
+      return null;
+    }, 4000, 100);
+    console.log('[Mic Registry Test] Received levels payload:', receivedLevelsPayload);
+
+    // Check payload items: all have number === null and match device_id/channel
+    for (const inp of freeInputs) {
+      const match = receivedLevelsPayload.find((item: any) => item.device_id === inp.device_id && item.channel === inp.channel);
+      if (!match) throw new Error(`Missing level item for ${inp.device_id}:${inp.channel}`);
+      if (match.number !== null) throw new Error(`Expected number null for free input, got ${match.number}`);
+    }
+
+    // Clean up levels listener
+    await tools.evalJs('if (window.__unlistenLevels) { window.__unlistenLevels(); }');
+
+    // Release free lease and verify all closed
+    await tools.evalJs(`
+      await window.__TAURI_INTERNALS__.invoke('mics_release', { leaseId: '${freeLeaseId}' });
+    `);
+
+    const freeStateAfterRelease = await tools.appState();
+    console.log('[Mic Registry Test] Active mics after releasing free lease:', freeStateAfterRelease.active_mics);
+    if (freeStateAfterRelease.active_mics && freeStateAfterRelease.active_mics.length > 0) {
+      throw new Error(`Expected zero active mics after release, got ${JSON.stringify(freeStateAfterRelease.active_mics)}`);
+    }
+    console.log('[Mic Registry Test] Lease on 3 free inputs verified cleanly!');
+
+    // 10. Test mic_first_voice on free input with fake mic (AC 2)
+    console.log('[Mic Registry Test] 10. Testing mic_first_voice on free input...');
+    const voiceLeaseId = await tools.evalJs(`
+      return await window.__TAURI_INTERNALS__.invoke('mics_listen', {
+        request: { mics: [{ device_id: '${freeDevs[0].id}', channel: 1 }], mode: 'level' }
+      });
+    `);
+
+    const firstVoiceResult = await tools.evalJs(`
+      return await window.__TAURI_INTERNALS__.invoke('mic_first_voice', {
+        leaseId: '${voiceLeaseId}',
+        timeoutMs: 5000,
+        exclude: []
+      });
+    `);
+    console.log('[Mic Registry Test] First voice result on free input:', firstVoiceResult);
+    if (!firstVoiceResult || firstVoiceResult.device_id !== freeDevs[0].id || firstVoiceResult.channel !== 1) {
+      throw new Error(`Expected first voice to return freeDevs[0] (${freeDevs[0].id}) channel 1, got ${JSON.stringify(firstVoiceResult)}`);
+    }
+    if (firstVoiceResult.mic_number !== null) {
+      throw new Error(`Expected mic_number null for free input, got ${firstVoiceResult.mic_number}`);
+    }
+
+    await tools.evalJs(`
+      await window.__TAURI_INTERNALS__.invoke('mics_release', { leaseId: '${voiceLeaseId}' });
+    `);
+
+    const stateAfterVoice = await tools.appState();
+    if (stateAfterVoice.active_mics && stateAfterVoice.active_mics.length > 0) {
+      throw new Error(`Expected zero active mics after voice lease release, got ${JSON.stringify(stateAfterVoice.active_mics)}`);
+    }
+    console.log('[Mic Registry Test] mic_first_voice on free input verified cleanly!');
 
     await tools.appStop();
     console.log('===> [Mic Registry E2E Test] ALL TESTS PASSED CLEANLY! 🎉');

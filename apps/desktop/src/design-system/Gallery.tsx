@@ -6,7 +6,9 @@ import {
   Picker, PitchLane, PlayerChip, ScoreCard, Screen, Segmented, SettingRow, Slider, SongTile, Stage, StarRating, TabBar, Tag, Toggle,
   Overlay, Toast, MicStrip, KeyButton, SideNav, MIC_COLORS, Menu, RatingPop, Stepper, SkipPrompt,
   SearchField, SongRow, OnScreenKeyboard,
-  type Song, type MicStripItem,
+  MicColorPicker, InputGrid, ConfirmDialog, ConfirmDialogCard,
+  stepMicColor, moveInputGrid,
+  type Song, type MicStripItem, type MicColor,
 } from '.';
 import { FocusGalleryTest } from './FocusGalleryTest';
 
@@ -36,6 +38,7 @@ export default function Gallery() {
 
   useEffect(() => {
     (window as any).__setGalleryMode = setGalleryMode;
+    (window as any).__settingsDS = { stepMicColor, moveInputGrid };
   }, []);
 
   const [tab, setTab] = useState(0);
@@ -46,6 +49,11 @@ export default function Gallery() {
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [keyShift, setKeyShift] = useState(-2);
   const [guideVol, setGuideVol] = useState(50);
+  const [micColorVal, setMicColorVal] = useState<MicColor>('green');
+  const [inputGridSelected, setInputGridSelected] = useState(2);
+  const [gridLeaveReport, setGridLeaveReport] = useState<string | null>(null);
+  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
+  const [confirmDialogConfirmed, setConfirmDialogConfirmed] = useState(false);
 
   const sample4Mics: MicStripItem[] = [
     { number: 1, color: 'cyan', status: 'connected', level: 0.7 },
@@ -337,6 +345,231 @@ export default function Gallery() {
             </div>
           </div>
 
+          {/* Settings components */}
+          <div data-gallery-settings style={{ display: 'flex', flexDirection: 'column', gap: 32 }}>
+            <span className="ah-text-title-m">Settings components</span>
+
+            {/* SettingRow forms: unfocused and focused */}
+            <div data-gallery-settingrows style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <span className="ah-text-overline text-white/70">SettingRow forms (unfocused &amp; focused)</span>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, maxWidth: 1800 }}>
+                {/* 1. Slider */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Slider (unfocused)</span>
+                  <SettingRow label="Music volume">
+                    <Slider value={vol} onChange={setVol} label="Music volume" />
+                  </SettingRow>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Slider (focused)</span>
+                  <SettingRow label="Music volume" focused>
+                    <Slider value={vol} onChange={setVol} label="Music volume" focused />
+                  </SettingRow>
+                </div>
+
+                {/* 2. Picker */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Picker (unfocused)</span>
+                  <SettingRow label="Lanes">
+                    <Picker options={['Per part', 'Per mic']} value={0} label="Lanes" />
+                  </SettingRow>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Picker (focused)</span>
+                  <SettingRow label="Lanes" focused>
+                    <Picker options={['Per part', 'Per mic']} value={0} label="Lanes" focused />
+                  </SettingRow>
+                </div>
+
+                {/* 3. Toggle */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Toggle (unfocused)</span>
+                  <SettingRow label="Music videos">
+                    <Toggle checked={on} onChange={setOn} label="Music videos" />
+                  </SettingRow>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Toggle (focused)</span>
+                  <SettingRow label="Music videos" focused>
+                    <Toggle checked={on} onChange={setOn} label="Music videos" />
+                  </SettingRow>
+                </div>
+
+                {/* 4. Opening row */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Opening row (unfocused)</span>
+                  <SettingRow
+                    lead={<MicTag mic={1} color="cyan" variant="number" />}
+                    label="Mic 1"
+                    detail="USB Audio Device (2) · Input 1"
+                    opens
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Opening row (focused)</span>
+                  <SettingRow
+                    lead={<MicTag mic={1} color="cyan" variant="number" />}
+                    label="Mic 1"
+                    detail="USB Audio Device (2) · Input 1"
+                    opens
+                    focused
+                  />
+                </div>
+
+                {/* 5. Action row */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Action row (unfocused)</span>
+                  <SettingRow action icon="plus" label="Add folder" />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Action row (focused)</span>
+                  <SettingRow action icon="plus" label="Add folder" focused />
+                </div>
+
+                {/* 6. Danger action row */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Danger action row (unfocused)</span>
+                  <SettingRow action tone="danger" icon="close" label="Remove mic" />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Danger action row (focused)</span>
+                  <SettingRow action tone="danger" icon="close" label="Remove mic" focused />
+                </div>
+
+                {/* 7. Folder row */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Folder row (unfocused)</span>
+                  <SettingRow
+                    lead={
+                      <span className="ah-setting-folder-tile">
+                        <Icon name="folder" size={28} />
+                      </span>
+                    }
+                    label={
+                      <span className="ah-setting-folder-path">
+                        <span className="dim">~/Music/</span>Karaoke
+                      </span>
+                    }
+                    sub="312 songs · Default"
+                  >
+                    <IconButton icon="close" size="s" label="Remove folder" />
+                  </SettingRow>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Folder row (focused)</span>
+                  <SettingRow
+                    lead={
+                      <span className="ah-setting-folder-tile">
+                        <Icon name="folder" size={28} />
+                      </span>
+                    }
+                    label={
+                      <span className="ah-setting-folder-path">
+                        <span className="dim">~/Music/</span>Karaoke
+                      </span>
+                    }
+                    sub="312 songs · Default"
+                    focused
+                  >
+                    <IconButton icon="close" size="s" label="Remove folder" />
+                  </SettingRow>
+                </div>
+              </div>
+            </div>
+
+            {/* MicColorPicker */}
+            <div data-gallery-miccolorpicker style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <span className="ah-text-overline text-white/70">MicColorPicker (Red and Blue taken, wraps past taken)</span>
+              <div style={{ display: 'flex', gap: 32, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Interactive (unfocused)</span>
+                  <MicColorPicker
+                    value={micColorVal}
+                    onChange={setMicColorVal}
+                    taken={['red', 'blue']}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Focused</span>
+                  <MicColorPicker
+                    value={micColorVal}
+                    onChange={setMicColorVal}
+                    taken={['red', 'blue']}
+                    focused
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* InputGrid */}
+            <div data-gallery-inputgrid style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <span className="ah-text-overline text-white/70">
+                InputGrid (32 inputs, 16 per row, 3 and 4 used by cyan &amp; pink, live levels, lit channel)
+                {gridLeaveReport ? ` · [Event: ${gridLeaveReport}]` : ''}
+              </span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 1000 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Interactive (Left/Right skip used 3 &amp; 4; Down from 20 leaves grid)</span>
+                  <InputGrid
+                    inputs={32}
+                    selected={inputGridSelected}
+                    onSelect={setInputGridSelected}
+                    used={{ 3: 'cyan', 4: 'pink' }}
+                    litChannel={5}
+                    levels={{ 1: 0.2, 2: 0.65, 5: 0.9, 12: 0.4, 20: 0.7 }}
+                    onLeaveUp={() => setGridLeaveReport('Leave Up')}
+                    onLeaveDown={() => setGridLeaveReport('Leave Down')}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Focused</span>
+                  <InputGrid
+                    inputs={32}
+                    selected={inputGridSelected}
+                    onSelect={setInputGridSelected}
+                    used={{ 3: 'cyan', 4: 'pink' }}
+                    litChannel={5}
+                    levels={{ 1: 0.2, 2: 0.65, 5: 0.9, 12: 0.4, 20: 0.7 }}
+                    focused
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* ConfirmDialog */}
+            <div data-gallery-confirmdialog style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <span className="ah-text-overline text-white/70">ConfirmDialog (one sentence, danger button, Cancel)</span>
+              <div style={{ display: 'flex', gap: 32, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Card: Focus on Cancel (default)</span>
+                  <ConfirmDialogCard
+                    message="Remove Mic 2? Its color and settings are lost; the input can be added again."
+                    confirmLabel="Remove mic"
+                    cancelLabel="Cancel"
+                    focusedButton="cancel"
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span className="ah-text-caption text-white/50">Card: Focus on Confirm (danger)</span>
+                  <ConfirmDialogCard
+                    message="Remove ~/Music/Karaoke? Its 312 songs leave the library. The files stay on disk."
+                    confirmLabel="Remove folder"
+                    cancelLabel="Cancel"
+                    focusedButton="confirm"
+                  />
+                </div>
+              </div>
+              <div>
+                <Button variant="secondary" size="m" onClick={() => setConfirmDialogOpen(true)}>
+                  Open ConfirmDialog Modal Demo
+                </Button>
+                {confirmDialogConfirmed ? (
+                  <span className="ah-text-caption text-lime-400" style={{ marginLeft: 16 }}>Confirmed!</span>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
           {/* Toast notifications */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <span className="ah-text-title-m">Toasts</span>
@@ -507,6 +740,20 @@ export default function Gallery() {
             </div>
           </div>
         </Overlay>
+      )}
+
+      {/* ConfirmDialog Modal Demo */}
+      {confirmDialogOpen && (
+        <ConfirmDialog
+          message="Remove Mic 2? Its color and settings are lost; the input can be added again."
+          confirmLabel="Remove mic"
+          cancelLabel="Cancel"
+          onConfirm={() => {
+            setConfirmDialogConfirmed(true);
+            setConfirmDialogOpen(false);
+          }}
+          onCancel={() => setConfirmDialogOpen(false)}
+        />
       )}
     </Stage>
   );

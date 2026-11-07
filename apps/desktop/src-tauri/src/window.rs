@@ -33,3 +33,13 @@ pub fn show_main(app: &AppHandle) {
         let _ = window.set_focus();
     }
 }
+
+pub fn apply_window_mode(app: &AppHandle, mode: karaoke_store::WindowMode) {
+    if let Some(window) = app.get_webview_window("main") {
+        let fullscreen = match mode {
+            karaoke_store::WindowMode::Fullscreen => true,
+            karaoke_store::WindowMode::Windowed => false,
+        };
+        let _ = window.set_fullscreen(fullscreen);
+    }
+}

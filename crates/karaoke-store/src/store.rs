@@ -325,6 +325,20 @@ impl Store {
         })
     }
 
+    pub fn count_songs_in_folder(&self, folder_path: &str) -> Result<u32, StoreError> {
+        let folder_path = folder_path.trim_end_matches(['/', '\\']).to_string();
+        self.with_conn(move |conn| {
+            let pattern_slash = format!("{}/%", folder_path);
+            let pattern_backslash = format!("{}\\%", folder_path);
+            let count: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM songs WHERE status = 'ok' AND duplicate_of IS NULL AND (txt_path LIKE ?1 OR txt_path LIKE ?2 OR txt_path = ?3 OR folder = ?3);",
+                params![pattern_slash, pattern_backslash, folder_path],
+                |r| r.get(0),
+            )?;
+            Ok(count as u32)
+        })
+    }
+
     // -------------------------------------------------------------------------
     // Songs Table
     // -------------------------------------------------------------------------
@@ -945,6 +959,24 @@ impl Store {
         })
     }
 
+    pub fn update_mic_input(
+        &self,
+        number: u32,
+        device_id: &str,
+        device_name: &str,
+        channel: u32,
+    ) -> Result<bool, StoreError> {
+        let device_id = device_id.to_string();
+        let device_name = device_name.to_string();
+        self.with_conn(move |conn| {
+            let count = conn.execute(
+                "UPDATE mics SET device_id = ?1, device_name = ?2, channel = ?3 WHERE number = ?4;",
+                params![device_id, device_name, channel, number],
+            )?;
+            Ok(count > 0)
+        })
+    }
+
     pub fn swap_mics(&self, a: u32, b: u32) -> Result<(), StoreError> {
         if a == b {
             return Ok(());
@@ -993,13 +1025,37 @@ impl Store {
         })
     }
 
-    pub fn set_device_latency(&self, device_id: &str, latency_ms: i64) -> Result<(), StoreError> {
+    pub fn get_device_latency_and_calibrated(&self, device_id: &str) -> Result<(i64, bool), StoreError> {
         let device_id = device_id.to_string();
         self.with_conn(move |conn| {
+            let mut stmt = conn.prepare("SELECT latency_ms, calibrated FROM device_latencies WHERE device_id = ?1;")?;
+            let mut rows = stmt.query(params![device_id])?;
+            if let Some(row) = rows.next()? {
+                let ms: i64 = row.get(0)?;
+                let cal: i32 = row.get(1).unwrap_or(0);
+                Ok((ms, cal != 0))
+            } else {
+                Ok((50, false))
+            }
+        })
+    }
+
+    pub fn set_device_latency(
+        &self,
+        device_id: &str,
+        latency_ms: i64,
+        calibrated: Option<bool>,
+    ) -> Result<(), StoreError> {
+        let device_id = device_id.to_string();
+        self.with_conn(move |conn| {
+            let default_calibrated = calibrated.unwrap_or(false) as i32;
+            let explicit_calibrated = calibrated.map(|c| c as i32);
             conn.execute(
-                "INSERT INTO device_latencies (device_id, latency_ms) VALUES (?1, ?2)
-                 ON CONFLICT(device_id) DO UPDATE SET latency_ms = excluded.latency_ms;",
-                params![device_id, latency_ms],
+                "INSERT INTO device_latencies (device_id, latency_ms, calibrated) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(device_id) DO UPDATE SET
+                   latency_ms = excluded.latency_ms,
+                   calibrated = COALESCE(?4, device_latencies.calibrated);",
+                params![device_id, latency_ms, default_calibrated, explicit_calibrated],
             )?;
             Ok(())
         })
@@ -1009,19 +1065,21 @@ impl Store {
         let old = old_device_id.to_string();
         let new = new_device_id.to_string();
         self.with_conn(move |conn| {
-            let latency: Option<i64> = conn
+            let row: Option<(i64, i32)> = conn
                 .query_row(
-                    "SELECT latency_ms FROM device_latencies WHERE device_id = ?1;",
+                    "SELECT latency_ms, calibrated FROM device_latencies WHERE device_id = ?1;",
                     params![old],
-                    |r| r.get(0),
+                    |r| Ok((r.get(0)?, r.get(1)?)),
                 )
                 .optional()?;
 
-            if let Some(lat) = latency {
+            if let Some((lat, cal)) = row {
                 conn.execute(
-                    "INSERT INTO device_latencies (device_id, latency_ms) VALUES (?1, ?2)
-                     ON CONFLICT(device_id) DO UPDATE SET latency_ms = excluded.latency_ms;",
-                    params![new, lat],
+                    "INSERT INTO device_latencies (device_id, latency_ms, calibrated) VALUES (?1, ?2, ?3)
+                     ON CONFLICT(device_id) DO UPDATE SET
+                       latency_ms = excluded.latency_ms,
+                       calibrated = excluded.calibrated;",
+                    params![new, lat, cal],
                 )?;
             }
             Ok(())
@@ -2280,7 +2338,7 @@ mod tests {
         assert_eq!(m2.device_id, "usb-mic-999");
 
         // Device latency
-        store.set_device_latency("usb-mic-456", 45).unwrap();
+        store.set_device_latency("usb-mic-456", 45, None).unwrap();
         assert_eq!(store.get_device_latency("usb-mic-456").unwrap(), Some(45));
         assert_eq!(store.get_device_latency("unknown").unwrap(), None);
 
@@ -2401,18 +2459,16 @@ mod tests {
     fn test_default_settings() {
         let store = Store::open_in_memory().unwrap();
         let settings = store.get_settings().unwrap();
-        assert_eq!(settings.default_latency_ms, 45);
         assert_eq!(settings.default_difficulty, crate::settings::Difficulty::Normal);
         assert!(settings.video_default);
         assert!(!settings.reduce_motion);
         assert_eq!(settings.confirm_button, crate::settings::ConfirmButton::Auto);
         assert!((settings.ui_sfx_volume - 0.8).abs() < 1e-4);
-        assert!(!settings.ui_sfx_muted);
         assert!(settings.line_ratings);
-        assert_eq!(settings.count_in_beats, 4);
         assert!((settings.music_volume - 1.0).abs() < 1e-4);
         assert!((settings.guide_vocal_volume - 0.5).abs() < 1e-4);
         assert_eq!(settings.lane_mode, crate::settings::LaneMode::Part);
+        assert_eq!(settings.window_mode, crate::settings::WindowMode::Windowed);
     }
 
     #[test]
@@ -2447,73 +2503,56 @@ mod tests {
     fn test_settings_patch_and_update() {
         let store = Store::open_in_memory().unwrap();
         let patch = SettingsPatch {
-            default_latency_ms: Some(65),
             default_difficulty: Some(crate::settings::Difficulty::Hard),
             ui_sfx_volume: Some(0.4),
-            ui_sfx_muted: Some(true),
+            window_mode: Some(crate::settings::WindowMode::Fullscreen),
             ..Default::default()
         };
         let updated = store.update_settings(&patch).unwrap();
-        assert_eq!(updated.default_latency_ms, 65);
         assert_eq!(updated.default_difficulty, crate::settings::Difficulty::Hard);
         assert!((updated.ui_sfx_volume - 0.4).abs() < 1e-4);
-        assert!(updated.ui_sfx_muted);
+        assert_eq!(updated.window_mode, crate::settings::WindowMode::Fullscreen);
         // Untouched fields maintain defaults
         assert!(updated.video_default);
 
         // Verify persisted
         let loaded = store.get_settings().unwrap();
-        assert_eq!(loaded.default_latency_ms, 65);
         assert_eq!(loaded.default_difficulty, crate::settings::Difficulty::Hard);
         assert!((loaded.ui_sfx_volume - 0.4).abs() < 1e-4);
-        assert!(loaded.ui_sfx_muted);
+        assert_eq!(loaded.window_mode, crate::settings::WindowMode::Fullscreen);
     }
 
     #[test]
-    fn test_settings_missing_keys_default() {
+    fn test_old_database_removed_keys_ignored() {
         let store = Store::open_in_memory().unwrap();
+        // Simulate an old database that had default_latency_ms, count_in_beats, and ui_sfx_muted
         store.set_setting("default_latency_ms", "80").unwrap();
-        // Only default_latency_ms is in DB; all other fields missing
+        store.set_setting("count_in_beats", "6").unwrap();
+        store.set_setting("ui_sfx_muted", "true").unwrap();
+
         let settings = store.get_settings().unwrap();
-        assert_eq!(settings.default_latency_ms, 80);
         assert_eq!(settings.default_difficulty, crate::settings::Difficulty::Normal);
-        assert!(settings.video_default);
-    }
+        assert_eq!(settings.window_mode, crate::settings::WindowMode::Windowed);
 
-    #[test]
-    fn test_settings_unknown_keys_ignored() {
-        let store = Store::open_in_memory().unwrap();
-        store.set_setting("experimental_new_feature", "\"enabled\"").unwrap();
-        let settings = store.get_settings().unwrap();
-        assert_eq!(settings.default_latency_ms, 45);
-
-        // Updating a known setting should not wipe out the unknown key
+        // Updating a known setting should succeed and preserve unknown/obsolete keys in DB
         let patch = SettingsPatch {
-            default_latency_ms: Some(55),
+            ui_sfx_volume: Some(0.2),
             ..Default::default()
         };
         store.update_settings(&patch).unwrap();
-        let raw = store.get_setting("experimental_new_feature").unwrap();
-        assert_eq!(raw, Some("\"enabled\"".to_string()));
+        assert_eq!(store.get_setting("default_latency_ms").unwrap(), Some("80".to_string()));
     }
 
     #[test]
     fn test_settings_range_validation() {
         let valid_patch = SettingsPatch {
-            default_latency_ms: Some(100),
             ui_sfx_volume: Some(0.5),
             music_volume: Some(0.0),
             guide_vocal_volume: Some(1.0),
-            count_in_beats: Some(8),
+            window_mode: Some(crate::settings::WindowMode::Fullscreen),
             ..Default::default()
         };
         assert!(valid_patch.validate().is_ok());
-
-        let invalid_latency = SettingsPatch {
-            default_latency_ms: Some(-600),
-            ..Default::default()
-        };
-        assert!(invalid_latency.validate().is_err());
 
         let invalid_vol_high = SettingsPatch {
             ui_sfx_volume: Some(1.5),
@@ -2526,12 +2565,83 @@ mod tests {
             ..Default::default()
         };
         assert!(invalid_vol_neg.validate().is_err());
+    }
 
-        let invalid_beats = SettingsPatch {
-            count_in_beats: Some(20),
-            ..Default::default()
+    #[test]
+    fn test_device_latency_calibrated_flag() {
+        let store = Store::open_in_memory().unwrap();
+        // Plain insert without calibration
+        store.set_device_latency("dev1", 45, None).unwrap();
+        assert_eq!(store.get_device_latency("dev1").unwrap(), Some(45));
+        assert_eq!(store.get_device_latency_and_calibrated("dev1").unwrap(), (45, false));
+
+        // Calibrated update
+        store.set_device_latency("dev1", 50, Some(true)).unwrap();
+        assert_eq!(store.get_device_latency_and_calibrated("dev1").unwrap(), (50, true));
+
+        // Subsequent manual change without calibrated argument keeps calibrated = true
+        store.set_device_latency("dev1", 55, None).unwrap();
+        assert_eq!(store.get_device_latency_and_calibrated("dev1").unwrap(), (55, true));
+
+        // Explicit uncalibrate
+        store.set_device_latency("dev1", 55, Some(false)).unwrap();
+        assert_eq!(store.get_device_latency_and_calibrated("dev1").unwrap(), (55, false));
+
+        // Rebinding preserves both latency and calibrated
+        store.set_device_latency("dev2", 33, Some(true)).unwrap();
+        store.rebind_device_latency("dev2", "dev2_new").unwrap();
+        assert_eq!(store.get_device_latency_and_calibrated("dev2_new").unwrap(), (33, true));
+    }
+
+    #[test]
+    fn test_count_songs_in_folder() {
+        let store = Store::open_in_memory().unwrap();
+        let s1 = SongRecord {
+            id: "s1".to_string(),
+            notes_fingerprint: "fp1".to_string(),
+            meta_key: "k1".to_string(),
+            folder: "/songs/artist/title1".to_string(),
+            txt_path: "/songs/artist/title1/notes.txt".to_string(),
+            title: "Title 1".to_string(),
+            artist: "Artist".to_string(),
+            year: None,
+            genre: None,
+            language: None,
+            edition: None,
+            duration_ms: 1000.0,
+            parts: 1,
+            is_duet: false,
+            has_video: false,
+            has_golden: false,
+            has_vocals_stem: false,
+            preview_start_ms: None,
+            cover_path: None,
+            audio_path: "/songs/artist/title1/audio.mp3".to_string(),
+            video_path: None,
+            txt_mtime: 100,
+            added_at: 100,
+            broken_reason: None,
+            status: SongStatus::Ok,
+            missing_since: None,
+            duplicate_of: None,
+            creator: None,
+            p1_name: None,
+            p2_name: None,
+            screen_color: None,
+            sort_title: None,
+            sort_artist: None,
         };
-        assert!(invalid_beats.validate().is_err());
+        let mut s2 = s1.clone();
+        s2.id = "s2".to_string();
+        s2.folder = "/other_dir/artist/title2".to_string();
+        s2.txt_path = "/other_dir/artist/title2/notes.txt".to_string();
+
+        store.insert_song(&s1).unwrap();
+        store.insert_song(&s2).unwrap();
+
+        assert_eq!(store.count_songs_in_folder("/songs").unwrap(), 1);
+        assert_eq!(store.count_songs_in_folder("/other_dir").unwrap(), 1);
+        assert_eq!(store.count_songs_in_folder("/empty_dir").unwrap(), 0);
     }
 
     #[test]
