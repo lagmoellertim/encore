@@ -127,6 +127,8 @@ export type GlitchInfo = {
 	cause: string,
 };
 
+export type LaneMode = "part" | "mic";
+
 export type LibraryPositionArgs = {
 	song_id: string,
 	shelf: string,
@@ -359,6 +361,7 @@ export type Settings = {
 	count_in_beats?: number,
 	music_volume?: number,
 	guide_vocal_volume?: number,
+	lane_mode?: LaneMode,
 };
 
 export type SettingsPatch = {
@@ -373,6 +376,7 @@ export type SettingsPatch = {
 	count_in_beats: number | null,
 	music_volume: number | null,
 	guide_vocal_volume: number | null,
+	lane_mode: LaneMode | null,
 };
 
 export type ShelfInfo = {

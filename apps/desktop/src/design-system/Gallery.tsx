@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import {
   Avatar, Button, DifficultyMeter, Icon, iconNames, IconButton, InputGlyph, LetterRail, LyricLine, MicCard, MicLevel, MicTag, Notice, PartyStatus,
   Picker, PitchLane, PlayerChip, ScoreCard, Screen, Segmented, SettingRow, Slider, SongTile, Stage, StarRating, TabBar, Tag, Toggle,
-  Overlay, Toast, MicStrip, KeyButton, SideNav, MIC_COLORS,
+  Overlay, Toast, MicStrip, KeyButton, SideNav, MIC_COLORS, Menu, RatingPop, Stepper, SkipPrompt,
   SearchField, SongRow, OnScreenKeyboard,
   type Song, type MicStripItem,
 } from '.';
@@ -44,6 +44,8 @@ export default function Gallery() {
   const [pick, setPick] = useState(0);
   const [on, setOn] = useState(true);
   const [overlayOpen, setOverlayOpen] = useState(false);
+  const [keyShift, setKeyShift] = useState(-2);
+  const [guideVol, setGuideVol] = useState(50);
 
   const sample4Mics: MicStripItem[] = [
     { number: 1, color: 'cyan', status: 'connected', level: 0.7 },
@@ -122,21 +124,136 @@ export default function Gallery() {
               <MicLevel mic={3} color="yellow" label="Mic 3" level={0.6} />
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 16 }}>
-            <ScoreCard name="Ana" mic={1} color="cyan" score={8420} rank={1} rating="perfect" />
-            <ScoreCard name="Ben" mic={2} color="pink" score={7310} rank={2} />
-            <ScoreCard name="Cleo" mic={3} color="yellow" score={5120} rank={3} />
-            <Avatar name="Dev" mic={4} color="purple" size="l" />
+          {/* ScoreCard regular states & RatingPop */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <span className="ah-text-title-m">ScoreCard & RatingPop</span>
+            <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+              <ScoreCard name="Ana" mic={1} color="cyan" score={8420} rating="perfect" />
+              <ScoreCard name="Ben" mic={2} color="pink" score={7310} rating="great" />
+              <ScoreCard name="Cleo" mic={3} color="yellow" score={5120} rating="good" />
+              <ScoreCard name="Dev" mic={4} color="purple" score={0} notScored />
+              <ScoreCard name="Dana" mic={5} color="orange" score={3200} dimmed />
+              <Avatar name="Eli" mic={6} color="mint" size="l" />
+            </div>
+            {/* RatingPop plain words */}
+            <div style={{ display: 'flex', gap: 24, alignItems: 'center' }}>
+              <span className="ah-text-caption text-white/70">RatingPop plain words:</span>
+              <RatingPop rating="good" />
+              <RatingPop rating="great" />
+              <RatingPop rating="perfect" />
+            </div>
           </div>
-          <PitchLane
-            part="A"
-            now={2}
-            height={200}
-            singers={[{ name: 'Ana', mic: 1, color: 'cyan' }, { name: 'Cleo', mic: 3, color: 'yellow' }]}
-            notes={[{ start: 0.5, dur: 1, pitch: 4 }, { start: 1.6, dur: 1.2, pitch: 6 }, { start: 3, dur: 1.5, pitch: 8, gold: true }, { start: 4.8, dur: 1, pitch: 5 }]}
-            bubbles={[{ mic: 1, color: 'cyan', pitch: 6, trail: [6, 5.8, 5.5, 5] }, { mic: 3, color: 'yellow', pitch: 5, trail: [5, 5, 4.6] }]}
-          />
-          <LyricLine part="A" leadIn={0} syllables={[{ text: 'Round ', wipe: 1 }, { text: 'and ', wipe: 1 }, { text: 'round ', wipe: 0.4 }, { text: 'we go' }]} next="Next line comes in small" />
+
+          {/* 8 narrow cards in one row fitting 10,000 next to Perfect! without clipping */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <span className="ah-text-title-m">8 narrow cards in one row (10,000 + Perfect!)</span>
+            <div style={{ width: 1728, display: 'flex', gap: 10 }}>
+              {MIC_COLORS.slice(0, 8).map((color, i) => (
+                <ScoreCard
+                  key={color}
+                  name={['Ana', 'Ben', 'Chris', 'Dana', 'Elias', 'Farah', 'Gus', 'Hana'][i]}
+                  mic={i + 1}
+                  color={color}
+                  score={10000}
+                  rating="perfect"
+                  narrow
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* PitchLane reference */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <span className="ah-text-title-m">PitchLane (ink now-line)</span>
+            <PitchLane
+              part="A"
+              now={2}
+              height={200}
+              singers={[{ name: 'Ana', mic: 1, color: 'cyan' }, { name: 'Cleo', mic: 3, color: 'yellow' }]}
+              notes={[{ start: 0.5, dur: 1, pitch: 4 }, { start: 1.6, dur: 1.2, pitch: 6 }, { start: 3, dur: 1.5, pitch: 8, gold: true }, { start: 4.8, dur: 1, pitch: 5 }]}
+              bubbles={[{ mic: 1, color: 'cyan', pitch: 6, trail: [6, 5.8, 5.5, 5] }, { mic: 3, color: 'yellow', pitch: 5, trail: [5, 5, 4.6] }]}
+            />
+          </div>
+
+          {/* LyricLine: no box, dark edge shadow over bright background, lime wipe, lead-in dots */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <span className="ah-text-title-m">LyricLine (dark edge shadow over bright background)</span>
+            <div
+              style={{
+                width: 1200,
+                height: 240,
+                borderRadius: 24,
+                background: 'linear-gradient(135deg, #FFF6E5 0%, #FFFFFF 50%, #E8F0FE 100%)',
+                position: 'relative',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                overflow: 'hidden',
+              }}
+            >
+              <LyricLine
+                leadIn={2}
+                syllables={[
+                  { text: 'Every ', wipe: 1 },
+                  { text: 'light ', wipe: 1 },
+                  { text: 'is ', wipe: 1 },
+                  { text: 'ours ', wipe: 0.6 },
+                  { text: 'to ', wipe: 0 },
+                  { text: 'know' },
+                ]}
+                next="Sing it out across the water"
+                size={60}
+                nextSize={32}
+              />
+            </div>
+          </div>
+
+          {/* Menu with Stepper & Slider, and SkipPrompt */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <span className="ah-text-title-m">Menu (Pause menu with Stepper & Slider) & SkipPrompt</span>
+            <div style={{ display: 'flex', gap: 48, alignItems: 'flex-start' }}>
+              <Menu
+                title="Paused"
+                subtitle="Neon Harbor · The Late Trains"
+                focusedIndex={0}
+                note="The new key applies when you resume, from the start of this line."
+                items={[
+                  { label: 'Resume', primary: true },
+                  { label: 'Restart song' },
+                  {
+                    label: 'Key',
+                    control: <Stepper value={keyShift} onChange={setKeyShift} min={-6} max={6} />,
+                  },
+                  {
+                    label: 'Guide vocal',
+                    control: (
+                      <Slider
+                        value={guideVol}
+                        onChange={setGuideVol}
+                        min={0}
+                        max={100}
+                        step={10}
+                        format={(v) => `${v}%`}
+                      />
+                    ),
+                  },
+                  { label: 'End song' },
+                  { label: 'Quit to library' },
+                ]}
+              />
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+                <span className="ah-text-title-m">SkipPrompt</span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                  <SkipPrompt label="Skip intro" />
+                  <SkipPrompt label="Skip break" />
+                  <SkipPrompt label="Skip outro" />
+                </div>
+                <span className="ah-text-title-m">Standalone Stepper</span>
+                <Stepper value={keyShift} onChange={setKeyShift} min={-6} max={6} />
+              </div>
+            </div>
+          </div>
           {/* 12 Mic Ring Colors */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <span className="ah-text-title-m">Mic ring palette (12 colors)</span>

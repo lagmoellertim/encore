@@ -30,9 +30,9 @@ export {
 } from './components/people';
 // Controls
 export {
-  Segmented, Toggle, Slider, Picker, SettingRow, SearchField, KeyButton,
+  Segmented, Toggle, Slider, Picker, SettingRow, SearchField, KeyButton, Stepper, SkipPrompt,
   type SegmentedProps, type ToggleProps, type SliderProps, type PickerProps, type SettingRowProps,
-  type SearchFieldProps, type KeyButtonProps,
+  type SearchFieldProps, type KeyButtonProps, type StepperProps, type SkipPromptProps,
 } from './components/controls';
 export {
   OnScreenKeyboard,
