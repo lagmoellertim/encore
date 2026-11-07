@@ -38,6 +38,9 @@ import {
   SingTimeline,
   ProcessedPitchFrame,
   LibraryFolderInfo,
+  DeviceCalibrationResult,
+  LatencyCalibrationClickEvent,
+  LatencyCalibrationResultEvent,
 } from '../types';
 
 export type {
@@ -56,6 +59,9 @@ export type {
   LibraryPositionArgs,
   AudioOutputStateEvent,
   AudioOutputStatus,
+  DeviceCalibrationResult,
+  LatencyCalibrationClickEvent,
+  LatencyCalibrationResultEvent,
 };
 
 export { isTauri, convertFileSrc };
@@ -842,6 +848,36 @@ export async function playUiSound(
   if (isTauri()) {
     await unwrap(commands.uiSound(kind));
   }
+}
+
+export async function latencyCalibrateStart(deviceIds: string[]): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.latencyCalibrateStart(deviceIds));
+  }
+}
+
+export async function latencyCalibrateCancel(): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.latencyCalibrateCancel());
+  }
+}
+
+export function listenLatencyCalibrationClick(
+  handler: (event: LatencyCalibrationClickEvent) => void
+): Promise<() => void> {
+  if (isTauri()) {
+    return events.latencyCalibrationClick.listen((e) => handler(e.payload));
+  }
+  return Promise.resolve(() => {});
+}
+
+export function listenLatencyCalibrationResult(
+  handler: (event: LatencyCalibrationResultEvent) => void
+): Promise<() => void> {
+  if (isTauri()) {
+    return events.latencyCalibrationResult.listen((e) => handler(e.payload));
+  }
+  return Promise.resolve(() => {});
 }
 
 export { getSettings, updateSettings, useSettings } from '../hooks/useSettings';

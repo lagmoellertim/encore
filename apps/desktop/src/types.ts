@@ -62,6 +62,9 @@ export type {
   PadInputEvent,
   LibraryFolderInfo,
   WindowMode,
+  DeviceCalibrationResult,
+  LatencyCalibrationClickEvent,
+  LatencyCalibrationResultEvent,
 } from './ipc';
 
 export type { AudioEngineState, BusGains } from './ipc/debug_bindings';

@@ -211,6 +211,57 @@ impl SfxState {
     }
 }
 
+pub fn generate_calibration_click(sample_rate: u32, volume: f32) -> Vec<f32> {
+    let num_frames = (sample_rate as f32 * 0.020).round() as usize; // 20 ms
+    let attack_frames = (sample_rate as f32 * 0.001).max(1.0) as usize; // 1 ms attack
+    let mut buf = Vec::with_capacity(num_frames * 2);
+    for i in 0..num_frames {
+        let t = i as f32 / sample_rate as f32;
+        let attack = if i < attack_frames {
+            i as f32 / attack_frames as f32
+        } else {
+            1.0
+        };
+        let decay = (-t / 0.005).exp();
+        let sample = (2.0 * std::f32::consts::PI * 2000.0 * t).sin() * attack * decay * volume;
+        buf.push(sample);
+        buf.push(sample);
+    }
+    buf
+}
+
+pub struct CalibrationClickRequest {
+    pub click_index: usize,
+    pub volume: f32,
+    pub timestamp_sender: crossbeam_channel::Sender<std::time::Instant>,
+}
+
+pub struct CalibrationClickVoice {
+    pub click_index: usize,
+    pub buffer: Vec<f32>,
+    pub current_frame: usize,
+    pub timestamp_sender: Option<crossbeam_channel::Sender<std::time::Instant>>,
+}
+
+pub struct CalibrationClickState {
+    pub active_voice: Option<CalibrationClickVoice>,
+    pub pending_requests: Vec<CalibrationClickRequest>,
+}
+
+impl CalibrationClickState {
+    pub fn new() -> Self {
+        Self {
+            active_voice: None,
+            pending_requests: Vec::new(),
+        }
+    }
+
+    pub fn cancel(&mut self) {
+        self.active_voice = None;
+        self.pending_requests.clear();
+    }
+}
+
 pub struct DecodedPreviewTrack {
     pub sample_rate: u32,
     pub samples: Vec<f32>,
@@ -1059,6 +1110,7 @@ pub struct EngineInner {
     /// can tell it has been overtaken.
     preview_generation: AtomicU64,
     pub sfx_state: parking_lot::Mutex<SfxState>,
+    pub calibration_click_state: parking_lot::Mutex<CalibrationClickState>,
     pub ui_sounds: parking_lot::RwLock<UiSoundBuffers>,
     pub app_data_dir: Option<PathBuf>,
     pub input_device_listener: parking_lot::Mutex<Option<Box<dyn Fn(Vec<AudioDeviceInfo>) + Send + Sync + 'static>>>,
@@ -1107,6 +1159,19 @@ impl EngineInner {
 
         // 3. Prepare SFX state
         let mut sfx_guard = self.sfx_state.lock();
+
+        // 4. Prepare calibration click state
+        let mut calib_guard = self.calibration_click_state.lock();
+        if calib_guard.active_voice.is_none() && !calib_guard.pending_requests.is_empty() {
+            let req = calib_guard.pending_requests.remove(0);
+            let buffer = generate_calibration_click(out_sample_rate, req.volume);
+            calib_guard.active_voice = Some(CalibrationClickVoice {
+                click_index: req.click_index,
+                buffer,
+                current_frame: 0,
+                timestamp_sender: Some(req.timestamp_sender),
+            });
+        }
 
         for i in 0..num_frames {
             // --- A. Music Bus ---
@@ -1169,17 +1234,47 @@ impl EngineInner {
             let sfx_l = sfx_raw_l * sfx_gain;
             let sfx_r = sfx_raw_r * sfx_gain;
 
+            // --- C.2 Calibration Click Bus ---
+            let (cal_l, cal_r) = if let Some(ref mut voice) = calib_guard.active_voice {
+                let total_frames = voice.buffer.len() / 2;
+                if voice.current_frame == 0 {
+                    let out_ts = callback_at
+                        + latency.unwrap_or_default()
+                        + std::time::Duration::from_secs_f64(i as f64 / out_sample_rate as f64);
+                    if let Some(sender) = voice.timestamp_sender.take() {
+                        let _ = sender.send(out_ts);
+                    }
+                    crate::input::broadcast_fake_replay_click(voice.click_index, out_ts);
+                }
+                if voice.current_frame < total_frames {
+                    let l = voice.buffer[voice.current_frame * 2];
+                    let r = voice.buffer[voice.current_frame * 2 + 1];
+                    voice.current_frame += 1;
+                    (l, r)
+                } else {
+                    (0.0, 0.0)
+                }
+            } else {
+                (0.0, 0.0)
+            };
+
             // --- D. Master Bus + Limiter ---
             if master_gain == 0.0 {
                 // Strictly silent when muted
                 data[i * 2] = 0.0;
                 data[i * 2 + 1] = 0.0;
             } else {
-                let mix_l = (music_l + prev_l + sfx_l) * master_gain;
-                let mix_r = (music_r + prev_r + sfx_r) * master_gain;
+                let mix_l = (music_l + prev_l + sfx_l + cal_l) * master_gain;
+                let mix_r = (music_r + prev_r + sfx_r + cal_r) * master_gain;
 
                 data[i * 2] = soft_clip(mix_l).clamp(-1.0, 1.0);
                 data[i * 2 + 1] = soft_clip(mix_r).clamp(-1.0, 1.0);
+            }
+        }
+
+        if let Some(ref voice) = calib_guard.active_voice {
+            if voice.current_frame >= voice.buffer.len() / 2 {
+                calib_guard.active_voice = None;
             }
         }
 
@@ -1235,6 +1330,7 @@ impl AudioEngine {
             preview_state: parking_lot::Mutex::new(PreviewState::new()),
             preview_generation: AtomicU64::new(0),
             sfx_state: parking_lot::Mutex::new(SfxState::new()),
+            calibration_click_state: parking_lot::Mutex::new(CalibrationClickState::new()),
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
             app_data_dir: app_data_dir.map(Path::to_path_buf),
             input_device_listener: parking_lot::Mutex::new(None),
@@ -1287,6 +1383,7 @@ impl AudioEngine {
             preview_state: parking_lot::Mutex::new(PreviewState::new()),
             preview_generation: AtomicU64::new(0),
             sfx_state: parking_lot::Mutex::new(SfxState::new()),
+            calibration_click_state: parking_lot::Mutex::new(CalibrationClickState::new()),
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
             app_data_dir: app_data_dir.map(Path::to_path_buf),
             input_device_listener: parking_lot::Mutex::new(None),
@@ -1605,6 +1702,33 @@ impl AudioEngine {
         if let Some(buf) = buf {
             self.inner.sfx_state.lock().play(buf);
         }
+    }
+
+    pub fn play_calibration_click(&self, click_index: usize, volume: f32) -> std::time::Instant {
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        let req = CalibrationClickRequest {
+            click_index,
+            volume,
+            timestamp_sender: tx,
+        };
+        {
+            let mut calib = self.inner.calibration_click_state.lock();
+            calib.pending_requests.push(req);
+        }
+
+        // Wait up to 100ms for audio engine callback to output the frame
+        match rx.recv_timeout(std::time::Duration::from_millis(100)) {
+            Ok(ts) => ts,
+            Err(_) => {
+                let now = std::time::Instant::now();
+                crate::input::broadcast_fake_replay_click(click_index, now);
+                now
+            }
+        }
+    }
+
+    pub fn cancel_calibration_clicks(&self) {
+        self.inner.calibration_click_state.lock().cancel();
     }
 
     pub fn set_ui_sound_config(&self, volume: Option<f32>) {

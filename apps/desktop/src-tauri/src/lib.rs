@@ -1,3 +1,4 @@
+pub mod calibration;
 pub mod commands;
 pub mod error;
 pub mod gamepad;
