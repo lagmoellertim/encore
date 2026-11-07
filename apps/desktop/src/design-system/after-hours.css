@@ -49,6 +49,7 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-glyph-m { --g: 42px; }
 .ah-glyph-l { --g: 48px; }
 .ah-glyph.is-on-accent { background: var(--on-focus); color: var(--focus); }
+.ah-glyph.is-accent { background: var(--focus); color: var(--on-focus); }
 /* Shape is the control. See "Input glyphs" in doc-6 before changing any of this. */
 .ah-glyph[data-shape="face"], .ah-glyph[data-shape="dpad"], .ah-glyph[data-shape="stick"] { width: var(--g); border-radius: 50%; }
 .ah-glyph[data-shape="key"] { min-width: var(--g); padding-left: calc(var(--g) * 0.28); padding-right: calc(var(--g) * 0.28); border-radius: calc(var(--g) * 0.24); }

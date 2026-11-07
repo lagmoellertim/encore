@@ -37,13 +37,14 @@ export interface ScoreCardProps {
   /** Not scored state (e.g. missing mic or guest without score). */
   notScored?: boolean;
   className?: string;
+  style?: React.CSSProperties;
 }
 
 /** One per active mic, all in one row on the singing screen. No rank or avatar. */
 export const ScoreCard = memo(function ScoreCard({
   name,
   mic,
-  color,
+  color = 'cyan',
   score = 0,
   rating,
   ratingKey,
@@ -51,8 +52,13 @@ export const ScoreCard = memo(function ScoreCard({
   dimmed,
   notScored,
   className,
+  style,
 }: ScoreCardProps) {
-  const c = color ? micColor(color) : undefined;
+  const c = color
+    ? color.startsWith('#') || color.startsWith('rgb') || color.startsWith('var(')
+      ? color
+      : micColor(color as MicColor)
+    : 'var(--mic-cyan)';
   const isNs = notScored || score === 'Not scored';
   const numericScore = typeof score === 'number' ? score : Number(String(score).replace(/,/g, ''));
   const isMax = !isNaN(numericScore) && numericScore >= 10000;
@@ -70,6 +76,7 @@ export const ScoreCard = memo(function ScoreCard({
         dimmed && 'is-dimmed',
         className,
       )}
+      style={style}
       aria-label={`${name}, mic ${mic}, ${shown}`}
     >
       <span className="ah-score-strip" style={{ background: c }} aria-hidden="true" />
