@@ -185,6 +185,13 @@ pub fn debug_rewind_fake_mics() -> Result<(), AppError> {
     Ok(())
 }
 
+#[tauri::command]
+#[specta::specta]
+pub fn debug_simulate_output_loss(state: State<'_, AppState>, lost: bool) -> Result<(), AppError> {
+    state.audio_engine.simulate_output_loss(lost);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

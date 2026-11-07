@@ -45,6 +45,7 @@ import {
 import { gameSound } from '../../audio/gameAudio';
 import { useGameInput } from '../../hooks/useGameInput';
 import { useScope } from '../../input';
+import { useSettings, type LaneMode } from '../../hooks/useSettings';
 
 export type SettingsCategory =
   | 'mics'
@@ -65,6 +66,8 @@ interface ConsoleSettingsDeckProps {
   pitchDifficulty: PitchDifficulty;
   onChangePitchDifficulty: (difficulty: PitchDifficulty) => void;
   onLibraryUpdated: () => void;
+  laneMode?: LaneMode;
+  onChangeLaneMode?: (mode: LaneMode) => void;
 }
 
 export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
@@ -78,9 +81,24 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
   pitchDifficulty,
   onChangePitchDifficulty,
   onLibraryUpdated,
+  laneMode,
+  onChangeLaneMode,
 }) => {
+  const { settings, updateSettings } = useSettings();
+  const currentLaneMode = laneMode ?? settings.lane_mode ?? 'part';
+  const setLaneMode = (mode: LaneMode) => {
+    if (onChangeLaneMode) {
+      onChangeLaneMode(mode);
+    } else {
+      updateSettings({ lane_mode: mode }).catch(() => {});
+    }
+  };
+
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>('mics');
   const [focusPane, setFocusPane] = useState<'categories' | 'options'>('categories');
+  const [gameplayRow, setGameplayRow] = useState<0 | 1>(0);
+  const [laneFocusIdx, setLaneFocusIdx] = useState<0 | 1>(0);
+  const [diffFocusIdx, setDiffFocusIdx] = useState<number>(1);
 
   const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
   const [libraryFolders, setLibraryFolders] = useState<string[]>([]);
@@ -280,14 +298,60 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
           setFocusPane('options');
         }
       } else {
-        if (dir === 'left') {
-          setFocusPane('categories');
+        if (activeCategory === 'gameplay') {
+          if (dir === 'left') {
+            if (gameplayRow === 0) {
+              if (laneFocusIdx > 0) {
+                setLaneFocusIdx(0);
+              } else {
+                setFocusPane('categories');
+              }
+            } else {
+              if (diffFocusIdx > 0) {
+                setDiffFocusIdx(diffFocusIdx - 1);
+              } else {
+                setFocusPane('categories');
+              }
+            }
+          } else if (dir === 'right') {
+            if (gameplayRow === 0) {
+              if (laneFocusIdx < 1) {
+                setLaneFocusIdx(1);
+              }
+            } else {
+              if (diffFocusIdx < 3) {
+                setDiffFocusIdx(diffFocusIdx + 1);
+              }
+            }
+          } else if (dir === 'up') {
+            if (gameplayRow === 1) {
+              setGameplayRow(0);
+            }
+          } else if (dir === 'down') {
+            if (gameplayRow === 0) {
+              setGameplayRow(1);
+            }
+          }
+        } else {
+          if (dir === 'left') {
+            setFocusPane('categories');
+          }
         }
       }
     },
     onConfirm: () => {
       if (focusPane === 'categories') {
         setFocusPane('options');
+      } else if (activeCategory === 'gameplay') {
+        if (gameplayRow === 0) {
+          const selected: LaneMode = laneFocusIdx === 0 ? 'part' : 'mic';
+          setLaneMode(selected);
+          gameSound.playConfirm();
+        } else {
+          const diffs: PitchDifficulty[] = ['easy', 'normal', 'hard', 'strict'];
+          onChangePitchDifficulty(diffs[diffFocusIdx]);
+          gameSound.playConfirm();
+        }
       }
     },
     onCancel: () => {
@@ -801,23 +865,91 @@ export const ConsoleSettingsDeck: React.FC<ConsoleSettingsDeckProps> = ({
             {/* 7. Game Rules & Scoring */}
             {activeCategory === 'gameplay' && (
               <div className="space-y-6">
+                {/* Temporary Lanes row */}
+                <div className="p-6 rounded-2xl bg-black/40 border border-white/10 space-y-4">
+                  <div>
+                    <span className="text-sm font-black text-white uppercase tracking-wider block">
+                      Lanes
+                    </span>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      How note lanes are arranged during singing: one lane per song part, or one lane per microphone.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 max-w-md">
+                    <button
+                      type="button"
+                      data-lane="part"
+                      onClick={() => {
+                        setLaneMode('part');
+                        setGameplayRow(0);
+                        setLaneFocusIdx(0);
+                      }}
+                      className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                        currentLaneMode === 'part'
+                          ? 'bg-violet-600/30 border-violet-500 text-white shadow-lg'
+                          : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                      } ${
+                        focusPane === 'options' && gameplayRow === 0 && laneFocusIdx === 0
+                          ? 'ring-2 ring-lime-400 scale-[1.02]'
+                          : ''
+                      }`}
+                    >
+                      <span className="text-xs font-black uppercase block">Per part</span>
+                      <span className="text-[10px] text-slate-400 block mt-1">
+                        One lane per song part (default)
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-lane="mic"
+                      onClick={() => {
+                        setLaneMode('mic');
+                        setGameplayRow(0);
+                        setLaneFocusIdx(1);
+                      }}
+                      className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                        currentLaneMode === 'mic'
+                          ? 'bg-violet-600/30 border-violet-500 text-white shadow-lg'
+                          : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                      } ${
+                        focusPane === 'options' && gameplayRow === 0 && laneFocusIdx === 1
+                          ? 'ring-2 ring-lime-400 scale-[1.02]'
+                          : ''
+                      }`}
+                    >
+                      <span className="text-xs font-black uppercase block">Per mic</span>
+                      <span className="text-[10px] text-slate-400 block mt-1">
+                        One lane per connected microphone
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
                 <div className="p-6 rounded-2xl bg-black/40 border border-white/10 space-y-4">
                   <span className="text-sm font-black text-white uppercase tracking-wider block">
                     Default Pitch Difficulty
                   </span>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    {(['easy', 'normal', 'hard', 'strict'] as PitchDifficulty[]).map((diff) => {
+                    {(['easy', 'normal', 'hard', 'strict'] as PitchDifficulty[]).map((diff, idx) => {
                       const cfg = PITCH_DIFFICULTY_CONFIGS[diff];
                       const isSelected = pitchDifficulty === diff || (diff === 'normal' && pitchDifficulty === 'medium') || (diff === 'medium' && pitchDifficulty === 'normal');
+                      const isFocused = focusPane === 'options' && gameplayRow === 1 && diffFocusIdx === idx;
                       return (
                         <button
                           key={diff}
                           type="button"
-                          onClick={() => onChangePitchDifficulty(diff)}
+                          onClick={() => {
+                            onChangePitchDifficulty(diff);
+                            setGameplayRow(1);
+                            setDiffFocusIdx(idx);
+                          }}
                           className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
                             isSelected
                               ? 'bg-violet-600/30 border-violet-500 text-white shadow-lg'
                               : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                          } ${
+                            isFocused ? 'ring-2 ring-lime-400 scale-[1.02]' : ''
                           }`}
                         >
                           <span className="text-xs font-black uppercase block">{cfg.name}</span>

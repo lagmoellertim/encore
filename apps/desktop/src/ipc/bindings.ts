@@ -32,7 +32,7 @@ export const commands = {
 	removeLibraryFolder: (folderPath: string) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("remove_library_folder", { folderPath })),
 	loadSongFile: (filePath: string) => typedError<Song, AppError>(__TAURI_INVOKE("load_song_file", { filePath })),
 	parseUltrastarRaw: (content: string) => typedError<Song, AppError>(__TAURI_INVOKE("parse_ultrastar_raw", { content })),
-	startMediaPlayback: (backingPath: string, vocalsPath: string | null, videoPathOrUrl: string | null, videogapMs: number | null, initialVocalVolume: number | null, startMs: number | null, pitchShiftSemitones: number | null) => typedError<MediaSessionInfo, AppError>(__TAURI_INVOKE("start_media_playback", { backingPath, vocalsPath, videoPathOrUrl, videogapMs, initialVocalVolume, startMs, pitchShiftSemitones })),
+	startMediaPlayback: (backingPath: string, vocalsPath: string | null, instrumentalPath: string | null, videoPathOrUrl: string | null, videogapMs: number | null, initialVocalVolume: number | null, startMs: number | null, pitchShiftSemitones: number | null) => typedError<MediaSessionInfo, AppError>(__TAURI_INVOKE("start_media_playback", { backingPath, vocalsPath, instrumentalPath, videoPathOrUrl, videogapMs, initialVocalVolume, startMs, pitchShiftSemitones })),
 	pauseMediaPlayback: () => typedError<null, AppError>(__TAURI_INVOKE("pause_media_playback")),
 	resumeMediaPlayback: () => typedError<null, AppError>(__TAURI_INVOKE("resume_media_playback")),
 	seekMediaPlayback: (positionMs: number) => typedError<null, AppError>(__TAURI_INVOKE("seek_media_playback", { positionMs })),
@@ -47,7 +47,9 @@ export const commands = {
 	uiSound: (kind: UiSoundKind) => typedError<null, AppError>(__TAURI_INVOKE("ui_sound", { kind })),
 	settingsGet: () => typedError<Settings, AppError>(__TAURI_INVOKE("settings_get")),
 	settingsUpdate: (patch: SettingsPatch) => typedError<Settings, AppError>(__TAURI_INVOKE("settings_update", { patch })),
-	singSessionStart: (songId: string, song: Song, keyShift: number, slots: SingSlotConfig[]) => typedError<null, AppError>(__TAURI_INVOKE("sing_session_start", { songId, song, keyShift, slots })),
+	singSessionStart: (songId: string, song: Song, keyShift: number, slots: SingSlotConfig[]) => typedError<SingTimeline, AppError>(__TAURI_INVOKE("sing_session_start", { songId, song, keyShift, slots })),
+	singSessionSeek: (positionMs: number) => typedError<null, AppError>(__TAURI_INVOKE("sing_session_seek", { positionMs })),
+	singSessionSetKey: (keyShift: number) => typedError<null, AppError>(__TAURI_INVOKE("sing_session_set_key", { keyShift })),
 	singSessionFinish: () => typedError<string, AppError>(__TAURI_INVOKE("sing_session_finish")),
 	singSessionStop: () => typedError<null, AppError>(__TAURI_INVOKE("sing_session_stop")),
 	singSessionRestart: () => typedError<null, AppError>(__TAURI_INVOKE("sing_session_restart")),
@@ -56,6 +58,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	audioOutputState: makeEvent<AudioOutputStateEvent, AudioOutputStateEvent>("audio_output_state"),
 	libraryScanProgress: makeEvent<LibraryScanProgressEvent, LibraryScanProgressEvent>("library_scan_progress"),
 	micLevels: makeEvent<MicLevelsEvent, MicLevelsEvent>("mic_levels"),
 	micPitch: makeEvent<MicPitchEvent, MicPitchEvent>("mic_pitch"),
@@ -95,6 +98,12 @@ export type AudioDeviceInfo = {
 	max_channels: number,
 };
 
+export type AudioOutputStateEvent = {
+	state: AudioOutputStatus,
+};
+
+export type AudioOutputStatus = "lost" | "restored";
+
 export type BestLineInfo = {
 	line_index: number,
 	text: string,
@@ -117,6 +126,8 @@ export type ConfirmButton = "auto" | "bottom" | "right";
 
 export type Difficulty = "easy" | "normal" | "medium" | "hard" | "strict";
 
+export type GapKind = "intro" | "break" | "outro";
+
 export type GlitchInfo = {
 	song_ms: number,
 	delta: number,
@@ -126,6 +137,8 @@ export type GlitchInfo = {
 	smoothed_pitch: number,
 	cause: string,
 };
+
+export type LaneMode = "part" | "mic";
 
 export type LibraryPositionArgs = {
 	song_id: string,
@@ -172,9 +185,16 @@ export type Line = {
 	end_ms: number,
 };
 
+export type LineRating = "good" | "great" | "perfect";
+
 export type MediaSessionInfo = {
 	video_stream_url: string | null,
 	duration_ms: number,
+	/**
+	 *  True when the song plays as instrumental plus a separate vocal stem, so the guide vocal
+	 *  level can be changed. False when only the full mix plays.
+	 */
+	guide_vocal: boolean,
 };
 
 export type Mic = {
@@ -359,6 +379,7 @@ export type Settings = {
 	count_in_beats?: number,
 	music_volume?: number,
 	guide_vocal_volume?: number,
+	lane_mode?: LaneMode,
 };
 
 export type SettingsPatch = {
@@ -373,6 +394,7 @@ export type SettingsPatch = {
 	count_in_beats: number | null,
 	music_volume: number | null,
 	guide_vocal_volume: number | null,
+	lane_mode: LaneMode | null,
 };
 
 export type ShelfInfo = {
@@ -391,6 +413,8 @@ export type SingLineEndEvent = {
 	part_index: number,
 	line_index: number,
 	hit_ratio: number,
+	rating: LineRating | null,
+	silent: boolean,
 };
 
 export type SingScoreEvent = {
@@ -421,6 +445,10 @@ export type SingSlotResult = {
 	stats: ScoreStats,
 	best_line: BestLineInfo | null,
 	received_frames: boolean,
+};
+
+export type SingTimeline = {
+	gaps: TimelineGap[],
 };
 
 export type Singer = { type: "anonymous" } | { type: "named"; name: string; profile_id: string | null; is_guest: boolean };
@@ -543,6 +571,13 @@ export type SongSummary = {
 	screen_color: string | null,
 	title_matches?: ([number, number])[],
 	artist_matches?: ([number, number])[],
+};
+
+export type TimelineGap = {
+	kind: GapKind,
+	start_ms: number,
+	end_ms: number,
+	landing_ms: number | null,
 };
 
 export type UiSoundKind = "navigate" | "confirm" | "cancel" | "tab" | "toggle" | "start";

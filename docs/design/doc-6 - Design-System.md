@@ -150,15 +150,15 @@ Steam and unknown pads show the Xbox set. A new button goes into `padGlyphs` in 
 
 ### In song
 
-Being changed to the [Sing spec](../screens/doc-26%20-%20Sing-Screen-Spec.md) (planned, bd-p2.23):
+Components for the [Sing spec](../screens/doc-26%20-%20Sing-Screen-Spec.md):
 
 | Component | Notes |
 | --- | --- |
 | `ScoreCard` | One per active mic in a single row. Mic color strip and number chip, name, score, and the rating word beside the score, never over the name. No rank or avatar. A narrow form from 5 mics, and a "Not scored" state. Memoized. |
 | `RatingPop` | Perfect! (gold) · Great! / Good (ink), as plain words. No word for a weak line. Pops over 600 ms and stays 1.6 s. |
-| `HighwayCanvas` | The production lanes in one canvas: notes with syllables, bands per mic, color-only pointers, sparks. Per part or per mic. |
-| `SongOverview` | The whole song on a thin strip, with a click target to jump. |
-| `VideoBackdrop` | The whole video, fitted and never cropped, over a soft blur. The song's blurred cover when there's no video. |
+| `HighwayCanvas` | The production lanes in one canvas: notes with syllables, bands per mic, color-only pointers, sparks. Per part or per mic (planned, bd-p2.23.3). |
+| `SongOverview` | The whole song on a thin strip, with a click target to jump (planned, bd-p2.23.3). |
+| `VideoBackdrop` | The whole video, fitted and never cropped, over a soft blur. The song's blurred cover when there's no video (planned, bd-p2.23.3). |
 | `SkipPrompt` | The confirm glyph and label on a dark pill, while a skip is offered. |
 | `Stepper` | A signed value with arrows, for Key. |
 | `PitchLane` | Gallery reference only. |
@@ -168,7 +168,7 @@ Being changed to the [Sing spec](../screens/doc-26%20-%20Sing-Screen-Spec.md) (p
 | Component | Notes |
 | --- | --- |
 | `Panel` | `surface` card, 2 px `line` border, 32 px corners. `tone="sunken"` for a darker well with an overline `label`. |
-| `Menu` | Modal action list (pause menu). Primary item focused on open. Order: continue → change this song → leave. Rows can hold a `Stepper` or `Slider`, with a note line under them (planned, bd-p2.23). `scrim` dims behind; B/Esc closes. Built on `Overlay`. |
+| `Menu` | Modal action list (pause menu). Primary item focused on open. Order: continue → change this song → leave. Rows can hold a `Stepper` or `Slider`, with a note line under them. `scrim` dims behind; B/Esc closes. Built on `Overlay`. |
 | `Overlay` | Modal container with scrim, its own focus scope (`ScopeProvider`), B/Esc close, gives focus back on close. Generalises `Menu`. |
 | `Toast` | Non-blocking bottom-right notification inside safe area, 4 s, never takes focus. Suppressed during Sing. |
 | `EmptyState` | Icon + what happened + what to do. Never blame the player. |

@@ -111,30 +111,67 @@ export function Panel({ tone = 'default', label, showLabel, as = 'div', classNam
   );
 }
 
-export interface MenuItem { label: string; primary?: boolean; href?: string; onClick?: () => void }
+export interface MenuItem {
+  label: string;
+  primary?: boolean;
+  href?: string;
+  onClick?: () => void;
+  /** Right-side control in the row, e.g. a Stepper or Slider. */
+  control?: ReactNode;
+}
 
 export interface MenuProps {
   title?: string;
+  subtitle?: ReactNode;
   items: MenuItem[];
   /** Defaults to the primary item. */
   focusedIndex?: number;
   /** Wrap in the pause scrim (dialog over the game). */
   scrim?: boolean;
+  /** Note line displayed under the menu items. */
+  note?: ReactNode;
   onClose?: () => void;
+  onItemFocus?: (index: number) => void;
   className?: string;
 }
 
 /** Dialog menu, e.g. the pause menu. Built on Overlay when scrim is requested. */
-export function Menu({ title, items, focusedIndex, scrim, onClose, className }: MenuProps) {
+export function Menu({ title, subtitle, items, focusedIndex, scrim, note, onClose, onItemFocus, className }: MenuProps) {
   const card = (
     <div className={cx('ah-menu', className)} role="menu" aria-label={title}>
       {title ? <h2 className="ah-menu-title">{title}</h2> : null}
+      {subtitle ? <p className="ah-menu-sub">{subtitle}</p> : null}
       {items.map((it, i) => {
-        const cls = cx('ah-menu-item', 'ah-int', it.primary && 'is-primary', (focusedIndex != null ? focusedIndex === i : it.primary) && 'ah-focused');
-        return it.href
-          ? <a key={i} href={it.href} className={cls}>{it.label}</a>
-          : <button key={i} type="button" className={cls} onClick={it.onClick}>{it.label}</button>;
+        const isFocused = focusedIndex != null ? focusedIndex === i : it.primary;
+        const cls = cx(
+          'ah-menu-item',
+          'ah-int',
+          it.primary && 'is-primary',
+          isFocused && 'ah-focused',
+          it.control ? 'is-control-row' : undefined,
+        );
+        const content = it.control ? (
+          <>
+            <span className="ah-menu-item-label">{it.label}</span>
+            <div className="ah-menu-item-control" onClick={(e) => e.stopPropagation()}>
+              {it.control}
+            </div>
+          </>
+        ) : (
+          it.label
+        );
+
+        return it.href ? (
+          <a key={i} href={it.href} className={cls} onMouseEnter={() => onItemFocus?.(i)}>
+            {content}
+          </a>
+        ) : (
+          <button key={i} type="button" className={cls} onClick={it.onClick} onMouseEnter={() => onItemFocus?.(i)}>
+            {content}
+          </button>
+        );
       })}
+      {note ? <div className="ah-menu-note">{note}</div> : null}
     </div>
   );
   if (scrim) {

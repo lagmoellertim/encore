@@ -17,6 +17,19 @@ const TAB_WAV: &[u8] = include_bytes!("../assets/ui-sounds/tab.wav");
 const TOGGLE_WAV: &[u8] = include_bytes!("../assets/ui-sounds/toggle.wav");
 const START_WAV: &[u8] = include_bytes!("../assets/ui-sounds/start.wav");
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioOutputStatus {
+    Lost,
+    Restored,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[tauri_specta(event_name = "audio_output_state")]
+pub struct AudioOutputStateEvent {
+    pub state: AudioOutputStatus,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum UiSoundKind {
@@ -999,6 +1012,11 @@ pub struct EngineInner {
     pub ui_sounds: parking_lot::RwLock<UiSoundBuffers>,
     pub app_data_dir: Option<PathBuf>,
     pub input_device_listener: parking_lot::Mutex<Option<Box<dyn Fn(Vec<AudioDeviceInfo>) + Send + Sync + 'static>>>,
+    pub output_loss_simulated: AtomicBool,
+    pub output_lost: AtomicBool,
+    pub output_state_listener: parking_lot::Mutex<Option<Box<dyn Fn(AudioOutputStatus) + Send + Sync + 'static>>>,
+    pub worker_wake: parking_lot::Condvar,
+    pub worker_wake_mutex: parking_lot::Mutex<()>,
 }
 
 impl EngineInner {
@@ -1124,6 +1142,7 @@ pub struct AudioEngine {
 impl Drop for AudioEngine {
     fn drop(&mut self) {
         self.inner.running.store(false, Ordering::SeqCst);
+        self.inner.worker_wake.notify_all();
         if let Some(h) = self._worker.lock().take() {
             let _ = h.join();
         }
@@ -1155,6 +1174,11 @@ impl AudioEngine {
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
             app_data_dir: app_data_dir.map(Path::to_path_buf),
             input_device_listener: parking_lot::Mutex::new(None),
+            output_loss_simulated: AtomicBool::new(false),
+            output_lost: AtomicBool::new(false),
+            output_state_listener: parking_lot::Mutex::new(None),
+            worker_wake: parking_lot::Condvar::new(),
+            worker_wake_mutex: parking_lot::Mutex::new(()),
         });
 
         Arc::new(Self {
@@ -1202,6 +1226,11 @@ impl AudioEngine {
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
             app_data_dir: app_data_dir.map(Path::to_path_buf),
             input_device_listener: parking_lot::Mutex::new(None),
+            output_loss_simulated: AtomicBool::new(false),
+            output_lost: AtomicBool::new(false),
+            output_state_listener: parking_lot::Mutex::new(None),
+            worker_wake: parking_lot::Condvar::new(),
+            worker_wake_mutex: parking_lot::Mutex::new(()),
         });
 
         let inner_worker = Arc::clone(&inner);
@@ -1212,8 +1241,13 @@ impl AudioEngine {
             let mut input_scan_interval = std::time::Duration::from_millis(2000);
 
             while inner_worker.running.load(Ordering::Relaxed) {
+                let simulated_loss = inner_worker.output_loss_simulated.load(Ordering::SeqCst);
                 let host = cpal::default_host();
-                let def_dev_opt = host.default_output_device();
+                let def_dev_opt = if simulated_loss {
+                    None
+                } else {
+                    host.default_output_device()
+                };
                 let def_dev_id = def_dev_opt.as_ref().and_then(|d| d.id().ok()).map(|i| i.to_string());
 
                 let cur_id = inner_worker.current_device_id.lock().clone();
@@ -1225,6 +1259,7 @@ impl AudioEngine {
                         drop(old);
                     }
 
+                    let mut opened = false;
                     if let Some(dev) = def_dev_opt {
                         let dev_id_str = dev.id().ok().map(|i| i.to_string());
                         let dev_name = dev.description().map(|d| d.name().to_string()).unwrap_or_else(|_| dev.to_string());
@@ -1252,6 +1287,7 @@ impl AudioEngine {
                                     move |err| {
                                         tracing::warn!("CPAL audio output stream error: {:?}; scheduling reopen", err);
                                         inner_err.need_reopen.store(true, Ordering::SeqCst);
+                                        inner_err.worker_wake.notify_all();
                                     }
                                 },
                                 None,
@@ -1266,12 +1302,31 @@ impl AudioEngine {
                                         current_stream = Some(stream);
                                         *inner_worker.current_device_id.lock() = dev_id_str;
                                         *inner_worker.current_device_name.lock() = Some(dev_name);
+                                        opened = true;
                                     }
                                 }
                                 Err(e) => {
                                     tracing::warn!("Failed to build output stream on {:?}: {}", dev_name, e);
                                 }
                             }
+                        }
+                    }
+
+                    if !opened {
+                        *inner_worker.current_device_id.lock() = None;
+                        *inner_worker.current_device_name.lock() = None;
+                        if !inner_worker.output_lost.swap(true, Ordering::SeqCst) {
+                            tracing::warn!("AudioEngine output stream lost: no output device could be opened");
+                            let listener = inner_worker.output_state_listener.lock();
+                            if let Some(ref cb) = *listener {
+                                cb(AudioOutputStatus::Lost);
+                            }
+                        }
+                    } else if inner_worker.output_lost.swap(false, Ordering::SeqCst) {
+                        tracing::info!("AudioEngine output stream restored");
+                        let listener = inner_worker.output_state_listener.lock();
+                        if let Some(ref cb) = *listener {
+                            cb(AudioOutputStatus::Restored);
                         }
                     }
                 }
@@ -1309,7 +1364,10 @@ impl AudioEngine {
                     }
                 }
 
-                std::thread::sleep(std::time::Duration::from_millis(500));
+                {
+                    let mut guard = inner_worker.worker_wake_mutex.lock();
+                    inner_worker.worker_wake.wait_for(&mut guard, std::time::Duration::from_millis(500));
+                }
             }
         });
 
@@ -1317,6 +1375,39 @@ impl AudioEngine {
             inner,
             _worker: parking_lot::Mutex::new(Some(worker_thread)),
         }))
+    }
+
+    pub fn on_output_state_changed<F>(&self, callback: F)
+    where
+        F: Fn(AudioOutputStatus) + Send + Sync + 'static,
+    {
+        *self.inner.output_state_listener.lock() = Some(Box::new(callback));
+    }
+
+    pub fn simulate_output_loss(&self, simulated: bool) {
+        self.inner.output_loss_simulated.store(simulated, Ordering::SeqCst);
+        self.inner.need_reopen.store(true, Ordering::SeqCst);
+        self.inner.worker_wake.notify_all();
+
+        if self._worker.lock().is_none() {
+            if simulated {
+                if !self.inner.output_lost.swap(true, Ordering::SeqCst) {
+                    let listener = self.inner.output_state_listener.lock();
+                    if let Some(ref cb) = *listener {
+                        cb(AudioOutputStatus::Lost);
+                    }
+                }
+            } else if self.inner.output_lost.swap(false, Ordering::SeqCst) {
+                let listener = self.inner.output_state_listener.lock();
+                if let Some(ref cb) = *listener {
+                    cb(AudioOutputStatus::Restored);
+                }
+            }
+        }
+    }
+
+    pub fn is_output_lost(&self) -> bool {
+        self.inner.output_lost.load(Ordering::SeqCst)
     }
 
     pub fn on_input_devices_changed<F>(&self, callback: F)
@@ -2004,5 +2095,129 @@ mod tests {
         engine.install_preview(source, generation, 0.0, 0);
 
         assert!(engine.inner.preview_state.lock().current.is_none());
+    }
+
+    #[test]
+    fn test_simulate_output_loss_offline() {
+        let engine = AudioEngine::new_offline(44100, None);
+        let events = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let events_clone = Arc::clone(&events);
+
+        engine.on_output_state_changed(move |state| {
+            events_clone.lock().push(state);
+        });
+
+        assert!(!engine.is_output_lost());
+        engine.simulate_output_loss(true);
+        assert!(engine.is_output_lost());
+        assert_eq!(*events.lock(), vec![AudioOutputStatus::Lost]);
+
+        // Simulating loss again doesn't duplicate event
+        engine.simulate_output_loss(true);
+        assert_eq!(*events.lock(), vec![AudioOutputStatus::Lost]);
+
+        // Ending simulation restores
+        engine.simulate_output_loss(false);
+        assert!(!engine.is_output_lost());
+        assert_eq!(*events.lock(), vec![AudioOutputStatus::Lost, AudioOutputStatus::Restored]);
+    }
+
+    #[test]
+    fn test_simulate_output_loss_with_engine() {
+        if cpal::default_host().default_output_device().is_none() {
+            return;
+        }
+
+        let engine = match AudioEngine::new(None) {
+            Ok(e) => e,
+            Err(_) => return,
+        };
+
+        let events = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let events_clone = Arc::clone(&events);
+        engine.on_output_state_changed(move |state| {
+            events_clone.lock().push(state);
+        });
+
+        // Wait until initial output stream is active
+        let start = std::time::Instant::now();
+        while engine.inner.current_device_id.lock().is_none() && start.elapsed() < std::time::Duration::from_millis(1000) {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        if engine.inner.current_device_id.lock().is_none() {
+            return;
+        }
+
+        engine.simulate_output_loss(true);
+        let start = std::time::Instant::now();
+        while events.lock().is_empty() && start.elapsed() < std::time::Duration::from_millis(1000) {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+
+        assert_eq!(events.lock().first().copied(), Some(AudioOutputStatus::Lost));
+
+        // Restore output loss
+        engine.simulate_output_loss(false);
+        let start = std::time::Instant::now();
+        while events.lock().len() < 2 && start.elapsed() < std::time::Duration::from_millis(600) {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+
+        // If a default output device exists on this host, it will restore
+        if events.lock().len() >= 2 {
+            assert_eq!(events.lock()[1], AudioOutputStatus::Restored);
+        }
+    }
+
+    #[test]
+    fn test_device_change_reopen_emits_nothing_and_song_continues() {
+        if cpal::default_host().default_output_device().is_none() {
+            return;
+        }
+
+        let engine = match AudioEngine::new(None) {
+            Ok(e) => e,
+            Err(_) => return,
+        };
+
+        let events = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let events_clone = Arc::clone(&events);
+        engine.on_output_state_changed(move |state| {
+            events_clone.lock().push(state);
+        });
+
+        // Wait until initial output stream is active
+        let start = std::time::Instant::now();
+        while engine.inner.current_device_id.lock().is_none() && start.elapsed() < std::time::Duration::from_millis(1000) {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        if engine.inner.current_device_id.lock().is_none() {
+            return;
+        }
+
+        let backing_samples = Arc::new(parking_lot::RwLock::new(vec![0.8f32; 48000 * 2]));
+        let backing = StreamingAudio {
+            sample_rate: 48000,
+            samples: backing_samples,
+            decoded_frames: Arc::new(AtomicUsize::new(48000)),
+            is_finished: Arc::new(AtomicBool::new(false)),
+            total_frames: Arc::new(AtomicUsize::new(48000)),
+        };
+
+        let session = Arc::new(SongSession::new(backing, None, 0.5, 0.0));
+        session.play();
+        engine.attach_song(Arc::clone(&session));
+
+        // Trigger reopen as happens on output device switch
+        engine.inner.need_reopen.store(true, Ordering::SeqCst);
+        engine.inner.worker_wake.notify_all();
+
+        std::thread::sleep(std::time::Duration::from_millis(100));
+
+        // Reopening an active device emits no loss/restored events
+        assert!(events.lock().is_empty(), "Changing/reopening output device must emit no output state events");
+        // And song continues playing with session attached
+        assert!(session.is_playing.load(Ordering::Relaxed));
+        assert!(engine.inner.song_session.lock().is_some());
     }
 }

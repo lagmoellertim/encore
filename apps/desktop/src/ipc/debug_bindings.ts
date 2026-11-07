@@ -11,6 +11,7 @@ export const debugCommands = {
 	debugInjectPitch: (mic: number, midi: number, clarity: number | null, rms: number | null) => typedError<null, AppError>(__TAURI_INVOKE("debug_inject_pitch", { mic, midi, clarity, rms })),
 	debugPad: (button: PadButton, holdMs: number | null) => typedError<null, AppError>(__TAURI_INVOKE("debug_pad", { button, holdMs })),
 	debugRewindFakeMics: () => typedError<null, AppError>(__TAURI_INVOKE("debug_rewind_fake_mics")),
+	debugSimulateOutputLoss: (lost: boolean) => typedError<null, AppError>(__TAURI_INVOKE("debug_simulate_output_loss", { lost })),
 };
 
 /* Types */

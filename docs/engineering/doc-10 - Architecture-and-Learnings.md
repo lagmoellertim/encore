@@ -325,9 +325,11 @@ The visual needle on the highway must feel rewarding and rock-steady without mas
 
 ## 8. Telemetry, Oscilloscope & In-Flight Flight Recorder
 
-To debug real-world vocal performance without guessing, GameplayView features built-in flight instrumentation:
+> **Removal note (bd-p2.23.9):** The in-game telemetry HUD (<kbd>D</kbd>), the flight recorder visual display and the <kbd>F9</kbd> in-game hotkey were removed when `GameplayView` was replaced by `SingScreen` ([doc-26](../screens/doc-26%20-%20Sing-Screen-Spec.md) §Removals, Decision 20). The Rust voice debug recording command (`record_voice_debug_sample`) stays for the harness tool `record_voice_sample` and its self-test, and glitch detection stays in `pipeline.rs` per invariant 6.2.6. The notes and post-mortems below are retained for engineering reference.
 
-- **Hotkey <kbd>D</kbd>**: Toggles the live Telemetry HUD.
+To debug real-world vocal performance without guessing, GameplayView originally featured built-in flight instrumentation:
+
+- **Hotkey <kbd>D</kbd>**: Toggled the live Telemetry HUD.
   - Displays: Raw MIDI, Frequency (Hz), Note Name, Octave Shift, Target Pitch, Display Pitch, Clarity %, RMS Energy, and Audio Lead (ms).
   - **Live 60 FPS Oscilloscope (3s Window)**:
     - Amber Line = Target note pitch.
@@ -338,7 +340,8 @@ To debug real-world vocal performance without guessing, GameplayView features bu
   - Classifies cause: *Consonant / Harmonic Attack Spike*, *Sub-bass Plosive Breath Puff*, *Dynamic Octave Leap*, or *Rapid Pitch Discontinuity*.
   - Provides a 1-click **"Copy Report"** button formatted as JSON for instant pasting into bug reports or agent prompts.
 - **Voice Debug WAV Recorder (<kbd>F9</kbd> — Debug Builds Only)**:
-  - Captures 5.0 seconds of uncompressed 48 kHz microphone audio to `<app_data_dir>/debug/debug_singing_<timestamp>.wav` and simultaneously outputs `debug_pitch_trace_<timestamp>.json` containing per-frame raw pitch, filtered pitch, locked offset, smoothed pitch, and active note pitch. Gated behind `import.meta.env.DEV` and `#[cfg(debug_assertions)]`.
+  - Captured 5.0 seconds of uncompressed 48 kHz microphone audio to `<app_data_dir>/debug/debug_singing_<timestamp>.wav` and simultaneously output `debug_pitch_trace_<timestamp>.json` containing per-frame raw pitch, filtered pitch, locked offset, smoothed pitch, and active note pitch. Gated behind `import.meta.env.DEV` and `#[cfg(debug_assertions)]`.
+
 
 ---
 

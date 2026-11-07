@@ -14,6 +14,7 @@ pub use state::AppState;
 
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
+use tauri_specta::Event;
 
 pub fn run() {
     #[cfg(debug_assertions)]
@@ -104,6 +105,7 @@ pub fn run() {
     let debug_handler = debug_specta_builder.invoke_handler();
 
     let reg_setup = Arc::clone(&mic_registry);
+    let engine_setup = Arc::clone(&state.audio_engine);
     let setup_paths = initial_paths;
     builder = builder
         .manage(state)
@@ -115,6 +117,11 @@ pub fn run() {
             reg_setup.set_app_handle(app.handle().clone());
 
             let handle = app.handle();
+            let out_handle = handle.clone();
+            engine_setup.on_output_state_changed(move |state| {
+                let _ = (karaoke_audio::AudioOutputStateEvent { state }).emit(&out_handle);
+            });
+
             let asset_scope = handle.asset_protocol_scope();
             for p in &setup_paths {
                 let _ = asset_scope.allow_directory(p, true);
@@ -143,6 +150,7 @@ pub fn run() {
                     | "debug_inject_pitch"
                     | "debug_pad"
                     | "debug_rewind_fake_mics"
+                    | "debug_simulate_output_loss"
             ) {
                 return debug_handler(invoke);
             }

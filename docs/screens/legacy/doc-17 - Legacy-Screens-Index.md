@@ -19,9 +19,9 @@ These specs describe the screens **as currently implemented** in the old "Royal 
 | --- | --- |
 | [Legacy Song Browser](doc-23%20-%20Legacy-Song-Browser.md) | [Superseded Song Select Spec](../superseded/doc-12%20-%20Superseded-Song-Select-Spec.md), [Superseded Search Spec](../superseded/doc-13%20-%20Superseded-Search-Spec.md) |
 | [Legacy Ready Lobby](doc-20%20-%20Legacy-Ready-Lobby.md) | [Superseded Whos Singing Spec](../superseded/doc-14%20-%20Superseded-Whos-Singing-Spec.md) |
-| [Legacy Gameplay Highway](doc-18%20-%20Legacy-Gameplay-Highway.md) | [Superseded Singing Spec](../superseded/doc-15%20-%20Superseded-Singing-Spec.md) |
+| [Legacy Gameplay Highway](doc-18%20-%20Legacy-Gameplay-Highway.md) | [Sing Screen Spec](../doc-26%20-%20Sing-Screen-Spec.md) (GameplayView deleted in bd-p2.23.9) |
 | [Legacy Settings Console](doc-22%20-%20Legacy-Settings-Console.md) | [Superseded Settings Spec](../superseded/doc-16%20-%20Superseded-Settings-Spec.md) |
 | [Legacy Results Screen](doc-21%20-%20Legacy-Results-Screen.md) | not designed yet |
-| [Legacy Modals and Overlays](doc-19%20-%20Legacy-Modals-and-Overlays.md) | pause menu in [Superseded Singing Spec](../superseded/doc-15%20-%20Superseded-Singing-Spec.md); search in [Superseded Search Spec](../superseded/doc-13%20-%20Superseded-Search-Spec.md) |
+| [Legacy Modals and Overlays](doc-19%20-%20Legacy-Modals-and-Overlays.md) | pause menu in [Sing Screen Spec](../doc-26%20-%20Sing-Screen-Spec.md); search in [Superseded Search Spec](../superseded/doc-13%20-%20Superseded-Search-Spec.md) |
 
-The engineering notes in these files (DSP, canvas, telemetry HUD, F9 recorder) remain valid; carry them over when migrating.
+The engineering notes in these files (DSP, canvas) remain valid; carry them over when migrating. (Telemetry HUD and F9 recorder were removed in bd-p2.23.9).

@@ -50,7 +50,7 @@ export interface Song {
   broken?: boolean;
 }
 
-export type Rating = 'perfect' | 'golden' | 'great' | 'good' | 'missed';
+export type Rating = 'perfect' | 'great' | 'good';
 
 /** Pad glyph labels per controller family. InputGlyph draws the shape and symbol for each label. */
 export const padGlyphs: Record<LabelFamily, Record<GlyphAction, string>> = {

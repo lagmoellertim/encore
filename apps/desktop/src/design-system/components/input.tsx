@@ -43,14 +43,15 @@ export interface InputGlyphProps {
   /** Controller family when device === 'pad'. */
   family?: PadFamily;
   size?: 's' | 'm' | 'l';
-  /** `onAccent` on a lime fill. There is no other tone: one surface works everywhere else. */
-  tone?: 'default' | 'onAccent';
+  /** `onAccent` on a lime fill; `accent` for a lime fill with on-focus text. */
+  tone?: 'default' | 'onAccent' | 'accent';
   decorative?: boolean;
   className?: string;
+  style?: React.CSSProperties;
 }
 
 /** A pad button or key cap. Shape says which kind of control, the legend says which one. */
-export function InputGlyph({ label, action, device: explicit, family: explicitFamily, size = 'm', tone, decorative, className }: InputGlyphProps) {
+export function InputGlyph({ label, action, device: explicit, family: explicitFamily, size = 'm', tone, decorative, className, style }: InputGlyphProps) {
   const { glyphDevice, padFamily } = useInputDevice();
   const device = explicit ?? glyphDevice;
   if (device === 'mouse') return null;
@@ -59,7 +60,8 @@ export function InputGlyph({ label, action, device: explicit, family: explicitFa
   const shape: GlyphShape = device === 'key' ? 'key' : (PAD_SHAPES[name] ?? 'face');
   return (
     <span
-      className={cx('ah-glyph', `ah-glyph-${device}`, `ah-glyph-${size}`, symbol ? 'is-symbol' : name.length === 1 && 'is-letter', tone === 'onAccent' && 'is-on-accent', className)}
+      className={cx('ah-glyph', `ah-glyph-${device}`, `ah-glyph-${size}`, symbol ? 'is-symbol' : name.length === 1 && 'is-letter', tone === 'onAccent' && 'is-on-accent', tone === 'accent' && 'is-accent', className)}
+      style={style}
       data-shape={shape}
       data-glyph={name}
       role={symbol && !decorative ? 'img' : undefined}

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ChangeEventHandler, type MutableRefObject, type ReactNode, type Ref } from 'react';
 import { useDevice } from '../InputDevice';
-import { clamp, cx, type Device, type GlyphAction } from '../lib';
+import { clamp, cx, type Device, type GlyphAction, type PadFamily } from '../lib';
 import { IconButton } from './actions';
 import { Icon, type IconProps } from './foundations';
 import { InputGlyph } from './input';
@@ -259,3 +259,112 @@ export function KeyButton({
     </button>
   );
 }
+
+export interface StepperProps {
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  onChange?: (value: number) => void;
+  format?: (value: number) => string;
+  label?: string;
+  focused?: boolean;
+  className?: string;
+}
+
+/** Signed value with arrows (‹ −2 ›). Used for Key transposition in pause and Get Ready. */
+export function Stepper({
+  value,
+  min = -6,
+  max = 6,
+  step = 1,
+  onChange,
+  format,
+  label,
+  focused,
+  className,
+}: StepperProps) {
+  const v = clamp(value ?? 0, min, max);
+  const set = (n: number) => onChange?.(clamp(n, min, max));
+  const displayVal = format
+    ? format(v)
+    : v > 0
+    ? `+${v}`
+    : v < 0
+    ? `−${Math.abs(v)}`
+    : '0';
+
+  return (
+    <div
+      className={cx('ah-stepper', focused && 'is-focused', className)}
+      role="group"
+      aria-label={label}
+    >
+      <button
+        type="button"
+        className="ah-step ah-int"
+        aria-label={`Decrease ${label || 'value'}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          set(v - step);
+        }}
+        disabled={v <= min}
+      >
+        <svg viewBox="0 0 24 24" width={26} height={26} fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M15 6l-6 6 6 6" />
+        </svg>
+      </button>
+      <b className="ah-stepper-val">{displayVal}</b>
+      <button
+        type="button"
+        className="ah-step ah-int"
+        aria-label={`Increase ${label || 'value'}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          set(v + step);
+        }}
+        disabled={v >= max}
+      >
+        <svg viewBox="0 0 24 24" width={26} height={26} fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+export interface SkipPromptProps {
+  label?: string;
+  action?: GlyphAction;
+  device?: Device;
+  family?: PadFamily;
+  onClick?: () => void;
+  className?: string;
+  style?: CSSProperties;
+}
+
+/** Skip prompt: lime confirm glyph and label on a dark pill. Offered during gaps in singing. */
+export function SkipPrompt({
+  label = 'Skip break',
+  action = 'confirm',
+  device: explicitDevice,
+  family,
+  onClick,
+  className,
+  style,
+}: SkipPromptProps) {
+  const device = useDevice(explicitDevice);
+  return (
+    <button
+      type="button"
+      className={cx('ah-skip-prompt', className)}
+      onClick={onClick}
+      aria-label={label}
+      style={style}
+    >
+      <InputGlyph action={action} device={device} family={family} size="m" decorative />
+      <span className="ah-skip-label">{label}</span>
+    </button>
+  );
+}
+

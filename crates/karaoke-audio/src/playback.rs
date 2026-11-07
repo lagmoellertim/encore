@@ -878,10 +878,19 @@ impl AudioClock {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct MediaPlaybackParams {
+    pub backing_path: String,
+    pub vocals_path: Option<String>,
+    pub video_path_or_url: Option<String>,
+    pub videogap_ms: Option<f64>,
+}
+
 pub struct MediaPlaybackManager {
     engine: Arc<crate::engine::AudioEngine>,
     session: Arc<crate::engine::SongSession>,
     video: Option<crate::video::VideoEngine>,
+    params: MediaPlaybackParams,
 }
 
 impl MediaPlaybackManager {
@@ -917,6 +926,13 @@ impl MediaPlaybackManager {
         start_ms: f64,
         pitch_shift_semitones: Option<i32>,
     ) -> Result<Self> {
+        let params = MediaPlaybackParams {
+            backing_path: backing_path.clone(),
+            vocals_path: vocals_path.clone(),
+            video_path_or_url: video_path_or_url.clone(),
+            videogap_ms,
+        };
+
         // Open streaming audio decoders (with synchronized multi-channel phase locking)
         let bp = backing_path.clone();
         let vp_opt = vocals_path.clone();
@@ -977,7 +993,12 @@ impl MediaPlaybackManager {
             engine,
             session,
             video,
+            params,
         })
+    }
+
+    pub fn params(&self) -> &MediaPlaybackParams {
+        &self.params
     }
 
     pub fn video_stream_url(&self) -> Option<String> {

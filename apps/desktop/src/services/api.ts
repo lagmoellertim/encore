@@ -15,6 +15,8 @@ import {
   LibrarySectionArgs,
   LibraryPositionArgs,
   AudioDeviceInfo,
+  AudioOutputStateEvent,
+  AudioOutputStatus,
   Mic,
   MicColor,
   MicLevelsEvent,
@@ -31,6 +33,7 @@ import {
   SingScoreEvent,
   SingLineEndEvent,
   SingSessionResult,
+  SingTimeline,
   ProcessedPitchFrame,
 } from '../types';
 
@@ -47,6 +50,8 @@ export type {
   LibrarySection,
   LibrarySectionArgs,
   LibraryPositionArgs,
+  AudioOutputStateEvent,
+  AudioOutputStatus,
 };
 
 export { isTauri, convertFileSrc };
@@ -505,6 +510,15 @@ export async function listenMicsChanged(callback: (event: MicsChangedEvent) => v
   return () => {};
 }
 
+export async function listenAudioOutputState(callback: (event: AudioOutputStateEvent) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.audioOutputState.listen((e) => {
+      callback(e.payload);
+    });
+  }
+  return () => {};
+}
+
 export function useMicListening(request: MicListenRequest | null) {
   useEffect(() => {
     if (!request) return;
@@ -598,6 +612,7 @@ export async function startMicStream(deviceId?: string, onPitch?: (p: PitchResul
 export async function startMediaPlayback(params: {
   backingPath: string;
   vocalsPath?: string | null;
+  instrumentalPath?: string | null;
   videoPathOrUrl?: string | null;
   videogapMs?: number | null;
   initialVocalVolume?: number | null;
@@ -609,6 +624,7 @@ export async function startMediaPlayback(params: {
       commands.startMediaPlayback(
         params.backingPath,
         params.vocalsPath || null,
+        params.instrumentalPath || null,
         params.videoPathOrUrl || null,
         params.videogapMs !== undefined ? params.videogapMs : null,
         params.initialVocalVolume !== undefined ? params.initialVocalVolume : null,
@@ -617,7 +633,7 @@ export async function startMediaPlayback(params: {
       )
     );
   }
-  return { duration_ms: 30000, video_stream_url: null };
+  return { duration_ms: 30000, video_stream_url: null, guide_vocal: false };
 }
 
 export async function pauseMediaPlayback(): Promise<void> {
@@ -693,9 +709,22 @@ export async function singSessionStart(
   song: Song,
   keyShift: number,
   slots: SingSlotConfig[]
-): Promise<void> {
+): Promise<SingTimeline> {
   if (isTauri()) {
-    await unwrap(commands.singSessionStart(songId, song, keyShift, slots));
+    return await unwrap(commands.singSessionStart(songId, song, keyShift, slots));
+  }
+  return { gaps: [] };
+}
+
+export async function singSessionSeek(positionMs: number): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.singSessionSeek(positionMs));
+  }
+}
+
+export async function singSessionSetKey(keyShift: number): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.singSessionSetKey(keyShift));
   }
 }
 
@@ -760,12 +789,11 @@ export async function recordVoiceDebugSample(durationSeconds: number = 5.0): Pro
   return 'debug_singing.wav';
 }
 
-export async function savePitchDebugTrace(traceJson: string): Promise<string> {
+export async function simulateOutputLoss(lost: boolean): Promise<void> {
   if (isTauri() && import.meta.env.DEV) {
     const { debugCommands } = await import('../ipc/debug_bindings');
-    return await unwrap(debugCommands.savePitchDebugTrace(traceJson));
+    await unwrap(debugCommands.debugSimulateOutputLoss(lost));
   }
-  return 'debug_pitch_trace.json';
 }
 
 export async function previewPlay(

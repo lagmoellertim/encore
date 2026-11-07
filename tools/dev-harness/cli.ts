@@ -49,6 +49,7 @@ const commands: Record<string, (args: Args) => unknown> = {
   audio_devices: () => tools.audioDevices(),
   inject_pitch: (a) => tools.injectPitch(a as any),
   record_voice_sample: (a) => tools.recordVoiceSample(a.seconds),
+  simulate_output_loss: (a) => tools.simulateOutputLoss(a.lost),
 };
 
 async function runDaemon(): Promise<void> {
