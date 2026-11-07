@@ -38,7 +38,7 @@ New components needed: none / list them and add them to the design system first.
 
 ## Input mapping
 
-Every action must work with each input alone.
+Every action must work with pad alone and keyboard alone. The mouse is a convenience and needs no path of its own.
 
 | Action | Pad | Keyboard | Mouse |
 | --- | --- | --- | --- |

@@ -9,6 +9,8 @@ tags:
 ---
 # Screen Spec: Gameplay Note Highway 🎤⚡
 
+> Replaced by the [Sing spec](../doc-26%20-%20Sing-Screen-Spec.md). This describes the legacy screen until it's deleted.
+
 The Gameplay Highway (`GameplayView.tsx`) is the core singing experience where the 60/120 FPS Retina Canvas renders note tubes, real-time vocal pitch needles, lyrics, score multipliers, and party particle effects.
 
 ---

@@ -12,7 +12,7 @@ tags:
 > **Status:** agreed · updated 2026-11-02 · written from scratch, deliberately ignoring the old implementation and screen specs. Implementation order: [Roadmap](doc-2%20-%20Roadmap.md).
 > Each screen below becomes its own spec in `docs/screens/` (from [Screen Spec Template](../screens/doc-7%20-%20Screen-Spec-Template.md), Phase 1), and this file stays as the map that ties them together.
 
-The only things carried over are product facts, not UI: party karaoke on a TV, read from ~3 m, a group passing mics around, driven by pad, keyboard or mouse alone, players ≠ mics. It runs on macOS, Windows and Linux (including SteamOS) and behaves the same on all three.
+The only things carried over are product facts, not UI: party karaoke on a TV, read from ~3 m, a group passing mics around, driven by pad or keyboard alone with the mouse as a convenience, players ≠ mics. It runs on macOS, Windows and Linux (including SteamOS) and behaves the same on all three.
 
 ---
 
@@ -38,7 +38,7 @@ Plus the jobs the list implies: see how you did (**Results**), get set up the fi
 2. **Defaults so good you can skip setup.** Get Ready opens pre-filled with last time's singers, mics, difficulty and the key you last used for this song. Pressing *Start* immediately must be the common case.
 3. **Mic first, player second.** A mic is a physical thing with a fixed number and a color picked to match the ring on it. A player is a name you attach to a mic for one song. The screen always shows mics; names are labels on them.
 4. **One focus, one primary action.** Every screen has exactly one lime "go forward" action and one obvious way back. Back never loses work.
-5. **Everything reachable by pad, keyboard or mouse alone.** Shortcuts exist for speed, never as the only path.
+5. **Everything reachable by pad alone and by keyboard alone.** The mouse is a convenience: anyone with a mouse has a keyboard nearby. Shortcuts exist for speed, never as the only path.
 6. **Never block the party.** Downloads, library scans and calibration run in the background with a visible status; you can keep singing while they run.
 7. **Leave and return to the same place.** Every screen remembers focus, scroll position and filters.
 8. **Same app on every platform.** No screen or flow depends on the OS. The only visible differences are platform conventions: Cmd on macOS vs Ctrl elsewhere, and the controller's own button labels.
@@ -208,7 +208,7 @@ The layout, shelves, sorts and input are in the approved [Library spec](../scree
 
 Exact tolerances are tuned in play tests.
 
-The difficulty shows as a small badge next to the name during singing and on results, so scores are read fairly.
+The difficulty shows as a small badge next to the name on results, so scores are read fairly. It isn't shown during singing.
 
 **Key / pitch of the song (J4)** — per performance, not per player (everyone hears the same backing track).
 
@@ -226,33 +226,17 @@ The difficulty shows as a small badge next to the name during singing and on res
 
 ### 5.4 Sing — *J6 actually play the song*
 
-**Purpose:** sing. Nothing else competes for attention.
+**Purpose:** sing. Nothing else competes for attention. The layout, rules and input are in the approved [Sing spec](../screens/doc-26%20-%20Sing-Screen-Spec.md), which replaces the earlier sketch.
 
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│ ● Ana 4,120  ● Chris 3,980                     ● Ben 2,210    1:42/3:42│ ← slim score bar
-├────────────────────────────────────────────────────────────────────────┤
-│                                                                        │
-│  PART A lane   ━━━━   ━━━━━━━     ━━━  ━━━━  (needles: mic 1, mic 2)  │
-│                                                                        │
-├────────────────────────────────────────────────────────────────────────┤
-│               And I will ALWAYS love you                               │ ← lyrics A
-├────────────────────────────────────────────────────────────────────────┤
-│  PART B lane   ━━━━━━     ━━━━  ━━━━━━━━━  (needle: mic 3)            │
-├────────────────────────────────────────────────────────────────────────┤
-│               next line preview, dimmed                                │ ← lyrics B
-└────────────────────────────────────────────────────────────────────────┘
-               background: song video or animated cover art
-```
+**In short**
 
-**Behaviour**
-
-- **One lane per part**, never per person. Several mics in one lane each draw a needle in their mic color.
-- **Lyrics**: current line large, syllables fill in sync; next line dimmed underneath. Long instrumental gaps show a countdown ("Next line in 5 … 4 …") and a "Skip intro" hint if the gap is > 10 s.
-- **Feedback**: notes fill in mic color when hit; golden notes sparkle; line ratings ("Great!", "Perfect line!") appear briefly near the lane, never over lyrics.
-- **Score bar** at the top: one compact card per active mic, name + score + small difficulty badge.
+- **Background:** the song's video, always whole and never cropped, over a soft blur of itself. A song with no video shows its cover, blurred and still.
+- **Lanes:** one per part by default, or one per mic with the **Lanes** setting. From 3 lanes they sit in two columns. A part with no mic gets a dim lane.
+- **Notes:** each holds its syllable. Hits fill one horizontal band per mic in that mic's color. Each mic has a color-only pointer on the now line.
+- **Lyrics:** current line large with the sung part filling in, next line under it. Lead-in dots count the last 3 seconds before a line, with no countdown text.
+- **Score bar:** one card per active mic with name, score and the line rating word beside the score. Under it, a strip shows the shape of the whole song and where you are.
 - **Silent mic for a whole line** → its card dims; no penalty messages, no shaming.
-- **Controls during song** (only these): *Pause* (Menu or B / Esc, Space, P / click), *Skip intro/outro* (A / Enter, only when offered). Everything else lives in Pause.
+- **Controls during song** (only these): *Pause*, *Skip intro/break/outro* (A / Enter, offered on any gap over 10 s), and skipping 5 s with Left/Right. Clicking the strip jumps anywhere. Seeking never raises a score.
 
 **Pause overlay**
 
@@ -260,17 +244,17 @@ The difficulty shows as a small badge next to the name during singing and on res
           ┌──────────────────────────┐
           │       Paused             │
           │  ▸ Resume                │
-          │    Restart song          │
+          │    Restart song          │   asks first
           │    Key  ◂ −2 ▸           │   applies on resume, restarts the current line
-          │    Guide vocal volume    │
-          │    End song → results    │
+          │    Guide vocal  ◂ ▬▬ ▸   │   one saved level for all songs
+          │    End song              │   saves the score, goes to Results
           │    Quit to library       │   asks: "Quit without saving scores?"
           └──────────────────────────┘
 ```
 
 - Back and Menu resume, like *Resume*. Resuming plays a 3-second count-in from just before the current line.
 - Changing **key** in pause is allowed (someone realises it's too high); difficulty is not (keeps scores fair).
-- Unplugged mic or audio device failure **auto-pauses** with a clear explanation and options.
+- Unplugged mic or no working sound output **auto-pauses** with a clear explanation and options.
 
 ---
 
@@ -333,13 +317,13 @@ The difficulty shows as a small badge next to the name during singing and on res
 | --- | --- |
 | **Mics** | List of mics with number/color (color changeable), assigned input device + channel, input gain with live meter, latency of its device, *Identify* (lights it up on screen when you sing), add (by sound, or from the inputs grouped by device, identical devices included: "USB Audio Device (2)") and remove. A mic whose device was replaced by an identical one shows "needs identifying" until someone sings into it. |
 | **Audio** | Output device ("Follow system default" or a chosen device; switching, e.g. to a TV on HDMI, never stops a song), music / guide vocal / UI sound volumes, **latency calibration** per device (re-run the clap test, manual ±ms). UI sounds come from audio files and can be replaced by dropping files with the same names into the app's `ui-sounds` folder; picking a sound pack here comes later. |
-| **Gameplay** | Default difficulty for guests, line rating messages on/off, skip-intro behaviour, count-in length. |
+| **Gameplay** | Default difficulty for guests, lanes per part or per mic, line rating messages on/off, skip-intro behaviour. |
 | **Display** | Show video by default, lyrics size, colour-blind friendly note shapes, reduce motion, safe-area / overscan adjust for TVs. |
 | **Library** | Song folders (add/remove, rescan), duplicate detection, hidden songs, reset scores. |
 | **Song sources** | Installed source plugins: enable/disable, each plugin's own options (rendered by the app from what the plugin declares, §8), sign-in where needed, download location, download video yes/no, max parallel downloads. |
 | **Players** | Profiles: edit, merge duplicates, delete (with their scores). *Event mode* on/off (§6). *End session*. |
 | **Controls** | Shows the pad / keyboard mapping with the connected controller's own labels. *Confirm button: Automatic / Bottom / Right* (Automatic = right face on Nintendo controllers, bottom face on all others). Optional rebinding. |
-| **About** | Version, licences, debug tools (telemetry HUD toggle, diagnostics export). |
+| **About** | Version, licences, diagnostics export. |
 
 Destructive actions (reset scores, delete player, remove folder) always ask once, naming exactly what will be lost.
 
@@ -460,7 +444,8 @@ Confirmed 2026-11-02. **The pad decides:** every action has exactly one pad butt
 | Sort / options | View · ⧉ / Create / − | S | Sort button |
 | Mic check (outside a song and the Library) | Menu · ☰ / Options / + | M | Mic strip |
 | Random (Library) | Menu · ☰ / Options / + | R | Random in the hint bar |
-| Pause (in a song) | Menu, or Back | Esc, Space, P | Click → pause button |
+| Pause (in a song) | Menu, or Back | Esc, Backspace, Space, P | None |
+| Skip 5 s (in a song, no hint shown) | D-pad Left / Right | Left / Right | Click the overview strip to jump |
 
 ¹ Nintendo controllers have the button labelled A on the right, so confirm defaults to the right face for them and the bottom face for all others (*Settings › Controls › Confirm button*). Back always takes the other button.
 
@@ -529,6 +514,8 @@ A score sung at a different key is still valid; the key is stored with it and sh
 | Platforms | macOS, Windows and Linux (incl. SteamOS), same UX on all three. |
 | Search | Word starts and parts of title and artist, accent-insensitive, with typo tolerance; no lyrics in v1. |
 | Song files | UltraStar format, only read, never changed by the app in v1. |
+| Sing lanes | One lane per part by default, one per mic as a setting ([Sing spec](../screens/doc-26%20-%20Sing-Screen-Spec.md)). |
+| Mouse | No mouse-only users: pad alone and keyboard alone reach everything, and the mouse is a convenience. |
 
 ## 13. Later (designed for, not built in v1)
 

@@ -149,18 +149,26 @@ Steam and unknown pads show the Xbox set. A new button goes into `padGlyphs` in 
 | `OnScreenKeyboard` | 4-row, 9-column alphabetical grid with letters and digits layers (planned, bd-p2.22). |
 
 ### In song
+
+Being changed to the [Sing spec](../screens/doc-26%20-%20Sing-Screen-Spec.md) (planned, bd-p2.23):
+
 | Component | Notes |
 | --- | --- |
-| `ScoreCard` | One per active mic in a single row (`grid-template-columns: repeat(N, 1fr)`). Name + MIC n in mic color, score, rank (leader gold). Ratings pop on the card, not in the lane. Change `ratingKey` to replay. Memoized. |
-| `RatingPop` | Perfect! (lime) · Golden! (gold) · Great / Good (ink) · Missed (grey). 600 ms pop. |
-| `PitchLane` | DOM reference lane: **one per part**, bubbles in mic colors with numbers, short trails, golden notes with a star. `now` in seconds, notes in seconds + pitch steps 0–11. The production canvas highway must match it visually. |
-| `LyricLine` | Current line large with a lime syllable wipe, next line small, 3-dot count-in, part pill (A / B / A + B). 66 px (72 px with a single lane). |
+| `ScoreCard` | One per active mic in a single row. Mic color strip and number chip, name, score, and the rating word beside the score, never over the name. No rank or avatar. A narrow form from 5 mics, and a "Not scored" state. Memoized. |
+| `RatingPop` | Perfect! (gold) · Great! / Good (ink), as plain words. No word for a weak line. Pops over 600 ms and stays 1.6 s. |
+| `HighwayCanvas` | The production lanes in one canvas: notes with syllables, bands per mic, color-only pointers, sparks. Per part or per mic. |
+| `SongOverview` | The whole song on a thin strip, with a click target to jump. |
+| `VideoBackdrop` | The whole video, fitted and never cropped, over a soft blur. The song's blurred cover when there's no video. |
+| `SkipPrompt` | The confirm glyph and label on a dark pill, while a skip is offered. |
+| `Stepper` | A signed value with arrows, for Key. |
+| `PitchLane` | Gallery reference only. |
+| `LyricLine` | No box, a dark edge on the text, current line with a lime syllable wipe, next line small, 3-dot lead-in. Sizes depend on the layout. |
 
 ### Surfaces
 | Component | Notes |
 | --- | --- |
 | `Panel` | `surface` card, 2 px `line` border, 32 px corners. `tone="sunken"` for a darker well with an overline `label`. |
-| `Menu` | Modal action list (pause menu). Primary item focused on open. Order: continue → change this song → leave. `scrim` dims behind; B/Esc closes. Built on `Overlay`. |
+| `Menu` | Modal action list (pause menu). Primary item focused on open. Order: continue → change this song → leave. Rows can hold a `Stepper` or `Slider`, with a note line under them (planned, bd-p2.23). `scrim` dims behind; B/Esc closes. Built on `Overlay`. |
 | `Overlay` | Modal container with scrim, its own focus scope (`ScopeProvider`), B/Esc close, gives focus back on close. Generalises `Menu`. |
 | `Toast` | Non-blocking bottom-right notification inside safe area, 4 s, never takes focus. Suppressed during Sing. |
 | `EmptyState` | Icon + what happened + what to do. Never blame the player. |

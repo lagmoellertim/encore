@@ -28,22 +28,22 @@ This is the **single source of truth for how the game looks, reads and responds*
 ## 1. Product rules (non-negotiable)
 
 1. **Big screen first.** Built for a TV at 1920×1080, read from the couch (~3 m). Every layout is designed in 1080p pixels inside `<Stage>`, which scales it to the window and grows its canvas so there are no black bars. So a canvas is never smaller than 1920×1080, and a layout must use extra width or height sensibly. Nothing is designed phone-first.
-2. **Three inputs, all first-class: game controller, keyboard, mouse.** Every action works with each of them. Nothing is reachable by only one.
+2. **Pad alone and keyboard alone reach everything.** The mouse is a convenience and needs no path of its own, because anyone with a mouse has a keyboard nearby. Nothing is reachable only by mouse.
 3. **Button hints follow the last pad or keyboard used.** They switch between pad (A/B/X/Y/LB/RB…) and keyboard (Enter/Esc/F/Q/E…). Using the mouse changes nothing about them: it has no glyphs, and the hints stay as they were. Never show two devices' glyphs at once. The mouse cursor hides 3 s after another input takes over. (`InputDeviceProvider` does this; see §4.)
 4. **Any number of players.** Usually 2, often 4, sometimes more. The party is a list of any length. Never assume "Player 1 / Player 2".
 5. **Players and microphones are separate things.**
    - A **player** is a person in this session's party: a name and initials. Players have **no color**.
    - A **mic** is a device with a fixed number and a fixed color (Mic 1 cyan, Mic 2 pink …).
    - Mics are passed around, so each song has a mapping *mic → player*. Only players holding a mic sing that song. A mic with nobody assigned sits the song out.
-   - **Color belongs to the mic, the name belongs to the player.** On the singing screen, the mic's color and number identify who is who.
-6. **Scale by part, not by person.** One pitch lane per *part* (Duet: Part A + Part B; Together: one lane). Every singer on a part is a bubble in that lane. Score cards sit in one row, one per active mic. The same layout works for 1–8 singers.
+   - **Color belongs to the mic, the name belongs to the player.** On the singing screen, the mic's color and number identify who is who: cards and lane labels show both, and pointers show the color only.
+6. **Scale by part by default.** One pitch lane per *part* (Duet: Part A + Part B), with every singer on a part drawing a pointer in that lane. The **Lanes** setting can give each mic its own lane instead. Score cards sit in one row, one per active mic. Layouts work for 1–8 singers ([Sing spec](../screens/doc-26%20-%20Sing-Screen-Spec.md)).
 7. **One focus, always visible.** A single lime focus ring shows what the pad/keyboard acts on. In browse grids, unfocused items dim. Mouse hover only brightens; it never draws the ring.
 
 ### Never do
 
 - No fixed P1/P2 (or "Player 1 color") anywhere: code, copy, layout.
 - No per-player colors. Color comes from the mic.
-- No hover-only actions; no action reachable by a single input type. Two exceptions on the Library: the empty heart shows only on mouse hover (X and F still work), and the mouse has no direct section jump (the wheel scrolls).
+- No hover-only actions; no action reachable only by mouse. Two exceptions on the Library: the empty heart shows only on mouse hover (X and F still work), and the mouse has no direct section jump (the wheel scrolls).
 - No text under 20 px at 1080p (glyph/overline styles inside components excepted).
 - No controls outside the TV-safe area (96 px left/right, 56 px top, 44 px bottom).
 - No second lime highlight. Lime = "you are here / do this", aim for one lime thing per screen.
@@ -64,10 +64,10 @@ Full values live in `tokens.json` / `tokens.css`; this is the cheat sheet.
 | Ground & surfaces | `stage` #0D0B14 · `surface-row` · `surface` #17141F · `surface-raised` #211D2B (focused/hover) · `surface-sunken` (unused mic). |
 | Text | `ink` primary · `ink-soft` secondary · `ink-muted` tertiary (still ≥ 6:1). `ink-disabled` only for disabled shortcuts and empty slots, never readable text. |
 | Focus / primary | `focus` #D7FF3A lime with `on-focus` text. Focus ring, the one primary button, the selected value, the sung part of a lyric. Never decoration. |
-| Reward | `gold` #FFC94D: golden notes, stars, the leader. Nothing else. |
+| Reward | `gold` #FFC94D: golden notes, stars, the leader, the *Perfect!* rating word. Nothing else. |
 | Warnings | `warn` #FFB547, always with an icon or in a sentence (so it's never confused with a mic color). Use `Notice`. |
-| Mic colors | Each mic's color is **chosen by the user** to match the colored ring on the physical mic, from 12 named ring colors that stay clearly apart from lime, gold and `warn`: `mic-red` #FF4D5E · `mic-blue` #5B8CFF · `mic-green` #2FD45F · `mic-yellow` #FFF04D · `mic-orange` #FF8A3D · `mic-purple` #9B6BFF · `mic-pink` #FF8FC0 · `mic-cyan` #35D0F5 · `mic-white` #FFFFFF · `mic-grey` #8E8F99 · `mic-mint` #6FEDC4 · `mic-magenta` #F050E6. Never derive a color from a player. **The mic number is always shown with the color.** |
-| Over video | `scrim` on the background, `lane` for pitch lanes, `overlay` for score cards/lyrics, `pause-scrim` behind dialogs. |
+| Mic colors | Each mic's color is **chosen by the user** to match the colored ring on the physical mic, from 12 named ring colors that stay clearly apart from lime, gold and `warn`: `mic-red` #FF4D5E · `mic-blue` #5B8CFF · `mic-green` #2FD45F · `mic-yellow` #FFF04D · `mic-orange` #FF8A3D · `mic-purple` #9B6BFF · `mic-pink` #FF8FC0 · `mic-cyan` #35D0F5 · `mic-white` #FFFFFF · `mic-grey` #8E8F99 · `mic-mint` #6FEDC4 · `mic-magenta` #F050E6. Never derive a color from a player. **The mic number is always shown with the color**, except on Sing's pointers, where the card and lane label beside them show it. |
+| Over video | The video stays visible: see the [Sing spec](../screens/doc-26%20-%20Sing-Screen-Spec.md) for its light scrim and lane tint, and for text and notes that carry their own dark edge. `pause-scrim` behind dialogs. |
 | Fonts | Bricolage Grotesque (`--font-display`): titles, lyrics, scores, primary labels. Manrope (`--font-sans`): everything else. Use the `ah-text-*` classes (`ah-text-title-l`, `ah-text-body`, …). |
 | Sizes | Body ≥ 20 px. Controls 40 / 64 / 84 / 104 px (`control-s/m/l/xl`); nothing below 44 px except the A–Z rail. |
 | Spacing | 4/8/12/16/24/32/48/64 (`space-1…8`). Safe margins `safe-x` 96, `safe-top` 56, `safe-bottom` 44. |
@@ -134,7 +134,7 @@ Rules:
 - **Device detection.** `InputDeviceProvider` (mounted in `main.tsx`) tracks the last-used device (`pad` | `key` | `mouse`) and hides the cursor. Components that show glyphs (`HintBar`, `InputGlyph`, `Button action=…`, `TabBar`, `KeyButton`) read the last pad or keyboard (`glyphDevice`) automatically. Read them yourself with `useInputDevice()`: `device` for how the screen behaves, such as the focus ring, and `glyphDevice` for which buttons to show. Never pass a hard-coded `device`.
 - **Name actions, not keys.** Refer to semantic actions (`confirm`, `back`, `secondary`, `favorite`, `search`, `prev`, `next`, `jumpPrev`, `jumpNext`, `options`, `menu`, `pause`, `move`, `scroll`). Labels come from `glyphs[device][action]` or `getGlyph(action, device, family)`. Only use literal `keys` in a hint for an action outside this list.
 - **Every screen defines its mapping** in its spec (pad / keyboard / mouse column for every action) and **shows a `HintBar`** with the actions that matter right now.
-- **Every screen is fully operable with each input alone**: pad only, keyboard only, mouse only. Shortcuts (shoulders, letters) are accelerators; everything is also reachable by moving focus + confirm, and by clicking.
+- **Every screen is fully operable with pad alone and with keyboard alone.** The mouse works where it fits and needs no path of its own. Shortcuts (shoulders, letters) are accelerators; everything is also reachable by moving focus + confirm.
 
 ### Principles
 
@@ -158,7 +158,8 @@ Rules:
 | Fast scroll | Right stick up/down | Home / End (top / bottom) | Wheel |
 | Sort / options for the current list | View · ⧉ / Create / − | S | Sort button |
 | Mic check (outside a song) | Menu · ☰ / Options / + | M | Mic strip |
-| Pause (in a song) | Menu, or Back | Esc, Space, P | Click → pause button |
+| Pause (in a song) | Menu, or Back | Esc, Backspace, Space, P | None |
+| Skip 5 s (in a song, no hint shown) | D-pad Left / Right | Left / Right | Click the overview strip to jump |
 
 ¹ **Nintendo controllers:** the button *labelled* A sits on the right. Confirm defaults to the right face for Nintendo-family pads and the bottom face for all others. The setting is **Confirm button: Automatic / Bottom / Right**, replacing a plain A/B swap. Back always takes the other of the two buttons, so they swap together.
 
@@ -177,7 +178,7 @@ Rules:
 - **Top face is always Search.** No screen gives it another meaning. Actions like *Preview in this key* (Get Ready) or a result's details (Get Songs, opened with A) are ordinary controls.
 - **On-screen keyboard:** X deletes (secondary), LB/RB move the text cursor (previous/next), LT switches between letters and digits, and RT adds a space. Space, Delete, *123*/*ABC* and *Done* are also keys on the grid. Y returns from results to the keyboard and does nothing on the grid. Menu does nothing in search. Right or *Done* moves into the results. Back from results returns to the keyboard, and Back from the keyboard closes search. See the [Search Overlay spec](../screens/doc-25%20-%20Search-Overlay-Spec.md).
 - **No keyboard combos** apart from Cmd/Ctrl+F (no Cmd/Ctrl+Enter to start).
-- **Pause menu:** Back and Menu both resume (with the count-in), like *Resume*.
+- **Pause menu:** Back and Menu both resume (with the count-in), like *Resume*. Left and Right change Key and Guide vocal on their rows.
 - **Shoulder buttons** act from anywhere on the screen without moving focus.
 - **In text fields:** a physical keyboard types directly; letter shortcuts and WASD movement must not fire while a text field has focus, and Backspace deletes instead of going back. With a pad, focusing a field opens the on-screen keyboard.
 - **Why not type-to-search?** It saves one key press, but only if no letter is a shortcut. The alternatives are moving shortcuts onto modifier combos, which can't show as single glyphs in the hint bar, or making letters behave differently by context. Neither is worth it: the pad already needs a button to open search, and `/`, Cmd/Ctrl+F and Y all open it with the field focused.
@@ -296,7 +297,7 @@ ScoreRecord {
 ### Invariants
 
 1. **Color belongs to the mic; the name belongs to the player.** Players and singers have **no color**. On the singing screen, the mic's color and number identify who is who.
-2. **Scale by part, not by person.** One pitch lane per song part (Solo: Part A; Duet: Part A and Part B). Multiple mics assigned to the same part share that lane, each drawing their own needle in their mic color. Score cards sit in one row, one per active mic.
+2. **Scale by part by default.** One pitch lane per song part (Solo: Part A; Duet: Part A and Part B). Multiple mics assigned to the same part share that lane, each drawing their own pointer in their mic color. The **Lanes** setting can give each mic its own lane. Score cards sit in one row, one per active mic.
 3. **Unique mics:** A mic can only be assigned to at most one part per song. Moving a mic to another part removes it from its previous part. A singer holds at most one mic per song.
 4. **Multiple mics per part:** Allowed (group chorus); each mic is scored independently.
 5. **Empty mics:** Mics with nobody assigned sit the song out and are not scored.
@@ -312,7 +313,7 @@ ScoreRecord {
 ## 7. Accessibility
 
 - Text contrast ≥ 4.5:1 (the ink tokens already pass on every surface; don't invent dimmer text).
-- Mic colors always come with the mic number, which is what tells mics apart for color-blind players. The colors match the physical rings, so there are no alternate palettes.
+- Mic colors come with the mic number, which is what tells mics apart for color-blind players. Sing's pointers show color only, next to a card and lane label that show the number. The colors match the physical rings, so there are no alternate palettes.
 - Respect reduced motion: `prefers-reduced-motion` and the in-game setting (`<Stage reduceMotion>`).
 - Every icon-only button has a screen-reader name (`IconButton label` is required).
 - High-contrast lyrics, menu text size and "Read menus aloud" are planned settings; don't build layouts that would break at a larger menu text size.
@@ -327,7 +328,7 @@ Short, warm, spoken. It's a party, not a form.
 | --- | --- |
 | "Sing this", "Start · 3 singers", "Swap singers & mics" (verb first, sentence case, no full stop) | "SUBMIT", "Confirm selection." |
 | "Choose a song", "Who's singing?", "Get ready" | "Song Selection Module" |
-| Perfect! · Great · Good · Missed | "Accuracy: 43%" as the headline |
+| Perfect! · Great! · Good (and no word for a weak line) | "Accuracy: 43%" as the headline, "Missed" |
 | "Hasn't sung yet" | "0 songs" |
 | "Nobody is on Part B. The guide vocal will sing it." | "Error: part B unassigned" |
 | 8,420 (locale grouping, tabular figures) | 8420 |
@@ -353,7 +354,7 @@ Carried over from the previous baseline; they still apply to every screen.
 ## 10. Definition of done for UI work
 
 - [ ] Uses design-system components and tokens; no hex, no legacy `aura-*` colors, no emoji.
-- [ ] Works with pad only, keyboard only and mouse only; glyphs follow the last pad or keyboard used and stay while the mouse is in use.
+- [ ] Works with pad alone and keyboard alone; glyphs follow the last pad or keyboard used and stay while the mouse is in use.
 - [ ] Has a `HintBar` and a spec in `docs/screens/` with the full pad/keyboard/mouse mapping.
 - [ ] One lime focus, restored on return, never lost.
 - [ ] Readable at 1080p from the couch: body ≥ 20 px, controls ≥ 44 px, everything inside the safe area.

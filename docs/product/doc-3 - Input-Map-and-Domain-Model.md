@@ -47,7 +47,8 @@ Why it was needed: the guidelines, the concept and the code disagreed.
 | Sort / options for the current list | View · ⧉ / Create / − | S | Sort button (on the Library it cycles the list in [Library spec](../screens/doc-24%20-%20Library-Screen-Spec.md)) |
 | Mic check (outside a song and the Library) | Menu · ☰ / Options / + | M | Mic strip |
 | Random (Library) | Menu · ☰ / Options / + | R | Random in the hint bar |
-| Pause (in a song) | Menu, or Back | Esc, Space, P | Click → pause button |
+| Pause (in a song) | Menu, or Back | Esc, Backspace, Space, P | None |
+| Skip 5 s (in a song, no hint shown) | D-pad Left / Right | Left / Right | Click the overview strip to jump |
 
 ¹ **Nintendo controllers:** the button *labelled* A sits on the right. Confirm defaults to the right face for Nintendo-family pads and the bottom face for all others. The setting is **Confirm button: Automatic / Bottom / Right**, replacing a plain A/B swap. Back always takes the other of the two buttons, so they swap together.
 
@@ -66,7 +67,8 @@ Why it was needed: the guidelines, the concept and the code disagreed.
 - **Top face is always Search.** No screen gives it another meaning. Get Ready's *Preview in this key* is an ordinary button; in Get Songs, A on a result opens its details, and *Get* is a button there.
 - **On-screen keyboard:** X deletes (secondary), LB/RB move the text cursor (previous/next), LT switches between letters and digits, and RT adds a space. Space, Delete, *123*/*ABC* and *Done* are also keys on the grid. Y returns from results to the keyboard and does nothing on the grid. Menu does nothing in search. Right or *Done* moves into the results. Back from results returns to the keyboard, and Back from the keyboard closes search. See the [Search Overlay spec](../screens/doc-25%20-%20Search-Overlay-Spec.md).
 - **No keyboard combos** apart from Cmd/Ctrl+F. Get Ready has no Cmd/Ctrl+Enter: focus already starts on Start when the defaults are complete.
-- **Pause menu:** Back and Menu both resume (with the count-in), the same as choosing *Resume*.
+- **Pause menu:** Back and Menu both resume (with the count-in), the same as choosing *Resume*. Left and Right change Key and Guide vocal on their rows. See the [Sing spec](../screens/doc-26%20-%20Sing-Screen-Spec.md).
+- **The mouse is a convenience:** pad alone and keyboard alone reach everything, and anyone with a mouse has a keyboard nearby. So there's no pause button during a song.
 
 **Why not type-to-search?** It saves one key press, but only if no letter is a shortcut. The alternatives are moving shortcuts onto modifier combos, which can't show as single glyphs in the hint bar, or making letters behave differently by context. Neither is worth it: the pad already needs a button to open search, and `/`, Cmd/Ctrl+F and Y all open it with the field focused.
 
@@ -78,5 +80,5 @@ Why it was needed: the guidelines, the concept and the code disagreed.
 - **Adding a mic** (First Run, Mic check, Settings › Mics): mainly **by sound**, "Sing into the mic you want to add": the app listens to every input of every device while this is open and offers the one that hears a voice ("Found: Focusrite 18i20 · Input 7"). Fallback: a list grouped by device and collapsed ("Focusrite 18i20 · 18 inputs ›"), each input with a live meter. Get Ready's "sing to add a mic" only picks among configured mics that aren't assigned yet; a new mic is added in Mic check (Menu, from Get Ready too).
 - **Mic colors are chosen by the user** so they match the colored rings on the physical mics. Each mic keeps its color until someone changes it. The palette has about 12 colors named after common ring colors (red, blue, green, yellow, orange, purple, pink, cyan, white, grey, mint, magenta); the picker shows the names and preselects one no other mic uses. Shades stay clearly apart from lime (focus), gold (reward) and the warning amber. Past 12 mics colors may repeat; the number is always shown with the color. The exact colors are design work in the reference design system.
 - **Latency belongs to the device**, not the machine: every mic on one device shares that device's offset, and the latency test measures each device in use.
-- **Parts** are labelled *Part A*, *Part B*, …; a name from the song file (duet singer names) shows as a subtitle. "P1/P2" never appears in the UI. The model allows any number of parts; specs and tests cover 1 and 2 (UltraStar has only two, see [Song File Format](../engineering/doc-11%20-%20Song-File-Format.md)), and 3+ works without being polished.
+- **Parts** are labelled *Part A*, *Part B*, …; a name from the song file (duet singer names) shows as a subtitle. "P1/P2" never appears in the UI. The model allows any number of parts, and the parser reads three (P1–P3). The Sing spec lays out 1, 2 and 3 parts (see also [Song File Format](../engineering/doc-11%20-%20Song-File-Format.md)).
 

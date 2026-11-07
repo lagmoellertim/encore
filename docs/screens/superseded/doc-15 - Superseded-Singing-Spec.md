@@ -10,7 +10,7 @@ tags:
 # Screen 05: Singing (+ pause menu)
 
 > [!WARNING]
-> **Superseded by [UX Concept](../../product/doc-1%20-%20UX-Concept.md).** This specification reflects an earlier design iteration and will be rewritten when the screen is rebuilt.
+> **Superseded by the [Sing spec](../doc-26%20-%20Sing-Screen-Spec.md).** This specification reflects an earlier design iteration.
 
 **Status:** designed, not built (current: `GameplayView.tsx`, see [legacy spec](../legacy/doc-18%20-%20Legacy-Gameplay-Highway.md), whose DSP/canvas/telemetry notes stay valid) · **Design:** artboard 05 on https://claude.ai/artifact/4qa8RsrrMbPu8w4e8wfa2K
 

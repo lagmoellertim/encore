@@ -6,7 +6,7 @@ Read this first. It says what the product is, where the code lives, how to verif
 
 ## 1. The product in one paragraph
 
-AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 people and sometimes 8 or more, passing microphones around and singing UltraStar songs. It is driven equally by game controller, keyboard and mouse, and is designed at 1920×1080 to be read from about 3 m away. Players and mics are separate concepts (a mic has a fixed number and color; a player is just a name), and the singing screen scales by song *part*, not by person. "AuraKaraoke" is the repository's working name; the final game name and logo are still open.
+AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 people and sometimes 8 or more, passing microphones around and singing UltraStar songs. It is driven by game controller or keyboard, with the mouse as a convenience, and is designed at 1920×1080 to be read from about 3 m away. Players and mics are separate concepts (a mic has a fixed number and color; a player is just a name), and the singing screen scales by song *part*, not by person. "AuraKaraoke" is the repository's working name; the final game name and logo are still open.
 
 **Stack (decided):** Rust workspace (pitch detection, audio, video) + Tauri v2 desktop app with a React 19 / TypeScript / Tailwind frontend and an HTML5 canvas for the note highway. macOS, Windows and Linux are equal targets.
 
@@ -222,11 +222,11 @@ All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guide
 **Hard constraints** (details in the guidelines):
 
 1. Big screen first: designed at a 1920×1080 reference inside `<Stage>`, which fills the window with no black bars; read from ~3 m.
-2. Pad, keyboard and mouse are all first-class; every action works with each alone.
+2. Pad alone and keyboard alone reach every action. The mouse is a convenience and needs no path of its own, because anyone with a mouse has a keyboard nearby.
 3. Glyphs follow the last pad or keyboard used (`InputDeviceProvider`) and stay while the mouse is in use; never two devices at once.
 4. Any number of players; never a fixed "Player 1 / Player 2".
 5. Players and mics are separate: **color and number belong to the mic, the name belongs to the player.**
-6. Scale by part, not by person: one pitch lane per part, one score card per active mic.
+6. Scale by part by default: one pitch lane per part, one score card per active mic. The **Lanes** setting can give each mic its own lane ([Sing spec](docs/screens/doc-26%20-%20Sing-Screen-Spec.md)).
 7. One lime focus ring, always visible; hover never draws it.
 
 **Never:** fixed P1/P2 · per-player colors · hover-only actions · text < 20 px at 1080p · controls outside the safe area · a second lime highlight · emoji · hard-coded hex outside `tokens.json`.
@@ -237,7 +237,7 @@ All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guide
 2. Build it inside `<Stage>` + `<Screen>` with design-system components; show a `HintBar`. Missing a component? Add it to the design system first.
 3. Check it in the gallery (`/?ah-gallery`) and in the full app; walk the Definition of Done (incl. 1, 2, 4 and 8 singers).
 
-**Screen specs:** [Shell](docs/screens/doc-8%20-%20Shell-Screen-Spec.md), [Library](docs/screens/doc-24%20-%20Library-Screen-Spec.md) and [Search Overlay](docs/screens/doc-25%20-%20Search-Overlay-Spec.md) are approved. The older specs (song select, search, who's singing, singing, settings) are in `docs/screens/superseded/`, tagged `superseded`: [UX Concept](docs/product/doc-1%20-%20UX-Concept.md) overrides them, and each is replaced when its screen is rebuilt. Results, player management, mic identify, first-run, loading and error states are described in the [UX Concept](docs/product/doc-1%20-%20UX-Concept.md).
+**Screen specs:** [Shell](docs/screens/doc-8%20-%20Shell-Screen-Spec.md), [Library](docs/screens/doc-24%20-%20Library-Screen-Spec.md), [Search Overlay](docs/screens/doc-25%20-%20Search-Overlay-Spec.md) and [Sing](docs/screens/doc-26%20-%20Sing-Screen-Spec.md) are approved. The older specs (song select, search, who's singing, singing, settings) are in `docs/screens/superseded/`, tagged `superseded`: [UX Concept](docs/product/doc-1%20-%20UX-Concept.md) overrides them, and each is replaced when its screen is rebuilt. Results, player management, mic identify, first-run, loading and error states are described in the [UX Concept](docs/product/doc-1%20-%20UX-Concept.md).
 
 **Legacy screens** (`ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `ConsoleSettingsDeck`, overlays; song select is mid-migration) still use the old Royal Indigo look; their specs are in `docs/screens/legacy/`. Don't extend that look; migrate a screen to its new spec when you change it substantially.
 
