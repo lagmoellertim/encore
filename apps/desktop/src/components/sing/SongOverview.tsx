@@ -42,6 +42,21 @@ export function SongOverview({
     return merged;
   }, [song]);
 
+  // Compute gold notes across all parts
+  const goldenNotes = useMemo(() => {
+    const gold: [number, number][] = [];
+    for (const part of song.parts) {
+      for (const line of part.lines) {
+        for (const note of line.notes) {
+          if (note.note_type === 'Golden') {
+            gold.push([note.start_ms, note.end_ms]);
+          }
+        }
+      }
+    }
+    return gold;
+  }, [song]);
+
   const handleClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       if (!onSeek) return;
@@ -79,35 +94,81 @@ export function SongOverview({
           backgroundColor: 'rgba(13, 11, 20, 0.68)',
         }}
       >
-        {/* Phrases */}
-        {phrases.map(([start, end], idx) => {
-          const leftPct = (start / totalMs) * 100;
-          const widthPct = Math.max(0.2, ((end - start) / totalMs) * 100);
-          const isPassed = end <= positionMs;
-          const isCurrent = start <= positionMs && end > positionMs;
+        {/* Layer 1: Coming (faint) phrases and gold notes across whole track */}
+        <div className="absolute inset-0 pointer-events-none">
+          {phrases.map(([start, end], idx) => {
+            const leftPct = (start / totalMs) * 100;
+            const widthPct = Math.max(0.2, ((end - start) / totalMs) * 100);
+            return (
+              <div
+                key={`faint-${idx}`}
+                className="absolute top-[3px] bottom-[3px] rounded-full"
+                style={{
+                  left: `${leftPct}%`,
+                  width: `${widthPct}%`,
+                  backgroundColor: 'rgba(245, 242, 250, 0.38)',
+                }}
+              />
+            );
+          })}
+          {goldenNotes.map(([start, end], idx) => {
+            const leftPct = (start / totalMs) * 100;
+            const widthPct = Math.max(0.15, ((end - start) / totalMs) * 100);
+            return (
+              <div
+                key={`gold-faint-${idx}`}
+                className="absolute top-[3px] bottom-[3px] rounded-sm"
+                style={{
+                  left: `${leftPct}%`,
+                  width: `${widthPct}%`,
+                  backgroundColor: 'rgba(255, 201, 77, 0.62)',
+                }}
+              />
+            );
+          })}
+        </div>
 
-          return (
-            <div
-              key={idx}
-              className="absolute top-[3px] bottom-[3px] rounded-full transition-colors"
-              style={{
-                left: `${leftPct}%`,
-                width: `${widthPct}%`,
-                backgroundColor: isPassed
-                  ? '#F5F2FA'
-                  : isCurrent
-                  ? 'rgba(245, 242, 250, 0.7)'
-                  : 'rgba(245, 242, 250, 0.38)',
-              }}
-            />
-          );
-        })}
-
-        {/* Passed progress mask */}
+        {/* Layer 2: Passed (solid) phrases and gold notes clipped to marker */}
         <div
-          className="absolute inset-y-0 left-0 bg-white/10 pointer-events-none"
+          className="absolute inset-y-0 left-0 overflow-hidden pointer-events-none"
           style={{ width: `${markerPct}%` }}
-        />
+        >
+          <div
+            className="relative h-full"
+            style={{ width: `${layout.w}px` }}
+          >
+            {phrases.map(([start, end], idx) => {
+              const leftPct = (start / totalMs) * 100;
+              const widthPct = Math.max(0.2, ((end - start) / totalMs) * 100);
+              return (
+                <div
+                  key={`solid-${idx}`}
+                  className="absolute top-[3px] bottom-[3px] rounded-full"
+                  style={{
+                    left: `${leftPct}%`,
+                    width: `${widthPct}%`,
+                    backgroundColor: '#F5F2FA',
+                  }}
+                />
+              );
+            })}
+            {goldenNotes.map(([start, end], idx) => {
+              const leftPct = (start / totalMs) * 100;
+              const widthPct = Math.max(0.15, ((end - start) / totalMs) * 100);
+              return (
+                <div
+                  key={`gold-solid-${idx}`}
+                  className="absolute top-[3px] bottom-[3px] rounded-sm"
+                  style={{
+                    left: `${leftPct}%`,
+                    width: `${widthPct}%`,
+                    backgroundColor: '#FFC94D',
+                  }}
+                />
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* White marker with dark border */}

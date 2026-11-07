@@ -118,7 +118,10 @@ export function SingScreen({ setup }: SingScreenProps) {
     if (!timeline?.gaps) return null;
     return (
       timeline.gaps.find(
-        (g) => positionMs >= g.start_ms && positionMs < g.end_ms && g.end_ms - positionMs > 4000
+        (g) =>
+          positionMs >= g.start_ms &&
+          positionMs < g.end_ms &&
+          (g.kind === 'outro' || g.end_ms - positionMs > 4000)
       ) || null
     );
   }, [timeline, positionMs]);
@@ -128,7 +131,7 @@ export function SingScreen({ setup }: SingScreenProps) {
     if (activeGap.kind === 'outro') {
       finish();
     } else {
-      seek(activeGap.end_ms - 3000);
+      seek(activeGap.landing_ms ?? (activeGap.end_ms - 3000));
     }
   }, [activeGap, finish, seek]);
 
@@ -185,6 +188,7 @@ export function SingScreen({ setup }: SingScreenProps) {
           layout={layout}
           song={setup.song}
           positionMs={positionMs}
+          timeline={timeline}
         />
 
         {/* Song Overview strip */}

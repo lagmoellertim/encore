@@ -2,8 +2,9 @@ import { useMemo } from 'react';
 import type { SingLayout } from './singLayout';
 import type { SongSummary, Song, SingTimeline } from '../../types';
 import type { SingerRatingState } from './useSingSession';
-import { ScoreCard } from '../../design-system';
+import { ScoreCard, InputGlyph } from '../../design-system';
 import type { MicColor, MicNumber } from '../../design-system/lib';
+import { useSettings } from '../../hooks/useSettings';
 
 export interface SingHudProps {
   layout: SingLayout;
@@ -28,6 +29,7 @@ function formatTime(ms: number): string {
 export function SingHud({
   layout,
   summary,
+  song,
   positionMs,
   durationMs,
   scores,
@@ -36,19 +38,37 @@ export function SingHud({
   timeline,
   onSkip,
 }: SingHudProps) {
+  const { settings } = useSettings();
   const { scoreBar } = layout;
 
   const timeStr = `${formatTime(positionMs)} / ${formatTime(durationMs)}`;
 
-  // Title fade: first 4 seconds
-  const showTitle = positionMs < 4000;
+  // Find start of the first sung note across all parts
+  const firstLineStartMs = useMemo(() => {
+    let minStart: number | null = null;
+    for (const p of song.parts) {
+      for (const l of p.lines) {
+        if (l.notes.length > 0 && (minStart === null || l.start_ms < minStart)) {
+          minStart = l.start_ms;
+        }
+      }
+    }
+    return minStart;
+  }, [song]);
 
-  // Skip offer
+  // Title: lower left for first 4 s, or until 1 s before first line
+  const showTitle =
+    positionMs < 4000 && (firstLineStartMs === null || firstLineStartMs - positionMs > 1000);
+
+  // Skip offer: gaps over 10s with > 4s left (or throughout outro)
   const activeGap = useMemo(() => {
     if (!timeline?.gaps) return null;
     return (
       timeline.gaps.find(
-        (g) => positionMs >= g.start_ms && positionMs < g.end_ms && g.end_ms - positionMs > 4000
+        (g) =>
+          positionMs >= g.start_ms &&
+          positionMs < g.end_ms &&
+          (g.kind === 'outro' || g.end_ms - positionMs > 4000)
       ) || null
     );
   }, [timeline, positionMs]);
@@ -61,11 +81,14 @@ export function SingHud({
       : 'Skip outro'
     : null;
 
+  const showRatings = settings.line_ratings !== false;
+  const reduceMotion = !!settings.reduce_motion;
+
   return (
     <>
       {/* Score Bar at top of safe area */}
       <div
-        className="absolute z-20 flex items-center justify-between pointer-events-none"
+        className="absolute z-20 flex items-stretch pointer-events-none"
         style={{
           left: scoreBar.x,
           top: scoreBar.y,
@@ -74,7 +97,7 @@ export function SingHud({
         }}
       >
         {/* Left: Score cards with 26px gap between parts */}
-        <div className="flex items-center gap-3">
+        <div className="flex-1 min-w-0 flex items-stretch gap-2.5 mr-4">
           {scoreBar.cards.map((card, idx) => {
             const micNum = card.singer.micNumber;
             const scoreData = scores[micNum];
@@ -83,49 +106,53 @@ export function SingHud({
             const isSilent = ratingData?.silent;
 
             return (
-              <div
-                key={idx}
-                className="flex items-center"
-                style={{ marginLeft: card.gapBefore ? 26 : 0 }}
-              >
-                <ScoreCard
-                  name={card.singer.name}
-                  mic={micNum as MicNumber}
-                  color={card.singer.color as MicColor}
-                  score={scoreData?.score ?? 0}
-                  rating={ratingData?.rating || undefined}
-                  ratingKey={ratingData?.id}
-                  narrow={card.isNarrow}
-                  dimmed={isMissing || isSilent}
-                  notScored={isMissing}
-                />
-              </div>
+              <ScoreCard
+                key={micNum || idx}
+                name={card.singer.name}
+                mic={micNum as MicNumber}
+                color={card.singer.color as MicColor}
+                score={scoreData?.score ?? 0}
+                rating={showRatings ? (ratingData?.rating || undefined) : undefined}
+                ratingKey={ratingData?.id}
+                narrow={card.isNarrow}
+                dimmed={isMissing || isSilent}
+                notScored={isMissing}
+                style={{ marginLeft: card.gapBefore ? 26 : undefined }}
+              />
             );
           })}
         </div>
 
         {/* Right: Time chip (158px width) */}
         <div
-          className="w-[158px] h-[52px] rounded-xl flex items-center justify-center font-sans font-bold text-white/90 text-xl tracking-wide select-none"
+          className="w-[158px] h-[88px] rounded-[24px] flex items-center justify-center font-display font-bold text-white/90 text-[23px] tabular-nums select-none flex-shrink-0"
           style={{
-            backgroundColor: 'rgba(13, 11, 20, 0.65)',
-            border: '1px solid rgba(245, 242, 250, 0.15)',
+            backgroundColor: 'rgba(13, 11, 20, 0.6)',
           }}
         >
           {timeStr}
         </div>
       </div>
 
-      {/* Title & Artist Lower Left (first 4s) */}
+      {/* Title & Artist Lower Left (first 4s, or until 1s before first line) */}
       <div
-        className={`absolute left-[96px] bottom-[56px] z-20 pointer-events-none transition-opacity duration-600 ${
-          showTitle ? 'opacity-100' : 'opacity-0'
-        }`}
+        className="absolute left-[96px] bottom-[56px] z-20 pointer-events-none"
+        style={{
+          opacity: showTitle ? 1 : 0,
+          transition: reduceMotion ? 'none' : 'opacity 600ms ease',
+          pointerEvents: 'none',
+        }}
       >
-        <h1 className="text-[64px] font-black text-white leading-none tracking-tight drop-shadow-md">
+        <h1
+          className="text-[64px] font-black text-white leading-none tracking-tight font-display"
+          style={{ textShadow: 'var(--text-edge)' }}
+        >
           {summary.title}
         </h1>
-        <p className="text-[32px] font-bold text-white/70 mt-2 drop-shadow">
+        <p
+          className="text-[32px] font-bold text-white/70 mt-2 font-sans"
+          style={{ textShadow: 'var(--text-edge)' }}
+        >
           {summary.artist}
         </p>
       </div>
@@ -135,11 +162,9 @@ export function SingHud({
         <button
           type="button"
           onClick={onSkip}
-          className="absolute right-[96px] bottom-[48px] z-20 flex items-center gap-3 px-5 py-3 rounded-full bg-[rgba(13,11,20,0.85)] border border-white/20 text-white font-bold text-xl hover:border-lime-400 cursor-pointer shadow-lg select-none"
+          className="absolute right-[96px] bottom-[48px] z-20 flex items-center gap-[14px] h-[64px] pl-[14px] pr-[26px] rounded-full bg-[rgba(13,11,20,0.86)] border border-white/15 text-white font-display font-extrabold text-[28px] hover:border-[var(--focus)] cursor-pointer shadow-lg select-none"
         >
-          <span className="w-7 h-7 rounded-full bg-[#39FF14] text-black text-base font-black flex items-center justify-center">
-            A
-          </span>
+          <InputGlyph action="confirm" size="m" tone="accent" decorative />
           <span>{skipLabel}</span>
         </button>
       ) : null}

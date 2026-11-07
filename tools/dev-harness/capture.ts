@@ -320,7 +320,6 @@ const screens: Record<string, Screen> = {
     ],
   },
   sing: {
-    library_size: 1,
     references: 'docs/screens/references/sing',
     customStart: async () => {
       const fixtureAudio = path.resolve('crates/karaoke-audio/tests/fixtures/synthesized_test.wav');
@@ -344,9 +343,19 @@ const screens: Record<string, Screen> = {
         'base64'
       );
       fs.writeFileSync(path.join(songDir, 'cover.png'), dummyCover);
-      fs.copyFileSync(fixtureAudio, path.join(songDir, 'audio.wav'));
 
-      const chartContent = `#TITLE:Sing Capture Song
+      const origWav = fs.readFileSync(fixtureAudio);
+      const header = Buffer.from(origWav.subarray(0, 44));
+      const pcm = origWav.subarray(44);
+      const repeats = 8;
+      const longPcm = Buffer.concat(Array(repeats).fill(pcm));
+      header.writeUInt32LE(36 + longPcm.length, 4);
+      header.writeUInt32LE(longPcm.length, 40);
+      const longWav = Buffer.concat([header, longPcm]);
+      const songAudioPath = path.join(songDir, 'audio.wav');
+      fs.writeFileSync(songAudioPath, longWav);
+
+      const chartContent = `#TITLE:000 Sing Capture Song
 #ARTIST:Aura Stars
 #MP3:audio.wav
 #COVER:cover.png
@@ -355,9 +364,12 @@ const screens: Record<string, Screen> = {
 #GENRE:Test
 #YEAR:2026
 #LANGUAGE:English
-: 0 8 21 NoteA
-- 8
-* 8 8 12 NoteC
+: 92 4 21 NoteA 
+: 96 4 23 NoteB 
+- 100
+* 200 4 12 GoldA 
+: 204 4 14 NoteC 
+- 208
 E
 `;
       fs.writeFileSync(path.join(songDir, '000 - Sing Capture Song.txt'), chartContent);
@@ -365,7 +377,7 @@ E
       return {
         data_dir: testDataDir,
         library_dir: testSongsDir,
-        fake_mics: [fixtureAudio],
+        fake_mics: [songAudioPath],
         rebuild: false,
       };
     },
@@ -387,12 +399,38 @@ E
       await tools.pressPad({ button: 'south', delay_ms: 100 });
       await tools.waitFor('get-ready screen', async () => (await tools.readScreen(false)).current_screen === 'get-ready');
 
-      await tools.pressPad({ button: 'south', delay_ms: 0 });
+      await tools.evalJs(`
+        const curRoute = window.__shell.route;
+        if (curRoute.screen === 'get-ready' && curRoute.summary) {
+          const res = await window.__TAURI_INTERNALS__.invoke('load_song_file', { filePath: curRoute.summary.path });
+          const song = res?.data ?? res;
+          const colors = ['cyan', 'pink', 'yellow', 'purple', 'orange', 'green', 'blue', 'red'];
+          const names = ['Ana', 'Ben', 'Chris', 'Dana', 'Eli', 'Fay', 'Gus', 'Hana'];
+          const eightSingers = names.map((name, i) => ({
+            player: { id: 'p' + (i + 1), name, color: colors[i] },
+            mic: { id: 'mic-' + (i + 1), number: i + 1, name: 'Mic ' + (i + 1), color: colors[i], channel: 1, deviceId: '', deviceName: '' },
+            trackNumber: (i < 4 ? 1 : 2),
+          }));
+          window.__shell.startSinging({
+            songId: curRoute.songId,
+            song,
+            summary: curRoute.summary,
+            singers: eightSingers,
+          });
+        }
+      `);
       await tools.waitFor('sing screen', async () => (await tools.readScreen(false)).current_screen === 'sing');
       await sleep(500);
     },
     steps: [
-      { name: 'sing-gameplay-1920x1080', act: size(1920, 1080) },
+      { name: 'sing-intro-prompt', act: size(1920, 1080) },
+      {
+        name: 'sing-gameplay-1920x1080',
+        act: async () => {
+          await tools.evalJs('window.__TAURI_INTERNALS__.invoke("sing_session_seek", { positionMs: 12400 })');
+          await tools.settle(300);
+        },
+      },
       {
         name: 'sing-paused',
         act: async () => {
@@ -408,23 +446,52 @@ E
         },
       },
       {
+        name: 'sing-break-prompt',
+        act: async () => {
+          await tools.evalJs('window.__TAURI_INTERNALS__.invoke("sing_session_seek", { positionMs: 17000 })');
+          await tools.settle(300);
+        },
+      },
+      {
+        name: 'sing-seek-backward',
+        act: async () => {
+          await tools.evalJs('window.__TAURI_INTERNALS__.invoke("sing_session_seek", { positionMs: 12000 })');
+          await tools.settle(300);
+        },
+      },
+      {
+        name: 'sing-overview-seek-75pct',
+        act: async () => {
+          await tools.evalJs(`
+            const ov = document.querySelector('[aria-label="Song progress overview"]');
+            if (ov) {
+              const rect = ov.getBoundingClientRect();
+              const evt = new MouseEvent('click', {
+                clientX: rect.left + rect.width * 0.75,
+                clientY: rect.top + rect.height * 0.5,
+                bubbles: true,
+              });
+              ov.dispatchEvent(evt);
+            }
+          `);
+          await tools.settle(300);
+        },
+      },
+      {
         name: 'size-1280x720',
         act: async () => {
-          await tools.evalJs('window.__TAURI_INTERNALS__.invoke("sing_session_seek", { positionMs: 2000 })');
           await size(1280, 720)();
         },
       },
       {
         name: 'size-1728x1117',
         act: async () => {
-          await tools.evalJs('window.__TAURI_INTERNALS__.invoke("sing_session_seek", { positionMs: 2000 })');
           await size(1728, 1117)();
         },
       },
       {
         name: 'size-2560x1080',
         act: async () => {
-          await tools.evalJs('window.__TAURI_INTERNALS__.invoke("sing_session_seek", { positionMs: 2000 })');
           await size(2560, 1080)();
         },
       },

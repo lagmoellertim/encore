@@ -145,6 +145,13 @@ export function useSingSession(setup: SingSetup) {
     try {
       await singSessionSeek(posMs);
       setPositionMs(posMs);
+      setRatings((prev) => {
+        const next: Record<number, SingerRatingState> = {};
+        for (const [k, v] of Object.entries(prev)) {
+          next[Number(k)] = { ...v, rating: null, silent: false };
+        }
+        return next;
+      });
     } catch (err) {
       console.warn('[useSingSession] singSessionSeek failed:', err);
     }
@@ -280,6 +287,21 @@ export function useSingSession(setup: SingSetup) {
         ...prev,
         [event.mic_number]: event.frame,
       }));
+      if (event.frame.is_voicing) {
+        setRatings((prev) => {
+          const cur = prev[event.mic_number];
+          if (cur?.silent) {
+            return {
+              ...prev,
+              [event.mic_number]: {
+                ...cur,
+                silent: false,
+              },
+            };
+          }
+          return prev;
+        });
+      }
     }).then((un) => {
       unlistenFrame = un;
     });
@@ -297,15 +319,34 @@ export function useSingSession(setup: SingSetup) {
     listenSingLineEnd((event) => {
       if (!active) return;
       const r = event.rating ? (event.rating.toLowerCase() as Rating) : null;
+      const id = Date.now();
       setRatings((prev) => ({
         ...prev,
         [event.mic_number]: {
           rating: r,
           untilMs: performance.now() + 1600,
-          id: Date.now(),
+          id,
           silent: event.silent,
         },
       }));
+      if (r) {
+        setTimeout(() => {
+          if (!active) return;
+          setRatings((prev) => {
+            const cur = prev[event.mic_number];
+            if (cur && cur.id === id) {
+              return {
+                ...prev,
+                [event.mic_number]: {
+                  ...cur,
+                  rating: null,
+                },
+              };
+            }
+            return prev;
+          });
+        }, 1600);
+      }
     }).then((un) => {
       unlistenLineEnd = un;
     });
