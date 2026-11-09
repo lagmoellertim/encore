@@ -1,7 +1,7 @@
 import { createElement, useEffect, useState, useRef, useCallback, type HTMLAttributes, type ReactNode } from 'react';
 import { cx, type MicColor, type MicNumber } from '../lib';
 import { Icon, type IconProps } from './foundations';
-import { ScopeProvider, useAction } from '../../input';
+import { ScopeProvider, useAction, useInputDevice } from '../../input';
 import { useSettings } from '../../hooks/useSettings';
 import { MicTag } from './people';
 import { Segmented } from './controls';
@@ -654,7 +654,7 @@ export function SingerPicker({
   focusedIndex: controlledFocusedIndex,
   onFocusChange,
   overlay = true,
-  mode = 'list',
+  mode,
   onModeChange,
   className,
 }: SingerPickerProps) {
@@ -712,11 +712,11 @@ function SingerPickerInner({
   onClose,
   focusedIndex: controlledFocusedIndex,
   onFocusChange,
-  mode: propMode = 'list',
+  mode: propMode,
   onModeChange,
   className,
 }: Omit<SingerPickerProps, 'overlay'>) {
-  const [internalMode, setInternalMode] = useState<'list' | 'typing'>(propMode);
+  const [internalMode, setInternalMode] = useState<'list' | 'typing'>(propMode ?? 'list');
   const effectiveMode = propMode ?? internalMode;
 
   const setMode = useCallback((m: 'list' | 'typing') => {
@@ -770,19 +770,24 @@ function SingerPickerInner({
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (effectiveMode !== 'list') return;
-    const listEl = listRef.current;
-    if (!listEl) return;
-    const focusedEl = listEl.querySelector<HTMLElement>('.ah-singer-picker-row.ah-focused, .ah-singer-picker-row.is-focused');
-    if (!focusedEl) return;
+    const scrollFocused = () => {
+      const listEl = listRef.current;
+      if (!listEl) return;
+      const focusedEl = listEl.querySelector<HTMLElement>('.ah-singer-picker-row.ah-focused, .ah-singer-picker-row.is-focused');
+      if (!focusedEl) return;
 
-    const listRect = listEl.getBoundingClientRect();
-    const itemRect = focusedEl.getBoundingClientRect();
-    if (itemRect.bottom > listRect.bottom) {
-      listEl.scrollTop += itemRect.bottom - listRect.bottom + 12;
-    } else if (itemRect.top < listRect.top) {
-      listEl.scrollTop -= listRect.top - itemRect.top + 12;
-    }
-  }, [effectiveFocusIndex, effectiveMode]);
+      const listRect = listEl.getBoundingClientRect();
+      const itemRect = focusedEl.getBoundingClientRect();
+      if (itemRect.bottom > listRect.bottom) {
+        listEl.scrollTop += itemRect.bottom - listRect.bottom + 12;
+      } else if (itemRect.top < listRect.top) {
+        listEl.scrollTop -= listRect.top - itemRect.top + 12;
+      }
+    };
+    scrollFocused();
+    const id = setTimeout(scrollFocused, 20);
+    return () => clearTimeout(id);
+  }, [effectiveFocusIndex, effectiveMode, names]);
 
   // Typing state for sheet mode
   const [typedText, setTypedText] = useState('');
@@ -942,6 +947,9 @@ function SingerPickerInner({
     return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [effectiveMode, typedText, cursor, onSelectName, setMode]);
 
+  const { glyphDevice } = useInputDevice();
+  const isPad = glyphDevice === 'pad' || propMode === 'typing';
+
   // Fallback keyboard listener for list mode
   useEffect(() => {
     if (effectiveMode !== 'list') return;
@@ -965,11 +973,22 @@ function SingerPickerInner({
       } else if (e.key === 'Enter') {
         e.stopPropagation();
         confirmFocusedRow();
+      } else if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose?.();
+      } else if (effectiveFocusIndex === 1 + names.length) {
+        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') {
+          e.stopPropagation();
+          setMode('typing');
+          const res = capitalizeAsTyped('', 0, e.key);
+          setTypedText(res.newText);
+          setCursor(res.newCursor);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [effectiveMode, effectiveFocusIndex, diffIndex, handleDiffChange, setFocusIndex, confirmFocusedRow]);
+  }, [effectiveMode, effectiveFocusIndex, diffIndex, handleDiffChange, setFocusIndex, confirmFocusedRow, onClose, names.length, setMode]);
 
   const handleOskKeyPress = (k: KeyItem) => {
     if (k.id === 'done') {
@@ -1003,7 +1022,11 @@ function SingerPickerInner({
 
   if (effectiveMode === 'typing') {
     return (
-      <div className={cx('ah-singer-picker', 'is-sheet', className)} role="dialog" aria-label="Type a name">
+      <div
+        className={cx('ah-singer-picker', isPad && 'is-sheet', className)}
+        role="dialog"
+        aria-label="Type a name"
+      >
         <h2 className="ah-singer-picker-title">
           {mic != null ? <MicTag mic={mic} color={color} variant="number" size={48} /> : null}
           <span>Type a name</span>
@@ -1014,12 +1037,18 @@ function SingerPickerInner({
           <span>{typedText ? typedText.slice(cursor) : <span className="ah-singer-picker-placeholder">Type a name</span>}</span>
           <span className="ah-singer-picker-count">{typedText.length} / 24</span>
         </div>
-        <OnScreenKeyboard
-          ref={oskRef}
-          onKeyPress={handleOskKeyPress}
-          focused={true}
-          className="ah-singer-picker-kb"
-        />
+        {isPad ? (
+          <OnScreenKeyboard
+            ref={oskRef}
+            onKeyPress={handleOskKeyPress}
+            focused={true}
+            className="ah-singer-picker-kb"
+          />
+        ) : (
+          <div className="text-[22px] text-white/70 py-6">
+            Type on your keyboard. Enter confirms, Esc goes back to the list.
+          </div>
+        )}
       </div>
     );
   }

@@ -28,6 +28,7 @@ import { SoundCard } from './SoundCard';
 import { GetReadyOverlays } from './GetReadyOverlays';
 import { useGetReadyFocus } from './useGetReadyFocus';
 import { useGetReadyPreview } from './useGetReadyPreview';
+import { gameSound } from '../../audio/gameAudio';
 
 export interface GetReadyContextValue {
   openPicker: (slot: GetReadySlot) => void;
@@ -270,16 +271,32 @@ export function GetReadyScreen({
     setupSave(newSlots).catch(console.warn);
   }, []);
 
+  // Overlays state
+  const [pickerSlotMicNumber, setPickerSlotMicNumber] = useState<number | null>(null);
+  const [pickerAfterAdd, setPickerAfterAdd] = useState<boolean>(false);
+  const [addListPartIndex, setAddListPartIndex] = useState<number | null>(null);
+
   const handleRemoveSlot = useCallback(
     (micNumber: number) => {
       const target = slots.find((s) => s.mic_number === micNumber);
+      const partIdx = target ? target.part_index : 0;
       const newSlots = slots.filter((s) => s.mic_number !== micNumber);
       updateSlots(newSlots);
 
       const singerName = target?.singer ? target.singer : 'Guest';
       addToast(`Mic ${micNumber} (${singerName}) removed from this song.`, { type: 'info' });
+
+      // Focus to the next slot in the column, or + Add a mic
+      const partSlots = newSlots.filter((s) => s.part_index === partIdx);
+      if (partSlots.length > 0) {
+        setFocusedId(`slot:${partSlots[0].mic_number}`);
+      } else if (hasFreeMics) {
+        setFocusedId(`add:${partIdx}`);
+      } else {
+        setFocusedId('start');
+      }
     },
-    [slots, updateSlots, addToast]
+    [slots, updateSlots, addToast, hasFreeMics]
   );
 
   // 6. Settings for guide vocal volume
@@ -328,7 +345,9 @@ export function GetReadyScreen({
   const handleSelectSlot = useCallback(
     (micNumber: number) => {
       stopPreview();
-      // Placeholder: Singer picker opens in follow-up subtask bd-p2.28.5
+      setPickerSlotMicNumber(micNumber);
+      setPickerAfterAdd(false);
+      setAddListPartIndex(null);
     },
     [stopPreview]
   );
@@ -336,10 +355,66 @@ export function GetReadyScreen({
   const handleSelectAdd = useCallback(
     (partIndex: number) => {
       stopPreview();
-      // Placeholder: Add a mic list opens in follow-up subtask bd-p2.28.5
+      setAddListPartIndex(partIndex);
+      setPickerSlotMicNumber(null);
+      setPickerAfterAdd(false);
     },
     [stopPreview]
   );
+
+  const handleAddMicToPart = useCallback(
+    (micNumber: number, partIndex: number) => {
+      stopPreview();
+      gameSound.playConfirm();
+      const newSlot: GetReadySlot = {
+        mic_number: micNumber,
+        part_index: partIndex,
+        singer: null,
+        difficulty: 'normal',
+      };
+      const newSlots = [...slots, newSlot].sort((a, b) => a.mic_number - b.mic_number);
+      updateSlots(newSlots);
+      setAddListPartIndex(null);
+      setPickerSlotMicNumber(micNumber);
+      setPickerAfterAdd(true);
+    },
+    [stopPreview, slots, updateSlots]
+  );
+
+  const handleCloseOverlay = useCallback(() => {
+    setPickerSlotMicNumber(null);
+    setPickerAfterAdd(false);
+    setAddListPartIndex(null);
+  }, []);
+
+  // Test and capture helpers
+  useEffect(() => {
+    (window as any).__getReady = {
+      openPicker: (micNumber: number, afterAdd = false) => {
+        stopPreview();
+        setPickerSlotMicNumber(micNumber);
+        setPickerAfterAdd(afterAdd);
+        setAddListPartIndex(null);
+      },
+      openAddList: (partIndex: number) => {
+        stopPreview();
+        setAddListPartIndex(partIndex);
+        setPickerSlotMicNumber(null);
+        setPickerAfterAdd(false);
+      },
+      addMic: (micNumber: number, partIndex: number) => {
+        handleAddMicToPart(micNumber, partIndex);
+      },
+      closeOverlays: () => {
+        setPickerSlotMicNumber(null);
+        setPickerAfterAdd(false);
+        setAddListPartIndex(null);
+      },
+    };
+    return () => {
+      delete (window as any).__getReady;
+    };
+  }, [stopPreview, handleAddMicToPart]);
 
   // Start singing handler
   const handleStart = useCallback(() => {
@@ -468,6 +543,9 @@ export function GetReadyScreen({
     back();
   }, [stopPreview, back]);
 
+  const isOverlayOpen = pickerSlotMicNumber !== null || addListPartIndex !== null;
+  const overlayType = pickerSlotMicNumber !== null ? 'picker' : addListPartIndex !== null ? 'add-list' : null;
+
   // Focus management
   const { focusedId, setFocusedId, hints } = useGetReadyFocus({
     slots,
@@ -485,7 +563,8 @@ export function GetReadyScreen({
     onSelectSlot: handleSelectSlot,
     onSelectAdd: handleSelectAdd,
     onBack: handleBack,
-    isOverlayOpen: false,
+    isOverlayOpen,
+    overlayType,
   });
 
   const contextValue: GetReadyContextValue = useMemo(
@@ -519,7 +598,7 @@ export function GetReadyScreen({
                 mics={mics}
                 levels={levels}
                 hasFreeMics={hasFreeMics}
-                focusedId={focusedId}
+                focusedId={isOverlayOpen ? '' : focusedId}
                 onFocus={setFocusedId}
                 onSelectSlot={handleSelectSlot}
                 onRemoveSlot={handleRemoveSlot}
@@ -532,7 +611,7 @@ export function GetReadyScreen({
                 partsCount={parts.length > 0 ? parts.length : 1}
                 currentKey={currentKey}
                 lastKey={lastKey}
-                focusedId={focusedId}
+                focusedId={isOverlayOpen ? '' : focusedId}
                 onKeyChange={setCurrentKey}
                 onStart={handleStart}
                 onFocus={setFocusedId}
@@ -544,7 +623,19 @@ export function GetReadyScreen({
               />
             </div>
 
-            <GetReadyOverlays />
+            <GetReadyOverlays
+              pickerSlotMicNumber={pickerSlotMicNumber}
+              pickerAfterAdd={pickerAfterAdd}
+              addListPartIndex={addListPartIndex}
+              slots={slots}
+              parts={parts}
+              mics={mics}
+              levels={levels}
+              onUpdateSlots={updateSlots}
+              onRemoveSlot={handleRemoveSlot}
+              onAddMicToPart={handleAddMicToPart}
+              onClose={handleCloseOverlay}
+            />
           </Screen>
         </div>
       </GetReadyContext.Provider>
