@@ -318,13 +318,6 @@ export function useSingSession(setup: SingSetup) {
     finishedRef.current = false;
     const settings = settingsRef.current;
 
-    const diff: Difficulty =
-      settings.default_difficulty === 'strict' || settings.default_difficulty === 'hard'
-        ? 'hard'
-        : settings.default_difficulty === 'easy'
-        ? 'easy'
-        : 'normal';
-
     const slots: SingSlotConfig[] = setup.slots
       ? setup.slots
       : setup.singers.map((s, idx) => {

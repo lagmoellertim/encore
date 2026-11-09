@@ -442,7 +442,6 @@ export type ScoreStats = {
 };
 
 export type Settings = {
-	default_difficulty?: Difficulty,
 	video_default?: boolean,
 	reduce_motion?: boolean,
 	confirm_button?: ConfirmButton,
@@ -455,7 +454,6 @@ export type Settings = {
 };
 
 export type SettingsPatch = {
-	default_difficulty: Difficulty | null,
 	video_default: boolean | null,
 	reduce_motion: boolean | null,
 	confirm_button: ConfirmButton | null,

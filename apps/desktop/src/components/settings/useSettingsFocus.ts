@@ -2,7 +2,7 @@ import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useAction } from '../../input';
 import { useShell } from '../../shell/ShellContext';
 import { stepMicColor, useInputDevice, type Hint, type IconName } from '../../design-system';
-import type { FullSettings, Difficulty } from '../../hooks/useSettings';
+import type { FullSettings } from '../../hooks/useSettings';
 import { gameSound } from '../../audio/gameAudio';
 import {
   micSetColor,
@@ -37,7 +37,7 @@ export const SECTIONS: SectionDef[] = [
     id: 'gameplay',
     label: 'Gameplay',
     icon: 'star',
-    help: 'Difficulty, lanes and the messages you see while singing.',
+    help: 'Lanes and the messages you see while singing.',
   },
   {
     id: 'display',
@@ -238,11 +238,6 @@ export function useSettingsFocus({
       ],
       2: [
         {
-          label: 'Difficulty',
-          help: 'For every singer, until Get Ready lets each singer choose.',
-          kind: 'segmented',
-        },
-        {
           label: 'Lanes',
           help: 'One lane per part of the song, or one per mic.',
           kind: 'picker',
@@ -368,12 +363,6 @@ export function useSettingsFocus({
       } else if (selectedSection === 2) {
         // Gameplay
         if (currentRowIndex === 0) {
-          // Difficulty
-          const diffs: Difficulty[] = ['easy', 'normal', 'hard'];
-          const curIdx = Math.max(0, diffs.indexOf(settings.default_difficulty));
-          const nextIdx = Math.max(0, Math.min(diffs.length - 1, curIdx + delta));
-          if (nextIdx !== curIdx) onSave({ default_difficulty: diffs[nextIdx] });
-        } else if (currentRowIndex === 1) {
           // Lanes
           const curIdx = settings.lane_mode === 'mic' ? 1 : 0;
           const nextIdx = (curIdx + delta + 2) % 2;
