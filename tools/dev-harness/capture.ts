@@ -1061,6 +1061,128 @@ E
       },
     ],
   },
+  'get-ready': {
+    library_size: 60,
+    references: 'docs/screens/references/get-ready',
+    mustFillWindow: ['.ah-screen-color-bg'],
+    steps: [
+      {
+        name: 'duet-2-mics-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs(`window.__shell.openTab('library')`);
+          await tools.settle();
+          await tools.evalJs(`
+            const duet = (window.__shell.songs || []).find(s => s.is_duet) || window.__shell.songs?.[0];
+            if (duet) {
+              window.__shell.openGetReady(duet.id, duet);
+            }
+            window.__setConfiguredMics([
+              { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
+              { number: 2, device_id: 'usb:2', device_name: 'USB Audio Device (2)', channel: 1, color: 'pink', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: false },
+            ]);
+            window.__setMicLevels({ 1: 0.65, 2: 0.35 });
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'solo-1920x1080',
+        act: async () => {
+          await tools.evalJs(`
+            const solo = (window.__shell.songs || []).find(s => !s.is_duet) || window.__shell.songs?.[0];
+            if (solo) {
+              window.__shell.openGetReady(solo.id, solo);
+            }
+            window.__setConfiguredMics([
+              { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
+              { number: 2, device_id: 'usb:2', device_name: 'USB Audio Device (2)', channel: 1, color: 'pink', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: false },
+            ]);
+            window.__setMicLevels({ 1: 0.65, 2: 0.35 });
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'three-parts-1920x1080',
+        act: async () => {
+          await tools.evalJs(`
+            const trio = (window.__shell.songs || []).find(s => s.parts > 2) || (window.__shell.songs || []).find(s => s.is_duet) || window.__shell.songs?.[0];
+            if (trio) {
+              window.__shell.openGetReady(trio.id, trio);
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: '0-mics',
+        act: async () => {
+          await tools.evalJs(`
+            window.__setConfiguredMics([]);
+            window.__setMicLevels({});
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: '8-mics',
+        act: async () => {
+          await tools.evalJs(`
+            const colors = ['cyan', 'pink', 'yellow', 'purple', 'orange', 'green', 'blue', 'red'];
+            window.__setConfiguredMics(colors.map((c, i) => ({
+              number: i + 1,
+              device_id: 'scarlett:1',
+              device_name: 'Scarlett 18i20',
+              channel: i + 1,
+              color: c,
+              gain: 1,
+              connected: true,
+              status: 'connected',
+              latency_ms: 20,
+              calibrated: true,
+            })));
+            window.__setMicLevels({ 1: 0.7, 2: 0.4, 3: 0.5, 4: 0.2 });
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'missing-mic',
+        act: async () => {
+          await tools.evalJs(`
+            window.__setConfiguredMics([
+              { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
+              { number: 2, device_id: 'usb:2', device_name: 'USB Audio Device (2)', channel: 1, color: 'pink', gain: 1, connected: false, status: 'missing', latency_ms: 45, calibrated: false },
+            ]);
+            window.__setMicLevels({ 1: 0.65 });
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'size-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'size-1728x1117',
+        act: async () => {
+          await size(1728, 1117)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'size-2560x1080',
+        act: async () => {
+          await size(2560, 1080)();
+          await tools.settle();
+        },
+      },
+    ],
+  },
 };
 
 /** Shows the final state of every transition, which a hidden window would otherwise never reach. */

@@ -91,6 +91,28 @@ export function SingScreen({ setup }: SingScreenProps) {
 
   const layoutSingers: LayoutSinger[] = useMemo(() => {
     const numSongParts = setup.song.parts?.length || 1;
+    if (setup.slots) {
+      return setup.slots.map((s) => {
+        const matchingSinger = setup.singers?.find((si) => {
+          const micNum =
+            si.mic && typeof (si.mic as any).number === 'number'
+              ? (si.mic as any).number
+              : si.mic?.id?.match(/\d+/)
+              ? parseInt(si.mic.id.match(/\d+/)![0], 10)
+              : undefined;
+          return micNum === s.mic_number;
+        });
+        const partIndex = Math.min(Math.max(0, s.part_index), numSongParts - 1);
+        const name = s.singer.type === 'named' ? s.singer.name : 'Guest';
+        const color = matchingSinger?.player?.color || matchingSinger?.mic?.color || 'cyan';
+        return {
+          micNumber: s.mic_number,
+          partIndex,
+          name,
+          color,
+        };
+      });
+    }
     return setup.singers.map((s, idx) => {
       const micNum =
         s.mic && typeof (s.mic as any).number === 'number'
@@ -107,7 +129,7 @@ export function SingScreen({ setup }: SingScreenProps) {
         color: s.player?.color || s.mic?.color || 'cyan',
       };
     });
-  }, [setup.singers, setup.song.parts]);
+  }, [setup.slots, setup.singers, setup.song.parts]);
 
   const layoutParts: LayoutPart[] = useMemo(() => {
     if (setup.song.parts && setup.song.parts.length > 0) {

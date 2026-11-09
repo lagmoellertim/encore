@@ -16,7 +16,8 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
         case 'SWITCH_TAB': {
           if (
             currentScreen === 'library' ||
-            currentScreen === 'settings'
+            currentScreen === 'settings' ||
+            currentScreen === 'get-ready'
           ) {
             return {
               ...state,
@@ -29,7 +30,11 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
         }
 
         case 'OPEN_GET_READY': {
-          if (currentScreen === 'library' || currentScreen === 'results') {
+          if (
+            currentScreen === 'library' ||
+            currentScreen === 'results' ||
+            currentScreen === 'get-ready'
+          ) {
             const from =
               transition.from ??
               (state.overlays[state.overlays.length - 1] === 'search' ? 'search' : 'library');
