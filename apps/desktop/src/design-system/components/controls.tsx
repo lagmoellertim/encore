@@ -4,6 +4,7 @@ import { clamp, cx, MIC_COLORS, micColor, type Device, type GlyphAction, type Mi
 import { IconButton } from './actions';
 import { Icon, type IconName, type IconProps } from './foundations';
 import { InputGlyph } from './input';
+import { PreviewIndicator } from './songs';
 
 export interface SegmentedProps {
   options: (string | { label: string; description?: string })[];
@@ -718,4 +719,109 @@ export function InputGrid({
     </div>
   );
 }
+
+export interface SoundRowProps {
+  /** 'value' (label + note over stepper/slider) or 'transport' (preview 88px row) */
+  variant?: 'value' | 'transport';
+  label?: string;
+  sub?: ReactNode;
+  focused?: boolean;
+  onFocus?: () => void;
+  onClick?: () => void;
+  /** Transport form only: whether preview is playing */
+  playing?: boolean;
+  onTogglePlay?: () => void;
+  /** Value form only: control element (Stepper or Slider) */
+  children?: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+}
+
+/**
+ * SoundRow: an inset row on the screen color (rgba(13,11,20,.5), radius 22, no background change on focus).
+ * Value form: label and note on one line over a full-width Stepper or Slider.
+ * Transport form (88 px): a filled play glyph in a white circle, or a filled pause glyph in a lime circle
+ * with PreviewIndicator bars at the right while playing.
+ */
+export function SoundRow({
+  variant = 'value',
+  label,
+  sub,
+  focused,
+  onFocus,
+  onClick,
+  playing = false,
+  onTogglePlay,
+  children,
+  className,
+  style,
+}: SoundRowProps) {
+  if (variant === 'transport') {
+    const isPlaying = playing;
+    const playTitle = label || (isPlaying ? 'Stop preview' : 'Preview');
+    return (
+      <div
+        className={cx(
+          'ah-soundrow',
+          'is-transport',
+          isPlaying && 'is-playing',
+          focused && 'is-focused ah-focused',
+          className,
+        )}
+        style={style}
+        role="button"
+        tabIndex={0}
+        onClick={() => {
+          onFocus?.();
+          onTogglePlay ? onTogglePlay() : onClick?.();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onFocus?.();
+            onTogglePlay ? onTogglePlay() : onClick?.();
+          }
+        }}
+        aria-label={playTitle}
+      >
+        <span className="ah-soundrow-disc" aria-hidden="true">
+          <Icon name={isPlaying ? 'pause' : 'play'} size={22} filled />
+        </span>
+        <div className="ah-soundrow-text">
+          <b className="ah-soundrow-title">{playTitle}</b>
+          {sub ? <span className="ah-soundrow-sub">{sub}</span> : null}
+        </div>
+        {isPlaying ? (
+          <PreviewIndicator label="" playing={true} className="ah-soundrow-ind" />
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={cx(
+        'ah-soundrow',
+        'is-value',
+        focused && 'is-focused ah-focused',
+        className,
+      )}
+      style={style}
+      onClick={onFocus}
+    >
+      <div className="ah-soundrow-header">
+        <b className="ah-soundrow-label">{label}</b>
+        {sub ? (
+          <span className={cx('ah-soundrow-sub', typeof sub === 'string' && sub.includes('%') && 'is-val')}>
+            {sub}
+          </span>
+        ) : null}
+      </div>
+      <div className="ah-soundrow-control">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 
