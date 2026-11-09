@@ -73,7 +73,6 @@ safe 96 ┌───────────────────────
 | --- | --- |
 | `Slider` (0–100 %, steps of 10, value shown) | Volumes, mic input level |
 | `Picker` (‹ value › with dots, wraps) | Lanes, Window mode, a mic's interface and input |
-| `Segmented tone="accent"` | Difficulty |
 | `Toggle` | On/off settings |
 | `Stepper` | Mic latency in ms |
 | `MicColorPicker` (new) | Mic color |
@@ -158,7 +157,6 @@ Moving the UI sounds slider plays the focus sound at the new volume.
 
 | Row | Control | Setting |
 | --- | --- | --- |
-| Difficulty | `Segmented` Easy · Normal · Hard | `default_difficulty`. Help: "For every singer, until Get Ready lets each singer choose." |
 | Lanes | `Picker` Per part · Per mic | `lane_mode` |
 | Line rating messages | `Toggle` | `line_ratings` |
 
@@ -322,7 +320,7 @@ On rows, Ⓑ Back means "to the sections".
 ## Copy
 
 - Sections: "Mics", "Audio", "Gameplay", "Display", "Library", "About".
-- Rows: "Mic 1" … "Add a mic", "Calibrate latency", "Input", "Color", "Input level", "Latency", "Remove mic"; "Music volume", "UI sounds"; "Difficulty", "Lanes", "Line rating messages"; "Music videos", "Window mode", "Reduce motion"; "Song folders", "312 songs", "Default", "Add folder", "Rescan library"; "Version".
+- Rows: "Mic 1" … "Add a mic", "Calibrate latency", "Input", "Color", "Input level", "Latency", "Remove mic"; "Music volume", "UI sounds"; "Lanes", "Line rating messages"; "Music videos", "Window mode", "Reduce motion"; "Song folders", "312 songs", "Default", "Add folder", "Rescan library"; "Version".
 - Values: "Easy", "Normal", "Hard"; "Per part", "Per mic"; "Windowed", "Fullscreen"; "Input 1"; "Off"; "45 ms"; "Not connected", "Needs identifying"; color names as in the design system ("Red", "Blue", …).
 - Help lines (one per row, shown in the help panel):
   - Mic row: "USB Audio Device (2), input 1. Open it to change its color, level or latency."
@@ -333,9 +331,8 @@ On rows, Ⓑ Back means "to the sections".
   - Calibrate latency: "Measure how late every mic hears the music, so your singing lines up. Takes about 10 seconds."
   - Latency: "Set by Calibrate latency. Change it only if your singing still shows up early or late. Shared by every mic on USB Audio Device (2)."
   - Remove mic: "The input becomes free again."
-  - Music volume: "How loud the song plays. The guide vocal is set in the pause menu."
+  - Music volume: "How loud the song plays. The guide vocal is set on Get Ready and in the pause menu."
   - UI sounds: "Sounds when you move around and choose."
-  - Difficulty: "For every singer, until Get Ready lets each singer choose."
   - Lanes: "One lane per part of the song, or one per mic."
   - Line rating messages: "Good, Great! and Perfect! after each line."
   - Music videos: "Play a song's video behind the lyrics when it has one."
@@ -378,9 +375,9 @@ Applied on 2026-11-07, when this spec was approved, except where noted.
 3. The global latency setting is removed; each device's latency is set on its mics. *(product owner, 2026-11-07)*
 4. The spec comes with an interactive prototype. *(product owner, 2026-11-07)*
 5. Each mic opens a page instead of all mic settings being rows in the list, so the Mics list stays one row per mic.
-6. UI sounds is one slider where 0 is off; the separate mute setting goes. Guide vocal is only set in the pause menu. *(product owner, 2026-11-07)*
+6. UI sounds is one slider where 0 is off; the separate mute setting goes. Guide vocal is set in the pause menu *(product owner, 2026-11-07)* and on Get Ready *(2026-11-09, [Get Ready spec](doc-29%20-%20Get-Ready-Screen-Spec.md))*, never here.
 7. Add folder uses the system folder dialog, which needs a mouse or keyboard. That's fine: folders are set up once, and the app already has a default folder (`Music/AuraKaraoke`). *(product owner, 2026-11-07)*
-8. Difficulty stays one setting for everyone until Get Ready has per-singer difficulty.
+8. Difficulty is per singer on Get Ready, where a new slot starts on Normal, so Settings has no Difficulty row and `default_difficulty` goes *(2026-11-09, [Get Ready spec](doc-29%20-%20Get-Ready-Screen-Spec.md) decision 26)*. Until Get Ready is built, the row stays in the app.
 9. Back goes one level at a time: rows → sections → Library. Left can't always reach the sections, because it changes values.
 10. Window mode is Windowed or Fullscreen; fullscreen is always borderless. *(product owner asked for window options, 2026-11-07)*
 11. No output device choice in Phase 2: the app follows the system default. It stays in the concept for later, for setups where the default isn't the speakers the party hears (a headset for calls while the TV plays over HDMI, or a virtual device for streaming).

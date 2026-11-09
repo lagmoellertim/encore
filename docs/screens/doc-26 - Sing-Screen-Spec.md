@@ -45,7 +45,7 @@ Full-bleed inside `<Stage>`, with no header and no hint bar during the song. Con
 
 - **With a video:** the whole picture always shows, fitted and never zoomed or cropped, over the soft blur. Its edges fade into the blur over 28 px, on the sides that have empty space.
 - **Soft blur:** the same video, scaled to cover the screen, at the look of a 26 px blur and 55% brightness. Each frame blends into the last at about 5%, so a hard cut fades at the sides over about a second instead of flashing. Build it from a small copy of the frame or `VideoCanvas`'s shader, not a large CSS blur (guidelines §9).
-- **With no video, or video off in Get Ready:** the song's cover, blurred the same way and still.
+- **With no video, or videos off in Settings:** the song's cover, blurred the same way and still.
 - **Over either:** a scrim of 8%, no more. The video stays visible, and everything on it carries its own contrast.
 
 **Score bar.** Top of the safe area, 88 px high, full safe width.
@@ -131,7 +131,7 @@ Centered `Menu` over the 86% pause scrim. Width 680 px. The song and video stop.
 | Resume (primary) | Resumes with the count-in |
 | Restart song | Asks first |
 | Key ‹ −2 › | Left/Right change it, −6 to +6. Applies when you resume, from the start of the current line. A note under the menu says so while it differs |
-| Guide vocal ‹ ▬▬ › | Left/Right change it in 10% steps, from 0 to 100%. Only shown when the song has a separate vocal track. It's one saved level for all songs, so turning it off stays off in the next song until someone turns it up |
+| Guide vocal ‹ ▬▬ › | Left/Right change it in 10% steps, from 0 to 100%. Only shown when the song has a separate vocal track. It's one saved level for all songs, also set on Get Ready ([Get Ready spec](doc-29%20-%20Get-Ready-Screen-Spec.md)), so turning it off stays off in the next song until someone turns it up |
 | End song | Saves the score and goes to Results |
 | Quit to library | Asks first, then saves nothing |
 
@@ -246,7 +246,7 @@ Everything is reachable by pad alone and keyboard alone. The mouse is a convenie
 | Song starts | The intro plays with the title. Nothing else appears until the first line nears |
 | Mic missing at the start | Its card shows "Not scored" from the start, with no auto-pause |
 | No mic on a part | Dim lane and dimmed lyrics |
-| No mics at all | No cards. Lanes are dim, and the song plays with the overview and time |
+| No mics at all | No cards. Lanes are dim, and the song plays with the overview and time. Get Ready's Start is always enabled, so this is how "just play the song" looks |
 | Video fails to play | The no-video background, with no message |
 | Song has no vocal track | No Guide vocal row |
 | Long name | One line with an ellipsis |
@@ -338,7 +338,7 @@ Product owner's decisions in bd-p2.9:
 12. A part with no mic gets a dim lane.
 13. Song title lower left, for a few seconds at the start.
 14. Pause: centered list. Key and Guide vocal stay in the menu, with no in-song shortcuts and no preview. No Music row.
-15. Guide vocal is one level across all songs, set with a slider.
+15. Guide vocal is one level across all songs, set with a slider. Get Ready sets the same level (2026-11-09).
 16. Line window height.
 17. Rating words and thresholds as above, as starting values.
 18. Skip intro, break and outro on any gap over 10 s.

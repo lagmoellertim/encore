@@ -216,7 +216,7 @@ Empty library, scanning, empty shelves and broken songs are specified by bd-p2.1
 | Long title or artist | Tile ellipsis; card up to 2 title lines, then ellipsis |
 | Unknown year or genre | Tag left out |
 
-Mic Check isn't reachable from this screen: it stays on Get Ready, and setup is in Settings.
+Mic Check isn't reachable from this screen, and mic setup is in Settings.
 
 ## Copy
 
@@ -237,7 +237,7 @@ Approved by the product owner on 2026-11-04. The document changes were applied o
 | [Input Map](../product/doc-3%20-%20Input-Map-and-Domain-Model.md), [UX Concept](../product/doc-1%20-%20UX-Concept.md) §4, §5.2, §9 | Menu means Random on the Library and Mic check elsewhere. View cycles a new sort list. No letter rail. Decade, genre and language shelves are out of v1. |
 | [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md) | Exceptions: hover-only empty heart (X and F remain); no direct section jump for mouse users. A screen color comes from artwork, outside `tokens.json`; `screen-default` and `card-veil` are added to it. |
 | [Design System](../design/doc-6%20-%20Design-System.md) | New components, the `SongTile` change and the screen-color rule. |
-| Get Ready spec (bd-p2.8) | Uses the Library's screen color. Owns the "Set up mics" path and keeps Menu as Mic check. |
+| [Get Ready spec](doc-29%20-%20Get-Ready-Screen-Spec.md) (bd-p2.8) | Uses the Library's screen color and `card-veil`. Mic setup stays in Settings, and Get Ready has no Mic check (decision bd-snq). |
 | bd-p6.2 | Include sectioned scrolling and screen-color performance at 10,000 songs and on TV-level hardware. |
 
 ## Decisions (2026-11-04, 11 and 12 on 2026-11-05, 13 on 2026-11-06)

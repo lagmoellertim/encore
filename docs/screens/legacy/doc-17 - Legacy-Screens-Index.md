@@ -18,7 +18,7 @@ These specs describe the screens **as currently implemented** in the old "Royal 
 | Legacy spec | Replaced by |
 | --- | --- |
 | [Legacy Song Browser](doc-23%20-%20Legacy-Song-Browser.md) | [Superseded Song Select Spec](../superseded/doc-12%20-%20Superseded-Song-Select-Spec.md), [Superseded Search Spec](../superseded/doc-13%20-%20Superseded-Search-Spec.md) |
-| [Legacy Ready Lobby](doc-20%20-%20Legacy-Ready-Lobby.md) | [Superseded Whos Singing Spec](../superseded/doc-14%20-%20Superseded-Whos-Singing-Spec.md) |
+| [Legacy Ready Lobby](doc-20%20-%20Legacy-Ready-Lobby.md) | [Get Ready Screen Spec](../doc-29%20-%20Get-Ready-Screen-Spec.md) |
 | [Legacy Gameplay Highway](doc-18%20-%20Legacy-Gameplay-Highway.md) | [Sing Screen Spec](../doc-26%20-%20Sing-Screen-Spec.md) (GameplayView deleted in bd-p2.23.9) |
 | [Legacy Settings Console](doc-22%20-%20Legacy-Settings-Console.md) | [Settings Screen Spec](../doc-27%20-%20Settings-Screen-Spec.md) (ConsoleSettingsDeck deleted in bd-p2.26.9) |
 | [Legacy Results Screen](doc-21%20-%20Legacy-Results-Screen.md) | not designed yet |

@@ -10,7 +10,7 @@ tags:
 # Screen 03: Who's singing (song setup)
 
 > [!WARNING]
-> **Superseded by [UX Concept](../../product/doc-1%20-%20UX-Concept.md).** This specification reflects an earlier design iteration and will be rewritten when the screen is rebuilt.
+> **Superseded by the [Get Ready spec](../doc-29%20-%20Get-Ready-Screen-Spec.md)** (approved 2026-11-09). This specification reflects an earlier design iteration.
 
 **Status:** designed, not built (current: `ReadyLobbyScreen.tsx`, see [legacy spec](../legacy/doc-20%20-%20Legacy-Ready-Lobby.md)) · **Design:** artboard 03 on https://claude.ai/artifact/4qa8RsrrMbPu8w4e8wfa2K
 

@@ -21,7 +21,7 @@ The only things carried over are product facts, not UI: party karaoke on a TV, r
 | # | Job | Where it happens |
 | --- | --- | --- |
 | J1 | Select a song | **Library** (+ Search overlay) |
-| J2 | Choose who sings on which mic | **Get Ready** (+ Mic check overlay) |
+| J2 | Choose who sings on which mic | **Get Ready** |
 | J3 | Adjust difficulty | **Get Ready**, per singer |
 | J4 | Adjust the song's pitch (key) | **Get Ready**, per song; also in **Pause** |
 | J5 | Adjust settings | **Settings** |
@@ -161,44 +161,21 @@ The layout, shelves, sorts and input are in the approved [Library spec](../scree
 
 ### 5.3 Get Ready — *J2 who sings on which mic, J3 difficulty, J4 key*
 
-**Purpose:** the single stop between choosing a song and singing it. Pre-filled, so most of the time you just press Start.
+**Purpose:** the single stop between choosing a song and singing it. Pre-filled, so most of the time you just press Start. The layout, rules and input are in the approved [Get Ready spec](../screens/doc-29%20-%20Get-Ready-Screen-Spec.md), which replaces the earlier sketch.
 
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│ ‹ Back      SONG TITLE — Artist                     Duet · 3:42        │
-├────────────────────────────────────────────────────────────────────────┤
-│   PART A  "Lead"                        PART B  "Response"             │
-│  ┌──────────────────────────┐          ┌──────────────────────────┐    │
-│  │ ● MIC 1   Ana          ▾ │          │ ● MIC 3   Ben          ▾ │    │
-│  │   Difficulty  ◂ Normal ▸ │          │   Difficulty  ◂ Easy   ▸ │    │
-│  │   level meter ▁▃▅▃▁      │          │   level meter ▁▁▂▁▁      │    │
-│  ├──────────────────────────┤          ├──────────────────────────┤    │
-│  │ ● MIC 2   Chris        ▾ │          │ + Add a mic              │    │
-│  │   Difficulty  ◂ Hard   ▸ │          └──────────────────────────┘    │
-│  ├──────────────────────────┤                                          │
-│  │ + Add a mic              │                                          │
-│  └──────────────────────────┘                                          │
-├────────────────────────────────────────────────────────────────────────┤
-│  KEY   ◂  −2  ▸   (original: C major)    ▶ Preview in this key         │
-│  Video  ◂ On ▸                                                         │
-├────────────────────────────────────────────────────────────────────────┤
-│                                                     [  START  ]        │
-└────────────────────────────────────────────────────────────────────────┘
- Ⓐ Change  Ⓑ Back  Ⓧ Remove mic  ☰ Mic check   START ▶
-```
+**In short**
 
-**Singers ↔ mics (J2)**
+- **By part:** one column per part, each holding **mic slots**: the mic's number and color, a singer's name (or "Guest"), a difficulty and a live level meter. Parts read "Mara's part" when the song file names its singer, else "Part A", with "Higher voice" / "Lower voice" when the ranges clearly differ.
+- **Adding a mic:** *+ Add a mic* opens a list of free mics; singing into one lights its row, and the player picks it. A voice never adds a mic by itself, so a loud room can't pick the wrong one. The singer picker follows straight away. Get Ready never offers mic setup: that's Settings.
+- **Singers:** A on a slot opens the singer picker: difficulty first, then the names used before, *Type a name* and *Guest*. Difficulty is **per singer**, starting on Normal.
+- **Moving and removing:** X picks a slot up and places it, the arrows carry it between and within parts, B puts it back; with a mouse, drag and drop. Y removes a mic from this song.
+- **Sound card** on the right: the song, then **Preview** (plays until stopped), **Key** (−6 … +6, "Last time −2" when it applies, no key names in v1) and **Guide vocal** (the one level also set in the pause menu), then **Start**, the only lime action.
+- **Defaults:** the machine-wide last setup is restored; mics set up since then stay out until added. The key is remembered per song. Start is always enabled, even with no mic (the song then just plays), and focus starts on it when the restored setup has a connected mic.
+- **Missing mic:** its slot shows "Mic 2 isn't connected — it won't be scored"; Start still works.
 
-- The screen is organised **by part** (solo songs have one column, duets two, rare multi-part songs more). Each part holds **mic slots**.
-- A mic slot shows: mic number + color (fixed), a **player name** (chosen), a difficulty, and a **live level meter** so people see "that's my mic" without a separate check. Get Ready is a listening screen: mics open when it opens and stay open into Sing.
-- **Assigning a mic:** the fastest way is physical — *"Sing into a mic to add it here"*: when focus is on "+ Add a mic", whichever configured mic that isn't assigned yet gets voice first is assigned. Fallback: pick from a list of mics. A mic that isn't set up yet is added in Mic check (Menu).
-- **Choosing a singer:** press A on the name → the **singer picker** (see §6): this session's line-up first, then saved profiles, then *New guest* (type a name) and *Leave anonymous* ("Mic 2" is fine). Picking a profile also applies its default difficulty.
-- **Multiple mics per part** is allowed (a group chorus); **one mic in two parts** is not. A mic moved to the other part leaves its old slot.
-- **Fewer mics than people:** nothing to do — names are just labels; next song, re-assign.
-- **Defaults:** on entry, the last used mics/names/difficulties are restored. For a duet after a solo, mics are split across parts in mic order.
-- **Missing mic:** a slot whose mic got unplugged shows a warning "Mic 2 isn't connected — it won't be scored"; Start still works.
+There is no video choice here (videos are a Settings switch) and no mode selector in v1: every song is played in Classic mode (§7).
 
-**Difficulty (J3)** — per mic slot, because one person is a pro and another is shy.
+**Difficulty (J3)** — per singer, because one person is a pro and another is shy.
 
 | Level | Pitch tolerance | Octave | Notes |
 | --- | --- | --- | --- |
@@ -206,21 +183,9 @@ The layout, shelves, sorts and input are in the approved [Library spec](../scree
 | Normal | ±1 semitone | any octave counts | default |
 | Hard | ±0.5 semitone | any octave counts | tight timing |
 
-Exact tolerances are tuned in play tests.
+Exact tolerances are tuned in play tests. The difficulty shows as a small badge next to the name on results, so scores are read fairly. It isn't shown during singing.
 
-The difficulty shows as a small badge next to the name on results, so scores are read fairly. It isn't shown during singing.
-
-**Key / pitch of the song (J4)** — per performance, not per player (everyone hears the same backing track).
-
-- Stepper **−6 … +6 semitones** (enough for now), shows original key and the new key name.
-- **Preview in this key** plays 10 s of the chorus transposed, so people choose by ear.
-- The **target notes move with the key**: singing the transposed melody correctly scores the same as the original.
-- **Remembered per song**: the next time this song is opened, the last key is preselected (with a small "last time: −2" hint).
-- Hint text when relevant: "Lower keys help deeper voices" — no jargon.
-
-**Video** on/off is the only other option (default from Settings). There is no mode selector in v1: every song is played in Classic mode (§7).
-
-**Start** is the only lime action. When the restored defaults are complete, focus starts on Start, so A / Enter starts right away.
+**Key (J4)** — per performance, not per player (everyone hears the same backing track). The **target notes move with the key**: singing the transposed melody correctly scores the same as the original.
 
 ---
 
@@ -318,7 +283,7 @@ The difficulty shows as a small badge next to the name on results, so scores are
 | Section | Contents |
 | --- | --- |
 | **Mics** | List of mics with number/color (color changeable), assigned interface + input (changeable), input level with live meter, latency of its device (set by *Calibrate latency* for every mic at once, fine-tuned per mic), *Identify* (lights it up on screen when you sing), add (choose interface and input, or find it by singing; identical devices included: "USB Audio Device (2)") and remove. A mic whose device was replaced by an identical one shows "needs identifying" until someone sings into it. |
-| **Audio** | Output device ("Follow system default" or a chosen device, later; switching, e.g. to a TV on HDMI, never stops a song), music and UI sound volumes (UI sounds at 0 are off; the guide vocal is set in the pause menu). UI sounds come from audio files and can be replaced by dropping files with the same names into the app's `ui-sounds` folder; picking a sound pack here comes later. |
+| **Audio** | Output device ("Follow system default" or a chosen device, later; switching, e.g. to a TV on HDMI, never stops a song), music and UI sound volumes (UI sounds at 0 are off; the guide vocal is set on Get Ready and in the pause menu). UI sounds come from audio files and can be replaced by dropping files with the same names into the app's `ui-sounds` folder; picking a sound pack here comes later. |
 | **Gameplay** | Default difficulty for guests, lanes per part or per mic, line rating messages on/off, skip-intro behaviour. |
 | **Display** | Show video by default, lyrics size, colour-blind friendly note shapes, reduce motion, safe-area / overscan adjust for TVs., window mode (windowed or borderless fullscreen). |
 | **Library** | Song folders (add/remove, rescan), duplicate detection, hidden songs, reset scores. |
@@ -431,7 +396,7 @@ Rules for the UX: results from different sources are merged and de-duplicated ag
 
 ## 9. Input model (all screens)
 
-Confirmed 2026-11-02. **The pad decides:** every action has exactly one pad button, and keyboard and mouse get the same actions, never more. Buttons work by **position**; labels follow the controller in hand (Xbox, PlayStation, Nintendo; Steam and generic controllers show Xbox labels in v1). Each button means the same on every screen; the only exception is that Menu pauses during a song. No holds, combos or stick clicks.
+Confirmed 2026-11-02. **The pad decides:** every action has exactly one pad button, and keyboard and mouse get the same actions, never more. Buttons work by **position**; labels follow the controller in hand (Xbox, PlayStation, Nintendo; Steam and generic controllers show Xbox labels in v1). Each button means the same on every screen; the exceptions are that Menu pauses during a song, and X and Y on Get Ready (below). No holds, combos or stick clicks.
 
 | Action | Pad (position · Xbox / PlayStation / Nintendo) | Keyboard | Mouse |
 | --- | --- | --- | --- |
@@ -452,6 +417,8 @@ Confirmed 2026-11-02. **The pad decides:** every action has exactly one pad butt
 ¹ Nintendo controllers have the button labelled A on the right, so confirm defaults to the right face for them and the bottom face for all others (*Settings › Controls › Confirm button*). Back always takes the other button.
 
 ² In a focused text field Backspace deletes; only Esc goes back there.
+
+Get Ready is the one exception to the secondary and search rows: it has no search, so Y removes a mic, and X picks a slot up and places it ([Get Ready spec](../screens/doc-29%20-%20Get-Ready-Screen-Spec.md)).
 
 The only keyboard combo is Cmd/Ctrl+F. Details from the review of the map: [Input Map and Domain Model](doc-3%20-%20Input-Map-and-Domain-Model.md).
 
@@ -488,7 +455,7 @@ A score sung at a different key is still valid; the key is stored with it and sh
 
 **C. Too high for the singer.** In Get Ready, Key ◂ −3 → *Preview* → sounds right → Start. Next time the song opens at −3.
 
-**D. New person grabs a mic mid-party.** Get Ready → focus "+ Add a mic" in Part B → they sing into Mic 3 → slot appears → singer: *New guest* → type "Dana" → difficulty Easy → Start. Dana is now in the session's line-up; on Results they can *Save as profile*.
+**D. New person grabs a mic mid-party.** Get Ready → A on "+ Add a mic" in Part B → they sing into Mic 3 and its row lights up → A adds it, and the singer picker opens → *Type a name* "Dana" → difficulty Easy → Start. Dana is now in the session's line-up; on Results they can *Save as profile*.
 
 **E. Mic dies mid-song.** Auto-pause: "Mic 2 disconnected. Plug it back in or continue without it." → Continue → Mic 2's card shows "not scored".
 

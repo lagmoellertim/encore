@@ -140,7 +140,7 @@ Rules:
 
 1. **The pad decides.** Every action has exactly one pad button. Keyboard and mouse get the same set of actions, never more. A party mostly uses one controller passed around, or a wireless keyboard on the couch.
 2. **Buttons by position, labels by controller family.** Read buttons through the browser's standard gamepad mapping (bottom / right / left / top face, shoulders, triggers, View, Menu). Show the labels of the controller in hand.
-3. **Each button means the same everywhere.** Context changes *what* gets confirmed or which list is jumped, never the meaning of a button. Three exceptions: Menu pauses during a song, Menu means Random on the Library, and LT/RT are *123*/*ABC* and Space on the on-screen keyboard.
+3. **Each button means the same everywhere.** Context changes *what* gets confirmed or which list is jumped, never the meaning of a button. Four exceptions: Menu pauses during a song, Menu means Random on the Library, LT/RT are *123*/*ABC* and Space on the on-screen keyboard, and on Get Ready, which has no search, X picks a slot up and places it and Y removes a mic.
 4. **No holds, no combos, no stick clicks** in v1. They're hard to discover, and stick clicks are easy to hit by accident.
 5. **Keyboard shortcuts are single, mnemonic keys.** Typing goes into a text field only when one is focused. The pad has to open search with a button anyway, so the keyboard does the same.
 
@@ -175,7 +175,7 @@ Rules:
 
 ### Rules & Text input
 
-- **Top face is always Search.** No screen gives it another meaning. Actions like *Preview in this key* (Get Ready) or a result's details (Get Songs, opened with A) are ordinary controls.
+- **Top face is Search wherever there is search.** Get Ready has none, so there it removes a mic. Actions like *Preview* (Get Ready) or a result's details (Get Songs, opened with A) are ordinary controls.
 - **On-screen keyboard:** X deletes (secondary), LB/RB move the text cursor (previous/next), LT switches between letters and digits, and RT adds a space. Space, Delete, *123*/*ABC* and *Done* are also keys on the grid. Y returns from results to the keyboard and does nothing on the grid. Menu does nothing in search. Right or *Done* moves into the results. Back from results returns to the keyboard, and Back from the keyboard closes search. See the [Search Overlay spec](../screens/doc-25%20-%20Search-Overlay-Spec.md).
 - **No keyboard combos** apart from Cmd/Ctrl+F (no Cmd/Ctrl+Enter to start).
 - **Pause menu:** Back and Menu both resume (with the count-in), like *Resume*. Left and Right change Key and Guide vocal on their rows.
@@ -234,7 +234,7 @@ SingerKind = 'anonymous' | 'guest' | 'profile';
 Singer {
   kind: SingerKind;
   id?: string;              // profile id when kind === 'profile'
-  name: string;             // typed name for guest/profile, or "Mic N" for anonymous
+  name: string;             // typed name for guest/profile; anonymous shows as "Guest" beside the mic tag
   badge?: string;           // profile only: initial monogram on a generated pattern (no color)
   defaultDifficulty?: Difficulty; // applied when picked in Get Ready
 }
@@ -247,17 +247,17 @@ Session {
 }
 
 // Song parts: scale by part, not by person (solo = 1 part, duet = 2 parts).
-// Labelled "Part A", "Part B", …; a name from the song file is a subtitle. Never "P1/P2" in the UI.
+// Labelled "Part A", "Part B", …, or "Mara's part" when the song file names the part's singer. Never "P1/P2" in the UI.
 // The model allows any number; specs and tests cover 1 and 2, 3+ works without being polished.
 PartId = 'A' | 'B' | string;
 
-// Difficulty per mic slot (easy ±2 st, normal ±1 st, hard ±0.5 st)
+// Difficulty per singer, on their mic slot; a new slot starts on normal (easy ±2 st, normal ±1 st, hard ±0.5 st)
 Difficulty = 'easy' | 'normal' | 'hard';
 
 // Slot on Get Ready: attaches a mic to a song part with a singer and difficulty
 MicSlot {
   micNumber: number;        // fixed mic identity and color
-  singer: Singer;           // chosen person or anonymous ("Mic N")
+  singer: Singer;           // chosen person or anonymous ("Guest")
   difficulty: Difficulty;   // per-singer difficulty
   part: PartId;             // song part assigned to
 }
@@ -267,7 +267,6 @@ SongPerformance {
   song: Song;               // specific song version
   slots: MicSlot[];         // active mic slots assigned to parts
   key: number;              // transpose in semitones: -6 ... +6 (0 = original key)
-  showVideo: boolean;       // video on/off toggle
 }
 
 // v1 game mode: Classic only (no battle, no teams, no party queue in v1)
@@ -302,9 +301,9 @@ ScoreRecord {
 4. **Multiple mics per part:** Allowed (group chorus); each mic is scored independently.
 5. **Empty mics:** Mics with nobody assigned sit the song out and are not scored.
 6. **Duet with an empty part:** The guide vocal covers that part.
-7. **Start requirement:** Start requires at least one mic assigned (`≥ 1`). Start is disabled only when zero mics are assigned ("Choose singers first").
+7. **Start is always enabled.** With no mic assigned, the song plays with nobody singing ([Get Ready spec](../screens/doc-29%20-%20Get-Ready-Screen-Spec.md), 2026-11-09).
 8. **Scope & copy:** All copy refers to **"this session"**, never "tonight".
-9. **Inputs vs mics:** only inputs someone added are mics. Adding is mainly by sound ("Sing into the mic you want to add", listening to every input while that's open), with a list grouped by device as fallback. Nothing becomes a mic automatically; with no mics the header says *Set up mics*. Get Ready's "sing to add a mic" only picks among configured mics that aren't assigned yet.
+9. **Inputs vs mics:** only inputs someone added are mics. Adding is mainly by sound ("Sing into the mic you want to add", listening to every input while that's open), with a list grouped by device as fallback. Nothing becomes a mic automatically; with no mics the header says *Set up mics*. On Get Ready, singing only lights the row of a configured mic that isn't assigned yet; the player picks it, and Get Ready never sets up mics.
 10. **No cap on mics.** Layouts are designed and tested for up to 8; colors may repeat past the palette, the number never does.
 11. **Latency belongs to the device**, not the machine; every mic on one device shares it.
 

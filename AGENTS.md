@@ -170,7 +170,7 @@ Preserve these when touching architecture, pitch detection, audio or the highway
 All persistent application data (settings, volumes, latencies, profiles, scores, library folders) lives in SQLite (`<app_data_dir>/aura.db`) managed by `karaoke-store`.
 - **Data directory resolver:** `paths.rs` (`resolve_app_data_dir()`) resolves `<OS data dir>/com.aurakaraoke.app`. In debug builds, the `AURA_DATA_DIR` environment variable overrides it (used by the dev harness to isolate test data in `target/dev-harness/data-dirs/`). A debug run that sets `AURA_LIBRARY_DIR` without `AURA_DATA_DIR` gets a throwaway folder in the system temp dir, so test songs never reach the real library database.
 - `localStorage` is strictly restricted to per-screen UI conveniences only. Allowed keys:
-  - `aura_players`: player configs (temporary until Phase 5 user profiles in Rust).
+  - `aura_players`: player configs (temporary until Phase 5 user profiles in Rust). The [Get Ready spec](docs/screens/doc-29%20-%20Get-Ready-Screen-Spec.md) replaces it with a name list in Rust, imported once from this key; the key leaves this list when Get Ready and Results no longer read it.
   Never add new keys to `localStorage`.
 
 ### 6.4 Mic registry & listen leases
@@ -238,7 +238,7 @@ All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guide
 2. Build it inside `<Stage>` + `<Screen>` with design-system components; show a `HintBar`. Missing a component? Add it to the design system first.
 3. Check it in the gallery (`/?ah-gallery`) and in the full app; walk the Definition of Done (incl. 1, 2, 4 and 8 singers).
 
-**Screen specs:** [Shell](docs/screens/doc-8%20-%20Shell-Screen-Spec.md), [Library](docs/screens/doc-24%20-%20Library-Screen-Spec.md), [Search Overlay](docs/screens/doc-25%20-%20Search-Overlay-Spec.md), [Sing](docs/screens/doc-26%20-%20Sing-Screen-Spec.md) and [Settings](docs/screens/doc-27%20-%20Settings-Screen-Spec.md) are approved. The older specs (song select, search, who's singing, singing, settings) are in `docs/screens/superseded/`, tagged `superseded`: [UX Concept](docs/product/doc-1%20-%20UX-Concept.md) overrides them, and each is replaced when its screen is rebuilt. Results, player management, mic identify, first-run, loading and error states are described in the [UX Concept](docs/product/doc-1%20-%20UX-Concept.md).
+**Screen specs:** [Shell](docs/screens/doc-8%20-%20Shell-Screen-Spec.md), [Library](docs/screens/doc-24%20-%20Library-Screen-Spec.md), [Search Overlay](docs/screens/doc-25%20-%20Search-Overlay-Spec.md), [Sing](docs/screens/doc-26%20-%20Sing-Screen-Spec.md), [Settings](docs/screens/doc-27%20-%20Settings-Screen-Spec.md) and [Get Ready](docs/screens/doc-29%20-%20Get-Ready-Screen-Spec.md) are approved. The older specs (song select, search, who's singing, singing, settings) are in `docs/screens/superseded/`, tagged `superseded`: [UX Concept](docs/product/doc-1%20-%20UX-Concept.md) overrides them, and each is replaced when its screen is rebuilt. Results, player management, mic identify, first-run, loading and error states are described in the [UX Concept](docs/product/doc-1%20-%20UX-Concept.md).
 
 **Legacy screens** (`ReadyLobbyScreen`, `ResultsView`, overlays; song select is mid-migration) still use the old Royal Indigo look; their specs are in `docs/screens/legacy/`. Don't extend that look; migrate a screen to its new spec when you change it substantially.
 

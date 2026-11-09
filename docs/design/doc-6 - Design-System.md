@@ -130,7 +130,9 @@ Steam and unknown pads show the Xbox set. A new button goes into `padGlyphs` in 
 | --- | --- |
 | `Avatar` | Neutral initials. **People have no color**; the ring appears only while holding a mic, in the mic's color. Sizes `s` 40, `m` 56, `l` 72. No name = dashed "nobody". |
 | `MicTag` | Mic by number + color. `variant="number"` is the round badge (meters, bubbles). |
-| `MicCard` | One per connected mic on Who's singing: holder, Part A/B toggle (Duet only), ‹ › to step through people. Empty = "Sits this one out". Grid up to 4 columns; `compact` above 4 mics. |
+| `MicCard` | One per connected mic on Who's singing: holder, Part A/B toggle (Duet only), ‹ › to step through people. Empty = "Sits this one out". Grid up to 4 columns; `compact` above 4 mics. Goes with `ReadyLobbyScreen` when Get Ready is rebuilt, if nothing else uses it. |
+| `MicSlot` | Get Ready's mic slot: color strip, `MicTag`, singer name ("Guest" for no name) with a `chevron-down`, difficulty word and `MicLevel`; a `close` button on hover and focus; a warn `Notice` when the mic is missing; `lifted` and `dragging` states; `variant="add"` is the dashed *+ Add a mic* tile (planned, [Get Ready spec](../screens/doc-29%20-%20Get-Ready-Screen-Spec.md)). |
+| `SingerPicker` | Overlay list: a `Segmented` difficulty row, names (with the `MicTag` of a slot using one), *Type a name*, *Guest*, and a danger *Remove* row. With a pad, *Type a name* turns it into a sheet: field over `OnScreenKeyboard`, shared with Results' *Add a name* (planned, Get Ready). |
 | `PlayerChip` | A party member. Shows the mic held (in its color) or "Sang N× this session"; "Hasn't sung yet" is highlighted. `add="Guest"` / `add="New player"` chips end the roster. Memoized. |
 | `MicLevel` | Live meter per mic. A silent mic shows an empty track, not a missing row. |
 | `PartyStatus` | Header: avatar stack + player count (opens player management), and one level bar per connected mic. |
@@ -163,6 +165,7 @@ Components for the [Sing spec](../screens/doc-26%20-%20Sing-Screen-Spec.md):
 | `VideoBackdrop` | The whole video, fitted and never cropped, over a soft blur. The song's blurred cover when there's no video (planned, bd-p2.23.3). |
 | `SkipPrompt` | The confirm glyph and label on a dark pill, while a skip is offered. |
 | `Stepper` | A signed value with arrows, for Key. |
+| `SoundRow` | An inset row on `card-veil`: label and note on one line over a `Stepper` or `Slider`, or the preview's play/pause glyph in a circle with `PreviewIndicator` bars. Used on Get Ready's Sound card (planned, Get Ready). |
 | `PitchLane` | Gallery reference only. |
 | `LyricLine` | No box, a dark edge on the text, current line with a lime syllable wipe, next line small, 3-dot lead-in. Sizes depend on the layout. |
 

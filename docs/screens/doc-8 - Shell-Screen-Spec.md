@@ -28,7 +28,7 @@ Three header variants, one per kind of route:
 | --- | --- | --- |
 | **Full** | Get songs, Settings | Tabs left · status right |
 | **Library top line** | Library | Shelves left · sort, Search and Settings right; no tabs or status. See the [Library spec](doc-24%20-%20Library-Screen-Spec.md) |
-| **Reduced** | Get Ready, Results | Back button + song title — artist left · status right |
+| **Reduced** | Get Ready, Results | Back button + song title — artist left · status right. Get Ready shows "Who's singing?" instead of the song and no status (no mic strip, no Mic check: decision bd-snq; [Get Ready spec](doc-29%20-%20Get-Ready-Screen-Spec.md)) |
 | **None** | Sing | No header and no hint bar; the pause overlay brings its own hints |
 
 ```
@@ -65,7 +65,7 @@ Status order, right to left: download badge, mic strip, session chip. Gaps 24 px
 | Connected | Filled dot, number on it |
 | Missing | Outlined dot with a cross, number still shown |
 | Needs identifying | Dot with a pulsing outer ring (static ring under reduced motion) |
-| Listening screens (Get Ready, Settings › Mics, Mic check) | Connected dots also show a live level: a thin bar under each dot, from `mic_levels` |
+| Listening screens (Settings › Mics, Mic check) | Connected dots also show a live level: a thin bar under each dot, from `mic_levels` |
 | No mics configured | The whole strip is one warn-toned chip: Menu glyph + "Set up mics" |
 
 Up to 8 dots render at full size (40 px). From 9 mics on, dots shrink to fit the 420 px (down to 28 px at 12 mics); beyond 12 the strip grows left into the free middle. The number stays on every dot. The whole strip is one click target that opens Mic check.
@@ -130,7 +130,7 @@ Rules:
 | Library, empty | Ⓐ (focused button's verb) · ☰ Mic check |
 | Get songs (Phase 3) | Ⓐ Details · Ⓨ Search · ☰ Mic check · Ⓑ Back |
 | Settings | Per focused row, see the [Settings spec](doc-27%20-%20Settings-Screen-Spec.md): ◀▶ Change or Ⓐ (verb) · LT/RT Section · ☰ Mic check · Ⓑ Back |
-| Get Ready | Ⓐ Change · Ⓧ Remove mic · ☰ Mic check · Ⓑ Back |
+| Get Ready | Per focus, see the [Get Ready spec](doc-29%20-%20Get-Ready-Screen-Spec.md). On a slot: Ⓐ Singer and difficulty · Ⓧ Pick up · Ⓨ Remove · Ⓑ Back. No Mic check |
 | Sing | none |
 | Pause overlay | Ⓐ Select · Ⓑ Resume |
 | Results | Ⓐ (focused action) · ☰ Mic check · Ⓑ Back to library |
