@@ -2596,7 +2596,6 @@ mod tests {
     fn test_default_settings() {
         let store = Store::open_in_memory().unwrap();
         let settings = store.get_settings().unwrap();
-        assert_eq!(settings.default_difficulty, crate::settings::Difficulty::Normal);
         assert!(settings.video_default);
         assert!(!settings.reduce_motion);
         assert_eq!(settings.confirm_button, crate::settings::ConfirmButton::Auto);
@@ -2640,13 +2639,11 @@ mod tests {
     fn test_settings_patch_and_update() {
         let store = Store::open_in_memory().unwrap();
         let patch = SettingsPatch {
-            default_difficulty: Some(crate::settings::Difficulty::Hard),
             ui_sfx_volume: Some(0.4),
             window_mode: Some(crate::settings::WindowMode::Fullscreen),
             ..Default::default()
         };
         let updated = store.update_settings(&patch).unwrap();
-        assert_eq!(updated.default_difficulty, crate::settings::Difficulty::Hard);
         assert!((updated.ui_sfx_volume - 0.4).abs() < 1e-4);
         assert_eq!(updated.window_mode, crate::settings::WindowMode::Fullscreen);
         // Untouched fields maintain defaults
@@ -2654,7 +2651,6 @@ mod tests {
 
         // Verify persisted
         let loaded = store.get_settings().unwrap();
-        assert_eq!(loaded.default_difficulty, crate::settings::Difficulty::Hard);
         assert!((loaded.ui_sfx_volume - 0.4).abs() < 1e-4);
         assert_eq!(loaded.window_mode, crate::settings::WindowMode::Fullscreen);
     }
@@ -2662,13 +2658,13 @@ mod tests {
     #[test]
     fn test_old_database_removed_keys_ignored() {
         let store = Store::open_in_memory().unwrap();
-        // Simulate an old database that had default_latency_ms, count_in_beats, and ui_sfx_muted
+        // Simulate an old database that had default_latency_ms, count_in_beats, ui_sfx_muted, and default_difficulty
         store.set_setting("default_latency_ms", "80").unwrap();
         store.set_setting("count_in_beats", "6").unwrap();
         store.set_setting("ui_sfx_muted", "true").unwrap();
+        store.set_setting("default_difficulty", "\"hard\"").unwrap();
 
         let settings = store.get_settings().unwrap();
-        assert_eq!(settings.default_difficulty, crate::settings::Difficulty::Normal);
         assert_eq!(settings.window_mode, crate::settings::WindowMode::Windowed);
 
         // Updating a known setting should succeed and preserve unknown/obsolete keys in DB
@@ -2678,6 +2674,7 @@ mod tests {
         };
         store.update_settings(&patch).unwrap();
         assert_eq!(store.get_setting("default_latency_ms").unwrap(), Some("80".to_string()));
+        assert_eq!(store.get_setting("default_difficulty").unwrap(), Some("\"hard\"".to_string()));
     }
 
     #[test]

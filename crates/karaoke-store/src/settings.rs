@@ -1,7 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-pub use karaoke_core::Difficulty;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum ConfirmButton {
@@ -46,7 +44,6 @@ impl Default for WindowMode {
 #[tauri_specta(event_name = "settings_changed")]
 #[serde(default)]
 pub struct Settings {
-    pub default_difficulty: Difficulty,
     pub video_default: bool,
     pub reduce_motion: bool,
     pub confirm_button: ConfirmButton,
@@ -61,7 +58,6 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            default_difficulty: Difficulty::Normal,
             video_default: true,
             reduce_motion: false,
             confirm_button: ConfirmButton::Auto,
@@ -77,9 +73,6 @@ impl Default for Settings {
 
 impl Settings {
     pub fn apply_patch(&mut self, patch: SettingsPatch) {
-        if let Some(v) = patch.default_difficulty {
-            self.default_difficulty = v;
-        }
         if let Some(v) = patch.video_default {
             self.video_default = v;
         }
@@ -112,7 +105,6 @@ impl Settings {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, Default)]
 pub struct SettingsPatch {
-    pub default_difficulty: Option<Difficulty>,
     pub video_default: Option<bool>,
     pub reduce_motion: Option<bool>,
     pub confirm_button: Option<ConfirmButton>,
