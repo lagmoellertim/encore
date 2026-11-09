@@ -239,6 +239,7 @@ export function SettingsScreen() {
       setChooserOpen(true);
     };
     (window as any).__settingsOpenMicPage = (micNumber: number) => {
+      setSelectedSection(0);
       setActiveMicNumber(micNumber);
       setZone('rows');
       setRowForSection(0, 0);
@@ -260,7 +261,7 @@ export function SettingsScreen() {
     (window as any).__settingsCloseChooser = () => {
       setChooserOpen(false);
     };
-  }, [setZone, setRowForSection, setActiveMicNumber]);
+  }, [setSelectedSection, setZone, setRowForSection, setActiveMicNumber]);
 
   // Mics section lease: active only while on Mics section (selectedSection === 0)
   useEffect(() => {

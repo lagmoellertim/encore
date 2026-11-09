@@ -130,6 +130,10 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   }, [loadSongs]);
 
   // Sync mics with Rust registry
+  const currentScreenRef = useRef(state.route.screen);
+  currentScreenRef.current = state.route.screen;
+  const syncMicsRef = useRef<(mics: Mic[]) => void>(() => {});
+
   useEffect(() => {
     let unlisten: (() => void) | undefined;
 
@@ -149,7 +153,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
         setMics(mapped);
 
         // Check for mic status transitions outside sing
-        if (!isFirstMicsSync.current && state.route.screen !== 'sing') {
+        if (!isFirstMicsSync.current && currentScreenRef.current !== 'sing') {
           for (const m of rustMics) {
             const prev = prevMicStatusRef.current[m.number];
             if (prev === 'connected' && m.status === 'missing') {
@@ -167,6 +171,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
         prevMicStatusRef.current = nextStatus;
       }
     };
+    syncMicsRef.current = syncMics;
 
     micsList().then(syncMics).catch(console.warn);
 
@@ -179,6 +184,11 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     return () => {
       if (unlisten) unlisten();
     };
+  }, []);
+
+  // Re-sync mics list on screen change without unlistening
+  useEffect(() => {
+    micsList().then((list) => syncMicsRef.current(list)).catch(console.warn);
   }, [state.route.screen]);
 
   // Passive mic levels listener (never takes its own lease)
