@@ -205,17 +205,6 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-micnum.is-identifying {
   box-shadow: 0 0 0 4px var(--screen-default), 0 0 0 7px var(--warn);
 }
-.ah-miccard.is-compact { min-height: 150px; }
-.ah-miccard.is-empty { background: var(--surface-sunken); border-color: var(--line-faint); }
-.ah-miccard-strip { height: 10px; }
-.ah-miccard.is-empty .ah-miccard-strip { opacity: .35; }
-.ah-miccard-main { flex: 1; border: none; background: transparent; cursor: pointer; padding: 14px 20px 0; display: flex; flex-direction: column; gap: 10px; text-align: left; color: var(--ink); }
-.ah-miccard-who { display: flex; align-items: center; gap: 16px; min-width: 0; }
-.ah-miccard-name { font-family: var(--font-display); font-size: 32px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ah-miccard-empty { font-size: 24px; font-weight: 700; color: var(--ink-muted); }
-.ah-miccard-foot { display: flex; align-items: center; gap: 8px; padding: 0 16px 14px 20px; }
-.ah-part-btn { height: 40px; padding: 0 16px; border-radius: var(--radius-pill); border: none; background: var(--line-strong); font-size: 17px; font-weight: 800; cursor: pointer; color: var(--ink); outline-offset: 2px; }
-.ah-part-btn:hover { background: var(--track); }
 .ah-chip { height: var(--control-l); box-sizing: border-box; padding: 0 18px 0 12px; border-radius: var(--radius-lg); border: 2px solid var(--line); background: transparent; display: flex; align-items: center; gap: 14px; cursor: pointer; text-align: left; color: var(--ink); min-width: 0; outline-offset: 4px; }
 .ah-chip:hover { background: var(--surface-raised); }
 .ah-chip.is-holding { background: var(--surface); }

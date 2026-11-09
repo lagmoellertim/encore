@@ -75,52 +75,6 @@ export function MicTag({ mic, color, variant = 'label', status = 'connected', la
   );
 }
 
-export interface MicCardProps {
-  mic: MicNumber;
-  color?: MicColor;
-  /** Player holding this mic for the song, or null when it sits out. */
-  player?: string | null;
-  /** Duet only: shows the Part A/B toggle. */
-  part?: Part;
-  focused?: boolean;
-  /** Use above 4 mics. */
-  compact?: boolean;
-  emptyText?: string;
-  onSelect?: () => void;
-  onPrev?: () => void;
-  onNext?: () => void;
-  onTogglePart?: () => void;
-  className?: string;
-}
-
-/** One card per connected mic on "Who's singing". */
-export function MicCard({ mic, color, player, part, focused, compact, emptyText, onSelect, onPrev, onNext, onTogglePart, className }: MicCardProps) {
-  const c = color ? micColor(color) : undefined;
-  const has = !!player;
-  return (
-    <div className={cx('ah-miccard', 'ah-int', !has && 'is-empty', compact && 'is-compact', focused && 'ah-focused', className)}>
-      <span className="ah-miccard-strip" style={{ background: c }} aria-hidden="true" />
-      <button type="button" className="ah-miccard-main" onClick={onSelect} aria-label={`Mic ${mic}${has ? `, held by ${player}` : ', nobody'}`}>
-        <MicTag mic={mic} color={color} />
-        <span className="ah-miccard-who">
-          <Avatar name={has ? player : null} mic={has ? mic : null} color={has ? color : null} size={compact ? 'm' : 'l'} />
-          {has
-            ? <span className="ah-miccard-name">{player}</span>
-            : <span className="ah-miccard-empty">{emptyText || (focused ? 'Pick a singer below' : 'Sits this one out')}</span>}
-        </span>
-      </button>
-      <span className="ah-miccard-foot">
-        {part ? (
-          <button type="button" className="ah-part-btn ah-int" onClick={onTogglePart} aria-label={`Part ${part}, switch part`}>Part {part}</button>
-        ) : null}
-        <span style={{ flex: 1 }} />
-        <IconButton icon="back" size="s" label="Previous singer" onClick={onPrev} />
-        <IconButton icon="forward" size="s" label="Next singer" onClick={onNext} />
-      </span>
-    </div>
-  );
-}
-
 export interface PlayerChipProps {
   name?: string;
   /** Mic held this song; the chip border and meta take the mic's color. */
@@ -456,6 +410,7 @@ export function MicSlot({
 
   return (
     <div
+      data-singer-slot={mic}
       className={cx(
         'ah-micslot',
         'ah-int',

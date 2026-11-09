@@ -2,7 +2,7 @@
 // Use it to eyeball components against the After Hours design system after changing them.
 import { useState, useEffect } from 'react';
 import {
-  Avatar, Button, DifficultyMeter, Icon, iconNames, IconButton, InputGlyph, LetterRail, LyricLine, MicCard, MicLevel, MicTag, Notice, PartyStatus,
+  Avatar, Button, DifficultyMeter, Icon, iconNames, IconButton, InputGlyph, LetterRail, LyricLine, MicLevel, MicTag, Notice, PartyStatus,
   Picker, PitchLane, PlayerChip, ScoreCard, Screen, Segmented, SettingRow, Slider, SongTile, Stage, StarRating, TabBar, Tag, Toggle,
   Overlay, Toast, MicStrip, KeyButton, SideNav, MIC_COLORS, Menu, RatingPop, Stepper, SkipPrompt,
   SearchField, SongRow, OnScreenKeyboard,
@@ -125,8 +125,6 @@ export default function Gallery() {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start' }}>
-            <MicCard mic={1} color="cyan" player="Ana" part="A" focused />
-            <MicCard mic={2} color="pink" player={null} part="B" />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <PlayerChip name="Ben" turns={0} />
               <PlayerChip name="Ana" mic={1} color="cyan" part="A" />

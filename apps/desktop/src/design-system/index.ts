@@ -24,8 +24,8 @@ export {
 } from './components/songs';
 // People & mics
 export {
-  Avatar, MicTag, MicCard, PlayerChip, MicLevel, PartyStatus, MicStrip, MicSlot,
-  type AvatarProps, type MicTagProps, type MicCardProps, type PlayerChipProps, type MicLevelProps, type PartyStatusProps,
+  Avatar, MicTag, PlayerChip, MicLevel, PartyStatus, MicStrip, MicSlot,
+  type AvatarProps, type MicTagProps, type PlayerChipProps, type MicLevelProps, type PartyStatusProps,
   type MicStripItem, type MicStripProps, type MicSlotProps,
 } from './components/people';
 // Controls
