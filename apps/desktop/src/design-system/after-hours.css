@@ -138,7 +138,8 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 
 /* ---------- SongRow ---------- */
 .ah-row-song { display: flex; align-items: center; gap: var(--space-5); height: 124px; padding: 14px; border-radius: var(--radius-lg); background: var(--card-veil, rgba(13,11,20,.56)); text-decoration: none; color: var(--ink); border: none; width: 100%; box-sizing: border-box; cursor: pointer; text-align: left; outline-offset: 4px; }
-.ah-row-song.ah-focused, .ah-row-song:hover { background: var(--overlay, rgba(13,11,20,.72)); }
+/* Hover needs mouse mode: a pointer resting over the list mustn't mark a row while the pad or keys drive it. */
+.ah-row-song.ah-focused, [data-input-device="mouse"] .ah-row-song:hover { background: var(--overlay, rgba(13,11,20,.72)); }
 .ah-row-song-art { flex-shrink: 0; display: inline-flex; }
 .ah-row-song-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .ah-row-song-title { font-size: 28px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -146,7 +147,7 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-row-song-dur { font-size: 20px; font-weight: 700; color: var(--ink-soft); padding-right: 12px; min-width: 56px; text-align: right; display: flex; justify-content: flex-end; align-items: center; }
 .ah-row-song-heart { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; visibility: hidden; flex-shrink: 0; border-radius: var(--radius-pill); background: transparent; border: none; color: var(--ink); cursor: pointer; padding: 0; transition: background 0.15s ease; }
 .ah-row-song-heart.is-on { visibility: visible; }
-.ah-row-song:hover .ah-row-song-heart { visibility: visible; }
+[data-input-device="mouse"] .ah-row-song:hover .ah-row-song-heart { visibility: visible; }
 .ah-row-song-heart:hover { background: rgba(255, 255, 255, 0.14); }
 .ah-row-song.is-broken .ah-row-song-art,
 .ah-row-song.is-broken .ah-row-song-text,
@@ -499,6 +500,9 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
   border-radius: var(--radius-pill);
   background: var(--ink-soft);
   transition: width 80ms linear;
+}
+.ah-input-cell.is-selected .ah-input-lvl {
+  background: rgba(13, 11, 20, 0.16);
 }
 .ah-input-cell.is-selected .ah-input-lvl-fill {
   background: var(--stage);

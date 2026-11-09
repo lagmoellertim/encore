@@ -12,6 +12,12 @@
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "8742", "--bind", "127.0.0.1", "--directory", "docs/screens/references"],
       "port": 8742
+    },
+    {
+      "name": "ds-screens-test",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8761", "--bind", "127.0.0.1", "--directory", "/private/tmp/claude-502/-Users-lagmoellertim--claude-spares-spare-vF0Qys/5cb2db19-44fc-4402-a6ca-55cb26cfc698/scratchpad/serve"],
+      "port": 8761
     }
   ]
 }

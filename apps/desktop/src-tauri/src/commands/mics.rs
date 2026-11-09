@@ -93,11 +93,16 @@ pub fn mics_release(state: State<'_, AppState>, lease_id: String) -> Result<(), 
 
 #[tauri::command]
 #[specta::specta]
-pub fn mic_first_voice(
+pub async fn mic_first_voice(
     state: State<'_, AppState>,
     lease_id: String,
     timeout_ms: u64,
     exclude: Vec<u32>,
 ) -> Result<FirstVoiceResult, AppError> {
-    state.mic_registry.first_voice(&lease_id, timeout_ms, &exclude)
+    // Waits up to `timeout_ms` for a voice. A sync command would run on the main thread and freeze
+    // the whole app while it waits, so wait on a blocking worker instead.
+    let registry = state.mic_registry.clone();
+    tauri::async_runtime::spawn_blocking(move || registry.first_voice(&lease_id, timeout_ms, &exclude))
+        .await
+        .map_err(|e| AppError::internal(format!("first voice task failed: {e}")))?
 }

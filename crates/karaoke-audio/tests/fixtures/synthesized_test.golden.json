@@ -879,7 +879,7 @@
     "frame": 144,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
@@ -914,28 +914,28 @@
     "frame": 149,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
     "frame": 150,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
     "frame": 151,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
     "frame": 152,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
@@ -998,7 +998,7 @@
     "frame": 161,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
@@ -1019,14 +1019,14 @@
     "frame": 164,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
     "frame": 165,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
@@ -1047,7 +1047,7 @@
     "frame": 168,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
@@ -1082,7 +1082,7 @@
     "frame": 173,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
@@ -1096,14 +1096,14 @@
     "frame": 175,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
     "frame": 176,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
@@ -1131,14 +1131,14 @@
     "frame": 180,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
     "frame": 181,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
@@ -1173,14 +1173,14 @@
     "frame": 186,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
     "frame": 187,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
@@ -1201,7 +1201,7 @@
     "frame": 190,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
@@ -1215,7 +1215,7 @@
     "frame": 192,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
@@ -1243,7 +1243,7 @@
     "frame": 196,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
@@ -1271,14 +1271,14 @@
     "frame": 200,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
     "frame": 201,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
@@ -1299,7 +1299,7 @@
     "frame": 204,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
@@ -1320,14 +1320,14 @@
     "frame": 207,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
     "frame": 208,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
@@ -1348,14 +1348,14 @@
     "frame": 211,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
     "frame": 212,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
@@ -1369,14 +1369,14 @@
     "frame": 214,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
     "frame": 215,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
@@ -1418,7 +1418,7 @@
     "frame": 221,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
@@ -1432,14 +1432,14 @@
     "frame": 223,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
     "frame": 224,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
@@ -1453,21 +1453,21 @@
     "frame": 226,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
     "frame": 227,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.62,
+    "freq": 261.63,
     "clarity": 1.0
   },
   {
     "frame": 228,
     "voiced": true,
     "midi": 60.0,
-    "freq": 261.63,
+    "freq": 261.62,
     "clarity": 1.0
   },
   {
@@ -1537,7 +1537,7 @@
     "frame": 238,
     "voiced": true,
     "midi": 49.5,
-    "freq": 142.64,
+    "freq": 142.63,
     "clarity": 1.0
   },
   {
@@ -1607,7 +1607,7 @@
     "frame": 248,
     "voiced": true,
     "midi": 51.87,
-    "freq": 163.6,
+    "freq": 163.59,
     "clarity": 1.0
   },
   {
@@ -1621,7 +1621,7 @@
     "frame": 250,
     "voiced": true,
     "midi": 52.31,
-    "freq": 167.77,
+    "freq": 167.76,
     "clarity": 1.0
   },
   {
@@ -1635,7 +1635,7 @@
     "frame": 252,
     "voiced": true,
     "midi": 52.73,
-    "freq": 171.88,
+    "freq": 171.89,
     "clarity": 1.0
   },
   {
@@ -1705,7 +1705,7 @@
     "frame": 262,
     "voiced": true,
     "midi": 54.72,
-    "freq": 192.84,
+    "freq": 192.85,
     "clarity": 1.0
   },
   {
@@ -1726,7 +1726,7 @@
     "frame": 265,
     "voiced": true,
     "midi": 55.28,
-    "freq": 199.18,
+    "freq": 199.17,
     "clarity": 1.0
   },
   {
@@ -1747,7 +1747,7 @@
     "frame": 268,
     "voiced": true,
     "midi": 55.81,
-    "freq": 205.38,
+    "freq": 205.39,
     "clarity": 1.0
   },
   {
@@ -1782,14 +1782,14 @@
     "frame": 273,
     "voiced": true,
     "midi": 56.67,
-    "freq": 215.88,
+    "freq": 215.87,
     "clarity": 1.0
   },
   {
     "frame": 274,
     "voiced": true,
     "midi": 56.84,
-    "freq": 217.97,
+    "freq": 217.96,
     "clarity": 1.0
   },
   {
@@ -1824,7 +1824,7 @@
     "frame": 279,
     "voiced": true,
     "midi": 57.65,
-    "freq": 228.42,
+    "freq": 228.41,
     "clarity": 1.0
   },
   {
@@ -1922,7 +1922,7 @@
     "frame": 293,
     "voiced": true,
     "midi": 59.74,
-    "freq": 257.78,
+    "freq": 257.77,
     "clarity": 1.0
   },
   {
@@ -1943,7 +1943,7 @@
     "frame": 296,
     "voiced": true,
     "midi": 60.16,
-    "freq": 263.99,
+    "freq": 264.0,
     "clarity": 1.0
   },
   {
@@ -2013,7 +2013,7 @@
     "frame": 306,
     "voiced": true,
     "midi": 61.48,
-    "freq": 284.92,
+    "freq": 284.91,
     "clarity": 1.0
   },
   {
@@ -2048,7 +2048,7 @@
     "frame": 311,
     "voiced": true,
     "midi": 62.1,
-    "freq": 295.38,
+    "freq": 295.39,
     "clarity": 1.0
   },
   {
@@ -2090,7 +2090,7 @@
     "frame": 317,
     "voiced": true,
     "midi": 62.82,
-    "freq": 307.96,
+    "freq": 307.97,
     "clarity": 1.0
   },
   {
@@ -2187,8 +2187,8 @@
   {
     "frame": 331,
     "voiced": true,
-    "midi": 64.4,
-    "freq": 337.24,
+    "midi": 64.39,
+    "freq": 337.23,
     "clarity": 1.0
   },
   {
@@ -2230,7 +2230,7 @@
     "frame": 337,
     "voiced": true,
     "midi": 65.03,
-    "freq": 349.82,
+    "freq": 349.83,
     "clarity": 1.0
   },
   {
@@ -2279,7 +2279,7 @@
     "frame": 344,
     "voiced": true,
     "midi": 65.74,
-    "freq": 364.49,
+    "freq": 364.5,
     "clarity": 1.0
   },
   {
@@ -2524,7 +2524,7 @@
     "frame": 379,
     "voiced": true,
     "midi": 68.91,
-    "freq": 437.7,
+    "freq": 437.69,
     "clarity": 1.0
   },
   {
@@ -2552,7 +2552,7 @@
     "frame": 383,
     "voiced": true,
     "midi": 69.24,
-    "freq": 446.07,
+    "freq": 446.06,
     "clarity": 1.0
   },
   {
@@ -2601,14 +2601,14 @@
     "frame": 390,
     "voiced": true,
     "midi": 69.8,
-    "freq": 460.75,
+    "freq": 460.74,
     "clarity": 1.0
   },
   {
     "frame": 391,
     "voiced": true,
     "midi": 69.88,
-    "freq": 462.83,
+    "freq": 462.82,
     "clarity": 1.0
   },
   {
@@ -2629,7 +2629,7 @@
     "frame": 394,
     "voiced": true,
     "midi": 70.11,
-    "freq": 469.14,
+    "freq": 469.13,
     "clarity": 1.0
   },
   {
@@ -2657,7 +2657,7 @@
     "frame": 398,
     "voiced": true,
     "midi": 70.42,
-    "freq": 477.49,
+    "freq": 477.5,
     "clarity": 1.0
   },
   {
@@ -2706,7 +2706,7 @@
     "frame": 405,
     "voiced": true,
     "midi": 70.94,
-    "freq": 492.15,
+    "freq": 492.14,
     "clarity": 1.0
   },
   {
@@ -2720,7 +2720,7 @@
     "frame": 407,
     "voiced": true,
     "midi": 71.09,
-    "freq": 496.33,
+    "freq": 496.32,
     "clarity": 1.0
   },
   {
@@ -3036,7 +3036,7 @@
     "frame": 471,
     "voiced": true,
     "midi": 57.93,
-    "freq": 232.1,
+    "freq": 232.11,
     "clarity": 1.0
   },
   {
@@ -3078,7 +3078,7 @@
     "frame": 477,
     "voiced": true,
     "midi": 56.45,
-    "freq": 213.09,
+    "freq": 213.1,
     "clarity": 0.99
   },
   {
@@ -3169,14 +3169,14 @@
     "frame": 490,
     "voiced": true,
     "midi": 57.7,
-    "freq": 229.12,
+    "freq": 229.11,
     "clarity": 1.0
   },
   {
     "frame": 491,
     "voiced": true,
     "midi": 57.45,
-    "freq": 225.77,
+    "freq": 225.78,
     "clarity": 0.99
   },
   {
@@ -3295,7 +3295,7 @@
     "frame": 508,
     "voiced": true,
     "midi": 57.46,
-    "freq": 225.89,
+    "freq": 225.9,
     "clarity": 0.99
   },
   {
@@ -3323,7 +3323,7 @@
     "frame": 512,
     "voiced": true,
     "midi": 56.24,
-    "freq": 210.56,
+    "freq": 210.55,
     "clarity": 1.0
   },
   {
@@ -3372,7 +3372,7 @@
     "frame": 519,
     "voiced": true,
     "midi": 57.38,
-    "freq": 224.95,
+    "freq": 224.94,
     "clarity": 0.99
   },
   {
@@ -3463,7 +3463,7 @@
     "frame": 532,
     "voiced": true,
     "midi": 56.18,
-    "freq": 209.81,
+    "freq": 209.82,
     "clarity": 1.0
   },
   {
@@ -3539,7 +3539,7 @@
   {
     "frame": 543,
     "voiced": true,
-    "midi": 57.16,
+    "midi": 57.17,
     "freq": 222.11,
     "clarity": 0.99
   },
@@ -3547,7 +3547,7 @@
     "frame": 544,
     "voiced": true,
     "midi": 56.83,
-    "freq": 217.83,
+    "freq": 217.82,
     "clarity": 0.99
   },
   {
@@ -3575,7 +3575,7 @@
     "frame": 548,
     "voiced": true,
     "midi": 56.08,
-    "freq": 208.64,
+    "freq": 208.65,
     "clarity": 1.0
   },
   {
@@ -3645,7 +3645,7 @@
     "frame": 558,
     "voiced": true,
     "midi": 57.75,
-    "freq": 229.7,
+    "freq": 229.69,
     "clarity": 1.0
   },
   {
@@ -3799,7 +3799,7 @@
     "frame": 580,
     "voiced": true,
     "midi": 56.27,
-    "freq": 210.93,
+    "freq": 210.94,
     "clarity": 1.0
   },
   {
@@ -3827,14 +3827,14 @@
     "frame": 584,
     "voiced": true,
     "midi": 56.37,
-    "freq": 212.11,
+    "freq": 212.12,
     "clarity": 1.0
   },
   {
     "frame": 585,
     "voiced": true,
     "midi": 56.65,
-    "freq": 215.58,
+    "freq": 215.59,
     "clarity": 0.99
   },
   {
@@ -3925,7 +3925,7 @@
     "frame": 598,
     "voiced": true,
     "midi": 56.12,
-    "freq": 209.12,
+    "freq": 209.13,
     "clarity": 1.0
   },
   {
@@ -3959,7 +3959,7 @@
   {
     "frame": 603,
     "voiced": true,
-    "midi": 56.96,
+    "midi": 56.97,
     "freq": 219.56,
     "clarity": 0.99
   },
@@ -3967,7 +3967,7 @@
     "frame": 604,
     "voiced": true,
     "midi": 57.31,
-    "freq": 224.02,
+    "freq": 224.03,
     "clarity": 0.99
   },
   {
@@ -3988,7 +3988,7 @@
     "frame": 607,
     "voiced": true,
     "midi": 57.96,
-    "freq": 232.57,
+    "freq": 232.58,
     "clarity": 0.9
   },
   {

@@ -603,9 +603,10 @@ impl MicRegistry {
     }
 
     pub fn set_gain(&self, number: u32, gain: f64) -> Result<(), AppError> {
-        if !(0.1..=2.0).contains(&gain) || gain.is_nan() {
+        let (min, max) = (karaoke_audio::MIC_GAIN_MIN, karaoke_audio::MIC_GAIN_MAX);
+        if !(min..=max).contains(&gain) || gain.is_nan() {
             return Err(AppError::invalid_argument(format!(
-                "Gain out of range (0.1..=2.0): {gain}"
+                "Gain out of range ({min}..={max}): {gain}"
             )));
         }
         self.store.update_mic_gain(number, gain).map_err(|e| AppError::internal(e.to_string()))?;
@@ -741,6 +742,10 @@ impl MicRegistry {
 
             let levels = {
                 let inner = self.inner.lock();
+                // The chooser released its lease (closed, or stopped listening): stop waiting.
+                if !inner.leases.contains_key(lease_id) {
+                    return Err(AppError::not_found(format!("Lease '{}' was released", lease_id)));
+                }
                 let mut res = Vec::new();
                 for active in inner.streams.values() {
                     if !lease

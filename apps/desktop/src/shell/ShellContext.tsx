@@ -38,7 +38,7 @@ import {
   singSessionFinish,
 } from '../services/api';
 import { events } from '../ipc/bindings';
-import { micHex, MIC_COLORS, type MicColor } from '../design-system';
+import { micHex, meterLevel, MIC_COLORS, type MicColor } from '../design-system';
 
 const DEFAULT_MICS: MicConfig[] = [
   { id: 'mic-1', name: 'Microphone 1', deviceId: '', deviceName: 'Default Interface', channel: 1, color: '#06B6D4', gain: 2.5 },
@@ -215,7 +215,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       const map: Record<number, number> = {};
       for (const item of e.payload) {
         if (item.number != null) {
-          map[item.number] = item.rms;
+          map[item.number] = meterLevel(item.rms);
         }
       }
       setMicLevels(map);

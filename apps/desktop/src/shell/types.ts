@@ -1,8 +1,8 @@
 import type { Song, SongSummary, MatchResults, ActiveSinger, PlayerConfig, MicConfig } from '../types';
 
-export type TabRoute = 'library' | 'get-songs' | 'settings';
+export type TabRoute = 'library' | 'settings';
 
-export type OverlayId = 'search' | 'mic-check' | 'players' | 'downloads' | 'confirm';
+export type OverlayId = 'search' | 'players' | 'downloads' | 'confirm';
 
 export interface SingSetup {
   songId: string;
@@ -32,7 +32,6 @@ export interface ToastItem {
 
 export type ScreenRoute =
   | { screen: 'library' }
-  | { screen: 'get-songs' }
   | { screen: 'settings' }
   | { screen: 'get-ready'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
   | { screen: 'sing'; setup: SingSetup }
@@ -50,15 +49,11 @@ export interface ShellState {
 export type ValidTransition<From extends ScreenName> =
   From extends 'library'
     ?
-        | { type: 'SWITCH_TAB'; tab: 'get-songs' | 'settings' }
+        | { type: 'SWITCH_TAB'; tab: 'settings' }
         | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
-    : From extends 'get-songs'
-    ?
-        | { type: 'SWITCH_TAB'; tab: 'library' | 'settings' }
-        | { type: 'BACK_TO_LIBRARY' }
     : From extends 'settings'
     ?
-        | { type: 'SWITCH_TAB'; tab: 'library' | 'get-songs' }
+        | { type: 'SWITCH_TAB'; tab: 'library' }
         | { type: 'BACK_TO_LIBRARY' }
     : From extends 'get-ready'
     ?

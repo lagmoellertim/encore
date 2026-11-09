@@ -643,12 +643,14 @@ export interface InputGridProps {
   /** Live audio levels (0–1) per channel. */
   levels?: Record<number, number>;
   focused?: boolean;
-  onLeaveUp?: () => void;
-  onLeaveDown?: () => void;
   className?: string;
 }
 
-/** An interface's inputs as numbered 56 × 64 px cells, 16 per row, each with a thin live level bar. */
+/**
+ * An interface's inputs as numbered 56 × 64 px cells, 16 per row, each with a thin live level bar.
+ * Arrow keys and the pad are the screen's job (via the input router and `moveInputGrid`); the grid
+ * handles clicks only, so one key press is never handled twice.
+ */
 export function InputGrid({
   inputs,
   selected = 1,
@@ -657,23 +659,10 @@ export function InputGrid({
   litChannel,
   levels = {},
   focused,
-  onLeaveUp,
-  onLeaveDown,
   className,
 }: InputGridProps) {
   const usedMap: Record<number, MicColor> =
     used instanceof Map ? Object.fromEntries(used.entries()) : used;
-
-  const handleMove = (direction: 'left' | 'right' | 'up' | 'down') => {
-    const res = moveInputGrid(selected, direction, inputs, usedMap);
-    if (res.leave === 'up') {
-      onLeaveUp?.();
-    } else if (res.leave === 'down') {
-      onLeaveDown?.();
-    } else if (res.next !== selected) {
-      onSelect?.(res.next);
-    }
-  };
 
   const cells = [];
   for (let c = 1; c <= inputs; c++) {
@@ -694,6 +683,7 @@ export function InputGrid({
           isLit && 'is-lit',
         )}
         disabled={isUsed}
+        tabIndex={-1}
         aria-pressed={isSelected}
         aria-label={`Input ${c}${isUsed ? `, used by ${micCol} mic` : ''}${isLit ? ', active audio' : ''}`}
         onClick={() => {
@@ -723,22 +713,6 @@ export function InputGrid({
       className={cx('ah-input-grid', focused && 'is-focused', className)}
       role="grid"
       aria-label="Audio inputs"
-      tabIndex={focused ? 0 : -1}
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowLeft') {
-          e.preventDefault();
-          handleMove('left');
-        } else if (e.key === 'ArrowRight') {
-          e.preventDefault();
-          handleMove('right');
-        } else if (e.key === 'ArrowUp') {
-          e.preventDefault();
-          handleMove('up');
-        } else if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          handleMove('down');
-        }
-      }}
     >
       {cells}
     </div>

@@ -68,7 +68,6 @@ const openSing = async () => {
 
 const screens: Screen[] = [
   { name: 'library', open: openTab('library'), hasGlyphs: true },
-  { name: 'get-songs', open: openTab('get-songs'), hasGlyphs: true },
   {
     name: 'settings',
     open: openTab('settings'),

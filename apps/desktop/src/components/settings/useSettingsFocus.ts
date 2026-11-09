@@ -206,7 +206,7 @@ export function useSettingsFocus({
       micRows = configuredMics.map((m) => ({
         label: `Mic ${m.number}`,
         help: `${m.device_name}, input ${m.channel}. Open it to change its color, level or latency.${
-          m.status === 'needs_identifying' ? ' It needs identifying: open Mic check and sing into it.' : ''
+          m.status === 'needs_identifying' ? ' It needs identifying: open it and choose its input.' : ''
         }`,
         kind: 'open',
       }));
@@ -382,10 +382,11 @@ export function useSettingsFocus({
       } else if (selectedSection === 3) {
         // Display
         if (currentRowIndex === 1) {
-          // Window mode
+          // Window mode: Left is Windowed, Right is Fullscreen, no wrap. Each change resizes the
+          // window, so a held or repeated press must never flip it back and forth.
           const curIdx = settings.window_mode === 'fullscreen' ? 1 : 0;
-          const nextIdx = (curIdx + delta + 2) % 2;
-          onSave({ window_mode: nextIdx === 1 ? 'fullscreen' : 'windowed' });
+          const nextIdx = Math.max(0, Math.min(1, curIdx + delta));
+          if (nextIdx !== curIdx) onSave({ window_mode: nextIdx === 1 ? 'fullscreen' : 'windowed' });
         }
       }
     },
@@ -613,7 +614,6 @@ export function useSettingsFocus({
     }
 
     list.push({ actions: ['jumpPrev', 'jumpNext'], label: 'Section' });
-    list.push({ action: 'menu', label: 'Mic check' });
     list.push({
       action: 'back',
       label: zone === 'nav' ? 'Library' : activeMicNumber !== null ? 'Mics' : 'Back',

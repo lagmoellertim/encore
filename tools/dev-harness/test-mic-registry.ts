@@ -185,63 +185,51 @@ async function runMicRegistryTest() {
       throw new Error(`Expected zero active mics after release, got ${JSON.stringify(activeAfterRelease.active_mics)}`);
     }
 
-    // 7. Test mic_set_color to purple and verify UI in MicStrip, MicTag, and MicLevel (AC 6)
-    console.log('[Mic Registry Test] 7. Setting mic 1 to purple and verifying UI in MicStrip, MicTag, and MicLevel...');
+    // 7. Test mic_set_color to purple and verify MicTag and MicLevel on the Settings mic page (AC 6)
+    console.log('[Mic Registry Test] 7. Setting mic 1 to purple and verifying MicTag and MicLevel on its mic page...');
     await tools.waitFor('shell is mounted', () => tools.evalJs('return !!(window.__shell && window.__shell.openTab);'));
-    await tools.evalJs('window.__shell.openTab("get-songs");');
-    await tools.waitFor('get-songs screen active', () => tools.evalJs('return !!document.querySelector(".ah-micstrip");'));
+    await tools.evalJs('window.__shell.openTab("settings");');
+    await tools.waitFor('settings screen active', () => tools.evalJs('return !!document.querySelector("[data-screen=\\"settings\\"]");'));
 
     await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       await internals.invoke('mic_set_color', { number: 1, color: 'purple' });
     `);
-
-    // Verify MicStrip dot for mic 1 is purple
-    const micStripCheck = await tools.waitFor('mic 1 dot is purple in MicStrip', async () => {
-      return await tools.evalJs(`
-        const dots = Array.from(document.querySelectorAll('.ah-micstrip .ah-micdot'));
-        const dot1 = dots.find(d => d.textContent.trim().startsWith('1'));
-        if (!dot1) return null;
-        const bg = window.getComputedStyle(dot1).backgroundColor;
-        const inlineBg = dot1.style.background || dot1.style.backgroundColor;
-        // #9B6BFF in RGB is rgb(155, 107, 255)
-        const isPurple = bg === 'rgb(155, 107, 255)' || inlineBg.includes('purple');
-        return isPurple ? { bg, inlineBg } : null;
-      `);
-    }, 4000, 200);
-    console.log('[Mic Registry Test] MicStrip dot 1 color check:', micStripCheck);
-
-    // Open mic-check overlay
-    console.log('[Mic Registry Test] Opening mic-check overlay...');
-    await tools.evalJs('window.__shell.pushOverlay("mic-check");');
-
-    // Wait for overlay to open and verify MicTag & MicLevel for mic 1
-    const overlayCheck = await tools.waitFor('mic-check overlay displays purple MicTag and MicLevel', async () => {
-      return await tools.evalJs(`
-        const overlay = document.querySelector('.ah-overlay-card');
-        if (!overlay) return null;
-        const micTags = Array.from(overlay.querySelectorAll('.ah-micnum'));
-        const tag1 = micTags.find(t => t.textContent.trim() === '1');
-        if (!tag1) return null;
-        const tagBg = window.getComputedStyle(tag1).backgroundColor;
-        const isTagPurple = tagBg === 'rgb(155, 107, 255)' || (tag1.style.background && tag1.style.background.includes('purple'));
-
-        const levelFills = Array.from(overlay.querySelectorAll('.ah-level-fill'));
-        const fill1 = levelFills[0];
-        if (!fill1) return null;
-        const fillBg = window.getComputedStyle(fill1).backgroundColor;
-        const isFillPurple = fillBg === 'rgb(155, 107, 255)' || (fill1.style.background && fill1.style.background.includes('purple'));
-
-        if (isTagPurple && isFillPurple) {
-          return { tagBg, fillBg };
+    await tools.waitFor('Mic 1 row in Settings', () => tools.evalJs(`
+      return [...document.querySelectorAll('[data-screen="settings"] .ah-setting')].some((r) => r.textContent.includes('Mic 1'));
+    `));
+    await tools.evalJs(`
+      if (typeof window.__settingsOpenMicPage === 'function') {
+        window.__settingsOpenMicPage(1);
+      } else {
+        const rows = Array.from(document.querySelectorAll('.ah-setting'));
+        const mic1Row = rows.find(r => r.textContent?.includes('Mic 1'));
+        if (mic1Row) {
+          (mic1Row.querySelector('.ah-setting-label') || mic1Row).click();
         }
-        return null;
-      `);
-    }, 4000, 200);
-    console.log('[Mic Registry Test] MicCheckOverlay MicTag and MicLevel color check:', overlayCheck);
+      }
+    `);
 
-    // Close mic-check overlay
-    await tools.evalJs('window.__shell.back();');
+    // #9B6BFF in RGB is rgb(155, 107, 255). The level bar is the mic page's rounded track and its fill.
+    const micPageCheck = await tools.waitFor('mic page shows purple MicTag and level bar', async () => {
+      return await tools.evalJs(`
+        const root = document.querySelector('[data-screen="settings"]');
+        if (!root) return null;
+        const title = [...root.querySelectorAll('h2')].find((h) => h.textContent.trim() === 'Mic 1');
+        if (!title) return null;
+        const isPurple = (el) => window.getComputedStyle(el).backgroundColor === 'rgb(155, 107, 255)';
+        const tag1 = [...root.querySelectorAll('.ah-micnum')].find((t) => t.textContent.trim() === '1');
+        const fill = [...root.querySelectorAll('.rounded-full.overflow-hidden > div')].find((d) => d.style.background);
+        if (!tag1 || !fill) return null;
+        return isPurple(tag1) && isPurple(fill)
+          ? { tagBg: window.getComputedStyle(tag1).backgroundColor, fillBg: window.getComputedStyle(fill).backgroundColor }
+          : null;
+      `);
+    }, 8000, 200);
+    console.log('[Mic Registry Test] Mic page MicTag and MicLevel color check:', micPageCheck);
+
+    // Leave Settings so step 8 starts from the Mics list
+    await tools.evalJs('window.__shell.openTab("library");');
 
     // 8. Test Settings screen MicColorPicker cycles colors and color persists across restart (AC 7)
     console.log('[Mic Registry Test] 8. Testing Settings deck 12 colors and persistence across restart...');

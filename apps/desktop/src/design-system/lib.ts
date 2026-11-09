@@ -187,6 +187,16 @@ export function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
+/**
+ * Live mic RMS (0–1, linear) to a meter fill (0–1) on a dB scale: -50 dB and below is empty,
+ * -6 dB is full. Linear RMS of normal singing is only 0.02–0.2, which would barely move a bar.
+ */
+export function meterLevel(rms: number): number {
+  if (!(rms > 0)) return 0;
+  const db = 20 * Math.log10(rms);
+  return clamp((db + 50) / 44, 0, 1);
+}
+
 const micTokens = tokens.color.tokens.filter((t) => t.name.startsWith('mic-'));
 
 /** All 12 palette colors in order from tokens.json with key and hex. */

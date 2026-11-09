@@ -51,7 +51,6 @@ export default function Gallery() {
   const [guideVol, setGuideVol] = useState(50);
   const [micColorVal, setMicColorVal] = useState<MicColor>('green');
   const [inputGridSelected, setInputGridSelected] = useState(2);
-  const [gridLeaveReport, setGridLeaveReport] = useState<string | null>(null);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [confirmDialogConfirmed, setConfirmDialogConfirmed] = useState(false);
 
@@ -505,11 +504,10 @@ export default function Gallery() {
             <div data-gallery-inputgrid style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <span className="ah-text-overline text-white/70">
                 InputGrid (32 inputs, 16 per row, 3 and 4 used by cyan &amp; pink, live levels, lit channel)
-                {gridLeaveReport ? ` · [Event: ${gridLeaveReport}]` : ''}
               </span>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 1000 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <span className="ah-text-caption text-white/50">Interactive (Left/Right skip used 3 &amp; 4; Down from 20 leaves grid)</span>
+                  <span className="ah-text-caption text-white/50">Click to select (used 3 &amp; 4 can't be picked)</span>
                   <InputGrid
                     inputs={32}
                     selected={inputGridSelected}
@@ -517,8 +515,6 @@ export default function Gallery() {
                     used={{ 3: 'cyan', 4: 'pink' }}
                     litChannel={5}
                     levels={{ 1: 0.2, 2: 0.65, 5: 0.9, 12: 0.4, 20: 0.7 }}
-                    onLeaveUp={() => setGridLeaveReport('Leave Up')}
-                    onLeaveDown={() => setGridLeaveReport('Leave Down')}
                   />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

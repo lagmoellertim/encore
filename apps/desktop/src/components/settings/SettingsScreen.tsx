@@ -1,8 +1,6 @@
 import React, { useRef, useLayoutEffect, useState, useCallback, useEffect } from 'react';
 import {
   Screen,
-  TabBar,
-  MicStrip,
   SideNav,
   Panel,
   ScreenColor,
@@ -39,7 +37,7 @@ import {
 } from '../../services/api';
 
 export function SettingsScreen() {
-  const { configuredMics, micLevels, openTab, pushOverlay, addToast } = useShell();
+  const { configuredMics, micLevels, openTab, addToast } = useShell();
   const { settings, updateSettings } = useSettings();
   const { device } = useInputDevice();
   const isMouseMode = device === 'mouse';
@@ -334,21 +332,9 @@ export function SettingsScreen() {
         <ScreenColor color={null} />
 
         <Screen
-          variant="full"
-          tabs={
-            <TabBar
-              tabs={['Library', 'Settings']}
-              value={1}
-              onChange={(idx) => openTab(idx === 0 ? 'library' : 'settings')}
-            />
-          }
-          status={
-            <MicStrip
-              mics={configuredMics}
-              levels={micLevels}
-              onOpenMicCheck={() => pushOverlay('mic-check')}
-            />
-          }
+          variant="reduced"
+          title="Settings"
+          onBack={() => openTab('library')}
           hints={isAnyOverlayOpen ? [] : hints}
         >
           <div className="ah-settings-body">

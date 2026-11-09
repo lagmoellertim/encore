@@ -308,7 +308,7 @@ impl MicProcessor {
             sample_rate,
             channels: channels.max(1),
             target_channel,
-            mic_gain: mic_gain.clamp(0.5, 8.0),
+            mic_gain: clamp_mic_gain(Some(mic_gain)),
             pitch_detector: PitchDetector::new(sample_rate),
             sample_accumulator: Vec::with_capacity(Self::WINDOW_SIZE * 2),
             pitch_sender,
@@ -625,6 +625,16 @@ impl MicPitchStream {
     }
 }
 
+/// Lowest and highest mic gain, as a plain factor (1.0 = unchanged). The Settings "Input level"
+/// slider (10 %–200 %) and `mic_set_gain` use this same range; the engine clamps to it as well.
+pub const MIC_GAIN_MIN: f64 = 0.1;
+pub const MIC_GAIN_MAX: f64 = 2.0;
+
+/// Clamp a gain into the mic gain range. A missing gain means unchanged (1.0).
+pub fn clamp_mic_gain(gain: Option<f32>) -> f32 {
+    gain.unwrap_or(1.0).clamp(MIC_GAIN_MIN as f32, MIC_GAIN_MAX as f32)
+}
+
 pub fn start_mic_pitch_tracking(
     device_id: Option<&str>,
     channel: Option<u32>,
@@ -680,7 +690,7 @@ fn start_fake_mic_stream_internal(
     }
 
     let target_channel = channel.unwrap_or(0);
-    let mic_gain = gain.unwrap_or(2.5).clamp(0.5, 8.0);
+    let mic_gain = clamp_mic_gain(gain);
     let sample_tap = Arc::new(parking_lot::RwLock::new(None));
 
     let mut processor = MicProcessor::with_options_and_tap(
@@ -815,7 +825,7 @@ fn start_fake_replay_stream_internal(
     let sample_rate = 48000;
     let channels = 1;
     let target_channel = channel.unwrap_or(0);
-    let mic_gain = gain.unwrap_or(1.0).clamp(0.5, 8.0);
+    let mic_gain = clamp_mic_gain(gain);
     let sample_tap = Arc::new(parking_lot::RwLock::new(None));
 
     let mut processor = MicProcessor::with_options_and_tap(
@@ -925,7 +935,7 @@ fn start_cpal_input_stream_internal(
     let sample_tap_clone = sample_tap.clone();
 
     let thread = std::thread::spawn(move || {
-        let mic_gain = gain.unwrap_or(2.5).clamp(0.5, 8.0);
+        let mic_gain = clamp_mic_gain(gain);
         let mut processor = MicProcessor::with_options_and_tap(
             sample_rate,
             channels,
@@ -1093,6 +1103,43 @@ pub fn start_mic_pitch_tracking_full(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn live_rms_for_gain(gain: f32) -> f32 {
+        let live_status = Arc::new(MicLiveStatus::new());
+        let mut processor = MicProcessor::with_options_and_tap(
+            48_000,
+            1,
+            0,
+            gain,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            live_status.clone(),
+            Arc::new(parking_lot::RwLock::new(None)),
+        );
+        // A 440 Hz sine at amplitude 0.5 has an RMS of about 0.354 before gain
+        let sine: Vec<f32> = (0..4_800)
+            .map(|i| 0.5 * (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 48_000.0).sin())
+            .collect();
+        processor.process_samples(&sine);
+        live_status.get().0
+    }
+
+    #[test]
+    fn test_low_mic_gain_reaches_the_signal() {
+        // Gains under 0.5 used to be raised to 0.5, so 10 %–40 % on the slider did nothing
+        let at_10 = live_rms_for_gain(0.1);
+        let at_30 = live_rms_for_gain(0.3);
+        assert!((at_10 - 0.0354).abs() < 0.003, "gain 0.1 gave RMS {at_10}");
+        assert!((at_30 - 0.106).abs() < 0.005, "gain 0.3 gave RMS {at_30}");
+    }
+
+    #[test]
+    fn test_mic_gain_clamped_to_settings_range() {
+        assert_eq!(clamp_mic_gain(Some(0.01)), MIC_GAIN_MIN as f32);
+        assert_eq!(clamp_mic_gain(Some(8.0)), MIC_GAIN_MAX as f32);
+        assert_eq!(clamp_mic_gain(None), 1.0);
+        assert_eq!(clamp_mic_gain(Some(0.1)), 0.1);
+    }
 
     #[test]
     fn test_voice_debug_recording_produces_wav() {
