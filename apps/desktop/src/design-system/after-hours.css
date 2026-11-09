@@ -1394,23 +1394,27 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-micslot.is-identifying .ah-micnum {
   opacity: 0.6;
 }
+.ah-micslot.is-missing .ah-micslot-body,
+.ah-micslot.is-identifying .ah-micslot-body {
+  gap: 6px;
+}
 .ah-micslot-notice {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 19px;
+  gap: 5px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--warn);
   min-width: 0;
+  line-height: 1.15;
 }
 .ah-micslot-notice span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  line-height: 1.15;
 }
 .ah-micslot-notice .ah-icon {
-  width: 22px;
-  height: 22px;
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
 }
 .ah-micslot-remove {
@@ -1512,11 +1516,14 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
   font-weight: 800;
   letter-spacing: -0.02em;
 }
+.ah-singer-picker-diff-pinned {
+  margin: 0 -8px 4px;
+}
 .ah-singer-picker-list {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: 560px;
+  max-height: 480px;
   overflow-y: auto;
   padding: 6px 8px;
   margin: 0 -8px;
@@ -1690,12 +1697,9 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-add-mic-row:focus-visible {
   outline-color: var(--focus);
 }
-.ah-add-mic-row:hover {
-  background: var(--track);
-}
 .ah-add-mic-row.is-voiced {
-  outline: 4px solid var(--focus) !important;
-  background: var(--track);
+  box-shadow: inset 0 0 0 3px rgba(255, 240, 77, 0.85);
+  background: rgba(255, 240, 77, 0.08);
 }
 .ah-add-mic-row.is-dim {
   opacity: 0.55;
@@ -1716,7 +1720,7 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--focus);
+  color: var(--mic-yellow, #FFF04D);
   font-size: 22px;
   font-weight: 800;
 }

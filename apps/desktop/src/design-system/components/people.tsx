@@ -457,7 +457,7 @@ export function MicSlot({
           <span className="ah-micslot-diff">{diff}</span>
           {hasIssue ? (
             <div className="ah-micslot-notice" role="alert">
-              <Icon name="warning" size={22} />
+              <Icon name="warning" size={18} />
               <span>
                 {isMissing
                   ? `Mic ${mic} isn’t connected — it won’t be scored`

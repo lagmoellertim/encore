@@ -773,6 +773,10 @@ function SingerPickerInner({
     const scrollFocused = () => {
       const listEl = listRef.current;
       if (!listEl) return;
+      if (effectiveFocusIndex === 0) {
+        listEl.scrollTop = 0;
+        return;
+      }
       const focusedEl = listEl.querySelector<HTMLElement>('.ah-singer-picker-row.ah-focused, .ah-singer-picker-row.is-focused');
       if (!focusedEl) return;
 
@@ -1061,41 +1065,41 @@ function SingerPickerInner({
         {mic != null ? <MicTag mic={mic} color={color} variant="number" size={48} /> : null}
         <span>{effectiveTitle}</span>
       </h2>
-      <div ref={listRef} className="ah-singer-picker-list" role="listbox">
-        {/* Row 0: Difficulty */}
-        <div
-          className={cx(
-            'ah-singer-picker-row',
-            effectiveFocusIndex === 0 && 'ah-focused is-focused',
-          )}
-          role="option"
-          aria-selected={effectiveFocusIndex === 0}
-          tabIndex={-1}
-          onClick={() => setFocusIndex(0)}
-          onMouseEnter={() => setFocusIndex(0)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowLeft') {
-              e.preventDefault();
-              e.stopPropagation();
-              handleDiffChange(diffIndex - 1);
-            } else if (e.key === 'ArrowRight') {
-              e.preventDefault();
-              e.stopPropagation();
-              handleDiffChange(diffIndex + 1);
-            }
-          }}
-        >
-          <span>Difficulty</span>
-          <div className="ah-singer-picker-row-right" onClick={(e) => e.stopPropagation()}>
-            <Segmented
-              options={['Easy', 'Normal', 'Hard']}
-              value={diffIndex}
-              onChange={handleDiffChange}
-              tone="accent"
-            />
-          </div>
+      {/* Row 0: Difficulty (pinned at top so it is always visible regardless of names list scroll position) */}
+      <div
+        className={cx(
+          'ah-singer-picker-row',
+          'ah-singer-picker-diff-pinned',
+          effectiveFocusIndex === 0 && 'ah-focused is-focused',
+        )}
+        role="option"
+        aria-selected={effectiveFocusIndex === 0}
+        tabIndex={-1}
+        onClick={() => setFocusIndex(0)}
+        onMouseEnter={() => setFocusIndex(0)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            e.stopPropagation();
+            handleDiffChange(diffIndex - 1);
+          } else if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            e.stopPropagation();
+            handleDiffChange(diffIndex + 1);
+          }
+        }}
+      >
+        <span>Difficulty</span>
+        <div className="ah-singer-picker-row-right" onClick={(e) => e.stopPropagation()}>
+          <Segmented
+            options={['Easy', 'Normal', 'Hard']}
+            value={diffIndex}
+            onChange={handleDiffChange}
+            tone="accent"
+          />
         </div>
-
+      </div>
+      <div ref={listRef} className="ah-singer-picker-list" role="listbox">
         {/* Section Heading: Names */}
         <div className="ah-singer-picker-head">Names</div>
 
