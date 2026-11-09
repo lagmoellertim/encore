@@ -28,6 +28,7 @@ import { SoundCard } from './SoundCard';
 import { GetReadyOverlays } from './GetReadyOverlays';
 import { useGetReadyFocus } from './useGetReadyFocus';
 import { useGetReadyPreview } from './useGetReadyPreview';
+import { useSlotMoves } from './useSlotMoves';
 import { gameSound } from '../../audio/gameAudio';
 
 export interface GetReadyContextValue {
@@ -276,27 +277,36 @@ export function GetReadyScreen({
   const [pickerAfterAdd, setPickerAfterAdd] = useState<boolean>(false);
   const [addListPartIndex, setAddListPartIndex] = useState<number | null>(null);
 
+  const setFocusedIdRef = useRef<(id: string) => void>(() => {});
+
   const handleRemoveSlot = useCallback(
     (micNumber: number) => {
       const target = slots.find((s) => s.mic_number === micNumber);
-      const partIdx = target ? target.part_index : 0;
+      if (!target) return;
+      const partIdx = target.part_index;
+      const col = slots.filter((s) => s.part_index === partIdx);
+      const i = col.findIndex((s) => s.mic_number === micNumber);
+      const nextSlot = col[i + 1] || col[i - 1];
+
       const newSlots = slots.filter((s) => s.mic_number !== micNumber);
       updateSlots(newSlots);
 
-      const singerName = target?.singer ? target.singer : 'Guest';
-      addToast(`Mic ${micNumber} (${singerName}) removed from this song.`, { type: 'info' });
+      const singerName = target.singer ? ` (${target.singer})` : '';
+      addToast(`Mic ${micNumber}${singerName} removed from this song.`, { type: 'info' });
 
       // Focus to the next slot in the column, or + Add a mic
-      const partSlots = newSlots.filter((s) => s.part_index === partIdx);
-      if (partSlots.length > 0) {
-        setFocusedId(`slot:${partSlots[0].mic_number}`);
-      } else if (hasFreeMics) {
-        setFocusedId(`add:${partIdx}`);
+      if (nextSlot) {
+        setFocusedIdRef.current(`slot:${nextSlot.mic_number}`);
       } else {
-        setFocusedId('start');
+        const willHaveFreeMics = mics.some((m) => !newSlots.some((s) => s.mic_number === m.number));
+        if (willHaveFreeMics) {
+          setFocusedIdRef.current(`add:${partIdx}`);
+        } else {
+          setFocusedIdRef.current('start');
+        }
       }
     },
-    [slots, updateSlots, addToast, hasFreeMics]
+    [slots, updateSlots, addToast, mics]
   );
 
   // 6. Settings for guide vocal volume
@@ -312,10 +322,12 @@ export function GetReadyScreen({
     [updateSettings]
   );
 
-  const hasVocalTrack = Boolean(
+  const [hasVocalTrackOverride, setHasVocalTrackOverride] = useState<boolean | null>(null);
+  const baseHasVocalTrack = Boolean(
     (song?.header?.vocals && song.header.vocals.trim().length > 0) ||
     (summary?.vocals && summary.vocals.trim().length > 0)
   );
+  const effectiveHasVocalTrack = hasVocalTrackOverride ?? baseHasVocalTrack;
 
   // 7. Audio preview hook
   const audioPath = summary?.mp3 || (song as any)?.audio_path || song?.header?.mp3;
@@ -342,8 +354,14 @@ export function GetReadyScreen({
     },
   });
 
+  const [previewPlayingOverride, setPreviewPlayingOverride] = useState<boolean | null>(null);
+  const effectivePreviewPlaying = previewPlayingOverride ?? isPreviewPlaying;
+
+  const liftedSlotMicNumberRef = useRef<number | null>(null);
+
   const handleSelectSlot = useCallback(
     (micNumber: number) => {
+      if (liftedSlotMicNumberRef.current !== null) return;
       stopPreview();
       setPickerSlotMicNumber(micNumber);
       setPickerAfterAdd(false);
@@ -354,6 +372,7 @@ export function GetReadyScreen({
 
   const handleSelectAdd = useCallback(
     (partIndex: number) => {
+      if (liftedSlotMicNumberRef.current !== null) return;
       stopPreview();
       setAddListPartIndex(partIndex);
       setPickerSlotMicNumber(null);
@@ -387,34 +406,7 @@ export function GetReadyScreen({
     setAddListPartIndex(null);
   }, []);
 
-  // Test and capture helpers
-  useEffect(() => {
-    (window as any).__getReady = {
-      openPicker: (micNumber: number, afterAdd = false) => {
-        stopPreview();
-        setPickerSlotMicNumber(micNumber);
-        setPickerAfterAdd(afterAdd);
-        setAddListPartIndex(null);
-      },
-      openAddList: (partIndex: number) => {
-        stopPreview();
-        setAddListPartIndex(partIndex);
-        setPickerSlotMicNumber(null);
-        setPickerAfterAdd(false);
-      },
-      addMic: (micNumber: number, partIndex: number) => {
-        handleAddMicToPart(micNumber, partIndex);
-      },
-      closeOverlays: () => {
-        setPickerSlotMicNumber(null);
-        setPickerAfterAdd(false);
-        setAddListPartIndex(null);
-      },
-    };
-    return () => {
-      delete (window as any).__getReady;
-    };
-  }, [stopPreview, handleAddMicToPart]);
+
 
   // Start singing handler
   const handleStart = useCallback(() => {
@@ -546,6 +538,31 @@ export function GetReadyScreen({
   const isOverlayOpen = pickerSlotMicNumber !== null || addListPartIndex !== null;
   const overlayType = pickerSlotMicNumber !== null ? 'picker' : addListPartIndex !== null ? 'add-list' : null;
 
+  const focusedIdRef = useRef<string>('start');
+
+  const {
+    liftedSlotMicNumber,
+    isDragging,
+    pickUp,
+    place,
+    putBack,
+    moveLifted,
+    handleSlotMouseDown,
+    swallowClickRef,
+  } = useSlotMoves({
+    slots,
+    setSlots,
+    parts,
+    onUpdateSlots: updateSlots,
+    focusedId: focusedIdRef.current,
+    setFocusedId: (id) => setFocusedIdRef.current(id),
+    stopPreview,
+    addToast,
+    isOverlayOpen,
+  });
+
+  liftedSlotMicNumberRef.current = liftedSlotMicNumber;
+
   // Focus management
   const { focusedId, setFocusedId, hints } = useGetReadyFocus({
     slots,
@@ -556,8 +573,8 @@ export function GetReadyScreen({
     onKeyChange: setCurrentKey,
     guideVocalPct,
     onGuideVocalChange: handleGuideVocalChange,
-    hasVocalTrack,
-    isPreviewPlaying,
+    hasVocalTrack: effectiveHasVocalTrack,
+    isPreviewPlaying: effectivePreviewPlaying,
     onTogglePreview: togglePreview,
     onStart: handleStart,
     onSelectSlot: handleSelectSlot,
@@ -565,7 +582,76 @@ export function GetReadyScreen({
     onBack: handleBack,
     isOverlayOpen,
     overlayType,
+    liftedSlotMicNumber,
+    onPickUp: pickUp,
+    onPlace: place,
+    onPutBack: putBack,
+    onMoveLifted: moveLifted,
+    onRemoveSlot: handleRemoveSlot,
   });
+
+  const slotsRef = useRef(slots);
+  slotsRef.current = slots;
+  focusedIdRef.current = focusedId;
+  setFocusedIdRef.current = setFocusedId;
+
+  // Test and capture helpers
+  useEffect(() => {
+    (window as any).__getReady = {
+      openPicker: (micNumber: number, afterAdd = false) => {
+        stopPreview();
+        setPickerSlotMicNumber(micNumber);
+        setPickerAfterAdd(afterAdd);
+        setAddListPartIndex(null);
+      },
+      openAddList: (partIndex: number) => {
+        stopPreview();
+        setAddListPartIndex(partIndex);
+        setPickerSlotMicNumber(null);
+        setPickerAfterAdd(false);
+      },
+      addMic: (micNumber: number, partIndex: number) => {
+        handleAddMicToPart(micNumber, partIndex);
+      },
+      closeOverlays: () => {
+        setPickerSlotMicNumber(null);
+        setPickerAfterAdd(false);
+        setAddListPartIndex(null);
+      },
+      pickUpSlot: (micNumber: number) => {
+        pickUp(micNumber);
+      },
+      placeSlot: () => {
+        place();
+      },
+      putBackSlot: () => {
+        putBack();
+      },
+      moveLiftedSlot: (dir: any) => {
+        moveLifted(dir);
+      },
+      removeSlot: (micNumber: number) => {
+        handleRemoveSlot(micNumber);
+      },
+      updateSlots: (newSlots: any) => {
+        updateSlots(newSlots);
+      },
+      getSlots: () => slotsRef.current,
+      getFocusedId: () => focusedIdRef.current,
+      setPreviewPlaying: (val: boolean | null) => {
+        setPreviewPlayingOverride(val);
+      },
+      setHasVocalTrack: (val: boolean | null) => {
+        setHasVocalTrackOverride(val);
+      },
+      setFocus: (id: string) => {
+        setFocusedId(id);
+      },
+    };
+    return () => {
+      delete (window as any).__getReady;
+    };
+  }, [stopPreview, handleAddMicToPart, pickUp, place, putBack, moveLifted, handleRemoveSlot, updateSlots, setFocusedId]);
 
   const contextValue: GetReadyContextValue = useMemo(
     () => ({
@@ -599,10 +685,15 @@ export function GetReadyScreen({
                 levels={levels}
                 hasFreeMics={hasFreeMics}
                 focusedId={isOverlayOpen ? '' : focusedId}
+                liftedSlotMicNumber={liftedSlotMicNumber}
+                isDragging={isDragging}
+                reduceMotion={settings.reduce_motion}
                 onFocus={setFocusedId}
                 onSelectSlot={handleSelectSlot}
                 onRemoveSlot={handleRemoveSlot}
                 onSelectAdd={handleSelectAdd}
+                onSlotMouseDown={handleSlotMouseDown}
+                swallowClickRef={swallowClickRef}
               />
 
               <SoundCard
@@ -615,11 +706,11 @@ export function GetReadyScreen({
                 onKeyChange={setCurrentKey}
                 onStart={handleStart}
                 onFocus={setFocusedId}
-                previewPlaying={isPreviewPlaying}
+                previewPlaying={effectivePreviewPlaying}
                 onTogglePreview={togglePreview}
                 guideVocalPct={guideVocalPct}
                 onGuideVocalChange={handleGuideVocalChange}
-                hasVocalTrack={hasVocalTrack}
+                hasVocalTrack={effectiveHasVocalTrack}
               />
             </div>
 

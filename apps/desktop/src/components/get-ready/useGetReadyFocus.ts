@@ -22,6 +22,12 @@ export interface UseGetReadyFocusOptions {
   onBack: () => void;
   isOverlayOpen?: boolean;
   overlayType?: 'picker' | 'add-list' | null;
+  liftedSlotMicNumber?: number | null;
+  onPickUp?: (micNumber: number) => void;
+  onPlace?: () => void;
+  onPutBack?: () => void;
+  onMoveLifted?: (dir: Direction) => void;
+  onRemoveSlot?: (micNumber: number) => void;
 }
 
 export function useGetReadyFocus({
@@ -42,6 +48,12 @@ export function useGetReadyFocus({
   onBack,
   isOverlayOpen = false,
   overlayType = null,
+  liftedSlotMicNumber = null,
+  onPickUp,
+  onPlace,
+  onPutBack,
+  onMoveLifted,
+  onRemoveSlot,
 }: UseGetReadyFocusOptions) {
   // Determine initial focus: Start when a slot has a connected mic, else the first *+ Add a mic*, else Start.
   const determineInitialFocus = useCallback((): string => {
@@ -196,7 +208,12 @@ export function useGetReadyFocus({
   useAction(
     'move',
     (dir) => {
-      if (!isOverlayOpen) moveFocus(dir);
+      if (isOverlayOpen) return;
+      if (liftedSlotMicNumber !== null) {
+        onMoveLifted?.(dir);
+      } else {
+        moveFocus(dir);
+      }
     },
     { scope: 'get-ready' }
   );
@@ -204,7 +221,7 @@ export function useGetReadyFocus({
   useAction(
     'confirm',
     () => {
-      if (isOverlayOpen) return;
+      if (isOverlayOpen || liftedSlotMicNumber !== null) return;
       if (focusedId === 'start') {
         onStart();
       } else if (focusedId === 'preview') {
@@ -223,7 +240,13 @@ export function useGetReadyFocus({
   useAction(
     'secondary',
     () => {
-      // X: placeholder until moving ticket
+      if (isOverlayOpen) return;
+      if (liftedSlotMicNumber !== null) {
+        onPlace?.();
+      } else if (focusedId.startsWith('slot:')) {
+        const micNum = parseInt(focusedId.replace('slot:', ''), 10);
+        onPickUp?.(micNum);
+      }
     },
     { scope: 'get-ready' }
   );
@@ -231,7 +254,11 @@ export function useGetReadyFocus({
   useAction(
     'search',
     () => {
-      // Y: placeholder until moving ticket
+      if (isOverlayOpen || liftedSlotMicNumber !== null) return;
+      if (focusedId.startsWith('slot:')) {
+        const micNum = parseInt(focusedId.replace('slot:', ''), 10);
+        onRemoveSlot?.(micNum);
+      }
     },
     { scope: 'get-ready' }
   );
@@ -240,7 +267,11 @@ export function useGetReadyFocus({
     'back',
     () => {
       if (isOverlayOpen) return;
-      onBack();
+      if (liftedSlotMicNumber !== null) {
+        onPutBack?.();
+      } else {
+        onBack();
+      }
     },
     { scope: 'get-ready' }
   );
@@ -257,6 +288,13 @@ export function useGetReadyFocus({
       return [
         { action: 'confirm', label: 'Add mic' },
         { action: 'back', label: 'Cancel' },
+      ];
+    }
+    if (liftedSlotMicNumber !== null) {
+      return [
+        { action: 'move', label: 'Move' },
+        { action: 'secondary', label: 'Place' },
+        { action: 'back', label: 'Put back' },
       ];
     }
     if (focusedId.startsWith('slot:')) {
@@ -298,7 +336,7 @@ export function useGetReadyFocus({
       ];
     }
     return [{ action: 'back', label: 'Back' }];
-  }, [overlayType, focusedId, isPreviewPlaying]);
+  }, [overlayType, focusedId, isPreviewPlaying, liftedSlotMicNumber]);
 
   return {
     focusedId,

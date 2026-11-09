@@ -10,10 +10,15 @@ export interface PartsAreaProps {
   levels: Record<number, number>;
   hasFreeMics: boolean;
   focusedId: string;
+  liftedSlotMicNumber?: number | null;
+  isDragging?: boolean;
+  reduceMotion?: boolean;
   onFocus: (id: string) => void;
   onSelectSlot: (micNumber: number) => void;
   onRemoveSlot: (micNumber: number) => void;
   onSelectAdd: (partIndex: number) => void;
+  onSlotMouseDown?: (e: React.MouseEvent, micNumber: number) => void;
+  swallowClickRef?: React.RefObject<boolean | null>;
 }
 
 function formatVoiceLabel(label?: string | null): string | null {
@@ -57,10 +62,15 @@ export function PartsArea({
   levels,
   hasFreeMics,
   focusedId,
+  liftedSlotMicNumber = null,
+  isDragging = false,
+  reduceMotion,
   onFocus,
   onSelectSlot,
   onRemoveSlot,
   onSelectAdd,
+  onSlotMouseDown,
+  swallowClickRef,
 }: PartsAreaProps) {
   const micMap = new Map<number, Mic>();
   for (const m of mics) {
@@ -114,6 +124,7 @@ export function PartsArea({
               orientation={isSolo ? 'both' : 'vertical'}
               scroll={true}
               className="flex-1 min-h-0"
+              style={{ overflow: 'visible' }}
             >
               <div
                 className={
@@ -126,12 +137,18 @@ export function PartsArea({
                   const m = micMap.get(s.mic_number);
                   const status = !m ? 'missing' : m.status;
                   const slotFocusId = `slot:${s.mic_number}`;
+                  const isLifted = liftedSlotMicNumber === s.mic_number;
 
                   return (
                     <div
                       key={s.mic_number}
                       data-focus-id={slotFocusId}
-                      onMouseEnter={() => onFocus(slotFocusId)}
+                      onMouseDown={(e) => onSlotMouseDown?.(e, s.mic_number)}
+                      onMouseEnter={() => {
+                        if (liftedSlotMicNumber === null) {
+                          onFocus(slotFocusId);
+                        }
+                      }}
                     >
                       <MicSlot
                         mic={s.mic_number}
@@ -141,7 +158,16 @@ export function PartsArea({
                         level={levels[s.mic_number] ?? 0}
                         status={status}
                         focused={focusedId === slotFocusId}
-                        onSelect={() => onSelectSlot(s.mic_number)}
+                        lifted={isLifted}
+                        dragging={isLifted && isDragging}
+                        reduceMotion={reduceMotion}
+                        onSelect={() => {
+                          if (swallowClickRef?.current) {
+                            swallowClickRef.current = false;
+                            return;
+                          }
+                          onSelectSlot(s.mic_number);
+                        }}
                         onRemove={() => onRemoveSlot(s.mic_number)}
                       />
                     </div>
@@ -151,7 +177,11 @@ export function PartsArea({
                 {hasFreeMics ? (
                   <div
                     data-focus-id={`add:${p}`}
-                    onMouseEnter={() => onFocus(`add:${p}`)}
+                    onMouseEnter={() => {
+                      if (liftedSlotMicNumber === null) {
+                        onFocus(`add:${p}`);
+                      }
+                    }}
                   >
                     <MicSlot
                       variant="add"

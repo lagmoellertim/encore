@@ -415,6 +415,7 @@ export function MicSlot({
   return (
     <div
       data-singer-slot={mic}
+      data-ring-bleed={lifted ? '' : undefined}
       className={cx(
         'ah-micslot',
         'ah-int',
