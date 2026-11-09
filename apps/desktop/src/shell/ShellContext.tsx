@@ -23,7 +23,6 @@ import { shellReducer, INITIAL_SHELL_STATE } from './stateMachine';
 import type {
   Song,
   SongSummary,
-  PlayerConfig,
   MicConfig,
   Mic,
   MicStatus,
@@ -43,11 +42,6 @@ import { micHex, meterLevel, MIC_COLORS, type MicColor } from '../design-system'
 const DEFAULT_MICS: MicConfig[] = [
   { id: 'mic-1', name: 'Microphone 1', deviceId: '', deviceName: 'Default Interface', channel: 1, color: '#06B6D4', gain: 2.5 },
   { id: 'mic-2', name: 'Microphone 2', deviceId: '', deviceName: 'Default Interface', channel: 2, color: '#EC4899', gain: 2.5 },
-];
-
-const DEFAULT_PLAYERS: PlayerConfig[] = [
-  { id: 1, name: 'Player 1', assignedMicId: 'mic-1' },
-  { id: 2, name: 'Player 2', assignedMicId: 'mic-2' },
 ];
 
 export interface ShellContextValue {
@@ -84,13 +78,11 @@ export interface ShellContextValue {
   ) => string;
   removeToast: (id: string) => void;
 
-  // Mics & Players
+  // Mics & Library
   configuredMics: Mic[];
   micLevels: Record<number, number>;
   mics: MicConfig[];
   setMics: React.Dispatch<React.SetStateAction<MicConfig[]>>;
-  players: PlayerConfig[];
-  setPlayers: React.Dispatch<React.SetStateAction<PlayerConfig[]>>;
   songs: SongSummary[];
   loadSongs: () => Promise<void>;
 }
@@ -112,26 +104,6 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   // Mics state synchronized from Rust registry
   const [mics, setMics] = useState<MicConfig[]>(DEFAULT_MICS);
 
-  // Players state persisted in localStorage per allow-list
-  const [players, setPlayers] = useState<PlayerConfig[]>(() => {
-    try {
-      const saved = localStorage.getItem('aura_players');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.warn('Failed to load players from localStorage:', e);
-    }
-    return DEFAULT_PLAYERS;
-  });
-
-  useEffect(() => {
-    try {
-      if (localStorage.getItem('aura_players') !== null) {
-        localStorage.setItem('aura_players', JSON.stringify(players));
-      }
-    } catch (e) {
-      console.warn('Failed to save players to localStorage:', e);
-    }
-  }, [players]);
 
   // Songs library state
   const [songs, setSongs] = useState<SongSummary[]>([]);
@@ -416,8 +388,6 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     micLevels,
     mics,
     setMics,
-    players,
-    setPlayers,
     songs,
     loadSongs,
   };

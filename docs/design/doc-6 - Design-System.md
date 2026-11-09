@@ -130,7 +130,6 @@ Steam and unknown pads show the Xbox set. A new button goes into `padGlyphs` in 
 | --- | --- |
 | `Avatar` | Neutral initials. **People have no color**; the ring appears only while holding a mic, in the mic's color. Sizes `s` 40, `m` 56, `l` 72. No name = dashed "nobody". |
 | `MicTag` | Mic by number + color. `variant="number"` is the round badge (meters, bubbles). |
-| `MicCard` | One per connected mic on Who's singing: holder, Part A/B toggle (Duet only), ‹ › to step through people. Empty = "Sits this one out". Grid up to 4 columns; `compact` above 4 mics. Goes with `ReadyLobbyScreen` when Get Ready is rebuilt, if nothing else uses it. |
 | `MicSlot` | Get Ready's mic slot: color strip, `MicTag`, singer name ("Guest" for no name) with a `chevron-down`, difficulty word and `MicLevel`; a `close` button on hover and focus; a warn `Notice` when the mic is missing; `lifted` and `dragging` states; `variant="add"` is the dashed *+ Add a mic* tile (planned, [Get Ready spec](../screens/doc-29%20-%20Get-Ready-Screen-Spec.md)). |
 | `SingerPicker` | Overlay list: a `Segmented` difficulty row, names (with the `MicTag` of a slot using one), *Type a name*, *Guest*, and a danger *Remove* row. With a pad, *Type a name* turns it into a sheet: field over `OnScreenKeyboard`, shared with Results' *Add a name* (planned, Get Ready). |
 | `PlayerChip` | A party member. Shows the mic held (in its color) or "Sang N× this session"; "Hasn't sung yet" is highlighted. `add="Guest"` / `add="New player"` chips end the roster. Memoized. |

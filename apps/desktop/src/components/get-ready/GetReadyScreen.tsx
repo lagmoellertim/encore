@@ -73,7 +73,7 @@ export function GetReadyScreen({
   const mics = configuredMics.length > 0 ? configuredMics : localMics;
   const levels = Object.keys(contextMicLevels).length > 0 ? contextMicLevels : localLevels;
 
-  // 1. One-time import of legacy aura_players
+  // 1. One-time import of legacy names
   useEffect(() => {
     importLegacyNames().catch(console.warn);
   }, []);
