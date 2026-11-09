@@ -11,6 +11,11 @@ export interface UseGetReadyFocusOptions {
   connectedMicNumbers: Set<number>;
   currentKey: number;
   onKeyChange: (newKey: number) => void;
+  guideVocalPct?: number;
+  onGuideVocalChange?: (newPct: number) => void;
+  hasVocalTrack?: boolean;
+  isPreviewPlaying?: boolean;
+  onTogglePreview?: () => void;
   onStart: () => void;
   onSelectSlot: (micNumber: number) => void;
   onSelectAdd: (partIndex: number) => void;
@@ -25,6 +30,11 @@ export function useGetReadyFocus({
   connectedMicNumbers,
   currentKey,
   onKeyChange,
+  guideVocalPct = 50,
+  onGuideVocalChange,
+  hasVocalTrack = false,
+  isPreviewPlaying = false,
+  onTogglePreview,
   onStart,
   onSelectSlot,
   onSelectAdd,
@@ -81,6 +91,13 @@ export function useGetReadyFocus({
     }
   }, [slots, hasFreeMics, focusedId]);
 
+  // Reset focus if guide row disappears
+  useEffect(() => {
+    if (focusedId === 'guide' && !hasVocalTrack) {
+      setFocusedId('key');
+    }
+  }, [focusedId, hasVocalTrack]);
+
   // Spatial navigation
   const moveFocus = useCallback(
     (dir: Direction) => {
@@ -90,6 +107,16 @@ export function useGetReadyFocus({
         const next = Math.max(-6, Math.min(6, currentKey + delta));
         if (next !== currentKey) {
           onKeyChange(next);
+        }
+        return;
+      }
+
+      // Guide vocal control special case: Left/Right change the guide vocal volume
+      if (focusedId === 'guide' && (dir === 'left' || dir === 'right')) {
+        const delta = dir === 'right' ? 10 : -10;
+        const next = Math.max(0, Math.min(100, guideVocalPct + delta));
+        if (next !== guideVocalPct) {
+          onGuideVocalChange?.(next);
         }
         return;
       }
@@ -153,7 +180,14 @@ export function useGetReadyFocus({
         if (nextId) setFocusedId(nextId);
       }
     },
-    [focusedId, currentKey, onKeyChange, determineInitialFocus]
+    [
+      focusedId,
+      currentKey,
+      onKeyChange,
+      guideVocalPct,
+      onGuideVocalChange,
+      determineInitialFocus,
+    ]
   );
 
   // Register input actions
@@ -171,6 +205,8 @@ export function useGetReadyFocus({
       if (isOverlayOpen) return;
       if (focusedId === 'start') {
         onStart();
+      } else if (focusedId === 'preview') {
+        onTogglePreview?.();
       } else if (focusedId.startsWith('slot:')) {
         const micNum = parseInt(focusedId.replace('slot:', ''), 10);
         onSelectSlot(micNum);
@@ -228,9 +264,15 @@ export function useGetReadyFocus({
         { action: 'back', label: 'Back' },
       ];
     }
+    if (focusedId === 'guide') {
+      return [
+        { action: 'move', label: 'Guide vocal' },
+        { action: 'back', label: 'Back' },
+      ];
+    }
     if (focusedId === 'preview') {
       return [
-        { action: 'confirm', label: 'Preview' },
+        { action: 'confirm', label: isPreviewPlaying ? 'Stop preview' : 'Preview' },
         { action: 'back', label: 'Back' },
       ];
     }
@@ -241,7 +283,7 @@ export function useGetReadyFocus({
       ];
     }
     return [{ action: 'back', label: 'Back' }];
-  }, [focusedId]);
+  }, [focusedId, isPreviewPlaying]);
 
   return {
     focusedId,

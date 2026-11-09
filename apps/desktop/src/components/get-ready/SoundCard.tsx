@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import {
   SoundRow,
   Stepper,
+  Slider,
   Button,
   SongArt,
   cx,
@@ -19,6 +20,11 @@ export interface SoundCardProps {
   onKeyChange: (newKey: number) => void;
   onStart: () => void;
   onFocus: (id: string) => void;
+  previewPlaying?: boolean;
+  onTogglePreview?: () => void;
+  guideVocalPct?: number;
+  onGuideVocalChange?: (newPct: number) => void;
+  hasVocalTrack?: boolean;
 }
 
 function formatDuration(ms?: number): string {
@@ -39,6 +45,11 @@ export function SoundCard({
   onKeyChange,
   onStart,
   onFocus,
+  previewPlaying = false,
+  onTogglePreview,
+  guideVocalPct = 50,
+  onGuideVocalChange,
+  hasVocalTrack = false,
 }: SoundCardProps) {
   const title = song?.header?.title || summary?.title || 'Unknown Title';
   const artist = song?.header?.artist || summary?.artist || 'Unknown Artist';
@@ -105,19 +116,21 @@ export function SoundCard({
           </div>
         </div>
 
-        {/* Rows: Preview, Key */}
+        {/* Rows: Preview, Key, Guide vocal */}
         <div className="flex flex-col gap-3">
-          {/* Preview row placeholder */}
+          {/* Preview row */}
           <div
             data-focus-id="preview"
             onMouseEnter={() => onFocus('preview')}
           >
             <SoundRow
               variant="transport"
-              label="Preview"
+              label={previewPlaying ? 'Stop preview' : 'Preview'}
+              playing={previewPlaying}
               focused={focusedId === 'preview'}
               onFocus={() => onFocus('preview')}
-              onClick={() => onFocus('preview')}
+              onClick={onTogglePreview}
+              onTogglePlay={onTogglePreview}
             />
           </div>
 
@@ -146,6 +159,33 @@ export function SoundCard({
               />
             </SoundRow>
           </div>
+
+          {/* Guide vocal row */}
+          {hasVocalTrack ? (
+            <div
+              data-focus-id="guide"
+              onMouseEnter={() => onFocus('guide')}
+            >
+              <SoundRow
+                variant="value"
+                label="Guide vocal"
+                sub={guideVocalPct === 0 ? 'Off' : `${guideVocalPct}%`}
+                focused={focusedId === 'guide'}
+                onFocus={() => onFocus('guide')}
+                onClick={() => onFocus('guide')}
+              >
+                <Slider
+                  value={guideVocalPct}
+                  min={0}
+                  max={100}
+                  step={10}
+                  onChange={onGuideVocalChange}
+                  label="Guide vocal"
+                  focused={focusedId === 'guide'}
+                />
+              </SoundRow>
+            </div>
+          ) : null}
         </div>
       </div>
 

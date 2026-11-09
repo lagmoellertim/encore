@@ -117,7 +117,10 @@ export function Slider({ value, min = 0, max = 100, step = 10, onChange, label, 
           window.addEventListener('pointerup', end);
           window.addEventListener('pointercancel', end);
         }}
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          setFromPointer(e.clientX);
+        }}
       >
         <div className="ah-slider-fill" style={{ width: `${pct}%` }} />
         <span className="ah-slider-knob" style={{ left: `${pct}%` }} />
@@ -812,7 +815,7 @@ export function SoundRow({
       <div className="ah-soundrow-header">
         <b className="ah-soundrow-label">{label}</b>
         {sub ? (
-          <span className={cx('ah-soundrow-sub', typeof sub === 'string' && sub.includes('%') && 'is-val')}>
+          <span className={cx('ah-soundrow-sub', typeof sub === 'string' && (sub.includes('%') || sub === 'Off') && 'is-val')}>
             {sub}
           </span>
         ) : null}
