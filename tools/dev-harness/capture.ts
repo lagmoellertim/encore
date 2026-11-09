@@ -1257,9 +1257,27 @@ E
         name: 'three-parts-1920x1080',
         act: async () => {
           await tools.evalJs(`
-            const trio = (window.__shell.songs || []).find(s => s.parts > 2) || (window.__shell.songs || []).find(s => s.is_duet) || window.__shell.songs?.[0];
+            const trio = (window.__shell.songs || []).find(s => s.title === 'Trio Harmony' || s.title?.includes('Three Part')) || window.__shell.songs?.[0];
             if (trio) {
               window.__shell.openGetReady(trio.id, trio);
+            }
+            window.__setConfiguredMics([
+              { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
+              { number: 2, device_id: 'usb:2', device_name: 'USB Audio Device (2)', channel: 1, color: 'pink', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: false },
+              { number: 3, device_id: 'usb:3', device_name: 'USB Audio Device (3)', channel: 1, color: 'yellow', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: false },
+            ]);
+            window.__setMicLevels({ 1: 0.65, 2: 0.35, 3: 0.5 });
+            if (window.__getReady) {
+              window.__getReady.setParts([
+                { part_index: 0, name_from_file: 'Alpha', voice_label: 'Higher voice' },
+                { part_index: 1, name_from_file: 'Beta', voice_label: null },
+                { part_index: 2, name_from_file: 'Gamma', voice_label: 'Lower voice' },
+              ]);
+              window.__getReady.updateSlots([
+                { mic_number: 1, part_index: 0, singer: 'Ana', difficulty: 'normal' },
+                { mic_number: 2, part_index: 1, singer: 'Ben', difficulty: 'normal' },
+                { mic_number: 3, part_index: 2, singer: 'Cleo', difficulty: 'normal' },
+              ]);
             }
           `);
           await tools.settle();

@@ -647,6 +647,9 @@ export function GetReadyScreen({
       setFocus: (id: string) => {
         setFocusedId(id);
       },
+      setParts: (p: any) => {
+        setParts(p);
+      },
     };
     return () => {
       delete (window as any).__getReady;

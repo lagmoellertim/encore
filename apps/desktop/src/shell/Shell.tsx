@@ -37,6 +37,7 @@ export function Shell() {
         toasts={toasts}
         onDismiss={removeToast}
         suppressed={route.screen === 'sing' || topOverlay === 'confirm'}
+        position={route.screen === 'get-ready' ? 'bottom-left' : 'bottom-right'}
       />
     </div>
   );
