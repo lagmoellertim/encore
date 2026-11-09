@@ -328,26 +328,30 @@ impl SingSession {
                 });
 
                 if slot.received_frames {
-                    if let Singer::Named { ref name, ref profile_id, is_guest } = slot.config.singer {
-                        scores_to_save.push(karaoke_store::ScoreRecord {
-                            id: uuid::Uuid::new_v4().to_string(),
-                            song_id: self.song_id.clone(),
-                            played_at: now_sec,
-                            mic_number: mic_num,
-                            part: slot.config.part_index as u32,
-                            singer_name: Some(name.clone()),
-                            profile_id: profile_id.clone(),
-                            is_guest,
-                            difficulty: slot.config.difficulty.as_str().to_string(),
-                            key_shift: self.key_shift,
-                            score: stats.score,
-                            notes_hit: stats.notes_hit,
-                            notes_total: stats.notes_total,
-                            golden_hit: stats.golden_hits,
-                            golden_total: stats.golden_total,
-                            rating: stats.rating.title().to_string(),
-                        });
-                    }
+                    let (singer_name, profile_id, is_guest) = match &slot.config.singer {
+                        Singer::Named { name, profile_id, is_guest } => {
+                            (Some(name.clone()), profile_id.clone(), *is_guest)
+                        }
+                        Singer::Anonymous => (None, None, true),
+                    };
+                    scores_to_save.push(karaoke_store::ScoreRecord {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        song_id: self.song_id.clone(),
+                        played_at: now_sec,
+                        mic_number: mic_num,
+                        part: slot.config.part_index as u32,
+                        singer_name,
+                        profile_id,
+                        is_guest,
+                        difficulty: slot.config.difficulty.as_str().to_string(),
+                        key_shift: self.key_shift,
+                        score: stats.score,
+                        notes_hit: stats.notes_hit,
+                        notes_total: stats.notes_total,
+                        golden_hit: stats.golden_hits,
+                        golden_total: stats.golden_total,
+                        rating: stats.rating.title().to_string(),
+                    });
                 }
             }
         }

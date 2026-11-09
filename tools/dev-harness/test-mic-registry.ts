@@ -219,7 +219,9 @@ async function runMicRegistryTest() {
         if (!title) return null;
         const isPurple = (el) => window.getComputedStyle(el).backgroundColor === 'rgb(155, 107, 255)';
         const tag1 = [...root.querySelectorAll('.ah-micnum')].find((t) => t.textContent.trim() === '1');
-        const fill = [...root.querySelectorAll('.rounded-full.overflow-hidden > div')].find((d) => d.style.background);
+        const fill = [...root.querySelectorAll('.rounded-full.overflow-hidden > div')].find(
+          (d) => d.style.background || d.style.backgroundColor || d.getAttribute('style')?.includes('background')
+        );
         if (!tag1 || !fill) return null;
         return isPurple(tag1) && isPurple(fill)
           ? { tagBg: window.getComputedStyle(tag1).backgroundColor, fillBg: window.getComputedStyle(fill).backgroundColor }
@@ -265,7 +267,7 @@ async function runMicRegistryTest() {
         if (val && swatch && nextBtn && prevBtn) {
           return {
             text: val.textContent?.trim(),
-            swatch: swatch.style.background,
+            swatch: swatch.style.background || swatch.style.backgroundColor || swatch.getAttribute('style'),
           };
         }
         return null;

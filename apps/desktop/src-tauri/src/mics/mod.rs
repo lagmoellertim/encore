@@ -901,27 +901,26 @@ impl MicRegistry {
         }
 
         let mut to_start = Vec::new();
-        let mut to_mode_change = Vec::new();
         let mut to_stop = Vec::new();
 
         {
             let mut inner = self.inner.lock();
 
-            // Check existing streams: stop unneeded ones or change mode
+            // Check existing streams: stop unneeded ones or if mode changed
             for (key, active) in inner.streams.iter_mut() {
                 if let Some(&(mic_num, _, desired_mode)) = desired.get(key) {
                     active.mic_number = mic_num;
                     if active.mode != desired_mode {
-                        to_mode_change.push((key.clone(), desired_mode));
+                        to_stop.push(key.clone());
                     }
                 } else {
                     to_stop.push(key.clone());
                 }
             }
 
-            // Check desired inputs: start missing ones
+            // Check desired inputs: start missing ones or restarted ones
             for (key, &(mic_num, gain, mode)) in &desired {
-                if !inner.streams.contains_key(key) {
+                if !inner.streams.contains_key(key) || to_stop.contains(key) {
                     to_start.push((key.clone(), mic_num, gain, mode));
                 }
             }
@@ -932,15 +931,6 @@ impl MicRegistry {
             let mut inner = self.inner.lock();
             if let Some(s) = inner.streams.remove(&key) {
                 s.stream.stop();
-            }
-        }
-
-        // Apply stream mode changes
-        for (key, mode) in to_mode_change {
-            let mut inner = self.inner.lock();
-            if let Some(active) = inner.streams.get_mut(&key) {
-                active.stream.set_pitch_enabled(mode == MicListenMode::Pitch);
-                active.mode = mode;
             }
         }
 

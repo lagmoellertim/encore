@@ -26,6 +26,11 @@ interface Screen {
 }
 
 const openTab = (tab: string) => async () => {
+  const curScreen = (await tools.readScreen(false)).current_screen;
+  if (curScreen === 'sing') {
+    await tools.evalJs(`window.__shell.exitSinging?.();`);
+    await tools.settle();
+  }
   await tools.evalJs(`window.__shell.openTab(${JSON.stringify(tab)});`);
   await tools.settle();
 };
@@ -37,8 +42,17 @@ const openSing = async () => {
       await tools.evalJs(`window.__shell.openTab('library');`);
       await tools.settle();
     }
-    await tools.press({ keys: ['Enter'], delay_ms: 80 });
-    await tools.waitFor('get-ready screen', async () => (await tools.readScreen(false)).current_screen === 'get-ready', 5000);
+    await tools.evalJs(`
+      const s = (window.__shell.songs || []).find((x) => x.is_duet) || window.__shell.songs?.[0];
+      if (s) {
+        window.__shell.openGetReady(s.id, s);
+      }
+    `);
+    await tools.settle();
+    if ((await tools.readScreen(false)).current_screen !== 'get-ready') {
+      await tools.press({ keys: ['Enter'], delay_ms: 80 });
+      await tools.waitFor('get-ready screen', async () => (await tools.readScreen(false)).current_screen === 'get-ready', 5000);
+    }
     await tools.evalJs(`
       (async () => {
         const curRoute = window.__shell.route;
@@ -69,12 +83,26 @@ const openSing = async () => {
 const openGetReady = async () => {
   const curScreen = (await tools.readScreen(false)).current_screen;
   if (curScreen !== 'get-ready') {
-    if (curScreen !== 'library') {
+    if (curScreen === 'sing') {
+      await tools.evalJs(`window.__shell.exitSinging?.();`);
+      await tools.settle();
+    }
+    const screenAfterExit = (await tools.readScreen(false)).current_screen;
+    if (screenAfterExit !== 'library') {
       await tools.evalJs(`window.__shell.openTab('library');`);
       await tools.settle();
     }
-    await tools.press({ keys: ['Enter'], delay_ms: 100 });
-    await tools.waitFor('get-ready screen', async () => (await tools.readScreen(false)).current_screen === 'get-ready', 5000);
+    await tools.evalJs(`
+      const duet = (window.__shell.songs || []).find((s) => s.is_duet) || window.__shell.songs?.[0];
+      if (duet) {
+        window.__shell.openGetReady(duet.id, duet);
+      }
+    `);
+    await tools.settle();
+    if ((await tools.readScreen(false)).current_screen !== 'get-ready') {
+      await tools.press({ keys: ['Enter'], delay_ms: 100 });
+      await tools.waitFor('get-ready screen', async () => (await tools.readScreen(false)).current_screen === 'get-ready', 5000);
+    }
   }
   await tools.settle();
 };
