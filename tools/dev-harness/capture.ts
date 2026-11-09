@@ -1087,9 +1087,87 @@ E
         },
       },
       {
+        name: 'picker',
+        act: async () => {
+          await tools.evalJs(`
+            window.__getReady?.openPicker(1, false);
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'name-sheet-pad',
+        act: async () => {
+          await tools.pressPad({ button: 'right' });
+          await tools.evalJs(`
+            window.__getReady?.closeOverlays();
+            window.__getReady?.openPicker(1, false);
+          `);
+          await tools.settle();
+          await tools.evalJs(`
+            const btn = Array.from(document.querySelectorAll('.ah-singer-picker-row')).find(el => el.textContent?.includes('Type a name'));
+            if (btn) btn.click();
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'add-mic-list-one-lit',
+        act: async () => {
+          await tools.evalJs(`
+            window.__getReady?.closeOverlays();
+            window.__setConfiguredMics([
+              { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
+              { number: 2, device_id: 'usb:2', device_name: 'USB Audio Device (2)', channel: 1, color: 'pink', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: false },
+              { number: 3, device_id: 'scarlett:1', device_name: 'Scarlett 2i2', channel: 1, color: 'yellow', gain: 1, connected: true, status: 'connected', latency_ms: 30, calibrated: true },
+              { number: 4, device_id: 'wireless:1', device_name: 'Wireless Mic', channel: 1, color: 'purple', gain: 1, connected: true, status: 'connected', latency_ms: 35, calibrated: true },
+            ]);
+            window.__getReady?.openAddList(0);
+          `);
+          await tools.settle();
+          await tools.evalJs(`
+            window.__setVoicedMics?.([3]);
+            window.__setMicLevels?.({ 1: 0.65, 3: 0.85 });
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'add-mic-list-three-lit',
+        act: async () => {
+          await tools.evalJs(`
+            window.__setConfiguredMics([
+              { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
+              { number: 2, device_id: 'usb:2', device_name: 'USB Audio Device (2)', channel: 1, color: 'pink', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: false },
+              { number: 3, device_id: 'scarlett:1', device_name: 'Scarlett 2i2', channel: 1, color: 'yellow', gain: 1, connected: true, status: 'connected', latency_ms: 30, calibrated: true },
+              { number: 4, device_id: 'wireless:1', device_name: 'Wireless Mic', channel: 1, color: 'purple', gain: 1, connected: true, status: 'connected', latency_ms: 35, calibrated: true },
+              { number: 5, device_id: 'stage:1', device_name: 'Stage Mic', channel: 1, color: 'orange', gain: 1, connected: true, status: 'connected', latency_ms: 40, calibrated: true },
+            ]);
+            window.__getReady?.openAddList(0);
+          `);
+          await tools.settle();
+          await tools.evalJs(`
+            window.__setVoicedMics?.([3, 4, 5]);
+            window.__setMicLevels?.({ 3: 0.85, 4: 0.72, 5: 0.60 });
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'picker-after-add',
+        act: async () => {
+          await tools.evalJs(`
+            window.__getReady?.closeOverlays();
+            window.__getReady?.addMic(4, 0);
+          `);
+          await tools.settle();
+        },
+      },
+      {
         name: 'solo-1920x1080',
         act: async () => {
           await tools.evalJs(`
+            window.__getReady?.closeOverlays();
             const solo = (window.__shell.songs || []).find(s => !s.is_duet) || window.__shell.songs?.[0];
             if (solo) {
               window.__shell.openGetReady(solo.id, solo);

@@ -45,7 +45,11 @@ export interface MicTagProps {
 }
 
 export function MicTag({ mic, color, variant = 'label', status = 'connected', label, size, className }: MicTagProps) {
-  const c = color ? micColor(color) : undefined;
+  const c = color
+    ? micColor(color)
+    : mic != null
+    ? micColor(MIC_COLORS[(mic - 1) % MIC_COLORS.length])
+    : undefined;
   if (variant === 'number') {
     const isMissing = status === 'missing';
     const isIdent = status === 'needs_identifying';

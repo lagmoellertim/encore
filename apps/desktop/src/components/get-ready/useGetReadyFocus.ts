@@ -21,6 +21,7 @@ export interface UseGetReadyFocusOptions {
   onSelectAdd: (partIndex: number) => void;
   onBack: () => void;
   isOverlayOpen?: boolean;
+  overlayType?: 'picker' | 'add-list' | null;
 }
 
 export function useGetReadyFocus({
@@ -40,6 +41,7 @@ export function useGetReadyFocus({
   onSelectAdd,
   onBack,
   isOverlayOpen = false,
+  overlayType = null,
 }: UseGetReadyFocusOptions) {
   // Determine initial focus: Start when a slot has a connected mic, else the first *+ Add a mic*, else Start.
   const determineInitialFocus = useCallback((): string => {
@@ -237,6 +239,7 @@ export function useGetReadyFocus({
   useAction(
     'back',
     () => {
+      if (isOverlayOpen) return;
       onBack();
     },
     { scope: 'get-ready' }
@@ -244,6 +247,18 @@ export function useGetReadyFocus({
 
   // Hint bar configuration
   const hints = useMemo<Hint[]>(() => {
+    if (overlayType === 'picker') {
+      return [
+        { action: 'confirm', label: 'Select' },
+        { action: 'back', label: 'Cancel' },
+      ];
+    }
+    if (overlayType === 'add-list') {
+      return [
+        { action: 'confirm', label: 'Add mic' },
+        { action: 'back', label: 'Cancel' },
+      ];
+    }
     if (focusedId.startsWith('slot:')) {
       return [
         { action: 'confirm', label: 'Singer and difficulty' },
@@ -283,7 +298,7 @@ export function useGetReadyFocus({
       ];
     }
     return [{ action: 'back', label: 'Back' }];
-  }, [focusedId, isPreviewPlaying]);
+  }, [overlayType, focusedId, isPreviewPlaying]);
 
   return {
     focusedId,
