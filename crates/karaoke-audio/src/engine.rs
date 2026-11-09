@@ -338,6 +338,7 @@ fn decode_preview_source(
 pub struct PreviewSlot {
     pub backing: StreamingAudio,
     pub vocals: Option<StreamingAudio>,
+    pub vocal_gain: Arc<AtomicU32>,
     pub read_pos: f64,
     pub sample_rate: u32,
     pub source_start_frame: usize,
@@ -362,6 +363,7 @@ impl PreviewSlot {
         source_start_frame: usize,
         cancel_worker: Arc<AtomicBool>,
         out_sample_rate: u32,
+        vocal_gain: Arc<AtomicU32>,
     ) -> Self {
         let fade_in_total = (PREVIEW_FADE_IN_MS / 1000.0 * out_sample_rate as f64).round() as usize;
         let fade_out_total = (PREVIEW_FADE_OUT_MS / 1000.0 * out_sample_rate as f64).round() as usize;
@@ -369,6 +371,7 @@ impl PreviewSlot {
             sample_rate: backing.sample_rate,
             backing,
             vocals: None,
+            vocal_gain,
             read_pos: 0.0,
             source_start_frame,
             key_shift: 0,
@@ -387,6 +390,7 @@ impl PreviewSlot {
         fade_in_ms: f64,
         fade_out_ms: f64,
         out_sample_rate: u32,
+        vocal_gain: Arc<AtomicU32>,
     ) -> Self {
         let sample_rate = source.backing.sample_rate;
         let total_frames = source.backing.samples.len() / 2;
@@ -413,6 +417,7 @@ impl PreviewSlot {
             return Self {
                 backing,
                 vocals: None,
+                vocal_gain,
                 read_pos: 0.0,
                 sample_rate,
                 source_start_frame: start_frame,
@@ -449,6 +454,7 @@ impl PreviewSlot {
             return Self {
                 backing,
                 vocals,
+                vocal_gain,
                 read_pos: 0.0,
                 sample_rate,
                 source_start_frame: start_frame,
@@ -618,6 +624,7 @@ impl PreviewSlot {
             Self {
                 backing,
                 vocals,
+                vocal_gain: Arc::clone(&vocal_gain),
                 read_pos: 0.0,
                 sample_rate,
                 source_start_frame: start_frame,
@@ -695,6 +702,7 @@ impl PreviewSlot {
             Self {
                 backing,
                 vocals: None,
+                vocal_gain,
                 read_pos: 0.0,
                 sample_rate,
                 source_start_frame: start_frame,
@@ -779,8 +787,9 @@ impl PreviewSlot {
             }
         }
 
-        let l = (b_l + v_l) * mult;
-        let r = (b_r + v_r) * mult;
+        let vocal_gain = f32::from_bits(self.vocal_gain.load(Ordering::Relaxed));
+        let l = (b_l + v_l * vocal_gain) * mult;
+        let r = (b_r + v_r * vocal_gain) * mult;
 
         (l, r)
     }
@@ -790,6 +799,7 @@ pub struct PreviewState {
     pub source: Option<Arc<DecodedPreviewSource>>,
     /// The file of a preview that is streaming, which has no decoded `source` until it needs one.
     pub stream_path: Option<String>,
+    pub vocal_gain: Arc<AtomicU32>,
     pub current: Option<PreviewSlot>,
     pub crossfade: Option<PreviewSlot>,
 }
@@ -799,6 +809,7 @@ impl PreviewState {
         Self {
             source: None,
             stream_path: None,
+            vocal_gain: Arc::new(AtomicU32::new(1.0f32.to_bits())),
             current: None,
             crossfade: None,
         }
@@ -809,9 +820,12 @@ impl PreviewState {
         source: Arc<DecodedPreviewSource>,
         start_ms: f64,
         key_shift: i32,
+        vocal_volume: Option<f32>,
         out_sample_rate: u32,
     ) {
-        let new_slot = Self::build_slot(&source, start_ms, key_shift, out_sample_rate);
+        let gain = vocal_volume.unwrap_or(1.0).clamp(0.0, 1.0);
+        self.vocal_gain.store(gain.to_bits(), Ordering::SeqCst);
+        let new_slot = Self::build_slot(&source, start_ms, key_shift, Arc::clone(&self.vocal_gain), out_sample_rate);
         self.install(Some(source), None, new_slot, out_sample_rate);
     }
 
@@ -821,6 +835,7 @@ impl PreviewState {
         source: &DecodedPreviewSource,
         start_ms: f64,
         key_shift: i32,
+        vocal_gain: Arc<AtomicU32>,
         out_sample_rate: u32,
     ) -> PreviewSlot {
         let start_frame = ((start_ms.max(0.0) / 1000.0) * source.backing.sample_rate as f64).round() as usize;
@@ -831,6 +846,7 @@ impl PreviewState {
             PREVIEW_FADE_IN_MS,
             PREVIEW_FADE_OUT_MS,
             out_sample_rate,
+            vocal_gain,
         )
     }
 
@@ -876,11 +892,19 @@ impl PreviewState {
                 PREVIEW_FADE_OUT_MS, // Matches the fade-out, so a retune keeps its level
                 PREVIEW_FADE_OUT_MS,
                 out_sample_rate,
+                Arc::clone(&self.vocal_gain),
             );
             self.current = Some(new_slot);
         }
 
         Ok(())
+    }
+
+    pub fn set_vocal_volume(&mut self, volume: f32) {
+        if self.current.is_some() || self.crossfade.is_some() {
+            self.vocal_gain
+                .store(volume.clamp(0.0, 1.0).to_bits(), Ordering::SeqCst);
+        }
     }
 
     pub fn stop(&mut self, out_sample_rate: u32) {
@@ -1602,6 +1626,7 @@ impl AudioEngine {
         vocals_path: Option<String>,
         start_ms: Option<f64>,
         key_shift: Option<i32>,
+        vocal_volume: Option<f32>,
     ) -> Result<()> {
         let key = key_shift.unwrap_or(0);
         if !(-6..=6).contains(&key) {
@@ -1627,8 +1652,10 @@ impl AudioEngine {
             match open_preview_stream(&audio_path, start_ms, Arc::clone(&cancel)) {
                 Ok((backing, start_frame)) => {
                     let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
-                    let slot = PreviewSlot::streaming(backing, start_frame, cancel, out_rate);
                     let mut state = self.inner.preview_state.lock();
+                    let gain = vocal_volume.unwrap_or(1.0).clamp(0.0, 1.0);
+                    state.vocal_gain.store(gain.to_bits(), Ordering::SeqCst);
+                    let slot = PreviewSlot::streaming(backing, start_frame, cancel, out_rate, Arc::clone(&state.vocal_gain));
                     if self.inner.preview_generation.load(Ordering::SeqCst) == generation {
                         state.install(None, Some(audio_path), slot, out_rate);
                     }
@@ -1642,7 +1669,7 @@ impl AudioEngine {
             Some(s) => s,
             None => Arc::new(decode_preview_source(audio_path, vocals_path)?),
         };
-        self.install_preview(source, generation, start_ms, key);
+        self.install_preview(source, generation, start_ms, key, vocal_volume);
         Ok(())
     }
 
@@ -1652,16 +1679,23 @@ impl AudioEngine {
         generation: u64,
         start_ms: f64,
         key_shift: i32,
+        vocal_volume: Option<f32>,
     ) {
         let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
-        let slot = PreviewState::build_slot(&source, start_ms, key_shift, out_rate);
+        let mut state = self.inner.preview_state.lock();
+        let gain = vocal_volume.unwrap_or(1.0).clamp(0.0, 1.0);
+        state.vocal_gain.store(gain.to_bits(), Ordering::SeqCst);
+        let slot = PreviewState::build_slot(&source, start_ms, key_shift, Arc::clone(&state.vocal_gain), out_rate);
 
         // Checked under the lock: a stop that bumps the generation after this check
         // then takes the lock after the install, and stops this preview.
-        let mut state = self.inner.preview_state.lock();
         if self.inner.preview_generation.load(Ordering::SeqCst) == generation {
             state.install(Some(source), None, slot, out_rate);
         }
+    }
+
+    pub fn preview_set_vocal_volume(&self, volume: f32) {
+        self.inner.preview_state.lock().set_vocal_volume(volume);
     }
 
     pub fn preview_set_key(&self, key_shift: i32) -> Result<()> {
@@ -1947,7 +1981,7 @@ mod tests {
         ));
 
         let mut state = PreviewState::new();
-        state.play(source, 0.0, 0, sample_rate);
+        state.play(source, 0.0, 0, None, sample_rate);
 
         // 1.0 second fade-in = 44100 frames
         for _ in 0..sample_rate {
@@ -1986,7 +2020,7 @@ mod tests {
             None,
         ));
         let mut state_plus3 = PreviewState::new();
-        state_plus3.play(source_plus3, 0.0, 3, sample_rate);
+        state_plus3.play(source_plus3, 0.0, 3, None, sample_rate);
 
         // Allow background streaming worker to complete shifting
         while !state_plus3.current.as_ref().unwrap().backing.is_finished.load(Ordering::Relaxed) {
@@ -2020,7 +2054,7 @@ mod tests {
             None,
         ));
         let mut state_minus5 = PreviewState::new();
-        state_minus5.play(source_minus5, 0.0, -5, sample_rate);
+        state_minus5.play(source_minus5, 0.0, -5, None, sample_rate);
 
         while !state_minus5.current.as_ref().unwrap().backing.is_finished.load(Ordering::Relaxed) {
             std::thread::sleep(std::time::Duration::from_millis(5));
@@ -2065,7 +2099,7 @@ mod tests {
         ));
 
         let mut state = PreviewState::new();
-        state.play(source, 0.0, 0, sample_rate);
+        state.play(source, 0.0, 0, None, sample_rate);
 
         // Render 1.2s at key 0 (so fade-in finishes)
         for _ in 0..((sample_rate as f64 * 1.2) as usize) {
@@ -2127,7 +2161,7 @@ mod tests {
         ));
 
         let mut state = PreviewState::new();
-        state.play(source, 0.0, 2, sample_rate);
+        state.play(source, 0.0, 2, None, sample_rate);
 
         // Render frames and assert non-zero, finite output from combined 4ch stream
         let mut has_audio = false;
@@ -2162,7 +2196,7 @@ mod tests {
         ));
 
         let mut state = PreviewState::new();
-        state.play(source, 0.0, 3, sample_rate);
+        state.play(source, 0.0, 3, None, sample_rate);
 
         // Prime and render 10,000 frames to measure callback execution time
         let start = std::time::Instant::now();
@@ -2229,7 +2263,7 @@ mod tests {
     #[test]
     fn test_preview_plays_a_stream_and_retunes_from_the_whole_song() {
         let engine = AudioEngine::new_offline(44100, None);
-        engine.preview_play(fixture_path(), None, Some(1000.0), None).unwrap();
+        engine.preview_play(fixture_path(), None, Some(1000.0), None, None).unwrap();
         {
             let state = engine.inner.preview_state.lock();
             assert!(state.current.is_some());
@@ -2255,14 +2289,14 @@ mod tests {
     fn test_preview_falls_back_to_the_full_decode_past_the_end() {
         let engine = AudioEngine::new_offline(44100, None);
         // Seeking past the end has nothing to stream, and must not fail or leave a stream behind.
-        engine.preview_play(fixture_path(), None, Some(1e9), None).unwrap();
+        engine.preview_play(fixture_path(), None, Some(1e9), None, None).unwrap();
         assert!(engine.inner.preview_state.lock().stream_path.is_none());
     }
 
     #[test]
     fn test_preview_of_a_missing_file_is_an_error() {
         let engine = AudioEngine::new_offline(44100, None);
-        assert!(engine.preview_play("/no/such/file.mp3".to_string(), None, None, None).is_err());
+        assert!(engine.preview_play("/no/such/file.mp3".to_string(), None, None, None, None).is_err());
     }
 
     #[test]
@@ -2278,9 +2312,157 @@ mod tests {
 
         let generation = engine.inner.preview_generation.fetch_add(1, Ordering::SeqCst) + 1;
         engine.preview_stop();
-        engine.install_preview(source, generation, 0.0, 0);
+        engine.install_preview(source, generation, 0.0, 0, None);
 
         assert!(engine.inner.preview_state.lock().current.is_none());
+    }
+
+    #[test]
+    fn test_preview_vocal_volume_levels() {
+        let sample_rate: u32 = 44100;
+        let num_frames = (sample_rate * 2) as usize;
+        let backing_samples = vec![0.4f32; num_frames * 2];
+        let vocals_samples = vec![0.3f32; num_frames * 2];
+
+        // 1. Vocal level 0.0 has no vocal signal in its output
+        let source_zero = Arc::new(DecodedPreviewSource::new_raw(
+            "b.wav".to_string(),
+            Some("v.wav".to_string()),
+            backing_samples.clone(),
+            sample_rate,
+            Some(vocals_samples.clone()),
+        ));
+        let mut state_zero = PreviewState::new();
+        state_zero.play(source_zero, 0.0, 0, Some(0.0), sample_rate);
+        for _ in 0..sample_rate {
+            let _ = state_zero.render_frame(sample_rate);
+        }
+        for _ in 0..100 {
+            let (l, r) = state_zero.render_frame(sample_rate);
+            assert!((l - 0.4).abs() < 1e-4, "Expected backing only (0.4), got {}", l);
+            assert!((r - 0.4).abs() < 1e-4, "Expected backing only (0.4), got {}", r);
+        }
+
+        // 2. Vocal level 1.0 has full vocal signal (0.4 + 0.3 = 0.7)
+        let source_full = Arc::new(DecodedPreviewSource::new_raw(
+            "b.wav".to_string(),
+            Some("v.wav".to_string()),
+            backing_samples.clone(),
+            sample_rate,
+            Some(vocals_samples.clone()),
+        ));
+        let mut state_full = PreviewState::new();
+        state_full.play(source_full, 0.0, 0, Some(1.0), sample_rate);
+        for _ in 0..sample_rate {
+            let _ = state_full.render_frame(sample_rate);
+        }
+        for _ in 0..100 {
+            let (l, r) = state_full.render_frame(sample_rate);
+            assert!((l - 0.7).abs() < 1e-4, "Expected full mix (0.7), got {}", l);
+            assert!((r - 0.7).abs() < 1e-4, "Expected full mix (0.7), got {}", r);
+        }
+
+        // 3. Default (None) has vocals as today (same as 1.0)
+        let source_default = Arc::new(DecodedPreviewSource::new_raw(
+            "b.wav".to_string(),
+            Some("v.wav".to_string()),
+            backing_samples,
+            sample_rate,
+            Some(vocals_samples),
+        ));
+        let mut state_default = PreviewState::new();
+        state_default.play(source_default, 0.0, 0, None, sample_rate);
+        for _ in 0..sample_rate {
+            let _ = state_default.render_frame(sample_rate);
+        }
+        for _ in 0..100 {
+            let (l, r) = state_default.render_frame(sample_rate);
+            assert!((l - 0.7).abs() < 1e-4, "Expected default full mix (0.7), got {}", l);
+            assert!((r - 0.7).abs() < 1e-4, "Expected default full mix (0.7), got {}", r);
+        }
+    }
+
+    #[test]
+    fn test_preview_set_vocal_volume_live_change_without_restart() {
+        let sample_rate: u32 = 44100;
+        let num_frames = (sample_rate * 3) as usize;
+        let backing_samples = vec![0.4f32; num_frames * 2];
+        let vocals_samples = vec![0.3f32; num_frames * 2];
+
+        let source = Arc::new(DecodedPreviewSource::new_raw(
+            "b.wav".to_string(),
+            Some("v.wav".to_string()),
+            backing_samples,
+            sample_rate,
+            Some(vocals_samples),
+        ));
+        let mut state = PreviewState::new();
+        state.play(source, 0.0, 0, Some(1.0), sample_rate);
+
+        // Render past fade-in
+        for _ in 0..sample_rate {
+            let _ = state.render_frame(sample_rate);
+        }
+        let (l_before, _) = state.render_frame(sample_rate);
+        assert!((l_before - 0.7).abs() < 1e-4);
+
+        let pos_before = state.current.as_ref().unwrap().read_pos;
+
+        // Change vocal volume live to 0.5: should change mix within next frame without restart
+        state.set_vocal_volume(0.5);
+
+        let (l_after, _) = state.render_frame(sample_rate);
+        let pos_after = state.current.as_ref().unwrap().read_pos;
+
+        // 0.4 backing + 0.3 * 0.5 vocals = 0.55
+        assert!((l_after - 0.55).abs() < 1e-4, "Expected 0.55 mix, got {}", l_after);
+        assert!(pos_after > pos_before, "Read position must advance and not restart (pos_before={}, pos_after={})", pos_before, pos_after);
+    }
+
+    #[test]
+    fn test_preview_set_key_preserves_vocal_volume() {
+        let sample_rate: u32 = 44100;
+        let num_frames = (sample_rate * 3) as usize;
+        let backing_samples = vec![0.4f32; num_frames * 2];
+        let vocals_samples = vec![0.3f32; num_frames * 2];
+
+        let source = Arc::new(DecodedPreviewSource::new_raw(
+            "b.wav".to_string(),
+            Some("v.wav".to_string()),
+            backing_samples,
+            sample_rate,
+            Some(vocals_samples),
+        ));
+        let mut state = PreviewState::new();
+        state.play(source, 0.0, 0, Some(0.3), sample_rate);
+
+        // Retune to +2 while vocal level is 0.3
+        state.set_key(2, sample_rate).expect("set_key should succeed");
+        let current = state.current.as_ref().unwrap();
+        assert_eq!(current.key_shift, 2);
+        let current_gain = f32::from_bits(current.vocal_gain.load(Ordering::Relaxed));
+        assert!((current_gain - 0.3).abs() < 1e-6, "Expected vocal gain 0.3 after retune, got {}", current_gain);
+        assert!(current.vocals.is_some(), "Retuned slot must retain vocal track");
+    }
+
+    #[test]
+    fn test_preview_set_vocal_volume_noop_when_not_playing() {
+        let engine = AudioEngine::new_offline(44100, None);
+        // Calling when nothing plays does nothing and does not panic
+        engine.preview_set_vocal_volume(0.5);
+
+        // Starting a preview with None afterwards still plays at default 1.0
+        let source = Arc::new(DecodedPreviewSource::new_raw(
+            "b.wav".to_string(),
+            Some("v.wav".to_string()),
+            vec![0.4f32; 44100 * 2],
+            44100,
+            Some(vec![0.3f32; 44100 * 2]),
+        ));
+        let mut state = PreviewState::new();
+        state.play(source, 0.0, 0, None, 44100);
+        let gain = f32::from_bits(state.vocal_gain.load(Ordering::Relaxed));
+        assert_eq!(gain, 1.0);
     }
 
     #[test]
