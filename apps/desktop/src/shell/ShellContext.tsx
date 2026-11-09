@@ -125,7 +125,9 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem('aura_players', JSON.stringify(players));
+      if (localStorage.getItem('aura_players') !== null) {
+        localStorage.setItem('aura_players', JSON.stringify(players));
+      }
     } catch (e) {
       console.warn('Failed to save players to localStorage:', e);
     }

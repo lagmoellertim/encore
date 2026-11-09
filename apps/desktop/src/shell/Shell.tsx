@@ -20,7 +20,6 @@ export function Shell() {
   });
 
   const isLegacyRoute =
-    route.screen === 'get-ready' ||
     route.screen === 'results';
 
   return (

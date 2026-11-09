@@ -5,12 +5,13 @@ import type { ScreenRoute } from './types';
 import { LibraryScreen } from '../components/library/LibraryScreen';
 import { SingScreen } from '../components/sing/SingScreen';
 import { SettingsScreen } from '../components/settings/SettingsScreen';
+import { GetReadyScreen } from '../components/get-ready/GetReadyScreen';
 
 interface NewStageRouterProps {
   route: ScreenRoute;
 }
 
-/** Screens that render inside the Stage. Get ready and Results still use the legacy router. */
+/** Screens that render inside the Stage. Results still uses the legacy router. */
 export function NewStageRouter({ route }: NewStageRouterProps) {
   const { settings } = useSettings();
 
@@ -23,6 +24,13 @@ export function NewStageRouter({ route }: NewStageRouterProps) {
           <SingScreen setup={route.setup} />
         ) : route.screen === 'settings' ? (
           <SettingsScreen />
+        ) : route.screen === 'get-ready' ? (
+          <GetReadyScreen
+            songId={route.songId}
+            summary={route.summary}
+            song={route.song}
+            from={route.from}
+          />
         ) : null}
       </div>
     </Stage>

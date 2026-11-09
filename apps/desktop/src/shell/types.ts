@@ -1,4 +1,4 @@
-import type { Song, SongSummary, MatchResults, ActiveSinger, PlayerConfig, MicConfig } from '../types';
+import type { Song, SongSummary, MatchResults, ActiveSinger, PlayerConfig, MicConfig, SingSlotConfig } from '../types';
 
 export type TabRoute = 'library' | 'settings';
 
@@ -11,6 +11,7 @@ export interface SingSetup {
   singers: ActiveSinger[];
   transposition?: number;
   isMultiplayer?: boolean;
+  slots?: SingSlotConfig[];
 }
 
 export interface ResultsData {
@@ -58,6 +59,8 @@ export type ValidTransition<From extends ScreenName> =
     : From extends 'get-ready'
     ?
         | { type: 'START_SINGING'; setup: SingSetup }
+        | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
+        | { type: 'SWITCH_TAB'; tab: TabRoute }
         | { type: 'BACK_TO_LIBRARY' }
     : From extends 'sing'
     ?
