@@ -7,6 +7,7 @@ import {
   Overlay, Toast, MicStrip, KeyButton, SideNav, MIC_COLORS, Menu, RatingPop, Stepper, SkipPrompt,
   SearchField, SongRow, OnScreenKeyboard,
   MicColorPicker, InputGrid, ConfirmDialog, ConfirmDialogCard,
+  MicSlot, SingerPicker, SoundRow, capitalizeAsTyped,
   stepMicColor, moveInputGrid,
   type Song, type MicStripItem, type MicColor,
 } from '.';
@@ -39,6 +40,7 @@ export default function Gallery() {
   useEffect(() => {
     (window as any).__setGalleryMode = setGalleryMode;
     (window as any).__settingsDS = { stepMicColor, moveInputGrid };
+    (window as any).__getReadyDS = { capitalizeAsTyped };
   }, []);
 
   const [tab, setTab] = useState(0);
@@ -53,6 +55,14 @@ export default function Gallery() {
   const [inputGridSelected, setInputGridSelected] = useState(2);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [confirmDialogConfirmed, setConfirmDialogConfirmed] = useState(false);
+  const [galleryPreviewPlaying, setGalleryPreviewPlaying] = useState(false);
+  const [galleryKeyShift, setGalleryKeyShift] = useState(-2);
+  const [galleryGuideVol, setGalleryGuideVol] = useState(50);
+  const [galleryPickerDiff, setGalleryPickerDiff] = useState<'Easy' | 'Normal' | 'Hard'>('Normal');
+  const [galleryPicker12Diff, setGalleryPicker12Diff] = useState<'Easy' | 'Normal' | 'Hard'>('Normal');
+  const [galleryPickerSinger, setGalleryPickerSinger] = useState<string | null>('Ana');
+  const [pickerOverlayOpen, setPickerOverlayOpen] = useState(false);
+  const [sheetOverlayOpen, setSheetOverlayOpen] = useState(false);
 
   const sample4Mics: MicStripItem[] = [
     { number: 1, color: 'cyan', status: 'connected', level: 0.7 },
@@ -682,6 +692,197 @@ export default function Gallery() {
             </div>
           </div>
 
+          {/* Get Ready Components (doc-29 / bd-p2.28.2) */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }} data-gallery-get-ready>
+            <span className="ah-text-title-m">Get Ready — MicSlot</span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(420px, 1fr))', gap: 20 }}>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Default connected slot:
+                </span>
+                <MicSlot mic={1} color="cyan" singer="Ana" difficulty="Normal" level={0.7} onRemove={() => {}} />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Long name (ellipsed at 30 chars):
+                </span>
+                <MicSlot mic={2} color="pink" singer="Alexandrina Maria Da Silva Pereira" difficulty="Hard" level={0.4} onRemove={() => {}} />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  No name (Guest in white 62%):
+                </span>
+                <MicSlot mic={3} color="yellow" singer={null} difficulty="Easy" level={0.5} onRemove={() => {}} />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Missing mic (dimmed 60%, warn notice):
+                </span>
+                <MicSlot mic={2} color="pink" singer={null} difficulty="Hard" status="missing" onRemove={() => {}} />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Needs identifying (warn notice):
+                </span>
+                <MicSlot mic={4} color="purple" singer="Ben" difficulty="Normal" status="needs_identifying" onRemove={() => {}} />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Focused slot (lime ring, same background):
+                </span>
+                <MicSlot mic={1} color="cyan" singer="Ana" difficulty="Normal" level={0.8} focused onRemove={() => {}} />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Lifted slot (scaled 1.03, shadow, white outline):
+                </span>
+                <MicSlot mic={3} color="yellow" singer="Cleo" difficulty="Normal" level={0.3} lifted onRemove={() => {}} />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Lifted with reduced motion (no scale):
+                </span>
+                <MicSlot mic={3} color="yellow" singer="Cleo" difficulty="Normal" level={0.3} lifted reduceMotion onRemove={() => {}} />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  variant="add" (Add a mic tile):
+                </span>
+                <MicSlot variant="add" />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  variant="add" focused:
+                </span>
+                <MicSlot variant="add" focused />
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+              <span className="ah-text-title-m">Get Ready — SingerPicker & Pad Name Sheet</span>
+              <Button variant="secondary" size="m" onClick={() => setPickerOverlayOpen(true)}>
+                Open Picker Overlay
+              </Button>
+              <Button variant="secondary" size="m" onClick={() => setSheetOverlayOpen(true)}>
+                Open Pad Sheet Overlay
+              </Button>
+            </div>
+            <div style={{ display: 'flex', gap: 32, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Picker with 2 names (interactive inline card, Left/Right changes difficulty):
+                </span>
+                <SingerPicker
+                  overlay={false}
+                  mic={3}
+                  color="yellow"
+                  difficulty={galleryPickerDiff}
+                  onDifficultyChange={setGalleryPickerDiff}
+                  names={['Ana', 'Ben']}
+                  currentSinger={galleryPickerSinger}
+                  onSelectName={setGalleryPickerSinger}
+                  onSelectGuest={() => setGalleryPickerSinger(null)}
+                  onRemove={() => {}}
+                />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Picker with 12 names (keeps focused row in view as focus moves):
+                </span>
+                <SingerPicker
+                  overlay={false}
+                  mic={1}
+                  color="cyan"
+                  difficulty={galleryPicker12Diff}
+                  onDifficultyChange={setGalleryPicker12Diff}
+                  names={['Ana', 'Ben', 'Chris', 'Dana', 'Eli', 'Fay', 'Gus', 'Hana', 'Ian', 'Juno', 'Kit', 'Leo']}
+                  currentSinger="Juno"
+                  otherSlotNames={{ Ben: { mic: 2, color: 'pink' } }}
+                  onSelectName={() => {}}
+                  onSelectGuest={() => {}}
+                  onRemove={() => {}}
+                />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Pad Name Sheet (SearchField-style count, OnScreenKeyboard with 76px keys):
+                </span>
+                <SingerPicker
+                  overlay={false}
+                  mode="typing"
+                  mic={2}
+                  color="pink"
+                  onSelectName={(name) => alert(`Selected name: ${name}`)}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+            <span className="ah-text-title-m">Get Ready — SoundRow</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 540 }}>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Transport form stopped:
+                </span>
+                <SoundRow
+                  variant="transport"
+                  playing={galleryPreviewPlaying}
+                  onTogglePlay={() => setGalleryPreviewPlaying((p) => !p)}
+                />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Transport form playing (filled pause glyph in lime disc, PreviewIndicator bars):
+                </span>
+                <SoundRow
+                  variant="transport"
+                  playing={true}
+                  onTogglePlay={() => {}}
+                />
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Value form — Key Stepper (at −2, with sub label):
+                </span>
+                <SoundRow
+                  variant="value"
+                  label="Key"
+                  sub={galleryKeyShift !== 0 ? `Last time −2` : undefined}
+                >
+                  <Stepper
+                    value={galleryKeyShift}
+                    onChange={setGalleryKeyShift}
+                    min={-6}
+                    max={6}
+                    format={(v) => (v === 0 ? 'Original key' : v > 0 ? `+${v}` : `−${Math.abs(v)}`)}
+                  />
+                </SoundRow>
+              </div>
+              <div>
+                <span className="ah-text-caption text-white/70" style={{ display: 'block', marginBottom: 8 }}>
+                  Value form — Guide vocal Slider at 50%:
+                </span>
+                <SoundRow
+                  variant="value"
+                  label="Guide vocal"
+                  sub={<span className="gval">{galleryGuideVol ? `${galleryGuideVol}%` : 'Off'}</span>}
+                >
+                  <Slider
+                    value={galleryGuideVol}
+                    onChange={setGalleryGuideVol}
+                    min={0}
+                    max={100}
+                    step={10}
+                    label="Guide vocal"
+                  />
+                </SoundRow>
+              </div>
+            </div>
+          </div>
+
           {/* Icons */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <span className="ah-text-title-m">Icons</span>
@@ -749,6 +950,44 @@ export default function Gallery() {
             setConfirmDialogOpen(false);
           }}
           onCancel={() => setConfirmDialogOpen(false)}
+        />
+      )}
+
+      {/* SingerPicker Overlay Demo */}
+      {pickerOverlayOpen && (
+        <SingerPicker
+          overlay={true}
+          mic={1}
+          color="cyan"
+          difficulty={galleryPickerDiff}
+          onDifficultyChange={setGalleryPickerDiff}
+          names={['Ana', 'Ben', 'Chris', 'Dana', 'Eli', 'Fay', 'Gus']}
+          currentSinger={galleryPickerSinger}
+          onSelectName={(name) => {
+            setGalleryPickerSinger(name);
+            setPickerOverlayOpen(false);
+          }}
+          onSelectGuest={() => {
+            setGalleryPickerSinger(null);
+            setPickerOverlayOpen(false);
+          }}
+          onRemove={() => setPickerOverlayOpen(false)}
+          onClose={() => setPickerOverlayOpen(false)}
+        />
+      )}
+
+      {/* Pad Name Sheet Overlay Demo */}
+      {sheetOverlayOpen && (
+        <SingerPicker
+          overlay={true}
+          mode="typing"
+          mic={1}
+          color="cyan"
+          onSelectName={(name) => {
+            setGalleryPickerSinger(name);
+            setSheetOverlayOpen(false);
+          }}
+          onClose={() => setSheetOverlayOpen(false)}
         />
       )}
     </Stage>

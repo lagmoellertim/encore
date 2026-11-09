@@ -30,6 +30,9 @@
   --pause-scrim: rgba(13,11,20,0.86);
   --glyph-fill: rgba(245,242,250,0.14);
   --card-veil: rgba(13,11,20,0.56);
+  --veil-line: rgba(255,255,255,0.16);
+  --glyph-on-color: rgba(13,11,20,0.42);
+  --surface-inset: rgba(13,11,20,0.50);
   --screen-default: #1C1924;
   --note-target: rgba(245,242,250,0.14);
   --note-gold-target: rgba(255,201,77,0.22);

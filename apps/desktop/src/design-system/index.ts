@@ -24,17 +24,17 @@ export {
 } from './components/songs';
 // People & mics
 export {
-  Avatar, MicTag, MicCard, PlayerChip, MicLevel, PartyStatus, MicStrip,
+  Avatar, MicTag, MicCard, PlayerChip, MicLevel, PartyStatus, MicStrip, MicSlot,
   type AvatarProps, type MicTagProps, type MicCardProps, type PlayerChipProps, type MicLevelProps, type PartyStatusProps,
-  type MicStripItem, type MicStripProps,
+  type MicStripItem, type MicStripProps, type MicSlotProps,
 } from './components/people';
 // Controls
 export {
   Segmented, Toggle, Slider, Picker, SettingRow, SearchField, KeyButton, Stepper, SkipPrompt,
-  MicColorPicker, stepMicColor, InputGrid, moveInputGrid,
+  MicColorPicker, stepMicColor, InputGrid, moveInputGrid, SoundRow,
   type SegmentedProps, type ToggleProps, type SliderProps, type PickerProps, type SettingRowProps,
   type SearchFieldProps, type KeyButtonProps, type StepperProps, type SkipPromptProps,
-  type MicColorPickerProps, type InputGridProps,
+  type MicColorPickerProps, type InputGridProps, type SoundRowProps,
 } from './components/controls';
 export {
   OnScreenKeyboard,
@@ -48,10 +48,11 @@ export {
 // Surfaces
 export {
   Panel, Menu, EmptyState, Notice, Overlay, Toast, ScreenColor,
-  ConfirmDialog, ConfirmDialogCard,
+  ConfirmDialog, ConfirmDialogCard, SingerPicker, capitalizeAsTyped, DIFF_OPTIONS,
   type PanelProps, type MenuItem, type MenuProps, type EmptyStateProps, type NoticeProps,
   type OverlayProps, type ToastProps, type ScreenColorProps,
   type ConfirmDialogProps, type ConfirmDialogCardProps,
+  type SingerPickerProps, type SingerPickerDifficulty,
 } from './components/surfaces';
 // Layout (app-side, not in the reference bundle)
 export { Stage, Screen, type StageProps, type ScreenProps } from './components/layout';
