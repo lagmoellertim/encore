@@ -1,4 +1,5 @@
 pub mod difficulty;
+pub mod get_ready;
 pub mod pitch;
 pub mod scoring;
 pub mod timeline;
@@ -8,6 +9,10 @@ pub mod ultarstar_format {
 pub mod ultrastar;
 
 pub use difficulty::Difficulty;
+pub use get_ready::{
+    compute_get_ready_setup, compute_part_median_pitch, compute_voice_labels, GetReadyPart,
+    GetReadySetup, GetReadySlot, VoiceLabel,
+};
 
 pub use pitch::{
     match_pitch, midi_to_frequency, midi_to_note_name, ActiveNoteRef, GlitchInfo, PipelineConfig,

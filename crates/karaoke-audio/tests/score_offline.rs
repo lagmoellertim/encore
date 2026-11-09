@@ -94,6 +94,7 @@ fn make_score_test_chart() -> Song {
         header: SongHeader::default(),
         parts: vec![SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![line1, line2],
         }],
         total_duration_ms: 3500.0,
