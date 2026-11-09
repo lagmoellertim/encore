@@ -253,6 +253,7 @@ pub fn preview_play(
     vocals_path: Option<String>,
     start_ms: Option<f64>,
     key_shift: Option<i32>,
+    vocal_volume: Option<f32>,
 ) -> Result<(), AppError> {
     let key = key_shift.unwrap_or(0);
     if !(-6..=6).contains(&key) {
@@ -263,7 +264,7 @@ pub fn preview_play(
     }
     state
         .audio_engine
-        .preview_play(audio_path, vocals_path, start_ms, key_shift)
+        .preview_play(audio_path, vocals_path, start_ms, key_shift, vocal_volume)
         .map_err(|e| AppError::internal(e.to_string()))
 }
 
@@ -284,6 +285,16 @@ pub fn preview_set_key(
         .audio_engine
         .preview_set_key(key_shift)
         .map_err(|e| AppError::internal(e.to_string()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn preview_set_vocal_volume(
+    state: State<'_, AppState>,
+    volume: f32,
+) -> Result<(), AppError> {
+    state.audio_engine.preview_set_vocal_volume(volume);
+    Ok(())
 }
 
 #[tauri::command]

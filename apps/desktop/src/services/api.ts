@@ -855,7 +855,8 @@ export async function previewPlay(
   audioPath: string,
   vocalsPath?: string | null,
   startMs?: number | null,
-  keyShift?: number | null
+  keyShift?: number | null,
+  vocalVolume?: number | null
 ): Promise<void> {
   if (isTauri()) {
     await unwrap(
@@ -863,7 +864,8 @@ export async function previewPlay(
         audioPath,
         vocalsPath || null,
         startMs !== undefined ? startMs : null,
-        keyShift !== undefined ? keyShift : null
+        keyShift !== undefined ? keyShift : null,
+        vocalVolume !== undefined ? vocalVolume : null
       )
     );
   }
@@ -872,6 +874,12 @@ export async function previewPlay(
 export async function previewSetKey(keyShift: number): Promise<void> {
   if (isTauri()) {
     await unwrap(commands.previewSetKey(keyShift));
+  }
+}
+
+export async function previewSetVocalVolume(volume: number): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.previewSetVocalVolume(volume));
   }
 }
 
