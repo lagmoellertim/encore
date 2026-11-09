@@ -55,6 +55,11 @@ export const commands = {
 	singSessionStop: () => typedError<null, AppError>(__TAURI_INVOKE("sing_session_stop")),
 	singSessionRestart: () => typedError<null, AppError>(__TAURI_INVOKE("sing_session_restart")),
 	resultGet: (id: string) => typedError<SingSessionResult, AppError>(__TAURI_INVOKE("result_get", { id })),
+	getReadySetup: (songId: string) => typedError<GetReadySetup, AppError>(__TAURI_INVOKE("get_ready_setup", { songId })),
+	setupSave: (slots: GetReadySlot[]) => typedError<null, AppError>(__TAURI_INVOKE("setup_save", { slots })),
+	namesList: () => typedError<string[], AppError>(__TAURI_INVOKE("names_list")),
+	namesAdd: (name: string) => typedError<null, AppError>(__TAURI_INVOKE("names_add", { name })),
+	namesImport: (names: string[]) => typedError<null, AppError>(__TAURI_INVOKE("names_import", { names })),
 	latencyCalibrateStart: (deviceIds: string[]) => typedError<null, AppError>(__TAURI_INVOKE("latency_calibrate_start", { deviceIds })),
 	latencyCalibrateCancel: () => typedError<null, AppError>(__TAURI_INVOKE("latency_calibrate_cancel")),
 };
@@ -152,6 +157,26 @@ export type FreeInputTarget = {
 };
 
 export type GapKind = "intro" | "break" | "outro";
+
+export type GetReadyPart = {
+	part_index: number,
+	name_from_file: string | null,
+	voice_label: VoiceLabel | null,
+};
+
+export type GetReadySetup = {
+	slots: GetReadySlot[],
+	key: number,
+	last_key: number | null,
+	parts: GetReadyPart[],
+};
+
+export type GetReadySlot = {
+	mic_number: number,
+	part_index: number,
+	singer: string | null,
+	difficulty: Difficulty,
+};
 
 export type GlitchInfo = {
 	song_ms: number,
@@ -542,10 +567,12 @@ export type SongHeader = {
 	bpm_changes: BpmChange[],
 	p1_name: string | null,
 	p2_name: string | null,
+	p3_name: string | null,
 };
 
 export type SongPart = {
 	name: string,
+	is_name_from_file?: boolean,
 	lines: Line[],
 };
 
@@ -625,6 +652,8 @@ export type TimelineGap = {
 };
 
 export type UiSoundKind = "navigate" | "confirm" | "cancel" | "tab" | "toggle" | "start";
+
+export type VoiceLabel = "higher" | "lower" | "highest" | "middle" | "lowest";
 
 export type WindowMode = "windowed" | "fullscreen";
 

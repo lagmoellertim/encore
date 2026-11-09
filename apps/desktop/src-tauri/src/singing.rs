@@ -145,6 +145,7 @@ impl SingSession {
                 .cloned()
                 .unwrap_or_else(|| SongPart {
                     name: format!("Part {}", config.part_index + 1),
+                    is_name_from_file: false,
                     lines: Vec::new(),
                 });
 
@@ -259,6 +260,7 @@ impl SingSession {
                 .cloned()
                 .unwrap_or_else(|| SongPart {
                     name: format!("Part {}", slot.config.part_index + 1),
+                    is_name_from_file: false,
                     lines: Vec::new(),
                 });
             slot.scorer = ScoreCalculator::new(&part);
@@ -424,6 +426,7 @@ mod tests {
         };
         let part = SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![line1, line2],
         };
         let song = Song {

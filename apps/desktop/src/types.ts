@@ -65,6 +65,10 @@ export type {
   DeviceCalibrationResult,
   LatencyCalibrationClickEvent,
   LatencyCalibrationResultEvent,
+  GetReadyPart,
+  GetReadySetup,
+  GetReadySlot,
+  VoiceLabel,
 } from './ipc';
 
 export type { AudioEngineState, BusGains } from './ipc/debug_bindings';

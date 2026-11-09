@@ -587,6 +587,7 @@ mod tests {
             header: SongHeader::default(),
             parts: vec![SongPart {
                 name: "Lead".to_string(),
+                is_name_from_file: false,
                 lines: vec![line],
             }],
             total_duration_ms: 10000.0,
@@ -851,6 +852,7 @@ mod tests {
             header: SongHeader::default(),
             parts: vec![SongPart {
                 name: "RapTrack".to_string(),
+                is_name_from_file: false,
                 lines: vec![Line {
                     notes: vec![
                         Note {

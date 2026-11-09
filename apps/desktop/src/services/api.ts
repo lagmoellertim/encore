@@ -42,9 +42,17 @@ import {
   DeviceCalibrationResult,
   LatencyCalibrationClickEvent,
   LatencyCalibrationResultEvent,
+  GetReadyPart,
+  GetReadySetup,
+  GetReadySlot,
+  VoiceLabel,
 } from '../types';
 
 export type {
+  GetReadyPart,
+  GetReadySetup,
+  GetReadySlot,
+  VoiceLabel,
   Song,
   SongSummary,
   LibraryFolderInfo,
@@ -296,6 +304,7 @@ export async function loadSongDetails(filePath: string): Promise<Song> {
         bpm_changes: [],
         p1_name: "Elton",
         p2_name: "Kiki",
+        p3_name: null,
       },
       parts: [
         {
@@ -374,6 +383,7 @@ export async function loadSongDetails(filePath: string): Promise<Song> {
       bpm_changes: [],
       p1_name: null,
       p2_name: null,
+      p3_name: null,
     },
     parts: [
       {
@@ -907,6 +917,41 @@ export function listenLatencyCalibrationResult(
     return events.latencyCalibrationResult.listen((e) => handler(e.payload));
   }
   return Promise.resolve(() => {});
+}
+
+export async function getReadySetup(songId: string): Promise<GetReadySetup> {
+  if (!isTauri()) {
+    return {
+      slots: [],
+      key: 0,
+      last_key: null,
+      parts: [],
+    };
+  }
+  return unwrap(commands.getReadySetup(songId));
+}
+
+export async function setupSave(slots: GetReadySlot[]): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.setupSave(slots));
+  }
+}
+
+export async function namesList(): Promise<string[]> {
+  if (!isTauri()) return [];
+  return unwrap(commands.namesList());
+}
+
+export async function namesAdd(name: string): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.namesAdd(name));
+  }
+}
+
+export async function namesImport(names: string[]): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.namesImport(names));
+  }
 }
 
 export { getSettings, updateSettings, useSettings } from '../hooks/useSettings';

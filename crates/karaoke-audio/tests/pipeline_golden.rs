@@ -56,6 +56,7 @@ fn make_pipeline_golden_chart() -> Song {
         header: SongHeader::default(),
         parts: vec![SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![line],
         }],
         total_duration_ms: 8000.0,

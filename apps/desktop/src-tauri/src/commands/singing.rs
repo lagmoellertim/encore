@@ -18,6 +18,11 @@ pub async fn sing_session_start(
     karaoke_audio::input::rewind_fake_mics();
     let timeline = compute_timeline(&song);
 
+    state
+        .store
+        .save_song_key(&song_id, key_shift)
+        .map_err(|e| AppError::internal(e.to_string()))?;
+
     let session = SingSession::new(
         song_id,
         song,

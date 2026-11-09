@@ -560,6 +560,7 @@ mod tests {
         };
         let part = SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![Line {
                 notes: vec![note_reg.clone(), note_gold.clone()],
                 start_beat: 0,
@@ -617,6 +618,7 @@ mod tests {
         };
         let part = SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![Line {
                 notes: vec![note.clone()],
                 start_beat: 0,
@@ -657,6 +659,7 @@ mod tests {
         };
         let part = SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![Line {
                 notes: vec![note.clone()],
                 start_beat: 0,
@@ -707,6 +710,7 @@ mod tests {
         };
         let part = SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![Line {
                 notes: vec![note_reg.clone(), note_free.clone()],
                 start_beat: 0,
@@ -759,6 +763,7 @@ mod tests {
         };
         let part = SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![Line {
                 notes: vec![note_rap.clone()],
                 start_beat: 0,
@@ -812,6 +817,7 @@ mod tests {
             parts: vec![
                 SongPart {
                     name: "Singer1".to_string(),
+                is_name_from_file: false,
                     lines: vec![Line {
                         notes: vec![p1_note.clone()],
                         start_beat: 0,
@@ -822,6 +828,7 @@ mod tests {
                 },
                 SongPart {
                     name: "Singer2".to_string(),
+                is_name_from_file: false,
                     lines: vec![Line {
                         notes: vec![p2_note.clone()],
                         start_beat: 0,
@@ -889,6 +896,7 @@ mod tests {
 
         let part_a = SongPart {
             name: "PartA".to_string(),
+            is_name_from_file: false,
             lines: vec![Line {
                 notes: vec![note_a.clone()],
                 start_beat: 0,
@@ -899,6 +907,7 @@ mod tests {
         };
         let part_b = SongPart {
             name: "PartB".to_string(),
+            is_name_from_file: false,
             lines: vec![Line {
                 notes: vec![note_b.clone()],
                 start_beat: 0,
@@ -947,6 +956,7 @@ mod tests {
         };
         let part = SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![Line {
                 notes: vec![note.clone()],
                 start_beat: 0,
@@ -994,6 +1004,7 @@ mod tests {
         };
         let part = SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![Line {
                 notes: vec![note.clone()],
                 start_beat: 0,
@@ -1048,6 +1059,7 @@ mod tests {
         };
         let part = SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![
                 Line {
                     notes: vec![note1.clone()],
@@ -1124,6 +1136,7 @@ mod tests {
         };
         let part = SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![
                 Line {
                     notes: vec![note1.clone()],
@@ -1219,6 +1232,7 @@ mod tests {
         };
         let part = SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![
                 Line {
                     notes: vec![note1.clone()],
@@ -1305,6 +1319,7 @@ mod tests {
         };
         let part = SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![
                 Line {
                     notes: vec![note1.clone()],
@@ -1372,6 +1387,7 @@ mod tests {
         };
         let part = SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![Line {
                 notes: vec![note.clone()],
                 start_beat: 0,

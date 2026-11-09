@@ -135,12 +135,16 @@ pub fn parse_from_str(content: &str) -> Result<(Song, Vec<String>), ParseError> 
                     "LANGUAGE" => header.language = Some(val.to_string()),
                     "EDITION" => header.edition = Some(val.to_string()),
                     "CREATOR" => header.creator = Some(val.to_string()),
-                    "DUETARTISTP1" | "P1" => {
+                    "DUETARTISTP1" | "P1" | "DUETSINGERP1" => {
                         header.p1_name = Some(val.to_string());
                         has_duet_markers = true;
                     }
-                    "DUETARTISTP2" | "P2" => {
+                    "DUETARTISTP2" | "P2" | "DUETSINGERP2" => {
                         header.p2_name = Some(val.to_string());
+                        has_duet_markers = true;
+                    }
+                    "DUETARTISTP3" | "P3" | "DUETSINGERP3" => {
+                        header.p3_name = Some(val.to_string());
                         has_duet_markers = true;
                     }
                     "BPM" => {
@@ -398,14 +402,25 @@ pub fn parse_from_str(content: &str) -> Result<(Song, Vec<String>), ParseError> 
     let mut parts = Vec::new();
     for (i, mut lines) in part_lines.into_iter().enumerate() {
         lines.sort_by(|a, b| a.start_ms.partial_cmp(&b.start_ms).unwrap_or(std::cmp::Ordering::Equal));
-        let name = match i {
-            0 => header.p1_name.clone().unwrap_or_else(|| {
-                if part_count > 1 { "Part 1".to_string() } else { "Lead".to_string() }
-            }),
-            1 => header.p2_name.clone().unwrap_or_else(|| "Part 2".to_string()),
-            n => format!("Part {}", n + 1),
+        let (name, is_name_from_file) = match i {
+            0 => match header.p1_name.clone() {
+                Some(n) => (n, true),
+                None => (
+                    if part_count > 1 { "Part 1".to_string() } else { "Lead".to_string() },
+                    false,
+                ),
+            },
+            1 => match header.p2_name.clone() {
+                Some(n) => (n, true),
+                None => ("Part 2".to_string(), false),
+            },
+            2 => match header.p3_name.clone() {
+                Some(n) => (n, true),
+                None => ("Part 3".to_string(), false),
+            },
+            n => (format!("Part {}", n + 1), false),
         };
-        parts.push(SongPart { name, lines });
+        parts.push(SongPart { name, is_name_from_file, lines });
     }
 
     let is_duet = parts.len() > 1;
