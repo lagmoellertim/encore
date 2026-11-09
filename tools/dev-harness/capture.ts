@@ -1164,9 +1164,81 @@ E
         },
       },
       {
+        name: 'lifted-slot-part-a',
+        act: async () => {
+          await tools.evalJs(`
+            window.__getReady?.closeOverlays();
+            window.__getReady?.placeSlot?.();
+            const duet = (window.__shell.songs || []).find(s => s.is_duet) || window.__shell.songs?.[0];
+            if (duet) {
+              window.__shell.openGetReady(duet.id, duet);
+            }
+            window.__setConfiguredMics([
+              { number: 1, device_id: 'usb:1', device_name: 'USB Audio Device', channel: 1, color: 'cyan', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: true },
+              { number: 2, device_id: 'usb:2', device_name: 'USB Audio Device (2)', channel: 1, color: 'pink', gain: 1, connected: true, status: 'connected', latency_ms: 45, calibrated: false },
+            ]);
+            window.__setMicLevels({ 1: 0.65, 2: 0.35 });
+          `);
+          await tools.settle();
+          await tools.evalJs(`
+            window.__getReady?.pickUpSlot?.(1);
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'lifted-slot-part-b',
+        act: async () => {
+          await tools.evalJs(`
+            window.__getReady?.placeSlot?.();
+            window.__getReady?.pickUpSlot?.(2);
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'slot-mid-drag',
+        act: async () => {
+          await tools.evalJs(`
+            window.__getReady?.placeSlot?.();
+            window.__getReady?.pickUpSlot?.(1);
+            const slot = document.querySelector('[data-singer-slot="1"]');
+            if (slot) slot.classList.add('is-dragging');
+            document.body.classList.add('dragging');
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'after-remove',
+        act: async () => {
+          await tools.evalJs(`
+            document.body.classList.remove('dragging');
+            window.__getReady?.placeSlot?.();
+            window.__getReady?.removeSlot?.(2);
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'sound-card-preview-and-guide',
+        act: async () => {
+          await tools.evalJs(`
+            window.__getReady?.closeOverlays();
+            window.__getReady?.placeSlot?.();
+            window.__getReady?.setHasVocalTrack?.(true);
+            window.__getReady?.setPreviewPlaying?.(true);
+            window.__getReady?.setFocus?.('guide');
+          `);
+          await tools.settle();
+        },
+      },
+      {
         name: 'solo-1920x1080',
         act: async () => {
           await tools.evalJs(`
+            window.__getReady?.setHasVocalTrack?.(null);
+            window.__getReady?.setPreviewPlaying?.(null);
             window.__getReady?.closeOverlays();
             const solo = (window.__shell.songs || []).find(s => !s.is_duet) || window.__shell.songs?.[0];
             if (solo) {

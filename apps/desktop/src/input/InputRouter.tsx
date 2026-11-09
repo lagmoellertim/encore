@@ -531,6 +531,7 @@ export function InputRouter({
         case 'Slash':
         case 'y':
         case 'Y':
+        case 'Delete':
           e.preventDefault();
           triggerAction('search');
           break;
