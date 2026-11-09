@@ -210,6 +210,7 @@ E
       content: `#TITLE:Take On Sound
 #ARTIST:Synth Wave
 #MP3:audio.wav
+#VOCALS:vocals.wav
 #COVER:cover.png
 #BPM:168.00
 #GAP:1000
@@ -286,6 +287,12 @@ E
       const audioDest = path.join(songDir, 'audio.wav');
       if (!fs.existsSync(audioDest)) {
         fs.copyFileSync(fixtureAudio, audioDest);
+      }
+      if (song.content.includes('#VOCALS:vocals.wav')) {
+        const vocalsDest = path.join(songDir, 'vocals.wav');
+        if (!fs.existsSync(vocalsDest)) {
+          fs.copyFileSync(fixtureAudio, vocalsDest);
+        }
       }
     }
   }

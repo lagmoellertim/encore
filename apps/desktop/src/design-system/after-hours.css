@@ -1691,6 +1691,9 @@ body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-soundrow-control .ah-slider-track {
   flex: 1;
 }
+.ah-soundrow-control .ah-slider-value {
+  display: none;
+}
 .ah-soundrow.is-focused .ah-slider-fill,
 .ah-soundrow.ah-focused .ah-slider-fill {
   background: var(--focus);

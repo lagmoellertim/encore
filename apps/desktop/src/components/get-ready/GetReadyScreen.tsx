@@ -21,11 +21,13 @@ import {
   loadSongDetails,
 } from '../../services/api';
 import { events, type GetReadyPart, type GetReadySlot, type Difficulty, type Mic } from '../../ipc/bindings';
+import { useSettings } from '../../hooks/useSettings';
 import { importLegacyNames } from './legacyNames';
 import { PartsArea, getPartLabel } from './PartsArea';
 import { SoundCard } from './SoundCard';
 import { GetReadyOverlays } from './GetReadyOverlays';
 import { useGetReadyFocus } from './useGetReadyFocus';
+import { useGetReadyPreview } from './useGetReadyPreview';
 
 export interface GetReadyContextValue {
   openPicker: (slot: GetReadySlot) => void;
@@ -123,6 +125,9 @@ export function GetReadyScreen({
           const fullSong = await loadSongDetails(s.txt_path).catch(() => null);
           if (active && fullSong) {
             setSong(fullSong);
+            if (fullSong.header?.vocals) {
+              setSummary((prev) => (prev ? { ...prev, vocals: fullSong.header.vocals } : prev));
+            }
           }
         })
         .catch(console.warn);
@@ -277,23 +282,64 @@ export function GetReadyScreen({
     [slots, updateSlots, addToast]
   );
 
+  // 6. Settings for guide vocal volume
+  const { settings, updateSettings } = useSettings();
+  const guideVocalVolume = settings.guide_vocal_volume ?? 0.5;
+  const guideVocalPct = Math.round(guideVocalVolume * 100);
+
+  const handleGuideVocalChange = useCallback(
+    (nextPct: number) => {
+      const vol = Math.max(0, Math.min(1, nextPct / 100));
+      updateSettings({ guide_vocal_volume: vol }).catch(console.warn);
+    },
+    [updateSettings]
+  );
+
+  const hasVocalTrack = Boolean(
+    (song?.header?.vocals && song.header.vocals.trim().length > 0) ||
+    (summary?.vocals && summary.vocals.trim().length > 0)
+  );
+
+  // 7. Audio preview hook
+  const audioPath = summary?.mp3 || (song as any)?.audio_path || song?.header?.mp3;
+  const vocalsPath = summary?.vocals || song?.header?.vocals;
+  const previewAudioPath = summary?.preview_mp3;
+  const previewStartMs = summary?.preview_start_ms ?? song?.header?.preview;
+  const durationMs = summary?.duration_ms || song?.total_duration_ms;
+
+  const {
+    isPlaying: isPreviewPlaying,
+    stop: stopPreview,
+    toggle: togglePreview,
+  } = useGetReadyPreview({
+    audioPath,
+    vocalsPath,
+    previewAudioPath,
+    previewStartMs,
+    durationMs,
+    brokenReason: summary?.broken_reason,
+    currentKey,
+    guideVocalVolume,
+    onError: () => {
+      addToast("Couldn't play a preview", { type: 'error' });
+    },
+  });
+
   const handleSelectSlot = useCallback(
     (micNumber: number) => {
+      stopPreview();
       // Placeholder: Singer picker opens in follow-up subtask bd-p2.28.5
     },
-    []
+    [stopPreview]
   );
 
   const handleSelectAdd = useCallback(
     (partIndex: number) => {
+      stopPreview();
       // Placeholder: Add a mic list opens in follow-up subtask bd-p2.28.5
     },
-    []
+    [stopPreview]
   );
-
-  const stopPreview = useCallback(() => {
-    // Placeholder: Preview stops in follow-up subtask bd-p2.28.6
-  }, []);
 
   // Start singing handler
   const handleStart = useCallback(() => {
@@ -430,6 +476,11 @@ export function GetReadyScreen({
     connectedMicNumbers,
     currentKey,
     onKeyChange: setCurrentKey,
+    guideVocalPct,
+    onGuideVocalChange: handleGuideVocalChange,
+    hasVocalTrack,
+    isPreviewPlaying,
+    onTogglePreview: togglePreview,
     onStart: handleStart,
     onSelectSlot: handleSelectSlot,
     onSelectAdd: handleSelectAdd,
@@ -485,6 +536,11 @@ export function GetReadyScreen({
                 onKeyChange={setCurrentKey}
                 onStart={handleStart}
                 onFocus={setFocusedId}
+                previewPlaying={isPreviewPlaying}
+                onTogglePreview={togglePreview}
+                guideVocalPct={guideVocalPct}
+                onGuideVocalChange={handleGuideVocalChange}
+                hasVocalTrack={hasVocalTrack}
               />
             </div>
 
