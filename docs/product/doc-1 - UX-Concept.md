@@ -262,7 +262,7 @@ Exact tolerances are tuned in play tests. The difficulty shows as a small badge 
 - **Sources** are plugins behind one unified interface (§8). The app only knows that interface, so any source that implements it works, and this screen never has source-specific UI. Users enable sources in Settings; this screen searches all enabled sources at once and merges results, marking which source each comes from.
 - **Results** show what matters for a party: language, duet, has video, community rating, and whether it's **already in the library** (no duplicate downloads). Fields a source doesn't provide are simply left out.
 - **Get** (a button on the row and in Details) starts a download and returns focus to the list right away, so you can get ten songs in a row.
-- **Details** (A on a result) shows the full metadata, versions from different sources (pick the best one), and a preview if the source provides audio.
+- **Details** (A on a result) shows the full metadata, versions from different sources (pick the best one), with no audio preview in v1 ([Plugin Contract](../screens/doc-30%20-%20Plugin-Contract-Spec.md)).
 - **What a download does:** the plugin delivers the files (notes/lyrics, audio, optional video, cover) and reports progress in steps; the app then validates (timing sanity, audio present) and adds the song to the library. Each step shows in the Downloads tray; failure says *which* step failed and offers *Retry* or *Try another version*.
 - **Sources needing an account or options** are configured in Settings › Song sources, never typed into this screen.
 - Entering from Library search ("Search 'xyz' online") pre-fills the query.
@@ -376,18 +376,18 @@ Modes that exist in karaoke games, for later (each would add a mode selector to 
 
 ## 8. Download sources: the plugin contract (UX view)
 
-The app renders **all** UI; a source plugin only answers questions and delivers files. That way every source looks and behaves the same, and supporting a new source means writing a plugin, not touching screens.
+The app renders **all** UI; a source plugin only answers questions and delivers files. The full contract is the [Plugin Contract spec](../screens/doc-30%20-%20Plugin-Contract-Spec.md): plugins are zips the app installs, nothing source-specific is in the app, the plugin fetches the files and the app writes the song folder into the library. That way every source looks and behaves the same, and supporting a new source means writing a plugin, not touching screens.
 
 What a source plugin must be able to tell the app:
 
 | Capability | Required | Used by |
 | --- | --- | --- |
 | **Identity**: name, short description, homepage | Yes | Settings › Song sources, Get Songs results |
-| **Options it needs** (e.g. sign-in, quality, language filter), declared as a simple form description: text, password, toggle, choice | No | Settings › Song sources: the app draws the form |
-| **Status**: ready / needs sign-in / offline / error with message | Yes | Settings, Get Songs (source disabled with reason) |
-| **Search** (query + common filters: language, duet, has video) → list of results in a common shape: id, title, artist, language, year, duet, has video, rating, versions | Yes | Get Songs results |
+| **Options it needs** (e.g. sign-in, quality, language filter), declared in the plugin's manifest as a simple form description (text, password, toggle, choice), so Settings draws it without starting the plugin | No | Settings › Song sources: the app draws the form |
+| **Status**: ready / needs sign-in / offline / error with message (the app adds unavailable and off) | Yes | Settings, Get Songs (source disabled with reason) |
+| **Search** (query + common filters: language, duet, has video) → list of results in a common shape: id, title, artist, language, year, duet, has video, rating, number of versions | Yes | Get Songs results |
 | **Browse categories** (Popular, New, …) | No | Get Songs empty state |
-| **Details** for a result: versions, extra metadata, preview audio URL | No | Get Songs details |
+| **Details** for a result: the versions, extra metadata (no preview audio in v1) | No | Get Songs details |
 | **Download** a result → progress events per step (with a human-readable step name) → finished files, or a failure with reason | Yes | Downloads tray |
 
 Rules for the UX: results from different sources are merged and de-duplicated against the library by title + artist (fuzzy); the source name is always visible on a result; a failing source never breaks search for the others (it shows "Source X didn't answer" inline).
@@ -482,7 +482,7 @@ A score sung at a different key is still valid; the key is stored with it and sh
 | Audio | Every sound comes from the app's own audio engine; UI sounds are replaceable audio files (§5.7). |
 | Platforms | macOS, Windows and Linux (incl. SteamOS), same UX on all three. |
 | Search | Word starts and parts of title and artist, accent-insensitive, with typo tolerance; no lyrics in v1. |
-| Song files | UltraStar format, only read, never changed by the app in v1. |
+| Song files | UltraStar format, only read, never changed by the app in v1. A downloaded song's folder is written by the app before it enters the library ([Plugin Contract](../screens/doc-30%20-%20Plugin-Contract-Spec.md)). |
 | Sing lanes | One lane per part by default, one per mic as a setting ([Sing spec](../screens/doc-26%20-%20Sing-Screen-Spec.md)). |
 | Mouse | No mouse-only users: pad alone and keyboard alone reach everything, and the mouse is a convenience. |
 
