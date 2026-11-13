@@ -1,7 +1,6 @@
 import React from 'react';
 import { SettingRow, Slider } from '../../../design-system';
 import type { FullSettings } from '../../../hooks/useSettings';
-import { gameSound } from '../../../audio/gameAudio';
 
 export interface AudioSectionProps {
   settings: FullSettings;
@@ -25,7 +24,6 @@ export function AudioSection({
 
   const handleUiChange = (val: number) => {
     onSave({ ui_sfx_volume: val / 100 });
-    gameSound.playNavigate();
   };
 
   return (

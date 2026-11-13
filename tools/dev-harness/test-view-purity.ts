@@ -11,7 +11,9 @@ import { repoRoot } from './commands.ts';
  * - hooks/useSettings, hooks/useAudioPreview
  * - @tauri-apps/ packages
  *
- * Each offending import is printed with its file and line. Runs in pnpm verify.
+ * Type-only imports (`import type ...`) are erased at build time, so they load nothing at runtime and are
+ * allowed: a View types its props with ipc/bindings types this way. Each offending import is printed with
+ * its file and line. Runs in pnpm verify.
  *
  *   node tools/dev-harness/test-view-purity.ts
  */
@@ -34,6 +36,8 @@ const IMPORT_RE = /(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]|import\s*
 interface Import {
   specifier: string;
   line: number;
+  /** `import type` / `export type`: erased at build time, so it is not a runtime dependency. */
+  typeOnly: boolean;
 }
 
 function importsOf(file: string): Import[] {
@@ -42,7 +46,8 @@ function importsOf(file: string): Import[] {
   for (const match of text.matchAll(IMPORT_RE)) {
     const specifier = match[1] ?? match[2] ?? match[3];
     const line = text.slice(0, match.index).split('\n').length;
-    out.push({ specifier, line });
+    const typeOnly = /^(?:import|export)\s+type\b/.test(match[0]);
+    out.push({ specifier, line, typeOnly });
   }
   return out;
 }
@@ -55,6 +60,7 @@ function resolveRelative(from: string, specifier: string): string | null {
 }
 
 function forbidden(file: string, spec: Import): string | null {
+  if (spec.typeOnly) return null;
   if (FORBIDDEN_PACKAGE.test(spec.specifier)) return `imports ${spec.specifier}`;
   if (!spec.specifier.startsWith('.')) return null;
   const target = resolveRelative(file, spec.specifier) ?? path.resolve(path.dirname(file), spec.specifier);
@@ -82,7 +88,7 @@ function check(view: string, problems: string[], seen: Set<string>): void {
       problems.push(`${path.relative(repoRoot, view)}:${spec.line} ${problem}`);
       continue;
     }
-    if (!spec.specifier.startsWith('.')) continue;
+    if (spec.typeOnly || !spec.specifier.startsWith('.')) continue;
     const target = resolveRelative(view, spec.specifier);
     if (target && path.dirname(target) === folder) check(target, problems, seen);
   }
