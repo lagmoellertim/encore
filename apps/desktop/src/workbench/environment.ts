@@ -6,7 +6,7 @@ import type { Environment, MicOverrides } from './globalOptions';
 /*
  * The environment: the general configuration a karaoke night has, set from the top bar and applied to the flow and
  * to every frame. Mics and songs are either as each frame's scenario says ('scenario') or a value set here. The
- * environment lives in the address (e.mics, e.missing, e.identify, e.songs, e.long, e.nocovers) and is remembered
+ * environment lives in the address (e.mics, e.missing, e.identify, e.songs, e.long) and is remembered
  * per browser, as the global options are (globalOptions.ts reads and writes it).
  */
 
@@ -74,11 +74,11 @@ export function micsWith(own: Mic[], env: Environment): Mic[] {
 const songCache = new Map<string, SongSummary[]>();
 
 /** `manySongs`, remembered: a frame and the flow ask for the same library, and 10,000 songs is worth keeping. */
-export function libraryOf(count: number, long: boolean, noCovers: boolean): SongSummary[] {
-  const key = `${count}|${long}|${noCovers}`;
+export function libraryOf(count: number, long: boolean): SongSummary[] {
+  const key = `${count}|${long}`;
   let songs = songCache.get(key);
   if (!songs) {
-    songs = manySongs(count, { long, noCovers });
+    songs = manySongs(count, { long });
     if (songCache.size > 8) songCache.clear();
     songCache.set(key, songs);
   }
@@ -89,8 +89,8 @@ export function libraryOf(count: number, long: boolean, noCovers: boolean): Song
  * The songs a frame shows: its own, or the library the environment names (the same array when nothing changes).
  */
 export function songsWith(own: SongSummary[], env: Environment): SongSummary[] {
-  if (env.songs === 'scenario' && !env.long && !env.noCovers) return own;
+  if (env.songs === 'scenario' && !env.long) return own;
   const count = env.songs === 'scenario' ? own.length : env.songs;
-  if (count === own.length && !env.long && !env.noCovers) return own;
-  return libraryOf(count, env.long, env.noCovers);
+  if (count === own.length && !env.long) return own;
+  return libraryOf(count, env.long);
 }

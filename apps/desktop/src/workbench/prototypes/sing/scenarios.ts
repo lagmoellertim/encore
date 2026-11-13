@@ -2,6 +2,7 @@ import type { Scenario } from '../../registry';
 import type { SingSong, SingSongSummary, SingTimelineModel } from '../../../components/sing/singModel';
 import type { LayoutPart, LayoutSinger, LaneMode } from '../../../components/sing/singLayout';
 import { buildSong, SONG_MS, TIMELINE } from '../../mock/session';
+import { coverAt } from '../../scenarios/covers';
 
 /*
  * Sing scenarios (bd-p2.30.7): the View's props for each state the workbench shows. The song is generated
@@ -29,7 +30,7 @@ export interface SingWorkbenchProps {
 const SUMMARY: SingSongSummary = {
   title: 'Sample Song',
   artist: 'Aura Stars',
-  cover: null,
+  cover: coverAt(0),
   duration_ms: SONG_MS,
 };
 

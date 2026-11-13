@@ -111,7 +111,7 @@ export function EnvironmentMenus({ globals, onGlobals }: { globals: GlobalOption
         id="library-env"
         label="Library"
         value={songsLabel}
-        changed={env.songs !== DEFAULT_ENVIRONMENT.songs || env.long || env.noCovers}
+        changed={env.songs !== DEFAULT_ENVIRONMENT.songs || env.long}
       >
         <MenuSection title="Songs">
           <Segmented<string>
@@ -125,13 +125,6 @@ export function EnvironmentMenus({ globals, onGlobals }: { globals: GlobalOption
             options={TOGGLE_OPTIONS}
             value={env.long ? 'on' : 'off'}
             onPick={(id) => setEnv({ long: id === 'on' })}
-          />
-        </MenuSection>
-        <MenuSection title="No covers">
-          <Segmented<string>
-            options={TOGGLE_OPTIONS}
-            value={env.noCovers ? 'on' : 'off'}
-            onPick={(id) => setEnv({ noCovers: id === 'on' })}
           />
         </MenuSection>
       </TopMenu>

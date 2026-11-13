@@ -1,40 +1,12 @@
 import type { SongSummary } from '../../ipc/bindings';
+import { coverAt } from './covers';
 
 /*
  * Mock library songs, typed as the IPC library rows (SongSummary, from ipc/bindings.ts).
- * Titles and artists are invented. Covers are generated SVG placeholders in the style of the Gallery's
- * SONGS (a field with one disc), never album art. Everything here is deterministic: the same call gives
+ * Titles and artists are invented. Covers are the real cover images in docs/screens/references/library/covers
+ * (see covers.ts), each song taking the cover at its index. Everything here is deterministic: the same call gives
  * the same songs on every load, so pinned frames and captures stay stable.
  */
-
-export interface PlaceholderArt {
-  bg: string;
-  fg: string;
-  cx: number;
-  cy: number;
-  cs: number;
-}
-
-const ARTS: PlaceholderArt[] = [
-  { bg: '#2B2D7A', fg: '#FF8A5B', cx: 50, cy: 50, cs: 30 },
-  { bg: '#0F5257', fg: '#F2E86D', cx: 38, cy: 48, cs: 22 },
-  { bg: '#5B1A3A', fg: '#7FD1FF', cx: 50, cy: 36, cs: 26 },
-  { bg: '#1E3D2F', fg: '#FFB3C7', cx: 64, cy: 52, cs: 24 },
-  { bg: '#3D1E3A', fg: '#B3FFC7', cx: 50, cy: 64, cs: 20 },
-  { bg: '#520F1E', fg: '#E8F26D', cx: 42, cy: 44, cs: 28 },
-];
-
-/** A generated SVG cover as a data URI. The media helpers pass data: URIs through untouched. */
-export function placeholderCover(art: PlaceholderArt): string {
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">` +
-    `<rect width="100" height="100" fill="${art.bg}"/>` +
-    `<circle cx="${art.cx}" cy="${art.cy}" r="${art.cs}" fill="${art.fg}"/>` +
-    `</svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
-
-const COVERS = ARTS.map(placeholderCover);
 
 interface SongSpec {
   title: string;
@@ -115,7 +87,7 @@ function toSong(spec: SongSpec, index: number, cycle: number): SongSummary {
     artist: spec.artist,
     bpm: 90 + ((index * 13) % 80),
     duration_ms: durationMs(spec.duration),
-    cover: COVERS[index % COVERS.length],
+    cover: coverAt(index),
     video: hasVideo ? `${path}/video.mp4` : null,
     mp3: `${path}/song.mp3`,
     vocals: null,
@@ -145,12 +117,9 @@ const LONG_SPECS = SPECS.filter((s) => s.title.length > 30 || s.artist.length > 
 
 /**
  * `n` deterministic songs. Past the base songs, titles repeat with a "(Vol. n)" suffix. `long` cycles through the
- * long titles only; `noCovers` leaves the cover art out.
+ * long titles only.
  */
-export function manySongs(n: number, options: { long?: boolean; noCovers?: boolean } = {}): SongSummary[] {
+export function manySongs(n: number, options: { long?: boolean } = {}): SongSummary[] {
   const specs = options.long ? LONG_SPECS : SPECS;
-  return Array.from({ length: n }, (_, i) => {
-    const song = toSong(specs[i % specs.length], i, Math.floor(i / specs.length));
-    return options.noCovers ? { ...song, cover: null } : song;
-  });
+  return Array.from({ length: n }, (_, i) => toSong(specs[i % specs.length], i, Math.floor(i / specs.length)));
 }
