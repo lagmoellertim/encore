@@ -1,22 +1,19 @@
 import { useCallback, useMemo } from 'react';
 import type { OverviewLayout } from './singLayout';
+import type { SingSource } from './singSource';
+import { useSource } from '../../lib/source';
 import type { Song } from '../../types';
 
 export interface SongOverviewProps {
   layout: OverviewLayout;
   song: Song;
-  positionMs: number;
-  durationMs: number;
+  source: SingSource;
   onSeek?: (positionMs: number) => void;
 }
 
-export function SongOverview({
-  layout,
-  song,
-  positionMs,
-  durationMs,
-  onSeek,
-}: SongOverviewProps) {
+export function SongOverview({ layout, song, source, onSeek }: SongOverviewProps) {
+  const positionMs = useSource(source.position);
+  const durationMs = useSource(source.duration);
   const totalMs = durationMs || song.total_duration_ms || 1;
 
   // Compute merged phrases across all parts

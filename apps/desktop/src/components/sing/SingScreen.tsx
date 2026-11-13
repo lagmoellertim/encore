@@ -61,11 +61,8 @@ export function SingScreen({ setup }: SingScreenProps) {
   const {
     positionMs,
     durationMs,
-    scores,
-    ratings,
     clock,
-    framesRef,
-    frameLogRef,
+    source,
     missingMics,
     isPaused,
     autoPauseState,
@@ -235,9 +232,7 @@ export function SingScreen({ setup }: SingScreenProps) {
         <HighwayCanvas
           layout={layout}
           song={setup.song}
-          clock={clock}
-          framesRef={framesRef}
-          frameLogRef={frameLogRef}
+          source={source}
           missingMics={missingMics}
           keyShift={keyShift}
           reduceMotion={Boolean(settings.reduce_motion)}
@@ -247,7 +242,7 @@ export function SingScreen({ setup }: SingScreenProps) {
         <SingLyrics
           layout={layout}
           song={setup.song}
-          clock={clock}
+          source={source}
           timeline={timeline}
         />
 
@@ -255,8 +250,7 @@ export function SingScreen({ setup }: SingScreenProps) {
         <SongOverview
           layout={layout.overview}
           song={setup.song}
-          positionMs={positionMs}
-          durationMs={durationMs}
+          source={source}
           onSeek={seek}
         />
 
@@ -265,10 +259,7 @@ export function SingScreen({ setup }: SingScreenProps) {
           layout={layout}
           summary={setup.summary}
           song={setup.song}
-          positionMs={positionMs}
-          durationMs={durationMs}
-          scores={scores}
-          ratings={ratings}
+          source={source}
           missingMics={missingMics}
           timeline={timeline}
           isPaused={isOverlayOpen}
