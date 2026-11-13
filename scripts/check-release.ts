@@ -27,7 +27,7 @@ function checkFrontendBundle(): void {
     throw new Error(`Frontend dist assets directory not found at ${assetsDir}`);
   }
 
-  const forbiddenRegex = /debug_inject_pitch|debug_state|Live Pitch Telemetry|Captured Twitches|Live Oscilloscope/;
+  const forbiddenRegex = /debug_inject_pitch|debug_state|Live Pitch Telemetry|Captured Twitches|Live Oscilloscope|AURA_WORKBENCH_DEV_ONLY/;
   const files = fs.readdirSync(assetsDir).filter((f) => f.endsWith('.js'));
 
   for (const file of files) {

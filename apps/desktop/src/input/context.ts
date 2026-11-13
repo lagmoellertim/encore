@@ -2,6 +2,8 @@ import { createContext, useContext } from 'react';
 import type { Action, ActionHandler, ActionOptions, Device, GlyphDevice, PadFamily } from './types';
 
 export interface InputRouterContextValue {
+  /** False inside <InputRouter enabled={false}>: nothing reacts to input there. */
+  enabled: boolean;
   device: Device;
   glyphDevice: GlyphDevice;
   padFamily: PadFamily;
