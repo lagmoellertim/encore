@@ -10,10 +10,10 @@ const RECENT = SONGS.slice(0, 5);
 
 export const SEARCH_SCENARIOS: Scenario<SearchScenarioProps>[] = [
   { id: 'no-query', label: 'No query yet', props: { songs: SONGS, recent: RECENT, initialQuery: '' } },
-  { id: 'query-results', label: 'Query with results ("mid")', props: { songs: SONGS, recent: RECENT, initialQuery: 'mid' } },
-  // "midnite" is three edits from "Midnight", beyond bd-m00's one typo for a 7-letter word, so the typo
-  // scenario uses "midnigt" (one letter missing). Raise with the planner.
-  { id: 'typo', label: 'Typo that still matches ("midnigt")', props: { songs: SONGS, recent: RECENT, initialQuery: 'midnigt' } },
+  { id: 'query-results', label: 'Query with results ("queen")', props: { songs: SONGS, recent: RECENT, initialQuery: 'queen' } },
+  // The typo scenario uses "quen" (one letter missing from "queen"), a single typo for a 5-letter word, as the
+  // old "midnigt" was for "midnight". Raise with the planner.
+  { id: 'typo', label: 'Typo that still matches ("quen")', props: { songs: SONGS, recent: RECENT, initialQuery: 'quen' } },
   { id: 'no-results', label: 'No results ("zzqx")', props: { songs: SONGS, recent: RECENT, initialQuery: 'zzqx' } },
-  { id: 'ten-thousand', label: '10,000 songs ("night")', props: { songs: manySongs(10000), recent: RECENT, initialQuery: 'night' } },
+  { id: 'ten-thousand', label: '10,000 songs ("love")', props: { songs: manySongs(10000), recent: RECENT, initialQuery: 'love' } },
 ];

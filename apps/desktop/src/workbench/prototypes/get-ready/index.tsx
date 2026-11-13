@@ -5,6 +5,7 @@ import type { GetReadySlot } from '../../../ipc/bindings';
 import { createSource } from '../../../lib/source';
 import { useMockLevel } from '../../scenarios';
 import { addSlot } from '../../mock/getReady';
+import { LONG_NAME, micsWith } from '../../environment';
 import { GET_READY_SCENARIOS } from './scenarios';
 
 /*
@@ -83,4 +84,19 @@ registerPrototype<GetReadyData>({
   scenarios: GET_READY_SCENARIOS,
   ideas: [],
   approved: GetReadyApproved,
+  environment: (props, env) => {
+    const mics = micsWith(props.mics, env);
+    if (mics === props.mics && !env.long) return props;
+    // A mic keeps its slot; a new mic gets one in part order, named from the picker's list.
+    const slots = mics.map((m, i) =>
+      props.slots.find((s) => s.mic_number === m.number) ?? {
+        mic_number: m.number,
+        part_index: i % Math.max(1, props.parts.length),
+        singer: props.names[i % Math.max(1, props.names.length)] ?? null,
+        difficulty: 'normal' as const,
+      }
+    );
+    if (env.long && slots[0]) slots[0] = { ...slots[0], singer: LONG_NAME };
+    return { ...props, mics, slots };
+  },
 });

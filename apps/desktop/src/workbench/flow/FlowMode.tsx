@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { INITIAL_SHELL_STATE, shellReducer } from '../../shell/stateMachine';
 import type { AnyTransition, ShellAction, ShellState } from '../../shell/types';
 import { Frame } from '../Frame';
 import { frameSize, type GlobalOptions } from '../globalOptions';
 import type { ConfirmButtonSetting } from '../../input/types';
-import { FlowDock, GO_TO } from './FlowDock';
+import { FlowMenus, GO_TO } from './FlowMenus';
 import { FlowPrefsContext, reducedMotionOf, type FlowPrefs } from './flowPrefs';
 import { buildFlowAddress, type FlowAddress } from './flowAddress';
 import { FLOW_SCREENS } from './screens';
 import type { FlowNav, FlowScreenKey } from './types';
-import { createWorld, resultsFor, setResultsIdea, setSpeed, setupFor, songById, type FlowSpeed, type World, type WorldId } from './world';
+import { createWorld, resultsFor, setResultsIdea, setSpeed, setupFor, songById, type FlowSpeed, type World } from './world';
 
 /** Keeps focus and pointer on the chrome, so the arrow keys and the pad keep driving the frame. */
 const noFocus = {
@@ -21,11 +22,9 @@ export interface FlowModeProps {
   /** The world, the screen and the song the flow starts from. */
   address: FlowAddress;
   globals: GlobalOptions;
-  pinned: boolean;
-  onOverview: () => void;
-  onWorld: (id: WorldId) => void;
+  /** The top bar's middle part, where the flow's menus go. Null while the bar is not on screen. */
+  barMiddle: HTMLElement | null;
   onRestart: () => void;
-  onGlobals: (globals: GlobalOptions) => void;
   /** The confirm button the input router uses, which follows the Settings the flow has. */
   onConfirmButton: (setting: ConfirmButtonSetting) => void;
 }
@@ -89,9 +88,9 @@ function Unconnected({ name, onBack }: { name: string; onBack: () => void }) {
   );
 }
 
-export function FlowMode({ address, globals, pinned, onOverview, onWorld, onRestart, onGlobals, onConfirmButton }: FlowModeProps) {
-  // The world and the shell live for one run of the flow: a new world, or Restart, remounts this component.
-  const [world, setWorld] = useState<World>(() => createWorld(address.worldId));
+export function FlowMode({ address, globals, barMiddle, onRestart, onConfirmButton }: FlowModeProps) {
+  // The world and the shell live for one run of the flow: a new environment, or Restart, remounts this component.
+  const [world, setWorld] = useState<World>(() => createWorld(globals.environment));
   const [shell, dispatch] = useReducer(shellReducer, undefined, () => initialShell(address, world));
 
   // Settings reach the frame and the screens: Reduce motion (with the global Motion option) and the confirm button.
@@ -127,9 +126,9 @@ export function FlowMode({ address, globals, pinned, onOverview, onWorld, onRest
   useEffect(() => {
     const screen = currentKey(shell);
     const songId = shell.route.screen === 'get-ready' ? shell.route.songId : undefined;
-    const url = buildFlowAddress({ worldId: address.worldId, screen, songId }, globals);
+    const url = buildFlowAddress({ screen, songId }, globals);
     if (url !== window.location.search) window.history.replaceState(null, '', url + window.location.hash);
-  }, [shell, address.worldId, globals]);
+  }, [shell, globals]);
 
   const size = frameSize(globals.window);
   const routeScreen = FLOW_SCREENS[shell.route.screen];
@@ -166,23 +165,20 @@ export function FlowMode({ address, globals, pinned, onOverview, onWorld, onRest
           </FlowPrefsContext.Provider>
         </Frame>
       </div>
-      <button type="button" {...noFocus} className="wb-overview" title="Back to the overview" onClick={onOverview}>
-        ← Overview
-      </button>
-      <FlowDock
-        worldId={address.worldId}
-        pinned={pinned}
-        globals={globals}
-        current={currentKey(shell)}
-        speed={world.speed}
-        onSpeed={(speed: FlowSpeed) => setWorld((w) => setSpeed(w, speed))}
-        resultsIdea={world.resultsIdea}
-        onResultsIdea={(id: string) => setWorld((w) => setResultsIdea(w, id))}
-        onWorld={onWorld}
-        onRestart={onRestart}
-        onGoTo={goTo}
-        onGlobals={onGlobals}
-      />
+      {barMiddle
+        ? createPortal(
+            <FlowMenus
+              onRestart={onRestart}
+              current={currentKey(shell)}
+              onGoTo={goTo}
+              speed={world.speed}
+              onSpeed={(speed: FlowSpeed) => setWorld((w) => setSpeed(w, speed))}
+              resultsIdea={world.resultsIdea}
+              onResultsIdea={(id: string) => setWorld((w) => setResultsIdea(w, id))}
+            />,
+            barMiddle
+          )
+        : null}
     </div>
   );
 }

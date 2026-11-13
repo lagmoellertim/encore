@@ -10,6 +10,8 @@ import {
   MOTION_OPTIONS,
   WINDOW_OPTIONS,
   WINDOW_SIZES,
+  MIC_MAX,
+  SONG_COUNTS,
   type GlobalOptions,
 } from '../../apps/desktop/src/workbench/globalOptions.ts';
 
@@ -22,6 +24,9 @@ import {
  * `?workbench=<screen>&pin=<id>&chrome=0`, so each shot shows only the frame. Each pin is shot at
  * 1920x1080 and 1280x720. Saves to target/evidence/<worktree>/workbench/<screen>/<pin>-<size>.png
  * with report.md listing the measured problems first. With no screen, every screen that has pins.
+ *
+ * The environment: --mics <0-12> sets the mic count, --songs <0|5|40|10000> the library, and --long turns on
+ * the long titles and names. Each one overrides the pin's scenario in every frame.
  *
  * Starts its own Vite dev server on a free port, so a server running for another worktree is never
  * the one that answers, and stops it at the end.
@@ -117,7 +122,7 @@ function flagValue(args: string[], name: string): string | undefined {
 
 /** The screen named as a positional argument: not a flag, and not the value of one. */
 function positional(args: string[]): string | undefined {
-  const flags = ['input', 'motion', 'window'];
+  const flags = ['input', 'motion', 'window', 'mics', 'songs'];
   return args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && flags.includes(args[i - 1].slice(2))));
 }
 
@@ -142,9 +147,25 @@ export async function captureWorkbench(args: string[]): Promise<number> {
     if (!WINDOW_OPTIONS.some((o) => o.id === windowShape)) return bad(`--window must be one of ${WINDOW_OPTIONS.map((o) => o.id).join(', ')}`);
     globals.window = windowShape as GlobalOptions['window'];
   }
-  const globalQuery = Object.entries(globals)
-    .map(([k, v]) => `&g.${k}=${encodeURIComponent(String(v))}`)
-    .join('');
+  // The environment: only what the flags set, so a pin keeps its own mics and songs otherwise.
+  const env: string[] = [];
+  const mics = flagValue(args, 'mics');
+  if (mics !== undefined) {
+    const n = Number(mics);
+    if (!Number.isInteger(n) || n < 0 || n > MIC_MAX) return bad(`--mics must be a whole number from 0 to ${MIC_MAX}`);
+    env.push(`e.mics=${n}`);
+  }
+  const songs = flagValue(args, 'songs');
+  if (songs !== undefined) {
+    const n = Number(songs);
+    if (!(SONG_COUNTS as readonly number[]).includes(n)) return bad(`--songs must be one of ${SONG_COUNTS.join(', ')}`);
+    env.push(`e.songs=${n}`);
+  }
+  if (args.includes('--long')) env.push('e.long=1');
+  const globalQuery = [
+    ...Object.entries(globals).map(([k, v]) => `&g.${k}=${encodeURIComponent(String(v))}`),
+    ...env.map((p) => `&${p}`),
+  ].join('');
   // A window shape gives one size, the window's own; otherwise the usual 16:9 and 720p pair.
   const sizes = windowShape ? [{ name: `${WINDOW_SIZES[windowShape as keyof typeof WINDOW_SIZES].width}x${WINDOW_SIZES[windowShape as keyof typeof WINDOW_SIZES].height}`, ...WINDOW_SIZES[windowShape as keyof typeof WINDOW_SIZES] }] : SIZES;
   const screens = requested ? [requested] : Object.keys(pins).filter((s) => (pins[s] ?? []).length > 0);
@@ -173,6 +194,26 @@ export async function captureWorkbench(args: string[]): Promise<number> {
   }
   console.log(`Took ${Math.round((Date.now() - started) / 1000)}s`);
   return exitCode;
+}
+
+/** Writes apps/desktop/.workbench/thumbs/<screen>/<pin>.webp, 480 px wide, encoded by the browser. Gitignored. */
+async function writeThumb(page: Awaited<ReturnType<Awaited<ReturnType<typeof chromium.launch>>['newPage']>>, png: string, screen: string, pinId: string) {
+  const dataUrl = `data:image/png;base64,${fs.readFileSync(png).toString('base64')}`;
+  const webp = (await page.evaluate(`(async () => {
+    const img = new Image();
+    img.src = ${JSON.stringify(dataUrl)};
+    await img.decode();
+    const w = 480;
+    const h = Math.round((480 * img.naturalHeight) / img.naturalWidth);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL('image/webp', 0.85);
+  })()`)) as string;
+  const dir = path.join(APP_DIR, '.workbench/thumbs', screen);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${pinId}.webp`), Buffer.from(webp.split(',')[1], 'base64'));
 }
 
 async function captureScreen(
@@ -233,6 +274,8 @@ async function captureScreen(
         await sleep(SETTLE_MS);
         const file = `${pin.id}-${size.name}.png`;
         await page.screenshot({ path: path.join(outDir, file) });
+        // The canvas shows this still for a small frame: the first size, scaled to 480 px wide, as WebP.
+        if (index === 0) await writeThumb(page, path.join(outDir, file), screen, pin.id);
         const found = (await page.evaluate(`(() => { ${measureScript()} })()`)) as string[];
         for (const problem of found) add(problem, file);
         rows.push(`- \`${file}\`: pin "${pin.label || pin.idea}" (${pin.scenario}, ${pin.idea}), ${size.name}`);

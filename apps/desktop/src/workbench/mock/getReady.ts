@@ -9,10 +9,12 @@ import type { Difficulty, GetReadySlot, Mic } from '../../ipc/bindings';
 /** The singer names the picker offers when the world has none saved yet. */
 export const DEFAULT_NAMES = ['Ana', 'Ben', 'Chris', 'Dana', 'Eli', 'Fay', 'Gus'];
 
-/** The default slots: one per connected mic, in mic order. A duet puts the mics in its two parts in turn. */
+/**
+ * The default slots: one per mic, in mic order, missing mics included so Get Ready shows them as missing (the mock's
+ * environment can set them). A duet puts the mics in its two parts in turn.
+ */
 export function defaultSlots(mics: Mic[], partCount: number): GetReadySlot[] {
-  const connected = mics.filter((m) => m.connected && m.status === 'connected');
-  return connected.map((m, idx) => ({
+  return mics.map((m, idx) => ({
     mic_number: m.number,
     part_index: partCount > 1 ? idx % partCount : 0,
     singer: null,

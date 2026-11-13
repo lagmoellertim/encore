@@ -6,7 +6,6 @@
 .ah-root { font-family: var(--font-sans); background: var(--stage); color: var(--ink); -webkit-font-smoothing: antialiased; }
 .ah-root *, .ah-root *::before, .ah-root *::after { box-sizing: border-box; }
 .ah-root h1, .ah-root h2, .ah-root h3, .ah-root p { margin: 0; }
-body.ah-cursor-hidden, body.ah-cursor-hidden * { cursor: none !important; }
 .ah-reduce-motion *, .ah-reduce-motion *::before, .ah-reduce-motion *::after { transition: none !important; animation: none !important; }
 
 .ah-stage-frame { position: fixed; inset: 0; overflow: hidden; background: var(--stage); }

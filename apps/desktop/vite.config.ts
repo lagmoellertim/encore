@@ -1,16 +1,20 @@
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin, type ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const host = process.env.TAURI_DEV_HOST;
 
-/** One file per screen: src/workbench/pins/<screen>.json. */
+/** One file per screen: src/workbench/pins/<screen>.json. Agents edit these by hand; the workbench only reads them. */
 const PINS_DIR = fileURLToPath(new URL("./src/workbench/pins", import.meta.url));
 const PINS_ROUTE = "/__workbench/pins";
-const MAX_PINS_BODY = 1_000_000;
-const SCREEN_NAME = /^[a-z0-9-]+$/;
+/** Stills of the pinned frames, written by pnpm capture --workbench (one 480 px WebP per pin). Gitignored. */
+const THUMBS_DIR = fileURLToPath(new URL("./.workbench/thumbs", import.meta.url));
+const THUMBS_ROUTE = "/__workbench/thumbs";
+/** The workbench's album covers, one per song index (s000.jpg, …), downloaded by scripts/fetch-workbench-covers.ts. Gitignored. */
+const COVERS_DIR = fileURLToPath(new URL("./.workbench/covers", import.meta.url));
+const COVERS_ROUTE = "/__workbench/covers";
 
 interface Pin {
   id: string;
@@ -18,30 +22,6 @@ interface Pin {
   scenario: string;
   idea: string;
   knobs: object;
-}
-
-/** Shape check for one screen's pins: [{ id, label, scenario, idea, knobs }]. */
-function isPinList(value: unknown): value is Pin[] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (pin) =>
-        typeof pin === "object" &&
-        pin !== null &&
-        typeof pin.id === "string" &&
-        typeof pin.label === "string" &&
-        typeof pin.scenario === "string" &&
-        typeof pin.idea === "string" &&
-        typeof pin.knobs === "object" &&
-        pin.knobs !== null
-    )
-  );
-}
-
-/** Shape check for the whole body: { "<screen>": [pin] }, with screen names that map to a file. */
-function isPinsFile(value: unknown): value is Record<string, Pin[]> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  return Object.entries(value).every(([screen, list]) => SCREEN_NAME.test(screen) && isPinList(list));
 }
 
 /** Reads every screen's file into one object, so the client sees the same shape as before. */
@@ -56,20 +36,25 @@ function readAllPins(): Record<string, Pin[]> {
   return out;
 }
 
-/** Writes one screen's file to a temporary file and renames it, so a half-written file never lands. */
-function writeScreenPins(screen: string, list: Pin[]): void {
-  mkdirSync(PINS_DIR, { recursive: true });
-  const file = path.join(PINS_DIR, `${screen}.json`);
-  const next = JSON.stringify(list, null, 2) + "\n";
-  if (existsSync(file) && readFileSync(file, "utf8") === next) return;
-  const tmp = `${file}.tmp`;
-  writeFileSync(tmp, next);
-  renameSync(tmp, file);
+/** Serves the GET files of one folder under `route`, only those with `extension`, never a path outside the folder. */
+function serveFolder(server: ViteDevServer, route: string, dir: string, extension: string, contentType: string): void {
+  server.middlewares.use(route, (req, res) => {
+    const rel = decodeURIComponent((req.url ?? "/").split("?")[0]).replace(/^\/+/, "");
+    const file = path.join(dir, rel);
+    if (req.method !== "GET" || !rel.endsWith(extension) || !file.startsWith(dir + path.sep) || !existsSync(file) || !statSync(file).isFile()) {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("Cache-Control", "no-store");
+    res.end(readFileSync(file));
+  });
 }
 
 /**
- * Dev only: the workbench reads and writes src/workbench/pins/<screen>.json through this route, so
- * pins are committed with the prototypes and an agent can read them. The release build has no workbench.
+ * Dev only: the workbench reads src/workbench/pins/<screen>.json through this route, and the stills in .workbench/thumbs. Pins are committed with
+ * the prototypes and written by hand (or by an agent), never by the workbench. The release build has no workbench.
  */
 function workbenchPins(): Plugin {
   return {
@@ -83,36 +68,11 @@ function workbenchPins(): Plugin {
           res.end(JSON.stringify(readAllPins()));
           return;
         }
-        if (req.method !== "POST") {
-          res.statusCode = 405;
-          res.end();
-          return;
-        }
-        let body = "";
-        req.setEncoding("utf8");
-        req.on("data", (chunk: string) => {
-          body += chunk;
-          if (body.length > MAX_PINS_BODY) req.destroy();
-        });
-        req.on("end", () => {
-          let parsed: unknown;
-          try {
-            parsed = JSON.parse(body);
-          } catch {
-            res.statusCode = 400;
-            res.end("Body is not JSON");
-            return;
-          }
-          if (!isPinsFile(parsed)) {
-            res.statusCode = 400;
-            res.end("Body is not a pins file");
-            return;
-          }
-          for (const [screen, list] of Object.entries(parsed)) writeScreenPins(screen, list);
-          res.setHeader("Content-Type", "application/json");
-          res.end('{"ok":true}');
-        });
+        res.statusCode = 405;
+        res.end();
       });
+      serveFolder(server, THUMBS_ROUTE, THUMBS_DIR, ".webp", "image/webp");
+      serveFolder(server, COVERS_ROUTE, COVERS_DIR, ".jpg", "image/jpeg");
     },
   };
 }
@@ -132,7 +92,7 @@ export default defineConfig({
         }
       : undefined,
     watch: {
-      ignored: ["**/src-tauri/**"],
+      ignored: ["**/src-tauri/**", "**/.workbench/**"],
     },
   },
   build: {

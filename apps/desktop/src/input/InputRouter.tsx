@@ -23,7 +23,6 @@ import type {
 
 const INITIAL_REPEAT_DELAY_MS = 320;
 const REPEAT_INTERVAL_MS = 110;
-const CURSOR_HIDE_MS = 3000;
 const MOUSE_MOVE_THRESHOLD_PX = 6;
 /** Window event (DEV builds only) that carries a PadInputEvent as `detail`. */
 export const DEV_PAD_EVENT = 'aura:pad-input';
@@ -51,6 +50,12 @@ export interface InputRouterProps {
   forceGlyphDevice?: GlyphDevice;
   /** Workbench only: shows this pad family's glyphs whatever pad arrives. See forceGlyphDevice. */
   forcePadFamily?: PadFamily;
+  /**
+   * Workbench only: reports the device as this one for everything, layout and glyphs, whatever arrives, so a
+   * screen lays itself out as with a controller (the simulated pad). Input still works, keys included, and a real
+   * pad still acts. The app passes nothing.
+   */
+  forceDevice?: 'pad';
 }
 
 function playUiSound(kind: 'navigate' | 'confirm' | 'cancel' | 'tab') {
@@ -80,10 +85,12 @@ export function InputRouter({
   enabled = true,
   forceGlyphDevice,
   forcePadFamily,
+  forceDevice,
 }: InputRouterProps) {
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
-  const [device, setDevice] = useState<Device>('key');
+  const [realDevice, setDevice] = useState<Device>('key');
+  const device: Device = forceDevice ?? realDevice;
   const glyphDeviceRef = useRef<GlyphDevice>('key');
   if (device !== 'mouse') glyphDeviceRef.current = device;
   const [padFamily, setPadFamily] = useState<PadFamily>('generic');
@@ -251,23 +258,6 @@ export function InputRouter({
     },
     [triggerAction, stopRepeat]
   );
-
-  // Mouse Cursor Hiding
-  useEffect(() => {
-    if (!enabled) return;
-    if (device === 'mouse') {
-      document.body.classList.remove('ah-cursor-hidden');
-      document.body.classList.remove('cursor-none');
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      document.body.classList.add('ah-cursor-hidden');
-      document.body.classList.add('cursor-none');
-    }, CURSOR_HIDE_MS);
-
-    return () => clearTimeout(timer);
-  }, [device, enabled]);
 
   // Mouse Movement & Interaction Listeners
   useEffect(() => {
@@ -687,7 +677,7 @@ export function InputRouter({
   const contextValue = {
     enabled,
     device,
-    glyphDevice: forceGlyphDevice ?? glyphDeviceRef.current,
+    glyphDevice: forceGlyphDevice ?? forceDevice ?? glyphDeviceRef.current,
     padFamily: forcePadFamily ?? padFamily,
     gamepadConnected,
     scopeStack,

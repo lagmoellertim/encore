@@ -16,63 +16,28 @@ import {
   type FrameSpec,
   type WorkbenchState,
 } from './address';
-import { Canvas, type CanvasOps } from './Canvas';
-import { Dock, GlobalSelects } from './Dock';
+import { Canvas, type CanvasCommand } from './Canvas';
 import { FocusMode } from './FocusMode';
 import { FlowMode } from './flow/FlowMode';
 import { buildFlowAddress, isFlowAddress, parseFlowAddress, type FlowAddress } from './flow/flowAddress';
-import type { WorldId } from './flow/world';
 import { useGamepadBridge } from './gamepadBridge';
 import { frameSize, inputOverride, readGlobals, rememberedGlobals, rememberGlobals, type GlobalOptions } from './globalOptions';
-import {
-  addPin,
-  duplicatePin,
-  layoutCanvas,
-  loadPins,
-  movePin,
-  newPinId,
-  removePin,
-  renamePin,
-  resolveFrame,
-  savePins,
-  specOf,
-  type PinsFile,
-} from './pins';
+import { layoutCanvas, loadPins, resolveFrame, specOf, type PinsFile } from './pins';
 import { getPrototypes, WORKBENCH_MARKER } from './registry';
+import { FrameMenus, OverviewMenus } from './ScreenMenus';
+import { rememberedHidden, rememberHidden } from './shownScreens';
+import { TopBar, type BarMode } from './TopBar';
+import { MenuProvider } from './TopMenu';
 import './prototypes';
 import './workbench.css';
 
 type Mode = 'canvas' | 'focus' | 'flow';
 
-const DOCK_KEY = 'workbench.dockPinned';
-
-/** Whether the dock is pinned up, remembered per browser. Storage may be unavailable; it then starts unpinned. */
-function useDockPinned() {
-  const [pinned, setPinned] = useState(() => {
-    try {
-      return window.localStorage.getItem(DOCK_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(DOCK_KEY, String(pinned));
-    } catch {
-      // Not remembered; the dock still works.
-    }
-  }, [pinned]);
-  return [pinned, setPinned] as const;
-}
+/** How long the frame just left stays outlined on the overview. */
+const FLASH_MS = 1500;
 
 /** Where a `pin=` address stands: waiting for the pins, opened, or naming a pin that is not there. */
 type PinStatus = 'loading' | 'found' | 'missing';
-
-/** Keeps focus and pointer on the chrome, so the arrow keys and the pad keep driving the frame. */
-const noFocus = {
-  tabIndex: -1,
-  onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
-};
 
 export default function Workbench() {
   const prototypes = useMemo(() => getPrototypes(), []);
@@ -99,18 +64,30 @@ export default function Workbench() {
   // The last global options in this browser are the default for addresses that don't carry them.
   useEffect(() => rememberGlobals(globals), [globals]);
   const [pinWarnings, setPinWarnings] = useState<string[]>([]);
-  const pinsRef = useRef<PinsFile | null>(null);
-  const [dockPinned, setDockPinned] = useDockPinned();
+  // The canvas key of the frame open full window, so the overview can outline the frame it came from.
+  const frameKeyRef = useRef<string | null>(null);
+  const [flash, setFlash] = useState<{ key: string } | null>(null);
+  // O hides the bar on a single frame and the flow. The overview always shows it.
+  const [barShown, setBarShown] = useState(true);
+  const [barMiddle, setBarMiddle] = useState<HTMLDivElement | null>(null);
+  // The screens whose overview rows are hidden, remembered per browser.
+  const [hidden, setHidden] = useState<string[]>(() => rememberedHidden());
+  // A zoom or a jump to a row from the top bar, for the overview to apply.
+  const [command, setCommand] = useState<CanvasCommand | null>(null);
   useGamepadBridge();
+  useEffect(() => rememberHidden(hidden), [hidden]);
+
+  const showBar = !chromeless && (mode === 'canvas' || barShown);
 
   // The address always holds the whole configuration, so a reload or a copied link opens the same state.
   // It keeps its pin until that pin has opened, so the pin is not lost before the pins have loaded.
   useEffect(() => {
     if (pinStatus === 'loading' || mode === 'flow') return;
-    const hidden = mode === 'focus' && chromeless ? '&chrome=0' : '';
-    const next = mode === 'canvas' ? buildCanvasAddress(view, globals) : state ? buildAddress(state, globals) + hidden : '';
+    const chromeParam = mode === 'focus' && chromeless ? '&chrome=0' : '';
+    const next = mode === 'canvas' ? buildCanvasAddress(view, globals) : state ? buildAddress(state, globals) + chromeParam : '';
     if (next && next !== window.location.search) {
-      window.history.replaceState(null, '', next + window.location.hash);
+      // Keeps the entry's state, which holds the frame's canvas key.
+      window.history.replaceState(window.history.state, '', next + window.location.hash);
     }
   }, [mode, state, view, pinStatus, chromeless, globals]);
 
@@ -126,14 +103,26 @@ export default function Workbench() {
         return;
       }
       if (isCanvasAddress(search)) {
-        setView((current) => parseCanvasView(search) ?? current);
+        // The address rounds the view. When it is the view already on screen, keep the exact one.
+        setView((current) => {
+          const parsed = parseCanvasView(search);
+          if (!parsed) return current;
+          const same =
+            current && Math.abs(current.x - parsed.x) < 0.1 && Math.abs(current.y - parsed.y) < 0.1 && Math.abs(current.z - parsed.z) < 1e-4;
+          return same ? current : parsed;
+        });
         setMode('canvas');
+        if (frameKeyRef.current) setFlash({ key: frameKeyRef.current });
+        frameKeyRef.current = null;
         return;
       }
       const next = parseAddress(search);
       if (next) {
+        frameKeyRef.current = (window.history.state?.frame as string | undefined) ?? null;
         setState(next);
         setMode('focus');
+      } else {
+        frameKeyRef.current = null;
       }
     };
     window.addEventListener('popstate', onPop);
@@ -161,7 +150,6 @@ export default function Workbench() {
     loadPins()
       .then((loaded) => {
         if (!alive) return;
-        pinsRef.current = loaded;
         setPins(loaded);
       })
       .catch(() => alive && setStatus('Could not load pins: is the dev server running?'));
@@ -170,76 +158,82 @@ export default function Workbench() {
     };
   }, []);
 
-  /** Applies a change to the pins: shown at once, then written to the screen's file. */
-  const commit = useCallback((change: (p: PinsFile) => PinsFile) => {
-    const current = pinsRef.current;
-    if (!current) return;
-    const next = change(current);
-    if (next === current) return;
-    pinsRef.current = next;
-    setPins(next);
-    savePins(next).then(
-      () => setStatus(''),
-      () => setStatus('Pins were not saved: is the dev server running?')
-    );
-  }, []);
-
-  /** Opens a frame full window. It is a history entry, so Back returns to the overview. */
+  /** Opens a frame full window with one click. It is a history entry, so Back returns to the overview. */
   const openFrame = useCallback(
-    (screen: string, spec: FrameSpec) => {
+    (key: string, screen: string, spec: FrameSpec) => {
+      frameKeyRef.current = key;
+      setFlash(null);
       setState({ screen, ...spec });
       setMode('focus');
-      window.history.pushState(null, '', buildAddress({ screen, ...spec }, globals));
+      window.history.pushState({ frame: key }, '', buildAddress({ screen, ...spec }, globals));
     },
     [globals]
   );
 
-  /** Returns to the overview at the pan and zoom it had. It is a history entry too, so Back leaves it again. */
   /** Play flow: the flow from Library on the Default world, as a history entry so Back returns to the overview. */
   const openFlow = useCallback(() => {
-    const address: FlowAddress = { worldId: 'default', screen: 'library' };
+    const address: FlowAddress = { screen: 'library' };
+    frameKeyRef.current = null;
     setFlow((f) => ({ address, nonce: f.nonce + 1 }));
     setMode('flow');
     window.history.pushState(null, '', buildFlowAddress(address, globals));
   }, [globals]);
 
-  const restartFlow = useCallback(() => setFlow((f) => ({ address: { worldId: f.address.worldId, screen: 'library' }, nonce: f.nonce + 1 })), []);
-  const changeWorld = useCallback((worldId: WorldId) => setFlow((f) => ({ address: { worldId, screen: 'library' }, nonce: f.nonce + 1 })), []);
+  /** The Frame segment: the last frame, as a history entry. */
+  const openLastFrame = useCallback(() => {
+    if (!state) return;
+    frameKeyRef.current = null;
+    setMode('focus');
+    window.history.pushState(null, '', buildAddress(state, globals));
+  }, [state, globals]);
 
+  const restartFlow = useCallback(() => setFlow((f) => ({ address: { screen: 'library' }, nonce: f.nonce + 1 })), []);
+
+  /**
+   * Changing the environment: in the flow it restarts the flow from Library, in the new world (as a change of the
+   * world did before). Elsewhere it only changes the frames.
+   */
+  const changeGlobals = useCallback(
+    (next: GlobalOptions) => {
+      if (mode === 'flow' && JSON.stringify(next.environment) !== JSON.stringify(globals.environment)) {
+        setFlow((f) => ({ address: { screen: 'library' }, nonce: f.nonce + 1 }));
+      }
+      setGlobals(next);
+    },
+    [mode, globals.environment, setGlobals]
+  );
+
+  /** Returns to the overview at the pan and zoom it had. It is a history entry too, so Back leaves it again. */
   const openOverview = useCallback(() => {
+    const left = frameKeyRef.current;
+    frameKeyRef.current = null;
+    if (left) setFlash({ key: left });
     setMode('canvas');
     window.history.pushState(null, '', buildCanvasAddress(view, globals) + window.location.hash);
   }, [view, globals]);
 
-  const canvasOps = useMemo<CanvasOps>(
-    () => ({
-      onOpen: openFrame,
-      onRename: (screen, pinId, text) => commit((p) => renamePin(p, screen, pinId, text)),
-      onDuplicate: (screen, pinId) => commit((p) => duplicatePin(p, screen, pinId, newPinId())),
-      onUnpin: (screen, pinId) => commit((p) => removePin(p, screen, pinId)),
-      onMove: (screen, pinId, to) => commit((p) => movePin(p, screen, pinId, to)),
-    }),
-    [openFrame, commit]
-  );
+  // The frame just left stays outlined on the overview for FLASH_MS.
+  useEffect(() => {
+    if (!flash) return;
+    const timer = window.setTimeout(() => setFlash(null), FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [flash]);
 
-  const pinCurrent = (label: string) => {
-    if (!state) return;
-    if (!pinsRef.current) {
-      setStatus('Pins are still loading.');
-      return;
-    }
-    commit((p) =>
-      addPin(p, state.screen, {
-        id: newPinId(),
-        label,
-        scenario: state.scenario,
-        idea: state.idea,
-        knobs: { ...state.knobs },
-      })
-    );
-  };
+  // Shift+Escape returns to the overview. Like O, it is caught before the InputRouter, so the frame never sees it;
+  // plain Escape still goes to the frame.
+  useEffect(() => {
+    if (mode === 'canvas' || chromeless) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      openOverview();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [mode, chromeless, openOverview]);
 
-  // The `O` key pins the dock up or lets it hide again in focus mode. It is caught before the InputRouter,
+  // The `O` key hides or shows the whole top bar on a single frame and the flow. It is caught before the InputRouter,
   // which never sees it, so the frame doesn't react to it.
   useEffect(() => {
     if (mode === 'canvas' || chromeless) return;
@@ -249,15 +243,17 @@ export default function Workbench() {
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      setDockPinned((pinned) => !pinned);
+      setBarShown((shown) => !shown);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [mode, chromeless, setDockPinned]);
+  }, [mode, chromeless]);
 
+  // The screens with a row on the overview. A hidden row is neither laid out nor mounted.
+  const visiblePrototypes = useMemo(() => prototypes.filter((p) => !hidden.includes(p.id)), [prototypes, hidden]);
   const layout = useMemo(
-    () => (pins ? layoutCanvas(prototypes, pins, frameSize(globals.window)) : null),
-    [prototypes, pins, globals.window]
+    () => (pins ? layoutCanvas(visiblePrototypes, pins, frameSize(globals.window)) : null),
+    [visiblePrototypes, pins, globals.window]
   );
   const proto = prototypes.find((p) => p.id === state?.screen);
   if (!state || !proto) {
@@ -268,77 +264,121 @@ export default function Workbench() {
     );
   }
 
-  const statusLine = (
-    <span className="wb-status" role="status">
-      {status}
-    </span>
-  );
+  /** The mode the top bar's segmented switch shows. */
+  const barMode: BarMode = mode === 'canvas' ? 'overview' : mode === 'focus' ? 'frame' : 'flow';
+  /** The bar's segmented switch: each mode opens from the one before. The mode it is already in does nothing. */
+  const switchMode = (next: BarMode) => {
+    if (next === barMode) return;
+    if (next === 'overview') openOverview();
+    else if (next === 'frame') openLastFrame();
+    else openFlow();
+  };
+
+  /** Copy link: the address already holds the state, so the link reopens it. */
+  const copyLink = () => {
+    const write = navigator.clipboard?.writeText(window.location.href);
+    if (!write) {
+      setStatus('Could not copy the link');
+      return;
+    }
+    write.then(
+      () => setStatus('Link copied'),
+      () => setStatus('Could not copy the link')
+    );
+  };
+
+  const menus =
+    mode === 'canvas' ? (
+      <OverviewMenus
+        prototypes={prototypes}
+        hidden={hidden}
+        onToggleScreen={(screen) => setHidden((h) => (h.includes(screen) ? h.filter((x) => x !== screen) : [...h, screen]))}
+        onJump={(screen) => setCommand({ kind: 'row', screen })}
+        zoom={view ? Math.round(view.z * 100) : 100}
+        onZoom={setCommand}
+      />
+    ) : mode === 'focus' ? (
+      <FrameMenus
+        prototypes={prototypes}
+        proto={proto}
+        state={state}
+        knobs={ideaKnobs(proto, state.idea)}
+        onScreen={(screen) => setState(withScreen(screen))}
+        onScenario={(scenario) => setState({ ...state, scenario })}
+        onIdea={(idea) => setState(withIdea(state, idea))}
+        onKnob={(id, value) =>
+          setState((prev) =>
+            prev && ideaKnobs(proto, prev.idea).some((k) => k.id === id)
+              ? { ...prev, knobs: { ...prev.knobs, [id]: value } }
+              : prev
+          )
+        }
+        onCopy={copyLink}
+      />
+    ) : null;
+
+  const rootClass = ['wb-root', mode !== 'canvas' ? 'is-focus' : '', chromeless ? 'is-chromeless' : '', showBar ? '' : 'is-bar-hidden']
+    .filter(Boolean)
+    .join(' ');
 
   return (
-    <div
-      className={mode !== 'canvas' ? (chromeless ? 'wb-root is-focus is-chromeless' : 'wb-root is-focus') : 'wb-root'}
-      data-workbench={WORKBENCH_MARKER}
-      data-pin={pinId ?? undefined}
-      data-pin-state={pinStatus ?? undefined}
-      data-pin-warnings={pinWarnings.join('; ') || undefined}
-    >
-      {mode === 'canvas' ? (
-        <header className="wb-top">
-          <span className="wb-title">Workbench</span>
-          <button type="button" {...noFocus} onClick={openFlow}>
-            Play flow
-          </button>
-          <GlobalSelects globals={globals} onChange={setGlobals} />
-          <span className="wb-hint">Wheel zooms · drag or Space-drag pans · 0 fits · 1 shows 100% · double-click a frame to open it</span>
-          {statusLine}
-        </header>
-      ) : null}
-      <div className="wb-body">
-        {mode === 'focus' ? (
-          <InputRouter {...inputOverride(globals.input)}>
-            <FocusMode proto={proto} state={state} chromeless={chromeless} onOverview={openOverview} globals={globals} />
-            {chromeless ? null : (
-              <Dock
-                prototypes={prototypes}
-                proto={proto}
-                state={state}
-                knobs={ideaKnobs(proto, state.idea)}
-                pinned={dockPinned}
-                status={status || undefined}
-                globals={globals}
-                onGlobals={setGlobals}
-                onScreen={(screen) => setState(withScreen(screen))}
-                onScenario={(scenario) => setState({ ...state, scenario })}
-                onIdea={(idea) => setState(withIdea(state, idea))}
-                onKnob={(id, value) =>
-                  setState((prev) =>
-                    prev && ideaKnobs(proto, prev.idea).some((k) => k.id === id)
-                      ? { ...prev, knobs: { ...prev.knobs, [id]: value } }
-                      : prev
-                  )
-                }
-                onPin={pinCurrent}
-              />
-            )}
-          </InputRouter>
-        ) : mode === 'flow' ? (
-          <InputRouter {...inputOverride(globals.input)} confirmButtonSetting={flowConfirm}>
-            <FlowMode
-              key={`${flow.address.worldId}/${flow.nonce}`}
-              address={flow.address}
-              globals={globals}
-              pinned={dockPinned}
-              onOverview={openOverview}
-              onWorld={changeWorld}
-              onRestart={restartFlow}
-              onGlobals={setGlobals}
-              onConfirmButton={setFlowConfirm}
-            />
-          </InputRouter>
-        ) : layout ? (
-          <Canvas prototypes={prototypes} layout={layout} view={view} onView={setView} ops={canvasOps} input={globals.input} />
+    <MenuProvider reduceMotion={globals.motion === 'reduced'} resetKey={mode}>
+      <div
+        className={rootClass}
+        data-workbench={WORKBENCH_MARKER}
+        data-pin={pinId ?? undefined}
+        data-pin-state={pinStatus ?? undefined}
+        data-pin-warnings={pinWarnings.join('; ') || undefined}
+      >
+        {showBar ? (
+          <TopBar
+            mode={barMode}
+            onMode={switchMode}
+            globals={globals}
+            onGlobals={changeGlobals}
+            status={status || undefined}
+            middleRef={setBarMiddle}
+          >
+            {menus}
+          </TopBar>
         ) : null}
+        <div className="wb-body">
+          {mode === 'focus' ? (
+            <InputRouter {...inputOverride(globals.input)}>
+              <FocusMode proto={proto} state={state} globals={globals} />
+            </InputRouter>
+          ) : mode === 'flow' ? (
+            <InputRouter {...inputOverride(globals.input)} confirmButtonSetting={flowConfirm}>
+              <FlowMode
+                key={flow.nonce}
+                address={flow.address}
+                globals={globals}
+                barMiddle={barMiddle}
+                onRestart={restartFlow}
+                onConfirmButton={setFlowConfirm}
+              />
+            </InputRouter>
+          ) : layout ? (
+            <>
+              <Canvas
+                prototypes={visiblePrototypes}
+                layout={layout}
+                view={view}
+                onView={setView}
+                command={command}
+                onOpen={openFrame}
+                input={globals.input}
+                environment={globals.environment}
+                flash={flash}
+              />
+              <div className="wb-canvas-hint">
+                Two-finger scroll or drag pans · ⌘/Ctrl + wheel or pinch zooms · +/- zoom · 0 fits · 1 shows 100% · click a frame to
+                open it, Shift+Esc or Back to return
+              </div>
+            </>
+          ) : null}
+        </div>
       </div>
-    </div>
+    </MenuProvider>
   );
 }
