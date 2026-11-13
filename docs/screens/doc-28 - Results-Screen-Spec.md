@@ -12,7 +12,7 @@ tags:
 
 > The screen after a song ends, rebuilt on After Hours. It replaces the legacy `ResultsView` in Phase 2. Derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md) §5.5 and §6, and from the scorer that landed in bd-p2.4. Rules: [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md). Components: [Design System](../design/doc-6%20-%20Design-System.md). Where this spec differs from another document, see "Changes to other documents".
 
-**Status:** draft, not approved (bd-p2.10) · **Reference:** [interactive prototype](references/results/index.html), a draft for review. Its review bar switches the number of mics, solo or duet, the layout variant, anonymous and silent singers, records, the input device and reduce motion, and replays the arrival. Add `?t=1100` to its address to freeze the arrival at that moment. Its scores are invented. Serve it over http with the `screen-references` entry in `.claude/launch.json`.
+**Status:** draft, not approved (bd-p2.10) · **Reference:** the workbench at [`/?workbench=results`](/?workbench=results), a draft for review. The older [HTML prototype](references/results/index.html) stays as the earlier draft. Its review bar switches the number of mics, solo or duet, the layout variant, anonymous and silent singers, records, the input device and reduce motion, and replays the arrival. Add `?t=1100` to its address to freeze the arrival at that moment. Its scores are invented. Serve it over http with the `screen-references` entry in `.claude/launch.json`.
 
 > **Draft marks.** *Decided* items were settled by the product owner on 2026-11-07. *Proposed* items are the planner's recommendation, to be confirmed or changed when the prototype is reviewed.
 
