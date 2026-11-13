@@ -1,8 +1,8 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useAction } from '../../input';
 import { stepMicColor, useInputDevice, type Hint, type IconName } from '../../design-system';
-import type { FullSettings, SettingsPatch } from '../../hooks/useSettings';
-import type { LibraryFolderInfo, Mic, MicColor } from '../../ipc/bindings';
+import type { FullSettings, SettingsPatch } from '../viewTypes';
+import type { LibraryFolderInfo, Mic, MicColor } from '../viewTypes';
 import { formatFolderPath } from './sections/LibrarySection';
 
 export interface SectionDef {

@@ -1,4 +1,4 @@
-import type { LibrarySection, SongSummary } from '../../lib/libraryTypes';
+import type { LibrarySection, SongSummary } from '../viewTypes';
 
 /* Pure grid math for the Library: the layout of the tiles and sections, and which of them are on screen. */
 

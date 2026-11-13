@@ -7,7 +7,7 @@ import {
   SongArt,
   cx,
 } from '../../design-system';
-import type { Song, SongSummary } from '../../types';
+import type { Song, SongSummary } from '../viewTypes';
 
 export interface SoundCardProps {
   song?: Song | null;

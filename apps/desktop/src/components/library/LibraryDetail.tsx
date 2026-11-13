@@ -1,5 +1,5 @@
 import { SongDetailCard } from '../../design-system';
-import type { SongDetail, SongSummary } from '../../lib/libraryTypes';
+import type { SongDetail, SongSummary } from '../viewTypes';
 import { useSource, type Source } from '../../lib/source';
 
 export interface LibraryDetailProps {

@@ -9,7 +9,7 @@ import {
   type MicColor,
 } from '../../design-system';
 import { useAction } from '../../input';
-import type { AudioDeviceInfo, FreeInputTarget, Mic } from '../../ipc/bindings';
+import type { AudioDeviceInfo, FreeInputTarget, Mic } from '../viewTypes';
 import { useSource, type Source } from '../../lib/source';
 
 export interface InputChooserViewProps {

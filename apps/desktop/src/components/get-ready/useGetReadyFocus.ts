@@ -2,7 +2,7 @@ import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useAction } from '../../input';
 import type { Direction } from '../../input/types';
 import type { Hint } from '../../design-system';
-import type { GetReadySlot } from '../../types';
+import type { GetReadySlot } from '../viewTypes';
 
 export interface UseGetReadyFocusOptions {
   slots: GetReadySlot[];

@@ -1,4 +1,4 @@
-import type { DeviceCalibrationResult, Mic } from '../../ipc/bindings';
+import type { DeviceCalibrationResult, Mic } from '../viewTypes';
 
 /*
  * What Calibrate latency shows. The container fills it from the Rust events (clicks, results); the View

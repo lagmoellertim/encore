@@ -1,7 +1,7 @@
 import React from 'react';
 import { MicSlot } from '../../design-system';
 import { FocusRegion } from '../../focus/FocusRegion';
-import type { GetReadyPart, GetReadySlot, Mic } from '../../types';
+import type { GetReadyPart, GetReadySlot, Mic } from '../viewTypes';
 
 export interface PartsAreaProps {
   parts: GetReadyPart[];

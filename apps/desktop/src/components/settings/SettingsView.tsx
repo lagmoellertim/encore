@@ -8,8 +8,8 @@ import {
   useInputDevice,
 } from '../../design-system';
 import { ScopeProvider } from '../../input';
-import type { AudioDeviceInfo, FreeInputTarget, LibraryFolderInfo, Mic, MicColor } from '../../ipc/bindings';
-import type { FullSettings, SettingsPatch } from '../../hooks/useSettings';
+import type { AudioDeviceInfo, FreeInputTarget, LibraryFolderInfo, Mic, MicColor } from '../viewTypes';
+import type { FullSettings, SettingsPatch } from '../viewTypes';
 import { useSource, type Source } from '../../lib/source';
 import { useSettingsFocus, SECTIONS, type SettingsStart } from './useSettingsFocus';
 import { MicsSection } from './sections/MicsSection';

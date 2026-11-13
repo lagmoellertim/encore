@@ -9,7 +9,7 @@ import {
   micColor,
   type MicColor,
 } from '../../design-system';
-import type { Mic } from '../../ipc/bindings';
+import type { Mic } from '../viewTypes';
 
 export interface MicPageViewProps {
   mic: Mic;

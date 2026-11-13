@@ -4,7 +4,7 @@ import {
   type SingerPickerDifficulty,
   type MicColor,
 } from '../../design-system';
-import type { GetReadySlot, Difficulty, Mic } from '../../types';
+import type { GetReadySlot, Difficulty, Mic } from '../viewTypes';
 
 export interface SingerPickerOverlayProps {
   slot: GetReadySlot;

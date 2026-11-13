@@ -12,7 +12,7 @@ import { Screen, ScreenColor, type Hint } from '../../design-system';
 import { ScopeProvider } from '../../input';
 import type { Direction } from '../../input/types';
 import { useSource, type Source } from '../../lib/source';
-import type { GetReadyPart, GetReadySlot, Mic, Song, SongSummary } from '../../types';
+import type { GetReadyPart, GetReadySlot, Mic, Song, SongSummary } from '../viewTypes';
 import { PartsArea } from './PartsArea';
 import { SoundCard } from './SoundCard';
 import { GetReadyOverlays } from './GetReadyOverlays';

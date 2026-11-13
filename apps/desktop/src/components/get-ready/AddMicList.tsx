@@ -7,7 +7,7 @@ import {
   micColor,
 } from '../../design-system';
 import { useAction } from '../../input';
-import type { GetReadyPart, GetReadySlot, Mic } from '../../types';
+import type { GetReadyPart, GetReadySlot, Mic } from '../viewTypes';
 import type { Source } from '../../lib/source';
 import { getPartLabel } from './PartsArea';
 

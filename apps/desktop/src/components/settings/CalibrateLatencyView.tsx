@@ -9,7 +9,7 @@ import {
   type Hint,
 } from '../../design-system';
 import { useAction } from '../../input';
-import type { Mic } from '../../ipc/bindings';
+import type { Mic } from '../viewTypes';
 import { useSource, type Source } from '../../lib/source';
 import { activeInterfaces, type CalibrationProgress } from './calibrationModel';
 

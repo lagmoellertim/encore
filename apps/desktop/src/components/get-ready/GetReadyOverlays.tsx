@@ -1,5 +1,5 @@
 import React from 'react';
-import type { GetReadyPart, GetReadySlot, Mic } from '../../types';
+import type { GetReadyPart, GetReadySlot, Mic } from '../viewTypes';
 import type { Source } from '../../lib/source';
 import { SingerPickerOverlay } from './SingerPickerOverlay';
 import { AddMicList } from './AddMicList';

@@ -11,7 +11,7 @@ import {
   useInputDevice,
 } from '../../design-system';
 import { useAction } from '../../input';
-import type { LibrarySection, SongDetail, SongSummary } from '../../lib/libraryTypes';
+import type { LibrarySection, SongDetail, SongSummary } from '../viewTypes';
 import type { Source } from '../../lib/source';
 import {
   BOTTOM_FADE,

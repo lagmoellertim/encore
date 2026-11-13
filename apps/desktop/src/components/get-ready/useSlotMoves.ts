@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type { Direction } from '../../input/types';
-import type { GetReadyPart, GetReadySlot } from '../../types';
+import type { GetReadyPart, GetReadySlot } from '../viewTypes';
 import { getPartLabel } from './PartsArea';
 
 export interface UseSlotMovesOptions {
