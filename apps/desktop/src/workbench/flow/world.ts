@@ -4,6 +4,7 @@ import type { ActiveSinger, MicConfig, Song, SongSummary } from '../../types';
 import { manySongs, mics as mockMics, SONGS } from '../scenarios';
 import { DEFAULT_NAMES, slotsFor, withName } from '../mock/getReady';
 import { songFor } from '../mock/session';
+import { initialSettingsMemory, type SettingsMemory } from '../mock/settings';
 
 /*
  * The flow's world: one shared mock state that every screen of the flow reads and changes. It is built from the
@@ -24,9 +25,6 @@ export const WORLDS: { id: WorldId; label: string }[] = [
 /** The Sing speed in the flow dock. 16x finishes a song in about five seconds. */
 export type FlowSpeed = 1 | 4 | 16;
 
-/** The lane layout Sing draws, as the Lanes setting names it. */
-export type FlowLaneMode = 'part' | 'mic';
-
 export interface World {
   id: WorldId;
   songs: SongSummary[];
@@ -45,8 +43,8 @@ export interface World {
   names: string[];
   /** The guide vocal level, 0 to 100, one for all songs. */
   guideVocalPct: number;
-  /** The lane layout Sing draws. */
-  laneMode: FlowLaneMode;
+  /** Settings: the preferences, the library folders and the latency calibration. The mics stay in `mics`. */
+  settings: SettingsMemory;
   /** The Sing speed. */
   speed: FlowSpeed;
 }
@@ -90,7 +88,7 @@ export function createWorld(id: WorldId): World {
     getReady: {},
     names: DEFAULT_NAMES,
     guideVocalPct: 50,
-    laneMode: 'part',
+    settings: initialSettingsMemory(),
     speed: 1,
   };
 }

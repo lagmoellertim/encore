@@ -7,6 +7,7 @@ import { createSessionSource, scoresOf, SONG_MS, TIMELINE } from '../../mock/ses
 import type { FlowNav, FlowScreen } from '../types';
 import { resultsFor, setGuideVocal, setLibrary, type World } from '../world';
 import type { ScriptedSingSource } from '../../../components/sing/singSource';
+import { useFlowPrefs } from '../flowPrefs';
 
 /*
  * Sing in the flow (bd-p2.31.5): the real SingView on the scripted source, built from the setup's singers. Pause,
@@ -31,6 +32,7 @@ function layoutOf(setup: SingSetup): { singers: LayoutSinger[]; parts: LayoutPar
 }
 
 function FlowSing({ world, nav, setup }: { world: World; nav: FlowNav; setup: SingSetup }) {
+  const { reduceMotion } = useFlowPrefs();
   const song = setup.song as unknown as SingSong;
   const { singers, parts } = useMemo(() => layoutOf(setup), [setup]);
   const source = useMemo<ScriptedSingSource>(
@@ -80,12 +82,12 @@ function FlowSing({ world, nav, setup }: { world: World; nav: FlowNav; setup: Si
       timeline={TIMELINE}
       parts={parts}
       singers={singers}
-      laneMode={world.laneMode}
+      laneMode={world.settings.settings.lane_mode}
       source={source}
       missingMics={new Set<number>()}
       videoStreamUrl={null}
       videoEnabled={false}
-      reduceMotion={false}
+      reduceMotion={reduceMotion}
       showRatings
       keyShift={0}
       isPaused={paused}

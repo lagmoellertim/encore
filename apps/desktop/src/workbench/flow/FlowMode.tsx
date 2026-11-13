@@ -3,7 +3,9 @@ import { INITIAL_SHELL_STATE, shellReducer } from '../../shell/stateMachine';
 import type { AnyTransition, ShellAction, ShellState } from '../../shell/types';
 import { Frame } from '../Frame';
 import { frameSize, type GlobalOptions } from '../globalOptions';
+import type { ConfirmButtonSetting } from '../../input/types';
 import { FlowDock, GO_TO } from './FlowDock';
+import { FlowPrefsContext, reducedMotionOf, type FlowPrefs } from './flowPrefs';
 import { buildFlowAddress, type FlowAddress } from './flowAddress';
 import { FLOW_SCREENS } from './screens';
 import type { FlowNav, FlowScreenKey } from './types';
@@ -24,6 +26,8 @@ export interface FlowModeProps {
   onWorld: (id: WorldId) => void;
   onRestart: () => void;
   onGlobals: (globals: GlobalOptions) => void;
+  /** The confirm button the input router uses, which follows the Settings the flow has. */
+  onConfirmButton: (setting: ConfirmButtonSetting) => void;
 }
 
 /**
@@ -85,10 +89,16 @@ function Unconnected({ name, onBack }: { name: string; onBack: () => void }) {
   );
 }
 
-export function FlowMode({ address, globals, pinned, onOverview, onWorld, onRestart, onGlobals }: FlowModeProps) {
+export function FlowMode({ address, globals, pinned, onOverview, onWorld, onRestart, onGlobals, onConfirmButton }: FlowModeProps) {
   // The world and the shell live for one run of the flow: a new world, or Restart, remounts this component.
   const [world, setWorld] = useState<World>(() => createWorld(address.worldId));
   const [shell, dispatch] = useReducer(shellReducer, undefined, () => initialShell(address, world));
+
+  // Settings reach the frame and the screens: Reduce motion (with the global Motion option) and the confirm button.
+  const confirmButton = world.settings.settings.confirm_button;
+  useEffect(() => onConfirmButton(confirmButton), [confirmButton, onConfirmButton]);
+  const reduceMotion = reducedMotionOf(globals.motion, world.settings.settings.reduce_motion);
+  const prefs = useMemo<FlowPrefs>(() => ({ reduceMotion }), [reduceMotion]);
 
   const nav = useMemo<FlowNav>(
     () => ({
@@ -147,11 +157,13 @@ export function FlowMode({ address, globals, pinned, onOverview, onWorld, onRest
   return (
     <div className="wb-focus">
       <div className="wb-stage-area">
-        <Frame width={size.width} height={size.height} reduceMotion={globals.motion === 'reduced'}>
-          <div className="wb-flow-screen">
-            {routeNode}
-            {overlayNode}
-          </div>
+        <Frame width={size.width} height={size.height} reduceMotion={reduceMotion}>
+          <FlowPrefsContext.Provider value={prefs}>
+            <div className="wb-flow-screen">
+              {routeNode}
+              {overlayNode}
+            </div>
+          </FlowPrefsContext.Provider>
         </Frame>
       </div>
       <button type="button" {...noFocus} className="wb-overview" title="Back to the overview" onClick={onOverview}>

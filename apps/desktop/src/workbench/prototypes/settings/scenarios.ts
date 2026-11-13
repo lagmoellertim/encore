@@ -1,4 +1,5 @@
 import type { AudioDeviceInfo, LibraryFolderInfo, Mic } from '../../../ipc/bindings';
+import { DEVICES, FOLDERS, INPUT_LEVELS } from '../../mock/settings';
 import { DEFAULT_SETTINGS, type FullSettings } from '../../../hooks/useSettings';
 import type { SettingsStart } from '../../../components/settings/useSettingsFocus';
 import type { CalibrationProgress } from '../../../components/settings/calibrationModel';
@@ -24,24 +25,6 @@ export interface SettingsScenarioProps {
   appVersion: string;
 }
 
-/** Four interfaces: two USB Audio Devices with four inputs each, a 32-input mixer and a 4-input interface. */
-export const DEVICES: AudioDeviceInfo[] = [
-  { id: 'usb-audio-1', name: 'USB Audio Device (1)', display_name: 'USB Audio Device (1)', default: true, max_channels: 4 },
-  { id: 'usb-audio-2', name: 'USB Audio Device (2)', display_name: 'USB Audio Device (2)', default: false, max_channels: 4 },
-  { id: 'xusb', name: 'X-USB Mixer', display_name: 'X-USB Mixer', default: false, max_channels: 32 },
-  { id: 'scarlett', name: 'Scarlett 4i4', display_name: 'Scarlett 4i4', default: false, max_channels: 4 },
-];
-
-const FOLDERS: LibraryFolderInfo[] = [
-  { path: '/Users/you/Music/AuraKaraoke', song_count: 312, is_default: true },
-  { path: '/Volumes/Party Drive/UltraStar Songs', song_count: 1240, is_default: false },
-  { path: '/Users/you/Downloads/Karaoke Packs', song_count: 58, is_default: false },
-];
-
-const INPUT_LEVELS: Record<string, Record<number, number>> = {
-  'usb-audio-1': { 1: 0.6, 2: 0.35 },
-  'xusb': { 5: 0.5, 9: 0.2 },
-};
 
 const IDLE: CalibrationProgress = { step: 'prep', clickCount: 0, isPulsing: false, heardClicks: {}, results: {} };
 

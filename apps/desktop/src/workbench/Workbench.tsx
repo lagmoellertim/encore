@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { InputRouter } from '../input';
+import type { ConfirmButtonSetting } from '../input/types';
 import {
   buildAddress,
   buildCanvasAddress,
@@ -83,6 +84,8 @@ export default function Workbench() {
     address: parseFlowAddress(window.location.search),
     nonce: 0,
   }));
+  // The flow's Settings choose the confirm button for its input router; the flow reports it up.
+  const [flowConfirm, setFlowConfirm] = useState<ConfirmButtonSetting>('auto');
   const [state, setState] = useState<WorkbenchState | null>(() => parseAddress(window.location.search));
   const [view, setView] = useState<CanvasView | null>(() => parseCanvasView(window.location.search));
   const [pins, setPins] = useState<PinsFile | null>(null);
@@ -319,7 +322,7 @@ export default function Workbench() {
             )}
           </InputRouter>
         ) : mode === 'flow' ? (
-          <InputRouter {...inputOverride(globals.input)}>
+          <InputRouter {...inputOverride(globals.input)} confirmButtonSetting={flowConfirm}>
             <FlowMode
               key={`${flow.address.worldId}/${flow.nonce}`}
               address={flow.address}
@@ -329,6 +332,7 @@ export default function Workbench() {
               onWorld={changeWorld}
               onRestart={restartFlow}
               onGlobals={setGlobals}
+              onConfirmButton={setFlowConfirm}
             />
           </InputRouter>
         ) : layout ? (
