@@ -1,9 +1,10 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { InputRouter } from '../input';
 import { type CanvasView, type FrameSpec } from './address';
 import { Frame } from './Frame';
 import { FrameContent } from './FrameContent';
 import { inputOverride, type InputOption } from './globalOptions';
+import { FramePausedContext } from './paused';
 import {
   defaultSpec,
   LABEL_H,
@@ -20,6 +21,20 @@ const MAX_ZOOM = 2;
 const DRAG_THRESHOLD_PX = 4;
 /** Frames this far (canvas units) outside the viewport still count as visible. */
 const CULL_MARGIN = 240;
+/** A frame narrower than this on screen shows its still, not the live screen. */
+const LIVE_MIN_PX = 240;
+/** Most frames that show their live screen at once. */
+const LIVE_LIMIT = 24;
+/** Live frames mounted per animation frame, nearest the centre of the view first. */
+const MOUNT_PER_FRAME = 2;
+/** A gesture that has been still this long hands its view to React state and the address. */
+const SETTLE_MS = 200;
+/** During a gesture, culling and the level of detail are worked out at most this often. */
+const FOCUS_MS = 250;
+/** One wheel line, in pixels. */
+const LINE_PX = 16;
+/** Zoom step for + and -. */
+const KEY_ZOOM = 1.25;
 
 export interface CanvasProps {
   prototypes: PrototypeDef<any>[];
@@ -57,6 +72,45 @@ function frameKeyAt(x: number, y: number): string | undefined {
   return undefined;
 }
 
+/** The view the frames are laid out for: it is read at most every FOCUS_MS during a gesture, and at once after it. */
+interface Focus {
+  view: CanvasView;
+  w: number;
+  h: number;
+}
+
+interface Plan {
+  /** Frames inside the viewport, with the margin: their bodies are drawn (a still or a live screen). */
+  visible: Set<string>;
+  /** Live frames wanted now, nearest the view centre first, at most LIVE_LIMIT. */
+  order: string[];
+  live: Set<string>;
+}
+
+/** Which frames are visible, and which of them should be live: big enough on screen, nearest the centre. */
+function planFrames(layout: CanvasLayout, { view, w, h }: Focus): Plan {
+  const x0 = -view.x / view.z - CULL_MARGIN;
+  const y0 = -view.y / view.z - CULL_MARGIN;
+  const x1 = (w - view.x) / view.z + CULL_MARGIN;
+  const y1 = (h - view.y) / view.z + CULL_MARGIN;
+  const cx = (w / 2 - view.x) / view.z;
+  const cy = (h / 2 - view.y) / view.z;
+  const fw = layout.frame.width;
+  const fh = LABEL_H + layout.frame.height;
+  const visible = new Set<string>();
+  const near: { key: string; d: number }[] = [];
+  for (const item of layout.items) {
+    if (!(item.x < x1 && item.x + fw > x0 && item.y < y1 && item.y + fh > y0)) continue;
+    visible.add(item.key);
+    if (fw * view.z >= LIVE_MIN_PX) {
+      near.push({ key: item.key, d: Math.hypot(item.x + fw / 2 - cx, item.y + LABEL_H + layout.frame.height / 2 - cy) });
+    }
+  }
+  near.sort((a, b) => a.d - b.d);
+  const order = near.slice(0, LIVE_LIMIT).map((n) => n.key);
+  return { visible, order, live: new Set(order) };
+}
+
 /** The body of a frame. Memoised, so panning and zooming don't redraw the screen inside it. */
 const FrameBody = memo(function FrameBody({
   proto,
@@ -70,25 +124,64 @@ const FrameBody = memo(function FrameBody({
   input: InputOption;
 }) {
   return (
-    <InputRouter enabled={false} {...inputOverride(input)}>
-      <Frame reduceMotion width={frame.width} height={frame.height}>
-        <FrameContent proto={proto} spec={spec} />
-      </Frame>
-    </InputRouter>
+    <FramePausedContext.Provider value={true}>
+      <InputRouter enabled={false} {...inputOverride(input)}>
+        <Frame reduceMotion width={frame.width} height={frame.height}>
+          <FrameContent proto={proto} spec={spec} />
+        </Frame>
+      </InputRouter>
+    </FramePausedContext.Provider>
   );
 });
+
+/** A frame's still: its captured image from pnpm capture --workbench, or a card when there is none. */
+function FrameStill({
+  screen,
+  pinId,
+  title,
+  label,
+  scenario,
+}: {
+  screen: string;
+  pinId?: string;
+  title: string;
+  label?: string;
+  scenario: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (pinId && !failed) {
+    return (
+      <img
+        className="wb-still"
+        src={`/__workbench/thumbs/${encodeURIComponent(screen)}/${encodeURIComponent(pinId)}.webp`}
+        alt=""
+        decoding="async"
+        draggable={false}
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  return (
+    <div className="wb-still-card">
+      <strong>{title}</strong>
+      {label ? <span>{label}</span> : null}
+      <span>{scenario}</span>
+    </div>
+  );
+}
 
 interface CanvasFrameProps {
   item: CanvasItem;
   proto: PrototypeDef<any>;
   visible: boolean;
+  live: boolean;
   frame: { width: number; height: number };
   input: InputOption;
   flashing: boolean;
 }
 
 /** A frame with its label line. Frames take no input of their own: the canvas opens them on a click. */
-const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, frame, input, flashing }: CanvasFrameProps) {
+const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, live, frame, input, flashing }: CanvasFrameProps) {
   const { pin } = item;
   const spec = useMemo(() => (pin ? specOf(pin) : defaultSpec(proto)), [pin, proto]);
   const resolved = useMemo(() => resolveFrame(proto, spec), [proto, spec]);
@@ -120,30 +213,211 @@ const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, frame, inp
           <div className="wb-missing">
             The idea for this frame no longer exists. Open another idea, or fix the pin in its pins JSON file.
           </div>
-        ) : visible ? (
+        ) : visible && live ? (
           <FrameBody proto={proto} spec={frameSpec} frame={frame} input={input} />
+        ) : visible ? (
+          <FrameStill
+            screen={item.screen}
+            pinId={pin?.id}
+            title={proto.title}
+            label={pin?.label}
+            scenario={resolved.scenarioLabel}
+          />
         ) : null}
       </div>
     </div>
   );
 });
 
+/** Dev only: counts the renders of the canvas, so the gesture checks can see whether React is involved. */
+function countRender() {
+  if (import.meta.env.DEV) {
+    const w = window as unknown as { __wbCanvasRenders?: number };
+    w.__wbCanvasRenders = (w.__wbCanvasRenders ?? 0) + 1;
+  }
+}
+
+/** Which frames are drawn and which are live: a focus that leaves both unchanged needs no render. */
+function planKey(plan: Plan): string {
+  return `${[...plan.visible].join(',')}|${[...plan.live].sort().join(',')}`;
+}
+
+interface CanvasItemsProps {
+  layout: CanvasLayout;
+  protoById: Map<string, PrototypeDef<any>>;
+  input: InputOption;
+  flash: { key: string } | null;
+  /** Filled with this component's state setter, so the canvas can hand it a focus without re-rendering itself. */
+  focusRef: { current: ((focus: Focus) => void) | null };
+}
+
+/**
+ * The frames. It owns the focus (culling and level of detail) and the mount queue, so a gesture that changes them
+ * re-renders these frames and nothing above them.
+ */
+const CanvasItems = memo(function CanvasItems({ layout, protoById, input, flash, focusRef }: CanvasItemsProps) {
+  useEffect(() => countRender());
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const [mounted, setMountedState] = useState<ReadonlySet<string>>(() => new Set());
+  const mountedRef = useRef<ReadonlySet<string>>(mounted);
+  // Mounting a live screen is a lot of work: as a transition, React can yield to the pan between its slices.
+  const setMounted = useCallback((next: ReadonlySet<string>) => {
+    mountedRef.current = next;
+    startTransition(() => setMountedState(next));
+  }, []);
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const lastKey = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    focusRef.current = (next: Focus) => {
+      const key = planKey(planFrames(layoutRef.current, next));
+      if (key === lastKey.current) return;
+      lastKey.current = key;
+      startTransition(() => setFocus(next));
+    };
+    return () => {
+      focusRef.current = null;
+    };
+  }, [focusRef]);
+
+  const plan = useMemo(() => (focus ? planFrames(layout, focus) : null), [layout, focus]);
+
+  // Frames that are no longer wanted unmount at once. Wanted ones mount MOUNT_PER_FRAME per animation frame.
+  useEffect(() => {
+    if (!plan) return;
+    const kept = [...mountedRef.current].filter((k) => plan.live.has(k));
+    if (kept.length !== mountedRef.current.size) setMounted(new Set(kept));
+    let raf = 0;
+    const step = () => {
+      const pending = plan.order.filter((k) => !mountedRef.current.has(k));
+      if (pending.length === 0) return;
+      setMounted(new Set([...mountedRef.current, ...pending.slice(0, MOUNT_PER_FRAME)]));
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [plan, setMounted]);
+
+  return (
+    <>
+      {layout.items.map((item) => {
+        const proto = protoById.get(item.screen);
+        if (!proto) return null;
+        return (
+          <CanvasFrame
+            key={item.key}
+            item={item}
+            proto={proto}
+            visible={!!plan?.visible.has(item.key)}
+            live={mounted.has(item.key)}
+            frame={layout.frame}
+            input={input}
+            flashing={flash?.key === item.key}
+          />
+        );
+      })}
+    </>
+  );
+});
+
 export function Canvas({ prototypes, layout, view, onView, onOpen, input, flash }: CanvasProps) {
+  useEffect(() => countRender());
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const worldRef = useRef<HTMLDivElement | null>(null);
+  const zoomRef = useRef<HTMLDivElement | null>(null);
+  const focusRef = useRef<((focus: Focus) => void) | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  // Read by the event handlers, which must see the latest view and cursor without re-subscribing.
+  // Read by the event handlers, which must see the latest view and cursor without re-subscribing. The view is
+  // the one the gesture is at, which can be ahead of the view React has; it is set only by the gesture, by a
+  // discrete change, or when the prop changes.
   const live = useRef({ view, size, layout, onView, onOpen, cursor: null as { x: number; y: number } | null });
-  live.current.view = view;
   live.current.size = size;
   live.current.layout = layout;
   live.current.onView = onView;
   live.current.onOpen = onOpen;
+  const focusTimer = useRef(0);
+  const settleTimer = useRef(0);
+  const paintFrame = useRef(0);
 
-  const setViewNow = useCallback((next: CanvasView) => {
-    live.current.view = next;
-    live.current.onView(next);
+  /** Writes the live view to the world's transform and the zoom readout, now. */
+  const paintNow = useCallback(() => {
+    const v = live.current.view;
+    if (!v) return;
+    if (worldRef.current) worldRef.current.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.z})`;
+    if (zoomRef.current) zoomRef.current.textContent = `${Math.round(v.z * 100)}%`;
   }, []);
-  const protoById = useMemo(() => new Map(prototypes.map((p) => [p.id, p])), [prototypes]);
+  /** Writes the live view at most once per animation frame. */
+  const paint = useCallback(() => {
+    if (paintFrame.current) return;
+    paintFrame.current = requestAnimationFrame(() => {
+      paintFrame.current = 0;
+      paintNow();
+    });
+  }, [paintNow]);
+
+  const pushFocus = useCallback(() => {
+    const { view: v, size: s } = live.current;
+    if (v) focusRef.current?.({ view: v, w: s.w, h: s.h });
+  }, []);
+
+  /** Ends the gesture now: React state, and so the address, get the live view. */
+  const settle = useCallback(() => {
+    window.clearTimeout(focusTimer.current);
+    focusTimer.current = 0;
+    window.clearTimeout(settleTimer.current);
+    settleTimer.current = 0;
+    const v = live.current.view;
+    if (!v) return;
+    pushFocus();
+    live.current.onView(v);
+  }, [pushFocus]);
+
+  /** One step of a gesture: the view moves on screen now, React hears of it once the gesture is still. */
+  const gesture = useCallback(
+    (next: CanvasView) => {
+      live.current.view = next;
+      paint();
+      if (!focusTimer.current) {
+        focusTimer.current = window.setTimeout(() => {
+          focusTimer.current = 0;
+          pushFocus();
+        }, FOCUS_MS);
+      }
+      window.clearTimeout(settleTimer.current);
+      settleTimer.current = window.setTimeout(settle, SETTLE_MS);
+    },
+    [paint, pushFocus, settle]
+  );
+
+  /** A discrete change (fit, 100%, a key, the first view): React and the address get it at once. */
+  const setViewNow = useCallback(
+    (next: CanvasView) => {
+      live.current.view = next;
+      paintNow();
+      settle();
+    },
+    [paintNow, settle]
+  );
+
+  // The view React has is the view on screen, unless a gesture is under way (it then wins until it settles).
+  useLayoutEffect(() => {
+    if (!view) return;
+    live.current.view = view;
+    paintNow();
+  }, [view, paintNow]);
+
+  useEffect(() => {
+    pushFocus();
+  }, [view, size, layout, pushFocus]);
+
+  // Ends a pending gesture when the canvas leaves, so its view is not lost.
+  useEffect(
+    () => () => {
+      if (settleTimer.current) settle();
+      cancelAnimationFrame(paintFrame.current);
+    },
+    [settle]
+  );
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -169,7 +443,8 @@ export function Canvas({ prototypes, layout, view, onView, onOpen, input, flash 
     setViewNow(fitView(layout.width, layout.height, size.w, size.h));
   }, [view, size, layout, setViewNow]);
 
-  // Wheel and trackpad pinch zoom around the cursor. Not passive, so the page itself doesn't scroll.
+  // Trackpad and wheel. Two fingers pan, Shift pans sideways, ⌘ or Ctrl with the wheel (and a pinch, which browsers
+  // send as ctrl) zooms around the cursor. Not passive, so the page itself doesn't scroll.
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -177,19 +452,29 @@ export function Canvas({ prototypes, layout, view, onView, onOpen, input, flash 
       const v = live.current.view;
       if (!v) return;
       e.preventDefault();
-      const rect = el.getBoundingClientRect();
-      const cx = e.clientX - rect.left;
-      const cy = e.clientY - rect.top;
-      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      const z = clamp(v.z * Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015)), MIN_ZOOM, MAX_ZOOM);
-      const k = z / v.z;
-      setViewNow({ z, x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k });
+      const unitX = e.deltaMode === 1 ? LINE_PX : e.deltaMode === 2 ? live.current.size.w : 1;
+      const unitY = e.deltaMode === 1 ? LINE_PX : e.deltaMode === 2 ? live.current.size.h : 1;
+      const dx = e.deltaX * unitX;
+      const dy = e.deltaY * unitY;
+      if (e.ctrlKey || e.metaKey) {
+        const rect = el.getBoundingClientRect();
+        const cx = e.clientX - rect.left;
+        const cy = e.clientY - rect.top;
+        const z = clamp(v.z * Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015)), MIN_ZOOM, MAX_ZOOM);
+        const k = z / v.z;
+        gesture({ z, x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k });
+      } else if (e.shiftKey) {
+        gesture({ z: v.z, x: v.x - (dx || dy), y: v.y });
+      } else {
+        gesture({ z: v.z, x: v.x - dx, y: v.y - dy });
+      }
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [setViewNow]);
+  }, [gesture]);
 
-  // 0 fits everything, 1 shows the frame under the cursor at 100%, Space held pans from anywhere.
+  // 0 fits everything, 1 shows the frame under the cursor at 100%, + and - zoom around the centre,
+  // Space held pans from anywhere.
   useEffect(() => {
     const el = viewportRef.current;
     const isTyping = (t: EventTarget | null) =>
@@ -198,6 +483,15 @@ export function Canvas({ prototypes, layout, view, onView, onOpen, input, flash 
     const fit = () => {
       const { size: s, layout: l } = live.current;
       if (s.w && s.h) setViewNow(fitView(l.width, l.height, s.w, s.h));
+    };
+    const zoomBy = (factor: number) => {
+      const { view: v, size: s } = live.current;
+      if (!v || !s.w || !s.h) return;
+      const z = clamp(v.z * factor, MIN_ZOOM, MAX_ZOOM);
+      const k = z / v.z;
+      const cx = s.w / 2;
+      const cy = s.h / 2;
+      setViewNow({ z, x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k });
     };
     const hundredPercent = () => {
       const { view: v, size: s, layout: l, cursor } = live.current;
@@ -229,6 +523,12 @@ export function Canvas({ prototypes, layout, view, onView, onOpen, input, flash 
       } else if (e.key === '1') {
         e.preventDefault();
         hundredPercent();
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        zoomBy(KEY_ZOOM);
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        zoomBy(1 / KEY_ZOOM);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -282,7 +582,7 @@ export function Canvas({ prototypes, layout, view, onView, onOpen, input, flash 
     const v = live.current.view;
     if (!p || !v) return;
     if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_THRESHOLD_PX) p.moved = true;
-    setViewNow({ z: v.z, x: p.baseX + e.clientX - p.x, y: p.baseY + e.clientY - p.y });
+    gesture({ z: v.z, x: p.baseX + e.clientX - p.x, y: p.baseY + e.clientY - p.y });
   };
   const endPan = (e: ReactPointerEvent<HTMLDivElement>) => {
     const p = pan.current;
@@ -294,24 +594,14 @@ export function Canvas({ prototypes, layout, view, onView, onOpen, input, flash 
     const { layout: l, onOpen: open } = live.current;
     const item = l.items.find((i) => i.key === p.frameKey);
     const proto = item ? protoById.get(item.screen) : undefined;
-    if (item && proto) open(item.key, item.screen, frameSpecOf(proto, item.pin));
+    if (item && proto) {
+      // The view the overview returns to is the one on screen, so it is handed up before the frame opens.
+      settle();
+      open(item.key, item.screen, frameSpecOf(proto, item.pin));
+    }
   };
 
-  const cull =
-    view && size.w && size.h
-      ? {
-          x0: -view.x / view.z - CULL_MARGIN,
-          y0: -view.y / view.z - CULL_MARGIN,
-          x1: (size.w - view.x) / view.z + CULL_MARGIN,
-          y1: (size.h - view.y) / view.z + CULL_MARGIN,
-        }
-      : null;
-  const isVisible = (item: CanvasItem) =>
-    !!cull &&
-    item.x < cull.x1 &&
-    item.x + layout.frame.width > cull.x0 &&
-    item.y < cull.y1 &&
-    item.y + LABEL_H + layout.frame.height > cull.y0;
+  const protoById = useMemo(() => new Map(prototypes.map((p) => [p.id, p])), [prototypes]);
 
   return (
     <div
@@ -326,30 +616,16 @@ export function Canvas({ prototypes, layout, view, onView, onOpen, input, flash 
       }}
     >
       {view ? (
-        <div className="wb-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
+        <div ref={worldRef} className="wb-world">
           {layout.rows.map((row) => (
             <h2 key={row.screen} className="wb-row-title" style={{ left: row.x, top: row.y }}>
               {row.title}
             </h2>
           ))}
-          {layout.items.map((item) => {
-            const proto = protoById.get(item.screen);
-            if (!proto) return null;
-            return (
-              <CanvasFrame
-                key={item.key}
-                item={item}
-                proto={proto}
-                visible={isVisible(item)}
-                frame={layout.frame}
-                input={input}
-                flashing={flash?.key === item.key}
-              />
-            );
-          })}
+          <CanvasItems layout={layout} protoById={protoById} input={input} flash={flash} focusRef={focusRef} />
         </div>
       ) : null}
-      {view ? <div className="wb-canvas-zoom">{Math.round(view.z * 100)}%</div> : null}
+      {view ? <div ref={zoomRef} className="wb-canvas-zoom" /> : null}
     </div>
   );
 }

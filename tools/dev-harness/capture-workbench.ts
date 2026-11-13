@@ -175,6 +175,26 @@ export async function captureWorkbench(args: string[]): Promise<number> {
   return exitCode;
 }
 
+/** Writes apps/desktop/.workbench/thumbs/<screen>/<pin>.webp, 480 px wide, encoded by the browser. Gitignored. */
+async function writeThumb(page: Awaited<ReturnType<Awaited<ReturnType<typeof chromium.launch>>['newPage']>>, png: string, screen: string, pinId: string) {
+  const dataUrl = `data:image/png;base64,${fs.readFileSync(png).toString('base64')}`;
+  const webp = (await page.evaluate(`(async () => {
+    const img = new Image();
+    img.src = ${JSON.stringify(dataUrl)};
+    await img.decode();
+    const w = 480;
+    const h = Math.round((480 * img.naturalHeight) / img.naturalWidth);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL('image/webp', 0.85);
+  })()`)) as string;
+  const dir = path.join(APP_DIR, '.workbench/thumbs', screen);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${pinId}.webp`), Buffer.from(webp.split(',')[1], 'base64'));
+}
+
 async function captureScreen(
   browser: Awaited<ReturnType<typeof chromium.launch>>,
   base: string,
@@ -233,6 +253,8 @@ async function captureScreen(
         await sleep(SETTLE_MS);
         const file = `${pin.id}-${size.name}.png`;
         await page.screenshot({ path: path.join(outDir, file) });
+        // The canvas shows this still for a small frame: the first size, scaled to 480 px wide, as WebP.
+        if (index === 0) await writeThumb(page, path.join(outDir, file), screen, pin.id);
         const found = (await page.evaluate(`(() => { ${measureScript()} })()`)) as string[];
         for (const problem of found) add(problem, file);
         rows.push(`- \`${file}\`: pin "${pin.label || pin.idea}" (${pin.scenario}, ${pin.idea}), ${size.name}`);

@@ -48,6 +48,8 @@ debug_singing.wav
 library_folders.json
 /target/dev-harness/
 /songs/
+# Workbench stills, written by pnpm capture --workbench
+/apps/desktop/.workbench/
 
 # Local git worktrees
 /.worktrees/

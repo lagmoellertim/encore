@@ -277,7 +277,7 @@ export default function Workbench() {
             Play flow
           </button>
           <GlobalSelects globals={globals} onChange={setGlobals} />
-          <span className="wb-hint">Wheel zooms · drag or Space-drag pans · 0 fits · 1 shows 100% · click a frame to open it, Shift+Esc or Back to return</span>
+          <span className="wb-hint">Two-finger scroll or drag pans · ⌘/Ctrl + wheel or pinch zooms · +/- zoom · 0 fits · 1 shows 100% · click a frame to open it, Shift+Esc or Back to return</span>
           {statusLine}
         </header>
       ) : null}

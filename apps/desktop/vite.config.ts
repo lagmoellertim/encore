@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -9,6 +9,9 @@ const host = process.env.TAURI_DEV_HOST;
 /** One file per screen: src/workbench/pins/<screen>.json. Agents edit these by hand; the workbench only reads them. */
 const PINS_DIR = fileURLToPath(new URL("./src/workbench/pins", import.meta.url));
 const PINS_ROUTE = "/__workbench/pins";
+/** Stills of the pinned frames, written by pnpm capture --workbench (one 480 px WebP per pin). Gitignored. */
+const THUMBS_DIR = fileURLToPath(new URL("./.workbench/thumbs", import.meta.url));
+const THUMBS_ROUTE = "/__workbench/thumbs";
 
 interface Pin {
   id: string;
@@ -31,7 +34,7 @@ function readAllPins(): Record<string, Pin[]> {
 }
 
 /**
- * Dev only: the workbench reads src/workbench/pins/<screen>.json through this route. Pins are committed with
+ * Dev only: the workbench reads src/workbench/pins/<screen>.json through this route, and the stills in .workbench/thumbs. Pins are committed with
  * the prototypes and written by hand (or by an agent), never by the workbench. The release build has no workbench.
  */
 function workbenchPins(): Plugin {
@@ -48,6 +51,18 @@ function workbenchPins(): Plugin {
         }
         res.statusCode = 405;
         res.end();
+      });
+      server.middlewares.use(THUMBS_ROUTE, (req, res) => {
+        const rel = decodeURIComponent((req.url ?? "/").split("?")[0]).replace(/^\/+/, "");
+        const file = path.join(THUMBS_DIR, rel);
+        if (req.method !== "GET" || !rel.endsWith(".webp") || !file.startsWith(THUMBS_DIR + path.sep) || !existsSync(file) || !statSync(file).isFile()) {
+          res.statusCode = 404;
+          res.end();
+          return;
+        }
+        res.setHeader("Content-Type", "image/webp");
+        res.setHeader("Cache-Control", "no-store");
+        res.end(readFileSync(file));
       });
     },
   };
@@ -68,7 +83,7 @@ export default defineConfig({
         }
       : undefined,
     watch: {
-      ignored: ["**/src-tauri/**"],
+      ignored: ["**/src-tauri/**", "**/.workbench/**"],
     },
   },
   build: {
