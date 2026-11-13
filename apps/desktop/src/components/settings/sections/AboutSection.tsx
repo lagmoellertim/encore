@@ -1,19 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { isTauri } from '@tauri-apps/api/core';
-import { getVersion } from '@tauri-apps/api/app';
+import React from 'react';
 import { SettingRow } from '../../../design-system';
 
-export function AboutSection() {
-  const [version, setVersion] = useState('0.1.0');
+export interface AboutSectionProps {
+  /** The app's version, read by the container from the Tauri app API. */
+  version: string;
+}
 
-  useEffect(() => {
-    if (isTauri()) {
-      getVersion()
-        .then((v) => setVersion(v))
-        .catch(() => {});
-    }
-  }, []);
-
+export function AboutSection({ version }: AboutSectionProps) {
   return (
     <>
       <SettingRow

@@ -1,6 +1,6 @@
 import React from 'react';
 import { SettingRow, Icon, MicTag, Notice, micColor } from '../../../design-system';
-import type { Mic } from '../../../services/api';
+import type { Mic } from '../../../ipc/bindings';
 
 export interface MicsSectionProps {
   mics: Mic[];

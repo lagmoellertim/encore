@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Overlay,
   Button,
@@ -9,239 +9,82 @@ import {
   type Hint,
 } from '../../design-system';
 import { useAction } from '../../input';
-import { useShell } from '../../shell';
-import {
-  latencyCalibrateStart,
-  latencyCalibrateCancel,
-  listenLatencyCalibrationClick,
-  listenLatencyCalibrationResult,
-  deviceSetLatency,
-  type DeviceCalibrationResult,
-  type Mic,
-} from '../../services/api';
+import type { Mic } from '../../ipc/bindings';
+import { useSource, type Source } from '../../lib/source';
+import { activeInterfaces, type CalibrationProgress } from './calibrationModel';
 
-export type CalibrateStep = 'prep' | 'measuring' | 'results';
-
-export interface CalibrateLatencyProps {
+export interface CalibrateLatencyViewProps {
   isOpen: boolean;
+  /** The calibration so far: the step, the clicks heard and the results. Set by the container. */
+  progress: Source<CalibrationProgress>;
+  configuredMics: Mic[];
+  /** Live level of every mic, by mic number. */
+  micLevels: Source<Record<number, number>>;
+  /** The overlay opened: the container starts over at the prepare step. */
+  onOpen: () => void;
+  /** Start measuring on these interfaces. */
+  onStart: (deviceIds: string[]) => void;
+  /** Stop a measurement that is running. */
+  onCancel: () => void;
+  /** Save the good results. */
+  onSave: () => Promise<void>;
   onClose: () => void;
-  configuredMics?: Mic[];
-  onSaved?: () => void;
 }
 
-interface ActiveDevice {
-  id: string;
-  name: string;
-  mics: Mic[];
-}
-
-export function CalibrateLatency({
+export function CalibrateLatencyView({
   isOpen,
+  progress,
+  configuredMics,
+  micLevels: levelsSource,
+  onOpen,
+  onStart,
+  onCancel,
+  onSave,
   onClose,
-  configuredMics: propMics,
-  onSaved,
-}: CalibrateLatencyProps) {
-  const shell = useShell();
-  const configuredMics = propMics ?? shell.configuredMics;
-  const micLevels = shell.micLevels;
-  const addToast = shell.addToast;
-
-  const [step, setStep] = useState<CalibrateStep>('prep');
-  const [clickCount, setClickCount] = useState<number>(0);
-  const [isPulsing, setIsPulsing] = useState<boolean>(false);
-  const [heardClicks, setHeardClicks] = useState<Record<string, boolean[]>>({});
-  const [results, setResults] = useState<Record<string, DeviceCalibrationResult>>({});
+}: CalibrateLatencyViewProps) {
+  const { step, clickCount, isPulsing, heardClicks, results } = useSource(progress);
+  const micLevels = useSource(levelsSource);
   const [focusedButton, setFocusedButton] = useState<'start' | 'save' | 'again'>('start');
 
-  const pulseTimerRef = useRef<any>(null);
-  const stepRef = useRef<CalibrateStep>(step);
-  stepRef.current = step;
-
   // Active interfaces with connected mics
-  const activeDevices = useMemo<ActiveDevice[]>(() => {
-    const connected = configuredMics.filter((m) => m.status !== 'missing');
-    const map = new Map<string, ActiveDevice>();
-
-    for (const mic of connected) {
-      const devId = mic.device_id;
-      if (!map.has(devId)) {
-        map.set(devId, {
-          id: devId,
-          name: mic.device_name || devId,
-          mics: [],
-        });
-      }
-      map.get(devId)!.mics.push(mic);
-    }
-
-    const list = Array.from(map.values());
-    for (const item of list) {
-      item.mics.sort((a, b) => a.number - b.number);
-    }
-    list.sort((a, b) => (a.mics[0]?.number ?? 0) - (b.mics[0]?.number ?? 0));
-    return list;
-  }, [configuredMics]);
-
-  // Reset when dialog opens or closes
-  useEffect(() => {
-    if (isOpen) {
-      setStep('prep');
-      setClickCount(0);
-      setIsPulsing(false);
-      setHeardClicks({});
-      setResults({});
-      setFocusedButton('start');
-    } else {
-      if (pulseTimerRef.current) {
-        clearTimeout(pulseTimerRef.current);
-        pulseTimerRef.current = null;
-      }
-    }
-  }, [isOpen]);
-
-  // Expose test helper on window
-  useEffect(() => {
-    (window as any).__setCalibrateState = (state: {
-      step?: CalibrateStep;
-      clickCount?: number;
-      isPulsing?: boolean;
-      heardClicks?: Record<string, boolean[]>;
-      results?: Record<string, DeviceCalibrationResult>;
-      focusedButton?: 'start' | 'save' | 'again';
-    }) => {
-      if (state.step) setStep(state.step);
-      if (state.clickCount !== undefined) setClickCount(state.clickCount);
-      if (state.isPulsing !== undefined) setIsPulsing(state.isPulsing);
-      if (state.heardClicks) setHeardClicks(state.heardClicks);
-      if (state.results) setResults(state.results);
-      if (state.focusedButton) setFocusedButton(state.focusedButton);
-    };
-  }, []);
-
-  const handleStart = useCallback(async () => {
-    setStep('measuring');
-    setClickCount(0);
-    setIsPulsing(false);
-
-    const initialHeard: Record<string, boolean[]> = {};
-    for (const d of activeDevices) {
-      initialHeard[d.id] = [];
-    }
-    setHeardClicks(initialHeard);
-    setResults({});
-
-    try {
-      const devIds = activeDevices.map((d) => d.id);
-      await latencyCalibrateStart(devIds);
-    } catch (err) {
-      console.warn('Failed to start latency calibration:', err);
-    }
-  }, [activeDevices]);
-
-  const handleCancel = useCallback(async () => {
-    try {
-      await latencyCalibrateCancel();
-    } catch (e) {
-      console.warn('Failed to cancel latency calibration:', e);
-    }
-    setStep('prep');
-    onClose();
-  }, [onClose]);
-
-  // Calibration event subscriptions during Measuring step
-  useEffect(() => {
-    if (!isOpen || step !== 'measuring') return;
-
-    let unlistenClick: (() => void) | null = null;
-    let unlistenResult: (() => void) | null = null;
-
-    listenLatencyCalibrationClick((evt) => {
-      setClickCount(evt.click_index + 1);
-      setIsPulsing(true);
-      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
-      pulseTimerRef.current = setTimeout(() => setIsPulsing(false), 150);
-
-      setHeardClicks((prev) => {
-        const next = { ...prev };
-        for (const dev of activeDevices) {
-          const heard = evt.devices.includes(dev.id);
-          const list = [...(next[dev.id] || [])];
-          list.push(heard);
-          next[dev.id] = list;
-        }
-        return next;
-      });
-    }).then((un) => {
-      unlistenClick = un;
-    });
-
-    listenLatencyCalibrationResult((evt) => {
-      const resMap: Record<string, DeviceCalibrationResult> = {};
-      for (const res of evt.results) {
-        resMap[res.device_id] = res;
-      }
-      setResults(resMap);
-      setStep('results');
-      const hasGood = evt.results.some((r) => r.good);
-      setFocusedButton(hasGood ? 'save' : 'again');
-    }).then((un) => {
-      unlistenResult = un;
-    });
-
-    return () => {
-      if (unlistenClick) unlistenClick();
-      if (unlistenResult) unlistenResult();
-      if (pulseTimerRef.current) {
-        clearTimeout(pulseTimerRef.current);
-        pulseTimerRef.current = null;
-      }
-    };
-  }, [isOpen, step, activeDevices]);
-
-  // Clean up if closed during measuring
-  useEffect(() => {
-    return () => {
-      if (stepRef.current === 'measuring') {
-        latencyCalibrateCancel().catch(console.warn);
-      }
-    };
-  }, []);
+  const activeDevices = useMemo(() => activeInterfaces(configuredMics), [configuredMics]);
 
   const hasGoodResults = useMemo(() => {
     return Object.values(results).some((r) => r.good);
   }, [results]);
 
-  const handleSave = useCallback(async () => {
-    const goodDevIds: string[] = [];
-    for (const [devId, res] of Object.entries(results)) {
-      if (res.good && res.median_ms != null) {
-        try {
-          await deviceSetLatency(devId, res.median_ms, true);
-          goodDevIds.push(devId);
-        } catch (err) {
-          console.warn(`Failed to save latency for device ${devId}:`, err);
-        }
-      }
+  // Reset when the dialog opens
+  useEffect(() => {
+    if (isOpen) {
+      onOpen();
+      setFocusedButton('start');
     }
+    // onOpen is stable for the container's lifetime
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
-    // Update mock mics if in testing / dev-harness
-    if (typeof (window as any).__setConfiguredMics === 'function') {
-      const updated = configuredMics.map((m) => {
-        if (goodDevIds.includes(m.device_id)) {
-          const res = results[m.device_id];
-          if (res && res.median_ms != null) {
-            return { ...m, latency_ms: res.median_ms, calibrated: true };
-          }
-        }
-        return m;
-      });
-      (window as any).__setConfiguredMics(updated);
+  // Results arrive: focus Save when anything was measured, otherwise Try again
+  useEffect(() => {
+    if (step === 'results') {
+      setFocusedButton(hasGoodResults ? 'save' : 'again');
     }
+    // Runs when the step changes to results only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
 
-    addToast('Latency saved.', { type: 'success' });
-    onSaved?.();
+  const handleStart = useCallback(() => {
+    onStart(activeDevices.map((d) => d.id));
+  }, [activeDevices, onStart]);
+
+  const handleCancel = useCallback(() => {
+    onCancel();
     onClose();
-  }, [results, configuredMics, addToast, onSaved, onClose]);
+  }, [onCancel, onClose]);
+
+  const handleSave = useCallback(async () => {
+    await onSave();
+    onClose();
+  }, [onSave, onClose]);
 
   const handleAgain = useCallback(() => {
     handleStart();
@@ -489,4 +332,3 @@ export function CalibrateLatency({
     </Overlay>
   );
 }
-

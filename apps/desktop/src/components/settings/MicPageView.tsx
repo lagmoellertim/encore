@@ -9,9 +9,9 @@ import {
   micColor,
   type MicColor,
 } from '../../design-system';
-import { micRemove, type Mic } from '../../services/api';
+import type { Mic } from '../../ipc/bindings';
 
-export interface MicPageProps {
+export interface MicPageViewProps {
   mic: Mic;
   allMics: Mic[];
   level?: number;
@@ -21,10 +21,12 @@ export interface MicPageProps {
   onColorChange: (color: MicColor) => void;
   onGainChange: (gain: number) => void;
   onLatencyChange: (ms: number) => void;
+  /** Removes this mic. The container calls micRemove and reports failures. */
+  onRemove: () => Promise<void>;
   onMicRemoved: () => void;
 }
 
-export function MicPage({
+export function MicPageView({
   mic,
   allMics,
   level = 0,
@@ -34,8 +36,9 @@ export function MicPage({
   onColorChange,
   onGainChange,
   onLatencyChange,
+  onRemove,
   onMicRemoved,
-}: MicPageProps) {
+}: MicPageViewProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const takenColors = useMemo(() => {
@@ -165,11 +168,7 @@ export function MicPage({
           confirmLabel="Remove mic"
           cancelLabel="Cancel"
           onConfirm={async () => {
-            try {
-              await micRemove(mic.number);
-            } catch (e) {
-              console.warn('Failed to remove mic:', e);
-            }
+            await onRemove();
             setConfirmOpen(false);
             onMicRemoved();
           }}
