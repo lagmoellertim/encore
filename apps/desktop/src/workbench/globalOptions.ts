@@ -20,11 +20,46 @@ export const DEFAULT_GLOBALS: GlobalOptions = { input: 'auto', motion: 'full', w
 
 export const INPUT_OPTIONS: { id: InputOption; label: string }[] = [
   { id: 'auto', label: 'Auto' },
-  { id: 'keyboard', label: 'Keyboard' },
+  { id: 'keyboard', label: 'Keyboard and mouse' },
   { id: 'playstation', label: 'PlayStation' },
   { id: 'xbox', label: 'Xbox' },
   { id: 'nintendo', label: 'Nintendo' },
 ];
+
+/** The Input menu's first choice: as the app, keyboard and mouse, or a controller (then its family). */
+export type InputKind = 'auto' | 'keyboard' | 'controller';
+export const INPUT_KIND_OPTIONS: { id: InputKind; label: string }[] = [
+  { id: 'auto', label: 'Auto' },
+  { id: 'keyboard', label: 'Keyboard and mouse' },
+  { id: 'controller', label: 'Controller' },
+];
+/** The controller families the app knows, as the glyph rows of the design system show them. */
+export type PadFamilyOption = Exclude<InputOption, 'auto' | 'keyboard'>;
+export const PAD_FAMILY_OPTIONS: { id: PadFamilyOption; label: string }[] = [
+  { id: 'xbox', label: 'Xbox' },
+  { id: 'playstation', label: 'PlayStation' },
+  { id: 'nintendo', label: 'Nintendo' },
+];
+/** A controller is chosen when Input is set to one: picking Controller without a family shows Xbox. */
+const DEFAULT_PAD_FAMILY: PadFamilyOption = 'xbox';
+
+export function inputKindOf(input: InputOption): InputKind {
+  if (input === 'auto') return 'auto';
+  if (input === 'keyboard') return 'keyboard';
+  return 'controller';
+}
+
+/** The Input value for a kind. Controller keeps the family already chosen, if there is one. */
+export function inputForKind(kind: InputKind, current: InputOption): InputOption {
+  if (kind === 'auto') return 'auto';
+  if (kind === 'keyboard') return 'keyboard';
+  return current === 'auto' || current === 'keyboard' ? DEFAULT_PAD_FAMILY : current;
+}
+
+/** The pad family of a chosen controller, or null when the keyboard or the app's own choice is in use. */
+export function padFamilyOf(input: InputOption): PadFamilyOption | null {
+  return input === 'auto' || input === 'keyboard' ? null : input;
+}
 export const MOTION_OPTIONS: { id: MotionOption; label: string }[] = [
   { id: 'full', label: 'Full' },
   { id: 'reduced', label: 'Reduced' },
@@ -93,19 +128,22 @@ export function buildGlobalParams(globals: GlobalOptions): string {
 
 /**
  * The input the frames should show, as overrides for their InputRouter. Auto returns nothing, so the frames
- * follow the last device as in the app. The override changes only the glyphs: input still works.
+ * follow the last device as in the app. Keyboard and mouse only changes the glyphs. A controller is simulated:
+ * the frames report a pad for everything (layout and glyphs), and keys act as pad buttons. Real input still works.
  */
-export function inputOverride(input: InputOption): { forceGlyphDevice?: 'key' | 'pad'; forcePadFamily?: PadFamily } {
+export function inputOverride(input: InputOption): {
+  forceGlyphDevice?: 'key' | 'pad';
+  forceDevice?: 'pad';
+  forcePadFamily?: PadFamily;
+} {
   switch (input) {
     case 'auto':
       return {};
     case 'keyboard':
       return { forceGlyphDevice: 'key' };
     case 'playstation':
-      return { forceGlyphDevice: 'pad', forcePadFamily: 'playstation' };
     case 'xbox':
-      return { forceGlyphDevice: 'pad', forcePadFamily: 'xbox' };
     case 'nintendo':
-      return { forceGlyphDevice: 'pad', forcePadFamily: 'nintendo' };
+      return { forceDevice: 'pad', forceGlyphDevice: 'pad', forcePadFamily: input };
   }
 }

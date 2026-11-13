@@ -51,6 +51,12 @@ export interface InputRouterProps {
   forceGlyphDevice?: GlyphDevice;
   /** Workbench only: shows this pad family's glyphs whatever pad arrives. See forceGlyphDevice. */
   forcePadFamily?: PadFamily;
+  /**
+   * Workbench only: reports the device as this one for everything, layout and glyphs, whatever arrives, so a
+   * screen lays itself out as with a controller (the simulated pad). Input still works, keys included, and a real
+   * pad still acts. The app passes nothing.
+   */
+  forceDevice?: 'pad';
 }
 
 function playUiSound(kind: 'navigate' | 'confirm' | 'cancel' | 'tab') {
@@ -80,10 +86,12 @@ export function InputRouter({
   enabled = true,
   forceGlyphDevice,
   forcePadFamily,
+  forceDevice,
 }: InputRouterProps) {
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
-  const [device, setDevice] = useState<Device>('key');
+  const [realDevice, setDevice] = useState<Device>('key');
+  const device: Device = forceDevice ?? realDevice;
   const glyphDeviceRef = useRef<GlyphDevice>('key');
   if (device !== 'mouse') glyphDeviceRef.current = device;
   const [padFamily, setPadFamily] = useState<PadFamily>('generic');
@@ -687,7 +695,7 @@ export function InputRouter({
   const contextValue = {
     enabled,
     device,
-    glyphDevice: forceGlyphDevice ?? glyphDeviceRef.current,
+    glyphDevice: forceGlyphDevice ?? forceDevice ?? glyphDeviceRef.current,
     padFamily: forcePadFamily ?? padFamily,
     gamepadConnected,
     scopeStack,
