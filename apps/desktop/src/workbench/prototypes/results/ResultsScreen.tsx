@@ -153,7 +153,7 @@ export function ResultsScreen({ props, knobs, layout }: { props: ResultsViewProp
 
   return (
     <ResultsContext.Provider value={ctx}>
-      <div ref={rootRef} className={`rs-root${k.reduce ? ' rs-reduce' : ''}`} style={{ position: 'absolute', inset: 0 }}>
+      <div ref={rootRef} className={`rs-root${k.reduce ? ' rs-reduce' : ''}`} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
         <ScreenColor color={props.song.screen_color ?? undefined} reduceMotion={k.reduce} />
         <div className="rs-beams" aria-hidden="true" />
         <Screen
