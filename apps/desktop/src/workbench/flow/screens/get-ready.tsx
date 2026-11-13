@@ -5,6 +5,7 @@ import { createSource } from '../../../lib/source';
 import { useMockLevel } from '../../scenarios';
 import { addSlot } from '../../mock/getReady';
 import type { FlowNav, FlowScreen } from '../types';
+import { useFlowPrefs } from '../flowPrefs';
 import { addName, setGuideVocal, setKey, setSlots, setupFor, slotsOf, songById, type World } from '../world';
 
 /*
@@ -34,6 +35,7 @@ function FlowGetReady({ world, nav, songId }: { world: World; nav: FlowNav; song
     levels.set(levelsNow);
   }, [levelsNow, levels]);
 
+  const { reduceMotion } = useFlowPrefs();
   const summary = songById(world, songId);
   if (!summary) return null;
 
@@ -62,6 +64,7 @@ function FlowGetReady({ world, nav, songId }: { world: World; nav: FlowNav; song
   return (
     <GetReadyView
       {...data}
+      reduceMotion={reduceMotion}
       levels={levels}
       voiced={voiced}
       onBack={() => nav.back()}
