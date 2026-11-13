@@ -1,1 +1,10 @@
-{}
+{
+  "results": [
+    { "id": "r-list-4", "label": "Ranked list, 4 mics", "scenario": "solo-4", "idea": "list", "knobs": { "arrival": 4000, "replay": 0, "reduce": false, "key": -2, "tie": false, "nobody": false } },
+    { "id": "r-cards-4", "label": "Card row, 4 mics", "scenario": "solo-4", "idea": "cards", "knobs": { "arrival": 4000, "replay": 0, "reduce": false, "key": -2, "tie": false, "nobody": false } },
+    { "id": "r-winner-4", "label": "Winner and list, 4 mics", "scenario": "solo-4", "idea": "winner", "knobs": { "arrival": 4000, "replay": 0, "reduce": false, "key": -2, "tie": false, "nobody": false } },
+    { "id": "r-list-1", "label": "Ranked list, 1 mic", "scenario": "solo-1", "idea": "list", "knobs": { "arrival": 4000, "replay": 0, "reduce": false, "key": -2, "tie": false, "nobody": false } },
+    { "id": "r-list-8", "label": "Ranked list, 8 mics", "scenario": "solo-8", "idea": "list", "knobs": { "arrival": 4000, "replay": 0, "reduce": false, "key": -2, "tie": false, "nobody": false } },
+    { "id": "r-list-duet", "label": "Ranked list, duet", "scenario": "duet-4", "idea": "list", "knobs": { "arrival": 4000, "replay": 0, "reduce": false, "key": -2, "tie": false, "nobody": false } }
+  ]
+}
