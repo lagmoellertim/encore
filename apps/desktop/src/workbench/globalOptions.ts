@@ -1,4 +1,113 @@
 import type { PadFamily } from '../input/types';
+import type { MicStatus } from '../ipc/bindings';
+
+/*
+ * The environment (bd-p2.32.5): mics, library and the toggles, read from and written to the address as e.* parameters.
+ */
+export const MIC_MAX = 12;
+/** The song counts the Library menu offers. 0 is the empty library. */
+export const SONG_COUNTS = [0, 5, 40, 10000] as const;
+
+export type MicCount = 'scenario' | number;
+export type SongCount = 'scenario' | number;
+/** A mic that is not connected, or needs identifying. Mics not listed are connected. */
+export type MicOverrides = Partial<Record<number, Exclude<MicStatus, 'connected'>>>;
+
+export interface Environment {
+  mics: MicCount;
+  /** The mics' statuses set here, or 'scenario' to keep each frame's own. */
+  statuses: MicOverrides | 'scenario';
+  songs: SongCount;
+  /** Long song titles and artists, and the 24-character singer name. */
+  long: boolean;
+  /** Songs without cover art. */
+  noCovers: boolean;
+}
+
+export const DEFAULT_ENVIRONMENT: Environment = {
+  mics: 'scenario',
+  statuses: 'scenario',
+  songs: 'scenario',
+  long: false,
+  noCovers: false,
+};
+
+const int = (raw: string): number | null => {
+  if (raw.trim() === '') return null;
+  const n = Number(raw);
+  return Number.isInteger(n) ? n : null;
+};
+
+/** Reads the environment from an address. Missing or unknown values come from `fallback`. */
+export function readEnvironment(params: URLSearchParams, fallback: Environment): Environment {
+  const rawMics = params.get('e.mics');
+  const rawSongs = params.get('e.songs');
+  const rawMissing = params.get('e.missing');
+  const rawIdentify = params.get('e.identify');
+  const flag = (name: string, current: boolean) => {
+    const raw = params.get(name);
+    return raw === '1' ? true : raw === '0' ? false : current;
+  };
+
+  let mics: MicCount = fallback.mics;
+  if (rawMics === 'scenario') mics = 'scenario';
+  else if (rawMics !== null && int(rawMics) !== null) mics = Math.min(MIC_MAX, Math.max(0, int(rawMics)!));
+
+  let songs: SongCount = fallback.songs;
+  if (rawSongs === 'scenario') songs = 'scenario';
+  else if (rawSongs !== null && int(rawSongs) !== null && (SONG_COUNTS as readonly number[]).includes(int(rawSongs)!)) {
+    songs = int(rawSongs)!;
+  }
+
+  let statuses: MicOverrides | 'scenario' = fallback.statuses;
+  if (rawMissing !== null || rawIdentify !== null) {
+    const scenarioMissing = rawMissing === 'scenario' || rawMissing === null;
+    const scenarioIdentify = rawIdentify === 'scenario' || rawIdentify === null;
+    if (scenarioMissing && scenarioIdentify) statuses = 'scenario';
+    else {
+      const out: MicOverrides = {};
+      for (const n of numbersOf(rawMissing)) out[n] = 'missing';
+      for (const n of numbersOf(rawIdentify)) out[n] = 'needs_identifying';
+      statuses = out;
+    }
+  }
+
+  return {
+    mics,
+    statuses,
+    songs,
+    long: flag('e.long', fallback.long),
+    noCovers: flag('e.nocovers', fallback.noCovers),
+  };
+}
+
+function numbersOf(raw: string | null): number[] {
+  if (!raw || raw === 'scenario') return [];
+  return raw
+    .split(',')
+    .map((s) => int(s))
+    .filter((n): n is number => n !== null && n >= 1 && n <= MIC_MAX);
+}
+
+/** Writes the environment into address parameters. Every value is written, so a link keeps the same environment. */
+export function writeEnvironment(params: URLSearchParams, env: Environment): void {
+  params.set('e.mics', String(env.mics));
+  params.set('e.songs', String(env.songs));
+  params.set('e.long', env.long ? '1' : '0');
+  params.set('e.nocovers', env.noCovers ? '1' : '0');
+  if (env.statuses === 'scenario') {
+    params.set('e.missing', 'scenario');
+    params.set('e.identify', 'scenario');
+  } else {
+    const numbers = (status: MicStatus) =>
+      Object.entries(env.statuses)
+        .filter(([, s]) => s === status)
+        .map(([n]) => n)
+        .join(',');
+    params.set('e.missing', numbers('missing'));
+    params.set('e.identify', numbers('needs_identifying'));
+  }
+}
 
 /*
  * Global options apply to every frame at once: which input glyphs show, whether motion is reduced, and the
@@ -14,9 +123,11 @@ export interface GlobalOptions {
   input: InputOption;
   motion: MotionOption;
   window: WindowOption;
+  /** The environment: mics, library and the long-names and no-covers toggles. Set in the top bar's menus. */
+  environment: Environment;
 }
 
-export const DEFAULT_GLOBALS: GlobalOptions = { input: 'auto', motion: 'full', window: '16x9' };
+export const DEFAULT_GLOBALS: GlobalOptions = { input: 'auto', motion: 'full', window: '16x9', environment: DEFAULT_ENVIRONMENT };
 
 export const INPUT_OPTIONS: { id: InputOption; label: string }[] = [
   { id: 'auto', label: 'Auto' },
@@ -114,15 +225,17 @@ export function readGlobals(params: URLSearchParams, fallback: GlobalOptions): G
     input: pick(params.get('g.input'), INPUT_OPTIONS, fallback.input),
     motion: pick(params.get('g.motion'), MOTION_OPTIONS, fallback.motion),
     window: pick(params.get('g.window'), WINDOW_OPTIONS, fallback.window),
+    environment: readEnvironment(params, fallback.environment),
   };
 }
 
-/** The global options as address parameters, with a leading `&`. */
+/** The global options and the environment as address parameters, with a leading `&`. */
 export function buildGlobalParams(globals: GlobalOptions): string {
   const params = new URLSearchParams();
   params.set('g.input', globals.input);
   params.set('g.motion', globals.motion);
   params.set('g.window', globals.window);
+  writeEnvironment(params, globals.environment);
   return '&' + params.toString();
 }
 

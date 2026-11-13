@@ -1,6 +1,6 @@
 import { RESULTS_IDEAS } from './screens/results';
 import type { FlowScreenKey } from './types';
-import { WORLDS, type FlowSpeed, type WorldId } from './world';
+import type { FlowSpeed } from './world';
 import { MenuOption, MenuSection, Segmented, TopMenu, noFocus } from '../TopMenu';
 
 /** The screens Go to can reach, in the order of the flow. */
@@ -16,8 +16,6 @@ export const GO_TO: { id: FlowScreenKey; label: string }[] = [
 const SPEEDS: FlowSpeed[] = [1, 4, 16];
 
 export interface FlowMenusProps {
-  worldId: WorldId;
-  onWorld: (id: WorldId) => void;
   onRestart: () => void;
   /** The screen the flow is on, marked in Go to. */
   current: FlowScreenKey;
@@ -29,31 +27,12 @@ export interface FlowMenusProps {
   onResultsIdea: (id: string) => void;
 }
 
-/** The flow's menus in the top bar's middle part: World, Restart, Go to, Speed and Results idea (on Results). */
-export function FlowMenus({ worldId, onWorld, onRestart, current, onGoTo, speed, onSpeed, resultsIdea, onResultsIdea }: FlowMenusProps) {
-  const world = WORLDS.find((w) => w.id === worldId);
+/** The flow's menus in the top bar's middle part: Restart, Go to, Speed and Results idea (on Results). The environment is in the bar. */
+export function FlowMenus({ onRestart, current, onGoTo, speed, onSpeed, resultsIdea, onResultsIdea }: FlowMenusProps) {
   const goTo = GO_TO.find((g) => g.id === current);
   const idea = RESULTS_IDEAS.find((i) => i.id === resultsIdea);
   return (
     <>
-      <TopMenu id="world" label="World" value={world?.label ?? worldId} changed={worldId !== 'default'}>
-        {(close) => (
-          <MenuSection title="World">
-            {WORLDS.map((w) => (
-              <MenuOption
-                key={w.id}
-                selected={w.id === worldId}
-                onPick={() => {
-                  close();
-                  onWorld(w.id);
-                }}
-              >
-                {w.label}
-              </MenuOption>
-            ))}
-          </MenuSection>
-        )}
-      </TopMenu>
       <button type="button" {...noFocus} className="wb-top-btn" onClick={onRestart}>
         Restart
       </button>

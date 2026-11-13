@@ -20,7 +20,6 @@ import { Canvas, type CanvasCommand } from './Canvas';
 import { FocusMode } from './FocusMode';
 import { FlowMode } from './flow/FlowMode';
 import { buildFlowAddress, isFlowAddress, parseFlowAddress, type FlowAddress } from './flow/flowAddress';
-import type { WorldId } from './flow/world';
 import { useGamepadBridge } from './gamepadBridge';
 import { frameSize, inputOverride, readGlobals, rememberedGlobals, rememberGlobals, type GlobalOptions } from './globalOptions';
 import { layoutCanvas, loadPins, resolveFrame, specOf, type PinsFile } from './pins';
@@ -173,7 +172,7 @@ export default function Workbench() {
 
   /** Play flow: the flow from Library on the Default world, as a history entry so Back returns to the overview. */
   const openFlow = useCallback(() => {
-    const address: FlowAddress = { worldId: 'default', screen: 'library' };
+    const address: FlowAddress = { screen: 'library' };
     frameKeyRef.current = null;
     setFlow((f) => ({ address, nonce: f.nonce + 1 }));
     setMode('flow');
@@ -188,8 +187,21 @@ export default function Workbench() {
     window.history.pushState(null, '', buildAddress(state, globals));
   }, [state, globals]);
 
-  const restartFlow = useCallback(() => setFlow((f) => ({ address: { worldId: f.address.worldId, screen: 'library' }, nonce: f.nonce + 1 })), []);
-  const changeWorld = useCallback((worldId: WorldId) => setFlow((f) => ({ address: { worldId, screen: 'library' }, nonce: f.nonce + 1 })), []);
+  const restartFlow = useCallback(() => setFlow((f) => ({ address: { screen: 'library' }, nonce: f.nonce + 1 })), []);
+
+  /**
+   * Changing the environment: in the flow it restarts the flow from Library, in the new world (as a change of the
+   * world did before). Elsewhere it only changes the frames.
+   */
+  const changeGlobals = useCallback(
+    (next: GlobalOptions) => {
+      if (mode === 'flow' && JSON.stringify(next.environment) !== JSON.stringify(globals.environment)) {
+        setFlow((f) => ({ address: { screen: 'library' }, nonce: f.nonce + 1 }));
+      }
+      setGlobals(next);
+    },
+    [mode, globals.environment, setGlobals]
+  );
 
   /** Returns to the overview at the pan and zoom it had. It is a history entry too, so Back leaves it again. */
   const openOverview = useCallback(() => {
@@ -323,7 +335,7 @@ export default function Workbench() {
             mode={barMode}
             onMode={switchMode}
             globals={globals}
-            onGlobals={setGlobals}
+            onGlobals={changeGlobals}
             status={status || undefined}
             middleRef={setBarMiddle}
           >
@@ -338,11 +350,10 @@ export default function Workbench() {
           ) : mode === 'flow' ? (
             <InputRouter {...inputOverride(globals.input)} confirmButtonSetting={flowConfirm}>
               <FlowMode
-                key={`${flow.address.worldId}/${flow.nonce}`}
+                key={flow.nonce}
                 address={flow.address}
                 globals={globals}
                 barMiddle={barMiddle}
-                onWorld={changeWorld}
                 onRestart={restartFlow}
                 onConfirmButton={setFlowConfirm}
               />
@@ -357,6 +368,7 @@ export default function Workbench() {
                 command={command}
                 onOpen={openFrame}
                 input={globals.input}
+                environment={globals.environment}
                 flash={flash}
               />
               <div className="wb-canvas-hint">

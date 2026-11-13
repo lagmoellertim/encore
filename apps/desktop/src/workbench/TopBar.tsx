@@ -16,6 +16,7 @@ import {
   type WindowOption,
 } from './globalOptions';
 import { MenuSection, Segmented, TopMenu } from './TopMenu';
+import { EnvironmentMenus } from './EnvironmentMenus';
 
 export type BarMode = 'overview' | 'frame' | 'flow';
 
@@ -102,7 +103,7 @@ function KeyLegend({ family }: { family: PadFamilyOption }) {
   );
 }
 
-/** Input and Display: the options every mode has. bd-p2.32.5 adds Mics, Library and Presets between them. */
+/** Input, the environment (Mics, Library, Presets) and Display: the options every mode has. */
 function GlobalMenus({ globals, onGlobals }: { globals: GlobalOptions; onGlobals: (globals: GlobalOptions) => void }) {
   const kind = inputKindOf(globals.input);
   const family = padFamilyOf(globals.input);
@@ -144,6 +145,7 @@ function GlobalMenus({ globals, onGlobals }: { globals: GlobalOptions; onGlobals
           </>
         )}
       </TopMenu>
+      <EnvironmentMenus globals={globals} onGlobals={onGlobals} />
       <TopMenu
         id="display"
         label="Display"
