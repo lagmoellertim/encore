@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { SingLayout } from './singLayout';
-import type { PlaybackClock } from './playbackClock';
+import type { SingSource } from './singSource';
 import { useClockPosition } from './useClockPosition';
 import type { Song, SingTimeline } from '../../types';
 import { LyricLine } from '../../design-system';
@@ -15,12 +15,12 @@ export interface SingLyricsProps {
   layout: SingLayout;
   song: Song;
   /** The syllable wipe moves every display frame, so the lyrics read the smooth clock. */
-  clock: PlaybackClock;
+  source: SingSource;
   timeline?: SingTimeline | null;
 }
 
-export function SingLyrics({ layout, song, clock, timeline }: SingLyricsProps) {
-  const positionMs = useClockPosition(clock);
+export function SingLyrics({ layout, song, source, timeline }: SingLyricsProps) {
+  const positionMs = useClockPosition(source.clock);
   // First sung note across the entire song (for title suppression)
   const firstSongLineStartMs = useMemo(() => {
     let minStart: number | null = null;

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import type { PlaybackClock } from './playbackClock';
+import type { SingClock } from './singSource';
 
 /**
  * The clock's position as state, updated once per display frame, so only the component that
  * calls this re-renders that often. A hidden window runs no animation frames, so it falls back
  * to 30 updates a second there (tests run hidden).
  */
-export function useClockPosition(clock: PlaybackClock): number {
+export function useClockPosition(clock: SingClock): number {
   const [pos, setPos] = useState(() => clock.now());
 
   useEffect(() => {

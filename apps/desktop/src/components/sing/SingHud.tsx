@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import type { SingLayout } from './singLayout';
+import type { SingSource } from './singSource';
 import type { SongSummary, Song, SingTimeline } from '../../types';
-import type { SingerRatingState } from './useSingSession';
+import { useSource } from '../../lib/source';
 import { ScoreCard, InputGlyph } from '../../design-system';
 import type { MicColor, MicNumber } from '../../design-system/lib';
 import { useSettings } from '../../hooks/useSettings';
@@ -10,10 +11,7 @@ export interface SingHudProps {
   layout: SingLayout;
   summary: SongSummary;
   song: Song;
-  positionMs: number;
-  durationMs: number;
-  scores: Record<number, { score: number; combo: number }>;
-  ratings: Record<number, SingerRatingState>;
+  source: SingSource;
   missingMics: Set<number>;
   timeline?: SingTimeline | null;
   onSkip?: () => void;
@@ -31,10 +29,7 @@ export function SingHud({
   layout,
   summary,
   song,
-  positionMs,
-  durationMs,
-  scores,
-  ratings,
+  source,
   missingMics,
   timeline,
   onSkip,
@@ -42,6 +37,10 @@ export function SingHud({
 }: SingHudProps) {
   const { settings } = useSettings();
   const { scoreBar } = layout;
+  const positionMs = useSource(source.position);
+  const durationMs = useSource(source.duration);
+  const scores = useSource(source.scores);
+  const ratings = useSource(source.ratings);
 
   const timeStr = `${formatTime(positionMs)} / ${formatTime(durationMs)}`;
 
