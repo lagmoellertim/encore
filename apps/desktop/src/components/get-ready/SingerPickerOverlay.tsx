@@ -4,17 +4,20 @@ import {
   type SingerPickerDifficulty,
   type MicColor,
 } from '../../design-system';
-import { namesList, namesAdd } from '../../services/api';
-import type { GetReadySlot, Difficulty, Mic } from '../../ipc/bindings';
-import { useShell } from '../../shell/ShellContext';
+import type { GetReadySlot, Difficulty, Mic } from '../viewTypes';
 
 export interface SingerPickerOverlayProps {
   slot: GetReadySlot;
   slots: GetReadySlot[];
   mics: Mic[];
   afterAdd?: boolean;
+  /** Names from this machine's name list, most recently used first. */
+  names: string[];
   onUpdateSlots: (newSlots: GetReadySlot[]) => void;
   onRemoveSlot: (micNumber: number) => void;
+  /** A name was picked or typed: the container stores it in the name list. */
+  onNameUsed: (name: string) => void;
+  onNotify: (message: string, opts?: { type?: 'info' | 'error' | 'success' }) => void;
   onClose: () => void;
 }
 
@@ -23,37 +26,13 @@ export function SingerPickerOverlay({
   slots,
   mics,
   afterAdd = false,
+  names,
   onUpdateSlots,
   onRemoveSlot,
+  onNameUsed,
+  onNotify,
   onClose,
 }: SingerPickerOverlayProps) {
-  const { addToast } = useShell();
-  const [names, setNames] = useState<string[]>([]);
-
-  // Fetch names from Rust store, fallback to default set
-  useEffect(() => {
-    let active = true;
-    namesList()
-      .then((list) => {
-        if (active) {
-          if (list && list.length > 0) {
-            setNames(list);
-          } else {
-            setNames(['Ana', 'Ben', 'Chris', 'Dana', 'Eli', 'Fay', 'Gus']);
-          }
-        }
-      })
-      .catch((err) => {
-        console.warn('namesList error:', err);
-        if (active) {
-          setNames(['Ana', 'Ben', 'Chris', 'Dana', 'Eli', 'Fay', 'Gus']);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   const micInfo = useMemo(
     () => mics.find((m) => m.number === slot.mic_number),
     [mics, slot.mic_number]
@@ -92,7 +71,7 @@ export function SingerPickerOverlay({
 
   const handleSelectName = useCallback(
     (name: string) => {
-      namesAdd(name).catch(console.warn);
+      onNameUsed(name);
       const otherSlot = slots.find(
         (s) => s.singer === name && s.mic_number !== slot.mic_number
       );
@@ -107,14 +86,14 @@ export function SingerPickerOverlay({
       });
       onUpdateSlots(newSlots);
       if (otherSlot) {
-        addToast(
+        onNotify(
           `${name} moved from Mic ${otherSlot.mic_number} to Mic ${slot.mic_number}. Mic ${otherSlot.mic_number} is now a guest.`,
           { type: 'info' }
         );
       }
       onClose();
     },
-    [slots, slot.mic_number, onUpdateSlots, addToast, onClose]
+    [slots, slot.mic_number, onUpdateSlots, onNameUsed, onNotify, onClose]
   );
 
   const handleSelectGuest = useCallback(() => {

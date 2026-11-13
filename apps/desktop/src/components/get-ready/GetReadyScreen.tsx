@@ -1,14 +1,4 @@
-import React, {
-  useState,
-  useEffect,
-  useRef,
-  useCallback,
-  useMemo,
-  createContext,
-  useContext,
-} from 'react';
-import { Screen, ScreenColor } from '../../design-system';
-import { ScopeProvider } from '../../input';
+import React, { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
 import { useShell } from '../../shell/ShellContext';
 import type { Song, SongSummary, ActiveSinger, SingSlotConfig } from '../../types';
 import {
@@ -19,34 +9,29 @@ import {
   micsRelease,
   getLibrarySong,
   loadSongDetails,
+  namesList,
+  namesAdd,
+  getMediaUrlSync,
 } from '../../services/api';
-import { events, type GetReadyPart, type GetReadySlot, type Difficulty, type Mic } from '../../ipc/bindings';
+import {
+  events,
+  type GetReadyPart,
+  type GetReadySlot,
+  type Difficulty,
+  type Mic,
+} from '../../ipc/bindings';
 import { useSettings } from '../../hooks/useSettings';
+import { createSource } from '../../lib/source';
 import { importLegacyNames } from './legacyNames';
-import { PartsArea, getPartLabel } from './PartsArea';
-import { SoundCard } from './SoundCard';
-import { GetReadyOverlays } from './GetReadyOverlays';
-import { useGetReadyFocus } from './useGetReadyFocus';
+import { getPartLabel } from './PartsArea';
 import { useGetReadyPreview } from './useGetReadyPreview';
-import { useSlotMoves } from './useSlotMoves';
+import { GetReadyView, type GetReadyViewHandle } from './GetReadyView';
 import { gameSound } from '../../audio/gameAudio';
 
-export interface GetReadyContextValue {
-  openPicker: (slot: GetReadySlot) => void;
-  openAddList: (part: number) => void;
-  stopPreview: () => void;
-  setFocus: (id: string) => void;
-}
+export { GetReadyContext, useGetReady, type GetReadyContextValue } from './GetReadyView';
 
-export const GetReadyContext = createContext<GetReadyContextValue | null>(null);
-
-export function useGetReady() {
-  const ctx = useContext(GetReadyContext);
-  if (!ctx) {
-    throw new Error('useGetReady must be used within a GetReadyScreen');
-  }
-  return ctx;
-}
+/** Used when the name list is empty or cannot be read. */
+const DEFAULT_NAMES = ['Ana', 'Ben', 'Chris', 'Dana', 'Eli', 'Fay', 'Gus'];
 
 export interface GetReadyScreenProps {
   songId: string;
@@ -74,13 +59,35 @@ export function GetReadyScreen({
   const [localMics, setLocalMics] = useState<Mic[]>([]);
   const [localLevels, setLocalLevels] = useState<Record<number, number>>({});
 
+  const [names, setNames] = useState<string[]>([]);
+
   const mics = configuredMics.length > 0 ? configuredMics : localMics;
   const levels = Object.keys(contextMicLevels).length > 0 ? contextMicLevels : localLevels;
 
-  // 1. One-time import of legacy names
-  useEffect(() => {
-    importLegacyNames().catch(console.warn);
+  // The View reads mic levels and voiced mics as sources (lib/source.ts). This container feeds them.
+  const [levelsSource] = useState(() => createSource<Record<number, number>>(levels));
+  const [voicedSource] = useState(() => createSource<number[]>([]));
+  useLayoutEffect(() => {
+    levelsSource.set(levels);
+  }, [levels, levelsSource]);
+
+  const refreshNames = useCallback(() => {
+    namesList()
+      .then((list) => {
+        setNames(list && list.length > 0 ? list : DEFAULT_NAMES);
+      })
+      .catch((err) => {
+        console.warn('namesList error:', err);
+        setNames(DEFAULT_NAMES);
+      });
   }, []);
+
+  // 1. One-time import of legacy names, then the name list
+  useEffect(() => {
+    importLegacyNames()
+      .catch(console.warn)
+      .finally(() => refreshNames());
+  }, [refreshNames]);
 
   useEffect(() => {
     setSummary(propSummary ?? null);
@@ -213,7 +220,7 @@ export function GetReadyScreen({
     };
   }, []);
 
-  // 5. Live levels lease and meter subscription
+  // 5. Live levels lease and meter subscription. Voiced mics go to the add-mic list as a source.
   useEffect(() => {
     let leaseId: string | null = null;
     let unlistenLevels: (() => void) | null = null;
@@ -233,6 +240,9 @@ export function GetReadyScreen({
           }
         }
         setLocalLevels(nextLevels);
+        voicedSource.set(
+          e.payload.filter((item) => item.number !== null && item.voiced).map((item) => item.number as number)
+        );
       })
       .then((fn) => {
         unlistenLevels = fn;
@@ -251,63 +261,12 @@ export function GetReadyScreen({
     };
   }, []);
 
-  // Free configured mics
-  const assignedMicNumbers = useMemo(() => new Set(slots.map((s) => s.mic_number)), [slots]);
-  const hasFreeMics = useMemo(() => {
-    return mics.some((m) => !assignedMicNumbers.has(m.number));
-  }, [mics, assignedMicNumbers]);
-
-  const connectedMicNumbers = useMemo(() => {
-    const s = new Set<number>();
-    for (const m of mics) {
-      if (m.connected && m.status === 'connected') s.add(m.number);
-    }
-    return s;
-  }, [mics]);
-
-  // Slot operations
+  // Slot operations: `updateSlots` saves; the View's in-flight moves go through setSlots only.
   const updateSlots = useCallback((newSlots: GetReadySlot[]) => {
     isCustomizedRef.current = true;
     setSlots(newSlots);
     setupSave(newSlots).catch(console.warn);
   }, []);
-
-  // Overlays state
-  const [pickerSlotMicNumber, setPickerSlotMicNumber] = useState<number | null>(null);
-  const [pickerAfterAdd, setPickerAfterAdd] = useState<boolean>(false);
-  const [addListPartIndex, setAddListPartIndex] = useState<number | null>(null);
-
-  const setFocusedIdRef = useRef<(id: string) => void>(() => {});
-
-  const handleRemoveSlot = useCallback(
-    (micNumber: number) => {
-      const target = slots.find((s) => s.mic_number === micNumber);
-      if (!target) return;
-      const partIdx = target.part_index;
-      const col = slots.filter((s) => s.part_index === partIdx);
-      const i = col.findIndex((s) => s.mic_number === micNumber);
-      const nextSlot = col[i + 1] || col[i - 1];
-
-      const newSlots = slots.filter((s) => s.mic_number !== micNumber);
-      updateSlots(newSlots);
-
-      const singerName = target.singer ? ` (${target.singer})` : '';
-      addToast(`Mic ${micNumber}${singerName} removed from this song.`, { type: 'info' });
-
-      // Focus to the next slot in the column, or + Add a mic
-      if (nextSlot) {
-        setFocusedIdRef.current(`slot:${nextSlot.mic_number}`);
-      } else {
-        const willHaveFreeMics = mics.some((m) => !newSlots.some((s) => s.mic_number === m.number));
-        if (willHaveFreeMics) {
-          setFocusedIdRef.current(`add:${partIdx}`);
-        } else {
-          setFocusedIdRef.current('start');
-        }
-      }
-    },
-    [slots, updateSlots, addToast, mics]
-  );
 
   // 6. Settings for guide vocal volume
   const { settings, updateSettings } = useSettings();
@@ -357,31 +316,8 @@ export function GetReadyScreen({
   const [previewPlayingOverride, setPreviewPlayingOverride] = useState<boolean | null>(null);
   const effectivePreviewPlaying = previewPlayingOverride ?? isPreviewPlaying;
 
-  const liftedSlotMicNumberRef = useRef<number | null>(null);
-
-  const handleSelectSlot = useCallback(
-    (micNumber: number) => {
-      if (liftedSlotMicNumberRef.current !== null) return;
-      stopPreview();
-      setPickerSlotMicNumber(micNumber);
-      setPickerAfterAdd(false);
-      setAddListPartIndex(null);
-    },
-    [stopPreview]
-  );
-
-  const handleSelectAdd = useCallback(
-    (partIndex: number) => {
-      if (liftedSlotMicNumberRef.current !== null) return;
-      stopPreview();
-      setAddListPartIndex(partIndex);
-      setPickerSlotMicNumber(null);
-      setPickerAfterAdd(false);
-    },
-    [stopPreview]
-  );
-
-  const handleAddMicToPart = useCallback(
+  // A mic was picked from the add list: the View opens the singer picker for it.
+  const handleAddMic = useCallback(
     (micNumber: number, partIndex: number) => {
       stopPreview();
       gameSound.playConfirm();
@@ -393,20 +329,16 @@ export function GetReadyScreen({
       };
       const newSlots = [...slots, newSlot].sort((a, b) => a.mic_number - b.mic_number);
       updateSlots(newSlots);
-      setAddListPartIndex(null);
-      setPickerSlotMicNumber(micNumber);
-      setPickerAfterAdd(true);
     },
     [stopPreview, slots, updateSlots]
   );
 
-  const handleCloseOverlay = useCallback(() => {
-    setPickerSlotMicNumber(null);
-    setPickerAfterAdd(false);
-    setAddListPartIndex(null);
-  }, []);
-
-
+  const handleNameUsed = useCallback(
+    (name: string) => {
+      namesAdd(name).then(refreshNames).catch(console.warn);
+    },
+    [refreshNames]
+  );
 
   // Start singing handler
   const handleStart = useCallback(() => {
@@ -535,118 +467,35 @@ export function GetReadyScreen({
     back();
   }, [stopPreview, back]);
 
-  const isOverlayOpen = pickerSlotMicNumber !== null || addListPartIndex !== null;
-  const overlayType = pickerSlotMicNumber !== null ? 'picker' : addListPartIndex !== null ? 'add-list' : null;
-
-  const focusedIdRef = useRef<string>('start');
-
-  const {
-    liftedSlotMicNumber,
-    isDragging,
-    pickUp,
-    place,
-    putBack,
-    moveLifted,
-    handleSlotMouseDown,
-    swallowClickRef,
-  } = useSlotMoves({
-    slots,
-    setSlots,
-    parts,
-    onUpdateSlots: updateSlots,
-    focusedId: focusedIdRef.current,
-    setFocusedId: (id) => setFocusedIdRef.current(id),
-    stopPreview,
-    addToast,
-    isOverlayOpen,
-  });
-
-  liftedSlotMicNumberRef.current = liftedSlotMicNumber;
-
-  // Focus management
-  const { focusedId, setFocusedId, hints } = useGetReadyFocus({
-    slots,
-    partsCount: parts.length > 0 ? parts.length : 1,
-    hasFreeMics,
-    connectedMicNumbers,
-    currentKey,
-    onKeyChange: setCurrentKey,
-    guideVocalPct,
-    onGuideVocalChange: handleGuideVocalChange,
-    hasVocalTrack: effectiveHasVocalTrack,
-    isPreviewPlaying: effectivePreviewPlaying,
-    onTogglePreview: togglePreview,
-    onStart: handleStart,
-    onSelectSlot: handleSelectSlot,
-    onSelectAdd: handleSelectAdd,
-    onBack: handleBack,
-    isOverlayOpen,
-    overlayType,
-    liftedSlotMicNumber,
-    onPickUp: pickUp,
-    onPlace: place,
-    onPutBack: putBack,
-    onMoveLifted: moveLifted,
-    onRemoveSlot: handleRemoveSlot,
-  });
-
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
-  focusedIdRef.current = focusedId;
-  setFocusedIdRef.current = setFocusedId;
 
-  // Test and capture helpers
+  // Test and capture helpers: they drive the View through its handle
+  const viewRef = useRef<GetReadyViewHandle>(null);
   useEffect(() => {
+    const view = () => viewRef.current;
     (window as any).__getReady = {
-      openPicker: (micNumber: number, afterAdd = false) => {
-        stopPreview();
-        setPickerSlotMicNumber(micNumber);
-        setPickerAfterAdd(afterAdd);
-        setAddListPartIndex(null);
-      },
-      openAddList: (partIndex: number) => {
-        stopPreview();
-        setAddListPartIndex(partIndex);
-        setPickerSlotMicNumber(null);
-        setPickerAfterAdd(false);
-      },
-      addMic: (micNumber: number, partIndex: number) => {
-        handleAddMicToPart(micNumber, partIndex);
-      },
-      closeOverlays: () => {
-        setPickerSlotMicNumber(null);
-        setPickerAfterAdd(false);
-        setAddListPartIndex(null);
-      },
-      pickUpSlot: (micNumber: number) => {
-        pickUp(micNumber);
-      },
-      placeSlot: () => {
-        place();
-      },
-      putBackSlot: () => {
-        putBack();
-      },
-      moveLiftedSlot: (dir: any) => {
-        moveLifted(dir);
-      },
-      removeSlot: (micNumber: number) => {
-        handleRemoveSlot(micNumber);
-      },
+      openPicker: (micNumber: number, afterAdd = false) => view()?.openPicker(micNumber, afterAdd),
+      openAddList: (partIndex: number) => view()?.openAddList(partIndex),
+      addMic: (micNumber: number, partIndex: number) => view()?.addMic(micNumber, partIndex),
+      closeOverlays: () => view()?.closeOverlays(),
+      pickUpSlot: (micNumber: number) => view()?.pickUpSlot(micNumber),
+      placeSlot: () => view()?.placeSlot(),
+      putBackSlot: () => view()?.putBackSlot(),
+      moveLiftedSlot: (dir: any) => view()?.moveLiftedSlot(dir),
+      removeSlot: (micNumber: number) => view()?.removeSlot(micNumber),
       updateSlots: (newSlots: any) => {
         updateSlots(newSlots);
       },
       getSlots: () => slotsRef.current,
-      getFocusedId: () => focusedIdRef.current,
+      getFocusedId: () => view()?.getFocusedId() ?? '',
       setPreviewPlaying: (val: boolean | null) => {
         setPreviewPlayingOverride(val);
       },
       setHasVocalTrack: (val: boolean | null) => {
         setHasVocalTrackOverride(val);
       },
-      setFocus: (id: string) => {
-        setFocusedId(id);
-      },
+      setFocus: (id: string) => view()?.setFocus(id),
       setParts: (p: any) => {
         setParts(p);
       },
@@ -654,85 +503,42 @@ export function GetReadyScreen({
     return () => {
       delete (window as any).__getReady;
     };
-  }, [stopPreview, handleAddMicToPart, pickUp, place, putBack, moveLifted, handleRemoveSlot, updateSlots, setFocusedId]);
-
-  const contextValue: GetReadyContextValue = useMemo(
-    () => ({
-      openPicker: (slot) => handleSelectSlot(slot.mic_number),
-      openAddList: (part) => handleSelectAdd(part),
-      stopPreview,
-      setFocus: setFocusedId,
-    }),
-    [handleSelectSlot, handleSelectAdd, stopPreview, setFocusedId]
-  );
+  }, [updateSlots]);
 
   const screenColor = summary?.screen_color || '#7A3BD9';
+  const coverPath = summary?.cover || (song as any)?.cover_path;
+  const coverUrl = coverPath ? (getMediaUrlSync(coverPath) ?? null) : null;
 
   return (
-    <ScopeProvider name="get-ready">
-      <GetReadyContext.Provider value={contextValue}>
-        <div className="w-full h-full relative" data-screen="get-ready">
-          <ScreenColor color={screenColor} />
-
-          <Screen
-            variant="reduced"
-            title="Who's singing?"
-            onBack={handleBack}
-            hints={hints}
-          >
-            <div className="flex gap-12 w-full h-full pb-6 pt-8">
-              <PartsArea
-                parts={parts}
-                slots={slots}
-                mics={mics}
-                levels={levels}
-                hasFreeMics={hasFreeMics}
-                focusedId={isOverlayOpen ? '' : focusedId}
-                liftedSlotMicNumber={liftedSlotMicNumber}
-                isDragging={isDragging}
-                reduceMotion={settings.reduce_motion}
-                onFocus={setFocusedId}
-                onSelectSlot={handleSelectSlot}
-                onRemoveSlot={handleRemoveSlot}
-                onSelectAdd={handleSelectAdd}
-                onSlotMouseDown={handleSlotMouseDown}
-                swallowClickRef={swallowClickRef}
-              />
-
-              <SoundCard
-                song={song}
-                summary={summary}
-                partsCount={parts.length > 0 ? parts.length : 1}
-                currentKey={currentKey}
-                lastKey={lastKey}
-                focusedId={isOverlayOpen ? '' : focusedId}
-                onKeyChange={setCurrentKey}
-                onStart={handleStart}
-                onFocus={setFocusedId}
-                previewPlaying={effectivePreviewPlaying}
-                onTogglePreview={togglePreview}
-                guideVocalPct={guideVocalPct}
-                onGuideVocalChange={handleGuideVocalChange}
-                hasVocalTrack={effectiveHasVocalTrack}
-              />
-            </div>
-
-            <GetReadyOverlays
-              pickerSlotMicNumber={pickerSlotMicNumber}
-              pickerAfterAdd={pickerAfterAdd}
-              addListPartIndex={addListPartIndex}
-              slots={slots}
-              parts={parts}
-              mics={mics}
-              levels={levels}
-              onUpdateSlots={updateSlots}
-              onRemoveSlot={handleRemoveSlot}
-              onAddMicToPart={handleAddMicToPart}
-              onClose={handleCloseOverlay}
-            />
-          </Screen>
-        </div>
-      </GetReadyContext.Provider>
-    </ScopeProvider>
+    <GetReadyView
+      ref={viewRef}
+      screenColor={screenColor}
+      song={song}
+      summary={summary}
+      coverUrl={coverUrl}
+      parts={parts}
+      slots={slots}
+      mics={mics}
+      names={names}
+      currentKey={currentKey}
+      lastKey={lastKey}
+      guideVocalPct={guideVocalPct}
+      hasVocalTrack={effectiveHasVocalTrack}
+      previewPlaying={effectivePreviewPlaying}
+      reduceMotion={settings.reduce_motion}
+      levels={levelsSource}
+      voiced={voicedSource}
+      onBack={handleBack}
+      onStart={handleStart}
+      onKeyChange={setCurrentKey}
+      onGuideVocalChange={handleGuideVocalChange}
+      onTogglePreview={togglePreview}
+      onStopPreview={stopPreview}
+      onSlotsPreview={setSlots}
+      onSlotsCommit={updateSlots}
+      onAddMic={handleAddMic}
+      onNameUsed={handleNameUsed}
+      onNotify={addToast}
+    />
   );
 }

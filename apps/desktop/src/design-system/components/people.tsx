@@ -3,7 +3,6 @@ import { clamp, cx, initials, micColor, MIC_COLORS, type MicColor, type MicNumbe
 import { IconButton } from './actions';
 import { Icon } from './foundations';
 import { InputGlyph } from './input';
-import { useSettings } from '../../hooks/useSettings';
 
 export interface AvatarProps {
   /** Player name; shown as neutral initials. Players have no color. */
@@ -396,12 +395,11 @@ export function MicSlot({
     );
   }
 
-  const { settings } = useSettings();
   const prefersReduced =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const isReducedMotion = reduceMotion ?? (settings?.reduce_motion || prefersReduced);
+  const isReducedMotion = reduceMotion ?? prefersReduced;
 
   const c = color ? micColor(color) : mic ? micColor(MIC_COLORS[(mic - 1) % MIC_COLORS.length]) : undefined;
   const isMissing = status === 'missing';

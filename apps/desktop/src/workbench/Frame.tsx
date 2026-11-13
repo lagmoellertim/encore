@@ -52,7 +52,8 @@ export function Frame({ children, reduceMotion }: FrameProps) {
             height: H * scale,
             marginLeft: (-W * scale) / 2,
             marginTop: (-H * scale) / 2,
-            overflow: 'hidden',
+            // clip, not hidden: a focus() or scrollIntoView inside the screen must not scroll the frame box.
+            overflow: 'clip',
           }}
         >
           <div style={{ width: W, height: H, transform: `scale(${scale})`, transformOrigin: '0 0', position: 'relative' }}>

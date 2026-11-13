@@ -7,7 +7,8 @@ import {
   micColor,
 } from '../../design-system';
 import { useAction } from '../../input';
-import { events, type GetReadyPart, type GetReadySlot, type Mic } from '../../ipc/bindings';
+import type { GetReadyPart, GetReadySlot, Mic } from '../viewTypes';
+import type { Source } from '../../lib/source';
 import { getPartLabel } from './PartsArea';
 
 export interface AddMicListProps {
@@ -16,6 +17,8 @@ export interface AddMicListProps {
   slots: GetReadySlot[];
   mics: Mic[];
   levels: Record<number, number>;
+  /** Mic numbers that are voiced right now, pushed by the container from the mic levels events. */
+  voiced: Source<number[]>;
   onAddMic: (micNumber: number, partIndex: number) => void;
   onClose: () => void;
 }
@@ -26,6 +29,7 @@ export function AddMicList({
   slots,
   mics,
   levels,
+  voiced,
   onAddMic,
   onClose,
 }: AddMicListProps) {
@@ -52,25 +56,18 @@ export function AddMicList({
   const voiceExpiryRef = useRef<Map<number, number>>(new Map());
 
   useEffect(() => {
-    let unlisten: (() => void) | null = null;
-    events.micLevels
-      .listen((e) => {
-        const now = Date.now();
-        let changed = false;
-        for (const item of e.payload) {
-          if (item.number !== null && item.voiced) {
-            voiceExpiryRef.current.set(item.number, now + 1000);
-            changed = true;
-          }
-        }
-        if (changed) {
-          setVoicedMics(new Set(voiceExpiryRef.current.keys()));
-        }
-      })
-      .then((fn) => {
-        unlisten = fn;
-      })
-      .catch(console.warn);
+    // Only changes after the list opens count, as before: the source's current value is not replayed.
+    const unsubscribe = voiced.subscribe(() => {
+      const now = Date.now();
+      let changed = false;
+      for (const num of voiced.get()) {
+        voiceExpiryRef.current.set(num, now + 1000);
+        changed = true;
+      }
+      if (changed) {
+        setVoicedMics(new Set(voiceExpiryRef.current.keys()));
+      }
+    });
 
     const timer = setInterval(() => {
       const now = Date.now();
@@ -96,11 +93,11 @@ export function AddMicList({
     };
 
     return () => {
-      if (unlisten) unlisten();
+      unsubscribe();
       clearInterval(timer);
       delete (window as any).__setVoicedMics;
     };
-  }, []);
+  }, [voiced]);
 
   const [focusedIndex, setFocusedIndex] = useState(0);
 

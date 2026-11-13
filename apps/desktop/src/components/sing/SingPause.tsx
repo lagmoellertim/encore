@@ -1,14 +1,11 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Menu, Overlay, Stepper, Slider, HintBar, type MenuItem, type Hint } from '../../design-system';
 import { useAction } from '../../input';
-import { useSettings } from '../../hooks/useSettings';
-import { setMediaVocalVolume } from '../../services/api';
-import type { SongSummary, Song } from '../../types';
-import type { AutoPauseState } from './useSingSession';
+import type { SingSongSummary } from './singModel';
+import type { AutoPauseState } from './singSource';
 
 export interface SingPauseProps {
-  summary: SongSummary;
-  song: Song;
+  summary: SingSongSummary;
   autoPauseState?: AutoPauseState;
   keyShift: number;
   initialVocalVolume: number;
@@ -17,13 +14,14 @@ export interface SingPauseProps {
   onRestart: () => void;
   onEndSong: () => void;
   onQuit: () => void;
+  /** The guide vocal level changed: the container saves it and applies it to the song. */
+  onGuideVocalChange: (vol: number) => void;
 }
 
 type DialogMode = 'pause' | 'confirmRestart' | 'confirmQuit' | 'autoMic' | 'autoOut';
 
 export function SingPause({
   summary,
-  song: _song,
   autoPauseState,
   keyShift,
   initialVocalVolume,
@@ -32,8 +30,8 @@ export function SingPause({
   onRestart,
   onEndSong,
   onQuit,
+  onGuideVocalChange,
 }: SingPauseProps) {
-  const { updateSettings } = useSettings();
 
   const [dialogMode, setDialogMode] = useState<DialogMode>(() => {
     if (autoPauseState?.type === 'mic') return 'autoMic';
@@ -63,10 +61,9 @@ export function SingPause({
     (volPct: number) => {
       const vol = Math.max(0, Math.min(1, volPct / 100));
       setGuideVol(vol);
-      setMediaVocalVolume(vol).catch(() => {});
-      updateSettings({ guide_vocal_volume: vol }).catch(() => {});
+      onGuideVocalChange(vol);
     },
-    [updateSettings]
+    [onGuideVocalChange]
   );
 
   const handleResume = useCallback(() => {

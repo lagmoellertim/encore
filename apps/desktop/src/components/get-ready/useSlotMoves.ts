@@ -1,11 +1,12 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type { Direction } from '../../input/types';
-import type { GetReadyPart, GetReadySlot } from '../../ipc/bindings';
+import type { GetReadyPart, GetReadySlot } from '../viewTypes';
 import { getPartLabel } from './PartsArea';
 
 export interface UseSlotMovesOptions {
   slots: GetReadySlot[];
-  setSlots: React.Dispatch<React.SetStateAction<GetReadySlot[]>>;
+  /** In-flight slot changes while a slot is lifted or dragged: shown, not saved. */
+  setSlots: (next: GetReadySlot[]) => void;
   parts: GetReadyPart[];
   onUpdateSlots: (newSlots: GetReadySlot[]) => void;
   focusedId: string;

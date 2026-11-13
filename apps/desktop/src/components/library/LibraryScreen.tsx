@@ -1,20 +1,5 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import {
-  Screen,
-  ShelfBar,
-  SongTile,
-  SongDetailCard,
-  ScreenColor,
-  JumpFlash,
-  SectionLabel,
-  SectionDivider,
-  Icon,
-  cx,
-  type Hint,
-  useInputDevice,
-} from '../../design-system';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useShell } from '../../shell/ShellContext';
-import { useAction } from '../../input';
 import {
   queryLibrary,
   getLibraryShelves,
@@ -23,7 +8,6 @@ import {
   getLibrarySongPosition,
   getLibraryRandomSong,
   setFavorite as apiSetFavorite,
-  type ShelfInfo,
   type LibrarySection,
   type SongSummary,
   type SongDetail,
@@ -31,6 +15,16 @@ import {
 import { events } from '../../ipc/bindings';
 import { SearchOverlay, clearSearchSession } from '../search/SearchOverlay';
 import { useAudioPreview } from '../../hooks/useAudioPreview';
+import { useSettings } from '../../hooks/useSettings';
+import { createSource } from '../../lib/source';
+import { LibraryView, type LibraryViewData } from './LibraryView';
+import { SORT_STOPS } from './libraryGrid';
+
+/*
+ * The Library container (doc-24). It loads the shelves, sections and songs, listens to scan events,
+ * plays previews, opens Get Ready, Settings and Search, and renders LibraryView with what it has.
+ * The View owns focus, scroll and input; this file owns everything that touches data and the app.
+ */
 
 const DEFAULT_SHELVES = [
   'All songs',
@@ -50,15 +44,6 @@ const SHELF_TO_ID: Record<string, string> = {
   'Never sung': 'never_sung',
 };
 
-const SORT_STOPS = [
-  'Relevance',
-  'Title A–Z',
-  'Artist A–Z',
-  'Newest first',
-  'Oldest first',
-  'Recently added',
-];
-
 const SORT_TO_ID: Record<string, string> = {
   'Relevance': 'relevance',
   'Title A–Z': 'title',
@@ -70,31 +55,6 @@ const SORT_TO_ID: Record<string, string> = {
 };
 
 const PAGE_SIZE = 100;
-const VIEWPORT_HEIGHT = 800;
-/** Room around the grid for the focus ring, which sits 8 px outside the cover. */
-const RING_BLEED = 12;
-/** Fades over the grid, measured from its top and bottom edges. */
-const TOP_FADE_END = 48;
-const BOTTOM_FADE = 34;
-const RING_OUTSET = 8;
-const OVERSCAN_PX = 600;
-
-interface VirtualRow {
-  rowIndex: number;
-  y: number;
-  sectionIndex: number;
-  startIndex: number;
-  count: number;
-}
-
-interface GridSection {
-  label: string;
-  y: number;
-  firstIndex: number;
-  count: number;
-  firstRowIndex: number;
-  rowCount: number;
-}
 
 interface LibrarySessionMemory {
   activeShelf: string;
@@ -106,6 +66,7 @@ interface LibrarySessionMemory {
   lastSungSongId: string | null;
 }
 
+/** Kept for the session across Settings, Get Ready and Results. Resets on launch. */
 const sessionMemory: LibrarySessionMemory = {
   activeShelf: 'All songs',
   activeSort: 'Relevance',
@@ -116,9 +77,15 @@ const sessionMemory: LibrarySessionMemory = {
   lastSungSongId: null,
 };
 
+interface FocusState {
+  index: number;
+  col: number;
+  scrollOffset: number;
+}
+
 export function LibraryScreen() {
   const { openGetReady, openTab, addToast, topOverlay, pushOverlay, popOverlay } = useShell();
-  const { device } = useInputDevice();
+  const { settings } = useSettings();
 
   const [shelfCounts, setShelfCounts] = useState<Record<string, number>>({});
   const [activeShelf, setActiveShelf] = useState<string>(sessionMemory.activeShelf);
@@ -151,184 +118,27 @@ export function LibraryScreen() {
   const [sections, setSections] = useState<LibrarySection[]>([]);
   const [songMap, setSongMap] = useState<Map<number, SongSummary>>(new Map());
 
-  const [focusedIndex, setFocusedIndex] = useState<number>(sessionMemory.focusedIndex);
-  const [focusedCol, setFocusedCol] = useState<number>(sessionMemory.focusedCol);
-  const [focusedZone, setFocusedZone] = useState<'grid' | 'topline'>('grid');
-  const [focusedTopLineItem, setFocusedTopLineItem] = useState<number>(0);
-  const [scrollOffset, setScrollOffset] = useState<number>(sessionMemory.scrollOffset);
-  const [flashLabel, setFlashLabel] = useState<string | null>(null);
-  const [songDetail, setSongDetail] = useState<SongDetail | null>(null);
+  // Where focus starts on mount, and where the View reports it to.
+  const [initialFocus] = useState<FocusState>(() => ({
+    index: sessionMemory.focusedIndex,
+    col: sessionMemory.focusedCol,
+    scrollOffset: sessionMemory.scrollOffset,
+  }));
+  const [focus, setFocus] = useState<FocusState>(initialFocus);
+  const [focusRequest, setFocusRequest] = useState<LibraryViewData['focusRequest']>(null);
+  const focusTokenRef = useRef(0);
+  const [visibleIndices, setVisibleIndices] = useState<number[]>([]);
   const [isScanning, setIsScanning] = useState<boolean>(false);
   const [isFastScrolling, setIsFastScrolling] = useState<boolean>(false);
+  const [songDetail, setSongDetail] = useState<SongDetail | null>(null);
 
-  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const scrollEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const gridContainerRef = useRef<HTMLDivElement | null>(null);
   const fetchingPagesRef = useRef<Set<number>>(new Set());
   const isRestoringOnMountRef = useRef<boolean>(true);
 
-  const triggerFlash = useCallback((label: string) => {
-    setFlashLabel(label);
-    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
-    flashTimerRef.current = setTimeout(() => {
-      setFlashLabel(null);
-    }, 500);
+  const requestFocus = useCallback((index: number, scrollOffset: number) => {
+    focusTokenRef.current += 1;
+    setFocusRequest({ index, scrollOffset, token: focusTokenRef.current });
   }, []);
-
-  // Grid layout calculation
-  // Stage reference width 1920, content width 1728
-  // Grid viewport width = 1224 px
-  const layout = useMemo(() => {
-    const numCols = isSectioned ? 5 : 6;
-    const tw = isSectioned ? 192 : 180;
-    const th = tw + 74;
-    const gx = 28;
-    const gy = 40;
-    const rh = th + gy;
-    const gutWidth = isSectioned ? 150 : 0;
-    const dividerHeight = 78;
-
-    const rows: VirtualRow[] = [];
-    const secs: GridSection[] = [];
-
-    let currentY = 10;
-
-    if (!isSectioned) {
-      const totalRows = Math.ceil(totalSongs / numCols);
-      for (let r = 0; r < totalRows; r++) {
-        const startIndex = r * numCols;
-        const count = Math.min(numCols, totalSongs - startIndex);
-        rows.push({
-          rowIndex: r,
-          y: currentY,
-          sectionIndex: -1,
-          startIndex,
-          count,
-        });
-        currentY += (r < totalRows - 1) ? rh : th;
-      }
-    } else {
-      sections.forEach((sec, sIdx) => {
-        if (sIdx > 0) {
-          currentY += dividerHeight;
-        }
-        const secFirstRow = rows.length;
-        const secRows = Math.ceil(sec.count / numCols);
-
-        secs.push({
-          label: sec.label,
-          y: currentY,
-          firstIndex: sec.offset,
-          count: sec.count,
-          firstRowIndex: secFirstRow,
-          rowCount: secRows,
-        });
-
-        for (let r = 0; r < secRows; r++) {
-          const startIndex = sec.offset + r * numCols;
-          const count = Math.min(numCols, sec.count - r * numCols);
-          rows.push({
-            rowIndex: rows.length,
-            y: currentY,
-            sectionIndex: sIdx,
-            startIndex,
-            count,
-          });
-          currentY += (r < secRows - 1) ? rh : th;
-        }
-      });
-    }
-
-    const totalHeight = currentY + 16;
-
-    return {
-      rows,
-      sections: secs,
-      totalHeight,
-      numCols,
-      tw,
-      th,
-      gx,
-      gy,
-      rh,
-      gutWidth,
-    };
-  }, [totalSongs, sections, isSectioned]);
-
-  const { rows, sections: gridSections, totalHeight, numCols, tw, th, gx, rh, gutWidth } = layout;
-
-  // Helper to get row, col, x, y for any song index
-  const getSongPosition = useCallback(
-    (songIdx: number): { row: number; col: number; x: number; y: number } | null => {
-      if (songIdx < 0 || songIdx >= totalSongs) return null;
-      if (!isSectioned) {
-        const row = Math.floor(songIdx / numCols);
-        const col = songIdx % numCols;
-        const r = rows[row];
-        if (!r) return null;
-        return {
-          row,
-          col,
-          x: 2 + col * (tw + gx),
-          y: r.y,
-        };
-      }
-
-      // Sectioned: binary search section
-      let low = 0;
-      let high = gridSections.length - 1;
-      let targetSec: GridSection | null = null;
-      while (low <= high) {
-        const mid = (low + high) >> 1;
-        const s = gridSections[mid];
-        if (songIdx < s.firstIndex) {
-          high = mid - 1;
-        } else if (songIdx >= s.firstIndex + s.count) {
-          low = mid + 1;
-        } else {
-          targetSec = s;
-          break;
-        }
-      }
-
-      if (!targetSec) return null;
-
-      const relIndex = songIdx - targetSec.firstIndex;
-      const rowInSec = Math.floor(relIndex / numCols);
-      const col = relIndex % numCols;
-      const rowIndex = targetSec.firstRowIndex + rowInSec;
-      const r = rows[rowIndex];
-      if (!r) return null;
-
-      return {
-        row: rowIndex,
-        col,
-        x: gutWidth + col * (tw + gx),
-        y: r.y,
-      };
-    },
-    [totalSongs, isSectioned, numCols, rows, tw, gx, gutWidth, gridSections]
-  );
-
-  // Update session memory on changes
-  useEffect(() => {
-    sessionMemory.activeShelf = activeShelf;
-    sessionMemory.activeSort = currentSort;
-    sessionMemory.focusedIndex = focusedIndex;
-    sessionMemory.focusedCol = focusedCol;
-    sessionMemory.scrollOffset = scrollOffset;
-    sessionMemory.focusedSongId = songMap.get(focusedIndex)?.id || null;
-  }, [activeShelf, currentSort, focusedIndex, focusedCol, scrollOffset, songMap]);
-
-  // Adjust sort when shelf switches to/from Recently played
-  useEffect(() => {
-    if (activeShelf === 'Recently played' && currentSort === 'Relevance') {
-      const lpIdx = availableSorts.indexOf('Last played');
-      if (lpIdx >= 0) setActiveSortIndex(lpIdx);
-    } else if (activeShelf !== 'Recently played' && currentSort === 'Last played') {
-      setActiveSortIndex(0);
-    }
-  }, [activeShelf, currentSort, availableSorts]);
 
   // Reload library structure (shelves, sections, initial query)
   const reloadLibrary = useCallback(async () => {
@@ -404,16 +214,34 @@ export function LibraryScreen() {
       }
 
       if (restoredIdx >= 0) {
-        setFocusedIndex(restoredIdx);
-        setScrollOffset(sessionMemory.scrollOffset);
+        requestFocus(restoredIdx, sessionMemory.scrollOffset);
       } else {
-        setFocusedIndex(0);
-        setScrollOffset(0);
+        requestFocus(0, 0);
       }
     } catch (e) {
       console.warn('Failed to query library:', e);
     }
-  }, [activeShelf, currentSort, isSectioned]);
+  }, [activeShelf, currentSort, isSectioned, requestFocus]);
+
+  // Keep the session memory current
+  useEffect(() => {
+    sessionMemory.activeShelf = activeShelf;
+    sessionMemory.activeSort = currentSort;
+    sessionMemory.focusedIndex = focus.index;
+    sessionMemory.focusedCol = focus.col;
+    sessionMemory.scrollOffset = focus.scrollOffset;
+    sessionMemory.focusedSongId = songMap.get(focus.index)?.id || null;
+  }, [activeShelf, currentSort, focus, songMap]);
+
+  // Adjust sort when shelf switches to/from Recently played
+  useEffect(() => {
+    if (activeShelf === 'Recently played' && currentSort === 'Relevance') {
+      const lpIdx = availableSorts.indexOf('Last played');
+      if (lpIdx >= 0) setActiveSortIndex(lpIdx);
+    } else if (activeShelf !== 'Recently played' && currentSort === 'Last played') {
+      setActiveSortIndex(0);
+    }
+  }, [activeShelf, currentSort, availableSorts]);
 
   useEffect(() => {
     reloadLibrary();
@@ -487,81 +315,12 @@ export function LibraryScreen() {
     };
   }, [reloadLibrary]);
 
-  useEffect(() => {
-    return () => {
-      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
-      if (scrollEndTimerRef.current) clearTimeout(scrollEndTimerRef.current);
-    };
-  }, []);
-
-  // Virtualization window calculation
-  const { minRow, maxRow, visibleSongIndices, visibleSections } = useMemo(() => {
-    if (rows.length === 0 || totalSongs === 0) {
-      return { minRow: 0, maxRow: 0, visibleSongIndices: [], visibleSections: [] };
-    }
-
-    const startY = Math.max(0, scrollOffset - OVERSCAN_PX);
-    const endY = scrollOffset + VIEWPORT_HEIGHT + OVERSCAN_PX;
-
-    let minR = 0;
-    let maxR = rows.length - 1;
-
-    let l = 0;
-    let h = rows.length - 1;
-    while (l <= h) {
-      const m = (l + h) >> 1;
-      if (rows[m].y + rh >= startY) {
-        minR = m;
-        h = m - 1;
-      } else {
-        l = m + 1;
-      }
-    }
-
-    l = minR;
-    h = rows.length - 1;
-    while (l <= h) {
-      const m = (l + h) >> 1;
-      if (rows[m].y <= endY) {
-        maxR = m;
-        l = m + 1;
-      } else {
-        h = m - 1;
-      }
-    }
-
-    const indices: number[] = [];
-    for (let r = minR; r <= maxR; r++) {
-      const row = rows[r];
-      for (let c = 0; c < row.count; c++) {
-        indices.push(row.startIndex + c);
-      }
-    }
-
-    // Always include focusedIndex so focus ring is never lost
-    if (focusedIndex >= 0 && focusedIndex < totalSongs && !indices.includes(focusedIndex)) {
-      indices.push(focusedIndex);
-    }
-
-    const vSecs = gridSections.filter((sec) => {
-      const secEndY = sec.y + sec.rowCount * rh;
-      return secEndY >= startY && sec.y <= endY;
-    });
-
-    return {
-      minRow: minR,
-      maxRow: maxR,
-      visibleSongIndices: indices,
-      visibleSections: vSecs,
-    };
-  }, [rows, totalSongs, scrollOffset, rh, focusedIndex, gridSections]);
-
-  // On-demand page fetching for visible / needed items
+  // On-demand page fetching for the rows the View shows
   useEffect(() => {
     if (totalSongs === 0) return;
 
     const neededPages = new Set<number>();
-    visibleSongIndices.forEach((idx) => {
+    visibleIndices.forEach((idx) => {
       neededPages.add(Math.floor(idx / PAGE_SIZE));
     });
 
@@ -615,12 +374,12 @@ export function LibraryScreen() {
           console.warn(`Failed to fetch page ${page}:`, err);
         });
     });
-  }, [visibleSongIndices, totalSongs, activeShelf, currentSort, songMap]);
+  }, [visibleIndices, totalSongs, activeShelf, currentSort, songMap]);
 
-  // Focused song
-  const focusedSong = songMap.get(focusedIndex) || null;
+  // Focused song, as the View last reported it
+  const focusedSong = songMap.get(focus.index) || null;
 
-  // Track preview for focused song
+  // Preview for the focused song. Its progress goes to the View through a source, not a prop.
   const previewTrack = useMemo(() => {
     if (!focusedSong) return null;
     return {
@@ -633,11 +392,16 @@ export function LibraryScreen() {
     };
   }, [focusedSong]);
 
-  const { isPlaying: isPreviewPlaying, progress: previewProgress } = useAudioPreview(previewTrack, {
+  const { isPlaying: isPreviewPlaying, progress: previewProgressValue } = useAudioPreview(previewTrack, {
     enabled: topOverlay !== 'search',
     debounceMs: 150,
     isScrolling: isFastScrolling,
   });
+
+  const previewProgress = useMemo(() => createSource(0), []);
+  useEffect(() => {
+    previewProgress.set(previewProgressValue);
+  }, [previewProgress, previewProgressValue]);
 
   // Fetch song details for card
   useEffect(() => {
@@ -658,97 +422,11 @@ export function LibraryScreen() {
     };
   }, [focusedSong?.id]);
 
-  const getViewHeight = useCallback(
-    () => (gridContainerRef.current?.clientHeight ?? VIEWPORT_HEIGHT + RING_BLEED) - RING_BLEED,
-    []
-  );
-
-  // Adjust scroll when focusedIndex changes
-  const adjustScroll = useCallback(
-    (index: number) => {
-      const pos = getSongPosition(index);
-      if (!pos || rows.length === 0) return;
-      const r = rows[pos.row];
-      if (!r) return;
-
-      // Keep the whole tile and its ring clear of the fades at both edges.
-      const viewHeight = getViewHeight();
-      setScrollOffset((prev) => {
-        let next = prev;
-        if (pos.row === 0) {
-          next = 0;
-        } else {
-          if (r.y + th + BOTTOM_FADE > next + viewHeight) {
-            next = r.y + th + BOTTOM_FADE - viewHeight;
-          }
-          if (r.y - TOP_FADE_END - RING_OUTSET < next) {
-            next = Math.max(0, r.y - TOP_FADE_END - RING_OUTSET);
-          }
-        }
-        return next;
-      });
-    },
-    [getSongPosition, getViewHeight, rows, th]
-  );
-
-  // Hover moves logical focus but never scrolls; with the mouse, the wheel does that.
-  useEffect(() => {
-    if (device === 'mouse') return;
-    adjustScroll(focusedIndex);
-  }, [focusedIndex, adjustScroll, device]);
-
-  // Cycle Sort
-  const cycleSort = useCallback(() => {
-    const nextIdx = (activeSortIndex + 1) % availableSorts.length;
-    setActiveSortIndex(nextIdx);
-    const label = availableSorts[nextIdx];
-    triggerFlash(label);
-    setFocusedIndex(0);
-    setFocusedCol(0);
-    setScrollOffset(0);
-    setFocusedZone('grid');
-    sessionMemory.activeSort = label;
-    sessionMemory.focusedIndex = 0;
-    sessionMemory.focusedCol = 0;
-    sessionMemory.scrollOffset = 0;
-    sessionMemory.focusedSongId = null;
-  }, [activeSortIndex, availableSorts, triggerFlash]);
-
-  // Shelf switching
-  const selectShelf = useCallback((shelf: string) => {
-    setActiveShelf(shelf);
-    setFocusedIndex(0);
-    setFocusedCol(0);
-    setScrollOffset(0);
-    setFocusedZone('grid');
-    sessionMemory.activeShelf = shelf;
-    sessionMemory.focusedIndex = 0;
-    sessionMemory.focusedCol = 0;
-    sessionMemory.scrollOffset = 0;
-    sessionMemory.focusedSongId = null;
-  }, []);
-
-  const prevShelf = useCallback(() => {
-    const curIdx = visibleShelves.indexOf(activeShelf);
-    if (curIdx > 0) {
-      selectShelf(visibleShelves[curIdx - 1]);
-    }
-  }, [visibleShelves, activeShelf, selectShelf]);
-
-  const nextShelf = useCallback(() => {
-    const curIdx = visibleShelves.indexOf(activeShelf);
-    if (curIdx >= 0 && curIdx < visibleShelves.length - 1) {
-      selectShelf(visibleShelves[curIdx + 1]);
-    }
-  }, [visibleShelves, activeShelf, selectShelf]);
-
-  // Toggle favorite
+  // Favorite: writes it, then updates the counts and the loaded rows
   const toggleFavorite = useCallback(
-    async (song?: SongSummary) => {
-      const target = song || focusedSong;
-      if (!target) return;
-      const nextVal = !target.is_favorite;
-      const targetId = target.id;
+    async (song: SongSummary) => {
+      const nextVal = !song.is_favorite;
+      const targetId = song.id;
 
       try {
         await apiSetFavorite(targetId, nextVal);
@@ -775,491 +453,92 @@ export function LibraryScreen() {
         console.warn('Failed to set favorite:', e);
       }
     },
-    [focusedSong, activeShelf, reloadLibrary]
+    [activeShelf, reloadLibrary]
   );
 
   // Sing song (opens get-ready)
   const handleSingSong = useCallback(
-    (song?: SongSummary) => {
-      const target = song || focusedSong;
-      if (!target) return;
-      if (target.broken_reason) {
+    (song: SongSummary) => {
+      if (song.broken_reason) {
         addToast('This song cannot be played: broken or missing files', { type: 'error' });
         return;
       }
-      sessionMemory.lastSungSongId = target.id;
-      sessionMemory.focusedSongId = target.id;
+      sessionMemory.lastSungSongId = song.id;
+      sessionMemory.focusedSongId = song.id;
       sessionMemory.activeShelf = activeShelf;
       sessionMemory.activeSort = currentSort;
-      sessionMemory.focusedIndex = focusedIndex;
-      sessionMemory.focusedCol = focusedCol;
-      sessionMemory.scrollOffset = scrollOffset;
-      openGetReady(target.id, target);
+      sessionMemory.focusedIndex = focus.index;
+      sessionMemory.focusedCol = focus.col;
+      sessionMemory.scrollOffset = focus.scrollOffset;
+      openGetReady(song.id, song);
     },
-    [focusedSong, openGetReady, addToast, activeShelf, currentSort, focusedIndex, focusedCol, scrollOffset]
+    [openGetReady, addToast, activeShelf, currentSort, focus]
   );
 
-  // Random song
-  const handleRandom = useCallback(async () => {
-    if (totalSongs === 0) return;
-    const shelfId = SHELF_TO_ID[activeShelf] || 'all';
-    const sortId = SORT_TO_ID[currentSort] || 'relevance';
+  // Random: the index of a song in the shelf other than the one in focus, or null when there are none
+  const pickRandom = useCallback(
+    async (currentSongId: string | null): Promise<number | null> => {
+      if (totalSongs === 0) return null;
+      const shelfId = SHELF_TO_ID[activeShelf] || 'all';
+      const sortId = SORT_TO_ID[currentSort] || 'relevance';
 
-    try {
-      const randomId = await getLibraryRandomSong(shelfId, focusedSong?.id || null);
-      if (randomId) {
-        const pos = await getLibrarySongPosition({ song_id: randomId, shelf: shelfId, sort: sortId });
-        if (pos !== null && pos !== undefined && pos >= 0 && pos < totalSongs) {
-          setFocusedIndex(pos);
-          const p = getSongPosition(pos);
-          if (p) setFocusedCol(p.col);
-          setFocusedZone('grid');
-          adjustScroll(pos);
-          return;
-        }
-      }
-    } catch {
-      // Fallback local random pick
-    }
-
-    const newIdx = Math.floor(Math.random() * totalSongs);
-    setFocusedIndex(newIdx);
-    const p = getSongPosition(newIdx);
-    if (p) setFocusedCol(p.col);
-    setFocusedZone('grid');
-    adjustScroll(newIdx);
-  }, [totalSongs, activeShelf, currentSort, focusedSong?.id, getSongPosition, adjustScroll]);
-
-  // Section / Page jumps
-  const jumpSection = useCallback(
-    (dir: number) => {
-      if (!isSectioned || gridSections.length === 0) {
-        // Relevance / no sections: page jump (2 rows)
-        const pos = getSongPosition(focusedIndex);
-        if (!pos) return;
-        const targetRow = Math.max(0, Math.min(rows.length - 1, pos.row + dir * 2));
-        const r = rows[targetRow];
-        if (r && r.count > 0) {
-          const col = Math.min(focusedCol, r.count - 1);
-          const targetSongIndex = r.startIndex + col;
-          setFocusedIndex(targetSongIndex);
-          setFocusedCol(col);
-          setFocusedZone('grid');
-        }
-        return;
-      }
-
-      // Section jump
-      let curSec = 0;
-      gridSections.forEach((s, idx) => {
-        if (s.firstIndex <= focusedIndex) curSec = idx;
-      });
-      const nextSec = Math.max(0, Math.min(gridSections.length - 1, curSec + dir));
-      const targetSongIndex = gridSections[nextSec].firstIndex;
-      setFocusedIndex(targetSongIndex);
-      const pos = getSongPosition(targetSongIndex);
-      if (pos) setFocusedCol(pos.col);
-      setFocusedZone('grid');
-      triggerFlash(gridSections[nextSec].label);
-    },
-    [isSectioned, gridSections, getSongPosition, focusedIndex, rows, focusedCol, triggerFlash]
-  );
-
-  // Total top-line items count: visible shelves (N), Sort (1), Search (1), Gear (1)
-  const totalTopLineItems = visibleShelves.length + 3;
-
-  // Move Actions (directional)
-  const handleNavigate = useCallback(
-    (direction: 'up' | 'down' | 'left' | 'right') => {
-      if (focusedZone === 'topline') {
-        if (direction === 'left') {
-          setFocusedTopLineItem((prev) => Math.max(0, prev - 1));
-        } else if (direction === 'right') {
-          setFocusedTopLineItem((prev) => Math.min(totalTopLineItems - 1, prev + 1));
-        } else if (direction === 'down') {
-          setFocusedZone('grid');
-        }
-        return;
-      }
-
-      // Inside grid
-      const pos = getSongPosition(focusedIndex);
-      if (!pos || rows.length === 0) return;
-
-      if (direction === 'left') {
-        if (pos.col > 0) {
-          setFocusedIndex(focusedIndex - 1);
-          setFocusedCol(pos.col - 1);
-        }
-      } else if (direction === 'right') {
-        const curRow = rows[pos.row];
-        if (curRow && pos.col < curRow.count - 1) {
-          setFocusedIndex(focusedIndex + 1);
-          setFocusedCol(pos.col + 1);
-        }
-      } else if (direction === 'up') {
-        if (pos.row === 0) {
-          // Up from any column of the top row reaches Search
-          setFocusedZone('topline');
-          setFocusedTopLineItem(visibleShelves.length + 1);
-        } else {
-          const prevRow = rows[pos.row - 1];
-          if (prevRow) {
-            const targetCol = Math.min(focusedCol, prevRow.count - 1);
-            setFocusedIndex(prevRow.startIndex + targetCol);
+      try {
+        const randomId = await getLibraryRandomSong(shelfId, currentSongId);
+        if (randomId) {
+          const pos = await getLibrarySongPosition({ song_id: randomId, shelf: shelfId, sort: sortId });
+          if (pos !== null && pos !== undefined && pos >= 0 && pos < totalSongs) {
+            return pos;
           }
         }
-      } else if (direction === 'down') {
-        if (pos.row < rows.length - 1) {
-          const nextRow = rows[pos.row + 1];
-          if (nextRow) {
-            const targetCol = Math.min(focusedCol, nextRow.count - 1);
-            setFocusedIndex(nextRow.startIndex + targetCol);
-          }
-        }
+      } catch {
+        // Fallback local random pick
       }
-    },
-    [focusedZone, totalTopLineItems, visibleShelves.length, getSongPosition, focusedIndex, rows, focusedCol]
-  );
 
-  // Action Registrations
-  useAction('move', (dir) => handleNavigate(dir), { scope: 'screen' });
+      return Math.floor(Math.random() * totalSongs);
+    },
+    [totalSongs, activeShelf, currentSort]
+  );
 
   const openSearch = useCallback(() => {
     clearSearchSession();
     pushOverlay('search');
   }, [pushOverlay]);
 
-  useAction(
-    'confirm',
-    () => {
-      if (focusedZone === 'topline') {
-        if (focusedTopLineItem < visibleShelves.length) {
-          selectShelf(visibleShelves[focusedTopLineItem]);
-        } else if (focusedTopLineItem === visibleShelves.length) {
-          cycleSort();
-        } else if (focusedTopLineItem === visibleShelves.length + 1) {
-          openSearch();
-        } else if (focusedTopLineItem === visibleShelves.length + 2) {
-          openTab('settings');
-        }
-      } else {
-        handleSingSong();
-      }
-    },
-    { scope: 'screen' }
-  );
+  const openSettings = useCallback(() => openTab('settings'), [openTab]);
 
-  useAction(
-    'back',
-    () => {
-      if (focusedZone === 'topline') {
-        setFocusedZone('grid');
-      }
-    },
-    { scope: 'screen' }
-  );
-
-  useAction('secondary', () => toggleFavorite(), { scope: 'screen' });
-  useAction('search', openSearch, { scope: 'screen' });
-  useAction('options', () => cycleSort(), { scope: 'screen' });
-  useAction('random', () => handleRandom(), { scope: 'screen' });
-  useAction('menu', () => handleRandom(), { scope: 'screen' });
-  useAction('prev', () => prevShelf(), { scope: 'screen' });
-  useAction('next', () => nextShelf(), { scope: 'screen' });
-  useAction('jumpPrev', () => jumpSection(-1), { scope: 'screen' });
-  useAction('jumpNext', () => jumpSection(1), { scope: 'screen' });
-
-  // Wheel scrolling
-  const handleWheel = (e: React.WheelEvent) => {
-    setIsFastScrolling(true);
-    if (scrollEndTimerRef.current) clearTimeout(scrollEndTimerRef.current);
-    scrollEndTimerRef.current = setTimeout(() => {
-      setIsFastScrolling(false);
-    }, 200);
-
-    setScrollOffset((prev) => {
-      const maxScroll = Math.max(0, totalHeight + BOTTOM_FADE - getViewHeight());
-      return Math.max(0, Math.min(maxScroll, prev + e.deltaY));
-    });
-  };
-
-  const jumpLabel = isSectioned
-    ? currentSort.includes('A–Z')
-      ? 'A–Z'
-      : currentSort.includes('first')
-      ? 'Decade'
-      : 'Section'
-    : 'Page';
-
-  const hints: Hint[] =
-    focusedZone === 'topline'
-      ? [
-          { action: 'confirm', label: 'Select' },
-          { action: 'search', label: 'Search' },
-          { action: 'random', label: 'Random', onClick: handleRandom },
-          { action: 'options', label: 'Sort' },
-        ]
-      : [
-          { action: 'confirm', label: 'Sing' },
-          { action: 'secondary', label: 'Favorite' },
-          { action: 'search', label: 'Search' },
-          { action: 'random', label: 'Random', onClick: handleRandom },
-          { action: 'options', label: 'Sort' },
-          { actions: ['jumpPrev', 'jumpNext'], label: jumpLabel },
-        ];
-
-  if (typeof window !== 'undefined') {
-    (window as any).__libraryState = {
-      shelfIndex: visibleShelves.indexOf(activeShelf),
-      activeShelf,
-      sortIndex: SORT_STOPS.indexOf(currentSort),
-      currentSort,
-      totalSongs,
-      renderedTilesCount: visibleSongIndices.length,
-      songMap,
-      songs: Array.from(songMap.values()),
-      focusedIndex,
-      focusedCol,
-      focusedZone,
-      focusedTopLineItem,
-      handleSingSong,
-      handleRandom,
-      cycleSort,
-      selectShelf,
-    };
-  }
-
-  // Top line render
-  const renderTopLine = () => (
-    <div
-      style={{
-        width: '100%',
-        height: 52,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-      }}
-    >
-      <ShelfBar
-        shelves={visibleShelves}
-        activeShelf={activeShelf}
-        onSelectShelf={selectShelf}
-        focusedShelf={
-          focusedZone === 'topline' && focusedTopLineItem < visibleShelves.length
-            ? visibleShelves[focusedTopLineItem]
-            : null
-        }
-      />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        {/* Sort Button */}
-        <button
-          type="button"
-          data-action="sort"
-          data-focus-id="topline-sort"
-          className={cx(
-            'ah-topline-btn',
-            'ah-int',
-            focusedZone === 'topline' &&
-              focusedTopLineItem === visibleShelves.length &&
-              'ah-focused'
-          )}
-          onClick={cycleSort}
-          aria-label={`Sort: ${currentSort}`}
-        >
-          <Icon name="sort" size={24} />
-          <span>{currentSort}</span>
-        </button>
-
-        {/* Search Button */}
-        <button
-          type="button"
-          data-action="search"
-          data-focus-id="topline-search"
-          className={cx(
-            'ah-topline-icon-btn',
-            'ah-int',
-            focusedZone === 'topline' &&
-              focusedTopLineItem === visibleShelves.length + 1 &&
-              'ah-focused'
-          )}
-          onClick={openSearch}
-          aria-label="Search"
-        >
-          <Icon name="search" size={28} />
-        </button>
-
-        {/* Settings Button */}
-        <button
-          type="button"
-          data-action="settings"
-          data-focus-id="topline-settings"
-          className={cx(
-            'ah-topline-icon-btn',
-            'ah-int',
-            focusedZone === 'topline' &&
-              focusedTopLineItem === visibleShelves.length + 2 &&
-              'ah-focused'
-          )}
-          onClick={() => openTab('settings')}
-          aria-label="Settings"
-        >
-          <Icon name="gear" size={28} />
-        </button>
-      </div>
-    </div>
-  );
-
-  const topFade =
-    scrollOffset > 0
-      ? `transparent 0, transparent ${RING_BLEED + 24}px, #000 ${RING_BLEED + TOP_FADE_END}px`
-      : '#000 0';
-  const maskStyle = `linear-gradient(to bottom, ${topFade}, #000 calc(100% - ${BOTTOM_FADE}px), transparent 100%)`;
-
-  const prefersReducedMotion =
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const handleFocusChange = useCallback((index: number, col: number, scrollOffset: number) => {
+    setFocus({ index, col, scrollOffset });
+  }, []);
 
   return (
-    <div className="w-full h-full relative" data-screen-type="new-stage">
-      {/* Full-window screen color background */}
-      <ScreenColor color={focusedSong?.screen_color || null} />
-
-      <div className={cx('w-full h-full relative', topOverlay === 'search' && 'hidden')}>
-        <Screen variant="library" topLine={renderTopLine()} hints={hints}>
-        <div className="w-full h-full relative">
-          {/* Grid Viewport */}
-          <div
-            ref={gridContainerRef}
-            id="view"
-            data-ring-bleed
-            onWheel={handleWheel}
-            style={{
-              position: 'absolute',
-              left: -RING_BLEED,
-              top: -RING_BLEED,
-              width: 1224 + RING_BLEED * 2,
-              height: `calc(100% + ${RING_BLEED}px)`,
-              overflow: 'hidden',
-              WebkitMaskImage: maskStyle,
-              maskImage: maskStyle,
-            }}
-          >
-            <div
-              id="content"
-              style={{
-                position: 'absolute',
-                left: RING_BLEED,
-                top: RING_BLEED,
-                width: 1224,
-                height: totalHeight,
-                transform: `translateY(-${scrollOffset}px)`,
-                transition: prefersReducedMotion ? 'none' : 'transform 200ms cubic-bezier(.2,.8,.2,1)',
-              }}
-            >
-              {totalSongs === 0 ? (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    height: 400,
-                    fontSize: 24,
-                    color: 'var(--ink-muted)',
-                  }}
-                >
-                  {isScanning
-                    ? 'Scanning songs...'
-                    : activeShelf === 'All songs'
-                    ? 'No songs found'
-                    : 'No songs in this shelf'}
-                </div>
-              ) : (
-                <>
-                  {/* Virtualized Section labels and dividers */}
-                  {isSectioned &&
-                    visibleSections.map((sec, sIdx) => (
-                      <React.Fragment key={`sec-${sec.label}-${sec.firstIndex}`}>
-                        {sec.firstIndex > 0 && (
-                          <SectionDivider top={sec.y - 40} width={1220} style={{ left: 0 }} />
-                        )}
-                        <SectionLabel label={sec.label} top={sec.y} width={140} style={{ left: 0 }} />
-                      </React.Fragment>
-                    ))}
-
-                  {/* Virtualized Song Tiles */}
-                  {visibleSongIndices.map((idx) => {
-                    const pos = getSongPosition(idx);
-                    if (!pos) return null;
-                    const song = songMap.get(idx);
-                    const isFoc = focusedZone === 'grid' && focusedIndex === idx;
-
-                    return (
-                      <div
-                        key={`tile-${idx}`}
-                        data-tile-index={idx}
-                        data-song-id={song?.id}
-                        style={{
-                          position: 'absolute',
-                          left: pos.x,
-                          top: pos.y,
-                          width: tw,
-                        }}
-                      >
-                        {song ? (
-                          <SongTile
-                            song={song}
-                            focused={isFoc}
-                            width={tw}
-                            onClick={() => {
-                              setFocusedIndex(idx);
-                              setFocusedCol(pos.col);
-                              setFocusedZone('grid');
-                              handleSingSong(song);
-                            }}
-                            onMouseEnter={() => {
-                              if (device === 'mouse') {
-                                setFocusedIndex(idx);
-                                setFocusedCol(pos.col);
-                              }
-                            }}
-                            onToggleFavorite={() => toggleFavorite(song)}
-                          />
-                        ) : (
-                          <div
-                            className="ah-tile-skeleton"
-                            style={{
-                              width: tw,
-                              height: tw + 74,
-                              borderRadius: 'var(--radius-lg, 18px)',
-                              backgroundColor: 'rgba(255, 255, 255, 0.04)',
-                            }}
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Song Detail Card */}
-          <SongDetailCard
-            song={focusedSong}
-            detail={songDetail}
-            bestScore={songDetail?.best_score}
-            previewProgress={previewProgress}
-            isPlayingPreview={isPreviewPlaying}
-          />
-
-          {/* Jump / Sort Flash Label */}
-          <JumpFlash label={flashLabel} />
-        </div>
-      </Screen>
-      </div>
-
-      {/* Search overlay */}
+    <LibraryView
+      reduceMotion={settings.reduce_motion}
+      shelves={visibleShelves}
+      activeShelf={activeShelf}
+      sorts={availableSorts}
+      sortIndex={activeSortIndex}
+      currentSort={currentSort}
+      totalSongs={totalSongs}
+      sections={sections}
+      songMap={songMap}
+      isScanning={isScanning}
+      songDetail={songDetail}
+      searchOpen={topOverlay === 'search'}
+      previewPlaying={isPreviewPlaying}
+      previewProgress={previewProgress}
+      initialFocus={initialFocus}
+      focusRequest={focusRequest}
+      onSelectShelf={setActiveShelf}
+      onSortChange={(index) => setActiveSortIndex(index)}
+      onFocusChange={handleFocusChange}
+      onVisibleChange={setVisibleIndices}
+      onFastScrollChange={setIsFastScrolling}
+      onSing={handleSingSong}
+      onToggleFavorite={toggleFavorite}
+      onRandom={pickRandom}
+      onOpenSearch={openSearch}
+      onOpenSettings={openSettings}
+    >
       {topOverlay === 'search' && (
         <SearchOverlay
           onClose={popOverlay}
@@ -1268,6 +547,6 @@ export function LibraryScreen() {
           }}
         />
       )}
-    </div>
+    </LibraryView>
   );
 }

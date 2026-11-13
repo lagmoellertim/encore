@@ -1,0 +1,485 @@
+import React, { useRef, useLayoutEffect, useState, useCallback, useEffect } from 'react';
+import {
+  Screen,
+  SideNav,
+  Panel,
+  ScreenColor,
+  ConfirmDialog,
+  useInputDevice,
+} from '../../design-system';
+import { ScopeProvider } from '../../input';
+import type { AudioDeviceInfo, FreeInputTarget, LibraryFolderInfo, Mic, MicColor } from '../viewTypes';
+import type { FullSettings, SettingsPatch } from '../viewTypes';
+import { useSource, type Source } from '../../lib/source';
+import { useSettingsFocus, SECTIONS, type SettingsStart } from './useSettingsFocus';
+import { MicsSection } from './sections/MicsSection';
+import { AudioSection } from './sections/AudioSection';
+import { GameplaySection } from './sections/GameplaySection';
+import { DisplaySection } from './sections/DisplaySection';
+import { LibrarySection, formatFolderPath } from './sections/LibrarySection';
+import { AboutSection } from './sections/AboutSection';
+import { MicPageView } from './MicPageView';
+import { InputChooserView } from './InputChooserView';
+import { CalibrateLatencyView } from './CalibrateLatencyView';
+import type { CalibrationProgress } from './calibrationModel';
+
+/*
+ * Settings, drawn from props. The container (SettingsScreen) loads the data, talks to the app and plays
+ * the sounds; this View draws it, moves focus and reports what the player does through the callbacks.
+ * It imports no IPC, services, shell, audio or Tauri module (test-view-purity).
+ */
+
+export interface SettingsViewProps {
+  settings: FullSettings;
+  mics: Mic[];
+  /** Live level of every mic, by mic number. */
+  micLevels: Source<Record<number, number>>;
+  folders: LibraryFolderInfo[];
+  scanning: boolean;
+  scanCount: number;
+  appVersion: string;
+  /** Calibrate latency's progress. */
+  calibration: Source<CalibrationProgress>;
+  /** Live levels of the inputs, by interface id, then input number. */
+  inputLevels: Source<Record<string, Record<number, number>>>;
+  /** Where the screen starts, for workbench scenarios. The app resumes the session when this is absent. */
+  start?: SettingsStart;
+  /** Opens an overlay at first, for workbench scenarios. */
+  overlay?: 'chooser' | 'calibrate' | null;
+
+  onBack: () => void;
+  onNotify: (message: string, type?: 'warning') => void;
+  onChange: (patch: Partial<SettingsPatch>) => Promise<void>;
+  onMicColor: (number: number, color: MicColor) => void;
+  onMicGain: (number: number, gain: number) => void;
+  onMicLatency: (deviceId: string, ms: number, calibrated: boolean) => void;
+  onMicRemove: (number: number) => Promise<void>;
+  /** Listens to every mic while the Mics section is open. Returns the function that stops listening. */
+  onListenMics: () => () => void;
+  onLoadInputDevices: () => Promise<AudioDeviceInfo[]>;
+  onListenFreeInputs: (targets: FreeInputTarget[]) => () => void;
+  onFindVoice: () => Promise<{ device_id: string; channel: number } | null>;
+  onAddMic: (deviceId: string, channel: number) => Promise<number>;
+  onChangeInput: (micNumber: number, deviceId: string, channel: number) => Promise<void>;
+  onCalibrateOpen: () => void;
+  onCalibrateStart: (deviceIds: string[]) => void;
+  onCalibrateCancel: () => void;
+  onCalibrateSave: () => Promise<void>;
+  /** Asks for a folder; null when the player cancels. */
+  onPickFolder: () => Promise<string | null>;
+  /** Adds a folder to the library. Returns false when it could not be added. */
+  onAddFolder: (path: string) => Promise<boolean>;
+  /** Removes a folder. Returns the number of folders left, or null when it could not be removed. */
+  onRemoveFolder: (path: string) => Promise<number | null>;
+  onRescan: () => void;
+}
+
+export function SettingsView({
+  settings,
+  mics,
+  micLevels: micLevelsSource,
+  folders,
+  scanning,
+  scanCount,
+  appVersion,
+  calibration,
+  inputLevels,
+  start,
+  overlay,
+  onBack,
+  onNotify,
+  onChange,
+  onMicColor,
+  onMicGain,
+  onMicLatency,
+  onMicRemove,
+  onListenMics,
+  onLoadInputDevices,
+  onListenFreeInputs,
+  onFindVoice,
+  onAddMic,
+  onChangeInput,
+  onCalibrateOpen,
+  onCalibrateStart,
+  onCalibrateCancel,
+  onCalibrateSave,
+  onPickFolder,
+  onAddFolder,
+  onRemoveFolder,
+  onRescan,
+}: SettingsViewProps) {
+  const { device } = useInputDevice();
+  const isMouseMode = device === 'mouse';
+  const micLevels = useSource(micLevelsSource);
+
+  const rowsContainerRef = useRef<HTMLDivElement>(null);
+  const rowsInnerRef = useRef<HTMLDivElement>(null);
+  const [scrollOffset, setScrollOffset] = useState(0);
+
+  // Overlay states
+  const [chooserOpen, setChooserOpen] = useState(overlay === 'chooser');
+  const [chooserTargetMic, setChooserTargetMic] = useState<Mic | null>(null);
+  const [calibrateOpen, setCalibrateOpen] = useState(overlay === 'calibrate');
+  const [confirmFolder, setConfirmFolder] = useState<LibraryFolderInfo | null>(null);
+
+  const handleOpenAddMic = () => {
+    setChooserTargetMic(null);
+    setChooserOpen(true);
+  };
+
+  const handleOpenCalibrate = () => {
+    const hasConnected = mics.some((m) => m.status !== 'missing');
+    if (!hasConnected) {
+      onNotify('Add a mic first.', 'warning');
+    } else {
+      setChooserOpen(false);
+      setCalibrateOpen(true);
+    }
+  };
+
+  const {
+    selectedSection,
+    setSelectedSection,
+    zone,
+    setZone,
+    currentRowIndex,
+    setRowForSection,
+    activeMicNumber,
+    setActiveMicNumber,
+    hints,
+    helpTitle,
+    helpText,
+  } = useSettingsFocus({
+    start,
+    settings,
+    onSave: onChange,
+    onBack,
+    onNotify,
+    onMicColor,
+    onMicGain,
+    onMicLatency,
+    isMouseMode,
+    configuredMics: mics,
+    libraryFolders: folders,
+    scanning,
+    scanCount,
+    onOpenAddMic: handleOpenAddMic,
+    onOpenCalibrate: handleOpenCalibrate,
+    onOpenChooserForMic: () => {
+      const current = mics.find((m) => m.number === activeMicNumber);
+      if (current) {
+        setChooserTargetMic(current);
+        setChooserOpen(true);
+      }
+    },
+    onConfirmRemoveMic: () => {
+      // The MicPageView handles the ConfirmDialog internally, but if triggered via confirm:
+      const el = rowsInnerRef.current?.querySelector('.ah-setting.is-danger') as HTMLElement | null;
+      el?.click();
+    },
+    onOpenAddFolder: () => {
+      handleAddFolder();
+    },
+    onRescan,
+    onPromptRemoveFolder: (folder) => setConfirmFolder(folder),
+  });
+
+  const setRowForSectionRef = useRef<(sec: number, r: number) => void>(() => {});
+  setRowForSectionRef.current = setRowForSection;
+
+  const handleAddFolder = useCallback(async () => {
+    const chosen = await onPickFolder();
+    if (!chosen) return;
+
+    const isDuplicate = folders.some((f) => {
+      const normA = f.path.replace(/[\\/]+$/, '').toLowerCase();
+      const normB = chosen.replace(/[\\/]+$/, '').toLowerCase();
+      return normA === normB;
+    });
+    if (isDuplicate) {
+      onNotify('That folder is already in your library.');
+      return;
+    }
+
+    const count = folders.length;
+    const added = await onAddFolder(chosen);
+    if (added) setRowForSectionRef.current(4, count + 1);
+  }, [folders, onPickFolder, onAddFolder, onNotify]);
+
+  const handleConfirmRemoveFolder = useCallback(async () => {
+    if (!confirmFolder) return;
+    const target = confirmFolder;
+    setConfirmFolder(null);
+
+    const left = await onRemoveFolder(target.path);
+    if (left === null) return;
+
+    const removedIdx = folders.findIndex((f) => f.path === target.path);
+    const nextIdx = Math.min(removedIdx >= 0 ? removedIdx : 0, left);
+    setRowForSectionRef.current(4, nextIdx);
+  }, [confirmFolder, folders, onRemoveFolder]);
+
+  useEffect(() => {
+    (window as any).__settingsOpenChooser = (targetMic: Mic | null) => {
+      setChooserTargetMic(targetMic);
+      setChooserOpen(true);
+    };
+    (window as any).__settingsOpenMicPage = (micNumber: number) => {
+      setSelectedSection(0);
+      setActiveMicNumber(micNumber);
+      setZone('rows');
+      setRowForSection(0, 0);
+    };
+    (window as any).__settingsOpenCalibrate = () => {
+      setChooserOpen(false);
+      setCalibrateOpen(true);
+    };
+    (window as any).__settingsCloseCalibrate = () => {
+      setCalibrateOpen(false);
+    };
+    (window as any).__settingsCloseChooser = () => {
+      setChooserOpen(false);
+    };
+  }, [setSelectedSection, setZone, setRowForSection, setActiveMicNumber]);
+
+  // Mics section lease: active only while on Mics section (selectedSection === 0)
+  useEffect(() => {
+    if (selectedSection !== 0) return;
+    return onListenMics();
+    // onListenMics is stable for the container's lifetime
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSection]);
+
+  // Vertical scroll calculation for rows column (hover never scrolls)
+  useLayoutEffect(() => {
+    if (isMouseMode || zone !== 'rows') return;
+
+    const container = rowsContainerRef.current;
+    const inner = rowsInnerRef.current;
+    if (!container || !inner) return;
+
+    // Find the focused row element
+    const focusedEl = inner.querySelector('.ah-setting.is-focused') as HTMLElement | null;
+    if (!focusedEl) return;
+
+    const top = focusedEl.offsetTop;
+    const height = focusedEl.offsetHeight;
+    const bot = top + height;
+    const containerH = container.clientHeight;
+
+    setScrollOffset((currentY) => {
+      let y = currentY;
+      if (top - 24 < y) {
+        y = Math.max(0, top - 24);
+      }
+      if (bot + 24 > y + containerH) {
+        y = bot + 24 - containerH;
+      }
+      const maxY = Math.max(0, inner.scrollHeight - containerH);
+      return Math.max(0, Math.min(y, maxY));
+    });
+  }, [zone, currentRowIndex, selectedSection, isMouseMode, activeMicNumber]);
+
+  // Reset scroll when section or page changes
+  useEffect(() => {
+    setScrollOffset(0);
+  }, [selectedSection, activeMicNumber]);
+
+  const handleFocusRow = useCallback(
+    (index: number) => {
+      setZone('rows');
+      setRowForSection(selectedSection, index);
+    },
+    [selectedSection, setZone, setRowForSection]
+  );
+
+  const activeMic = mics.find((m) => m.number === activeMicNumber);
+  const isAnyOverlayOpen = chooserOpen || calibrateOpen || confirmFolder !== null;
+
+  return (
+    <ScopeProvider name="settings">
+      <div className="w-full h-full relative" data-screen="settings">
+        {/* Full-window background covering the stage */}
+        <ScreenColor color={null} reduceMotionSetting={settings.reduce_motion} />
+
+        <Screen
+          variant="reduced"
+          title="Settings"
+          onBack={onBack}
+          hints={isAnyOverlayOpen ? [] : hints}
+        >
+          <div className="ah-settings-body">
+            {/* Column 1: Sections SideNav */}
+            <div className="ah-settings-nav">
+              <SideNav
+                items={SECTIONS.map((s) => ({ label: s.label, icon: s.icon }))}
+                value={selectedSection}
+                focusedIndex={zone === 'nav' ? selectedSection : undefined}
+                onChange={(idx) => {
+                  setSelectedSection(idx);
+                  setZone('nav');
+                }}
+              />
+            </div>
+
+            {/* Column 2: Rows Column */}
+            <div ref={rowsContainerRef} className="ah-settings-rows">
+              <div
+                ref={rowsInnerRef}
+                className="ah-settings-rows-inner"
+                style={{
+                  transform: `translateY(-${scrollOffset}px)`,
+                }}
+              >
+                {selectedSection === 0 && (
+                  activeMic ? (
+                    <MicPageView
+                      mic={activeMic}
+                      allMics={mics}
+                      level={micLevels[activeMic.number] ?? 0}
+                      focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                      onFocusRow={handleFocusRow}
+                      onOpenChooser={() => {
+                        setChooserTargetMic(activeMic);
+                        setChooserOpen(true);
+                      }}
+                      onColorChange={(color) => onMicColor(activeMic.number, color)}
+                      onGainChange={(gain) => onMicGain(activeMic.number, gain)}
+                      onLatencyChange={(ms) => onMicLatency(activeMic.device_id, ms, activeMic.calibrated)}
+                      onRemove={() => onMicRemove(activeMic.number)}
+                      onMicRemoved={() => {
+                        setActiveMicNumber(null);
+                        const removedIdx = mics.findIndex((m) => m.number === activeMic.number);
+                        const nextIdx = Math.min(removedIdx, Math.max(0, mics.length - 2));
+                        setRowForSection(0, nextIdx);
+                      }}
+                    />
+                  ) : (
+                    <MicsSection
+                      mics={mics}
+                      micLevels={micLevels}
+                      focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                      onFocusRow={handleFocusRow}
+                      onOpenMicPage={(micNumber) => {
+                        setActiveMicNumber(micNumber);
+                        setRowForSection(0, 0);
+                        setZone('rows');
+                      }}
+                      onOpenAddMic={handleOpenAddMic}
+                      onOpenCalibrate={handleOpenCalibrate}
+                    />
+                  )
+                )}
+                {selectedSection === 1 && (
+                  <AudioSection
+                    settings={settings}
+                    focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                    onFocusRow={handleFocusRow}
+                    onSave={onChange}
+                  />
+                )}
+                {selectedSection === 2 && (
+                  <GameplaySection
+                    settings={settings}
+                    focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                    onFocusRow={handleFocusRow}
+                    onSave={onChange}
+                  />
+                )}
+                {selectedSection === 3 && (
+                  <DisplaySection
+                    settings={settings}
+                    focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                    onFocusRow={handleFocusRow}
+                    onSave={onChange}
+                  />
+                )}
+                {selectedSection === 4 && (
+                  <LibrarySection
+                    folders={folders}
+                    focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                    onFocusRow={handleFocusRow}
+                    scanning={scanning}
+                    scanCount={scanCount}
+                    onAddFolder={handleAddFolder}
+                    onRescan={onRescan}
+                    onRemoveFolder={(folder) => setConfirmFolder(folder)}
+                  />
+                )}
+                {selectedSection === 5 && <AboutSection version={appVersion} />}
+              </div>
+            </div>
+
+            {/* Column 3: Help Panel */}
+            <Panel className="ah-settings-help">
+              <h3
+                className="ah-text-label-l"
+                style={{ margin: 0, fontSize: 25, fontWeight: 800 }}
+              >
+                {helpTitle}
+              </h3>
+              <p
+                className="ah-text-body"
+                style={{
+                  margin: 0,
+                  fontSize: 22,
+                  lineHeight: 1.45,
+                  color: 'var(--ink-soft)',
+                }}
+              >
+                {helpText}
+              </p>
+            </Panel>
+          </div>
+        </Screen>
+
+        {/* Input Chooser Modal */}
+        <InputChooserView
+          isOpen={chooserOpen}
+          targetMic={chooserTargetMic}
+          configuredMics={mics}
+          loadDevices={onLoadInputDevices}
+          levels={inputLevels}
+          listenFreeInputs={onListenFreeInputs}
+          findVoice={onFindVoice}
+          onAddMic={onAddMic}
+          onChangeInput={onChangeInput}
+          onClose={() => setChooserOpen(false)}
+          onAdded={() => {
+            setZone('rows');
+            setRowForSection(0, mics.length);
+          }}
+          onChangedInput={() => {
+            // Updated input stays on mic page
+          }}
+        />
+
+        {/* Calibrate Latency Modal */}
+        <CalibrateLatencyView
+          isOpen={calibrateOpen}
+          progress={calibration}
+          configuredMics={mics}
+          micLevels={micLevelsSource}
+          onOpen={onCalibrateOpen}
+          onStart={onCalibrateStart}
+          onCancel={onCalibrateCancel}
+          onSave={onCalibrateSave}
+          onClose={() => setCalibrateOpen(false)}
+        />
+
+        {/* Confirm Remove Folder Modal */}
+        {confirmFolder && (
+          <ConfirmDialog
+            title="Remove folder"
+            message={`Remove ${formatFolderPath(confirmFolder.path).displayPath}? Its ${confirmFolder.song_count.toLocaleString('en')} songs leave the library. The files stay on disk.`}
+            confirmLabel="Remove folder"
+            cancelLabel="Cancel"
+            initialFocus="cancel"
+            onConfirm={handleConfirmRemoveFolder}
+            onCancel={() => setConfirmFolder(null)}
+          />
+        )}
+      </div>
+    </ScopeProvider>
+  );
+}

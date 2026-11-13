@@ -1,15 +1,18 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
-import type { SongSummary } from '../../types';
-import { useSettings } from '../../hooks/useSettings';
-import { getMediaUrlSync } from '../../services/api';
-import type { PlaybackClock } from './playbackClock';
+import type { SingSongSummary } from './singModel';
+import { getMediaUrlSync } from '../../lib/mediaUrl';
+import type { SingClock } from './singSource';
 
 export interface VideoBackdropProps {
-  summary: SongSummary;
+  summary: SingSongSummary;
   videoStreamUrl?: string | null;
   isPlaying?: boolean;
   /** The heard song position; each video frame shows when its time comes up on it. */
-  clock?: PlaybackClock;
+  clock?: SingClock;
+  /** The Settings "video default": false shows the cover or the background only. */
+  videoEnabled?: boolean;
+  /** The Settings "Reduce motion", on top of the system preference. */
+  reduceMotion?: boolean;
 }
 
 /** A decoded frame waiting for its song time. */
@@ -38,13 +41,18 @@ const UNKNOWN_BARS: FrameBars = { y: null, x: null };
 /** How often a frame is checked for baked-in black bars. */
 const BAR_CHECK_MS = 400;
 
-export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true, clock }: VideoBackdropProps) {
+export function VideoBackdrop({
+  summary,
+  videoStreamUrl,
+  isPlaying = true,
+  clock,
+  videoEnabled = true,
+  reduceMotion: reduceMotionSetting = false,
+}: VideoBackdropProps) {
   const clockRef = useRef(clock);
   clockRef.current = clock;
   // Frames arrive about 200 ms early with their song time, and wait here, oldest first.
   const queueRef = useRef<QueuedFrame[]>([]);
-  const { settings } = useSettings();
-  const videoEnabled = settings.video_default !== false;
 
   const coverUrl = useMemo(() => {
     return getMediaUrlSync(summary.cover) || null;
@@ -86,10 +94,10 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true, clock
     if (typeof window !== 'undefined' && window.matchMedia) {
       return (
         window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-        !!settings.reduce_motion
+        !!reduceMotionSetting
       );
     }
-    return !!settings.reduce_motion;
+    return !!reduceMotionSetting;
   });
   const reducedMotionRef = useRef(reducedMotion);
   reducedMotionRef.current = reducedMotion;
@@ -97,13 +105,13 @@ export function VideoBackdrop({ summary, videoStreamUrl, isPlaying = true, clock
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReducedMotion(mq.matches || !!settings.reduce_motion);
+    setReducedMotion(mq.matches || !!reduceMotionSetting);
     const handler = (e: MediaQueryListEvent) => {
-      setReducedMotion(e.matches || !!settings.reduce_motion);
+      setReducedMotion(e.matches || !!reduceMotionSetting);
     };
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
-  }, [settings.reduce_motion]);
+  }, [reduceMotionSetting]);
 
   // Expose performance stats for telemetry / testing
   useEffect(() => {

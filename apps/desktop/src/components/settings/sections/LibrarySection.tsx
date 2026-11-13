@@ -1,6 +1,6 @@
 import React from 'react';
 import { SettingRow, Icon, Notice } from '../../../design-system';
-import type { LibraryFolderInfo } from '../../../services/api';
+import type { LibraryFolderInfo } from '../../viewTypes';
 
 export interface LibrarySectionProps {
   folders: LibraryFolderInfo[];

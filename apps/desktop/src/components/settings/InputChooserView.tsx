@@ -6,40 +6,50 @@ import {
   Button,
   Icon,
   moveInputGrid,
-  meterLevel,
   type MicColor,
 } from '../../design-system';
 import { useAction } from '../../input';
-import {
-  inputDevicesList,
-  micsListen,
-  micsRelease,
-  micFirstVoice,
-  micAdd,
-  micSetInput,
-  type AudioDeviceInfo,
-  type Mic,
-  type FreeInputTarget,
-} from '../../services/api';
-import { events } from '../../ipc/bindings';
+import type { AudioDeviceInfo, FreeInputTarget, Mic } from '../viewTypes';
+import { useSource, type Source } from '../../lib/source';
 
-export interface InputChooserProps {
+export interface InputChooserViewProps {
   isOpen: boolean;
-  targetMic?: Mic | null; // null for "Add a mic", or a Mic object for "Change input"
+  /** null for "Add a mic", or the mic whose input is changed */
+  targetMic?: Mic | null;
   configuredMics: Mic[];
-  onClose: () => void;
+  /** Audio interfaces, asked for each time the chooser opens. */
+  loadDevices: () => Promise<AudioDeviceInfo[]>;
+  /** Live levels of the inputs, by interface id, then input number. Read while the chooser is open. */
+  levels: Source<Record<string, Record<number, number>>>;
+  /**
+   * Listens to the free inputs while the chooser is open. Returns the function that stops listening.
+   */
+  listenFreeInputs: (targets: FreeInputTarget[]) => () => void;
+  /** Listens to the free inputs for a voice. Resolves null when listening is not possible. Rejects on timeout. */
+  findVoice: () => Promise<{ device_id: string; channel: number } | null>;
+  /** Adds a mic on this input and returns its number. */
+  onAddMic: (deviceId: string, channel: number) => Promise<number>;
+  /** Moves a mic to this input. */
+  onChangeInput: (micNumber: number, deviceId: string, channel: number) => Promise<void>;
   onAdded?: (micNumber: number) => void;
   onChangedInput?: (micNumber: number) => void;
+  onClose: () => void;
 }
 
-export function InputChooser({
+export function InputChooserView({
   isOpen,
   targetMic,
   configuredMics,
-  onClose,
+  loadDevices,
+  levels: levelsSource,
+  listenFreeInputs,
+  findVoice,
+  onAddMic,
+  onChangeInput,
   onAdded,
   onChangedInput,
-}: InputChooserProps) {
+  onClose,
+}: InputChooserViewProps) {
   const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
   const [selectedDeviceIndex, setSelectedDeviceIndex] = useState(0);
   const [selectedChannel, setSelectedChannel] = useState(1);
@@ -48,24 +58,18 @@ export function InputChooser({
   const [isListening, setIsListening] = useState(false);
   const [foundText, setFoundText] = useState<string | null>(null);
   const [litChannel, setLitChannel] = useState<number | null>(null);
-  const [levels, setLevels] = useState<Record<number, number>>({});
 
-  const leaseIdRef = useRef<string | null>(null);
-  // Resolves with the lease once micsListen answers, so Find by singing works right after opening
-  const leaseReadyRef = useRef<Promise<string | null> | null>(null);
   const isListeningRef = useRef(false);
   isListeningRef.current = isListening;
 
   // Fetch audio input devices when opened
   useEffect(() => {
     if (!isOpen) return;
-    if ((window as any).__mockAudioDevices) {
-      setDevices((window as any).__mockAudioDevices);
-      return;
-    }
-    inputDevicesList().then((devs) => {
+    loadDevices().then((devs) => {
       setDevices(devs || []);
     }).catch(console.warn);
+    // loadDevices is stable for the container's lifetime
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   // Compute taken channels map for each device
@@ -131,6 +135,10 @@ export function InputChooser({
   const currentDevice = eligibleDevices[selectedDeviceIndex] as AudioDeviceInfo | undefined;
   const currentTotalInputs = currentDevice ? Math.max(1, currentDevice.max_channels) : 1;
 
+  // Levels of the interface on screen
+  const allLevels = useSource(levelsSource);
+  const levels: Record<number, number> = (currentDevice && allLevels[currentDevice.id]) || {};
+
   // Used map for current device
   const usedMap = useMemo<Record<number, MicColor>>(() => {
     if (!currentDevice) return {};
@@ -146,16 +154,10 @@ export function InputChooser({
     return currentTotalInputs - Object.keys(usedMap).length;
   }, [currentTotalInputs, usedMap]);
 
-  // Selected device ref for event listeners
-  const currentDevIdRef = useRef<string | undefined>(currentDevice?.id);
-  currentDevIdRef.current = currentDevice?.id;
-
-  // Start listening lease for all free inputs on open
+  // Start listening to every free input on open
   useEffect(() => {
     if (!isOpen || eligibleDevices.length === 0) return;
 
-    let unlisten: (() => void) | undefined;
-    let cancelOnCleanup: (() => void) | undefined;
     const freeTargets: FreeInputTarget[] = [];
     devices.forEach((d) => {
       const total = Math.max(1, d.max_channels);
@@ -166,52 +168,10 @@ export function InputChooser({
       }
     });
 
-    if (freeTargets.length > 0) {
-      let cancelled = false;
-      leaseReadyRef.current = micsListen({ mics: freeTargets, mode: 'level' })
-        .then((leaseId) => {
-          if (cancelled) {
-            micsRelease(leaseId).catch(console.warn);
-            return null;
-          }
-          leaseIdRef.current = leaseId;
-          return leaseId;
-        })
-        .catch((e) => {
-          console.warn(e);
-          return null;
-        });
-      cancelOnCleanup = () => {
-        cancelled = true;
-      };
-
-      events.micLevels
-        .listen((e) => {
-          const curId = currentDevIdRef.current;
-          if (!curId) return;
-          const map: Record<number, number> = {};
-          for (const item of e.payload) {
-            if (item.device_id === curId) {
-              map[item.channel] = meterLevel(item.rms);
-            }
-          }
-          setLevels(map);
-        })
-        .then((fn) => {
-          unlisten = fn;
-        })
-        .catch(console.warn);
-    }
-
-    return () => {
-      if (unlisten) unlisten();
-      cancelOnCleanup?.();
-      leaseReadyRef.current = null;
-      if (leaseIdRef.current) {
-        micsRelease(leaseIdRef.current).catch(console.warn);
-        leaseIdRef.current = null;
-      }
-    };
+    if (freeTargets.length === 0) return;
+    return listenFreeInputs(freeTargets);
+    // listenFreeInputs is stable for the container's lifetime
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, devices, eligibleDevices.length, isTaken]);
 
   // Stepping device
@@ -240,17 +200,17 @@ export function InputChooser({
     if (!currentDevice) return;
     try {
       if (targetMic) {
-        await micSetInput(targetMic.number, currentDevice.id, selectedChannel);
+        await onChangeInput(targetMic.number, currentDevice.id, selectedChannel);
         onChangedInput?.(targetMic.number);
       } else {
-        const micNum = await micAdd(currentDevice.id, selectedChannel, null);
+        const micNum = await onAddMic(currentDevice.id, selectedChannel);
         onAdded?.(micNum);
       }
       onClose();
     } catch (e) {
       console.warn('Failed to save mic input:', e);
     }
-  }, [currentDevice, selectedChannel, targetMic, onAdded, onChangedInput, onClose]);
+  }, [currentDevice, selectedChannel, targetMic, onAddMic, onChangeInput, onAdded, onChangedInput, onClose]);
 
   // Voice detection ("Find by singing")
   const handleToggleFindVoice = useCallback(async () => {
@@ -262,37 +222,39 @@ export function InputChooser({
     setIsListening(true);
     setFoundText(null);
 
-    const leaseId = leaseIdRef.current ?? (await leaseReadyRef.current);
-    if (!leaseId) {
-      setIsListening(false);
-      setFoundText("Can't listen to the inputs right now. Choose the input instead.");
-      return;
-    }
-
+    let res: { device_id: string; channel: number } | null;
     try {
-      const res = await micFirstVoice(leaseId, 10000, []);
-      if (!isListeningRef.current) return; // User stopped listening in the meantime
-
-      setIsListening(false);
-      // Find the device in eligibleDevices
-      const devIdx = eligibleDevices.findIndex((d) => d.id === res.device_id);
-      if (devIdx >= 0) {
-        setSelectedDeviceIndex(devIdx);
-        setSelectedChannel(res.channel);
-        setLitChannel(res.channel);
-        const devName = eligibleDevices[devIdx].display_name || eligibleDevices[devIdx].name;
-        setFoundText(`Found ${devName} · Input ${res.channel}`);
-        setZone('buttons');
-        setButtonIndex(1); // Focus primary button
-      }
+      res = await findVoice();
     } catch (e) {
       // Timed out with no voice, or the lease was released
       if (isListeningRef.current) {
         setIsListening(false);
         setFoundText('No voice heard. Sing a little louder, or choose the input.');
       }
+      return;
     }
-  }, [isListening, eligibleDevices]);
+
+    if (!res) {
+      setIsListening(false);
+      setFoundText("Can't listen to the inputs right now. Choose the input instead.");
+      return;
+    }
+
+    if (!isListeningRef.current) return; // User stopped listening in the meantime
+
+    setIsListening(false);
+    // Find the device in eligibleDevices
+    const devIdx = eligibleDevices.findIndex((d) => d.id === res!.device_id);
+    if (devIdx >= 0) {
+      setSelectedDeviceIndex(devIdx);
+      setSelectedChannel(res.channel);
+      setLitChannel(res.channel);
+      const devName = eligibleDevices[devIdx].display_name || eligibleDevices[devIdx].name;
+      setFoundText(`Found ${devName} · Input ${res.channel}`);
+      setZone('buttons');
+      setButtonIndex(1); // Focus primary button
+    }
+  }, [isListening, eligibleDevices, findVoice]);
 
   // Input actions (scope: 'input-chooser')
   useAction(
@@ -450,7 +412,7 @@ export function InputChooser({
                 ? foundText
                 : isListening
                 ? 'Sing into the mic you want to add.'
-                : '\u00A0'}
+                : ' '}
             </p>
 
             {/* Buttons Row */}

@@ -1,21 +1,16 @@
-import { useEffect, useRef, useCallback, type MutableRefObject } from 'react';
-import type { PlaybackClock } from './playbackClock';
+import { useEffect, useRef, useCallback } from 'react';
 import { PitchTrail, TRAIL_SECONDS, traceSmooth, withAlpha } from './pitchTrail';
 import type { SingLayout, LaneLayout } from './singLayout';
-import type { ProcessedPitchFrame, Song, Line } from '../../types';
+import type { SingSource } from './singSource';
+import type { SingSong, SingLine } from './singModel';
 import { micColor, type MicColor } from '../../design-system/lib';
-import { useSettings } from '../../hooks/useSettings';
 import { displaySyllable } from './lyricText';
 
 export interface HighwayCanvasProps {
   layout: SingLayout;
-  song: Song;
-  /** Read once per drawn frame, so notes move at the display's own rate. */
-  clock: PlaybackClock;
-  /** Latest pitch frame per mic, read once per drawn frame. */
-  framesRef: MutableRefObject<Record<number, ProcessedPitchFrame>>;
-  /** Every pitch frame per mic since the last drawn frame; emptied when drawn. */
-  frameLogRef: MutableRefObject<Record<number, ProcessedPitchFrame[]>>;
+  song: SingSong;
+  /** The clock (read once per drawn frame, so notes move at the display's own rate) and the pitch frames. */
+  source: SingSource;
   missingMics?: Set<number>;
   keyShift?: number;
   reduceMotion?: boolean;
@@ -282,23 +277,21 @@ function drawLaneBadge(
 export function HighwayCanvas({
   layout,
   song,
-  clock,
-  framesRef,
-  frameLogRef,
+  source,
   missingMics,
   keyShift = 0,
   reduceMotion,
 }: HighwayCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const { settings } = useSettings();
 
   const prefersReduced =
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-  const isReducedMotion = reduceMotion ?? Boolean(settings.reduce_motion || prefersReduced);
+  // The Settings "Reduce motion" comes in as a prop. Without it the system preference decides.
+  const isReducedMotion = reduceMotion ?? Boolean(prefersReduced);
 
   // References for state preserved across frames
-  const prevPosMsRef = useRef<number>(clock.now());
+  const prevPosMsRef = useRef<number>(source.clock.now());
   const prevKeyShiftRef = useRef<number>(keyShift);
   const hitsRef = useRef<Map<string, Map<number, Array<[number, number]>>>>(new Map());
   const trailsRef = useRef<Map<number, PitchTrail>>(new Map());
@@ -322,7 +315,7 @@ export function HighwayCanvas({
 
   const updateWindow = (
     partIndex: number,
-    lines: Line[],
+    lines: SingLine[],
     posMs: number,
     dt: number,
     shift: number
@@ -364,8 +357,8 @@ export function HighwayCanvas({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      const positionMs = clock.now();
-      const frames = framesRef.current;
+      const positionMs = source.clock.now();
+      const frames = source.frames.latest();
       const posSec = positionMs / 1000;
 
       // Reset or trim on seek / key change / restart
@@ -438,8 +431,7 @@ export function HighwayCanvas({
       }
 
       // Update trails from every frame that arrived since the last drawn frame
-      const frameLog = frameLogRef.current;
-      frameLogRef.current = {};
+      const frameLog = source.frames.drain();
       for (const micStr of Object.keys(frameLog)) {
         const micNum = Number(micStr);
         if (!missingMics?.has(micNum) && !trailsRef.current.has(micNum)) {
@@ -728,7 +720,7 @@ export function HighwayCanvas({
     },
     // Position and pitch frames are read inside, so the loop below is started once and never
     // torn down by playback updates (which used to add extra draws outside the display's frames).
-    [layout, song, clock, framesRef, frameLogRef, missingMics, keyShift, isReducedMotion]
+    [layout, song, source, missingMics, keyShift, isReducedMotion]
   );
 
   // Hidden-window fallback loop: when document.hidden is true, requestAnimationFrame

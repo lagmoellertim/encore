@@ -22,7 +22,16 @@ import {
   useMicListening,
 } from '../../services/api';
 import type { Rating } from '../../design-system/lib';
+import { useSource, type Source } from '../../lib/source';
 import { PlaybackClock } from './playbackClock';
+import {
+  createSingSource,
+  type AutoPauseState,
+  type SingerRatingState,
+  type SingSource,
+} from './singSource';
+
+export type { AutoPauseState, SingerRatingState } from './singSource';
 import type {
   Difficulty,
   ProcessedPitchFrame,
@@ -30,18 +39,6 @@ import type {
   SingSlotConfig,
   SingTimeline,
 } from '../../types';
-
-export interface SingerRatingState {
-  rating: Rating | null;
-  untilMs: number;
-  id: number;
-  silent?: boolean;
-}
-
-export type AutoPauseState =
-  | { type: 'mic'; micNumber: number; micName?: string; isBack: boolean }
-  | { type: 'output' }
-  | null;
 
 export interface SingSessionState {
   positionMs: number;
@@ -68,28 +65,44 @@ export interface SingSessionState {
   guideVocal: boolean;
 }
 
+/** A setter with the shape of a useState setter that writes to a source. */
+function sourceSetter<T>(target: Source<T>) {
+  return (next: T | ((prev: T) => T)) => {
+    target.set(typeof next === 'function' ? (next as (prev: T) => T)(target.get()) : next);
+  };
+}
+
 export function useSingSession(setup: SingSetup) {
   const { settings } = useSettings();
   const { finishSinging, exitSinging } = useShell();
 
-  const [positionMs, setPositionMs] = useState<number>(0);
-  const [durationMs, setDurationMs] = useState<number>(
-    setup.song.total_duration_ms || setup.summary.duration_ms || 0
-  );
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [finished, setFinished] = useState<boolean>(false);
   const [vocalVolume, setVocalVolume] = useState<number>(
     settings.guide_vocal_volume !== undefined ? settings.guide_vocal_volume : 0.5
   );
-  const [scores, setScores] = useState<Record<number, { score: number; combo: number }>>({});
-  const [ratings, setRatings] = useState<Record<number, SingerRatingState>>({});
-  const framesRef = useRef<Record<number, ProcessedPitchFrame>>({});
-  const frameLogRef = useRef<Record<number, ProcessedPitchFrame[]>>({});
   const clockRef = useRef<PlaybackClock>(null as unknown as PlaybackClock);
   if (!clockRef.current) clockRef.current = new PlaybackClock();
   const clock = clockRef.current;
+  // Position, duration, paused, pitch frames, scores and ratings live in the session's source, which
+  // the Views read. The setters below keep the names the handlers use.
+  const sourceRef = useRef<SingSource>(null as unknown as SingSource);
+  if (!sourceRef.current) {
+    sourceRef.current = createSingSource(
+      clock,
+      setup.song.total_duration_ms || setup.summary.duration_ms || 0
+    );
+  }
+  const source = sourceRef.current;
+  const positionMs = useSource(source.position);
+  const durationMs = useSource(source.duration);
+  const isPaused = useSource(source.paused);
+  const setPositionMs = sourceSetter(source.position);
+  const setDurationMs = sourceSetter(source.duration);
+  const setIsPaused = sourceSetter(source.paused);
+  const setScores = sourceSetter(source.scores);
+  const setRatings = sourceSetter(source.ratings);
   const [missingMics, setMissingMics] = useState<Set<number>>(new Set());
-  const [isPaused, setIsPaused] = useState<boolean>(false);
   const [autoPauseState, setAutoPauseState] = useState<AutoPauseState>(null);
   const [countUntilMs, setCountUntilMs] = useState<number | null>(null);
   const [keyShift, setKeyShift] = useState<number>(setup.transposition || 0);
@@ -305,8 +318,7 @@ export function useSingSession(setup: SingSetup) {
     setCountUntilMs(null);
     setScores({});
     setRatings({});
-    framesRef.current = {};
-    frameLogRef.current = {};
+    source.frames.reset();
     setIsPaused(false);
     setIsPlaying(true);
     setAutoPauseState(null);
@@ -446,11 +458,7 @@ export function useSingSession(setup: SingSetup) {
 
     listenSingFrame((event) => {
       if (!active) return;
-      framesRef.current = { ...framesRef.current, [event.mic_number]: event.frame };
-      const log = (frameLogRef.current[event.mic_number] ??= []);
-      log.push(event.frame);
-      // Bounded while nothing draws (about 2.7 s of frames).
-      if (log.length > 256) log.splice(0, log.length - 256);
+      source.frames.push(event.mic_number, event.frame);
       if (event.frame.is_voicing) {
         setRatings((prev) => {
           const cur = prev[event.mic_number];
@@ -620,11 +628,8 @@ export function useSingSession(setup: SingSetup) {
     isPlaying,
     finished,
     vocalVolume,
-    scores,
-    ratings,
     clock,
-    framesRef,
-    frameLogRef,
+    source,
     missingMics,
     isPaused,
     autoPauseState,

@@ -203,7 +203,8 @@ const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, ops, getZo
           </div>
         ) : null}
       </div>
-      <div className="wb-frame-body" style={{ top: LABEL_H }}>
+      {/* inert: canvas frames take no input, and nothing inside them can take focus and scroll the canvas. */}
+      <div className="wb-frame-body" style={{ top: LABEL_H }} inert>
         {visible && resolved.missing ? (
           <div className="wb-missing">
             The idea for this frame no longer exists. Open another idea, or unpin the frame.
@@ -240,7 +241,15 @@ export function Canvas({ prototypes, layout, view, onView, ops }: CanvasProps) {
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
-    return () => observer.disconnect();
+    // Pan and zoom live in the view, never in the element's scroll position: undo any native scroll.
+    const unscroll = () => {
+      if (el.scrollLeft || el.scrollTop) el.scrollTo(0, 0);
+    };
+    el.addEventListener('scroll', unscroll);
+    return () => {
+      observer.disconnect();
+      el.removeEventListener('scroll', unscroll);
+    };
   }, []);
 
   // The first time the canvas has a size and no view yet, show everything.

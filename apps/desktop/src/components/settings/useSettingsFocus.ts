@@ -1,16 +1,8 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useAction } from '../../input';
-import { useShell } from '../../shell/ShellContext';
 import { stepMicColor, useInputDevice, type Hint, type IconName } from '../../design-system';
-import type { FullSettings } from '../../hooks/useSettings';
-import { gameSound } from '../../audio/gameAudio';
-import {
-  micSetColor,
-  micSetGain,
-  deviceSetLatency,
-  type Mic,
-  type LibraryFolderInfo,
-} from '../../services/api';
+import type { FullSettings, SettingsPatch } from '../viewTypes';
+import type { LibraryFolderInfo, Mic, MicColor } from '../viewTypes';
 import { formatFolderPath } from './sections/LibrarySection';
 
 export interface SectionDef {
@@ -79,9 +71,22 @@ const sessionRowMemory: Record<number, number> = {
   5: 0,
 };
 
+/** Where the screen starts. Without it, the app resumes where the session left off. */
+export interface SettingsStart {
+  section: number;
+  micNumber?: number | null;
+}
+
 export interface UseSettingsFocusOptions {
+  start?: SettingsStart;
   settings: FullSettings;
-  onSave: (patch: any) => Promise<void>;
+  /** Saves a settings change. The container plays the sounds that go with it. */
+  onSave: (patch: Partial<SettingsPatch>) => Promise<void>;
+  onBack: () => void;
+  onNotify: (message: string, type?: 'warning') => void;
+  onMicColor: (number: number, color: MicColor) => void;
+  onMicGain: (number: number, gain: number) => void;
+  onMicLatency: (deviceId: string, ms: number, calibrated: boolean) => void;
   isMouseMode: boolean;
   configuredMics: Mic[];
   libraryFolders: LibraryFolderInfo[];
@@ -97,8 +102,14 @@ export interface UseSettingsFocusOptions {
 }
 
 export function useSettingsFocus({
+  start,
   settings,
   onSave,
+  onBack,
+  onNotify,
+  onMicColor,
+  onMicGain,
+  onMicLatency,
   isMouseMode,
   configuredMics,
   libraryFolders,
@@ -112,13 +123,14 @@ export function useSettingsFocus({
   onRescan,
   onPromptRemoveFolder,
 }: UseSettingsFocusOptions) {
-  const { openTab, addToast } = useShell();
   const { device } = useInputDevice();
 
-  const [selectedSection, setSelectedSectionState] = useState<number>(() => sessionSelectedSection);
-  const [zone, setZoneState] = useState<FocusZone>(() => sessionZone);
-  const [rowMemory, setRowMemory] = useState<Record<number, number>>(() => ({ ...sessionRowMemory }));
-  const [activeMicNumber, setActiveMicNumber] = useState<number | null>(null);
+  const [selectedSection, setSelectedSectionState] = useState<number>(() => start?.section ?? sessionSelectedSection);
+  const [zone, setZoneState] = useState<FocusZone>(() => (start ? 'rows' : sessionZone));
+  const [rowMemory, setRowMemory] = useState<Record<number, number>>(() =>
+    start ? { ...sessionRowMemory, [start.section]: 0 } : { ...sessionRowMemory }
+  );
+  const [activeMicNumber, setActiveMicNumber] = useState<number | null>(() => start?.micNumber ?? null);
 
   // If active mic is removed, return to mic list
   useEffect(() => {
@@ -131,9 +143,10 @@ export function useSettingsFocus({
     setSelectedSectionState((prev) => {
       const next = typeof sec === 'function' ? sec(prev) : sec;
       sessionSelectedSection = next;
-      setActiveMicNumber(null);
       return next;
     });
+    // Outside the updater: a deferred updater would clear a mic set in the same batch (the mic page)
+    setActiveMicNumber(null);
   }, []);
 
   const setZone = useCallback((z: FocusZone | ((prev: FocusZone) => FocusZone)) => {
@@ -327,21 +340,21 @@ export function useSettingsFocus({
             .map((m) => m.color);
           const nextCol = stepMicColor(currentMic.color, delta, taken);
           if (nextCol !== currentMic.color) {
-            micSetColor(currentMic.number, nextCol).catch(console.warn);
+            onMicColor(currentMic.number, nextCol);
           }
         } else if (currentRowIndex === 2) {
           // Input level
           const currentGain = Math.round(currentMic.gain * 100);
           const nextGain = Math.max(10, Math.min(200, currentGain + delta * 10));
           if (nextGain !== currentGain) {
-            micSetGain(currentMic.number, nextGain / 100).catch(console.warn);
+            onMicGain(currentMic.number, nextGain / 100);
           }
         } else if (currentRowIndex === 3) {
           // Latency
           const currentMs = currentMic.latency_ms;
           const nextMs = Math.max(0, Math.min(300, currentMs + delta * 5));
           if (nextMs !== currentMs) {
-            deviceSetLatency(currentMic.device_id, nextMs, currentMic.calibrated).catch(console.warn);
+            onMicLatency(currentMic.device_id, nextMs, currentMic.calibrated);
           }
         }
       } else if (selectedSection === 1) {
@@ -357,7 +370,6 @@ export function useSettingsFocus({
           const next = Math.max(0, Math.min(100, current + delta * 10));
           if (next !== current) {
             onSave({ ui_sfx_volume: next / 100 });
-            gameSound.playNavigate();
           }
         }
       } else if (selectedSection === 2) {
@@ -379,7 +391,7 @@ export function useSettingsFocus({
         }
       }
     },
-    [selectedSection, currentRowIndex, currentRows, settings, onSave, activeMicNumber, configuredMics]
+    [selectedSection, currentRowIndex, currentRows, settings, onSave, activeMicNumber, configuredMics, onMicColor, onMicGain, onMicLatency]
   );
 
   const confirmRow = useCallback(() => {
@@ -406,7 +418,7 @@ export function useSettingsFocus({
             // Calibrate latency
             const hasConnected = configuredMics.some((m) => m.status !== 'missing');
             if (!hasConnected) {
-              addToast('Add a mic first.', { type: 'warning' });
+              onNotify('Add a mic first.', 'warning');
             } else {
               onOpenCalibrate();
             }
@@ -469,7 +481,10 @@ export function useSettingsFocus({
     onOpenAddFolder,
     onRescan,
     setRowForSection,
-    addToast,
+    onNotify,
+    onMicColor,
+    onMicGain,
+    onMicLatency,
   ]);
 
   // Actions
@@ -539,7 +554,7 @@ export function useSettingsFocus({
       } else if (zone === 'rows') {
         setZone('nav');
       } else if (zone === 'nav') {
-        openTab('library');
+        onBack();
       }
     },
     { scope: 'settings' }

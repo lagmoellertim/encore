@@ -1,0 +1,288 @@
+/**
+ * The data shapes the Views draw from, written out so that no View imports ipc/ (test-view-purity).
+ * Each is structurally the generated type of the same name in ipc/bindings.ts (FullSettings is the
+ * app's settings shape from hooks/useSettings). Containers pass the generated values in, and their
+ * types must stay assignable, so a change on the Rust side breaks the container's compile instead of drifting.
+ */
+
+export type AudioDeviceInfo = {
+	id: string,
+	name: string,
+	display_name: string,
+	default: boolean,
+	max_channels: number,
+};
+
+export type BestScoreInfo = {
+	score: number,
+	singer_name: string | null,
+	rating: string,
+	played_at: number,
+};
+
+export type BpmChange = {
+	beat: number,
+	bpm: number,
+};
+
+export type ConfirmButton = "auto" | "bottom" | "right";
+
+export type DeviceCalibrationResult = {
+	device_id: string,
+	median_ms: number | null,
+	clicks_heard: number,
+	spread_ms: number | null,
+	good: boolean,
+	reason: string | null,
+};
+
+export type Difficulty = "easy" | "normal" | "medium" | "hard" | "strict";
+
+export type FreeInputTarget = {
+	device_id: string,
+	channel: number,
+};
+
+export type GetReadyPart = {
+	part_index: number,
+	name_from_file: string | null,
+	voice_label: VoiceLabel | null,
+};
+
+export type GetReadySlot = {
+	mic_number: number,
+	part_index: number,
+	singer: string | null,
+	difficulty: Difficulty,
+};
+
+export type LaneMode = "part" | "mic";
+
+export type LibraryFolderInfo = {
+	path: string,
+	song_count: number,
+	is_default: boolean,
+};
+
+export type LibrarySection = {
+	label: string,
+	offset: number,
+	count: number,
+};
+
+export type Line = {
+	notes: Note[],
+	start_beat: number,
+	end_beat: number,
+	start_ms: number,
+	end_ms: number,
+};
+
+export type Mic = {
+	number: number,
+	device_id: string,
+	device_name: string,
+	channel: number,
+	gain: number,
+	color: MicColor,
+	connected: boolean,
+	status: MicStatus,
+	latency_ms: number,
+	calibrated: boolean,
+};
+
+export type MicColor = "red" | "blue" | "green" | "yellow" | "orange" | "purple" | "pink" | "cyan" | "white" | "grey" | "mint" | "magenta";
+
+export type MicStatus = "connected" | "missing" | "needs_identifying";
+
+export type Note = {
+	note_type: NoteType,
+	start_beat: number,
+	duration_beats: number,
+	pitch: number,
+	lyric: string,
+	start_ms: number,
+	duration_ms: number,
+	end_ms: number,
+};
+
+export type NoteType = 
+/**  Regular note ':' */
+"Regular" | 
+/**  Golden note '*' - scores bonus points */
+"Golden" | 
+/**  Freestyle note 'F' - no pitch check, can sing anything */
+"Freestyle" | 
+/**  Rap note 'R' */
+"Rap" | 
+/**  Golden rap note 'G' */
+"RapGolden";
+
+export type PadButton = "south" | "bottom" | "a" | "east" | "right_face" | "b" | "west" | "left_face" | "x" | "north" | "top_face" | "y" | "lb" | "l1" | "rb" | "r1" | "lt" | "l2" | "rt" | "r2" | "view" | "select" | "share" | "options" | "menu" | "start" | "up" | "dpad_up" | "down" | "dpad_down" | "left" | "dpad_left" | "right" | "dpad_right" | "r_stick_up" | "r_stick_down";
+
+export type PadDeviceInfo = {
+	id: string,
+	family: PadFamily,
+	name: string,
+};
+
+export type PadFamily = "xbox" | "playstation" | "nintendo" | "steam" | "generic";
+
+export type SettingsPatch = {
+	video_default: boolean | null,
+	reduce_motion: boolean | null,
+	confirm_button: ConfirmButton | null,
+	ui_sfx_volume: number | null,
+	line_ratings: boolean | null,
+	music_volume: number | null,
+	guide_vocal_volume: number | null,
+	lane_mode: LaneMode | null,
+	window_mode: WindowMode | null,
+};
+
+export type SingSlotConfig = {
+	mic_number: number,
+	part_index: number,
+	difficulty: Difficulty,
+	singer: Singer,
+};
+
+export type Singer = { type: "anonymous" } | { type: "named"; name: string; profile_id: string | null; is_guest: boolean };
+
+export type Song = {
+	header: SongHeader,
+	parts: SongPart[],
+	total_duration_ms: number,
+	min_pitch: number,
+	max_pitch: number,
+	is_duet: boolean,
+	warnings: string[],
+};
+
+export type SongDetail = {
+	song: SongRecord,
+	best_score: BestScoreInfo | null,
+	is_favorite: boolean,
+	warnings: string[],
+	play_count: number,
+};
+
+export type SongHeader = {
+	version: string | null,
+	title: string,
+	artist: string,
+	mp3: string,
+	vocals: string | null,
+	instrumental: string | null,
+	bpm: number,
+	gap: number,
+	cover: string | null,
+	background: string | null,
+	video: string | null,
+	videogap: number | null,
+	genre: string | null,
+	year: number | null,
+	language: string | null,
+	edition: string | null,
+	creator: string | null,
+	start: number | null,
+	end: number | null,
+	preview: number | null,
+	medley_start_beat: number | null,
+	medley_end_beat: number | null,
+	relative: boolean,
+	bpm_changes: BpmChange[],
+	p1_name: string | null,
+	p2_name: string | null,
+	p3_name: string | null,
+};
+
+export type SongPart = {
+	name: string,
+	is_name_from_file?: boolean,
+	lines: Line[],
+};
+
+export type SongRecord = {
+	id: string,
+	notes_fingerprint: string,
+	meta_key: string,
+	folder: string,
+	txt_path: string,
+	title: string,
+	artist: string,
+	year: number | null,
+	genre: string | null,
+	language: string | null,
+	edition: string | null,
+	duration_ms: number,
+	parts: number,
+	is_duet: boolean,
+	has_video: boolean,
+	has_golden: boolean,
+	has_vocals_stem: boolean,
+	preview_start_ms: number | null,
+	cover_path: string | null,
+	audio_path: string,
+	video_path: string | null,
+	txt_mtime: number,
+	added_at: number,
+	broken_reason: string | null,
+	status: SongStatus,
+	missing_since: number | null,
+	duplicate_of: string | null,
+	creator: string | null,
+	p1_name: string | null,
+	p2_name: string | null,
+	screen_color: string | null,
+	sort_title: string | null,
+	sort_artist: string | null,
+};
+
+export type SongStatus = "ok" | "missing" | "duplicate";
+
+export type SongSummary = {
+	id: string,
+	path: string,
+	title: string,
+	artist: string,
+	bpm: number,
+	duration_ms: number,
+	cover: string | null,
+	video: string | null,
+	mp3: string | null,
+	vocals: string | null,
+	preview_mp3: string | null,
+	preview_start_ms: number | null,
+	genre: string | null,
+	year: number | null,
+	language: string | null,
+	edition: string | null,
+	has_video: boolean,
+	note_count: number,
+	has_golden_notes: boolean,
+	is_duet: boolean,
+	p1_name: string | null,
+	p2_name: string | null,
+	is_favorite: boolean,
+	broken_reason: string | null,
+	screen_color: string | null,
+	title_matches?: ([number, number])[],
+	artist_matches?: ([number, number])[],
+};
+
+export type VoiceLabel = "higher" | "lower" | "highest" | "middle" | "lowest";
+
+export type WindowMode = "windowed" | "fullscreen";
+
+export type FullSettings = {
+  video_default: boolean;
+  reduce_motion: boolean;
+  confirm_button: ConfirmButton;
+  ui_sfx_volume: number;
+  line_ratings: boolean;
+  music_volume: number;
+  guide_vocal_volume: number;
+  lane_mode: LaneMode;
+  window_mode: WindowMode;
+};

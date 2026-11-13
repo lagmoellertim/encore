@@ -2,7 +2,7 @@ import { memo, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type HTMLAt
 import { clamp, cx, micColor, type MicColor, type MicNumber, type Song, type SongArtSpec } from '../lib';
 import { Icon, type IconProps } from './foundations';
 import type { SongSummary, SongDetail, BestScoreInfo } from '../../types';
-import { getMediaUrlSync } from '../../services/api';
+import { getMediaUrlSync } from '../../lib/mediaUrl';
 
 export interface SongArtProps {
   art?: SongArtSpec;
