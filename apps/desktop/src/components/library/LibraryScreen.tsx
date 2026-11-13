@@ -15,6 +15,7 @@ import {
 import { events } from '../../ipc/bindings';
 import { SearchOverlay, clearSearchSession } from '../search/SearchOverlay';
 import { useAudioPreview } from '../../hooks/useAudioPreview';
+import { useSettings } from '../../hooks/useSettings';
 import { createSource } from '../../lib/source';
 import { LibraryView, type LibraryViewData } from './LibraryView';
 import { SORT_STOPS } from './libraryGrid';
@@ -84,6 +85,7 @@ interface FocusState {
 
 export function LibraryScreen() {
   const { openGetReady, openTab, addToast, topOverlay, pushOverlay, popOverlay } = useShell();
+  const { settings } = useSettings();
 
   const [shelfCounts, setShelfCounts] = useState<Record<string, number>>({});
   const [activeShelf, setActiveShelf] = useState<string>(sessionMemory.activeShelf);
@@ -510,6 +512,7 @@ export function LibraryScreen() {
 
   return (
     <LibraryView
+      reduceMotion={settings.reduce_motion}
       shelves={visibleShelves}
       activeShelf={activeShelf}
       sorts={availableSorts}

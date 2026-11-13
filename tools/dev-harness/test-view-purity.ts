@@ -88,12 +88,44 @@ function check(view: string, problems: string[], seen: Set<string>): void {
   }
 }
 
+/** Design-system components are drawn by Views, so they must not read settings or devices either. */
+const DESIGN_SYSTEM = path.join(SRC, 'design-system');
+const FORBIDDEN_IN_DESIGN_SYSTEM = [/^hooks\/useSettings(\.|$)/, /^hooks\/useAudioPreview(\.|$)/, /^services(\/|$)/, /^audio(\/|$)/];
+
+function checkDesignSystem(file: string, problems: string[]): void {
+  for (const spec of importsOf(file)) {
+    if (FORBIDDEN_PACKAGE.test(spec.specifier)) {
+      problems.push(`${path.relative(repoRoot, file)}:${spec.line} imports ${spec.specifier}`);
+      continue;
+    }
+    if (!spec.specifier.startsWith('.')) continue;
+    const target = resolveRelative(file, spec.specifier) ?? path.resolve(path.dirname(file), spec.specifier);
+    const rel = path.relative(SRC, target).split(path.sep).join('/');
+    if (!rel.startsWith('..') && FORBIDDEN_IN_DESIGN_SYSTEM.some((re) => re.test(rel))) {
+      problems.push(`${path.relative(repoRoot, file)}:${spec.line} imports ${spec.specifier} (src/${rel})`);
+    }
+  }
+}
+
+function walkAll(dir: string, out: string[]): void {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walkAll(full, out);
+    else if (/\.tsx?$/.test(entry.name)) out.push(full);
+  }
+}
+
 export function viewPurityProblems(): { views: number; problems: string[] } {
   const views: string[] = [];
   if (fs.existsSync(COMPONENTS)) walk(COMPONENTS, views);
   const problems: string[] = [];
   const seen = new Set<string>();
   for (const view of views) check(view, problems, seen);
+  if (fs.existsSync(DESIGN_SYSTEM)) {
+    const files: string[] = [];
+    walkAll(DESIGN_SYSTEM, files);
+    for (const file of files) checkDesignSystem(file, problems);
+  }
   return { views: views.length, problems };
 }
 

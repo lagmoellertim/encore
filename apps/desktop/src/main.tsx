@@ -8,6 +8,10 @@ import { InputRouter } from './input';
 import { FocusProvider } from './focus';
 import Gallery from './design-system/Gallery';
 import { events } from './ipc';
+import { getMediaUrlSync } from './services/api';
+import { setMediaUrlResolver } from './lib/mediaUrl';
+
+setMediaUrlResolver(getMediaUrlSync);
 
 if (typeof window !== 'undefined') {
   (window as any).__events = events;

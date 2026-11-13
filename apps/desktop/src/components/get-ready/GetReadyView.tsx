@@ -324,7 +324,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     <ScopeProvider name="get-ready">
       <GetReadyContext.Provider value={contextValue}>
         <div className="w-full h-full relative" data-screen="get-ready">
-          <ScreenColor color={screenColor} />
+          <ScreenColor color={screenColor} reduceMotionSetting={reduceMotion} />
 
           <Screen variant="reduced" title="Who's singing?" onBack={onBack} hints={hints}>
             <div className="flex gap-12 w-full h-full pb-6 pt-8">

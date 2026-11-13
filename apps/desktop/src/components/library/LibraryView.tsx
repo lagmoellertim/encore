@@ -36,6 +36,8 @@ import { LibraryDetail } from './LibraryDetail';
 
 /** What the View shows. Plain data, so the workbench can build it from scenarios. */
 export interface LibraryViewData {
+  /** The app's reduce-motion setting, from the container. */
+  reduceMotion?: boolean;
   /** Visible shelves, in order. */
   shelves: string[];
   activeShelf: string;
@@ -83,6 +85,7 @@ export interface LibraryViewProps extends LibraryViewData, LibraryViewCallbacks 
 }
 
 export function LibraryView({
+  reduceMotion,
   shelves,
   activeShelf,
   sorts,
@@ -490,7 +493,7 @@ export function LibraryView({
   return (
     <div className="w-full h-full relative" data-screen-type="new-stage">
       {/* Full-window screen color background */}
-      <ScreenColor color={focusedSong?.screen_color || null} />
+      <ScreenColor color={focusedSong?.screen_color || null} reduceMotionSetting={reduceMotion} />
 
       <div className={cx('w-full h-full relative', searchOpen && 'hidden')}>
         <Screen

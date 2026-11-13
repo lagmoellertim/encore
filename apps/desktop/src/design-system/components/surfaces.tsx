@@ -2,7 +2,6 @@ import { createElement, useEffect, useState, useRef, useCallback, type HTMLAttri
 import { cx, type MicColor, type MicNumber } from '../lib';
 import { Icon, type IconProps } from './foundations';
 import { ScopeProvider, useAction, useInputDevice } from '../../input';
-import { useSettings } from '../../hooks/useSettings';
 import { MicTag } from './people';
 import { Segmented } from './controls';
 import { OnScreenKeyboard, type OnScreenKeyboardHandle, type KeyItem } from './OnScreenKeyboard';
@@ -262,13 +261,14 @@ export function Notice({ tone = 'warn', children, className }: NoticeProps) {
 export interface ScreenColorProps {
   color?: string | null;
   reduceMotion?: boolean;
+  /** The app's reduce-motion setting. The container passes it; the component reads no settings itself. */
+  reduceMotionSetting?: boolean;
   className?: string;
   style?: React.CSSProperties;
 }
 
 /** Full-window screen color background. Uses .ah-screen-color-bg to fill the window. */
-export function ScreenColor({ color, reduceMotion, className, style }: ScreenColorProps) {
-  const { settings } = useSettings();
+export function ScreenColor({ color, reduceMotion, reduceMotionSetting, className, style }: ScreenColorProps) {
   const prefersReduced =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
@@ -276,7 +276,7 @@ export function ScreenColor({ color, reduceMotion, className, style }: ScreenCol
   const isCaptureNoMotion =
     typeof document !== 'undefined' && !!document.getElementById('capture-no-motion');
   const isReduced =
-    reduceMotion ?? (settings.reduce_motion || prefersReduced || isCaptureNoMotion);
+    reduceMotion ?? (reduceMotionSetting || prefersReduced || isCaptureNoMotion);
 
   const initialTop = hexToOklab(color || '#1C1924');
   const initialBot = computeGradientStops(initialTop).bot;
