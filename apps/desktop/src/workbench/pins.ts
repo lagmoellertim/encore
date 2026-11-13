@@ -10,26 +10,13 @@ export interface Pin extends FrameSpec {
 /** The pinned frames of each screen, in row order: one file per screen in pins/<screen>.json. */
 export type PinsFile = Record<string, Pin[]>;
 
-/** Served by the dev-only middleware in vite.config.ts, which reads and writes pins/<screen>.json. */
+/** Served by the dev-only middleware in vite.config.ts, which reads pins/<screen>.json. Pins are edited by hand (or by an agent), never in the workbench. */
 const PINS_URL = '/__workbench/pins';
 
 export async function loadPins(): Promise<PinsFile> {
   const res = await fetch(PINS_URL, { cache: 'no-store' });
   if (!res.ok) throw new Error(`Loading pins failed: ${res.status}`);
   return (await res.json()) as PinsFile;
-}
-
-export async function savePins(pins: PinsFile): Promise<void> {
-  const res = await fetch(PINS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(pins),
-  });
-  if (!res.ok) throw new Error(`Saving pins failed: ${res.status}`);
-}
-
-export function newPinId(): string {
-  return `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
 /** What a screen with no pins shows: its first idea and first scenario, with default knobs. */
@@ -174,46 +161,4 @@ export function layoutCanvas(
     previous = proto;
   }
   return { rows, items, width, height: Math.max(y - ROW_GAP + MARGIN, MARGIN * 2), frame: { width: FRAME_W, height: FRAME_H } };
-}
-
-/* Pure edits of the pins. Each returns a new file. */
-
-function withScreen(pins: PinsFile, screen: string, list: Pin[]): PinsFile {
-  return { ...pins, [screen]: list };
-}
-
-export function addPin(pins: PinsFile, screen: string, pin: Pin): PinsFile {
-  return withScreen(pins, screen, [...(pins[screen] ?? []), pin]);
-}
-
-export function renamePin(pins: PinsFile, screen: string, id: string, label: string): PinsFile {
-  const list = pins[screen] ?? [];
-  if (!list.some((p) => p.id === id)) return pins;
-  return withScreen(pins, screen, list.map((p) => (p.id === id ? { ...p, label } : p)));
-}
-
-/** Inserts a copy right after the original. */
-export function duplicatePin(pins: PinsFile, screen: string, id: string, newId: string): PinsFile {
-  const list = pins[screen] ?? [];
-  const at = list.findIndex((p) => p.id === id);
-  if (at < 0) return pins;
-  const original = list[at];
-  const copy: Pin = { ...original, id: newId, knobs: { ...original.knobs } };
-  return withScreen(pins, screen, [...list.slice(0, at + 1), copy, ...list.slice(at + 1)]);
-}
-
-export function removePin(pins: PinsFile, screen: string, id: string): PinsFile {
-  const list = pins[screen] ?? [];
-  if (!list.some((p) => p.id === id)) return pins;
-  return withScreen(pins, screen, list.filter((p) => p.id !== id));
-}
-
-/** Moves a pin so that it sits at index `to` in the list afterwards. */
-export function movePin(pins: PinsFile, screen: string, id: string, to: number): PinsFile {
-  const list = [...(pins[screen] ?? [])];
-  const from = list.findIndex((p) => p.id === id);
-  if (from < 0 || from === to) return pins;
-  const [pin] = list.splice(from, 1);
-  list.splice(Math.min(Math.max(to, 0), list.length), 0, pin);
-  return withScreen(pins, screen, list);
 }

@@ -17,18 +17,15 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #0504
 .wb-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
 .wb-row-title { position: absolute; width: 300px; margin: 0; font: 800 36px/1.1 var(--font-sans, system-ui, sans-serif); color: var(--ink); }
 .wb-frame { position: absolute; }
-.wb-frame.is-dragging { z-index: 2; }
-.wb-frame-head { position: absolute; left: 0; top: 0; right: 0; display: flex; align-items: center; gap: 16px; padding-right: 8px; font-size: 28px; color: var(--ink-soft); white-space: nowrap; cursor: grab; }
+.wb-frame-head { position: absolute; left: 0; top: 0; right: 0; display: flex; align-items: center; gap: 16px; padding-right: 8px; font-size: 28px; color: var(--ink-soft); white-space: nowrap; }
 .wb-frame-label { display: flex; align-items: baseline; gap: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .wb-frame-label strong { color: var(--ink); }
 .wb-frame-warn { color: #F2E86D; }
-.wb-rename { font: inherit; font-size: 28px; height: 56px; width: 720px; padding: 0 12px; border-radius: 8px; border: 2px solid var(--ink); background: var(--surface-sunken); color: var(--ink); }
-.wb-frame-menu { position: relative; margin-left: auto; flex-shrink: 0; }
-.wb-frame-menu-btn { font: inherit; font-size: 32px; width: 56px; height: 56px; line-height: 1; color: var(--ink-soft); background: var(--surface-raised); border: 2px solid var(--line-strong); border-radius: 8px; cursor: pointer; }
-.wb-frame-menu-list { position: absolute; right: 0; top: 64px; z-index: 3; display: flex; flex-direction: column; gap: 4px; padding: 8px; min-width: 240px; background: var(--surface); border: 2px solid var(--line-strong); border-radius: 12px; }
-.wb-frame-menu-list button { font: inherit; font-size: 26px; text-align: left; height: 52px; padding: 0 14px; color: var(--ink); background: transparent; border: 0; border-radius: 8px; cursor: pointer; }
-.wb-frame-menu-list button:hover { background: var(--track); }
-.wb-frame-body { position: absolute; left: 0; width: 1920px; height: 1080px; overflow: clip; background: #0b0a12; outline: 4px solid var(--line-strong); }
+.wb-frame-body { position: absolute; left: 0; width: 1920px; height: 1080px; overflow: clip; background: #0b0a12; outline: 4px solid var(--line-strong); pointer-events: none; }
+/* A frame under the pointer, or the one just left for the overview, gets a 2 px lime outline and an Open hint at its label. Nothing inside changes. */
+.wb-frame-open { flex-shrink: 0; font-size: 24px; font-weight: 700; color: var(--focus); opacity: 0; transition: opacity .15s; }
+.wb-frame:hover .wb-frame-open, .wb-frame.is-flash .wb-frame-open { opacity: 1; }
+.wb-frame:hover .wb-frame-body, .wb-frame.is-flash .wb-frame-body { outline: 2px solid var(--focus); }
 .wb-missing { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 120px; box-sizing: border-box; text-align: center; font-size: 40px; color: #F2E86D; }
 .wb-canvas-zoom { position: absolute; right: 12px; bottom: 12px; color: var(--ink-muted); }
 .wb-choices { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -58,8 +55,6 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #0504
 .wb-dock-pop { position: absolute; bottom: calc(100% + 12px); left: 0; z-index: 2; display: flex; flex-direction: column; gap: 4px; padding: 8px; min-width: 200px; background: rgba(23,20,31,.92); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.5); }
 .wb-dock-pop button { text-align: left; }
 .wb-dock-knobs { width: 340px; box-sizing: border-box; padding: 12px 16px; }
-.wb-dock-pin { flex-direction: row; align-items: center; min-width: 320px; }
-.wb-dock-pin .wb-text { flex: 1; }
 .wb-globals { display: flex; gap: 6px; }
 .wb-globals select { font: inherit; font-weight: 700; height: 30px; padding: 0 8px; color: var(--ink-soft); background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: 8px; }
 .wb-dock-view { flex-direction: column; align-items: flex-start; }
