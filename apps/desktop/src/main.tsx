@@ -142,7 +142,24 @@ class RootErrorBoundary extends Component<Props, State> {
   }
 }
 
+// `?workbench` shows the prototype workbench. Dev builds only: the dynamic import sits behind
+// import.meta.env.DEV, so the release bundle has no workbench module (scripts/check-release.ts checks).
+const showWorkbench = import.meta.env.DEV && new URLSearchParams(window.location.search).has('workbench');
+
+const LazyWorkbench = import.meta.env.DEV ? React.lazy(() => import('./workbench/Workbench')) : null;
+
 function Root() {
+  if (showWorkbench && LazyWorkbench) {
+    return (
+      <React.Suspense fallback={null}>
+        <LazyWorkbench />
+      </React.Suspense>
+    );
+  }
+  return <AppRoot />;
+}
+
+function AppRoot() {
   const [gallery, setGallery] = useState(() => {
     const p = new URLSearchParams(window.location.search);
     return p.has('ah-gallery') || p.has('focus-test');

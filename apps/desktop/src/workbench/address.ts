@@ -1,0 +1,86 @@
+import {
+  APPROVED_IDEA_ID,
+  defaultKnobs,
+  getPrototypes,
+  type Knob,
+  type KnobValue,
+  type KnobValues,
+  type PrototypeDef,
+} from './registry';
+
+/** One workbench configuration: exactly what the address holds. */
+export interface WorkbenchState {
+  screen: string;
+  scenario: string;
+  idea: string;
+  knobs: KnobValues;
+}
+
+const KNOB_PREFIX = 'k.';
+
+export function ideaKnobs(proto: PrototypeDef<any>, ideaId: string): Knob[] {
+  return proto.ideas.find((i: { id: string }) => i.id === ideaId)?.knobs ?? [];
+}
+
+export function ideaIds(proto: PrototypeDef<any>): string[] {
+  const ids = proto.ideas.map((i: { id: string }) => i.id);
+  if (proto.approved) ids.push(APPROVED_IDEA_ID);
+  return ids;
+}
+
+function coerce(knob: Knob, raw: string | undefined): KnobValue {
+  if (raw === undefined) return knob.default;
+  switch (knob.kind) {
+    case 'number': {
+      const n = Number(raw);
+      if (!Number.isFinite(n)) return knob.default;
+      return Math.min(knob.max, Math.max(knob.min, n));
+    }
+    case 'select':
+      return knob.options.includes(raw) ? raw : knob.default;
+    case 'toggle':
+      return raw === 'true' || raw === '1';
+    case 'text':
+      return raw;
+  }
+}
+
+/** Reads the address and fills in anything missing or unknown with the first choice or the default. */
+export function parseAddress(search: string): WorkbenchState | null {
+  const protos = getPrototypes();
+  if (protos.length === 0) return null;
+  const params = new URLSearchParams(search);
+  const proto = protos.find((p) => p.id === params.get('workbench')) ?? protos[0];
+  const scenario =
+    proto.scenarios.find((s: { id: string }) => s.id === params.get('scenario'))?.id ??
+    proto.scenarios[0]?.id ??
+    '';
+  const ids = ideaIds(proto);
+  const requested = params.get('idea');
+  const idea = requested && ids.includes(requested) ? requested : ids[0] ?? '';
+  const knobs: KnobValues = {};
+  for (const knob of ideaKnobs(proto, idea)) {
+    knobs[knob.id] = coerce(knob, params.get(KNOB_PREFIX + knob.id) ?? undefined);
+  }
+  return { screen: proto.id, scenario, idea, knobs };
+}
+
+export function buildAddress(state: WorkbenchState): string {
+  const params = new URLSearchParams();
+  params.set('workbench', state.screen);
+  params.set('scenario', state.scenario);
+  params.set('idea', state.idea);
+  for (const [id, value] of Object.entries(state.knobs)) params.set(KNOB_PREFIX + id, String(value));
+  return '?' + params.toString();
+}
+
+/** The state after the player picks another screen: its first scenario and idea, default knobs. */
+export function withScreen(screen: string): WorkbenchState {
+  return parseAddress(`?workbench=${encodeURIComponent(screen)}`)!;
+}
+
+/** The state after the player picks another idea: that idea's default knobs. */
+export function withIdea(state: WorkbenchState, idea: string): WorkbenchState {
+  const proto = getPrototypes().find((p) => p.id === state.screen)!;
+  return { ...state, idea, knobs: defaultKnobs(ideaKnobs(proto, idea)) };
+}

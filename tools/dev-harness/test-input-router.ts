@@ -208,6 +208,48 @@ async function runInputRouterTests() {
       throw new Error(`Expected Xbox hints after an Xbox pad input, got ${JSON.stringify(afterXbox)}`);
     }
 
+    // 9. InputRouter enabled={false}: keys, pad and pointer events have no effect inside it.
+    // The app's own router is the control: it must see the same events the disabled one ignores.
+    console.log('[Input Router Test] 9. Testing InputRouter enabled={false}...');
+    await tools.evalJs(`
+      window.__disabledRouterProbe = undefined;
+      window.__setShowGallery(true);
+      window.__setGalleryMode('focus');
+    `);
+    await new Promise((r) => setTimeout(r, 500));
+    const padEmit = (button: string, pressed: boolean) =>
+      tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('plugin:event|emit', {
+        event: 'pad_input',
+        payload: { button: '${button}', pressed: ${pressed}, value: ${pressed ? 1 : 0}, family: 'xbox' },
+      });`);
+    await tools.evalJs(`
+      window.__routerControl = [];
+      window.__routerControlUnreg = window.__inputRouter.registerAction('confirm', () => window.__routerControl.push('confirm'), { scope: 'screen' });
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      window.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    `);
+    await padEmit('dpad_left', true);
+    await padEmit('dpad_left', false);
+    await padEmit('south', true);
+    await new Promise((r) => setTimeout(r, 300));
+    const disabledResult = await tools.evalJs(`
+      window.__routerControlUnreg();
+      return {
+        probeEvents: [...window.__disabledRouterProbe.events],
+        probeDevice: window.__disabledRouterProbe.device,
+        appEvents: [...window.__routerControl],
+      };
+    `);
+    console.log('[Input Router Test] Disabled router result:', disabledResult);
+    if (disabledResult.probeEvents.length !== 0 || disabledResult.probeDevice !== 'key') {
+      throw new Error(`Disabled InputRouter reacted to input: ${JSON.stringify(disabledResult)}`);
+    }
+    if (!disabledResult.appEvents.includes('confirm')) {
+      throw new Error(`Control failed: the app's router did not see the input: ${JSON.stringify(disabledResult)}`);
+    }
+
     console.log('===> [Input Router Test] ALL TESTS PASSED!');
   } finally {
     await tools.appStop();

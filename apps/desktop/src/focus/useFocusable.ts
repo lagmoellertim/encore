@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useRef } from 'react';
+import { useCallback, useContext, useEffect, useId, useRef } from 'react';
+import { InputRouterContext } from '../input/context';
 import { useCurrentScope } from '../input/useScope';
 import { useCurrentRegion, useFocusManager } from './FocusContext';
 import type { UseFocusableOptions, UseFocusableReturn } from './types';
@@ -31,6 +32,7 @@ export function useFocusable<T extends HTMLElement = HTMLElement>(
   const scope = explicitScope ?? contextRegion?.scope ?? contextScope ?? 'screen';
 
   const { currentFocusedId, registerItem, updateItem, setFocus } = useFocusManager();
+  const inputEnabled = useContext(InputRouterContext)?.enabled !== false;
   const isFocused = currentFocusedId === id;
   const domRef = useRef<T | null>(null);
 
@@ -112,16 +114,18 @@ export function useFocusable<T extends HTMLElement = HTMLElement>(
 
   // Rule 6: Mouse hover moves logical focus without scrolling or drawing lime ring
   const handleMouseEnter = useCallback(() => {
+    if (!inputEnabled) return;
     if (typeof document !== 'undefined') {
       document.documentElement.setAttribute('data-input-device', 'mouse');
     }
     setFocus(id, { fromMouse: true, preventScroll: true });
-  }, [id, setFocus]);
+  }, [id, setFocus, inputEnabled]);
 
   const handleClick = useCallback(() => {
+    if (!inputEnabled) return;
     setFocus(id);
     callbacksRef.current.onConfirm?.();
-  }, [id, setFocus]);
+  }, [id, setFocus, inputEnabled]);
 
   return {
     ref: attachRef,
