@@ -128,7 +128,7 @@ function KnobControl({ knob, value, onChange }: { knob: Knob; value: KnobValue; 
  * Whether the dock is up. It is up while pinned; otherwise it shows when the pointer enters the bottom
  * strip of the window, and hides HIDE_AFTER_MS after the pointer leaves it or stops moving.
  */
-function useDockShown(pinned: boolean, hoverRef: React.MutableRefObject<boolean>) {
+export function useDockShown(pinned: boolean, hoverRef: React.MutableRefObject<boolean>) {
   const [shown, setShown] = useState(true);
   const timer = useRef<number | undefined>(undefined);
 

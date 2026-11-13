@@ -1,0 +1,172 @@
+import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
+import { INITIAL_SHELL_STATE, shellReducer } from '../../shell/stateMachine';
+import type { AnyTransition, ShellAction, ShellState } from '../../shell/types';
+import { Frame } from '../Frame';
+import { frameSize, type GlobalOptions } from '../globalOptions';
+import { FlowDock, GO_TO } from './FlowDock';
+import { buildFlowAddress, type FlowAddress } from './flowAddress';
+import { FLOW_SCREENS } from './screens';
+import type { FlowNav, FlowScreenKey } from './types';
+import { createWorld, resultsFor, setupFor, songById, type World, type WorldId } from './world';
+
+/** Keeps focus and pointer on the chrome, so the arrow keys and the pad keep driving the frame. */
+const noFocus = {
+  tabIndex: -1,
+  onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
+};
+
+export interface FlowModeProps {
+  /** The world, the screen and the song the flow starts from. */
+  address: FlowAddress;
+  globals: GlobalOptions;
+  pinned: boolean;
+  onOverview: () => void;
+  onWorld: (id: WorldId) => void;
+  onRestart: () => void;
+  onGlobals: (globals: GlobalOptions) => void;
+}
+
+/**
+ * The screen the flow is on: the search overlay when it is open, otherwise the route's screen. Search is
+ * shown as its own screen in Go to and in the address.
+ */
+export function currentKey(shell: ShellState): FlowScreenKey {
+  return shell.overlays.includes('search') ? 'search' : shell.route.screen;
+}
+
+/** The shell an address starts from. Sing and Results need data the address doesn't hold, so they start on Library. */
+function initialShell(address: FlowAddress, world: World): ShellState {
+  switch (address.screen) {
+    case 'search':
+      return { ...INITIAL_SHELL_STATE, overlays: ['search'] };
+    case 'settings':
+      return { ...INITIAL_SHELL_STATE, route: { screen: 'settings' } };
+    case 'get-ready': {
+      const summary = address.songId ? songById(world, address.songId) : undefined;
+      if (!summary) return INITIAL_SHELL_STATE;
+      return { ...INITIAL_SHELL_STATE, route: { screen: 'get-ready', songId: summary.id, summary, from: 'library' } };
+    }
+    default:
+      return INITIAL_SHELL_STATE;
+  }
+}
+
+/**
+ * The shell actions that reach a screen from Library, with the app's own transitions. Each step is valid from
+ * the step before it, so the flow stays inside the app's rules. Null when the world has no song to sing.
+ */
+export function stepsTo(target: FlowScreenKey, world: World): ShellAction[] | null {
+  const navigate = (transition: AnyTransition): ShellAction => ({ type: 'NAVIGATE', transition });
+  if (target === 'library') return [];
+  if (target === 'settings') return [navigate({ type: 'SWITCH_TAB', tab: 'settings' })];
+  if (target === 'search') return [{ type: 'PUSH_OVERLAY', overlay: 'search' }];
+  const song = world.songs[0];
+  if (!song) return null;
+  const ready = navigate({ type: 'OPEN_GET_READY', songId: song.id, summary: song, from: 'library' });
+  if (target === 'get-ready') return [ready];
+  const setup = setupFor(world, song.id);
+  if (!setup) return null;
+  const sing = navigate({ type: 'START_SINGING', setup });
+  if (target === 'sing') return [ready, sing];
+  return [ready, sing, navigate({ type: 'FINISH_SINGING', data: resultsFor(setup) })];
+}
+
+const LABEL: Record<FlowScreenKey, string> = Object.fromEntries(GO_TO.map((g) => [g.id, g.label])) as Record<FlowScreenKey, string>;
+
+/** A screen with no file yet: a plain card with Back, so the flow can still be walked to it. */
+function Unconnected({ name, onBack }: { name: string; onBack: () => void }) {
+  return (
+    <div className="wb-flow-card">
+      <h2>{name} isn't connected yet</h2>
+      <button type="button" {...noFocus} onClick={onBack}>
+        Back
+      </button>
+    </div>
+  );
+}
+
+export function FlowMode({ address, globals, pinned, onOverview, onWorld, onRestart, onGlobals }: FlowModeProps) {
+  // The world and the shell live for one run of the flow: a new world, or Restart, remounts this component.
+  const [world, setWorld] = useState<World>(() => createWorld(address.worldId));
+  const [shell, dispatch] = useReducer(shellReducer, undefined, () => initialShell(address, world));
+
+  const nav = useMemo<FlowNav>(
+    () => ({
+      go: (transition) => dispatch({ type: 'NAVIGATE', transition }),
+      back: () => dispatch({ type: 'BACK' }),
+      openOverlay: (overlay) => dispatch({ type: 'PUSH_OVERLAY', overlay }),
+      closeOverlay: () => dispatch({ type: 'POP_OVERLAY' }),
+      updateWorld: (update) => setWorld(update),
+    }),
+    []
+  );
+
+  // Go to: back to Library, then the steps to the screen. Going to the screen the flow is on does nothing.
+  const goTo = (target: FlowScreenKey) => {
+    if (currentKey(shell) === target) return;
+    const steps = stepsTo(target, world);
+    if (!steps) {
+      dispatch({ type: 'ADD_TOAST', toast: { id: `no-songs-${Date.now()}`, message: 'This world has no songs to sing.', type: 'warning' } });
+      return;
+    }
+    dispatch({ type: 'NAVIGATE', transition: { type: 'BACK_TO_LIBRARY' } });
+    for (const step of steps) dispatch(step);
+  };
+
+  // The address holds the world and the screen, so a reload comes back to the same screen.
+  useEffect(() => {
+    const screen = currentKey(shell);
+    const songId = shell.route.screen === 'get-ready' ? shell.route.songId : undefined;
+    const url = buildFlowAddress({ worldId: address.worldId, screen, songId }, globals);
+    if (url !== window.location.search) window.history.replaceState(null, '', url + window.location.hash);
+  }, [shell, address.worldId, globals]);
+
+  const size = frameSize(globals.window);
+  const routeScreen = FLOW_SCREENS[shell.route.screen];
+  const overlay = shell.overlays[shell.overlays.length - 1];
+  // Only Search is a flow overlay so far; other overlays of the app come with their screens.
+  const overlayScreen = overlay === 'search' ? FLOW_SCREENS.search : undefined;
+
+  let body: ReactNode = routeScreen ? (
+    routeScreen.render(world, nav, shell)
+  ) : (
+    <Unconnected name={LABEL[shell.route.screen]} onBack={() => nav.back()} />
+  );
+  if (overlay) {
+    body = (
+      <>
+        {body}
+        {overlayScreen ? (
+          overlayScreen.render(world, nav, shell)
+        ) : (
+          <div className="wb-flow-layer">
+            <Unconnected name={overlay === 'search' ? LABEL.search : String(overlay)} onBack={() => nav.back()} />
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <div className="wb-focus">
+      <div className="wb-stage-area">
+        <Frame width={size.width} height={size.height} reduceMotion={globals.motion === 'reduced'}>
+          <div className="wb-flow-screen">{body}</div>
+        </Frame>
+      </div>
+      <button type="button" {...noFocus} className="wb-overview" title="Back to the overview" onClick={onOverview}>
+        ← Overview
+      </button>
+      <FlowDock
+        worldId={address.worldId}
+        pinned={pinned}
+        globals={globals}
+        current={currentKey(shell)}
+        onWorld={onWorld}
+        onRestart={onRestart}
+        onGoTo={goTo}
+        onGlobals={onGlobals}
+      />
+    </div>
+  );
+}

@@ -18,6 +18,9 @@ import {
 import { Canvas, type CanvasOps } from './Canvas';
 import { Dock, GlobalSelects } from './Dock';
 import { FocusMode } from './FocusMode';
+import { FlowMode } from './flow/FlowMode';
+import { buildFlowAddress, isFlowAddress, parseFlowAddress, type FlowAddress } from './flow/flowAddress';
+import type { WorldId } from './flow/world';
 import { useGamepadBridge } from './gamepadBridge';
 import { frameSize, inputOverride, readGlobals, rememberedGlobals, rememberGlobals, type GlobalOptions } from './globalOptions';
 import {
@@ -38,7 +41,7 @@ import { getPrototypes, WORKBENCH_MARKER } from './registry';
 import './prototypes';
 import './workbench.css';
 
-type Mode = 'canvas' | 'focus';
+type Mode = 'canvas' | 'focus' | 'flow';
 
 const DOCK_KEY = 'workbench.dockPinned';
 
@@ -72,7 +75,14 @@ const noFocus = {
 
 export default function Workbench() {
   const prototypes = useMemo(() => getPrototypes(), []);
-  const [mode, setMode] = useState<Mode>(() => (isCanvasAddress(window.location.search) ? 'canvas' : 'focus'));
+  const [mode, setMode] = useState<Mode>(() =>
+    isFlowAddress(window.location.search) ? 'flow' : isCanvasAddress(window.location.search) ? 'canvas' : 'focus'
+  );
+  // The flow starts from its address; a new nonce remounts it, so each run has a fresh world and shell.
+  const [flow, setFlow] = useState<{ address: FlowAddress; nonce: number }>(() => ({
+    address: parseFlowAddress(window.location.search),
+    nonce: 0,
+  }));
   const [state, setState] = useState<WorkbenchState | null>(() => parseAddress(window.location.search));
   const [view, setView] = useState<CanvasView | null>(() => parseCanvasView(window.location.search));
   const [pins, setPins] = useState<PinsFile | null>(null);
@@ -93,7 +103,7 @@ export default function Workbench() {
   // The address always holds the whole configuration, so a reload or a copied link opens the same state.
   // It keeps its pin until that pin has opened, so the pin is not lost before the pins have loaded.
   useEffect(() => {
-    if (pinStatus === 'loading') return;
+    if (pinStatus === 'loading' || mode === 'flow') return;
     const hidden = mode === 'focus' && chromeless ? '&chrome=0' : '';
     const next = mode === 'canvas' ? buildCanvasAddress(view, globals) : state ? buildAddress(state, globals) + hidden : '';
     if (next && next !== window.location.search) {
@@ -107,6 +117,11 @@ export default function Workbench() {
       const search = window.location.search;
       setChromeless(isChromeless(search));
       setGlobalsState(readGlobals(new URLSearchParams(search), rememberedGlobals()));
+      if (isFlowAddress(search)) {
+        setFlow((f) => ({ address: parseFlowAddress(search), nonce: f.nonce + 1 }));
+        setMode('flow');
+        return;
+      }
       if (isCanvasAddress(search)) {
         setView((current) => parseCanvasView(search) ?? current);
         setMode('canvas');
@@ -177,6 +192,17 @@ export default function Workbench() {
   );
 
   /** Returns to the overview at the pan and zoom it had. It is a history entry too, so Back leaves it again. */
+  /** Play flow: the flow from Library on the Default world, as a history entry so Back returns to the overview. */
+  const openFlow = useCallback(() => {
+    const address: FlowAddress = { worldId: 'default', screen: 'library' };
+    setFlow((f) => ({ address, nonce: f.nonce + 1 }));
+    setMode('flow');
+    window.history.pushState(null, '', buildFlowAddress(address, globals));
+  }, [globals]);
+
+  const restartFlow = useCallback(() => setFlow((f) => ({ address: { worldId: f.address.worldId, screen: 'library' }, nonce: f.nonce + 1 })), []);
+  const changeWorld = useCallback((worldId: WorldId) => setFlow((f) => ({ address: { worldId, screen: 'library' }, nonce: f.nonce + 1 })), []);
+
   const openOverview = useCallback(() => {
     setMode('canvas');
     window.history.pushState(null, '', buildCanvasAddress(view, globals) + window.location.hash);
@@ -213,7 +239,7 @@ export default function Workbench() {
   // The `O` key pins the dock up or lets it hide again in focus mode. It is caught before the InputRouter,
   // which never sees it, so the frame doesn't react to it.
   useEffect(() => {
-    if (mode !== 'focus' || chromeless) return;
+    if (mode === 'canvas' || chromeless) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.key !== 'o' && e.key !== 'O') || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
@@ -247,7 +273,7 @@ export default function Workbench() {
 
   return (
     <div
-      className={mode === 'focus' ? (chromeless ? 'wb-root is-focus is-chromeless' : 'wb-root is-focus') : 'wb-root'}
+      className={mode !== 'canvas' ? (chromeless ? 'wb-root is-focus is-chromeless' : 'wb-root is-focus') : 'wb-root'}
       data-workbench={WORKBENCH_MARKER}
       data-pin={pinId ?? undefined}
       data-pin-state={pinStatus ?? undefined}
@@ -256,12 +282,7 @@ export default function Workbench() {
       {mode === 'canvas' ? (
         <header className="wb-top">
           <span className="wb-title">Workbench</span>
-          <button
-            type="button"
-            {...noFocus}
-            disabled
-            title="Coming with the flow"
-          >
+          <button type="button" {...noFocus} onClick={openFlow}>
             Play flow
           </button>
           <GlobalSelects globals={globals} onChange={setGlobals} />
@@ -296,6 +317,19 @@ export default function Workbench() {
                 onPin={pinCurrent}
               />
             )}
+          </InputRouter>
+        ) : mode === 'flow' ? (
+          <InputRouter {...inputOverride(globals.input)}>
+            <FlowMode
+              key={`${flow.address.worldId}/${flow.nonce}`}
+              address={flow.address}
+              globals={globals}
+              pinned={dockPinned}
+              onOverview={openOverview}
+              onWorld={changeWorld}
+              onRestart={restartFlow}
+              onGlobals={setGlobals}
+            />
           </InputRouter>
         ) : layout ? (
           <Canvas prototypes={prototypes} layout={layout} view={view} onView={setView} ops={canvasOps} input={globals.input} />

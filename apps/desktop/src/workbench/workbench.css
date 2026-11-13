@@ -64,4 +64,9 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #0504
 .wb-globals select { font: inherit; font-weight: 700; height: 30px; padding: 0 8px; color: var(--ink-soft); background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: 8px; }
 .wb-dock-view { flex-direction: column; align-items: flex-start; }
 .wb-dock-status { color: #F2E86D; }
+/* The flow: one full-window frame holding the route's screen, with an "isn't connected yet" card where a screen has no file. */
+.wb-flow-screen { position: absolute; inset: 0; }
+.wb-flow-layer { position: absolute; inset: 0; }
+.wb-flow-card { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; background: #0b0a12; color: var(--ink); font-size: 40px; }
+.wb-flow-card button { font: inherit; font-size: 28px; height: 56px; padding: 0 24px; color: var(--ink-soft); background: var(--surface-raised); border: 2px solid var(--line-strong); border-radius: 8px; cursor: pointer; }
 .wb-empty { padding: 40px; color: var(--ink-soft); }
