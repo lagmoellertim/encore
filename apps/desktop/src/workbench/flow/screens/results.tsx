@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { recordResult, nameResultSlot, resultsViewFor } from '../../mock/results';
 import { ResultsScreen, type ResultsLayout } from '../../prototypes/results/ResultsScreen';
 import { cardRow, rankedList, winnerAndList } from '../../prototypes/results/layouts';
+import { useFlowPrefs } from '../flowPrefs';
 import type { FlowNav, FlowScreen } from '../types';
 import { setLibrary, setupFor, type SungResults, type World } from '../world';
 
@@ -19,8 +20,6 @@ export const RESULTS_IDEAS: { id: string; label: string; layout: ResultsLayout }
   { id: 'winner', label: 'Winner and list', layout: winnerAndList },
 ];
 
-const KNOBS = {};
-
 function FlowResults({ world, nav, sung, layout }: { world: World; nav: FlowNav; sung: SungResults; layout: ResultsLayout }) {
   // Read by the actions, so Sing again sees the names given a moment ago, not the ones from this render.
   const worldRef = useRef(world);
@@ -32,6 +31,8 @@ function FlowResults({ world, nav, sung, layout }: { world: World; nav: FlowNav;
   }, [nav, sung]);
 
   const props = useMemo(() => resultsViewFor(world, sung), [world, sung]);
+  // Reduced motion from the global Motion option or the Reduce motion setting: everything shows at once.
+  const { reduceMotion } = useFlowPrefs();
 
   return (
     <ResultsScreen
@@ -47,7 +48,7 @@ function FlowResults({ world, nav, sung, layout }: { world: World; nav: FlowNav;
         },
         onNamed: (mic, name) => nav.updateWorld((w) => nameResultSlot(w, sung, mic, name)),
       }}
-      knobs={KNOBS}
+      knobs={{ reduce: reduceMotion }}
       layout={layout}
     />
   );
