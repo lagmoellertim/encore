@@ -5,6 +5,13 @@ import * as path from 'node:path';
 import { chromium } from 'playwright';
 import { repoRoot } from './commands.ts';
 import { measureScript } from './measure.ts';
+import {
+  INPUT_OPTIONS,
+  MOTION_OPTIONS,
+  WINDOW_OPTIONS,
+  WINDOW_SIZES,
+  type GlobalOptions,
+} from '../../apps/desktop/src/workbench/globalOptions.ts';
 
 /**
  * Shoots the pinned frames of the prototype workbench, headless, with no model involved:
@@ -46,6 +53,11 @@ const NO_MOTION = `
     document.head.append(style);
   }
 `;
+
+function bad(message: string): number {
+  console.error(message);
+  return 2;
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -97,10 +109,44 @@ async function startDevServer(): Promise<{ url: string; child: ChildProcess }> {
   throw new Error(`The Vite dev server did not start on ${url}.\n${log.slice(-800)}`);
 }
 
+/** The value of `--name value`, or undefined. */
+function flagValue(args: string[], name: string): string | undefined {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : undefined;
+}
+
+/** The screen named as a positional argument: not a flag, and not the value of one. */
+function positional(args: string[]): string | undefined {
+  const flags = ['input', 'motion', 'window'];
+  return args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && flags.includes(args[i - 1].slice(2))));
+}
+
 export async function captureWorkbench(args: string[]): Promise<number> {
   const started = Date.now();
   const pins = readPins();
-  const requested = args.find((a) => !a.startsWith('--'));
+  const requested = positional(args);
+  // Global options: the same as the workbench's View options, in the address.
+  const globals: Partial<GlobalOptions> = {};
+  const input = flagValue(args, 'input');
+  const motion = flagValue(args, 'motion');
+  const windowShape = flagValue(args, 'window');
+  if (input !== undefined) {
+    if (!INPUT_OPTIONS.some((o) => o.id === input)) return bad(`--input must be one of ${INPUT_OPTIONS.map((o) => o.id).join(', ')}`);
+    globals.input = input as GlobalOptions['input'];
+  }
+  if (motion !== undefined) {
+    if (!MOTION_OPTIONS.some((o) => o.id === motion)) return bad(`--motion must be one of ${MOTION_OPTIONS.map((o) => o.id).join(', ')}`);
+    globals.motion = motion as GlobalOptions['motion'];
+  }
+  if (windowShape !== undefined) {
+    if (!WINDOW_OPTIONS.some((o) => o.id === windowShape)) return bad(`--window must be one of ${WINDOW_OPTIONS.map((o) => o.id).join(', ')}`);
+    globals.window = windowShape as GlobalOptions['window'];
+  }
+  const globalQuery = Object.entries(globals)
+    .map(([k, v]) => `&g.${k}=${encodeURIComponent(String(v))}`)
+    .join('');
+  // A window shape gives one size, the window's own; otherwise the usual 16:9 and 720p pair.
+  const sizes = windowShape ? [{ name: `${WINDOW_SIZES[windowShape as keyof typeof WINDOW_SIZES].width}x${WINDOW_SIZES[windowShape as keyof typeof WINDOW_SIZES].height}`, ...WINDOW_SIZES[windowShape as keyof typeof WINDOW_SIZES] }] : SIZES;
   const screens = requested ? [requested] : Object.keys(pins).filter((s) => (pins[s] ?? []).length > 0);
   if (screens.length === 0) {
     console.log('No pins in apps/desktop/src/workbench/pins/, so nothing to capture.');
@@ -119,7 +165,7 @@ export async function captureWorkbench(args: string[]): Promise<number> {
   let exitCode = 0;
   try {
     for (const screen of screens) {
-      exitCode = Math.max(exitCode, await captureScreen(browser, server.url, screen, pins[screen], worktree));
+      exitCode = Math.max(exitCode, await captureScreen(browser, server.url, screen, pins[screen], worktree, globalQuery, sizes));
     }
   } finally {
     await browser.close();
@@ -134,7 +180,9 @@ async function captureScreen(
   base: string,
   screen: string,
   list: PinEntry[],
-  worktree: string
+  worktree: string,
+  globalQuery: string,
+  sizes: { name: string; width: number; height: number }[]
 ): Promise<number> {
   const outDir = path.join(repoRoot, 'target/evidence', worktree, 'workbench', screen);
   fs.rmSync(outDir, { recursive: true, force: true });
@@ -144,15 +192,15 @@ async function captureScreen(
     problems.set(problem, [...(problems.get(problem) ?? []), ...(file ? [file] : [])]);
   };
   const rows: string[] = [];
-  const context = await browser.newContext({ reducedMotion: 'reduce', viewport: SIZES[0] });
+  const context = await browser.newContext({ reducedMotion: 'reduce', viewport: sizes[0] });
   const page = await context.newPage();
   page.on('pageerror', (err) => add(`Page error: ${err.message.slice(0, 200)}`));
   let exitCode = 0;
 
   try {
     for (const pin of list) {
-      const url = `${base}/?workbench=${encodeURIComponent(screen)}&pin=${encodeURIComponent(pin.id)}&chrome=0`;
-      for (const [index, size] of SIZES.entries()) {
+      const url = `${base}/?workbench=${encodeURIComponent(screen)}&pin=${encodeURIComponent(pin.id)}&chrome=0${globalQuery}`;
+      for (const [index, size] of sizes.entries()) {
         await page.setViewportSize({ width: size.width, height: size.height });
         await page.goto(url, { waitUntil: 'domcontentloaded' });
         try {

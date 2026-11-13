@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { APPROVED_IDEA_ID, type Knob, type KnobValue, type PrototypeDef } from './registry';
 import type { WorkbenchState } from './address';
+import {
+  INPUT_OPTIONS,
+  MOTION_OPTIONS,
+  WINDOW_OPTIONS,
+  type GlobalOptions,
+  type InputOption,
+  type MotionOption,
+  type WindowOption,
+} from './globalOptions';
 
 /*
  * The dock is mouse-only. Its controls never take keyboard focus (mousedown is cancelled, tabIndex is -1),
@@ -150,7 +159,47 @@ function useDockShown(pinned: boolean, hoverRef: React.MutableRefObject<boolean>
   return pinned || shown;
 }
 
-type OpenMenu = 'screen' | 'scenario' | 'idea' | 'knobs' | 'pin' | null;
+/** The global options as three compact selects: input glyphs, motion and window shape. Used in the top bar and the dock. */
+export function GlobalSelects({ globals, onChange }: { globals: GlobalOptions; onChange: (g: GlobalOptions) => void }) {
+  // Typing in a select is not input for the frame: keep keys away from the InputRouter.
+  const keys = (e: React.KeyboardEvent) => e.nativeEvent.stopPropagation();
+  return (
+    <div className="wb-globals">
+      <select
+        aria-label="Input glyphs"
+        value={globals.input}
+        onKeyDown={keys}
+        onChange={(e) => onChange({ ...globals, input: e.target.value as InputOption })}
+      >
+        {INPUT_OPTIONS.map((o) => (
+          <option key={o.id} value={o.id}>{o.label}</option>
+        ))}
+      </select>
+      <select
+        aria-label="Motion"
+        value={globals.motion}
+        onKeyDown={keys}
+        onChange={(e) => onChange({ ...globals, motion: e.target.value as MotionOption })}
+      >
+        {MOTION_OPTIONS.map((o) => (
+          <option key={o.id} value={o.id}>{o.label}</option>
+        ))}
+      </select>
+      <select
+        aria-label="Window shape"
+        value={globals.window}
+        onKeyDown={keys}
+        onChange={(e) => onChange({ ...globals, window: e.target.value as WindowOption })}
+      >
+        {WINDOW_OPTIONS.map((o) => (
+          <option key={o.id} value={o.id}>{o.label}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+type OpenMenu = 'screen' | 'scenario' | 'idea' | 'knobs' | 'view' | 'pin' | null;
 
 export interface DockProps {
   prototypes: PrototypeDef<any>[];
@@ -165,6 +214,9 @@ export interface DockProps {
   onKnob: (id: string, value: KnobValue) => void;
   /** Pins the frame on the canvas with an optional label. */
   onPin: (label: string) => void;
+  /** The global options, shown under View. */
+  globals: GlobalOptions;
+  onGlobals: (globals: GlobalOptions) => void;
   /** Shown above the dock, e.g. a save error. */
   status?: string;
 }
@@ -182,6 +234,8 @@ export function Dock({
   onKnob,
   onPin,
   status,
+  globals,
+  onGlobals,
 }: DockProps) {
   const hoverRef = useRef(false);
   const shown = useDockShown(pinned, hoverRef);
@@ -279,6 +333,17 @@ export function Dock({
                   <KnobControl knob={knob} value={state.knobs[knob.id]} onChange={(v) => onKnob(knob.id, v)} />
                 </div>
               ))}
+            </div>
+          ) : null}
+        </div>
+        <span className="wb-dock-sep" aria-hidden="true">·</span>
+        <div className="wb-dock-item">
+          <button type="button" {...noFocus} className={open === 'view' ? 'on' : undefined} aria-expanded={open === 'view'} onClick={() => toggle('view')}>
+            View {open === 'view' ? '▾' : '▴'}
+          </button>
+          {open === 'view' ? (
+            <div className="wb-dock-pop wb-dock-view" role="group" aria-label="View">
+              <GlobalSelects globals={globals} onChange={onGlobals} />
             </div>
           ) : null}
         </div>

@@ -1,3 +1,4 @@
+import { buildGlobalParams, type GlobalOptions } from './globalOptions';
 import {
   APPROVED_IDEA_ID,
   defaultKnobs,
@@ -77,13 +78,13 @@ export function parseAddress(search: string): WorkbenchState | null {
   return { screen: proto.id, scenario, idea, knobs };
 }
 
-export function buildAddress(state: WorkbenchState): string {
+export function buildAddress(state: WorkbenchState, globals: GlobalOptions): string {
   const params = new URLSearchParams();
   params.set('workbench', state.screen);
   params.set('scenario', state.scenario);
   params.set('idea', state.idea);
   for (const [id, value] of Object.entries(state.knobs)) params.set(KNOB_PREFIX + id, String(value));
-  return '?' + params.toString();
+  return '?' + params.toString() + buildGlobalParams(globals);
 }
 
 /**
@@ -114,10 +115,10 @@ export function parseCanvasView(search: string): CanvasView | null {
   return { x, y, z };
 }
 
-export function buildCanvasAddress(view: CanvasView | null): string {
-  if (!view) return '?workbench';
+export function buildCanvasAddress(view: CanvasView | null, globals: GlobalOptions): string {
   const round = (n: number, digits: number) => Math.round(n * 10 ** digits) / 10 ** digits;
-  return `?workbench&view=${round(view.x, 1)},${round(view.y, 1)},${round(view.z, 4)}`;
+  const head = view ? `?workbench&view=${round(view.x, 1)},${round(view.y, 1)},${round(view.z, 4)}` : '?workbench';
+  return head + buildGlobalParams(globals);
 }
 
 /** The state after the player picks another screen: its first scenario and idea, default knobs. */

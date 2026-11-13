@@ -60,5 +60,8 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #0504
 .wb-dock-knobs { width: 340px; box-sizing: border-box; padding: 12px 16px; }
 .wb-dock-pin { flex-direction: row; align-items: center; min-width: 320px; }
 .wb-dock-pin .wb-text { flex: 1; }
+.wb-globals { display: flex; gap: 6px; }
+.wb-globals select { font: inherit; font-weight: 700; height: 30px; padding: 0 8px; color: var(--ink-soft); background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: 8px; }
+.wb-dock-view { flex-direction: column; align-items: flex-start; }
 .wb-dock-status { color: #F2E86D; }
 .wb-empty { padding: 40px; color: var(--ink-soft); }

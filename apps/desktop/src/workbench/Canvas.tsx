@@ -3,11 +3,10 @@ import { InputRouter } from '../input';
 import { type CanvasView, type FrameSpec } from './address';
 import { Frame } from './Frame';
 import { FrameContent } from './FrameContent';
+import { inputOverride, type InputOption } from './globalOptions';
 import {
   defaultSpec,
   FRAME_GAP,
-  FRAME_H,
-  FRAME_W,
   LABEL_H,
   resolveFrame,
   specOf,
@@ -37,6 +36,8 @@ export interface CanvasProps {
   view: CanvasView | null;
   onView: (view: CanvasView) => void;
   ops: CanvasOps;
+  /** The input the frames show their glyphs for. */
+  input: InputOption;
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
@@ -57,10 +58,20 @@ function frameKeyAt(x: number, y: number): string | undefined {
 }
 
 /** The body of a frame. Memoised, so panning and zooming don't redraw the screen inside it. */
-const FrameBody = memo(function FrameBody({ proto, spec }: { proto: PrototypeDef<any>; spec: FrameSpec }) {
+const FrameBody = memo(function FrameBody({
+  proto,
+  spec,
+  frame,
+  input,
+}: {
+  proto: PrototypeDef<any>;
+  spec: FrameSpec;
+  frame: { width: number; height: number };
+  input: InputOption;
+}) {
   return (
-    <InputRouter enabled={false}>
-      <Frame reduceMotion>
+    <InputRouter enabled={false} {...inputOverride(input)}>
+      <Frame reduceMotion width={frame.width} height={frame.height}>
         <FrameContent proto={proto} spec={spec} />
       </Frame>
     </InputRouter>
@@ -73,10 +84,12 @@ interface CanvasFrameProps {
   visible: boolean;
   ops: CanvasOps;
   getZoom: () => number;
+  frame: { width: number; height: number };
+  input: InputOption;
 }
 
 /** A frame with its label line, its menu and its drag handle for reordering within the row. */
-const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, ops, getZoom }: CanvasFrameProps) {
+const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, ops, getZoom, frame, input }: CanvasFrameProps) {
   const { pin, screen } = item;
   const spec = useMemo(() => (pin ? specOf(pin) : defaultSpec(proto)), [pin, proto]);
   const resolved = useMemo(() => resolveFrame(proto, spec), [proto, spec]);
@@ -120,7 +133,7 @@ const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, ops, getZo
     setDx(0);
     if (!d || !d.moved || !pin) return;
     const shift = (e.clientX - d.startX) / getZoom();
-    const target = clamp(item.index + Math.round(shift / (FRAME_W + FRAME_GAP)), 0, item.count - 1);
+    const target = clamp(item.index + Math.round(shift / (frame.width + FRAME_GAP)), 0, item.count - 1);
     if (target !== item.index) ops.onMove(screen, pin.id, target);
   };
 
@@ -139,7 +152,7 @@ const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, ops, getZo
       className={dx ? 'wb-frame is-dragging' : 'wb-frame'}
       data-frame
       data-frame-id={item.key}
-      style={{ left: item.x + dx, top: item.y, width: FRAME_W, height: LABEL_H + FRAME_H }}
+      style={{ left: item.x + dx, top: item.y, width: frame.width, height: LABEL_H + frame.height }}
       onDoubleClick={() => ops.onOpen(screen, frameSpec)}
     >
       <div
@@ -210,14 +223,14 @@ const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, ops, getZo
             The idea for this frame no longer exists. Open another idea, or unpin the frame.
           </div>
         ) : visible ? (
-          <FrameBody proto={proto} spec={frameSpec} />
+          <FrameBody proto={proto} spec={frameSpec} frame={frame} input={input} />
         ) : null}
       </div>
     </div>
   );
 });
 
-export function Canvas({ prototypes, layout, view, onView, ops }: CanvasProps) {
+export function Canvas({ prototypes, layout, view, onView, ops, input }: CanvasProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   // Read by the event handlers, which must see the latest view and cursor without re-subscribing.
@@ -296,8 +309,8 @@ export function Canvas({ prototypes, layout, view, onView, ops }: CanvasProps) {
       const key = frameKeyAt(at.x, at.y);
       const item = key ? l.items.find((i) => i.key === key) : undefined;
       if (item) {
-        const cx = item.x + FRAME_W / 2;
-        const cy = item.y + LABEL_H + FRAME_H / 2;
+        const cx = item.x + l.frame.width / 2;
+        const cy = item.y + LABEL_H + l.frame.height / 2;
         setViewNow({ z: 1, x: s.w / 2 - cx, y: s.h / 2 - cy });
         return;
       }
@@ -373,9 +386,9 @@ export function Canvas({ prototypes, layout, view, onView, ops }: CanvasProps) {
   const isVisible = (item: CanvasItem) =>
     !!cull &&
     item.x < cull.x1 &&
-    item.x + FRAME_W > cull.x0 &&
+    item.x + layout.frame.width > cull.x0 &&
     item.y < cull.y1 &&
-    item.y + LABEL_H + FRAME_H > cull.y0;
+    item.y + LABEL_H + layout.frame.height > cull.y0;
 
   return (
     <div
@@ -407,6 +420,8 @@ export function Canvas({ prototypes, layout, view, onView, ops }: CanvasProps) {
                 visible={isVisible(item)}
                 ops={ops}
                 getZoom={getZoom}
+                frame={layout.frame}
+                input={input}
               />
             );
           })}

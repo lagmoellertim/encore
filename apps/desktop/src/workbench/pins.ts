@@ -101,10 +101,8 @@ export function resolveFrame(proto: PrototypeDef<any>, spec: FrameSpec): Resolve
   };
 }
 
-/* Canvas layout, in canvas units: a frame is 1920 by 1080 at zoom 1. */
+/* Canvas layout, in canvas units: a frame is the window's size at zoom 1 (1920 by 1080 for 16:9). */
 
-export const FRAME_W = 1920;
-export const FRAME_H = 1080;
 /** Height of the label line above each frame. */
 export const LABEL_H = 72;
 export const FRAME_GAP = 56;
@@ -140,9 +138,16 @@ export interface CanvasLayout {
   items: CanvasItem[];
   width: number;
   height: number;
+  /** The size of every frame in this layout (the window option). */
+  frame: { width: number; height: number };
 }
 
-export function layoutCanvas(protos: PrototypeDef<any>[], pins: PinsFile): CanvasLayout {
+export function layoutCanvas(
+  protos: PrototypeDef<any>[],
+  pins: PinsFile,
+  frame: { width: number; height: number }
+): CanvasLayout {
+  const { width: FRAME_W, height: FRAME_H } = frame;
   const rows: CanvasRow[] = [];
   const items: CanvasItem[] = [];
   let y = MARGIN;
@@ -168,7 +173,7 @@ export function layoutCanvas(protos: PrototypeDef<any>[], pins: PinsFile): Canva
     y += LABEL_H + FRAME_H + ROW_GAP;
     previous = proto;
   }
-  return { rows, items, width, height: Math.max(y - ROW_GAP + MARGIN, MARGIN * 2) };
+  return { rows, items, width, height: Math.max(y - ROW_GAP + MARGIN, MARGIN * 2), frame: { width: FRAME_W, height: FRAME_H } };
 }
 
 /* Pure edits of the pins. Each returns a new file. */

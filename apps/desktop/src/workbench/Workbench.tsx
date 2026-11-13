@@ -16,9 +16,10 @@ import {
   type WorkbenchState,
 } from './address';
 import { Canvas, type CanvasOps } from './Canvas';
-import { Dock } from './Dock';
+import { Dock, GlobalSelects } from './Dock';
 import { FocusMode } from './FocusMode';
 import { useGamepadBridge } from './gamepadBridge';
+import { frameSize, inputOverride, readGlobals, rememberedGlobals, rememberGlobals, type GlobalOptions } from './globalOptions';
 import {
   addPin,
   duplicatePin,
@@ -79,6 +80,11 @@ export default function Workbench() {
   const [pinId] = useState(() => parsePinParam(window.location.search));
   const [chromeless, setChromeless] = useState(() => isChromeless(window.location.search));
   const [pinStatus, setPinStatus] = useState<PinStatus | null>(() => (parsePinParam(window.location.search) ? 'loading' : null));
+  // Global options come from the address; an address without them uses the last choice in this browser.
+  const [globals, setGlobalsState] = useState<GlobalOptions>(() => readGlobals(new URLSearchParams(window.location.search), rememberedGlobals()));
+  const setGlobals = useCallback((next: GlobalOptions) => setGlobalsState(next), []);
+  // The last global options in this browser are the default for addresses that don't carry them.
+  useEffect(() => rememberGlobals(globals), [globals]);
   const [pinWarnings, setPinWarnings] = useState<string[]>([]);
   const pinsRef = useRef<PinsFile | null>(null);
   const [dockPinned, setDockPinned] = useDockPinned();
@@ -89,17 +95,18 @@ export default function Workbench() {
   useEffect(() => {
     if (pinStatus === 'loading') return;
     const hidden = mode === 'focus' && chromeless ? '&chrome=0' : '';
-    const next = mode === 'canvas' ? buildCanvasAddress(view) : state ? buildAddress(state) + hidden : '';
+    const next = mode === 'canvas' ? buildCanvasAddress(view, globals) : state ? buildAddress(state, globals) + hidden : '';
     if (next && next !== window.location.search) {
       window.history.replaceState(null, '', next + window.location.hash);
     }
-  }, [mode, state, view, pinStatus, chromeless]);
+  }, [mode, state, view, pinStatus, chromeless, globals]);
 
   // Browser Back and Forward move between the overview and the frames opened from it.
   useEffect(() => {
     const onPop = () => {
       const search = window.location.search;
       setChromeless(isChromeless(search));
+      setGlobalsState(readGlobals(new URLSearchParams(search), rememberedGlobals()));
       if (isCanvasAddress(search)) {
         setView((current) => parseCanvasView(search) ?? current);
         setMode('canvas');
@@ -160,17 +167,20 @@ export default function Workbench() {
   }, []);
 
   /** Opens a frame full window. It is a history entry, so Back returns to the overview. */
-  const openFrame = useCallback((screen: string, spec: FrameSpec) => {
-    setState({ screen, ...spec });
-    setMode('focus');
-    window.history.pushState(null, '', buildAddress({ screen, ...spec }));
-  }, []);
+  const openFrame = useCallback(
+    (screen: string, spec: FrameSpec) => {
+      setState({ screen, ...spec });
+      setMode('focus');
+      window.history.pushState(null, '', buildAddress({ screen, ...spec }, globals));
+    },
+    [globals]
+  );
 
   /** Returns to the overview at the pan and zoom it had. It is a history entry too, so Back leaves it again. */
   const openOverview = useCallback(() => {
     setMode('canvas');
-    window.history.pushState(null, '', buildCanvasAddress(view) + window.location.hash);
-  }, [view]);
+    window.history.pushState(null, '', buildCanvasAddress(view, globals) + window.location.hash);
+  }, [view, globals]);
 
   const canvasOps = useMemo<CanvasOps>(
     () => ({
@@ -216,7 +226,10 @@ export default function Workbench() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [mode, chromeless, setDockPinned]);
 
-  const layout = useMemo(() => (pins ? layoutCanvas(prototypes, pins) : null), [prototypes, pins]);
+  const layout = useMemo(
+    () => (pins ? layoutCanvas(prototypes, pins, frameSize(globals.window)) : null),
+    [prototypes, pins, globals.window]
+  );
   const proto = prototypes.find((p) => p.id === state?.screen);
   if (!state || !proto) {
     return (
@@ -251,15 +264,15 @@ export default function Workbench() {
           >
             Play flow
           </button>
-          {/* Global options (input glyphs, motion, window shape) go here: bd-p2.31.2. */}
+          <GlobalSelects globals={globals} onChange={setGlobals} />
           <span className="wb-hint">Wheel zooms · drag or Space-drag pans · 0 fits · 1 shows 100% · double-click a frame to open it</span>
           {statusLine}
         </header>
       ) : null}
       <div className="wb-body">
         {mode === 'focus' ? (
-          <InputRouter>
-            <FocusMode proto={proto} state={state} chromeless={chromeless} onOverview={openOverview} />
+          <InputRouter {...inputOverride(globals.input)}>
+            <FocusMode proto={proto} state={state} chromeless={chromeless} onOverview={openOverview} globals={globals} />
             {chromeless ? null : (
               <Dock
                 prototypes={prototypes}
@@ -268,6 +281,8 @@ export default function Workbench() {
                 knobs={ideaKnobs(proto, state.idea)}
                 pinned={dockPinned}
                 status={status || undefined}
+                globals={globals}
+                onGlobals={setGlobals}
                 onScreen={(screen) => setState(withScreen(screen))}
                 onScenario={(scenario) => setState({ ...state, scenario })}
                 onIdea={(idea) => setState(withIdea(state, idea))}
@@ -283,7 +298,7 @@ export default function Workbench() {
             )}
           </InputRouter>
         ) : layout ? (
-          <Canvas prototypes={prototypes} layout={layout} view={view} onView={setView} ops={canvasOps} />
+          <Canvas prototypes={prototypes} layout={layout} view={view} onView={setView} ops={canvasOps} input={globals.input} />
         ) : null}
       </div>
     </div>

@@ -44,6 +44,13 @@ export interface InputRouterProps {
    * so a frame that is shown but not played can't steal input. Default true.
    */
   enabled?: boolean;
+  /**
+   * Workbench only: shows this device's glyphs whatever input arrives. Input still works, and the
+   * app passes nothing, so it behaves as before.
+   */
+  forceGlyphDevice?: GlyphDevice;
+  /** Workbench only: shows this pad family's glyphs whatever pad arrives. See forceGlyphDevice. */
+  forcePadFamily?: PadFamily;
 }
 
 function playUiSound(kind: 'navigate' | 'confirm' | 'cancel' | 'tab') {
@@ -71,6 +78,8 @@ export function InputRouter({
   children,
   confirmButtonSetting = 'auto',
   enabled = true,
+  forceGlyphDevice,
+  forcePadFamily,
 }: InputRouterProps) {
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
@@ -678,8 +687,8 @@ export function InputRouter({
   const contextValue = {
     enabled,
     device,
-    glyphDevice: glyphDeviceRef.current,
-    padFamily,
+    glyphDevice: forceGlyphDevice ?? glyphDeviceRef.current,
+    padFamily: forcePadFamily ?? padFamily,
     gamepadConnected,
     scopeStack,
     pushScope,
