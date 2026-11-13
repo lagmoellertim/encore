@@ -7,22 +7,26 @@ const H = 1080;
 
 export interface FrameProps {
   children: ReactNode;
+  /** Pauses motion inside the frame, as the Reduce motion setting does. */
+  reduceMotion?: boolean;
 }
 
 /**
  * One configuration of a screen, drawn at 1920×1080 inside its own FocusProvider and scaled
  * to the largest 16:9 box that fits the parent (which must have a size of its own).
- * An InputRouter has to sit above it.
+ * An InputRouter has to sit above it; the canvas puts a disabled one above each frame.
  */
-export function Frame({ children }: FrameProps) {
+export function Frame({ children, reduceMotion }: FrameProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(0);
 
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+    // Layout size, not getBoundingClientRect: a frame inside the canvas sits in a scaled box.
     const fit = () => {
-      const { width, height } = host.getBoundingClientRect();
+      const width = host.offsetWidth;
+      const height = host.offsetHeight;
       setScale(width > 0 && height > 0 ? Math.min(width / W, height / H) : 0);
     };
     fit();
@@ -54,7 +58,7 @@ export function Frame({ children }: FrameProps) {
           <div style={{ width: W, height: H, transform: `scale(${scale})`, transformOrigin: '0 0', position: 'relative' }}>
             <StageSizeContext.Provider value={{ width: W, height: H }}>
               <FocusProvider>
-                <Stage>{children}</Stage>
+                <Stage reduceMotion={reduceMotion}>{children}</Stage>
               </FocusProvider>
             </StageSizeContext.Provider>
           </div>
