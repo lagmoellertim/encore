@@ -6,12 +6,12 @@ import { FrameContent } from './FrameContent';
 import { inputOverride, type InputOption } from './globalOptions';
 import {
   defaultSpec,
-  FRAME_GAP,
   LABEL_H,
   resolveFrame,
   specOf,
   type CanvasItem,
   type CanvasLayout,
+  type Pin,
 } from './pins';
 import type { PrototypeDef } from './registry';
 
@@ -21,23 +21,17 @@ const DRAG_THRESHOLD_PX = 4;
 /** Frames this far (canvas units) outside the viewport still count as visible. */
 const CULL_MARGIN = 240;
 
-/** What the canvas asks of the workbench. The callbacks stay the same between renders. */
-export interface CanvasOps {
-  onOpen: (screen: string, spec: FrameSpec) => void;
-  onRename: (screen: string, pinId: string, label: string) => void;
-  onDuplicate: (screen: string, pinId: string) => void;
-  onUnpin: (screen: string, pinId: string) => void;
-  onMove: (screen: string, pinId: string, toIndex: number) => void;
-}
-
 export interface CanvasProps {
   prototypes: PrototypeDef<any>[];
   layout: CanvasLayout;
   view: CanvasView | null;
   onView: (view: CanvasView) => void;
-  ops: CanvasOps;
+  /** Opens a frame full window, given its canvas key. The callback stays the same between renders. */
+  onOpen: (key: string, screen: string, spec: FrameSpec) => void;
   /** The input the frames show their glyphs for. */
   input: InputOption;
+  /** The frame just left for the overview, outlined for a moment. A new object each time, so a repeat shows again. */
+  flash: { key: string } | null;
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
@@ -46,6 +40,12 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 function fitView(width: number, height: number, vw: number, vh: number): CanvasView {
   const z = clamp(Math.min(vw / width, vh / height) * 0.96, MIN_ZOOM, MAX_ZOOM);
   return { z, x: (vw - width * z) / 2, y: (vh - height * z) / 2 };
+}
+
+/** The spec a frame opens with: its pin's values checked against the prototype, or the screen's default. */
+function frameSpecOf(proto: PrototypeDef<any>, pin: Pin | undefined): FrameSpec {
+  const resolved = resolveFrame(proto, pin ? specOf(pin) : defaultSpec(proto));
+  return { scenario: resolved.scenario, idea: resolved.idea, knobs: resolved.knobs };
 }
 
 /** The frame under a point on screen, if any. */
@@ -82,15 +82,14 @@ interface CanvasFrameProps {
   item: CanvasItem;
   proto: PrototypeDef<any>;
   visible: boolean;
-  ops: CanvasOps;
-  getZoom: () => number;
   frame: { width: number; height: number };
   input: InputOption;
+  flashing: boolean;
 }
 
-/** A frame with its label line, its menu and its drag handle for reordering within the row. */
-const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, ops, getZoom, frame, input }: CanvasFrameProps) {
-  const { pin, screen } = item;
+/** A frame with its label line. Frames take no input of their own: the canvas opens them on a click. */
+const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, frame, input, flashing }: CanvasFrameProps) {
+  const { pin } = item;
   const spec = useMemo(() => (pin ? specOf(pin) : defaultSpec(proto)), [pin, proto]);
   const resolved = useMemo(() => resolveFrame(proto, spec), [proto, spec]);
   const frameSpec = useMemo<FrameSpec>(
@@ -98,129 +97,28 @@ const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, ops, getZo
     [resolved]
   );
 
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [renaming, setRenaming] = useState(false);
-  const [dx, setDx] = useState(0);
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  const drag = useRef<{ startX: number; pointerId: number; moved: boolean } | null>(null);
-
-  // A press anywhere outside the menu (its button included) closes it.
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = (e: PointerEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    window.addEventListener('pointerdown', close);
-    return () => window.removeEventListener('pointerdown', close);
-  }, [menuOpen]);
-
-  const onHeadDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!pin || e.button !== 0 || (e.target as HTMLElement).closest('button, input')) return;
-    drag.current = { startX: e.clientX, pointerId: e.pointerId, moved: false };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-
-  const onHeadMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    if (!d) return;
-    if (Math.abs(e.clientX - d.startX) > DRAG_THRESHOLD_PX) d.moved = true;
-    if (d.moved) setDx((e.clientX - d.startX) / getZoom());
-  };
-
-  const onHeadUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    drag.current = null;
-    setDx(0);
-    if (!d || !d.moved || !pin) return;
-    const shift = (e.clientX - d.startX) / getZoom();
-    const target = clamp(item.index + Math.round(shift / (frame.width + FRAME_GAP)), 0, item.count - 1);
-    if (target !== item.index) ops.onMove(screen, pin.id, target);
-  };
-
-  // Enter and a click away both commit (through blur, once); Escape cancels.
-  const renameCancelled = useRef(false);
-  const finishRename = (value: string) => {
-    setRenaming(false);
-    if (pin && !renameCancelled.current && value.trim() !== pin.label) ops.onRename(screen, pin.id, value.trim());
-    renameCancelled.current = false;
-  };
-
   const detail = [resolved.ideaLabel, resolved.scenarioLabel, ...resolved.changed].join(' · ');
 
   return (
     <div
-      className={dx ? 'wb-frame is-dragging' : 'wb-frame'}
+      className={flashing ? 'wb-frame is-flash' : 'wb-frame'}
       data-frame
       data-frame-id={item.key}
-      style={{ left: item.x + dx, top: item.y, width: frame.width, height: LABEL_H + frame.height }}
-      onDoubleClick={() => ops.onOpen(screen, frameSpec)}
+      style={{ left: item.x, top: item.y, width: frame.width, height: LABEL_H + frame.height }}
     >
-      <div
-        className="wb-frame-head"
-        style={{ height: LABEL_H }}
-        onPointerDown={onHeadDown}
-        onPointerMove={onHeadMove}
-        onPointerUp={onHeadUp}
-        onPointerCancel={onHeadUp}
-      >
-        {renaming && pin ? (
-          <input
-            className="wb-rename"
-            aria-label="Frame label"
-            autoFocus
-            defaultValue={pin.label}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === 'Enter') e.currentTarget.blur();
-              if (e.key === 'Escape') {
-                renameCancelled.current = true;
-                e.currentTarget.blur();
-              }
-            }}
-            onBlur={(e) => finishRename(e.currentTarget.value)}
-          />
-        ) : (
-          <span className="wb-frame-label">
-            {pin?.label ? <strong>{pin.label}</strong> : null}
-            <span>{detail}</span>
-            {resolved.warnings.length > 0 ? <span className="wb-frame-warn">Warning: {resolved.warnings.join('; ')}</span> : null}
-          </span>
-        )}
-        {pin ? (
-          <div className="wb-frame-menu" ref={menuRef}>
-            <button
-              type="button"
-              className="wb-frame-menu-btn"
-              aria-label="Frame menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((open) => !open)}
-            >
-              ⋯
-            </button>
-            {menuOpen ? (
-              <div className="wb-frame-menu-list" role="menu">
-                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); ops.onOpen(screen, frameSpec); }}>
-                  Open
-                </button>
-                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setRenaming(true); }}>
-                  Rename
-                </button>
-                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); ops.onDuplicate(screen, pin.id); }}>
-                  Duplicate
-                </button>
-                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); ops.onUnpin(screen, pin.id); }}>
-                  Unpin
-                </button>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+      <div className="wb-frame-head" style={{ height: LABEL_H }}>
+        <span className="wb-frame-label">
+          {pin?.label ? <strong>{pin.label}</strong> : null}
+          <span>{detail}</span>
+          {resolved.warnings.length > 0 ? <span className="wb-frame-warn">Warning: {resolved.warnings.join('; ')}</span> : null}
+        </span>
+        <span className="wb-frame-open" aria-hidden="true">Open</span>
       </div>
       {/* inert: canvas frames take no input, and nothing inside them can take focus and scroll the canvas. */}
       <div className="wb-frame-body" style={{ top: LABEL_H }} inert>
         {visible && resolved.missing ? (
           <div className="wb-missing">
-            The idea for this frame no longer exists. Open another idea, or unpin the frame.
+            The idea for this frame no longer exists. Open another idea, or fix the pin in its pins JSON file.
           </div>
         ) : visible ? (
           <FrameBody proto={proto} spec={frameSpec} frame={frame} input={input} />
@@ -230,21 +128,21 @@ const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, ops, getZo
   );
 });
 
-export function Canvas({ prototypes, layout, view, onView, ops, input }: CanvasProps) {
+export function Canvas({ prototypes, layout, view, onView, onOpen, input, flash }: CanvasProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   // Read by the event handlers, which must see the latest view and cursor without re-subscribing.
-  const live = useRef({ view, size, layout, onView, cursor: null as { x: number; y: number } | null });
+  const live = useRef({ view, size, layout, onView, onOpen, cursor: null as { x: number; y: number } | null });
   live.current.view = view;
   live.current.size = size;
   live.current.layout = layout;
   live.current.onView = onView;
+  live.current.onOpen = onOpen;
 
   const setViewNow = useCallback((next: CanvasView) => {
     live.current.view = next;
     live.current.onView(next);
   }, []);
-  const getZoom = useCallback(() => live.current.view?.z ?? 1, []);
   const protoById = useMemo(() => new Map(prototypes.map((p) => [p.id, p])), [prototypes]);
 
   useEffect(() => {
@@ -347,31 +245,56 @@ export function Canvas({ prototypes, layout, view, onView, ops, input }: CanvasP
     };
   }, [setViewNow]);
 
-  // Dragging the empty canvas, or anything while Space is held, pans. Frames and controls don't.
-  const pan = useRef<{ x: number; y: number; baseX: number; baseY: number; pointerId: number } | null>(null);
+  // Dragging the canvas pans it, whether the press is on empty canvas or on a frame. A press that stays within
+  // DRAG_THRESHOLD_PX of where it began and is released is a click: it opens the frame it began on, if any.
+  // Space held makes a press on a frame pan too, and never opens it.
+  const pan = useRef<{
+    x: number;
+    y: number;
+    baseX: number;
+    baseY: number;
+    pointerId: number;
+    frameKey?: string;
+    moved: boolean;
+  } | null>(null);
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     const v = live.current.view;
     if (!v || e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest('button, input')) return;
     const spaceHeld = e.currentTarget.classList.contains('is-space');
-    if (target.closest('[data-frame]') && !spaceHeld) return;
+    const frameKey = target.closest<HTMLElement>('[data-frame-id]')?.dataset.frameId;
     e.currentTarget.setPointerCapture(e.pointerId);
     e.currentTarget.classList.add('is-panning');
-    pan.current = { x: e.clientX, y: e.clientY, baseX: v.x, baseY: v.y, pointerId: e.pointerId };
+    pan.current = {
+      x: e.clientX,
+      y: e.clientY,
+      baseX: v.x,
+      baseY: v.y,
+      pointerId: e.pointerId,
+      frameKey: frameKey && !spaceHeld ? frameKey : undefined,
+      moved: false,
+    };
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     live.current.cursor = { x: e.clientX, y: e.clientY };
     const p = pan.current;
     const v = live.current.view;
     if (!p || !v) return;
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_THRESHOLD_PX) p.moved = true;
     setViewNow({ z: v.z, x: p.baseX + e.clientX - p.x, y: p.baseY + e.clientY - p.y });
   };
   const endPan = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!pan.current) return;
+    const p = pan.current;
+    if (!p) return;
     pan.current = null;
     e.currentTarget.classList.remove('is-panning');
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    if (e.type !== 'pointerup' || p.moved || !p.frameKey) return;
+    const { layout: l, onOpen: open } = live.current;
+    const item = l.items.find((i) => i.key === p.frameKey);
+    const proto = item ? protoById.get(item.screen) : undefined;
+    if (item && proto) open(item.key, item.screen, frameSpecOf(proto, item.pin));
   };
 
   const cull =
@@ -418,10 +341,9 @@ export function Canvas({ prototypes, layout, view, onView, ops, input }: CanvasP
                 item={item}
                 proto={proto}
                 visible={isVisible(item)}
-                ops={ops}
-                getZoom={getZoom}
                 frame={layout.frame}
                 input={input}
+                flashing={flash?.key === item.key}
               />
             );
           })}

@@ -199,7 +199,7 @@ export function GlobalSelects({ globals, onChange }: { globals: GlobalOptions; o
   );
 }
 
-type OpenMenu = 'screen' | 'scenario' | 'idea' | 'knobs' | 'view' | 'pin' | null;
+type OpenMenu = 'screen' | 'scenario' | 'idea' | 'knobs' | 'view' | null;
 
 export interface DockProps {
   prototypes: PrototypeDef<any>[];
@@ -212,8 +212,6 @@ export interface DockProps {
   onScenario: (scenario: string) => void;
   onIdea: (idea: string) => void;
   onKnob: (id: string, value: KnobValue) => void;
-  /** Pins the frame on the canvas with an optional label. */
-  onPin: (label: string) => void;
   /** The global options, shown under View. */
   globals: GlobalOptions;
   onGlobals: (globals: GlobalOptions) => void;
@@ -221,7 +219,7 @@ export interface DockProps {
   status?: string;
 }
 
-/** One line of options under the frame: screen, scenario, idea, knobs and pin. */
+/** One line of options under the frame: screen, scenario, idea, knobs and view. */
 export function Dock({
   prototypes,
   proto,
@@ -232,7 +230,6 @@ export function Dock({
   onScenario,
   onIdea,
   onKnob,
-  onPin,
   status,
   globals,
   onGlobals,
@@ -240,7 +237,6 @@ export function Dock({
   const hoverRef = useRef(false);
   const shown = useDockShown(pinned, hoverRef);
   const [open, setOpen] = useState<OpenMenu>(null);
-  const [label, setLabel] = useState('');
 
   const ideas = proto.ideas.map((i: { id: string; label: string }) => ({ id: i.id, label: i.label }));
   if (proto.approved) ideas.push({ id: APPROVED_IDEA_ID, label: 'Approved' });
@@ -251,12 +247,6 @@ export function Dock({
   const pick = (action: () => void) => () => {
     setOpen(null);
     action();
-  };
-
-  const pinNow = () => {
-    onPin(label.trim());
-    setLabel('');
-    setOpen(null);
   };
 
   const menu = (id: Exclude<OpenMenu, null>, items: ReactNode) =>
@@ -344,34 +334,6 @@ export function Dock({
           {open === 'view' ? (
             <div className="wb-dock-pop wb-dock-view" role="group" aria-label="View">
               <GlobalSelects globals={globals} onChange={onGlobals} />
-            </div>
-          ) : null}
-        </div>
-        <span className="wb-dock-sep" aria-hidden="true">·</span>
-        <div className="wb-dock-item">
-          <button type="button" {...noFocus} className={open === 'pin' ? 'on' : undefined} aria-expanded={open === 'pin'} onClick={() => toggle('pin')}>
-            Pin
-          </button>
-          {open === 'pin' ? (
-            <div className="wb-dock-pop wb-dock-pin">
-              <input
-                type="text"
-                className="wb-text"
-                aria-label="Pin label"
-                placeholder="Label (optional)"
-                autoFocus
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                onKeyDown={(e) => {
-                  // Typing here is not input for the frame: keep keys away from the InputRouter.
-                  e.nativeEvent.stopPropagation();
-                  if (e.key === 'Enter') pinNow();
-                  if (e.key === 'Escape') setOpen(null);
-                }}
-              />
-              <button type="button" {...noFocus} onClick={pinNow}>
-                Pin this frame
-              </button>
             </div>
           ) : null}
         </div>
