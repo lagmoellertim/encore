@@ -1,21 +1,17 @@
+import { SONG_SPECS } from './songList';
+
 /*
- * The workbench's cover art: the real covers in docs/screens/references/library/covers, the set the approved Library
- * reference uses. They are read in place through Vite (no copy in git) so they load in the dev server and in the build.
- * Songs take them by index and the list cycles, so the same song always gets the same cover.
+ * The workbench's album art: the real cover of each base song, downloaded by scripts/fetch-workbench-covers.ts into
+ * apps/desktop/.workbench/covers (git-ignored, no image in git). The dev server serves that folder at
+ * /__workbench/covers (vite.config.ts), so a cover is a URL and not an import. Run the script once before the
+ * workbench; a cover that was never downloaded shows as a broken image. The workbench is dev only, so the release
+ * build never reads these.
+ * Songs take the cover at their index, and the list cycles past the base songs, so the same song always gets the same
+ * cover.
  */
-const COVER_FILES = import.meta.glob('../../../../../docs/screens/references/library/covers/*.png', {
-  eager: true,
-  query: '?url',
-  import: 'default',
-}) as Record<string, string>;
+const COVER_COUNT = SONG_SPECS.length;
 
-/** The covers in file-name order (s000.png, s001.png, …). */
-export const COVERS: readonly string[] = Object.keys(COVER_FILES)
-  .sort()
-  .map((file) => COVER_FILES[file]);
-
-/** The cover for song `index`: the covers in order, cycling past the end. */
+/** The cover for song `index`: the base songs' covers in order, cycling past the end. */
 export function coverAt(index: number): string {
-  if (COVERS.length === 0) throw new Error('No workbench covers found in docs/screens/references/library/covers');
-  return COVERS[index % COVERS.length];
+  return `/__workbench/covers/s${String(index % COVER_COUNT).padStart(3, '0')}.jpg`;
 }
