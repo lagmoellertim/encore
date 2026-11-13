@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin, type ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -12,6 +12,9 @@ const PINS_ROUTE = "/__workbench/pins";
 /** Stills of the pinned frames, written by pnpm capture --workbench (one 480 px WebP per pin). Gitignored. */
 const THUMBS_DIR = fileURLToPath(new URL("./.workbench/thumbs", import.meta.url));
 const THUMBS_ROUTE = "/__workbench/thumbs";
+/** The workbench's album covers, one per song index (s000.jpg, …), downloaded by scripts/fetch-workbench-covers.ts. Gitignored. */
+const COVERS_DIR = fileURLToPath(new URL("./.workbench/covers", import.meta.url));
+const COVERS_ROUTE = "/__workbench/covers";
 
 interface Pin {
   id: string;
@@ -33,6 +36,22 @@ function readAllPins(): Record<string, Pin[]> {
   return out;
 }
 
+/** Serves the GET files of one folder under `route`, only those with `extension`, never a path outside the folder. */
+function serveFolder(server: ViteDevServer, route: string, dir: string, extension: string, contentType: string): void {
+  server.middlewares.use(route, (req, res) => {
+    const rel = decodeURIComponent((req.url ?? "/").split("?")[0]).replace(/^\/+/, "");
+    const file = path.join(dir, rel);
+    if (req.method !== "GET" || !rel.endsWith(extension) || !file.startsWith(dir + path.sep) || !existsSync(file) || !statSync(file).isFile()) {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("Cache-Control", "no-store");
+    res.end(readFileSync(file));
+  });
+}
+
 /**
  * Dev only: the workbench reads src/workbench/pins/<screen>.json through this route, and the stills in .workbench/thumbs. Pins are committed with
  * the prototypes and written by hand (or by an agent), never by the workbench. The release build has no workbench.
@@ -52,18 +71,8 @@ function workbenchPins(): Plugin {
         res.statusCode = 405;
         res.end();
       });
-      server.middlewares.use(THUMBS_ROUTE, (req, res) => {
-        const rel = decodeURIComponent((req.url ?? "/").split("?")[0]).replace(/^\/+/, "");
-        const file = path.join(THUMBS_DIR, rel);
-        if (req.method !== "GET" || !rel.endsWith(".webp") || !file.startsWith(THUMBS_DIR + path.sep) || !existsSync(file) || !statSync(file).isFile()) {
-          res.statusCode = 404;
-          res.end();
-          return;
-        }
-        res.setHeader("Content-Type", "image/webp");
-        res.setHeader("Cache-Control", "no-store");
-        res.end(readFileSync(file));
-      });
+      serveFolder(server, THUMBS_ROUTE, THUMBS_DIR, ".webp", "image/webp");
+      serveFolder(server, COVERS_ROUTE, COVERS_DIR, ".jpg", "image/jpeg");
     },
   };
 }
