@@ -300,7 +300,7 @@ export function SettingsView({
     <ScopeProvider name="settings">
       <div className="w-full h-full relative" data-screen="settings">
         {/* Full-window background covering the stage */}
-        <ScreenColor color={null} />
+        <ScreenColor color={null} reduceMotionSetting={settings.reduce_motion} />
 
         <Screen
           variant="reduced"
