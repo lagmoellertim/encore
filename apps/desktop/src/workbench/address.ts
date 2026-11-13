@@ -8,12 +8,23 @@ import {
   type PrototypeDef,
 } from './registry';
 
-/** One workbench configuration: exactly what the address holds. */
-export interface WorkbenchState {
-  screen: string;
+/** One configuration of a screen: a scenario, an idea and that idea's knob values. */
+export interface FrameSpec {
   scenario: string;
   idea: string;
   knobs: KnobValues;
+}
+
+/** One workbench configuration in focus mode: exactly what the address holds. */
+export interface WorkbenchState extends FrameSpec {
+  screen: string;
+}
+
+/** Pan and zoom of the canvas: the canvas point (x, y) sits at the top-left of the viewport, scaled by z. */
+export interface CanvasView {
+  x: number;
+  y: number;
+  z: number;
 }
 
 const KNOB_PREFIX = 'k.';
@@ -28,7 +39,8 @@ export function ideaIds(proto: PrototypeDef<any>): string[] {
   return ids;
 }
 
-function coerce(knob: Knob, raw: string | undefined): KnobValue {
+/** A knob's value from its address text (or its default), clamped to what the knob allows. */
+export function coerce(knob: Knob, raw: string | undefined): KnobValue {
   if (raw === undefined) return knob.default;
   switch (knob.kind) {
     case 'number': {
@@ -72,6 +84,26 @@ export function buildAddress(state: WorkbenchState): string {
   params.set('idea', state.idea);
   for (const [id, value] of Object.entries(state.knobs)) params.set(KNOB_PREFIX + id, String(value));
   return '?' + params.toString();
+}
+
+/** The canvas is the address with an empty `workbench` parameter: `?workbench`. */
+export function isCanvasAddress(search: string): boolean {
+  const params = new URLSearchParams(search);
+  return params.has('workbench') && params.get('workbench') === '';
+}
+
+export function parseCanvasView(search: string): CanvasView | null {
+  const raw = new URLSearchParams(search).get('view');
+  if (!raw) return null;
+  const [x, y, z] = raw.split(',').map(Number);
+  if (![x, y, z].every((n) => Number.isFinite(n)) || !(z > 0)) return null;
+  return { x, y, z };
+}
+
+export function buildCanvasAddress(view: CanvasView | null): string {
+  if (!view) return '?workbench';
+  const round = (n: number, digits: number) => Math.round(n * 10 ** digits) / 10 ** digits;
+  return `?workbench&view=${round(view.x, 1)},${round(view.y, 1)},${round(view.z, 4)}`;
 }
 
 /** The state after the player picks another screen: its first scenario and idea, default knobs. */
