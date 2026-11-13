@@ -36,11 +36,19 @@ const LINE_PX = 16;
 /** Zoom step for + and -. */
 const KEY_ZOOM = 1.25;
 
+/** A request from the top bar's Zoom and Screens menus, applied once per new object. */
+export type CanvasCommand = { kind: 'fit' } | { kind: 'zoom'; z: number } | { kind: 'row'; screen: string };
+
+/** Where a jumped-to row's title sits from the top-left of the viewport, in screen pixels. */
+const ROW_MARGIN_PX = 48;
+
 export interface CanvasProps {
   prototypes: PrototypeDef<any>[];
   layout: CanvasLayout;
   view: CanvasView | null;
   onView: (view: CanvasView) => void;
+  /** A zoom or a jump to a row from the top bar. */
+  command?: CanvasCommand | null;
   /** Opens a frame full window, given its canvas key. The callback stays the same between renders. */
   onOpen: (key: string, screen: string, spec: FrameSpec) => void;
   /** The input the frames show their glyphs for. */
@@ -208,7 +216,7 @@ const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, live, fram
         <span className="wb-frame-open" aria-hidden="true">Open</span>
       </div>
       {/* inert: canvas frames take no input, and nothing inside them can take focus and scroll the canvas. */}
-      <div className="wb-frame-body" style={{ top: LABEL_H }} inert>
+      <div className="wb-frame-body" style={{ top: LABEL_H, width: frame.width, height: frame.height }} inert>
         {visible && resolved.missing ? (
           <div className="wb-missing">
             The idea for this frame no longer exists. Open another idea, or fix the pin in its pins JSON file.
@@ -320,7 +328,7 @@ const CanvasItems = memo(function CanvasItems({ layout, protoById, input, flash,
   );
 });
 
-export function Canvas({ prototypes, layout, view, onView, onOpen, input, flash }: CanvasProps) {
+export function Canvas({ prototypes, layout, view, onView, command, onOpen, input, flash }: CanvasProps) {
   useEffect(() => countRender());
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const worldRef = useRef<HTMLDivElement | null>(null);
@@ -436,6 +444,25 @@ export function Canvas({ prototypes, layout, view, onView, onOpen, input, flash 
       el.removeEventListener('scroll', unscroll);
     };
   }, []);
+
+  // The top bar's Zoom and Screens menus: fit, zoom around the centre, or put a row at the top of the viewport.
+  useEffect(() => {
+    if (!command) return;
+    const { view: v, size: s, layout: l } = live.current;
+    if (!v || !s.w || !s.h) return;
+    if (command.kind === 'fit') {
+      setViewNow(fitView(l.width, l.height, s.w, s.h));
+    } else if (command.kind === 'zoom') {
+      const z = clamp(command.z, MIN_ZOOM, MAX_ZOOM);
+      const cx = s.w / 2;
+      const cy = s.h / 2;
+      const k = z / v.z;
+      setViewNow({ z, x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k });
+    } else {
+      const row = l.rows.find((r) => r.screen === command.screen);
+      if (row) setViewNow({ z: v.z, x: ROW_MARGIN_PX - row.x * v.z, y: ROW_MARGIN_PX - row.y * v.z });
+    }
+  }, [command, setViewNow]);
 
   // The first time the canvas has a size and no view yet, show everything.
   useEffect(() => {
