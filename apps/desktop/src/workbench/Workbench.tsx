@@ -5,8 +5,10 @@ import {
   buildCanvasAddress,
   ideaKnobs,
   isCanvasAddress,
+  isChromeless,
   parseAddress,
   parseCanvasView,
+  parsePinParam,
   withIdea,
   withScreen,
   type CanvasView,
@@ -25,7 +27,9 @@ import {
   newPinId,
   removePin,
   renamePin,
+  resolveFrame,
   savePins,
+  specOf,
   type PinsFile,
 } from './pins';
 import { getPrototypes, WORKBENCH_MARKER } from './registry';
@@ -33,6 +37,8 @@ import './prototypes';
 import './workbench.css';
 
 type Mode = 'canvas' | 'focus';
+/** Where a `pin=` address stands: waiting for pins.json, opened, or naming a pin that is not there. */
+type PinStatus = 'loading' | 'found' | 'missing';
 
 /** Keeps focus and pointer on the chrome, so the arrow keys and the pad keep driving the frame. */
 const noFocus = {
@@ -48,16 +54,39 @@ export default function Workbench() {
   const [pins, setPins] = useState<PinsFile | null>(null);
   const [status, setStatus] = useState('');
   const [label, setLabel] = useState('');
+  const [pinId] = useState(() => parsePinParam(window.location.search));
+  const [chromeless] = useState(() => isChromeless(window.location.search));
+  const [pinStatus, setPinStatus] = useState<PinStatus | null>(() => (parsePinParam(window.location.search) ? 'loading' : null));
+  const [pinWarnings, setPinWarnings] = useState<string[]>([]);
   const pinsRef = useRef<PinsFile | null>(null);
   useGamepadBridge();
 
   // The address always holds the whole configuration, so a reload or a copied link opens the same state.
+  // It keeps its pin until that pin has opened, so the pin is not lost before pins.json has loaded.
   useEffect(() => {
-    const next = mode === 'canvas' ? buildCanvasAddress(view) : state ? buildAddress(state) : '';
+    if (pinStatus === 'loading') return;
+    const hidden = mode === 'focus' && chromeless ? '&chrome=0' : '';
+    const next = mode === 'canvas' ? buildCanvasAddress(view) : state ? buildAddress(state) + hidden : '';
     if (next && next !== window.location.search) {
       window.history.replaceState(null, '', next + window.location.hash);
     }
-  }, [mode, state, view]);
+  }, [mode, state, view, pinStatus, chromeless]);
+
+  // A `pin=` address opens that pin's configuration. A pin gone from pins.json is reported, not guessed at.
+  useEffect(() => {
+    if (pinStatus !== 'loading' || !pins || !state) return;
+    const proto = prototypes.find((p) => p.id === state.screen);
+    const pin = pins[state.screen]?.find((p) => p.id === pinId);
+    if (!proto || !pin) {
+      setPinWarnings([`pin "${pinId}" is not in pins.json for ${state.screen}`]);
+      setPinStatus('missing');
+      return;
+    }
+    const frame = resolveFrame(proto, specOf(pin));
+    setState({ screen: state.screen, scenario: frame.scenario, idea: frame.idea, knobs: frame.knobs });
+    setPinWarnings(frame.warnings.map((w) => `pin "${pin.id}": ${w}`));
+    setPinStatus('found');
+  }, [pinStatus, pins, state, pinId, prototypes]);
 
   useEffect(() => {
     let alive = true;
@@ -133,7 +162,14 @@ export default function Workbench() {
   }
 
   return (
-    <div className="wb-root" data-workbench={WORKBENCH_MARKER}>
+    <div
+      className={mode === 'focus' && chromeless ? 'wb-root is-chromeless' : 'wb-root'}
+      data-workbench={WORKBENCH_MARKER}
+      data-pin={pinId ?? undefined}
+      data-pin-state={pinStatus ?? undefined}
+      data-pin-warnings={pinWarnings.join('; ') || undefined}
+    >
+      {mode === 'focus' && chromeless ? null : (
       <header className="wb-top">
         <div className="wb-modes" role="group" aria-label="Mode">
           <button
@@ -182,10 +218,12 @@ export default function Workbench() {
           {status}
         </span>
       </header>
+      )}
       <div className="wb-body">
         {mode === 'focus' ? (
           <InputRouter>
             <FocusMode
+              chromeless={chromeless}
               prototypes={prototypes}
               proto={proto}
               state={state}

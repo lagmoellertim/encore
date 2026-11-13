@@ -92,6 +92,16 @@ export function isCanvasAddress(search: string): boolean {
   return params.has('workbench') && params.get('workbench') === '';
 }
 
+/** `pin=<id>` opens a pinned frame in focus mode. Its configuration is read from pins.json once it loads. */
+export function parsePinParam(search: string): string | null {
+  return new URLSearchParams(search).get('pin') || null;
+}
+
+/** `chrome=0` shows the frame alone, with no top bar and no panel, for captures. */
+export function isChromeless(search: string): boolean {
+  return new URLSearchParams(search).get('chrome') === '0';
+}
+
 export function parseCanvasView(search: string): CanvasView | null {
   const raw = new URLSearchParams(search).get('view');
   if (!raw) return null;
