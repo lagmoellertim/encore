@@ -5,7 +5,6 @@ import { commands, events, unwrap, Settings, SettingsPatch, Difficulty, ConfirmB
 export type { Settings, SettingsPatch, Difficulty, ConfirmButton, LaneMode, WindowMode };
 
 export type FullSettings = {
-  default_difficulty: Difficulty;
   video_default: boolean;
   reduce_motion: boolean;
   confirm_button: ConfirmButton;
@@ -18,7 +17,6 @@ export type FullSettings = {
 };
 
 export const DEFAULT_SETTINGS: FullSettings = {
-  default_difficulty: 'normal',
   video_default: true,
   reduce_motion: false,
   confirm_button: 'auto',
@@ -43,9 +41,6 @@ function notify() {
 
 function mergeSettings(raw: Partial<Settings> | Partial<SettingsPatch>): FullSettings {
   return {
-    default_difficulty: (raw.default_difficulty !== null && raw.default_difficulty !== undefined)
-      ? raw.default_difficulty
-      : currentSettings.default_difficulty,
     video_default: (raw.video_default !== null && raw.video_default !== undefined)
       ? raw.video_default
       : currentSettings.video_default,
@@ -113,7 +108,6 @@ export function getSettings(): FullSettings {
 
 export async function updateSettings(patch: Partial<SettingsPatch>): Promise<FullSettings> {
   const formattedPatch: SettingsPatch = {
-    default_difficulty: patch.default_difficulty !== undefined ? patch.default_difficulty : null,
     video_default: patch.video_default !== undefined ? patch.video_default : null,
     reduce_motion: patch.reduce_motion !== undefined ? patch.reduce_motion : null,
     confirm_button: patch.confirm_button !== undefined ? patch.confirm_button : null,

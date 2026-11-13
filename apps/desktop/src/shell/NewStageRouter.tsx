@@ -1,78 +1,19 @@
 import React from 'react';
-import { Stage, Screen, TabBar, MicStrip, type Hint } from '../design-system';
+import { Stage } from '../design-system';
 import { useSettings } from '../hooks/useSettings';
-import { useShell } from './ShellContext';
-import type { ScreenRoute, TabRoute } from './types';
+import type { ScreenRoute } from './types';
 import { LibraryScreen } from '../components/library/LibraryScreen';
 import { SingScreen } from '../components/sing/SingScreen';
 import { SettingsScreen } from '../components/settings/SettingsScreen';
+import { GetReadyScreen } from '../components/get-ready/GetReadyScreen';
 
 interface NewStageRouterProps {
   route: ScreenRoute;
 }
 
+/** Screens that render inside the Stage. Results still uses the legacy router. */
 export function NewStageRouter({ route }: NewStageRouterProps) {
   const { settings } = useSettings();
-  const { configuredMics, micLevels, openTab, back, pushOverlay } = useShell();
-
-  // Route-specific hints per shell.md
-  const getHints = (): Hint[] => {
-    switch (route.screen) {
-      case 'get-songs':
-        return [
-          { action: 'confirm', label: 'Details' },
-          { action: 'search', label: 'Search' },
-          { action: 'menu', label: 'Mic check' },
-          { action: 'back', label: 'Back' },
-        ];
-      case 'get-ready':
-        return [
-          { action: 'confirm', label: 'Change' },
-          { action: 'secondary', label: 'Remove mic' },
-          { action: 'menu', label: 'Mic check' },
-          { action: 'back', label: 'Back' },
-        ];
-      case 'results':
-        return [
-          { action: 'confirm', label: 'Sing again' },
-          { action: 'menu', label: 'Mic check' },
-          { action: 'back', label: 'Back to library' },
-        ];
-      case 'sing':
-        return [];
-      default:
-        return [
-          { action: 'confirm', label: 'Select' },
-          { action: 'back', label: 'Back' },
-        ];
-    }
-  };
-
-  // Determine header variant
-  const isTabRoute = route.screen === 'get-songs';
-
-  const isReducedHeader =
-    route.screen === 'get-ready' || route.screen === 'results';
-
-  const isNoHeader = route.screen === 'sing';
-
-  const headerVariant = isNoHeader ? 'none' : isReducedHeader ? 'reduced' : 'full';
-
-  // Tabs for full header variant
-  const tabKeys: TabRoute[] = ['get-songs', 'settings'];
-  const tabLabels = ['Get songs', 'Settings'];
-  const activeTabIndex = Math.max(0, tabKeys.indexOf(route.screen as TabRoute));
-
-  // Title and artist for reduced header
-  let songTitle: string | undefined;
-  let songArtist: string | undefined;
-  if (route.screen === 'get-ready') {
-    songTitle = route.summary?.title || 'Get ready';
-    songArtist = route.summary?.artist;
-  } else if (route.screen === 'results') {
-    songTitle = route.data?.summary?.title || 'Results';
-    songArtist = route.data?.summary?.artist;
-  }
 
   return (
     <Stage reduceMotion={settings.reduce_motion}>
@@ -83,44 +24,14 @@ export function NewStageRouter({ route }: NewStageRouterProps) {
           <SingScreen setup={route.setup} />
         ) : route.screen === 'settings' ? (
           <SettingsScreen />
-        ) : (
-          <Screen
-            variant={headerVariant}
-            tabs={
-              isTabRoute ? (
-                <TabBar
-                  tabs={tabLabels}
-                  value={activeTabIndex}
-                  onChange={(idx) => openTab(tabKeys[idx])}
-                />
-              ) : undefined
-            }
-            title={songTitle}
-            artist={songArtist}
-            onBack={isReducedHeader ? back : undefined}
-            status={
-              !isNoHeader ? (
-                <MicStrip
-                  mics={configuredMics}
-                  levels={micLevels}
-                  onOpenMicCheck={() => pushOverlay('mic-check')}
-                />
-              ) : undefined
-            }
-            hints={getHints()}
-          >
-            {route.screen === 'get-songs' && (
-              <div className="w-full h-full flex flex-col items-center justify-center text-center">
-                <h2 className="text-3xl font-black uppercase tracking-wider text-white mb-4">
-                  Get Songs
-                </h2>
-                <p className="text-white/60 max-w-md">
-                  Song downloads via unified sources will become available in Phase 3.
-                </p>
-              </div>
-            )}
-          </Screen>
-        )}
+        ) : route.screen === 'get-ready' ? (
+          <GetReadyScreen
+            songId={route.songId}
+            summary={route.summary}
+            song={route.song}
+            from={route.from}
+          />
+        ) : null}
       </div>
     </Stage>
   );

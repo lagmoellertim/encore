@@ -42,8 +42,9 @@ export const commands = {
 	setMediaMasterVolume: (volume: number) => typedError<null, AppError>(__TAURI_INVOKE("set_media_master_volume", { volume })),
 	setMediaVocalVolume: (volume: number) => typedError<null, AppError>(__TAURI_INVOKE("set_media_vocal_volume", { volume })),
 	getMediaPlaybackState: () => typedError<PlaybackState | null, AppError>(__TAURI_INVOKE("get_media_playback_state")),
-	previewPlay: (audioPath: string, vocalsPath: string | null, startMs: number | null, keyShift: number | null) => typedError<null, AppError>(__TAURI_INVOKE("preview_play", { audioPath, vocalsPath, startMs, keyShift })),
+	previewPlay: (audioPath: string, vocalsPath: string | null, startMs: number | null, keyShift: number | null, vocalVolume: number | null) => typedError<null, AppError>(__TAURI_INVOKE("preview_play", { audioPath, vocalsPath, startMs, keyShift, vocalVolume })),
 	previewSetKey: (keyShift: number) => typedError<null, AppError>(__TAURI_INVOKE("preview_set_key", { keyShift })),
+	previewSetVocalVolume: (volume: number) => typedError<null, AppError>(__TAURI_INVOKE("preview_set_vocal_volume", { volume })),
 	previewStop: () => typedError<null, AppError>(__TAURI_INVOKE("preview_stop")),
 	uiSound: (kind: UiSoundKind) => typedError<null, AppError>(__TAURI_INVOKE("ui_sound", { kind })),
 	settingsGet: () => typedError<Settings, AppError>(__TAURI_INVOKE("settings_get")),
@@ -55,6 +56,11 @@ export const commands = {
 	singSessionStop: () => typedError<null, AppError>(__TAURI_INVOKE("sing_session_stop")),
 	singSessionRestart: () => typedError<null, AppError>(__TAURI_INVOKE("sing_session_restart")),
 	resultGet: (id: string) => typedError<SingSessionResult, AppError>(__TAURI_INVOKE("result_get", { id })),
+	getReadySetup: (songId: string) => typedError<GetReadySetup, AppError>(__TAURI_INVOKE("get_ready_setup", { songId })),
+	setupSave: (slots: GetReadySlot[]) => typedError<null, AppError>(__TAURI_INVOKE("setup_save", { slots })),
+	namesList: () => typedError<string[], AppError>(__TAURI_INVOKE("names_list")),
+	namesAdd: (name: string) => typedError<null, AppError>(__TAURI_INVOKE("names_add", { name })),
+	namesImport: (names: string[]) => typedError<null, AppError>(__TAURI_INVOKE("names_import", { names })),
 	latencyCalibrateStart: (deviceIds: string[]) => typedError<null, AppError>(__TAURI_INVOKE("latency_calibrate_start", { deviceIds })),
 	latencyCalibrateCancel: () => typedError<null, AppError>(__TAURI_INVOKE("latency_calibrate_cancel")),
 };
@@ -152,6 +158,26 @@ export type FreeInputTarget = {
 };
 
 export type GapKind = "intro" | "break" | "outro";
+
+export type GetReadyPart = {
+	part_index: number,
+	name_from_file: string | null,
+	voice_label: VoiceLabel | null,
+};
+
+export type GetReadySetup = {
+	slots: GetReadySlot[],
+	key: number,
+	last_key: number | null,
+	parts: GetReadyPart[],
+};
+
+export type GetReadySlot = {
+	mic_number: number,
+	part_index: number,
+	singer: string | null,
+	difficulty: Difficulty,
+};
 
 export type GlitchInfo = {
 	song_ms: number,
@@ -416,7 +442,6 @@ export type ScoreStats = {
 };
 
 export type Settings = {
-	default_difficulty?: Difficulty,
 	video_default?: boolean,
 	reduce_motion?: boolean,
 	confirm_button?: ConfirmButton,
@@ -429,7 +454,6 @@ export type Settings = {
 };
 
 export type SettingsPatch = {
-	default_difficulty: Difficulty | null,
 	video_default: boolean | null,
 	reduce_motion: boolean | null,
 	confirm_button: ConfirmButton | null,
@@ -542,10 +566,12 @@ export type SongHeader = {
 	bpm_changes: BpmChange[],
 	p1_name: string | null,
 	p2_name: string | null,
+	p3_name: string | null,
 };
 
 export type SongPart = {
 	name: string,
+	is_name_from_file?: boolean,
 	lines: Line[],
 };
 
@@ -625,6 +651,8 @@ export type TimelineGap = {
 };
 
 export type UiSoundKind = "navigate" | "confirm" | "cancel" | "tab" | "toggle" | "start";
+
+export type VoiceLabel = "higher" | "lower" | "highest" | "middle" | "lowest";
 
 export type WindowMode = "windowed" | "fullscreen";
 

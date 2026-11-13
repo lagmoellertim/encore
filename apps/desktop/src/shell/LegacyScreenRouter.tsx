@@ -1,30 +1,16 @@
 import React from 'react';
 import { ControllerHintBar, ControllerHintItem } from '../components/shell/ControllerHintBar';
 import { AmbientBackdrop } from '../components/shell/AmbientBackdrop';
-import { ReadyLobbyScreen } from '../components/songs/ReadyLobbyScreen';
 import { ResultsView } from '../components/ResultsView';
 import { useShell } from './ShellContext';
-import { useSettings } from '../hooks/useSettings';
-import { ScopeProvider } from '../input';
-import type { PitchDifficulty } from '../types';
 
 export function LegacyScreenRouter() {
   const {
     route,
     openGetReady,
-    startSinging,
     singAgain,
     back,
-    mics,
-    players,
   } = useShell();
-
-  const { settings, updateSettings } = useSettings();
-  const pitchDifficulty = (settings.default_difficulty as PitchDifficulty) || 'normal';
-
-  const handlePitchDifficultyChange = (diff: PitchDifficulty) => {
-    updateSettings({ default_difficulty: diff as any }).catch(() => {});
-  };
 
   const getContextualHints = (): ControllerHintItem[] => {
     return [
@@ -38,9 +24,7 @@ export function LegacyScreenRouter() {
       {/* Dynamic Ambient Backdrop */}
       <AmbientBackdrop
         coverPath={
-          route.screen === 'get-ready'
-            ? route.summary?.cover
-            : route.screen === 'results'
+          route.screen === 'results'
             ? route.data.summary.cover
             : undefined
         }
@@ -68,27 +52,6 @@ export function LegacyScreenRouter() {
             }}
             onBackToLibrary={back}
           />
-        ) : route.screen === 'get-ready' && route.summary ? (
-          <ScopeProvider name="get-ready">
-            <ReadyLobbyScreen
-              song={route.summary}
-              mics={mics}
-              players={players}
-              pitchDifficulty={pitchDifficulty}
-              onChangePitchDifficulty={handlePitchDifficultyChange}
-              onStartSong={(song, summary, singers, transpose) => {
-                startSinging({
-                  songId: summary.id,
-                  song,
-                  summary,
-                  singers,
-                  transposition: transpose,
-                  isMultiplayer: singers.length > 1,
-                });
-              }}
-              onClose={back}
-            />
-          </ScopeProvider>
         ) : null}
       </main>
 

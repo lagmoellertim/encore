@@ -23,7 +23,6 @@ import { shellReducer, INITIAL_SHELL_STATE } from './stateMachine';
 import type {
   Song,
   SongSummary,
-  PlayerConfig,
   MicConfig,
   Mic,
   MicStatus,
@@ -38,16 +37,11 @@ import {
   singSessionFinish,
 } from '../services/api';
 import { events } from '../ipc/bindings';
-import { micHex, MIC_COLORS, type MicColor } from '../design-system';
+import { micHex, meterLevel, MIC_COLORS, type MicColor } from '../design-system';
 
 const DEFAULT_MICS: MicConfig[] = [
   { id: 'mic-1', name: 'Microphone 1', deviceId: '', deviceName: 'Default Interface', channel: 1, color: '#06B6D4', gain: 2.5 },
   { id: 'mic-2', name: 'Microphone 2', deviceId: '', deviceName: 'Default Interface', channel: 2, color: '#EC4899', gain: 2.5 },
-];
-
-const DEFAULT_PLAYERS: PlayerConfig[] = [
-  { id: 1, name: 'Player 1', assignedMicId: 'mic-1' },
-  { id: 2, name: 'Player 2', assignedMicId: 'mic-2' },
 ];
 
 export interface ShellContextValue {
@@ -84,13 +78,11 @@ export interface ShellContextValue {
   ) => string;
   removeToast: (id: string) => void;
 
-  // Mics & Players
+  // Mics & Library
   configuredMics: Mic[];
   micLevels: Record<number, number>;
   mics: MicConfig[];
   setMics: React.Dispatch<React.SetStateAction<MicConfig[]>>;
-  players: PlayerConfig[];
-  setPlayers: React.Dispatch<React.SetStateAction<PlayerConfig[]>>;
   songs: SongSummary[];
   loadSongs: () => Promise<void>;
 }
@@ -112,24 +104,6 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   // Mics state synchronized from Rust registry
   const [mics, setMics] = useState<MicConfig[]>(DEFAULT_MICS);
 
-  // Players state persisted in localStorage per allow-list
-  const [players, setPlayers] = useState<PlayerConfig[]>(() => {
-    try {
-      const saved = localStorage.getItem('aura_players');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.warn('Failed to load players from localStorage:', e);
-    }
-    return DEFAULT_PLAYERS;
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('aura_players', JSON.stringify(players));
-    } catch (e) {
-      console.warn('Failed to save players to localStorage:', e);
-    }
-  }, [players]);
 
   // Songs library state
   const [songs, setSongs] = useState<SongSummary[]>([]);
@@ -156,6 +130,10 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   }, [loadSongs]);
 
   // Sync mics with Rust registry
+  const currentScreenRef = useRef(state.route.screen);
+  currentScreenRef.current = state.route.screen;
+  const syncMicsRef = useRef<(mics: Mic[]) => void>(() => {});
+
   useEffect(() => {
     let unlisten: (() => void) | undefined;
 
@@ -175,7 +153,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
         setMics(mapped);
 
         // Check for mic status transitions outside sing
-        if (!isFirstMicsSync.current && state.route.screen !== 'sing') {
+        if (!isFirstMicsSync.current && currentScreenRef.current !== 'sing') {
           for (const m of rustMics) {
             const prev = prevMicStatusRef.current[m.number];
             if (prev === 'connected' && m.status === 'missing') {
@@ -193,6 +171,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
         prevMicStatusRef.current = nextStatus;
       }
     };
+    syncMicsRef.current = syncMics;
 
     micsList().then(syncMics).catch(console.warn);
 
@@ -205,6 +184,11 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     return () => {
       if (unlisten) unlisten();
     };
+  }, []);
+
+  // Re-sync mics list on screen change without unlistening
+  useEffect(() => {
+    micsList().then((list) => syncMicsRef.current(list)).catch(console.warn);
   }, [state.route.screen]);
 
   // Passive mic levels listener (never takes its own lease)
@@ -215,7 +199,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       const map: Record<number, number> = {};
       for (const item of e.payload) {
         if (item.number != null) {
-          map[item.number] = item.rms;
+          map[item.number] = meterLevel(item.rms);
         }
       }
       setMicLevels(map);
@@ -414,8 +398,6 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     micLevels,
     mics,
     setMics,
-    players,
-    setPlayers,
     songs,
     loadSongs,
   };

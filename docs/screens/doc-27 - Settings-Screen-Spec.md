@@ -16,7 +16,7 @@ tags:
 
 ## Purpose
 
-Change what is set once, not per song: mics, volumes, how singing looks and plays, the window, and song folders. Heading copy: the tab "Settings".
+Change what is set once, not per song: mics, volumes, how singing looks and plays, the window, and song folders. Heading copy: "Settings".
 
 **Scope.** Only settings the app already stores or can do today. Sections and rows that need new features are added by the ticket that brings the feature:
 
@@ -40,13 +40,13 @@ Follows the [Library spec](doc-24%20-%20Library-Screen-Spec.md): no black bars, 
 
 ## Layout
 
-- `<Stage>` with the shell's **full header** (tabs left, mic strip right; [Shell spec](doc-8%20-%20Shell-Screen-Spec.md)) and the hint bar. No screen title: the selected tab says where you are. Until Phase 3 the tabs are "Library · Settings".
+- `<Stage>` with a **Back + title header** (Back button and "Settings" left, nothing on the right: no mic strip, decision bd-snq) and the hint bar. Settings opens from the Library's gear, so it is not a tab: no `TabBar`, and LB/RB (Q/E) do nothing here.
 - Screen color: `--screen-default`, no per-section color.
 - Content area: from 32 px under the header to 24 px above the hint bar (about 176 to 958 px), the full 1728 px width, in three columns:
 
 ```
 safe 96 ┌──────────────────────────────────────────────────────────────────────┐
-        │ ◖LB  Library  SETTINGS  RB◗                         ①②③④             │ header 88
+        │ ◀  Settings                                                          │ header 88
         ├──────────────┬───────────────────────────────────┬───────────────────┤ 32
         │ ▣ Mics       │ ① Mic 1 · USB Audio (2) · In 1 ▮▮▯ │ Music volume      │
         │ ▢ Audio      │ ② Mic 2 · USB Audio (2) · In 2 ▮▯▯ │                   │
@@ -57,7 +57,7 @@ safe 96 ┌───────────────────────
         │              │                                    │                   │
         │  360         │ 48 │ 880                       │ 48 │ 392               │
         ├──────────────┴───────────────────────────────────┴───────────────────┤
-        │ ◀▶ Change   ☰ Mic check   Ⓑ Back                                     │ hint bar
+        │ ◀▶ Change   Ⓑ Back                                                   │ hint bar
         └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -189,7 +189,7 @@ Fullscreen is borderless and covers the whole display, on every platform; there 
 
 | Region | Component(s) |
 | --- | --- |
-| Header, hint bar | Shell: `TabBar`, `MicStrip`, `HintBar` |
+| Header, hint bar | Shell: `Screen` (Back + title), `HintBar` |
 | Sections | `SideNav` |
 | Rows | `SettingRow`, `Slider`, `Picker`, `Segmented`, `Toggle`, `Stepper`, `Icon` |
 | Song folders | `SettingRow` with a leading icon tile and a second line, `IconButton` |
@@ -242,7 +242,7 @@ New components needed:
 
 ## Input mapping
 
-The global map is [Input Map and Domain Model](../product/doc-3%20-%20Input-Map-and-Domain-Model.md); the shell owns tabs, Mic check and Back.
+The global map is [Input Map and Domain Model](../product/doc-3%20-%20Input-Map-and-Domain-Model.md); the shell owns Back. Mic check is out for now (decision bd-snq), so Menu does nothing here.
 
 | Action | Pad | Keyboard | Mouse |
 | --- | --- | --- | --- |
@@ -253,8 +253,6 @@ The global map is [Input Map and Domain Model](../product/doc-3%20-%20Input-Map-
 | From the sections to the rows | D-pad Right or A | Right or Enter | Click a row |
 | Previous / next section | LT / RT | PgUp / PgDn | Click a section |
 | Remove the focused song folder | X | F | The row's remove button |
-| Previous / next tab | LB / RB | Q / E | Click a tab |
-| Mic check | Menu | M | Click the mic strip |
 | Back to the Library | B in the sections | Esc in the sections | Back button, right-click |
 
 Rules:
@@ -268,12 +266,12 @@ Rules:
 
 | Focus | Hints |
 | --- | --- |
-| Sections | Ⓐ Open · LT/RT Section · ☰ Mic check · Ⓑ Library |
-| Slider, stepper, picker, segmented, color | ◀▶ Change · LT/RT Section · ☰ Mic check · Ⓑ Back |
-| Toggle | Ⓐ Turn on / Turn off · LT/RT Section · ☰ Mic check · Ⓑ Back |
-| Mic row, Add a mic | Ⓐ Open · LT/RT Section · ☰ Mic check · Ⓑ Back |
-| Action row | Ⓐ (its label: Calibrate latency, Add folder, Rescan library, Remove mic) · LT/RT Section · ☰ Mic check · Ⓑ Back |
-| Song folder | Ⓧ Remove · LT/RT Section · ☰ Mic check · Ⓑ Back |
+| Sections | Ⓐ Open · LT/RT Section · Ⓑ Library |
+| Slider, stepper, picker, segmented, color | ◀▶ Change · LT/RT Section · Ⓑ Back |
+| Toggle | Ⓐ Turn on / Turn off · LT/RT Section · Ⓑ Back |
+| Mic row, Add a mic | Ⓐ Open · LT/RT Section · Ⓑ Back |
+| Action row | Ⓐ (its label: Calibrate latency, Add folder, Rescan library, Remove mic) · LT/RT Section · Ⓑ Back |
+| Song folder | Ⓧ Remove · LT/RT Section · Ⓑ Back |
 | Mic page | as above, with Ⓑ Mics |
 
 On rows, Ⓑ Back means "to the sections".
@@ -304,7 +302,7 @@ On rows, Ⓑ Back means "to the sections".
 | --- | --- |
 | No mics | Mics shows a `Notice` "No mics yet. Add one to sing with it." above Add a mic, which has focus. |
 | Mic missing | Its row: crossed `MicTag`, "Not connected" in `--ink-muted`. The mic page shows the same, with its settings still changeable. |
-| Mic needs identifying | Its row: ringed `MicTag` and "Needs identifying". Help: "Open Mic check and sing into it." |
+| Mic needs identifying | Its row: ringed `MicTag` and "Needs identifying". Help: "Open it and choose its input." |
 | No free inputs | Input chooser: "No free inputs. Plug in a mic, then try again." |
 | Calibration with no connected mics | The Calibrate latency row is dimmed; A shows a toast "Add a mic first." |
 | No song folders | `Notice` "No song folders yet. Add the folder your songs are in." above Add folder, which has focus. |

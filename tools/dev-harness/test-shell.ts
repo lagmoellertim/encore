@@ -80,16 +80,16 @@ async function runShellTests() {
       throw new Error(`Current screen should remain 'library', got '${searchOverlayScreen.current_screen}'`);
     }
 
-    console.log('[Shell Test] Pushing secondary overlay (mic-check)...');
-    await tools.evalJs('window.__shell.pushOverlay("mic-check");');
+    console.log('[Shell Test] Pushing secondary overlay (players)...');
+    await tools.evalJs('window.__shell.pushOverlay("players");');
     await new Promise((r) => setTimeout(r, 300));
     const micCheckOverlayScreen = await tools.readScreen();
-    console.log(`  Top overlay after pushing mic-check: ${micCheckOverlayScreen.current_overlay}`);
-    if (micCheckOverlayScreen.current_overlay !== 'mic-check') {
-      throw new Error(`Expected top overlay 'mic-check', got '${micCheckOverlayScreen.current_overlay}'`);
+    console.log(`  Top overlay after pushing players: ${micCheckOverlayScreen.current_overlay}`);
+    if (micCheckOverlayScreen.current_overlay !== 'players') {
+      throw new Error(`Expected top overlay 'players', got '${micCheckOverlayScreen.current_overlay}'`);
     }
 
-    console.log('[Shell Test] Popping mic-check via Back action...');
+    console.log('[Shell Test] Popping players via Back action...');
     await tools.evalJs('window.__shell.back();');
     await new Promise((r) => setTimeout(r, 300));
     const afterFirstPopScreen = await tools.readScreen();
@@ -140,43 +140,40 @@ async function runShellTests() {
     }
     console.log('  ✓ Get-ready enters and exits cleanly back to library');
 
-    // 7. New Stage route (get-songs) & Header frame
-    console.log('[Shell Test] Testing new Stage route rendering (get-songs)...');
-    await tools.evalJs('window.__shell.openTab("get-songs");');
-    await new Promise((r) => setTimeout(r, 400));
-    const getSongsScreen = await tools.readScreen();
-    console.log(`  Current screen in get-songs: ${getSongsScreen.current_screen}`);
-    if (getSongsScreen.current_screen !== 'get-songs') {
-      throw new Error(`Expected screen 'get-songs', got '${getSongsScreen.current_screen}'`);
-    }
+    // 7. Settings renders inside Stage with a Back + title header and no tabs
+    console.log('[Shell Test] Testing Settings header frame...');
+    await tools.evalJs('window.__shell.openTab("settings");');
+    await tools.waitFor('settings open', async () => (await tools.readScreen(false)).current_screen === 'settings');
     const hasStage = await tools.evalJs('return !!document.querySelector("[data-screen-type=\\"new-stage\\"]");');
     if (!hasStage) {
-      throw new Error('Expected new route to render inside Stage with data-screen-type="new-stage"');
+      throw new Error('Expected Settings to render inside Stage with data-screen-type="new-stage"');
     }
-
-    // Verify header frame components on Stage route
     const headerInfo = await tools.evalJs(`
       return {
         hasHeader: !!document.querySelector('.ah-screen-header'),
         hasTabs: !!document.querySelector('.ah-screen-tabs'),
+        title: document.querySelector('.ah-screen-title')?.textContent ?? '',
+        hasBack: !!document.querySelector('.ah-screen-header [aria-label="Back"]'),
         hasMicStrip: !!document.querySelector('.ah-micstrip'),
         hasHintBar: !!document.querySelector('.ah-hintbar'),
       };
     `);
     console.log(`  Header frame components:`, headerInfo);
-    if (!headerInfo.hasHeader || !headerInfo.hasTabs || !headerInfo.hasMicStrip || !headerInfo.hasHintBar) {
-      throw new Error(`Header frame missing expected components: ${JSON.stringify(headerInfo)}`);
+    if (!headerInfo.hasHeader || headerInfo.hasTabs || !headerInfo.hasBack || !headerInfo.title.includes('Settings') || headerInfo.hasMicStrip || !headerInfo.hasHintBar) {
+      throw new Error(`Settings header is not Back + title without tabs or mic strip: ${JSON.stringify(headerInfo)}`);
     }
-    console.log('  ✓ New route renders inside <Stage> with full header frame (tabs, mic strip, hint bar)');
+    for (const key of ['q', 'e']) {
+      await tools.press({ keys: [key] });
+      await new Promise((r) => setTimeout(r, 200));
+      if ((await tools.readScreen(false)).current_screen !== 'settings') {
+        throw new Error(`${key.toUpperCase()} on Settings should not switch screens`);
+      }
+    }
+    console.log('  ✓ Settings has Back + title, no tabs or mic strip, and Q/E do not switch screens');
 
-    console.log('[Shell Test] Returning to library from get-songs...');
-    await tools.press({ keys: ['Escape'] });
-    await new Promise((r) => setTimeout(r, 400));
-    const backFromGetSongs = await tools.readScreen();
-    if (backFromGetSongs.current_screen !== 'library') {
-      throw new Error(`Expected return to 'library', got '${backFromGetSongs.current_screen}'`);
-    }
-    console.log('  ✓ Back on get-songs returns to library');
+    console.log('[Shell Test] Returning to library from settings...');
+    await tools.evalJs('window.__shell.openTab("library");');
+    await tools.waitFor('library after settings', async () => (await tools.readScreen(false)).current_screen === 'library');
 
     // 8. Shelf switching via Q/E keys without wrap on library
     console.log('[Shell Test] Testing shelf switching with Q/E keys without wrap on library...');
@@ -210,73 +207,29 @@ async function runShellTests() {
     }
     console.log('  ✓ LB / Q switches shelf back to All songs');
 
-    // 9. Menu key: Random on Library, Mic-check on Settings
-    console.log('[Shell Test] Testing Menu key: Random on Library, Mic check on Settings...');
-    // On Library, pressing 'm' triggers random song (does NOT open mic-check)
+    // 9. Menu key: Random on Library, nothing on Settings (no Mic check for now)
+    console.log('[Shell Test] Testing Menu key: Random on Library, no overlay on Settings...');
     await tools.press({ keys: ['m'] });
     await new Promise((r) => setTimeout(r, 300));
-    let libOverlay = await tools.readScreen();
+    const libOverlay = await tools.readScreen();
     if (libOverlay.current_overlay !== null && libOverlay.current_overlay !== undefined) {
       throw new Error(`Expected no overlay after pressing 'm' on library, got '${libOverlay.current_overlay}'`);
     }
-    console.log('  ✓ Menu on Library does not open mic-check overlay');
+    console.log('  ✓ Menu on Library opens no overlay');
 
-    // Now navigate to settings to test mic-check overlay on Menu
-    console.log('[Shell Test] Navigating to settings to test mic-check overlay...');
     await tools.evalJs('window.__shell.openTab("settings");');
-    await new Promise((r) => setTimeout(r, 400));
-
-    const beforeOpenFocus = await tools.evalJs(`
-      return document.activeElement ? (document.activeElement.getAttribute('data-focus-id') || document.activeElement.id || document.activeElement.tagName) : null;
-    `);
-
-    // Press 'm' to open mic-check overlay on Settings
+    await tools.waitFor('settings open for Menu test', async () => (await tools.readScreen(false)).current_screen === 'settings');
     await tools.press({ keys: ['m'] });
     await new Promise((r) => setTimeout(r, 400));
-
-    let overlayScreen = await tools.readScreen();
-    console.log(`  Overlay after pressing 'm' on settings: ${overlayScreen.current_overlay}`);
-    if (overlayScreen.current_overlay !== 'mic-check') {
-      throw new Error(`Expected overlay 'mic-check' after pressing 'm' on settings, got '${overlayScreen.current_overlay}'`);
+    const settingsOverlay = await tools.readScreen();
+    if (settingsOverlay.current_overlay !== null && settingsOverlay.current_overlay !== undefined) {
+      throw new Error(`Expected no overlay after pressing 'm' on settings, got '${settingsOverlay.current_overlay}'`);
     }
-    const hasMicCheckCard = await tools.evalJs('return !!document.querySelector(".ah-overlay-card");');
-    if (!hasMicCheckCard) {
-      throw new Error('Expected .ah-overlay-card in DOM when mic-check is open');
+    const settingsHints = await tools.evalJs(`return document.querySelector('.ah-hintbar')?.textContent ?? '';`);
+    if (settingsHints.includes('Mic check')) {
+      throw new Error(`Settings hint bar still offers Mic check: ${settingsHints}`);
     }
-
-    // Press Escape to close mic-check overlay
-    await tools.press({ keys: ['Escape'] });
-    await new Promise((r) => setTimeout(r, 400));
-    overlayScreen = await tools.readScreen();
-    if (overlayScreen.current_overlay !== null && overlayScreen.current_overlay !== undefined) {
-      throw new Error(`Expected no overlay after Escape, got '${overlayScreen.current_overlay}'`);
-    }
-    console.log('  ✓ Escape closes mic-check overlay');
-
-    // Verify focus is restored to previous item
-    const afterCloseFocus = await tools.evalJs(`
-      return document.activeElement ? (document.activeElement.getAttribute('data-focus-id') || document.activeElement.id || document.activeElement.tagName) : null;
-    `);
-    console.log(`  Focus after closing overlay: ${afterCloseFocus} (was: ${beforeOpenFocus})`);
-    if (afterCloseFocus !== beforeOpenFocus) {
-      throw new Error(`Focus not restored: was ${beforeOpenFocus}, now ${afterCloseFocus}`);
-    }
-    console.log('  ✓ Closing mic-check returns focus to where it was');
-
-    // Test Menu toggle: 'm' opens, 'm' again closes
-    await tools.press({ keys: ['m'] });
-    await new Promise((r) => setTimeout(r, 400));
-    overlayScreen = await tools.readScreen();
-    if (overlayScreen.current_overlay !== 'mic-check') {
-      throw new Error(`Expected overlay 'mic-check' after second 'm' press, got '${overlayScreen.current_overlay}'`);
-    }
-    await tools.press({ keys: ['m'] });
-    await new Promise((r) => setTimeout(r, 400));
-    overlayScreen = await tools.readScreen();
-    if (overlayScreen.current_overlay !== null && overlayScreen.current_overlay !== undefined) {
-      throw new Error(`Expected overlay closed after toggling 'm', got '${overlayScreen.current_overlay}'`);
-    }
-    console.log('  ✓ Menu key toggles mic-check overlay open and closed on Settings');
+    console.log('  ✓ Menu on Settings opens nothing, and its hint bar has no Mic check');
 
     // Return to library
     await tools.press({ keys: ['Escape'] });
@@ -316,27 +269,25 @@ async function runShellTests() {
       return activeText?.includes('All songs');
     });
 
-    // Pad LB/RB on tab routes (get-songs -> settings)
-    await tools.evalJs('window.__shell.openTab("get-songs");');
-    await tools.waitFor('get-songs before pad test', async () => (await tools.readScreen(false)).current_screen === 'get-songs');
-    await tools.pressPad({ button: 'rb' });
-    await tools.waitFor('RB switching to settings', async () => (await tools.readScreen(false)).current_screen === 'settings');
-    await tools.pressPad({ button: 'rb' });
-    await new Promise((r) => setTimeout(r, 200));
-    if ((await tools.readScreen(false)).current_screen !== 'settings') {
-      throw new Error('RB on the last tab should not wrap');
-    }
-    await tools.pressPad({ button: 'lb' });
-    await tools.waitFor('LB switching to get-songs', async () => (await tools.readScreen(false)).current_screen === 'get-songs');
+    // Pad LB/RB on Settings don't switch screens: Settings has no tabs
     await tools.evalJs('window.__shell.openTab("settings");');
+    await tools.waitFor('settings before pad test', async () => (await tools.readScreen(false)).current_screen === 'settings');
+    for (const button of ['rb', 'lb'] as const) {
+      await tools.pressPad({ button });
+      await new Promise((r) => setTimeout(r, 200));
+      if ((await tools.readScreen(false)).current_screen !== 'settings') {
+        throw new Error(`${button.toUpperCase()} on Settings should not switch screens`);
+      }
+    }
     await tools.pressPad({ button: 'menu' });
-    await tools.waitFor('Menu opening mic-check', async () => (await tools.readScreen(false)).current_overlay === 'mic-check');
-    await tools.pressPad({ button: 'east' });
-    await tools.waitFor('B closing mic-check', async () => !(await tools.readScreen(false)).current_overlay);
-    console.log('  ✓ Pad LB/RB switch shelves on library and tabs on header routes; Menu opens and B closes Mic check');
+    await new Promise((r) => setTimeout(r, 200));
+    if ((await tools.readScreen(false)).current_overlay) {
+      throw new Error('Pad Menu on Settings should open nothing');
+    }
+    console.log('  ✓ Pad LB/RB switch shelves on library; LB/RB and Menu do nothing on Settings');
 
-    // Mic strip against the real registry: no mics, fake mics, one going missing and coming back
-    console.log('[Shell Test] Testing mic strip with fake mics...');
+    // Mic toasts against the real registry: fake mics going missing and coming back
+    console.log('[Shell Test] Testing mic toasts with fake mics...');
     const fixtureSrc = path.resolve('crates/karaoke-audio/tests/fixtures/synthesized_test.wav');
     const micDir = path.resolve('target/dev-harness/test-shell-mics');
     const micDataDir = path.join(micDir, 'data');
@@ -354,30 +305,10 @@ async function runShellTests() {
       fake_mics: [fake1, fake2],
       rebuild: false,
     });
-    await tools.evalJs('window.__shell.openTab("get-songs");');
+    await tools.evalJs('window.__shell.openTab("settings");');
 
-    const readStrip = () => tools.evalJs(`
-      const dots = (cls) => [...document.querySelectorAll('.ah-micstrip .' + cls)].map((d) => parseInt(d.textContent, 10));
-      return {
-        cross: !!document.querySelector('.ah-micstrip .ah-micdot-missing')?.textContent.includes('✕'),
-        chip: document.querySelector('.ah-micstrip-chip')?.getAttribute('aria-label') ?? null,
-        connected: dots('ah-micdot-connected'),
-        missing: dots('ah-micdot-missing'),
-      };
-    `);
     const hasToast = (text: string) =>
       tools.evalJs(`return document.body.textContent.includes(${JSON.stringify(text)});`);
-
-    await tools.waitFor('"Set up mics" chip with no mics', async () => (await readStrip()).chip === 'Set up mics');
-    console.log('  ✓ No mics shows the "Set up mics" chip');
-
-    const hintText = await tools.evalJs(`return document.querySelector('.ah-hintbar').textContent;`);
-    for (const label of ['Details', 'Search', 'Mic check', 'Back']) {
-      if (!hintText.includes(label)) {
-        throw new Error(`Hint bar on get-songs is missing "${label}": ${hintText}`);
-      }
-    }
-    console.log('  ✓ Hint bar on get-songs matches the spec');
 
     const fakeDevs = (await tools.audioDevices()).filter((d: any) => d.id.startsWith('fake:'));
     if (fakeDevs.length < 2) {
@@ -388,33 +319,19 @@ async function runShellTests() {
       await internals.invoke('mic_add', { deviceId: '${fakeDevs[0].id}', channel: 1, color: 'cyan' });
       await internals.invoke('mic_add', { deviceId: '${fakeDevs[1].id}', channel: 1, color: 'pink' });
     `);
-    await tools.waitFor('both mics connected in the strip', async () => {
-      const strip = await readStrip();
-      return strip.chip === null && strip.connected.join() === '1,2' && strip.missing.length === 0;
-    });
-    console.log('  ✓ Configured mics show as connected dots in number order');
-
-    await tools.evalJs(`document.querySelector('.ah-micstrip').click();`);
-    await tools.waitFor('mic-check opened from the strip', async () => (await tools.readScreen()).current_overlay === 'mic-check');
-    await tools.press({ keys: ['Escape'] });
-    await tools.waitFor('mic-check closed', async () => !(await tools.readScreen()).current_overlay);
-    console.log('  ✓ Clicking the mic strip opens Mic check');
+    await tools.waitFor('both mics added', () => tools.evalJs(`
+      return document.querySelectorAll('[data-screen="settings"] .ah-setting').length > 0
+        && [...document.querySelectorAll('[data-screen="settings"] .ah-setting')].some((r) => r.textContent.includes('Mic 2'));
+    `));
+    console.log('  ✓ Configured mics show in Settings');
 
     fs.unlinkSync(fake2);
-    await tools.waitFor('mic 2 missing in the strip', async () => {
-      const strip = await readStrip();
-      return strip.connected.join() === '1' && strip.missing.join() === '2' && strip.cross;
-    });
     await tools.waitFor('disconnect toast', () => hasToast('Mic 2 disconnected'));
-    console.log('  ✓ A fake mic going missing updates the strip and shows a toast');
+    console.log('  ✓ A fake mic going missing shows a toast');
 
     fs.copyFileSync(fixtureSrc, fake2);
-    await tools.waitFor('mic 2 connected again in the strip', async () => {
-      const strip = await readStrip();
-      return strip.connected.join() === '1,2' && strip.missing.length === 0;
-    });
     await tools.waitFor('reconnect toast', () => hasToast('Mic 2 is back'));
-    console.log('  ✓ A fake mic coming back updates the strip and shows a toast');
+    console.log('  ✓ A fake mic coming back shows a toast');
 
     // Reduced and none headers: the routes that use them are still legacy, so check them in the gallery
     console.log('[Shell Test] Testing header variants in the gallery...');

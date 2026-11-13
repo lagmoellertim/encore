@@ -3,11 +3,22 @@
     "aurakaraoke": {
       "type": "stdio",
       "command": "node",
-      "args": ["tools/dev-harness/main.ts"]
+      "args": [
+        "tools/dev-harness/main.ts"
+      ]
     },
     "beads": {
       "type": "stdio",
       "command": "beads-mcp"
+    },
+    "figcraft": {
+      "type": "stdio",
+      "command": "/Users/lagmoellertim/.local/bin/figcraft-cli",
+      "args": [
+        "mcp",
+        "--attach",
+        "47800"
+      ]
     }
   }
 }

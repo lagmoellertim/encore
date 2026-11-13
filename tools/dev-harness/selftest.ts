@@ -164,6 +164,17 @@ async function runSelfTest() {
       throw new Error(`Expected ok for preview_set_key to -2, got: ${retuneRes}`);
     }
 
+    // Change vocal volume mid-stream via preview_set_vocal_volume (bd-p2.28.3)
+    const volRes = (await tools.evalJs(`
+      return await window.__TAURI_INTERNALS__.invoke('preview_set_vocal_volume', {
+        volume: 0.5
+      }).then(() => 'ok').catch(e => e.code || e.message || JSON.stringify(e));
+    `)) as string;
+    console.log('[Dev Harness] preview_set_vocal_volume to 0.5 mid-stream returned:', volRes);
+    if (volRes !== 'ok') {
+      throw new Error(`Expected ok for preview_set_vocal_volume to 0.5, got: ${volRes}`);
+    }
+
     await new Promise((r) => setTimeout(r, 100));
     const stopResPreview = (await tools.evalJs(`
       return await window.__TAURI_INTERNALS__.invoke('preview_stop')

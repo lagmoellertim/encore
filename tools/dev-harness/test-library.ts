@@ -99,8 +99,16 @@ export function ensureTestLibrary(dir: string = path.resolve('target/test-songs'
         title = 'Take On Me Broken';
         artist = 'A-ha';
         audioFile = 'missing.wav';
+      } else if (i === 3) {
+        title = 'Trio Harmony';
+        artist = 'The Three';
       }
-      const content = `#VERSION:1.1.0\n#TITLE:${title}\n#ARTIST:${artist}\n#MP3:${audioFile}\n#COVER:cover.png\n#BPM:120.00\n#GAP:1000\n#GENRE:${genre}\n#YEAR:${year}\n#LANGUAGE:English\n: 0 ${duration} 60 Syn- \n: 4 4 62 the- \n: 8 4 64 tic \n- 14\n: 16 4 65 song \n* 20 4 67 star \nE\n`;
+      let content = `#VERSION:1.1.0\n#TITLE:${title}\n#ARTIST:${artist}\n#MP3:${audioFile}\n#COVER:cover.png\n#BPM:120.00\n#GAP:1000\n#GENRE:${genre}\n#YEAR:${year}\n#LANGUAGE:English\n`;
+      if (i === 3) {
+        content += `#P1:Alpha\n#P2:Beta\n#P3:Gamma\nP1\n: 0 4 60 Syn- \n: 4 4 62 the- \n- 8\nP2\n: 10 4 64 tic \n: 14 4 65 song \n- 18\nP3\n: 20 4 67 star \n: 24 4 69 bright \nE\n`;
+      } else {
+        content += `: 0 ${duration} 60 Syn- \n: 4 4 62 the- \n: 8 4 64 tic \n- 14\n: 16 4 65 song \n* 20 4 67 star \nE\n`;
+      }
       writeIfChanged(path.join(songDir, `${dirName}.txt`), content);
       // Every 17th song has no cover at all.
       if (i % 17 === 16) fs.rmSync(path.join(songDir, 'cover.png'), { force: true });
@@ -210,6 +218,7 @@ E
       content: `#TITLE:Take On Sound
 #ARTIST:Synth Wave
 #MP3:audio.wav
+#VOCALS:vocals.wav
 #COVER:cover.png
 #BPM:168.00
 #GAP:1000
@@ -266,6 +275,35 @@ E
 E
 `,
     },
+    {
+      dirName: 'Trio Stars - Three Part Harmony',
+      txtFileName: 'Trio Stars - Three Part Harmony.txt',
+      content: `#TITLE:Three Part Harmony
+#ARTIST:Trio Stars
+#P1:Alpha
+#P2:Beta
+#P3:Gamma
+#MP3:audio.wav
+#COVER:cover.png
+#BPM:120.00
+#GAP:500
+#GENRE:Pop Trio
+#YEAR:2026
+#LANGUAGE:English
+P1
+: 0 4 60 Syn- 
+: 4 4 62 the- 
+- 8
+P2
+: 10 4 64 tic 
+: 14 4 65 song 
+- 18
+P3
+: 20 4 67 star 
+: 24 4 69 bright 
+E
+`,
+    },
   ];
 
   // One cover of each kind, and one song with none.
@@ -286,6 +324,12 @@ E
       const audioDest = path.join(songDir, 'audio.wav');
       if (!fs.existsSync(audioDest)) {
         fs.copyFileSync(fixtureAudio, audioDest);
+      }
+      if (song.content.includes('#VOCALS:vocals.wav')) {
+        const vocalsDest = path.join(songDir, 'vocals.wav');
+        if (!fs.existsSync(vocalsDest)) {
+          fs.copyFileSync(fixtureAudio, vocalsDest);
+        }
       }
     }
   }

@@ -9,9 +9,9 @@ tags:
 ---
 # Screen Spec: Theatrical Ready Lobby 🎭🎤
 
-> Replaced by the [Get Ready spec](../doc-29%20-%20Get-Ready-Screen-Spec.md) (approved 2026-11-09). `ReadyLobbyScreen.tsx` is removed when Get Ready is rebuilt. This document is retained for historical engineering reference.
+> Replaced by the [Get Ready spec](../doc-29%20-%20Get-Ready-Screen-Spec.md) (approved 2026-11-09). `ReadyLobbyScreen.tsx` was deleted in bd-p2.28.7 now that Get Ready is rebuilt on After Hours. This document is retained for historical engineering reference.
 
-The Ready Lobby (`ReadyLobbyScreen.tsx`) is the pre-show staging area where singers configure their profiles, verify microphone levels, choose difficulty/octaves, and initiate the performance.
+The Ready Lobby (`ReadyLobbyScreen.tsx`, deleted in bd-p2.28.7) was the pre-show staging area where singers configure their profiles, verify microphone levels, choose difficulty/octaves, and initiate the performance.
 
 ---
 

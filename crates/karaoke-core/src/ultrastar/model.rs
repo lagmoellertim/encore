@@ -89,7 +89,19 @@ impl Line {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct SongPart {
     pub name: String,
+    #[serde(default)]
+    pub is_name_from_file: bool,
     pub lines: Vec<Line>,
+}
+
+impl Default for SongPart {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            is_name_from_file: false,
+            lines: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -128,6 +140,7 @@ pub struct SongHeader {
     // Duet / Multi-player metadata (UltraStar format tags)
     pub p1_name: Option<String>,
     pub p2_name: Option<String>,
+    pub p3_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]

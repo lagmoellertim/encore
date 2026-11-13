@@ -603,9 +603,10 @@ impl MicRegistry {
     }
 
     pub fn set_gain(&self, number: u32, gain: f64) -> Result<(), AppError> {
-        if !(0.1..=2.0).contains(&gain) || gain.is_nan() {
+        let (min, max) = (karaoke_audio::MIC_GAIN_MIN, karaoke_audio::MIC_GAIN_MAX);
+        if !(min..=max).contains(&gain) || gain.is_nan() {
             return Err(AppError::invalid_argument(format!(
-                "Gain out of range (0.1..=2.0): {gain}"
+                "Gain out of range ({min}..={max}): {gain}"
             )));
         }
         self.store.update_mic_gain(number, gain).map_err(|e| AppError::internal(e.to_string()))?;
@@ -741,6 +742,10 @@ impl MicRegistry {
 
             let levels = {
                 let inner = self.inner.lock();
+                // The chooser released its lease (closed, or stopped listening): stop waiting.
+                if !inner.leases.contains_key(lease_id) {
+                    return Err(AppError::not_found(format!("Lease '{}' was released", lease_id)));
+                }
                 let mut res = Vec::new();
                 for active in inner.streams.values() {
                     if !lease
@@ -896,27 +901,26 @@ impl MicRegistry {
         }
 
         let mut to_start = Vec::new();
-        let mut to_mode_change = Vec::new();
         let mut to_stop = Vec::new();
 
         {
             let mut inner = self.inner.lock();
 
-            // Check existing streams: stop unneeded ones or change mode
+            // Check existing streams: stop unneeded ones or if mode changed
             for (key, active) in inner.streams.iter_mut() {
                 if let Some(&(mic_num, _, desired_mode)) = desired.get(key) {
                     active.mic_number = mic_num;
                     if active.mode != desired_mode {
-                        to_mode_change.push((key.clone(), desired_mode));
+                        to_stop.push(key.clone());
                     }
                 } else {
                     to_stop.push(key.clone());
                 }
             }
 
-            // Check desired inputs: start missing ones
+            // Check desired inputs: start missing ones or restarted ones
             for (key, &(mic_num, gain, mode)) in &desired {
-                if !inner.streams.contains_key(key) {
+                if !inner.streams.contains_key(key) || to_stop.contains(key) {
                     to_start.push((key.clone(), mic_num, gain, mode));
                 }
             }
@@ -927,15 +931,6 @@ impl MicRegistry {
             let mut inner = self.inner.lock();
             if let Some(s) = inner.streams.remove(&key) {
                 s.stream.stop();
-            }
-        }
-
-        // Apply stream mode changes
-        for (key, mode) in to_mode_change {
-            let mut inner = self.inner.lock();
-            if let Some(active) = inner.streams.get_mut(&key) {
-                active.stream.set_pitch_enabled(mode == MicListenMode::Pitch);
-                active.mode = mode;
             }
         }
 

@@ -4,6 +4,7 @@ import { clamp, cx, MIC_COLORS, micColor, type Device, type GlyphAction, type Mi
 import { IconButton } from './actions';
 import { Icon, type IconName, type IconProps } from './foundations';
 import { InputGlyph } from './input';
+import { PreviewIndicator } from './songs';
 
 export interface SegmentedProps {
   options: (string | { label: string; description?: string })[];
@@ -116,7 +117,10 @@ export function Slider({ value, min = 0, max = 100, step = 10, onChange, label, 
           window.addEventListener('pointerup', end);
           window.addEventListener('pointercancel', end);
         }}
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          setFromPointer(e.clientX);
+        }}
       >
         <div className="ah-slider-fill" style={{ width: `${pct}%` }} />
         <span className="ah-slider-knob" style={{ left: `${pct}%` }} />
@@ -643,12 +647,14 @@ export interface InputGridProps {
   /** Live audio levels (0–1) per channel. */
   levels?: Record<number, number>;
   focused?: boolean;
-  onLeaveUp?: () => void;
-  onLeaveDown?: () => void;
   className?: string;
 }
 
-/** An interface's inputs as numbered 56 × 64 px cells, 16 per row, each with a thin live level bar. */
+/**
+ * An interface's inputs as numbered 56 × 64 px cells, 16 per row, each with a thin live level bar.
+ * Arrow keys and the pad are the screen's job (via the input router and `moveInputGrid`); the grid
+ * handles clicks only, so one key press is never handled twice.
+ */
 export function InputGrid({
   inputs,
   selected = 1,
@@ -657,23 +663,10 @@ export function InputGrid({
   litChannel,
   levels = {},
   focused,
-  onLeaveUp,
-  onLeaveDown,
   className,
 }: InputGridProps) {
   const usedMap: Record<number, MicColor> =
     used instanceof Map ? Object.fromEntries(used.entries()) : used;
-
-  const handleMove = (direction: 'left' | 'right' | 'up' | 'down') => {
-    const res = moveInputGrid(selected, direction, inputs, usedMap);
-    if (res.leave === 'up') {
-      onLeaveUp?.();
-    } else if (res.leave === 'down') {
-      onLeaveDown?.();
-    } else if (res.next !== selected) {
-      onSelect?.(res.next);
-    }
-  };
 
   const cells = [];
   for (let c = 1; c <= inputs; c++) {
@@ -694,6 +687,7 @@ export function InputGrid({
           isLit && 'is-lit',
         )}
         disabled={isUsed}
+        tabIndex={-1}
         aria-pressed={isSelected}
         aria-label={`Input ${c}${isUsed ? `, used by ${micCol} mic` : ''}${isLit ? ', active audio' : ''}`}
         onClick={() => {
@@ -723,25 +717,114 @@ export function InputGrid({
       className={cx('ah-input-grid', focused && 'is-focused', className)}
       role="grid"
       aria-label="Audio inputs"
-      tabIndex={focused ? 0 : -1}
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowLeft') {
-          e.preventDefault();
-          handleMove('left');
-        } else if (e.key === 'ArrowRight') {
-          e.preventDefault();
-          handleMove('right');
-        } else if (e.key === 'ArrowUp') {
-          e.preventDefault();
-          handleMove('up');
-        } else if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          handleMove('down');
-        }
-      }}
     >
       {cells}
     </div>
   );
 }
+
+export interface SoundRowProps {
+  /** 'value' (label + note over stepper/slider) or 'transport' (preview 88px row) */
+  variant?: 'value' | 'transport';
+  label?: string;
+  sub?: ReactNode;
+  focused?: boolean;
+  onFocus?: () => void;
+  onClick?: () => void;
+  /** Transport form only: whether preview is playing */
+  playing?: boolean;
+  onTogglePlay?: () => void;
+  /** Value form only: control element (Stepper or Slider) */
+  children?: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+}
+
+/**
+ * SoundRow: an inset row on the screen color (rgba(13,11,20,.5), radius 22, no background change on focus).
+ * Value form: label and note on one line over a full-width Stepper or Slider.
+ * Transport form (88 px): a filled play glyph in a white circle, or a filled pause glyph in a lime circle
+ * with PreviewIndicator bars at the right while playing.
+ */
+export function SoundRow({
+  variant = 'value',
+  label,
+  sub,
+  focused,
+  onFocus,
+  onClick,
+  playing = false,
+  onTogglePlay,
+  children,
+  className,
+  style,
+}: SoundRowProps) {
+  if (variant === 'transport') {
+    const isPlaying = playing;
+    const playTitle = label || (isPlaying ? 'Stop preview' : 'Preview');
+    return (
+      <div
+        className={cx(
+          'ah-soundrow',
+          'is-transport',
+          isPlaying && 'is-playing',
+          focused && 'is-focused ah-focused',
+          className,
+        )}
+        style={style}
+        role="button"
+        tabIndex={0}
+        onClick={() => {
+          onFocus?.();
+          onTogglePlay ? onTogglePlay() : onClick?.();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onFocus?.();
+            onTogglePlay ? onTogglePlay() : onClick?.();
+          }
+        }}
+        aria-label={playTitle}
+      >
+        <span className="ah-soundrow-disc" aria-hidden="true">
+          <Icon name={isPlaying ? 'pause' : 'play'} size={22} filled />
+        </span>
+        <div className="ah-soundrow-text">
+          <b className="ah-soundrow-title">{playTitle}</b>
+          {sub ? <span className="ah-soundrow-sub">{sub}</span> : null}
+        </div>
+        {isPlaying ? (
+          <PreviewIndicator label="" playing={true} className="ah-soundrow-ind" />
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={cx(
+        'ah-soundrow',
+        'is-value',
+        focused && 'is-focused ah-focused',
+        className,
+      )}
+      style={style}
+      onClick={onFocus}
+    >
+      <div className="ah-soundrow-header">
+        <b className="ah-soundrow-label">{label}</b>
+        {sub ? (
+          <span className={cx('ah-soundrow-sub', typeof sub === 'string' && (sub.includes('%') || sub === 'Off') && 'is-val')}>
+            {sub}
+          </span>
+        ) : null}
+      </div>
+      <div className="ah-soundrow-control">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 

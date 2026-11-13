@@ -137,6 +137,7 @@ mod tests {
         // Song duration: 62,000 (outro = 62,000 - 50,000 = 12 s)
         let part = SongPart {
             name: "Lead".to_string(),
+            is_name_from_file: false,
             lines: vec![
                 make_test_line(14000.0, 4000.0),
                 make_test_line(33000.0, 4000.0),

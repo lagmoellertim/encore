@@ -1,5 +1,6 @@
 use crate::migrations::run_migrations;
 use crate::rescan::RescanBatch;
+use karaoke_core::{Difficulty, GetReadySlot};
 use crate::schema::{
     BestScoreInfo, FavoriteRecord, LibraryFolderRecord, LibraryPositionArgs, LibraryQueryArgs,
     LibraryQueryResult, LibrarySection, LibrarySectionArgs, MicRecord, ScoreRecord,
@@ -1180,6 +1181,142 @@ impl Store {
                     prefs.last_played_at,
                 ],
             )?;
+            Ok(())
+        })
+    }
+
+    pub fn save_song_key(&self, song_id: &str, key: i32) -> Result<(), StoreError> {
+        let song_id = song_id.to_string();
+        self.with_conn(move |conn| {
+            conn.execute(
+                "INSERT INTO song_prefs (song_id, last_key, play_count)
+                 VALUES (?1, ?2, 0)
+                 ON CONFLICT(song_id) DO UPDATE SET last_key = ?2;",
+                params![song_id, key],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn save_last_setup(&self, slots: &[GetReadySlot]) -> Result<(), StoreError> {
+        let slots = slots.to_vec();
+        self.with_conn(move |conn| {
+            let tx = conn.transaction()?;
+            tx.execute("DELETE FROM last_setup_slots;", [])?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO last_setup_slots (slot_index, mic_number, part_index, singer, difficulty)
+                     VALUES (?1, ?2, ?3, ?4, ?5);",
+                )?;
+                for (idx, slot) in slots.iter().enumerate() {
+                    stmt.execute(params![
+                        idx as i64,
+                        slot.mic_number,
+                        slot.part_index as i64,
+                        slot.singer,
+                        slot.difficulty.as_str(),
+                    ])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn get_last_setup(&self) -> Result<Option<Vec<GetReadySlot>>, StoreError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT mic_number, part_index, singer, difficulty FROM last_setup_slots ORDER BY slot_index ASC;",
+            )?;
+            let rows = stmt.query_map([], |row| {
+                let mic_number: u32 = row.get(0)?;
+                let part_index: usize = row.get::<_, i64>(1)? as usize;
+                let singer: Option<String> = row.get(2)?;
+                let diff_str: String = row.get(3)?;
+                let difficulty = match diff_str.to_lowercase().as_str() {
+                    "easy" => Difficulty::Easy,
+                    "hard" => Difficulty::Hard,
+                    _ => Difficulty::Normal,
+                };
+                Ok(GetReadySlot {
+                    mic_number,
+                    part_index,
+                    singer,
+                    difficulty,
+                })
+            })?;
+
+            let mut slots = Vec::new();
+            for r in rows {
+                slots.push(r?);
+            }
+            if slots.is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(slots))
+            }
+        })
+    }
+
+    pub fn names_list(&self) -> Result<Vec<String>, StoreError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare("SELECT name FROM singer_names ORDER BY last_used_at DESC;")?;
+            let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+            let mut list = Vec::new();
+            for r in rows {
+                list.push(r?);
+            }
+            Ok(list)
+        })
+    }
+
+    pub fn names_add(&self, name: &str) -> Result<(), StoreError> {
+        let trimmed: String = name.trim().chars().take(24).collect();
+        if trimmed.is_empty() {
+            return Ok(());
+        }
+        self.with_conn(move |conn| {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as i64;
+            conn.execute(
+                "INSERT INTO singer_names (name, last_used_at)
+                 VALUES (?1, ?2)
+                 ON CONFLICT(name) DO UPDATE SET last_used_at = ?2, name = ?1;",
+                params![trimmed, now],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn names_import(&self, names: &[String]) -> Result<(), StoreError> {
+        let names = names.to_vec();
+        self.with_conn(move |conn| {
+            let tx = conn.transaction()?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as i64;
+            {
+                let mut check_stmt = tx.prepare("SELECT 1 FROM singer_names WHERE name = ?1;")?;
+                let mut insert_stmt = tx.prepare(
+                    "INSERT OR IGNORE INTO singer_names (name, last_used_at) VALUES (?1, ?2);",
+                )?;
+
+                for (idx, raw_name) in names.iter().enumerate() {
+                    let trimmed: String = raw_name.trim().chars().take(24).collect();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    let exists = check_stmt.exists(params![trimmed])?;
+                    if !exists {
+                        let ts = now.saturating_sub(idx as i64);
+                        insert_stmt.execute(params![trimmed, ts])?;
+                    }
+                }
+            }
+            tx.commit()?;
             Ok(())
         })
     }
@@ -2459,7 +2596,6 @@ mod tests {
     fn test_default_settings() {
         let store = Store::open_in_memory().unwrap();
         let settings = store.get_settings().unwrap();
-        assert_eq!(settings.default_difficulty, crate::settings::Difficulty::Normal);
         assert!(settings.video_default);
         assert!(!settings.reduce_motion);
         assert_eq!(settings.confirm_button, crate::settings::ConfirmButton::Auto);
@@ -2503,13 +2639,11 @@ mod tests {
     fn test_settings_patch_and_update() {
         let store = Store::open_in_memory().unwrap();
         let patch = SettingsPatch {
-            default_difficulty: Some(crate::settings::Difficulty::Hard),
             ui_sfx_volume: Some(0.4),
             window_mode: Some(crate::settings::WindowMode::Fullscreen),
             ..Default::default()
         };
         let updated = store.update_settings(&patch).unwrap();
-        assert_eq!(updated.default_difficulty, crate::settings::Difficulty::Hard);
         assert!((updated.ui_sfx_volume - 0.4).abs() < 1e-4);
         assert_eq!(updated.window_mode, crate::settings::WindowMode::Fullscreen);
         // Untouched fields maintain defaults
@@ -2517,7 +2651,6 @@ mod tests {
 
         // Verify persisted
         let loaded = store.get_settings().unwrap();
-        assert_eq!(loaded.default_difficulty, crate::settings::Difficulty::Hard);
         assert!((loaded.ui_sfx_volume - 0.4).abs() < 1e-4);
         assert_eq!(loaded.window_mode, crate::settings::WindowMode::Fullscreen);
     }
@@ -2525,13 +2658,13 @@ mod tests {
     #[test]
     fn test_old_database_removed_keys_ignored() {
         let store = Store::open_in_memory().unwrap();
-        // Simulate an old database that had default_latency_ms, count_in_beats, and ui_sfx_muted
+        // Simulate an old database that had default_latency_ms, count_in_beats, ui_sfx_muted, and default_difficulty
         store.set_setting("default_latency_ms", "80").unwrap();
         store.set_setting("count_in_beats", "6").unwrap();
         store.set_setting("ui_sfx_muted", "true").unwrap();
+        store.set_setting("default_difficulty", "\"hard\"").unwrap();
 
         let settings = store.get_settings().unwrap();
-        assert_eq!(settings.default_difficulty, crate::settings::Difficulty::Normal);
         assert_eq!(settings.window_mode, crate::settings::WindowMode::Windowed);
 
         // Updating a known setting should succeed and preserve unknown/obsolete keys in DB
@@ -2541,6 +2674,7 @@ mod tests {
         };
         store.update_settings(&patch).unwrap();
         assert_eq!(store.get_setting("default_latency_ms").unwrap(), Some("80".to_string()));
+        assert_eq!(store.get_setting("default_difficulty").unwrap(), Some("\"hard\"".to_string()));
     }
 
     #[test]
@@ -3424,5 +3558,65 @@ mod tests {
         assert_eq!(summary.p1_name, Some("Lead".to_string()));
         assert_eq!(summary.p2_name, None);
         assert_eq!(summary.screen_color, Some("#123456".to_string()));
+    }
+
+    #[test]
+    fn test_ac6_names_import_and_add() {
+        let store = Store::open_in_memory().unwrap();
+
+        // names_import(["Ana","Ben","Ana"]) then names_list() returns two names
+        store
+            .names_import(&["Ana".to_string(), "Ben".to_string(), "Ana".to_string()])
+            .unwrap();
+        let list = store.names_list().unwrap();
+        assert_eq!(list, vec!["Ana".to_string(), "Ben".to_string()]);
+
+        // names_add("Ben") puts Ben first
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        store.names_add("Ben").unwrap();
+        let list_after = store.names_list().unwrap();
+        assert_eq!(list_after, vec!["Ben".to_string(), "Ana".to_string()]);
+
+        // A second call adds nothing new and doesn't change list order
+        store
+            .names_import(&["Ana".to_string(), "Ben".to_string(), "Ana".to_string()])
+            .unwrap();
+        let list_second = store.names_list().unwrap();
+        assert_eq!(list_second, vec!["Ben".to_string(), "Ana".to_string()]);
+    }
+
+    #[test]
+    fn test_last_setup_and_song_key() {
+        let store = Store::open_in_memory().unwrap();
+
+        // Initially no setup
+        assert_eq!(store.get_last_setup().unwrap(), None);
+
+        let slots = vec![
+            GetReadySlot {
+                mic_number: 1,
+                part_index: 0,
+                singer: Some("Mara".to_string()),
+                difficulty: Difficulty::Easy,
+            },
+            GetReadySlot {
+                mic_number: 2,
+                part_index: 1,
+                singer: None,
+                difficulty: Difficulty::Hard,
+            },
+        ];
+
+        store.save_last_setup(&slots).unwrap();
+        let loaded = store.get_last_setup().unwrap().expect("slots saved");
+        assert_eq!(loaded, slots);
+
+        // Song key save (insert song first for foreign key constraint)
+        let song = create_test_song("s_key_test", "Key Title", "Key Artist", Some(2022), 100, false);
+        store.insert_song(&song).unwrap();
+
+        store.save_song_key("s_key_test", -2).unwrap();
+        let prefs = store.get_song_prefs("s_key_test").unwrap().expect("prefs exist");
+        assert_eq!(prefs.last_key, -2);
     }
 }

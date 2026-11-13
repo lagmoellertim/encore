@@ -79,7 +79,8 @@ fn generate_synthesized_fixture(path: &Path) -> anyhow::Result<()> {
 }
 
 fn process_audio_frames(samples: &[f32], sample_rate: u32, chunk_size: usize) -> Vec<GoldenFrame> {
-    let mut processor = MicProcessor::new(sample_rate, 1, 0, 2.5, None);
+    // The highest mic gain the app allows (MIC_GAIN_MAX); the fixture was tuned for a hot input
+    let mut processor = MicProcessor::new(sample_rate, 1, 0, 2.0, None);
     let mut all_frames = Vec::new();
     let mut frame_idx = 0;
 

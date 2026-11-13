@@ -531,6 +531,7 @@ export function InputRouter({
         case 'Slash':
         case 'y':
         case 'Y':
+        case 'Delete':
           e.preventDefault();
           triggerAction('search');
           break;
@@ -625,12 +626,23 @@ export function InputRouter({
       }
     };
 
+    // The keyup of a held arrow can be lost, e.g. while macOS animates into or out of fullscreen.
+    // Without it the repeat runs forever, so stop it whenever the window stops getting keys.
+    const handleFocusLoss = () => stopRepeat();
+    const handleVisibility = () => {
+      if (document.hidden) stopRepeat();
+    };
+
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleFocusLoss);
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleFocusLoss);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [triggerAction, startRepeat, stopRepeat]);
 

@@ -6,16 +6,27 @@ interface ToastsProps {
   toasts: ToastItem[];
   onDismiss: (id: string) => void;
   suppressed?: boolean;
+  position?: 'bottom-right' | 'bottom-left';
 }
 
-export function Toasts({ toasts, onDismiss, suppressed = false }: ToastsProps) {
+export function Toasts({
+  toasts,
+  onDismiss,
+  suppressed = false,
+  position = 'bottom-right',
+}: ToastsProps) {
   if (suppressed || toasts.length === 0) return null;
 
   // Show at most 3 toasts, oldest pushed out
   const activeToasts = toasts.slice(-3);
 
+  const posClass =
+    position === 'bottom-left'
+      ? 'bottom-28 left-24 items-start'
+      : 'bottom-28 right-24 items-end';
+
   return (
-    <div className="fixed bottom-28 right-24 z-50 flex flex-col-reverse gap-3 pointer-events-none max-w-md">
+    <div className={`fixed ${posClass} z-50 flex flex-col-reverse gap-3 pointer-events-none max-w-md`}>
       {activeToasts.map((toast) => (
         <ToastItemWrapper key={toast.id} toast={toast} onDismiss={onDismiss} />
       ))}

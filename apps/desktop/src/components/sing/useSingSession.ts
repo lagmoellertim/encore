@@ -114,6 +114,9 @@ export function useSingSession(setup: SingSetup) {
   const initialMicsCheckedRef = useRef<boolean>(false);
 
   const sessionMicNumbers = useMemo(() => {
+    if (setup.slots) {
+      return new Set(setup.slots.map((s) => s.mic_number));
+    }
     return new Set(
       setup.singers.map((s, idx) => {
         const micNum =
@@ -125,7 +128,7 @@ export function useSingSession(setup: SingSetup) {
         return micNum;
       })
     );
-  }, [setup.singers]);
+  }, [setup.singers, setup.slots]);
 
   const micListenRequest = useMemo(
     () => ({
@@ -315,37 +318,32 @@ export function useSingSession(setup: SingSetup) {
     finishedRef.current = false;
     const settings = settingsRef.current;
 
-    const diff: Difficulty =
-      settings.default_difficulty === 'strict' || settings.default_difficulty === 'hard'
-        ? 'hard'
-        : settings.default_difficulty === 'easy'
-        ? 'easy'
-        : 'normal';
+    const slots: SingSlotConfig[] = setup.slots
+      ? setup.slots
+      : setup.singers.map((s, idx) => {
+          const micNum =
+            s.mic && typeof (s.mic as any).number === 'number'
+              ? (s.mic as any).number
+              : s.mic?.id?.match(/\d+/)
+              ? parseInt(s.mic.id.match(/\d+/)![0], 10)
+              : idx + 1;
 
-    const slots: SingSlotConfig[] = setup.singers.map((s, idx) => {
-      const micNum =
-        s.mic && typeof (s.mic as any).number === 'number'
-          ? (s.mic as any).number
-          : s.mic?.id?.match(/\d+/)
-          ? parseInt(s.mic.id.match(/\d+/)![0], 10)
-          : idx + 1;
+          const singer: Singer = s.player
+            ? {
+                type: 'named',
+                name: s.player.name || `Player ${idx + 1}`,
+                profile_id: s.player.id != null ? String(s.player.id) : null,
+                is_guest: false,
+              }
+            : { type: 'anonymous' };
 
-      const singer: Singer = s.player
-        ? {
-            type: 'named',
-            name: s.player.name || `Player ${idx + 1}`,
-            profile_id: s.player.id != null ? String(s.player.id) : null,
-            is_guest: false,
-          }
-        : { type: 'anonymous' };
-
-      return {
-        mic_number: micNum,
-        part_index: s.trackNumber > 0 ? s.trackNumber - 1 : idx,
-        difficulty: diff,
-        singer,
-      };
-    });
+          return {
+            mic_number: micNum,
+            part_index: s.trackNumber > 0 ? s.trackNumber - 1 : idx,
+            difficulty: 'normal' as Difficulty,
+            singer,
+          };
+        });
 
     // Start session in Rust
     singSessionStart(setup.summary.id, setup.song, setup.transposition || 0, slots)

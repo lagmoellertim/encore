@@ -1,8 +1,9 @@
-import { memo } from 'react';
-import { clamp, cx, initials, micColor, type MicColor, type MicNumber, type Part } from '../lib';
+import { memo, type CSSProperties } from 'react';
+import { clamp, cx, initials, micColor, MIC_COLORS, type MicColor, type MicNumber, type Part } from '../lib';
 import { IconButton } from './actions';
 import { Icon } from './foundations';
 import { InputGlyph } from './input';
+import { useSettings } from '../../hooks/useSettings';
 
 export interface AvatarProps {
   /** Player name; shown as neutral initials. Players have no color. */
@@ -44,7 +45,11 @@ export interface MicTagProps {
 }
 
 export function MicTag({ mic, color, variant = 'label', status = 'connected', label, size, className }: MicTagProps) {
-  const c = color ? micColor(color) : undefined;
+  const c = color
+    ? micColor(color)
+    : mic != null
+    ? micColor(MIC_COLORS[(mic - 1) % MIC_COLORS.length])
+    : undefined;
   if (variant === 'number') {
     const isMissing = status === 'missing';
     const isIdent = status === 'needs_identifying';
@@ -71,52 +76,6 @@ export function MicTag({ mic, color, variant = 'label', status = 'connected', la
       <Icon name="mic" size={22} strokeWidth={2.4} />
       {label || `Mic ${mic}`}
     </span>
-  );
-}
-
-export interface MicCardProps {
-  mic: MicNumber;
-  color?: MicColor;
-  /** Player holding this mic for the song, or null when it sits out. */
-  player?: string | null;
-  /** Duet only: shows the Part A/B toggle. */
-  part?: Part;
-  focused?: boolean;
-  /** Use above 4 mics. */
-  compact?: boolean;
-  emptyText?: string;
-  onSelect?: () => void;
-  onPrev?: () => void;
-  onNext?: () => void;
-  onTogglePart?: () => void;
-  className?: string;
-}
-
-/** One card per connected mic on "Who's singing". */
-export function MicCard({ mic, color, player, part, focused, compact, emptyText, onSelect, onPrev, onNext, onTogglePart, className }: MicCardProps) {
-  const c = color ? micColor(color) : undefined;
-  const has = !!player;
-  return (
-    <div className={cx('ah-miccard', 'ah-int', !has && 'is-empty', compact && 'is-compact', focused && 'ah-focused', className)}>
-      <span className="ah-miccard-strip" style={{ background: c }} aria-hidden="true" />
-      <button type="button" className="ah-miccard-main" onClick={onSelect} aria-label={`Mic ${mic}${has ? `, held by ${player}` : ', nobody'}`}>
-        <MicTag mic={mic} color={color} />
-        <span className="ah-miccard-who">
-          <Avatar name={has ? player : null} mic={has ? mic : null} color={has ? color : null} size={compact ? 'm' : 'l'} />
-          {has
-            ? <span className="ah-miccard-name">{player}</span>
-            : <span className="ah-miccard-empty">{emptyText || (focused ? 'Pick a singer below' : 'Sits this one out')}</span>}
-        </span>
-      </button>
-      <span className="ah-miccard-foot">
-        {part ? (
-          <button type="button" className="ah-part-btn ah-int" onClick={onTogglePart} aria-label={`Part ${part}, switch part`}>Part {part}</button>
-        ) : null}
-        <span style={{ flex: 1 }} />
-        <IconButton icon="back" size="s" label="Previous singer" onClick={onPrev} />
-        <IconButton icon="forward" size="s" label="Next singer" onClick={onNext} />
-      </span>
-    </div>
   );
 }
 
@@ -357,3 +316,186 @@ export function MicStrip({ mics = [], levels = {}, onOpenMicCheck, className }: 
     </button>
   );
 }
+
+export interface MicSlotProps {
+  /** 'slot' (default) or 'add' variant */
+  variant?: 'slot' | 'add';
+  mic?: MicNumber;
+  color?: MicColor;
+  singer?: string | null;
+  difficulty?: 'Easy' | 'Normal' | 'Hard' | string;
+  level?: number;
+  status?: 'connected' | 'missing' | 'needs_identifying';
+  lifted?: boolean;
+  dragging?: boolean;
+  focused?: boolean;
+  reduceMotion?: boolean;
+  onSelect?: () => void;
+  onRemove?: () => void;
+  addTitle?: string;
+  addSub?: string;
+  className?: string;
+  style?: CSSProperties;
+}
+
+/**
+ * Get Ready mic slot. Shows mic color strip, MicTag, singer name ("Guest" for no name)
+ * with chevron-down, difficulty and level meter. Shown on hover and focus: close button.
+ * States: lifted, dragging, missing, needs-identifying, and variant="add".
+ */
+export function MicSlot({
+  variant = 'slot',
+  mic = 1,
+  color,
+  singer,
+  difficulty = 'Normal',
+  level = 0,
+  status = 'connected',
+  lifted,
+  dragging,
+  focused,
+  reduceMotion,
+  onSelect,
+  onRemove,
+  addTitle,
+  addSub,
+  className,
+  style,
+}: MicSlotProps) {
+  if (variant === 'add') {
+    return (
+      <div
+        className={cx(
+          'ah-micslot',
+          'is-add',
+          'ah-int',
+          focused && 'ah-focused',
+          className,
+        )}
+        style={style}
+        role="button"
+        tabIndex={0}
+        onClick={onSelect}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onSelect?.();
+          }
+        }}
+      >
+        <span className="ah-micslot-add-plus">
+          <Icon name="plus" size={28} strokeWidth={2.6} />
+        </span>
+        <span className="ah-micslot-add-text">
+          <b className="ah-micslot-add-title">{addTitle || 'Add a mic'}</b>
+          <span className="ah-micslot-add-sub">
+            {addSub || 'Pick it from the list; singing shows which one'}
+          </span>
+        </span>
+      </div>
+    );
+  }
+
+  const { settings } = useSettings();
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isReducedMotion = reduceMotion ?? (settings?.reduce_motion || prefersReduced);
+
+  const c = color ? micColor(color) : mic ? micColor(MIC_COLORS[(mic - 1) % MIC_COLORS.length]) : undefined;
+  const isMissing = status === 'missing';
+  const isIdent = status === 'needs_identifying';
+  const hasIssue = isMissing || isIdent;
+  const singerDisplayName = singer && singer.trim() ? singer.trim() : 'Guest';
+  const isGuest = !singer || !singer.trim();
+  const lvl = clamp(level ?? 0, 0, 1);
+  const diff = difficulty || 'Normal';
+
+  return (
+    <div
+      data-singer-slot={mic}
+      data-ring-bleed={lifted ? '' : undefined}
+      className={cx(
+        'ah-micslot',
+        'ah-int',
+        focused && 'ah-focused',
+        lifted && 'is-lifted',
+        dragging && 'is-dragging',
+        isMissing && 'is-missing',
+        isIdent && 'is-identifying',
+        className,
+      )}
+      style={{
+        '--mc': c,
+        ...(lifted && isReducedMotion ? { transform: 'none' } : {}),
+        ...style,
+      } as CSSProperties}
+      onClick={onSelect}
+      role="button"
+      tabIndex={0}
+      aria-label={`Mic ${mic}, ${singerDisplayName}, ${diff}${hasIssue ? (isMissing ? ', not connected' : ', needs identifying') : ''}`}
+    >
+      <span className="ah-micslot-strip" aria-hidden="true" />
+      {mic != null ? (
+        <MicTag
+          mic={mic}
+          color={color}
+          variant="number"
+          status={status}
+          size={56}
+        />
+      ) : null}
+      <div className="ah-micslot-body">
+        <div className="ah-micslot-name-row">
+          <span className={cx('ah-micslot-name', isGuest && 'is-guest')}>
+            {singerDisplayName}
+          </span>
+          <Icon name="down" size={26} />
+        </div>
+        <div className="ah-micslot-line">
+          <span className="ah-micslot-diff">{diff}</span>
+          {hasIssue ? (
+            <div className="ah-micslot-notice" role="alert">
+              <Icon name="warning" size={18} />
+              <span>
+                {isMissing
+                  ? `Mic ${mic} isn’t connected — it won’t be scored`
+                  : `Mic ${mic} needs identifying — it won’t be scored`}
+              </span>
+            </div>
+          ) : (
+            <div
+              className="ah-micslot-level"
+              role="meter"
+              aria-label={`Mic ${mic} level`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(lvl * 100)}
+            >
+              <b
+                className="ah-micslot-level-fill"
+                style={{ width: `${Math.round(lvl * 100)}%` }}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+      {!lifted && onRemove ? (
+        <button
+          type="button"
+          className="ah-micslot-remove"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          aria-label={`Remove Mic ${mic}`}
+          title="Remove"
+        >
+          <Icon name="close" size={26} strokeWidth={2.4} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+

@@ -6,6 +6,7 @@ import {
   Button,
   Icon,
   moveInputGrid,
+  meterLevel,
   type MicColor,
 } from '../../design-system';
 import { useAction } from '../../input';
@@ -50,6 +51,8 @@ export function InputChooser({
   const [levels, setLevels] = useState<Record<number, number>>({});
 
   const leaseIdRef = useRef<string | null>(null);
+  // Resolves with the lease once micsListen answers, so Find by singing works right after opening
+  const leaseReadyRef = useRef<Promise<string | null> | null>(null);
   const isListeningRef = useRef(false);
   isListeningRef.current = isListening;
 
@@ -152,6 +155,7 @@ export function InputChooser({
     if (!isOpen || eligibleDevices.length === 0) return;
 
     let unlisten: (() => void) | undefined;
+    let cancelOnCleanup: (() => void) | undefined;
     const freeTargets: FreeInputTarget[] = [];
     devices.forEach((d) => {
       const total = Math.max(1, d.max_channels);
@@ -163,11 +167,23 @@ export function InputChooser({
     });
 
     if (freeTargets.length > 0) {
-      micsListen({ mics: freeTargets, mode: 'level' })
+      let cancelled = false;
+      leaseReadyRef.current = micsListen({ mics: freeTargets, mode: 'level' })
         .then((leaseId) => {
+          if (cancelled) {
+            micsRelease(leaseId).catch(console.warn);
+            return null;
+          }
           leaseIdRef.current = leaseId;
+          return leaseId;
         })
-        .catch(console.warn);
+        .catch((e) => {
+          console.warn(e);
+          return null;
+        });
+      cancelOnCleanup = () => {
+        cancelled = true;
+      };
 
       events.micLevels
         .listen((e) => {
@@ -176,7 +192,7 @@ export function InputChooser({
           const map: Record<number, number> = {};
           for (const item of e.payload) {
             if (item.device_id === curId) {
-              map[item.channel] = item.rms;
+              map[item.channel] = meterLevel(item.rms);
             }
           }
           setLevels(map);
@@ -189,6 +205,8 @@ export function InputChooser({
 
     return () => {
       if (unlisten) unlisten();
+      cancelOnCleanup?.();
+      leaseReadyRef.current = null;
       if (leaseIdRef.current) {
         micsRelease(leaseIdRef.current).catch(console.warn);
         leaseIdRef.current = null;
@@ -241,14 +259,21 @@ export function InputChooser({
       return;
     }
 
-    if (!leaseIdRef.current) return;
     setIsListening(true);
     setFoundText(null);
 
+    const leaseId = leaseIdRef.current ?? (await leaseReadyRef.current);
+    if (!leaseId) {
+      setIsListening(false);
+      setFoundText("Can't listen to the inputs right now. Choose the input instead.");
+      return;
+    }
+
     try {
-      const res = await micFirstVoice(leaseIdRef.current, 10000, []);
+      const res = await micFirstVoice(leaseId, 10000, []);
       if (!isListeningRef.current) return; // User stopped listening in the meantime
 
+      setIsListening(false);
       // Find the device in eligibleDevices
       const devIdx = eligibleDevices.findIndex((d) => d.id === res.device_id);
       if (devIdx >= 0) {
@@ -257,13 +282,14 @@ export function InputChooser({
         setLitChannel(res.channel);
         const devName = eligibleDevices[devIdx].display_name || eligibleDevices[devIdx].name;
         setFoundText(`Found ${devName} · Input ${res.channel}`);
-        setIsListening(false);
         setZone('buttons');
         setButtonIndex(1); // Focus primary button
       }
     } catch (e) {
+      // Timed out with no voice, or the lease was released
       if (isListeningRef.current) {
         setIsListening(false);
+        setFoundText('No voice heard. Sing a little louder, or choose the input.');
       }
     }
   }, [isListening, eligibleDevices]);
@@ -400,11 +426,6 @@ export function InputChooser({
                 onSelect={(ch) => {
                   setSelectedChannel(ch);
                   setZone('grid');
-                }}
-                onLeaveUp={() => setZone('iface')}
-                onLeaveDown={() => {
-                  setZone('buttons');
-                  setButtonIndex(0);
                 }}
               />
 

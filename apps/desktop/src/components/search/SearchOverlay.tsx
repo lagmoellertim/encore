@@ -607,10 +607,12 @@ export function SearchOverlay({ onClose, onSelectSong }: SearchOverlayProps) {
 
   // Row mouse hover: moves logical selection without lime ring
   const handleRowHover = (index: number, e: React.MouseEvent) => {
-    // Rows that move under a resting pointer fire this too, when results change or the list
-    // scrolls. Only a pointer that moved means hovering. The dev harness's own events are untrusted.
+    // Rows that move under a resting pointer fire this too. While the pad or keys drive the list,
+    // or typing changes the results, that isn't hovering. In mouse mode it is: the wheel scrolled
+    // this row under the pointer, so selection and preview follow it. The dev harness's own events
+    // are untrusted.
     const last = lastPointerRef.current;
-    if (e.nativeEvent.isTrusted && last?.x === e.clientX && last?.y === e.clientY) return;
+    if (device !== 'mouse' && e.nativeEvent.isTrusted && last?.x === e.clientX && last?.y === e.clientY) return;
     lastPointerRef.current = { x: e.clientX, y: e.clientY };
 
     setHoveredIndex(index);

@@ -2,7 +2,7 @@ import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useAction } from '../../input';
 import { useShell } from '../../shell/ShellContext';
 import { stepMicColor, useInputDevice, type Hint, type IconName } from '../../design-system';
-import type { FullSettings, Difficulty } from '../../hooks/useSettings';
+import type { FullSettings } from '../../hooks/useSettings';
 import { gameSound } from '../../audio/gameAudio';
 import {
   micSetColor,
@@ -37,7 +37,7 @@ export const SECTIONS: SectionDef[] = [
     id: 'gameplay',
     label: 'Gameplay',
     icon: 'star',
-    help: 'Difficulty, lanes and the messages you see while singing.',
+    help: 'Lanes and the messages you see while singing.',
   },
   {
     id: 'display',
@@ -206,7 +206,7 @@ export function useSettingsFocus({
       micRows = configuredMics.map((m) => ({
         label: `Mic ${m.number}`,
         help: `${m.device_name}, input ${m.channel}. Open it to change its color, level or latency.${
-          m.status === 'needs_identifying' ? ' It needs identifying: open Mic check and sing into it.' : ''
+          m.status === 'needs_identifying' ? ' It needs identifying: open it and choose its input.' : ''
         }`,
         kind: 'open',
       }));
@@ -237,11 +237,6 @@ export function useSettingsFocus({
         },
       ],
       2: [
-        {
-          label: 'Difficulty',
-          help: 'For every singer, until Get Ready lets each singer choose.',
-          kind: 'segmented',
-        },
         {
           label: 'Lanes',
           help: 'One lane per part of the song, or one per mic.',
@@ -368,12 +363,6 @@ export function useSettingsFocus({
       } else if (selectedSection === 2) {
         // Gameplay
         if (currentRowIndex === 0) {
-          // Difficulty
-          const diffs: Difficulty[] = ['easy', 'normal', 'hard'];
-          const curIdx = Math.max(0, diffs.indexOf(settings.default_difficulty));
-          const nextIdx = Math.max(0, Math.min(diffs.length - 1, curIdx + delta));
-          if (nextIdx !== curIdx) onSave({ default_difficulty: diffs[nextIdx] });
-        } else if (currentRowIndex === 1) {
           // Lanes
           const curIdx = settings.lane_mode === 'mic' ? 1 : 0;
           const nextIdx = (curIdx + delta + 2) % 2;
@@ -382,10 +371,11 @@ export function useSettingsFocus({
       } else if (selectedSection === 3) {
         // Display
         if (currentRowIndex === 1) {
-          // Window mode
+          // Window mode: Left is Windowed, Right is Fullscreen, no wrap. Each change resizes the
+          // window, so a held or repeated press must never flip it back and forth.
           const curIdx = settings.window_mode === 'fullscreen' ? 1 : 0;
-          const nextIdx = (curIdx + delta + 2) % 2;
-          onSave({ window_mode: nextIdx === 1 ? 'fullscreen' : 'windowed' });
+          const nextIdx = Math.max(0, Math.min(1, curIdx + delta));
+          if (nextIdx !== curIdx) onSave({ window_mode: nextIdx === 1 ? 'fullscreen' : 'windowed' });
         }
       }
     },
@@ -613,7 +603,6 @@ export function useSettingsFocus({
     }
 
     list.push({ actions: ['jumpPrev', 'jumpNext'], label: 'Section' });
-    list.push({ action: 'menu', label: 'Mic check' });
     list.push({
       action: 'back',
       label: zone === 'nav' ? 'Library' : activeMicNumber !== null ? 'Mics' : 'Back',
