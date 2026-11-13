@@ -77,7 +77,7 @@ export interface SungRecord {
 export function createWorld(env: Environment): World {
   const songCount = env.songs === 'scenario' ? FLOW_DEFAULT.songs : env.songs;
   const micCount = env.mics === 'scenario' ? FLOW_DEFAULT.mics : env.mics;
-  const songs = manySongs(songCount, { long: env.long, noCovers: env.noCovers });
+  const songs = manySongs(songCount, { long: env.long });
   return {
     songs,
     mics: micsWith(micsOf(micCount), env),

@@ -20,8 +20,6 @@ export interface Environment {
   songs: SongCount;
   /** Long song titles and artists, and the 24-character singer name. */
   long: boolean;
-  /** Songs without cover art. */
-  noCovers: boolean;
 }
 
 export const DEFAULT_ENVIRONMENT: Environment = {
@@ -29,7 +27,6 @@ export const DEFAULT_ENVIRONMENT: Environment = {
   statuses: 'scenario',
   songs: 'scenario',
   long: false,
-  noCovers: false,
 };
 
 const int = (raw: string): number | null => {
@@ -77,7 +74,6 @@ export function readEnvironment(params: URLSearchParams, fallback: Environment):
     statuses,
     songs,
     long: flag('e.long', fallback.long),
-    noCovers: flag('e.nocovers', fallback.noCovers),
   };
 }
 
@@ -94,7 +90,6 @@ export function writeEnvironment(params: URLSearchParams, env: Environment): voi
   params.set('e.mics', String(env.mics));
   params.set('e.songs', String(env.songs));
   params.set('e.long', env.long ? '1' : '0');
-  params.set('e.nocovers', env.noCovers ? '1' : '0');
   if (env.statuses === 'scenario') {
     params.set('e.missing', 'scenario');
     params.set('e.identify', 'scenario');
@@ -123,7 +118,7 @@ export interface GlobalOptions {
   input: InputOption;
   motion: MotionOption;
   window: WindowOption;
-  /** The environment: mics, library and the long-names and no-covers toggles. Set in the top bar's menus. */
+  /** The environment: mics, library and the long-names toggle. Set in the top bar's menus. */
   environment: Environment;
 }
 
