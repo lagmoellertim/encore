@@ -3,7 +3,7 @@ id: doc-4
 title: Spec Process
 type: guide
 created_date: '2026-11-04T14:34:00Z'
-updated_date: '2026-11-04T17:03:00Z'
+updated_date: '2026-11-13T12:00:00Z'
 tags:
   - process
   - spec
@@ -12,13 +12,53 @@ tags:
 
 Specs are product decisions: they need the product owner, and an agent never writes or approves one alone. Every spec is its own ticket assigned to `human`. Its implementation ticket doesn't exist until the spec is approved, so the board holds no placeholders.
 
+Every screen is prototyped in the **workbench** before it is built, and the prototype is the screen's UI: the app imports it rather than copying it. See "Prototypes and the workbench" below.
+
 ## How a spec gets done
 
-1. Draft as a document under `docs/screens/` from [Screen Spec Template](../screens/doc-7%20-%20Screen-Spec-Template.md), derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md). An agent may prepare a draft, but the decisions are the product owner's.
-2. Each spec lists the **design-system components** it needs and the **data it needs from Rust**.
-3. The product owner approves it: the spec document gets the `approved` tag and an *approved* status line with the date, and its ticket is closed.
-4. Finishing the ticket also means creating its follow-ups: implementation tickets, fully briefed per "Ready for agent", with subtasks, dependencies and references, on `main`. Notes on what is already known go on the spec ticket until then.
+1. Prototype the screen in the workbench and draft the spec next to it, as a document under `docs/screens/` from [Screen Spec Template](../screens/doc-7%20-%20Screen-Spec-Template.md), derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md). Ideas are tried in the prototype first and written into the spec once they hold up. An agent may prepare a prototype or a draft, but the decisions are the product owner's.
+2. Each spec lists the **design-system components** it needs and the **data it needs from Rust**. The data is the props type of the screen's View, so the spec links it.
+3. The product owner approves it: they choose one idea in the prototype, the spec document gets the `approved` tag and an *approved* status line with the date, and its ticket is closed.
+4. Finishing the ticket also means promoting the chosen idea (see "From prototype to app") and creating its follow-ups: implementation tickets, fully briefed per "Ready for agent", with subtasks, dependencies and references, on `main`. Notes on what is already known go on the spec ticket until then.
 5. Gaps the spec finds in steps that have already landed become new changesets in the current or next phase. They don't reopen a landed step.
+
+## Prototypes and the workbench
+
+The workbench is a dev-only page of the desktop frontend: run `pnpm --filter aura-desktop dev` and open `/?workbench`. It needs no Tauri and no Rust, and it isn't part of the release bundle. It's where the product owner and an agent brainstorm a screen together and check ideas in the real UI.
+
+**Each screen splits in two:**
+
+| Part | Lives in | Does |
+| --- | --- | --- |
+| `<Screen>View` | `apps/desktop/src/components/<screen>/<Screen>View.tsx` | Draws the screen from props and reports what the player does through callbacks. It owns focus and input inside the screen, but never calls IPC, the shell state machine or `services/`. |
+| `<Screen>Screen` | `apps/desktop/src/components/<screen>/<Screen>Screen.tsx` | The container: loads data through IPC, reacts to Rust events, navigates through the shell, and renders the View. |
+
+The View's props are built from the generated types in `ipc/bindings.ts`, so a change on the Rust side breaks the prototype at compile time instead of drifting from it.
+
+**A prototype** is `apps/desktop/src/workbench/prototypes/<screen>/`. It registers the screen with three kinds of options, kept apart:
+
+| Kind | What it changes | Example |
+| --- | --- | --- |
+| **Scenario** | The data | 1, 2, 4 and 8 singers, an empty library, 10,000 songs, loading, error. Shared mock data lives in `apps/desktop/src/workbench/scenarios/`. |
+| **Idea** | The design | "Podium" against "Leaderboard": each idea is its own component. |
+| **Knob** | A value inside an idea | Spacing, a color token, copy, animation speed. |
+
+Every prototype also lists **Approved** once its screen has a View: that entry renders the real View, so what the app shows is always on the board next to the new ideas.
+
+**Two modes:**
+
+- **Canvas:** all screens at once, like a design file. Each screen has a row of **pinned frames**, each one a saved scenario, idea and knob values. Frames are laid out in the order of the flow (Library, Search, Get Ready, Sing, Results), and Settings sits apart. Frames on the canvas don't take input. Pins are saved to `apps/desktop/src/workbench/pins.json`, so they are committed with the prototype and an agent can read them.
+- **Focus:** one frame at full size, with pad, keyboard and mouse working as in the app, and a panel to switch scenario, idea and knobs. The address holds the whole configuration, so every state has a link to share and for `pnpm capture` to open.
+
+**While exploring, anything goes:** an idea may fork a design-system component locally, use hard-coded values, or be thrown away. The rules of the UI/UX Guidelines apply from promotion on.
+
+**From prototype to app.** When the spec is approved:
+
+1. The chosen idea becomes `<Screen>View`. Forked components go back into the design system first, as for any new component.
+2. Knobs are either fixed at the chosen value or become real settings in the spec. The other ideas are deleted, and their pinned frames with them. Git keeps the history.
+3. The prototype keeps its scenarios and its Approved entry. A later change to the screen starts as a new idea next to Approved.
+
+A screen built before the workbench (Library, Search, Sing, Settings, Get Ready) is split into View and container the next time a ticket changes it substantially. Its old HTML prototype under `docs/screens/references/<screen>/` stays as the reference until then.
 
 ## Ready for agent
 
@@ -28,6 +68,7 @@ Gemini 3.8 Flash High does all agent work, fully autonomously: nobody answers qu
 - **No contradictions:** the ticket, spec, linked documents and code agree. Resolve any conflict with the product owner, and apply the spec's "Changes to other documents" first.
 - **Links:** `--spec-id` links the spec, and `--metadata` holds `documentation` (the rules) and `references`. The ticket has no outdated content.
 - **Capture:** a `ui` ticket says which states and inputs its capture has to show, when that isn't obvious from its criteria.
+- **Prototype first:** a `ui` ticket for a new screen names its approved View and the pinned frames it has to match. For a screen built before the workbench, it names its HTML reference instead.
 - **Observable criteria:** each acceptance criterion names what someone sees and how to reach it, including window sizes and inputs. "Built from the spec" isn't one.
 - **Template:** the ticket follows "Ticket template" below.
 - **Size:** one subsystem and one visible outcome. Data work is separate from UI work. Anything larger becomes an epic with subtasks (`bd create --parent <id>`), small enough to finish without the agent's context being compacted.
@@ -69,7 +110,7 @@ Label them `ui`. Implementers then follow the working order below, and a reviewe
 
 **Capture.** Each screen has steps in `tools/dev-harness/capture.ts`, so looking at it costs a few agent steps rather than many. It also measures what a script can judge exactly: things past the window edge or outside the safe area, empty icons, backgrounds that must fill the window, focus rings, and "Click" hints. Those go first in its report as facts, and it always runs hidden. Implementers keep it up to date in the same commit as their code: a ticket that adds a screen adds its capture, and one that adds a state, input or behavior extends it. A ticket can name the shots it wants. Reference images and prototypes stay as approved, and only change through the spec process.
 
-**References.** UI images and interactive prototypes are committed under `docs/screens/references/<screen>/` and linked as `references` in the ticket's metadata. A `ui` ticket without one can't start. Replace third-party art with generated placeholders. Prototype source is part of the reference, so solved behavior gets reused.
+**References.** The reference is the screen's approved View and its pinned frames in the workbench, linked as `references` in the ticket's metadata (`apps/desktop/src/components/<screen>/<Screen>View.tsx` and `apps/desktop/src/workbench/prototypes/<screen>/`). The implementation ticket wires the View to real data and doesn't redraw it. A change the build needs in the View, such as a missing state, goes back to the prototype and is shown to the product owner. Images and the older HTML prototypes stay under `docs/screens/references/<screen>/`. A `ui` ticket without a reference can't start. Replace third-party art with generated placeholders.
 
 **Screen rules.** `pnpm harness:screen-rules [screen]` checks what every screen has to keep: the focus ring stays whole while walking the screen at two window sizes, glyphs stay on mouse move, key and pad glyphs differ only in shape, and hover never scrolls. It's part of `pnpm verify`. A ticket that adds a screen adds it to `screens` in `tools/dev-harness/test-screen-rules.ts`. It can't see CSS `:hover`, so how hover looks stays on the list to test by hand.
 
@@ -77,10 +118,10 @@ Label them `ui`. Implementers then follow the working order below, and a reviewe
 
 **Working order for the agent**
 
-1. Study the reference: open the images and click through the prototype.
-2. Build one visible piece.
-3. Run `pnpm capture <screen>`, which walks the screen through its window sizes and inputs in about a minute.
-4. Compare its images with the reference, and fix what differs.
+1. Study the reference: open the screen's pinned frames in the workbench and click through them in focus mode. For an older screen, open its images and HTML prototype.
+2. Build one visible piece: for a prototyped screen, connect one part of the View to real data in the container.
+3. Run `pnpm capture <screen>`, which walks the screen through its window sizes and inputs in about a minute. `pnpm capture --workbench <screen>` shoots the pinned frames the same way.
+4. Compare the app's images with the frames, and fix what differs.
 5. Repeat for the next piece.
 
 **Proof.** The harness `screenshot` tool saves to `target/evidence/<worktree>/`, and the orchestrator keeps those screenshots per subtask. The final summary lists what was looked at, every difference from the spec, every changed test with its reason, and any contradiction found. If sources still disagree, the agent follows the approved spec, then the ticket, then other documents.

@@ -13,7 +13,9 @@ tags:
 
 **Status:** planned | built (`path/to/Component.tsx`) · **Design:** artboard link or "not designed — built from guidelines"
 
-**Reference:** approved images and prototype in `docs/screens/references/<screen>/`, or "none". Say which behavior the prototype's source already solves.
+**Prototype:** `apps/desktop/src/workbench/prototypes/<screen>/`, open at `/?workbench=<screen>`. While a draft: the ideas under review. Once approved: the chosen idea, promoted to `<Screen>View`, and the pinned frames the build has to match. Say which behavior the View already solves, so the implementation ticket only wires data.
+
+**View props:** the props type of `<Screen>View`, which is the data this screen needs from Rust (see "Data from Rust" below).
 
 ## Purpose
 
@@ -35,6 +37,10 @@ One or two sentences: what the player comes here to do. Heading copy ("Choose a 
 | … | … |
 
 New components needed: none / list them and add them to the design system first.
+
+## Data from Rust
+
+What the View gets as props and what it reports back, with the IPC command or event behind each. Name what is new work in Rust. The workbench scenarios fill exactly these props.
 
 ## Input mapping
 

@@ -31,7 +31,7 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 | Routine steps of an agent run | `node scripts/task.ts start\|tick\|merge <id> ...` | Starts a subtask, ticks its boxes without rewriting the text, and merges a finished one. |
 | Check a ticket can be handed off | `pnpm check-handoff <id>` | Checks a ticket and its subtasks, and prints the rounds to run them in. |
 | Run the app | `cargo run --bin aura-karaoke` (or `npm start`) | Native app with audio capture, playback and video. |
-| Frontend only | `pnpm --filter aura-desktop dev` (or `npm --prefix apps/desktop run dev`) | Vite on :5173, no Tauri IPC (most features won't work). Use for the component gallery at `/?ah-gallery`. |
+| Frontend only | `pnpm --filter aura-desktop dev` (or `npm --prefix apps/desktop run dev`) | Vite on :5173, no Tauri IPC (most features won't work). Use for the component gallery at `/?ah-gallery` and the prototype workbench at `/?workbench`. |
 | Regenerate design tokens | `pnpm --filter aura-desktop tokens` (or `npm --prefix apps/desktop run tokens`) | After editing `apps/desktop/src/design-system/tokens.json`. |
 
 ---
@@ -91,6 +91,7 @@ karaoke_ai/
 │       ├── focus/                  # 2D spatial navigation engine, useFocusable, FocusRegion (translate3d GPU scroll)
 │       ├── ipc/                    # Generated Specta bindings: bindings.ts, debug_bindings.ts (DO NOT EDIT)
 │       ├── design-system/          # "After Hours" UI kit: tokens, 38 components, Stage/Screen, Gallery
+│       ├── workbench/              # Dev-only prototype workbench: canvas, focus mode, scenarios, prototypes/<screen>/
 │       ├── components/             # Screens: library/ (LibraryScreen on Stage), sing/ (SingScreen on Stage),
 │       │                           # settings/ (SettingsScreen on Stage); legacy look to be migrated:
 │       │                           # ResultsView, shell/, ui/
@@ -236,9 +237,10 @@ All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guide
 
 **Building a new screen:**
 
-1. Start from the approved spec. A spec is a document under `docs/screens/` based on the [Screen Spec Template](docs/screens/doc-7%20-%20Screen-Spec-Template.md) with layout, components, pad/keyboard/mouse mapping and focus rules; see the [Spec Process](docs/process/doc-4%20-%20Spec-Process.md).
-2. Build it inside `<Stage>` + `<Screen>` with design-system components; show a `HintBar`. Missing a component? Add it to the design system first.
-3. Check it in the gallery (`/?ah-gallery`) and in the full app; walk the Definition of Done (incl. 1, 2, 4 and 8 singers).
+1. Start from the approved spec and its prototype. A spec is a document under `docs/screens/` based on the [Screen Spec Template](docs/screens/doc-7%20-%20Screen-Spec-Template.md) with layout, components, pad/keyboard/mouse mapping and focus rules. Its prototype in the workbench (`/?workbench`) is the screen's UI and the source of truth for how it looks; see "Prototypes and the workbench" in the [Spec Process](docs/process/doc-4%20-%20Spec-Process.md).
+2. **A screen is a View plus a container.** `<Screen>View` draws from props and reports through callbacks, and never calls IPC, the shell or `services/`. `<Screen>Screen` loads the data and renders the View. The app imports the View from the prototype's promotion; never redraw it.
+3. The View is built inside `<Stage>` + `<Screen>` with design-system components and shows a `HintBar`. Missing a component? Add it to the design system first.
+4. Check it against the pinned frames in the workbench and in the full app; walk the Definition of Done (incl. 1, 2, 4 and 8 singers).
 
 **Screen specs:** [Shell](docs/screens/doc-8%20-%20Shell-Screen-Spec.md), [Library](docs/screens/doc-24%20-%20Library-Screen-Spec.md), [Search Overlay](docs/screens/doc-25%20-%20Search-Overlay-Spec.md), [Sing](docs/screens/doc-26%20-%20Sing-Screen-Spec.md), [Settings](docs/screens/doc-27%20-%20Settings-Screen-Spec.md) and [Get Ready](docs/screens/doc-29%20-%20Get-Ready-Screen-Spec.md) are approved, and so is the [Plugin Contract](docs/screens/doc-30%20-%20Plugin-Contract-Spec.md) for song sources: no app code names a website, video platform or download tool; plugins fetch, the app finishes and owns the library. The older specs (song select, search, who's singing, singing, settings) are in `docs/screens/superseded/`, tagged `superseded`: [UX Concept](docs/product/doc-1%20-%20UX-Concept.md) overrides them, and each is replaced when its screen is rebuilt. Results, player management, mic identify, first-run, loading and error states are described in the [UX Concept](docs/product/doc-1%20-%20UX-Concept.md).
 
