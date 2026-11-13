@@ -8,7 +8,7 @@ import type { PadFamily } from '../input/types';
 
 export type InputOption = 'auto' | 'keyboard' | 'playstation' | 'xbox' | 'nintendo';
 export type MotionOption = 'full' | 'reduced';
-export type WindowOption = '16x9' | '21x9' | '4x3';
+export type WindowOption = '16x9' | '16x10' | '21x9' | '4x3' | '1280x720';
 
 export interface GlobalOptions {
   input: InputOption;
@@ -19,20 +19,22 @@ export interface GlobalOptions {
 export const DEFAULT_GLOBALS: GlobalOptions = { input: 'auto', motion: 'full', window: '16x9' };
 
 export const INPUT_OPTIONS: { id: InputOption; label: string }[] = [
-  { id: 'auto', label: 'Input: Auto' },
+  { id: 'auto', label: 'Auto' },
   { id: 'keyboard', label: 'Keyboard' },
   { id: 'playstation', label: 'PlayStation' },
   { id: 'xbox', label: 'Xbox' },
   { id: 'nintendo', label: 'Nintendo' },
 ];
 export const MOTION_OPTIONS: { id: MotionOption; label: string }[] = [
-  { id: 'full', label: 'Motion: Full' },
+  { id: 'full', label: 'Full' },
   { id: 'reduced', label: 'Reduced' },
 ];
 export const WINDOW_OPTIONS: { id: WindowOption; label: string }[] = [
-  { id: '16x9', label: 'Window: 16:9' },
+  { id: '16x9', label: '16:9' },
+  { id: '16x10', label: '16:10' },
   { id: '21x9', label: '21:9' },
   { id: '4x3', label: '4:3' },
+  { id: '1280x720', label: '1280×720' },
 ];
 
 /** The size of one frame in stage pixels, per window shape. */
@@ -40,6 +42,8 @@ export const WINDOW_SIZES: Record<WindowOption, { width: number; height: number 
   '16x9': { width: 1920, height: 1080 },
   '21x9': { width: 2560, height: 1080 },
   '4x3': { width: 1440, height: 1080 },
+  '16x10': { width: 1920, height: 1200 },
+  '1280x720': { width: 1280, height: 720 },
 };
 
 export function frameSize(window: WindowOption): { width: number; height: number } {
