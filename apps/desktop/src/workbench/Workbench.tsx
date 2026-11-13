@@ -37,6 +37,27 @@ import './prototypes';
 import './workbench.css';
 
 type Mode = 'canvas' | 'focus';
+
+const OVERLAY_KEY = 'workbench.overlayOpen';
+
+/** Whether the options overlay is open, remembered per browser. Storage may be unavailable; it then starts open. */
+function useOverlayOpen() {
+  const [open, setOpen] = useState(() => {
+    try {
+      return window.localStorage.getItem(OVERLAY_KEY) !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(OVERLAY_KEY, String(open));
+    } catch {
+      // Not remembered; the overlay still works.
+    }
+  }, [open]);
+  return [open, setOpen] as const;
+}
 /** Where a `pin=` address stands: waiting for pins.json, opened, or naming a pin that is not there. */
 type PinStatus = 'loading' | 'found' | 'missing';
 
@@ -59,6 +80,7 @@ export default function Workbench() {
   const [pinStatus, setPinStatus] = useState<PinStatus | null>(() => (parsePinParam(window.location.search) ? 'loading' : null));
   const [pinWarnings, setPinWarnings] = useState<string[]>([]);
   const pinsRef = useRef<PinsFile | null>(null);
+  const [overlayOpen, setOverlayOpen] = useOverlayOpen();
   useGamepadBridge();
 
   // The address always holds the whole configuration, so a reload or a copied link opens the same state.
@@ -151,6 +173,22 @@ export default function Workbench() {
     setLabel('');
   };
 
+  // The `\` key shows and hides the options overlay in focus mode. It is caught before the InputRouter,
+  // which never sees it, so the frame doesn't react to it.
+  useEffect(() => {
+    if (mode !== 'focus' || chromeless) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== 'o' && e.key !== 'O') || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setOverlayOpen((open) => !open);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [mode, chromeless, setOverlayOpen]);
+
   const layout = useMemo(() => (pins ? layoutCanvas(prototypes, pins) : null), [prototypes, pins]);
   const proto = prototypes.find((p) => p.id === state?.screen);
   if (!state || !proto) {
@@ -161,69 +199,88 @@ export default function Workbench() {
     );
   }
 
+  const modeButtons = (
+    <div className="wb-modes" role="group" aria-label="Mode">
+      <button
+        type="button"
+        {...noFocus}
+        className={mode === 'canvas' ? 'on' : undefined}
+        aria-pressed={mode === 'canvas'}
+        onClick={() => setMode('canvas')}
+      >
+        Canvas
+      </button>
+      <button
+        type="button"
+        {...noFocus}
+        className={mode === 'focus' ? 'on' : undefined}
+        aria-pressed={mode === 'focus'}
+        onClick={() => setMode('focus')}
+      >
+        Focus
+      </button>
+    </div>
+  );
+
+  const statusLine = (
+    <span className="wb-status" role="status">
+      {status}
+    </span>
+  );
+
+  const pinControls = (
+    <div className="wb-pin">
+      <input
+        type="text"
+        className="wb-text wb-pin-label"
+        aria-label="Pin label"
+        placeholder="Label (optional)"
+        value={label}
+        onChange={(e) => setLabel(e.target.value)}
+        onKeyDown={(e) => {
+          // Typing here is not input for the frame: keep keys away from the InputRouter.
+          e.nativeEvent.stopPropagation();
+          if (e.key === 'Enter') pinCurrent();
+          if (e.key === 'Escape') e.currentTarget.blur();
+        }}
+      />
+      <button type="button" {...noFocus} onClick={pinCurrent}>
+        Pin this frame
+      </button>
+    </div>
+  );
+
   return (
     <div
-      className={mode === 'focus' && chromeless ? 'wb-root is-chromeless' : 'wb-root'}
+      className={mode === 'focus' ? (chromeless ? 'wb-root is-focus is-chromeless' : 'wb-root is-focus') : 'wb-root'}
       data-workbench={WORKBENCH_MARKER}
       data-pin={pinId ?? undefined}
       data-pin-state={pinStatus ?? undefined}
       data-pin-warnings={pinWarnings.join('; ') || undefined}
     >
-      {mode === 'focus' && chromeless ? null : (
-      <header className="wb-top">
-        <div className="wb-modes" role="group" aria-label="Mode">
-          <button
-            type="button"
-            {...noFocus}
-            className={mode === 'canvas' ? 'on' : undefined}
-            aria-pressed={mode === 'canvas'}
-            onClick={() => setMode('canvas')}
-          >
-            Canvas
-          </button>
-          <button
-            type="button"
-            {...noFocus}
-            className={mode === 'focus' ? 'on' : undefined}
-            aria-pressed={mode === 'focus'}
-            onClick={() => setMode('focus')}
-          >
-            Focus
-          </button>
-        </div>
-        {mode === 'focus' ? (
-          <div className="wb-pin">
-            <input
-              type="text"
-              className="wb-text wb-pin-label"
-              aria-label="Pin label"
-              placeholder="Label (optional)"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              onKeyDown={(e) => {
-                // Typing here is not input for the frame: keep keys away from the InputRouter.
-                e.nativeEvent.stopPropagation();
-                if (e.key === 'Enter') pinCurrent();
-                if (e.key === 'Escape') e.currentTarget.blur();
-              }}
-            />
-            <button type="button" {...noFocus} onClick={pinCurrent}>
-              Pin this frame
-            </button>
-          </div>
-        ) : (
-          <span className="wb-hint">Wheel zooms · drag or Space-drag pans · 0 fits · 1 shows 100%</span>
-        )}
-        <span className="wb-status" role="status">
-          {status}
-        </span>
-      </header>
-      )}
+      {mode === 'canvas' ? (
+        <header className="wb-top">
+          {modeButtons}
+          <span className="wb-hint">Wheel zooms · drag or Space-drag pans · 0 fits · 1 shows 100% · double-click a frame to open it</span>
+          {statusLine}
+        </header>
+      ) : null}
       <div className="wb-body">
         {mode === 'focus' ? (
           <InputRouter>
             <FocusMode
               chromeless={chromeless}
+              overlayOpen={overlayOpen}
+              onToggleOverlay={() => setOverlayOpen((open) => !open)}
+              toolbar={
+                <>
+                  <div className="wb-overlay-row">
+                    {modeButtons}
+                    {statusLine}
+                  </div>
+                  {pinControls}
+                </>
+              }
               prototypes={prototypes}
               proto={proto}
               state={state}

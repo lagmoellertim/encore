@@ -11,8 +11,8 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #0504
 .wb-status { margin-left: auto; color: var(--ink-muted); }
 .wb-body { position: fixed; top: 44px; left: 0; right: 0; bottom: 0; }
 .wb-focus { position: absolute; inset: 0; display: flex; background: #050409; color: var(--ink-soft); }
-.wb-root.is-chromeless .wb-body { top: 0; }
-.wb-root.is-chromeless .wb-stage-area { margin: 0; }
+.wb-root.is-focus .wb-body { top: 0; }
+.wb-root.is-focus .wb-stage-area { margin: 0; }
 .wb-canvas { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; cursor: default; }
 .wb-canvas.is-space, .wb-canvas.is-panning { cursor: grab; }
 .wb-canvas.is-panning { cursor: grabbing; }
@@ -34,7 +34,18 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #0504
 .wb-missing { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 120px; box-sizing: border-box; text-align: center; font-size: 40px; color: #F2E86D; }
 .wb-canvas-zoom { position: absolute; right: 12px; bottom: 12px; color: var(--ink-muted); }
 .wb-stage-area { position: relative; flex: 1; min-width: 0; margin: 12px; }
-.wb-panel { width: 300px; flex-shrink: 0; overflow-y: auto; background: var(--surface); border-left: 1px solid var(--line); padding: 14px 16px 24px; box-sizing: border-box; user-select: none; }
+/* Focus mode: the frame fills the window, the options float over it. */
+.wb-overlay-toggle { position: absolute; top: 12px; right: 12px; z-index: 21; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 12px; font: inherit; font-weight: 700; color: var(--ink-soft); background: rgba(23,20,31,.78); border: 1px solid var(--line-strong); border-radius: 8px; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); opacity: .55; transition: opacity .15s; }
+.wb-overlay-toggle:hover, .wb-overlay-toggle.on { opacity: 1; }
+.wb-overlay-toggle kbd { font: inherit; font-size: 11px; min-width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 4px; background: var(--track); color: var(--ink); }
+.wb-overlay { position: absolute; top: 52px; right: 12px; bottom: 12px; z-index: 20; width: 340px; max-width: calc(100% - 24px); display: flex; flex-direction: column; background: rgba(23,20,31,.86); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.5); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); overflow: hidden; }
+.wb-overlay-bar { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); user-select: none; }
+.wb-overlay-row { display: flex; align-items: center; gap: 8px; }
+.wb-overlay-bar button { font: inherit; font-weight: 700; white-space: nowrap; color: var(--ink-soft); background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: 8px; height: 30px; padding: 0 10px; cursor: pointer; }
+.wb-overlay-bar button:hover { background: var(--track); }
+.wb-overlay-bar button.on { background: var(--ink); color: var(--on-focus); border-color: var(--ink); }
+.wb-overlay-bar .wb-pin-label { flex: 1; width: auto; min-width: 0; }
+.wb-panel { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 24px; box-sizing: border-box; user-select: none; }
 .wb-section { margin-bottom: 18px; }
 .wb-section h2 { margin: 0 0 8px; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-muted); }
 .wb-choices { display: flex; flex-wrap: wrap; gap: 6px; }
