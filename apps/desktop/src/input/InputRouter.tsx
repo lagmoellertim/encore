@@ -23,7 +23,6 @@ import type {
 
 const INITIAL_REPEAT_DELAY_MS = 320;
 const REPEAT_INTERVAL_MS = 110;
-const CURSOR_HIDE_MS = 3000;
 const MOUSE_MOVE_THRESHOLD_PX = 6;
 /** Window event (DEV builds only) that carries a PadInputEvent as `detail`. */
 export const DEV_PAD_EVENT = 'aura:pad-input';
@@ -259,23 +258,6 @@ export function InputRouter({
     },
     [triggerAction, stopRepeat]
   );
-
-  // Mouse Cursor Hiding
-  useEffect(() => {
-    if (!enabled) return;
-    if (device === 'mouse') {
-      document.body.classList.remove('ah-cursor-hidden');
-      document.body.classList.remove('cursor-none');
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      document.body.classList.add('ah-cursor-hidden');
-      document.body.classList.add('cursor-none');
-    }, CURSOR_HIDE_MS);
-
-    return () => clearTimeout(timer);
-  }, [device, enabled]);
 
   // Mouse Movement & Interaction Listeners
   useEffect(() => {
