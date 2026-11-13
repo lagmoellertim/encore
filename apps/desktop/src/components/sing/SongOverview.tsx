@@ -2,11 +2,11 @@ import { useCallback, useMemo } from 'react';
 import type { OverviewLayout } from './singLayout';
 import type { SingSource } from './singSource';
 import { useSource } from '../../lib/source';
-import type { Song } from '../../types';
+import type { SingSong } from './singModel';
 
 export interface SongOverviewProps {
   layout: OverviewLayout;
-  song: Song;
+  song: SingSong;
   source: SingSource;
   onSeek?: (positionMs: number) => void;
 }

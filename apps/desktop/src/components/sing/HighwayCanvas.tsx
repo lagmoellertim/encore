@@ -2,14 +2,13 @@ import { useEffect, useRef, useCallback } from 'react';
 import { PitchTrail, TRAIL_SECONDS, traceSmooth, withAlpha } from './pitchTrail';
 import type { SingLayout, LaneLayout } from './singLayout';
 import type { SingSource } from './singSource';
-import type { Song, Line } from '../../types';
+import type { SingSong, SingLine } from './singModel';
 import { micColor, type MicColor } from '../../design-system/lib';
-import { useSettings } from '../../hooks/useSettings';
 import { displaySyllable } from './lyricText';
 
 export interface HighwayCanvasProps {
   layout: SingLayout;
-  song: Song;
+  song: SingSong;
   /** The clock (read once per drawn frame, so notes move at the display's own rate) and the pitch frames. */
   source: SingSource;
   missingMics?: Set<number>;
@@ -284,12 +283,12 @@ export function HighwayCanvas({
   reduceMotion,
 }: HighwayCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const { settings } = useSettings();
 
   const prefersReduced =
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-  const isReducedMotion = reduceMotion ?? Boolean(settings.reduce_motion || prefersReduced);
+  // The Settings "Reduce motion" comes in as a prop. Without it the system preference decides.
+  const isReducedMotion = reduceMotion ?? Boolean(prefersReduced);
 
   // References for state preserved across frames
   const prevPosMsRef = useRef<number>(source.clock.now());
@@ -316,7 +315,7 @@ export function HighwayCanvas({
 
   const updateWindow = (
     partIndex: number,
-    lines: Line[],
+    lines: SingLine[],
     posMs: number,
     dt: number,
     shift: number

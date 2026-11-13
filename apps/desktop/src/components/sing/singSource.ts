@@ -1,6 +1,6 @@
 import { createSource, type Source } from '../../lib/source.ts';
 import type { Rating } from '../../design-system/lib';
-import type { ProcessedPitchFrame, Song } from '../../types';
+import type { SingPitchFrame, SingSong } from './singModel';
 import { PlaybackClock } from './playbackClock.ts';
 
 /**
@@ -36,10 +36,10 @@ export type AutoPauseState =
 
 /** The pitch frames: the latest per mic, and the log the highway drains once per drawn frame. */
 export interface SingFrames {
-  latest(): Record<number, ProcessedPitchFrame>;
+  latest(): Record<number, SingPitchFrame>;
   /** Every frame per mic since the last drain; the log is emptied. */
-  drain(): Record<number, ProcessedPitchFrame[]>;
-  push(micNumber: number, frame: ProcessedPitchFrame): void;
+  drain(): Record<number, SingPitchFrame[]>;
+  push(micNumber: number, frame: SingPitchFrame): void;
   reset(): void;
 }
 
@@ -59,8 +59,8 @@ export interface SingSource {
 const FRAME_LOG_LIMIT = 256;
 
 export function createSingFrames(): SingFrames {
-  let latestByMic: Record<number, ProcessedPitchFrame> = {};
-  let logByMic: Record<number, ProcessedPitchFrame[]> = {};
+  let latestByMic: Record<number, SingPitchFrame> = {};
+  let logByMic: Record<number, SingPitchFrame[]> = {};
   return {
     latest: () => latestByMic,
     drain() {
@@ -110,7 +110,7 @@ export interface ScriptedSingSource extends SingSource {
 type ScriptedNote = {
   lineIndex: number;
   noteIndex: number;
-  note: Song['parts'][number]['lines'][number]['notes'][number];
+  note: SingSong['parts'][number]['lines'][number]['notes'][number];
   missed: boolean;
 };
 
@@ -127,7 +127,7 @@ const RATING_MS = 1600;
  * so the source advances in real time and stops when held. It imports no IPC.
  */
 export function createScriptedSingSource(
-  timeline: Pick<Song, 'parts' | 'total_duration_ms'>,
+  timeline: Pick<SingSong, 'parts' | 'total_duration_ms'>,
   singers: ScriptedSinger[]
 ): ScriptedSingSource {
   const clock = new PlaybackClock();
@@ -164,7 +164,7 @@ export function createScriptedSingSource(
   const activeAt = (mic: number, songMs: number) =>
     (notesByMic.get(mic) ?? []).find((n) => songMs >= n.note.start_ms && songMs < n.note.end_ms);
 
-  const frameAt = (mic: number, songMs: number): ProcessedPitchFrame => {
+  const frameAt = (mic: number, songMs: number): SingPitchFrame => {
     const active = activeAt(mic, songMs);
     const drift = Math.sin(songMs / 900 + mic) * 0.3;
     const pitch = active ? active.note.pitch + (active.missed ? 2.5 : drift) : lastPitch.get(mic) ?? 60;

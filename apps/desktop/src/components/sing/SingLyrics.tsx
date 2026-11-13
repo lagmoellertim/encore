@@ -2,21 +2,21 @@ import { useMemo } from 'react';
 import type { SingLayout } from './singLayout';
 import type { SingSource } from './singSource';
 import { useClockPosition } from './useClockPosition';
-import type { Song, SingTimeline } from '../../types';
+import type { SingSong, SingTimelineModel } from './singModel';
 import { LyricLine } from '../../design-system';
 import { displayLine } from './lyricText';
 
-type Line = Song['parts'][number]['lines'][number];
+type SingLine = SingSong['parts'][number]['lines'][number];
 
 /** The line as shown, tildes and all fixed up. */
-const lineText = (l: Line) => displayLine(l.notes.map((n) => n.lyric)).join('');
+const lineText = (l: SingLine) => displayLine(l.notes.map((n) => n.lyric)).join('');
 
 export interface SingLyricsProps {
   layout: SingLayout;
-  song: Song;
+  song: SingSong;
   /** The syllable wipe moves every display frame, so the lyrics read the smooth clock. */
   source: SingSource;
-  timeline?: SingTimeline | null;
+  timeline?: SingTimelineModel | null;
 }
 
 export function SingLyrics({ layout, song, source, timeline }: SingLyricsProps) {
