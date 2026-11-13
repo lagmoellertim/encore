@@ -1,12 +1,18 @@
 import type { ReactNode } from 'react';
+import { InputGlyph, type GlyphAction } from '../design-system';
 import {
   DEFAULT_GLOBALS,
-  INPUT_OPTIONS,
+  INPUT_KIND_OPTIONS,
   MOTION_OPTIONS,
+  PAD_FAMILY_OPTIONS,
   WINDOW_OPTIONS,
+  inputForKind,
+  inputKindOf,
+  padFamilyOf,
   type GlobalOptions,
-  type InputOption,
+  type InputKind,
   type MotionOption,
+  type PadFamilyOption,
   type WindowOption,
 } from './globalOptions';
 import { MenuSection, Segmented, TopMenu } from './TopMenu';
@@ -59,30 +65,83 @@ export function TopBar({ mode, onMode, globals, onGlobals, status, middleRef, ch
   );
 }
 
+/**
+ * The keys of the keyboard, and the action each one has on the simulated controller. It mirrors the keyboard map of
+ * InputRouter: a key here does what the router does with it, so the legend is the truth.
+ */
+const KEY_LEGEND: { keys: string; action: GlyphAction }[] = [
+  { keys: '↑ ↓ ← →', action: 'move' },
+  { keys: 'Enter · Space', action: 'confirm' },
+  { keys: 'Esc · Backspace', action: 'back' },
+  { keys: 'F', action: 'secondary' },
+  { keys: '/ · Y · Delete', action: 'search' },
+  { keys: 'Q · [', action: 'prev' },
+  { keys: 'E · ]', action: 'next' },
+  { keys: '1 · PgUp · -', action: 'jumpPrev' },
+  { keys: '2 · PgDn · =', action: 'jumpNext' },
+  { keys: 'S · F2 · `', action: 'options' },
+  { keys: 'M · F1', action: 'menu' },
+  { keys: 'P', action: 'pause' },
+  { keys: 'R', action: 'random' },
+  { keys: 'Home · End', action: 'scroll' },
+];
+
+/** Which key does which button, with the chosen family's glyphs. Shown while a controller is chosen. */
+function KeyLegend({ family }: { family: PadFamilyOption }) {
+  return (
+    <dl className="wb-top-legend" aria-label="Keyboard keys as controller buttons">
+      {KEY_LEGEND.map((row) => (
+        <div key={row.keys} className="wb-top-legend-row">
+          <dt>{row.keys}</dt>
+          <dd>
+            <InputGlyph action={row.action} device="pad" family={family} size="s" />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** Input and Display: the options every mode has. bd-p2.32.5 adds Mics, Library and Presets between them. */
 function GlobalMenus({ globals, onGlobals }: { globals: GlobalOptions; onGlobals: (globals: GlobalOptions) => void }) {
-  const input = INPUT_OPTIONS.find((o) => o.id === globals.input)?.label ?? globals.input;
+  const kind = inputKindOf(globals.input);
+  const family = padFamilyOf(globals.input);
+  const inputLabel =
+    kind === 'controller'
+      ? PAD_FAMILY_OPTIONS.find((o) => o.id === family)?.label ?? 'Controller'
+      : INPUT_KIND_OPTIONS.find((o) => o.id === kind)?.label ?? kind;
   const windowLabel = WINDOW_OPTIONS.find((o) => o.id === globals.window)?.label ?? globals.window;
   return (
     <>
-      <TopMenu
-        id="input"
-        label="Input"
-        value={input}
-        changed={globals.input !== DEFAULT_GLOBALS.input}
-        end
-      >
+      <TopMenu id="input" label="Input" value={inputLabel} changed={globals.input !== DEFAULT_GLOBALS.input} end>
         {(close) => (
-          <MenuSection title="Input glyphs">
-            <Segmented<InputOption>
-              options={INPUT_OPTIONS}
-              value={globals.input}
-              onPick={(id) => {
-                close();
-                onGlobals({ ...globals, input: id });
-              }}
-            />
-          </MenuSection>
+          <>
+            <MenuSection title="Input">
+              <Segmented<InputKind>
+                options={INPUT_KIND_OPTIONS}
+                value={kind}
+                onPick={(next) => {
+                  // A controller keeps the menu open for its family and key legend. The other two choices are final.
+                  if (next !== 'controller') close();
+                  onGlobals({ ...globals, input: inputForKind(next, globals.input) });
+                }}
+              />
+            </MenuSection>
+            {kind === 'controller' && family ? (
+              <>
+                <MenuSection title="Controller">
+                  <Segmented<PadFamilyOption>
+                    options={PAD_FAMILY_OPTIONS}
+                    value={family}
+                    onPick={(id) => onGlobals({ ...globals, input: id })}
+                  />
+                </MenuSection>
+                <MenuSection title="Keys as buttons">
+                  <KeyLegend family={family} />
+                </MenuSection>
+              </>
+            ) : null}
+          </>
         )}
       </TopMenu>
       <TopMenu
