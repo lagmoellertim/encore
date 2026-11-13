@@ -8,7 +8,6 @@ import {
   cx,
 } from '../../design-system';
 import type { Song, SongSummary } from '../../types';
-import { getMediaUrlSync } from '../../services/api';
 
 export interface SoundCardProps {
   song?: Song | null;
@@ -25,6 +24,8 @@ export interface SoundCardProps {
   guideVocalPct?: number;
   onGuideVocalChange?: (newPct: number) => void;
   hasVocalTrack?: boolean;
+  /** The cover's playable URL, resolved by the container; null shows the placeholder art. */
+  coverUrl?: string | null;
 }
 
 function formatDuration(ms?: number): string {
@@ -50,6 +51,7 @@ export function SoundCard({
   guideVocalPct = 50,
   onGuideVocalChange,
   hasVocalTrack = false,
+  coverUrl = null,
 }: SoundCardProps) {
   const title = song?.header?.title || summary?.title || 'Unknown Title';
   const artist = song?.header?.artist || summary?.artist || 'Unknown Artist';
@@ -58,9 +60,6 @@ export function SoundCard({
   const partsWord = partsCount === 2 ? 'Duet' : partsCount >= 3 ? `${partsCount} parts` : null;
   const durationText = formatDuration(durationMs);
   const metaText = [artist, partsWord, durationText].filter(Boolean).join(' · ');
-
-  const coverPath = summary?.cover || (song as any)?.cover_path;
-  const coverUrl = coverPath ? getMediaUrlSync(coverPath) : null;
 
   const lastKeyDiffers = lastKey !== null && lastKey !== currentKey;
   const lastKeySub = lastKeyDiffers
