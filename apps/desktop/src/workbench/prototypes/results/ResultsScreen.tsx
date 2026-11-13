@@ -143,6 +143,7 @@ export function ResultsScreen({ props, knobs, layout }: { props: ResultsViewProp
     if (picker === null) return;
     const mic = picker;
     setNamed((n) => ({ ...n, [mic]: name }));
+    props.onNamed?.(mic, name);
     if (!players.includes(name)) setPlayers((p) => [...p, name]);
     setPicker(null);
     const next = model.addables.find((e) => e.mic !== mic);

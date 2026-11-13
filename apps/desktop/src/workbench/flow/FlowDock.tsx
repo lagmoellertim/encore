@@ -3,6 +3,7 @@ import { GlobalSelects, useDockShown } from '../Dock';
 import type { GlobalOptions } from '../globalOptions';
 import { WORLDS, type FlowSpeed, type WorldId } from './world';
 import type { FlowScreenKey } from './types';
+import { RESULTS_IDEAS } from './screens/results';
 
 /** The screens Go to can reach, in the order of the flow. */
 export const GO_TO: { id: FlowScreenKey; label: string }[] = [
@@ -20,7 +21,7 @@ const noFocus = {
   onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
 };
 
-type OpenMenu = 'world' | 'goto' | 'speed' | 'view' | null;
+type OpenMenu = 'world' | 'goto' | 'idea' | 'speed' | 'view' | null;
 
 const SPEEDS: FlowSpeed[] = [1, 4, 16];
 
@@ -36,10 +37,13 @@ export interface FlowDockProps {
   current: FlowScreenKey;
   speed: FlowSpeed;
   onSpeed: (speed: FlowSpeed) => void;
+  /** The Results idea, shown while on Results. */
+  resultsIdea: string;
+  onResultsIdea: (id: string) => void;
 }
 
-/** The flow's dock: World, Restart, Go to and View, in one line. Same hiding rules as the frame dock. */
-export function FlowDock({ worldId, pinned, globals, onWorld, onRestart, onGoTo, onGlobals, current, speed, onSpeed }: FlowDockProps) {
+/** The flow's dock: World, Restart, Go to, Results idea (on Results), Speed and View, in one line. Same hiding rules as the frame dock. */
+export function FlowDock({ worldId, pinned, globals, onWorld, onRestart, onGoTo, onGlobals, current, speed, onSpeed, resultsIdea, onResultsIdea }: FlowDockProps) {
   const hoverRef = useRef(false);
   const shown = useDockShown(pinned, hoverRef);
   const [open, setOpen] = useState<OpenMenu>(null);
@@ -91,6 +95,25 @@ export function FlowDock({ worldId, pinned, globals, onWorld, onRestart, onGoTo,
             </div>
           ) : null}
         </div>
+        {current === 'results' ? (
+          <>
+            <span className="wb-dock-sep" aria-hidden="true">·</span>
+            <div className="wb-dock-item">
+              <button type="button" {...noFocus} className={open === 'idea' ? 'on' : undefined} aria-expanded={open === 'idea'} onClick={() => toggle('idea')}>
+                Results idea ▾
+              </button>
+              {open === 'idea' ? (
+                <div className="wb-dock-pop" role="menu">
+                  {RESULTS_IDEAS.map((i) => (
+                    <button key={i.id} type="button" {...noFocus} role="menuitem" className={i.id === resultsIdea ? 'on' : undefined} onClick={pick(() => onResultsIdea(i.id))}>
+                      {i.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </>
+        ) : null}
         <span className="wb-dock-sep" aria-hidden="true">·</span>
         <div className="wb-dock-item">
           <button type="button" {...noFocus} className={open === 'speed' ? 'on' : undefined} aria-expanded={open === 'speed'} onClick={() => toggle('speed')}>

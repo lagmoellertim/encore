@@ -7,7 +7,7 @@ import { FlowDock, GO_TO } from './FlowDock';
 import { buildFlowAddress, type FlowAddress } from './flowAddress';
 import { FLOW_SCREENS } from './screens';
 import type { FlowNav, FlowScreenKey } from './types';
-import { createWorld, resultsFor, setSpeed, setupFor, songById, type FlowSpeed, type World, type WorldId } from './world';
+import { createWorld, resultsFor, setResultsIdea, setSpeed, setupFor, songById, type FlowSpeed, type World, type WorldId } from './world';
 
 /** Keeps focus and pointer on the chrome, so the arrow keys and the pad keep driving the frame. */
 const noFocus = {
@@ -164,6 +164,8 @@ export function FlowMode({ address, globals, pinned, onOverview, onWorld, onRest
         current={currentKey(shell)}
         speed={world.speed}
         onSpeed={(speed: FlowSpeed) => setWorld((w) => setSpeed(w, speed))}
+        resultsIdea={world.resultsIdea}
+        onResultsIdea={(id: string) => setWorld((w) => setResultsIdea(w, id))}
         onWorld={onWorld}
         onRestart={onRestart}
         onGoTo={goTo}

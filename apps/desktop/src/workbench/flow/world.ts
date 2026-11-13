@@ -49,6 +49,10 @@ export interface World {
   laneMode: FlowLaneMode;
   /** The Sing speed. */
   speed: FlowSpeed;
+  /** The songs sung in this run, oldest first, with each scored mic's score (for records and personal bests). */
+  sung: SungRecord[];
+  /** The Results idea the dock picked (an id of RESULTS_IDEAS in flow/screens/results.tsx). */
+  resultsIdea: string;
 }
 
 export interface LibraryMemory {
@@ -73,6 +77,13 @@ export interface SungResults extends ResultsData {
   scores: Record<number, number>;
 }
 
+/** A song sung in this run: each scored mic's score, and its singer's name (null while the mic is anonymous). */
+export interface SungRecord {
+  resultId: string;
+  songId: string;
+  rows: { mic: number; name: string | null; score: number }[];
+}
+
 const SONG_COUNT: Record<WorldId, number> = { default: 40, big: 10000, solo: 40, party: 40, empty: 0 };
 const MIC_COUNT: Record<WorldId, number> = { default: 4, big: 4, solo: 1, party: 8, empty: 4 };
 
@@ -92,6 +103,8 @@ export function createWorld(id: WorldId): World {
     guideVocalPct: 50,
     laneMode: 'part',
     speed: 1,
+    sung: [],
+    resultsIdea: 'list',
   };
 }
 
@@ -147,6 +160,10 @@ export function addName(world: World, name: string): World {
 
 export function setSpeed(world: World, speed: FlowSpeed): World {
   return { ...world, speed };
+}
+
+export function setResultsIdea(world: World, resultsIdea: string): World {
+  return { ...world, resultsIdea };
 }
 
 export function songById(world: World, songId: string): SongSummary | undefined {

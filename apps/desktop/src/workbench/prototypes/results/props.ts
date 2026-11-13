@@ -57,6 +57,8 @@ export interface ResultsViewProps {
   /** Stand-ins when absent: the screen shows what the button would do. */
   onBackToLibrary?: () => void;
   onSingAgain?: () => void;
+  /** Called when an anonymous row is named in the name picker. */
+  onNamed?: (mic_number: number, name: string) => void;
 }
 
 /** Competition ranking within each part: equal scores share a rank, so 1, 1, 3. Unscored slots get none. */
