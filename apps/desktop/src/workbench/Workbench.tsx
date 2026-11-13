@@ -16,6 +16,7 @@ import {
   type WorkbenchState,
 } from './address';
 import { Canvas, type CanvasOps } from './Canvas';
+import { Dock } from './Dock';
 import { FocusMode } from './FocusMode';
 import { useGamepadBridge } from './gamepadBridge';
 import {
@@ -38,26 +39,27 @@ import './workbench.css';
 
 type Mode = 'canvas' | 'focus';
 
-const OVERLAY_KEY = 'workbench.overlayOpen';
+const DOCK_KEY = 'workbench.dockPinned';
 
-/** Whether the options overlay is open, remembered per browser. Storage may be unavailable; it then starts open. */
-function useOverlayOpen() {
-  const [open, setOpen] = useState(() => {
+/** Whether the dock is pinned up, remembered per browser. Storage may be unavailable; it then starts unpinned. */
+function useDockPinned() {
+  const [pinned, setPinned] = useState(() => {
     try {
-      return window.localStorage.getItem(OVERLAY_KEY) !== 'false';
+      return window.localStorage.getItem(DOCK_KEY) === 'true';
     } catch {
-      return true;
+      return false;
     }
   });
   useEffect(() => {
     try {
-      window.localStorage.setItem(OVERLAY_KEY, String(open));
+      window.localStorage.setItem(DOCK_KEY, String(pinned));
     } catch {
-      // Not remembered; the overlay still works.
+      // Not remembered; the dock still works.
     }
-  }, [open]);
-  return [open, setOpen] as const;
+  }, [pinned]);
+  return [pinned, setPinned] as const;
 }
+
 /** Where a `pin=` address stands: waiting for the pins, opened, or naming a pin that is not there. */
 type PinStatus = 'loading' | 'found' | 'missing';
 
@@ -74,13 +76,12 @@ export default function Workbench() {
   const [view, setView] = useState<CanvasView | null>(() => parseCanvasView(window.location.search));
   const [pins, setPins] = useState<PinsFile | null>(null);
   const [status, setStatus] = useState('');
-  const [label, setLabel] = useState('');
   const [pinId] = useState(() => parsePinParam(window.location.search));
-  const [chromeless] = useState(() => isChromeless(window.location.search));
+  const [chromeless, setChromeless] = useState(() => isChromeless(window.location.search));
   const [pinStatus, setPinStatus] = useState<PinStatus | null>(() => (parsePinParam(window.location.search) ? 'loading' : null));
   const [pinWarnings, setPinWarnings] = useState<string[]>([]);
   const pinsRef = useRef<PinsFile | null>(null);
-  const [overlayOpen, setOverlayOpen] = useOverlayOpen();
+  const [dockPinned, setDockPinned] = useDockPinned();
   useGamepadBridge();
 
   // The address always holds the whole configuration, so a reload or a copied link opens the same state.
@@ -93,6 +94,26 @@ export default function Workbench() {
       window.history.replaceState(null, '', next + window.location.hash);
     }
   }, [mode, state, view, pinStatus, chromeless]);
+
+  // Browser Back and Forward move between the overview and the frames opened from it.
+  useEffect(() => {
+    const onPop = () => {
+      const search = window.location.search;
+      setChromeless(isChromeless(search));
+      if (isCanvasAddress(search)) {
+        setView((current) => parseCanvasView(search) ?? current);
+        setMode('canvas');
+        return;
+      }
+      const next = parseAddress(search);
+      if (next) {
+        setState(next);
+        setMode('focus');
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   // A `pin=` address opens that pin's configuration. A pin gone from its screen's file is reported, not guessed at.
   useEffect(() => {
@@ -138,10 +159,18 @@ export default function Workbench() {
     );
   }, []);
 
+  /** Opens a frame full window. It is a history entry, so Back returns to the overview. */
   const openFrame = useCallback((screen: string, spec: FrameSpec) => {
     setState({ screen, ...spec });
     setMode('focus');
+    window.history.pushState(null, '', buildAddress({ screen, ...spec }));
   }, []);
+
+  /** Returns to the overview at the pan and zoom it had. It is a history entry too, so Back leaves it again. */
+  const openOverview = useCallback(() => {
+    setMode('canvas');
+    window.history.pushState(null, '', buildCanvasAddress(view) + window.location.hash);
+  }, [view]);
 
   const canvasOps = useMemo<CanvasOps>(
     () => ({
@@ -154,26 +183,24 @@ export default function Workbench() {
     [openFrame, commit]
   );
 
-  const pinCurrent = () => {
+  const pinCurrent = (label: string) => {
     if (!state) return;
     if (!pinsRef.current) {
       setStatus('Pins are still loading.');
       return;
     }
-    const text = label.trim();
     commit((p) =>
       addPin(p, state.screen, {
         id: newPinId(),
-        label: text,
+        label,
         scenario: state.scenario,
         idea: state.idea,
         knobs: { ...state.knobs },
       })
     );
-    setLabel('');
   };
 
-  // The `\` key shows and hides the options overlay in focus mode. It is caught before the InputRouter,
+  // The `O` key pins the dock up or lets it hide again in focus mode. It is caught before the InputRouter,
   // which never sees it, so the frame doesn't react to it.
   useEffect(() => {
     if (mode !== 'focus' || chromeless) return;
@@ -183,11 +210,11 @@ export default function Workbench() {
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      setOverlayOpen((open) => !open);
+      setDockPinned((pinned) => !pinned);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [mode, chromeless, setOverlayOpen]);
+  }, [mode, chromeless, setDockPinned]);
 
   const layout = useMemo(() => (pins ? layoutCanvas(prototypes, pins) : null), [prototypes, pins]);
   const proto = prototypes.find((p) => p.id === state?.screen);
@@ -199,55 +226,10 @@ export default function Workbench() {
     );
   }
 
-  const modeButtons = (
-    <div className="wb-modes" role="group" aria-label="Mode">
-      <button
-        type="button"
-        {...noFocus}
-        className={mode === 'canvas' ? 'on' : undefined}
-        aria-pressed={mode === 'canvas'}
-        onClick={() => setMode('canvas')}
-      >
-        Canvas
-      </button>
-      <button
-        type="button"
-        {...noFocus}
-        className={mode === 'focus' ? 'on' : undefined}
-        aria-pressed={mode === 'focus'}
-        onClick={() => setMode('focus')}
-      >
-        Focus
-      </button>
-    </div>
-  );
-
   const statusLine = (
     <span className="wb-status" role="status">
       {status}
     </span>
-  );
-
-  const pinControls = (
-    <div className="wb-pin">
-      <input
-        type="text"
-        className="wb-text wb-pin-label"
-        aria-label="Pin label"
-        placeholder="Label (optional)"
-        value={label}
-        onChange={(e) => setLabel(e.target.value)}
-        onKeyDown={(e) => {
-          // Typing here is not input for the frame: keep keys away from the InputRouter.
-          e.nativeEvent.stopPropagation();
-          if (e.key === 'Enter') pinCurrent();
-          if (e.key === 'Escape') e.currentTarget.blur();
-        }}
-      />
-      <button type="button" {...noFocus} onClick={pinCurrent}>
-        Pin this frame
-      </button>
-    </div>
   );
 
   return (
@@ -260,7 +242,16 @@ export default function Workbench() {
     >
       {mode === 'canvas' ? (
         <header className="wb-top">
-          {modeButtons}
+          <span className="wb-title">Workbench</span>
+          <button
+            type="button"
+            {...noFocus}
+            disabled
+            title="Coming with the flow"
+          >
+            Play flow
+          </button>
+          {/* Global options (input glyphs, motion, window shape) go here: bd-p2.31.2. */}
           <span className="wb-hint">Wheel zooms · drag or Space-drag pans · 0 fits · 1 shows 100% · double-click a frame to open it</span>
           {statusLine}
         </header>
@@ -268,33 +259,28 @@ export default function Workbench() {
       <div className="wb-body">
         {mode === 'focus' ? (
           <InputRouter>
-            <FocusMode
-              chromeless={chromeless}
-              overlayOpen={overlayOpen}
-              onToggleOverlay={() => setOverlayOpen((open) => !open)}
-              toolbar={
-                <>
-                  <div className="wb-overlay-row">
-                    {modeButtons}
-                    {statusLine}
-                  </div>
-                  {pinControls}
-                </>
-              }
-              prototypes={prototypes}
-              proto={proto}
-              state={state}
-              onScreen={(screen) => setState(withScreen(screen))}
-              onScenario={(scenario) => setState({ ...state, scenario })}
-              onIdea={(idea) => setState(withIdea(state, idea))}
-              onKnob={(id, value) =>
-                setState((prev) =>
-                  prev && ideaKnobs(proto, prev.idea).some((k) => k.id === id)
-                    ? { ...prev, knobs: { ...prev.knobs, [id]: value } }
-                    : prev
-                )
-              }
-            />
+            <FocusMode proto={proto} state={state} chromeless={chromeless} onOverview={openOverview} />
+            {chromeless ? null : (
+              <Dock
+                prototypes={prototypes}
+                proto={proto}
+                state={state}
+                knobs={ideaKnobs(proto, state.idea)}
+                pinned={dockPinned}
+                status={status || undefined}
+                onScreen={(screen) => setState(withScreen(screen))}
+                onScenario={(scenario) => setState({ ...state, scenario })}
+                onIdea={(idea) => setState(withIdea(state, idea))}
+                onKnob={(id, value) =>
+                  setState((prev) =>
+                    prev && ideaKnobs(proto, prev.idea).some((k) => k.id === id)
+                      ? { ...prev, knobs: { ...prev.knobs, [id]: value } }
+                      : prev
+                  )
+                }
+                onPin={pinCurrent}
+              />
+            )}
           </InputRouter>
         ) : layout ? (
           <Canvas prototypes={prototypes} layout={layout} view={view} onView={setView} ops={canvasOps} />

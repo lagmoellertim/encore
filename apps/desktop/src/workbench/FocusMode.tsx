@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react';
 import { Frame } from './Frame';
 import { FrameContent } from './FrameContent';
-import { Panel, type PanelProps } from './Panel';
+import type { WorkbenchState } from './address';
+import type { PrototypeDef } from './registry';
 
 /** Keeps focus and pointer on the chrome, so the arrow keys and the pad keep driving the frame. */
 const noFocus = {
@@ -9,25 +9,17 @@ const noFocus = {
   onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
 };
 
-export interface FocusModeProps extends Omit<PanelProps, 'knobs'> {
-  /** Chromeless (capture): the frame alone, no toggle and no overlay. */
+export interface FocusModeProps {
+  proto: PrototypeDef<any>;
+  state: WorkbenchState;
+  /** Chromeless (capture): the frame alone, no Overview button. */
   chromeless?: boolean;
-  /** Whether the options overlay is shown over the frame. */
-  overlayOpen: boolean;
-  onToggleOverlay: () => void;
-  /** Mode switch, pinning and status, shown at the top of the overlay. */
-  toolbar?: ReactNode;
+  /** Leaves the frame for the overview. */
+  onOverview: () => void;
 }
 
-/**
- * One frame as large as the window allows. The options float over it in an overlay that the
- * O key or the toggle button shows and hides; neither is part of the frame.
- */
-export function FocusMode({ chromeless, overlayOpen, onToggleOverlay, toolbar, ...props }: FocusModeProps) {
-  const { proto, state } = props;
-  const idea = proto.ideas.find((i: { id: string }) => i.id === state.idea);
-  const knobs = idea?.knobs ?? [];
-
+/** One frame as large as the window allows. The options live in the dock, which the workbench draws beside it. */
+export function FocusMode({ proto, state, chromeless, onOverview }: FocusModeProps) {
   return (
     <div className="wb-focus">
       <div className="wb-stage-area">
@@ -36,25 +28,9 @@ export function FocusMode({ chromeless, overlayOpen, onToggleOverlay, toolbar, .
         </Frame>
       </div>
       {chromeless ? null : (
-        <>
-          <button
-            type="button"
-            {...noFocus}
-            className={overlayOpen ? 'wb-overlay-toggle on' : 'wb-overlay-toggle'}
-            aria-pressed={overlayOpen}
-            aria-label={overlayOpen ? 'Hide options' : 'Show options'}
-            title="Show or hide options (O)"
-            onClick={onToggleOverlay}
-          >
-            {overlayOpen ? 'Hide' : 'Options'} <kbd>O</kbd>
-          </button>
-          {overlayOpen ? (
-            <div className="wb-overlay">
-              {toolbar ? <div className="wb-overlay-bar">{toolbar}</div> : null}
-              <Panel {...props} knobs={knobs} />
-            </div>
-          ) : null}
-        </>
+        <button type="button" {...noFocus} className="wb-overview" title="Back to the overview" onClick={onOverview}>
+          ← Overview
+        </button>
       )}
     </div>
   );

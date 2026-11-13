@@ -86,10 +86,14 @@ export function buildAddress(state: WorkbenchState): string {
   return '?' + params.toString();
 }
 
-/** The canvas is the address with an empty `workbench` parameter: `?workbench`. */
+/**
+ * Whether the address shows the overview (the canvas): `/`, `?workbench` with no screen, or any address
+ * without a screen. A `pin=` address always opens its frame, so it is not the overview.
+ */
 export function isCanvasAddress(search: string): boolean {
   const params = new URLSearchParams(search);
-  return params.has('workbench') && params.get('workbench') === '';
+  if (params.get('pin')) return false;
+  return !params.get('workbench');
 }
 
 /** `pin=<id>` opens a pinned frame in focus mode. Its configuration is read from the screen's pins file once it loads. */
