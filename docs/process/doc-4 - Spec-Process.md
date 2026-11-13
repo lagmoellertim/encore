@@ -47,7 +47,7 @@ Every prototype also lists **Approved** once its screen has a View: that entry r
 
 **Two modes:**
 
-- **Canvas:** all screens at once, like a design file. Each screen has a row of **pinned frames**, each one a saved scenario, idea and knob values. Frames are laid out in the order of the flow (Library, Search, Get Ready, Sing, Results), and Settings sits apart. Frames on the canvas don't take input. Pins are saved to `apps/desktop/src/workbench/pins.json`, so they are committed with the prototype and an agent can read them.
+- **Canvas:** all screens at once, like a design file. Each screen has a row of **pinned frames**, each one a saved scenario, idea and knob values. Frames are laid out in the order of the flow (Library, Search, Get Ready, Sing, Results), and Settings sits apart. Frames on the canvas don't take input. Pins are saved to `apps/desktop/src/workbench/pins/<screen>.json`, one file per screen, so they are committed with the prototype and an agent can read them.
 - **Focus:** one frame filling the window, with pad, keyboard and mouse working as in the app. The O key or the *Options* button shows and hides an overlay to switch scenario, idea and knobs, pin the frame and go back to the canvas. The address holds the whole configuration, so every state has a link to share and for `pnpm capture` to open.
 
 **While exploring, anything goes:** an idea may fork a design-system component locally, use hard-coded values, or be thrown away. The rules of the UI/UX Guidelines apply from promotion on.
@@ -58,7 +58,9 @@ Every prototype also lists **Approved** once its screen has a View: that entry r
 2. Knobs are either fixed at the chosen value or become real settings in the spec. The other ideas are deleted, and their pinned frames with them. Git keeps the history.
 3. The prototype keeps its scenarios and its Approved entry. A later change to the screen starts as a new idea next to Approved.
 
-A screen built before the workbench (Library, Search, Sing, Settings, Get Ready) is split into View and container the next time a ticket changes it substantially. Its old HTML prototype under `docs/screens/references/<screen>/` stays as the reference until then.
+The built screens (Library, Search, Get Ready, Settings, Sing) are split into View and container by bd-p2.30, so each one shows in the workbench as it is today. Its old HTML prototype under `docs/screens/references/<screen>/` stays as the reference.
+
+**Live data and the View check.** Live values that change many times a second (mic levels, Sing's clock and pitch frames) are passed to a View as a source: a plain object with `get`, `set` and `subscribe` from `apps/desktop/src/lib/source.ts`, read with `useSource`. The container builds it from IPC events; the workbench feeds it scripted values. `pnpm verify` runs `tools/dev-harness/test-view-purity.ts`, which fails when a `*View.tsx` under `components/`, or a file it imports from its own folder, imports `ipc/`, `services/`, `shell/`, `audio/`, `hooks/useSettings`, `hooks/useAudioPreview` or `@tauri-apps/`. The legacy `ResultsView` is exempt until its screen is rebuilt.
 
 ## Ready for agent
 

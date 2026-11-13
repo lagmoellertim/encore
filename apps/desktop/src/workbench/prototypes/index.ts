@@ -1,2 +1,2 @@
-// Every prototype registers itself on import. Add one line per screen.
-import './results';
+// Every prototypes/<screen>/index.tsx registers itself on import, so a new screen touches no shared file.
+import.meta.glob('./*/index.tsx', { eager: true });

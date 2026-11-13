@@ -58,7 +58,7 @@ function useOverlayOpen() {
   }, [open]);
   return [open, setOpen] as const;
 }
-/** Where a `pin=` address stands: waiting for pins.json, opened, or naming a pin that is not there. */
+/** Where a `pin=` address stands: waiting for the pins, opened, or naming a pin that is not there. */
 type PinStatus = 'loading' | 'found' | 'missing';
 
 /** Keeps focus and pointer on the chrome, so the arrow keys and the pad keep driving the frame. */
@@ -84,7 +84,7 @@ export default function Workbench() {
   useGamepadBridge();
 
   // The address always holds the whole configuration, so a reload or a copied link opens the same state.
-  // It keeps its pin until that pin has opened, so the pin is not lost before pins.json has loaded.
+  // It keeps its pin until that pin has opened, so the pin is not lost before the pins have loaded.
   useEffect(() => {
     if (pinStatus === 'loading') return;
     const hidden = mode === 'focus' && chromeless ? '&chrome=0' : '';
@@ -94,13 +94,13 @@ export default function Workbench() {
     }
   }, [mode, state, view, pinStatus, chromeless]);
 
-  // A `pin=` address opens that pin's configuration. A pin gone from pins.json is reported, not guessed at.
+  // A `pin=` address opens that pin's configuration. A pin gone from its screen's file is reported, not guessed at.
   useEffect(() => {
     if (pinStatus !== 'loading' || !pins || !state) return;
     const proto = prototypes.find((p) => p.id === state.screen);
     const pin = pins[state.screen]?.find((p) => p.id === pinId);
     if (!proto || !pin) {
-      setPinWarnings([`pin "${pinId}" is not in pins.json for ${state.screen}`]);
+      setPinWarnings([`pin "${pinId}" is not in pins/${state.screen}.json`]);
       setPinStatus('missing');
       return;
     }
@@ -124,7 +124,7 @@ export default function Workbench() {
     };
   }, []);
 
-  /** Applies a change to pins.json: shown at once, then written to the file. */
+  /** Applies a change to the pins: shown at once, then written to the screen's file. */
   const commit = useCallback((change: (p: PinsFile) => PinsFile) => {
     const current = pinsRef.current;
     if (!current) return;

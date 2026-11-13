@@ -92,7 +92,7 @@ export function isCanvasAddress(search: string): boolean {
   return params.has('workbench') && params.get('workbench') === '';
 }
 
-/** `pin=<id>` opens a pinned frame in focus mode. Its configuration is read from pins.json once it loads. */
+/** `pin=<id>` opens a pinned frame in focus mode. Its configuration is read from the screen's pins file once it loads. */
 export function parsePinParam(search: string): string | null {
   return new URLSearchParams(search).get('pin') || null;
 }

@@ -147,6 +147,9 @@ async function main() {
   checkAudioEngineGuard();
   checkFrontendBundleLeak();
   checkReleaseBinaryLeak();
+  // Views draw from props and never reach IPC, services, shell or audio (doc-4), and sources work.
+  execSync('node tools/dev-harness/test-view-purity.ts', { stdio: 'inherit', env });
+  execSync('node tools/dev-harness/test-source.ts', { stdio: 'inherit', env });
 
   // The self-test runs alone first: its app_start does the incremental build the other runs reuse.
   console.log('===> [3/4] Running Dev Harness Self-Test...');

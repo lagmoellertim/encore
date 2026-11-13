@@ -11,10 +11,10 @@ import { measureScript } from './measure.ts';
  *
  *   pnpm capture --workbench [screen]
  *
- * Every pin of the screen in apps/desktop/src/workbench/pins.json is opened in focus mode with
+ * Every pin of the screen in apps/desktop/src/workbench/pins/<screen>.json is opened in focus mode with
  * `?workbench=<screen>&pin=<id>&chrome=0`, so each shot shows only the frame. Each pin is shot at
  * 1920x1080 and 1280x720. Saves to target/evidence/<worktree>/workbench/<screen>/<pin>-<size>.png
- * with report.md listing the measured problems first. With no screen, every screen in pins.json.
+ * with report.md listing the measured problems first. With no screen, every screen that has pins.
  *
  * Starts its own Vite dev server on a free port, so a server running for another worktree is never
  * the one that answers, and stops it at the end.
@@ -32,7 +32,7 @@ const SIZES = [
   { name: '1280x720', width: 1280, height: 720 },
 ];
 const APP_DIR = path.join(repoRoot, 'apps/desktop');
-const PINS_FILE = path.join(APP_DIR, 'src/workbench/pins.json');
+const PINS_DIR = path.join(APP_DIR, 'src/workbench/pins');
 const SETTLE_MS = 1000;
 const START_TIMEOUT_MS = 30000;
 const PIN_TIMEOUT_MS = 20000;
@@ -49,8 +49,15 @@ const NO_MOTION = `
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Every screen's pins, from src/workbench/pins/<screen>.json. */
 function readPins(): Record<string, PinEntry[]> {
-  return JSON.parse(fs.readFileSync(PINS_FILE, 'utf8')) as Record<string, PinEntry[]>;
+  const out: Record<string, PinEntry[]> = {};
+  if (!fs.existsSync(PINS_DIR)) return out;
+  for (const file of fs.readdirSync(PINS_DIR).sort()) {
+    if (!file.endsWith('.json')) continue;
+    out[file.slice(0, -'.json'.length)] = JSON.parse(fs.readFileSync(path.join(PINS_DIR, file), 'utf8')) as PinEntry[];
+  }
+  return out;
 }
 
 function freePort(): Promise<number> {
@@ -96,12 +103,12 @@ export async function captureWorkbench(args: string[]): Promise<number> {
   const requested = args.find((a) => !a.startsWith('--'));
   const screens = requested ? [requested] : Object.keys(pins).filter((s) => (pins[s] ?? []).length > 0);
   if (screens.length === 0) {
-    console.log('No pins in apps/desktop/src/workbench/pins.json, so nothing to capture.');
+    console.log('No pins in apps/desktop/src/workbench/pins/, so nothing to capture.');
     return 0;
   }
   for (const screen of screens) {
     if (!(pins[screen] ?? []).length) {
-      console.error(`No pins for "${screen}" in apps/desktop/src/workbench/pins.json.`);
+      console.error(`No pins for "${screen}" in apps/desktop/src/workbench/pins/${screen}.json.`);
       return 2;
     }
   }
@@ -158,7 +165,7 @@ async function captureScreen(
             { timeout: PIN_TIMEOUT_MS }
           );
         } catch {
-          add(`Pin "${pin.id}" did not open: pins.json could not be loaded from the dev server`);
+          add(`Pin "${pin.id}" did not open: pins could not be loaded from the dev server`);
           exitCode = 1;
           break;
         }

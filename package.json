@@ -19,6 +19,8 @@
     "harness:shell": "node tools/dev-harness/test-shell.ts",
     "harness:library-mouse": "node tools/dev-harness/test-library-mouse.ts",
     "harness:screen-rules": "node tools/dev-harness/test-screen-rules.ts",
+    "harness:view-purity": "node tools/dev-harness/test-view-purity.ts",
+    "harness:source": "node tools/dev-harness/test-source.ts",
     "harness:library-virtual": "node tools/dev-harness/test-library-virtual.ts",
     "harness:calibration": "node tools/dev-harness/test-calibration.ts",
     "check-release": "node scripts/check-release.ts",

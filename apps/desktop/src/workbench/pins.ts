@@ -7,10 +7,10 @@ export interface Pin extends FrameSpec {
   label: string;
 }
 
-/** pins.json: the pinned frames of each screen, in row order. */
+/** The pinned frames of each screen, in row order: one file per screen in pins/<screen>.json. */
 export type PinsFile = Record<string, Pin[]>;
 
-/** Served by the dev-only middleware in vite.config.ts, which reads and writes pins.json. */
+/** Served by the dev-only middleware in vite.config.ts, which reads and writes pins/<screen>.json. */
 const PINS_URL = '/__workbench/pins';
 
 export async function loadPins(): Promise<PinsFile> {
@@ -171,7 +171,7 @@ export function layoutCanvas(protos: PrototypeDef<any>[], pins: PinsFile): Canva
   return { rows, items, width, height: Math.max(y - ROW_GAP + MARGIN, MARGIN * 2) };
 }
 
-/* Pure edits of pins.json. Each returns a new file. */
+/* Pure edits of the pins. Each returns a new file. */
 
 function withScreen(pins: PinsFile, screen: string, list: Pin[]): PinsFile {
   return { ...pins, [screen]: list };
