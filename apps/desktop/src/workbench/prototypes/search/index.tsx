@@ -1,9 +1,9 @@
 import { useState, useMemo } from 'react';
 import type { SongSummary } from '../../../ipc/bindings';
 import { registerPrototype } from '../../registry';
-import { SearchOverlayView, type SearchSong } from '../../../components/search/SearchOverlayView';
+import { SearchOverlayView, type SearchFocusRequest, type SearchSong } from '../../../components/search/SearchOverlayView';
 import { useInputDevice } from '../../../design-system';
-import { matchSongs } from './match';
+import { matchSongs } from '../../mock/library';
 import { SEARCH_SCENARIOS } from './scenarios';
 
 /* Search overlay (doc-25): the View as the Approved entry, with no ideas of its own. */
@@ -34,6 +34,7 @@ function SearchWorkbench({ songs, recent, initialQuery }: SearchScenarioProps) {
     coverUrl: song.cover,
   });
 
+  const [focusRequest, setFocusRequest] = useState<SearchFocusRequest | null>(null);
   const results = useMemo(() => matchSongs(songs, query.trim()), [songs, query]);
   const viewResults = useMemo(() => results.map(withFavorites), [results, favorites]);
   const viewRecent = useMemo(() => recent.map(withFavorites), [recent, favorites]);
@@ -48,13 +49,17 @@ function SearchWorkbench({ songs, recent, initialQuery }: SearchScenarioProps) {
       recentSongs={viewRecent}
       totalMatches={results.length}
       playingSongId={null}
-      focusRequest={null}
+      focusRequest={focusRequest}
       closing={false}
       onQuery={setQuery}
       onLayerChange={noop}
       onPreviewChange={noop}
       onFastScroll={noop}
-      onSelectSong={(song) => log(`select "${song.title}" (the app opens Get Ready)`)}
+      onSelectSong={(song) => {
+        // The app opens Get Ready here. The frame highlights the song instead, and logs nothing.
+        const index = Math.max(0, results.findIndex((s) => s.id === song.id));
+        setFocusRequest({ index, enter: true, leaveIfEmpty: false });
+      }}
       onToggleFavorite={(song) =>
         setFavorites((prev) => {
           const next = new Set(prev);

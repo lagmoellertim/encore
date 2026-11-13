@@ -27,6 +27,22 @@ export interface World {
   favorites: string[];
   /** Song ids most recently sung first. */
   recent: string[];
+  /** The Library's shelf and sort, and the song it focuses, kept across Get Ready and Settings. */
+  library: LibraryMemory;
+  /** The search query, and the song focus returns to when search reopens after Get Ready. */
+  search: SearchMemory;
+}
+
+export interface LibraryMemory {
+  shelf: string;
+  sort: string;
+  focusSongId: string | null;
+  scrollOffset: number;
+}
+
+export interface SearchMemory {
+  query: string;
+  returnSongId: string | null;
 }
 
 const SONG_COUNT: Record<WorldId, number> = { default: 40, big: 10000, solo: 40, party: 40, empty: 0 };
@@ -41,6 +57,8 @@ export function createWorld(id: WorldId): World {
     mics: mockMics(MIC_COUNT[id]) as Mic[],
     favorites: songs.filter((s, i) => i % 5 === 4).map((s) => s.id),
     recent: [],
+    library: { shelf: 'All songs', sort: 'Relevance', focusSongId: null, scrollOffset: 0 },
+    search: { query: '', returnSongId: null },
   };
 }
 
@@ -56,6 +74,16 @@ export function toggleFavorite(world: World, songId: string): World {
 /** Puts a song at the front of Recently played after it is sung. */
 export function markPlayed(world: World, songId: string): World {
   return { ...world, recent: [songId, ...world.recent.filter((id) => id !== songId)] };
+}
+
+/** Keeps the Library's shelf, sort and focused song for the next time it opens. */
+export function setLibrary(world: World, patch: Partial<LibraryMemory>): World {
+  return { ...world, library: { ...world.library, ...patch } };
+}
+
+/** Keeps the search query, and the song focus returns to, for the next time search opens. */
+export function setSearch(world: World, patch: Partial<SearchMemory>): World {
+  return { ...world, search: { ...world.search, ...patch } };
 }
 
 export function songById(world: World, songId: string): SongSummary | undefined {

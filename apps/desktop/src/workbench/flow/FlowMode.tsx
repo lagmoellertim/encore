@@ -125,25 +125,22 @@ export function FlowMode({ address, globals, pinned, onOverview, onWorld, onRest
   const routeScreen = FLOW_SCREENS[shell.route.screen];
   const overlay = shell.overlays[shell.overlays.length - 1];
   // Only Search is a flow overlay so far; other overlays of the app come with their screens.
-  const overlayScreen = overlay === 'search' ? FLOW_SCREENS.search : undefined;
 
-  let body: ReactNode = routeScreen ? (
+  // The route's screen and the overlay are separate children, so the route stays mounted while an overlay is open.
+  const routeNode: ReactNode = routeScreen ? (
     routeScreen.render(world, nav, shell)
   ) : (
     <Unconnected name={LABEL[shell.route.screen]} onBack={() => nav.back()} />
   );
+  let overlayNode: ReactNode = null;
   if (overlay) {
-    body = (
-      <>
-        {body}
-        {overlayScreen ? (
-          overlayScreen.render(world, nav, shell)
-        ) : (
-          <div className="wb-flow-layer">
-            <Unconnected name={overlay === 'search' ? LABEL.search : String(overlay)} onBack={() => nav.back()} />
-          </div>
-        )}
-      </>
+    // Only Search is a flow overlay so far; other overlays of the app come with their screens.
+    overlayNode = overlay === 'search' && FLOW_SCREENS.search ? (
+      FLOW_SCREENS.search.render(world, nav, shell)
+    ) : (
+      <div className="wb-flow-layer">
+        <Unconnected name={overlay === 'search' ? LABEL.search : String(overlay)} onBack={() => nav.back()} />
+      </div>
     );
   }
 
@@ -151,7 +148,10 @@ export function FlowMode({ address, globals, pinned, onOverview, onWorld, onRest
     <div className="wb-focus">
       <div className="wb-stage-area">
         <Frame width={size.width} height={size.height} reduceMotion={globals.motion === 'reduced'}>
-          <div className="wb-flow-screen">{body}</div>
+          <div className="wb-flow-screen">
+            {routeNode}
+            {overlayNode}
+          </div>
         </Frame>
       </div>
       <button type="button" {...noFocus} className="wb-overview" title="Back to the overview" onClick={onOverview}>

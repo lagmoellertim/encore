@@ -1,63 +1,104 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { LibraryView, type LibraryViewData } from '../../../components/library/LibraryView';
 import type { SongSummary } from '../../../lib/libraryTypes';
-import { createSource, type Source } from '../../../lib/source';
+import { createSource } from '../../../lib/source';
+import {
+  defaultSort,
+  orderSongs,
+  randomIndex,
+  sectionsOf,
+  shelfSongs,
+  sortFor,
+  sortsFor,
+  visibleShelves,
+  type LibraryInput,
+} from '../../mock/library';
 
 /*
- * The Approved entry: the real LibraryView with the workbench's callbacks and a scripted preview source.
- * Calls that would leave the screen are logged. A favorite toggle stays on this screen, so it updates
- * the scenario's song. Focus and scroll reports are the View's own bookkeeping and are not logged.
+ * The Approved entry: the real LibraryView, fed from mock/library.ts. Choosing a shelf or sort, favoriting and
+ * random change what the frame shows. Calls that would leave the screen are logged.
  */
 
-function useScriptedPreview(playing: boolean): Source<number> {
-  const source = useMemo(() => createSource(0.3), []);
-  useEffect(() => {
-    if (!playing) return;
-    const id = setInterval(() => source.set((source.get() + 0.02) % 1), 250);
-    return () => clearInterval(id);
-  }, [playing, source]);
-  return source;
+/** What a Library scenario gives the screen: its songs, its recently played songs, and where it starts. */
+export interface LibraryScenarioProps {
+  songs: SongSummary[];
+  /** Song ids of Recently played, most recent first. */
+  recent: string[];
+  scanning?: boolean;
+  shelf?: string;
+  sort?: string;
 }
 
 function log(name: string, detail?: unknown) {
   console.info(`[workbench library] ${name}`, detail ?? '');
 }
 
-export function LibraryApproved(props: LibraryViewData) {
-  const progress = useScriptedPreview(props.previewPlaying);
-  const [favorites, setFavorites] = useState<Record<string, boolean>>({});
+type FocusRequest = LibraryViewData['focusRequest'];
 
-  const songMap = useMemo(() => {
-    if (Object.keys(favorites).length === 0) return props.songMap;
-    const next = new Map<number, SongSummary>();
-    props.songMap.forEach((song, index) => {
-      const override = favorites[song.id];
-      next.set(index, override === undefined ? song : { ...song, is_favorite: override });
-    });
-    return next;
-  }, [props.songMap, favorites]);
+export function LibraryApproved({ songs, recent, scanning, shelf: startShelf, sort: startSort }: LibraryScenarioProps) {
+  // A still preview level: the workbench plays no audio.
+  const progress = useMemo(() => createSource(0.3), []);
+  const [favorites, setFavorites] = useState<string[]>(() => songs.filter((s) => s.is_favorite).map((s) => s.id));
+  const [shelf, setShelf] = useState(startShelf ?? 'All songs');
+  const [sort, setSort] = useState(startSort ?? defaultSort(startShelf ?? 'All songs'));
+  const [focusRequest, setFocusRequest] = useState<FocusRequest>(null);
+  const tokenRef = useRef(0);
+
+  const input = useMemo<LibraryInput>(() => ({ songs, favorites, recent }), [songs, favorites, recent]);
+  const sorts = sortsFor(shelf);
+  const currentSort = sorts.includes(sort) ? sort : defaultSort(shelf);
+  const ordered = useMemo(() => orderSongs(shelfSongs(input, shelf), currentSort), [input, shelf, currentSort]);
+  const sections = useMemo(() => sectionsOf(ordered, currentSort), [ordered, currentSort]);
+  const songMap = useMemo(() => new Map(ordered.map((song, i) => [i, song] as const)), [ordered]);
+
+  // A shelf or sort change starts at the top, as the app's container does.
+  const toTop = useCallback(() => {
+    tokenRef.current += 1;
+    setFocusRequest({ index: 0, scrollOffset: 0, token: tokenRef.current });
+  }, []);
+
+  const data: LibraryViewData = {
+    shelves: visibleShelves(input, shelf),
+    activeShelf: shelf,
+    sorts,
+    sortIndex: Math.max(0, sorts.indexOf(currentSort)),
+    currentSort,
+    totalSongs: ordered.length,
+    sections,
+    songMap,
+    isScanning: !!scanning,
+    songDetail: null,
+    searchOpen: false,
+    previewPlaying: false,
+    initialFocus: { index: 0, col: 0, scrollOffset: 0 },
+    focusRequest,
+  };
 
   return (
     <LibraryView
-      {...props}
-      songMap={songMap}
+      {...data}
       previewProgress={progress}
-      onSelectShelf={(shelf) => log('select shelf', shelf)}
-      onSortChange={(index, label) => log('sort', { index, label })}
+      onSelectShelf={(next) => {
+        setShelf(next);
+        setSort(sortFor(next, sort));
+        toTop();
+      }}
+      onSortChange={(_index, label) => {
+        setSort(label);
+        toTop();
+      }}
       onFocusChange={() => {}}
       onVisibleChange={() => {}}
       onFastScrollChange={() => {}}
       onSing={(song) => log('sing', song.id)}
       onToggleFavorite={(song) => {
-        log('favorite', { id: song.id, on: !song.is_favorite });
-        setFavorites((prev) => ({ ...prev, [song.id]: !song.is_favorite }));
+        const on = !song.is_favorite;
+        setFavorites((prev) => (on ? [...prev, song.id] : prev.filter((id) => id !== song.id)));
+        if (shelf === 'Favorites' && !on) toTop();
       }}
       onRandom={async (currentSongId) => {
-        const total = props.totalSongs;
-        if (total === 0) return null;
-        let index = Math.floor(Math.random() * total);
-        if (props.songMap.get(index)?.id === currentSongId && total > 1) index = (index + 1) % total;
-        return index;
+        const current = currentSongId ? ordered.findIndex((s) => s.id === currentSongId) : null;
+        return randomIndex(ordered.length, current === -1 ? null : current);
       }}
       onOpenSearch={() => log('open search')}
       onOpenSettings={() => log('open settings')}
