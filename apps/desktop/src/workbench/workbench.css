@@ -11,6 +11,8 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #0504
 .wb-status { margin-left: auto; color: var(--ink-muted); }
 .wb-body { position: fixed; top: 44px; left: 0; right: 0; bottom: 0; }
 .wb-focus { position: absolute; inset: 0; display: flex; background: #050409; color: var(--ink-soft); }
+.wb-root.is-chromeless .wb-body { top: 0; }
+.wb-root.is-chromeless .wb-stage-area { margin: 0; }
 .wb-canvas { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; cursor: default; }
 .wb-canvas.is-space, .wb-canvas.is-panning { cursor: grab; }
 .wb-canvas.is-panning { cursor: grabbing; }

@@ -99,6 +99,10 @@ const MEASURE = `
   return problems;
 `;
 
+/** The measurement as a function body, for any page: `return`s one line per problem. */
+export const measureScript = (mustFillWindow: string[] = []): string =>
+  MEASURE.replace('FILL_SELECTORS', JSON.stringify(mustFillWindow));
+
 /** What a script can judge exactly on the current screen, one line per problem. */
 export const measureProblems = async (mustFillWindow: string[] = []): Promise<string[]> =>
-  (await tools.evalJs(MEASURE.replace('FILL_SELECTORS', JSON.stringify(mustFillWindow)))) as string[];
+  (await tools.evalJs(measureScript(mustFillWindow))) as string[];

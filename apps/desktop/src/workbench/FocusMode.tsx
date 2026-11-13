@@ -2,8 +2,8 @@ import { Frame } from './Frame';
 import { FrameContent } from './FrameContent';
 import { Panel, type PanelProps } from './Panel';
 
-/** One frame as large as fits, with the panel at the right (not part of any frame). */
-export function FocusMode(props: Omit<PanelProps, 'knobs'>) {
+/** One frame as large as fits, with the panel at the right (not part of any frame). Chromeless: the frame alone. */
+export function FocusMode({ chromeless, ...props }: Omit<PanelProps, 'knobs'> & { chromeless?: boolean }) {
   const { proto, state } = props;
   const idea = proto.ideas.find((i: { id: string }) => i.id === state.idea);
   const knobs = idea?.knobs ?? [];
@@ -15,7 +15,7 @@ export function FocusMode(props: Omit<PanelProps, 'knobs'>) {
           <FrameContent proto={proto} spec={state} />
         </Frame>
       </div>
-      <Panel {...props} knobs={knobs} />
+      {chromeless ? null : <Panel {...props} knobs={knobs} />}
     </div>
   );
 }
