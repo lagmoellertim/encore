@@ -1,32 +1,23 @@
 import type { GetReadySlot, Mic } from '../../ipc/bindings';
 import type { ResultsData, SingSetup } from '../../shell/types';
 import type { ActiveSinger, MicConfig, Song, SongSummary } from '../../types';
-import { manySongs, mics as mockMics, SONGS } from '../scenarios';
+import { manySongs, mics as micsOf } from '../scenarios';
+import { FLOW_DEFAULT, micsWith } from '../environment';
+import type { Environment } from '../globalOptions';
 import { DEFAULT_NAMES, slotsFor, withName } from '../mock/getReady';
 import { songFor } from '../mock/session';
 import { initialSettingsMemory, type SettingsMemory } from '../mock/settings';
 
 /*
  * The flow's world: one shared mock state that every screen of the flow reads and changes. It is built from the
- * workbench's scenario data (scenarios/), so it stays deterministic. Changes go through the named actions below;
- * no screen changes the world any other way.
+ * environment (environment.ts), with mock data from scenarios/, so it stays deterministic. Changes go through the
+ * named actions below; no screen changes the world any other way.
  */
-
-export type WorldId = 'default' | 'big' | 'solo' | 'party' | 'empty';
-
-export const WORLDS: { id: WorldId; label: string }[] = [
-  { id: 'default', label: 'Default (40 songs, 4 mics)' },
-  { id: 'big', label: 'Big library (10,000 songs)' },
-  { id: 'solo', label: 'Solo (1 mic)' },
-  { id: 'party', label: 'Party (8 mics)' },
-  { id: 'empty', label: 'Empty library' },
-];
 
 /** The Sing speed in the flow dock. 16x finishes a song in about five seconds. */
 export type FlowSpeed = 1 | 4 | 16;
 
 export interface World {
-  id: WorldId;
   songs: SongSummary[];
   mics: Mic[];
   /** Song ids marked as favorites. */
@@ -82,16 +73,14 @@ export interface SungRecord {
   rows: { mic: number; name: string | null; score: number }[];
 }
 
-const SONG_COUNT: Record<WorldId, number> = { default: 40, big: 10000, solo: 40, party: 40, empty: 0 };
-const MIC_COUNT: Record<WorldId, number> = { default: 4, big: 4, solo: 1, party: 8, empty: 4 };
-
-export function createWorld(id: WorldId): World {
-  const count = SONG_COUNT[id];
-  const songs = count === SONGS.length ? SONGS : manySongs(count);
+/** The world the environment describes. "As scenario" is the Default preset's mics and songs. */
+export function createWorld(env: Environment): World {
+  const songCount = env.songs === 'scenario' ? FLOW_DEFAULT.songs : env.songs;
+  const micCount = env.mics === 'scenario' ? FLOW_DEFAULT.mics : env.mics;
+  const songs = manySongs(songCount, { long: env.long, noCovers: env.noCovers });
   return {
-    id,
     songs,
-    mics: mockMics(MIC_COUNT[id]) as Mic[],
+    mics: micsWith(micsOf(micCount), env),
     favorites: songs.filter((s, i) => i % 5 === 4).map((s) => s.id),
     recent: [],
     library: { shelf: 'All songs', sort: 'Relevance', focusSongId: null, scrollOffset: 0 },

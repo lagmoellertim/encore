@@ -2,8 +2,8 @@ import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo
 import { InputRouter } from '../input';
 import { type CanvasView, type FrameSpec } from './address';
 import { Frame } from './Frame';
-import { FrameContent } from './FrameContent';
-import { inputOverride, type InputOption } from './globalOptions';
+import { environmentProps, FrameContent } from './FrameContent';
+import { inputOverride, type Environment, type InputOption } from './globalOptions';
 import { FramePausedContext } from './paused';
 import {
   defaultSpec,
@@ -53,6 +53,8 @@ export interface CanvasProps {
   onOpen: (key: string, screen: string, spec: FrameSpec) => void;
   /** The input the frames show their glyphs for. */
   input: InputOption;
+  /** The environment (mics, library, names) the frames show. */
+  environment: Environment;
   /** The frame just left for the overview, outlined for a moment. A new object each time, so a repeat shows again. */
   flash: { key: string } | null;
 }
@@ -125,17 +127,19 @@ const FrameBody = memo(function FrameBody({
   spec,
   frame,
   input,
+  environment,
 }: {
   proto: PrototypeDef<any>;
   spec: FrameSpec;
   frame: { width: number; height: number };
   input: InputOption;
+  environment: Environment;
 }) {
   return (
     <FramePausedContext.Provider value={true}>
       <InputRouter enabled={false} {...inputOverride(input)}>
         <Frame reduceMotion width={frame.width} height={frame.height}>
-          <FrameContent proto={proto} spec={spec} />
+          <FrameContent proto={proto} spec={spec} environment={environment} />
         </Frame>
       </InputRouter>
     </FramePausedContext.Provider>
@@ -185,17 +189,23 @@ interface CanvasFrameProps {
   live: boolean;
   frame: { width: number; height: number };
   input: InputOption;
+  environment: Environment;
   flashing: boolean;
 }
 
 /** A frame with its label line. Frames take no input of their own: the canvas opens them on a click. */
-const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, live, frame, input, flashing }: CanvasFrameProps) {
+const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, live, frame, input, environment, flashing }: CanvasFrameProps) {
   const { pin } = item;
   const spec = useMemo(() => (pin ? specOf(pin) : defaultSpec(proto)), [pin, proto]);
   const resolved = useMemo(() => resolveFrame(proto, spec), [proto, spec]);
   const frameSpec = useMemo<FrameSpec>(
     () => ({ scenario: resolved.scenario, idea: resolved.idea, knobs: resolved.knobs }),
     [resolved]
+  );
+  // The environment may change the frame's data: the frame then says so with the env tag, and shows no still.
+  const overridden = useMemo(
+    () => (proto.environment && environment ? (environmentProps(proto, resolved.scenario, environment)?.overridden ?? false) : false),
+    [proto, resolved.scenario, environment]
   );
 
   const detail = [resolved.ideaLabel, resolved.scenarioLabel, ...resolved.changed].join(' · ');
@@ -210,6 +220,7 @@ const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, live, fram
       <div className="wb-frame-head" style={{ height: LABEL_H }}>
         <span className="wb-frame-label">
           {pin?.label ? <strong>{pin.label}</strong> : null}
+          {overridden ? <span className="wb-env-tag" title="The environment changes this frame's data">env</span> : null}
           <span>{detail}</span>
           {resolved.warnings.length > 0 ? <span className="wb-frame-warn">Warning: {resolved.warnings.join('; ')}</span> : null}
         </span>
@@ -222,11 +233,11 @@ const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, live, fram
             The idea for this frame no longer exists. Open another idea, or fix the pin in its pins JSON file.
           </div>
         ) : visible && live ? (
-          <FrameBody proto={proto} spec={frameSpec} frame={frame} input={input} />
+          <FrameBody proto={proto} spec={frameSpec} frame={frame} input={input} environment={environment} />
         ) : visible ? (
           <FrameStill
             screen={item.screen}
-            pinId={pin?.id}
+            pinId={overridden ? undefined : pin?.id}
             title={proto.title}
             label={pin?.label}
             scenario={resolved.scenarioLabel}
@@ -254,6 +265,7 @@ interface CanvasItemsProps {
   layout: CanvasLayout;
   protoById: Map<string, PrototypeDef<any>>;
   input: InputOption;
+  environment: Environment;
   flash: { key: string } | null;
   /** Filled with this component's state setter, so the canvas can hand it a focus without re-rendering itself. */
   focusRef: { current: ((focus: Focus) => void) | null };
@@ -263,7 +275,7 @@ interface CanvasItemsProps {
  * The frames. It owns the focus (culling and level of detail) and the mount queue, so a gesture that changes them
  * re-renders these frames and nothing above them.
  */
-const CanvasItems = memo(function CanvasItems({ layout, protoById, input, flash, focusRef }: CanvasItemsProps) {
+const CanvasItems = memo(function CanvasItems({ layout, protoById, input, environment, flash, focusRef }: CanvasItemsProps) {
   useEffect(() => countRender());
   const [focus, setFocus] = useState<Focus | null>(null);
   const [mounted, setMountedState] = useState<ReadonlySet<string>>(() => new Set());
@@ -320,6 +332,7 @@ const CanvasItems = memo(function CanvasItems({ layout, protoById, input, flash,
             live={mounted.has(item.key)}
             frame={layout.frame}
             input={input}
+            environment={environment}
             flashing={flash?.key === item.key}
           />
         );
@@ -328,7 +341,7 @@ const CanvasItems = memo(function CanvasItems({ layout, protoById, input, flash,
   );
 });
 
-export function Canvas({ prototypes, layout, view, onView, command, onOpen, input, flash }: CanvasProps) {
+export function Canvas({ prototypes, layout, view, onView, command, onOpen, input, environment, flash }: CanvasProps) {
   useEffect(() => countRender());
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const worldRef = useRef<HTMLDivElement | null>(null);
@@ -649,7 +662,7 @@ export function Canvas({ prototypes, layout, view, onView, command, onOpen, inpu
               {row.title}
             </h2>
           ))}
-          <CanvasItems layout={layout} protoById={protoById} input={input} flash={flash} focusRef={focusRef} />
+          <CanvasItems layout={layout} protoById={protoById} input={input} environment={environment} flash={flash} focusRef={focusRef} />
         </div>
       ) : null}
       {view ? <div ref={zoomRef} className="wb-canvas-zoom" /> : null}

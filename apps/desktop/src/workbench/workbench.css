@@ -93,3 +93,15 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #0504
 .wb-flow-card { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; background: #0b0a12; color: var(--ink); font-size: 40px; }
 .wb-flow-card button { font: inherit; font-size: 28px; height: 56px; padding: 0 24px; color: var(--ink-soft); background: var(--surface-raised); border: 2px solid var(--line-strong); border-radius: 8px; cursor: pointer; }
 .wb-empty { padding: 40px; color: var(--ink-soft); }
+
+/* The environment (bd-p2.32.5): the env tag on a frame whose data the environment changed, and the Mics menu's rows. */
+.wb-env-tag { flex-shrink: 0; padding: 0 8px; font-size: 12px; font-weight: 700; line-height: 20px; color: var(--ink); background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: 4px; }
+.wb-top-stepper { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.wb-top-stepper-count { min-width: 40px; text-align: center; font-weight: 700; color: var(--ink); }
+.wb-top-stepper .wb-top-jump:disabled { opacity: 0.4; cursor: default; }
+.wb-mic-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.wb-mic-name { display: flex; align-items: center; gap: 8px; min-width: 96px; font-weight: 600; color: var(--ink-soft); white-space: nowrap; }
+.wb-mic-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+.wb-mic-row .wb-seg { flex: 1; min-width: 0; display: flex; flex-wrap: nowrap; }
+.wb-mic-row .wb-seg button { white-space: nowrap; }
+.wb-mic-list { max-height: 56vh; overflow-y: auto; padding-right: 4px; }

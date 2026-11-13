@@ -23,7 +23,7 @@ export function FocusMode({ proto, state, globals }: FocusModeProps) {
           height={size.height}
           reduceMotion={globals.motion === 'reduced'}
         >
-          <FrameContent proto={proto} spec={state} />
+          <FrameContent proto={proto} spec={state} environment={globals.environment} />
         </Frame>
       </div>
     </div>

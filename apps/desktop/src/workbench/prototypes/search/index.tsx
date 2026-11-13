@@ -4,6 +4,7 @@ import { registerPrototype } from '../../registry';
 import { SearchOverlayView, type SearchFocusRequest, type SearchSong } from '../../../components/search/SearchOverlayView';
 import { useInputDevice } from '../../../design-system';
 import { matchSongs } from '../../mock/library';
+import { songsWith } from '../../environment';
 import { SEARCH_SCENARIOS } from './scenarios';
 
 /* Search overlay (doc-25): the View as the Approved entry, with no ideas of its own. */
@@ -88,4 +89,8 @@ registerPrototype<SearchScenarioProps>({
   scenarios: SEARCH_SCENARIOS,
   ideas: [],
   approved: SearchScreen,
+  environment: (props, env) => {
+    const songs = songsWith(props.songs, env);
+    return songs === props.songs ? props : { ...props, songs, recent: songs.slice(0, 5) };
+  },
 });

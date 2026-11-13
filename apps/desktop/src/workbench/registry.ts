@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { Environment } from './globalOptions';
 
 /** Marker string: scripts/check-release.ts fails the release build if it appears in the bundle. */
 export const WORKBENCH_MARKER = 'AURA_WORKBENCH_DEV_ONLY';
@@ -52,6 +53,11 @@ export interface PrototypeDef<P> {
   ideas: Idea<P>[];
   /** The screen's real View, once it has one. Listed as the idea "Approved". */
   approved?: ComponentType<P>;
+  /**
+   * How the environment changes the scenario's props (mics, songs, singer names). Return the same object when the
+   * environment leaves them alone: a frame whose props changed shows the env tag on the canvas.
+   */
+  environment?: (props: P, env: Environment) => P;
 }
 
 export const APPROVED_IDEA_ID = 'approved';

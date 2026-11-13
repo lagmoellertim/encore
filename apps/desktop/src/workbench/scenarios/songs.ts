@@ -140,7 +140,17 @@ function toSong(spec: SongSpec, index: number, cycle: number): SongSummary {
 /** The 40 hand-picked songs: duets, with and without video, long titles and artists, favorites, golden notes. */
 export const SONGS: SongSummary[] = SPECS.map((spec, i) => toSong(spec, i, 0));
 
-/** `n` deterministic songs. Past the 40 base songs, titles repeat with a "(Vol. n)" suffix. */
-export function manySongs(n: number): SongSummary[] {
-  return Array.from({ length: n }, (_, i) => toSong(SPECS[i % SPECS.length], i, Math.floor(i / SPECS.length)));
+/** The specs with long titles or artists: the Long option of the environment cycles through these. */
+const LONG_SPECS = SPECS.filter((s) => s.title.length > 30 || s.artist.length > 26);
+
+/**
+ * `n` deterministic songs. Past the base songs, titles repeat with a "(Vol. n)" suffix. `long` cycles through the
+ * long titles only; `noCovers` leaves the cover art out.
+ */
+export function manySongs(n: number, options: { long?: boolean; noCovers?: boolean } = {}): SongSummary[] {
+  const specs = options.long ? LONG_SPECS : SPECS;
+  return Array.from({ length: n }, (_, i) => {
+    const song = toSong(specs[i % specs.length], i, Math.floor(i / specs.length));
+    return options.noCovers ? { ...song, cover: null } : song;
+  });
 }
