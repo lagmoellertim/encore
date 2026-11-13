@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef } from 'react';
+import { useFramePaused } from '../../paused';
 
 /* Gold and white sparks off an element, drawn on a 1920 by 1080 canvas over the stage. */
 
@@ -26,6 +27,8 @@ export function useSparkField() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const particles = useRef<Particle[]>([]);
   const frame = useRef(0);
+  // In a canvas frame the sparks stay off: the frame is a still.
+  const paused = useFramePaused();
 
   const draw = useCallback(() => {
     const ctx = canvasRef.current?.getContext('2d');
@@ -57,7 +60,7 @@ export function useSparkField() {
     () => ({
       burst(el, colors, count) {
         const canvas = canvasRef.current;
-        if (!el || !canvas) return;
+        if (paused || !el || !canvas) return;
         const cr = canvas.getBoundingClientRect();
         const r = el.getBoundingClientRect();
         const k = cr.width / WIDTH;
@@ -83,7 +86,7 @@ export function useSparkField() {
         particles.current = [];
       },
     }),
-    [draw]
+    [draw, paused]
   );
 
   return { canvasRef, api };

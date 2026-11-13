@@ -22,6 +22,11 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #0504
 .wb-frame-label strong { color: var(--ink); }
 .wb-frame-warn { color: #F2E86D; }
 .wb-frame-body { position: absolute; left: 0; width: 1920px; height: 1080px; overflow: clip; background: #0b0a12; outline: 4px solid var(--line-strong); pointer-events: none; }
+/* A canvas frame is a still: its animations and transitions are frozen (the frame's own timers stop through FramePausedContext). */
+.wb-frame-body *, .wb-frame-body *::before, .wb-frame-body *::after { animation-play-state: paused !important; transition: none !important; }
+.wb-still { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; }
+.wb-still-card { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 24px; padding: 96px; box-sizing: border-box; background: #0b0a12; color: var(--ink-soft); font-size: 72px; }
+.wb-still-card strong { color: var(--ink); font-size: 110px; font-weight: 800; }
 /* A frame under the pointer, or the one just left for the overview, gets a 2 px lime outline and an Open hint at its label. Nothing inside changes. */
 .wb-frame-open { flex-shrink: 0; font-size: 24px; font-weight: 700; color: var(--focus); opacity: 0; transition: opacity .15s; }
 .wb-frame:hover .wb-frame-open, .wb-frame.is-flash .wb-frame-open { opacity: 1; }

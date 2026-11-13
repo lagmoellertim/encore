@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Mic } from '../../ipc/bindings';
+import { useFramePaused } from '../paused';
 
 /** Level for one mic at time `seconds`, 0 to 1. Each mic has its own rate and phase, so the meters don't move in step. */
 export function mockLevelAt(micNumber: number, seconds: number): number {
@@ -15,15 +16,18 @@ const TICK_MS = 50;
 
 /**
  * Animated mic levels by mic number, for meters in focus mode. Disconnected mics stay at zero.
- * With reduceMotion the levels hold still at their time-zero value, so the canvas gets no movement.
+ * With reduceMotion, or inside a canvas frame, the levels hold still at their time-zero value, so the canvas gets no movement.
  */
 export function useMockLevel(micList: Pick<Mic, 'number' | 'connected'>[], reduceMotion = false): Record<number, number> {
   const key = micList.map((m) => `${m.number}:${m.connected ? 1 : 0}`).join(',');
+  // A canvas frame is a still: its meters hold like reduce motion.
+  const paused = useFramePaused();
+  const still = reduceMotion || paused;
 
   const [levels, setLevels] = useState<Record<number, number>>(() => sampleLevels(micList, 0));
 
   useEffect(() => {
-    if (reduceMotion) {
+    if (still) {
       setLevels(sampleLevels(micList, 0));
       return;
     }
@@ -33,7 +37,7 @@ export function useMockLevel(micList: Pick<Mic, 'number' | 'connected'>[], reduc
     }, TICK_MS);
     return () => window.clearInterval(timer);
     // The list is identified by `key`: a new array with the same mics keeps the same timer.
-  }, [key, reduceMotion]);
+  }, [key, still]);
 
   return levels;
 }

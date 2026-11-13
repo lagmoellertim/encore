@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFramePaused } from '../../paused';
 
 /*
  * The arrival, as results.js times it. Every value is a function of the elapsed time, so a re-render
@@ -58,12 +59,15 @@ export function totalTime(total: number, duet: boolean): number {
  * knob). `replay` restarts it whenever it changes. `finish` ends it at once.
  */
 export function useArrival(total: number, duet: boolean, frozenMs: number, replay: number, reduce: boolean) {
-  const [elapsed, setElapsed] = useState<number>(() => (reduce ? Infinity : frozenMs > 0 ? frozenMs : 0));
+  // A canvas frame is a still, so the arrival is over there, as with reduce motion.
+  const paused = useFramePaused();
+  const still = reduce || paused;
+  const [elapsed, setElapsed] = useState<number>(() => (still ? Infinity : frozenMs > 0 ? frozenMs : 0));
   const stopRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     stopRef.current = () => setElapsed(Infinity);
-    if (reduce) {
+    if (still) {
       setElapsed(Infinity);
       return;
     }
@@ -91,7 +95,7 @@ export function useArrival(total: number, duet: boolean, frozenMs: number, repla
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [total, duet, frozenMs, replay, reduce]);
+  }, [total, duet, frozenMs, replay, still]);
 
   const finish = useCallback(() => stopRef.current(), []);
   return { elapsed, finish };
