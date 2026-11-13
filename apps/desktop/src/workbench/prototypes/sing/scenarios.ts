@@ -1,6 +1,7 @@
 import type { Scenario } from '../../registry';
-import type { SingSong, SingSongSummary, SingTimelineModel, SingNote, SingLine, SingPart } from '../../../components/sing/singModel';
+import type { SingSong, SingSongSummary, SingTimelineModel } from '../../../components/sing/singModel';
 import type { LayoutPart, LayoutSinger, LaneMode } from '../../../components/sing/singLayout';
+import { buildSong, SONG_MS, TIMELINE } from '../../mock/session';
 
 /*
  * Sing scenarios (bd-p2.30.7): the View's props for each state the workbench shows. The song is generated
@@ -24,61 +25,6 @@ export interface SingWorkbenchProps {
   guideVocalVolume: number;
   showRatings: boolean;
 }
-
-const SYLLABLES = ['la', 'li', 'lo', 'na', 'ne', 'ra', 'ri', 'ro'];
-const LINES_PER_PART = 10;
-const NOTES_PER_LINE = 7;
-const NOTE_MS = 500;
-const NOTE_LEN_MS = 450;
-const FIRST_LINE_MS = 12000;
-const LINE_STEP_MS = 4000;
-const BREAK_START_MS = 31500;
-const BREAK_END_MS = 43500;
-const SONG_MS = 70000;
-const OUTRO_START_MS = 63000;
-
-/** A line's start in song time: a 12 s intro, a 12 s break after the fifth line, then steady lines. */
-function lineStart(k: number): number {
-  return k < 5 ? FIRST_LINE_MS + k * LINE_STEP_MS : BREAK_END_MS + (k - 5) * LINE_STEP_MS;
-}
-
-function buildPart(partIndex: number): SingPart {
-  const lines: SingLine[] = [];
-  for (let k = 0; k < LINES_PER_PART; k++) {
-    const start = lineStart(k);
-    const notes: SingNote[] = [];
-    for (let i = 0; i < NOTES_PER_LINE; i++) {
-      const noteStart = start + i * NOTE_MS;
-      const syllable = SYLLABLES[(k + i + partIndex) % SYLLABLES.length];
-      notes.push({
-        note_type: i === 3 && k % 2 === 0 ? 'Golden' : 'Regular',
-        pitch: 60 + Math.round(3 * Math.sin(k * 0.9 + i * 0.6 + partIndex * 2)) + (partIndex ? 4 : 0),
-        lyric: i % 3 === 2 ? `${syllable} ` : syllable,
-        start_ms: noteStart,
-        duration_ms: NOTE_LEN_MS,
-        end_ms: noteStart + NOTE_LEN_MS,
-      });
-    }
-    lines.push({ notes, start_ms: start, end_ms: notes[notes.length - 1].end_ms });
-  }
-  return { name: `Part ${String.fromCharCode(65 + partIndex)}`, lines };
-}
-
-/** A song with one part, or two parts that share the same timing (a duet). */
-function buildSong(partCount: number): SingSong {
-  return {
-    parts: Array.from({ length: partCount }, (_, i) => buildPart(i)),
-    total_duration_ms: SONG_MS,
-  };
-}
-
-const TIMELINE: SingTimelineModel = {
-  gaps: [
-    { kind: 'intro', start_ms: 0, end_ms: FIRST_LINE_MS, landing_ms: FIRST_LINE_MS - 3000 },
-    { kind: 'break', start_ms: BREAK_START_MS, end_ms: BREAK_END_MS, landing_ms: BREAK_END_MS - 3000 },
-    { kind: 'outro', start_ms: OUTRO_START_MS, end_ms: SONG_MS, landing_ms: null },
-  ],
-};
 
 const SUMMARY: SingSongSummary = {
   title: 'Sample Song',

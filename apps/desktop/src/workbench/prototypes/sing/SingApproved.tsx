@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SingView } from '../../../components/sing/SingView';
-import { createScriptedSingSource, type ScriptedSingSource } from '../../../components/sing/singSource';
+import type { ScriptedSingSource } from '../../../components/sing/singSource';
+import { createSessionSource } from '../../mock/session';
 import type { SingWorkbenchProps } from './scenarios';
 
 /*
@@ -22,9 +23,9 @@ export function SingApproved(props: SingWorkbenchProps) {
 
   const source = useMemo<ScriptedSingSource>(
     () =>
-      createScriptedSingSource(
+      createSessionSource(
         song,
-        singers.map((s) => ({ micNumber: s.micNumber, partIndex: s.partIndex }))
+        singers.map((s) => ({ micNumber: s.micNumber, partIndex: s.partIndex, name: s.name }))
       ),
     [song, singers]
   );

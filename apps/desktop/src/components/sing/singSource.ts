@@ -97,6 +97,8 @@ export function createSingSource(clock: SingClock, durationMs = 0): SingSource {
 export interface ScriptedSinger {
   micNumber: number;
   partIndex: number;
+  /** Every how many notes the singer misses (default 6). A smaller number is a weaker singer. */
+  missEvery?: number;
 }
 
 export interface ScriptedSingSource extends SingSource {
@@ -146,7 +148,7 @@ export function createScriptedSingSource(
           lineIndex,
           noteIndex,
           note,
-          missed: (noteIndex + singer.micNumber) % 6 === 0,
+          missed: (noteIndex + singer.micNumber) % (singer.missEvery ?? 6) === 0,
         })
       )
     );

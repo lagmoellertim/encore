@@ -7,7 +7,7 @@ import { FlowDock, GO_TO } from './FlowDock';
 import { buildFlowAddress, type FlowAddress } from './flowAddress';
 import { FLOW_SCREENS } from './screens';
 import type { FlowNav, FlowScreenKey } from './types';
-import { createWorld, resultsFor, setupFor, songById, type World, type WorldId } from './world';
+import { createWorld, resultsFor, setSpeed, setupFor, songById, type FlowSpeed, type World, type WorldId } from './world';
 
 /** Keeps focus and pointer on the chrome, so the arrow keys and the pad keep driving the frame. */
 const noFocus = {
@@ -68,7 +68,7 @@ export function stepsTo(target: FlowScreenKey, world: World): ShellAction[] | nu
   if (!setup) return null;
   const sing = navigate({ type: 'START_SINGING', setup });
   if (target === 'sing') return [ready, sing];
-  return [ready, sing, navigate({ type: 'FINISH_SINGING', data: resultsFor(setup) })];
+  return [ready, sing, navigate({ type: 'FINISH_SINGING', data: resultsFor(setup, {}) })];
 }
 
 const LABEL: Record<FlowScreenKey, string> = Object.fromEntries(GO_TO.map((g) => [g.id, g.label])) as Record<FlowScreenKey, string>;
@@ -162,6 +162,8 @@ export function FlowMode({ address, globals, pinned, onOverview, onWorld, onRest
         pinned={pinned}
         globals={globals}
         current={currentKey(shell)}
+        speed={world.speed}
+        onSpeed={(speed: FlowSpeed) => setWorld((w) => setSpeed(w, speed))}
         onWorld={onWorld}
         onRestart={onRestart}
         onGoTo={goTo}

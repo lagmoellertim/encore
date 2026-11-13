@@ -1,9 +1,10 @@
 import { useLayoutEffect, useState } from 'react';
 import { registerPrototype } from '../../registry';
 import { GetReadyView, type GetReadyData } from '../../../components/get-ready/GetReadyView';
-import type { Difficulty, GetReadySlot } from '../../../ipc/bindings';
+import type { GetReadySlot } from '../../../ipc/bindings';
 import { createSource } from '../../../lib/source';
 import { useMockLevel } from '../../scenarios';
+import { addSlot } from '../../mock/getReady';
 import { GET_READY_SCENARIOS } from './scenarios';
 
 /*
@@ -68,13 +69,7 @@ function GetReadyApproved(data: GetReadyData) {
         setSlots(next);
         log('save slots', next);
       }}
-      onAddMic={(micNumber, partIndex) =>
-        setLive((p) => {
-          const c = current(p);
-          const added: GetReadySlot = { mic_number: micNumber, part_index: partIndex, singer: null, difficulty: 'normal' as Difficulty };
-          return { ...c, slots: [...c.slots, added].sort((a, b) => a.mic_number - b.mic_number) };
-        })
-      }
+      onAddMic={(micNumber, partIndex) => setLive((p) => ({ ...current(p), slots: addSlot(current(p).slots, micNumber, partIndex) }))}
       onNameUsed={(name) => log('name used', name)}
       onNotify={(message) => log('toast', message)}
     />

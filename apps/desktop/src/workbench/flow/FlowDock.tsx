@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { GlobalSelects, useDockShown } from '../Dock';
 import type { GlobalOptions } from '../globalOptions';
-import { WORLDS, type WorldId } from './world';
+import { WORLDS, type FlowSpeed, type WorldId } from './world';
 import type { FlowScreenKey } from './types';
 
 /** The screens Go to can reach, in the order of the flow. */
@@ -20,7 +20,9 @@ const noFocus = {
   onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
 };
 
-type OpenMenu = 'world' | 'goto' | 'view' | null;
+type OpenMenu = 'world' | 'goto' | 'speed' | 'view' | null;
+
+const SPEEDS: FlowSpeed[] = [1, 4, 16];
 
 export interface FlowDockProps {
   worldId: WorldId;
@@ -32,10 +34,12 @@ export interface FlowDockProps {
   onGlobals: (globals: GlobalOptions) => void;
   /** The screen the flow is on, to mark in Go to. */
   current: FlowScreenKey;
+  speed: FlowSpeed;
+  onSpeed: (speed: FlowSpeed) => void;
 }
 
 /** The flow's dock: World, Restart, Go to and View, in one line. Same hiding rules as the frame dock. */
-export function FlowDock({ worldId, pinned, globals, onWorld, onRestart, onGoTo, onGlobals, current }: FlowDockProps) {
+export function FlowDock({ worldId, pinned, globals, onWorld, onRestart, onGoTo, onGlobals, current, speed, onSpeed }: FlowDockProps) {
   const hoverRef = useRef(false);
   const shown = useDockShown(pinned, hoverRef);
   const [open, setOpen] = useState<OpenMenu>(null);
@@ -82,6 +86,21 @@ export function FlowDock({ worldId, pinned, globals, onWorld, onRestart, onGoTo,
               {GO_TO.map((g) => (
                 <button key={g.id} type="button" {...noFocus} role="menuitem" className={g.id === current ? 'on' : undefined} onClick={pick(() => onGoTo(g.id))}>
                   {g.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        <span className="wb-dock-sep" aria-hidden="true">·</span>
+        <div className="wb-dock-item">
+          <button type="button" {...noFocus} className={open === 'speed' ? 'on' : undefined} aria-expanded={open === 'speed'} onClick={() => toggle('speed')}>
+            Speed {speed}× ▾
+          </button>
+          {open === 'speed' ? (
+            <div className="wb-dock-pop" role="menu">
+              {SPEEDS.map((s) => (
+                <button key={s} type="button" {...noFocus} role="menuitem" className={s === speed ? 'on' : undefined} onClick={pick(() => onSpeed(s))}>
+                  {s}×
                 </button>
               ))}
             </div>
