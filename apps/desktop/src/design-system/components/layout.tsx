@@ -1,10 +1,16 @@
-import { useLayoutEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react';
 import { cx } from '../lib';
 import { IconButton } from './actions';
 import { HintBar, type Hint } from './input';
 
 const STAGE_W = 1920;
 const STAGE_H = 1080;
+
+/**
+ * When set, a Stage fills this box (in CSS pixels) instead of the window.
+ * The workbench provides it to draw a screen inside a frame; the app never does.
+ */
+export const StageSizeContext = createContext<{ width: number; height: number } | null>(null);
 
 export interface StageProps {
   children: ReactNode;
@@ -19,37 +25,36 @@ export interface StageProps {
  * Every After Hours screen is laid out in 1080p pixels inside this; never design for the window size.
  */
 export function Stage({ children, reduceMotion, className }: StageProps) {
-  const [dimensions, setDimensions] = useState(() => {
-    if (typeof window === 'undefined') {
-      return { width: STAGE_W, height: STAGE_H, scale: 1 };
-    }
-    const scale = Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H) || 1;
-    return {
-      width: window.innerWidth / scale,
-      height: window.innerHeight / scale,
-      scale,
-    };
-  });
+  const box = useContext(StageSizeContext);
+  const boxW = box?.width;
+  const boxH = box?.height;
+
+  const measure = () => {
+    const w = boxW ?? (typeof window === 'undefined' ? 0 : window.innerWidth);
+    const h = boxH ?? (typeof window === 'undefined' ? 0 : window.innerHeight);
+    if (!w || !h) return null;
+    const scale = Math.min(w / STAGE_W, h / STAGE_H);
+    return { width: w / scale, height: h / scale, scale };
+  };
+
+  const [dimensions, setDimensions] = useState(
+    () => measure() ?? { width: STAGE_W, height: STAGE_H, scale: 1 }
+  );
 
   useLayoutEffect(() => {
     const fit = () => {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      if (!w || !h) return;
-      const scale = Math.min(w / STAGE_W, h / STAGE_H);
-      setDimensions({
-        width: w / scale,
-        height: h / scale,
-        scale,
-      });
+      const next = measure();
+      if (next) setDimensions(next);
     };
     fit();
+    if (box) return;
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boxW, boxH]);
 
   return (
-    <div className="ah-stage-frame">
+    <div className={cx('ah-stage-frame', box && 'ah-stage-frame-boxed')}>
       <div
         className={cx('ah-root', 'ah-stage', reduceMotion && 'ah-reduce-motion', className)}
         style={{

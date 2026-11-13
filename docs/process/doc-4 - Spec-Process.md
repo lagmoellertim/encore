@@ -48,7 +48,7 @@ Every prototype also lists **Approved** once its screen has a View: that entry r
 **Two modes:**
 
 - **Canvas:** all screens at once, like a design file. Each screen has a row of **pinned frames**, each one a saved scenario, idea and knob values. Frames are laid out in the order of the flow (Library, Search, Get Ready, Sing, Results), and Settings sits apart. Frames on the canvas don't take input. Pins are saved to `apps/desktop/src/workbench/pins.json`, so they are committed with the prototype and an agent can read them.
-- **Focus:** one frame at full size, with pad, keyboard and mouse working as in the app, and a panel to switch scenario, idea and knobs. The address holds the whole configuration, so every state has a link to share and for `pnpm capture` to open.
+- **Focus:** one frame filling the window, with pad, keyboard and mouse working as in the app. The O key or the *Options* button shows and hides an overlay to switch scenario, idea and knobs, pin the frame and go back to the canvas. The address holds the whole configuration, so every state has a link to share and for `pnpm capture` to open.
 
 **While exploring, anything goes:** an idea may fork a design-system component locally, use hard-coded values, or be thrown away. The rules of the UI/UX Guidelines apply from promotion on.
 

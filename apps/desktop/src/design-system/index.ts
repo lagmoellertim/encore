@@ -55,7 +55,7 @@ export {
   type SingerPickerProps, type SingerPickerDifficulty,
 } from './components/surfaces';
 // Layout (app-side, not in the reference bundle)
-export { Stage, Screen, type StageProps, type ScreenProps } from './components/layout';
+export { Stage, StageSizeContext, Screen, type StageProps, type ScreenProps } from './components/layout';
 
 // Focus management
 export {

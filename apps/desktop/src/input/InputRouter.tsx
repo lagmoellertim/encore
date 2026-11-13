@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { commands, events } from '../ipc';
+import type { PadInputEvent } from '../ipc/bindings';
 import { gameSound } from '../audio/gameAudio';
 import { InputRouterContext } from './context';
 import type {
@@ -24,6 +25,9 @@ const INITIAL_REPEAT_DELAY_MS = 320;
 const REPEAT_INTERVAL_MS = 110;
 const CURSOR_HIDE_MS = 3000;
 const MOUSE_MOVE_THRESHOLD_PX = 6;
+/** Window event (DEV builds only) that carries a PadInputEvent as `detail`. */
+export const DEV_PAD_EVENT = 'aura:pad-input';
+type PadInputPayload = PadInputEvent;
 
 interface RegisteredAction {
   handler: ActionHandler;
@@ -35,6 +39,11 @@ interface RegisteredAction {
 export interface InputRouterProps {
   children: ReactNode;
   confirmButtonSetting?: ConfirmButtonSetting;
+  /**
+   * When false the router ignores keys, pad and pointer events and focusables ignore hover and click,
+   * so a frame that is shown but not played can't steal input. Default true.
+   */
+  enabled?: boolean;
 }
 
 function playUiSound(kind: 'navigate' | 'confirm' | 'cancel' | 'tab') {
@@ -61,7 +70,10 @@ function playUiSound(kind: 'navigate' | 'confirm' | 'cancel' | 'tab') {
 export function InputRouter({
   children,
   confirmButtonSetting = 'auto',
+  enabled = true,
 }: InputRouterProps) {
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
   const [device, setDevice] = useState<Device>('key');
   const glyphDeviceRef = useRef<GlyphDevice>('key');
   if (device !== 'mouse') glyphDeviceRef.current = device;
@@ -89,8 +101,9 @@ export function InputRouter({
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     document.documentElement.setAttribute('data-input-device', device);
-  }, [device]);
+  }, [device, enabled]);
 
   // Scope Stack Management
   const pushScope = useCallback((scope: string) => {
@@ -232,6 +245,7 @@ export function InputRouter({
 
   // Mouse Cursor Hiding
   useEffect(() => {
+    if (!enabled) return;
     if (device === 'mouse') {
       document.body.classList.remove('ah-cursor-hidden');
       document.body.classList.remove('cursor-none');
@@ -244,11 +258,12 @@ export function InputRouter({
     }, CURSOR_HIDE_MS);
 
     return () => clearTimeout(timer);
-  }, [device]);
+  }, [device, enabled]);
 
   // Mouse Movement & Interaction Listeners
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {
+      if (!enabledRef.current) return;
       const prev = lastPointerRef.current;
       lastPointerRef.current = { x: e.clientX, y: e.clientY };
       if (!prev) return;
@@ -260,8 +275,12 @@ export function InputRouter({
       }
     };
 
-    const onPointerDown = () => setDevice('mouse');
-    const onWheel = () => setDevice('mouse');
+    const onPointerDown = () => {
+      if (enabledRef.current) setDevice('mouse');
+    };
+    const onWheel = () => {
+      if (enabledRef.current) setDevice('mouse');
+    };
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
@@ -281,6 +300,7 @@ export function InputRouter({
 
     events.padDevices
       .listen((e) => {
+        if (!enabledRef.current) return;
         const connected = e.payload.connected || [];
         const hasAny = connected.length > 0;
         setGamepadConnected(hasAny);
@@ -297,9 +317,9 @@ export function InputRouter({
         console.warn('Failed to listen to pad_devices event:', err);
       });
 
-    events.padInput
-      .listen((e) => {
-        const { button, pressed, value, family: padFamilyOfInput } = e.payload;
+    const onPadInput = (payload: PadInputPayload) => {
+        if (!enabledRef.current) return;
+        const { button, pressed, value, family: padFamilyOfInput } = payload;
         setDevice('pad');
         // Set the ref too: the confirm check below must see this pad, not wait for a render.
         padFamilyRef.current = padFamilyOfInput;
@@ -409,7 +429,10 @@ export function InputRouter({
           default:
             break;
         }
-      })
+    };
+
+    events.padInput
+      .listen((e) => onPadInput(e.payload))
       .then((unlisten) => {
         unlistenInput = unlisten;
       })
@@ -417,15 +440,21 @@ export function InputRouter({
         console.warn('Failed to listen to pad_input event:', err);
       });
 
+    // Dev only: a browser has no Rust pad events, so the workbench (and tests) send them as a window event.
+    const onWindowPad = (e: Event) => onPadInput((e as CustomEvent<PadInputPayload>).detail);
+    if (import.meta.env.DEV) window.addEventListener(DEV_PAD_EVENT, onWindowPad);
+
     return () => {
       unlistenDevices?.();
       unlistenInput?.();
+      if (import.meta.env.DEV) window.removeEventListener(DEV_PAD_EVENT, onWindowPad);
     };
   }, [triggerAction, startRepeat, stopRepeat]);
 
   // Keyboard Event Listeners
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!enabledRef.current) return;
       setDevice('key');
 
       // 1. Modifier Combinations Guard
@@ -647,6 +676,7 @@ export function InputRouter({
   }, [triggerAction, startRepeat, stopRepeat]);
 
   const contextValue = {
+    enabled,
     device,
     glyphDevice: glyphDeviceRef.current,
     padFamily,
@@ -659,8 +689,8 @@ export function InputRouter({
   };
 
   useEffect(() => {
-    (window as any).__inputRouter = contextValue;
-  }, [contextValue]);
+    if (enabled) (window as any).__inputRouter = contextValue;
+  }, [contextValue, enabled]);
 
   return (
     <InputRouterContext.Provider value={contextValue}>

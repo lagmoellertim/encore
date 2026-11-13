@@ -10,6 +10,30 @@ import {
   type Song,
 } from './';
 import { useFocusable, FocusRegion } from '../focus';
+import { InputRouter, useAction, useInputRouterContext } from '../input';
+
+/**
+ * Lets tools/dev-harness/test-input-router.ts check `<InputRouter enabled={false}>`: the probe's router
+ * must ignore keys, pad and pointer events that the app's own router receives. It records them on
+ * window.__disabledRouterProbe.
+ */
+function DisabledRouterProbeInner() {
+  const router = useInputRouterContext();
+  const probe = ((window as any).__disabledRouterProbe ??= { events: [] as string[], device: 'key' });
+  probe.device = router.device;
+  useAction('confirm', () => probe.events.push('confirm'));
+  useAction('back', () => probe.events.push('back'));
+  useAction('move', (dir) => probe.events.push(`move:${dir}`));
+  return null;
+}
+
+function DisabledRouterProbe() {
+  return (
+    <InputRouter enabled={false}>
+      <DisabledRouterProbeInner />
+    </InputRouter>
+  );
+}
 
 const TEST_SONGS: Song[] = [
   { title: 'Neon Highway', artist: 'Sola & Kit', year: 1986, art: { bg: '#5B1A3A', fg: '#7FD1FF' } },
@@ -182,6 +206,7 @@ export function FocusGalleryTest() {
 
   return (
     <Stage>
+      <DisabledRouterProbe />
       <Screen
         title="Focus Contract Test"
         count="Gallery"
