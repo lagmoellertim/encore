@@ -142,8 +142,8 @@ Centered `Menu` over the 86% pause scrim. Width 680 px. The song and video stop.
 | Title | "Paused", with the song and artist under it |
 | Resume (primary) | Resumes with the count-in |
 | Restart song | Asks first |
-| Key ‹ −2 › | Left/Right change it, −6 to +6. Applies when you resume, from the start of the current line. A note under the menu says so while it differs |
-| Guide vocal ‹ ▬▬ › | Left/Right change it in 10% steps, from 0 to 100%. Only shown when the song has a separate vocal track. It's one saved level for all songs, also set on Get Ready ([Get Ready spec](doc-29%20-%20Get-Ready-Screen-Spec.md)), so turning it off stays off in the next song until someone turns it up |
+| Key ‹ −2 › | A starts adjusting it, Left/Right change it, −6 to +6, A finishes and B puts it back (edit mode, UI/UX Guidelines §5 rule 3). Applies when you resume, from the start of the current line. A note under the menu says so while it differs |
+| Guide vocal ‹ ▬▬ › | Adjusted the same way as Key, in 10% steps, from 0 to 100%. Only shown when the song has a separate vocal track. It's one saved level for all songs, also set on Get Ready ([Get Ready spec](doc-29%20-%20Get-Ready-Screen-Spec.md)), so turning it off stays off in the next song until someone turns it up |
 | End song | Saves the score and goes to Results |
 | Quit to library | Asks first, then saves nothing |
 
@@ -220,7 +220,7 @@ After Continue, a missing mic's card dims, shows "Not scored", and keeps the poi
 | Back or forward 5 s | D-pad Left / Right | Left / Right | None |
 | Jump anywhere | None | None | Click the overview |
 | Menu: move focus | D-pad Up / Down | Up / Down | Hover moves logical focus, no ring |
-| Menu: change Key or Guide vocal | D-pad Left / Right | Left / Right | Click the row's left or right side |
+| Menu: change Key or Guide vocal | A, then D-pad Left / Right, then A (B cancels) | Enter, Left / Right, Enter (Esc cancels) | Click the row's left or right side |
 | Menu: choose | A | Enter | Click |
 | Resume or cancel | B, Menu | Esc, Backspace; also Space and P in the pause menu | Right-click |
 

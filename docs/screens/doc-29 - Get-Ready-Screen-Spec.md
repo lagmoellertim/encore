@@ -85,8 +85,8 @@ safe 96 ┌───────────────────────
    - **The song:** 112 px `SongArt`, beside it the title (34 px display type, up to 2 lines) and "Artist · Duet · 4:05" in white 82% ("3 parts" for three, nothing for one).
    - **Three rows**, 12 px apart, each one focus stop on a darker inset (`rgba(13,11,20,.5)`, radius 22 px), in the order people use them: hear it, then adjust it.
      1. **Preview** (88 px): a filled play glyph in a white circle and "Preview", nothing else. Playing: a filled pause glyph in a lime circle, "Stop preview" and bars at the right. A plays or stops it.
-     2. **Key** (two lines): "Key", with "Last time −2" on the right only when this song was sung before at another key (no explanation otherwise); under it a full-width `Stepper` "‹ Original key ›". Left/Right change it.
-     3. **Guide vocal** (two lines, only when the song has a separate vocal track): "Guide vocal" with the value on the right ("50%", "Off" at 0); under it the design system's `Slider` across the row, as Settings uses for volumes: − button, track with fill and knob, + button. The fill turns lime while the row has focus. Left/Right change it in 10% steps; a click on the track sets it. See "Guide vocal".
+     2. **Key** (two lines): "Key", with "Last time −2" on the right only when this song was sung before at another key (no explanation otherwise); under it a full-width `Stepper` "‹ Original key ›". A starts adjusting it, Left/Right change it, A finishes (edit mode, UI/UX Guidelines §5 rule 3).
+     3. **Guide vocal** (two lines, only when the song has a separate vocal track): "Guide vocal" with the value on the right ("50%", "Off" at 0); under it the design system's `Slider` across the row, as Settings uses for volumes: − button, track with fill and knob, + button. The fill turns lime while the row has focus. Adjusted the same way as Key, in 10% steps; a click on the track sets it. See "Guide vocal".
    - **Start** sits under the card, 24 px below it, at the card's width: the screen's one primary `Button`, 80 px, radius 24, lime, with the confirm glyph.
 
 ### Mic slot anatomy
@@ -136,7 +136,7 @@ UltraStar duet files can name their parts: `#P1:` and `#P2:` in the header, or `
 
 A on a slot opens the **singer picker** overlay (`Overlay` + a list), titled "Who's singing on Mic 3?", with Mic 3's tag.
 
-0. **Difficulty**, first: a `Segmented` Easy · Normal · Hard. Left/Right change it at once and save, without closing the picker.
+0. **Difficulty**, first: a `Segmented` Easy · Normal · Hard. A starts adjusting it, Left/Right change it and save, A finishes, all without closing the picker.
 
 1. **Names** from this machine's name list, most recently used first, from Rust. A name on another slot shows that slot's `MicTag` beside it.
 2. **Type a name**: as in Results' *Add a name*. A physical keyboard types straight into the field. With a pad, the picker becomes a sheet titled "Type a name" beside the slot's mic tag, with generous padding (52 px top, 60 px sides, 24 px between field and keys): the field, then the search overlay's `OnScreenKeyboard` below it at the same width, keys 76 px tall: 9 columns, letters and digits layers, A types, X deletes, RT adds a space, LT switches to digits, LB/RB move the cursor, *Done* confirms, B returns to the list. Names are capitalised as typed (each word starts upper case), at most 24 characters; an empty field does nothing on confirm. A typed name joins the name list.
@@ -149,7 +149,7 @@ A on a slot opens the **singer picker** overlay (`Overlay` + a list), titled "Wh
 
 ### Difficulty
 
-Per slot, set in the singer picker's first row (product owner, 2026-11-07: Left/Right on a slot move focus). Per singer, not per song (product owner, 2026-11-09). It stops at Easy and Hard, without wrapping. **A new slot starts on Normal**; after that the last setup keeps each slot's difficulty. Changing it costs A, Up, Left/Right, B; picking a singer is the common change and stays one press.
+Per slot, set in the singer picker's first row (product owner, 2026-11-07: Left/Right on a slot move focus). Per singer, not per song (product owner, 2026-11-09). It stops at Easy and Hard, without wrapping. **A new slot starts on Normal**; after that the last setup keeps each slot's difficulty. Changing it costs A, Up, A, Left/Right, A, B; picking a singer is the common change and stays one press.
 
 ### Adding a mic, and the voice hint
 
@@ -173,7 +173,7 @@ Nothing listens until the player asks: focusing or hovering *+ Add a mic* does n
 
 ### Key, guide vocal and preview
 
-- **Key:** Left/Right steps −6 … +6 and stops at the ends. "0" reads "Original key"; others read "−2", "+3". The target notes move with the key in Sing, so a transposed melody scores the same.
+- **Key:** while adjusting, Left/Right step −6 … +6 and stop at the ends. "0" reads "Original key"; others read "−2", "+3". The target notes move with the key in Sing, so a transposed melody scores the same.
 - **Preview** (A on Preview): plays the song from its preview section (`preview_start_ms`, else 30% in, as the Library) at the shown key and guide vocal level, **until it is stopped** or the song ends (product owner, 2026-11-09). No timer or countdown is shown.
 - **Changing the key while it plays** retunes it live with `preview_set_key` (bd-p2.2's 300 ms crossfade), without restarting.
 - **Guide vocal** (decision 22): the song's separate vocal track (the stem UltraStar files call `#VOCALS`), mixed under the music so singers can follow the original. It is the **same saved level as the pause menu's Guide vocal** (`guide_vocal_volume`, one level for every song), not a per-song value: Get Ready only adds a second place to set it, where people can hear it before singing. 0–100% in 10% steps; the setting's existing default is 50%. The preview plays the vocal stem at that level; changing it while the preview plays changes the mix at once. Songs without a vocal track have no row, and the preview plays the mixed song as it is.
@@ -242,18 +242,18 @@ The global map is [Input Map and Domain Model](../product/doc-3%20-%20Input-Map-
 | --- | --- | --- | --- |
 | Move between slots, parts and the song card | D-pad | Arrows | Hover |
 | Open the singer picker on a slot | A | Enter | Click the name |
-| Change a slot's difficulty | A, then Up to Difficulty, then D-pad Left / Right | Enter, Up, then Left / Right | Click the name, then a segment |
+| Change a slot's difficulty | A, Up to Difficulty, A, D-pad Left / Right, A | Enter, Up, Enter, Left / Right, Enter | Click the name, then a segment |
 | Pick up a slot, move it, place it, put it back | X, then D-pad, X, B | F, then arrows, F, Esc | Drag the slot and drop it; Esc while dragging puts it back |
 | Remove a mic from this song | Y; or A, then the picker's last row | Delete; or Enter, then the last row | The slot's `close` button; or the picker's last row |
 | Find which row is your mic | A on *+ Add a mic*, then sing: its row lights | Enter, then sing | Click it, then sing |
 | Add a mic from the list | A on *+ Add a mic*, then A on a row | Enter, then Enter | Click it, then click a row |
-| Change the key | D-pad Left / Right on Key | Left / Right | Click ‹ › |
+| Change the key | A on Key, D-pad Left / Right, A | Enter, Left / Right, Enter | Click ‹ › |
 | Preview | A on Preview | Enter | Click it |
-| Change the guide vocal | D-pad Left / Right on Guide vocal | Left / Right | Click − / +, or a spot on the track |
+| Change the guide vocal | A on Guide vocal, D-pad Left / Right, A | Enter, Left / Right, Enter | Click − / +, or a spot on the track |
 | Start | A on Start | Enter on Start | Click Start |
 | Back | B | Esc | Back button, right-click |
 
-**Left and Right move focus**, spatially between columns and to the Sound card, except on Key and Guide vocal, which are value rows as in Settings: there Left/Right change the value and Up/Down leave it.
+**Left and Right move focus**, spatially between columns and to the Sound card, on Key and Guide vocal too: those are value rows, adjusted with A first (edit mode, UI/UX Guidelines §5 rule 3).
 
 - Up from a part's first slot goes nowhere (the header isn't in the focus graph).
 - Down from a part's *+ Add a mic* goes to Start.

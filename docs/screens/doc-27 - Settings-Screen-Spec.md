@@ -255,9 +255,9 @@ The global map is [Input Map and Domain Model](../product/doc-3%20-%20Input-Map-
 | Action | Pad | Keyboard | Mouse |
 | --- | --- | --- | --- |
 | Previous / next row | D-pad Up / Down | Up / Down | Hover |
-| Change a value in place | D-pad Left / Right | Left / Right | Click − / + or ‹ ›, click a segment or toggle |
-| Flip a toggle, step a picker or segment forward, run a button, open a row | A | Enter | Click |
-| From the rows to the sections | B, or D-pad Left on a row whose control has no Left (toggle, action row, opening row, song folder) | Esc, or Left the same way | Click a section |
+| Change a value | A, then D-pad Left / Right, then A (B cancels) | Enter, Left / Right, Enter (Esc cancels) | Click − / + or ‹ ›, click a segment or toggle |
+| Flip a toggle, start adjusting a value, run a button, open a row | A | Enter | Click |
+| From the rows to the sections | B or D-pad Left on any row, while nothing is being adjusted | Esc or Left the same way | Click a section |
 | From the sections to the rows | D-pad Right or A | Right or Enter | Click a row |
 | Previous / next section | LT / RT | PgUp / PgDn | Click a section |
 | Remove the focused song folder | X | F | The row's remove button |
@@ -265,8 +265,8 @@ The global map is [Input Map and Domain Model](../product/doc-3%20-%20Input-Map-
 
 Rules:
 
-- **No edit mode.** Left/Right on a focused slider, stepper, picker, segmented or color changes it at once and saves. A slider or stepper at its end stays there.
-- **Left to the sections.** On a value control, Left only changes the value, so B is the way back to the sections from any row. Left also goes there from a row whose control has no Left.
+- **Edit mode** ([UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md) §5 rule 3, product owner 2026-11-15). A on a focused slider, stepper, picker, segmented or color starts adjusting it. Left/Right change it and save at once, A finishes, B saves the old value back. A slider or stepper at its end stays there.
+- **Left to the sections.** Left goes to the sections from every row, value rows included, since the arrows only change a value while it is being adjusted. B goes there too.
 - **Back, one level at a time:** in the input chooser or a confirm dialog → closes it; on the mic page → the Mics list, focus on that mic; on a row → the sections, focus on the current section; in the sections → Library, keeping section and row for the session. This refines the shell rule "Back on Settings → Library", and costs one extra press from a row.
 - **Moving in the sections switches the section** as focus moves, and the rows column shows it at once. Focus stays in the sections until Right or A.
 
