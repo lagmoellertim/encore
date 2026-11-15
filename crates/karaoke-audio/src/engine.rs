@@ -85,6 +85,41 @@ pub fn resample_linear(input: &[f32], in_rate: u32, out_rate: u32) -> Vec<f32> {
     out
 }
 
+fn apply_ui_sound_fade(samples: &mut [f32], sample_rate: u32) {
+    let total_frames = samples.len() / 2;
+    if total_frames == 0 {
+        return;
+    }
+    if total_frames == 1 {
+        samples[0] = 0.0;
+        samples[1] = 0.0;
+        return;
+    }
+
+    // 2 ms fade-in and fade-out (raised cosine)
+    let n_fade = ((0.002 * sample_rate as f64).round() as usize).max(1).min(total_frames / 2);
+
+    // Fade-in: frames 0 to n_fade - 1
+    for i in 0..n_fade {
+        let w = 0.5 * (1.0 - (std::f32::consts::PI * i as f32 / n_fade as f32).cos());
+        samples[i * 2] *= w;
+        samples[i * 2 + 1] *= w;
+    }
+    samples[0] = 0.0;
+    samples[1] = 0.0;
+
+    // Fade-out: last n_fade frames (frame total_frames - 1 - k, k from 0 to n_fade - 1)
+    for k in 0..n_fade {
+        let frame_idx = total_frames - 1 - k;
+        let w = 0.5 * (1.0 - (std::f32::consts::PI * k as f32 / n_fade as f32).cos());
+        samples[frame_idx * 2] *= w;
+        samples[frame_idx * 2 + 1] *= w;
+    }
+    let last = total_frames - 1;
+    samples[last * 2] = 0.0;
+    samples[last * 2 + 1] = 0.0;
+}
+
 pub struct UiSoundBuffers {
     sample_rate: u32,
     sounds: HashMap<UiSoundKind, Arc<Vec<f32>>>,
@@ -117,6 +152,8 @@ impl UiSoundBuffers {
             UiSoundKind::Start => "start",
         };
 
+        let mut loaded = None;
+
         // 1. Check for custom override in <app_data_dir>/ui-sounds/<kind>.<ext>
         if let Some(data_dir) = app_data_dir {
             let sounds_dir = data_dir.join("ui-sounds");
@@ -127,7 +164,8 @@ impl UiSoundBuffers {
                         match decode_all_interleaved(&candidate) {
                             Ok((src_rate, samples)) => {
                                 tracing::info!("Loaded custom UI sound override for '{}' from {:?}", stem, candidate);
-                                return resample_linear(&samples, src_rate, out_sample_rate);
+                                loaded = Some(resample_linear(&samples, src_rate, out_sample_rate));
+                                break;
                             }
                             Err(e) => {
                                 tracing::warn!(
@@ -143,21 +181,26 @@ impl UiSoundBuffers {
             }
         }
 
-        // 2. Default embedded sound
-        let embedded = match kind {
-            UiSoundKind::Navigate => NAVIGATE_WAV,
-            UiSoundKind::Confirm => CONFIRM_WAV,
-            UiSoundKind::Cancel => CANCEL_WAV,
-            UiSoundKind::Tab => TAB_WAV,
-            UiSoundKind::Toggle => TOGGLE_WAV,
-            UiSoundKind::Start => START_WAV,
-        };
+        let mut out = loaded.unwrap_or_else(|| {
+            // 2. Default embedded sound
+            let embedded = match kind {
+                UiSoundKind::Navigate => NAVIGATE_WAV,
+                UiSoundKind::Confirm => CONFIRM_WAV,
+                UiSoundKind::Cancel => CANCEL_WAV,
+                UiSoundKind::Tab => TAB_WAV,
+                UiSoundKind::Toggle => TOGGLE_WAV,
+                UiSoundKind::Start => START_WAV,
+            };
 
-        if let Some((src_rate, samples)) = crate::playback::try_decode_wav(embedded) {
-            resample_linear(&samples, src_rate, out_sample_rate)
-        } else {
-            Vec::new()
-        }
+            if let Some((src_rate, samples)) = crate::playback::try_decode_wav(embedded) {
+                resample_linear(&samples, src_rate, out_sample_rate)
+            } else {
+                Vec::new()
+            }
+        });
+
+        apply_ui_sound_fade(&mut out, out_sample_rate);
+        out
     }
 
     pub fn get(&self, kind: UiSoundKind) -> Option<Arc<Vec<f32>>> {
@@ -168,26 +211,79 @@ impl UiSoundBuffers {
 pub struct SfxVoice {
     pub buffer: Arc<Vec<f32>>,
     pub current_frame: usize,
+    pub fade_out_remaining: Option<usize>,
+    pub fade_out_total: usize,
+}
+
+impl SfxVoice {
+    pub fn is_sounding(&self) -> bool {
+        self.fade_out_remaining.is_none()
+    }
+
+    pub fn is_fading(&self) -> bool {
+        self.fade_out_remaining.is_some()
+    }
 }
 
 pub struct SfxState {
     pub voices: Vec<SfxVoice>,
+    pub sample_rate: u32,
 }
 
 impl SfxState {
     pub fn new() -> Self {
+        Self::new_with_rate(48_000)
+    }
+
+    pub fn new_with_rate(sample_rate: u32) -> Self {
         Self {
-            voices: Vec::with_capacity(4),
+            voices: Vec::with_capacity(8),
+            sample_rate,
         }
     }
 
+    pub fn sounding_voices(&self) -> usize {
+        self.voices.iter().filter(|v| v.is_sounding()).count()
+    }
+
     pub fn play(&mut self, buffer: Arc<Vec<f32>>) {
-        if self.voices.len() >= 4 {
-            self.voices.remove(0); // Cap polyphony at 4
+        let fade_frames = (0.005 * self.sample_rate as f64).round() as usize;
+        let fade_frames = fade_frames.max(1);
+
+        // At 4 sounding voices, give the oldest sounding one a 5 ms fade-out instead of remove(0).
+        if self.sounding_voices() >= 4 {
+            if let Some(oldest_sounding) = self.voices.iter_mut().find(|v| v.is_sounding()) {
+                oldest_sounding.fade_out_remaining = Some(fade_frames);
+                oldest_sounding.fade_out_total = fade_frames;
+            }
         }
+
+        // Keep at most 8 voices in all; past that, drop the fading voice with the least left.
+        while self.voices.len() >= 8 {
+            let min_fading_idx = self
+                .voices
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| v.is_fading())
+                .min_by_key(|(_, v)| {
+                    let buf_rem = (v.buffer.len() / 2).saturating_sub(v.current_frame);
+                    let fade_rem = v.fade_out_remaining.unwrap_or(usize::MAX);
+                    buf_rem.min(fade_rem)
+                })
+                .map(|(idx, _)| idx);
+
+            if let Some(idx) = min_fading_idx {
+                self.voices.remove(idx);
+            } else {
+                self.voices.remove(0);
+            }
+        }
+
         self.voices.push(SfxVoice {
             buffer,
             current_frame: 0,
+            fade_out_remaining: None,
+            fade_out_total: 0,
         });
     }
 
@@ -198,10 +294,28 @@ impl SfxState {
         self.voices.retain_mut(|v| {
             let total_frames = v.buffer.len() / 2;
             if v.current_frame < total_frames {
-                l += v.buffer[v.current_frame * 2];
-                r += v.buffer[v.current_frame * 2 + 1];
+                let mut gain = 1.0f32;
+                let mut finished = false;
+                if let Some(ref mut rem) = v.fade_out_remaining {
+                    if v.fade_out_total > 0 {
+                        gain = *rem as f32 / v.fade_out_total as f32;
+                    } else {
+                        gain = 0.0;
+                    }
+                    if *rem > 0 {
+                        *rem -= 1;
+                    } else {
+                        finished = true;
+                    }
+                }
+                let sample_l = v.buffer[v.current_frame * 2];
+                let sample_r = v.buffer[v.current_frame * 2 + 1];
+
+                l += sample_l * gain;
+                r += sample_r * gain;
                 v.current_frame += 1;
-                v.current_frame < total_frames
+
+                v.current_frame < total_frames && !finished
             } else {
                 false
             }
@@ -710,6 +824,36 @@ impl PreviewSlot {
         self.fade_out_remaining = Some(total);
     }
 
+    pub fn quick_fade_out(&mut self, ms: f64, out_sample_rate: u32) {
+        let rem_target = (ms / 1000.0 * out_sample_rate as f64).round() as usize;
+        let rem_target = rem_target.max(1);
+
+        let in_ratio = if self.fade_in_remaining > 0 && self.fade_in_total > 0 {
+            1.0 - (self.fade_in_remaining as f64 / self.fade_in_total as f64)
+        } else {
+            1.0
+        };
+        self.fade_in_remaining = 0;
+
+        let out_ratio = match self.fade_out_remaining {
+            Some(rem) if self.fade_out_total > 0 => rem as f64 / self.fade_out_total as f64,
+            Some(_) => 0.0,
+            None => 1.0,
+        };
+
+        let current_ratio = (in_ratio * out_ratio).clamp(0.0, 1.0);
+        if current_ratio <= 1e-6 {
+            self.fade_out_remaining = Some(0);
+            self.fade_out_total = rem_target;
+        } else {
+            // Scale fade so remaining / total keeps its current value with remaining = 5 ms:
+            // current_ratio = rem_target / total_new => total_new = rem_target / current_ratio
+            let total_new = (rem_target as f64 / current_ratio).round() as usize;
+            self.fade_out_remaining = Some(rem_target);
+            self.fade_out_total = total_new.max(rem_target);
+        }
+    }
+
     pub fn is_finished(&self) -> bool {
         let idx = self.read_pos.floor() as usize;
         let b_frames = self.backing.decoded_frames.load(Ordering::Relaxed);
@@ -814,7 +958,7 @@ pub struct PreviewState {
     pub stream_path: Option<String>,
     pub vocal_gain: Arc<AtomicU32>,
     pub current: Option<PreviewSlot>,
-    pub crossfade: Option<PreviewSlot>,
+    pub crossfade: Vec<PreviewSlot>,
     pub pending_garbage: Vec<crate::rt_drop::Garbage>,
 }
 
@@ -825,7 +969,7 @@ impl PreviewState {
             stream_path: None,
             vocal_gain: Arc::new(AtomicU32::new(1.0f32.to_bits())),
             current: None,
-            crossfade: None,
+            crossfade: Vec::with_capacity(4),
             pending_garbage: Vec::new(),
         }
     }
@@ -865,6 +1009,31 @@ impl PreviewState {
         )
     }
 
+    fn push_crossfade(&mut self, mut slot: PreviewSlot, out_sample_rate: u32) {
+        slot.cancel_worker.store(true, Ordering::Relaxed);
+        slot.start_fade_out(out_sample_rate);
+
+        // When a fourth would join, the oldest gets a quick 5 ms fade from its current level instead of being cut
+        let rem_5ms = (0.005 * out_sample_rate as f64).round() as usize;
+        let rem_5ms = rem_5ms.max(1);
+        if self.crossfade.len() >= 3 {
+            if let Some(oldest) = self.crossfade.first_mut() {
+                if oldest.fade_out_remaining.map_or(true, |r| r > rem_5ms) {
+                    oldest.quick_fade_out(5.0, out_sample_rate);
+                }
+            }
+        }
+
+        if self.crossfade.len() >= 4 {
+            let dropped = self.crossfade.remove(0);
+            if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Slot(dropped)) {
+                self.pending_garbage.push(item);
+            }
+        }
+
+        self.crossfade.push(slot);
+    }
+
     fn install(
         &mut self,
         source: Option<Arc<DecodedPreviewSource>>,
@@ -872,14 +1041,8 @@ impl PreviewState {
         new_slot: PreviewSlot,
         out_sample_rate: u32,
     ) {
-        if let Some(mut old) = self.current.take() {
-            old.cancel_worker.store(true, Ordering::Relaxed);
-            old.start_fade_out(out_sample_rate);
-            if let Some(old_cf) = self.crossfade.replace(old) {
-                if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Slot(old_cf)) {
-                    self.pending_garbage.push(item);
-                }
-            }
+        if let Some(old) = self.current.take() {
+            self.push_crossfade(old, out_sample_rate);
         }
         self.source = source;
         self.stream_path = stream_path;
@@ -898,15 +1061,9 @@ impl PreviewState {
             }
         }
 
-        if let Some(mut old) = self.current.take() {
+        if let Some(old) = self.current.take() {
             let current_source_frame = old.source_start_frame + old.read_pos.floor() as usize;
-            old.cancel_worker.store(true, Ordering::Relaxed);
-            old.start_fade_out(out_sample_rate);
-            if let Some(old_cf) = self.crossfade.replace(old) {
-                if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Slot(old_cf)) {
-                    self.pending_garbage.push(item);
-                }
-            }
+            self.push_crossfade(old, out_sample_rate);
 
             let new_slot = PreviewSlot::new(
                 &source,
@@ -924,21 +1081,15 @@ impl PreviewState {
     }
 
     pub fn set_vocal_volume(&mut self, volume: f32) {
-        if self.current.is_some() || self.crossfade.is_some() {
+        if self.current.is_some() || !self.crossfade.is_empty() {
             self.vocal_gain
                 .store(volume.clamp(0.0, 1.0).to_bits(), Ordering::SeqCst);
         }
     }
 
     pub fn stop(&mut self, out_sample_rate: u32) {
-        if let Some(mut curr) = self.current.take() {
-            curr.cancel_worker.store(true, Ordering::Relaxed);
-            curr.start_fade_out(out_sample_rate);
-            if let Some(old_cf) = self.crossfade.replace(curr) {
-                if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Slot(old_cf)) {
-                    self.pending_garbage.push(item);
-                }
-            }
+        if let Some(curr) = self.current.take() {
+            self.push_crossfade(curr, out_sample_rate);
         }
         self.source = None;
         self.stream_path = None;
@@ -957,17 +1108,17 @@ impl PreviewState {
             self.pending_garbage = remaining;
         }
 
-        let mut cf_finished = false;
-        if let Some(ref mut slot) = self.crossfade {
+        let mut i = 0;
+        while i < self.crossfade.len() {
+            let slot = &mut self.crossfade[i];
             slot.render_block(out_sample_rate, out);
             if slot.fade_out_remaining == Some(0) || slot.is_finished() {
-                cf_finished = true;
-            }
-        }
-        if cf_finished {
-            let old = self.crossfade.take().unwrap();
-            if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Slot(old)) {
-                self.pending_garbage.push(item);
+                let finished = self.crossfade.remove(i);
+                if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Slot(finished)) {
+                    self.pending_garbage.push(item);
+                }
+            } else {
+                i += 1;
             }
         }
 
@@ -985,7 +1136,7 @@ impl PreviewState {
             }
         }
 
-        if self.current.is_none() && self.crossfade.is_none() {
+        if self.current.is_none() && self.crossfade.is_empty() {
             if let Some(src) = self.source.take() {
                 if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Source(src)) {
                     self.pending_garbage.push(item);
@@ -1442,6 +1593,7 @@ impl EngineInner {
         }
         let reloaded = UiSoundBuffers::load(sample_rate, self.app_data_dir.as_deref());
         *self.ui_sounds.write() = reloaded;
+        self.sfx_state.lock().sample_rate = sample_rate;
         tracing::info!("UI sounds resampled for new output rate {} Hz", sample_rate);
     }
 
@@ -2116,7 +2268,7 @@ impl AudioEngine {
             )),
             preview_state: parking_lot::Mutex::new(PreviewState::new()),
             preview_generation: AtomicU64::new(0),
-            sfx_state: parking_lot::Mutex::new(SfxState::new()),
+            sfx_state: parking_lot::Mutex::new(SfxState::new_with_rate(output_sample_rate)),
             calibration_click_state: parking_lot::Mutex::new(CalibrationClickState::new()),
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
             app_data_dir: app_data_dir.map(Path::to_path_buf),
@@ -2176,7 +2328,7 @@ impl AudioEngine {
             )),
             preview_state: parking_lot::Mutex::new(PreviewState::new()),
             preview_generation: AtomicU64::new(0),
-            sfx_state: parking_lot::Mutex::new(SfxState::new()),
+            sfx_state: parking_lot::Mutex::new(SfxState::new_with_rate(output_sample_rate)),
             calibration_click_state: parking_lot::Mutex::new(CalibrationClickState::new()),
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
             app_data_dir: app_data_dir.map(Path::to_path_buf),
@@ -2613,7 +2765,7 @@ impl AudioEngine {
         }
 
         let preview_guard = self.inner.preview_state.lock();
-        if preview_guard.current.is_some() || preview_guard.crossfade.is_some() {
+        if preview_guard.current.is_some() || !preview_guard.crossfade.is_empty() {
             active_sources.push("preview".to_string());
         }
 
@@ -2733,6 +2885,67 @@ mod tests {
     }
 
     #[test]
+    fn test_every_ui_sound_buffer_first_and_last_sample_is_zero() {
+        let temp_dir = std::env::temp_dir().join(format!("aura_test_sound_fade_{}", std::process::id()));
+        let sfx_dir = temp_dir.join("ui-sounds");
+        std::fs::create_dir_all(&sfx_dir).unwrap();
+
+        // Write custom confirm.wav override with non-zero samples
+        let custom_samples = vec![0.8f32; 300]; // 150 stereo frames
+        let mut custom_wav = Vec::new();
+        custom_wav.extend_from_slice(b"RIFF");
+        let data_bytes = (custom_samples.len() * 2) as u32;
+        custom_wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        custom_wav.extend_from_slice(b"WAVEfmt ");
+        custom_wav.extend_from_slice(&16u32.to_le_bytes());
+        custom_wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        custom_wav.extend_from_slice(&2u16.to_le_bytes()); // Stereo
+        custom_wav.extend_from_slice(&48000u32.to_le_bytes());
+        custom_wav.extend_from_slice(&(48000 * 4u32).to_le_bytes());
+        custom_wav.extend_from_slice(&4u16.to_le_bytes());
+        custom_wav.extend_from_slice(&16u16.to_le_bytes());
+        custom_wav.extend_from_slice(b"data");
+        custom_wav.extend_from_slice(&data_bytes.to_le_bytes());
+        for &s in &custom_samples {
+            let val = (s * 32767.0) as i16;
+            custom_wav.extend_from_slice(&val.to_le_bytes());
+        }
+        std::fs::write(sfx_dir.join("confirm.wav"), &custom_wav).unwrap();
+
+        let buffers_with_override = UiSoundBuffers::load(48000, Some(&temp_dir));
+        let buffers_embedded = UiSoundBuffers::load(48000, None);
+
+        let all_kinds = [
+            UiSoundKind::Navigate,
+            UiSoundKind::Confirm,
+            UiSoundKind::Cancel,
+            UiSoundKind::Tab,
+            UiSoundKind::Toggle,
+            UiSoundKind::Start,
+        ];
+
+        // Check embedded sounds: every kind must have first and last sample equal to 0.0
+        for kind in all_kinds {
+            let buf = buffers_embedded.get(kind).expect("embedded sound loaded");
+            assert!(!buf.is_empty(), "buffer for {:?} should not be empty", kind);
+            assert_eq!(buf[0], 0.0, "embedded {:?} first sample must be 0", kind);
+            assert_eq!(buf[1], 0.0, "embedded {:?} second sample must be 0", kind);
+            assert_eq!(buf[buf.len() - 2], 0.0, "embedded {:?} second-to-last sample must be 0", kind);
+            assert_eq!(buf[buf.len() - 1], 0.0, "embedded {:?} last sample must be 0", kind);
+        }
+
+        // Check override sound: custom confirm override must have first and last sample equal to 0.0
+        let override_buf = buffers_with_override.get(UiSoundKind::Confirm).expect("override sound loaded");
+        assert_eq!(override_buf.len(), 300);
+        assert_eq!(override_buf[0], 0.0, "override confirm first sample must be 0");
+        assert_eq!(override_buf[1], 0.0, "override confirm second sample must be 0");
+        assert_eq!(override_buf[override_buf.len() - 2], 0.0, "override confirm second-to-last sample must be 0");
+        assert_eq!(override_buf[override_buf.len() - 1], 0.0, "override confirm last sample must be 0");
+
+        let _ = std::fs::remove_dir_all(temp_dir);
+    }
+
+    #[test]
     fn test_sfx_polyphony_capped_at_four() {
         let mut sfx = SfxState::new();
         let sample = Arc::new(vec![0.5f32; 100]);
@@ -2741,7 +2954,8 @@ mod tests {
             sfx.play(Arc::clone(&sample));
         }
 
-        assert_eq!(sfx.voices.len(), 4, "SFX active voices must be capped at 4");
+        assert_eq!(sfx.sounding_voices(), 4, "SFX sounding voices must be capped at 4");
+        assert_eq!(sfx.voices.len(), 8, "SFX total voices must be capped at 8");
     }
 
     #[test]
