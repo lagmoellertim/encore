@@ -23,6 +23,10 @@ pub use options::{
     default_value_for_spec, load_options_for_frontend, load_options_for_plugin,
     prepare_options_for_save, save_plugin_options, OptionsError,
 };
+pub use process::{
+    extract_passwords, redact_passwords, Notification, PluginError, PluginProcess, ProcessConfig,
+    ProcessState, ProcessTimeouts,
+};
 pub use registry::{PluginInfo, PluginPaths, PluginRegistry, PluginStatus, RegistryError};
 
 /// The echo plugin's manifest TOML, embedded so the registry can load it in debug builds.

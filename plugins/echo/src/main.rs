@@ -31,11 +31,15 @@ fn main() {
                 if let Some(opts) = params.get("options") {
                     stored_options = opts.clone();
                 }
+                if stored_options.get("simulate_init_timeout").and_then(|v| v.as_bool()).unwrap_or(false) {
+                    std::thread::sleep(Duration::from_millis(5000));
+                }
+                let api_ver = stored_options.get("simulate_api_version").and_then(|v| v.as_i64()).unwrap_or(1);
                 if let Some(id) = id {
                     let resp = json!({
                         "jsonrpc": "2.0",
                         "id": id,
-                        "result": { "api": 1 }
+                        "result": { "api": api_ver }
                     });
                     send_json(&stdout, &resp);
                 }
