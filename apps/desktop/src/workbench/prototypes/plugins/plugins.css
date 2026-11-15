@@ -1,0 +1,41 @@
+/* Settings › Plugins prototype (doc-31). Px at 1920×1080, Encore tokens only. */
+
+.enck-plugin-tile { width: 52px; height: 52px; flex: none; border-radius: var(--enc-r-m); background: var(--enc-ivory); color: var(--enc-ink); display: flex; align-items: center; justify-content: center; font-family: var(--enc-display); font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+.enck-plugin-tile.is-quiet { background: var(--enc-raised-2); color: var(--enc-text-2); }
+.enck-plugin-tile.is-big { width: 96px; height: 96px; border-radius: var(--enc-r-l); font-size: 48px; }
+
+.enck-plugin-state { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: var(--enc-r-pill); font-size: 16px; font-weight: 700; background: var(--enc-raised-2); color: var(--enc-text-2); white-space: nowrap; }
+.enck-plugin-state.is-ready, .enck-plugin-state.is-running { background: var(--enc-ivory); color: var(--enc-ink); }
+.enck-plugin-state.is-unavailable { color: var(--enc-text-3); }
+.enck-plugin-state.is-error { color: #ff6b4a; }
+.enck-plugin-state.is-new { background: var(--enc-ivory); color: var(--enc-ink); }
+.enck-plugin-state.is-update { color: var(--enc-ivory); }
+
+.enck-plugin-gap { height: 10px; }
+
+.enck-plugin-head { display: flex; align-items: center; gap: 24px; padding: 6px 0 10px; }
+.enck-plugin-head-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.enck-plugin-head-text h2 { margin: 0; font-family: var(--enc-display); font-size: 44px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; color: var(--enc-ivory); }
+.enck-plugin-head-text span { font-size: 18px; font-weight: 600; color: var(--enc-text-3); }
+.enck-plugin-head-text p { margin: 0; font-size: 20px; color: var(--enc-text-2); }
+
+.enck-plugin-options { margin: 14px 0 4px; }
+.enck-plugin-required { color: var(--enc-text-3); font-weight: 500; }
+.enck-plugin-remove { margin-top: 18px; }
+
+.enck-plugin-value { display: inline-block; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; font-family: var(--enc-display); font-size: 21px; font-weight: 800; letter-spacing: -0.02em; color: var(--enc-ivory); }
+.enck-plugin-value.is-empty { font-family: inherit; font-size: 18px; font-weight: 500; letter-spacing: 0; color: var(--enc-text-off); }
+
+.enck-plugin-chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 520px; }
+.enck-plugin-chip { height: 44px; padding: 0 16px; border-radius: var(--enc-r-pill); display: inline-flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 700; background: var(--enc-raised-2); color: var(--enc-text-2); outline: 2px solid transparent; outline-offset: 2px; transition: outline-color 0.15s ease, background-color 0.15s ease; }
+.enck-plugin-chip.is-on { background: var(--enc-ivory); color: var(--enc-ink); }
+.enck-row.is-focus .enck-plugin-chip.is-at { outline-color: var(--enc-ivory); }
+[data-input-device='mouse'] .enck-plugin-chip.is-at { outline-color: transparent; }
+
+
+.enck-plugin-note { font-size: 20px; color: var(--enc-text-2); margin-top: -12px; }
+
+/* A bundled icon: the plugin's own art in the tile's shape, on the tile colour when it's transparent. Off: quieter. */
+.enck-plugin-tile.is-icon { background: var(--enc-raised-2); overflow: hidden; }
+.enck-plugin-tile.is-icon img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.enck-plugin-tile.is-icon.is-quiet img { opacity: 0.55; filter: saturate(0.4); }
