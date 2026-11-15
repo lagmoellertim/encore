@@ -8,7 +8,7 @@ use crate::install::{compute_file_sha256, install_zip, inspect_zip, remove_plugi
 use crate::manifest::{resolve_command, Manifest, OptionSpec};
 use crate::options::{load_options_for_frontend, load_options_for_plugin, save_plugin_options, OptionsError};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum PluginStatus {
     Off,
@@ -18,7 +18,7 @@ pub enum PluginStatus {
     Error,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct PluginInfo {
     pub id: String,
     pub name: String,
@@ -414,7 +414,7 @@ impl PluginRegistry {
         save_plugin_options(&self.store, &manifest, values)
     }
 
-    fn load_manifest(&self, id: &str) -> Result<Manifest, OptionsError> {
+    pub fn load_manifest(&self, id: &str) -> Result<Manifest, OptionsError> {
         #[cfg(debug_assertions)]
         {
             if id == "echo" && std::env::var("AURA_FAKE_PLUGINS").as_deref() == Ok("1") {

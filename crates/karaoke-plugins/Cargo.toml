@@ -17,6 +17,8 @@ sha2 = "0.10"
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
 which = "7.0"
 karaoke-store = { path = "../karaoke-store" }
+specta = { workspace = true, features = ["serde_json"] }
+parking_lot = "0.12"
 
 [dev-dependencies]
 tempfile = "3"

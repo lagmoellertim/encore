@@ -70,6 +70,15 @@ export const commands = {
 	namesImport: (names: string[]) => typedError<null, AppError>(__TAURI_INVOKE("names_import", { names })),
 	latencyCalibrateStart: (deviceIds: string[]) => typedError<null, AppError>(__TAURI_INVOKE("latency_calibrate_start", { deviceIds })),
 	latencyCalibrateCancel: () => typedError<null, AppError>(__TAURI_INVOKE("latency_calibrate_cancel")),
+	pluginsList: () => typedError<PluginInfo[], AppError>(__TAURI_INVOKE("plugins_list")),
+	pluginsRescan: () => typedError<PluginInfo[], AppError>(__TAURI_INVOKE("plugins_rescan")),
+	pluginsInspectZip: (path: string) => typedError<InspectZipResult, AppError>(__TAURI_INVOKE("plugins_inspect_zip", { path })),
+	pluginsInstall: (path: string) => typedError<PluginInfo, AppError>(__TAURI_INVOKE("plugins_install", { path })),
+	pluginsRemove: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("plugins_remove", { id })),
+	pluginsSetEnabled: (id: string, on: boolean) => typedError<PluginInfo, AppError>(__TAURI_INVOKE("plugins_set_enabled", { id, on })),
+	pluginsOptionsGet: (id: string) => typedError<{ [key in string]: Value }, AppError>(__TAURI_INVOKE("plugins_options_get", { id })),
+	pluginsOptionsSet: (id: string, values: { [key in string]: Value }) => typedError<OptionsError | null, AppError>(__TAURI_INVOKE("plugins_options_set", { id, values })),
+	pluginsOpenFolder: () => typedError<null, AppError>(__TAURI_INVOKE("plugins_open_folder")),
 };
 
 /** Events */
@@ -84,6 +93,7 @@ export const events = {
 	padDevices: makeEvent<PadDevicesEvent, PadDevicesEvent>("pad_devices"),
 	padInput: makeEvent<PadInputEvent, PadInputEvent>("pad_input"),
 	playbackTick: makeEvent<PlaybackState, PlaybackState>("playback-tick"),
+	pluginsChanged: makeEvent<PluginsChangedEvent, PluginsChangedEvent>("plugins_changed"),
 	settingsChanged: makeEvent<Settings, Settings>("settings_changed"),
 	singFrame: makeEvent<SingFrameEvent, SingFrameEvent>("sing_frame"),
 	singLineEnd: makeEvent<SingLineEndEvent, SingLineEndEvent>("sing_line_end"),
@@ -140,6 +150,11 @@ export type BpmChange = {
 	bpm: number,
 };
 
+export type ChoiceSpec = {
+	value: string,
+	label: string,
+};
+
 export type ConfirmButton = "auto" | "bottom" | "right";
 
 export type DeviceCalibrationResult = {
@@ -194,6 +209,16 @@ export type GlitchInfo = {
 	target_pitch: number,
 	smoothed_pitch: number,
 	cause: string,
+};
+
+export type InspectZipResult = {
+	id: string,
+	name: string,
+	version: string,
+	description: string | null,
+	homepage: string | null,
+	icon: string | null,
+	options: OptionSpec[],
 };
 
 export type LaneMode = "part" | "mic";
@@ -338,6 +363,24 @@ export type NoteType =
 /**  Golden rap note 'G' */
 "RapGolden";
 
+export type OptionSpec = {
+	key: string,
+	type: OptionType,
+	label: string,
+	help?: string | null,
+	required?: boolean,
+	default?: Value | null,
+	choices?: ChoiceSpec[] | null,
+	placeholder?: string | null,
+};
+
+export type OptionType = "checkbox" | "text" | "password" | "select" | "multiselect";
+
+export type OptionsError = {
+	key?: string | null,
+	message: string,
+};
+
 export type PadButton = "south" | "bottom" | "a" | "east" | "right_face" | "b" | "west" | "left_face" | "x" | "north" | "top_face" | "y" | "lb" | "l1" | "rb" | "r1" | "lt" | "l2" | "rt" | "r2" | "view" | "select" | "share" | "options" | "menu" | "start" | "up" | "dpad_up" | "down" | "dpad_down" | "left" | "dpad_left" | "right" | "dpad_right" | "r_stick_up" | "r_stick_down";
 
 export type PadDeviceInfo = {
@@ -394,6 +437,25 @@ export type PlaybackState = {
 	 *  it. `position_ms` already accounts for it.
 	 */
 	output_latency_ms?: number,
+};
+
+export type PluginInfo = {
+	id: string,
+	name: string,
+	version: string,
+	description?: string | null,
+	homepage?: string | null,
+	icon?: string | null,
+	state: PluginStatus,
+	message?: string | null,
+	target?: string | null,
+	options: OptionSpec[],
+};
+
+export type PluginStatus = "off" | "ready" | "running" | "unavailable" | "error";
+
+export type PluginsChangedEvent = {
+	plugins: PluginInfo[],
 };
 
 export type ProcessedPitchFrame = {
@@ -658,6 +720,8 @@ export type TimelineGap = {
 };
 
 export type UiSoundKind = "navigate" | "confirm" | "cancel" | "tab" | "toggle" | "start";
+
+export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
 
 export type VoiceLabel = "higher" | "lower" | "highest" | "middle" | "lowest";
 
