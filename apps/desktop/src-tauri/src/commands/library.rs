@@ -359,6 +359,15 @@ pub fn load_song_file(file_path: String) -> Result<Song, AppError> {
     Ok(song)
 }
 
+/// The song's difficulty, 1–5, rated from its notes (0 when it has none). See `karaoke_core::song_difficulty`.
+#[tauri::command]
+#[specta::specta]
+pub fn song_difficulty(file_path: String) -> Result<u8, AppError> {
+    let (song, _) = karaoke_core::ultrastar::import(&file_path)
+        .map_err(|e| AppError::parse(e.to_string()))?;
+    Ok(karaoke_core::song_difficulty(&song))
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn parse_ultrastar_raw(content: String) -> Result<Song, AppError> {

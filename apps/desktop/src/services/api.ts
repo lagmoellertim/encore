@@ -265,6 +265,17 @@ export async function listenLibraryScanProgress(
   return () => {};
 }
 
+/** The song's difficulty, 1–5, rated in Rust from its notes; 0 when unknown (no Tauri, or the file will not parse). */
+export async function getSongDifficulty(filePath: string): Promise<number> {
+  if (!isTauri()) return 0;
+  try {
+    return await unwrap(commands.songDifficulty(filePath));
+  } catch (e) {
+    console.warn('Failed to rate song difficulty:', e);
+    return 0;
+  }
+}
+
 export async function loadSongDetails(filePath: string): Promise<Song> {
   if (isTauri()) {
     try {

@@ -2,7 +2,7 @@ import type { BestScoreInfo, SongSummary } from '../viewTypes';
 
 /*
  * What the Library's song card shows beyond SongSummary (Encore, 2026-11-14): the card colour, the length, a
- * difficulty from how dense the notes are, the modes, the best score with its medal (from the song detail, only when
+ * difficulty (from karaoke_core::song_difficulty; 0 until the notes are loaded), the modes, the best score with its medal (from the song detail, only when
  * the song has been sung), and the decorative preview lane.
  */
 
@@ -49,13 +49,12 @@ function medalOf(score: number): string {
   return 'Bronze';
 }
 
-export function songInfo(song: SongSummary, best: BestScoreInfo | null | undefined): EncoreSongInfo {
+export function songInfo(song: SongSummary, best: BestScoreInfo | null | undefined, difficulty = 0): EncoreSongInfo {
   const h = hash(song.id);
-  const perMinute = song.note_count / Math.max(1, song.duration_ms / 60000);
   return {
     color: cardColor(song),
     length: minutes(song.duration_ms),
-    difficulty: Math.max(1, Math.min(5, Math.round(perMinute / 22))),
+    difficulty,
     modes: song.is_duet ? 'Solo · Duet' : 'Solo',
     best: best ? Math.round(best.score).toLocaleString('en') : null,
     medal: best ? medalOf(best.score) : '',

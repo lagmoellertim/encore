@@ -8,6 +8,7 @@ import {
   getLibrarySongPosition,
   getLibraryRandomSong,
   setFavorite as apiSetFavorite,
+  getSongDifficulty,
   type LibrarySection,
   type SongSummary,
   type SongDetail,
@@ -132,6 +133,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
   const [isScanning, setIsScanning] = useState<boolean>(false);
   const [isFastScrolling, setIsFastScrolling] = useState<boolean>(false);
   const [songDetail, setSongDetail] = useState<SongDetail | null>(null);
+  const [songDifficultyOf, setSongDifficultyOf] = useState<{ id: string; value: number } | null>(null);
 
   const fetchingPagesRef = useRef<Set<number>>(new Set());
   const isRestoringOnMountRef = useRef<boolean>(true);
@@ -424,6 +426,22 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
     };
   }, [focusedSong?.id]);
 
+  // The card's difficulty is rated from the song's notes, which Rust does (karaoke_core::song_difficulty) for the focused song only.
+  useEffect(() => {
+    if (!focusedSong) {
+      setSongDifficultyOf(null);
+      return;
+    }
+    let cancelled = false;
+    const { id, path } = focusedSong;
+    getSongDifficulty(path).then((value) => {
+      if (!cancelled) setSongDifficultyOf({ id, value });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [focusedSong?.id]);
+
   // Favorite: writes it, then updates the counts and the loaded rows
   const toggleFavorite = useCallback(
     async (song: SongSummary) => {
@@ -558,6 +576,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       songMap={songMap}
       isScanning={isScanning}
       songDetail={songDetail}
+      songDifficulty={songDifficultyOf}
       previewPlaying={isPreviewPlaying}
       previewProgress={previewProgress}
       initialFocus={initialFocus}

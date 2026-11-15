@@ -2,6 +2,7 @@ pub mod difficulty;
 pub mod get_ready;
 pub mod pitch;
 pub mod scoring;
+pub mod song_difficulty;
 pub mod timeline;
 pub mod ultarstar_format {
     pub use crate::ultrastar::*;
@@ -18,6 +19,7 @@ pub use pitch::{
     match_pitch, midi_to_frequency, midi_to_note_name, ActiveNoteRef, GlitchInfo, PipelineConfig,
     PitchDetector, PitchPipeline, PitchResult, ProcessedPitchFrame,
 };
+pub use song_difficulty::song_difficulty;
 pub use scoring::{LineEndResult, LineRating, RatingGrade, ScoreCalculator, ScoreStats};
 pub use timeline::{compute_timeline, GapKind, SingTimeline, TimelineGap};
 pub use ultrastar::{

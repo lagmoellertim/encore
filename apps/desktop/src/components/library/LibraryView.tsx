@@ -43,6 +43,8 @@ export interface LibraryViewData {
   isScanning: boolean;
   /** The focused song's detail (best score, favorite), when loaded. */
   songDetail: SongDetail | null;
+  /** The focused song's difficulty, 1–5, from its notes (karaoke_core::song_difficulty); the card shows none until it is known. */
+  songDifficulty?: { id: string; value: number } | null;
   /** Kept for the earlier overlay; search is part of the View now. */
   searchOpen?: boolean;
   previewPlaying: boolean;
@@ -144,7 +146,7 @@ export function LibraryView(props: LibraryViewProps) {
   const results = useMemo(() => (mode === 'search' && query.trim() ? (props.searchResults ?? []).slice(0, 7) : []), [mode, query, props.searchResults]);
   const cardSong = mode === 'search' && results.length ? results[Math.min(results.length - 1, searchFocus.zone === 'results' ? searchFocus.row : 0)] : shelfSong;
   const detail = songDetail && cardSong && songDetail.song.id === cardSong.id ? songDetail : null;
-  const info = useMemo(() => (cardSong ? songInfo(cardSong, detail?.best_score) : null), [cardSong, detail]);
+  const info = useMemo(() => (cardSong ? songInfo(cardSong, detail?.best_score, props.songDifficulty?.id === cardSong.id ? props.songDifficulty.value : 0) : null), [cardSong, detail, props.songDifficulty]);
   const favorite = detail ? detail.is_favorite : !!cardSong?.is_favorite;
 
   const pressKey = (k: number) => {

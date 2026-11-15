@@ -36,6 +36,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::library::add_library_folder,
             commands::library::remove_library_folder,
             commands::library::load_song_file,
+            commands::library::song_difficulty,
             commands::library::parse_ultrastar_raw,
             commands::playback::start_media_playback,
             commands::playback::pause_media_playback,

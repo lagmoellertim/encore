@@ -32,6 +32,8 @@ export const commands = {
 	addLibraryFolder: (folderPath: string) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("add_library_folder", { folderPath })),
 	removeLibraryFolder: (folderPath: string) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("remove_library_folder", { folderPath })),
 	loadSongFile: (filePath: string) => typedError<Song, AppError>(__TAURI_INVOKE("load_song_file", { filePath })),
+	/**  The song's difficulty, 1–5, rated from its notes (0 when it has none). See `karaoke_core::song_difficulty`. */
+	songDifficulty: (filePath: string) => typedError<number, AppError>(__TAURI_INVOKE("song_difficulty", { filePath })),
 	parseUltrastarRaw: (content: string) => typedError<Song, AppError>(__TAURI_INVOKE("parse_ultrastar_raw", { content })),
 	startMediaPlayback: (backingPath: string, vocalsPath: string | null, instrumentalPath: string | null, videoPathOrUrl: string | null, videogapMs: number | null, initialVocalVolume: number | null, startMs: number | null, pitchShiftSemitones: number | null) => typedError<MediaSessionInfo, AppError>(__TAURI_INVOKE("start_media_playback", { backingPath, vocalsPath, instrumentalPath, videoPathOrUrl, videogapMs, initialVocalVolume, startMs, pitchShiftSemitones })),
 	pauseMediaPlayback: () => typedError<null, AppError>(__TAURI_INVOKE("pause_media_playback")),
