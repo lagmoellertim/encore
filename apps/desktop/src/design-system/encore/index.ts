@@ -15,6 +15,7 @@ export * from './kit';
 export * from './icons';
 export * from './logic';
 export * from './names';
+export * from './plugins';
 export * from './song';
 export * from './stage';
 export { useInputDevice } from '../../input';
