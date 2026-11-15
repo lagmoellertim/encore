@@ -1,0 +1,23 @@
+/* Encore Settings: section list, rows, help panel; the input and latency pages as cards. Px at 1920×1080. */
+
+.enck-settings { display: flex; gap: 40px; width: 100%; height: 100%; position: relative; }
+.enck-settings-nav { width: 320px; flex: none; }
+.enck-settings-rows { flex: 1; min-width: 0; max-width: 960px; height: 100%; position: relative; overflow: hidden; }
+.enck-settings-rows-inner { position: absolute; left: 0; right: 0; top: 0; display: flex; flex-direction: column; gap: 10px; padding: 6px 6px 24px; transition: transform 0.2s var(--enc-ease-out); }
+.enc.is-still .enck-settings-rows-inner { transition: none; }
+.enck-settings-help { width: 400px; flex: none; height: fit-content; display: flex; flex-direction: column; gap: 12px; }
+.enck-help-title { font-family: var(--enc-display); letter-spacing: -0.02em; color: var(--enc-ivory); }
+.enck-row.is-text { cursor: default; }
+
+/* Library folders */
+.enck-folder-tile { width: 52px; height: 52px; border-radius: var(--enc-r-m); background: var(--enc-raised-2); color: var(--enc-text-2); display: flex; align-items: center; justify-content: center; flex: none; }
+.enck-folder-path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.enck-folder-path .dim { color: var(--enc-text-3); font-weight: 500; }
+.enck-folder-remove { width: 44px; height: 44px; flex: none; border-radius: 50%; color: var(--enc-text-3); display: flex; align-items: center; justify-content: center; visibility: hidden; }
+.enck-row:hover .enck-folder-remove, .enck-row.is-focus .enck-folder-remove { visibility: visible; }
+.enck-folder-remove:hover { background: var(--enc-raised-2); color: var(--enc-ivory); }
+
+/* The input chooser and latency pages: a card on the veil */
+.enck-card { width: 100%; max-width: 1100px; padding: 44px; border-radius: var(--enc-r-card); background: var(--enc-panel); display: flex; flex-direction: column; gap: 24px; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55); }
+.enck-h2 { margin: 0; font-family: var(--enc-display); font-size: 44px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; color: var(--enc-ivory); }
+.enck-button.is-listening { background: var(--enc-ivory); color: var(--enc-ink); }

@@ -149,9 +149,9 @@ async function runInputRouterTests() {
     const mouseHintsCheck = await tools.evalJs(`
       const device = document.documentElement.getAttribute('data-input-device');
       // Look for hint glyphs
-      const hintGlyphs = Array.from(document.querySelectorAll('.ah-hint .ah-glyph, .ah-glyph'));
+      const hintGlyphs = Array.from(document.querySelectorAll('.enc-hint .enc-glyph, .enc-glyph'));
       const clickBadges = Array.from(document.querySelectorAll('*')).filter(el => {
-        return (el.classList.contains('ah-glyph') || el.classList.contains('font-mono')) &&
+        return (el.classList.contains('enc-glyph') || el.classList.contains('font-mono')) &&
           (el.textContent || '').trim().toLowerCase() === 'click';
       });
       return {
@@ -170,7 +170,7 @@ async function runInputRouterTests() {
     }
 
     const glyphTexts = async () =>
-      (await tools.evalJs(`return Array.from(document.querySelectorAll('.ah-hint .ah-glyph')).map((g) => g.textContent.trim());`)) as string[];
+      (await tools.evalJs(`return Array.from(document.querySelectorAll('.enc-hint .enc-glyph')).map((g) => (g.dataset.glyph || g.textContent).trim());`)) as string[];
     const nudgeMouse = async (x: number) => {
       await tools.moveMouse({ x, y: 300 });
       await new Promise((r) => setTimeout(r, 200));
@@ -199,12 +199,12 @@ async function runInputRouterTests() {
       return glyphTexts();
     };
     const afterPlaystation = await glyphsAfterPadInput('playstation');
-    // Face buttons are drawn as shapes with no text, so check the triggers.
-    if (!afterPlaystation.includes('L2')) {
+    // The Library's hints name the shelves' bumpers, which differ by family (L1 R1 against LB RB).
+    if (!afterPlaystation.includes('L1 R1')) {
       throw new Error(`Expected PlayStation hints after a PlayStation pad input, got ${JSON.stringify(afterPlaystation)}`);
     }
     const afterXbox = await glyphsAfterPadInput('xbox');
-    if (!afterXbox.includes('LT') || afterXbox.includes('L2')) {
+    if (!afterXbox.includes('LB RB') || afterXbox.includes('L1 R1')) {
       throw new Error(`Expected Xbox hints after an Xbox pad input, got ${JSON.stringify(afterXbox)}`);
     }
 

@@ -3,7 +3,7 @@ id: doc-29
 title: Get Ready Screen Spec
 type: specification
 created_date: '2026-11-07T20:00:00Z'
-updated_date: '2026-11-09T12:00:00Z'
+updated_date: '2026-11-15T12:00:00Z'
 tags:
   - spec
   - approved
@@ -12,7 +12,18 @@ tags:
 
 > The single stop between choosing a song and singing it, rebuilt on After Hours. It replaces the legacy `ReadyLobbyScreen` in Phase 2. Derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md) §5.3 and §6, the scorer's slot model from bd-p2.4 and the key preview from bd-p2.2. Rules: [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md). Components: [Design System](../design/doc-6%20-%20Design-System.md). Where this spec differs from another document, see "Changes to other documents".
 
-**Status:** approved 2026-11-09 (bd-p2.8) · **Reference:** [interactive prototype](references/get-ready/index.html). Its review bar tries solo, duet or three parts, parts unnamed in the file, similar voice ranges, 0 to 8 mics, the input device and reduce motion, an unplugged mic, a mic set up since last time, a first song ever, a song last sung at −2, singing into a free or taken mic, and a loud room. Back and Start lead to Library and Sing stand-ins, so reopening shows what was saved. Its mics, levels, voices and audio are simulated. Serve it over http with the `screen-references` entry in `.claude/launch.json`.
+## Encore (2026-11-15)
+
+Get Ready is built in Encore. Its reference is the workbench frame **Encore Get Ready**, and **Encore Library into Get Ready** shows how it arrives. Where the text below describes the After Hours look (the lime focus ring, the screen-colour ground, dimmed tiles, After Hours components and sizes), this section wins; behaviour not mentioned here is unchanged.
+
+- **Top:** the steps "Pick a song · Get ready · Sing", the current one in a pill.
+- **The song card** (left, the song's colour): cover, genre · year · length · Solo/Duet, title, artist, then **Key** (− Original +, LT RT) and **Vocals** (the guide vocal: − 50% +, only for a song with a vocal track), and **Hear the chorus** (View), whose label says what the preview plays ("key +2 · vocals 50%").
+- **Who sings what?** (right): one panel per part. A row is a grip, the mic tag in its colour, the singer (◀ ▶ cycles the names; **A opens the name picker**: the name list, Guest, Type a name, Remove from song; a name another mic has shows that mic and moves over), the difficulty (LB RB) and remove. Each part ends in "Add a singer", which gives the next free mic. The bench under the parts lists "Up next" names and **+ New player** (opens the name keyboard). Start sits at the right of the bench (Menu).
+- **Moving singers:** X picks a row up and places it (arrows move it within and between parts, B puts it back); the mouse drags rows smoothly, with a gap where the row will land; Y removes.
+- **Start** flies the card and the singers into Sing (doc-8, the flight).
+- No sound card, mic-slot cards, add-mic list or singer picker overlay: the card, the rows and the name picker above replace them.
+
+**Status:** approved 2026-11-09 (bd-p2.8) · **Reference:** the workbench at [`/?workbench=get-ready`](/?workbench=get-ready) (the After Hours HTML prototype was deleted on 2026-11-15).
 
 ## Purpose
 

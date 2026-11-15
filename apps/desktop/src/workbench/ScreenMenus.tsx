@@ -2,62 +2,66 @@ import { APPROVED_IDEA_ID, type Knob, type KnobValue, type PrototypeDef } from '
 import type { WorkbenchState } from './address';
 import { KnobControl } from './KnobControl';
 import { MenuOption, MenuSection, Segmented, TopMenu, noFocus } from './TopMenu';
-import type { CanvasCommand } from './Canvas';
+import type { CanvasCommand, NewFrame } from './Canvas';
+import { itemFromPin, type PinsFile } from './pins';
 
-/** The overview's menus: Screens (show, hide and jump to a row) and Zoom. */
+/** The overview's menus: Add (a screen or a pin as a new frame on the page), Undo and Zoom. */
 export interface OverviewMenusProps {
   prototypes: PrototypeDef<any>[];
-  /** The ids of the screens whose rows are hidden. */
-  hidden: string[];
-  onToggleScreen: (screen: string) => void;
-  onJump: (screen: string) => void;
+  pins: PinsFile;
+  onAdd: (frame: NewFrame) => void;
+  canUndo: boolean;
+  onUndo: () => void;
   /** The zoom on screen, in percent. */
   zoom: number;
   onZoom: (command: CanvasCommand) => void;
 }
 
-export function OverviewMenus({ prototypes, hidden, onToggleScreen, onJump, zoom, onZoom }: OverviewMenusProps) {
-  const shown = prototypes.length - hidden.length;
+export function OverviewMenus({ prototypes, pins, onAdd, canUndo, onUndo, zoom, onZoom }: OverviewMenusProps) {
+  const pinned = prototypes.filter((p) => (pins[p.id]?.length ?? 0) > 0);
   return (
     <>
-      <TopMenu id="screens" label="Screens" value={hidden.length > 0 ? `${shown} of ${prototypes.length}` : undefined} changed={hidden.length > 0}>
+      <TopMenu id="add" label="Add frame">
         {(close) => (
-          <MenuSection title="Rows">
-            {prototypes.map((p) => {
-              const on = !hidden.includes(p.id);
-              return (
-                <div key={p.id} className="wb-top-row">
-                  <button
-                    type="button"
-                    {...noFocus}
-                    role="menuitemcheckbox"
-                    aria-checked={on}
-                    className={on ? 'wb-top-opt is-on' : 'wb-top-opt'}
-                    onClick={() => onToggleScreen(p.id)}
-                  >
-                    <span className="wb-top-opt-main">
-                      <span>{p.title}</span>
-                      {on ? <span className="wb-top-check" aria-hidden="true">✓</span> : <span className="wb-top-desc">Hidden</span>}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    {...noFocus}
-                    className="wb-top-jump"
-                    disabled={!on}
-                    onClick={() => {
+          <>
+            <MenuSection title="Screen">
+              {prototypes.map((p) => (
+                <MenuOption
+                  key={p.id}
+                  selected={false}
+                  onPick={() => {
+                    close();
+                    const item = itemFromPin(p, undefined, 0, 0, '');
+                    onAdd({ screen: p.id, spec: item.spec, name: item.name });
+                  }}
+                >
+                  {p.title}
+                </MenuOption>
+              ))}
+            </MenuSection>
+            {pinned.map((p) => (
+              <MenuSection key={p.id} title={`${p.title} pins`}>
+                {pins[p.id].map((pin) => (
+                  <MenuOption
+                    key={pin.id}
+                    selected={false}
+                    onPick={() => {
                       close();
-                      onJump(p.id);
+                      const item = itemFromPin(p, pin, 0, 0, '');
+                      onAdd({ screen: p.id, spec: item.spec, name: item.name, stillId: item.stillId });
                     }}
                   >
-                    Jump
-                  </button>
-                </div>
-              );
-            })}
-          </MenuSection>
+                    {pin.label || pin.id}
+                  </MenuOption>
+                ))}
+              </MenuSection>
+            ))}
+          </>
         )}
       </TopMenu>
+      <button type="button" {...noFocus} className="wb-top-btn" disabled={!canUndo} onClick={onUndo} title="Undo (⌘Z)">
+        Undo
+      </button>
       <TopMenu id="zoom" label="Zoom" value={`${zoom}%`}>
         {(close) => (
           <MenuSection title="Zoom">

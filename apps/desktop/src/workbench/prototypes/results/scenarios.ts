@@ -59,10 +59,16 @@ interface Spec {
   records?: boolean;
 }
 
+/** A base song as the Results screen shows it: its cover and the screen color the app computes from it. */
+function songOf(index: number, part_names: string[], is_duet: boolean): ResultsViewProps['song'] {
+  const s = SONGS[index];
+  return { title: s.title, artist: s.artist, cover: s.cover, screen_color: s.screen_color, part_names, is_duet };
+}
+
 const SONG_FOR: Record<Spec['song'], ResultsViewProps['song']> = {
-  solo: { title: SONGS[2].title, artist: SONGS[2].artist, screen_color: '#45295E', part_names: [''], is_duet: false },
-  duet: { title: SONGS[11].title, artist: SONGS[11].artist, screen_color: '#45295E', part_names: ['Freddie', 'Choir'], is_duet: true },
-  trio: { title: SONGS[6].title, artist: SONGS[6].artist, screen_color: '#45295E', part_names: ['Verse', 'Chorus', 'Bridge'], is_duet: false },
+  solo: songOf(2, [''], false),
+  duet: songOf(11, ['Freddie', 'Choir'], true),
+  trio: songOf(6, ['Verse', 'Chorus', 'Bridge'], false),
 };
 
 function build(spec: Spec): ResultsViewProps {

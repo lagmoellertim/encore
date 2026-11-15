@@ -1,19 +1,12 @@
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { InputRouter } from '../input';
 import { type CanvasView, type FrameSpec } from './address';
+import { newId } from './board';
 import { Frame } from './Frame';
 import { environmentProps, FrameContent } from './FrameContent';
 import { inputOverride, type Environment, type InputOption } from './globalOptions';
 import { FramePausedContext } from './paused';
-import {
-  defaultSpec,
-  LABEL_H,
-  resolveFrame,
-  specOf,
-  type CanvasItem,
-  type CanvasLayout,
-  type Pin,
-} from './pins';
+import { LABEL_H, resolveFrame, type CanvasItem, type CanvasLayout } from './pins';
 import type { PrototypeDef } from './registry';
 
 const MIN_ZOOM = 0.03;
@@ -36,11 +29,23 @@ const LINE_PX = 16;
 /** Zoom step for + and -. */
 const KEY_ZOOM = 1.25;
 
-/** A request from the top bar's Zoom and Screens menus, applied once per new object. */
-export type CanvasCommand = { kind: 'fit' } | { kind: 'zoom'; z: number } | { kind: 'row'; screen: string };
+/** What a new frame is: the Add menu's choice. The canvas puts it at the centre of the view. */
+export interface NewFrame {
+  screen: string;
+  spec: FrameSpec;
+  name: string;
+  stillId?: string;
+}
 
-/** Where a jumped-to row's title sits from the top-left of the viewport, in screen pixels. */
-const ROW_MARGIN_PX = 48;
+/** A request from the top bar's Zoom and Add menus, applied once per new object. */
+export type CanvasCommand = { kind: 'fit' } | { kind: 'zoom'; z: number } | { kind: 'add'; frame: NewFrame };
+
+/** Frames snap to this grid (canvas units) when moved or placed. */
+const GRID = 8;
+/** A copy or a second frame at the same spot lands this far down and right. */
+const CASCADE = 96;
+/** Two clicks on a frame's label this close together (ms) rename it. */
+const DOUBLE_CLICK_MS = 400;
 
 export interface CanvasProps {
   prototypes: PrototypeDef<any>[];
@@ -57,21 +62,28 @@ export interface CanvasProps {
   environment: Environment;
   /** The frame just left for the overview, outlined for a moment. A new object each time, so a repeat shows again. */
   flash: { key: string } | null;
+  /** The page's frames change: a frame is added, moved, renamed or removed. */
+  onAdd: (item: CanvasItem) => void;
+  onMove: (key: string, x: number, y: number) => void;
+  onRename: (key: string, name: string) => void;
+  onRemove: (key: string) => void;
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 /** The view that shows the whole layout, centred in a viewport of vw by vh. */
-function fitView(width: number, height: number, vw: number, vh: number): CanvasView {
-  const z = clamp(Math.min(vw / width, vh / height) * 0.96, MIN_ZOOM, MAX_ZOOM);
-  return { z, x: (vw - width * z) / 2, y: (vh - height * z) / 2 };
+function fitView(bounds: CanvasLayout['bounds'], vw: number, vh: number): CanvasView {
+  const z = clamp(Math.min(vw / bounds.width, vh / bounds.height) * 0.96, MIN_ZOOM, MAX_ZOOM);
+  return { z, x: (vw - bounds.width * z) / 2 - bounds.x * z, y: (vh - bounds.height * z) / 2 - bounds.y * z };
 }
 
-/** The spec a frame opens with: its pin's values checked against the prototype, or the screen's default. */
-function frameSpecOf(proto: PrototypeDef<any>, pin: Pin | undefined): FrameSpec {
-  const resolved = resolveFrame(proto, pin ? specOf(pin) : defaultSpec(proto));
+/** The spec a frame opens with: its values checked against the prototype. */
+function frameSpecOf(proto: PrototypeDef<any>, spec: FrameSpec): FrameSpec {
+  const resolved = resolveFrame(proto, spec);
   return { scenario: resolved.scenario, idea: resolved.idea, knobs: resolved.knobs };
 }
+
+const snap = (n: number) => Math.round(n / GRID) * GRID;
 
 /** The frame under a point on screen, if any. */
 function frameKeyAt(x: number, y: number): string | undefined {
@@ -191,12 +203,65 @@ interface CanvasFrameProps {
   input: InputOption;
   environment: Environment;
   flashing: boolean;
+  selected: boolean;
+  renaming: boolean;
+  actions: FrameActions;
+}
+
+/** What a frame's own buttons and name field do. The object stays the same between renders. */
+interface FrameActions {
+  rename: (key: string) => void;
+  /** Ends a rename: the new name, or null for Esc. */
+  renamed: (key: string, name: string | null) => void;
+  duplicate: (key: string) => void;
+  remove: (key: string) => void;
+}
+
+/** The name field of a frame being renamed. Enter or leaving it keeps the name, Esc drops it. */
+function NameField({ name, onDone }: { name: string; onDone: (name: string | null) => void }) {
+  const ref = useRef<HTMLInputElement | null>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  const finish = (value: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(value);
+  };
+  return (
+    <input
+      ref={ref}
+      className="wb-name-field"
+      defaultValue={name}
+      spellCheck={false}
+      aria-label="Frame name"
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') finish(e.currentTarget.value);
+        else if (e.key === 'Escape') finish(null);
+      }}
+      onBlur={(e) => finish(e.currentTarget.value)}
+    />
+  );
 }
 
 /** A frame with its label line. Frames take no input of their own: the canvas opens them on a click. */
-const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, live, frame, input, environment, flashing }: CanvasFrameProps) {
-  const { pin } = item;
-  const spec = useMemo(() => (pin ? specOf(pin) : defaultSpec(proto)), [pin, proto]);
+const CanvasFrame = memo(function CanvasFrame({
+  item,
+  proto,
+  visible,
+  live,
+  frame,
+  input,
+  environment,
+  flashing,
+  selected,
+  renaming,
+  actions,
+}: CanvasFrameProps) {
+  const spec = item.spec;
   const resolved = useMemo(() => resolveFrame(proto, spec), [proto, spec]);
   const frameSpec = useMemo<FrameSpec>(
     () => ({ scenario: resolved.scenario, idea: resolved.idea, knobs: resolved.knobs }),
@@ -212,19 +277,30 @@ const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, live, fram
 
   return (
     <div
-      className={flashing ? 'wb-frame is-flash' : 'wb-frame'}
+      className={['wb-frame', flashing ? 'is-flash' : '', selected ? 'is-selected' : ''].filter(Boolean).join(' ')}
       data-frame
       data-frame-id={item.key}
       style={{ left: item.x, top: item.y, width: frame.width, height: LABEL_H + frame.height }}
     >
       <div className="wb-frame-head" style={{ height: LABEL_H }}>
         <span className="wb-frame-label">
-          {pin?.label ? <strong>{pin.label}</strong> : null}
+          {renaming ? (
+            <NameField name={item.name} onDone={(name) => actions.renamed(item.key, name)} />
+          ) : (
+            <strong data-frame-name>{item.name}</strong>
+          )}
           {overridden ? <span className="wb-env-tag" title="The environment changes this frame's data">env</span> : null}
           <span>{detail}</span>
           {resolved.warnings.length > 0 ? <span className="wb-frame-warn">Warning: {resolved.warnings.join('; ')}</span> : null}
         </span>
-        <span className="wb-frame-open" aria-hidden="true">Open</span>
+        {selected && !renaming ? (
+          <span className="wb-frame-tools">
+            <button type="button" tabIndex={-1} onClick={() => actions.rename(item.key)}>Rename</button>
+            <button type="button" tabIndex={-1} onClick={() => actions.duplicate(item.key)}>Duplicate</button>
+            <button type="button" tabIndex={-1} onClick={() => actions.remove(item.key)}>Delete</button>
+          </span>
+        ) : null}
+        <span className="wb-frame-open" data-frame-open>Open</span>
       </div>
       {/* inert: canvas frames take no input, and nothing inside them can take focus and scroll the canvas. */}
       <div className="wb-frame-body" style={{ top: LABEL_H, width: frame.width, height: frame.height }} inert>
@@ -237,9 +313,9 @@ const CanvasFrame = memo(function CanvasFrame({ item, proto, visible, live, fram
         ) : visible ? (
           <FrameStill
             screen={item.screen}
-            pinId={overridden ? undefined : pin?.id}
+            pinId={overridden ? undefined : item.stillId}
             title={proto.title}
-            label={pin?.label}
+            label={item.name}
             scenario={resolved.scenarioLabel}
           />
         ) : null}
@@ -267,6 +343,9 @@ interface CanvasItemsProps {
   input: InputOption;
   environment: Environment;
   flash: { key: string } | null;
+  selected: string | null;
+  renaming: string | null;
+  actions: FrameActions;
   /** Filled with this component's state setter, so the canvas can hand it a focus without re-rendering itself. */
   focusRef: { current: ((focus: Focus) => void) | null };
 }
@@ -275,7 +354,7 @@ interface CanvasItemsProps {
  * The frames. It owns the focus (culling and level of detail) and the mount queue, so a gesture that changes them
  * re-renders these frames and nothing above them.
  */
-const CanvasItems = memo(function CanvasItems({ layout, protoById, input, environment, flash, focusRef }: CanvasItemsProps) {
+const CanvasItems = memo(function CanvasItems({ layout, protoById, input, environment, flash, selected, renaming, actions, focusRef }: CanvasItemsProps) {
   useEffect(() => countRender());
   const [focus, setFocus] = useState<Focus | null>(null);
   const [mounted, setMountedState] = useState<ReadonlySet<string>>(() => new Set());
@@ -334,6 +413,9 @@ const CanvasItems = memo(function CanvasItems({ layout, protoById, input, enviro
             input={input}
             environment={environment}
             flashing={flash?.key === item.key}
+            selected={selected === item.key}
+            renaming={renaming === item.key}
+            actions={actions}
           />
         );
       })}
@@ -341,21 +423,28 @@ const CanvasItems = memo(function CanvasItems({ layout, protoById, input, enviro
   );
 });
 
-export function Canvas({ prototypes, layout, view, onView, command, onOpen, input, environment, flash }: CanvasProps) {
+export function Canvas({ prototypes, layout, view, onView, command, onOpen, input, environment, flash, onAdd, onMove, onRename, onRemove }: CanvasProps) {
   useEffect(() => countRender());
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const worldRef = useRef<HTMLDivElement | null>(null);
   const zoomRef = useRef<HTMLDivElement | null>(null);
   const focusRef = useRef<((focus: Focus) => void) | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const [selected, setSelected] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   // Read by the event handlers, which must see the latest view and cursor without re-subscribing. The view is
   // the one the gesture is at, which can be ahead of the view React has; it is set only by the gesture, by a
   // discrete change, or when the prop changes.
-  const live = useRef({ view, size, layout, onView, onOpen, cursor: null as { x: number; y: number } | null });
+  const live = useRef({ view, size, layout, onView, onOpen, onAdd, onMove, onRename, onRemove, selected, cursor: null as { x: number; y: number } | null });
   live.current.size = size;
   live.current.layout = layout;
   live.current.onView = onView;
   live.current.onOpen = onOpen;
+  live.current.onAdd = onAdd;
+  live.current.onMove = onMove;
+  live.current.onRename = onRename;
+  live.current.onRemove = onRemove;
+  live.current.selected = selected;
   const focusTimer = useRef(0);
   const settleTimer = useRef(0);
   const paintFrame = useRef(0);
@@ -458,13 +547,28 @@ export function Canvas({ prototypes, layout, view, onView, command, onOpen, inpu
     };
   }, []);
 
-  // The top bar's Zoom and Screens menus: fit, zoom around the centre, or put a row at the top of the viewport.
+  /** Adds a copy of a frame, or a new one, where nothing sits yet, and selects it. */
+  const place = useCallback((source: Omit<CanvasItem, 'key' | 'x' | 'y'>, x: number, y: number) => {
+    const { items, frame } = live.current.layout;
+    let px = snap(x);
+    let py = snap(y);
+    while (items.some((i) => i.x === px && i.y === py)) {
+      px += CASCADE;
+      py += CASCADE;
+    }
+    const item: CanvasItem = { ...source, key: newId('frame'), x: px, y: py };
+    live.current.onAdd(item);
+    setSelected(item.key);
+    return item;
+  }, []);
+
+  // The top bar's Zoom and Add menus: fit, zoom around the centre, or a new frame at the centre of the view.
   useEffect(() => {
     if (!command) return;
     const { view: v, size: s, layout: l } = live.current;
     if (!v || !s.w || !s.h) return;
     if (command.kind === 'fit') {
-      setViewNow(fitView(l.width, l.height, s.w, s.h));
+      setViewNow(fitView(l.bounds, s.w, s.h));
     } else if (command.kind === 'zoom') {
       const z = clamp(command.z, MIN_ZOOM, MAX_ZOOM);
       const cx = s.w / 2;
@@ -472,15 +576,40 @@ export function Canvas({ prototypes, layout, view, onView, command, onOpen, inpu
       const k = z / v.z;
       setViewNow({ z, x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k });
     } else {
-      const row = l.rows.find((r) => r.screen === command.screen);
-      if (row) setViewNow({ z: v.z, x: ROW_MARGIN_PX - row.x * v.z, y: ROW_MARGIN_PX - row.y * v.z });
+      const wx = (s.w / 2 - v.x) / v.z;
+      const wy = (s.h / 2 - v.y) / v.z;
+      place(command.frame, wx - l.frame.width / 2, wy - (LABEL_H + l.frame.height) / 2);
     }
-  }, [command, setViewNow]);
+  }, [command, setViewNow, place]);
+
+  // Frames that left the page (deleted, or another page) lose the selection.
+  useEffect(() => {
+    if (selected && !layout.items.some((i) => i.key === selected)) setSelected(null);
+    if (renaming && !layout.items.some((i) => i.key === renaming)) setRenaming(null);
+  }, [layout, selected, renaming]);
+
+  const actions = useMemo<FrameActions>(
+    () => ({
+      rename: (key) => setRenaming(key),
+      renamed: (key, name) => {
+        setRenaming(null);
+        if (name !== null) live.current.onRename(key, name);
+      },
+      duplicate: (key) => {
+        const source = live.current.layout.items.find((i) => i.key === key);
+        if (source) place({ screen: source.screen, spec: source.spec, name: `${source.name} copy`, stillId: source.stillId }, source.x + CASCADE, source.y + CASCADE);
+      },
+      remove: (key) => {
+        live.current.onRemove(key);
+      },
+    }),
+    [place]
+  );
 
   // The first time the canvas has a size and no view yet, show everything.
   useEffect(() => {
     if (view || !size.w || !size.h) return;
-    setViewNow(fitView(layout.width, layout.height, size.w, size.h));
+    setViewNow(fitView(layout.bounds, size.w, size.h));
   }, [view, size, layout, setViewNow]);
 
   // Trackpad and wheel. Two fingers pan, Shift pans sideways, ⌘ or Ctrl with the wheel (and a pinch, which browsers
@@ -522,7 +651,7 @@ export function Canvas({ prototypes, layout, view, onView, command, onOpen, inpu
 
     const fit = () => {
       const { size: s, layout: l } = live.current;
-      if (s.w && s.h) setViewNow(fitView(l.width, l.height, s.w, s.h));
+      if (s.w && s.h) setViewNow(fitView(l.bounds, s.w, s.h));
     };
     const zoomBy = (factor: number) => {
       const { view: v, size: s } = live.current;
@@ -585,9 +714,37 @@ export function Canvas({ prototypes, layout, view, onView, command, onOpen, inpu
     };
   }, [setViewNow]);
 
-  // Dragging the canvas pans it, whether the press is on empty canvas or on a frame. A press that stays within
-  // DRAG_THRESHOLD_PX of where it began and is released is a click: it opens the frame it began on, if any.
-  // Space held makes a press on a frame pan too, and never opens it.
+  // Keys for the selected frame: Delete or Backspace removes it, Enter or F2 renames it, ⌘D or Ctrl+D copies it,
+  // Escape lets go of it.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      const key = live.current.selected;
+      if (!key) return;
+      if ((e.key === 'd' || e.key === 'D') && (e.metaKey || e.ctrlKey) && !e.altKey) {
+        e.preventDefault();
+        actions.duplicate(key);
+      } else if (e.metaKey || e.ctrlKey || e.altKey) {
+        return;
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        actions.remove(key);
+      } else if (e.key === 'Enter' || e.key === 'F2') {
+        e.preventDefault();
+        setRenaming(key);
+      } else if (e.key === 'Escape') {
+        setSelected(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [actions]);
+
+  // A press on a frame's label line picks the frame up: it moves with the pointer, and a press that stays put selects
+  // it (a second one renames it, and one on "Open" opens it). A press anywhere else pans the canvas, whether it is on
+  // empty canvas or on a frame's body; if it stays within DRAG_THRESHOLD_PX of where it began and is released, it is
+  // a click: it opens the frame it began on, if any. Space held makes any press pan, and never opens.
   const pan = useRef<{
     x: number;
     y: number;
@@ -596,16 +753,24 @@ export function Canvas({ prototypes, layout, view, onView, command, onOpen, inpu
     pointerId: number;
     frameKey?: string;
     moved: boolean;
+    /** Set when the press is on a frame's label line: the frame being carried. */
+    carry?: { el: HTMLElement; x: number; y: number; open: boolean };
   } | null>(null);
+  const lastHeadClick = useRef<{ key: string; at: number } | null>(null);
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     const v = live.current.view;
     if (!v || e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest('button, input')) return;
     const spaceHeld = e.currentTarget.classList.contains('is-space');
-    const frameKey = target.closest<HTMLElement>('[data-frame-id]')?.dataset.frameId;
+    const frameEl = target.closest<HTMLElement>('[data-frame-id]');
+    const frameKey = frameEl?.dataset.frameId;
+    const onHead = !!target.closest('.wb-frame-head');
+    const item = frameKey ? live.current.layout.items.find((i) => i.key === frameKey) : undefined;
+    const carry = !spaceHeld && onHead && frameEl && item ? { el: frameEl, x: item.x, y: item.y, open: !!target.closest('[data-frame-open]') } : undefined;
+    if (!spaceHeld) setSelected(onHead && frameKey ? frameKey : null);
     e.currentTarget.setPointerCapture(e.pointerId);
-    e.currentTarget.classList.add('is-panning');
+    e.currentTarget.classList.add(carry ? 'is-carrying' : 'is-panning');
     pan.current = {
       x: e.clientX,
       y: e.clientY,
@@ -614,6 +779,7 @@ export function Canvas({ prototypes, layout, view, onView, command, onOpen, inpu
       pointerId: e.pointerId,
       frameKey: frameKey && !spaceHeld ? frameKey : undefined,
       moved: false,
+      carry,
     };
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -622,22 +788,63 @@ export function Canvas({ prototypes, layout, view, onView, command, onOpen, inpu
     const v = live.current.view;
     if (!p || !v) return;
     if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_THRESHOLD_PX) p.moved = true;
+    if (p.carry) {
+      // The element moves now; the board hears of it when the pointer is released.
+      if (p.moved) {
+        p.carry.el.style.left = `${p.carry.x + (e.clientX - p.x) / v.z}px`;
+        p.carry.el.style.top = `${p.carry.y + (e.clientY - p.y) / v.z}px`;
+      }
+      return;
+    }
     gesture({ z: v.z, x: p.baseX + e.clientX - p.x, y: p.baseY + e.clientY - p.y });
   };
   const endPan = (e: ReactPointerEvent<HTMLDivElement>) => {
     const p = pan.current;
     if (!p) return;
     pan.current = null;
-    e.currentTarget.classList.remove('is-panning');
+    e.currentTarget.classList.remove('is-panning', 'is-carrying');
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    const { layout: l, onOpen: open, onMove: move } = live.current;
+    const v = live.current.view;
+    if (p.carry && p.frameKey) {
+      const key = p.frameKey;
+      if (e.type === 'pointerup' && p.moved && v) {
+        const x = snap(p.carry.x + (e.clientX - p.x) / v.z);
+        const y = snap(p.carry.y + (e.clientY - p.y) / v.z);
+        p.carry.el.style.left = `${x}px`;
+        p.carry.el.style.top = `${y}px`;
+        move(key, x, y);
+        lastHeadClick.current = null;
+        return;
+      }
+      // Cancelled or never moved: the frame is where the board has it.
+      p.carry.el.style.left = `${p.carry.x}px`;
+      p.carry.el.style.top = `${p.carry.y}px`;
+      if (e.type !== 'pointerup') return;
+      const item = l.items.find((i) => i.key === key);
+      const proto = item ? protoById.get(item.screen) : undefined;
+      if (p.carry.open && item && proto) {
+        settle();
+        open(item.key, item.screen, frameSpecOf(proto, item.spec));
+        return;
+      }
+      const now = e.timeStamp;
+      const last = lastHeadClick.current;
+      if (last && last.key === key && now - last.at < DOUBLE_CLICK_MS) {
+        lastHeadClick.current = null;
+        setRenaming(key);
+      } else {
+        lastHeadClick.current = { key, at: now };
+      }
+      return;
+    }
     if (e.type !== 'pointerup' || p.moved || !p.frameKey) return;
-    const { layout: l, onOpen: open } = live.current;
     const item = l.items.find((i) => i.key === p.frameKey);
     const proto = item ? protoById.get(item.screen) : undefined;
     if (item && proto) {
       // The view the overview returns to is the one on screen, so it is handed up before the frame opens.
       settle();
-      open(item.key, item.screen, frameSpecOf(proto, item.pin));
+      open(item.key, item.screen, frameSpecOf(proto, item.spec));
     }
   };
 
@@ -657,13 +864,21 @@ export function Canvas({ prototypes, layout, view, onView, command, onOpen, inpu
     >
       {view ? (
         <div ref={worldRef} className="wb-world">
-          {layout.rows.map((row) => (
-            <h2 key={row.screen} className="wb-row-title" style={{ left: row.x, top: row.y }}>
-              {row.title}
-            </h2>
-          ))}
-          <CanvasItems layout={layout} protoById={protoById} input={input} environment={environment} flash={flash} focusRef={focusRef} />
+          <CanvasItems
+            layout={layout}
+            protoById={protoById}
+            input={input}
+            environment={environment}
+            flash={flash}
+            selected={selected}
+            renaming={renaming}
+            actions={actions}
+            focusRef={focusRef}
+          />
         </div>
+      ) : null}
+      {view && layout.items.length === 0 ? (
+        <div className="wb-canvas-empty">This page is empty. Use Add in the top bar to put a screen on it.</div>
       ) : null}
       {view ? <div ref={zoomRef} className="wb-canvas-zoom" /> : null}
     </div>

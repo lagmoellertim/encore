@@ -1,23 +1,33 @@
-import { useEffect, useMemo, useState, useCallback, useContext } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ScopeProvider, useAction } from '../../input';
-import { StageSizeContext } from '../../design-system';
+import { StageSizeContext } from '../../design-system/encore';
 import { useSource } from '../../lib/source';
-import { computeSingLayout, type LaneMode, type LayoutPart, type LayoutSinger } from './singLayout';
-import { HighwayCanvas } from './HighwayCanvas';
-import { SingHud } from './SingHud';
-import { SingLyrics } from './SingLyrics';
-import { SongOverview } from './SongOverview';
+import { computeSingLayout } from './singLayout';
 import { VideoBackdrop } from './VideoBackdrop';
-import { SingPause } from './SingPause';
+import type { LaneMode, LayoutPart, LayoutSinger } from './singLayout';
 import type { SingSong, SingSongSummary, SingTimelineModel } from './singModel';
 import type { AutoPauseState, SingSource } from './singSource';
+import { cx } from '../../design-system/encore';
+import { HighwayCanvas } from './HighwayCanvas';
+import { SingLyrics } from './SingLyrics';
+import { ScoreBar, SkipOffer, SongOverview, SongTitle } from './SingHud';
+import { SingPause } from './SingPause';
+import './sing.css';
 
-/**
- * The Sing screen as a View (doc-4, bd-p2.30.7). It draws the song from props and a SingSource and
- * reports each player action through a callback. It reaches no IPC, services, shell state or settings,
- * so the workbench can show it with scripted data. The container (SingScreen) runs the session and
- * the settings. Focus and input live here, as they always did.
+/*
+ * The Sing screen as a View (doc-4), in Encore's language (2026-11-14). It draws from props and a SingSource and
+ * reports each player action through a callback; it reaches no IPC, services, shell state or settings. It keeps
+ * singLayout, the timing and the input: pause on
+ * Menu, B or Space, ◀ ▶ seek 5 s, A skips an intro, break or outro. What changes is the drawing: Encore's
+ * highway, score pills, overview, lyrics and pause menu.
+ *
+ * The singing screen has no grain and no song colour (2026-11-14): with the cover art gone there is nothing for
+ * the colour to refer to, so the stage is plain warm black (or the video) and everything sung is ivory. Lanes are
+ * combined (one per part, its singers sharing it) or split (one per singer), the game's laneMode.
  */
+
+/** 'video' shows the song's video, or its blurred cover when the song has none. */
+export type EncoreSingBackdrop = 'video' | 'cover' | 'stage';
 
 export interface SingViewProps {
   summary: SingSongSummary;
@@ -56,12 +66,16 @@ export interface SingViewProps {
   /** Quit to library without saving. */
   onQuit: () => void;
   onGuideVocalChange: (vol: number) => void;
+  /** What is behind the lanes: the song's video (its blurred cover when there is none) or Encore's plain stage. */
+  backdrop?: EncoreSingBackdrop;
+  /** Hold every motion (a canvas frame). */
+  still?: boolean;
 }
 
 const STAGE_W = 1920;
 const STAGE_H = 1080;
 
-/** Measures the stage the way Stage scales it: the box in the workbench, the window in the app. */
+/** The stage the way Stage scales it: the box in the workbench, the window in the app (as SingView measures it). */
 function useStageDimensions() {
   const box = useContext(StageSizeContext);
   const measure = () => {
@@ -70,205 +84,146 @@ function useStageDimensions() {
     const scale = Math.min(w / STAGE_W, h / STAGE_H) || 1;
     return { width: w / scale, height: h / scale };
   };
-  const [dimensions, setDimensions] = useState(measure);
-
+  const [dims, setDims] = useState(measure);
   useEffect(() => {
+    setDims(measure());
     if (box) return;
-    const handleResize = () => {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      if (!w || !h) return;
-      const scale = Math.min(w / STAGE_W, h / STAGE_H);
-      setDimensions({ width: w / scale, height: h / scale });
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    const onResize = () => setDims(measure());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [box?.width, box?.height]);
-
-  return dimensions;
+  return dims;
 }
 
-export function SingView({
-  summary,
-  song,
-  timeline,
-  parts,
-  singers,
-  laneMode,
-  source,
-  missingMics,
-  videoStreamUrl,
-  videoEnabled,
-  reduceMotion,
-  showRatings,
-  keyShift,
-  isPaused,
-  autoPauseState,
-  countUntilMs,
-  hasVocals,
-  guideVocalVolume,
-  onPause,
-  onResume,
-  onSeek,
-  onFinish,
-  onRestart,
-  onQuit,
-  onGuideVocalChange,
-}: SingViewProps) {
-  const dimensions = useStageDimensions();
+export function SingView(props: SingViewProps) {
+  const {
+    summary,
+    song,
+    timeline,
+    parts,
+    singers,
+    laneMode,
+    source,
+    missingMics,
+    videoStreamUrl,
+    videoEnabled,
+    reduceMotion,
+    showRatings,
+    keyShift,
+    isPaused,
+    autoPauseState,
+    countUntilMs,
+    hasVocals,
+    guideVocalVolume,
+    onPause,
+    onResume,
+    onSeek,
+    onFinish,
+    onRestart,
+    onQuit,
+    onGuideVocalChange,
+    backdrop = 'video',
+    still,
+  } = props;
+  const dims = useStageDimensions();
   const positionMs = useSource(source.position);
   const durationMs = useSource(source.duration);
 
   const layout = useMemo(
-    () =>
-      computeSingLayout({
-        parts,
-        singers,
-        laneMode,
-        stageWidth: dimensions.width,
-        stageHeight: dimensions.height,
-      }),
-    [parts, singers, laneMode, dimensions]
+    () => computeSingLayout({ parts, singers, laneMode, stageWidth: dims.width, stageHeight: dims.height }),
+    [parts, singers, laneMode, dims]
   );
 
-  // The count-in is 3 s long, so it never shows more than 3: a playhead reported a moment
-  // before the seek target (or a tick from before the seek) used to show a 4.
-  const countRemaining = countUntilMs
-    ? Math.min(3, Math.max(0, Math.ceil((countUntilMs - positionMs) / 1000)))
-    : 0;
+  const countRemaining = countUntilMs ? Math.min(3, Math.max(0, Math.ceil((countUntilMs - positionMs) / 1000))) : 0;
 
-  // Skip handling
-  const activeGap = useMemo(() => {
-    if (!timeline?.gaps) return null;
-    return (
-      timeline.gaps.find(
-        (g) =>
-          positionMs >= g.start_ms &&
-          positionMs < g.end_ms &&
-          (g.kind === 'outro' || g.end_ms - positionMs > 4000)
-      ) || null
-    );
-  }, [timeline, positionMs]);
-
-  const handleSkip = useCallback(() => {
+  const activeGap = useMemo(
+    () =>
+      timeline?.gaps.find(
+        (g) => positionMs >= g.start_ms && positionMs < g.end_ms && (g.kind === 'outro' || g.end_ms - positionMs > 4000)
+      ) ?? null,
+    [timeline, positionMs]
+  );
+  const skip = useCallback(() => {
     if (!activeGap) return;
-    if (activeGap.kind === 'outro') {
-      onFinish();
-    } else {
-      onSeek(activeGap.landing_ms ?? activeGap.end_ms - 3000);
-    }
+    if (activeGap.kind === 'outro') onFinish();
+    else onSeek(activeGap.landing_ms ?? activeGap.end_ms - 3000);
   }, [activeGap, onFinish, onSeek]);
 
-  // Input actions during singing (when not paused)
+  const firstLineMs = useMemo(() => {
+    let min: number | null = null;
+    for (const p of song.parts) for (const l of p.lines) if (l.notes.length > 0 && (min === null || l.start_ms < min)) min = l.start_ms;
+    return min;
+  }, [song]);
+  const showTitle = positionMs < 4000 && (firstLineMs === null || firstLineMs - positionMs > 1000);
+
+  const overlayOpen = isPaused || autoPauseState != null;
+  const canSkip = !overlayOpen && Boolean(activeGap);
+
   useAction('pause', () => onPause(), { scope: 'sing' });
   useAction('menu', () => onPause(), { scope: 'sing' });
   useAction('back', () => onPause(), { scope: 'sing' });
-
-  const isOverlayOpen = isPaused || autoPauseState != null;
-
-  // Keyboard Space key pauses during song
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === ' ' || e.key === 'Space') {
-        if (!isPaused && !autoPauseState) {
-          e.preventDefault();
-          onPause();
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPaused, autoPauseState, onPause]);
-
   useAction(
     'move',
     (dir) => {
-      if (dir === 'left') {
-        onSeek(Math.max(0, positionMs - 5000));
-      } else if (dir === 'right') {
-        onSeek(Math.min(durationMs, positionMs + 5000));
-      }
+      if (dir === 'left') onSeek(Math.max(0, positionMs - 5000));
+      else if (dir === 'right') onSeek(Math.min(durationMs, positionMs + 5000));
     },
     { scope: 'sing' }
   );
-
-  const isSkipAllowed = !isOverlayOpen && Boolean(activeGap);
-
-  useAction(
-    'confirm',
-    () => {
-      if (isSkipAllowed) {
-        handleSkip();
+  useAction('confirm', () => canSkip && skip(), { scope: 'sing' });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key === ' ' || e.key === 'Space') && !overlayOpen) {
+        e.preventDefault();
+        onPause();
       }
-    },
-    { scope: 'sing' }
-  );
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [overlayOpen, onPause]);
+
+  const motionless = still || reduceMotion;
 
   return (
-    <ScopeProvider name={isOverlayOpen ? 'sing-pause' : 'sing'}>
+    <ScopeProvider name={overlayOpen ? 'sing-pause' : 'sing'}>
       <div
         data-screen="sing"
-        className="relative w-full h-full overflow-hidden select-none bg-[#07051A]"
+        className={cx('enc encs', motionless && 'is-still', `is-${backdrop}`, overlayOpen && 'is-paused')}
+        data-bg="plain"
       >
-        {/* Video or Blurred Cover Backdrop */}
-        <VideoBackdrop
-          summary={summary}
-          videoStreamUrl={videoStreamUrl}
-          isPlaying={!isPaused}
-          clock={source.clock}
-          videoEnabled={videoEnabled}
-          reduceMotion={reduceMotion}
-        />
+        {backdrop !== 'stage' ? (
+          <div className="encs-backdrop">
+            <VideoBackdrop
+              summary={summary}
+              videoStreamUrl={backdrop === 'video' ? videoStreamUrl : null}
+              isPlaying={!isPaused}
+              clock={source.clock}
+              videoEnabled={videoEnabled && backdrop === 'video'}
+              reduceMotion={motionless}
+            />
+            <div className="encs-veil" />
+          </div>
+        ) : null}
 
-        {/* Highway Canvas: lanes, notes, pointers */}
-        <HighwayCanvas
-          layout={layout}
-          song={song}
-          source={source}
-          missingMics={missingMics}
-          keyShift={keyShift}
-          reduceMotion={reduceMotion}
-        />
-
-        {/* Lyrics */}
+        <HighwayCanvas layout={layout} song={song} source={source} missingMics={missingMics} keyShift={keyShift} reduceMotion={motionless} />
         <SingLyrics layout={layout} song={song} source={source} timeline={timeline} />
+        <SongOverview layout={layout} song={song} source={source} onSeek={onSeek} />
+        <ScoreBar layout={layout} source={source} missingMics={missingMics} showRatings={showRatings} />
+        <SongTitle summary={summary} shown={showTitle} />
+        {canSkip && activeGap ? <SkipOffer gap={activeGap} onSkip={skip} /> : null}
 
-        {/* Song Overview strip */}
-        <SongOverview layout={layout.overview} song={song} source={source} onSeek={onSeek} />
-
-        {/* HUD: Score bar, Time chip, Title, Skip button */}
-        <SingHud
-          layout={layout}
-          summary={summary}
-          song={song}
-          source={source}
-          missingMics={missingMics}
-          timeline={timeline}
-          isPaused={isOverlayOpen}
-          onSkip={isSkipAllowed ? handleSkip : undefined}
-          showRatings={showRatings}
-          reduceMotion={reduceMotion}
-        />
-
-        {/* Count-in over first lane */}
-        {countRemaining > 0 && !isOverlayOpen ? (
+        {countRemaining > 0 && !overlayOpen ? (
           <div
-            className="absolute left-0 w-full text-center pointer-events-none select-none z-30 font-display font-extrabold text-[220px] text-[#F5F2FA] leading-none drop-shadow-[0_6px_40px_rgba(13,11,20,0.75)]"
-            style={{
-              top: Math.max(
-                160,
-                (layout.lanes[0]?.y ?? 160) + ((layout.lanes[0]?.h ?? 300) - 220) / 2
-              ),
-            }}
+            className="encs-count"
+            style={{ top: Math.max(160, (layout.lanes[0]?.y ?? 160) + ((layout.lanes[0]?.h ?? 300) - 220) / 2) }}
             aria-live="polite"
           >
             {countRemaining}
           </div>
         ) : null}
 
-        {/* Pause Menu & Auto-pause Dialog */}
-        {isOverlayOpen ? (
+        {overlayOpen ? (
           <SingPause
             summary={summary}
             autoPauseState={autoPauseState}

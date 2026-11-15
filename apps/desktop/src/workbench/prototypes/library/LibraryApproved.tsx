@@ -2,8 +2,11 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { LibraryView, type LibraryViewData } from '../../../components/library/LibraryView';
 import type { SongSummary } from '../../../lib/libraryTypes';
 import { createSource } from '../../../lib/source';
+import type { ScreenSlots } from '../../../design-system/encore';
+import { useFramePaused } from '../../paused';
 import {
   defaultSort,
+  matchSongs,
   orderSongs,
   randomIndex,
   sectionsOf,
@@ -35,7 +38,25 @@ function log(name: string, detail?: unknown) {
 
 type FocusRequest = LibraryViewData['focusRequest'];
 
-export function LibraryApproved({ songs, recent, scanning, shelf: startShelf, sort: startSort }: LibraryScenarioProps) {
+export function LibraryApproved({
+  songs,
+  recent,
+  scanning,
+  shelf: startShelf,
+  sort: startSort,
+  active,
+  frame,
+  onSing,
+}: LibraryScenarioProps & {
+  /** False while Get Ready has the input (the song stage journey). */
+  active?: boolean;
+  /** Draws into the song stage's frame (the journey). */
+  frame?: ScreenSlots;
+  /** Replaces the logged Sing (the journey moves on to Get Ready). */
+  onSing?: (song: SongSummary) => void;
+}) {
+  const still = useFramePaused();
+  const [query, setQuery] = useState('');
   // A still preview level: the workbench plays no audio.
   const progress = useMemo(() => createSource(0.3), []);
   const [favorites, setFavorites] = useState<string[]>(() => songs.filter((s) => s.is_favorite).map((s) => s.id));
@@ -72,6 +93,9 @@ export function LibraryApproved({ songs, recent, scanning, shelf: startShelf, so
     previewPlaying: false,
     initialFocus: { index: 0, col: 0, scrollOffset: 0 },
     focusRequest,
+    searchResults: query ? matchSongs(songs, query) : [],
+    recentSearches: [...new Set(songs.map((x) => x.artist.split(/\s+/)[0]).filter((w) => w.length > 2))].slice(0, 3),
+    librarySize: songs.length,
   };
 
   return (
@@ -90,7 +114,7 @@ export function LibraryApproved({ songs, recent, scanning, shelf: startShelf, so
       onFocusChange={() => {}}
       onVisibleChange={() => {}}
       onFastScrollChange={() => {}}
-      onSing={(song) => log('sing', song.id)}
+      onSing={(song) => (onSing ? onSing(song) : log('sing', song.id))}
       onToggleFavorite={(song) => {
         const on = !song.is_favorite;
         setFavorites((prev) => (on ? [...prev, song.id] : prev.filter((id) => id !== song.id)));
@@ -100,8 +124,21 @@ export function LibraryApproved({ songs, recent, scanning, shelf: startShelf, so
         const current = currentSongId ? ordered.findIndex((s) => s.id === currentSongId) : null;
         return randomIndex(ordered.length, current === -1 ? null : current);
       }}
-      onOpenSearch={() => log('open search')}
       onOpenSettings={() => log('open settings')}
+      onSearch={setQuery}
+      onPickSearchResult={(song) => {
+        // Shown on All songs, as the app's container does.
+        const all = orderSongs(shelfSongs(input, 'All songs'), shelf === 'All songs' ? currentSort : defaultSort('All songs'));
+        if (shelf !== 'All songs') {
+          setShelf('All songs');
+          setSort(defaultSort('All songs'));
+        }
+        tokenRef.current += 1;
+        setFocusRequest({ index: Math.max(0, all.findIndex((x) => x.id === song.id)), scrollOffset: 0, token: tokenRef.current });
+      }}
+      still={still}
+      active={active}
+      frame={frame}
     />
   );
 }

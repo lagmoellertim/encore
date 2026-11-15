@@ -7,9 +7,11 @@ import { useMockLevel } from '../../scenarios';
 import { addSlot } from '../../mock/getReady';
 import { LONG_NAME, micsWith } from '../../environment';
 import { GET_READY_SCENARIOS } from './scenarios';
+import { GetReadyEncoreToSing } from './GetReadyEncoreToSing';
 
 /*
- * Get Ready (bd-p2.30.4): the View is the screen's Approved entry. This holder stands in for the container:
+ * Get Ready (bd-p2.30.4): the View is the screen's Approved entry. Encore (2026-11-14) is the new UI concept's Get
+ * Ready (GetReadyEncore.tsx). For Approved, this holder stands in for the container:
  * moving a slot, removing one and picking a singer update the scenario's state, so the result shows. The
  * other callbacks log the call, or update the state where the screen would stay on this screen.
  */
@@ -82,7 +84,14 @@ registerPrototype<GetReadyData>({
   title: 'Get Ready',
   flowOrder: 2,
   scenarios: GET_READY_SCENARIOS,
-  ideas: [],
+  ideas: [
+    {
+      id: 'encore-to-sing',
+      label: 'Encore, into Sing',
+      component: GetReadyEncoreToSing,
+      knobs: [{ id: 'lanes', label: 'Sing lanes', kind: 'select', options: ['combined', 'split'], default: 'combined' }],
+    },
+  ],
   approved: GetReadyApproved,
   environment: (props, env) => {
     const mics = micsWith(props.mics, env);

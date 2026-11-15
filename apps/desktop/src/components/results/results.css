@@ -1,0 +1,57 @@
+/* Encore Results: the song card, each part's standings, the bench. Px at 1920×1080. */
+
+.encr { padding: 48px 96px 44px; display: flex; flex-direction: column; gap: 32px; }
+.encr-main { flex: 1; min-height: 0; display: flex; gap: 48px; }
+
+/* The song card, as on Get Ready */
+.encr-card { width: 440px; flex: none; padding: 24px; border-radius: var(--enc-r-card); background: var(--song); color: var(--enc-ink); display: flex; flex-direction: column; gap: 18px; animation: encr-card-in 0.6s var(--enc-camera) both; }
+@keyframes encr-card-in { from { opacity: 0; translate: -40px 0; } }
+.encr-card > img, .encr-cover-none { display: block; width: 392px; height: 392px; border-radius: var(--enc-r-l); object-fit: cover; background: var(--enc-on-song-veil); }
+.encr-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.encr-overline { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.encr-standings .encr-overline { color: var(--enc-text-3); }
+.encr-title { margin: 4px 0 0; font-family: var(--enc-display); font-size: 44px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.04; }
+.encr-artist { font-family: var(--enc-display); font-size: 24px; font-weight: 500; }
+.encr-together { margin-top: auto; padding: 16px 20px; border-radius: var(--enc-r-l); background: var(--enc-on-song-veil); display: flex; align-items: baseline; justify-content: space-between; }
+.encr-together b { font-family: var(--enc-display); font-size: 40px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+
+/* Standings */
+.encr-standings { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.encr-head h1 { margin: 0; font-family: var(--enc-display); font-size: 56px; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
+.encr-parts { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 22px; }
+.encr-parts.is-parts { flex-direction: row; gap: 28px; }
+.encr-part { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.encr-rows { display: flex; flex-direction: column; gap: 10px; }
+
+.encr-row {
+  position: relative; display: flex; align-items: center; gap: 20px; min-height: 96px; padding: 12px 28px 12px 20px;
+  border-radius: var(--enc-r-xl); background: var(--enc-raised); outline: 3px solid transparent; outline-offset: 3px;
+  transition: outline-color 0.15s ease; animation: encr-rise 0.6s var(--enc-ease-out) both;
+}
+@keyframes encr-rise { from { opacity: 0; translate: 0 26px; } }
+.encr-rows.is-dense .encr-row { min-height: 74px; }
+.encr-row.is-focus { outline-color: var(--enc-ivory); }
+.encr-row.is-unscored { opacity: 0.45; }
+/* The winner: lifted onto the mic's colour edge and a warmer surface */
+.encr-row.is-leader { background: var(--enc-raised-2); box-shadow: inset 6px 0 0 var(--mic); animation-name: encr-rise, encr-pop; animation-duration: 0.6s, 0.5s; animation-delay: inherit, 1.5s; }
+@keyframes encr-pop { 50% { scale: 1.02; } }
+.encr-rank { width: 52px; flex: none; text-align: center; font-family: var(--enc-display); font-size: 44px; font-weight: 800; letter-spacing: -0.04em; color: var(--enc-text-3); font-variant-numeric: tabular-nums; }
+.encr-row.is-leader .encr-rank { color: var(--enc-ivory); }
+.encr-mic { width: 48px; height: 48px; flex: none; border-radius: 50%; background: var(--mic); color: var(--enc-ink); display: inline-flex; align-items: center; justify-content: center; font-family: var(--enc-display); font-size: 22px; font-weight: 800; }
+.encr-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.encr-name-line { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.encr-name { font-family: var(--enc-display); font-size: 28px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.encr-name.is-anon { color: var(--enc-text-3); }
+.encr-add { font-size: 15px; font-weight: 700; color: var(--enc-ivory); padding: 4px 12px; border-radius: var(--enc-r-pill); background: var(--enc-raised-2); white-space: nowrap; }
+.encr-flag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: var(--enc-r-pill); background: #ffc23d; color: var(--enc-ink); font-size: 14px; font-weight: 800; white-space: nowrap; }
+.encr-line { display: flex; gap: 18px; font-size: 16px; font-weight: 500; color: var(--enc-text-3); }
+.encr-golden { display: inline-flex; align-items: center; gap: 5px; color: #ffc23d; font-weight: 700; }
+.encr-bar { display: block; height: 5px; border-radius: 3px; background: var(--enc-rule); overflow: hidden; margin-top: 4px; max-width: 520px; }
+.encr-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--mic); }
+.encr-score { flex: none; min-width: 150px; text-align: right; font-family: var(--enc-display); font-size: 48px; font-weight: 800; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+.encr-rows.is-dense .encr-score { font-size: 38px; }
+.encr-parts.is-parts .encr-score { font-size: 38px; min-width: 120px; }
+.encr-parts.is-parts .encr-name { font-size: 24px; }
+
+/* The bench: Sing again and the one ivory button */
+.encr-bench { display: flex; justify-content: flex-end; gap: 14px; }

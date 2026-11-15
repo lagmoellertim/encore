@@ -14,7 +14,7 @@ const MEASURE = `
     const cls = typeof el.className === 'string' ? el.className.split(' ')[0] : el.tagName.toLowerCase();
     return name ? cls + ' "' + name + '"' : cls;
   };
-  const isOuter = (el) => el === document.body || el === document.documentElement || el.classList.contains('ah-stage') || el.classList.contains('ah-stage-frame');
+  const isOuter = (el) => el === document.body || el === document.documentElement || el.classList.contains('enc-stage') || el.classList.contains('enc-stage-frame');
   const clipper = (el) => {
     for (let p = el.parentElement; p && !isOuter(p); p = p.parentElement) {
       const s = getComputedStyle(p);
@@ -22,7 +22,7 @@ const MEASURE = `
     }
     return null;
   };
-  const root = document.querySelector('.ah-stage') || document.body;
+  const root = document.querySelector('.enc-stage') || document.body;
   const stage = root.getBoundingClientRect();
   const left = Math.max(0, stage.left), top = Math.max(0, stage.top), right = Math.min(W, stage.right), bottom = Math.min(H, stage.bottom);
 
@@ -72,9 +72,9 @@ const MEASURE = `
     }
   }
 
-  const isGallery = Boolean(root.querySelector('.ah-screen-title')?.textContent?.toLowerCase().includes('gallery'));
-  const focused = [...root.querySelectorAll('.ah-focused')].filter(shown);
-  if (!isGallery && focused.length > 1) problems.push('More than one focus ring: ' + focused.map(describe).join(', '));
+  // Encore marks the one element with pad focus with data-focus.
+  const focused = [...root.querySelectorAll('[data-focus]')].filter(shown);
+  if (focused.length > 1) problems.push('More than one focus ring: ' + focused.map(describe).join(', '));
   for (const el of focused) {
     // The ring is an outline, often on a child, and bounding boxes leave outlines out.
     for (const ringEl of [el, ...el.querySelectorAll('*')]) {
@@ -94,7 +94,7 @@ const MEASURE = `
     }
   }
 
-  const clicks = [...root.querySelectorAll('.ah-glyph')].filter((g) => shown(g) && (g.textContent || '').trim() === 'Click');
+  const clicks = [...root.querySelectorAll('.enc-glyph')].filter((g) => shown(g) && (g.textContent || '').trim() === 'Click');
   if (clicks.length) problems.push('Mouse hints show a "Click" badge instead of plain labels: ' + clicks.length + ' badges');
   return problems;
 `;

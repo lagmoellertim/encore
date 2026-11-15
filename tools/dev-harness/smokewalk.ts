@@ -71,27 +71,19 @@ async function runSmokeWalk() {
     const screen1 = await tools.readScreen();
     console.log('[Smoke Walk] Screen after entering lobby:', screen1.visible_text?.slice(0, 300));
 
-    // Ensure Duet Battle mode (2 singers) is active
-    const checkDuet = async () => {
-      return Boolean(
-        await tools.evalJs(
-          'return document.querySelectorAll(".ready-lobby-singer, [data-singer-slot]").length >= 2 || document.body.textContent.includes("Singer 2");'
-        )
-      );
-    };
-
-    const isDuet = await checkDuet();
-    if (!isDuet) {
-      console.log('[Smoke Walk] Toggling Duet Battle mode in lobby via press_pad...');
-      await tools.pressPad({ button: 'west', delay_ms: 500 });
-      await tools.waitFor('duet battle mode active in lobby', async () => await checkDuet());
+    // Two singers on Get Ready: the container seats connected mics; add one through the test handle if needed.
+    const singers = async () => Number(await tools.evalJs('return document.querySelectorAll(".encg-row[data-mic]").length;'));
+    if ((await singers()) < 2) {
+      console.log('[Smoke Walk] Adding a second singer on Get Ready...');
+      await tools.evalJs('window.__getReady?.addMic(2, 0);');
+      await tools.waitFor('two singers on Get Ready', async () => (await singers()) >= 2);
     } else {
-      console.log('[Smoke Walk] Duet Battle mode already active for duet song.');
+      console.log('[Smoke Walk] Two singers already on Get Ready.');
     }
 
-    // 4. Start song (Confirm / south in lobby) - this starts mic tracking with both fake mics
-    console.log('[Smoke Walk] 4. Starting song from lobby via press_pad...');
-    await tools.pressPad({ button: 'south', delay_ms: 0 });
+    // 4. Start song (Menu on Get Ready) - this starts mic tracking with both fake mics
+    console.log('[Smoke Walk] 4. Starting song from Get Ready via press_pad...');
+    await tools.pressPad({ button: 'menu', delay_ms: 0 });
     await tools.waitFor('sing screen with mics 1 and 2 open', async () => {
       if ((await tools.readScreen(false)).current_screen !== 'sing') return false;
       const mics: string[] = (await tools.appState()).active_mics ?? [];
@@ -137,9 +129,10 @@ async function runSmokeWalk() {
     await tools.pressPad({ button: 'menu', delay_ms: 500 });
     await new Promise((r) => setTimeout(r, 500));
 
-    // 7. Quit to results / back via gamepad East (cancel) button
-    console.log('[Smoke Walk] 7. Navigating back via press_pad...');
-    await tools.pressPad({ button: 'east', delay_ms: 0 });
+    // 7. End the song from the pause menu (B there resumes): Results, with every mic stream closed
+    console.log('[Smoke Walk] 7. Ending the song from the pause menu...');
+    await tools.waitFor('pause menu', async () => Boolean(await tools.evalJs('return !!document.querySelector(".encs-pause");')));
+    await tools.evalJs('[...document.querySelectorAll(".encs-pause-item")].find((b) => b.textContent.trim() === "End song")?.click();');
     await tools.waitFor('leaving the sing screen', async () => (await tools.readScreen(false)).current_screen !== 'sing');
 
     // Verify 0 open input streams on results/exit

@@ -32,7 +32,8 @@ interface Step {
 
 interface Screen {
   library_size: number;
-  references: string;
+  /** Folder with reference images (in screens/) to stack over the shots. None is set since the After Hours prototypes were deleted. */
+  references?: string;
   /** Elements that have to cover the whole window. */
   mustFillWindow?: string[];
   steps: Step[];
@@ -51,13 +52,12 @@ const size = (width: number, height: number) => () => tools.resizeWindow(width, 
 const screens: Record<string, Screen> = {
   library: {
     library_size: 200,
-    references: 'docs/screens/references/library',
-    mustFillWindow: ['.ah-screen-color-bg'],
+    mustFillWindow: ['.enc-stage-frame'],
     steps: [
-      { name: 'relevance-focus-first', act: size(1920, 1080), reference: '01-relevance-focus-first' },
-      { name: 'focus-moved', act: press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown'), reference: '02-focus-moved-color-follows' },
-      { name: 'title-sort', act: press('s'), reference: '03-title-sort-with-side-labels' },
-      { name: 'newest-first', act: press('s', 's'), reference: '04-newest-first-decades' },
+      { name: 'relevance-focus-first', act: size(1920, 1080) },
+      { name: 'focus-moved', act: press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown') },
+      { name: 'title-sort', act: press('s') },
+      { name: 'newest-first', act: press('s', 's') },
       {
         name: 'top-line-focus',
         act: async () => {
@@ -67,7 +67,6 @@ const screens: Record<string, Screen> = {
           await new Promise((r) => setTimeout(r, 300));
           await tools.press({ keys: ['ArrowUp'], delay_ms: 80 });
         },
-        reference: '05-top-line-focus',
       },
       { name: 'size-1280x720', act: async () => { await press('ArrowDown')(); await size(1280, 720)(); } },
       { name: 'size-1728x1117', act: size(1728, 1117) },
@@ -106,8 +105,7 @@ const screens: Record<string, Screen> = {
   },
   search: {
     library_size: 200,
-    references: 'docs/screens/references/search',
-    mustFillWindow: ['.ah-screen-color-bg'],
+    mustFillWindow: ['.enc-stage-frame'],
     steps: [
       {
         name: 'pad-layout-empty',
@@ -237,8 +235,7 @@ const screens: Record<string, Screen> = {
   },
   settings: {
     library_size: 1,
-    references: 'docs/screens/references/settings',
-    mustFillWindow: ['.ah-screen-color-bg'],
+    mustFillWindow: ['.enc-stage-frame'],
     steps: [
       {
         name: 'mics-first-row-1920x1080',
@@ -332,7 +329,7 @@ const screens: Record<string, Screen> = {
         name: 'chooser-find-by-singing',
         act: async () => {
           await tools.evalJs(`
-            const btn = document.querySelector('button.ah-btn-secondary');
+            const btn = document.querySelector('button.enck-button.is-secondary');
             if (btn) btn.click();
           `);
           await tools.settle();
@@ -577,7 +574,6 @@ const screens: Record<string, Screen> = {
   },
   gallery: {
     library_size: 10,
-    references: '',
     steps: [
       {
         name: 'gallery-components',
@@ -636,7 +632,7 @@ const screens: Record<string, Screen> = {
         name: 'gallery-keyboard-nav',
         act: async () => {
           await tools.evalJs(`
-            const el = document.querySelector('.ah-osk');
+            const el = document.querySelector('.enck-osk');
             if (el) el.focus();
           `);
           await tools.press({ keys: ['ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown'], delay_ms: 100 });
@@ -687,7 +683,6 @@ const screens: Record<string, Screen> = {
     ],
   },
   sing: {
-    references: 'docs/screens/references/sing',
     customStart: async () => {
       const fixtureAudio = path.resolve('crates/karaoke-audio/tests/fixtures/synthesized_test.wav');
       if (!fs.existsSync(fixtureAudio)) {
@@ -1064,8 +1059,7 @@ E
   },
   'get-ready': {
     library_size: 60,
-    references: 'docs/screens/references/get-ready',
-    mustFillWindow: ['.ah-screen-color-bg'],
+    mustFillWindow: ['.enc-stage-frame'],
     steps: [
       {
         name: 'duet-2-mics-1920x1080',
@@ -1106,7 +1100,7 @@ E
           `);
           await tools.settle();
           await tools.evalJs(`
-            const btn = Array.from(document.querySelectorAll('.ah-singer-picker-row')).find(el => el.textContent?.includes('Type a name'));
+            const btn = document.querySelector('.enck-names-item.is-type');
             if (btn) btn.click();
           `);
           await tools.settle();
@@ -1400,7 +1394,7 @@ async function main(): Promise<void> {
     const { saved_to } = await tools.screenshot(`${file}.full`);
     const full = fs.readFileSync(saved_to);
     fs.rmSync(saved_to);
-    const reference = step.reference ? path.join(screen.references, 'screens', `${step.reference}.png`) : null;
+    const reference = step.reference && screen.references ? path.join(screen.references, 'screens', `${step.reference}.png`) : null;
     const hasReference = reference !== null && fs.existsSync(reference);
     fs.writeFileSync(file, hasReference ? stackPngs(fs.readFileSync(reference!), full, 1280) : shrinkPng(full, 1600));
     const { viewport, current_overlay } = await tools.readScreen(false);

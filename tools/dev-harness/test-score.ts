@@ -109,7 +109,8 @@ E
 
     // 5. Start song (sing screen)
     console.log('[Score Test] 5. Starting song from lobby...');
-    await tools.pressPad({ button: 'south', delay_ms: 0 });
+    // Start is Menu on Encore's Get Ready (A on a singer opens the name picker).
+    await tools.pressPad({ button: 'menu', delay_ms: 0 });
     await tools.waitFor('sing screen with mic 1 open', async () => {
       if ((await tools.readScreen(false)).current_screen !== 'sing') return false;
       const mics: string[] = (await tools.appState()).active_mics ?? [];

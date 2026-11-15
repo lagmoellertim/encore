@@ -1,5 +1,5 @@
 import React from 'react';
-import { SettingRow, Icon, MicTag, Notice, micColor } from '../../../design-system';
+import { SettingRow, Icon, MicTag, Notice, micColor } from '../../../design-system/encore';
 import type { Mic } from '../../viewTypes';
 
 export interface MicsSectionProps {
@@ -34,7 +34,7 @@ export function MicsSection({
           lead={
             <span
               className="w-14 h-14 rounded-full flex items-center justify-center flex-shrink-0"
-              style={{ background: 'var(--line-strong)', color: 'var(--ink)' }}
+              style={{ background: 'var(--enc-raised-2)', color: 'var(--enc-text-2)' }}
             >
               <Icon name="plus" size={28} />
             </span>
@@ -73,20 +73,20 @@ export function MicsSection({
                 variant="number"
                 status={m.status}
                 size={56}
-                className="text-2xl font-black"
+                className="text-2xl font-extrabold"
               />
             }
             detail={
               <div className="flex flex-col items-end gap-2.5">
-                <span className="text-[21px] text-white/70">
+                <span className="text-[21px] text-[var(--enc-text-2)]">
                   {m.device_name} · Input {m.channel}
                 </span>
                 {m.status === 'missing' ? (
-                  <span className="text-[21px] text-white/40 font-medium">Not connected</span>
+                  <span className="text-[21px] text-[var(--enc-text-4)] font-medium">Not connected</span>
                 ) : m.status === 'needs_identifying' ? (
-                  <span className="text-[21px] text-amber-400 font-bold">Needs identifying</span>
+                  <span className="text-[21px] text-[#ffc23d] font-bold">Needs identifying</span>
                 ) : (
-                  <div className="w-[240px] h-2.5 rounded-full bg-white/10 overflow-hidden">
+                  <div className="w-[240px] h-2.5 rounded-full bg-[var(--enc-raised-2)] overflow-hidden">
                     <div
                       className="h-full rounded-full transition-all duration-75"
                       style={{
@@ -111,7 +111,7 @@ export function MicsSection({
         lead={
           <span
             className="w-14 h-14 rounded-full flex items-center justify-center flex-shrink-0"
-            style={{ background: 'var(--line-strong)', color: 'var(--ink)' }}
+            style={{ background: 'var(--enc-raised-2)', color: 'var(--enc-text-2)' }}
           >
             <Icon name="plus" size={28} />
           </span>

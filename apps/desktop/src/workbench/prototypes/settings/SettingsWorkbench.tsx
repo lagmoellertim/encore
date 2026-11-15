@@ -29,15 +29,26 @@ import type { SettingsScenarioProps } from './scenarios';
  * is logged, so a press shows what the app would call.
  */
 
+/** A toast the View asked for. */
+export interface Note {
+  id: number;
+  message: string;
+  type?: 'warning';
+}
+export type NotesView = (props: { notes: Note[] }) => React.ReactNode;
+
 const log = (name: string, ...args: unknown[]) => console.log(`[settings workbench] ${name}`, ...args);
 
-/** The scenario's mock state. Remounted per scenario, so each one starts from its own props. */
-export function SettingsWorkbench(props: SettingsScenarioProps) {
+/** The scenario's mock state. Remounted per scenario, so each one starts from its own props.
+ * `View` swaps the View the holder draws (the Encore idea draws the Encore Settings View with the same props). */
+export function SettingsWorkbench({ View = SettingsView, Notes, ...props }: SettingsScenarioProps & { View?: typeof SettingsView; Notes?: NotesView }) {
   const { scenarioId, ...data } = props;
-  return <SettingsWorkbenchState key={scenarioId} {...data} />;
+  return <SettingsWorkbenchState key={scenarioId} {...data} View={View} Notes={Notes} />;
 }
 
 function SettingsWorkbenchState({
+  View,
+  Notes,
   settings: initialSettings,
   mics: initialMics,
   levels,
@@ -48,7 +59,15 @@ function SettingsWorkbenchState({
   start,
   overlay,
   appVersion,
-}: Omit<SettingsScenarioProps, 'scenarioId'>) {
+}: Omit<SettingsScenarioProps, 'scenarioId'> & { View: typeof SettingsView; Notes?: NotesView }) {
+  // What the app shows as toasts; only drawn when the idea brings its own toasts (Encore).
+  const [notes, setNotes] = useState<Note[]>([]);
+  const notify = (message: string, type?: 'warning') => {
+    log('toast', type ?? 'info', message);
+    const id = Date.now() + Math.random();
+    setNotes((n) => [...n, { id, message, type }]);
+    setTimeout(() => setNotes((n) => n.filter((x) => x.id !== id)), 4000);
+  };
   const [state, setState] = useState<SettingsState>(() => ({
     settings: initialSettings,
     mics: initialMics,
@@ -70,7 +89,8 @@ function SettingsWorkbenchState({
   }, [calibrationState, calibration]);
 
   return (
-    <SettingsView
+    <>
+    <View
       settings={settings}
       mics={mics}
       micLevels={micLevels}
@@ -83,7 +103,7 @@ function SettingsWorkbenchState({
       start={start}
       overlay={overlay}
       onBack={() => log('back to Library')}
-      onNotify={(message, type) => log('toast', type ?? 'info', message)}
+      onNotify={notify}
       onChange={async (patch) => {
         log('settings change', patch);
         setState((s) => patchSettings(s, patch));
@@ -162,5 +182,7 @@ function SettingsWorkbenchState({
       }}
       onRescan={() => log('rescan library')}
     />
+      {Notes ? <Notes notes={notes} /> : null}
+    </>
   );
 }

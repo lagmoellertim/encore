@@ -286,3 +286,24 @@ export type FullSettings = {
   lane_mode: LaneMode;
   window_mode: WindowMode;
 };
+
+// Results (doc-28)
+export type ScoreStats = {
+	score: number,
+	combo: number,
+	max_combo: number,
+	regular_hits: number,
+	regular_total: number,
+	golden_hits: number,
+	golden_total: number,
+	notes_hit: number,
+	notes_total: number,
+	accuracy: number,
+	rating: RatingGrade,
+};
+export type BestLineInfo = {
+	line_index: number,
+	text: string,
+	hit_ratio: number,
+};
+export type RatingGrade = "ToneDeaf" | "Amateur" | "Wannabe" | "Hopeful" | "RisingStar" | "LeadSinger" | "Superstar";

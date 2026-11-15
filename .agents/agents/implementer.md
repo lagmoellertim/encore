@@ -53,12 +53,12 @@ You must look at what you build, not only run tests. Tests can't see a card runn
 
 To drive the app directly, use `node tools/dev-harness/cli.ts <tool> '<json args>'` from this worktree. Run it with no arguments to list the tools. Its `screenshot` prints a `view_this_image` path to open with `view_file`. If you can't see images, say so in your report.
 
-Before coding, study each linked reference. They are committed, so they are in this worktree, usually under `docs/screens/references/<screen>/`:
+Before coding, study each linked reference. They are committed, so they are in this worktree: usually the screen's View and its workbench prototype, sometimes images:
 
 - **Images:** open them with `view_file`.
-- **Prototypes:** read the source with `view_file`, and reuse solved behavior from it. To click through one, open `file://<this worktree's absolute path>/<its path>` with the `playwright` browser tools. If those tools don't work, carry on from the images and source, and say so in your report.
+- **Workbench prototypes:** read the View and the prototype source with `view_file`, and reuse solved behavior from them.
 
-Don't change reference images or prototypes, because they are the approved design.
+Don't change reference images. The workbench (the screen's approved View and its pinned frames) is the only UI source: where an older image disagrees with it, follow the workbench and say so in your report. Don't use external design tools.
 
 Then work in small visible pieces, and for each one:
 
@@ -101,6 +101,6 @@ The orchestrator sends you the reviewer's findings or a failed `pnpm verify` ins
 - Use git only, and commit only on your branch. Don't merge, push, or touch `main` or other branches.
 - Don't create tickets: that's the planner's job. Put follow-ups in the final summary.
 - Don't remove the `needs-brief` label.
-- If sources disagree, follow this order: the approved spec, then the ticket, then other documents. Do what it says, finish the subtask, and report the disagreement, so the planner can fix the handoff.
+- If sources disagree, follow this order: the workbench for how the UI looks and behaves, then the approved spec, then the ticket, then other documents. Do what it says, finish the subtask, and report the disagreement, so the planner can fix the handoff.
 - Don't weaken a test to get a pass. If a test really has to change, list it and the reason in the final summary.
 - If something truly can't be finished, leave the subtask In Progress, commit what works, and explain why in `--append-notes` and in your report.

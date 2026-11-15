@@ -1,0 +1,132 @@
+/* Encore Sing, on the game's layout (singLayout). Px at 1920×1080. */
+
+.encs { user-select: none; }
+
+/* What is behind the lanes: the video or blurred cover, warmed by a veil (no grain, no song light on Sing) */
+.encs-backdrop { position: absolute; inset: 0; z-index: -3; }
+.encs-veil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20, 17, 15, 0.55) 0%, rgba(20, 17, 15, 0.25) 35%, rgba(20, 17, 15, 0.45) 100%); }
+
+.encs-highway { position: absolute; inset: 0; pointer-events: none; }
+
+/* Score bar: one pill per singer, the mic's number on its colour, then the name and the score */
+.encs-scorebar { position: absolute; z-index: 3; display: flex; gap: 16px; pointer-events: none; }
+.encs-cards { flex: 1; min-width: 0; display: flex; gap: 10px; }
+.encs-card {
+  position: relative; flex: 0 1 300px; min-width: 0; display: flex; align-items: center; gap: 16px;
+  padding: 0 24px 0 14px; border-radius: var(--enc-r-xl); background: rgba(33, 29, 26, 0.86);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); transition: opacity 0.3s ease;
+}
+.encs-card.is-narrow { flex-basis: 200px; gap: 12px; padding: 0 16px 0 12px; }
+.encs-card.is-dim { opacity: 0.45; }
+.encs-chip {
+  width: 52px; height: 52px; flex: none; border-radius: 50%; background: var(--mic); color: var(--enc-ink);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--enc-display); font-size: 24px; font-weight: 800; letter-spacing: -0.02em;
+}
+.encs-card.is-narrow .encs-chip { width: 40px; height: 40px; font-size: 19px; }
+.encs-card-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.encs-card-name { font-size: 16px; font-weight: 600; color: var(--enc-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.encs-card-score { font-family: var(--enc-display); font-size: 32px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--enc-ivory); white-space: nowrap; }
+.encs-card.is-narrow .encs-card-score { font-size: 26px; }
+.encs-card.is-dim .encs-card-score { font-family: var(--enc-body); font-size: 17px; font-weight: 600; color: var(--enc-text-3); }
+/* A line rating: replaces the name for a moment, in the mic's colour, with a small pop */
+.encs-pop { font-weight: 800; color: var(--mic); transform-origin: 0 50%; animation: encs-pop 0.5s var(--enc-ease-out) both; }
+.encs-pop.is-good { color: var(--enc-text-2); }
+@keyframes encs-pop { 0% { opacity: 0; transform: scale(0.7); } 60% { opacity: 1; transform: scale(1.12); } 100% { transform: scale(1); } }
+.encs-time {
+  width: 158px; flex: none; border-radius: var(--enc-r-xl); background: rgba(33, 29, 26, 0.86); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-variant-numeric: tabular-nums;
+}
+.encs-time b { font-family: var(--enc-display); font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
+.encs-time span { font-size: 15px; font-weight: 600; color: var(--enc-text-3); }
+
+/* Song overview: every phrase on a thin track, sung ones ivory, golden notes in yellow; click to seek */
+.encs-overview { position: absolute; z-index: 3; display: flex; align-items: center; cursor: pointer; }
+.encs-ov-track { position: relative; width: 100%; border-radius: var(--enc-r-pill); background: rgba(33, 29, 26, 0.86); overflow: hidden; }
+.encs-ov-phrase, .encs-ov-gold { position: absolute; top: 4px; bottom: 4px; border-radius: var(--enc-r-pill); }
+.encs-ov-phrase.is-coming { background: #5e5750; }
+.encs-ov-gold.is-coming { background: rgba(255, 194, 61, 0.5); border-radius: 2px; }
+.encs-ov-phrase.is-sung { background: var(--enc-ivory); }
+.encs-ov-gold.is-sung { background: #ffc23d; border-radius: 2px; }
+.encs-ov-sung { position: absolute; inset: 0 auto 0 0; overflow: hidden; }
+.encs-ov-marker { position: absolute; top: 50%; width: 6px; height: 26px; translate: -50% -50%; border-radius: 3px; background: var(--enc-ivory); box-shadow: 0 0 0 3px var(--enc-stage); }
+
+/* Lyrics: the line in Bricolage, wiping from dim into the sung colour syllable by syllable */
+.encs-lyrics { position: absolute; inset: 0; z-index: 2; pointer-events: none; --ink-sung: var(--enc-ivory); --ink-coming: var(--enc-text-3); }
+.encs-lyric { position: absolute; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; transition: opacity 0.3s ease; }
+.encs-lyric.is-dim { opacity: 0.5; }
+.encs-line {
+  margin: 0; display: flex; align-items: baseline; justify-content: center; white-space: pre; max-width: 100%;
+  font-family: var(--enc-display); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15;
+  filter: drop-shadow(0 2px 16px rgba(20, 17, 15, 0.75));
+}
+.encs-syl {
+  background: linear-gradient(90deg, var(--ink-sung) var(--wipe), var(--ink-coming) var(--wipe));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.encs-next {
+  margin: 0; white-space: pre; max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: center;
+  font-weight: 600; line-height: 1.25; color: var(--enc-text-4); filter: drop-shadow(0 1px 10px rgba(20, 17, 15, 0.8));
+}
+/* Lead-in: three dots before a line after a rest, going out one per second */
+.encs-leadin { display: inline-flex; gap: 0.18em; margin-right: 0.4em; align-self: center; }
+.encs-leadin i { width: 0.22em; height: 0.22em; border-radius: 50%; background: var(--enc-raised-2); transition: background 0.2s ease; }
+.encs-leadin i.is-on { background: var(--ink-sung); }
+
+/* The title, lower left, for the first seconds of the song */
+.encs-title {
+  position: absolute; left: 96px; bottom: 56px; z-index: 3; display: flex; align-items: center; gap: 24px; pointer-events: none;
+  opacity: 0; translate: 0 12px; transition: opacity 0.6s ease, translate 0.6s var(--enc-ease-out);
+}
+.encs-title.is-shown { opacity: 1; translate: 0 0; }
+.encs-title img { width: 112px; height: 112px; border-radius: var(--enc-r-l); object-fit: cover; flex: none; }
+.encs-title h1 { margin: 0; font-family: var(--enc-display); font-size: 64px; font-weight: 800; letter-spacing: -0.035em; line-height: 1; }
+.encs-title p { margin: 8px 0 0; font-family: var(--enc-display); font-size: 30px; font-weight: 500; color: var(--enc-text-2); }
+.encs-title, .encs-title * { filter: none; }
+.encs-title > div { filter: drop-shadow(0 2px 16px rgba(20, 17, 15, 0.7)); }
+
+/* Skip: a pill in the lower right while a long gap plays */
+.encs-skip {
+  position: absolute; right: 96px; bottom: 48px; z-index: 3; height: 64px; padding: 0 28px 0 16px; border-radius: var(--enc-r-pill);
+  display: inline-flex; align-items: center; gap: 14px; background: rgba(33, 29, 26, 0.92); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  font-size: 22px; font-weight: 700; color: var(--enc-ivory); animation: encs-in 0.4s var(--enc-ease-out) both;
+}
+.encs-skip:hover { background: var(--enc-raised-2); }
+@keyframes encs-in { from { opacity: 0; translate: 0 10px; } }
+
+/* Count-in */
+.encs-count {
+  position: absolute; left: 0; right: 0; z-index: 4; text-align: center; pointer-events: none;
+  font-family: var(--enc-display); font-size: 220px; font-weight: 800; letter-spacing: -0.04em; line-height: 1; color: var(--enc-ivory);
+  filter: drop-shadow(0 6px 40px rgba(20, 17, 15, 0.75));
+}
+
+/* Pause: the song dims under a warm veil; the menu is a column of pills */
+.encs-pause {
+  position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 48px 96px 44px; background: rgba(20, 17, 15, 0.8); -webkit-backdrop-filter: blur(20px) saturate(0.8); backdrop-filter: blur(20px) saturate(0.8);
+  animation: encs-fade 0.25s ease both;
+}
+@keyframes encs-fade { from { opacity: 0; } }
+.encs-pause-menu { width: 620px; display: flex; flex-direction: column; gap: 32px; margin: auto 0; }
+.encs-pause-menu header { display: flex; flex-direction: column; gap: 8px; text-align: center; }
+.encs-pause-menu h2 { margin: 0; font-family: var(--enc-display); font-size: 56px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; }
+.encs-pause-menu header p { margin: 0; font-size: 19px; font-weight: 500; color: var(--enc-text-3); }
+.encs-pause-menu ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.encs-pause-item {
+  width: 100%; height: 68px; border-radius: var(--enc-r-pill); background: rgba(46, 41, 37, 0.7); color: var(--enc-ivory);
+  display: flex; align-items: center; justify-content: center; font-size: 21px; font-weight: 600;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.encs-pause-item.is-focus { background: var(--enc-ivory); color: var(--enc-ink); }
+.encs-pause-item.is-value { justify-content: flex-start; gap: 8px; padding: 0 10px 0 32px; }
+.encs-pause-label { flex: 1; }
+.encs-pause-step {
+  width: 48px; height: 48px; flex: none; border-radius: 50%; border: 2px solid currentColor; color: inherit;
+  font-size: 22px; font-weight: 600; line-height: 1; display: inline-flex; align-items: center; justify-content: center;
+}
+.encs-pause-step:disabled { opacity: 0.3; cursor: default; }
+.encs-pause-value { width: 120px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.encs-pause-value b { font-family: var(--enc-display); font-size: 26px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
+.encs-pause-value small { font-size: 12px; font-weight: 600; opacity: 0.7; }
+.encs-pause-hints { position: absolute; left: 96px; right: 96px; bottom: 44px; height: 30px; }

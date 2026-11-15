@@ -197,7 +197,7 @@ async function main() {
 
     // Check that side labels are present
     const endSideLabels = (await tools.evalJs(
-      'return Array.from(document.querySelectorAll(".ah-section-label")).map(el => el.textContent.trim()).filter(Boolean);'
+      'return Array.from(document.querySelectorAll(".encl-letter.has-songs")).map(el => el.textContent.trim()).filter(Boolean);'
     )) as string[];
     console.log(`  Side labels visible near end:`, endSideLabels);
     if (endSideLabels.length === 0) {
@@ -209,7 +209,7 @@ async function main() {
       'card title at end',
       async () => {
         const text = (await tools.evalJs(
-          'return document.querySelector("[data-card-title], .ah-detail-card-title")?.textContent?.trim() || "";'
+          'return document.querySelector("[data-card-title]")?.textContent?.trim() || "";'
         )) as string;
         return text.length > 0 ? text : false;
       },
@@ -220,7 +220,7 @@ async function main() {
 
     // Check lime focus ring is present
     const hasFocusRing = (await tools.evalJs(
-      'return document.querySelector(".ah-focused") !== null;'
+      'return document.querySelector(".encl-tile.is-on") !== null;'
     )) as boolean;
     console.log(`  Focus ring active at end: ${hasFocusRing}`);
     if (!hasFocusRing) {
@@ -243,7 +243,7 @@ async function main() {
     }
 
     const startSideLabels = (await tools.evalJs(
-      'return Array.from(document.querySelectorAll(".ah-section-label")).map(el => el.textContent.trim()).filter(Boolean);'
+      'return Array.from(document.querySelectorAll(".encl-letter.has-songs")).map(el => el.textContent.trim()).filter(Boolean);'
     )) as string[];
     console.log(`  Side labels at beginning:`, startSideLabels);
     if (!startSideLabels.includes('#') && !startSideLabels.includes('S')) {
@@ -254,7 +254,7 @@ async function main() {
       'card title at beginning',
       async () => {
         const text = (await tools.evalJs(
-          'return document.querySelector("[data-card-title], .ah-detail-card-title")?.textContent?.trim() || "";'
+          'return document.querySelector("[data-card-title]")?.textContent?.trim() || "";'
         )) as string;
         return text.length > 0 ? text : false;
       },
@@ -264,7 +264,7 @@ async function main() {
     console.log(`  Card title at beginning: "${startCardTitle}"`);
 
     const hasStartFocusRing = (await tools.evalJs(
-      'return document.querySelector(".ah-focused") !== null;'
+      'return document.querySelector(".encl-tile.is-on") !== null;'
     )) as boolean;
     console.log(`  Focus ring active at beginning: ${hasStartFocusRing}`);
     if (!hasStartFocusRing) {

@@ -1,5 +1,5 @@
 import type { MicStatus } from '../ipc/bindings';
-import { micHex } from '../design-system';
+import { micHex } from '../design-system/lib';
 import { FLOW_DEFAULT, PRESETS, QUICK_STATUSES, micCountOf, micsWith, overridesOf } from './environment';
 import { mics as micsOf } from './scenarios';
 import { DEFAULT_ENVIRONMENT, DEFAULT_GLOBALS, MIC_MAX, type Environment, type GlobalOptions } from './globalOptions';

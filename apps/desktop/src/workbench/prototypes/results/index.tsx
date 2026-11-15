@@ -1,21 +1,19 @@
-import type { ComponentType } from 'react';
-import { registerPrototype, type IdeaProps } from '../../registry';
+import { registerPrototype } from '../../registry';
 import { RESULT_SCENARIOS } from './scenarios';
-import { RESULT_KNOBS } from './model';
-import { ResultsScreen, type ResultsLayout } from './ResultsScreen';
-import { rankedList, cardRow, winnerAndList } from './layouts';
 import { micsWith } from '../../environment';
 import { mics as micsOf } from '../../scenarios';
 import { rankSlots } from './props';
 import type { ResultsViewProps } from './props';
-import './results.css';
+import { ResultsView } from '../../../components/results/ResultsView';
+import { useFramePaused } from '../../paused';
 
-/* Results (bd-p2.29.4): the HTML draft (references/results) ported to React, one idea per layout. */
+/*
+ * Results (Encore, 2026-11-15): the Results View, fed by the Results scenarios. Canvas frames hold the arrival still.
+ */
 
-function idea(layout: ResultsLayout): ComponentType<IdeaProps<ResultsViewProps>> {
-  return function ResultsIdea({ knobs, ...view }: IdeaProps<ResultsViewProps>) {
-    return <ResultsScreen props={view} knobs={knobs} layout={layout} />;
-  };
+function ResultsApproved(view: ResultsViewProps) {
+  const still = useFramePaused();
+  return <ResultsView props={view} still={still} />;
 }
 
 registerPrototype<ResultsViewProps>({
@@ -23,11 +21,8 @@ registerPrototype<ResultsViewProps>({
   title: 'Results',
   flowOrder: 4,
   scenarios: RESULT_SCENARIOS,
-  ideas: [
-    { id: 'list', label: 'Ranked list', component: idea(rankedList), knobs: RESULT_KNOBS },
-    { id: 'cards', label: 'Card row', component: idea(cardRow), knobs: RESULT_KNOBS },
-    { id: 'winner', label: 'Winner and list', component: idea(winnerAndList), knobs: RESULT_KNOBS },
-  ],
+  ideas: [],
+  approved: ResultsApproved,
   environment: (props, env) => {
     const own = micsOf(props.slots.length);
     const list = micsWith(own, env);

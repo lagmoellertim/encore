@@ -1,5 +1,5 @@
 import React from 'react';
-import { SettingRow, Icon, Notice } from '../../../design-system';
+import { SettingRow, Icon, Notice } from '../../../design-system/encore';
 import type { LibraryFolderInfo } from '../../viewTypes';
 
 export interface LibrarySectionProps {
@@ -92,9 +92,9 @@ export function LibrarySection({
   return (
     <>
       <div
-        className="ah-text-overline"
+        className="enck-overline"
         style={{
-          color: 'var(--ink-muted)',
+          color: 'var(--enc-text-3)',
           padding: '8px 0 4px',
         }}
       >
@@ -110,12 +110,12 @@ export function LibrarySection({
             focused={isFocused}
             onFocus={() => onFocusRow(idx)}
             lead={
-              <span className="ah-setting-folder-tile">
+              <span className="enck-folder-tile">
                 <Icon name="folder" size={28} />
               </span>
             }
             label={
-              <span className="ah-setting-folder-path">
+              <span className="enck-folder-path">
                 {parent ? <span className="dim">{parent}</span> : null}
                 {name}
               </span>
@@ -126,7 +126,7 @@ export function LibrarySection({
           >
             <button
               type="button"
-              className="ah-setting-remove"
+              className="enc-btn enck-folder-remove"
               aria-label={`Remove folder ${name}`}
               onClick={(e) => {
                 e.stopPropagation();

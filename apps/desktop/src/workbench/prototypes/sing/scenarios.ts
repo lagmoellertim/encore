@@ -3,6 +3,7 @@ import type { SingSong, SingSongSummary, SingTimelineModel } from '../../../comp
 import type { LayoutPart, LayoutSinger, LaneMode } from '../../../components/sing/singLayout';
 import { buildSong, SONG_MS, TIMELINE } from '../../mock/session';
 import { coverAt } from '../../scenarios/covers';
+import { CORE_MIC_COLORS } from '../../scenarios/party';
 
 /*
  * Sing scenarios (bd-p2.30.7): the View's props for each state the workbench shows. The song is generated
@@ -25,7 +26,12 @@ export interface SingWorkbenchProps {
   hasVocals: boolean;
   guideVocalVolume: number;
   showRatings: boolean;
+  /** A song video behind the lanes (a still from /__workbench/videos), or null for the blurred cover. */
+  videoUrl: string | null;
 }
+
+/** The workbench's song-video stills (one frame each, made by scripts/still-workbench-videos.ts): one per frame shape. */
+export const SING_VIDEOS = { wide: '/__workbench/videos/wide.mp4', '4x3': '/__workbench/videos/4x3.mp4', '1x1': '/__workbench/videos/1x1.mp4' } as const;
 
 const SUMMARY: SingSongSummary = {
   title: 'Sample Song',
@@ -38,7 +44,8 @@ const SONG_SOLO = buildSong(1);
 const SONG_DUET = buildSong(2);
 
 const NAMES = ['Ana', 'Ben', 'Chris', 'Dana'];
-const COLORS = ['cyan', 'pink', 'yellow', 'purple'];
+/** The core mic colors in order, so mic 1 has the same color here as on every other screen. */
+const COLORS = CORE_MIC_COLORS;
 
 /** A singer on a mic, named and coloured as the setup names them. */
 function singer(index: number, partIndex: number): LayoutSinger {
@@ -53,6 +60,7 @@ const TWO_PARTS: LayoutPart[] = [
 
 const base = {
   summary: SUMMARY,
+  videoUrl: SING_VIDEOS.wide,
   timeline: TIMELINE,
   laneMode: 'part' as LaneMode,
   isPaused: false,

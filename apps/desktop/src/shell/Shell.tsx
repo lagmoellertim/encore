@@ -1,6 +1,5 @@
 import React from 'react';
 import { useShell } from './ShellContext';
-import { LegacyScreenRouter } from './LegacyScreenRouter';
 import { NewStageRouter } from './NewStageRouter';
 import { Toasts } from './Toasts';
 import { useAction } from '../input';
@@ -19,25 +18,25 @@ export function Shell() {
     back();
   });
 
-  const isLegacyRoute =
-    route.screen === 'results';
-
   return (
     <div
       id="app-root"
       data-screen={route.screen}
       data-overlay={topOverlay || undefined}
-      className="w-screen h-screen flex flex-col bg-[#07051A] text-white overflow-hidden select-none relative"
+      className="w-screen h-screen flex flex-col bg-[#14110F] text-white overflow-hidden select-none relative"
     >
-      {/* Route Router: legacy routes render full-window outside Stage; new routes render inside Stage */}
-      {isLegacyRoute ? <LegacyScreenRouter /> : <NewStageRouter route={route} />}
-
-      {/* Global Toasts (suppressed during sing or when confirm dialog is open) */}
-      <Toasts
-        toasts={toasts}
-        onDismiss={removeToast}
-        suppressed={route.screen === 'sing' || topOverlay === 'confirm'}
-        position={route.screen === 'get-ready' ? 'bottom-left' : 'bottom-right'}
+      {/* Every route renders inside the Stage; the toasts too, so they scale with the screen (suppressed during Sing
+          and while a confirmation is open) */}
+      <NewStageRouter
+        route={route}
+        overlay={
+          <Toasts
+            toasts={toasts}
+            onDismiss={removeToast}
+            suppressed={route.screen === 'sing' || topOverlay === 'confirm'}
+            position={route.screen === 'get-ready' ? 'bottom-left' : 'bottom-right'}
+          />
+        }
       />
     </div>
   );

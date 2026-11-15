@@ -47,5 +47,12 @@
     "scenario": "lanes-per-mic",
     "idea": "approved",
     "knobs": {}
+  },
+  {
+    "id": "s-enc-duet",
+    "label": "Encore Sing",
+    "scenario": "duet",
+    "idea": "approved",
+    "knobs": {}
   }
 ]

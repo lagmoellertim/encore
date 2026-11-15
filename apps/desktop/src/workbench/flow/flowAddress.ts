@@ -12,7 +12,7 @@ export interface FlowAddress {
   songId?: string;
 }
 
-const SCREENS: FlowScreenKey[] = ['library', 'search', 'settings', 'get-ready', 'sing', 'results'];
+const SCREENS: FlowScreenKey[] = ['library', 'settings', 'get-ready', 'sing', 'results'];
 
 /** `?workbench=flow` is the flow. */
 export function isFlowAddress(search: string): boolean {

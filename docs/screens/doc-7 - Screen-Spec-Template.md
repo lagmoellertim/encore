@@ -27,7 +27,7 @@ One or two sentences: what the player comes here to do. Heading copy ("Choose a 
 - Regions top to bottom / left to right, with sizes in 1080p px and the design-system component used for each.
 - Position each region by its layout relation, such as "right of the grid, top aligned with the first row". Absolute screen coordinates get copied into containers that are already offset.
 - Name what must reach the window edges, and how the screen behaves at other window sizes.
-- The one primary (lime) action.
+- The one main (ivory) action.
 
 ## Components
 

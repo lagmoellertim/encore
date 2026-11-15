@@ -3,192 +3,117 @@ id: doc-6
 title: Design System
 type: guide
 created_date: '2026-11-04T14:34:00Z'
-updated_date: '2026-11-04T14:44:00Z'
+updated_date: '2026-11-15T12:00:00Z'
 tags:
   - ui
 ---
-# After Hours — Design System in Code
+# Encore — Design System in Code
 
-The look of AuraKaraoke: dark like a stage after the house lights go down, one lime light that always shows where you are, and a color for every mic. This file covers **how to use it in code**. The rules for when and why are in [UI/UX Guidelines](doc-5%20-%20UI-UX-Guidelines.md).
+The look of AuraKaraoke since 2026-11-15: a warm black stage with a soft film grain, ivory type, the song's cover colour on the song card, and a colour for every mic. Bricolage Grotesque for anything big, Inter for the rest. Encore replaced After Hours (decision bd-ve8, "Encore replaces After Hours"). This file covers **how to use it in code**; the rules for when and why are in [UI/UX Guidelines](doc-5%20-%20UI-UX-Guidelines.md).
 
-- Source: [`apps/desktop/src/design-system/`](../apps/desktop/src/design-system/)
-- Reference design system (previews, brand book): https://claude.ai/artifact/SzxthTfULkiG6qjsbYFGZK
-- Gallery: `npm --prefix apps/desktop run dev`, then open `http://localhost:5173/?ah-gallery` (dev builds only).
+- Source: [`apps/desktop/src/design-system/encore/`](../../apps/desktop/src/design-system/encore/), imported as `design-system/encore` (or `design-system`, which re-exports it).
+- Reference: the workbench (`/` on the dev server), page **Encore**: one frame per screen. The workbench is the only UI source (doc-4).
 
 ## Files
 
 | File | What it is |
 | --- | --- |
-| `tokens.json` | **Source of truth** for every visual value (copied from the reference design system). |
-| `tokens.css` | Generated CSS custom properties (`--stage`, `--mic-red`, `--space-5`, …) and `ah-text-*` type classes. Don't edit by hand. |
-| `after-hours.css` | Component styles (`ah-` prefix), ported from the reference `bundle.css`, plus app-side layout (`.ah-root`, `.ah-stage`, `.ah-screen`). |
-| `lib.ts` | Types (`Device`, `PadFamily`, `MicColor`, `MicNumber`, `Song`, `Rating` …), `glyphs`, `padGlyphs`, `getGlyph()`, `micColor()`, `micHex()`, `cx()`. |
-| `InputDevice.tsx` | Re-exports `InputDeviceProvider`, `useInputDevice()`, `useDevice()` (moved to `apps/desktop/src/input/` as part of the unified input router). |
-| `components/*.tsx` | The components, one file per group. |
-| `index.ts` | Public entry. Import everything from here. |
-| `Gallery.tsx` | Dev-only visual check of the components. |
+| `encore.css` | **Source of truth** for every visual value: the `--enc-*` tokens on `.enc`, the grain, base styles (buttons, glyphs, hints, tabs, marquee). |
+| `kit.css` | Styles of the screen and control components (`enck-` prefix), the name picker, the on-screen keyboard and the Stage. |
+| `components.tsx` | `Glyph`, `Hint` (and the `Hint` type), `Marquee`, `TabTrack`, `SearchIcon`, `SortIcon`, `HeartIcon`, `cx`. |
+| `kit.tsx` | `Screen`, `ScreenColor` (draws nothing), `Panel`, `SideNav`, `Button`, `IconButton`, `MicTag`, `SettingRow`, `Toggle`, `Slider`, `Picker`, `Stepper`, `MicColorPicker`, `InputGrid`, `HintBar`, `Notice`, `Overlay`, `ConfirmDialog`, `Toast`. |
+| `names.tsx` | `NamePicker` (who sings on a mic, Type a name, Remove) and `OnScreenKeyboard` (the letter grid for pad text entry). |
+| `stage.tsx` | `Stage` and `StageSizeContext`: the 1920×1080 canvas scaled to the window. |
+| `slots.tsx` | `ScreenSlots` and `InSlots`: how a screen draws its pieces into the song stage's frame. |
+| `song.ts` | `cardColor()` (the song card's colour) and `minutes()`. |
+| `mics.ts` | `MIC_COLORS` (key → hex) and `micColor()`. |
+| `icons.tsx` | `Icon`: 24 px stroke icons in `currentColor`. |
+| `logic.ts` | `stepMicColor()`, `moveInputGrid()`: pure helpers the controls share. |
+| `index.ts` | Public entry; also loads the bundled faces (`@fontsource-variable/inter`, `@fontsource-variable/bricolage-grotesque`). |
+| `../lib.ts` | Not visual: glyph tables (`getGlyph`, `padGlyphs`), the mic colour list, `meterLevel`, `clamp`. |
+| `../softBlur.ts` | The soft blur Sing draws a song's cover with when it has no video. |
 
-### Changing tokens
+Screens keep their own CSS next to them with a prefix per screen: `encl-` Library, `encg-` Get Ready, `encs-` Sing, `encr-` Results, `enck-settings-` Settings, `encf-` the song stage frame, `encrs-` the flight into Sing.
 
-1. Edit `tokens.json` (keep it in sync with the reference design system; values there win).
-2. Run `npm --prefix apps/desktop run tokens` to regenerate `tokens.css` (`apps/desktop/scripts/gen-tokens.mjs`). If you add a color token that screens should use from Tailwind, add its name to the `ah` list in `apps/desktop/tailwind.config.js`.
-3. Check the gallery.
+## Tokens
 
-## Using tokens outside components
+All on `.enc` (every screen's root is an `.enc`; a nested `.enc` draws no second ground or grain).
 
-```tsx
-// CSS / inline styles
-style={{ background: 'var(--surface)', color: 'var(--ink-soft)', borderRadius: 'var(--radius-xl)' }}
-style={{ color: micColor(color) }}                    // never index mic colors by player
+| Token | Value | Use |
+| --- | --- | --- |
+| `--enc-stage` | `#14110f` | The ground |
+| `--enc-ink` | `#14110f` | Text on light surfaces (the song card, ivory buttons) |
+| `--enc-ivory` | `#f4efe6` | Main text, the focus ring, the one main button |
+| `--enc-panel` | `#1b1714` | Cards on a veil (dialogs, pickers) |
+| `--enc-raised` | `#211d1a` | Rows, tiles, pills |
+| `--enc-raised-2` | `#2e2925` | A raised thing that is current or one level up |
+| `--enc-text` … `--enc-text-off` | `#f4efe6`, `#cfc7bc`, `#a39b91`, `#8c847a`, `#5e5750` | Text, strongest first |
+| `--enc-line` / `--enc-rule` | `#6e675f` / `#2e2925` | Outlines of round buttons / dividers |
+| `--enc-r-xs` … `--enc-r-card`, `--enc-r-pill` | 6, 9, 12, 16, 20, 28 px, 999 px | Radii |
+| `--enc-display` / `--enc-body` | Bricolage Grotesque / Inter (variable, bundled) | Faces |
+| `--enc-ease-out` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | Things arriving |
+| `--enc-camera` | `cubic-bezier(0.65, 0, 0.25, 1)` | Moves of the whole view (the glide, the flight) |
+| `--song` | from `cardColor()` | The song card's colour, set by the screen |
 
-// Tailwind (layout glue only)
-className="bg-ah-surface text-ah-ink-soft rounded-ah-xl gap-ah-5 px-ah-safe-x"
+Other hex values live only in `encore.css`, `kit.css`, `mics.ts` and `song.ts`. Screen CSS uses the tokens; the warning yellow (`#ffc23d`), danger red (`#ff6b4a`) and success green (`#2fbf8f`) are the mic palette's own colours.
 
-// Type
-className="ah-text-title-l"      // screen heading
-className="ah-text-body"         // help text
-className="ah-text-overline"     // "DIFFICULTY"
-```
+Tailwind maps the tokens as `enc-*` colours (`bg-enc-raised`, `text-enc-text-3`) and `font-display`; they resolve inside an `.enc` screen. Tailwind is layout glue only.
+
+**No CSS relative colours** (`oklch(from …)`, `rgb(from …)`): the app's macOS webview doesn't draw them. Work colours out in code, as `cardColor()` does. `color-mix()` is fine.
+
+## Ground, grain and the song's colour
+
+- **The ground** is `--enc-stage` everywhere, with a soft grain (`encore.css`, `.enc::before`, the board texture at 42%). There is no song light and no coloured ground.
+- **Sing** has no grain and no song colour (`data-bg="plain"`): the cover art isn't on screen there, so nothing for the colour to refer to. Behind the lanes is the song's video, or its blurred cover under a warm veil.
+- **The song's colour** appears only on the song card (Library, Get Ready, Results), where the cover is. `cardColor()` lifts the song's screen colour to OKLCH lightness 0.78 with its chroma tripled (at most 0.17), so dark ink reads on it. No screen colour: ivory.
+
+## Mics
+
+A mic's colour and number belong to the mic; the name belongs to the player. `MIC_COLORS` in `mics.ts`: red `#FF6B4A`, blue `#4C7DFF`, green `#2FBF8F`, yellow `#FFC23D`, orange `#FF9A3D`, purple `#9C7BFF`, pink `#FF6FB5`, cyan `#3CC8E0`, white `#F4EFE6`, grey `#A39B91`, mint `#7FE0B8`, magenta `#E05CE0`. Mic numbers are a disc in the mic's colour with ink digits (`MicTag variant="number"`); a missing mic is a dashed outline.
+
+## Focus
+
+One ivory ring (`outline: 3px solid var(--enc-ivory)`, 3 px offset) on the one thing the pad or keyboard is on. The focused element gets the class `is-focus` and the attribute `data-focus`, which the harness counts (`tools/dev-harness/measure.ts`: exactly one, never cut off). With the mouse in use the ring is hidden; hover never draws it. A focused tile in a grid (the Library's covers) lifts and outlines in the song's colour instead of a ring.
+
+## Input glyphs
+
+Every button prompt is a `Glyph`, a `Hint` or a `HintBar` entry; pass an **action**, never a button name, so it follows the pad family and the keyboard (`getGlyph`).
+
+| Shape | Control |
+| --- | --- |
+| Ring with the letter or symbol | Face buttons (A B X Y, cross circle square triangle) |
+| Rounded box | Bumpers, triggers, system buttons (Menu, View), every key |
+| Filled ivory | The main action of a hint bar or a button (`kind="filled"`, `Hint main`) |
+
+The glyph says which device it shows (`data-device="key" | "pad"`) and its label (`data-glyph`). Only the shape changes between devices; heights are 28, 30, 32, 34 or 42 px (42 inside a big button, 32 beside the heart) and screens never style a glyph inline (`pnpm harness:screen-rules`). Symbols are drawn SVG on a 24 px grid; no font characters, emoji or brand logos.
 
 ## Layout
 
 | Component | Use |
 | --- | --- |
-| `Stage` | The canvas, scaled so that 1920×1080 fits the window, and grown in the longer direction so there are no black bars. Wrap every new screen (or the new-screen router) in one. `reduceMotion` mirrors the in-game setting. |
-| `Screen` | Standard anatomy inside the safe area: header (variant: 'full' with tabs slot, 'reduced' with back + title — artist, or 'none') → content → `HintBar`. `hints` is required unless variant is 'none'. |
+| `Stage` | The canvas, scaled so that 1920×1080 fits the window, grown in the longer direction so there are no bars; any spare window shows the warm black. `reduceMotion` mirrors the setting (`enc-reduce-motion`). Every route renders inside one (`shell/NewStageRouter.tsx`). |
+| `Screen` | A screen of its own (Settings): top line (back, title, status) → content → `HintBar`, padding 48/96/44 px. Screens with their own layout (Library, Get Ready, Sing, Results) draw an `.enc` root themselves. |
+| `SongStage` (`components/song-stage/`) | Library and Get Ready as one frame: top band, content, the card, the hint band. Screens draw into it with `frame` (`InSlots`). |
+
+The hint bar is one slim row (30 px) at the bottom of the safe area: what the input does on the left, screen-wide actions (Key, Preview, Start) on the right.
+
+## Motion
+
+Calm, quick menus; big on moments (entering a song, the flight into Sing, Results).
+
+- **The glide** (Library ↔ Get Ready, `song-stage.css`): the card moves across in 0.62 s on `--enc-camera`; the covers drift out and the singers drift in a short way; the grain drifts a little behind (parallax); bands crossfade in place.
+- **The flight** (Get Ready → Sing, `useReadyToSingFlight`): the card shrinks into the title's cover, each singer's row into their score pill, staggered 45 ms; the lanes rise in; about 1.2 s, then the count-in.
+- **Arrivals**: shelves slide in from the side they sit on; Results rows rise one after another and scores count up.
+- Lifted rows (Get Ready) glide with `translate`, so the lift (`transform`) is never undone mid-move.
+- `still` (canvas frames) and Reduce motion switch without moving.
 
 ## Components
 
-Every interactive component takes `focused` (draw the lime ring because *your* focus manager says so) and also shows the ring on `:focus-visible`. Components never move focus themselves; see the focus contract in the guidelines.
+Highlights; the source is the reference.
 
-### Foundations
-| Component | Notes |
-| --- | --- |
-| `Icon` | 24 px grid, 2.2 px round stroke, `currentColor`. Names in `iconNames`. `play`/`pause` are filled; `heart`/`star` fill with `filled`. Sizes in use: 18 (in-card arrows), 22–26 (chips, nav), 30–36 (buttons, search), 64 (empty states). Decorative unless `label`. Missing an icon? Add its path to the set, same style. `folder` is planned for Settings. |
-
-### Input
-| Component | Notes |
-| --- | --- |
-| `InputGlyph` | Pad button or key cap, see [Input glyphs](#input-glyphs). Pass `action` so the glyph follows the last-used device and pad family. On a lime fill use `tone="onAccent"`. |
-| `HintBar` | Bottom legend, 4–6 hints, most important first (confirm, then favorite/search, then navigation, then back). Short verb labels. A hint takes `action`, or `actions` for a pair such as `jumpPrev` and `jumpNext`. `children` = passive status on the right. |
-
-### Input glyphs
-
-This look is decided. Screens use it as it is, and changing it is a design decision of its own, not part of building a screen. The reference is [the glyph sheet](references/input-glyphs/index.html), and `/?ah-gallery` shows the real component.
-
-Shape says which kind of control, the legend says which one:
-
-| Shape | Control | Examples |
-| --- | --- | --- |
-| Circle | Face button | A, B, X, Y · cross, circle, square, triangle |
-| Wide shoulder, rounder toward the outside | Bumper | LB, RB · L1, R1 · L, R |
-| Narrower, fully arched on top | Trigger | LT, RT · L2, R2 · ZL, ZR |
-| Capsule with a drawn symbol | System button | Menu, View · Options, Create · +, − |
-| Circle holding the control | D-pad and stick | D-pad, R-stick |
-| Square cap that grows with its word | Key | F, /, Enter, PgUp |
-
-Rules:
-
-1. Every button prompt is an `InputGlyph`, a `HintBar` hint or a `Button` with `action`. Screens never draw their own chip.
-2. Pass an action, never a button name, so the glyph follows the pad family. A literal `LT` is wrong on a PlayStation pad.
-3. Screens never restyle a glyph. Sizes are `s` 30, `m` 42 and `l` 48; the one tone is `onAccent`. `pnpm harness:screen-rules` fails on inline styles and other heights.
-4. All glyphs share one flat surface with no border: `--glyph-fill`, a light translucent fill that picks up the color behind it. Only the shape changes between devices. It reads on the stage, surfaces and screen colors, where doc-24 limits how bright a screen color can get (symbols measure at least 3.9:1 on the brightest ones). On a bright fill it does not read, so a glyph on lime uses `tone="onAccent"`, and a new bright surface needs the same check.
-5. Symbols are drawn SVG in `components/input.tsx`, on a 24 px grid with a 2.6 px round stroke. Never use font characters or emoji for a button.
-6. No brand logos and no colored face buttons: color means a mic and lime means focus.
-
-Steam and unknown pads show the Xbox set. A new button goes into `padGlyphs` in `lib.ts` and into the shape and symbol tables in `components/input.tsx`, and onto the sheet.
-
-### Actions
-| Component | Notes |
-| --- | --- |
-| `Button` | `primary` (lime) once per screen for the thing the screen is for. `secondary` outline for the alternative, `ghost` for lists of choices. Sizes `m` 64, `l` 84, `xl` 104 (the one start button). Pass `action="confirm"` to put the confirm glyph inside the primary button. Disabled primary says what's missing ("Choose singers first"). |
-| `IconButton` | Icon-only button; `label` is required (accessible name). `pressed` makes it a toggle (favorite). Sizes `s` 40, `m` 64 (header back), `l` 84. |
-
-### Navigation
-| Component | Notes |
-| --- | --- |
-| `TabBar` | Category pills with LB/RB (Q/E) glyphs at the ends. 5–8 short labels. Prev/next work from anywhere; changing tab resets grid focus to the first item. |
-| `LetterRail` | No longer used by the Library; remove it when nothing else uses it. A–Z jump list. Letters with no songs are disabled and skipped; the focused song's letter is lime. The one control below 44 px, because it's never the only way. |
-| `SideNav` | Vertical sections (Settings). Current section is an ink block with a lime icon. Reached with Left or B from a row; LT/RT or PgUp/PgDn switch sections from anywhere on the screen; LB/RB or Q/E always switch top-level tabs. |
-
-### Songs
-| Component | Notes |
-| --- | --- |
-| `SongArt` | Generative cover from the song's `bg`/`fg` (+ `cx`, `cy`, `cs`, `band`). Use real art when licensed. |
-| `SongTile` | Browse-grid tile with title and artist. Unfocused covers dim, text doesn't; focused scales to 1.04, with the ring around the cover. Hover only brightens. A favorite shows a white heart, and an empty heart appears only on mouse hover; clicking it toggles without singing. Badges `duet`, `downloading` (0–1; focusable but can't be sung). Memoized. |
-| `ShelfBar`, `CoverGrid`, `SectionLabel`, `SongDetailCard`, `ScreenColor`, `JumpFlash` | The Library's components, specified in the [Library spec](../screens/doc-24%20-%20Library-Screen-Spec.md). `ScreenColor` is the one place a screen takes its background from artwork. |
-| `SongRow` | List row for search results/recents; match ranges from Rust highlight the match. Favorite heart, dimmed broken state and playing state ([Search Overlay spec](../screens/doc-25%20-%20Search-Overlay-Spec.md), bd-p2.22). Memoized. |
-| `Tag` | Song facts and filters: `default`, `outline` (filter off), `light` (filter on), `overlay` (on art). `mics={[1,2]}` for Duet dots. |
-| `DifficultyMeter` | 1–5 bars + word. Lime is a value here, so keep it inside a `StatTile`. |
-| `StarRating` | 0–5 gold stars (best result). |
-| `StatTile` | Overline label + value, a well inside a panel. |
-| `PreviewIndicator` | Equalizer "Previewing" while the chorus plays; `playing={false}` freezes it. |
-| `ProgressBar` | Song position / downloads. `size="s"` over video. Optional `start`/`end` labels. |
-
-### People & mics
-| Component | Notes |
-| --- | --- |
-| `Avatar` | Neutral initials. **People have no color**; the ring appears only while holding a mic, in the mic's color. Sizes `s` 40, `m` 56, `l` 72. No name = dashed "nobody". |
-| `MicTag` | Mic by number + color. `variant="number"` is the round badge (meters, bubbles). |
-| `MicSlot` | Get Ready's mic slot: color strip, `MicTag`, singer name ("Guest" for no name) with a `chevron-down`, difficulty word and `MicLevel`; a `close` button on hover and focus; a warn `Notice` when the mic is missing; `lifted` and `dragging` states; `variant="add"` is the dashed *+ Add a mic* tile (planned, [Get Ready spec](../screens/doc-29%20-%20Get-Ready-Screen-Spec.md)). |
-| `SingerPicker` | Overlay list: a `Segmented` difficulty row, names (with the `MicTag` of a slot using one), *Type a name*, *Guest*, and a danger *Remove* row. With a pad, *Type a name* turns it into a sheet: field over `OnScreenKeyboard`, shared with Results' *Add a name* (planned, Get Ready). |
-| `PlayerChip` | A party member. Shows the mic held (in its color) or "Sang N× this session"; "Hasn't sung yet" is highlighted. `add="Guest"` / `add="New player"` chips end the roster. Memoized. |
-| `MicLevel` | Live meter per mic. A silent mic shows an empty track, not a missing row. |
-| `PartyStatus` | Header: avatar stack + player count (opens player management), and one level bar per connected mic. |
-| `MicStrip` | One dot per configured mic with its number; connected / missing (with cross) / needs identifying (pulsing ring), live level when listening. Sizing: 40 px up to 8, down to 28 px at 12, grows left beyond. Whole strip is one click target opening Mic check. |
-
-### Controls
-| Component | Notes |
-| --- | --- |
-| `Segmented` | Mutually exclusive choices. `tone="light"` for modes, `tone="accent"` (lime) for a tuned value like difficulty. Optional per-option `description`. |
-| `Toggle` | On = lime track. `label` required. |
-| `Slider` | −/+ stepper, 0–100 in steps of 10 by default, no drag. Fill turns lime while its row is focused. |
-| `Picker` | ‹ value › for 2–5 named options, with position dots. Wraps. |
-| `SettingRow` | Label left, one control right. One row focused; up/down between rows, left/right changes the value in place. Help goes in a side panel. Optional `detail` (text right, `ink-soft`), `opens` (adds the `forward` icon), `lead` (icon tile or `MicTag` before the label) and `sub` (a second line), and an action form: leading icon and label only (planned, [Settings spec](../screens/doc-27%20-%20Settings-Screen-Spec.md)). |
-| `MicColorPicker` | ‹ swatch + color name ›, 12 mic colors, no dots, wraps, skips colors other mics use (planned, Settings). |
-| `InputGrid` | An interface's inputs as numbered 56 × 64 cells, 16 per row, each with a thin live level; free, selected, used (mic color dot, dimmed) and lit states (planned, Settings). |
-| `SearchField` | 104 px search input; keyboard types directly. Shows the match count, with a close button in the keyboard and mouse layout (bd-p2.22). |
-| `KeyButton` | On-screen keyboard key, with a compact 72 px size for search (bd-p2.22). Wide keys show the pad shortcut glyph (LT = 123/ABC, RT = Space, X = Delete). |
-| `OnScreenKeyboard` | 4-row, 9-column alphabetical grid with letters and digits layers (planned, bd-p2.22). |
-
-### In song
-
-Components for the [Sing spec](../screens/doc-26%20-%20Sing-Screen-Spec.md):
-
-| Component | Notes |
-| --- | --- |
-| `ScoreCard` | One per active mic in a single row. Mic color strip and number chip, name, score, and the rating word beside the score, never over the name. No rank or avatar. A narrow form from 5 mics, and a "Not scored" state. Memoized. |
-| `RatingPop` | Perfect! (gold) · Great! / Good (ink), as plain words. No word for a weak line. Pops over 600 ms and stays 1.6 s. |
-| `HighwayCanvas` | The production lanes in one canvas: notes with syllables, bands per mic, color-only pointers, sparks. Per part or per mic (planned, bd-p2.23.3). |
-| `SongOverview` | The whole song on a thin strip, with a click target to jump (planned, bd-p2.23.3). |
-| `VideoBackdrop` | The whole video, fitted and never cropped, over a soft blur. The song's blurred cover when there's no video (planned, bd-p2.23.3). |
-| `SkipPrompt` | The confirm glyph and label on a dark pill, while a skip is offered. |
-| `Stepper` | A signed value with arrows, for Key. |
-| `SoundRow` | An inset row on `card-veil`: label and note on one line over a `Stepper` or `Slider`, or the preview's play/pause glyph in a circle with `PreviewIndicator` bars. Used on Get Ready's Sound card (planned, Get Ready). |
-| `PitchLane` | Gallery reference only. |
-| `LyricLine` | No box, a dark edge on the text, current line with a lime syllable wipe, next line small, 3-dot lead-in. Sizes depend on the layout. |
-
-### Surfaces
-| Component | Notes |
-| --- | --- |
-| `Panel` | `surface` card, 2 px `line` border, 32 px corners. `tone="sunken"` for a darker well with an overline `label`. |
-| `Menu` | Modal action list (pause menu). Primary item focused on open. Order: continue → change this song → leave. Rows can hold a `Stepper` or `Slider`, with a note line under them. `scrim` dims behind; B/Esc closes. Built on `Overlay`. |
-| `Overlay` | Modal container with scrim, its own focus scope (`ScopeProvider`), B/Esc close, gives focus back on close. Generalises `Menu`. |
-| `ConfirmDialog` | `Overlay` with one sentence naming what's lost, a danger button and Cancel; focus starts on Cancel (planned, Settings). |
-| `Toast` | Non-blocking bottom-right notification inside safe area, 4 s, never takes focus. Suppressed during Sing. |
-| `EmptyState` | Icon + what happened + what to do. Never blame the player. |
-| `Notice` | Inline `warn`/`info` next to what it's about. Say what will happen. Never blocks Start. |
-
-## Differences from the reference bundle
-
-The reference components are React 18 globals (`window.AfterHours`). Here they are typed ES modules for React 19 with the same class names and markup, plus:
-
-- `InputDeviceProvider` & `useInputDevice`: Moved to `apps/desktop/src/input/` (integrated with the input router, Rust gamepad events, repeat timers, and scope stack). Re-exported from `design-system` for backward compatibility. Glyph components read the last pad or keyboard used from context; `device` props are optional overrides.
-- `Button` gained `action` (glyph from the last pad or keyboard used) next to the literal `glyph`.
-- `SongTile`, `SongRow`, `PlayerChip`, `ScoreCard` are `React.memo`.
-- `ScoreCard` formats numbers in the player's locale (reference: en-US).
-- `Stage` and `Screen` (layout) are app-side additions.
-- Global `body` styles were dropped so legacy screens are unaffected; styles apply inside `.ah-root`.
-- App components that draw a mic color take an explicit `color: MicColor` prop next to `mic`, while reference previews pick a sample color from the mic number.
-
-If the reference design system changes, port the change here (tokens first), keeping these differences.
+- **`SettingRow`**: label (and sub) left, one control right; `opens` adds a chevron, `action` an icon disc, `tone="danger"` a red title.
+- **Controls** share the Get Ready card's shape: `−  value  +` with 40 px round steps (`Stepper`, `Slider` with an ivory track, `Picker` with dots, `MicColorPicker` with a swatch). `Toggle` is a pill that turns ivory when on.
+- **`Button`**: `primary` is ivory with ink (one per screen, where it commits something), `secondary` warm grey, `ghost` text only, `danger` red.
+- **`Overlay`**: a warm veil with blur over the screen, its own input scope; B and Esc close it. Cards on it use `--enc-panel`.
+- **`NamePicker`**: names in three columns, Guest, Type a name, Remove from song; typing uses the field on a keyboard and `OnScreenKeyboard` on a pad (Space on Y, Delete on X, Done on Menu).
+- **`Toast`**: a dark pill with an icon, lower right inside the safe area (lower left on Get Ready), never focused, 4 s.

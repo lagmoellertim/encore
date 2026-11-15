@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useAction } from '../../input';
-import { stepMicColor, useInputDevice, type Hint, type IconName } from '../../design-system';
+import { stepMicColor, useInputDevice, type Hint, type IconName } from '../../design-system/encore';
 import type { FullSettings, SettingsPatch } from '../viewTypes';
 import type { LibraryFolderInfo, Mic, MicColor } from '../viewTypes';
 import { formatFolderPath } from './sections/LibrarySection';

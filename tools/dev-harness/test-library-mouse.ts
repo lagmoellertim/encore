@@ -19,7 +19,7 @@ const moveTo = async (keys: string[], expectedIndex: number) => {
 /** How far the focused ring reaches past the grid on each side, and how far it sits from the fades. */
 const ringGeometry = async () =>
   (await tools.evalJs(`
-    const cover = document.querySelector('.ah-tile.ah-focused .ah-tile-cover');
+    const cover = document.querySelector('.encl-tile.is-on .encl-art');
     const view = document.getElementById('view');
     if (!cover || !view) return null;
     const scale = view.getBoundingClientRect().width / view.offsetWidth;
@@ -56,26 +56,27 @@ async function main() {
     }
 
     // The ring is whole in the last column.
-    await moveTo(['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight'], 5);
+    // Seven covers a row: six steps right reach the last column.
+    await moveTo(['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight'], 6);
     const lastColumn = await ringGeometry();
     if (!lastColumn || lastColumn.right < 0) {
       throw new Error(`Focus ring is cut off in the last column: ${JSON.stringify(lastColumn)}`);
     }
 
-    // Moving down keeps the ring clear of the bottom fade (34 px), and moving back up of the top fade.
-    await moveTo(['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown'], 35);
+    // Moving down and back up keeps the ring whole inside the shelf (Encore's shelf has no fades).
+    await moveTo(['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown'], 41);
     const down = await ringGeometry();
-    if (!down || down.bottom < 34) {
-      throw new Error(`Focus ring reaches the bottom fade: ${JSON.stringify(down)}`);
+    if (!down || down.bottom < 0) {
+      throw new Error(`Focus ring is cut off at the bottom: ${JSON.stringify(down)}`);
     }
-    await moveTo(['ArrowUp', 'ArrowUp'], 23);
+    await moveTo(['ArrowUp', 'ArrowUp'], 27);
     const up = await ringGeometry();
-    if (!up || up.top < 60) {
-      throw new Error(`Focus ring reaches the top fade: ${JSON.stringify(up)}`);
+    if (!up || up.top < 0) {
+      throw new Error(`Focus ring is cut off at the top: ${JSON.stringify(up)}`);
     }
 
     // Hovering a partly hidden tile moves focus but doesn't scroll.
-    await moveTo(['ArrowUp', 'ArrowUp', 'ArrowUp'], 5);
+    await moveTo(['ArrowUp', 'ArrowUp', 'ArrowUp'], 6);
     const before = await scrollY();
     const target = (await tools.evalJs(`
       const view = document.getElementById('view').getBoundingClientRect();

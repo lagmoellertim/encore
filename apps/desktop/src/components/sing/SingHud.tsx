@@ -1,176 +1,179 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo, type CSSProperties, type MouseEvent } from 'react';
 import type { SingLayout } from './singLayout';
 import type { SingSource } from './singSource';
-import type { SingSongSummary, SingSong, SingTimelineModel } from './singModel';
+import type { SingSong, SingSongSummary, SingTimelineGap } from './singModel';
+import type { MicColor, Rating } from '../../design-system/lib';
 import { useSource } from '../../lib/source';
-import { ScoreCard, InputGlyph } from '../../design-system';
-import type { MicColor, MicNumber } from '../../design-system/lib';
+import { getMediaUrlSync } from '../../lib/mediaUrl';
+import { cx, Glyph, micColor } from '../../design-system/encore';
 
-export interface SingHudProps {
-  layout: SingLayout;
-  summary: SingSongSummary;
-  song: SingSong;
-  source: SingSource;
-  missingMics: Set<number>;
-  timeline?: SingTimelineModel | null;
-  onSkip?: () => void;
-  isPaused?: boolean;
-  /** The Settings "Line rating messages". */
-  showRatings: boolean;
-  /** The Settings "Reduce motion". */
-  reduceMotion: boolean;
+/*
+ * Sing's HUD in Encore's language (2026-11-14), on singLayout: the score bar along the top, the song overview
+ * under it, the title in the lower left for the first seconds, and the skip offer in the lower right. What each
+ * shows and when follows the earlier HUD and overview.
+ */
+
+const RATING_LABEL: Record<Rating, string> = { perfect: 'Perfect!', great: 'Great!', good: 'Good' };
+
+function time(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-function formatTime(ms: number): string {
-  const totalSec = Math.max(0, Math.floor(ms / 1000));
-  const min = Math.floor(totalSec / 60);
-  const sec = totalSec % 60;
-  return `${min}:${String(sec).padStart(2, '0')}`;
-}
+const score = (n: number) => Math.round(n).toLocaleString('en-US');
 
-export function SingHud({
+export function ScoreBar({
   layout,
-  summary,
-  song,
   source,
   missingMics,
-  timeline,
-  onSkip,
-  isPaused,
   showRatings,
-  reduceMotion,
-}: SingHudProps) {
+}: {
+  layout: SingLayout;
+  source: SingSource;
+  missingMics: Set<number>;
+  showRatings: boolean;
+}) {
   const { scoreBar } = layout;
   const positionMs = useSource(source.position);
   const durationMs = useSource(source.duration);
   const scores = useSource(source.scores);
   const ratings = useSource(source.ratings);
 
-  const timeStr = `${formatTime(positionMs)} / ${formatTime(durationMs)}`;
+  return (
+    <div className="encs-scorebar" style={{ left: scoreBar.x, top: scoreBar.y, width: scoreBar.w, height: scoreBar.h }}>
+      <div className="encs-cards">
+        {scoreBar.cards.map((card) => {
+          const mic = card.singer.micNumber;
+          const missing = missingMics.has(mic);
+          const rating = ratings[mic];
+          const shown = showRatings && rating?.rating && !missing ? rating.rating : null;
+          return (
+            <div
+              key={mic}
+              data-mic={mic}
+              className={cx('encs-card', card.isNarrow && 'is-narrow', (missing || rating?.silent) && 'is-dim')}
+              style={{ '--mic': micColor(card.singer.color as MicColor), marginLeft: card.gapBefore ? 26 : undefined } as CSSProperties}
+            >
+              <span className="encs-chip">{mic}</span>
+              <span className="encs-card-text">
+                {/* A line rating takes the name's place for a moment, in the mic's colour */}
+                {shown ? (
+                  <span key={rating!.id} className={cx('encs-card-name encs-pop', `is-${shown}`)}>
+                    {RATING_LABEL[shown]}
+                  </span>
+                ) : (
+                  <span className="encs-card-name">{card.singer.name}</span>
+                )}
+                <b className="encs-card-score">{missing ? 'Not scored' : score(scores[mic]?.score ?? 0)}</b>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="encs-time">
+        <b>{time(positionMs)}</b>
+        <span>/ {time(durationMs)}</span>
+      </div>
+    </div>
+  );
+}
 
-  // Find start of the first sung note across all parts
-  const firstLineStartMs = useMemo(() => {
-    let minStart: number | null = null;
-    for (const p of song.parts) {
-      for (const l of p.lines) {
-        if (l.notes.length > 0 && (minStart === null || l.start_ms < minStart)) {
-          minStart = l.start_ms;
-        }
+export function SongOverview({
+  layout,
+  song,
+  source,
+  onSeek,
+}: {
+  layout: SingLayout;
+  song: SingSong;
+  source: SingSource;
+  onSeek?: (ms: number) => void;
+}) {
+  const ov = layout.overview;
+  const positionMs = useSource(source.position);
+  const durationMs = useSource(source.duration);
+  const total = durationMs || song.total_duration_ms || 1;
+
+  const { phrases, gold } = useMemo(() => {
+    const iv: [number, number][] = [];
+    const g: [number, number][] = [];
+    for (const part of song.parts)
+      for (const line of part.lines) {
+        if (line.notes.length > 0) iv.push([line.start_ms, line.end_ms]);
+        for (const n of line.notes) if (n.note_type === 'Golden' || n.note_type === 'RapGolden') g.push([n.start_ms, n.end_ms]);
       }
+    iv.sort((a, b) => a[0] - b[0]);
+    const merged: [number, number][] = [];
+    for (const [a, b] of iv) {
+      const last = merged[merged.length - 1];
+      if (last && a - last[1] < 250) last[1] = Math.max(last[1], b);
+      else merged.push([a, b]);
     }
-    return minStart;
+    return { phrases: merged, gold: g };
   }, [song]);
 
-  // Title: lower left for first 4 s, or until 1 s before first line
-  const showTitle =
-    positionMs < 4000 && (firstLineStartMs === null || firstLineStartMs - positionMs > 1000);
+  const seek = useCallback(
+    (e: MouseEvent<HTMLDivElement>) => {
+      if (!onSeek) return;
+      const r = e.currentTarget.getBoundingClientRect();
+      onSeek(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * total);
+    },
+    [onSeek, total]
+  );
 
-  // Skip offer: gaps over 10s with > 4s left (or throughout outro)
-  const activeGap = useMemo(() => {
-    if (!timeline?.gaps) return null;
-    return (
-      timeline.gaps.find(
-        (g) =>
-          positionMs >= g.start_ms &&
-          positionMs < g.end_ms &&
-          (g.kind === 'outro' || g.end_ms - positionMs > 4000)
-      ) || null
-    );
-  }, [timeline, positionMs]);
-
-  const skipLabel = activeGap
-    ? activeGap.kind === 'intro'
-      ? 'Skip intro'
-      : activeGap.kind === 'break'
-      ? 'Skip break'
-      : 'Skip outro'
-    : null;
-
+  const at = Math.max(0, Math.min(100, (positionMs / total) * 100));
+  const bars = (cls: string) => (
+    <>
+      {phrases.map(([a, b], i) => (
+        <span key={`p${i}`} className={cx('encs-ov-phrase', cls)} style={{ left: `${(a / total) * 100}%`, width: `${Math.max(0.2, ((b - a) / total) * 100)}%` }} />
+      ))}
+      {gold.map(([a, b], i) => (
+        <span key={`g${i}`} className={cx('encs-ov-gold', cls)} style={{ left: `${(a / total) * 100}%`, width: `${Math.max(0.15, ((b - a) / total) * 100)}%` }} />
+      ))}
+    </>
+  );
 
   return (
-    <>
-      {/* Score Bar at top of safe area */}
-      <div
-        className="absolute z-20 flex items-stretch pointer-events-none"
-        style={{
-          left: scoreBar.x,
-          top: scoreBar.y,
-          width: scoreBar.w,
-          height: scoreBar.h,
-        }}
-      >
-        {/* Left: Score cards with 26px gap between parts */}
-        <div className="flex-1 min-w-0 flex items-stretch gap-2.5 mr-4">
-          {scoreBar.cards.map((card, idx) => {
-            const micNum = card.singer.micNumber;
-            const scoreData = scores[micNum];
-            const ratingData = ratings[micNum];
-            const isMissing = missingMics.has(micNum);
-            const isSilent = ratingData?.silent;
-
-            return (
-              <ScoreCard
-                key={micNum || idx}
-                name={card.singer.name}
-                mic={micNum as MicNumber}
-                color={card.singer.color as MicColor}
-                score={scoreData?.score ?? 0}
-                rating={showRatings ? (ratingData?.rating || undefined) : undefined}
-                ratingKey={ratingData?.id}
-                narrow={card.isNarrow}
-                dimmed={isMissing || isSilent}
-                notScored={isMissing}
-                style={{ marginLeft: card.gapBefore ? 26 : undefined }}
-              />
-            );
-          })}
-        </div>
-
-        {/* Right: Time chip (158px width) */}
-        <div
-          className="w-[158px] h-[88px] rounded-[24px] flex items-center justify-center font-display font-bold text-white/90 text-[23px] tabular-nums select-none flex-shrink-0"
-          style={{
-            backgroundColor: 'rgba(13, 11, 20, 0.6)',
-          }}
-        >
-          {timeStr}
+    <div
+      className="encs-overview"
+      style={{ left: ov.x, top: ov.y - 7, width: ov.w, height: ov.h + 14 }}
+      onClick={seek}
+      role="slider"
+      aria-label="Song progress"
+      aria-valuemin={0}
+      aria-valuemax={total}
+      aria-valuenow={positionMs}
+    >
+      <div className="encs-ov-track" style={{ height: ov.h }}>
+        {bars('is-coming')}
+        <div className="encs-ov-sung" style={{ width: `${at}%` }}>
+          <div style={{ position: 'relative', width: ov.w, height: '100%' }}>{bars('is-sung')}</div>
         </div>
       </div>
+      <span className="encs-ov-marker" style={{ left: `${at}%` }} />
+    </div>
+  );
+}
 
-      {/* Title & Artist Lower Left (first 4s, or until 1s before first line) */}
-      <div
-        className="absolute left-[96px] bottom-[56px] z-20 pointer-events-none"
-        style={{
-          opacity: showTitle ? 1 : 0,
-          transition: reduceMotion ? 'none' : 'opacity 600ms ease',
-          pointerEvents: 'none',
-        }}
-      >
-        <h1
-          className="text-[64px] font-black text-white leading-none tracking-tight font-display"
-          style={{ textShadow: 'var(--text-edge)' }}
-        >
-          {summary.title}
-        </h1>
-        <p
-          className="text-[32px] font-bold text-white/70 mt-2 font-sans"
-          style={{ textShadow: 'var(--text-edge)' }}
-        >
-          {summary.artist}
-        </p>
+export function SongTitle({ summary, shown }: { summary: SingSongSummary; shown: boolean }) {
+  return (
+    <div className={cx('encs-title', shown && 'is-shown')} aria-hidden={!shown}>
+      {summary.cover ? <img src={getMediaUrlSync(summary.cover) ?? summary.cover} alt="" /> : null}
+      <div>
+        <h1>{summary.title}</h1>
+        <p>{summary.artist}</p>
       </div>
+    </div>
+  );
+}
 
-      {/* Skip Prompt Bottom Right (hidden when paused or overlay is open) */}
-      {!isPaused && skipLabel && onSkip ? (
-        <button
-          type="button"
-          onClick={onSkip}
-          className="absolute right-[96px] bottom-[48px] z-20 flex items-center gap-[14px] h-[64px] pl-[14px] pr-[26px] rounded-full bg-[rgba(13,11,20,0.86)] border border-white/15 text-white font-display font-extrabold text-[28px] hover:border-[var(--focus)] cursor-pointer shadow-lg select-none"
-        >
-          <InputGlyph action="confirm" size="m" tone="accent" decorative />
-          <span>{skipLabel}</span>
-        </button>
-      ) : null}
-    </>
+const SKIP: Record<SingTimelineGap['kind'], string> = { intro: 'Skip intro', break: 'Skip break', outro: 'Skip outro' };
+
+export function SkipOffer({ gap, onSkip }: { gap: SingTimelineGap; onSkip: () => void }) {
+  return (
+    <button type="button" className="enc-btn encs-skip" onClick={onSkip}>
+      <Glyph action="confirm" kind="filled" />
+      {SKIP[gap.kind]}
+    </button>
   );
 }

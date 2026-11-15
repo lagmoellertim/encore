@@ -3,7 +3,7 @@ id: doc-26
 title: Sing Screen Spec
 type: specification
 created_date: '2026-11-07T12:00:00Z'
-updated_date: '2026-11-07T12:00:00Z'
+updated_date: '2026-11-15T12:00:00Z'
 tags:
   - spec
   - approved
@@ -12,7 +12,19 @@ tags:
 
 > Sing a song, with the pause menu and auto-pause. Derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md) §5.4 and decided by the product owner on 2026-11-07 in bd-p2.9, through prototype review. Rules: [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md). Components: [Design System](../design/doc-6%20-%20Design-System.md). Where this spec differs from another document, see "Changes to other documents".
 
-**Status:** approved 2026-11-07 · planned (bd-p2.23) · **Reference:** [interactive prototype](references/sing/index.html). Its source solves the layout for every part and mic count, note drawing with bands and syllables, the pointer, the overview, the lyric and lead-in rules, the soft blur, seeking, and focus in the pause menu. Its singers are simulated, it has no audio, and its Results and Library are stand-ins. Serve it over http with the `screen-references` entry in `.claude/launch.json`. Test videos aren't committed: without one it shows the no-video background, and "Choose video" loads any file.
+## Encore (2026-11-15)
+
+Sing is built in Encore. Its reference is the workbench frame **Encore Sing**; **Encore Get Ready into Sing** shows how it arrives. Where the text below describes the After Hours look (the lime focus ring, the screen-colour ground, dimmed tiles, After Hours components and sizes), this section wins; behaviour not mentioned here is unchanged.
+
+- **No grain and no song colour** on Sing: the cover isn't on screen, so nothing for the colour to refer to. Behind the lanes is the song's video, or its blurred cover, under a warm veil.
+- **Lanes** are see-through warm panels with an ivory now-line. Notes are dark capsules with an ivory edge (dimmed once missed), golden notes yellow with a star, freestyle dashed. A singer's pitch is a round dot in the mic's colour with an ink ring and an ivory halo while on the note; the fading trail stays.
+- **The pitch range is fixed for the whole song**, per part: from its lowest to its highest note with a semitone spare at each end, never fewer than 14 semitones. It no longer re-centres line by line; only a key change moves it.
+- **Lanes setting:** combined (one lane per part, its singers sharing it) or split (one lane per singer), as before.
+- **Top:** one score pill per mic (number disc in the mic's colour, name, score; a line rating replaces the name for a moment in the mic's colour), the time pill, and the overview strip under them (phrases, golden notes, click to seek).
+- **Lyrics:** the line in Bricolage, wiping syllable by syllable from grey into ivory; the next line small under it; three lead-in dots after a rest.
+- **Also:** the title with its cover lower left for the first seconds, the skip pill lower right during long gaps, the count-in, and the pause menu as a column of pills (Resume, Restart song, Key − +, Guide vocal − +, End song, Quit to library, with their confirmations).
+
+**Status:** approved 2026-11-07 · planned (bd-p2.23) · **Reference:** the workbench at [`/?workbench=sing`](/?workbench=sing) (the After Hours HTML prototype was deleted on 2026-11-15). Test videos aren't committed: `scripts/still-workbench-videos.ts` makes the workbench's video stills from local files in `docs/screens/references/sing/local/` when a machine has them.
 
 ## Purpose
 

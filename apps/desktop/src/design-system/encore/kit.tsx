@@ -1,0 +1,670 @@
+import {
+  createElement,
+  useEffect,
+  useRef,
+  useState,
+  type AnchorHTMLAttributes,
+  type ButtonHTMLAttributes,
+  type CSSProperties,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react';
+import { ScopeProvider, useAction, useInputDevice } from '../../input';
+import { clamp, type GlyphAction, type MicColor, type MicNumber } from '../lib';
+import { Glyph, cx, type Hint } from './components';
+import { Icon, type IconName, type IconProps } from './icons';
+import { micColor } from './mics';
+import { stepMicColor } from './logic';
+
+/*
+ * Encore's screen and control components (2026-11-14). They keep the props of the components the screens were
+ * built with, so a screen moves to Encore by importing from here; the markup and the look are Encore's (kit.css).
+ *
+ * Focus: the one element with pad or keyboard focus gets `is-focus` (its ivory ring) and `data-focus` (what the
+ * harness counts). With the mouse in use the ring is hidden; hover never draws it.
+ */
+
+/** The props a focused element carries. */
+const focusAttrs = (focused: boolean | undefined) => (focused ? { 'data-focus': '' } : {});
+
+// ---------------------------------------------------------------------------------------------- hints
+
+/** The controls strip pinned to the bottom of a screen: one glyph and label per thing the input does. */
+export function HintBar({ hints, children, className }: { hints: Hint[]; children?: ReactNode; className?: string }) {
+  const { device } = useInputDevice();
+  return (
+    <footer className={cx('enc-hints enck-hintbar', className)} role="note" aria-label="Controls">
+      <div>
+        {hints.map((h, i) => {
+          const actions = h.actions ?? (h.action ? [h.action] : []);
+          const clickable = device === 'mouse' && !!h.onClick;
+          return (
+            <span key={i} className={cx('enc-hint', clickable && 'is-clickable')} onClick={clickable ? h.onClick : undefined}>
+              {actions.length ? <Glyph action={actions.length === 1 ? actions[0] : actions} /> : null}
+              {h.label}
+            </span>
+          );
+        })}
+      </div>
+      {children ? <div>{children}</div> : null}
+    </footer>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------- screen
+
+export interface ScreenProps {
+  title?: ReactNode;
+  /** Muted text after the title, e.g. a count. */
+  count?: ReactNode;
+  /** Shows the back button. B / Esc / right-click call the same handler. */
+  onBack?: () => void;
+  backFocused?: boolean;
+  /** Right side of the top line. */
+  status?: ReactNode;
+  hints?: Hint[];
+  hintEnd?: ReactNode;
+  /** 'none' draws no top line and no hints (a screen that lays itself out); the others draw the same top line. */
+  variant?: 'none' | 'reduced' | 'full' | 'library';
+  children: ReactNode;
+  className?: string;
+}
+
+/** A screen on Encore's stage: top line (back, title, status), the content, the hint bar. Soft grain on black. */
+export function Screen({ title, count, onBack, backFocused, status, hints = [], hintEnd, variant, children, className }: ScreenProps) {
+  return (
+    <div className={cx('enc enck-screen', className)}>
+      {variant === 'none' ? null : (
+        <header className="enck-top">
+          {onBack ? <IconButton icon="back" label="Back" size="m" onClick={onBack} focused={backFocused} /> : null}
+          {title != null ? (
+            <h1 className="enck-title">
+              {title}
+              {count != null ? <span className="enck-count">{count}</span> : null}
+            </h1>
+          ) : null}
+          <span style={{ flex: 1 }} />
+          {status ? <div className="enck-status">{status}</div> : null}
+        </header>
+      )}
+      <main className="enck-body">{children}</main>
+      {variant !== 'none' && hints.length > 0 ? <HintBar hints={hints}>{hintEnd}</HintBar> : null}
+    </div>
+  );
+}
+
+/**
+ * The ground under a screen. Encore's ground is always the same (soft grain on black, from `.enc`), so this draws
+ * nothing; it stays so screens built with a ground keep their shape.
+ */
+export function ScreenColor(_props: { color?: string | null; cover?: string | null; reduceMotionSetting?: boolean; className?: string }) {
+  return null;
+}
+
+/** A raised surface. `sunken` is a quieter one with an optional overline. */
+export function Panel({
+  tone = 'default',
+  label,
+  showLabel,
+  as = 'div',
+  className,
+  children,
+  ...rest
+}: HTMLAttributes<HTMLElement> & { tone?: 'default' | 'sunken'; label?: string; showLabel?: boolean; as?: keyof HTMLElementTagNameMap }) {
+  return createElement(
+    as,
+    { ...rest, className: cx('enck-panel', tone === 'sunken' && 'is-sunken', className), 'aria-label': label },
+    label && showLabel !== false && tone === 'sunken' ? <span className="enck-overline">{label}</span> : null,
+    children,
+  );
+}
+
+/** Vertical section list (Settings). The current section is filled ivory; the pad's focus rings its item. */
+export function SideNav({
+  items,
+  value = 0,
+  onChange,
+  focusedIndex,
+  width,
+  label,
+  className,
+}: {
+  items: { label: string; icon?: IconProps['name'] }[];
+  value?: number;
+  onChange?: (index: number) => void;
+  focusedIndex?: number;
+  width?: number;
+  label?: string;
+  className?: string;
+}) {
+  return (
+    <nav className={cx('enck-nav', className)} aria-label={label || 'Sections'} style={width ? { width } : undefined}>
+      {items.map((it, i) => (
+        <button
+          key={i}
+          type="button"
+          className={cx('enc-btn enck-nav-item', i === value && 'is-current', focusedIndex === i && 'is-focus')}
+          {...focusAttrs(focusedIndex === i)}
+          aria-current={i === value ? 'page' : undefined}
+          onClick={() => onChange?.(i)}
+        >
+          {it.icon ? <Icon name={it.icon} size={24} strokeWidth={2.2} /> : null}
+          <span>{it.label}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------- actions
+
+export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
+  /** `primary` is the one ivory button where a screen commits something. */
+  variant?: 'primary' | 'secondary' | 'ghost';
+  size?: 'm' | 'l' | 'xl';
+  /** Shows this action's glyph on the last pad or keyboard used. */
+  action?: GlyphAction;
+  icon?: IconProps['name'];
+  focused?: boolean;
+  block?: boolean;
+  href?: string;
+  children?: ReactNode;
+}
+
+export function Button({ variant = 'primary', size = 'l', action, icon, focused, block, href, disabled, className, children, ...rest }: ButtonProps) {
+  const cls = cx(
+    'enc-btn enck-button',
+    `is-${variant}`,
+    `is-${size}`,
+    block && 'is-block',
+    focused && 'is-focus',
+    disabled && 'is-disabled',
+    className,
+  );
+  const kids = (
+    <>
+      {action ? <Glyph action={action} /> : null}
+      {icon ? <Icon name={icon} size={size === 'm' ? 20 : 24} /> : null}
+      <span>{children}</span>
+    </>
+  );
+  if (href && !disabled) {
+    return (
+      <a {...(rest as AnchorHTMLAttributes<HTMLAnchorElement>)} href={href} className={cls} {...focusAttrs(focused)}>
+        {kids}
+      </a>
+    );
+  }
+  return (
+    <button type="button" {...rest} className={cls} disabled={disabled} {...focusAttrs(focused)}>
+      {kids}
+    </button>
+  );
+}
+
+export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  icon: IconProps['name'];
+  /** Required accessible name. */
+  label: string;
+  size?: 's' | 'm' | 'l';
+  pressed?: boolean;
+  filledWhenPressed?: boolean;
+  focused?: boolean;
+}
+
+export function IconButton({ icon, label, size = 'l', pressed, filledWhenPressed, focused, className, ...rest }: IconButtonProps) {
+  const filled = !!pressed && filledWhenPressed !== false && (icon === 'heart' || icon === 'star');
+  return (
+    <button
+      type="button"
+      {...rest}
+      className={cx('enc-btn enck-iconbtn', `is-${size}`, focused && 'is-focus', className)}
+      {...focusAttrs(focused)}
+      aria-label={label}
+      aria-pressed={pressed == null ? undefined : pressed}
+    >
+      <Icon name={icon} size={size === 's' ? 18 : size === 'm' ? 24 : 30} filled={filled} strokeWidth={size === 's' ? 2.8 : 2.4} />
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------- people
+
+/** A mic: its number on its colour (a disc), or "Mic N" with the mic icon in its colour (a label). */
+export function MicTag({
+  mic,
+  color,
+  variant = 'label',
+  status = 'connected',
+  label,
+  size,
+  className,
+}: {
+  mic: MicNumber;
+  color?: MicColor;
+  variant?: 'label' | 'number';
+  status?: 'connected' | 'missing' | 'needs_identifying';
+  label?: string;
+  size?: number;
+  className?: string;
+}) {
+  const c = micColor(color);
+  if (variant === 'number') {
+    return (
+      <span
+        className={cx('enck-micnum', status === 'missing' && 'is-missing', status === 'needs_identifying' && 'is-identifying', className)}
+        style={{ '--mic': c, width: size, height: size, ...(size ? { fontSize: Math.max(16, Math.round(size * 0.46)) } : {}) } as CSSProperties}
+      >
+        {mic}
+      </span>
+    );
+  }
+  return (
+    <span className={cx('enck-mictag', className)} style={{ color: c }}>
+      <Icon name="mic" size={22} strokeWidth={2.4} />
+      {label || `Mic ${mic}`}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------- controls
+
+export interface SettingRowProps {
+  label: ReactNode;
+  sub?: ReactNode;
+  lead?: ReactNode;
+  icon?: IconName;
+  detail?: ReactNode;
+  opens?: boolean;
+  action?: boolean;
+  tone?: 'default' | 'danger';
+  dimmed?: boolean;
+  focused?: boolean;
+  onFocus?: () => void;
+  onClick?: () => void;
+  children?: ReactNode;
+  className?: string;
+}
+
+/** A settings row: the label left, one control (Slider, Picker, Toggle, Stepper) right; or an action or a row that opens a page. */
+export function SettingRow({ label, sub, lead, icon, detail, opens, action, tone = 'default', dimmed, focused, onFocus, onClick, children, className }: SettingRowProps) {
+  const effectiveLead = lead ?? (action && icon ? <span className="enck-row-icon"><Icon name={icon} size={24} /></span> : null);
+  const click = () => {
+    onFocus?.();
+    onClick?.();
+  };
+  return (
+    <div
+      className={cx('enck-row', action && 'is-action', tone === 'danger' && 'is-danger', dimmed && 'is-dimmed', focused && 'is-focus', className)}
+      {...focusAttrs(focused)}
+      onClick={click}
+    >
+      {effectiveLead ? <div className="enck-row-lead">{effectiveLead}</div> : null}
+      <button
+        type="button"
+        className="enc-btn enck-row-label"
+        onClick={(e) => {
+          e.stopPropagation();
+          click();
+        }}
+      >
+        <span className="enck-row-title">{label}</span>
+        {sub ? <span className="enck-row-sub">{sub}</span> : null}
+      </button>
+      {children ? <div className="enck-row-control">{children}</div> : null}
+      {detail ? <span className="enck-row-detail">{detail}</span> : null}
+      {opens ? <Icon name="forward" size={24} className="enck-row-chev" /> : null}
+    </div>
+  );
+}
+
+/** An on/off switch: a pill with a knob, ivory when on. */
+export function Toggle({ checked, onChange, label, className }: { checked: boolean; onChange?: (checked: boolean) => void; label: string; focused?: boolean; className?: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      className={cx('enc-btn enck-toggle', checked && 'is-on', className)}
+      aria-checked={checked}
+      aria-label={label}
+      onClick={(e) => {
+        e.stopPropagation();
+        onChange?.(!checked);
+      }}
+    >
+      <span className="enck-toggle-knob" />
+      <span className="enck-toggle-text">{checked ? 'On' : 'Off'}</span>
+    </button>
+  );
+}
+
+/** − [track] + value. Left and right on the focused row change it (the screen wires the keys); click or drag the track. */
+export function Slider({
+  value,
+  min = 0,
+  max = 100,
+  step = 10,
+  onChange,
+  label,
+  format,
+  className,
+}: {
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  onChange?: (value: number) => void;
+  label?: string;
+  focused?: boolean;
+  format?: (v: number) => string;
+  className?: string;
+}) {
+  const v = clamp(value ?? min, min, max);
+  const pct = ((v - min) / (max - min)) * 100;
+  const set = (n: number) => {
+    const next = clamp(n, min, max);
+    if (next !== v) onChange?.(next);
+  };
+  const trackRef = useRef<HTMLDivElement>(null);
+  const fromPointer = (clientX: number) => {
+    const r = trackRef.current?.getBoundingClientRect();
+    if (!r || r.width <= 0) return;
+    const raw = min + clamp((clientX - r.left) / r.width, 0, 1) * (max - min);
+    set(min + Math.round((raw - min) / step) * step);
+  };
+  const fromPointerRef = useRef(fromPointer);
+  fromPointerRef.current = fromPointer;
+  return (
+    <div className={cx('enck-slider', className)} onClick={(e) => e.stopPropagation()}>
+      <button type="button" className="enc-btn enck-step" aria-label={`Lower ${label || ''}`} disabled={v <= min} onClick={() => set(v - step)}>
+        −
+      </button>
+      <div
+        ref={trackRef}
+        className="enck-slider-track"
+        role="slider"
+        aria-label={label}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={v}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          fromPointer(e.clientX);
+          const move = (ev: PointerEvent) => fromPointerRef.current(ev.clientX);
+          const end = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', end);
+            window.removeEventListener('pointercancel', end);
+          };
+          window.addEventListener('pointermove', move);
+          window.addEventListener('pointerup', end);
+          window.addEventListener('pointercancel', end);
+        }}
+      >
+        <span className="enck-slider-fill" style={{ width: `${pct}%` }} />
+      </div>
+      <button type="button" className="enc-btn enck-step" aria-label={`Raise ${label || ''}`} disabled={v >= max} onClick={() => set(v + step)}>
+        +
+      </button>
+      <span className="enck-value">{format ? format(v) : v}</span>
+    </div>
+  );
+}
+
+/** ‹ value ›: picks one of a few options and wraps (the only list that wraps). */
+export function Picker({ options, value = 0, onChange, label, className }: { options: string[]; value?: number; onChange?: (index: number) => void; label?: string; focused?: boolean; className?: string }) {
+  const i = clamp(value, 0, Math.max(0, options.length - 1));
+  const set = (n: number) => onChange?.((n + options.length) % options.length);
+  return (
+    <div className={cx('enck-picker', className)} role="group" aria-label={label} onClick={(e) => e.stopPropagation()}>
+      <button type="button" className="enc-btn enck-step" aria-label="Previous option" onClick={() => set(i - 1)}>
+        <Icon name="back" size={18} strokeWidth={2.8} />
+      </button>
+      <span className="enck-picker-value" aria-live="polite">
+        <b>{options[i]}</b>
+        <span className="enck-picker-dots" aria-hidden="true">
+          {options.map((_, j) => (
+            <i key={j} className={j === i ? 'is-on' : undefined} />
+          ))}
+        </span>
+      </span>
+      <button type="button" className="enc-btn enck-step" aria-label="Next option" onClick={() => set(i + 1)}>
+        <Icon name="forward" size={18} strokeWidth={2.8} />
+      </button>
+    </div>
+  );
+}
+
+/** − value +: a signed value (the key). */
+export function Stepper({
+  value,
+  min = -6,
+  max = 6,
+  step = 1,
+  onChange,
+  format,
+  label,
+  className,
+}: {
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  onChange?: (value: number) => void;
+  format?: (value: number) => string;
+  label?: string;
+  focused?: boolean;
+  className?: string;
+}) {
+  const v = clamp(value ?? 0, min, max);
+  const set = (n: number) => onChange?.(clamp(n, min, max));
+  const shown = format ? format(v) : v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : '0';
+  return (
+    <div className={cx('enck-stepper', className)} role="group" aria-label={label} onClick={(e) => e.stopPropagation()}>
+      <button type="button" className="enc-btn enck-step" aria-label={`Lower ${label || 'value'}`} disabled={v <= min} onClick={() => set(v - step)}>
+        −
+      </button>
+      <span className="enck-value">{shown}</span>
+      <button type="button" className="enc-btn enck-step" aria-label={`Raise ${label || 'value'}`} disabled={v >= max} onClick={() => set(v + step)}>
+        +
+      </button>
+    </div>
+  );
+}
+
+/** ‹ swatch + colour name ›: the mic colours, wrapping, skipping the ones other mics have. */
+export function MicColorPicker({ value, onChange, taken = [], label = 'Mic color', className }: { value: MicColor; onChange?: (color: MicColor) => void; taken?: (MicColor | string)[]; label?: string; focused?: boolean; className?: string }) {
+  const step = (delta: number) => {
+    const next = stepMicColor(value, delta, taken);
+    if (next !== value) onChange?.(next);
+  };
+  return (
+    <div className={cx('enck-picker enck-color-picker', className)} role="group" aria-label={label} onClick={(e) => e.stopPropagation()}>
+      <button type="button" className="enc-btn enck-step" aria-label="Previous color" onClick={() => step(-1)}>
+        <Icon name="back" size={18} strokeWidth={2.8} />
+      </button>
+      <span className="enck-picker-value is-color" aria-live="polite">
+        <i className="enck-swatch" style={{ background: micColor(value) }} aria-hidden="true" />
+        <b>{value.charAt(0).toUpperCase() + value.slice(1)}</b>
+      </span>
+      <button type="button" className="enc-btn enck-step" aria-label="Next color" onClick={() => step(1)}>
+        <Icon name="forward" size={18} strokeWidth={2.8} />
+      </button>
+    </div>
+  );
+}
+
+/** An interface's inputs as numbered cells, 16 a row, each with a thin live level; inputs other mics use show their colour. */
+export function InputGrid({
+  inputs,
+  selected = 1,
+  onSelect,
+  used = {},
+  litChannel,
+  levels = {},
+  focused,
+  className,
+}: {
+  inputs: number;
+  selected?: number;
+  onSelect?: (channel: number) => void;
+  used?: Record<number, MicColor> | Map<number, MicColor>;
+  litChannel?: number | null;
+  levels?: Record<number, number>;
+  focused?: boolean;
+  className?: string;
+}) {
+  const usedMap: Record<number, MicColor> = used instanceof Map ? Object.fromEntries(used.entries()) : used;
+  const cells = [];
+  for (let c = 1; c <= inputs; c++) {
+    const mic = usedMap[c];
+    const on = c === selected;
+    cells.push(
+      <button
+        key={c}
+        type="button"
+        className={cx('enc-btn enck-cell', mic && 'is-used', on && 'is-selected', on && focused && 'is-focus', litChannel === c && 'is-lit')}
+        {...focusAttrs(on && focused)}
+        disabled={!!mic}
+        tabIndex={-1}
+        aria-pressed={on}
+        aria-label={`Input ${c}${mic ? `, used by the ${mic} mic` : ''}${litChannel === c ? ', sound coming in' : ''}`}
+        onClick={() => !mic && onSelect?.(c)}
+      >
+        {mic ? <i className="enck-cell-dot" style={{ background: micColor(mic) }} aria-hidden="true" /> : null}
+        <span>{c}</span>
+        <span className="enck-cell-level" aria-hidden="true">
+          <b style={{ width: `${Math.round(clamp(levels[c] ?? 0, 0, 1) * 100)}%` }} />
+        </span>
+      </button>,
+    );
+  }
+  return (
+    <div className={cx('enck-grid', className)} role="grid" aria-label="Audio inputs">
+      {cells}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------- surfaces
+
+/** Inline warning or note: says what will happen. */
+export function Notice({ tone = 'warn', children, className }: { tone?: 'warn' | 'info'; children: ReactNode; className?: string }) {
+  return (
+    <span className={cx('enck-notice', `is-${tone}`, className)} role={tone === 'warn' ? 'alert' : 'status'}>
+      <Icon name={tone === 'warn' ? 'warning' : 'info'} size={22} />
+      <span>{children}</span>
+    </span>
+  );
+}
+
+export interface OverlayProps {
+  title?: string;
+  /** Input scope while open (default 'overlay'). */
+  scope?: string;
+  /** B, Esc, and a click on the dimmed stage. */
+  onClose?: () => void;
+  closeOnBackdrop?: boolean;
+  children: ReactNode;
+  className?: string;
+}
+
+/** A modal on a warm veil over the screen, with its own input scope; B and Esc close it. */
+export function Overlay({ title, scope = 'overlay', onClose, closeOnBackdrop = true, children, className }: OverlayProps) {
+  return (
+    <ScopeProvider name={scope}>
+      <OverlayInner title={title} scope={scope} onClose={onClose} closeOnBackdrop={closeOnBackdrop} className={className}>
+        {children}
+      </OverlayInner>
+    </ScopeProvider>
+  );
+}
+
+function OverlayInner({ title, scope, onClose, closeOnBackdrop, children, className }: OverlayProps) {
+  useAction('back', () => onClose?.(), { scope });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+  return (
+    <div
+      className={cx('enck-overlay', className)}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(e) => closeOnBackdrop && e.target === e.currentTarget && onClose?.()}
+    >
+      {children}
+    </div>
+  );
+}
+
+export interface ConfirmDialogProps {
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  onConfirm?: () => void;
+  onCancel?: () => void;
+  title?: string;
+  initialFocus?: 'cancel' | 'confirm';
+  className?: string;
+}
+
+/** One sentence, the danger action and Cancel; focus starts on Cancel. */
+export function ConfirmDialog({ title = 'Confirm', onCancel, ...rest }: ConfirmDialogProps) {
+  return (
+    <Overlay title={title} scope="confirm-dialog" onClose={onCancel}>
+      <ConfirmDialogInner onCancel={onCancel} {...rest} />
+    </Overlay>
+  );
+}
+
+function ConfirmDialogInner({ message, confirmLabel = 'Confirm', cancelLabel = 'Cancel', onConfirm, onCancel, initialFocus = 'cancel', className }: Omit<ConfirmDialogProps, 'title'>) {
+  const [on, setOn] = useState<'confirm' | 'cancel'>(initialFocus);
+  useAction('move', (dir) => setOn(dir === 'left' || dir === 'up' ? 'confirm' : 'cancel'), { scope: 'confirm-dialog' });
+  useAction('confirm', () => (on === 'confirm' ? onConfirm?.() : onCancel?.()), { scope: 'confirm-dialog' });
+  return (
+    <div className={cx('enck-dialog', className)} role="alertdialog" aria-modal="true">
+      <p>{message}</p>
+      <div className="enck-dialog-actions">
+        <button
+          type="button"
+          className={cx('enc-btn enck-button is-danger is-l', on === 'confirm' && 'is-focus')}
+          {...focusAttrs(on === 'confirm')}
+          onClick={onConfirm}
+          onMouseEnter={() => setOn('confirm')}
+        >
+          <span>{confirmLabel}</span>
+        </button>
+        <button
+          type="button"
+          className={cx('enc-btn enck-button is-secondary is-l', on === 'cancel' && 'is-focus')}
+          {...focusAttrs(on === 'cancel')}
+          onClick={onCancel}
+          onMouseEnter={() => setOn('cancel')}
+        >
+          <span>{cancelLabel}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A note that never takes focus, lower right inside the safe area, for 4 s. */
+export function Toast({ message, tone = 'default', icon, onClick, className }: { message: string; tone?: 'default' | 'info' | 'warn' | 'error' | 'success'; icon?: IconProps['name']; onClick?: () => void; className?: string }) {
+  const name: IconProps['name'] | undefined =
+    icon || (tone === 'warn' || tone === 'error' ? 'warning' : tone === 'success' ? 'star' : tone === 'info' ? 'info' : undefined);
+  return (
+    <div role={tone === 'error' || tone === 'warn' ? 'alert' : 'status'} tabIndex={-1} className={cx('enck-toast', `is-${tone}`, className)} onClick={onClick}>
+      {name ? <Icon name={name} size={22} /> : null}
+      <span>{message}</span>
+    </div>
+  );
+}

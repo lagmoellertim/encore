@@ -1,6 +1,5 @@
 import * as path from 'node:path';
 import * as tools from './tools.ts';
-import { runColorBlendTests } from './test-color-blend.ts';
 
 async function runSelfTest() {
   console.log('===> [Dev Harness Self-Test] Starting test sequence...');
@@ -183,10 +182,6 @@ async function runSelfTest() {
     if (stopResPreview !== 'ok') {
       throw new Error(`Expected ok for preview_stop, got: ${stopResPreview}`);
     }
-
-    // 5d. OKLab color blend and duration formula (bd-p2.11.6)
-    console.log('[Dev Harness] 5d. Testing OKLab blend and duration formula (bd-p2.11.6)...');
-    runColorBlendTests();
 
     // 6. logs
     console.log('[Dev Harness] 6. Testing logs...');

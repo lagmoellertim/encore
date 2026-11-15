@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { createSource, type Source } from '../../lib/source';
-import { meterLevel } from '../../design-system';
+import { meterLevel } from '../../design-system/lib';
 import { events, type AudioDeviceInfo, type FreeInputTarget } from '../../ipc/bindings';
 import {
   inputDevicesList,

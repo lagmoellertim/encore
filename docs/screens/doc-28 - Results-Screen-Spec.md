@@ -3,7 +3,7 @@ id: doc-28
 title: Results Screen Spec
 type: specification
 created_date: '2026-11-07T20:00:00Z'
-updated_date: '2026-11-07T20:00:00Z'
+updated_date: '2026-11-15T12:00:00Z'
 tags:
   - spec
   - draft
@@ -12,7 +12,17 @@ tags:
 
 > The screen after a song ends, rebuilt on After Hours. It replaces the legacy `ResultsView` in Phase 2. Derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md) §5.5 and §6, and from the scorer that landed in bd-p2.4. Rules: [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md). Components: [Design System](../design/doc-6%20-%20Design-System.md). Where this spec differs from another document, see "Changes to other documents".
 
-**Status:** draft, not approved (bd-p2.10) · **Reference:** the workbench at [`/?workbench=results`](/?workbench=results), a draft for review. The older [HTML prototype](references/results/index.html) stays as the earlier draft. Its review bar switches the number of mics, solo or duet, the layout variant, anonymous and silent singers, records, the input device and reduce motion, and replays the arrival. Add `?t=1100` to its address to freeze the arrival at that moment. Its scores are invented. Serve it over http with the `screen-references` entry in `.claude/launch.json`.
+## Encore (2026-11-15)
+
+Results is built in Encore; its look was approved by the product owner on 2026-11-15, while the rest of this spec is still a draft. Its reference is the workbench frame **Encore Results**. Where the text below describes the After Hours look (the lime focus ring, the screen-colour ground, dimmed tiles, After Hours components and sizes), this section wins; behaviour not mentioned here is unchanged.
+
+- **The song card** (left, the song's colour, since the cover is back on screen): cover, Solo/Duet · Key, title, artist, and for a duet the **Together** score.
+- **Standings** (right): "Results", then per part a row per singer: big rank number, mic disc, name, difficulty · % of notes · golden notes, a score bar in the mic's colour and the score. The winner's row sits on a lighter surface with the mic's colour along its edge. "New record" and "Personal best" are yellow flags (shown once the Rust side reports them; until then none show). A singer who wasn't scored is dimmed.
+- **Arrival:** the card slides in, the rows rise one after another, the scores count up and the winner pops once. Reduce motion shows the end state.
+- **Bench:** Back to library (the ivory button, focus starts there) and Sing again. An anonymous singer's row says "Add a name" and opens the name picker.
+- Results renders inside the Stage like every other screen.
+
+**Status:** draft, not approved (bd-p2.10) · **Reference:** the workbench at [`/?workbench=results`](/?workbench=results), a draft for review. The older After Hours HTML prototype was deleted on 2026-11-15.
 
 > **Draft marks.** *Decided* items were settled by the product owner on 2026-11-07. *Proposed* items are the planner's recommendation, to be confirmed or changed when the prototype is reviewed.
 
@@ -35,15 +45,14 @@ Follows the [Library spec](doc-24%20-%20Library-Screen-Spec.md): no black bars, 
 
 ## Layout
 
-- `<Stage>` + `<Screen>` with the shell's **reduced header**: back button and "Song title — Artist" left, mic strip right ([Shell spec](doc-8%20-%20Shell-Screen-Spec.md)). The mic strip shows no levels: Results doesn't listen, so no input stream is open.
+- `<Stage>` + `<Screen>` with the shell's **reduced header**: back button and "Song title — Artist" ([Shell spec](doc-8%20-%20Shell-Screen-Spec.md)). No mic strip (bd-snq). Results doesn't listen, so no input stream is open.
 - **Screen color:** the song's stored screen color, the same as the Library and Get Ready, so the three screens read as one place. `screen-default` for songs without a cover. *Proposed.*
 - Content area: from 32 px under the header to 24 px above the hint bar (about 176 to 958 px), the full 1728 px width.
 
 ```
 safe 96 ┌────────────────────────────────────────────────────────────────────────┐
-        │ ‹  Bohemian Rhapsody — Queen                                ①②③④       │ header 88
+        │ ‹  Bohemian Rhapsody — Queen                                           │ header 88
         ├────────────────────────────────────────────────────────────────────────┤ 32
-        │ Key −2                                                                 │ summary 48
         │ ┌────────────────────────────────────────────────────────────────────┐ │
         │ │ ♛                                                                  │ │
         │ │(1) ① Ana  Normal  [NEW SONG RECORD]  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│   9,412    │ │ leader 180
@@ -59,12 +68,12 @@ safe 96 ┌───────────────────────
         │ └────────────────────────────────────────────────────────────────────┘ │
         │                                        [ Back to library ]  Sing again │ actions 80
         ├────────────────────────────────────────────────────────────────────────┤
-        │ Ⓐ Select   ☰ Mic check   Ⓑ Back to library                             │ hint bar
+        │ Ⓐ Select   Ⓑ Back to library                                           │ hint bar
 ```
 
-**Look.** *Proposed.* A game's results screen, built from After Hours: the song's screen color lit from above like a stage, with soft light beams turning slowly behind the content. Each row is a **score bar** that fills in the mic's color as its score counts up, so the ranking reads at a glance from the couch. The leader gets a crown and a gold rim. Gold appears only on rewards: the leader's badge, crown, rim and rating word, the stars, and the highlights. Lime stays the focus ring and the primary action.
+**Look.** *Proposed.* A game's results screen, built from After Hours: the song's screen color lit softly from above like a stage, with no pattern or moving background. Each row is a **score bar** that fills in the mic's color as its score counts up, so the ranking reads at a glance from the couch. The leader gets a crown and a gold rim. Gold appears only on rewards: the leader's badge, crown, rim and rating word, the stars, and the highlights. Lime stays the focus ring and the primary action.
 
-**Summary line (48 px, only when it has something to say).** Left aligned above the rows: the key as a `Tag` ("Key −2", "Key +3") when the song wasn't sung in its original key, and for a duet the **Duet score** as a pill with a gold rim: label, score, stars and rating word (see "Scoring on this screen"). When it's empty the rows start at the top of the content area.
+**Summary line (48 px, duets only).** Only for a duet: the **Duet score** as a pill with a gold rim: label, score, stars and rating word (see "Scoring on this screen"). The key the song was sung in isn't shown (product owner, 2026-11-09). For a solo song the rows start at the top of the content area.
 
 **Result rows.** *Proposed: ranked list.* One `ResultRow` per mic slot of the song, ranked by score.
 
@@ -141,16 +150,16 @@ The concept's ladder, Phase 2 form: an anonymous singer can keep their score by 
 - All of it takes about 2 to 3.5 s, depending on the number of rows.
 - The first press of any button during the arrival ends it and shows the final state, and does nothing else, so an eager press never leaves the screen by accident.
 - No sounds of its own for now (see "Open questions"). The `confirm` UI sound plays on actions as everywhere else.
-- **Reduce motion:** everything is shown at once, with no rising rows, count, sparks, shine or turning beams.
+- **Reduce motion:** everything is shown at once, with no rising rows, count, sparks or shine.
 - Toasts held during Sing are shown now, merged by kind ([Shell spec](doc-8%20-%20Shell-Screen-Spec.md)).
 
 ## Components
 
 | Region | Component(s) |
 | --- | --- |
-| Header | `Screen` reduced header, `IconButton` back, `MicStrip` without levels |
-| Background | `ScreenColor`, plus the stage light and beams (new, part of `ResultsBackdrop`) |
-| Summary line | `Tag` (key), duet score pill with `StarRating` |
+| Header | `Screen` reduced header, `IconButton` back |
+| Background | `ScreenColor`, plus a still radial light from the top (new, `ResultsBackdrop`) |
+| Summary line | Duet score pill with `StarRating` |
 | Rows | **`ResultRow`** (new): leader, part leader, full, small, compact and narrow forms; score bar; dimmed "Not scored" state; highlight slot; optional action slot. **`ResultHero`** (new) for one singer |
 | In rows | `MicTag`, `Tag` (difficulty), **`RankBadge`** (new, with crown), **`RecordBadge`** (new, gold pill with shine), `StarRating` (half stars), **`StatChip`** (new), `Button` (secondary, *Add a name*) |
 | Sparks | **`SparkBurst`** (new): a canvas over the stage, gold and white particles from an element |
@@ -168,19 +177,18 @@ New components needed: `ResultRow`, `ResultHero`, `RankBadge`, `RecordBadge`, `S
 | Move focus | D-pad, left stick | Arrows | Hover (no ring) |
 | Confirm the focused action | A | Enter | Click |
 | Back to library | B | Esc, Backspace | Back button in the header, right-click |
-| Mic check | Menu | M | Mic strip |
 | End the count-up | Any button | Any key | Click |
-| Search, Secondary, LB/RB, LT/RT, Sort | Nothing | Nothing | — |
+| Menu, Search, Secondary, LB/RB, LT/RT, Sort | Nothing | Nothing | — |
 
 In the name picker: move and confirm as usual, Back closes it. With a physical keyboard, Backspace deletes in the field and only Esc goes back.
 
-Hint bar (in order): Ⓐ Select · ☰ Mic check · Ⓑ Back to library. In the name picker: Ⓐ Select · Ⓑ Cancel, plus the on-screen keyboard's own hints with a pad.
+Hint bar (in order): Ⓐ Select · Ⓑ Back to library. In the name picker: Ⓐ Select · Ⓑ Cancel, plus the on-screen keyboard's own hints with a pad.
 
 ## Focus
 
 - **Initial focus:** *Back to library*, so A / Enter goes straight back to choosing.
 - **Order:** the actions row, and above it every *Add a name* button, in row order. Up from the actions goes to the nearest *Add a name* button; Down from a row's button goes to the next one, then to the actions. Rows themselves aren't focusable: there is nothing to do on them.
-- **Return:** closing Mic check or the name picker without saving puts focus back where it was.
+- **Return:** closing the name picker without saving puts focus back where it was.
 - **Focused item disappears:** after naming, as in "Add a name".
 - **Loops:** none.
 
@@ -207,13 +215,13 @@ A party bigger than the number of mics doesn't change this screen: it shows mic 
 ## Copy
 
 - Header: "Song title — Artist".
-- Summary: "Key −2", "Key +3", "Duet score".
+- Summary: "Duet score".
 - Parts: "Part A", "Part B", "Part C", "Part A · Freddie", "Nobody sang this part".
 - Rows: "Mic 3", "Easy", "Normal", "Hard", "New song record", "New personal best", "87% of notes", "12 of 14 golden notes", "Best line 96%", "Not scored", "—".
 - Rating words: "Tone Deaf", "Amateur", "Wannabe", "Hopeful", "Rising Star", "Lead Singer", "Superstar".
 - Actions: "Back to library", "Sing again", "Add a name to keep this score".
 - Name picker: "Who sang on Mic 3?", "Type a name", "Done".
-- Hints: "Select", "Mic check", "Back to library", "Cancel".
+- Hints: "Select", "Back to library", "Cancel".
 - Notices: as in "States".
 
 ## Navigation
@@ -223,7 +231,6 @@ A party bigger than the number of mics doesn't change this screen: it shows mic 
 | Sing, at the song's end, *End song* or *Skip outro* | Results, with the result id from `sing_session_finish` |
 | *Back to library*, B, the header's back button | Library, with focus on the song just sung, keeping the shelf and sort it had |
 | *Sing again* | Get Ready for this song with the same setup: mics, parts, difficulties, key, and the names given here. Until bd-p2.8's screen is built, that's today's Get Ready |
-| Menu | Mic check overlay |
 
 Quit to library from the pause menu never reaches Results.
 
@@ -260,8 +267,8 @@ To apply when this spec is approved.
 | --- | --- |
 | [UX Concept](../product/doc-1%20-%20UX-Concept.md) | §5.5 points to this spec and summarizes it. Duet score as an average |
 | `AGENTS.md` §7 | This spec is in the approved list; Results leaves the legacy list once built |
-| [Shell spec](doc-8%20-%20Shell-Screen-Spec.md) | Results hint bar: "Ⓐ Select · ☰ Mic check · Ⓑ Back to library" |
-| [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md) | Results leaves "Not designed yet". Gold includes record highlights, the leader's badge, crown, rim and rating word. Results may use sparks and a moving backdrop, off under reduce motion |
+| [Shell spec](doc-8%20-%20Shell-Screen-Spec.md) | Results hint bar: "Ⓐ Select · Ⓑ Back to library" |
+| [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md) | Results leaves "Not designed yet". Gold includes record highlights, the leader's badge, crown, rim and rating word. Results may use sparks, off under reduce motion |
 | [Design System](../design/doc-6%20-%20Design-System.md) | The new components above, `StarRating` half stars |
 | Legacy: doc-21 | Points to this spec |
 
@@ -276,11 +283,11 @@ Proposed by the planner, to confirm in the prototype review:
 2. Ranked list of rows; two columns from 5 rows; one column per part in duets.
 3. Duet score is the average of the parts' best scores, out of 10,000.
 4. Records by name in Phase 2: song record and personal best, ties count, first scores don't.
-5. Difficulty on every row; key once, in the summary line.
+5. Difficulty on every row. The key isn't shown (product owner, 2026-11-09).
 6. Stats: notes hit, golden notes, best line share. No combo, no line ratings.
 7. *Add a name* on scored anonymous rows, picking from the player list or typing.
 8. Initial focus on *Back to library*; rows aren't focusable.
-9. A game look: score bars in the mic's color, crown and gold rim for the leader, stars, stat chips, stage light and beams.
+9. A game look: score bars in the mic's color, crown and gold rim for the leader, stars, stat chips, a still stage light. No striped or moving background (product owner, 2026-11-09).
 10. Arrival: rows rise in reverse rank order and count up, highlights pop with sparks; the first press ends it; no sounds.
 11. The song's screen color as the background.
 
@@ -288,6 +295,5 @@ Proposed by the planner, to confirm in the prototype review:
 
 - Which layout: ranked list, card row, or winner and list.
 - Does Results need sounds of its own: a soft tick while counting, a fanfare for a song record? They'd make it feel more like a game, but may grate at a loud party.
-- Do the turning beams hold frame rate on a Steam Deck or weak laptop? If not, the light stays still.
 - Should *Sing again* be the primary action instead, for groups that repeat songs? The concept says *Back to library*.
 - Is a best line's text worth showing somewhere, for example under the leader's row only?

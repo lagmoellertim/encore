@@ -1,0 +1,125 @@
+/*
+ * Encore, the design system (2026-11-14): its tokens and base styles. Every colour, face, radius and size of the game
+ * is defined here (doc-6). Sizes are px at 1920×1080.
+ */
+
+.enc {
+  /* Ground and ink */
+  --enc-stage: #14110f;
+  --enc-ink: #14110f;
+  --enc-ivory: #f4efe6;
+  --enc-white: #ffffff;
+  /* Raised surfaces on the stage, lightest last */
+  --enc-panel: #1b1714;
+  --enc-raised: #211d1a;
+  --enc-raised-2: #2e2925;
+  /* Text on the stage, strongest first */
+  --enc-text: #f4efe6;
+  --enc-text-2: #cfc7bc;
+  --enc-text-3: #a39b91;
+  --enc-text-4: #8c847a;
+  --enc-text-off: #5e5750;
+  --enc-line: #6e675f;
+  --enc-rule: #2e2925;
+  /* On a song-coloured surface */
+  --enc-on-song-veil: rgba(20, 17, 15, 0.12);
+  --enc-on-song-faint: rgba(20, 17, 15, 0.2);
+  /* Faces */
+  --enc-display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', system-ui, sans-serif;
+  --enc-body: 'Inter Variable', Inter, system-ui, sans-serif;
+  /* Radii */
+  --enc-r-xs: 6px;
+  --enc-r-s: 9px;
+  --enc-r-m: 12px;
+  --enc-r-l: 16px;
+  --enc-r-xl: 20px;
+  --enc-r-card: 28px;
+  --enc-r-pill: 999px;
+  /* Motion */
+  --enc-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* A move of the whole view (the card crossing the song screen): eases in and out */
+  --enc-camera: cubic-bezier(0.65, 0, 0.25, 1);
+  /* The grain on the stage: the board's own texture */
+  --enc-grain: url('./assets/grain.png');
+
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  color: var(--enc-text);
+  font-family: var(--enc-body);
+  background-color: var(--enc-stage);
+  -webkit-font-smoothing: antialiased;
+  /* The grain is its own layer behind the content, so it can be softened or swapped without touching the stage */
+  isolation: isolate;
+}
+.enc::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--enc-grain);
+  background-size: 256px 256px;
+  opacity: var(--enc-grain-strength, 1);
+}
+
+/* The grain is soft (the board's texture at 42%); a screen with data-bg='plain' (Sing) draws none */
+.enc { --enc-grain-strength: 0.42; }
+.enc[data-bg='plain']::before { display: none; }
+/* A stage inside a stage (a screen inside a root that carries the tokens) draws no second ground or grain */
+.enc .enc { background-color: transparent; }
+.enc .enc::before { display: none; }
+
+.enc *, .enc *::before, .enc *::after { box-sizing: border-box; }
+.enc.is-still *, .enc.is-still *::before, .enc.is-still *::after { animation: none !important; transition: none !important; }
+
+/* Buttons: reset, the board's focus outline */
+.enc-btn { font: inherit; color: inherit; cursor: pointer; border: 0; padding: 0; margin: 0; background: transparent; -webkit-tap-highlight-color: transparent; }
+.enc-btn:focus-visible { outline: 4px solid var(--enc-ivory); outline-offset: 6px; }
+
+/* Input glyphs: a ring with the button's letter; filled for the main action. Bumpers and triggers are rounded boxes. */
+.enc-glyph {
+  width: 30px; height: 30px; flex: none; border-radius: 50%; border: 2px solid var(--enc-text-3);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--enc-body); font-size: 13px; font-weight: 700; line-height: 1; color: inherit;
+}
+.enc-glyph.is-filled { border: 0; background: var(--enc-ivory); color: var(--enc-ink); }
+.enc-glyph.is-box { width: auto; min-width: 30px; padding: 0 8px; border-radius: 8px; font-size: 12px; white-space: nowrap; }
+.enc-glyph svg { width: 16px; height: 16px; display: block; }
+.enc-glyph.is-box svg { width: 15px; height: 15px; }
+.enc-glyph.is-small-box { width: auto; height: 34px; padding: 0 9px; border-radius: var(--enc-r-s); border-color: var(--enc-line); color: var(--enc-text-3); font-size: 14px; }
+.enc-glyph.on-song { border-color: var(--enc-ink); }
+
+/* Hint bar along the bottom */
+.enc-hints { flex: none; display: flex; align-items: center; justify-content: space-between; font-size: 16px; color: var(--enc-text-3); }
+.enc-hints > div { display: flex; align-items: center; gap: 28px; }
+.enc-hint { display: inline-flex; align-items: center; gap: 10px; }
+.enc-hint.is-main { color: var(--enc-ivory); font-weight: 600; }
+
+/* Tabs: a dark pill track, the chosen tab ivory */
+.enc-track { position: relative; display: flex; gap: 4px; padding: 6px; border-radius: var(--enc-r-pill); background: var(--enc-raised); }
+/* The chosen tab's ivory pill, under the labels; it slides between tabs */
+.enc-tab { height: 46px; padding: 0 22px; border-radius: var(--enc-r-pill); font-size: 17px; font-weight: 600; color: var(--enc-text-3); display: inline-flex; align-items: center; }
+/* The chosen tab's pill: the same row of labels in ivory and ink, laid exactly over the track and clipped to the pill */
+.enc-track-pill { position: absolute; inset: 0; display: flex; gap: 4px; padding: 6px; background: var(--enc-ivory); pointer-events: none; }
+.enc-track-pill .enc-tab { color: var(--enc-ink); }
+.enc-track-pill.is-ready { transition: clip-path 0.32s var(--enc-ease-out), opacity 0.18s ease; }
+/* Content that arrives from the side the user moved toward */
+@keyframes enc-in-right { from { opacity: 0; transform: translateX(56px); } }
+@keyframes enc-in-left { from { opacity: 0; transform: translateX(-56px); } }
+.enc-enter-right { animation: enc-in-right 0.34s var(--enc-ease-out) both; }
+.enc-enter-left { animation: enc-in-left 0.34s var(--enc-ease-out) both; }
+.enc-pill-btn { height: 58px; padding: 0 22px 0 18px; border-radius: var(--enc-r-pill); background: var(--enc-raised); color: var(--enc-text-2); font-size: 17px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; transition: background-color 0.18s ease, color 0.18s ease; }
+.enc-pill-btn.is-on { background: var(--enc-ivory); color: var(--enc-ink); }
+.enc-divider-v { width: 2px; height: 34px; background: var(--enc-rule); margin: 0 4px; }
+
+@keyframes enc-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+/* Long text that scrolls (Marquee): an ellipsis while it rests, the whole line while it moves */
+.enc-marquee { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.enc-marquee.is-moving { text-overflow: clip; }
+.enc-marquee.is-moving > .enc-marquee-text { display: inline-block; will-change: transform; }
+
+/* A screen's pieces drawn into a shared frame keep the screen's scope without adding a box */
+.enc-scope { display: contents; }

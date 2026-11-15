@@ -1,28 +1,18 @@
-import React, {
-  forwardRef,
-  useCallback,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-  createContext,
-  useContext,
-} from 'react';
-import { Screen, ScreenColor, type Hint } from '../../design-system';
-import { ScopeProvider } from '../../input';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import type { Difficulty, GetReadyPart, GetReadySlot, Mic, Song, SongSummary } from '../viewTypes';
 import type { Direction } from '../../input/types';
-import { useSource, type Source } from '../../lib/source';
-import type { GetReadyPart, GetReadySlot, Mic, Song, SongSummary } from '../viewTypes';
-import { PartsArea } from './PartsArea';
-import { SoundCard } from './SoundCard';
-import { GetReadyOverlays } from './GetReadyOverlays';
-import { useGetReadyFocus } from './useGetReadyFocus';
-import { useSlotMoves } from './useSlotMoves';
+import type { Source } from '../../lib/source';
+import { useAction } from '../../input';
+import { cardColor, minutes, micColor, Glyph, Hint, Marquee, NamePicker, cx, InSlots, type ScreenSlots } from '../../design-system/encore';
+import { createPortal } from 'react-dom';
+import './get-ready.css';
 
 /*
- * Get Ready, as a View (doc-4): it draws from props and reports through callbacks. It never calls IPC,
- * services, the shell, settings or audio. Mic levels and voiced mics come in as sources (lib/source.ts).
- * The container (GetReadyScreen.tsx) loads the data, saves, plays sounds and navigates.
+ * The Encore Get Ready (2026-11-14), converted from the canvas board "G1 · Get ready". A View: the song, its parts,
+ * the slots (mic, singer, difficulty) and the mics come in as props; changes go out as the app's Get Ready callbacks.
+ * Only focus and a lifted slot live here. Input follows the app's Get Ready: X picks up and places, Y removes, B puts
+ * back or leaves, A uses what has focus. Where the board has no pad path: ◀ ▶ changes the singer, LB RB the
+ * difficulty, LT RT the key, View plays the preview, Menu starts.
  */
 
 export type NotifyOptions = { type?: 'info' | 'error' | 'success' };
@@ -66,11 +56,17 @@ export interface GetReadyCallbacks {
   onNotify: (message: string, opts?: NotifyOptions) => void;
 }
 
-export interface GetReadyViewProps extends GetReadyData, GetReadyCallbacks {
-  /** Meter values by mic number, 0 to 1. */
-  levels: Source<Record<number, number>>;
-  /** Mic numbers that are voiced now. Used by the add-mic list only. */
-  voiced: Source<number[]>;
+export interface GetReadyViewProps extends GetReadyData, Partial<Pick<GetReadyCallbacks, 'onStopPreview' | 'onAddMic' | 'onNotify'>>, Omit<GetReadyCallbacks, 'onStopPreview' | 'onAddMic' | 'onNotify'> {
+  /** Meter values by mic number, 0 to 1 (not drawn by the Encore Get Ready yet). */
+  levels?: Source<Record<number, number>>;
+  /** Mic numbers that are voiced now (not drawn by the Encore Get Ready yet). */
+  voiced?: Source<number[]>;
+  /** Holds animations still (a canvas frame). */
+  still?: boolean;
+  /** False while another screen has the input (the song stage). Default true. */
+  active?: boolean;
+  /** Draw into the song stage's frame instead of a screen of its own. */
+  frame?: ScreenSlots;
 }
 
 /** Imperative handle the container uses for its test and capture helpers. */
@@ -88,303 +84,814 @@ export interface GetReadyViewHandle {
   getFocusedId: () => string;
 }
 
-export interface GetReadyContextValue {
-  openPicker: (slot: GetReadySlot) => void;
-  openAddList: (part: number) => void;
-  stopPreview: () => void;
-  setFocus: (id: string) => void;
+/** The three levels the app offers; medium and strict show as their nearest. */
+const LEVELS: { id: Difficulty; label: string }[] = [
+  { id: 'easy', label: 'Easy' },
+  { id: 'normal', label: 'Normal' },
+  { id: 'hard', label: 'Hard' },
+];
+const levelOf = (d: Difficulty) => (d === 'easy' ? 0 : d === 'hard' || d === 'strict' ? 2 : 1);
+const KEY_RANGE = 4;
+/** The guide vocal moves in steps of 10%. */
+const VOCAL_STEP = 10;
+
+type Focus = { kind: 'key' } | { kind: 'vocals' } | { kind: 'slot'; mic: number } | { kind: 'add'; part: number } | { kind: 'start' };
+const sameFocus = (a: Focus, b: Focus) =>
+  a.kind === b.kind && (a.kind !== 'slot' || a.mic === (b as { mic: number }).mic) && (a.kind !== 'add' || a.part === (b as { part: number }).part);
+
+function partLabel(part: GetReadyPart, index: number, count: number) {
+  if (count === 1) return { name: 'Everyone', note: 'one melody, sung together' };
+  const voice = part.voice_label ? `${part.voice_label} voice` : '';
+  return { name: part.name_from_file ?? `Part ${index + 1}`, note: voice };
 }
 
-export const GetReadyContext = createContext<GetReadyContextValue | null>(null);
-
-export function useGetReady() {
-  const ctx = useContext(GetReadyContext);
-  if (!ctx) {
-    throw new Error('useGetReady must be used within a GetReadyScreen');
-  }
-  return ctx;
+function MicIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#14110F" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </svg>
+  );
+}
+function Arrow({ dir }: { dir: 'left' | 'right' }) {
+  return (
+    <svg width="10" height="12" viewBox="0 0 12 14" aria-hidden="true">
+      <path d={dir === 'left' ? 'M9 1 3 7l6 6' : 'm3 1 6 6-6 6'} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
 }
 
-export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(function GetReadyView(
-  props,
-  ref
-) {
-  const {
-    screenColor,
-    song,
-    summary,
-    coverUrl,
-    parts,
-    slots,
-    mics,
-    names,
-    currentKey,
-    lastKey,
-    guideVocalPct,
-    hasVocalTrack,
-    previewPlaying,
-    reduceMotion,
-    levels: levelsSource,
-    voiced,
-    onBack,
-    onStart,
-    onKeyChange,
-    onGuideVocalChange,
-    onTogglePreview,
-    onStopPreview,
-    onSlotsPreview,
-    onSlotsCommit,
-    onAddMic,
-    onNameUsed,
-    onNotify,
-  } = props;
+/** The song card on Get Ready, in the song's colour: cover, details, the key, the guide vocal and the chorus preview. */
+export function GetReadyCard({
+  summary,
+  coverUrl,
+  duet,
+  currentKey,
+  guideVocalPct,
+  hasVocalTrack,
+  previewPlaying,
+  focused,
+  onKeyChange,
+  onGuideVocalChange,
+  onTogglePreview,
+}: {
+  summary: SongSummary | null;
+  coverUrl: string | null;
+  duet: boolean;
+  currentKey: number;
+  /** How loud the song's own vocal plays under the singers, 0 to 100. */
+  guideVocalPct: number;
+  /** Whether the song has a vocal track to play under the singers. */
+  hasVocalTrack: boolean;
+  previewPlaying: boolean;
+  /** The control the pad's focus is on, if any. */
+  focused?: 'key' | 'vocals' | null;
+  onKeyChange: (key: number) => void;
+  onGuideVocalChange: (pct: number) => void;
+  onTogglePreview: () => void;
+}) {
+  const keyValue = currentKey === 0 ? 'Original' : `${currentKey > 0 ? '+' : '−'}${Math.abs(currentKey)}`;
+  const keyNote = currentKey === 0 ? '' : `semitone${Math.abs(currentKey) === 1 ? '' : 's'}`;
+  const vocals = Math.round(guideVocalPct);
+  // What the preview plays: the key when it isn't the original, and the guide vocal level when the song has one.
+  const previewOf = [currentKey === 0 ? null : `key ${keyValue}`, hasVocalTrack ? (vocals === 0 ? 'no vocals' : `vocals ${vocals}%`) : null]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <aside className="encg-card" aria-label="Song">
+      {coverUrl ? <img src={coverUrl} alt={summary ? `Cover of ${summary.title}` : ''} /> : <span className="encg-cover-none" aria-hidden="true" />}
+      <div className="encg-meta">
+        <div className="encg-meta-line">
+          {[summary?.genre, summary?.year, summary ? minutes(summary.duration_ms) : null, duet ? 'Duet' : 'Solo']
+            .filter(Boolean)
+            .map((v, i) => (
+              <span key={i}>
+                {i ? <span aria-hidden="true">· </span> : null}
+                {v}
+              </span>
+            ))}
+        </div>
+        <h1 className="encg-title">
+          <Marquee key={summary?.id}>{summary?.title ?? ''}</Marquee>
+        </h1>
+        <div className="encg-artist">
+          <Marquee key={summary?.id}>{summary?.artist ?? ''}</Marquee>
+        </div>
+      </div>
 
-  const levels = useSource(levelsSource);
+      <div className="encg-controls">
+        <div className="encg-adjust">
+          <div className={cx('encg-setting', focused === 'key' && 'is-focus')} {...(focused === 'key' ? { 'data-focus': '' } : {})}>
+            <span className="encg-setting-label">Key</span>
+            <button type="button" className="enc-btn encg-step" aria-label="Lower the key" disabled={currentKey <= -KEY_RANGE} onClick={() => onKeyChange(currentKey - 1)}>
+              −
+            </button>
+            <span className="encg-setting-value">
+              <b>{keyValue}</b>
+              {keyNote ? <small>{keyNote}</small> : null}
+            </span>
+            <button type="button" className="enc-btn encg-step" aria-label="Raise the key" disabled={currentKey >= KEY_RANGE} onClick={() => onKeyChange(currentKey + 1)}>
+              +
+            </button>
+          </div>
+          <div className={cx('encg-setting', focused === 'vocals' && 'is-focus', !hasVocalTrack && 'is-off')} {...(focused === 'vocals' ? { 'data-focus': '' } : {})}>
+            <span className="encg-setting-label">Vocals</span>
+            {hasVocalTrack ? (
+              <>
+                <button type="button" className="enc-btn encg-step" aria-label="Quieter guide vocal" disabled={vocals <= 0} onClick={() => onGuideVocalChange(Math.max(0, vocals - VOCAL_STEP))}>
+                  −
+                </button>
+                <span className="encg-setting-value" role="meter" aria-label="Guide vocal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={vocals}>
+                  <b>{vocals === 0 ? 'Off' : `${vocals}%`}</b>
+                  <span className="encg-vocal-bar" aria-hidden="true">
+                    <span style={{ width: `${vocals}%` }} />
+                  </span>
+                </span>
+                <button type="button" className="enc-btn encg-step" aria-label="Louder guide vocal" disabled={vocals >= 100} onClick={() => onGuideVocalChange(Math.min(100, vocals + VOCAL_STEP))}>
+                  +
+                </button>
+              </>
+            ) : (
+              <span className="encg-setting-none">None in this song</span>
+            )}
+          </div>
+        </div>
+        <button type="button" className={cx('enc-btn encg-preview', previewPlaying && 'is-on')} aria-pressed={previewPlaying} onClick={onTogglePreview}>
+          <Glyph action="options" />
+          {previewPlaying ? (
+            <span className="encg-eq" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+              <span />
+            </span>
+          ) : null}
+          <span>
+            {previewPlaying ? 'Playing the chorus' : 'Hear the chorus'}
+            {previewOf ? <span className="encg-preview-of"> · {previewOf}</span> : null}
+          </span>
+        </button>
+      </div>
+    </aside>
+  );
+}
 
-  // Overlay state (UI only)
-  const [pickerSlotMicNumber, setPickerSlotMicNumber] = useState<number | null>(null);
-  const [pickerAfterAdd, setPickerAfterAdd] = useState<boolean>(false);
-  const [addListPartIndex, setAddListPartIndex] = useState<number | null>(null);
+export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(function GetReadyView(props, ref) {
+  const { summary, parts, slots, mics, names, currentKey, previewPlaying } = props;
+  const duet = parts.length > 1;
+  const micBy = useMemo(() => new Map(mics.map((m) => [m.number, m] as const)), [mics]);
 
-  const isOverlayOpen = pickerSlotMicNumber !== null || addListPartIndex !== null;
-  const overlayType = pickerSlotMicNumber !== null ? 'picker' : addListPartIndex !== null ? 'add-list' : null;
+  const [focus, setFocus] = useState<Focus>(() => (slots[0] ? { kind: 'slot', mic: slots[0].mic_number } : { kind: 'add', part: 0 }));
+  const [held, setHeld] = useState<{ mic: number; before: GetReadySlot[] } | null>(null);
+  const [extraNames, setExtraNames] = useState<string[]>([]);
+  // The mic whose singer is being picked in the name picker (A on a singer row).
+  const [naming, setNaming] = useState<number | 'new' | null>(null);
+  const allNames = useMemo(() => [...names, ...extraNames.filter((n) => !names.includes(n))], [names, extraNames]);
 
-  const hasFreeMics = useMemo(() => {
-    return mics.some((m) => !slots.some((s) => s.mic_number === m.number));
-  }, [mics, slots]);
+  const used = new Set(slots.map((s) => s.singer).filter(Boolean) as string[]);
+  const bench = allNames.filter((n) => !used.has(n));
+  const freeMics = mics.filter((m) => m.connected && m.status === 'connected' && !slots.some((s) => s.mic_number === m.number));
+  const canAdd = freeMics.length > 0;
 
-  const connectedMicNumbers = useMemo(() => {
-    const s = new Set<number>();
-    for (const m of mics) {
-      if (m.connected && m.status === 'connected') s.add(m.number);
+  /** Focus order: each part's rows then its Add button, part after part, then Start. */
+  // Focus order: the card's Key and Vocals first (above the singers), then each part's rows and its Add button, then Start.
+  const order: Focus[] = [{ kind: 'key' }];
+  if (props.hasVocalTrack) order.push({ kind: 'vocals' });
+  parts.forEach((_, p) => {
+    slots.filter((s) => s.part_index === p).forEach((s) => order.push({ kind: 'slot', mic: s.mic_number }));
+    order.push({ kind: 'add', part: p });
+  });
+  order.push({ kind: 'start' });
+  const focusAt = Math.max(0, order.findIndex((f) => sameFocus(f, focus)));
+  const isFocus = (f: Focus) => sameFocus(order[focusAt], f);
+
+  const update = (mic: number, patch: Partial<GetReadySlot>) =>
+    props.onSlotsCommit(slots.map((s) => (s.mic_number === mic ? { ...s, ...patch } : s)));
+  const cycleSinger = (slot: GetReadySlot, d: number) => {
+    const options: (string | null)[] = [slot.singer, ...bench, null].filter((v, i, a) => a.indexOf(v) === i);
+    const at = options.indexOf(slot.singer);
+    const next = options[(at + d + options.length) % options.length];
+    update(slot.mic_number, { singer: next });
+    if (next) props.onNameUsed(next);
+  };
+  const stepLevel = (slot: GetReadySlot, d: number) => {
+    const at = levelOf(slot.difficulty) + d;
+    if (at >= 0 && at < LEVELS.length) update(slot.mic_number, { difficulty: LEVELS[at].id });
+  };
+  const remove = (mic: number) => {
+    const at = focusAt;
+    props.onSlotsCommit(slots.filter((s) => s.mic_number !== mic));
+    const next = order.filter((f) => !(f.kind === 'slot' && f.mic === mic))[Math.min(at, order.length - 2)];
+    if (next) setFocus(next);
+  };
+  const addSinger = (part: number) => {
+    if (!canAdd) return;
+    const mic = freeMics[0].number;
+    const added: GetReadySlot = { mic_number: mic, part_index: part, singer: bench[0] ?? null, difficulty: 'normal' };
+    props.onSlotsCommit([...slots, added]);
+    if (added.singer) props.onNameUsed(added.singer);
+    setFocus({ kind: 'slot', mic });
+  };
+
+  // Lifting: up and down swap with the neighbour in the same part; left and right change part. Shown, saved on drop.
+  const moveHeld = (mic: number, dir: string) => {
+    const at = slots.findIndex((s) => s.mic_number === mic);
+    const s = slots[at];
+    if (!s) return;
+    const next = slots.slice();
+    if (dir === 'up' || dir === 'down') {
+      const same = slots.map((x, k) => (x.part_index === s.part_index ? k : -1)).filter((k) => k >= 0);
+      const to = same[same.indexOf(at) + (dir === 'up' ? -1 : 1)];
+      if (to == null) return;
+      next[at] = slots[to];
+      next[to] = s;
+    } else {
+      const part = s.part_index + (dir === 'left' ? -1 : 1);
+      if (!duet || part < 0 || part >= parts.length) return;
+      next[at] = { ...s, part_index: part };
     }
-    return s;
-  }, [mics]);
+    props.onSlotsPreview(next);
+  };
+  const pickUp = (mic: number) => {
+    setHeld({ mic, before: slots });
+    setFocus({ kind: 'slot', mic });
+  };
+  const drop = () => {
+    if (!held) return;
+    if (drag.current) endMouseDrag();
+    props.onSlotsCommit(slots);
+    setHeld(null);
+  };
+  const putBack = () => {
+    if (!held) return;
+    if (drag.current) endMouseDrag();
+    props.onSlotsPreview(held.before);
+    setHeld(null);
+  };
 
-  const setFocusedIdRef = useRef<(id: string) => void>(() => {});
-  const focusedIdRef = useRef<string>('start');
-  const liftedSlotMicNumberRef = useRef<number | null>(null);
+  /*
+   * Mouse drag: the same pick up and place, but smooth. Pressing a row (not its buttons; the grip counts) and moving a
+   * few px lifts it: a copy follows the pointer freely, and the row's place in the list becomes a gap that moves to
+   * wherever the copy would land (in its part or the other one), the rows around it gliding aside. Letting go places
+   * it, the row gliding from the pointer into the gap; Esc puts it back. Window listeners read the latest slots and
+   * props through refs.
+   */
+  const latest = useRef({ slots, props });
+  latest.current = { slots, props };
+  const partsBox = useRef<HTMLDivElement | null>(null);
+  const ghostRef = useRef<HTMLDivElement | null>(null);
+  const ghostPos = useRef({ x: 0, y: 0 });
+  const [mouseDrag, setMouseDrag] = useState<{ mic: number; width: number; height: number } | null>(null);
+  const drag = useRef<{
+    mic: number;
+    x: number;
+    y: number;
+    row: HTMLElement;
+    grabX: number;
+    grabY: number;
+    active: boolean;
+    before: GetReadySlot[];
+  } | null>(null);
+  const skipClick = useRef(false);
+  /** Where a row should glide from on the next layout (a dropped row: from the pointer copy). */
+  const glideFrom = useRef(new Map<number, { x: number; y: number }>());
 
-  const handleRemoveSlot = useCallback(
-    (micNumber: number) => {
-      const target = slots.find((s) => s.mic_number === micNumber);
-      if (!target) return;
-      const partIdx = target.part_index;
-      const col = slots.filter((s) => s.part_index === partIdx);
-      const i = col.findIndex((s) => s.mic_number === micNumber);
-      const nextSlot = col[i + 1] || col[i - 1];
+  const placeAt = (mic: number, x: number, y: number) => {
+    const box = partsBox.current;
+    const { slots: current, props: p } = latest.current;
+    const moving = current.find((s) => s.mic_number === mic);
+    if (!box || !moving) return;
+    const partEls = [...box.querySelectorAll<HTMLElement>('[data-part]')];
+    if (!partEls.length) return;
+    let at = partEls.findIndex((el) => {
+      const r = el.getBoundingClientRect();
+      return x >= r.left && x <= r.right;
+    });
+    if (at < 0) at = x < partEls[0].getBoundingClientRect().left ? 0 : partEls.length - 1;
+    const part = Number(partEls[at].dataset.part);
+    const rows = [...partEls[at].querySelectorAll<HTMLElement>('[data-mic]')].filter((el) => Number(el.dataset.mic) !== mic);
+    let pos = rows.findIndex((el) => {
+      const r = el.getBoundingClientRect();
+      return y < r.top + r.height / 2;
+    });
+    if (pos < 0) pos = rows.length;
+    const others = current.filter((s) => s.mic_number !== mic);
+    const inPart = others.filter((s) => s.part_index === part);
+    const index = pos < inPart.length ? others.indexOf(inPart[pos]) : inPart.length ? others.indexOf(inPart[inPart.length - 1]) + 1 : others.length;
+    const next = [...others.slice(0, index), { ...moving, part_index: part }, ...others.slice(index)];
+    const changed = next.some((s, i) => s.mic_number !== current[i]?.mic_number || s.part_index !== current[i]?.part_index);
+    if (changed) p.onSlotsPreview(next);
+  };
 
-      const newSlots = slots.filter((s) => s.mic_number !== micNumber);
-      onSlotsCommit(newSlots);
+  /** The pointer, as the copy's top-left in the parts box's own px (the screen may be scaled to fit the window). */
+  const moveGhost = (clientX: number, clientY: number) => {
+    const box = partsBox.current;
+    const d = drag.current;
+    if (!box || !d) return;
+    const r = box.getBoundingClientRect();
+    const scale = r.width / (box.offsetWidth || r.width);
+    ghostPos.current = { x: (clientX - r.left) / scale - d.grabX, y: (clientY - r.top) / scale - d.grabY };
+    if (ghostRef.current) ghostRef.current.style.transform = `translate(${ghostPos.current.x}px, ${ghostPos.current.y}px)`;
+  };
 
-      const singerName = target.singer ? ` (${target.singer})` : '';
-      onNotify(`Mic ${micNumber}${singerName} removed from this song.`, { type: 'info' });
+  const endMouseDrag = () => {
+    drag.current = null;
+    setMouseDrag(null);
+    document.body.style.removeProperty('cursor');
+  };
 
-      // Focus to the next slot in the column, or + Add a mic
-      if (nextSlot) {
-        setFocusedIdRef.current(`slot:${nextSlot.mic_number}`);
-      } else {
-        const willHaveFreeMics = mics.some((m) => !newSlots.some((s) => s.mic_number === m.number));
-        if (willHaveFreeMics) {
-          setFocusedIdRef.current(`add:${partIdx}`);
-        } else {
-          setFocusedIdRef.current('start');
-        }
+  const onRowPointerDown = (e: React.PointerEvent<HTMLElement>, mic: number) => {
+    if (e.button !== 0 || held) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('button') && !target.closest('.encg-grip')) return;
+    const row = e.currentTarget;
+    const box = partsBox.current;
+    const rr = row.getBoundingClientRect();
+    const scale = box ? box.getBoundingClientRect().width / (box.offsetWidth || 1) : 1;
+    drag.current = {
+      mic,
+      x: e.clientX,
+      y: e.clientY,
+      row,
+      grabX: (e.clientX - rr.left) / scale,
+      grabY: (e.clientY - rr.top) / scale,
+      active: false,
+      before: latest.current.slots,
+    };
+    const move = (ev: PointerEvent) => {
+      const d = drag.current;
+      if (!d) return;
+      if (!d.active) {
+        if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 6) return;
+        d.active = true;
+        setHeld({ mic, before: d.before });
+        setFocus({ kind: 'slot', mic });
+        setMouseDrag({ mic, width: d.row.offsetWidth, height: d.row.offsetHeight });
+        document.body.style.cursor = 'grabbing';
       }
-    },
-    [slots, onSlotsCommit, onNotify, mics]
-  );
+      moveGhost(ev.clientX, ev.clientY);
+      placeAt(mic, ev.clientX, ev.clientY);
+    };
+    const stop = (place: boolean) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      const d = drag.current;
+      if (!d?.active) {
+        drag.current = null;
+        return;
+      }
+      skipClick.current = true;
+      const { slots: current, props: p } = latest.current;
+      // The row glides from where the copy was let go into its place.
+      glideFrom.current.set(mic, { ...ghostPos.current });
+      if (place) p.onSlotsCommit(current);
+      else p.onSlotsPreview(d.before);
+      setHeld(null);
+      endMouseDrag();
+    };
+    const up = () => stop(true);
+    const cancel = () => stop(false);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+  };
 
-  const handleSelectSlot = useCallback(
-    (micNumber: number) => {
-      if (liftedSlotMicNumberRef.current !== null) return;
-      onStopPreview();
-      setPickerSlotMicNumber(micNumber);
-      setPickerAfterAdd(false);
-      setAddListPartIndex(null);
-    },
-    [onStopPreview]
-  );
-
-  const handleSelectAdd = useCallback(
-    (partIndex: number) => {
-      if (liftedSlotMicNumberRef.current !== null) return;
-      onStopPreview();
-      setAddListPartIndex(partIndex);
-      setPickerSlotMicNumber(null);
-      setPickerAfterAdd(false);
-    },
-    [onStopPreview]
-  );
-
-  const handleAddMicToPart = useCallback(
-    (micNumber: number, partIndex: number) => {
-      onAddMic(micNumber, partIndex);
-      setAddListPartIndex(null);
-      setPickerSlotMicNumber(micNumber);
-      setPickerAfterAdd(true);
-    },
-    [onAddMic]
-  );
-
-  const handleCloseOverlay = useCallback(() => {
-    setPickerSlotMicNumber(null);
-    setPickerAfterAdd(false);
-    setAddListPartIndex(null);
-  }, []);
-
-  const {
-    liftedSlotMicNumber,
-    isDragging,
-    pickUp,
-    place,
-    putBack,
-    moveLifted,
-    handleSlotMouseDown,
-    swallowClickRef,
-  } = useSlotMoves({
-    slots,
-    setSlots: onSlotsPreview,
-    parts,
-    onUpdateSlots: onSlotsCommit,
-    focusedId: focusedIdRef.current,
-    setFocusedId: (id) => setFocusedIdRef.current(id),
-    stopPreview: onStopPreview,
-    addToast: onNotify,
-    isOverlayOpen,
+  // Rows glide to new places instead of jumping: after every layout, a row whose place changed animates from where it
+  // was (or from the dropped copy) to where it is. Positions are in the parts box's own px.
+  const lastPlace = useRef(new Map<number, { x: number; y: number }>());
+  useLayoutEffect(() => {
+    const box = partsBox.current;
+    if (!box) return;
+    const reduce = props.still || (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+    const now = new Map<number, { x: number; y: number }>();
+    box.querySelectorAll<HTMLElement>('[data-mic]').forEach((el) => {
+      const mic = Number(el.dataset.mic);
+      const at = { x: el.offsetLeft, y: el.offsetTop };
+      now.set(mic, at);
+      const dropped = glideFrom.current.get(mic);
+      const from = dropped ?? lastPlace.current.get(mic);
+      if (reduce || !from || (Math.abs(from.x - at.x) < 0.5 && Math.abs(from.y - at.y) < 0.5)) return;
+      el.getAnimations().forEach((a) => a.id === 'encg-glide' && a.cancel());
+      const dx = from.x - at.x;
+      const dy = from.y - at.y;
+      // The glide moves the row with `translate`, which adds to the lift (`transform`: raised and a touch larger) rather
+      // than replacing it, so a lifted row keeps its size while it glides.
+      let anim: Animation;
+      if (dropped) {
+        // A dropped row starts exactly as the lifted copy looked (raised, a touch larger, shadow, mic outline) and
+        // lowers into its place as it arrives, so nothing changes in one frame.
+        const rest = getComputedStyle(el);
+        const lifted = rest.getPropertyValue('--mic').trim() || rest.outlineColor;
+        anim = el.animate(
+          [
+            {
+              translate: `${dx}px ${dy}px`,
+              transform: 'translateY(-4px) scale(1.015)',
+              boxShadow: '0 18px 36px rgba(0, 0, 0, 0.55)',
+              backgroundColor: '#3a3330',
+              outlineColor: lifted,
+            },
+            { translate: '0px 0px', transform: rest.transform, boxShadow: rest.boxShadow, backgroundColor: rest.backgroundColor, outlineColor: rest.outlineColor },
+          ],
+          { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+      } else {
+        anim = el.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0px 0px' }], {
+          duration: 200,
+          easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        });
+      }
+      anim.id = 'encg-glide';
+    });
+    glideFrom.current.clear();
+    lastPlace.current = now;
   });
+  // The copy appears on the render after the drag starts: put it under the pointer at once.
+  useLayoutEffect(() => {
+    if (mouseDrag && ghostRef.current) ghostRef.current.style.transform = `translate(${ghostPos.current.x}px, ${ghostPos.current.y}px)`;
+  }, [mouseDrag]);
 
-  liftedSlotMicNumberRef.current = liftedSlotMicNumber;
+  /** A click that ends a drag isn't a click. */
+  const clicked = () => {
+    if (!skipClick.current) return true;
+    skipClick.current = false;
+    return false;
+  };
+  const setVocals = (pct: number) => {
+    if (props.hasVocalTrack) props.onGuideVocalChange(Math.max(0, Math.min(100, Math.round(pct))));
+  };
+  const setKey = (k: number) => {
+    if (k >= -KEY_RANGE && k <= KEY_RANGE) props.onKeyChange(k);
+  };
+  const start = () => slots.length && props.onStart();
 
-  // Focus management
-  const { focusedId, setFocusedId, hints } = useGetReadyFocus({
-    slots,
-    partsCount: parts.length > 0 ? parts.length : 1,
-    hasFreeMics,
-    connectedMicNumbers,
-    currentKey,
-    onKeyChange,
-    guideVocalPct,
-    onGuideVocalChange,
-    hasVocalTrack,
-    isPreviewPlaying: previewPlaying,
-    onTogglePreview,
-    onStart,
-    onSelectSlot: handleSelectSlot,
-    onSelectAdd: handleSelectAdd,
-    onBack,
-    isOverlayOpen,
-    overlayType,
-    liftedSlotMicNumber,
-    onPickUp: pickUp,
-    onPlace: place,
-    onPutBack: putBack,
-    onMoveLifted: moveLifted,
-    onRemoveSlot: handleRemoveSlot,
-  });
-
-  focusedIdRef.current = focusedId;
-  setFocusedIdRef.current = setFocusedId;
-
+  // For the container's test and capture helpers (window.__getReady), with the earlier handle's names.
+  const idOf = (f: Focus) => (f.kind === 'slot' ? `slot-${f.mic}` : f.kind === 'add' ? `add-${f.part}` : f.kind === 'vocals' ? 'guide' : f.kind);
+  const focusOf = (id: string): Focus | null => {
+    const [kind, n] = id.split('-');
+    if (kind === 'slot') return { kind: 'slot', mic: Number(n) };
+    if (kind === 'add') return { kind: 'add', part: Number(n) };
+    if (kind === 'guide' || kind === 'vocals') return { kind: 'vocals' };
+    if (kind === 'key' || kind === 'start') return { kind };
+    return null;
+  };
   useImperativeHandle(ref, () => ({
-    openPicker: (micNumber, afterAdd = false) => {
-      onStopPreview();
-      setPickerSlotMicNumber(micNumber);
-      setPickerAfterAdd(afterAdd);
-      setAddListPartIndex(null);
-    },
-    openAddList: (partIndex) => {
-      onStopPreview();
-      setAddListPartIndex(partIndex);
-      setPickerSlotMicNumber(null);
-      setPickerAfterAdd(false);
-    },
-    addMic: (micNumber, partIndex) => handleAddMicToPart(micNumber, partIndex),
-    closeOverlays: () => handleCloseOverlay(),
-    pickUpSlot: (micNumber) => pickUp(micNumber),
-    placeSlot: () => place(),
+    openPicker: (mic: number) => setNaming(mic),
+    openAddList: (part: number) => addSinger(part),
+    addMic: (_mic: number, part: number) => addSinger(part),
+    closeOverlays: () => setNaming(null),
+    pickUpSlot: (mic: number) => pickUp(mic),
+    placeSlot: () => drop(),
     putBackSlot: () => putBack(),
-    moveLiftedSlot: (dir) => moveLifted(dir),
-    removeSlot: (micNumber) => handleRemoveSlot(micNumber),
-    setFocus: (id) => setFocusedId(id),
-    getFocusedId: () => focusedIdRef.current,
+    moveLiftedSlot: (dir: Direction) => {
+      if (held) moveHeld(held.mic, dir);
+    },
+    removeSlot: (mic: number) => remove(mic),
+    setFocus: (id: string) => {
+      const f = focusOf(id);
+      if (f) setFocus(f);
+    },
+    getFocusedId: () => idOf(order[focusAt]),
   }));
 
-  const contextValue: GetReadyContextValue = useMemo(
-    () => ({
-      openPicker: (slot) => handleSelectSlot(slot.mic_number),
-      openAddList: (part) => handleSelectAdd(part),
-      stopPreview: onStopPreview,
-      setFocus: setFocusedId,
-    }),
-    [handleSelectSlot, handleSelectAdd, onStopPreview, setFocusedId]
-  );
+  /* ---- Input ---- */
+  const focused = order[focusAt];
+  const focusedSlot = focused.kind === 'slot' ? slots.find((s) => s.mic_number === focused.mic) : undefined;
+  const input = { enabled: props.active !== false && naming === null };
+  useAction('move', (dir) => {
+    if (held) return moveHeld(held.mic, dir);
+    if (dir === 'up' || dir === 'down') {
+      const next = order[focusAt + (dir === 'up' ? -1 : 1)];
+      if (next) setFocus(next);
+    } else if (focused.kind === 'key') {
+      setKey(currentKey + (dir === 'left' ? -1 : 1));
+    } else if (focused.kind === 'vocals') {
+      setVocals(props.guideVocalPct + (dir === 'left' ? -VOCAL_STEP : VOCAL_STEP));
+    } else if (focusedSlot) {
+      cycleSinger(focusedSlot, dir === 'left' ? -1 : 1);
+    } else if (focused.kind === 'add' && duet) {
+      const part = focused.part + (dir === 'left' ? -1 : 1);
+      if (part >= 0 && part < parts.length) setFocus({ kind: 'add', part });
+    }
+  }, input);
+  useAction('confirm', () => {
+    if (held) return drop();
+    if (focused.kind === 'add') addSinger(focused.part);
+    else if (focused.kind === 'start') start();
+    else if (focusedSlot) setNaming(focusedSlot.mic_number);
+  }, input);
+  useAction('secondary', () => {
+    if (held) drop();
+    else if (focusedSlot) pickUp(focusedSlot.mic_number);
+  }, input);
+  useAction('search', () => {
+    if (!held && focusedSlot) remove(focusedSlot.mic_number);
+  }, input);
+  useAction('back', () => {
+    if (held) putBack();
+    else props.onBack();
+  }, input);
+  useAction('prev', () => !held && focusedSlot && stepLevel(focusedSlot, -1), input);
+  useAction('next', () => !held && focusedSlot && stepLevel(focusedSlot, 1), input);
+  useAction('jumpPrev', () => setKey(currentKey - 1), input);
+  useAction('jumpNext', () => setKey(currentKey + 1), input);
+  useAction('options', () => props.onTogglePreview(), input);
+  useAction('menu', () => !held && start(), input);
 
-  return (
-    <ScopeProvider name="get-ready">
-      <GetReadyContext.Provider value={contextValue}>
-        <div className="w-full h-full relative" data-screen="get-ready">
-          <ScreenColor color={screenColor} reduceMotionSetting={reduceMotion} />
+  /* ---- Drawing ---- */
+  const heldSlot = held ? slots.find((s) => s.mic_number === held.mic) : undefined;
 
-          <Screen variant="reduced" title="Who's singing?" onBack={onBack} hints={hints}>
-            <div className="flex gap-12 w-full h-full pb-6 pt-8">
-              <PartsArea
-                parts={parts}
-                slots={slots}
-                mics={mics}
-                levels={levels}
-                hasFreeMics={hasFreeMics}
-                focusedId={isOverlayOpen ? '' : focusedId}
-                liftedSlotMicNumber={liftedSlotMicNumber}
-                isDragging={isDragging}
-                reduceMotion={reduceMotion}
-                onFocus={setFocusedId}
-                onSelectSlot={handleSelectSlot}
-                onRemoveSlot={handleRemoveSlot}
-                onSelectAdd={handleSelectAdd}
-                onSlotMouseDown={handleSlotMouseDown}
-                swallowClickRef={swallowClickRef}
-              />
-
-              <SoundCard
-                song={song}
-                summary={summary}
-                partsCount={parts.length > 0 ? parts.length : 1}
-                currentKey={currentKey}
-                lastKey={lastKey}
-                focusedId={isOverlayOpen ? '' : focusedId}
-                onKeyChange={onKeyChange}
-                onStart={onStart}
-                onFocus={setFocusedId}
-                previewPlaying={previewPlaying}
-                onTogglePreview={onTogglePreview}
-                guideVocalPct={guideVocalPct}
-                onGuideVocalChange={onGuideVocalChange}
-                hasVocalTrack={hasVocalTrack}
-                coverUrl={coverUrl}
-              />
-            </div>
-
-            <GetReadyOverlays
-              pickerSlotMicNumber={pickerSlotMicNumber}
-              pickerAfterAdd={pickerAfterAdd}
-              addListPartIndex={addListPartIndex}
-              slots={slots}
-              parts={parts}
-              mics={mics}
-              levels={levels}
-              voiced={voiced}
-              names={names}
-              onUpdateSlots={onSlotsCommit}
-              onRemoveSlot={handleRemoveSlot}
-              onAddMicToPart={handleAddMicToPart}
-              onNameUsed={onNameUsed}
-              onNotify={onNotify}
-              onClose={handleCloseOverlay}
-            />
-          </Screen>
+  /** One singer row; `ghost` is the copy that follows the mouse while a row is dragged. */
+  const renderRow = (slot: GetReadySlot, ghost: boolean) => {
+    const mic = micBy.get(slot.mic_number);
+    const isHeld = held?.mic === slot.mic_number;
+    const missing = !mic || !mic.connected || mic.status === 'missing';
+    const identify = mic?.status === 'needs_identifying';
+    // While the mouse drags this row, its place in the list is an empty gap and a copy follows the pointer.
+    const isGap = !ghost && mouseDrag?.mic === slot.mic_number;
+    const level = levelOf(slot.difficulty);
+    const who = slot.singer ?? 'Guest';
+    return (
+      <div
+        key={ghost ? 'ghost' : slot.mic_number}
+        className={cx(
+          'encg-row',
+          (ghost || (isHeld && !isGap)) && 'is-held',
+          isGap && 'is-gap',
+          ghost && 'is-ghost',
+          !held && !ghost && isFocus({ kind: 'slot', mic: slot.mic_number }) && 'is-focus'
+        )}
+        style={{ '--mic': micColor(mic?.color) } as CSSProperties}
+        data-mic={ghost ? undefined : slot.mic_number}
+        {...(props.active !== false && !held && !ghost && isFocus({ kind: 'slot', mic: slot.mic_number }) ? { 'data-focus': '' } : {})}
+        aria-hidden={ghost || undefined}
+        onPointerDown={ghost ? undefined : (e) => onRowPointerDown(e, slot.mic_number)}
+        onClick={ghost ? undefined : () => clicked() && !held && setFocus({ kind: 'slot', mic: slot.mic_number })}
+      >
+        <button
+          type="button"
+          className="enc-btn encg-grip"
+          aria-label={isHeld ? `Place ${who}` : `Pick up ${who}`}
+          aria-pressed={isHeld}
+          onClick={() => clicked() && (isHeld ? drop() : pickUp(slot.mic_number))}
+        >
+          <svg width="14" height="22" viewBox="0 0 14 22" aria-hidden="true" fill="currentColor">
+            <circle cx="4" cy="4" r="2" />
+            <circle cx="10" cy="4" r="2" />
+            <circle cx="4" cy="11" r="2" />
+            <circle cx="10" cy="11" r="2" />
+            <circle cx="4" cy="18" r="2" />
+            <circle cx="10" cy="18" r="2" />
+          </svg>
+        </button>
+        <span className={cx('encg-mic', missing && 'is-missing')} aria-label={`Mic ${slot.mic_number}`}>
+          <MicIcon />
+          {slot.mic_number}
+        </span>
+        <div className="encg-stepper encg-player">
+          <button type="button" className="enc-btn encg-arrow" aria-label="Previous singer" disabled={!!held} onClick={() => cycleSinger(slot, -1)}>
+            <Arrow dir="left" />
+          </button>
+          <span style={{ minWidth: 0, flex: 1 }}>
+            <span className={cx('encg-player-name', !slot.singer && 'is-guest')}>
+              <Marquee active={isFocus({ kind: 'slot', mic: slot.mic_number })}>{who}</Marquee>
+            </span>
+            {missing ? <span className="encg-player-note is-warn">Mic not connected</span> : null}
+            {identify ? <span className="encg-player-note is-warn">Say something into it to find it</span> : null}
+          </span>
+          <button type="button" className="enc-btn encg-arrow" aria-label="Next singer" disabled={!!held} onClick={() => cycleSinger(slot, 1)}>
+            <Arrow dir="right" />
+          </button>
         </div>
-      </GetReadyContext.Provider>
-    </ScopeProvider>
+        <>
+            <div className="encg-stepper encg-diff">
+              <button type="button" className="enc-btn encg-arrow" aria-label="Easier" disabled={level === 0} onClick={() => stepLevel(slot, -1)}>
+                <Arrow dir="left" />
+              </button>
+              <span className="encg-diff-value">
+                <span>{LEVELS[level].label}</span>
+                <span className="encg-diff-bars" aria-hidden="true">
+                  {LEVELS.map((_, k) => (
+                    <span key={k} className={k <= level ? 'is-on' : undefined} />
+                  ))}
+                </span>
+              </span>
+              <button type="button" className="enc-btn encg-arrow" aria-label="Harder" disabled={level === LEVELS.length - 1} onClick={() => stepLevel(slot, 1)}>
+                <Arrow dir="right" />
+              </button>
+            </div>
+            <button type="button" className="enc-btn encg-remove" aria-label={`Remove ${who} from this song`} onClick={() => remove(slot.mic_number)}>
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <path d="M2 2l10 10M12 2 2 12" stroke="#CFC7BC" strokeWidth="2.2" strokeLinecap="round" />
+              </svg>
+            </button>
+          </>
+      </div>
+    );
+  };
+
+
+  const top = (
+    <header className="encg-top">
+      <ol className="enc-steps" aria-label="Steps">
+        <li>Pick a song</li>
+        <li className="is-rule" aria-hidden="true" />
+        <li className="is-now" aria-current="step">
+          Get ready
+        </li>
+        <li className="is-rule" aria-hidden="true" />
+        <li>Sing</li>
+      </ol>
+    </header>
+  );
+  const card = (
+    <GetReadyCard
+      summary={summary}
+      coverUrl={props.coverUrl}
+      duet={duet}
+      currentKey={currentKey}
+      guideVocalPct={props.guideVocalPct}
+      hasVocalTrack={props.hasVocalTrack}
+      previewPlaying={previewPlaying}
+      focused={held || props.active === false ? null : focused.kind === 'key' || focused.kind === 'vocals' ? focused.kind : null}
+      onKeyChange={setKey}
+      onGuideVocalChange={setVocals}
+      onTogglePreview={props.onTogglePreview}
+    />
+  );
+  const body = (
+    <section className="encg-singers" aria-label="Singers">
+      <div className="encg-head">
+        <h2>Who sings what?</h2>
+        <span className="encg-head-hint">
+          {heldSlot ? (
+            <>
+              Moving {heldSlot.singer ?? 'the guest'} — place with <Glyph action="secondary" />
+            </>
+          ) : (
+            'New singers get the next free mic'
+          )}
+        </span>
+      </div>
+
+      <div ref={partsBox} className="encg-parts" style={{ gridTemplateColumns: `repeat(${parts.length}, minmax(0, 1fr))` }}>
+        {parts.map((part, p) => {
+          const label = partLabel(part, p, parts.length);
+          const rows = slots.filter((s) => s.part_index === p);
+          return (
+            <div key={part.part_index} data-part={part.part_index} className={cx('encg-part', heldSlot && duet && heldSlot.part_index === p && 'is-target')}>
+              <div className="encg-part-head">
+                <div>
+                  <span className="encg-part-name">{label.name}</span>
+                  {label.note ? <span className="encg-part-note">{label.note}</span> : null}
+                </div>
+                <span className="encg-part-count">
+                  {rows.length} {rows.length === 1 ? 'singer' : 'singers'}
+                </span>
+              </div>
+
+              {rows.map((slot) => renderRow(slot, false))}
+
+              {rows.length === 0 ? <div className="encg-nobody">Nobody on this part yet</div> : null}
+
+              <button
+                type="button"
+                className={cx('enc-btn encg-add', !held && isFocus({ kind: 'add', part: p }) && 'is-focus')}
+                {...(props.active !== false && !held && isFocus({ kind: 'add', part: p }) ? { 'data-focus': '' } : {})}
+                disabled={!canAdd}
+                onClick={() => addSinger(p)}
+              >
+                {canAdd ? '+ Add singer' : 'All mics are taken'}
+              </button>
+            </div>
+          );
+        })}
+        {mouseDrag && heldSlot ? (
+          <div ref={ghostRef} className="encg-ghost" style={{ width: mouseDrag.width, height: mouseDrag.height }}>
+            {renderRow(heldSlot, true)}
+          </div>
+        ) : null}
+      </div>
+
+      <div className="encg-bench">
+        <span className="encg-overline">Up next</span>
+        <div>
+          {bench.map((n) => (
+            <span key={n} className="encg-chip">
+              {n}
+            </span>
+          ))}
+          <button
+            type="button"
+            className="enc-btn encg-new"
+            onClick={() => setNaming('new')}
+          >
+            + New player
+          </button>
+        </div>
+        <span className="encg-mic-status">{freeMics.length ? `${freeMics.length} ${freeMics.length === 1 ? 'mic' : 'mics'} free` : 'All mics in use'}</span>
+        {/* Start sits with the singers, so the hint bar below stays one slim row */}
+        <button type="button" {...(props.active !== false && isFocus({ kind: 'start' }) && !held ? { 'data-focus': '' } : {})} className={cx('enc-btn encg-start', isFocus({ kind: 'start' }) && !held && 'is-focus')} disabled={!slots.length} onClick={start}>
+          <Glyph action="menu" />
+          <span>{slots.length ? 'Start singing' : 'Add a singer first'}</span>
+        </button>
+      </div>
+    </section>
+  );
+  const hints = (
+    <footer className="enc-hints">
+      <div>
+        {held ? (
+          <>
+            <Hint action="move" label={duet ? 'Move up, down, between parts' : 'Move up or down'} />
+            <Hint action="secondary" label="Place" />
+            <Hint action="back" label="Put back" />
+          </>
+        ) : (
+          <>
+            <Hint
+              action="move"
+              label={focused.kind === 'key' ? 'Move · ◀ ▶ key' : focused.kind === 'vocals' ? 'Move · ◀ ▶ vocals' : 'Move · ◀ ▶ singer'}
+            />
+            {focusedSlot ? <Hint action="confirm" label="Name" /> : null}
+            <Hint action={['prev', 'next']} label="Difficulty" />
+            <Hint action="secondary" label="Pick up" />
+            <Hint action="search" label="Remove" />
+            <Hint action="back" label="Back" />
+          </>
+        )}
+      </div>
+      <div>
+        <Hint action={['jumpPrev', 'jumpNext']} label="Key" />
+        <Hint action="options" label="Preview" />
+        <Hint action="menu" label="Start" />
+      </div>
+    </footer>
+  );
+  const cardTint = summary ? cardColor(summary) : '#F4EFE6';
+  const songColor = { '--song': cardTint } as CSSProperties;
+
+  // The name picker: a name another mic has moves that singer here and leaves that mic to Guest.
+  const namingSlot = naming !== null ? slots.find((s) => s.mic_number === naming) : undefined;
+  const takenBy: Record<string, { mic: number; color?: Mic['color'] }> = {};
+  for (const s of slots) if (s.singer && s.mic_number !== naming) takenBy[s.singer] = { mic: s.mic_number, color: mics.find((m) => m.number === s.mic_number)?.color };
+  const picker = naming === 'new' ? (
+    <NamePicker
+      startTyping
+      names={allNames}
+      onPick={(name) => {
+        if (name && !allNames.includes(name)) {
+          setExtraNames((n) => [...n, name]);
+          props.onNameUsed(name);
+        }
+        setNaming(null);
+      }}
+      onClose={() => setNaming(null)}
+    />
+  ) : namingSlot ? (
+    <NamePicker
+      mic={namingSlot.mic_number}
+      color={mics.find((m) => m.number === namingSlot.mic_number)?.color}
+      names={allNames}
+      current={namingSlot.singer}
+      takenBy={takenBy}
+      onPick={(name) => {
+        props.onSlotsCommit(
+          slots.map((s) => (s.mic_number === namingSlot.mic_number ? { ...s, singer: name } : name && s.singer === name ? { ...s, singer: null } : s))
+        );
+        if (name) {
+          if (!allNames.includes(name)) setExtraNames((n) => [name, ...n]);
+          props.onNameUsed(name);
+        }
+        setNaming(null);
+      }}
+      onRemove={() => {
+        setNaming(null);
+        remove(namingSlot.mic_number);
+      }}
+      onClose={() => setNaming(null)}
+    />
+  ) : null;
+
+  if (props.frame) {
+    const stage = props.frame.top.closest<HTMLElement>('.enc');
+    return (
+      <>
+        <InSlots slots={props.frame} pieces={{ top, body, card, hints }} className={cx('encg-scope', props.still && 'is-still')} style={songColor} />
+        {picker && stage ? createPortal(picker, stage) : null}
+      </>
+    );
+  }
+  return (
+    <div className={cx('enc encg', props.still && 'is-still')} style={songColor}>
+      {top}
+      <div className="encg-main">
+        {card}
+        {body}
+      </div>
+      {hints}
+      {picker}
+    </div>
   );
 });

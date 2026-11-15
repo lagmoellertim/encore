@@ -8,7 +8,7 @@ import {
   ConfirmDialog,
   micColor,
   type MicColor,
-} from '../../design-system';
+} from '../../design-system/encore';
 import type { Mic } from '../viewTypes';
 
 export interface MicPageViewProps {
@@ -57,13 +57,13 @@ export function MicPageView({
           variant="number"
           status={mic.status}
           size={72}
-          className="text-[30px] font-black"
+          className="text-[30px] font-extrabold"
         />
         <div>
-          <h2 className="text-[40px] font-extrabold m-0 text-white tracking-tight leading-tight">
+          <h2 className="enck-h2">
             Mic {mic.number}
           </h2>
-          <p className="text-[21px] font-medium text-white/70 m-0 mt-1.5">
+          <p className="text-[21px] font-medium text-[var(--enc-text-2)] m-0 mt-1.5">
             {mic.device_name} · Input {mic.channel}
             {mic.status === 'missing'
               ? ' · Not connected'
@@ -75,7 +75,7 @@ export function MicPageView({
       </div>
 
       {/* Full-width live level meter bar */}
-      <div className="w-full h-3 rounded-full bg-white/10 overflow-hidden mb-3">
+      <div className="w-full h-3 rounded-full bg-[var(--enc-raised-2)] overflow-hidden mb-3">
         <div
           className="h-full rounded-full transition-all duration-75"
           style={{
@@ -134,7 +134,7 @@ export function MicPageView({
         onFocus={() => onFocusRow(3)}
       >
         <div className="flex items-center gap-4">
-          <span className="text-[21px] text-white/40 font-medium whitespace-nowrap">
+          <span className="text-[21px] text-[var(--enc-text-4)] font-medium whitespace-nowrap">
             {mic.calibrated ? 'Calibrated' : 'Not calibrated'}
           </span>
           <Stepper

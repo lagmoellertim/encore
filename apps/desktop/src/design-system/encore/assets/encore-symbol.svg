@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Luminous Vermilion Spotlight Beam Gradient -->
+    <linearGradient id="beam-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EB4525" />
+      <stop offset="50%" stop-color="#F04F2B" />
+      <stop offset="100%" stop-color="#EE4C2B" />
+    </linearGradient>
+  </defs>
+
+  <!-- Encore Spotlight / Microphone Hero Symbol (Transparent Background) -->
+  <g id="encore-spotlight">
+    <!-- Radiant Conical Beam -->
+    <path d="M 130.56 172.7 A 28 28 0 0 1 174.46 139.95 L 384 361 A 68 17 0 0 1 248 361 Z" fill="url(#beam-grad)" />
+    
+    <!-- Stage Floor Illuminated Pool (Encore Ivory) -->
+    <ellipse cx="316" cy="361" rx="68" ry="17" fill="#F4EFE6" />
+    
+    <!-- Light Source / Microphone Bulb (Encore Ivory) -->
+    <circle cx="156" cy="161" r="20" fill="#F4EFE6" />
+  </g>
+</svg>

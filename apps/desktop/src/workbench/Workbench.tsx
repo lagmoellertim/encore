@@ -22,10 +22,11 @@ import { FlowMode } from './flow/FlowMode';
 import { buildFlowAddress, isFlowAddress, parseFlowAddress, type FlowAddress } from './flow/flowAddress';
 import { useGamepadBridge } from './gamepadBridge';
 import { frameSize, inputOverride, readGlobals, rememberedGlobals, rememberGlobals, type GlobalOptions } from './globalOptions';
-import { layoutCanvas, loadPins, resolveFrame, specOf, type PinsFile } from './pins';
+import { fetchBoardPages, rememberedActive, useBoard, withLegacyPages, type BoardPage } from './board';
+import { PageTabs } from './PageTabs';
+import { layoutOf, loadPins, resolveFrame, seedItems, specOf, type PinsFile } from './pins';
 import { getPrototypes, WORKBENCH_MARKER } from './registry';
 import { FrameMenus, OverviewMenus } from './ScreenMenus';
-import { rememberedHidden, rememberHidden } from './shownScreens';
 import { TopBar, type BarMode } from './TopBar';
 import { MenuProvider } from './TopMenu';
 import './prototypes';
@@ -54,6 +55,16 @@ export default function Workbench() {
   const [state, setState] = useState<WorkbenchState | null>(() => parseAddress(window.location.search));
   const [view, setView] = useState<CanvasView | null>(() => parseCanvasView(window.location.search));
   const [pins, setPins] = useState<PinsFile | null>(null);
+  // The overview's pages and frames, from src/workbench/board.json. With no file yet, the first page is seeded from the pins.
+  const board = useBoard(() => ({ pages: [{ id: 'overview', name: 'Overview', items: [] }], active: 'overview' }));
+  // undefined while board.json loads, null when there is none, 'error' when the dev server could not give it.
+  const [filePages, setFilePages] = useState<BoardPage[] | null | 'error' | undefined>(undefined);
+  const seeded = useRef(false);
+  // Each page keeps its own pan and zoom while the player is on another one.
+  const pageViews = useRef(new Map<string, CanvasView>());
+  const viewRef = useRef<CanvasView | null>(view);
+  viewRef.current = view;
+  const lastActive = useRef(board.board.active);
   const [status, setStatus] = useState('');
   const [pinId] = useState(() => parsePinParam(window.location.search));
   const [chromeless, setChromeless] = useState(() => isChromeless(window.location.search));
@@ -70,14 +81,58 @@ export default function Workbench() {
   // O hides the bar on a single frame and the flow. The overview always shows it.
   const [barShown, setBarShown] = useState(true);
   const [barMiddle, setBarMiddle] = useState<HTMLDivElement | null>(null);
-  // The screens whose overview rows are hidden, remembered per browser.
-  const [hidden, setHidden] = useState<string[]>(() => rememberedHidden());
-  // A zoom or a jump to a row from the top bar, for the overview to apply.
+  // A zoom or a new frame from the top bar, for the overview to apply.
   const [command, setCommand] = useState<CanvasCommand | null>(null);
   useGamepadBridge();
-  useEffect(() => rememberHidden(hidden), [hidden]);
 
   const showBar = !chromeless && (mode === 'canvas' || barShown);
+
+  useEffect(() => {
+    let alive = true;
+    fetchBoardPages()
+      .then((pages) => alive && setFilePages(pages))
+      .catch(() => alive && setFilePages('error'));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (seeded.current || filePages === undefined) return;
+    const failed = filePages === 'error';
+    if (failed) setStatus('Could not load board.json: changes to pages are not saved.');
+    let pages = withLegacyPages(failed || !filePages ? [] : filePages, !failed);
+    if (pages.length === 0) {
+      if (!pins) return;
+      pages = [{ id: 'overview', name: 'Overview', items: seedItems(prototypes, pins, frameSize(globals.window)) }];
+    }
+    seeded.current = true;
+    board.reset({ pages, active: rememberedActive(pages) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filePages, pins]);
+
+  // Switching page puts the pan and zoom that page had back, or fits it.
+  useEffect(() => {
+    const active = board.board.active;
+    if (active === lastActive.current) return;
+    if (viewRef.current) pageViews.current.set(lastActive.current, viewRef.current);
+    lastActive.current = active;
+    setView(pageViews.current.get(active) ?? null);
+  }, [board.board.active]);
+
+  // ⌘Z undoes the last change to the board.
+  useEffect(() => {
+    if (mode !== 'canvas') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'z' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      e.preventDefault();
+      board.undo();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mode, board]);
 
   // The address always holds the whole configuration, so a reload or a copied link opens the same state.
   // It keeps its pin until that pin has opened, so the pin is not lost before the pins have loaded.
@@ -249,12 +304,8 @@ export default function Workbench() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [mode, chromeless]);
 
-  // The screens with a row on the overview. A hidden row is neither laid out nor mounted.
-  const visiblePrototypes = useMemo(() => prototypes.filter((p) => !hidden.includes(p.id)), [prototypes, hidden]);
-  const layout = useMemo(
-    () => (pins ? layoutCanvas(visiblePrototypes, pins, frameSize(globals.window)) : null),
-    [visiblePrototypes, pins, globals.window]
-  );
+  const frame = useMemo(() => frameSize(globals.window), [globals.window]);
+  const layout = useMemo(() => (pins ? layoutOf(board.page.items, frame) : null), [pins, board.page.items, frame]);
   const proto = prototypes.find((p) => p.id === state?.screen);
   if (!state || !proto) {
     return (
@@ -291,9 +342,10 @@ export default function Workbench() {
     mode === 'canvas' ? (
       <OverviewMenus
         prototypes={prototypes}
-        hidden={hidden}
-        onToggleScreen={(screen) => setHidden((h) => (h.includes(screen) ? h.filter((x) => x !== screen) : [...h, screen]))}
-        onJump={(screen) => setCommand({ kind: 'row', screen })}
+        pins={pins ?? {}}
+        onAdd={(f) => setCommand({ kind: 'add', frame: f })}
+        canUndo={board.canUndo}
+        onUndo={board.undo}
         zoom={view ? Math.round(view.z * 100) : 100}
         onZoom={setCommand}
       />
@@ -361,7 +413,7 @@ export default function Workbench() {
           ) : layout ? (
             <>
               <Canvas
-                prototypes={visiblePrototypes}
+                prototypes={prototypes}
                 layout={layout}
                 view={view}
                 onView={setView}
@@ -370,10 +422,22 @@ export default function Workbench() {
                 input={globals.input}
                 environment={globals.environment}
                 flash={flash}
+                onAdd={board.addItem}
+                onMove={board.moveItem}
+                onRename={board.renameItem}
+                onRemove={board.removeItem}
+              />
+              <PageTabs
+                pages={board.board.pages}
+                active={board.board.active}
+                onSelect={board.selectPage}
+                onAdd={board.addPage}
+                onRename={board.renamePage}
+                onRemove={board.removePage}
               />
               <div className="wb-canvas-hint">
-                Two-finger scroll or drag pans · ⌘/Ctrl + wheel or pinch zooms · +/- zoom · 0 fits · 1 shows 100% · click a frame to
-                open it, Shift+Esc or Back to return
+                Drag the label to move a frame · double-click it to rename · Delete removes · ⌘Z undoes · scroll pans · ⌘/Ctrl +
+                wheel zooms · 0 fits · click a frame to open it, Shift+Esc or Back to return
               </div>
             </>
           ) : null}

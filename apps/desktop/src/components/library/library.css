@@ -1,0 +1,124 @@
+/* Encore Library, from the board "G1 · Grain on the stage only". Px at 1920×1080. */
+
+.encl { padding: 48px 96px 44px; display: flex; flex-direction: column; gap: 36px; }
+
+/* Top: Search, shelves between LB and RB, Get songs */
+.encl-top { position: relative; height: 64px; flex: none; display: flex; align-items: center; justify-content: center; }
+/* Settings: at the right of the top line, on Menu */
+.encl-settings { position: absolute; right: 0; top: 50%; translate: 0 -50%; padding-right: 10px; }
+.encl-settings .enc-glyph.is-small-box { height: 30px; }
+.encl-top nav { display: flex; align-items: center; gap: 14px; }
+
+.encl-main { display: flex; gap: 56px; flex: 1; min-height: 0; }
+.encl-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+
+/* Shelf heading line */
+.encl-head { height: 40px; flex: none; display: flex; align-items: baseline; justify-content: space-between; }
+.encl-head > div { display: flex; align-items: baseline; gap: 16px; }
+.encl-head h2 { margin: 0; font-family: var(--enc-display); font-size: 34px; font-weight: 800; letter-spacing: -0.02em; }
+.encl-count { font-size: 18px; color: var(--enc-text-3); }
+.encl-sort { display: flex; align-items: center; gap: 12px; font-size: 17px; color: var(--enc-text-3); }
+.encl-sort-icon { width: 32px; height: 32px; border-radius: 8px; border: 2px solid var(--enc-line); display: inline-flex; align-items: center; justify-content: center; color: var(--enc-text-3); }
+.encl-sort-value { padding: 4px 12px; border-radius: var(--enc-r-pill); background: var(--enc-raised); color: var(--enc-ivory); font-weight: 600; }
+
+/* Covers */
+.encl-enter { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.encl-shelf { flex: 1; min-height: 0; display: flex; gap: 28px; }
+.encl-window { flex: 1; min-width: 0; overflow: hidden; padding: 14px; margin: -14px; }
+.encl-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: 20px; row-gap: 26px; }
+.encl-tile { text-align: left; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.encl-art { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: var(--enc-r-m); outline: 4px solid transparent; outline-offset: 5px; background: var(--enc-raised); transition: filter 0.2s ease, outline-color 0.2s ease; }
+.encl-tile.is-on .encl-art { outline-color: var(--song); }
+[data-resting='dimmed'] .encl-tile:not(.is-on) .encl-art { filter: saturate(0.75) brightness(0.68); }
+[data-resting='grey'] .encl-tile:not(.is-on) .encl-art { filter: grayscale(1) brightness(0.55); }
+.encl-tile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; width: 100%; }
+.encl-tile-title { font-size: 17px; font-weight: 600; color: var(--enc-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.encl-tile.is-on .encl-tile-title { font-weight: 700; color: var(--enc-ivory); }
+.encl-tile-artist { font-size: 15px; color: var(--enc-text-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.encl-empty { padding: 40px 8px; font-family: var(--enc-display); font-size: 34px; font-weight: 800; letter-spacing: -0.02em; color: var(--enc-text-2); }
+.encl-empty-note { display: flex; align-items: center; gap: 8px; }
+.encl-empty p { margin: 10px 0 0; font-family: var(--enc-body); font-size: 18px; font-weight: 400; letter-spacing: 0; color: var(--enc-text-3); }
+
+/* Letter rail */
+.encl-rail { width: 36px; flex: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
+.encl-letter { width: 32px; height: 24px; border-radius: var(--enc-r-xs); font-size: 14px; font-weight: 700; color: var(--enc-text-off); }
+.encl-letter.has-songs { color: var(--enc-text-2); }
+.encl-letter.is-on { background: var(--song); color: var(--enc-ink); }
+
+/* Search */
+.encl-search { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; }
+.encl-field { height: 76px; flex: none; border-radius: var(--enc-r-xl); background: var(--enc-raised); display: flex; align-items: center; gap: 16px; padding: 0 12px 0 24px; outline: 3px solid var(--enc-ivory); }
+.encl-query { flex: 1; min-width: 0; display: flex; align-items: center; font-family: var(--enc-display); font-size: 36px; font-weight: 800; letter-spacing: -0.02em; }
+.encl-query > span:first-child { white-space: pre; }
+.encl-caret { width: 3px; height: 40px; background: var(--enc-ivory); margin-left: 3px; animation: enc-blink 1s step-end infinite; }
+/* The empty field: the caret, then the placeholder right against it, as a text field shows it */
+.encl-query > span:first-child:empty + .encl-caret { margin-left: 0; }
+.encl-placeholder { margin-left: 2px; font-size: 28px; font-weight: 600; color: var(--enc-line); }
+.encl-res-count { font-size: 17px; color: var(--enc-text-3); }
+.encl-close { height: 52px; padding: 0 18px 0 10px; border-radius: 14px; background: var(--enc-raised-2); display: inline-flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; }
+.encl-search-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 590px minmax(0, 1fr); gap: 28px; }
+.encl-search-body.is-typing { grid-template-columns: minmax(0, 1fr); }
+.encl-query-input { border: 0; outline: 0; padding: 0; margin: 0; background: transparent; color: var(--enc-ivory); caret-color: var(--enc-ivory); }
+.encl-query-input::placeholder { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; color: var(--enc-line); opacity: 1; }
+.encl-keys { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.encl-key { height: 64px; border-radius: 14px; font-family: var(--enc-display); font-size: 26px; font-weight: 800; background: var(--enc-raised); color: var(--enc-ivory); transition: background-color 0.12s ease, color 0.12s ease; }
+.encl-key.is-on { background: var(--enc-ivory); color: var(--enc-ink); }
+.encl-wide-keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.encl-wide-key { height: 56px; padding: 0 14px; border-radius: 14px; background: var(--enc-raised); color: var(--enc-ivory); font-size: 17px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 10px; transition: background-color 0.12s ease, color 0.12s ease; }
+.encl-wide-key.is-on { background: var(--enc-ivory); color: var(--enc-ink); }
+.encl-wide-key .enc-glyph { width: 28px; height: 28px; font-size: 12px; }
+.encl-help { margin: 8px 0 0; font-size: 16px; line-height: 1.5; color: var(--enc-text-4); }
+/* Padding inside the clip so the chosen row's outline (3 px, 2 px out) isn't cut */
+.encl-results { display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow: hidden; padding: 6px; margin: -6px; }
+.encl-result { height: 80px; padding: 0 18px 0 10px; border-radius: var(--enc-r-l); display: flex; align-items: center; gap: 16px; background: var(--enc-panel); color: var(--enc-ivory); text-align: left; outline: 3px solid transparent; outline-offset: 2px; }
+.encl-result.is-on { background: var(--enc-raised-2); outline-color: var(--song-of-row); }
+.encl-result img { width: 60px; height: 60px; border-radius: 10px; object-fit: cover; flex: none; }
+.encl-result-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.encl-result-title { font-family: var(--enc-display); font-size: 22px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.encl-result-sub { font-size: 15px; color: var(--enc-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.encl-result-mode { font-size: 14px; font-weight: 600; color: var(--enc-text-3); flex: none; }
+.encl-no-results { padding: 28px 8px; font-size: 18px; color: var(--enc-text-3); }
+.encl-recent { display: flex; flex-direction: column; gap: 14px; padding: 8px; }
+.encl-overline { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--enc-text-3); }
+.encl-recent > div { display: flex; flex-wrap: wrap; gap: 10px; }
+.encl-chip { height: 44px; padding: 0 18px; border-radius: var(--enc-r-pill); background: var(--enc-raised); font-size: 17px; font-weight: 600; }
+
+/* The song card: the only place the song's colour fills */
+.encl-card { width: 440px; flex: none; padding: 24px; border-radius: var(--enc-r-card); background: var(--song); color: var(--enc-ink); display: flex; flex-direction: column; gap: 16px; transition: background-color 0.3s ease; }
+.encl-cover { position: relative; width: 392px; height: 392px; flex: none; }
+.encl-cover img { display: block; width: 392px; height: 392px; border-radius: var(--enc-r-l); object-fit: cover; background: var(--enc-on-song-veil); }
+.encl-cover-none { display: block; width: 392px; height: 392px; border-radius: var(--enc-r-l); background: var(--enc-on-song-veil); }
+.encl-previewing { position: absolute; left: 14px; bottom: 14px; display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 10px; border-radius: var(--enc-r-pill); background: var(--enc-ink); color: var(--enc-ivory); font-size: 15px; font-weight: 600; }
+.encl-eq { display: flex; align-items: flex-end; gap: 3px; height: 14px; }
+.encl-eq > span { width: 3px; height: 14px; border-radius: 2px; background: var(--song); transform-origin: 50% 100%; animation: encl-eq 0.9s ease-in-out infinite; }
+/* Resting heights match the board's still bars (8, 14, 10 px); each bar bounces on its own beat */
+.encl-eq > span:nth-child(1) { transform: scaleY(0.57); animation-delay: -0.3s; }
+.encl-eq > span:nth-child(2) { animation-delay: -0.6s; animation-duration: 0.8s; }
+.encl-eq > span:nth-child(3) { transform: scaleY(0.71); animation-delay: -0.15s; animation-duration: 1s; }
+@keyframes encl-eq { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+.encl-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.encl-meta-line { display: flex; gap: 10px; font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.encl-title { margin: 0; font-family: var(--enc-display); font-size: 48px; line-height: 1.04; font-weight: 800; letter-spacing: -0.035em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.encl-artist { font-family: var(--enc-display); font-size: 24px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.encl-lane { position: relative; height: 52px; flex: none; border-radius: var(--enc-r-m); background: var(--enc-on-song-veil); overflow: hidden; }
+.encl-lane > span { position: absolute; height: 8px; border-radius: 4px; background: var(--enc-ink); }
+.encl-lane > span.is-ahead { opacity: 0.32; }
+.encl-playhead { left: 36%; top: 0; width: 3px !important; height: 52px !important; border-radius: 0 !important; }
+.encl-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; }
+.encl-facts > div { display: flex; flex-direction: column; gap: 6px; }
+.encl-facts dt { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.encl-facts dd { margin: 0; font-size: 17px; font-weight: 600; height: 22px; display: flex; align-items: center; gap: 8px; }
+.encl-medal { font-size: 14px; font-weight: 500; }
+.encl-dots { gap: 5px !important; }
+.encl-dots > span { width: 18px; height: 7px; border-radius: 4px; background: var(--enc-on-song-faint); }
+.encl-dots > span.is-on { background: var(--enc-ink); }
+.encl-actions { display: flex; gap: 12px; margin-top: auto; }
+.encl-sing { flex: 1; height: 64px; padding: 0 28px 0 12px; border-radius: var(--enc-r-pill); background: var(--enc-ink); color: var(--enc-ivory); display: inline-flex; align-items: center; gap: 14px; font-family: var(--enc-display); font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
+.enc-glyph.encl-sing-badge { width: 42px; height: 42px; border: 0; border-radius: 50%; background: var(--song); color: var(--enc-ink); font-size: 17px; }
+.enc-glyph.encl-sing-badge.is-box { width: auto; min-width: 42px; padding: 0 12px; border-radius: var(--enc-r-pill); font-size: 15px; }
+.enc-glyph.encl-sing-badge svg { width: 20px; height: 20px; }
+.encl-fav { height: 64px; padding: 0 20px 0 12px; border: 2px solid var(--enc-ink); border-radius: var(--enc-r-pill); color: var(--enc-ink); display: inline-flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; }
+.encl-fav .enc-glyph { width: 32px; height: 32px; }
+.encl-card-empty { font-family: var(--enc-display); font-size: 34px; font-weight: 800; letter-spacing: -0.02em; }
+/* A tile whose song hasn't loaded yet (paged library): the cover's place, no text */
+.encl-tile.is-loading .encl-art { background: var(--enc-raised); }

@@ -1,10 +1,23 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, useCallback, useMemo } from 'react';
 import { PitchTrail, TRAIL_SECONDS, traceSmooth, withAlpha } from './pitchTrail';
 import type { SingLayout, LaneLayout } from './singLayout';
 import type { SingSource } from './singSource';
-import type { SingSong, SingLine } from './singModel';
-import { micColor, type MicColor } from '../../design-system/lib';
+import type { SingSong } from './singModel';
+import type { MicColor } from '../../design-system/lib';
 import { displaySyllable } from './lyricText';
+import { MIC_COLORS } from '../../design-system/encore';
+
+/*
+ * The Sing highway in Encore's language (2026-11-14), with the earlier highway's behaviour, layout and timing. Lanes are warm stage panels without a stroke, notes
+ * are dark capsules with an ivory edge, golden notes are Encore yellow, a singer's pitch is a round dot in the
+ * mic's colour with an ink ring, and lane labels are Encore pills.
+ */
+
+const INK = '#14110F';
+const IVORY = '#F4EFE6';
+const GOLD = '#FFC23D';
+const DISPLAY = "'Bricolage Grotesque Variable', 'Bricolage Grotesque', system-ui, sans-serif";
+const BODY = "'Inter Variable', Inter, system-ui, sans-serif";
 
 export interface HighwayCanvasProps {
   layout: SingLayout;
@@ -16,7 +29,35 @@ export interface HighwayCanvasProps {
   reduceMotion?: boolean;
 }
 
+/** The fewest semitones a lane shows top to bottom; a part with a wider range shows all of it. */
 const WINDOW_SEMITONES = 14;
+
+/** A lane's pitch range: fixed for the whole song (as SingStar keeps it), not moved line by line. */
+interface PitchWindow {
+  center: number;
+  span: number;
+}
+
+/** Each part's window from its lowest and highest note over the whole song, with a semitone spare at each end. */
+function songWindows(song: SingSong, keyShift: number): Map<number, PitchWindow> {
+  const out = new Map<number, PitchWindow>();
+  song.parts.forEach((part, i) => {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const line of part.lines)
+      for (const n of line.notes) {
+        if (n.note_type === 'Freestyle') continue;
+        lo = Math.min(lo, n.pitch);
+        hi = Math.max(hi, n.pitch);
+      }
+    if (!Number.isFinite(lo)) {
+      lo = 58;
+      hi = 58;
+    }
+    out.set(i, { center: (lo + hi) / 2 + keyShift, span: Math.max(WINDOW_SEMITONES, hi - lo + 2) });
+  });
+  return out;
+}
 
 interface Particle {
   laneX: number;
@@ -29,26 +70,13 @@ interface Particle {
   life: number;
 }
 
-const MIC_HEX_COLORS: Record<string, string> = {
-  red: '#FF4D5E',
-  blue: '#5B8CFF',
-  green: '#2FD45F',
-  yellow: '#FFF04D',
-  orange: '#FF8A3D',
-  purple: '#9B6BFF',
-  pink: '#FF8FC0',
-  cyan: '#35D0F5',
-  white: '#FFFFFF',
-  grey: '#8E8F99',
-  mint: '#6FEDC4',
-  magenta: '#F050E6',
-};
+const MIC_HEX_COLORS: Record<string, string> = MIC_COLORS;
 
 function resolveColor(c?: string | MicColor): string {
-  if (!c) return '#35D0F5';
+  if (!c) return MIC_COLORS.grey;
   if (typeof c === 'string' && (c.startsWith('#') || c.startsWith('rgb'))) return c;
   const key = String(c).toLowerCase().replace(/^mic-/, '');
-  return MIC_HEX_COLORS[key] || '#35D0F5';
+  return MIC_HEX_COLORS[key] || MIC_COLORS.grey;
 }
 
 /** Capital height of the current font, measured once per size. */
@@ -89,10 +117,15 @@ function drawStar(
     ctx[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rr, y + Math.sin(a) * rr);
   }
   ctx.closePath();
-  ctx.fillStyle = '#FFC94D';
+  ctx.fillStyle = GOLD;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
   ctx.fill();
 }
 
+/** A singer's pitch: a round dot in the mic's colour with an ink ring; an ivory halo while on the note. */
 function drawPointer(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -102,57 +135,31 @@ function drawPointer(
   lit: boolean,
   idle: boolean
 ) {
-  const tipX = cx + R * 1.55;
-  const a = Math.acos(1 / 1.55);
-  const path = () => {
-    ctx.beginPath();
-    ctx.arc(cx, y, R, a, -a);
-    ctx.lineTo(tipX, y);
-    ctx.closePath();
-  };
-
   ctx.save();
-  ctx.lineJoin = 'round';
-
-  // Base fill with solid color (100% opaque, now line never bleeds through)
-  path();
-  ctx.fillStyle = color;
-  ctx.fill();
-  if (idle) {
-    path();
-    ctx.fillStyle = 'rgba(30,27,38,0.62)';
-    ctx.fill();
-  }
-
-  // Outer dark border
-  path();
-  ctx.lineWidth = 7;
-  ctx.strokeStyle = 'rgba(13,11,20,0.55)';
-  ctx.stroke();
-
-  // White glow on hit
   if (lit) {
-    ctx.shadowColor = '#FFFFFF';
-    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.arc(cx, y, R + 7, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(244,239,230,0.22)';
+    ctx.fill();
   }
-
-  // Inner rim: white when voiced, #8A8694 when idle
-  path();
-  ctx.lineWidth = 3.5;
-  ctx.strokeStyle = idle ? '#8A8694' : '#FFFFFF';
-  ctx.stroke();
-  ctx.shadowBlur = 0;
-
-  // Crisp body fill inside rim
-  path();
+  ctx.beginPath();
+  ctx.arc(cx, y, R, 0, Math.PI * 2);
   ctx.fillStyle = color;
   ctx.fill();
   if (idle) {
-    path();
-    ctx.fillStyle = 'rgba(30,27,38,0.62)';
+    ctx.fillStyle = 'rgba(20,17,15,0.55)';
     ctx.fill();
   }
-
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  if (lit) {
+    ctx.beginPath();
+    ctx.arc(cx, y, R + 2, 0, Math.PI * 2);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = IVORY;
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -184,7 +191,7 @@ function drawLaneBadge(
   if (lane.kind === 'dim') {
     ctx.globalAlpha = 0.6;
   }
-  ctx.font = `800 ${fontSize}px Manrope, sans-serif`;
+  ctx.font = `700 ${fontSize}px ${BODY}`;
   ctx.textBaseline = 'middle';
 
   const padX = 14;
@@ -207,7 +214,8 @@ function drawLaneBadge(
   let singerW = 0;
   if (singer) {
     singerName = singer.name || `Mic ${singer.micNumber}`;
-    const maxAvailable = Math.max(40, lane.nowX - lane.x - contentW - padX * 2 - gap - 20);
+    // The name may run past the now line (narrow split lanes leave little room before it); only long names shorten.
+    const maxAvailable = Math.max(160, lane.nowX - lane.x - contentW - padX * 2 - gap - 20);
     singerW = ctx.measureText(singerName).width;
     if (singerW > maxAvailable) {
       while (singerName.length > 3 && ctx.measureText(singerName + '…').width > maxAvailable) {
@@ -227,18 +235,15 @@ function drawLaneBadge(
   // Pill background
   ctx.beginPath();
   ctx.roundRect(badgeX, badgeY, totalW, badgeH, badgeH / 2);
-  ctx.fillStyle = 'rgba(13, 11, 20, 0.82)';
+  ctx.fillStyle = 'rgba(33, 29, 26, 0.92)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(245, 242, 250, 0.15)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
 
   let curX = badgeX + padX;
   const centerY = badgeY + badgeH / 2;
 
   if (partTag) {
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#F5F2FA';
+    ctx.fillStyle = '#CFC7BC';
     ctx.fillText(partTag, curX, centerY);
     curX += partTagW + gap;
   }
@@ -253,9 +258,9 @@ function drawLaneBadge(
       ctx.fill();
 
       // Mic number inside chip
-      ctx.font = `800 ${chipFontSize}px Manrope, sans-serif`;
+      ctx.font = `800 ${chipFontSize}px ${DISPLAY}`;
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#0D0B14';
+      ctx.fillStyle = INK;
       ctx.fillText(String(m.micNumber), cx, centerY + 0.5);
 
       curX += chipR * 2 + 4;
@@ -265,9 +270,9 @@ function drawLaneBadge(
   }
 
   if (singer) {
-    ctx.font = `800 ${fontSize}px Manrope, sans-serif`;
+    ctx.font = `600 ${fontSize}px ${BODY}`;
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#F5F2FA';
+    ctx.fillStyle = IVORY;
     ctx.fillText(singerName, curX, centerY);
   }
 
@@ -296,44 +301,16 @@ export function HighwayCanvas({
   const hitsRef = useRef<Map<string, Map<number, Array<[number, number]>>>>(new Map());
   const trailsRef = useRef<Map<number, PitchTrail>>(new Map());
   const xOffsetsRef = useRef<Map<number, number>>(new Map());
-  const partWindowsRef = useRef<Map<number, number>>(new Map());
+  const windows = useMemo(() => songWindows(song, keyShift), [song, keyShift]);
   const particlesRef = useRef<Particle[]>([]);
 
   // Performance telemetry (measured for acceptance criteria)
   const perfSamplesRef = useRef<number[]>([]);
 
-  const yOf = (pitch: number, centerPitch: number, laneY: number, laneH: number) => {
+  const yOf = (pitch: number, win: PitchWindow, laneY: number, laneH: number) => {
     const pad = laneH * 0.09 + 8;
-    const y =
-      laneY +
-      laneH -
-      pad -
-      ((pitch - (centerPitch - WINDOW_SEMITONES / 2)) / WINDOW_SEMITONES) *
-        (laneH - pad * 2);
+    const y = laneY + laneH - pad - ((pitch - (win.center - win.span / 2)) / win.span) * (laneH - pad * 2);
     return Math.min(laneY + laneH - 6, Math.max(laneY + 6, y));
-  };
-
-  const updateWindow = (
-    partIndex: number,
-    lines: SingLine[],
-    posMs: number,
-    dt: number,
-    shift: number
-  ) => {
-    const activeLine = lines.find((l) => posMs >= l.start_ms && posMs <= l.end_ms);
-    const nextLine = lines.find((l) => l.start_ms > posMs);
-    const targetLine = activeLine || nextLine;
-    if (!targetLine || targetLine.notes.length === 0) return;
-
-    const pitches = targetLine.notes.map((n) => n.pitch + shift);
-    const target = (Math.min(...pitches) + Math.max(...pitches)) / 2;
-
-    if (!partWindowsRef.current.has(partIndex)) {
-      partWindowsRef.current.set(partIndex, target);
-    } else if (!activeLine) {
-      const current = partWindowsRef.current.get(partIndex)!;
-      partWindowsRef.current.set(partIndex, current + (target - current) * Math.min(1, dt * 4));
-    }
   };
 
   const draw = useCallback(
@@ -364,13 +341,11 @@ export function HighwayCanvas({
       // Reset or trim on seek / key change / restart
       if (prevKeyShiftRef.current !== keyShift) {
         prevKeyShiftRef.current = keyShift;
-        partWindowsRef.current.clear();
       }
 
       if (positionMs < prevPosMsRef.current - 150) {
         // Seek backward / restart count-in
         trailsRef.current.clear();
-        partWindowsRef.current.clear();
         const curSec = posSec;
         for (const noteHits of hitsRef.current.values()) {
           for (const [mNum, intervals] of noteHits.entries()) {
@@ -387,13 +362,11 @@ export function HighwayCanvas({
       } else if (positionMs > prevPosMsRef.current + 500) {
         // Forward jump
         trailsRef.current.clear();
-        partWindowsRef.current.clear();
       }
 
       if (positionMs < 50 && prevPosMsRef.current > 1000) {
         hitsRef.current.clear();
         trailsRef.current.clear();
-        partWindowsRef.current.clear();
         particlesRef.current = [];
       }
       prevPosMsRef.current = positionMs;
@@ -462,18 +435,20 @@ export function HighwayCanvas({
       // Draw each lane
       for (const lane of layout.lanes) {
         ctx.save();
-        const r = lane.h < 120 ? 20 : 32;
+        const r = lane.h < 120 ? 16 : 24;
         ctx.beginPath();
         ctx.roundRect(lane.x, lane.y, lane.w, lane.h, r);
-        ctx.fillStyle = 'rgba(13,11,20,0.14)';
+        // A warm stage panel, see-through enough to keep the light (or the video) behind it
+        ctx.fillStyle = 'rgba(27,23,20,0.62)';
         ctx.fill();
-        ctx.strokeStyle = 'rgba(245,242,250,0.2)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
         ctx.clip();
 
-        // Now line (ink)
-        ctx.fillStyle = 'rgba(245,242,250,0.6)';
+        // Before the now line, what has been sung sits on a slightly deeper ground
+        ctx.fillStyle = 'rgba(20,17,15,0.28)';
+        ctx.fillRect(lane.x, lane.y, lane.nowX - lane.x, lane.h);
+
+        // Now line (ivory)
+        ctx.fillStyle = 'rgba(244,239,230,0.85)';
         ctx.fillRect(lane.nowX - 1.5, lane.y, 3, lane.h);
 
         // Find active part and notes
@@ -481,8 +456,8 @@ export function HighwayCanvas({
         const lines = part?.lines || [];
 
         // Height window calculation
-        updateWindow(lane.partIndex, lines, positionMs, dt, keyShift);
-        const centerPitch = partWindowsRef.current.get(lane.partIndex) ?? (58 + keyShift);
+        // The lane's pitch range stays put for the whole song
+        const win = windows.get(lane.partIndex) ?? { center: 58 + keyShift, span: WINDOW_SEMITONES };
 
         // Draw notes
         for (const line of lines) {
@@ -496,7 +471,7 @@ export function HighwayCanvas({
             const effectiveW = Math.max(nh, nw);
             if (nx + effectiveW < lane.x - 20 || nx > lane.x + lane.w + 20) continue;
 
-            const ny = yOf(note.pitch + keyShift, centerPitch, lane.y, lane.h);
+            const ny = yOf(note.pitch + keyShift, win, lane.y, lane.h);
             const isGold =
               note.note_type === 'Golden' ||
               note.note_type === 'RapGolden' ||
@@ -515,7 +490,7 @@ export function HighwayCanvas({
 
             // Note body
             capsule(ctx, nx, ny, nw, nh);
-            ctx.fillStyle = isGold ? 'rgba(70,48,0,0.62)' : 'rgba(13,11,20,0.55)';
+            ctx.fillStyle = isGold ? 'rgba(90,64,10,0.7)' : 'rgba(46,41,37,0.92)';
             ctx.fill();
 
             // Multi-band fills
@@ -538,15 +513,15 @@ export function HighwayCanvas({
 
             // Outline
             capsule(ctx, nx, ny, nw, nh);
-            ctx.lineWidth = 3;
+            ctx.lineWidth = 2.5;
             ctx.setLineDash(isFree ? [8, 8] : []);
             ctx.strokeStyle = isGold
-              ? '#FFC94D'
+              ? GOLD
               : past && !anyHit && !isFree
-              ? 'rgba(245,242,250,0.4)'
+              ? '#5E5750'
               : isFree
-              ? 'rgba(245,242,250,0.6)'
-              : '#F5F2FA';
+              ? '#8C847A'
+              : '#CFC7BC';
             ctx.stroke();
             ctx.setLineDash([]);
 
@@ -559,14 +534,14 @@ export function HighwayCanvas({
               // Centred on the capital height from the alphabetic baseline: 'middle' centres
               // the font's whole em box, which sat the letters off centre in the bubble.
               ctx.textBaseline = 'alphabetic';
-              ctx.font = `800 ${fontPx}px Manrope, sans-serif`;
+              ctx.font = `700 ${fontPx}px ${BODY}`;
               const textX = nx + effectiveW / 2;
               const textY = ny + capHeight(ctx, fontPx) / 2;
               ctx.lineJoin = 'round';
               ctx.lineWidth = 4;
-              ctx.strokeStyle = 'rgba(13,11,20,0.95)';
+              ctx.strokeStyle = 'rgba(20,17,15,0.95)';
               ctx.strokeText(word, textX, textY);
-              ctx.fillStyle = '#F5F2FA';
+              ctx.fillStyle = IVORY;
               ctx.fillText(word, textX, textY);
             }
 
@@ -604,11 +579,11 @@ export function HighwayCanvas({
             runs.forEach((run, i) => {
               const pts = run.map((pt) => ({
                 x: headX + (pt.t - posSec) * lane.pps,
-                y: yOf(pt.p, centerPitch, lane.y, lane.h),
+                y: yOf(pt.p, win, lane.y, lane.h),
               }));
               // The newest run ends in the marker while the singer is still voicing.
               if (i === runs.length - 1 && frame?.is_voicing) {
-                pts.push({ x: headX, y: yOf(frame.display_pitch, centerPitch, lane.y, lane.h) });
+                pts.push({ x: headX, y: yOf(frame.display_pitch, win, lane.y, lane.h) });
               }
               if (pts.length < 2) return;
               ctx.beginPath();
@@ -639,8 +614,8 @@ export function HighwayCanvas({
             const pA = frames[a.micNumber]?.display_pitch ?? 60;
             const pB = frames[b.micNumber]?.display_pitch ?? 60;
             return (
-              yOf(pA, centerPitch, lane.y, lane.h) -
-              yOf(pB, centerPitch, lane.y, lane.h)
+              yOf(pA, win, lane.y, lane.h) -
+              yOf(pB, win, lane.y, lane.h)
             );
           });
 
@@ -649,7 +624,7 @@ export function HighwayCanvas({
           sorted.forEach((m) => {
             const frame = frames[m.micNumber];
             const pitch = frame?.display_pitch ?? 60;
-            const y = yOf(pitch, centerPitch, lane.y, lane.h);
+            const y = yOf(pitch, win, lane.y, lane.h);
             cluster = y - lastY < R * 1.5 ? cluster + 1 : 0;
             lastY = y;
             const want = Math.max(-cluster * R * 1.7, -(lane.nowX - lane.x - R * 2));
@@ -665,7 +640,7 @@ export function HighwayCanvas({
             const isHit = frame?.is_hit ?? false;
             const color = resolveColor(m.color);
             const xOff = xOffsetsRef.current.get(m.micNumber) ?? 0;
-            const rawY = yOf(pitch, centerPitch, lane.y, lane.h);
+            const rawY = yOf(pitch, win, lane.y, lane.h);
             const py = Math.min(lane.y + lane.h - R - 5, Math.max(lane.y + R + 5, rawY));
 
             if (!isReducedMotion && isHit) {
@@ -677,7 +652,7 @@ export function HighwayCanvas({
                 particlesRef.current.push({
                   laneX: lane.x,
                   laneY: lane.y,
-                  c: isGoldUnderNeedle ? '#FFC94D' : '#FFFFFF',
+                  c: isGoldUnderNeedle ? GOLD : IVORY,
                   x: lane.nowX + xOff + 22,
                   y: py,
                   vx: 30 + Math.random() * 120,
@@ -712,6 +687,7 @@ export function HighwayCanvas({
       if (perfSamplesRef.current.length > 120) {
         perfSamplesRef.current.shift();
       }
+      // Draw times for the harness (test-highway-perf).
       if (typeof window !== 'undefined') {
         (window as any).__highwayLastDrawMs = elapsed;
         (window as any).__highwayDraws = ((window as any).__highwayDraws ?? 0) + 1;
@@ -720,7 +696,7 @@ export function HighwayCanvas({
     },
     // Position and pitch frames are read inside, so the loop below is started once and never
     // torn down by playback updates (which used to add extra draws outside the display's frames).
-    [layout, song, source, missingMics, keyShift, isReducedMotion]
+    [layout, song, source, missingMics, keyShift, isReducedMotion, windows]
   );
 
   // Hidden-window fallback loop: when document.hidden is true, requestAnimationFrame
@@ -783,11 +759,8 @@ export function HighwayCanvas({
   return (
     <canvas
       ref={canvasRef}
-      className="absolute inset-0 pointer-events-none z-10"
-      style={{
-        width: layout.stageWidth,
-        height: layout.stageHeight,
-      }}
+      className="encs-highway"
+      style={{ width: layout.stageWidth, height: layout.stageHeight }}
     />
   );
 }

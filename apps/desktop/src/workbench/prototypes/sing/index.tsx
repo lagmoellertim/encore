@@ -1,5 +1,5 @@
 import { registerPrototype, type IdeaProps } from '../../registry';
-import { SING_SCENARIOS, type SingWorkbenchProps } from './scenarios';
+import { SING_SCENARIOS, SING_VIDEOS, type SingWorkbenchProps } from './scenarios';
 import { SingApproved } from './SingApproved';
 import { micsWith } from '../../environment';
 import { mics as micsOf, party } from '../../scenarios';
@@ -18,6 +18,12 @@ function PositionIdea({ knobs, ...props }: IdeaProps<SingWorkbenchProps>) {
   return <SingScenario {...props} positionMs={Number(knobs.seconds) * 1000} />;
 }
 
+/** The same View with a chosen song video: a frame shape, or none for the blurred cover. */
+function VideoIdea({ knobs, ...props }: IdeaProps<SingWorkbenchProps>) {
+  const shape = String(knobs.video) as keyof typeof SING_VIDEOS | 'none';
+  return <SingScenario {...props} videoUrl={shape === 'none' ? null : SING_VIDEOS[shape]} />;
+}
+
 registerPrototype<SingWorkbenchProps>({
   id: 'sing',
   title: 'Sing',
@@ -29,6 +35,12 @@ registerPrototype<SingWorkbenchProps>({
       label: 'Position',
       component: PositionIdea,
       knobs: [{ id: 'seconds', label: 'Position (s)', kind: 'number', min: 0, max: 70, step: 1, default: 25 }],
+    },
+    {
+      id: 'video',
+      label: 'Song video',
+      component: VideoIdea,
+      knobs: [{ id: 'video', label: 'Video', kind: 'select', options: ['wide', '4x3', '1x1', 'none'], default: 'wide' }],
     },
   ],
   approved: SingScenario,

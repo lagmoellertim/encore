@@ -1,5 +1,5 @@
 import type { SongSummary } from '../../ipc/bindings';
-import { coverAt } from './covers';
+import { coverAt, screenColorAt } from './covers';
 import { SONG_SPECS as SPECS, type SongSpec } from './songList';
 
 /*
@@ -51,7 +51,7 @@ function toSong(spec: SongSpec, index: number, cycle: number): SongSummary {
     p2_name: spec.duet ? 'Ben' : null,
     is_favorite: !!spec.favorite,
     broken_reason: null,
-    screen_color: null,
+    screen_color: screenColorAt(index),
   };
 }
 

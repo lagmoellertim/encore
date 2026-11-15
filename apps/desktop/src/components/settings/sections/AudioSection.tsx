@@ -1,5 +1,5 @@
 import React from 'react';
-import { SettingRow, Slider } from '../../../design-system';
+import { SettingRow, Slider } from '../../../design-system/encore';
 import type { FullSettings } from '../../../hooks/useSettings';
 
 export interface AudioSectionProps {

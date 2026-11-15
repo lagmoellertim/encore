@@ -3,7 +3,7 @@ id: doc-27
 title: Settings Screen Spec
 type: specification
 created_date: '2026-11-07T18:00:00Z'
-updated_date: '2026-11-07T18:00:00Z'
+updated_date: '2026-11-15T12:00:00Z'
 tags:
   - spec
   - approved
@@ -12,7 +12,15 @@ tags:
 
 > A first new Settings screen with the settings the app has today. It replaces the legacy `ConsoleSettingsDeck` in Phase 2. Derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md) §5.7, decided by the product owner on 2026-11-07 in bd-p2.24, through prototype review. Rules: [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md). Components: [Design System](../design/doc-6%20-%20Design-System.md). Where this spec differs from another document, see "Changes to other documents".
 
-**Status:** approved 2026-11-07 · planned (bd-p2.26) · **Reference:** [interactive prototype](references/settings/index.html). Its source solves the three-column layout, moving between sections and rows, values changing in place, the mic page, the input chooser with Find by singing, Calibrate latency, the confirm dialog, and the help line for every row. Its mics, levels and folders are simulated. Serve it over http with the `screen-references` entry in `.claude/launch.json`.
+## Encore (2026-11-15)
+
+Settings is built in Encore. Its reference is the workbench frame **Encore Settings**. Where the text below describes the After Hours look (the lime focus ring, the screen-colour ground, dimmed tiles, After Hours components and sizes), this section wins; behaviour not mentioned here is unchanged.
+
+- The same sections, rows, pages and behaviour, drawn with Encore's components: the section list as rounded pills (the current one filled), rows as warm rounded panels, controls in the − value + shape of the Get Ready card (sliders with an ivory fill, pickers with dots, the colour picker with a swatch), toggles as pills that turn ivory when on, the help panel on the right.
+- The input chooser and Calibrate latency are dark cards on a blurred warm veil, with Encore buttons (ivory for the action, warm grey for the alternative).
+- Settings opens from the Library with Menu (M) or the Settings pill; Back returns there.
+
+**Status:** approved 2026-11-07 · planned (bd-p2.26) · **Reference:** the workbench at [`/?workbench=settings`](/?workbench=settings) (the After Hours HTML prototype was deleted on 2026-11-15).
 
 ## Purpose
 

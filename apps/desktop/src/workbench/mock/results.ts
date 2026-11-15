@@ -159,6 +159,7 @@ export function resultsViewFor(world: World, sung: SungResults): ResultsViewProp
     song: {
       title: summary.title,
       artist: summary.artist,
+      cover: summary.cover,
       screen_color: summary.screen_color,
       part_names: summary.is_duet ? [summary.p1_name ?? '', summary.p2_name ?? ''] : [''],
       is_duet: summary.is_duet,

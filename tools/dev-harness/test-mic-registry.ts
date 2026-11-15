@@ -196,29 +196,29 @@ async function runMicRegistryTest() {
       await internals.invoke('mic_set_color', { number: 1, color: 'purple' });
     `);
     await tools.waitFor('Mic 1 row in Settings', () => tools.evalJs(`
-      return [...document.querySelectorAll('[data-screen="settings"] .ah-setting')].some((r) => r.textContent.includes('Mic 1'));
+      return [...document.querySelectorAll('[data-screen="settings"] .enck-row')].some((r) => r.textContent.includes('Mic 1'));
     `));
     await tools.evalJs(`
       if (typeof window.__settingsOpenMicPage === 'function') {
         window.__settingsOpenMicPage(1);
       } else {
-        const rows = Array.from(document.querySelectorAll('.ah-setting'));
+        const rows = Array.from(document.querySelectorAll('.enck-row'));
         const mic1Row = rows.find(r => r.textContent?.includes('Mic 1'));
         if (mic1Row) {
-          (mic1Row.querySelector('.ah-setting-label') || mic1Row).click();
+          (mic1Row.querySelector('.enck-row-label') || mic1Row).click();
         }
       }
     `);
 
-    // #9B6BFF in RGB is rgb(155, 107, 255). The level bar is the mic page's rounded track and its fill.
+    // Encore's purple, #9C7BFF, is rgb(156, 123, 255). The level bar is the mic page's rounded track and its fill.
     const micPageCheck = await tools.waitFor('mic page shows purple MicTag and level bar', async () => {
       return await tools.evalJs(`
         const root = document.querySelector('[data-screen="settings"]');
         if (!root) return null;
         const title = [...root.querySelectorAll('h2')].find((h) => h.textContent.trim() === 'Mic 1');
         if (!title) return null;
-        const isPurple = (el) => window.getComputedStyle(el).backgroundColor === 'rgb(155, 107, 255)';
-        const tag1 = [...root.querySelectorAll('.ah-micnum')].find((t) => t.textContent.trim() === '1');
+        const isPurple = (el) => window.getComputedStyle(el).backgroundColor === 'rgb(156, 123, 255)';
+        const tag1 = [...root.querySelectorAll('.enck-micnum')].find((t) => t.textContent.trim() === '1');
         const fill = [...root.querySelectorAll('.rounded-full.overflow-hidden > div')].find(
           (d) => d.style.background || d.style.backgroundColor || d.getAttribute('style')?.includes('background')
         );
@@ -247,10 +247,10 @@ async function runMicRegistryTest() {
       if (typeof window.__settingsOpenMicPage === 'function') {
         window.__settingsOpenMicPage(1);
       } else {
-        const rows = Array.from(document.querySelectorAll('.ah-setting'));
+        const rows = Array.from(document.querySelectorAll('.enck-row'));
         const mic1Row = rows.find(r => r.textContent?.includes('Mic 1'));
         if (mic1Row) {
-          (mic1Row.querySelector('.ah-setting-label') || mic1Row).click();
+          (mic1Row.querySelector('.enck-row-label') || mic1Row).click();
         }
       }
     `);
@@ -258,10 +258,10 @@ async function runMicRegistryTest() {
     // Wait for Mic 1 MicColorPicker to render
     const pickerCheck = await tools.waitFor('mic 1 MicColorPicker renders', async () => {
       return await tools.evalJs(`
-        const picker = document.querySelector('.ah-color-picker');
+        const picker = document.querySelector('.enck-color-picker');
         if (!picker) return null;
-        const val = picker.querySelector('.ah-color-picker-value');
-        const swatch = picker.querySelector('.ah-color-swatch');
+        const val = picker.querySelector('.enck-picker-value');
+        const swatch = picker.querySelector('.enck-swatch');
         const nextBtn = picker.querySelector('button[aria-label="Next color"]');
         const prevBtn = picker.querySelector('button[aria-label="Previous color"]');
         if (val && swatch && nextBtn && prevBtn) {
@@ -280,12 +280,12 @@ async function runMicRegistryTest() {
     while (!colorsSeen.includes('mint')) {
       const cur = colorsSeen[colorsSeen.length - 1];
       await tools.evalJs(`
-        const nextBtn = document.querySelector('.ah-color-picker button[aria-label="Next color"]');
+        const nextBtn = document.querySelector('.enck-color-picker button[aria-label="Next color"]');
         if (nextBtn) nextBtn.click();
       `);
       const next = await tools.waitFor(`color stepped from ${cur}`, async () => {
         const val = await tools.evalJs(`
-          const el = document.querySelector('.ah-color-picker .ah-color-picker-value');
+          const el = document.querySelector('.enck-color-picker .enck-picker-value');
           return el?.textContent?.trim().toLowerCase();
         `);
         return val && val !== cur ? val : null;
@@ -301,12 +301,12 @@ async function runMicRegistryTest() {
 
     // Test stepping backward with Previous color button
     await tools.evalJs(`
-      const prevBtn = document.querySelector('.ah-color-picker button[aria-label="Previous color"]');
+      const prevBtn = document.querySelector('.enck-color-picker button[aria-label="Previous color"]');
       if (prevBtn) prevBtn.click();
     `);
     const steppedBack = await tools.waitFor('color steps back to grey', async () => {
       const val = await tools.evalJs(`
-        const el = document.querySelector('.ah-color-picker .ah-color-picker-value');
+        const el = document.querySelector('.enck-color-picker .enck-picker-value');
         return el?.textContent?.trim().toLowerCase();
       `);
       return val === 'grey' ? val : null;
@@ -315,12 +315,12 @@ async function runMicRegistryTest() {
 
     // Step forward again to mint
     await tools.evalJs(`
-      const nextBtn = document.querySelector('.ah-color-picker button[aria-label="Next color"]');
+      const nextBtn = document.querySelector('.enck-color-picker button[aria-label="Next color"]');
       if (nextBtn) nextBtn.click();
     `);
     await tools.waitFor('color returns to mint', async () => {
       const val = await tools.evalJs(`
-        const el = document.querySelector('.ah-color-picker .ah-color-picker-value');
+        const el = document.querySelector('.enck-color-picker .enck-picker-value');
         return el?.textContent?.trim().toLowerCase();
       `);
       return val === 'mint' ? val : null;

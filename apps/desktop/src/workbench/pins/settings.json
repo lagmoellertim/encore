@@ -96,5 +96,12 @@
     "scenario": "no-audio-device",
     "idea": "approved",
     "knobs": {}
+  },
+  {
+    "id": "st-enc",
+    "label": "Encore Settings",
+    "scenario": "sec-mics",
+    "idea": "approved",
+    "knobs": {}
   }
 ]

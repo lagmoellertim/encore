@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { InputGlyph, type GlyphAction } from '../design-system';
+import { getGlyph, type GlyphAction } from '../design-system/lib';
 import {
   DEFAULT_GLOBALS,
   INPUT_KIND_OPTIONS,
@@ -95,7 +95,7 @@ function KeyLegend({ family }: { family: PadFamilyOption }) {
         <div key={row.keys} className="wb-top-legend-row">
           <dt>{row.keys}</dt>
           <dd>
-            <InputGlyph action={row.action} device="pad" family={family} size="s" />
+            <span className="wb-top-glyph">{getGlyph(row.action, 'pad', family)}</span>
           </dd>
         </div>
       ))}
@@ -150,7 +150,10 @@ function GlobalMenus({ globals, onGlobals }: { globals: GlobalOptions; onGlobals
         id="display"
         label="Display"
         value={windowLabel}
-        changed={globals.window !== DEFAULT_GLOBALS.window || globals.motion !== DEFAULT_GLOBALS.motion}
+        changed={
+          globals.window !== DEFAULT_GLOBALS.window ||
+          globals.motion !== DEFAULT_GLOBALS.motion
+        }
         end
       >
         {(close) => (

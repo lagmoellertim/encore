@@ -61,5 +61,19 @@
     "scenario": "no-video",
     "idea": "approved",
     "knobs": {}
+  },
+  {
+    "id": "gr-enc-duet",
+    "label": "Encore Get Ready",
+    "scenario": "duet",
+    "idea": "approved",
+    "knobs": {}
+  },
+  {
+    "id": "gr-enc-to-sing",
+    "label": "Encore Get Ready into Sing",
+    "scenario": "duet",
+    "idea": "encore-to-sing",
+    "knobs": {}
   }
 ]

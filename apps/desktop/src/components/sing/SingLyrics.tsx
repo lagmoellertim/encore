@@ -1,145 +1,103 @@
-import { useMemo } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 import type { SingLayout } from './singLayout';
 import type { SingSource } from './singSource';
-import { useClockPosition } from './useClockPosition';
 import type { SingSong, SingTimelineModel } from './singModel';
-import { LyricLine } from '../../design-system';
+import { useClockPosition } from './useClockPosition';
 import { displayLine } from './lyricText';
+import { cx } from '../../design-system/encore';
+
+/*
+ * Sing's lyrics in Encore's language (2026-11-14). When each line shows, the lead-in dots and the gaps follow the
+ * earlier lyrics exactly: the line in Bricolage, the sung part wiping from the dim text into ivory,
+ * the next line small in Inter under it.
+ */
 
 type SingLine = SingSong['parts'][number]['lines'][number];
-
-/** The line as shown, tildes and all fixed up. */
 const lineText = (l: SingLine) => displayLine(l.notes.map((n) => n.lyric)).join('');
 
-export interface SingLyricsProps {
+export function SingLyrics({
+  layout,
+  song,
+  source,
+  timeline,
+}: {
   layout: SingLayout;
   song: SingSong;
-  /** The syllable wipe moves every display frame, so the lyrics read the smooth clock. */
   source: SingSource;
   timeline?: SingTimelineModel | null;
-}
-
-export function SingLyrics({ layout, song, source, timeline }: SingLyricsProps) {
+}) {
   const positionMs = useClockPosition(source.clock);
-  // First sung note across the entire song (for title suppression)
-  const firstSongLineStartMs = useMemo(() => {
-    let minStart: number | null = null;
-    for (const p of song.parts) {
-      for (const l of p.lines) {
-        if (l.notes.length > 0 && (minStart === null || l.start_ms < minStart)) {
-          minStart = l.start_ms;
-        }
-      }
-    }
-    return minStart;
+  const firstLineMs = useMemo(() => {
+    let min: number | null = null;
+    for (const p of song.parts) for (const l of p.lines) if (l.notes.length > 0 && (min === null || l.start_ms < min)) min = l.start_ms;
+    return min;
   }, [song]);
-
-  const titleUp =
-    positionMs < 4000 &&
-    (firstSongLineStartMs === null || firstSongLineStartMs - positionMs > 1000);
-
-  const currentGap = useMemo(() => {
-    if (!timeline?.gaps) return null;
-    return (
-      timeline.gaps.find((g) => positionMs >= g.start_ms && positionMs < g.end_ms) || null
-    );
-  }, [timeline, positionMs]);
+  const titleUp = positionMs < 4000 && (firstLineMs === null || firstLineMs - positionMs > 1000);
+  const currentGap = timeline?.gaps.find((g) => positionMs >= g.start_ms && positionMs < g.end_ms) ?? null;
 
   return (
-    <div className="absolute inset-0 pointer-events-none z-10 select-none">
+    <div className="encs-lyrics">
       {layout.lyrics.map((block, idx) => {
-        const part = song.parts[block.partIndex] || song.parts[0];
-        const lines = part?.lines || [];
-
-        const act = lines.find(
-          (l) => positionMs >= l.start_ms && positionMs <= l.end_ms
-        );
+        const lines = (song.parts[block.partIndex] || song.parts[0])?.lines || [];
+        const act = lines.find((l) => positionMs >= l.start_ms && positionMs <= l.end_ms);
         const nx = lines.find((l) => l.start_ms > positionMs);
         const prev = [...lines].reverse().find((l) => l.end_ms <= positionMs);
 
-        let mode: 'line' | 'up' | 'blank' = 'blank';
-        let syllables: { text: string; wipe?: number }[] = [];
+        let syllables: { text: string; wipe: number }[] = [];
         let nextText = '';
         let leadIn = 0;
+        const upcoming = (line: SingLine) => {
+          syllables = displayLine(line.notes.map((n) => n.lyric)).map((text) => ({ text, wipe: 0 }));
+          const after = lines[lines.indexOf(line) + 1];
+          nextText = after ? lineText(after) : '';
+        };
 
         if (act) {
-          mode = 'line';
           const texts = displayLine(act.notes.map((n) => n.lyric));
-          syllables = act.notes.map((n, i) => {
-            const start = n.start_ms;
-            const dur = Math.max(1, n.duration_ms);
-            const wipe = Math.min(1, Math.max(0, (positionMs - start) / dur));
-            return {
-              text: texts[i],
-              wipe,
-            };
-          });
+          syllables = act.notes.map((n, i) => ({
+            text: texts[i],
+            wipe: Math.min(1, Math.max(0, (positionMs - n.start_ms) / Math.max(1, n.duration_ms))),
+          }));
           nextText = nx ? lineText(nx) : '';
-        } else if (currentGap && currentGap.kind === 'outro') {
-          mode = 'blank';
-          syllables = [];
-          nextText = '';
+        } else if (currentGap?.kind === 'outro') {
+          // nothing
         } else if (currentGap && nx && currentGap.end_ms - positionMs <= 5000) {
-          // Last 5 seconds of a gap > 10s: upcoming line appears in main position
-          mode = 'up';
-          syllables = displayLine(nx.notes.map((n) => n.lyric)).map((text) => ({ text, wipe: 0 }));
-          const after = lines[lines.indexOf(nx) + 1];
-          nextText = after ? lineText(after) : '';
-          const leftSec = (nx.start_ms - positionMs) / 1000;
-          if (leftSec <= 3 && leftSec > 0) {
-            leadIn = Math.min(3, Math.max(1, Math.ceil(leftSec)));
-          }
+          upcoming(nx);
+          const left = (nx.start_ms - positionMs) / 1000;
+          if (left <= 3 && left > 0) leadIn = Math.min(3, Math.max(1, Math.ceil(left)));
         } else if (currentGap) {
-          // Gap > 10s with > 5s remaining: only next line shows small (unless title is showing)
-          mode = 'blank';
-          syllables = [];
           nextText = !titleUp && nx ? lineText(nx) : '';
         } else if (nx) {
-          // Normal inter-line space
-          mode = 'up';
-          syllables = displayLine(nx.notes.map((n) => n.lyric)).map((text) => ({ text, wipe: 0 }));
-          const after = lines[lines.indexOf(nx) + 1];
-          nextText = after ? lineText(after) : '';
-
-          // Lead-in dots count last 3s before a line that follows a rest (>= 3s)
-          const restSec = prev ? (nx.start_ms - prev.end_ms) / 1000 : nx.start_ms / 1000;
-          const leftSec = (nx.start_ms - positionMs) / 1000;
-          if (restSec >= 3 && leftSec <= 3 && leftSec > 0) {
-            leadIn = Math.min(3, Math.max(1, Math.ceil(leftSec)));
-          }
-        } else {
-          mode = 'blank';
-          syllables = [];
-          nextText = '';
+          upcoming(nx);
+          const rest = prev ? (nx.start_ms - prev.end_ms) / 1000 : nx.start_ms / 1000;
+          const left = (nx.start_ms - positionMs) / 1000;
+          if (rest >= 3 && left <= 3 && left > 0) leadIn = Math.min(3, Math.max(1, Math.ceil(left)));
         }
-
-        // Title preview suppression
-        if (titleUp && mode !== 'line') {
-          nextText = '';
-        }
+        if (titleUp && !act) nextText = '';
 
         return (
           <div
             key={idx}
-            className={`absolute flex flex-col justify-center transition-opacity ${
-              block.kind === 'dim' ? 'opacity-50' : 'opacity-100'
-            }`}
-            style={{
-              left: block.x,
-              top: block.y,
-              width: block.w,
-              height: block.h,
-              padding: block.w < 1728 ? '0 24px' : '0 56px',
-            }}
+            className={cx('encs-lyric', block.kind === 'dim' && 'is-dim')}
+            style={{ left: block.x, top: block.y, width: block.w, height: block.h, padding: block.w < 1728 ? '0 24px' : '0 56px' }}
           >
-            <LyricLine
-              syllables={syllables}
-              next={nextText}
-              leadIn={leadIn}
-              size={block.currentFontSize}
-              nextSize={block.nextFontSize}
-              height={block.h}
-            />
+            <p className="encs-line" style={{ fontSize: block.currentFontSize, minHeight: block.currentFontSize * 1.15 }}>
+              {leadIn > 0 ? (
+                <span className="encs-leadin" aria-label={`${leadIn}`}>
+                  {[3, 2, 1].map((n) => (
+                    <i key={n} className={cx(n <= leadIn && 'is-on')} />
+                  ))}
+                </span>
+              ) : null}
+              {syllables.map((s, i) => (
+                <span key={i} className="encs-syl" style={{ '--wipe': `${s.wipe * 100}%` } as CSSProperties}>
+                  {s.text}
+                </span>
+              ))}
+            </p>
+            <p className="encs-next" style={{ fontSize: block.nextFontSize, minHeight: block.nextFontSize * 1.25 }}>
+              {nextText}
+            </p>
           </div>
         );
       })}

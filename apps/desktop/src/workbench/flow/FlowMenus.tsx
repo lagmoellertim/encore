@@ -1,4 +1,3 @@
-import { RESULTS_IDEAS } from './screens/results';
 import type { FlowScreenKey } from './types';
 import type { FlowSpeed } from './world';
 import { MenuOption, MenuSection, Segmented, TopMenu, noFocus } from '../TopMenu';
@@ -6,7 +5,6 @@ import { MenuOption, MenuSection, Segmented, TopMenu, noFocus } from '../TopMenu
 /** The screens Go to can reach, in the order of the flow. */
 export const GO_TO: { id: FlowScreenKey; label: string }[] = [
   { id: 'library', label: 'Library' },
-  { id: 'search', label: 'Search' },
   { id: 'get-ready', label: 'Get Ready' },
   { id: 'sing', label: 'Sing' },
   { id: 'results', label: 'Results' },
@@ -22,15 +20,11 @@ export interface FlowMenusProps {
   onGoTo: (screen: FlowScreenKey) => void;
   speed: FlowSpeed;
   onSpeed: (speed: FlowSpeed) => void;
-  /** The Results idea, shown while on Results. */
-  resultsIdea: string;
-  onResultsIdea: (id: string) => void;
 }
 
-/** The flow's menus in the top bar's middle part: Restart, Go to, Speed and Results idea (on Results). The environment is in the bar. */
-export function FlowMenus({ onRestart, current, onGoTo, speed, onSpeed, resultsIdea, onResultsIdea }: FlowMenusProps) {
+/** The flow's menus in the top bar's middle part: Restart, Go to and Speed. The environment is in the bar. */
+export function FlowMenus({ onRestart, current, onGoTo, speed, onSpeed }: FlowMenusProps) {
   const goTo = GO_TO.find((g) => g.id === current);
-  const idea = RESULTS_IDEAS.find((i) => i.id === resultsIdea);
   return (
     <>
       <button type="button" {...noFocus} className="wb-top-btn" onClick={onRestart}>
@@ -68,26 +62,6 @@ export function FlowMenus({ onRestart, current, onGoTo, speed, onSpeed, resultsI
           </MenuSection>
         )}
       </TopMenu>
-      {current === 'results' ? (
-        <TopMenu id="results-idea" label="Results idea" value={idea?.label ?? resultsIdea} changed={resultsIdea !== RESULTS_IDEAS[0]?.id}>
-          {(close) => (
-            <MenuSection title="Results idea">
-              {RESULTS_IDEAS.map((i) => (
-                <MenuOption
-                  key={i.id}
-                  selected={i.id === resultsIdea}
-                  onPick={() => {
-                    close();
-                    onResultsIdea(i.id);
-                  }}
-                >
-                  {i.label}
-                </MenuOption>
-              ))}
-            </MenuSection>
-          )}
-        </TopMenu>
-      ) : null}
     </>
   );
 }

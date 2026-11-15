@@ -1,4 +1,4 @@
-import React, { Component, ErrorInfo, ReactNode, useState, useEffect } from 'react';
+import React, { Component, ErrorInfo, ReactNode, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import '@wdio/tauri-plugin';
 import { isTauri } from '@tauri-apps/api/core';
@@ -6,12 +6,26 @@ import App from './App';
 import './index.css';
 import { InputRouter } from './input';
 import { FocusProvider } from './focus';
-import Gallery from './design-system/Gallery';
+import { FocusContractTest } from './focus/FocusContractTest';
 import { events } from './ipc';
 import { getMediaUrlSync } from './services/api';
 import { setMediaUrlResolver } from './lib/mediaUrl';
 
 setMediaUrlResolver(getMediaUrlSync);
+
+// Esc is the game's Back key. An Esc the page leaves unhandled reaches the window, and macOS leaves native fullscreen
+// on it, so mark every Esc as handled before anything else sees it. Registered here, before React renders, so it runs
+// ahead of every other listener (overlays catch Esc in the capture phase too); it doesn't stop the event, so every
+// Back handler still gets it.
+if (isTauri()) {
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape') e.preventDefault();
+    },
+    true
+  );
+}
 
 if (typeof window !== 'undefined') {
   (window as any).__events = events;
@@ -93,11 +107,6 @@ window.addEventListener('unhandledrejection', (event) => {
   forwardToBackend('error', `Unhandled Promise Rejection: ${message}`, stack);
 });
 
-// `?ah-gallery` or `?focus-test` shows the After Hours component gallery / focus test.
-const showGallery =
-  new URLSearchParams(window.location.search).has('ah-gallery') ||
-  new URLSearchParams(window.location.search).has('focus-test');
-
 interface Props {
   children: ReactNode;
 }
@@ -154,7 +163,7 @@ const showWorkbench = (() => {
   const params = new URLSearchParams(window.location.search);
   if (params.has('workbench')) return true;
   const inTauri = '__TAURI_INTERNALS__' in window;
-  return !inTauri && !params.has('ah-gallery') && !params.has('focus-test');
+  return !inTauri && !params.has('focus-test');
 })();
 
 const LazyWorkbench = import.meta.env.DEV ? React.lazy(() => import('./workbench/Workbench')) : null;
@@ -171,20 +180,16 @@ function Root() {
 }
 
 function AppRoot() {
-  const [gallery, setGallery] = useState(() => {
-    const p = new URLSearchParams(window.location.search);
-    return p.has('ah-gallery') || p.has('focus-test');
-  });
-
+  // The focus contract test page (dev harness: `?focus-test`, or window.__setShowGallery(true) as the tests call it).
+  const [testPage, setTestPage] = useState(() => new URLSearchParams(window.location.search).has('focus-test'));
   useEffect(() => {
-    (window as any).__setShowGallery = setGallery;
+    (window as any).__setShowGallery = setTestPage;
+    (window as any).__setGalleryMode = (mode: string) => setTestPage(mode === 'focus');
   }, []);
 
   return (
     <InputRouter>
-      <FocusProvider>
-        {gallery ? <Gallery /> : <App />}
-      </FocusProvider>
+      <FocusProvider>{testPage ? <FocusContractTest /> : <App />}</FocusProvider>
     </InputRouter>
   );
 }

@@ -32,7 +32,7 @@ export function SingApproved(props: SingWorkbenchProps) {
 
   // The canvas draws every frame with Reduce motion on, and so does the setting; either holds the song still.
   useLayoutEffect(() => {
-    const inReduceMotion = probeRef.current?.closest('.ah-reduce-motion') != null;
+    const inReduceMotion = probeRef.current?.closest('.enc-reduce-motion') != null;
     const osReduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     setStill(inReduceMotion || osReduce);
   }, []);
@@ -58,7 +58,7 @@ export function SingApproved(props: SingWorkbenchProps) {
         laneMode={laneMode}
         source={source}
         missingMics={NO_MISSING_MICS}
-        videoStreamUrl={null}
+        videoStreamUrl={props.videoUrl}
         videoEnabled
         reduceMotion={still}
         showRatings={showRatings}

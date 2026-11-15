@@ -6,8 +6,9 @@ import {
   ScreenColor,
   ConfirmDialog,
   useInputDevice,
-} from '../../design-system';
+} from '../../design-system/encore';
 import { ScopeProvider } from '../../input';
+import './settings.css';
 import type { AudioDeviceInfo, FreeInputTarget, LibraryFolderInfo, Mic, MicColor } from '../viewTypes';
 import type { FullSettings, SettingsPatch } from '../viewTypes';
 import { useSource, type Source } from '../../lib/source';
@@ -174,7 +175,7 @@ export function SettingsView({
     },
     onConfirmRemoveMic: () => {
       // The MicPageView handles the ConfirmDialog internally, but if triggered via confirm:
-      const el = rowsInnerRef.current?.querySelector('.ah-setting.is-danger') as HTMLElement | null;
+      const el = rowsInnerRef.current?.querySelector('.enck-row.is-danger') as HTMLElement | null;
       el?.click();
     },
     onOpenAddFolder: () => {
@@ -259,7 +260,7 @@ export function SettingsView({
     if (!container || !inner) return;
 
     // Find the focused row element
-    const focusedEl = inner.querySelector('.ah-setting.is-focused') as HTMLElement | null;
+    const focusedEl = inner.querySelector('.enck-row.is-focus') as HTMLElement | null;
     if (!focusedEl) return;
 
     const top = focusedEl.offsetTop;
@@ -298,7 +299,7 @@ export function SettingsView({
 
   return (
     <ScopeProvider name="settings">
-      <div className="w-full h-full relative" data-screen="settings">
+      <div className="enc" data-screen="settings">
         {/* Full-window background covering the stage */}
         <ScreenColor color={null} reduceMotionSetting={settings.reduce_motion} />
 
@@ -308,9 +309,9 @@ export function SettingsView({
           onBack={onBack}
           hints={isAnyOverlayOpen ? [] : hints}
         >
-          <div className="ah-settings-body">
+          <div className="enck-settings">
             {/* Column 1: Sections SideNav */}
-            <div className="ah-settings-nav">
+            <div className="enck-settings-nav">
               <SideNav
                 items={SECTIONS.map((s) => ({ label: s.label, icon: s.icon }))}
                 value={selectedSection}
@@ -323,10 +324,10 @@ export function SettingsView({
             </div>
 
             {/* Column 2: Rows Column */}
-            <div ref={rowsContainerRef} className="ah-settings-rows">
+            <div ref={rowsContainerRef} className="enck-settings-rows">
               <div
                 ref={rowsInnerRef}
-                className="ah-settings-rows-inner"
+                className="enck-settings-rows-inner"
                 style={{
                   transform: `translateY(-${scrollOffset}px)`,
                 }}
@@ -411,20 +412,20 @@ export function SettingsView({
             </div>
 
             {/* Column 3: Help Panel */}
-            <Panel className="ah-settings-help">
+            <Panel className="enck-settings-help">
               <h3
-                className="ah-text-label-l"
+                className="enck-help-title"
                 style={{ margin: 0, fontSize: 25, fontWeight: 800 }}
               >
                 {helpTitle}
               </h3>
               <p
-                className="ah-text-body"
+                className="enck-help-body"
                 style={{
                   margin: 0,
                   fontSize: 22,
                   lineHeight: 1.45,
-                  color: 'var(--ink-soft)',
+                  color: 'var(--enc-text-2)',
                 }}
               >
                 {helpText}

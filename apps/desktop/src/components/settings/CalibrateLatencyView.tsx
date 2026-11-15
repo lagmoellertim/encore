@@ -7,7 +7,7 @@ import {
   HintBar,
   cx,
   type Hint,
-} from '../../design-system';
+} from '../../design-system/encore';
 import { useAction } from '../../input';
 import type { Mic } from '../viewTypes';
 import { useSource, type Source } from '../../lib/source';
@@ -160,7 +160,7 @@ export function CalibrateLatencyView({
       onClose={step === 'measuring' ? handleCancel : onClose}
     >
       <div
-        className="ah-overlay-card"
+        className="enck-card"
         style={{
           width: 1120,
           maxWidth: 1120,
@@ -169,8 +169,8 @@ export function CalibrateLatencyView({
       >
         {/* Header / Subtitle */}
         <div className="flex flex-col gap-2">
-          <h2 className="ah-overlay-title">Calibrate latency</h2>
-          <p className="text-white/70 text-[22px] font-bold m-0">
+          <h2 className="enck-h2">Calibrate latency</h2>
+          <p className="text-[var(--enc-text-2)] text-[22px] font-bold m-0">
             {step === 'prep' &&
               'Hold every mic close to a speaker. The app plays 8 clicks, which takes about 10 seconds.'}
             {step === 'measuring' &&
@@ -191,8 +191,8 @@ export function CalibrateLatencyView({
                   key={i}
                   className={cx(
                     'w-[22px] h-[22px] rounded-full transition-transform duration-150',
-                    isPastOrCurrent ? 'bg-[var(--ink)]' : 'bg-[var(--line-strong)]',
-                    isPulsingCurrent && 'scale-150 bg-[var(--focus)]'
+                    isPastOrCurrent ? 'bg-[var(--enc-ivory)]' : 'bg-[var(--enc-raised-2)]',
+                    isPulsingCurrent && 'scale-150 bg-[var(--enc-ivory)]'
                   )}
                 />
               );
@@ -213,7 +213,7 @@ export function CalibrateLatencyView({
             return (
               <div
                 key={dev.id}
-                className="h-[84px] rounded-[24px] bg-[var(--surface-raised)] flex items-center gap-5 px-6 text-[23px] font-extrabold text-[var(--ink)]"
+                className="h-[84px] rounded-[24px] bg-[var(--enc-raised)] flex items-center gap-5 px-6 text-[23px] font-extrabold text-[var(--enc-ivory)]"
               >
                 <span className="w-[300px] whitespace-nowrap overflow-hidden text-ellipsis">
                   {dev.name}
@@ -235,7 +235,7 @@ export function CalibrateLatencyView({
                 {/* Right side by step */}
                 {step === 'prep' && (
                   <div
-                    className="ml-auto w-[300px] h-3 rounded-full bg-[rgba(245,242,250,0.14)] overflow-hidden"
+                    className="ml-auto w-[300px] h-3 rounded-full bg-[var(--enc-raised-2)] overflow-hidden"
                     role="meter"
                     aria-label={`${dev.name} level`}
                     aria-valuemin={0}
@@ -243,7 +243,7 @@ export function CalibrateLatencyView({
                     aria-valuenow={Math.round(loudestLevel * 100)}
                   >
                     <div
-                      className="h-full bg-[var(--ink)] transition-all duration-75"
+                      className="h-full bg-[var(--enc-ivory)] transition-all duration-75"
                       style={{ width: `${Math.round(loudestLevel * 100)}%` }}
                     />
                   </div>
@@ -257,8 +257,8 @@ export function CalibrateLatencyView({
                         className={cx(
                           'w-4 h-4 rounded-full not-italic inline-block',
                           heard
-                            ? 'bg-[var(--success)]'
-                            : 'bg-[var(--line-strong)] ring-2 ring-inset ring-[var(--warn)]'
+                            ? 'bg-[#2fbf8f]'
+                            : 'bg-[var(--enc-raised-2)] ring-2 ring-inset ring-[#ffc23d]'
                         )}
                       />
                     ))}
@@ -268,12 +268,12 @@ export function CalibrateLatencyView({
                 {step === 'results' && (
                   <>
                     {devResult?.good ? (
-                      <div className="ml-auto flex items-center gap-2.5 text-[var(--success)] font-extrabold text-[23px]">
+                      <div className="ml-auto flex items-center gap-2.5 text-[#2fbf8f] font-extrabold text-[23px]">
                         <Icon name="check" size={26} strokeWidth={2.6} />
                         <span>{devResult.median_ms} ms · Looks good</span>
                       </div>
                     ) : (
-                      <div className="ml-auto text-[var(--warn)] font-bold text-[19px] max-w-[420px] text-right leading-tight">
+                      <div className="ml-auto text-[#ffc23d] font-bold text-[19px] max-w-[420px] text-right leading-tight">
                         Didn’t hear the clicks clearly. Move the mic closer to the speaker.
                       </div>
                     )}

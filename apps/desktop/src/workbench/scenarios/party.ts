@@ -1,5 +1,5 @@
 import type { GetReadySlot, Difficulty, Mic, MicStatus } from '../../ipc/bindings';
-import { MIC_COLORS } from '../../design-system';
+import { MIC_COLORS } from '../../design-system/lib';
 
 /*
  * Mock mics and singers, typed as the IPC types (Mic, GetReadySlot) from ipc/bindings.ts.

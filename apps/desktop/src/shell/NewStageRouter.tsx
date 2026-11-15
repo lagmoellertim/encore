@@ -1,37 +1,33 @@
 import React from 'react';
-import { Stage } from '../design-system';
+import { Stage } from '../design-system/encore';
 import { useSettings } from '../hooks/useSettings';
 import type { ScreenRoute } from './types';
-import { LibraryScreen } from '../components/library/LibraryScreen';
-import { SingScreen } from '../components/sing/SingScreen';
 import { SettingsScreen } from '../components/settings/SettingsScreen';
-import { GetReadyScreen } from '../components/get-ready/GetReadyScreen';
+import { SongStageScreen } from '../components/song-stage/SongStageScreen';
+import { ResultsScreen } from '../components/results/ResultsScreen';
 
 interface NewStageRouterProps {
   route: ScreenRoute;
+  /** Drawn over the screen inside the Stage, so it scales with it (the shell's toasts). */
+  overlay?: React.ReactNode;
 }
 
-/** Screens that render inside the Stage. Results still uses the legacy router. */
-export function NewStageRouter({ route }: NewStageRouterProps) {
+/** Every screen renders inside the Stage. */
+export function NewStageRouter({ route, overlay }: NewStageRouterProps) {
   const { settings } = useSettings();
 
   return (
     <Stage reduceMotion={settings.reduce_motion}>
       <div className="w-full h-full relative" data-screen-type="new-stage">
-        {route.screen === 'library' ? (
-          <LibraryScreen />
-        ) : route.screen === 'sing' ? (
-          <SingScreen setup={route.setup} />
+        {route.screen === 'library' || route.screen === 'get-ready' || route.screen === 'sing' ? (
+          // Library, Get Ready and Sing share the song stage, so the moves between them play.
+          <SongStageScreen route={route} />
         ) : route.screen === 'settings' ? (
           <SettingsScreen />
-        ) : route.screen === 'get-ready' ? (
-          <GetReadyScreen
-            songId={route.songId}
-            summary={route.summary}
-            song={route.song}
-            from={route.from}
-          />
+        ) : route.screen === 'results' ? (
+          <ResultsScreen key={route.resultId} resultId={route.resultId} data={route.data} />
         ) : null}
+        {overlay}
       </div>
     </Stage>
   );

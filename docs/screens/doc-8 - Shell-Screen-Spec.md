@@ -3,7 +3,7 @@ id: doc-8
 title: Shell Screen Spec
 type: specification
 created_date: '2026-11-04T14:34:00Z'
-updated_date: '2026-11-04T14:34:00Z'
+updated_date: '2026-11-15T12:00:00Z'
 tags:
   - spec
   - approved
@@ -11,6 +11,17 @@ tags:
 # Screen: Shell (global frame)
 
 > The frame around every screen: header, hint bar, overlays and toasts. Derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md) §4 and §5.8, input map from [Input Map and Domain Model](../product/doc-3%20-%20Input-Map-and-Domain-Model.md). Rules: [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md). Components: [Design System](../design/doc-6%20-%20Design-System.md).
+
+## Encore (2026-11-15)
+
+The shell renders every route inside the Encore `Stage` (doc-6). Where the text below describes the After Hours look (the lime focus ring, the screen-colour ground, dimmed tiles, After Hours components and sizes), this section wins; behaviour not mentioned here is unchanged.
+
+- **The song stage:** Library, Get Ready and Sing render on one stage (`components/song-stage/SongStageScreen.tsx`), so moving between them plays instead of cutting. Sing on Library **glides** the song card to the left while the covers give way to the singers; Back on Get Ready glides it back. Start on Get Ready **flies** the card into the title's cover and each singer's row into their score pill, then the count-in starts. With Reduce motion the screens switch without moving. Library stays mounted under Get Ready (its preview stops); Get Ready stays until it has glided out or the flight has landed.
+- **Routes and Back are unchanged:** the state machine, the routes and the Back contract stay as below; the stage only reads the route.
+- **Results** renders inside the Stage like every other screen; there is no legacy router.
+- **Search** is part of the Library (doc-24); the Library no longer opens the search overlay.
+- **Settings** opens from the Library with Menu (M) or its Settings pill.
+- **Toasts** are Encore toasts inside the Stage, lower right in the safe area (lower left on Get Ready), at most three, 4 s.
 
 **Status:** approved 2026-11-02 · planned (`apps/desktop/src/shell/`, bd-p1.11 + bd-p2.3) · **Design:** not designed — built from guidelines
 

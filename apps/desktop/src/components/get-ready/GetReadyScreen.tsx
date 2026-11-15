@@ -23,12 +23,12 @@ import {
 import { useSettings } from '../../hooks/useSettings';
 import { createSource } from '../../lib/source';
 import { importLegacyNames } from './legacyNames';
-import { getPartLabel } from './PartsArea';
+import { getPartLabel } from './partLabel';
 import { useGetReadyPreview } from './useGetReadyPreview';
 import { GetReadyView, type GetReadyViewHandle } from './GetReadyView';
+import type { ScreenSlots } from '../../design-system/encore';
 import { gameSound } from '../../audio/gameAudio';
 
-export { GetReadyContext, useGetReady, type GetReadyContextValue } from './GetReadyView';
 
 /** Used when the name list is empty or cannot be read. */
 const DEFAULT_NAMES = ['Ana', 'Ben', 'Chris', 'Dana', 'Eli', 'Fay', 'Gus'];
@@ -38,6 +38,9 @@ export interface GetReadyScreenProps {
   summary?: SongSummary;
   song?: Song;
   from?: 'library' | 'search';
+  /** From the song stage: draw into its frame, and take input only while Get Ready is the stage's screen. */
+  frame?: ScreenSlots;
+  active?: boolean;
 }
 
 export function GetReadyScreen({
@@ -45,6 +48,8 @@ export function GetReadyScreen({
   summary: propSummary,
   song: propSong,
   from,
+  frame,
+  active,
 }: GetReadyScreenProps) {
   const { startSinging, back, addToast, configuredMics = [], micLevels: contextMicLevels = {} } = useShell();
 
@@ -539,6 +544,8 @@ export function GetReadyScreen({
       onAddMic={handleAddMic}
       onNameUsed={handleNameUsed}
       onNotify={addToast}
+      frame={frame}
+      active={active}
     />
   );
 }

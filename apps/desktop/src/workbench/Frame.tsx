@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Stage, StageSizeContext } from '../design-system';
+import { Stage, StageSizeContext } from '../design-system/encore';
 import { FocusProvider } from '../focus';
 
 export interface FrameProps {

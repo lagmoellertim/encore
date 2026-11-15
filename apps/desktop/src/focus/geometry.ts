@@ -27,7 +27,7 @@ export function toRectLike(rect: DOMRect): RectLike {
 
 export function getStageScale(node: HTMLElement | null): number {
   if (!node) return 1;
-  const stageEl = node.closest('.ah-stage') as HTMLElement | null;
+  const stageEl = node.closest('.enc-stage') as HTMLElement | null;
   if (!stageEl) return 1;
   const rect = stageEl.getBoundingClientRect();
   if (rect.width > 0) {

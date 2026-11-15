@@ -1,11 +1,11 @@
-// Shared helpers and types for the After Hours design system.
-// Ported from the After Hours reference bundle (window.AfterHours); see the Design System doc (doc-6).
+import { MIC_COLORS as ENCORE_MIC_COLORS } from './encore/mics';
+// Shared helpers and types for the design system (Encore, doc-6): input glyph tables, mic colours, small helpers.
+// The glyph tables follow each controller family's own button names.
 
 /** Which input the player last used. Drives every glyph in the UI. */
 export type Device = 'pad' | 'key' | 'mouse';
 
 import type { PadFamily, MicColor } from '../ipc/bindings';
-import tokens from './tokens.json';
 
 /** Controller family of the last-used pad, as the Rust gamepad service reports it. */
 export type { PadFamily, MicColor };
@@ -197,33 +197,19 @@ export function meterLevel(rms: number): number {
   return clamp((db + 50) / 44, 0, 1);
 }
 
-const micTokens = tokens.color.tokens.filter((t) => t.name.startsWith('mic-'));
+/** The mic colours in order, with their hex values, from Encore's palette (encore/mics.ts). */
+export const MIC_COLORS: MicColor[] = Object.keys(ENCORE_MIC_COLORS) as MicColor[];
 
-/** All 12 palette colors in order from tokens.json with key and hex. */
-export const MIC_COLORS: MicColor[] = micTokens.map(
-  (t) => t.name.replace(/^mic-/, '') as MicColor,
-);
+export const MIC_COLOR_ENTRIES: Array<{ key: MicColor; hex: string }> = MIC_COLORS.map((key) => ({ key, hex: ENCORE_MIC_COLORS[key] }));
 
-export const MIC_COLOR_ENTRIES: Array<{ key: MicColor; hex: string }> = micTokens.map((t) => ({
-  key: t.name.replace(/^mic-/, '') as MicColor,
-  hex: t.value,
-}));
-
-const MIC_HEX_MAP = new Map<string, string>(
-  MIC_COLOR_ENTRIES.map((e) => [e.key, e.hex]),
-);
-
-/** Hex value for a mic color key, derived from tokens.json with no hard-coded hex. */
+/** Hex value for a mic colour key. */
 export function micHex(key: MicColor | string): string {
-  return MIC_HEX_MAP.get(key.toLowerCase()) || '#5B8CFF';
+  return ENCORE_MIC_COLORS[key.toLowerCase() as MicColor] || ENCORE_MIC_COLORS.grey;
 }
 
-/**
- * CSS custom property for a mic color key: `var(--mic-<key>)`.
- * Accepts ONLY palette keys.
- */
+/** The colour to draw a mic in: its hex value. */
 export function micColor(key: MicColor): string {
-  return `var(--mic-${key})`;
+  return micHex(key);
 }
 
 export function initials(name?: string | null): string {

@@ -3,7 +3,7 @@ id: doc-24
 title: Library Screen Spec
 type: specification
 created_date: '2026-11-04T22:43:00Z'
-updated_date: '2026-11-04T22:49:00Z'
+updated_date: '2026-11-15T12:00:00Z'
 tags:
   - spec
   - approved
@@ -12,7 +12,18 @@ tags:
 
 > The home screen: find a song and start it. Derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md) §5.2 and decided in product-owner prototype reviews on 2026-11-04. Rules: [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md). Components: [Design System](../design/doc-6%20-%20Design-System.md). Where this spec differs from the [Shell spec](doc-8%20-%20Shell-Screen-Spec.md) or [Input Map](../product/doc-3%20-%20Input-Map-and-Domain-Model.md), see "Changes to other documents".
 
-**Status:** approved 2026-11-04 · planned (bd-p2.11) · **Reference:** [interactive prototype](references/library/index.html) and [screenshots](references/library/screens/), with generated covers instead of the album art used in the reviews, so their colors differ from what was reviewed. The screen color transition in its source (`applyBg`) is the approved behavior. Search is specified in the [Search Overlay spec](doc-25%20-%20Search-Overlay-Spec.md); the empty, scanning and broken-song states by bd-p2.19.
+## Encore (2026-11-15)
+
+The Library is built in Encore (decision bd-ve8, "Encore replaces After Hours"). Its reference is the workbench frame **Encore Library** (Encore page). Where the text below describes the After Hours look (the lime focus ring, the screen-colour ground, dimmed tiles, After Hours components and sizes), this section wins; behaviour not mentioned here is unchanged.
+
+- **Top line:** a Search pill; the shelves as a tab track (LB RB, the pill slides and colours the label under it); a Settings pill at the right with the Menu glyph. The top line is not a focus zone any more: Search is Y, Settings is Menu (M), shelves are LB RB.
+- **Left:** the shelf's name and song count, the Sort pill (View cycles it), then the covers seven to a row with title and artist (the focused tile lifts, outlines in the song's colour, and long text scrolls like a marquee). On Title A–Z and Artist A–Z an A–Z rail jumps a section (LT RT).
+- **Right:** the song card in the song's colour (from its cover): cover with a "Previewing chorus" chip while the preview plays, genre · year · length, title, artist, a preview lane, difficulty, Sing as (Solo, Duet), your best score (from the song's history; "Not sung yet" otherwise), the Sing button and the heart (X).
+- **Search is built in** and replaces the Search overlay (doc-25, superseded): Y opens it in place of the covers; on a keyboard you type into the field, on a pad an on-screen letter grid types (Space on Y, Delete on X); results list on the right of the grid; picking one shows that song focused on All songs. B closes search.
+- **Random** has its own button (the random action); Menu no longer picks a random song.
+- **Sing** glides the card across into Get Ready on the song stage (doc-8); Back on Get Ready glides it back with focus where it was.
+
+**Status:** approved 2026-11-04 · planned (bd-p2.11) · **Reference:** the workbench at [`/?workbench=library`](/?workbench=library) (the After Hours HTML prototype was deleted on 2026-11-15). Search was first specified in the [Search Overlay spec](superseded/doc-25%20-%20Search-Overlay-Spec.md), now built into the Library; the empty, scanning and broken-song states by bd-p2.19.
 
 ## Purpose
 

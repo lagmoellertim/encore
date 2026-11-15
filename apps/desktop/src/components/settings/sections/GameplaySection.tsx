@@ -1,5 +1,5 @@
 import React from 'react';
-import { SettingRow, Picker, Toggle } from '../../../design-system';
+import { SettingRow, Picker, Toggle } from '../../../design-system/encore';
 import type { FullSettings, LaneMode } from '../../../hooks/useSettings';
 
 export interface GameplaySectionProps {

@@ -20,15 +20,6 @@
         "command": [
           "beads-mcp"
         ]
-      },
-      "figcraft": {
-        "type": "local",
-        "command": [
-          "/Users/lagmoellertim/.local/bin/figcraft-cli",
-          "mcp",
-          "--attach",
-          "47800"
-        ]
       }
     }
   },

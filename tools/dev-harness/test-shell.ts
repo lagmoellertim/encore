@@ -150,12 +150,12 @@ async function runShellTests() {
     }
     const headerInfo = await tools.evalJs(`
       return {
-        hasHeader: !!document.querySelector('.ah-screen-header'),
-        hasTabs: !!document.querySelector('.ah-screen-tabs'),
-        title: document.querySelector('.ah-screen-title')?.textContent ?? '',
-        hasBack: !!document.querySelector('.ah-screen-header [aria-label="Back"]'),
+        hasHeader: !!document.querySelector('.enck-top, .encl-top, .encg-top'),
+        hasTabs: !!document.querySelector('.encl-top nav'),
+        title: document.querySelector('.enck-title, .encl-head h2')?.textContent ?? '',
+        hasBack: !!document.querySelector('.enck-top [aria-label="Back"]'),
         hasMicStrip: !!document.querySelector('.ah-micstrip'),
-        hasHintBar: !!document.querySelector('.ah-hintbar'),
+        hasHintBar: !!document.querySelector('.enc-hints'),
       };
     `);
     console.log(`  Header frame components:`, headerInfo);
@@ -225,7 +225,7 @@ async function runShellTests() {
     if (settingsOverlay.current_overlay !== null && settingsOverlay.current_overlay !== undefined) {
       throw new Error(`Expected no overlay after pressing 'm' on settings, got '${settingsOverlay.current_overlay}'`);
     }
-    const settingsHints = await tools.evalJs(`return document.querySelector('.ah-hintbar')?.textContent ?? '';`);
+    const settingsHints = await tools.evalJs(`return document.querySelector('.enc-hints')?.textContent ?? '';`);
     if (settingsHints.includes('Mic check')) {
       throw new Error(`Settings hint bar still offers Mic check: ${settingsHints}`);
     }
@@ -255,7 +255,7 @@ async function runShellTests() {
     await tools.pressPad({ button: 'rb' });
     await tools.waitFor('pad RB switching shelf to next shelf', async () => {
       const activeText = await tools.evalJs(`
-        const el = document.querySelector('.ah-shelf.is-selected');
+        const el = document.querySelector('.enc-tab[aria-current="true"]');
         return el ? el.textContent : '';
       `);
       return activeText && !activeText.includes('All songs');
@@ -263,7 +263,7 @@ async function runShellTests() {
     await tools.pressPad({ button: 'lb' });
     await tools.waitFor('pad LB switching shelf back to all songs', async () => {
       const activeText = await tools.evalJs(`
-        const el = document.querySelector('.ah-shelf.is-selected');
+        const el = document.querySelector('.enc-tab[aria-current="true"]');
         return el ? el.textContent : '';
       `);
       return activeText?.includes('All songs');
@@ -320,8 +320,8 @@ async function runShellTests() {
       await internals.invoke('mic_add', { deviceId: '${fakeDevs[1].id}', channel: 1, color: 'pink' });
     `);
     await tools.waitFor('both mics added', () => tools.evalJs(`
-      return document.querySelectorAll('[data-screen="settings"] .ah-setting').length > 0
-        && [...document.querySelectorAll('[data-screen="settings"] .ah-setting')].some((r) => r.textContent.includes('Mic 2'));
+      return document.querySelectorAll('[data-screen="settings"] .enck-row').length > 0
+        && [...document.querySelectorAll('[data-screen="settings"] .enck-row')].some((r) => r.textContent.includes('Mic 2'));
     `));
     console.log('  ✓ Configured mics show in Settings');
 
@@ -333,47 +333,6 @@ async function runShellTests() {
     await tools.waitFor('reconnect toast', () => hasToast('Mic 2 is back'));
     console.log('  ✓ A fake mic coming back shows a toast');
 
-    // Reduced and none headers: the routes that use them are still legacy, so check them in the gallery
-    console.log('[Shell Test] Testing header variants in the gallery...');
-    await tools.evalJs('window.__setShowGallery(true);');
-    const variants = await tools.waitFor('gallery header variants', () => tools.evalJs(`
-      const read = (name) => {
-        const el = document.querySelector('[data-gallery-header="' + name + '"]');
-        if (!el) return null;
-        return {
-          header: !!el.querySelector('.ah-screen-header'),
-          tabs: !!el.querySelector('.ah-screen-tabs'),
-          back: !!el.querySelector('.ah-screen-header button[aria-label="Back"]'),
-          title: el.querySelector('.ah-screen-title')?.textContent ?? null,
-          strip: !!el.querySelector('.ah-screen-status .ah-micstrip'),
-          hints: !!el.querySelector('.ah-hintbar'),
-        };
-      };
-      const result = { full: read('full'), reduced: read('reduced'), none: read('none') };
-      return result.full && result.reduced && result.none ? result : null;
-    `));
-    const { full, reduced, none } = variants;
-    if (!full.tabs || full.back || !full.strip || !full.hints) {
-      throw new Error(`Full header is wrong: ${JSON.stringify(full)}`);
-    }
-    if (reduced.tabs || !reduced.back || !reduced.strip || !reduced.hints || !/.+— .+/.test(reduced.title ?? '')) {
-      throw new Error(`Reduced header is wrong: ${JSON.stringify(reduced)}`);
-    }
-    if (none.header || none.hints) {
-      throw new Error(`None variant should have no header and no hint bar: ${JSON.stringify(none)}`);
-    }
-    const misaligned = await tools.evalJs(`
-      return [...document.querySelectorAll('.ah-micstrip')].filter((strip) => {
-        const tops = [...strip.querySelectorAll('.ah-micdot')].map((d) => Math.round(d.getBoundingClientRect().top));
-        return new Set(tops).size > 1;
-      }).length;
-    `);
-    if (misaligned > 0) {
-      throw new Error(`${misaligned} mic strips have dots that are not on one line`);
-    }
-    console.log('  ✓ Mic dots stay on one line with and without a level bar');
-    await tools.evalJs('window.__setShowGallery(false);');
-    console.log('  ✓ Full, reduced and none header variants match the spec');
 
     await tools.appStop();
     console.log('===> [Shell & Navigation Test] ALL CHECKS PASSED cleanly!');

@@ -1,0 +1,751 @@
+{
+  "v": 1,
+  "pages": [
+    {
+      "id": "encore",
+      "name": "Encore",
+      "items": [
+        {
+          "key": "library/l-enc-songs-40",
+          "screen": "library",
+          "spec": {
+            "scenario": "songs-40",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Encore Library",
+          "stillId": "l-enc-songs-40",
+          "x": 96,
+          "y": 96
+        },
+        {
+          "key": "library/l-enc-journey",
+          "screen": "library",
+          "spec": {
+            "scenario": "songs-40",
+            "idea": "encore-journey",
+            "knobs": {}
+          },
+          "name": "Encore Library into Get Ready",
+          "stillId": "l-enc-journey",
+          "x": 2072,
+          "y": 96
+        },
+        {
+          "key": "get-ready/gr-enc-duet",
+          "screen": "get-ready",
+          "spec": {
+            "scenario": "duet",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Encore Get Ready",
+          "stillId": "gr-enc-duet",
+          "x": 4048,
+          "y": 96
+        },
+        {
+          "key": "get-ready/gr-enc-to-sing",
+          "screen": "get-ready",
+          "spec": {
+            "scenario": "duet",
+            "idea": "encore-to-sing",
+            "knobs": {}
+          },
+          "name": "Encore Get Ready into Sing",
+          "stillId": "gr-enc-to-sing",
+          "x": 6024,
+          "y": 96
+        },
+        {
+          "key": "sing/s-enc-duet",
+          "screen": "sing",
+          "spec": {
+            "scenario": "duet",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Encore Sing",
+          "stillId": "s-enc-duet",
+          "x": 8000,
+          "y": 96
+        },
+        {
+          "key": "settings/st-enc",
+          "screen": "settings",
+          "spec": {
+            "scenario": "sec-mics",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Encore Settings",
+          "stillId": "st-enc",
+          "x": 96,
+          "y": 1408
+        },
+        {
+          "key": "results/r-enc",
+          "screen": "results",
+          "spec": {
+            "scenario": "record-4",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Encore Results",
+          "stillId": "r-enc",
+          "x": 9976,
+          "y": 96
+        }
+      ]
+    },
+    {
+      "id": "overview",
+      "name": "Overview",
+      "items": [
+        {
+          "key": "library/l-songs-10000",
+          "screen": "library",
+          "spec": {
+            "scenario": "songs-10000",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "10,000 songs",
+          "stillId": "l-songs-10000",
+          "x": 96,
+          "y": 1408
+        },
+        {
+          "key": "library/l-songs-40",
+          "screen": "library",
+          "spec": {
+            "scenario": "songs-40",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "40 songs",
+          "stillId": "l-songs-40",
+          "x": 2072,
+          "y": 1408
+        },
+        {
+          "key": "library/l-empty",
+          "screen": "library",
+          "spec": {
+            "scenario": "empty",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Empty library",
+          "stillId": "l-empty",
+          "x": 4048,
+          "y": 1408
+        },
+        {
+          "key": "library/l-scanning",
+          "screen": "library",
+          "spec": {
+            "scenario": "scanning",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Scan in progress",
+          "stillId": "l-scanning",
+          "x": 6024,
+          "y": 1408
+        },
+        {
+          "key": "library/l-long-text",
+          "screen": "library",
+          "spec": {
+            "scenario": "long-text",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Long titles and artists",
+          "stillId": "l-long-text",
+          "x": 8000,
+          "y": 1408
+        },
+        {
+          "key": "library/l-favorites-set",
+          "screen": "library",
+          "spec": {
+            "scenario": "favorites-set",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Favorites set",
+          "stillId": "l-favorites-set",
+          "x": 9976,
+          "y": 1408
+        },
+        {
+          "key": "library/l-sort-title",
+          "screen": "library",
+          "spec": {
+            "scenario": "sort-title",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Sort: Title A–Z",
+          "stillId": "l-sort-title",
+          "x": 11952,
+          "y": 1408
+        },
+        {
+          "key": "library/l-sort-artist",
+          "screen": "library",
+          "spec": {
+            "scenario": "sort-artist",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Sort: Artist A–Z",
+          "stillId": "l-sort-artist",
+          "x": 13928,
+          "y": 1408
+        },
+        {
+          "key": "library/l-sort-newest",
+          "screen": "library",
+          "spec": {
+            "scenario": "sort-newest",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Sort: Newest first",
+          "stillId": "l-sort-newest",
+          "x": 15904,
+          "y": 1408
+        },
+        {
+          "key": "library/l-sort-oldest",
+          "screen": "library",
+          "spec": {
+            "scenario": "sort-oldest",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Sort: Oldest first",
+          "stillId": "l-sort-oldest",
+          "x": 17880,
+          "y": 1408
+        },
+        {
+          "key": "library/l-sort-added",
+          "screen": "library",
+          "spec": {
+            "scenario": "sort-added",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Sort: Recently added",
+          "stillId": "l-sort-added",
+          "x": 19856,
+          "y": 1408
+        },
+        {
+          "key": "library/l-sort-last-played",
+          "screen": "library",
+          "spec": {
+            "scenario": "sort-last-played",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Sort: Last played",
+          "stillId": "l-sort-last-played",
+          "x": 21832,
+          "y": 1408
+        },
+        {
+          "key": "library/l-shelf-all",
+          "screen": "library",
+          "spec": {
+            "scenario": "shelf-all",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Shelf: All songs",
+          "stillId": "l-shelf-all",
+          "x": 23808,
+          "y": 1408
+        },
+        {
+          "key": "library/l-shelf-favorites",
+          "screen": "library",
+          "spec": {
+            "scenario": "shelf-favorites",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Shelf: Favorites",
+          "stillId": "l-shelf-favorites",
+          "x": 25784,
+          "y": 1408
+        },
+        {
+          "key": "library/l-shelf-recent",
+          "screen": "library",
+          "spec": {
+            "scenario": "shelf-recent",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Shelf: Recently played",
+          "stillId": "l-shelf-recent",
+          "x": 27760,
+          "y": 1408
+        },
+        {
+          "key": "library/l-shelf-new",
+          "screen": "library",
+          "spec": {
+            "scenario": "shelf-new",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Shelf: New",
+          "stillId": "l-shelf-new",
+          "x": 29736,
+          "y": 1408
+        },
+        {
+          "key": "library/l-shelf-duets",
+          "screen": "library",
+          "spec": {
+            "scenario": "shelf-duets",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Shelf: Duets",
+          "stillId": "l-shelf-duets",
+          "x": 31712,
+          "y": 1408
+        },
+        {
+          "key": "library/l-shelf-never",
+          "screen": "library",
+          "spec": {
+            "scenario": "shelf-never",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Shelf: Never sung",
+          "stillId": "l-shelf-never",
+          "x": 33688,
+          "y": 1408
+        },
+        {
+          "key": "get-ready/g-solo-1",
+          "screen": "get-ready",
+          "spec": {
+            "scenario": "solo-1",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Solo, 1 mic",
+          "stillId": "g-solo-1",
+          "x": 96,
+          "y": 4032
+        },
+        {
+          "key": "get-ready/g-solo-2",
+          "screen": "get-ready",
+          "spec": {
+            "scenario": "solo-2",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Solo, 2 mics",
+          "stillId": "g-solo-2",
+          "x": 2072,
+          "y": 4032
+        },
+        {
+          "key": "get-ready/g-solo-4",
+          "screen": "get-ready",
+          "spec": {
+            "scenario": "solo-4",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Solo, 4 mics",
+          "stillId": "g-solo-4",
+          "x": 4048,
+          "y": 4032
+        },
+        {
+          "key": "get-ready/g-solo-8",
+          "screen": "get-ready",
+          "spec": {
+            "scenario": "solo-8",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Solo, 8 mics",
+          "stillId": "g-solo-8",
+          "x": 6024,
+          "y": 4032
+        },
+        {
+          "key": "get-ready/g-duet",
+          "screen": "get-ready",
+          "spec": {
+            "scenario": "duet",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Duet, two parts",
+          "stillId": "g-duet",
+          "x": 8000,
+          "y": 4032
+        },
+        {
+          "key": "get-ready/g-mic-missing",
+          "screen": "get-ready",
+          "spec": {
+            "scenario": "mic-missing",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Mic 2 missing",
+          "stillId": "g-mic-missing",
+          "x": 9976,
+          "y": 4032
+        },
+        {
+          "key": "get-ready/g-mic-identify",
+          "screen": "get-ready",
+          "spec": {
+            "scenario": "mic-identify",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Mic 3 needs identifying",
+          "stillId": "g-mic-identify",
+          "x": 11952,
+          "y": 4032
+        },
+        {
+          "key": "get-ready/g-guest-long-name",
+          "screen": "get-ready",
+          "spec": {
+            "scenario": "guest-and-long-name",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Guest, and a 24-character name",
+          "stillId": "g-guest-long-name",
+          "x": 13928,
+          "y": 4032
+        },
+        {
+          "key": "get-ready/g-no-video",
+          "screen": "get-ready",
+          "spec": {
+            "scenario": "no-video",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Song with no video",
+          "stillId": "g-no-video",
+          "x": 15904,
+          "y": 4032
+        },
+        {
+          "key": "sing/s-one-singer",
+          "screen": "sing",
+          "spec": {
+            "scenario": "one-singer",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "One singer",
+          "stillId": "s-one-singer",
+          "x": 96,
+          "y": 5344
+        },
+        {
+          "key": "sing/s-two-singers",
+          "screen": "sing",
+          "spec": {
+            "scenario": "two-singers",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Two singers",
+          "stillId": "s-two-singers",
+          "x": 2072,
+          "y": 5344
+        },
+        {
+          "key": "sing/s-four-singers",
+          "screen": "sing",
+          "spec": {
+            "scenario": "four-singers",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Four singers",
+          "stillId": "s-four-singers",
+          "x": 4048,
+          "y": 5344
+        },
+        {
+          "key": "sing/s-duet",
+          "screen": "sing",
+          "spec": {
+            "scenario": "duet",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Duet, both parts",
+          "stillId": "s-duet",
+          "x": 6024,
+          "y": 5344
+        },
+        {
+          "key": "sing/s-paused-menu",
+          "screen": "sing",
+          "spec": {
+            "scenario": "paused-menu",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Paused, pause menu open",
+          "stillId": "s-paused-menu",
+          "x": 8000,
+          "y": 5344
+        },
+        {
+          "key": "sing/s-near-end",
+          "screen": "sing",
+          "spec": {
+            "scenario": "near-end",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Near the end",
+          "stillId": "s-near-end",
+          "x": 9976,
+          "y": 5344
+        },
+        {
+          "key": "sing/s-lanes-per-mic",
+          "screen": "sing",
+          "spec": {
+            "scenario": "lanes-per-mic",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Lanes: one per mic",
+          "stillId": "s-lanes-per-mic",
+          "x": 11952,
+          "y": 5344
+        },
+        {
+          "key": "settings/settings-sec-mics",
+          "screen": "settings",
+          "spec": {
+            "scenario": "sec-mics",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Mics section, 4 mics",
+          "stillId": "settings-sec-mics",
+          "x": 96,
+          "y": 8208
+        },
+        {
+          "key": "settings/settings-sec-audio",
+          "screen": "settings",
+          "spec": {
+            "scenario": "sec-audio",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Audio section",
+          "stillId": "settings-sec-audio",
+          "x": 2072,
+          "y": 8208
+        },
+        {
+          "key": "settings/settings-sec-gameplay",
+          "screen": "settings",
+          "spec": {
+            "scenario": "sec-gameplay",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Gameplay section",
+          "stillId": "settings-sec-gameplay",
+          "x": 4048,
+          "y": 8208
+        },
+        {
+          "key": "settings/settings-sec-display",
+          "screen": "settings",
+          "spec": {
+            "scenario": "sec-display",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Display section",
+          "stillId": "settings-sec-display",
+          "x": 6024,
+          "y": 8208
+        },
+        {
+          "key": "settings/settings-sec-library",
+          "screen": "settings",
+          "spec": {
+            "scenario": "sec-library",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Library section, 3 folders",
+          "stillId": "settings-sec-library",
+          "x": 8000,
+          "y": 8208
+        },
+        {
+          "key": "settings/settings-sec-about",
+          "screen": "settings",
+          "spec": {
+            "scenario": "sec-about",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "About section",
+          "stillId": "settings-sec-about",
+          "x": 9976,
+          "y": 8208
+        },
+        {
+          "key": "settings/settings-mic-page",
+          "screen": "settings",
+          "spec": {
+            "scenario": "mic-page",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Mic page, Mic 1",
+          "stillId": "settings-mic-page",
+          "x": 11952,
+          "y": 8208
+        },
+        {
+          "key": "settings/settings-chooser",
+          "screen": "settings",
+          "spec": {
+            "scenario": "chooser",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Input chooser, several interfaces",
+          "stillId": "settings-chooser",
+          "x": 13928,
+          "y": 8208
+        },
+        {
+          "key": "settings/settings-calibrate-start",
+          "screen": "settings",
+          "spec": {
+            "scenario": "calibrate-start",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Calibrate latency, start",
+          "stillId": "settings-calibrate-start",
+          "x": 15904,
+          "y": 8208
+        },
+        {
+          "key": "settings/settings-calibrate-measuring",
+          "screen": "settings",
+          "spec": {
+            "scenario": "calibrate-measuring",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Calibrate latency, measuring",
+          "stillId": "settings-calibrate-measuring",
+          "x": 17880,
+          "y": 8208
+        },
+        {
+          "key": "settings/settings-calibrate-result",
+          "screen": "settings",
+          "spec": {
+            "scenario": "calibrate-result",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Calibrate latency, result",
+          "stillId": "settings-calibrate-result",
+          "x": 19856,
+          "y": 8208
+        },
+        {
+          "key": "settings/settings-mics-1",
+          "screen": "settings",
+          "spec": {
+            "scenario": "mics-1",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "1 mic",
+          "stillId": "settings-mics-1",
+          "x": 21832,
+          "y": 8208
+        },
+        {
+          "key": "settings/settings-mics-8",
+          "screen": "settings",
+          "spec": {
+            "scenario": "mics-8",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "8 mics",
+          "stillId": "settings-mics-8",
+          "x": 23808,
+          "y": 8208
+        },
+        {
+          "key": "settings/settings-no-audio-device",
+          "screen": "settings",
+          "spec": {
+            "scenario": "no-audio-device",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "No audio device",
+          "stillId": "settings-no-audio-device",
+          "x": 25784,
+          "y": 8208
+        }
+      ]
+    },
+    {
+      "id": "page-mwgf33lw1fam",
+      "name": "Ideas",
+      "items": [
+        {
+          "screen": "library",
+          "spec": {
+            "scenario": "songs-10000",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Big library",
+          "stillId": "l-songs-10000",
+          "key": "frame-mwgf39d72b68",
+          "x": 504,
+          "y": 248
+        }
+      ]
+    }
+  ]
+}

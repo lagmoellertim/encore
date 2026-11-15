@@ -9,19 +9,15 @@ tags:
 ---
 # AuraKaraoke — UI & UX Guidelines
 
-This is the **single source of truth for how the game looks, reads and responds**. It replaces the former "Royal Indigo" baseline. Every new screen, overlay and component must follow it.
+This is the **single source of truth for how the game looks, reads and responds**. Every screen, overlay and component follows it.
 
-- Visual values (colors, type, spacing, radii, sizes, focus): the **After Hours** design system — tokens in [`apps/desktop/src/design-system/tokens.json`](../apps/desktop/src/design-system/tokens.json), components documented in [Design System](doc-6%20-%20Design-System.md).
-- Per-screen behaviour: [`docs/screens/`](./screens/). Start every new screen from [Screen Spec Template](../screens/doc-7%20-%20Screen-Spec-Template.md).
-- Design references (concepts, not production code):
-  - Screen concepts, 6 clickable 1920×1080 artboards: https://claude.ai/artifact/4qa8RsrrMbPu8w4e8wfa2K
-  - Design system "After Hours" (tokens, brand book, component previews): https://claude.ai/artifact/SzxthTfULkiG6qjsbYFGZK
+- Visual values (colours, type, radii, sizes, focus): the **Encore** design system: tokens in [`apps/desktop/src/design-system/encore/encore.css`](../../apps/desktop/src/design-system/encore/encore.css), components documented in [Design System](doc-6%20-%20Design-System.md).
+- Per-screen behaviour: [`docs/screens/`](../screens/). Start every new screen from [Screen Spec Template](../screens/doc-7%20-%20Screen-Spec-Template.md).
+- How a screen looks: its frame on the workbench's **Encore** page (doc-4, "The one UI source").
 
-"After Hours" is the working name of the **look**, not of the game.
+"Encore" is the name of the **look**, not of the game. It replaced After Hours on 2026-11-15 (decision bd-ve8, "Encore replaces After Hours"); every screen uses it.
 
-**Precedence:** `tokens.json` and the design system README win for visual values. This document wins for the product rules in §1. If code and docs disagree, fix the code, or ask.
-
-> **Migration status.** Screens built before After Hours (`SongSelectionStage`, `ReadyLobbyScreen`, `GameplayView`, `ResultsView`, `SettingsView`, overlays) still use the old Royal Indigo look and the `aura-*` Tailwind colors. Their old specs live in [`screens/legacy/`](./screens/legacy/) and describe *current behaviour only*. Do not copy their visuals. When you touch one of them substantially, migrate it to the matching new spec instead of extending the old style.
+**Precedence:** `encore.css` and doc-6 win for visual values. This document wins for the product rules in §1. If code and docs disagree, fix the code, or ask.
 
 ---
 
@@ -37,7 +33,7 @@ This is the **single source of truth for how the game looks, reads and responds*
    - Mics are passed around, so each song has a mapping *mic → player*. Only players holding a mic sing that song. A mic with nobody assigned sits the song out.
    - **Color belongs to the mic, the name belongs to the player.** On the singing screen, the mic's color and number identify who is who: cards and lane labels show both, and pointers show the color only.
 6. **Scale by part by default.** One pitch lane per *part* (Duet: Part A + Part B), with every singer on a part drawing a pointer in that lane. The **Lanes** setting can give each mic its own lane instead. Score cards sit in one row, one per active mic. Layouts work for 1–8 singers ([Sing spec](../screens/doc-26%20-%20Sing-Screen-Spec.md)).
-7. **One focus, always visible.** A single lime focus ring shows what the pad/keyboard acts on. In browse grids, unfocused items dim. Mouse hover only brightens; it never draws the ring.
+7. **One focus, always visible.** A single ivory focus ring shows what the pad/keyboard acts on (a focused cover lifts and outlines in the song's colour). Mouse hover only brightens; it never draws the ring.
 
 ### Never do
 
@@ -46,52 +42,50 @@ This is the **single source of truth for how the game looks, reads and responds*
 - No hover-only actions; no action reachable only by mouse. Two exceptions on the Library: the empty heart shows only on mouse hover (X and F still work), and the mouse has no direct section jump (the wheel scrolls).
 - No text under 20 px at 1080p (glyph/overline styles inside components excepted).
 - No controls outside the TV-safe area (96 px left/right, 56 px top, 44 px bottom).
-- No second lime highlight. Lime = "you are here / do this", aim for one lime thing per screen.
+- One ivory main button per screen, only where it commits something (Start, Back to library); the ring is the only other ivory highlight.
 - No emoji. Use the `Icon` set.
-- No hard-coded hex/rgba in screens. Use tokens (CSS vars, `ah-*` Tailwind classes, or components). The only exception is per-song art colors and the screen color taken from a cover, which are content data. `screen-default` and `card-veil` are tokens.
-- No shadows for depth. Use surface steps (`stage` → `surface-row` → `surface` → `surface-raised`).
+- No hard-coded hex/rgba in screens. Use the `--enc-*` tokens, the `enc-*` Tailwind colours or components. The only exception is the song card's colour, which comes from the cover (`cardColor()`).
+- No CSS relative colours (`oklch(from …)`): the app's webview doesn't draw them.
+- Depth comes from surface steps (`--enc-stage` → `--enc-raised` → `--enc-raised-2`); shadows only under things that float (a lifted row, a dialog, a toast).
 - No new one-off controls when a design-system component exists. Extend the component instead (§3).
 
 ---
 
 ## 2. Visual system (summary)
 
-Full values live in `tokens.json` / `tokens.css`; this is the cheat sheet.
+Full values live in `encore.css` and doc-6; this is the cheat sheet.
 
 | Area | Rule |
 | --- | --- |
-| Look | Dark "stage after hours": near-black violet ground, playful and loud where it counts, never cluttered. |
-| Ground & surfaces | `stage` #0D0B14 · `surface-row` · `surface` #17141F · `surface-raised` #211D2B (focused/hover) · `surface-sunken` (unused mic). |
-| Text | `ink` primary · `ink-soft` secondary · `ink-muted` tertiary (still ≥ 6:1). `ink-disabled` only for disabled shortcuts and empty slots, never readable text. |
-| Focus / primary | `focus` #D7FF3A lime with `on-focus` text. Focus ring, the one primary button, the selected value, the sung part of a lyric. Never decoration. |
-| Reward | `gold` #FFC94D: golden notes, stars, the leader, the *Perfect!* rating word. Nothing else. |
-| Warnings | `warn` #FFB547, always with an icon or in a sentence (so it's never confused with a mic color). Use `Notice`. |
-| Mic colors | Each mic's color is **chosen by the user** to match the colored ring on the physical mic, from 12 named ring colors that stay clearly apart from lime, gold and `warn`: `mic-red` #FF4D5E · `mic-blue` #5B8CFF · `mic-green` #2FD45F · `mic-yellow` #FFF04D · `mic-orange` #FF8A3D · `mic-purple` #9B6BFF · `mic-pink` #FF8FC0 · `mic-cyan` #35D0F5 · `mic-white` #FFFFFF · `mic-grey` #8E8F99 · `mic-mint` #6FEDC4 · `mic-magenta` #F050E6. Never derive a color from a player. **The mic number is always shown with the color**, except on Sing's pointers, where the card and lane label beside them show it. |
-| Over video | The video stays visible: see the [Sing spec](../screens/doc-26%20-%20Sing-Screen-Spec.md) for its light scrim and lane tint, and for text and notes that carry their own dark edge. `pause-scrim` behind dialogs. |
-| Fonts | Bricolage Grotesque (`--font-display`): titles, lyrics, scores, primary labels. Manrope (`--font-sans`): everything else. Use the `ah-text-*` classes (`ah-text-title-l`, `ah-text-body`, …). |
-| Sizes | Body ≥ 20 px. Controls 40 / 64 / 84 / 104 px (`control-s/m/l/xl`); nothing below 44 px except the A–Z rail. |
-| Spacing | 4/8/12/16/24/32/48/64 (`space-1…8`). Safe margins `safe-x` 96, `safe-top` 56, `safe-bottom` 44. |
-| Radii | 6 / 10 / 18 / 24 / 32 / pill. |
-| Focus ring | 4 px lime, 8 px offset. Focused tile scales to 1.04; unfocused tiles dim to 0.72. |
-| Motion | 180 ms `cubic-bezier(.2,.8,.2,1)`; rating pops 600 ms. Off under `prefers-reduced-motion` and the in-game "Reduce motion" setting (`<Stage reduceMotion>`). |
-| Icons | 24 px stroke, 2.2 px round stroke, `currentColor`, from `Icon`. Missing icon? Add it to the `Icon` set in the same style; don't import a different family into new screens. |
-| Artwork | Real cover art / videos when available. Otherwise `SongArt` (field, disc, band from the song's own bg/fg). |
+| Look | A warm black stage with a soft film grain, ivory type, big Bricolage lettering. Calm menus, big moments. |
+| Ground & surfaces | `--enc-stage` #14110f with the soft grain · `--enc-raised` #211d1a (rows, tiles, pills) · `--enc-raised-2` #2e2925 (current, one level up) · `--enc-panel` #1b1714 (cards on a veil). Sing has no grain. |
+| Text | `--enc-text` ivory · `--enc-text-2` · `--enc-text-3` · `--enc-text-4` · `--enc-text-off` (placeholders and empty slots only). |
+| Focus & main action | Ivory: the focus ring (3 px, 3 px offset) and the one main button (ivory with ink text). |
+| The song's colour | Only on the song card (Library, Get Ready, Results), lifted from the cover's screen colour so ink reads on it. Never on Sing, never on the ground. |
+| Reward & warnings | Golden notes, records and warnings use the yellow `#FFC23D`, always with a star, an icon or in a sentence; danger is the red `#FF6B4A`. |
+| Mic colors | Each mic's colour is chosen by the user to match the ring on the physical mic, from 12 (`MIC_COLORS` in `encore/mics.ts`): red, blue, green, yellow, orange, purple, pink, cyan, white, grey, mint, magenta. Never derive a colour from a player. **The mic number is always shown with the colour** (a disc with ink digits), except on Sing's pointers, where the pill and lane label beside them show it. |
+| Over video | Sing keeps the video visible under a warm veil; lanes are see-through warm panels; lyrics and notes carry their own dark edge. |
+| Fonts | Bricolage Grotesque (`--enc-display`): titles, lyrics, scores, big numbers. Inter (`--enc-body`): everything else. Both bundled. |
+| Sizes | Body ≥ 20 px for reading text (labels and overlines in components may go to 13–17 px). Round steps 40 px, pills 52–64 px, rows ≥ 72 px. |
+| Safe area | 96 px left/right, 48 px top, 44 px bottom. The hint bar is one 30 px row at the bottom. |
+| Radii | 6 / 9 / 12 / 16 / 20 / 28 (cards) / pill. |
+| Motion | Arrivals `--enc-ease-out`, view moves `--enc-camera` (the glide 0.62 s, the flight ≈ 1.2 s). Off under `prefers-reduced-motion` and the in-game "Reduce motion" setting (`<Stage reduceMotion>`). |
+| Icons | 24 px stroke icons in `currentColor`, from `Icon`. Missing icon? Add it to the set in the same style. |
+| Artwork | Real cover art and videos when available; a song without a cover shows a warm placeholder. |
 
 ### Screen anatomy (1080p)
 
 ```
-┌ safe-top 56 ─────────────────────────────────────────────────────┐
-│ Header 88px:  [‹]  Title (title-l) count      …status (Party/Mics)│
-│ 32px                                                              │
-│ Tabs or controls                                                  │
-│ 32px                                                              │
-│ Content                                                           │
+┌ 48 ──────────────────────────────────────────────────────────────┐
+│ Top line 64px:  [‹]  Title (Bricolage 48)     …status / Settings  │
+│ 32–36px                                                           │
+│ Content (Library, Get Ready, Results: content and the song card)  │
 │                                                                   │
-│ HintBar (pinned)                                                  │
-└ safe-bottom 44 ─────────────── safe-x 96 left and right ─────────┘
+│ Hint bar 30px (pinned): what the input does … Key Preview Start   │
+└ 44 ─────────────────────────────── 96 left and right ────────────┘
 ```
 
-`<Screen>` implements this. Full-bleed screens (singing) still keep every control inside the safe area.
+`<Screen>` implements this for screens of their own (Settings); Library and Get Ready share the song stage's frame with the same bands. Sing keeps every control inside the same safe area.
 
 ---
 
@@ -123,15 +117,15 @@ import { Stage, Screen, TabBar, SongTile, Button, PartyStatus } from '../design-
 Rules:
 
 1. **Use the component if one exists** (catalog in [Design System](doc-6%20-%20Design-System.md)). Don't restyle it from outside with overrides that change its look.
-2. **Need something new?** Add it to the design system (`design-system/components/<group>.tsx` + CSS in `after-hours.css`, `ah-` prefix, tokens only), export it from `index.ts`, add it to the gallery and the catalog. Then use it. Keep it presentational (§4).
-3. **Layout glue** (grids, gaps, positioning) may use Tailwind with the `ah-*` token classes (`bg-ah-surface`, `text-ah-ink-soft`, `gap-ah-5`, `rounded-ah-xl`, `px-ah-safe-x`) or plain CSS using `var(--…)`. Never the legacy `aura-*` colors or arbitrary hex values.
-4. **Check visually** in the gallery (`npm --prefix apps/desktop run dev`, open `/?ah-gallery`) and in the real app (§9).
+2. **Need something new?** Add it to the design system (`design-system/encore/`, CSS in `kit.css` with the `enck-` prefix, tokens only), export it from `index.ts`, and list it in doc-6. Show it in a workbench frame, then use it. Keep it presentational (§4).
+3. **Layout glue** (grids, gaps, positioning) may use Tailwind with the `enc-*` colours or plain CSS using `var(--enc-…)`. Never arbitrary hex values.
+4. **Check visually** in the workbench (`pnpm --filter aura-desktop dev`, open `/`) and in the real app (§9).
 
 ---
 
 ## 4. Input handling contract
 
-- **Device detection.** `InputDeviceProvider` (mounted in `main.tsx`) tracks the last-used device (`pad` | `key` | `mouse`) and hides the cursor. Components that show glyphs (`HintBar`, `InputGlyph`, `Button action=…`, `TabBar`, `KeyButton`) read the last pad or keyboard (`glyphDevice`) automatically. Read them yourself with `useInputDevice()`: `device` for how the screen behaves, such as the focus ring, and `glyphDevice` for which buttons to show. Never pass a hard-coded `device`.
+- **Device detection.** `InputDeviceProvider` (mounted in `main.tsx`) tracks the last-used device (`pad` | `key` | `mouse`) and hides the cursor. Components that show glyphs (`HintBar`, `Hint`, `Glyph`, `Button action=…`) read the last pad or keyboard (`glyphDevice`) automatically. Read them yourself with `useInputDevice()`: `device` for how the screen behaves, such as the focus ring, and `glyphDevice` for which buttons to show. Never pass a hard-coded `device`.
 - **Name actions, not keys.** Refer to semantic actions (`confirm`, `back`, `secondary`, `favorite`, `search`, `prev`, `next`, `jumpPrev`, `jumpNext`, `options`, `menu`, `pause`, `move`, `scroll`). Labels come from `glyphs[device][action]` or `getGlyph(action, device, family)`. Only use literal `keys` in a hint for an action outside this list.
 - **Every screen defines its mapping** in its spec (pad / keyboard / mouse column for every action) and **shows a `HintBar`** with the actions that matter right now.
 - **Every screen is fully operable with pad alone and with keyboard alone.** The mouse works where it fits and needs no path of its own. Shortcuts (shoulders, letters) are accelerators; everything is also reachable by moving focus + confirm.
@@ -190,7 +184,7 @@ Rules:
 
 The app owns focus; components only render it (`focused` prop, plus `:focus-visible`).
 
-1. **Exactly one focused element per screen**, drawn with the lime ring. Overlays/dialogs take focus and give it back on close.
+1. **Exactly one focused element per screen**, drawn with the ivory ring (`is-focus` and `data-focus`). Overlays/dialogs take focus and give it back on close.
 2. **Spatial movement:** focus moves in straight lines to the nearest item in that direction. It **wraps only in looping lists** (pickers). Grids scroll row by row as focus moves (GPU `translate3d`, never `scrollIntoView`).
 3. **Values change in place:** left/right on a focused setting changes its value. No edit mode.
 4. **Focus memory:** returning to a screen restores the item that was focused when you left it.
@@ -355,7 +349,7 @@ Carried over from the previous baseline; they still apply to every screen.
 - [ ] Uses design-system components and tokens; no hex, no legacy `aura-*` colors, no emoji.
 - [ ] Works with pad alone and keyboard alone; glyphs follow the last pad or keyboard used and stay while the mouse is in use.
 - [ ] Has a `HintBar` and a spec in `docs/screens/` with the full pad/keyboard/mouse mapping.
-- [ ] One lime focus, restored on return, never lost.
+- [ ] One ivory focus, restored on return, never lost.
 - [ ] Readable at 1080p from the couch: body ≥ 20 px, controls ≥ 44 px, everything inside the safe area.
 - [ ] Checked with **1, 2, 4 and 8 singers** wherever players or mics appear (and a party larger than the mic count).
 - [ ] Reduced motion respected.

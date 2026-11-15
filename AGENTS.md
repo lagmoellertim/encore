@@ -32,7 +32,7 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 | Routine steps of an agent run | `node scripts/task.ts start\|tick\|merge <id> ...` | Starts a subtask, ticks its boxes without rewriting the text, and merges a finished one. |
 | Check a ticket can be handed off | `pnpm check-handoff <id>` | Checks a ticket and its subtasks, and prints the rounds to run them in. |
 | Run the app | `cargo run --bin aura-karaoke` (or `npm start`) | Native app with audio capture, playback and video. |
-| Frontend only | `pnpm --filter aura-desktop dev` (or `npm --prefix apps/desktop run dev`) | Vite on :5173, no Tauri IPC (most features won't work). Use for the component gallery at `/?ah-gallery` and the prototype workbench at `/?workbench`. |
+| Frontend only | `pnpm --filter aura-desktop dev` (or `npm --prefix apps/desktop run dev`) | Vite on :5173, no Tauri IPC (most features won't work). Use for the prototype workbench at `/` (`/?workbench`). |
 | Regenerate design tokens | `pnpm --filter aura-desktop tokens` (or `npm --prefix apps/desktop run tokens`) | After editing `apps/desktop/src/design-system/tokens.json`. |
 
 ---
@@ -87,15 +87,14 @@ karaoke_ai/
 │   │   └── library/                # Recursive folder scanner and case-insensitive resolver
 │   └── src/                        # React frontend
 │       ├── App.tsx                 # Root component (< 80 lines): providers + shell
-│       ├── shell/                  # Typed state machine, routes (Stage vs legacy router), overlay stack, toasts
+│       ├── shell/                  # Typed state machine, routes (all inside the Stage), overlay stack, toasts
 │       ├── input/                  # Unified input router (pad/key/mouse), semantic useAction, useScope, useInputDevice
 │       ├── focus/                  # 2D spatial navigation engine, useFocusable, FocusRegion (translate3d GPU scroll)
 │       ├── ipc/                    # Generated Specta bindings: bindings.ts, debug_bindings.ts (DO NOT EDIT)
-│       ├── design-system/          # "After Hours" UI kit: tokens, 38 components, Stage/Screen, Gallery
+│       ├── design-system/          # "Encore" design system (encore/): tokens, faces, components, Stage; lib.ts glyph tables
 │       ├── workbench/              # Dev-only prototype workbench: canvas, focus mode, scenarios, prototypes/<screen>/
-│       ├── components/             # Screens: library/ (LibraryScreen on Stage), sing/ (SingScreen on Stage),
-│       │                           # settings/ (SettingsScreen on Stage); legacy look to be migrated:
-│       │                           # ResultsView, shell/, ui/
+│       ├── components/             # Screens as View + container: library/, get-ready/, sing/, results/, settings/;
+│       │                           # song-stage/ (Library, Get Ready and Sing on one stage: the glide and the flight)
 │       ├── hooks/                  # useGameInput (thin adapter over useAction), useSettings, useAudioPreview
 │       ├── services/               # api.ts (typed IPC wrappers over ipc/bindings.ts)
 │       └── audio/gameAudio.ts      # UI sound effects (dispatched to Rust AudioEngine sfx bus)
@@ -180,7 +179,7 @@ All persistent application data (settings, volumes, latencies, profiles, scores,
 ### 6.4 Mic registry & listen leases
 
 Mics are physical input channels numbered 1, 2, ... and owned by Rust (`apps/desktop/src-tauri/src/mics/`).
-- **Identity & re-binding:** A mic is `device_id + input_channel` with a user-chosen After Hours color token. Re-plugged devices match in priority order: exact device ID -> single unassigned candidate by name and channel count -> needs identifying -> missing.
+- **Identity & re-binding:** A mic is `device_id + input_channel` with a user-chosen mic colour (Encore's `MIC_COLORS`). Re-plugged devices match in priority order: exact device ID -> single unassigned candidate by name and channel count -> needs identifying -> missing.
 - **Listen leases:** Microphones capture and process audio only while an active lease exists (`mics_listen({ mics, mode })` -> `mics_release(lease_id)`). Outside singing screens (e.g. song select and results), **zero input streams are open**. Webview page reloads automatically drop all active leases.
 - **Hot-plug watcher:** Device lists are polled every 2 s by `AudioEngine` in the background, emitting `mics_changed` events.
 
@@ -203,7 +202,7 @@ Mics are physical input channels numbered 1, 2, ... and owned by Rust (`apps/des
   - TV spatial navigation engine adhering strictly to the 7-rule focus contract ([UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guidelines.md) §5).
   - `useFocusable({ id, onConfirm, onFocus })` provides `{ ref, focused, focusSelf, focusProps }`.
   - `FocusRegion` scrolls grids using GPU `translate3d`, never `scrollIntoView`.
-  - Hovering sets logical focus without drawing the lime focus ring or scrolling.
+  - Hovering sets logical focus without drawing the focus ring or scrolling.
 
 ### 6.7 Shell state machine & navigation
 
@@ -212,9 +211,9 @@ Mics are physical input channels numbered 1, 2, ... and owned by Rust (`apps/des
   - Overlays: LIFO stack (`search`, `mic-check`, `players`, `downloads`), plus auto-dismissing floating toasts.
   - Invalid transitions are impossible by type (`ValidTransition<From>`).
   - Back navigation contract: Back on a tab other than Library -> Library; Back on Library -> does nothing; Back on `get-ready` -> where it was opened from (Library, or search with its query); Back on `results` -> Library; Back always pops the top overlay first.
-- **Stage vs Legacy Screens:**
-  - New routes render inside `<Stage>` with an empty header slot and a `HintBar` slot fed by the active route.
-  - Legacy routes render full-window outside `<Stage>` and keep their own chrome (`ResultsView`).
+- **Stage and the song stage:**
+  - Every route renders inside the Encore `<Stage>` (`shell/NewStageRouter.tsx`), the toasts too.
+  - `library`, `get-ready` and `sing` render on one song stage (`components/song-stage/SongStageScreen.tsx`): the card glides between Library and Get Ready, and Start flies it into Sing. The stage only reads the route; transitions and Back are the state machine's.
   - The root element carries `data-screen="<route>"` and `data-overlay="<top overlay>"` (inspected by `read_screen`).
   - `App.tsx` is strictly minimal (< 80 lines, currently 18 lines) containing only `<ShellProvider>` and `<Shell />`.
 
@@ -222,7 +221,9 @@ Mics are physical input channels numbered 1, 2, ... and owned by Rust (`apps/des
 
 ## 7. UI/UX: rules, design system and screen specs
 
-All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guidelines.md)** and is built from the **After Hours** design system in `apps/desktop/src/design-system` ([Design System](docs/design/doc-6%20-%20Design-System.md)). Read both before touching `apps/desktop/src`.
+All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guidelines.md)** and is built from the **Encore** design system in `apps/desktop/src/design-system/encore` ([Design System](docs/design/doc-6%20-%20Design-System.md)). Read both before touching `apps/desktop/src`.
+
+**The workbench is the only UI source.** Screens are their approved Views and pinned frames in the workbench (`/` on the dev server); components are the design-system code they render. Design and brainstorm UI there, in code, as ideas, knobs and scenarios. Don't use external design tools (Figma or `.fig` files, Pencil, OpenPencil, Superdesign, image generators, design MCP servers or design skills) to design or as a source of UI. Older images under `docs/design/references/` are history; where they disagree with the workbench, the workbench wins. See "The one UI source" in the [Spec Process](docs/process/doc-4%20-%20Spec-Process.md).
 
 **Hard constraints** (details in the guidelines):
 
@@ -232,9 +233,9 @@ All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guide
 4. Any number of players; never a fixed "Player 1 / Player 2".
 5. Players and mics are separate: **color and number belong to the mic, the name belongs to the player.**
 6. Scale by part by default: one pitch lane per part, one score card per active mic. The **Lanes** setting can give each mic its own lane ([Sing spec](docs/screens/doc-26%20-%20Sing-Screen-Spec.md)).
-7. One lime focus ring, always visible; hover never draws it.
+7. One ivory focus ring (`is-focus` + `data-focus`), always visible; hover never draws it.
 
-**Never:** fixed P1/P2 · per-player colors · hover-only actions · text < 20 px at 1080p · controls outside the safe area · a second lime highlight · emoji · hard-coded hex outside `tokens.json`.
+**Never:** fixed P1/P2 · per-player colors · hover-only actions · text < 20 px at 1080p · controls outside the safe area · a second ivory main button · emoji · hard-coded hex outside the design system · CSS relative colours (`oklch(from …)`, the webview doesn't draw them) · the song's colour on Sing.
 
 **Building a new screen:**
 
@@ -243,9 +244,9 @@ All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guide
 3. The View is built inside `<Stage>` + `<Screen>` with design-system components and shows a `HintBar`. Missing a component? Add it to the design system first.
 4. Check it against the pinned frames in the workbench and in the full app; walk the Definition of Done (incl. 1, 2, 4 and 8 singers).
 
-**Screen specs:** [Shell](docs/screens/doc-8%20-%20Shell-Screen-Spec.md), [Library](docs/screens/doc-24%20-%20Library-Screen-Spec.md), [Search Overlay](docs/screens/doc-25%20-%20Search-Overlay-Spec.md), [Sing](docs/screens/doc-26%20-%20Sing-Screen-Spec.md), [Settings](docs/screens/doc-27%20-%20Settings-Screen-Spec.md) and [Get Ready](docs/screens/doc-29%20-%20Get-Ready-Screen-Spec.md) are approved, and so is the [Plugin Contract](docs/screens/doc-30%20-%20Plugin-Contract-Spec.md) for song sources: no app code names a website, video platform or download tool; plugins fetch, the app finishes and owns the library. The older specs (song select, search, who's singing, singing, settings) are in `docs/screens/superseded/`, tagged `superseded`: [UX Concept](docs/product/doc-1%20-%20UX-Concept.md) overrides them, and each is replaced when its screen is rebuilt. Results, player management, mic identify, first-run, loading and error states are described in the [UX Concept](docs/product/doc-1%20-%20UX-Concept.md).
+**Screen specs:** [Shell](docs/screens/doc-8%20-%20Shell-Screen-Spec.md), [Library](docs/screens/doc-24%20-%20Library-Screen-Spec.md), [Sing](docs/screens/doc-26%20-%20Sing-Screen-Spec.md), [Settings](docs/screens/doc-27%20-%20Settings-Screen-Spec.md) and [Get Ready](docs/screens/doc-29%20-%20Get-Ready-Screen-Spec.md) are approved, each with an "Encore" section that describes how it looks now; [Results](docs/screens/doc-28%20-%20Results-Screen-Spec.md) is still a draft, though its Encore look is approved (its "Encore" section), and so is the [Plugin Contract](docs/screens/doc-30%20-%20Plugin-Contract-Spec.md) for song sources: no app code names a website, video platform or download tool; plugins fetch, the app finishes and owns the library. The older specs (song select, search, the Search overlay doc-25, who's singing, singing, settings) are in `docs/screens/superseded/`, tagged `superseded`: [UX Concept](docs/product/doc-1%20-%20UX-Concept.md) overrides them, and each is replaced when its screen is rebuilt. Player management, mic identify, first-run, loading and error states are described in the [UX Concept](docs/product/doc-1%20-%20UX-Concept.md).
 
-**Legacy screens** (`ResultsView`, overlays; song select is mid-migration) still use the old Royal Indigo look; their specs are in `docs/screens/legacy/`. Don't extend that look; migrate a screen to its new spec when you change it substantially.
+**One look:** every screen uses Encore (decision bd-ve8, "Encore replaces After Hours", 2026-11-15). The old Royal Indigo and After Hours looks are gone; `docs/screens/legacy/` is history.
 
 ---
 

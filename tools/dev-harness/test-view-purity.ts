@@ -28,7 +28,7 @@ const EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx'];
  * Legacy Views that still use the old look and are not split yet (AGENTS.md §7). Each is removed from
  * this list when its screen is rebuilt on the Stage and split, so the list only shrinks.
  */
-const LEGACY_VIEWS = new Set(['components/ResultsView.tsx']);
+const LEGACY_VIEWS = new Set<string>();
 
 /** Targets under src/ that no View's import graph may reach. */
 const FORBIDDEN_IN_SRC = [/^ipc(\/|$)/, /^services(\/|$)/, /^shell(\/|$)/, /^audio(\/|$)/, /^hooks\/useSettings(\.|$)/, /^hooks\/useAudioPreview(\.|$)/];

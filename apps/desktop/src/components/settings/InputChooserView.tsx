@@ -7,7 +7,7 @@ import {
   Icon,
   moveInputGrid,
   type MicColor,
-} from '../../design-system';
+} from '../../design-system/encore';
 import { useAction } from '../../input';
 import type { AudioDeviceInfo, FreeInputTarget, Mic } from '../viewTypes';
 import { useSource, type Source } from '../../lib/source';
@@ -326,7 +326,7 @@ export function InputChooserView({
   return (
     <Overlay title={title} scope="input-chooser" onClose={onClose}>
       <div
-        className="ah-overlay-card"
+        className="enck-card"
         style={{
           width: 1120,
           maxWidth: 1120,
@@ -334,8 +334,8 @@ export function InputChooserView({
         }}
       >
         <div className="flex flex-col gap-2">
-          <h2 className="ah-overlay-title">{title}</h2>
-          <p className="text-white/60 text-[22px] font-medium m-0">
+          <h2 className="enck-h2">{title}</h2>
+          <p className="text-[var(--enc-text-3)] text-[22px] font-medium m-0">
             {eligibleDevices.length === 0
               ? 'No free inputs. Plug in a mic, then try again.'
               : 'Choose the interface and input your mic is plugged into.'}
@@ -358,12 +358,10 @@ export function InputChooserView({
           <div className="flex flex-col gap-6">
             {/* Interface Picker Row */}
             <div
-              className={`ah-setting flex items-center justify-between p-4 rounded-2xl bg-white/5 border border-white/10 ${
-                zone === 'iface' ? 'is-focused' : ''
-              }`}
+              className={`enck-row ${zone === 'iface' ? 'is-focus' : ''}`}
               onClick={() => setZone('iface')}
             >
-              <span className="text-[24px] font-bold text-white">Interface</span>
+              <span className="text-[24px] font-bold text-[var(--enc-ivory)]">Interface</span>
               <Picker
                 options={eligibleDevices.map((d) => d.display_name || d.name)}
                 value={selectedDeviceIndex}
@@ -371,7 +369,7 @@ export function InputChooserView({
                 focused={zone === 'iface'}
                 label="Interface"
               />
-              <span className="text-[21px] text-white/50 font-medium">
+              <span className="text-[21px] text-[var(--enc-text-3)] font-medium">
                 {freeCount} of {currentTotalInputs} free
               </span>
             </div>
@@ -392,14 +390,14 @@ export function InputChooserView({
               />
 
               {/* Selected input level meter */}
-              <div className="flex items-center gap-6 text-[24px] font-extrabold text-white">
+              <div className="flex items-center gap-6 text-[24px] font-extrabold text-[var(--enc-ivory)]">
                 <span className="min-w-[120px]">Input {selectedChannel}</span>
-                <div className="flex-1 h-3 rounded-full bg-white/10 overflow-hidden">
+                <div className="flex-1 h-3 rounded-full bg-[var(--enc-raised-2)] overflow-hidden">
                   <div
                     className="h-full rounded-full transition-all duration-75"
                     style={{
                       width: `${Math.round((levels[selectedChannel] ?? 0) * 100)}%`,
-                      background: 'var(--ink, #fff)',
+                      background: 'var(--enc-ivory)',
                     }}
                   />
                 </div>
@@ -407,7 +405,7 @@ export function InputChooserView({
             </div>
 
             {/* Status / feedback line */}
-            <p className="m-0 text-[21px] font-bold text-white/70 min-h-[28px]">
+            <p className="m-0 text-[21px] font-bold text-[var(--enc-text-2)] min-h-[28px]">
               {foundText
                 ? foundText
                 : isListening
@@ -419,11 +417,7 @@ export function InputChooserView({
             <div className="flex items-center justify-between pt-2">
               <button
                 type="button"
-                className={`ah-btn ah-btn-secondary ah-btn-l flex items-center gap-3 px-8 h-14 rounded-2xl font-extrabold text-[22px] border-2 transition-all ${
-                  isListening
-                    ? 'border-lime-400 text-lime-400'
-                    : 'border-white/20 text-white hover:bg-white/10'
-                } ${zone === 'buttons' && buttonIndex === 0 ? 'is-focused ring-4 ring-lime-400' : ''}`}
+                className={`enc-btn enck-button is-secondary is-l ${isListening ? 'is-listening' : ''} ${zone === 'buttons' && buttonIndex === 0 ? 'is-focus' : ''}`}
                 onClick={handleToggleFindVoice}
               >
                 <Icon name="mic" size={28} />
@@ -432,9 +426,7 @@ export function InputChooserView({
 
               <button
                 type="button"
-                className={`ah-btn ah-btn-primary ah-btn-l px-10 h-14 rounded-2xl font-black text-[22px] transition-all bg-lime-400 text-black ${
-                  zone === 'buttons' && buttonIndex === 1 ? 'is-focused ring-4 ring-white' : ''
-                }`}
+                className={`enc-btn enck-button is-primary is-l ${zone === 'buttons' && buttonIndex === 1 ? 'is-focus' : ''}`}
                 onClick={handleSaveInput}
               >
                 {targetMic ? 'Use this input' : 'Add mic'}

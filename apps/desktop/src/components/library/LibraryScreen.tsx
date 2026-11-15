@@ -13,11 +13,11 @@ import {
   type SongDetail,
 } from '../../services/api';
 import { events } from '../../ipc/bindings';
-import { SearchOverlay, clearSearchSession } from '../search/SearchOverlay';
 import { useAudioPreview } from '../../hooks/useAudioPreview';
 import { useSettings } from '../../hooks/useSettings';
 import { createSource } from '../../lib/source';
 import { LibraryView, type LibraryViewData } from './LibraryView';
+import type { ScreenSlots } from '../../design-system/encore';
 import { SORT_STOPS } from './libraryGrid';
 
 /*
@@ -83,8 +83,9 @@ interface FocusState {
   scrollOffset: number;
 }
 
-export function LibraryScreen() {
-  const { openGetReady, openTab, addToast, topOverlay, pushOverlay, popOverlay } = useShell();
+/** `frame` and `active` come from the song stage (SongStageScreen), which draws Library and Get Ready as one screen. */
+export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?: boolean } = {}) {
+  const { openGetReady, openTab, addToast, topOverlay } = useShell();
   const { settings } = useSettings();
 
   const [shelfCounts, setShelfCounts] = useState<Record<string, number>>({});
@@ -393,7 +394,8 @@ export function LibraryScreen() {
   }, [focusedSong]);
 
   const { isPlaying: isPreviewPlaying, progress: previewProgressValue } = useAudioPreview(previewTrack, {
-    enabled: topOverlay !== 'search',
+    // Library stays mounted under Get Ready on the song stage; its preview only plays while it is the screen.
+    enabled: active !== false && topOverlay !== 'search',
     debounceMs: 150,
     isScrolling: isFastScrolling,
   });
@@ -499,10 +501,43 @@ export function LibraryScreen() {
     [totalSongs, activeShelf, currentSort]
   );
 
-  const openSearch = useCallback(() => {
-    clearSearchSession();
-    pushOverlay('search');
-  }, [pushOverlay]);
+  // Search is part of the View (Encore): the query comes in, results go back; a picked song is shown on All songs.
+  const [searchResults, setSearchResults] = useState<SongSummary[]>([]);
+  const searchSeq = useRef(0);
+  const handleSearch = useCallback((query: string) => {
+    const seq = ++searchSeq.current;
+    if (!query) {
+      setSearchResults([]);
+      return;
+    }
+    queryLibrary({ shelf: 'all', sort: 'relevance', text: query, offset: 0, limit: 50 })
+      .then((res) => seq === searchSeq.current && setSearchResults(res.songs || []))
+      .catch(() => seq === searchSeq.current && setSearchResults([]));
+  }, []);
+  const handlePickSearchResult = useCallback(
+    async (song: SongSummary) => {
+      if (activeShelf !== 'All songs') {
+        // The shelf change reloads the list and restores focus to this song.
+        sessionMemory.lastSungSongId = song.id;
+        setActiveShelf('All songs');
+        return;
+      }
+      const pos = await getLibrarySongPosition({ song_id: song.id, shelf: 'all', sort: SORT_TO_ID[currentSort] || 'relevance' }).catch(() => null);
+      if (pos != null && pos >= 0) requestFocus(pos, 0);
+    },
+    [activeShelf, currentSort, requestFocus]
+  );
+  // Quick picks while the search field is empty (the last songs sung), and the library's size.
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  const [librarySize, setLibrarySize] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    queryLibrary({ shelf: 'recent', sort: 'last_played', text: null, offset: 0, limit: 3 })
+      .then((res) => setRecentSearches((res.songs || []).map((x) => x.title)))
+      .catch(() => {});
+    queryLibrary({ shelf: 'all', sort: 'relevance', text: null, offset: 0, limit: 1 })
+      .then((res) => setLibrarySize(res.total))
+      .catch(() => {});
+  }, [totalSongs]);
 
   const openSettings = useCallback(() => openTab('settings'), [openTab]);
 
@@ -523,7 +558,6 @@ export function LibraryScreen() {
       songMap={songMap}
       isScanning={isScanning}
       songDetail={songDetail}
-      searchOpen={topOverlay === 'search'}
       previewPlaying={isPreviewPlaying}
       previewProgress={previewProgress}
       initialFocus={initialFocus}
@@ -536,17 +570,14 @@ export function LibraryScreen() {
       onSing={handleSingSong}
       onToggleFavorite={toggleFavorite}
       onRandom={pickRandom}
-      onOpenSearch={openSearch}
       onOpenSettings={openSettings}
-    >
-      {topOverlay === 'search' && (
-        <SearchOverlay
-          onClose={popOverlay}
-          onSelectSong={(song) => {
-            openGetReady(song.id, song, undefined, 'search');
-          }}
-        />
-      )}
-    </LibraryView>
+      searchResults={searchResults}
+      recentSearches={recentSearches}
+      librarySize={librarySize}
+      onSearch={handleSearch}
+      onPickSearchResult={handlePickSearchResult}
+      frame={frame}
+      active={active}
+    />
   );
 }

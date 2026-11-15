@@ -19,8 +19,8 @@ describe('AuraKaraoke Native Desktop Application', () => {
     expect(bodyText).toContain('All songs');
     expect(bodyText).toContain('Bohemian Star');
 
-    // 4. Test clicking sort toggle via WebDriver
-    const sortBtn = await $('[data-focus-id="topline-sort"]');
+    // 4. Test clicking the Sort pill via WebDriver (Encore Library: it cycles the sort)
+    const sortBtn = await $('button.encl-sort');
     await sortBtn.click();
     await browser.pause(500);
 

@@ -126,6 +126,11 @@ export async function hover(options: { selector?: string; x?: number; y?: number
 export async function settle(wait_ms = 300): Promise<{ ok: boolean }> {
   await new Promise((r) => setTimeout(r, wait_ms));
   await evalJs('document.getAnimations().filter((a) => a instanceof CSSTransition).forEach((a) => a.finish());');
+  // Scripted motion (the Library shelf's glide) marks itself with data-moving: wait for it, up to 1.5 s.
+  for (let t = 0; t < 1500; t += 50) {
+    if (!(await evalJs('return !!document.querySelector("[data-moving]")'))) break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
   return { ok: true };
 }
 

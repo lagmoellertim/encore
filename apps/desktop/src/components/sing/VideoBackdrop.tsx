@@ -30,6 +30,7 @@ import {
   computeFittedVideoGeometry,
   detectFrameBars,
   drawSoftBlurFrame,
+  drawSoftBlurStill,
   fadeVideoEdges,
   frameCrop,
   mergeFrameBars,
@@ -59,6 +60,10 @@ export function VideoBackdrop({
   }, [summary.cover]);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const coverCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  // How the cover is blurred: through the soft blur like a video frame ('canvas'), or with the CSS
+  // filter when the picture can't be read into a canvas ('css'). 'loading' until the picture is in.
+  const [coverBlur, setCoverBlur] = useState<'loading' | 'canvas' | 'css'>('loading');
   const blurCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoElRef = useRef<HTMLVideoElement | null>(null);
@@ -150,6 +155,38 @@ export function VideoBackdrop({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // The cover gets the soft blur once, the same way a video frame does (spec: "blurred the same way and still").
+  useEffect(() => {
+    setCoverBlur('loading');
+    if (!coverUrl || typeof Image === 'undefined') return;
+    let cancelled = false;
+    const img = new Image();
+    // Asked for with CORS, so a cover from another origin either loads readable or fails into the CSS blur.
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (cancelled) return;
+      const shown = coverCanvasRef.current?.getContext('2d');
+      const blend = document.createElement('canvas');
+      blend.width = 160;
+      blend.height = 90;
+      const blendCtx = blend.getContext('2d', { willReadFrequently: true });
+      try {
+        if (!shown || !blendCtx || !img.naturalWidth) throw new Error('no canvas');
+        drawSoftBlurStill(blendCtx, shown, img, img.naturalWidth, img.naturalHeight);
+        setCoverBlur('canvas');
+      } catch {
+        setCoverBlur('css');
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) setCoverBlur('css');
+    };
+    img.src = coverUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [coverUrl]);
 
   // WebSocket frame receiver for ws:// streams
   useEffect(() => {
@@ -428,6 +465,7 @@ export function VideoBackdrop({
     !videoStreamUrl.startsWith('wss://');
 
   const showVideoLayers = videoEnabled && !!videoStreamUrl;
+  const showCover = !showVideoLayers || fallbackToCover || !hasActiveVideo;
 
   return (
     <div
@@ -435,9 +473,11 @@ export function VideoBackdrop({
       data-testid="video-backdrop"
       className="absolute inset-0 overflow-hidden pointer-events-none select-none z-0 bg-[#07051A]"
     >
-      {/* Fallback Still Blurred Cover: shown when no video, video off in settings, or low-FPS fallback */}
-      {(!showVideoLayers || fallbackToCover || !hasActiveVideo) && (
+      {/* Still blurred cover: shown when no video, video off in settings, or low-FPS fallback. It goes through
+          the soft blur like a video frame (the canvas below); the CSS filter is only for a cover a canvas can't read. */}
+      {showCover && (
         coverUrl ? (
+          coverBlur === 'canvas' ? null : coverBlur === 'css' ? (
           <div
             data-testid="cover-backdrop"
             className="absolute inset-[-40px] bg-cover bg-center filter pointer-events-none"
@@ -447,6 +487,7 @@ export function VideoBackdrop({
               transform: 'scale(1.08)',
             }}
           />
+          ) : null
         ) : (
           <div
             data-testid="gradient-backdrop"
@@ -454,6 +495,19 @@ export function VideoBackdrop({
           />
         )
       )}
+
+      {/* The cover's soft blur: always mounted, so it can be drawn as soon as the cover loads */}
+      <canvas
+        ref={coverCanvasRef}
+        data-testid="cover-blur-canvas"
+        width={160}
+        height={90}
+        className="absolute inset-[-40px] w-[calc(100%+80px)] h-[calc(100%+80px)] pointer-events-none"
+        style={{
+          transform: 'scale(1.08)',
+          display: showCover && coverUrl && coverBlur === 'canvas' ? 'block' : 'none',
+        }}
+      />
 
       {/* Live video soft blur: a 160x90 canvas, blurred as it is drawn, scaled up to cover the screen */}
       {showVideoLayers && !fallbackToCover && (

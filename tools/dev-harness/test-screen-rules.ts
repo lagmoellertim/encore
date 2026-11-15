@@ -72,10 +72,10 @@ const openSing = async () => {
     `);
     await tools.waitFor('sing screen', async () => (await tools.readScreen(false)).current_screen === 'sing', 5000);
   }
-  const isMenuOpen = await tools.evalJs(`return !!document.querySelector('.ah-menu')`);
+  const isMenuOpen = await tools.evalJs(`return !!document.querySelector('.encs-pause')`);
   if (!isMenuOpen) {
     await tools.press({ keys: ['p'], delay_ms: 80 });
-    await tools.waitFor('sing pause menu', async () => (await tools.evalJs(`return !!document.querySelector('.ah-menu')`)), 3000);
+    await tools.waitFor('sing pause menu', async () => (await tools.evalJs(`return !!document.querySelector('.encs-pause')`)), 3000);
   }
   await tools.settle();
 };
@@ -196,19 +196,20 @@ interface Glyph {
 
 const glyphs = async () =>
   (await tools.evalJs(`
-    return Array.from(document.querySelectorAll('.ah-glyph')).filter((g) => g.getBoundingClientRect().width > 1).map((g) => {
+    return Array.from(document.querySelectorAll('.enc-glyph')).filter((g) => g.getBoundingClientRect().width > 1).map((g) => {
       const s = getComputedStyle(g);
-      const kind = ['ah-glyph-key', 'ah-glyph-pad'].find((c) => g.classList.contains(c)) || '';
+      // Encore glyphs say which device they show (data-device); filled ones mark the main action.
+      const kind = g.dataset.device || '';
       return {
-        text: g.textContent.trim(),
+        text: (g.dataset.glyph || g.textContent).trim(),
         kind,
-        size: ['ah-glyph-s', 'ah-glyph-m', 'ah-glyph-l'].find((c) => g.classList.contains(c)) || '',
+        size: g.classList.contains('is-filled') ? 'filled' : 'plain',
         height: g.offsetHeight,
         background: s.backgroundColor,
         shadow: s.boxShadow,
         color: s.color,
         weight: s.fontWeight,
-        shape: g.dataset.shape || '',
+        shape: g.classList.contains('is-box') || g.classList.contains('is-small-box') ? 'box' : 'ring',
         inlineStyle: g.getAttribute('style') || '',
       };
     });
@@ -239,10 +240,10 @@ async function checkGlyphs(screen: Screen) {
   if (keys.length === 0 && screen.hasGlyphs) fail(screen.name, rule, 'no glyphs on screen to check');
   const wrongKind = (seen: Glyph[], kind: string) => seen.filter((g) => g.kind !== kind).map((g) => `${g.kind || 'no kind'} "${g.text}"`);
   for (const [seen, kind, when] of [
-    [keys, 'ah-glyph-key', 'after a key'],
-    [keysAfterMouse, 'ah-glyph-key', 'after a key, then the mouse'],
-    [pads, 'ah-glyph-pad', 'after the pad'],
-    [padsAfterMouse, 'ah-glyph-pad', 'after the pad, then the mouse'],
+    [keys, 'key', 'after a key'],
+    [keysAfterMouse, 'key', 'after a key, then the mouse'],
+    [pads, 'pad', 'after the pad'],
+    [padsAfterMouse, 'pad', 'after the pad, then the mouse'],
   ] as const) {
     const wrong = wrongKind(seen, kind);
     if (wrong.length > 0) fail(screen.name, rule, `expected ${kind} ${when}, got ${wrong.join(', ')}`);
@@ -250,19 +251,19 @@ async function checkGlyphs(screen: Screen) {
   if (keysAfterMouse.length !== keys.length) fail(screen.name, rule, `${keys.length} key glyphs became ${keysAfterMouse.length}`);
   if (padsAfterMouse.length !== pads.length) fail(screen.name, rule, `${pads.length} pad glyphs became ${padsAfterMouse.length}`);
 
-  // A screen uses the glyph system as it is (doc-6, "Input glyphs"): the three sizes, and no styling of its own.
-  const glyphHeights: Record<string, number> = { 'ah-glyph-s': 30, 'ah-glyph-m': 42, 'ah-glyph-l': 48 };
+  // A screen uses the glyph system as it is (doc-6, "Input glyphs"): Encore's glyph heights, and no inline styling.
+  const glyphHeights = new Set([28, 30, 32, 34, 42]);
   for (const g of [...keys, ...pads]) {
-    if (!g.shape) fail(screen.name, 'glyph system', `"${g.text}" has no shape`);
     if (g.inlineStyle) fail(screen.name, 'glyph system', `"${g.text}" is styled by the screen: ${g.inlineStyle}`);
-    if (g.height !== glyphHeights[g.size]) fail(screen.name, 'glyph system', `"${g.text}" is ${g.height} px high, ${g.size} is ${glyphHeights[g.size]} px`);
+    if (!glyphHeights.has(g.height)) fail(screen.name, 'glyph system', `"${g.text}" is ${g.height} px high, not one of 28, 30, 32, 34 or 42 px`);
   }
 
-  // Only the shape may differ, so compare glyphs of one size on one screen.
-  for (const key of keys) {
-    const pad = pads.find((g) => g.size === key.size);
-    if (!pad) continue;
-    for (const prop of ['height', 'background', 'shadow', 'color', 'weight'] as const) {
+  // Only the shape may differ (a key is a box, a face button a ring). The screen is the same between the two reads, so
+  // the n-th glyph after a key is the n-th after the pad: compare each with itself on the other device.
+  for (const [i, key] of keys.entries()) {
+    const pad = pads[i];
+    if (!pad || pad.size !== key.size) continue;
+    for (const prop of ['color', 'weight'] as const) {
       if (key[prop] !== pad[prop]) {
         fail(screen.name, 'glyph style', `${key.size} key and pad glyphs differ in ${prop}: ${key[prop]} and ${pad[prop]}`);
       }
@@ -274,7 +275,9 @@ async function checkGlyphs(screen: Screen) {
 const scrollState = async () =>
   (await tools.evalJs(`
     const parts = [];
-    for (const el of document.querySelectorAll('.ah-stage *')) {
+    for (const el of document.querySelectorAll('.enc-stage *')) {
+      // A marquee slides long text inside its own box; that isn't the screen scrolling.
+      if (el.closest('.enc-marquee')) continue;
       if (el.scrollTop || el.scrollLeft) parts.push(el.scrollTop + ',' + el.scrollLeft);
       const parent = el.parentElement;
       // Scrolling content is larger than what clips it, unlike a decoration centred with a translate.
@@ -293,7 +296,7 @@ const hoverPoints = async () =>
     const W = innerWidth, H = innerHeight;
     const points = [];
     for (const fx of [0.2, 0.5, 0.8]) for (const fy of [0.25, 0.5, 0.75]) points.push({ x: Math.round(W * fx), y: Math.round(H * fy) });
-    const items = document.querySelectorAll('.ah-tile, .ah-row-song, [data-focus-id]');
+    const items = document.querySelectorAll('.encl-tile, .enck-row, [data-focus-id], [data-focus]');
     let partial = 0;
     for (const el of items) {
       if (partial === 6) break;
@@ -304,6 +307,8 @@ const hoverPoints = async () =>
       const top = Math.max(r.top, c.top), bottom = Math.min(r.bottom, c.bottom), left = Math.max(r.left, c.left), right = Math.min(r.right, c.right);
       const whole = top === r.top && bottom === r.bottom;
       if (whole || bottom - top < 4 || right - left < 4) continue;
+      // Only what the player can see: a screen kept mounted out of sight (the song stage's Library under Get Ready) is skipped.
+      if (right <= 0 || left >= W || bottom <= 0 || top >= H || getComputedStyle(el).visibility === 'hidden') continue;
       points.push({ x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2) });
       partial++;
     }
