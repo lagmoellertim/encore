@@ -1,0 +1,428 @@
+//! Click and pop regression tests (bd-p2.33). Each scenario is ignored until the subtask that
+//! fixes it lands; that subtask removes its `#[ignore]`. Run them all with `--include-ignored`.
+//!
+//! Each scenario renders the offline engine in callback-sized buffers, changes something between
+//! buffers the way the app does (start, pause, seek, key change, preview switch, UI sound...), and
+//! checks the output for clicks.
+//!
+//! A click is a sudden change of slope. The test signals are sines, whose second difference
+//! `x[n] - 2x[n-1] + x[n-2]` stays below `A * (2*pi*f/sr)^2` (about 0.002 for the signals here),
+//! while a step or a cut of the same signal is two orders of magnitude larger. Smooth fades of a
+//! few milliseconds stay far below the limit.
+
+use karaoke_audio::{
+    open_audio_streams_from_raw, AudioEngine, RawSongAudio, SongSession, StreamingAudio, UiSoundKind,
+};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
+
+const SR: u32 = 48_000;
+/// Frames per render call, like a typical CoreAudio buffer.
+const BLOCK: usize = 256;
+/// Largest second difference allowed in the output.
+const CLICK_LIMIT: f32 = 0.02;
+
+fn sine(freq: f32, amp: f32, seconds: f32, sr: u32) -> Vec<f32> {
+    let frames = (seconds * sr as f32) as usize;
+    let mut out = Vec::with_capacity(frames * 2);
+    for i in 0..frames {
+        let v = (i as f32 * freq * std::f32::consts::TAU / sr as f32).sin() * amp;
+        out.push(v);
+        out.push(v);
+    }
+    out
+}
+
+fn stream(samples: Vec<f32>, sr: u32) -> StreamingAudio {
+    let frames = samples.len() / 2;
+    StreamingAudio {
+        sample_rate: sr,
+        samples: Arc::new(parking_lot::RwLock::new(samples)),
+        decoded_frames: Arc::new(AtomicUsize::new(frames)),
+        is_finished: Arc::new(AtomicBool::new(true)),
+        total_frames: Arc::new(AtomicUsize::new(frames)),
+    }
+}
+
+/// Collects everything the engine renders.
+struct Tape {
+    engine: Arc<AudioEngine>,
+    out: Vec<f32>,
+}
+
+impl Tape {
+    fn new(engine: Arc<AudioEngine>) -> Self {
+        Self { engine, out: Vec::new() }
+    }
+
+    fn render_ms(&mut self, ms: f32) {
+        let frames = (ms / 1000.0 * SR as f32) as usize;
+        let mut buf = vec![0.0f32; BLOCK * 2];
+        let mut done = 0;
+        while done < frames {
+            let n = BLOCK.min(frames - done);
+            self.engine.render_samples(&mut buf[..n * 2]);
+            self.out.extend_from_slice(&buf[..n * 2]);
+            done += n;
+        }
+    }
+
+    /// The worst second difference and the frame it is at.
+    fn worst(&self) -> (f32, usize) {
+        let mut worst = (0.0f32, 0usize);
+        for ch in 0..2 {
+            let x: Vec<f32> = self.out.iter().skip(ch).step_by(2).copied().collect();
+            for n in 2..x.len() {
+                let d = (x[n] - 2.0 * x[n - 1] + x[n - 2]).abs();
+                if d > worst.0 {
+                    worst = (d, n);
+                }
+            }
+        }
+        worst
+    }
+
+    fn peak(&self) -> f32 {
+        self.out.iter().fold(0.0f32, |a, v| a.max(v.abs()))
+    }
+
+    fn assert_click_free(&self, what: &str) {
+        assert!(self.out.iter().all(|v| v.is_finite()), "{what}: output is not finite");
+        let (d, at) = self.worst();
+        assert!(
+            d < CLICK_LIMIT,
+            "{what}: click of {d:.4} at {:.1} ms (limit {CLICK_LIMIT})",
+            at as f32 * 1000.0 / SR as f32
+        );
+    }
+
+    /// Mean absolute level over the last `ms` rendered.
+    fn level_of_last_ms(&self, ms: f32) -> f32 {
+        let n = ((ms / 1000.0 * SR as f32) as usize * 2).min(self.out.len());
+        let tail = &self.out[self.out.len() - n..];
+        tail.iter().map(|v| v.abs()).sum::<f32>() / n.max(1) as f32
+    }
+}
+
+fn engine() -> Arc<AudioEngine> {
+    AudioEngine::new_offline(SR, None)
+}
+
+fn song(freq: f32, seconds: f32) -> Arc<SongSession> {
+    Arc::new(SongSession::new(stream(sine(freq, 0.5, seconds, SR), SR), None, 0.0, 0.0))
+}
+
+#[test]
+#[ignore = "fails until bd-p2.33.1"]
+fn song_starts_mid_waveform_without_a_pop() {
+    let engine = engine();
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(20.0);
+    // 5.3 ms into a 440 Hz sine is near a peak.
+    let session = Arc::new(SongSession::new(stream(sine(440.0, 0.5, 4.0, SR), SR), None, 0.0, 5.3));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    tape.render_ms(200.0);
+    tape.assert_click_free("start");
+    assert!(tape.level_of_last_ms(50.0) > 0.2, "song is audible after its fade-in");
+}
+
+#[test]
+#[ignore = "fails until bd-p2.33.1"]
+fn pause_and_resume_without_a_pop() {
+    let engine = engine();
+    let session = song(440.0, 4.0);
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(200.0);
+
+    session.pause();
+    tape.render_ms(100.0);
+    assert!(tape.level_of_last_ms(50.0) < 1e-4, "paused is silent");
+    let paused_at = session.current_frame.load(Ordering::Relaxed);
+    tape.render_ms(100.0);
+    assert_eq!(session.current_frame.load(Ordering::Relaxed), paused_at, "the playhead stops once faded out");
+
+    session.play();
+    tape.render_ms(200.0);
+    tape.assert_click_free("pause/resume");
+    assert!(tape.level_of_last_ms(50.0) > 0.2);
+}
+
+#[test]
+#[ignore = "fails until bd-p2.33.1"]
+fn seek_while_playing_without_a_pop() {
+    let engine = engine();
+    let session = song(440.0, 4.0);
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(150.0);
+    session.seek(2_000.7);
+    tape.render_ms(150.0);
+    tape.assert_click_free("seek");
+    let pos = session.get_position_ms();
+    assert!((2_100.0..2_200.0).contains(&pos), "seek lands: position {pos} ms");
+}
+
+#[test]
+#[ignore = "fails until bd-p2.33.1"]
+fn detach_while_playing_without_a_pop() {
+    let engine = engine();
+    let session = song(440.0, 4.0);
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(150.0);
+    session.pause();
+    engine.detach_song();
+    tape.render_ms(100.0);
+    tape.assert_click_free("stop");
+    assert!(tape.level_of_last_ms(30.0) < 1e-4);
+}
+
+#[test]
+#[ignore = "fails until bd-p2.33.1"]
+fn switching_songs_crossfades_without_a_pop() {
+    let engine = engine();
+    let first = song(440.0, 4.0);
+    first.play();
+    engine.attach_song(Arc::clone(&first));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    // Not a whole number of cycles, so the first song is cut mid-waveform.
+    tape.render_ms(151.3);
+    let second = song(330.0, 4.0);
+    second.play();
+    engine.attach_song(second);
+    tape.render_ms(200.0);
+    tape.assert_click_free("song switch");
+}
+
+fn raw_song(freq: f32) -> RawSongAudio {
+    RawSongAudio { sample_rate: SR, backing: Arc::new(sine(freq, 0.5, 6.0, SR)), vocals: None }
+}
+
+#[test]
+#[ignore = "fails until bd-p2.33.1"]
+fn key_change_while_playing_crossfades_without_a_pop() {
+    let engine = engine();
+    let raw = raw_song(440.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 0, 0.0);
+    let session = Arc::new(SongSession::new(b, v, 0.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(1_000.0);
+
+    let (b, v) = open_audio_streams_from_raw(&raw, 3, session.get_position_ms());
+    engine.attach_song(Arc::new(session.with_audio(b, v)));
+    tape.render_ms(400.0);
+    tape.assert_click_free("key change while playing");
+    assert!(tape.level_of_last_ms(50.0) > 0.2, "transposed song is audible");
+}
+
+#[test]
+#[ignore = "fails until bd-p2.33.1"]
+fn key_change_while_paused_then_resume_without_a_pop() {
+    let engine = engine();
+    let raw = raw_song(440.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 0, 0.0);
+    let session = Arc::new(SongSession::new(b, v, 0.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(1_000.0);
+
+    // What Sing's resume does: pause, seek back, change key, play.
+    session.pause();
+    tape.render_ms(100.0);
+    session.seek(500.3);
+    let (b, v) = open_audio_streams_from_raw(&raw, -2, session.get_position_ms());
+    let retuned = Arc::new(session.with_audio(b, v));
+    engine.attach_song(Arc::clone(&retuned));
+    tape.render_ms(50.0);
+    retuned.play();
+    tape.render_ms(300.0);
+    tape.assert_click_free("key change while paused");
+}
+
+#[test]
+#[ignore = "fails until bd-p2.33.3"]
+fn decoder_underrun_fades_instead_of_cracking() {
+    let engine = engine();
+    let samples = sine(440.0, 0.5, 4.0, SR);
+    let backing = stream(samples, SR);
+    // Only the first 300 ms are "decoded" so far.
+    backing.decoded_frames.store(SR as usize * 3 / 10, Ordering::Release);
+    backing.is_finished.store(false, Ordering::Release);
+    let decoded = Arc::clone(&backing.decoded_frames);
+    let finished = Arc::clone(&backing.is_finished);
+    let session = Arc::new(SongSession::new(backing, None, 0.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(500.0);
+    decoded.store(SR as usize * 4, Ordering::Release);
+    finished.store(true, Ordering::Release);
+    tape.render_ms(300.0);
+    tape.assert_click_free("underrun");
+    assert!(tape.level_of_last_ms(50.0) > 0.2, "playback resumes after the stall");
+}
+
+#[test]
+#[ignore = "fails until bd-p2.33.4"]
+fn master_and_vocal_level_changes_are_smooth() {
+    let engine = engine();
+    let backing = stream(sine(440.0, 0.4, 4.0, SR), SR);
+    let vocals = stream(sine(660.0, 0.4, 4.0, SR), SR);
+    let session = Arc::new(SongSession::new(backing, Some(vocals), 1.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(150.0);
+    engine.set_master_gain(0.2);
+    tape.render_ms(100.0);
+    engine.set_master_gain(1.0);
+    tape.render_ms(100.0);
+    session.set_vocal_volume(0.0);
+    tape.render_ms(100.0);
+    session.set_vocal_volume(1.0);
+    tape.render_ms(100.0);
+    tape.assert_click_free("level changes");
+}
+
+#[test]
+#[ignore = "fails until bd-p2.33.4"]
+fn mute_still_reaches_exact_silence() {
+    let engine = engine();
+    let session = song(440.0, 4.0);
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(100.0);
+    engine.set_master_gain(0.0);
+    tape.render_ms(100.0);
+    tape.assert_click_free("mute");
+    let tail = &tape.out[tape.out.len() - 960..];
+    assert!(tail.iter().all(|&v| v == 0.0), "muted output is exactly zero");
+}
+
+#[test]
+#[ignore = "fails until bd-p2.33.5"]
+fn ui_sounds_start_and_steal_voices_without_a_click() {
+    let engine = engine();
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(10.0);
+    engine.play_ui_sound(UiSoundKind::Navigate);
+    tape.render_ms(30.0);
+    tape.assert_click_free("navigate sound");
+
+    let mut tape = Tape::new(Arc::clone(&engine));
+    // Holding a direction: more presses than voices.
+    for _ in 0..6 {
+        engine.play_ui_sound(UiSoundKind::Start);
+        tape.render_ms(6.0);
+    }
+    tape.render_ms(50.0);
+    // Overlapping UI sounds sum; only check for cuts, not their designed attack.
+    let (d, _) = tape.worst();
+    assert!(d < 0.1, "voice stealing cut a sound: {d:.4}");
+}
+
+fn write_wav(path: &std::path::Path, samples: &[f32], sr: u32) {
+    let data_len = (samples.len() * 2) as u32;
+    let mut w = Vec::with_capacity(44 + data_len as usize);
+    w.extend_from_slice(b"RIFF");
+    w.extend_from_slice(&(36 + data_len).to_le_bytes());
+    w.extend_from_slice(b"WAVEfmt ");
+    w.extend_from_slice(&16u32.to_le_bytes());
+    w.extend_from_slice(&1u16.to_le_bytes());
+    w.extend_from_slice(&2u16.to_le_bytes());
+    w.extend_from_slice(&sr.to_le_bytes());
+    w.extend_from_slice(&(sr * 4).to_le_bytes());
+    w.extend_from_slice(&4u16.to_le_bytes());
+    w.extend_from_slice(&16u16.to_le_bytes());
+    w.extend_from_slice(b"data");
+    w.extend_from_slice(&data_len.to_le_bytes());
+    for &s in samples {
+        w.extend_from_slice(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+    }
+    std::fs::write(path, w).unwrap();
+}
+
+fn temp_wavs(tag: &str, freqs: &[f32]) -> Vec<String> {
+    let dir = std::env::temp_dir().join(format!("aura_declick_{tag}_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    freqs
+        .iter()
+        .map(|&f| {
+            let p = dir.join(format!("{f}.wav"));
+            write_wav(&p, &sine(f, 0.8, 5.0, SR), SR);
+            p.to_string_lossy().to_string()
+        })
+        .collect()
+}
+
+#[test]
+#[ignore = "fails until bd-p2.33.5"]
+fn browsing_previews_quickly_without_a_click() {
+    let engine = engine();
+    let files = temp_wavs("browse", &[440.0, 330.0, 550.0, 392.0]);
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(10.0);
+    // Faster than the 300 ms fade-out: each switch overtakes a preview that is still fading.
+    for f in &files {
+        engine.preview_play(f.clone(), None, Some(1_000.3), None, None).unwrap();
+        tape.render_ms(40.0);
+    }
+    engine.preview_stop();
+    tape.render_ms(400.0);
+    tape.assert_click_free("preview browsing");
+    assert!(tape.level_of_last_ms(30.0) < 1e-4, "stopped preview is silent");
+}
+
+#[test]
+fn preview_key_change_without_a_click() {
+    let engine = engine();
+    let files = temp_wavs("retune", &[440.0]);
+    let mut tape = Tape::new(Arc::clone(&engine));
+    engine.preview_play(files[0].clone(), None, Some(500.0), None, None).unwrap();
+    tape.render_ms(300.0);
+    engine.preview_set_key(2).unwrap();
+    tape.render_ms(500.0);
+    engine.preview_set_key(-1).unwrap();
+    tape.render_ms(500.0);
+    tape.assert_click_free("preview key change");
+}
+
+#[test]
+#[ignore = "fails until bd-p2.33.6"]
+fn loud_songs_are_limited_below_full_scale() {
+    let engine = engine();
+    // A song mastered hot, played at full vocal level: well past full scale before the master.
+    let backing = stream(sine(220.0, 0.9, 3.0, SR), SR);
+    let vocals = stream(sine(330.0, 0.9, 3.0, SR), SR);
+    let session = Arc::new(SongSession::new(backing, Some(vocals), 1.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(1_000.0);
+    assert!(tape.peak() <= 0.90, "peak {} is above the -1 dBFS ceiling", tape.peak());
+    tape.assert_click_free("limiter");
+}
+
+#[test]
+#[ignore = "fails until bd-p2.33.6"]
+fn quiet_songs_pass_the_master_untouched() {
+    let engine = engine();
+    let session = Arc::new(SongSession::new(stream(sine(440.0, 0.85, 2.0, SR), SR), None, 0.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(500.0);
+    // A 0.85 sine is below the -1 dBFS ceiling and must come out at its own level, unshaped.
+    let peak = tape.out[tape.out.len() - 4_800..].iter().fold(0.0f32, |a, v| a.max(v.abs()));
+    assert!((peak - 0.85).abs() < 0.002, "0.85 sine came out at {peak}");
+}
