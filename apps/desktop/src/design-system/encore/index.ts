@@ -17,5 +17,6 @@ export * from './logic';
 export * from './names';
 export * from './song';
 export * from './stage';
+export * from './valueEdit';
 export { useInputDevice } from '../../input';
 export type { MicColor, MicNumber } from '../lib';
