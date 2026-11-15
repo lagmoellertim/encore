@@ -283,12 +283,13 @@ export interface SettingRowProps {
   adjusting?: boolean;
   onFocus?: () => void;
   onClick?: () => void;
+  onPointerEnter?: () => void;
   children?: ReactNode;
   className?: string;
 }
 
 /** A settings row: the label left, one control (Slider, Picker, Toggle, Stepper) right; or an action or a row that opens a page. */
-export function SettingRow({ label, sub, lead, icon, detail, opens, action, tone = 'default', dimmed, focused, adjusting, onFocus, onClick, children, className }: SettingRowProps) {
+export function SettingRow({ label, sub, lead, icon, detail, opens, action, tone = 'default', dimmed, focused, adjusting, onFocus, onClick, onPointerEnter, children, className }: SettingRowProps) {
   const effectiveLead = lead ?? (action && icon ? <span className="enck-row-icon"><Icon name={icon} size={24} /></span> : null);
   const click = () => {
     onFocus?.();
@@ -299,6 +300,7 @@ export function SettingRow({ label, sub, lead, icon, detail, opens, action, tone
       className={cx('enck-row', action && 'is-action', tone === 'danger' && 'is-danger', dimmed && 'is-dimmed', focused && 'is-focus', adjusting && 'is-adjusting', className)}
       {...focusAttrs(focused)}
       onClick={click}
+      onPointerEnter={onPointerEnter}
     >
       {effectiveLead ? <div className="enck-row-lead">{effectiveLead}</div> : null}
       <button
@@ -462,6 +464,7 @@ export function Stepper({
   step = 1,
   onChange,
   format,
+  sub,
   label,
   adjusting,
   className,
@@ -472,6 +475,7 @@ export function Stepper({
   step?: number;
   onChange?: (value: number) => void;
   format?: (value: number) => string;
+  sub?: ReactNode;
   label?: string;
   focused?: boolean;
   adjusting?: boolean;
@@ -485,7 +489,10 @@ export function Stepper({
       <button type="button" className="enc-btn enck-step" aria-label={`Lower ${label || 'value'}`} disabled={v <= min} onClick={() => set(v - step)}>
         −
       </button>
-      <span className="enck-value">{shown}</span>
+      <span className="enck-value">
+        <span>{shown}</span>
+        {sub ? <small className="enck-value-sub">{sub}</small> : null}
+      </span>
       <button type="button" className="enc-btn enck-step" aria-label={`Raise ${label || 'value'}`} disabled={v >= max} onClick={() => set(v + step)}>
         +
       </button>

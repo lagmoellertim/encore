@@ -801,10 +801,28 @@ E
         },
       },
       {
+        name: 'sing-pause-adjust-key',
+        act: async () => {
+          // Down to Key (row index 2), Enter starts adjusting, Right x2 sets key to +2
+          await tools.press({ keys: ['ArrowDown', 'ArrowDown'], delay_ms: 80 });
+          await tools.press({ keys: ['Enter'], delay_ms: 80 });
+          await tools.press({ keys: ['ArrowRight', 'ArrowRight'], delay_ms: 80 });
+          await sleep(500);
+        },
+      },
+      {
+        name: 'sing-pause-key-adjusted',
+        act: async () => {
+          // Enter finishes adjustment
+          await tools.press({ keys: ['Enter'], delay_ms: 80 });
+          await sleep(500);
+        },
+      },
+      {
         name: 'sing-confirm-restart',
         act: async () => {
-          // Focus 'Restart song' and confirm
-          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          // Up to 'Restart song' (row index 1) and confirm
+          await tools.press({ keys: ['ArrowUp'], delay_ms: 80 });
           await tools.press({ keys: ['Enter'], delay_ms: 80 });
           await sleep(500);
         },

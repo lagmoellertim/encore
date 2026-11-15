@@ -1,25 +1,30 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAction } from '../../input';
 import type { SingSongSummary } from './singModel';
 import type { AutoPauseState } from './singSource';
-import { cx, Hint } from '../../design-system/encore';
+import {
+  SettingRow,
+  Stepper,
+  Slider,
+  Hint,
+  type Hint as HintItem,
+  useValueEdit,
+  adjustHints,
+} from '../../design-system/encore';
 
 /*
- * The pause menu in Encore's language (2026-11-14). The items, confirmations, auto-pause dialogs and input are
- * the earlier menu's: Resume, Restart song, Key, Guide vocal (with a vocal track), End song, Quit to library. The look is
- * Encore's: the song dims under a warm veil, the menu is a column of pills, the focused one ivory, and Key and
- * Guide vocal are the − value + rows of Get Ready.
+ * The pause menu in Encore's language (doc-26).
+ * The items, confirmations, auto-pause dialogs and input are:
+ * Resume, Restart song, Key, Guide vocal (with a vocal track), End song, Quit to library.
+ * Key and Guide vocal use the kit's Stepper and Slider with edit mode.
+ * SettingRow rows with ring focus under the title and song line.
  */
 
 type Mode = 'pause' | 'confirmRestart' | 'confirmQuit' | 'autoMic' | 'autoOut';
 
-interface Item {
-  label: string;
-  primary?: boolean;
-  /** A row that changes a value with ◀ ▶ instead of being picked. */
-  value?: { text: ReactNode; sub?: string; dec: () => void; inc: () => void; canDec: boolean; canInc: boolean };
-  onPick?: () => void;
-}
+type PauseItem =
+  | { kind: 'action'; id: string; label: string; primary?: boolean; onPick: () => void }
+  | { kind: 'value'; id: 'key' | 'vocal'; label: string };
 
 export interface SingPauseProps {
   summary: SingSongSummary;
@@ -33,8 +38,6 @@ export interface SingPauseProps {
   onQuit: () => void;
   onGuideVocalChange: (vol: number) => void;
 }
-
-const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
 export function SingPause({
   summary,
@@ -59,7 +62,12 @@ export function SingPause({
   const [focus, setFocus] = useState(0);
   const [key, setKey] = useState(keyShift);
   const [vol, setVol] = useState(Math.round(initialVocalVolume * 100));
-  useEffect(() => setFocus(0), [mode]);
+  const { adjusting, begin, finish, cancel } = useValueEdit<number>();
+
+  useEffect(() => {
+    setFocus(0);
+    finish();
+  }, [mode, finish]);
 
   const changeVol = useCallback(
     (pct: number) => {
@@ -69,21 +77,46 @@ export function SingPause({
     },
     [onGuideVocalChange]
   );
-  const resume = useCallback(() => onResume(key), [onResume, key]);
-  const back = useCallback(() => (mode === 'confirmRestart' || mode === 'confirmQuit' ? setMode('pause') : resume()), [mode, resume]);
 
-  const { title, subtitle, items } = useMemo((): { title: string; subtitle: string | null; items: Item[] } => {
+  const resume = useCallback(() => {
+    onResume(key);
+  }, [onResume, key]);
+
+  const back = useCallback(() => {
+    if (adjusting) {
+      const id = adjusting.id;
+      const was = cancel();
+      if (was !== undefined) {
+        if (id === 'key') setKey(was);
+        else if (id === 'vocal') changeVol(was);
+      }
+      return;
+    }
+    if (mode === 'confirmRestart' || mode === 'confirmQuit') {
+      setMode('pause');
+    } else {
+      resume();
+    }
+  }, [adjusting, cancel, mode, resume, changeVol]);
+
+  const { title, subtitle, items } = useMemo((): { title: string; subtitle: string | null; items: PauseItem[] } => {
     if (mode === 'confirmQuit')
       return {
         title: 'Quit without saving scores?',
         subtitle: null,
-        items: [{ label: 'Keep singing', primary: true, onPick: () => setMode('pause') }, { label: 'Quit to library', onPick: onQuit }],
+        items: [
+          { kind: 'action', id: 'keep', label: 'Keep singing', primary: true, onPick: () => setMode('pause') },
+          { kind: 'action', id: 'quit', label: 'Quit to library', onPick: onQuit },
+        ],
       };
     if (mode === 'confirmRestart')
       return {
         title: 'Restart the song?',
         subtitle: 'Scores so far are lost.',
-        items: [{ label: 'Keep singing', primary: true, onPick: () => setMode('pause') }, { label: 'Restart song', onPick: onRestart }],
+        items: [
+          { kind: 'action', id: 'keep', label: 'Keep singing', primary: true, onPick: () => setMode('pause') },
+          { kind: 'action', id: 'restart', label: 'Restart song', onPick: onRestart },
+        ],
       };
     if (mode === 'autoMic') {
       const isBack = autoPauseState?.type === 'mic' && autoPauseState.isBack;
@@ -91,60 +124,89 @@ export function SingPause({
       return {
         title: isBack ? `Mic ${mic} is back` : `Mic ${mic} disconnected`,
         subtitle: isBack ? `Scoring continues on Mic ${mic}.` : 'Plug it back in or continue without it.',
-        items: [{ label: isBack ? 'Continue' : `Continue without Mic ${mic}`, primary: true, onPick: resume }, { label: 'End song', onPick: onEndSong }],
+        items: [
+          { kind: 'action', id: 'continue', label: isBack ? 'Continue' : `Continue without Mic ${mic}`, primary: true, onPick: resume },
+          { kind: 'action', id: 'end', label: 'End song', onPick: onEndSong },
+        ],
       };
     }
     if (mode === 'autoOut')
       return {
         title: 'No sound output',
         subtitle: 'The speakers or TV stopped responding. Check the connection, then try again.',
-        items: [{ label: 'Try again', primary: true, onPick: resume }, { label: 'End song', onPick: onEndSong }],
+        items: [
+          { kind: 'action', id: 'tryAgain', label: 'Try again', primary: true, onPick: resume },
+          { kind: 'action', id: 'end', label: 'End song', onPick: onEndSong },
+        ],
       };
-    const list: Item[] = [
-      { label: 'Resume', primary: true, onPick: resume },
-      { label: 'Restart song', onPick: () => setMode('confirmRestart') },
-      {
-        label: 'Key',
-        value: {
-          text: signed(key),
-          sub: key === keyShift ? undefined : 'on resume',
-          dec: () => setKey((k) => Math.max(-6, k - 1)),
-          inc: () => setKey((k) => Math.min(6, k + 1)),
-          canDec: key > -6,
-          canInc: key < 6,
-        },
-      },
+    const list: PauseItem[] = [
+      { kind: 'action', id: 'resume', label: 'Resume', primary: true, onPick: resume },
+      { kind: 'action', id: 'restart', label: 'Restart song', onPick: () => setMode('confirmRestart') },
+      { kind: 'value', id: 'key', label: 'Key' },
     ];
-    if (hasVocals)
-      list.push({
-        label: 'Guide vocal',
-        value: {
-          text: `${vol}%`,
-          dec: () => changeVol(vol - 10),
-          inc: () => changeVol(vol + 10),
-          canDec: vol > 0,
-          canInc: vol < 100,
-        },
-      });
-    list.push({ label: 'End song', onPick: onEndSong }, { label: 'Quit to library', onPick: () => setMode('confirmQuit') });
+    if (hasVocals) {
+      list.push({ kind: 'value', id: 'vocal', label: 'Guide vocal' });
+    }
+    list.push(
+      { kind: 'action', id: 'end', label: 'End song', onPick: onEndSong },
+      { kind: 'action', id: 'quit', label: 'Quit to library', onPick: () => setMode('confirmQuit') }
+    );
     return { title: 'Paused', subtitle: `${summary.title} · ${summary.artist}`, items: list };
-  }, [mode, autoPauseState, key, keyShift, vol, hasVocals, summary, resume, changeVol, onRestart, onEndSong, onQuit]);
+  }, [mode, autoPauseState, hasVocals, summary, resume, onRestart, onEndSong, onQuit]);
 
   const scope = 'sing-pause';
   useAction(
     'move',
     (dir) => {
-      const item = items[focus];
+      if (adjusting) {
+        if (dir === 'left' || dir === 'right') {
+          const delta = dir === 'left' ? -1 : 1;
+          if (adjusting.id === 'key') {
+            setKey((k) => Math.max(-6, Math.min(6, k + delta)));
+          } else if (adjusting.id === 'vocal') {
+            changeVol(vol + delta * 10);
+          }
+        }
+        return;
+      }
       if (dir === 'up') setFocus((f) => Math.max(0, f - 1));
       else if (dir === 'down') setFocus((f) => Math.min(items.length - 1, f + 1));
-      else if (dir === 'left') item?.value?.dec();
-      else if (dir === 'right') item?.value?.inc();
     },
     { scope }
   );
-  useAction('confirm', () => items[focus]?.onPick?.(), { scope });
+
+  useAction(
+    'confirm',
+    () => {
+      const item = items[focus];
+      if (!item) return;
+      if (item.kind === 'value') {
+        if (adjusting) {
+          finish();
+        } else {
+          begin(item.id, item.id === 'key' ? key : vol);
+        }
+        return;
+      }
+      item.onPick();
+    },
+    { scope }
+  );
+
   useAction('back', back, { scope });
-  useAction('menu', () => mode === 'pause' && resume(), { scope });
+
+  useAction(
+    'menu',
+    () => {
+      if (mode === 'pause') {
+        if (adjusting) {
+          finish();
+        }
+        resume();
+      }
+    },
+    { scope }
+  );
 
   // Space and P resume from the pause menu, taken before the router maps Space to confirm (as in the game).
   useEffect(() => {
@@ -152,15 +214,41 @@ export function SingPause({
       if (mode === 'pause' && (e.key === ' ' || e.key === 'p' || e.key === 'P')) {
         e.preventDefault();
         e.stopImmediatePropagation();
+        if (adjusting) {
+          finish();
+        }
         resume();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [mode, resume]);
+  }, [mode, resume, adjusting, finish]);
 
-  const onValue = Boolean(items[focus]?.value);
-  const confirming = mode === 'confirmRestart' || mode === 'confirmQuit';
+  const currentItem = items[focus];
+  const hints: HintItem[] = useMemo(() => {
+    if (adjusting) {
+      return adjustHints();
+    }
+    const confirming = mode === 'confirmRestart' || mode === 'confirmQuit';
+    const backLabel = confirming ? 'Cancel' : 'Resume';
+    if (currentItem?.kind === 'value') {
+      return [
+        { action: 'confirm', label: 'Adjust' },
+        { action: 'back', label: backLabel },
+      ];
+    }
+    const confirmLabel =
+      mode === 'autoMic' || mode === 'autoOut'
+        ? currentItem?.primary ? 'Continue' : 'Select'
+        : 'Select';
+    if (mode === 'autoMic' || mode === 'autoOut') {
+      return [{ action: 'confirm', label: confirmLabel, main: true }];
+    }
+    return [
+      { action: 'confirm', label: confirmLabel, main: true },
+      { action: 'back', label: backLabel },
+    ];
+  }, [adjusting, currentItem, mode]);
 
   return (
     <div className="encs-pause" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.target === e.currentTarget && back()}>
@@ -169,43 +257,84 @@ export function SingPause({
           <h2>{title}</h2>
           {subtitle ? <p>{subtitle}</p> : null}
         </header>
-        <ul>
-          {items.map((it, i) => (
-            <li key={it.label}>
-              {it.value ? (
-                <div className={cx('encs-pause-item is-value', i === focus && 'is-focus')} {...(i === focus ? { 'data-focus': '' } : {})} onPointerEnter={() => setFocus(i)}>
-                  <span className="encs-pause-label">{it.label}</span>
-                  <button type="button" className="enc-btn encs-pause-step" aria-label={`Lower ${it.label}`} disabled={!it.value.canDec} onClick={it.value.dec}>
-                    −
-                  </button>
-                  <span className="encs-pause-value">
-                    <b>{it.value.text}</b>
-                    {it.value.sub ? <small>{it.value.sub}</small> : null}
-                  </span>
-                  <button type="button" className="enc-btn encs-pause-step" aria-label={`Raise ${it.label}`} disabled={!it.value.canInc} onClick={it.value.inc}>
-                    +
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className={cx('enc-btn encs-pause-item', it.primary && 'is-primary', i === focus && 'is-focus')}
-                  {...(i === focus ? { 'data-focus': '' } : {})}
-                  onPointerEnter={() => setFocus(i)}
-                  onClick={it.onPick}
+        <div className="encs-pause-rows">
+          {items.map((it, i) => {
+            const focused = i === focus;
+            const isAdjusting = adjusting?.id === it.id;
+            if (it.kind === 'value') {
+              if (it.id === 'key') {
+                return (
+                  <SettingRow
+                    key="key"
+                    label="Key"
+                    focused={focused}
+                    adjusting={isAdjusting}
+                    className="encs-pause-item"
+                    onPointerEnter={() => !adjusting && setFocus(i)}
+                    onClick={() => {
+                      if (adjusting) finish();
+                      else begin('key', key);
+                    }}
+                  >
+                    <Stepper
+                      label="Key"
+                      value={key}
+                      min={-6}
+                      max={6}
+                      step={1}
+                      sub={key !== keyShift ? 'on resume' : undefined}
+                      adjusting={isAdjusting}
+                      onChange={(k) => setKey(k)}
+                    />
+                  </SettingRow>
+                );
+              }
+              return (
+                <SettingRow
+                  key="vocal"
+                  label="Guide vocal"
+                  focused={focused}
+                  adjusting={isAdjusting}
+                  className="encs-pause-item"
+                  onPointerEnter={() => !adjusting && setFocus(i)}
+                  onClick={() => {
+                    if (adjusting) finish();
+                    else begin('vocal', vol);
+                  }}
                 >
-                  {it.label}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+                  <Slider
+                    label="Guide vocal"
+                    value={vol}
+                    min={0}
+                    max={100}
+                    step={10}
+                    format={(v) => `${v}%`}
+                    adjusting={isAdjusting}
+                    onChange={(v) => changeVol(v)}
+                  />
+                </SettingRow>
+              );
+            }
+            return (
+              <SettingRow
+                key={it.label}
+                label={it.label}
+                action
+                focused={focused}
+                className="encs-pause-item"
+                onPointerEnter={() => !adjusting && setFocus(i)}
+                onClick={it.onPick}
+              />
+            );
+          })}
+        </div>
       </div>
       <footer className="enc-hints encs-pause-hints">
         <div />
         <div>
-          {onValue ? <Hint action="move" label="Change" /> : <Hint action="confirm" label="Select" main />}
-          {mode === 'autoMic' || mode === 'autoOut' ? null : <Hint action="back" label={confirming ? 'Cancel' : 'Resume'} />}
+          {hints.map((h, i) => (
+            <Hint key={i} action={h.action ?? 'confirm'} label={h.label} />
+          ))}
         </div>
       </footer>
     </div>
