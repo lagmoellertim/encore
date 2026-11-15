@@ -185,7 +185,7 @@ export function GetReadyCard({
       <div className="encg-controls">
         <div className="encg-adjust">
           <div
-            className={cx('encg-setting', focused === 'key' && !adjustingKey && 'is-focus')}
+            className={cx('encg-setting', focused === 'key' && !adjustingKey && 'is-focus', adjustingKey && 'is-adjusting')}
             {...(focused === 'key' && !adjustingKey ? { 'data-focus': '' } : {})}
             onClick={() => onFocusKey?.()}
           >
@@ -203,7 +203,7 @@ export function GetReadyCard({
           </div>
           {hasVocalTrack ? (
             <div
-              className={cx('encg-setting', focused === 'vocals' && !adjustingVocals && 'is-focus')}
+              className={cx('encg-setting', focused === 'vocals' && !adjustingVocals && 'is-focus', adjustingVocals && 'is-adjusting')}
               {...(focused === 'vocals' && !adjustingVocals ? { 'data-focus': '' } : {})}
               onClick={() => onFocusVocals?.()}
             >
