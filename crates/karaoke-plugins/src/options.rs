@@ -106,6 +106,9 @@ pub fn load_options_for_plugin(
 }
 
 /// Validate and prepare options to be persisted in SQLite:
+/// - A save may carry only some keys (Settings saves each change on its own, doc-32): a missing key keeps its
+///   stored value, or its default when none is stored. `required` only refuses an empty value that is given,
+///   so two required options can be filled in one after the other.
 /// - Validates types, required fields, choices against manifest
 /// - Emits error messages "Fill in <label>" and "Choose <label>"
 /// - For password:
@@ -122,6 +125,12 @@ pub fn prepare_options_for_save(
     for spec in &manifest.options {
         let key = &spec.key;
         let label = &spec.label;
+
+        if spec.r#type != OptionType::Password && !input_values.contains_key(key) {
+            let kept = existing_stored.get(key).cloned().unwrap_or_else(|| default_value_for_spec(spec));
+            to_save.insert(key.clone(), kept);
+            continue;
+        }
 
         match spec.r#type {
             OptionType::Password => {
@@ -144,7 +153,7 @@ pub fn prepare_options_for_save(
                     return Err(OptionsError::new(key, format!("Fill in {}", label)));
                 };
 
-                if spec.required && final_pwd.is_empty() {
+                if spec.required && !is_unspecified && final_pwd.is_empty() {
                     return Err(OptionsError::new(key, format!("Fill in {}", label)));
                 }
 

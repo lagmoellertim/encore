@@ -79,6 +79,8 @@ export const commands = {
 	pluginsOptionsGet: (id: string) => typedError<{ [key in string]: Value }, AppError>(__TAURI_INVOKE("plugins_options_get", { id })),
 	pluginsOptionsSet: (id: string, values: { [key in string]: Value }) => typedError<OptionsError | null, AppError>(__TAURI_INVOKE("plugins_options_set", { id, values })),
 	pluginsOpenFolder: () => typedError<null, AppError>(__TAURI_INVOKE("plugins_open_folder")),
+	/**  Install plugin: the system file dialog, filtered to zips (doc-32). None when cancelled. */
+	pluginsPickZip: () => typedError<string | null, AppError>(__TAURI_INVOKE("plugins_pick_zip")),
 };
 
 /** Events */

@@ -171,3 +171,42 @@ fn test_password_frontend_masking_and_updating() {
     let plugin_opts3 = load_options_for_plugin(&manifest, &stored3);
     assert_eq!(plugin_opts3.get("token"), Some(&json!("")), "password cleared");
 }
+
+/// Settings saves each change on its own: a save with one key keeps the others, and two required options can be
+/// filled one after the other (doc-32).
+#[test]
+fn test_options_save_one_key_at_a_time() {
+    let manifest = Manifest::parse(OPTIONS_MANIFEST_TOML).expect("parse manifest");
+    let store = Store::open_in_memory().expect("open store");
+
+    let required: Vec<&str> = manifest.options.iter().filter(|o| o.required).map(|o| o.key.as_str()).collect();
+    assert!(required.len() >= 2, "the test manifest has two required options");
+
+    // A change to an optional key saves although the required ones are still empty.
+    let optional = manifest
+        .options
+        .iter()
+        .find(|o| !o.required && o.r#type != karaoke_plugins::OptionType::Password)
+        .expect("an optional option");
+    let optional_value = match optional.r#type {
+        karaoke_plugins::OptionType::Checkbox => json!(true),
+        karaoke_plugins::OptionType::Select => json!(optional.choices.as_ref().unwrap()[0].value),
+        karaoke_plugins::OptionType::Multiselect => json!([optional.choices.as_ref().unwrap()[0].value]),
+        _ => json!("x"),
+    };
+    let mut one = HashMap::new();
+    one.insert(optional.key.clone(), optional_value.clone());
+    save_plugin_options(&store, &manifest, &one).expect("an optional key saves on its own");
+
+    // The first required text saves on its own; the optional value stays.
+    let mut first = HashMap::new();
+    first.insert("username".to_string(), json!("ana"));
+    let after = save_plugin_options(&store, &manifest, &first).expect("username saves before the password");
+    assert_eq!(after.get("username"), Some(&json!("ana")));
+    assert_eq!(after.get(&optional.key), Some(&optional_value));
+
+    // Clearing a required value is still refused.
+    let mut clear = HashMap::new();
+    clear.insert("username".to_string(), json!(""));
+    assert_eq!(save_plugin_options(&store, &manifest, &clear).unwrap_err().message, "Fill in Username");
+}

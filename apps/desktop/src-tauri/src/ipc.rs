@@ -78,6 +78,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::plugins::plugins_options_get,
             commands::plugins::plugins_options_set,
             commands::plugins::plugins_open_folder,
+            commands::plugins::plugins_pick_zip,
         ])
         .events(tauri_specta::collect_events![
             crate::mics::MicPitchEvent,
