@@ -2,6 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 static APP_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+static APP_CACHE_DIR: OnceLock<PathBuf> = OnceLock::new();
+static PLUGINS_ROOT: OnceLock<PathBuf> = OnceLock::new();
 
 /// The one app data folder every subsystem uses (UI sound overrides, debug captures,
 /// library folders). Same location as Tauri's `app_data_dir()`: `<data dir>/<identifier>`.
@@ -37,6 +39,72 @@ pub fn app_data_dir() -> &'static Path {
     APP_DATA_DIR.get_or_init(|| resolve_app_data_dir("com.aurakaraoke.app"))
 }
 
+/// The cache folder for the app (`dirs::cache_dir()` plus identifier; on Windows its cache subfolder).
+/// In debug builds, follows `AURA_DATA_DIR` as `<AURA_DATA_DIR>/cache`.
+pub fn resolve_app_cache_dir(identifier: &str) -> PathBuf {
+    #[cfg(debug_assertions)]
+    if let Some(dir) = debug_data_dir_override(
+        std::env::var("AURA_DATA_DIR").ok(),
+        std::env::var("AURA_LIBRARY_DIR").ok(),
+    ) {
+        return dir.join("cache");
+    }
+
+    #[cfg(windows)]
+    {
+        dirs::cache_dir()
+            .or_else(dirs::data_local_dir)
+            .map(|d| d.join(identifier).join("cache"))
+            .unwrap_or_else(|| PathBuf::from(identifier).join("cache"))
+    }
+    #[cfg(not(windows))]
+    {
+        dirs::cache_dir()
+            .map(|d| d.join(identifier))
+            .unwrap_or_else(|| PathBuf::from(identifier).join("cache"))
+    }
+}
+
+pub fn init_app_cache_dir(identifier: &str) -> &'static Path {
+    APP_CACHE_DIR.get_or_init(|| resolve_app_cache_dir(identifier))
+}
+
+pub fn app_cache_dir() -> &'static Path {
+    APP_CACHE_DIR.get_or_init(|| resolve_app_cache_dir("com.aurakaraoke.app"))
+}
+
+/// The plugins root folder (<app_data_dir>/plugins, on Windows %LOCALAPPDATA%\com.aurakaraoke.app\plugins).
+/// In debug builds, follows `AURA_DATA_DIR` as `<AURA_DATA_DIR>/plugins`.
+pub fn resolve_plugins_root(identifier: &str) -> PathBuf {
+    #[cfg(debug_assertions)]
+    if let Some(dir) = debug_data_dir_override(
+        std::env::var("AURA_DATA_DIR").ok(),
+        std::env::var("AURA_LIBRARY_DIR").ok(),
+    ) {
+        return dir.join("plugins");
+    }
+
+    #[cfg(windows)]
+    {
+        dirs::data_local_dir()
+            .or_else(dirs::cache_dir)
+            .map(|d| d.join(identifier).join("plugins"))
+            .unwrap_or_else(|| PathBuf::from(identifier).join("plugins"))
+    }
+    #[cfg(not(windows))]
+    {
+        resolve_app_data_dir(identifier).join("plugins")
+    }
+}
+
+pub fn init_plugins_root(identifier: &str) -> &'static Path {
+    PLUGINS_ROOT.get_or_init(|| resolve_plugins_root(identifier))
+}
+
+pub fn plugins_root() -> &'static Path {
+    PLUGINS_ROOT.get_or_init(|| resolve_plugins_root("com.aurakaraoke.app"))
+}
+
 pub fn get_default_user_library_dir() -> PathBuf {
     if let Some(audio) = dirs::audio_dir() {
         audio.join("AuraKaraoke")
@@ -70,6 +138,19 @@ mod tests {
 
         assert_eq!(debug_data_dir_override(None, None), None);
         assert_eq!(debug_data_dir_override(Some(" ".into()), Some(" ".into())), None);
+    }
+
+    #[test]
+    fn test_resolve_app_cache_dir() {
+        let dir = resolve_app_cache_dir("com.test.app");
+        assert!(dir.to_string_lossy().contains("com.test.app"));
+    }
+
+    #[test]
+    fn test_resolve_plugins_root() {
+        let dir = resolve_plugins_root("com.test.app");
+        assert!(dir.to_string_lossy().contains("com.test.app"));
+        assert!(dir.to_string_lossy().contains("plugins"));
     }
 
     #[test]

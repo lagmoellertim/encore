@@ -1,0 +1,351 @@
+//! High-level PluginHost API coordinating registry, storage, and processes.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+use parking_lot::Mutex;
+use serde_json::Value;
+use tokio::sync::broadcast;
+
+use crate::install::{InstallError, ZipInfo};
+use crate::manifest::{resolve_command, Manifest, OptionType};
+use crate::options::OptionsError;
+use crate::process::{Notification, PluginError, PluginProcess, ProcessConfig, ProcessState};
+use crate::registry::{PluginInfo, PluginPaths, PluginRegistry, PluginStatus, RegistryError};
+
+#[derive(Clone)]
+pub struct PluginHost {
+    registry: PluginRegistry,
+    processes: Arc<Mutex<HashMap<String, PluginProcess>>>,
+    /// The last folder scan. doc-31: the host scans at start and on rescan; install, enable and remove refresh it.
+    /// Scanning reads every manifest and hashes every plugin program, so requests never trigger it.
+    scanned: Arc<Mutex<Option<Vec<PluginInfo>>>>,
+    /// A plugin's id whenever its process state changes, for `plugins_changed`.
+    changes: broadcast::Sender<String>,
+}
+
+impl PluginHost {
+    pub fn new(paths: PluginPaths, store: karaoke_store::Store) -> Self {
+        Self::from_registry(PluginRegistry::new(paths, store))
+    }
+
+    pub fn from_registry(registry: PluginRegistry) -> Self {
+        let (changes, _) = broadcast::channel(64);
+        Self {
+            registry,
+            processes: Arc::new(Mutex::new(HashMap::new())),
+            scanned: Arc::new(Mutex::new(None)),
+            changes,
+        }
+    }
+
+    /// Gets a plugin's id each time its process starts, crashes or stops, so the app can send `plugins_changed`.
+    pub fn subscribe_changes(&self) -> broadcast::Receiver<String> {
+        self.changes.subscribe()
+    }
+
+    /// The cached scan, scanning first if there is none.
+    fn scanned(&self) -> Vec<PluginInfo> {
+        let mut cache = self.scanned.lock();
+        if cache.is_none() {
+            *cache = Some(self.registry.scan());
+        }
+        cache.as_ref().cloned().unwrap_or_default()
+    }
+
+    /// Scans the folder again (after install, enable, remove and rescan).
+    fn refresh(&self) {
+        let fresh = self.registry.scan();
+        *self.scanned.lock() = Some(fresh);
+    }
+
+    pub fn registry(&self) -> &PluginRegistry {
+        &self.registry
+    }
+
+    /// List all detected plugins, reflecting current process states.
+    pub fn list(&self) -> Vec<PluginInfo> {
+        let mut plugins = self.scanned();
+        let procs = self.processes.lock().clone();
+
+        for plugin in &mut plugins {
+            if let Some(proc) = procs.get(&plugin.id) {
+                match proc.state() {
+                    ProcessState::Running => {
+                        plugin.state = PluginStatus::Running;
+                    }
+                    ProcessState::Error(err) => {
+                        plugin.state = PluginStatus::Error;
+                        plugin.message = Some(err);
+                    }
+                    ProcessState::Unavailable(err) => {
+                        plugin.state = PluginStatus::Unavailable;
+                        plugin.message = Some(err);
+                    }
+                    ProcessState::Ready => {
+                        // Remains Ready (or Off if disabled)
+                    }
+                }
+            }
+        }
+        plugins
+    }
+
+    /// Rescan plugins folder and clean up any stopped processes that no longer exist.
+    pub async fn rescan(&self) -> Result<(), RegistryError> {
+        self.refresh();
+        // A plugin that is no longer ready (changed by hand, its folder gone, now invalid) stops: doc-31, "Trust".
+        let ready: std::collections::HashSet<String> = self
+            .scanned()
+            .into_iter()
+            .filter(|p| matches!(p.state, PluginStatus::Ready | PluginStatus::Running))
+            .map(|p| p.id)
+            .collect();
+        let stopped: Vec<PluginProcess> = {
+            let mut procs = self.processes.lock();
+            let gone: Vec<String> = procs.keys().filter(|id| !ready.contains(*id)).cloned().collect();
+            gone.into_iter().filter_map(|id| procs.remove(&id)).collect()
+        };
+        for p in stopped {
+            let _ = p.stop().await;
+        }
+        Ok(())
+    }
+
+    /// Inspect a zip file without installing it.
+    pub fn inspect_zip(&self, path: &Path) -> Result<ZipInfo, InstallError> {
+        self.registry.inspect_zip(path)
+    }
+
+    /// Install or update a plugin from a zip file.
+    /// If a process for this plugin is running, stops it first.
+    pub async fn install_zip(&self, path: &Path) -> Result<PluginInfo, InstallError> {
+        let inspect = self.registry.inspect_zip(path)?;
+        let id = inspect.manifest.plugin.id;
+
+        // Stop existing process if running
+        let proc = {
+            let mut procs = self.processes.lock();
+            procs.remove(&id)
+        };
+        if let Some(p) = proc {
+            let _ = p.stop().await;
+        }
+
+        let result = self.registry.install_zip(path);
+        self.refresh();
+        result
+    }
+
+    /// Remove a plugin, stopping its process first and deleting all its files & state.
+    pub async fn remove(&self, id: &str) -> Result<(), InstallError> {
+        let proc = {
+            let mut procs = self.processes.lock();
+            procs.remove(id)
+        };
+        if let Some(p) = proc {
+            let _ = p.stop().await;
+        }
+
+        let result = self.registry.remove(id);
+        self.refresh();
+        result
+    }
+
+    /// Turn a plugin on or off. Turning off stops its process.
+    pub async fn set_enabled(&self, id: &str, on: bool) -> Result<PluginInfo, RegistryError> {
+        if !on {
+            let proc = {
+                let mut procs = self.processes.lock();
+                procs.remove(id)
+            };
+            if let Some(p) = proc {
+                let _ = p.stop().await;
+            }
+        }
+
+        let result = self.registry.set_enabled(id, on);
+        self.refresh();
+        result
+    }
+
+    /// Retrieve frontend-formatted options (passwords masked to `{ set: bool }`).
+    pub fn options(&self, id: &str) -> Result<HashMap<String, Value>, OptionsError> {
+        self.registry.get_options_for_frontend(id)
+    }
+
+    /// Set options for a plugin:
+    /// - Validates and saves options in SQLite database.
+    /// - If the plugin process is running, sends `options/apply` with new unmasked values.
+    /// - If `options/apply` fails, returns the plugin error message (options remain saved in DB).
+    pub async fn set_options(
+        &self,
+        id: &str,
+        values: &HashMap<String, Value>,
+    ) -> Result<(), OptionsError> {
+        // 1. Validate and save to SQLite
+        self.registry.set_options(id, values)?;
+
+        // 2. If running, notify via options/apply
+        let proc = {
+            let procs = self.processes.lock();
+            procs.get(id).cloned()
+        };
+
+        if let Some(p) = proc {
+            let plugin_opts = self.registry.get_options_for_plugin(id)?;
+            let opts_val = serde_json::to_value(plugin_opts).unwrap_or_default();
+            if !p.is_running() {
+                // Stopped (idle or crashed) but kept: its next start must send the new values in `initialize`.
+                p.set_options(opts_val);
+            } else if let Err(e) = p.apply_options(opts_val).await {
+                let msg = match e {
+                    PluginError::Remote { message, .. } => message,
+                    other => other.to_string(),
+                };
+                return Err(OptionsError::general(msg));
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Dispatch a JSON-RPC request to a plugin. Spawns the child process if not already running.
+    pub async fn request(
+        &self,
+        id: &str,
+        method: &str,
+        params: Value,
+        timeout: Option<Duration>,
+    ) -> Result<Value, PluginError> {
+        let plugins = self.list();
+        let info = plugins.iter().find(|p| p.id == id).ok_or(PluginError::NotFound)?;
+
+        match info.state {
+            PluginStatus::Off => return Err(PluginError::Off),
+            PluginStatus::Unavailable => {
+                return Err(PluginError::Unavailable(
+                    info.message.clone().unwrap_or_else(|| "Plugin is unavailable".to_string()),
+                ));
+            }
+            PluginStatus::Error => {
+                return Err(PluginError::Unavailable(
+                    info.message.clone().unwrap_or_else(|| "Plugin is in error state".to_string()),
+                ));
+            }
+            PluginStatus::Ready | PluginStatus::Running => {}
+        }
+
+        let proc = self.get_or_create_process(id)?;
+        proc.request(method, params, timeout).await
+    }
+
+    /// Subscribe to notifications from a plugin.
+    pub fn notifications(&self, id: &str) -> Result<broadcast::Receiver<Notification>, PluginError> {
+        let proc = self.get_or_create_process(id)?;
+        Ok(proc.notifications())
+    }
+
+    /// Stop a single plugin's child process.
+    pub async fn stop(&self, id: &str) -> Result<(), PluginError> {
+        let proc = {
+            let mut procs = self.processes.lock();
+            procs.remove(id)
+        };
+        if let Some(p) = proc {
+            p.stop().await?;
+        }
+        Ok(())
+    }
+
+    /// Stop all running plugin child processes (e.g. on application exit).
+    pub async fn stop_all(&self) {
+        let procs: Vec<PluginProcess> = {
+            let mut map = self.processes.lock();
+            map.drain().map(|(_, p)| p).collect()
+        };
+        for p in procs {
+            let _ = p.stop().await;
+        }
+    }
+
+    fn get_or_create_process(&self, id: &str) -> Result<PluginProcess, PluginError> {
+        let mut procs = self.processes.lock();
+        if let Some(p) = procs.get(id) {
+            return Ok(p.clone());
+        }
+
+        let config = self.create_process_config(id)?;
+        let proc = PluginProcess::new(config);
+        procs.insert(id.to_string(), proc.clone());
+        Ok(proc)
+    }
+
+    fn create_process_config(&self, id: &str) -> Result<ProcessConfig, PluginError> {
+        #[cfg(debug_assertions)]
+        if id == "echo" && std::env::var("AURA_FAKE_PLUGINS").as_deref() == Ok("1") {
+            let manifest = Manifest::parse(crate::ECHO_MANIFEST_TOML)
+                .map_err(|e| PluginError::Unavailable(e.to_string()))?;
+            let plugin_dir = self.registry.paths().plugins_root.join(id);
+            let data_dir = self.registry.paths().data_root.join(id);
+            let cache_dir = self.registry.paths().cache_root.join("plugins").join(id);
+            let _ = std::fs::create_dir_all(&plugin_dir);
+            let _ = std::fs::create_dir_all(&data_dir);
+            let _ = std::fs::create_dir_all(&cache_dir);
+
+            let is_windows = cfg!(target_os = "windows");
+            let cmd = resolve_command("aura-echo-plugin", &plugin_dir, is_windows)
+                .map_err(|e| PluginError::Unavailable(e.to_string()))?;
+
+            let mut config = ProcessConfig::new(id, cmd, plugin_dir, data_dir, cache_dir);
+            let stored_opts = self.registry.get_options_for_plugin(id).unwrap_or_default();
+            config.options = serde_json::to_value(stored_opts).unwrap_or_default();
+            config.state_changed = Some(self.changes.clone());
+            config.password_keys = manifest
+                .options
+                .iter()
+                .filter(|o| o.r#type == OptionType::Password)
+                .map(|o| o.key.clone())
+                .collect();
+            return Ok(config);
+        }
+
+        let plugin_dir = self.registry.paths().plugins_root.join(id);
+        if !plugin_dir.exists() {
+            return Err(PluginError::NotFound);
+        }
+
+        let manifest = Manifest::load_from_dir(&plugin_dir)
+            .map_err(|e| PluginError::Unavailable(e.to_string()))?;
+
+        let (_, run_entry) = manifest
+            .run_for_target(std::env::consts::OS, std::env::consts::ARCH)
+            .ok_or_else(|| PluginError::Unavailable("Not available on this computer".to_string()))?;
+
+        let is_windows = cfg!(target_os = "windows");
+        let cmd = resolve_command(&run_entry.command, &plugin_dir, is_windows)
+            .map_err(|e| PluginError::Unavailable(e.to_string()))?;
+
+        let data_dir = self.registry.paths().data_root.join(id);
+        let cache_dir = self.registry.paths().cache_root.join("plugins").join(id);
+        let _ = std::fs::create_dir_all(&data_dir);
+        let _ = std::fs::create_dir_all(&cache_dir);
+
+        let mut config = ProcessConfig::new(id, cmd, plugin_dir, data_dir, cache_dir);
+        config.args = run_entry.args.clone();
+        config.env = run_entry.env.clone();
+
+        let stored_opts = self.registry.get_options_for_plugin(id).unwrap_or_default();
+        config.options = serde_json::to_value(stored_opts).unwrap_or_default();
+        config.password_keys = manifest
+            .options
+            .iter()
+            .filter(|o| o.r#type == OptionType::Password)
+            .map(|o| o.key.clone())
+            .collect();
+        config.state_changed = Some(self.changes.clone());
+
+        Ok(config)
+    }
+}

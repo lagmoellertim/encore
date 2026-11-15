@@ -33,12 +33,21 @@ pub fn run() {
 
     let context = tauri::generate_context!();
     let data_dir = paths::init_app_data_dir(&context.config().identifier);
+    let cache_dir = paths::init_app_cache_dir(&context.config().identifier);
+    let plugins_root = paths::init_plugins_root(&context.config().identifier);
     tracing::info!("App data dir: {}", data_dir.display());
 
     let db_path = data_dir.join("aura.db");
     let store = karaoke_store::Store::open(&db_path)
         .expect("error initializing SQLite store");
     tracing::info!("SQLite store initialized at {}", db_path.display());
+
+    let plugin_paths = karaoke_plugins::PluginPaths {
+        plugins_root: plugins_root.to_path_buf(),
+        data_root: data_dir.join("plugin-data"),
+        cache_root: cache_dir.to_path_buf(),
+    };
+    let plugin_host = Arc::new(karaoke_plugins::PluginHost::new(plugin_paths, store.clone()));
 
     let initial_settings = store.get_settings().unwrap_or_default();
 
@@ -64,7 +73,9 @@ pub fn run() {
         store,
         sing_session: Arc::new(parking_lot::Mutex::new(None)),
         session_results: Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new())),
+        plugin_host: Arc::clone(&plugin_host),
     };
+    let mut plugin_changes = plugin_host.subscribe_changes();
 
     let is_headless = window::is_headless();
     #[cfg(debug_assertions)]
@@ -124,10 +135,22 @@ pub fn run() {
             for p in &setup_paths {
                 let _ = asset_scope.allow_directory(p, true);
             }
+            let _ = asset_scope.allow_directory(paths::plugins_root(), true);
+            let _ = asset_scope.allow_directory(paths::app_cache_dir(), true);
 
             let bg_handle = handle.clone();
             tauri::async_runtime::spawn(async move {
                 commands::library::run_background_scan(bg_handle).await;
+            });
+
+            // A plugin's process started, crashed or stopped: send the list again so Settings shows its state.
+            let changes_handle = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                use tokio::sync::broadcast::error::RecvError;
+                while let Ok(_) | Err(RecvError::Lagged(_)) = plugin_changes.recv().await {
+                    let state = changes_handle.state::<state::AppState>();
+                    commands::plugins::emit_plugins_changed(&changes_handle, &state);
+                }
             });
 
             window::apply_window_mode(app.handle(), initial_settings.window_mode);
@@ -151,6 +174,7 @@ pub fn run() {
                     | "debug_pad"
                     | "debug_rewind_fake_mics"
                     | "debug_simulate_output_loss"
+                    | "debug_plugin_request"
             ) {
                 return debug_handler(invoke);
             }
@@ -160,5 +184,14 @@ pub fn run() {
         .expect("error while building tauri application");
 
     window::configure_app(&mut app, is_headless);
-    app.run(|_, _| {});
+    let quit_host = Arc::clone(&plugin_host);
+    app.run(move |_app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            tracing::info!("App exit detected, stopping all plugins");
+            let host = Arc::clone(&quit_host);
+            tauri::async_runtime::block_on(async move {
+                host.stop_all().await;
+            });
+        }
+    });
 }
