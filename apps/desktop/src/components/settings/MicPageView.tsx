@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import {
   SettingRow,
   MicTag,
-  MicColorPicker,
+  MicColorGrid,
   Slider,
   Stepper,
   ConfirmDialog,
@@ -20,6 +20,10 @@ export interface MicPageViewProps {
   onFocusRow: (index: number) => void;
   onOpenChooser: () => void;
   onColorChange: (color: MicColor) => void;
+  /** The mouse opened the color grid from its chip (the pad opens it with A, as any value row). */
+  onOpenColor?: () => void;
+  /** The grid closed by the mouse, keeping the color. */
+  onCloseColor?: () => void;
   onGainChange: (gain: number) => void;
   onLatencyChange: (ms: number) => void;
   /** Removes this mic. The container calls micRemove and reports failures. */
@@ -36,6 +40,8 @@ export function MicPageView({
   onFocusRow,
   onOpenChooser,
   onColorChange,
+  onOpenColor,
+  onCloseColor,
   onGainChange,
   onLatencyChange,
   onRemove,
@@ -104,12 +110,13 @@ export function MicPageView({
         adjusting={adjustingRow === 1}
         onFocus={() => onFocusRow(1)}
       >
-        <MicColorPicker
+        <MicColorGrid
           value={mic.color}
           taken={takenColors}
-          focused={focusedRow === 1}
-          adjusting={adjustingRow === 1}
-          onChange={onColorChange}
+          open={adjustingRow === 1}
+          onPick={onColorChange}
+          onOpen={onOpenColor}
+          onClose={onCloseColor}
         />
       </SettingRow>
 
