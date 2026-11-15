@@ -3211,6 +3211,36 @@ mod tests {
     }
 
     #[test]
+    fn test_embedded_ui_sounds_have_no_clicks_after_loading() {
+        let buffers = UiSoundBuffers::load(48000, None);
+        for kind in [
+            UiSoundKind::Navigate,
+            UiSoundKind::Confirm,
+            UiSoundKind::Cancel,
+            UiSoundKind::Tab,
+            UiSoundKind::Toggle,
+            UiSoundKind::Start,
+        ] {
+            let buf = buffers.get(kind).expect("embedded sound loaded");
+            assert!(!buf.is_empty(), "buffer for {:?} should not be empty", kind);
+
+            for ch in 0..2 {
+                let channel_samples: Vec<f32> = buf.iter().skip(ch).step_by(2).copied().collect();
+                for n in 2..channel_samples.len() {
+                    let d = (channel_samples[n] - 2.0 * channel_samples[n - 1] + channel_samples[n - 2]).abs();
+                    assert!(
+                        d <= 0.05,
+                        "UI sound {:?} channel {} has second difference {d:.4} at frame {} (limit 0.05)",
+                        kind,
+                        ch,
+                        n
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn test_sfx_polyphony_capped_at_four() {
         let mut sfx = SfxState::new();
         let sample = Arc::new(vec![0.5f32; 100]);

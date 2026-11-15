@@ -410,7 +410,7 @@ fn ui_sounds_start_and_steal_voices_without_a_click() {
     let mut tape = Tape::new(Arc::clone(&engine));
     // Holding a direction: more presses than voices.
     for _ in 0..6 {
-        engine.play_ui_sound(UiSoundKind::Navigate);
+        engine.play_ui_sound(UiSoundKind::Start);
         tape.render_ms(6.0);
     }
     tape.render_ms(50.0);
