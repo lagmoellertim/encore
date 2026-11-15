@@ -52,6 +52,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::playback::preview_set_key,
             commands::playback::preview_set_vocal_volume,
             commands::playback::preview_stop,
+            commands::playback::preview_position,
             commands::playback::ui_sound,
             commands::settings::settings_get,
             commands::settings::settings_update,

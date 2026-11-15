@@ -490,6 +490,7 @@ impl PreviewSlot {
     /// A preview of audio that is still being decoded, stopped through `cancel_worker`.
     fn streaming(
         backing: StreamingAudio,
+        vocals: Option<StreamingAudio>,
         source_start_frame: usize,
         cancel_worker: Arc<AtomicBool>,
         out_sample_rate: u32,
@@ -500,7 +501,7 @@ impl PreviewSlot {
         Self {
             sample_rate: backing.sample_rate,
             backing,
-            vocals: None,
+            vocals,
             vocal_gain,
             vocal_ramp: None,
             read_pos: 0.0,
@@ -994,6 +995,8 @@ pub struct PreviewState {
     pub source: Option<Arc<DecodedPreviewSource>>,
     /// The file of a preview that is streaming, which has no decoded `source` until it needs one.
     pub stream_path: Option<String>,
+    /// The vocal stem streaming beside `stream_path`, if the preview has one.
+    pub stream_vocals_path: Option<String>,
     pub vocal_gain: Arc<AtomicU32>,
     pub current: Option<PreviewSlot>,
     pub crossfade: Vec<PreviewSlot>,
@@ -1005,6 +1008,7 @@ impl PreviewState {
         Self {
             source: None,
             stream_path: None,
+            stream_vocals_path: None,
             vocal_gain: Arc::new(AtomicU32::new(1.0f32.to_bits())),
             current: None,
             crossfade: Vec::with_capacity(4),
@@ -1084,6 +1088,7 @@ impl PreviewState {
         }
         self.source = source;
         self.stream_path = stream_path;
+        self.stream_vocals_path = None;
         self.current = Some(new_slot);
     }
 
@@ -1131,6 +1136,7 @@ impl PreviewState {
         }
         self.source = None;
         self.stream_path = None;
+        self.stream_vocals_path = None;
     }
 
     pub fn render_block(&mut self, out_sample_rate: u32, out: &mut [f32]) {
@@ -1767,6 +1773,9 @@ pub struct EngineInner {
     /// Bumped by every preview play and stop, so a play that was still decoding
     /// can tell it has been overtaken.
     preview_generation: AtomicU64,
+    /// How long until audio rendered now is heard (the backend's latency plus the limiter's lookahead), in ms
+    /// as f64 bits. Kept by every output callback, so the preview's heard position can be told.
+    output_latency_ms: AtomicU64,
     pub sfx_state: parking_lot::Mutex<SfxState>,
     pub calibration_click_state: parking_lot::Mutex<CalibrationClickState>,
     pub ui_sounds: parking_lot::RwLock<UiSoundBuffers>,
@@ -1871,6 +1880,8 @@ impl EngineInner {
         }
         let lookahead_frames = mixer.limiter.lookahead_frames();
         let lookahead_ms = mixer.limiter.lookahead_ms();
+        self.output_latency_ms
+            .store((latency.map_or(0.0, |l| l.as_secs_f64() * 1000.0) + lookahead_ms).to_bits(), Ordering::Relaxed);
 
         let output_just_opened = self.output_needs_fade_in.swap(false, Ordering::SeqCst);
         if output_just_opened {
@@ -2688,6 +2699,7 @@ impl AudioEngine {
             )),
             preview_state: parking_lot::Mutex::new(PreviewState::new()),
             preview_generation: AtomicU64::new(0),
+            output_latency_ms: AtomicU64::new(0f64.to_bits()),
             sfx_state: parking_lot::Mutex::new(SfxState::new_with_rate(output_sample_rate)),
             calibration_click_state: parking_lot::Mutex::new(CalibrationClickState::new()),
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
@@ -2752,6 +2764,7 @@ impl AudioEngine {
             )),
             preview_state: parking_lot::Mutex::new(PreviewState::new()),
             preview_generation: AtomicU64::new(0),
+            output_latency_ms: AtomicU64::new(0f64.to_bits()),
             sfx_state: parking_lot::Mutex::new(SfxState::new_with_rate(output_sample_rate)),
             calibration_click_state: parking_lot::Mutex::new(CalibrationClickState::new()),
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
@@ -2975,22 +2988,43 @@ impl AudioEngine {
             })
         };
 
-        if existing_source.is_none() && key == 0 && vocals_path.is_none() {
+        // Stream from the start when nothing needs the whole song (a key shift does), so the preview is heard
+        // at once. A vocal stem streams beside the backing when it starts on the same frame at the same rate;
+        // otherwise both are decoded whole, which takes seconds for a long song.
+        if existing_source.is_none() && key == 0 {
             let cancel = Arc::new(AtomicBool::new(false));
-            match open_preview_stream(&audio_path, start_ms, Arc::clone(&cancel)) {
-                Ok((backing, start_frame)) => {
+            let streams = open_preview_stream(&audio_path, start_ms, Arc::clone(&cancel)).and_then(|(backing, start_frame)| {
+                let vocals = match vocals_path.as_ref() {
+                    None => None,
+                    Some(vp) => {
+                        let (v, v_start) = open_preview_stream(vp, start_ms, Arc::clone(&cancel))?;
+                        if v.sample_rate != backing.sample_rate || v_start != start_frame {
+                            anyhow::bail!("the vocal stem doesn't line up with the backing");
+                        }
+                        Some(v)
+                    }
+                };
+                Ok((backing, vocals, start_frame))
+            });
+            match streams {
+                Ok((backing, vocals, start_frame)) => {
                     let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
                     let gain = vocal_volume.unwrap_or(1.0).clamp(0.0, 1.0);
                     let vocal_gain = Arc::new(AtomicU32::new(gain.to_bits()));
-                    let slot = PreviewSlot::streaming(backing, start_frame, cancel, out_rate, Arc::clone(&vocal_gain));
+                    let slot = PreviewSlot::streaming(backing, vocals, start_frame, cancel, out_rate, Arc::clone(&vocal_gain));
                     let mut state = self.inner.preview_state.lock();
                     if self.inner.preview_generation.load(Ordering::SeqCst) == generation {
                         state.vocal_gain = vocal_gain;
                         state.install(None, Some(audio_path), slot, out_rate);
+                        state.stream_vocals_path = vocals_path;
                     }
                     return Ok(());
                 }
-                Err(e) => tracing::debug!("Preview can't stream, decoding it whole: {:#}", e),
+                Err(e) => {
+                    // Stops the decoder of a stream that did open.
+                    cancel.store(true, Ordering::Relaxed);
+                    tracing::debug!("Preview can't stream, decoding it whole: {:#}", e)
+                }
             }
         }
 
@@ -3035,10 +3069,10 @@ impl AudioEngine {
         let stream_path = {
             let state = self.inner.preview_state.lock();
             let same_key = state.current.as_ref().is_some_and(|c| c.key_shift == key_shift);
-            state.stream_path.clone().filter(|_| !same_key)
+            state.stream_path.clone().filter(|_| !same_key).map(|p| (p, state.stream_vocals_path.clone()))
         };
-        if let Some(path) = stream_path {
-            let source = Arc::new(decode_preview_source(path.clone(), None)?);
+        if let Some((path, vocals)) = stream_path {
+            let source = Arc::new(decode_preview_source(path.clone(), vocals)?);
             let mut state = self.inner.preview_state.lock();
             if state.stream_path.as_ref() == Some(&path) {
                 state.source = Some(source);
@@ -3098,6 +3132,20 @@ impl AudioEngine {
         self.inner.preview_generation.fetch_add(1, Ordering::SeqCst);
         let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
         self.inner.preview_state.lock().stop(out_rate);
+    }
+
+    /// Where the playing preview is in its song, as heard now (the written position less the output latency),
+    /// in ms. None when no preview plays. The Library's preview lane follows it.
+    pub fn preview_position_ms(&self) -> Option<f64> {
+        let state = self.inner.preview_state.lock();
+        let slot = state.current.as_ref()?;
+        if slot.sample_rate == 0 {
+            return None;
+        }
+        let written = (slot.source_start_frame as f64 + slot.read_pos) / slot.sample_rate as f64 * 1000.0;
+        let latency = f64::from_bits(self.inner.output_latency_ms.load(Ordering::Relaxed));
+        let start = slot.source_start_frame as f64 / slot.sample_rate as f64 * 1000.0;
+        Some((written - latency).max(start))
     }
 
     pub fn play_ui_sound(&self, kind: UiSoundKind) {
@@ -3771,6 +3819,40 @@ mod tests {
         for (a, b) in streamed.iter().zip(expected) {
             assert!((a - b).abs() < 1e-3, "Streamed {} but the full decode has {}", a, b);
         }
+    }
+
+    #[test]
+    fn test_preview_with_a_vocal_stem_streams() {
+        let engine = AudioEngine::new_offline(44100, None);
+        engine.preview_play(fixture_path(), Some(fixture_path()), Some(1000.0), None, None).unwrap();
+        {
+            let state = engine.inner.preview_state.lock();
+            assert!(state.source.is_none(), "Streaming doesn't decode the whole song");
+            assert!(state.current.as_ref().unwrap().vocals.is_some(), "The vocal stem streams beside the backing");
+            assert_eq!(state.stream_vocals_path, Some(fixture_path()));
+        }
+        // Retuning decodes the whole song, the vocal stem included.
+        engine.preview_set_key(2).unwrap();
+        let state = engine.inner.preview_state.lock();
+        assert!(state.source.as_ref().unwrap().vocals.is_some());
+    }
+
+    #[test]
+    fn test_preview_position_is_what_is_heard() {
+        let engine = AudioEngine::new_offline(44100, None);
+        assert_eq!(engine.preview_position_ms(), None, "No preview, no position");
+        engine.preview_play(fixture_path(), None, Some(1000.0), None, None).unwrap();
+        assert_eq!(engine.preview_position_ms(), Some(1000.0), "Starts at its start, not before");
+
+        // 100 ms rendered with 50 ms of output latency: heard at 1050 ms, less the limiter's lookahead.
+        let mut buf = vec![0.0f32; 4410 * 2];
+        engine.inner.render_at(&mut buf, Some(std::time::Duration::from_millis(50)));
+        let lookahead = engine.inner.mixer_state.lock().limiter.lookahead_ms();
+        let heard = engine.preview_position_ms().unwrap();
+        assert!((heard - (1050.0 - lookahead)).abs() < 1.0, "Heard at {} ms", heard);
+
+        engine.preview_stop();
+        assert_eq!(engine.preview_position_ms(), None);
     }
 
     #[test]

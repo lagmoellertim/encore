@@ -53,6 +53,8 @@ export const commands = {
 	previewSetKey: (keyShift: number) => typedError<null, AppError>(__TAURI_INVOKE("preview_set_key", { keyShift })),
 	previewSetVocalVolume: (volume: number) => typedError<null, AppError>(__TAURI_INVOKE("preview_set_vocal_volume", { volume })),
 	previewStop: () => typedError<null, AppError>(__TAURI_INVOKE("preview_stop")),
+	/**  Where the playing preview is in its song, as heard now, in ms; null when no preview plays. */
+	previewPosition: () => __TAURI_INVOKE<number | null>("preview_position"),
 	uiSound: (kind: UiSoundKind) => typedError<null, AppError>(__TAURI_INVOKE("ui_sound", { kind })),
 	settingsGet: () => typedError<Settings, AppError>(__TAURI_INVOKE("settings_get")),
 	settingsUpdate: (patch: SettingsPatch) => typedError<Settings, AppError>(__TAURI_INVOKE("settings_update", { patch })),

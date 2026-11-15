@@ -351,7 +351,8 @@ pub fn scan_library(
     Ok(query_res.songs)
 }
 
-#[tauri::command]
+// `async` so reading the file runs off the main thread: the Library calls it on every focus.
+#[tauri::command(async)]
 #[specta::specta]
 pub fn load_song_file(file_path: String) -> Result<Song, AppError> {
     let (song, _) = karaoke_core::ultrastar::import(&file_path)
@@ -360,7 +361,8 @@ pub fn load_song_file(file_path: String) -> Result<Song, AppError> {
 }
 
 /// The song's difficulty, 1–5, rated from its notes (0 when it has none). See `karaoke_core::song_difficulty`.
-#[tauri::command]
+// `async` so reading the file runs off the main thread: the Library calls it on every focus.
+#[tauri::command(async)]
 #[specta::specta]
 pub fn song_difficulty(file_path: String) -> Result<u8, AppError> {
     let (song, _) = karaoke_core::ultrastar::import(&file_path)

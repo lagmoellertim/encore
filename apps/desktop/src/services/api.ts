@@ -914,6 +914,12 @@ export async function previewStop(): Promise<void> {
   }
 }
 
+/** Where the playing preview is in its song, as heard now, in ms; null when none plays or outside the app. */
+export async function previewPosition(): Promise<number | null> {
+  if (!isTauri()) return null;
+  return commands.previewPosition();
+}
+
 export async function playUiSound(
   kind: 'navigate' | 'confirm' | 'cancel' | 'tab' | 'toggle' | 'start'
 ): Promise<void> {

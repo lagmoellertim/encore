@@ -316,6 +316,13 @@ pub fn preview_set_vocal_volume(
     Ok(())
 }
 
+/// Where the playing preview is in its song, as heard now, in ms; null when no preview plays.
+#[tauri::command]
+#[specta::specta]
+pub fn preview_position(state: State<'_, AppState>) -> Option<f64> {
+    state.audio_engine.preview_position_ms()
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn preview_stop(state: State<'_, AppState>) -> Result<(), AppError> {

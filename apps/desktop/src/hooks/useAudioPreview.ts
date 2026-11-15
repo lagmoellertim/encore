@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { previewPlay, previewStop } from '../services/api';
+import { previewPlay, previewPosition, previewStop } from '../services/api';
 
 // Each update renders the whole screen, and a progress bar over minutes needs no more than this.
 const PROGRESS_INTERVAL_MS = 250;
@@ -88,8 +88,17 @@ export function useAudioPreview(
     cancelPending();
     const run = runRef.current;
 
+    // The engine's heard position, so what follows the preview (the Library's lane) stays with the audio. Outside
+    // the app, or if the engine has none, the time since the preview started stands in.
     const showPosition = () => {
-      const currentPos = defaultStartMs + performance.now() - playStartedAtRef.current;
+      const estimate = defaultStartMs + performance.now() - playStartedAtRef.current;
+      previewPosition()
+        .catch(() => null)
+        .then((heard) => {
+          if (runRef.current === run) applyPosition(heard ?? estimate);
+        });
+    };
+    const applyPosition = (currentPos: number) => {
       setPositionMs(currentPos);
       if (durationMs > 0) {
         const prog = Math.min(1, currentPos / durationMs);
@@ -133,9 +142,10 @@ export function useAudioPreview(
     startTimerRef.current = window.setTimeout(async () => {
       startPendingRef.current = false;
       playingKeyRef.current = trackKey;
-      playStartedAtRef.current = performance.now();
       try {
         await previewPlay(targetAudio, targetVocals, null, defaultStartMs);
+        // The audio starts once the engine has opened and sought the file, which is when this resolves.
+        playStartedAtRef.current = performance.now();
         // Focus moved on while this was starting.
         if (runRef.current === run) showPlaying();
       } catch (err) {
