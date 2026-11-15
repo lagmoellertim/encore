@@ -339,6 +339,7 @@ pub struct PreviewSlot {
     pub backing: StreamingAudio,
     pub vocals: Option<StreamingAudio>,
     pub vocal_gain: Arc<AtomicU32>,
+    pub vocal_ramp: Option<crate::dsp::Ramp>,
     pub read_pos: f64,
     pub sample_rate: u32,
     pub source_start_frame: usize,
@@ -372,6 +373,7 @@ impl PreviewSlot {
             backing,
             vocals: None,
             vocal_gain,
+            vocal_ramp: None,
             read_pos: 0.0,
             source_start_frame,
             key_shift: 0,
@@ -418,6 +420,7 @@ impl PreviewSlot {
                 backing,
                 vocals: None,
                 vocal_gain,
+                vocal_ramp: None,
                 read_pos: 0.0,
                 sample_rate,
                 source_start_frame: start_frame,
@@ -455,6 +458,7 @@ impl PreviewSlot {
                 backing,
                 vocals,
                 vocal_gain,
+                vocal_ramp: None,
                 read_pos: 0.0,
                 sample_rate,
                 source_start_frame: start_frame,
@@ -613,6 +617,7 @@ impl PreviewSlot {
                 backing,
                 vocals,
                 vocal_gain: Arc::clone(&vocal_gain),
+                vocal_ramp: None,
                 read_pos: 0.0,
                 sample_rate,
                 source_start_frame: start_frame,
@@ -685,6 +690,7 @@ impl PreviewSlot {
                 backing,
                 vocals: None,
                 vocal_gain,
+                vocal_ramp: None,
                 read_pos: 0.0,
                 sample_rate,
                 source_start_frame: start_frame,
@@ -718,7 +724,17 @@ impl PreviewSlot {
         }
 
         let step = self.sample_rate as f64 / out_sample_rate as f64;
-        let vocal_gain = f32::from_bits(self.vocal_gain.load(Ordering::Relaxed));
+        let vocal_atomic = f32::from_bits(self.vocal_gain.load(Ordering::Relaxed));
+        match self.vocal_ramp {
+            None => {
+                self.vocal_ramp = Some(crate::dsp::Ramp::new(vocal_atomic));
+            }
+            Some(ref mut ramp) => {
+                if (ramp.target() - vocal_atomic).abs() > 1e-6 {
+                    ramp.set_target(vocal_atomic, ms_to_frames(20.0, out_sample_rate));
+                }
+            }
+        }
 
         let b_lock = self.backing.samples.read();
         let b_frames = self.backing.decoded_frames.load(Ordering::Relaxed);
@@ -776,8 +792,9 @@ impl PreviewSlot {
                 }
             }
 
-            let l = (b_l + v_l * vocal_gain) * mult;
-            let r = (b_r + v_r * vocal_gain) * mult;
+            let cur_vocal = self.vocal_ramp.as_mut().unwrap().next();
+            let l = (b_l + v_l * cur_vocal) * mult;
+            let r = (b_r + v_r * cur_vocal) * mult;
 
             out[i * 2] += l;
             out[i * 2 + 1] += r;
@@ -1192,6 +1209,7 @@ pub struct MusicMixerState {
     pub seek_ramp: crate::dsp::Ramp,
     pub starve_state: StarveState,
     pub starve_ramp: crate::dsp::Ramp,
+    pub vocal_ramp: Option<crate::dsp::Ramp>,
     pub transition: SongTransition,
 }
 
@@ -1206,6 +1224,7 @@ impl MusicMixerState {
             seek_ramp: crate::dsp::Ramp::new(1.0),
             starve_state: StarveState::Idle,
             starve_ramp: crate::dsp::Ramp::new(1.0),
+            vocal_ramp: None,
             transition: SongTransition::None,
         }
     }
@@ -1220,6 +1239,10 @@ pub struct MixerState {
     pub music: MusicMixerState,
     pub preview_buf: Vec<f32>,
     pub pending_garbage: Vec<crate::rt_drop::Garbage>,
+    pub master_ramp: Option<crate::dsp::Ramp>,
+    pub music_ramp: Option<crate::dsp::Ramp>,
+    pub preview_ramp: Option<crate::dsp::Ramp>,
+    pub sfx_ramp: Option<crate::dsp::Ramp>,
 }
 
 impl MixerState {
@@ -1228,6 +1251,10 @@ impl MixerState {
             music: MusicMixerState::new(),
             preview_buf: Vec::with_capacity(4096),
             pending_garbage: Vec::new(),
+            master_ramp: None,
+            music_ramp: None,
+            preview_ramp: None,
+            sfx_ramp: None,
         }
     }
 }
@@ -1400,6 +1427,7 @@ pub struct EngineInner {
     pub input_device_listener: parking_lot::Mutex<Option<Box<dyn Fn(Vec<AudioDeviceInfo>) + Send + Sync + 'static>>>,
     pub output_loss_simulated: AtomicBool,
     pub output_lost: AtomicBool,
+    pub output_needs_fade_in: AtomicBool,
     pub output_state_listener: parking_lot::Mutex<Option<Box<dyn Fn(AudioOutputStatus) + Send + Sync + 'static>>>,
     pub worker_wake: parking_lot::Condvar,
     pub worker_wake_mutex: parking_lot::Mutex<()>,
@@ -1426,14 +1454,65 @@ impl EngineInner {
     pub fn render_at(&self, data: &mut [f32], latency: Option<std::time::Duration>) {
         let callback_at = std::time::Instant::now();
         let out_sample_rate = self.output_sample_rate.load(Ordering::Relaxed);
-        let master_gain = f32::from_bits(self.master_gain.load(Ordering::Relaxed));
-        let music_gain = f32::from_bits(self.music_gain.load(Ordering::Relaxed));
-        let preview_gain = f32::from_bits(self.preview_gain.load(Ordering::Relaxed));
-        let sfx_gain = f32::from_bits(self.sfx_gain.load(Ordering::Relaxed));
+        let master_gain_target = f32::from_bits(self.master_gain.load(Ordering::Relaxed));
+        let music_gain_target = f32::from_bits(self.music_gain.load(Ordering::Relaxed));
+        let preview_gain_target = f32::from_bits(self.preview_gain.load(Ordering::Relaxed));
+        let sfx_gain_target = f32::from_bits(self.sfx_gain.load(Ordering::Relaxed));
 
         let num_frames = data.len() / 2;
 
         let mut mixer = self.mixer_state.lock();
+
+        let output_just_opened = self.output_needs_fade_in.swap(false, Ordering::SeqCst);
+        if output_just_opened {
+            let mut r = crate::dsp::Ramp::new(0.0);
+            r.set_target(master_gain_target, ms_to_frames(20.0, out_sample_rate));
+            mixer.master_ramp = Some(r);
+        } else {
+            match mixer.master_ramp {
+                None => {
+                    mixer.master_ramp = Some(crate::dsp::Ramp::new(master_gain_target));
+                }
+                Some(ref mut ramp) => {
+                    if (ramp.target() - master_gain_target).abs() > 1e-6 {
+                        ramp.set_target(master_gain_target, ms_to_frames(20.0, out_sample_rate));
+                    }
+                }
+            }
+        }
+
+        match mixer.music_ramp {
+            None => {
+                mixer.music_ramp = Some(crate::dsp::Ramp::new(music_gain_target));
+            }
+            Some(ref mut ramp) => {
+                if (ramp.target() - music_gain_target).abs() > 1e-6 {
+                    ramp.set_target(music_gain_target, ms_to_frames(20.0, out_sample_rate));
+                }
+            }
+        }
+
+        match mixer.preview_ramp {
+            None => {
+                mixer.preview_ramp = Some(crate::dsp::Ramp::new(preview_gain_target));
+            }
+            Some(ref mut ramp) => {
+                if (ramp.target() - preview_gain_target).abs() > 1e-6 {
+                    ramp.set_target(preview_gain_target, ms_to_frames(20.0, out_sample_rate));
+                }
+            }
+        }
+
+        match mixer.sfx_ramp {
+            None => {
+                mixer.sfx_ramp = Some(crate::dsp::Ramp::new(sfx_gain_target));
+            }
+            Some(ref mut ramp) => {
+                if (ramp.target() - sfx_gain_target).abs() > 1e-6 {
+                    ramp.set_target(sfx_gain_target, ms_to_frames(20.0, out_sample_rate));
+                }
+            }
+        }
 
         // Retry any pending garbage from previous callbacks
         if !mixer.pending_garbage.is_empty() {
@@ -1458,6 +1537,7 @@ impl EngineInner {
             }
             (Some(outgoing), None) => {
                 // Session was detached
+                mixer.music.vocal_ramp = None;
                 if let StarveState::Held { held_pos, held_frames } = mixer.music.starve_state {
                     if held_frames > 0 {
                         let held_ms = (held_frames as f64 / out_sample_rate as f64) * 1000.0;
@@ -1496,6 +1576,7 @@ impl EngineInner {
             }
             (None, Some(incoming)) => {
                 // Newly attached session
+                mixer.music.vocal_ramp = None;
                 mixer.music.current_session = Some(Arc::clone(incoming));
                 mixer.music.pos = *incoming.read_pos.lock();
                 mixer.music.seek_state = SeekState::Idle;
@@ -1537,6 +1618,7 @@ impl EngineInner {
                     }
                 } else {
                     // Song switch: outgoing fades out over 15 ms, incoming fades in over 15 ms
+                    mixer.music.vocal_ramp = None;
                     if let StarveState::Held { held_pos, held_frames } = mixer.music.starve_state {
                         if held_frames > 0 {
                             let held_ms = (held_frames as f64 / out_sample_rate as f64) * 1000.0;
@@ -1567,6 +1649,20 @@ impl EngineInner {
                     mixer.music.transport_ramp = crate::dsp::Ramp::new(0.0);
                     if incoming.is_playing.load(Ordering::Relaxed) {
                         mixer.music.transport_ramp.set_target(1.0, ms_to_frames(15.0, out_sample_rate));
+                    }
+                }
+            }
+        }
+
+        if let Some(ref s) = mixer.music.current_session {
+            let vocal_target = f32::from_bits(s.vocal_gain.load(Ordering::Relaxed));
+            match mixer.music.vocal_ramp {
+                None => {
+                    mixer.music.vocal_ramp = Some(crate::dsp::Ramp::new(vocal_target));
+                }
+                Some(ref mut ramp) => {
+                    if (ramp.target() - vocal_target).abs() > 1e-6 {
+                        ramp.set_target(vocal_target, ms_to_frames(20.0, out_sample_rate));
                     }
                 }
             }
@@ -1680,9 +1776,8 @@ impl EngineInner {
             let b_lock = s.backing.samples.read();
             let b_frames = s.backing.decoded_frames.load(Ordering::Relaxed);
             let v_guard = s.vocals.as_ref().map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
-            let vocal_gain = f32::from_bits(s.vocal_gain.load(Ordering::Relaxed));
             let step = s.sample_rate as f64 / out_sample_rate as f64;
-            (b_lock, b_frames, v_guard, vocal_gain, step)
+            (b_lock, b_frames, v_guard, step)
         });
 
         // Take stream locks ONCE per buffer for outgoing transition session
@@ -1823,14 +1918,17 @@ impl EngineInner {
                 1.0
             };
 
+            let cur_music_gain = mixer.music_ramp.as_mut().unwrap().next();
+            let cur_vocal_gain = mixer.music.vocal_ramp.as_mut().map(|r| r.next()).unwrap_or(1.0);
+
             let is_held = matches!(mixer.music.starve_state, StarveState::Held { .. });
             let cur_pos = mixer.music.pos;
-            let (cur_l, cur_r) = if let Some((ref b_lock, b_frames, ref v_guard, vocal_gain, step)) = cur_locks {
+            let (cur_l, cur_r) = if let Some((ref b_lock, b_frames, ref v_guard, step)) = cur_locks {
                 let v_info = v_guard.as_ref().map(|(vl, vf)| (&**vl as &[f32], *vf));
                 let frame = if is_held {
                     (0.0, 0.0)
                 } else {
-                    sample_stream_locked(b_lock, b_frames, v_info, vocal_gain, cur_pos)
+                    sample_stream_locked(b_lock, b_frames, v_info, cur_vocal_gain, cur_pos)
                 };
                 if !is_held {
                     mixer.music.pos += step;
@@ -1842,8 +1940,8 @@ impl EngineInner {
 
             let (music_l, music_r) = match mixer.music.transition {
                 SongTransition::None => (
-                    cur_l * t_gain * seek_gain * starve_gain * music_gain,
-                    cur_r * t_gain * seek_gain * starve_gain * music_gain,
+                    cur_l * t_gain * seek_gain * starve_gain * cur_music_gain,
+                    cur_r * t_gain * seek_gain * starve_gain * cur_music_gain,
                 ),
                 SongTransition::SongSwitch { ref mut outgoing_pos, ref mut outgoing_ramp, .. } => {
                     let out_gain = outgoing_ramp.next();
@@ -1856,37 +1954,39 @@ impl EngineInner {
                         (0.0, 0.0)
                     };
                     (
-                        (cur_l * t_gain * seek_gain * starve_gain + out_l * out_gain) * music_gain,
-                        (cur_r * t_gain * seek_gain * starve_gain + out_r * out_gain) * music_gain,
+                        (cur_l * t_gain * seek_gain * starve_gain + out_l * out_gain) * cur_music_gain,
+                        (cur_r * t_gain * seek_gain * starve_gain + out_r * out_gain) * cur_music_gain,
                     )
                 }
                 SongTransition::KeyChange { ref mut crossfade_ramp, .. } => {
                     let t = crossfade_ramp.next();
                     let gain_out = (t * std::f32::consts::FRAC_PI_2).cos();
                     let gain_in = (t * std::f32::consts::FRAC_PI_2).sin();
-                    let (out_l, out_r) = if let Some((ref b_lock, b_frames, ref v_guard, vocal_gain, _)) = outgoing_locks {
+                    let (out_l, out_r) = if let Some((ref b_lock, b_frames, ref v_guard, _, _)) = outgoing_locks {
                         let v_info = v_guard.as_ref().map(|(vl, vf)| (&**vl as &[f32], *vf));
-                        sample_stream_locked(b_lock, b_frames, v_info, vocal_gain, cur_pos)
+                        sample_stream_locked(b_lock, b_frames, v_info, cur_vocal_gain, cur_pos)
                     } else {
                         (0.0, 0.0)
                     };
                     let blend_l = out_l * gain_out + cur_l * gain_in;
                     let blend_r = out_r * gain_out + cur_r * gain_in;
                     (
-                        blend_l * t_gain * seek_gain * starve_gain * music_gain,
-                        blend_r * t_gain * seek_gain * starve_gain * music_gain,
+                        blend_l * t_gain * seek_gain * starve_gain * cur_music_gain,
+                        blend_r * t_gain * seek_gain * starve_gain * cur_music_gain,
                     )
                 }
             };
 
             // --- B. Preview Bus ---
-            let prev_l = mixer.preview_buf[i * 2] * preview_gain;
-            let prev_r = mixer.preview_buf[i * 2 + 1] * preview_gain;
+            let cur_preview_gain = mixer.preview_ramp.as_mut().unwrap().next();
+            let prev_l = mixer.preview_buf[i * 2] * cur_preview_gain;
+            let prev_r = mixer.preview_buf[i * 2 + 1] * cur_preview_gain;
 
             // --- C. SFX Bus ---
-            let (sfx_raw_l, sfx_raw_r) = if sfx_gain <= 0.0 { (0.0, 0.0) } else { sfx_guard.render_frame() };
-            let sfx_l = sfx_raw_l * sfx_gain;
-            let sfx_r = sfx_raw_r * sfx_gain;
+            let cur_sfx_gain = mixer.sfx_ramp.as_mut().unwrap().next();
+            let (sfx_raw_l, sfx_raw_r) = if cur_sfx_gain <= 0.0 { (0.0, 0.0) } else { sfx_guard.render_frame() };
+            let sfx_l = sfx_raw_l * cur_sfx_gain;
+            let sfx_r = sfx_raw_r * cur_sfx_gain;
 
             // --- C.2 Calibration Click Bus ---
             let (cal_l, cal_r) = if let Some(ref mut voice) = calib_guard.active_voice {
@@ -1913,13 +2013,14 @@ impl EngineInner {
             };
 
             // --- D. Master Bus + Limiter ---
-            if master_gain == 0.0 {
+            let cur_master_gain = mixer.master_ramp.as_mut().unwrap().next();
+            if cur_master_gain == 0.0 {
                 // Strictly silent when muted
                 data[i * 2] = 0.0;
                 data[i * 2 + 1] = 0.0;
             } else {
-                let mix_l = (music_l + prev_l + sfx_l + cal_l) * master_gain;
-                let mix_r = (music_r + prev_r + sfx_r + cal_r) * master_gain;
+                let mix_l = (music_l + prev_l + sfx_l + cal_l) * cur_master_gain;
+                let mix_r = (music_r + prev_r + sfx_r + cal_r) * cur_master_gain;
 
                 data[i * 2] = soft_clip(mix_l).clamp(-1.0, 1.0);
                 data[i * 2 + 1] = soft_clip(mix_r).clamp(-1.0, 1.0);
@@ -2022,6 +2123,7 @@ impl AudioEngine {
             input_device_listener: parking_lot::Mutex::new(None),
             output_loss_simulated: AtomicBool::new(false),
             output_lost: AtomicBool::new(false),
+            output_needs_fade_in: AtomicBool::new(false),
             output_state_listener: parking_lot::Mutex::new(None),
             worker_wake: parking_lot::Condvar::new(),
             worker_wake_mutex: parking_lot::Mutex::new(()),
@@ -2081,6 +2183,7 @@ impl AudioEngine {
             input_device_listener: parking_lot::Mutex::new(None),
             output_loss_simulated: AtomicBool::new(false),
             output_lost: AtomicBool::new(false),
+            output_needs_fade_in: AtomicBool::new(false),
             output_state_listener: parking_lot::Mutex::new(None),
             worker_wake: parking_lot::Condvar::new(),
             worker_wake_mutex: parking_lot::Mutex::new(()),
@@ -2130,6 +2233,7 @@ impl AudioEngine {
                             };
 
                             let inner_cb = Arc::clone(&inner_worker);
+                            inner_worker.output_needs_fade_in.store(true, Ordering::SeqCst);
                             let stream_res = dev.build_output_stream(
                                 config,
                                 move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
@@ -3126,8 +3230,12 @@ mod tests {
 
         let pos_before = state.current.as_ref().unwrap().read_pos;
 
-        // Change vocal volume live to 0.5: should change mix within next frame without restart
+        // Change vocal volume live to 0.5: smooths over 20 ms without restart
         state.set_vocal_volume(0.5);
+
+        for _ in 0..ms_to_frames(25.0, sample_rate) {
+            let _ = state.render_frame(sample_rate);
+        }
 
         let (l_after, _) = state.render_frame(sample_rate);
         let pos_after = state.current.as_ref().unwrap().read_pos;
@@ -3135,6 +3243,37 @@ mod tests {
         // 0.4 backing + 0.3 * 0.5 vocals = 0.55
         assert!((l_after - 0.55).abs() < 1e-4, "Expected 0.55 mix, got {}", l_after);
         assert!(pos_after > pos_before, "Read position must advance and not restart (pos_before={}, pos_after={})", pos_before, pos_after);
+    }
+
+    #[test]
+    fn test_output_open_fades_in_master() {
+        let engine = AudioEngine::new_offline(48000, None);
+        let backing_samples = Arc::new(parking_lot::RwLock::new(vec![0.8f32; 48000 * 2]));
+        let backing = StreamingAudio {
+            sample_rate: 48000,
+            samples: backing_samples,
+            decoded_frames: Arc::new(AtomicUsize::new(48000)),
+            is_finished: Arc::new(AtomicBool::new(false)),
+            total_frames: Arc::new(AtomicUsize::new(48000)),
+        };
+        let session = Arc::new(SongSession::new(backing, None, 0.0, 0.0));
+        session.play();
+        engine.attach_song(Arc::clone(&session));
+
+        // Render past the song's initial transport fade-in (15 ms)
+        let mut prime = vec![0.0f32; 4800 * 2]; // 100 ms
+        engine.render_samples(&mut prime);
+
+        let mut buf = vec![0.0f32; 100]; // 50 frames
+        engine.render_samples(&mut buf);
+        assert!(buf[0] > 0.5, "Song is at full volume once transport fade-in completes");
+
+        // Simulate output device reopen setting output_needs_fade_in
+        engine.inner.output_needs_fade_in.store(true, Ordering::SeqCst);
+        let mut buf2 = vec![0.0f32; 100];
+        engine.render_samples(&mut buf2);
+        assert!(buf2[0] < 0.002, "First sample after output stream build must start near 0.0, got {}", buf2[0]);
+        assert!(buf2[98] > buf2[0], "Samples must ramp up over time");
     }
 
     #[test]

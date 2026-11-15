@@ -290,7 +290,6 @@ fn stall_holds_playhead_and_resumes() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.4"]
 fn master_and_vocal_level_changes_are_smooth() {
     let engine = engine();
     let backing = stream(sine(440.0, 0.4, 4.0, SR), SR);
@@ -312,7 +311,6 @@ fn master_and_vocal_level_changes_are_smooth() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.4"]
 fn mute_still_reaches_exact_silence() {
     let engine = engine();
     let session = song(440.0, 4.0);
