@@ -67,17 +67,12 @@
   background: var(--enc-ink);
 }
 
-/* Adjusting on the card: the whole row turns ink, as Preview does while it plays. The kit's lift (pill outline,
-   scale) is for dark rows and would cover the label here, so the card turns it off. */
-.encg-setting.is-adjusting { background: var(--enc-ink); color: var(--enc-ivory); outline-color: var(--enc-ink); }
-.encg-setting :is(.enck-stepper, .enck-slider).is-adjusting { outline: none; transform: none; }
-.encg-setting.is-adjusting .enck-value { color: var(--enc-ivory); }
+/* Adjusting on the card: as in Settings, the row's ring steps back and the control gets its own outline with filled
+   − +, drawn in ink here because the card is light. No scale, so the control stays inside the row. */
+.encg-setting.is-adjusting { outline-color: var(--enc-on-song-faint); }
+.encg-setting :is(.enck-stepper, .enck-slider).is-adjusting { outline: 3px solid var(--enc-ink); outline-offset: 1px; transform: none; }
 .encg-setting.is-adjusting .enck-step:not(:disabled),
-.encg-setting.is-adjusting .enck-step:hover:not(:disabled) { background: var(--enc-ivory); color: var(--enc-ink); border-color: var(--enc-ivory) !important; }
-.encg-setting.is-adjusting .enck-step:disabled { border-color: var(--enc-ivory) !important; color: var(--enc-ivory); }
-.encg-setting.is-adjusting .enck-slider-track::before { background: color-mix(in srgb, var(--enc-ivory) 25%, transparent); }
-.encg-setting.is-adjusting .enck-slider-fill,
-.encg-setting.is-adjusting .enck-slider-fill::after { background: var(--enc-ivory); }
+.encg-setting.is-adjusting .enck-step:hover:not(:disabled) { background: var(--enc-ink); color: var(--enc-ivory); border-color: var(--enc-ink) !important; }
 
 .is-still :is(.enck-stepper, .enck-slider),
 .encg-scope.is-still :is(.enck-stepper, .enck-slider) {
