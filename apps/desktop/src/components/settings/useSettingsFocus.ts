@@ -1,7 +1,14 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useAction } from '../../input';
-import { stepMicColor, useInputDevice, type Hint, type IconName } from '../../design-system/encore';
-import type { FullSettings, SettingsPatch } from '../viewTypes';
+import {
+  stepMicColor,
+  useInputDevice,
+  useValueEdit,
+  adjustHints,
+  type Hint,
+  type IconName,
+} from '../../design-system/encore';
+import type { FullSettings, SettingsPatch, LaneMode, WindowMode } from '../viewTypes';
 import type { LibraryFolderInfo, Mic, MicColor } from '../viewTypes';
 import { formatFolderPath } from './sections/LibrarySection';
 
@@ -131,6 +138,7 @@ export function useSettingsFocus({
     start ? { ...sessionRowMemory, [start.section]: 0 } : { ...sessionRowMemory }
   );
   const [activeMicNumber, setActiveMicNumber] = useState<number | null>(() => start?.micNumber ?? null);
+  const { adjusting, begin, finish, cancel } = useValueEdit<unknown>();
 
   // If active mic is removed, return to mic list
   useEffect(() => {
@@ -394,9 +402,99 @@ export function useSettingsFocus({
     [selectedSection, currentRowIndex, currentRows, settings, onSave, activeMicNumber, configuredMics, onMicColor, onMicGain, onMicLatency]
   );
 
+  // Determine if the currently focused row is a value row (has edit mode)
+  const isCurrentRowValue = useMemo(() => {
+    if (zone !== 'rows') return false;
+    if (selectedSection === 0 && activeMicNumber !== null) {
+      // On mic page: row 1 (Color), 2 (Input level), 3 (Latency)
+      return currentRowIndex === 1 || currentRowIndex === 2 || currentRowIndex === 3;
+    }
+    if (selectedSection === 1) {
+      // Audio: row 0 (Music volume), 1 (UI sounds)
+      return currentRowIndex === 0 || currentRowIndex === 1;
+    }
+    if (selectedSection === 2) {
+      // Gameplay: row 0 (Lanes)
+      return currentRowIndex === 0;
+    }
+    if (selectedSection === 3) {
+      // Display: row 1 (Window mode)
+      return currentRowIndex === 1;
+    }
+    return false;
+  }, [zone, selectedSection, activeMicNumber, currentRowIndex]);
+
+  const beginEditCurrentRow = useCallback(() => {
+    if (selectedSection === 0 && activeMicNumber !== null) {
+      const currentMic = configuredMics.find((m) => m.number === activeMicNumber);
+      if (!currentMic) return;
+      if (currentRowIndex === 1) {
+        begin('color', currentMic.color);
+      } else if (currentRowIndex === 2) {
+        begin('gain', currentMic.gain);
+      } else if (currentRowIndex === 3) {
+        begin('latency', currentMic.latency_ms);
+      }
+    } else if (selectedSection === 1) {
+      if (currentRowIndex === 0) {
+        begin('music_volume', settings.music_volume);
+      } else if (currentRowIndex === 1) {
+        begin('ui_sfx_volume', settings.ui_sfx_volume);
+      }
+    } else if (selectedSection === 2) {
+      if (currentRowIndex === 0) {
+        begin('lane_mode', settings.lane_mode);
+      }
+    } else if (selectedSection === 3) {
+      if (currentRowIndex === 1) {
+        begin('window_mode', settings.window_mode);
+      }
+    }
+  }, [selectedSection, activeMicNumber, currentRowIndex, configuredMics, settings, begin]);
+
+  const revertValue = useCallback(
+    (id: string, was: unknown) => {
+      if (id === 'music_volume') {
+        onSave({ music_volume: was as number });
+      } else if (id === 'ui_sfx_volume') {
+        onSave({ ui_sfx_volume: was as number });
+      } else if (id === 'lane_mode') {
+        onSave({ lane_mode: was as LaneMode });
+      } else if (id === 'window_mode') {
+        onSave({ window_mode: was as WindowMode });
+      } else if (id === 'color') {
+        if (activeMicNumber !== null) {
+          onMicColor(activeMicNumber, was as MicColor);
+        }
+      } else if (id === 'gain') {
+        if (activeMicNumber !== null) {
+          onMicGain(activeMicNumber, was as number);
+        }
+      } else if (id === 'latency') {
+        if (activeMicNumber !== null) {
+          const currentMic = configuredMics.find((m) => m.number === activeMicNumber);
+          if (currentMic) {
+            onMicLatency(currentMic.device_id, was as number, currentMic.calibrated);
+          }
+        }
+      }
+    },
+    [onSave, activeMicNumber, configuredMics, onMicColor, onMicGain, onMicLatency]
+  );
+
+  // Moving away from the row/section/zone ends adjusting and keeps the current value
+  useEffect(() => {
+    finish();
+  }, [selectedSection, currentRowIndex, zone, activeMicNumber, finish]);
+
   const confirmRow = useCallback(() => {
     const row = currentRows[currentRowIndex];
     if (!row) return;
+
+    if (isCurrentRowValue) {
+      beginEditCurrentRow();
+      return;
+    }
 
     if (selectedSection === 0) {
       if (activeMicNumber === null) {
@@ -428,12 +526,6 @@ export function useSettingsFocus({
         // On Mic page
         if (currentRowIndex === 0) {
           onOpenChooserForMic();
-        } else if (currentRowIndex === 1) {
-          changeValueInPlace(1);
-        } else if (currentRowIndex === 2) {
-          changeValueInPlace(1);
-        } else if (currentRowIndex === 3) {
-          changeValueInPlace(1);
         } else if (currentRowIndex === 4) {
           onConfirmRemoveMic();
         }
@@ -453,17 +545,17 @@ export function useSettingsFocus({
         }
       }
     } else if (row.kind === 'toggle') {
-      if (selectedSection === 2 && currentRowIndex === 2) {
+      if (selectedSection === 2 && currentRowIndex === 1) {
         onSave({ line_ratings: !settings.line_ratings });
       } else if (selectedSection === 3 && currentRowIndex === 0) {
         onSave({ video_default: !settings.video_default });
       } else if (selectedSection === 3 && currentRowIndex === 2) {
         onSave({ reduce_motion: !settings.reduce_motion });
       }
-    } else if (row.kind === 'picker' || row.kind === 'segmented') {
-      changeValueInPlace(1);
     }
   }, [
+    isCurrentRowValue,
+    beginEditCurrentRow,
     selectedSection,
     activeMicNumber,
     configuredMics,
@@ -473,7 +565,6 @@ export function useSettingsFocus({
     currentRows,
     settings,
     onSave,
-    changeValueInPlace,
     onOpenAddMic,
     onOpenCalibrate,
     onOpenChooserForMic,
@@ -482,9 +573,6 @@ export function useSettingsFocus({
     onRescan,
     setRowForSection,
     onNotify,
-    onMicColor,
-    onMicGain,
-    onMicLatency,
   ]);
 
   // Actions
@@ -492,12 +580,14 @@ export function useSettingsFocus({
     'move',
     (dir) => {
       if (dir === 'up') {
+        if (adjusting) return;
         if (zone === 'nav') {
           setSelectedSection((prev) => Math.max(0, prev - 1));
         } else if (zone === 'rows') {
           setRowForSection(selectedSection, Math.max(0, currentRowIndex - 1));
         }
       } else if (dir === 'down') {
+        if (adjusting) return;
         if (zone === 'nav') {
           setSelectedSection((prev) => Math.min(SECTIONS.length - 1, prev + 1));
         } else if (zone === 'rows') {
@@ -509,15 +599,16 @@ export function useSettingsFocus({
             setZone('rows');
           }
         } else if (zone === 'rows') {
-          changeValueInPlace(1);
+          if (adjusting) {
+            changeValueInPlace(1);
+          }
         }
       } else if (dir === 'left') {
         if (zone === 'rows') {
-          const row = currentRows[currentRowIndex];
-          if (row && (row.kind === 'slider' || row.kind === 'picker' || row.kind === 'segmented')) {
+          if (adjusting) {
             changeValueInPlace(-1);
           } else {
-            // Row has no left action (toggle, action, open) -> moves to sections
+            // Edit mode: Left goes to the section list from every row
             if (activeMicNumber !== null) {
               setActiveMicNumber(null);
             }
@@ -537,7 +628,11 @@ export function useSettingsFocus({
           setZone('rows');
         }
       } else if (zone === 'rows') {
-        confirmRow();
+        if (adjusting) {
+          finish();
+        } else {
+          confirmRow();
+        }
       }
     },
     { scope: 'settings' }
@@ -546,6 +641,14 @@ export function useSettingsFocus({
   useAction(
     'back',
     () => {
+      if (adjusting) {
+        const id = adjusting.id;
+        const was = cancel();
+        if (was !== undefined) {
+          revertValue(id, was);
+        }
+        return;
+      }
       if (selectedSection === 0 && activeMicNumber !== null) {
         const micNum = activeMicNumber;
         setActiveMicNumber(null);
@@ -593,17 +696,20 @@ export function useSettingsFocus({
 
   // Hint bar configuration
   const hints = useMemo<Hint[]>(() => {
+    if (adjusting) {
+      return adjustHints();
+    }
     const list: Hint[] = [];
     if (zone === 'nav') {
       list.push({ action: 'confirm', label: 'Open' });
     } else {
       const row = currentRows[currentRowIndex];
       if (row) {
-        if (row.kind === 'slider' || row.kind === 'picker' || row.kind === 'segmented') {
-          list.push({ action: 'move', label: 'Change' });
+        if (isCurrentRowValue) {
+          list.push({ action: 'confirm', label: 'Adjust' });
         } else if (row.kind === 'toggle') {
           let isOn = false;
-          if (selectedSection === 2 && currentRowIndex === 2) isOn = settings.line_ratings;
+          if (selectedSection === 2 && currentRowIndex === 1) isOn = settings.line_ratings;
           else if (selectedSection === 3 && currentRowIndex === 0) isOn = settings.video_default;
           else if (selectedSection === 3 && currentRowIndex === 2) isOn = settings.reduce_motion;
           list.push({ action: 'confirm', label: isOn ? 'Turn off' : 'Turn on' });
@@ -623,7 +729,7 @@ export function useSettingsFocus({
       label: zone === 'nav' ? 'Library' : activeMicNumber !== null ? 'Mics' : 'Back',
     });
     return list;
-  }, [zone, selectedSection, currentRowIndex, currentRows, settings, activeMicNumber]);
+  }, [adjusting, zone, isCurrentRowValue, selectedSection, currentRowIndex, currentRows, settings, activeMicNumber]);
 
   const activeRow = currentRows[currentRowIndex];
   const helpTitle = zone === 'nav' || !activeRow ? SECTIONS[selectedSection].label : activeRow.label;
@@ -638,6 +744,7 @@ export function useSettingsFocus({
     setRowForSection,
     activeMicNumber,
     setActiveMicNumber,
+    adjustingRow: zone === 'rows' && adjusting ? currentRowIndex : -1,
     hints,
     helpTitle,
     helpText,

@@ -436,9 +436,16 @@ const screens: Record<string, Screen> = {
         },
       },
       {
+        name: 'audio-adjusting',
+        act: async () => {
+          await tools.press({ keys: ['Enter'] });
+          await tools.settle();
+        },
+      },
+      {
         name: 'audio-volume-changed',
         act: async () => {
-          await tools.press({ keys: ['ArrowLeft'] });
+          await tools.press({ keys: ['ArrowLeft', 'ArrowLeft', 'Enter'] });
           await tools.settle();
         },
       },
