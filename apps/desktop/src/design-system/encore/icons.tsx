@@ -34,7 +34,6 @@ const ICONS = {
   backspace: 'M21 5H9l-6 7 6 7h12z M12 9l6 6 M18 9l-6 6',
   folder: 'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
   trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13',
-  plug: 'M9 2v5 M15 2v5 M6 7h12v4a6 6 0 0 1-12 0z M12 17v5',
 } as const;
 
 export type IconName = keyof typeof ICONS;
