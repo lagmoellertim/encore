@@ -15,8 +15,6 @@ registerPrototype<PluginsScenarioProps>({
       label: 'Section and pages',
       component: PluginsSettings,
       knobs: [
-        { id: 'saving', label: 'Options save', kind: 'select', options: ['Each change', 'Save button'], default: 'Each change' },
-        { id: 'state', label: 'State in the list', kind: 'select', options: ['Chip', 'Text'], default: 'Chip' },
         { id: 'picked', label: 'File picked', kind: 'select', options: ['New plugin', 'Update', 'Same version', 'Not a plugin', 'Cancelled'], default: 'New plugin' },
       ],
     },

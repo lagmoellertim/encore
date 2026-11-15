@@ -4,7 +4,6 @@ import {
   HintBar,
   Icon,
   Notice,
-  OnScreenKeyboard,
   Overlay,
   Panel,
   Picker,
@@ -89,11 +88,13 @@ function PluginTile({ name, icon, quiet, big }: { name: string; icon?: string; q
 }
 
 export function PluginsSettings({ plugins: initialPlugins, values: initialValues, zips, start, knobs }: IdeaProps<PluginsScenarioProps>) {
-  const saveEach = knobs.saving !== 'Save button';
-  const stateLook = String(knobs.state ?? 'Chip');
+  // Decided 2026-11-15: options save on each change, state shows as a chip.
+  const saveEach = true;
+  const stateLook = 'Chip';
   const picked = String(knobs.picked ?? 'New plugin');
-  const { glyphDevice } = useInputDevice();
-  const keyboard = glyphDevice === 'key';
+  // Text and password options are typed on a real keyboard; with the pad they can't be edited (decided 2026-11-15).
+  const { device } = useInputDevice();
+  const onPad = device === 'pad';
 
   const [plugins, setPlugins] = useState(initialPlugins);
   const [values, setValues] = useState<Values>(initialValues);
@@ -195,6 +196,7 @@ export function PluginsSettings({ plugins: initialPlugins, values: initialValues
 
   /** Install plugin: the system file dialog, filtered to .zip. The knob says what it returns. */
   const pickFile = () => {
+    if (onPad) return toast('Use a keyboard and mouse to install a plugin', 'warn');
     log('pick a zip (system file dialog)', picked);
     if (picked === 'Cancelled') return;
     if (picked === 'Not a plugin') return toast('This zip isn’t a plugin', 'warn');
@@ -248,7 +250,10 @@ export function PluginsSettings({ plugins: initialPlugins, values: initialValues
         const o = current.option;
         const v = valueOf(values, plugin, o);
         if (o.type === 'checkbox') setOption(plugin, o, !v);
-        else if (o.type === 'text' || o.type === 'password') setOverlay({ kind: 'edit', id: plugin.id, key: o.key });
+        else if (o.type === 'text' || o.type === 'password') {
+          if (onPad) toast('Use a keyboard to type this', 'warn');
+          else setOverlay({ kind: 'edit', id: plugin.id, key: o.key });
+        }
         else if (o.type === 'select') stepSelect(plugin, o, 1);
         else if (o.type === 'multiselect') toggleChip(plugin, o, chip);
         break;
@@ -349,7 +354,7 @@ export function PluginsSettings({ plugins: initialPlugins, values: initialValues
         if (current.option.type === 'select') return [{ action: 'move', label: 'Change' }, back];
         if (current.option.type === 'multiselect') return [{ action: 'move', label: 'Move' }, { action: 'confirm', label: 'Pick' }, back];
         if (current.option.type === 'checkbox') return [{ action: 'confirm', label: 'Switch' }, back];
-        return [{ action: 'confirm', label: 'Edit' }, back];
+        return onPad ? [{ action: 'move', label: 'Move' }, back] : [{ action: 'confirm', label: 'Edit' }, back];
       default:
         return [{ action: 'move', label: 'Move' }, { action: 'confirm', label: 'Choose' }, back];
     }
@@ -493,6 +498,7 @@ export function PluginsSettings({ plugins: initialPlugins, values: initialValues
               focused={f(i)}
               chip={f(i) ? chip : -1}
               onFocus={() => focusRow(i)}
+              onPad={onPad}
               onEdit={() => setOverlay({ kind: 'edit', id: plugin.id, key: o.key })}
               onChange={(next) => setOption(plugin, o, next)}
               onChip={(at) => {
@@ -553,7 +559,6 @@ export function PluginsSettings({ plugins: initialPlugins, values: initialValues
               const v = valueOf(values, editing, editOption);
               return typeof v === 'string' ? v : '';
             })()}
-            keyboard={keyboard}
             onDone={(text) => {
               setOverlay(null);
               if (editOption.type === 'password' && text === '') return;
@@ -620,6 +625,7 @@ export function PluginsSettings({ plugins: initialPlugins, values: initialValues
 // ---------------------------------------------------------------------------------------------- one option
 
 function OptionRow({
+  onPad,
   option,
   value,
   focused,
@@ -637,6 +643,7 @@ function OptionRow({
   onEdit: () => void;
   onChange: (v: OptionValue) => void;
   onChip: (at: number) => void;
+  onPad?: boolean;
 }) {
   const label = option.required ? (
     <>
@@ -698,11 +705,12 @@ function OptionRow({
       );
     }
     case 'password': {
+      const padSub = onPad ? 'Type it with a keyboard' : option.help;
       const set = typeof value === 'string' ? value.length > 0 : (value as { set: boolean }).set;
       return (
         <SettingRow
           label={label}
-          sub={option.help}
+          sub={padSub}
           focused={focused}
           onFocus={onFocus}
           onClick={onEdit}
@@ -712,11 +720,12 @@ function OptionRow({
       );
     }
     default: {
+      const padSub = onPad ? 'Type it with a keyboard' : option.help;
       const text = typeof value === 'string' ? value : '';
       return (
         <SettingRow
           label={label}
-          sub={option.help}
+          sub={padSub}
           focused={focused}
           onFocus={onFocus}
           onClick={onEdit}
@@ -730,19 +739,17 @@ function OptionRow({
 
 // ---------------------------------------------------------------------------------------------- overlays
 
-/** Typing a text or password option: the field takes the keys on a keyboard, the letter grid on a pad. */
+/** Typing a text or password option. Keyboard only: the field takes the keys, Enter finishes, Escape cancels. */
 function TextEntry({
   option,
   pluginName,
   initial,
-  keyboard,
   onDone,
   onClose,
 }: {
   option: OptionSpec;
   pluginName: string;
   initial: string;
-  keyboard: boolean;
   onDone: (text: string) => void;
   onClose: () => void;
 }) {
@@ -750,9 +757,8 @@ function TextEntry({
   const [text, setText] = useState(secret ? '' : initial);
   const field = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
-    if (keyboard) field.current?.focus();
-  }, [keyboard]);
-  const shown = secret ? '•'.repeat(text.length) : text;
+    field.current?.focus();
+  }, []);
   return (
     <Overlay title={option.label} scope="plugin-text" onClose={onClose}>
       <div className="enck-names">
@@ -761,43 +767,26 @@ function TextEntry({
         </span>
         <h2>{option.label}</h2>
         <div className="enck-names-field">
-          {keyboard ? (
-            <input
-              ref={field}
-              type={secret ? 'password' : 'text'}
-              value={text}
-              spellCheck={false}
-              autoComplete="off"
-              placeholder={secret ? 'New password' : option.placeholder ?? option.label}
-              aria-label={option.label}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onDone(text);
-                }
-              }}
-            />
-          ) : (
-            <span aria-live="polite">
-              {shown}
-              <span className="enck-caret" aria-hidden="true" />
-              {text ? null : <span className="enck-names-placeholder">{secret ? 'New password' : option.placeholder ?? option.label}</span>}
-            </span>
-          )}
+          <input
+            ref={field}
+            type={secret ? 'password' : 'text'}
+            value={text}
+            spellCheck={false}
+            autoComplete="off"
+            placeholder={secret ? 'New password' : option.placeholder ?? option.label}
+            aria-label={option.label}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                onDone(text);
+              }
+            }}
+          />
         </div>
         {secret ? <Notice tone="info">The saved password stays until you type a new one.</Notice> : null}
-        {keyboard ? null : (
-          <OnScreenKeyboard scope="plugin-text" onChar={(ch) => setText((t) => t + ch.toLowerCase())} onDelete={() => setText((t) => t.slice(0, -1))} onDone={() => onDone(text)} />
-        )}
-        <HintBar
-          hints={
-            keyboard
-              ? [{ label: 'Enter  Done' }, { action: 'back', label: 'Cancel' }]
-              : [{ action: 'confirm', label: 'Type' }, { action: 'menu', label: 'Done' }, { action: 'back', label: 'Cancel' }]
-          }
-        />
+        <HintBar hints={[{ label: 'Enter  Done' }, { action: 'back', label: 'Cancel' }]} />
       </div>
     </Overlay>
   );
