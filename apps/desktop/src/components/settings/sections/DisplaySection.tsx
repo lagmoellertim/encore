@@ -5,6 +5,7 @@ import type { FullSettings, WindowMode } from '../../../hooks/useSettings';
 export interface DisplaySectionProps {
   settings: FullSettings;
   focusedRow: number;
+  adjustingRow?: number;
   onFocusRow: (index: number) => void;
   onSave: (patch: {
     video_default?: boolean;
@@ -18,6 +19,7 @@ const WINDOW_MODE_OPTIONS = ['Windowed', 'Fullscreen'];
 export function DisplaySection({
   settings,
   focusedRow,
+  adjustingRow = -1,
   onFocusRow,
   onSave,
 }: DisplaySectionProps) {
@@ -42,12 +44,14 @@ export function DisplaySection({
       <SettingRow
         label="Window mode"
         focused={focusedRow === 1}
+        adjusting={adjustingRow === 1}
         onFocus={() => onFocusRow(1)}
       >
         <Picker
           options={WINDOW_MODE_OPTIONS}
           value={windowModeIndex}
           focused={focusedRow === 1}
+          adjusting={adjustingRow === 1}
           onChange={(idx) =>
             onSave({ window_mode: idx === 1 ? 'fullscreen' : 'windowed' })
           }

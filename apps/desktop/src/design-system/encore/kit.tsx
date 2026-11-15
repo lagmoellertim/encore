@@ -295,12 +295,14 @@ export function SettingRow({ label, sub, lead, icon, detail, opens, action, tone
     onFocus?.();
     onClick?.();
   };
+  const handleEnter = onPointerEnter ?? onFocus;
   return (
     <div
       className={cx('enck-row', action && 'is-action', tone === 'danger' && 'is-danger', dimmed && 'is-dimmed', focused && 'is-focus', adjusting && 'is-adjusting', className)}
       {...focusAttrs(focused)}
       onClick={click}
-      onPointerEnter={onPointerEnter}
+      onPointerEnter={handleEnter}
+      onMouseEnter={handleEnter}
     >
       {effectiveLead ? <div className="enck-row-lead">{effectiveLead}</div> : null}
       <button

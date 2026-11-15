@@ -275,7 +275,7 @@ Rules:
 | Focus | Hints |
 | --- | --- |
 | Sections | Ⓐ Open · LT/RT Section · Ⓑ Library |
-| Slider, stepper, picker, segmented, color | ◀▶ Change · LT/RT Section · Ⓑ Back |
+| Slider, stepper, picker, segmented, color | Ⓐ Adjust · LT/RT Section · Ⓑ Back (while adjusting: ◀▶ Adjust · Ⓐ Done · Ⓑ Cancel) |
 | Toggle | Ⓐ Turn on / Turn off · LT/RT Section · Ⓑ Back |
 | Mic row, Add a mic | Ⓐ Open · LT/RT Section · Ⓑ Back |
 | Action row | Ⓐ (its label: Calibrate latency, Add folder, Rescan library, Remove mic) · LT/RT Section · Ⓑ Back |
@@ -284,7 +284,7 @@ Rules:
 
 On rows, Ⓑ Back means "to the sections".
 | Calibrate latency | Prepare: Ⓐ Start · Ⓑ Close. Measuring: Ⓑ Cancel. Results: Ⓐ (focused button) · Ⓑ Close |
-| Input chooser, on Interface | ◀▶ Interface · Ⓑ Cancel |
+| Input chooser, on Interface | Ⓐ Adjust · Ⓑ Close (while adjusting: ◀▶ Interface · Ⓐ Done · Ⓑ Cancel) |
 | Input chooser, on the grid | ◀▶ Input · Ⓐ Add mic (Use this input) · Ⓑ Cancel |
 | Input chooser, on a button | Ⓐ (its verb: Find by singing, Stop listening, Add mic) · Ⓑ Cancel |
 | Confirm dialog | Ⓐ (focused option) · Ⓑ Cancel |

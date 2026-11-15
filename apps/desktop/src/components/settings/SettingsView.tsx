@@ -147,6 +147,7 @@ export function SettingsView({
     setRowForSection,
     activeMicNumber,
     setActiveMicNumber,
+    adjustingRow,
     hints,
     helpTitle,
     helpText,
@@ -296,6 +297,8 @@ export function SettingsView({
 
   const activeMic = mics.find((m) => m.number === activeMicNumber);
   const isAnyOverlayOpen = chooserOpen || calibrateOpen || confirmFolder !== null;
+  const effectiveFocusedRow = !isAnyOverlayOpen && zone === 'rows' ? currentRowIndex : -1;
+  const effectiveNavIndex = !isAnyOverlayOpen && zone === 'nav' ? selectedSection : undefined;
 
   return (
     <ScopeProvider name="settings">
@@ -315,7 +318,7 @@ export function SettingsView({
               <SideNav
                 items={SECTIONS.map((s) => ({ label: s.label, icon: s.icon }))}
                 value={selectedSection}
-                focusedIndex={zone === 'nav' ? selectedSection : undefined}
+                focusedIndex={effectiveNavIndex}
                 onChange={(idx) => {
                   setSelectedSection(idx);
                   setZone('nav');
@@ -338,7 +341,8 @@ export function SettingsView({
                       mic={activeMic}
                       allMics={mics}
                       level={micLevels[activeMic.number] ?? 0}
-                      focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                      focusedRow={effectiveFocusedRow}
+                      adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
                       onFocusRow={handleFocusRow}
                       onOpenChooser={() => {
                         setChooserTargetMic(activeMic);
@@ -359,7 +363,7 @@ export function SettingsView({
                     <MicsSection
                       mics={mics}
                       micLevels={micLevels}
-                      focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                      focusedRow={effectiveFocusedRow}
                       onFocusRow={handleFocusRow}
                       onOpenMicPage={(micNumber) => {
                         setActiveMicNumber(micNumber);
@@ -374,7 +378,8 @@ export function SettingsView({
                 {selectedSection === 1 && (
                   <AudioSection
                     settings={settings}
-                    focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                    focusedRow={effectiveFocusedRow}
+                    adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
                     onFocusRow={handleFocusRow}
                     onSave={onChange}
                   />
@@ -382,7 +387,8 @@ export function SettingsView({
                 {selectedSection === 2 && (
                   <GameplaySection
                     settings={settings}
-                    focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                    focusedRow={effectiveFocusedRow}
+                    adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
                     onFocusRow={handleFocusRow}
                     onSave={onChange}
                   />
@@ -390,7 +396,8 @@ export function SettingsView({
                 {selectedSection === 3 && (
                   <DisplaySection
                     settings={settings}
-                    focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                    focusedRow={effectiveFocusedRow}
+                    adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
                     onFocusRow={handleFocusRow}
                     onSave={onChange}
                   />
@@ -398,7 +405,7 @@ export function SettingsView({
                 {selectedSection === 4 && (
                   <LibrarySection
                     folders={folders}
-                    focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                    focusedRow={effectiveFocusedRow}
                     onFocusRow={handleFocusRow}
                     scanning={scanning}
                     scanCount={scanCount}

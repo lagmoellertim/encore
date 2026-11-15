@@ -16,6 +16,7 @@ export interface MicPageViewProps {
   allMics: Mic[];
   level?: number;
   focusedRow: number;
+  adjustingRow?: number;
   onFocusRow: (index: number) => void;
   onOpenChooser: () => void;
   onColorChange: (color: MicColor) => void;
@@ -31,6 +32,7 @@ export function MicPageView({
   allMics,
   level = 0,
   focusedRow,
+  adjustingRow = -1,
   onFocusRow,
   onOpenChooser,
   onColorChange,
@@ -99,12 +101,14 @@ export function MicPageView({
       <SettingRow
         label="Color"
         focused={focusedRow === 1}
+        adjusting={adjustingRow === 1}
         onFocus={() => onFocusRow(1)}
       >
         <MicColorPicker
           value={mic.color}
           taken={takenColors}
           focused={focusedRow === 1}
+          adjusting={adjustingRow === 1}
           onChange={onColorChange}
         />
       </SettingRow>
@@ -113,6 +117,7 @@ export function MicPageView({
       <SettingRow
         label="Input level"
         focused={focusedRow === 2}
+        adjusting={adjustingRow === 2}
         onFocus={() => onFocusRow(2)}
       >
         <Slider
@@ -123,6 +128,7 @@ export function MicPageView({
           format={(v) => `${v}%`}
           label="Input level"
           focused={focusedRow === 2}
+          adjusting={adjustingRow === 2}
           onChange={(v) => onGainChange(v / 100)}
         />
       </SettingRow>
@@ -131,6 +137,7 @@ export function MicPageView({
       <SettingRow
         label="Latency"
         focused={focusedRow === 3}
+        adjusting={adjustingRow === 3}
         onFocus={() => onFocusRow(3)}
       >
         <div className="flex items-center gap-4">
@@ -145,6 +152,7 @@ export function MicPageView({
             format={(v) => `${v} ms`}
             label="Latency"
             focused={focusedRow === 3}
+            adjusting={adjustingRow === 3}
             onChange={onLatencyChange}
           />
         </div>
