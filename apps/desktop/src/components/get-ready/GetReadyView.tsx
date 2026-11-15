@@ -91,7 +91,8 @@ const LEVELS: { id: Difficulty; label: string }[] = [
   { id: 'hard', label: 'Hard' },
 ];
 const levelOf = (d: Difficulty) => (d === 'easy' ? 0 : d === 'hard' || d === 'strict' ? 2 : 1);
-const KEY_RANGE = 4;
+/** Key steps −6 … +6 (doc-29, doc-1 §"Key range"); the engine accepts the same range. */
+const KEY_RANGE = 6;
 /** The guide vocal moves in steps of 10%. */
 const VOCAL_STEP = 10;
 
@@ -511,7 +512,9 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     if (props.hasVocalTrack) props.onGuideVocalChange(Math.max(0, Math.min(100, Math.round(pct))));
   };
   const setKey = (k: number) => {
-    if (k >= -KEY_RANGE && k <= KEY_RANGE) props.onKeyChange(k);
+    // Clamp rather than reject, so a saved key outside the range still steps back into it.
+    const next = Math.max(-KEY_RANGE, Math.min(KEY_RANGE, k));
+    if (next !== currentKey) props.onKeyChange(next);
   };
   const start = () => slots.length && props.onStart();
 
