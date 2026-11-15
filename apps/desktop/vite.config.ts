@@ -152,7 +152,7 @@ function workbenchBoard(server: ViteDevServer): void {
  */
 function workbenchPins(): Plugin {
   return {
-    name: "aura-workbench-pins",
+    name: "encore-workbench-pins",
     apply: "serve",
     configureServer(server) {
       server.middlewares.use(PINS_ROUTE, (req, res) => {

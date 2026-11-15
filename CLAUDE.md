@@ -1,4 +1,4 @@
-# AuraKaraoke — Claude Guidelines & Protocols
+# Encore — Claude Guidelines & Protocols
 
 This repository uses **`AGENTS.md`** as the single source of truth for architectural invariants, testing workflows, and the Atomic Changeset & Commit Protocol.
 

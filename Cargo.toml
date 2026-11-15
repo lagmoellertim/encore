@@ -1,9 +1,9 @@
 [workspace]
 members = [
-    "crates/karaoke-core",
-    "crates/karaoke-audio",
-    "crates/karaoke-store",
-    "crates/karaoke-stretch",
+    "crates/encore-core",
+    "crates/encore-audio",
+    "crates/encore-store",
+    "crates/encore-stretch",
     "apps/desktop/src-tauri",
 ]
 resolver = "2"
@@ -11,7 +11,7 @@ resolver = "2"
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-authors = ["AuraKaraoke Team"]
+authors = ["Encore Team"]
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
@@ -33,15 +33,15 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
-[profile.dev.package.karaoke-audio]
+[profile.dev.package.encore-audio]
 opt-level = 3
 
 # Pitch detection (MPM) and the library index are hot paths in tests and debug runs alike: the
 # pitch golden test and the 10k-song perf test took 42 s and 12 s unoptimised.
-[profile.dev.package.karaoke-core]
+[profile.dev.package.encore-core]
 opt-level = 3
 
-[profile.dev.package.karaoke-store]
+[profile.dev.package.encore-store]
 opt-level = 3
 
 [profile.dev.package.libsqlite3-sys]

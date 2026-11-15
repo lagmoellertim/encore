@@ -1,7 +1,7 @@
 use crate::error::AppError;
 use crate::mics::{FirstVoiceResult, Mic, MicColor, MicListenRequest};
 use crate::state::AppState;
-use karaoke_audio::AudioDeviceInfo;
+use encore_audio::AudioDeviceInfo;
 use tauri::State;
 
 #[tauri::command]
@@ -76,7 +76,7 @@ pub fn mic_swap(state: State<'_, AppState>, a: u32, b: u32) -> Result<(), AppErr
 #[tauri::command]
 #[specta::specta]
 pub fn input_devices_list() -> Result<Vec<AudioDeviceInfo>, AppError> {
-    karaoke_audio::list_input_devices().map_err(|e| AppError::device(e.to_string()))
+    encore_audio::list_input_devices().map_err(|e| AppError::device(e.to_string()))
 }
 
 #[tauri::command]

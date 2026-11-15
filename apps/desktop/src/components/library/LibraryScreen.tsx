@@ -434,7 +434,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
     };
   }, [focusedSong?.id]);
 
-  // The card's difficulty is rated from the song's notes, which Rust does (karaoke_core::song_difficulty) for the focused song only.
+  // The card's difficulty is rated from the song's notes, which Rust does (encore_core::song_difficulty) for the focused song only.
   useEffect(() => {
     if (!focusedSong) {
       setSongDifficultyOf(null);

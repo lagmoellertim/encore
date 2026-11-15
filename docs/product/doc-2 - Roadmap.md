@@ -34,12 +34,12 @@ The frontend does visualization, UI, UX and presentation. Everything that comput
 
 | Concern | Today | Target |
 | --- | --- | --- |
-| **Pitch post-processing** (register offset / octave voting, plosive floor, latency compensation, smoothing, glitch detection) | ~30 `useRef` maps inside `GameplayView.tsx` | `karaoke-core` pitch pipeline, unit-tested against every invariant in AGENTS.md §6, driven by the Rust master clock. Emits per mic: corrected pitch, voicing, active note, hit state. |
-| **Scoring** (note hits, golden notes, combo, accuracy, rating) | Hand-written in `GameplayView` (`noteHitsRef`, `calculateRating`); `karaoke-core::ScoreCalculator` exists but **is not used by the app** | One Rust scorer per mic slot, with difficulty tolerances and key transpose. Emits live score updates and the final result. |
-| **Persistence**: mics, latency, difficulty, volumes, UI SFX, highway layout, scores, favorites, last key, profiles, sessions | 10 `localStorage` keys in 4 files, incl. two competing latency keys (`aura_latency_offset`, `aurakaraoke_mic_latency`) | One Rust store in the app data dir (SQLite). No migration; old local data is dropped. |
+| **Pitch post-processing** (register offset / octave voting, plosive floor, latency compensation, smoothing, glitch detection) | ~30 `useRef` maps inside `GameplayView.tsx` | `encore-core` pitch pipeline, unit-tested against every invariant in AGENTS.md §6, driven by the Rust master clock. Emits per mic: corrected pitch, voicing, active note, hit state. |
+| **Scoring** (note hits, golden notes, combo, accuracy, rating) | Hand-written in `GameplayView` (`noteHitsRef`, `calculateRating`); `encore-core::ScoreCalculator` exists but **is not used by the app** | One Rust scorer per mic slot, with difficulty tolerances and key transpose. Emits live score updates and the final result. |
+| **Persistence**: mics, latency, difficulty, volumes, UI SFX, highway layout, scores, favorites, last key, profiles, sessions | 10 `localStorage` keys in 4 files, incl. competing latency keys | One Rust store in the app data dir (SQLite). No migration; old local data is dropped. |
 | **Library queries**: search, fuzzy match, shelves, sort, filters | `.filter()` chains in `SongSelectionStage` | Rust query API (works at 10k songs); the frontend asks for "shelf X, sorted by Y, page Z". |
 | **All audio**: song playback, library preview, key preview, UI sounds | Song in Rust; preview via two `HTMLAudioElement`s; UI sounds via Web Audio | One Rust `AudioEngine` with a single output stream and buses (music, preview, sfx); the webview plays nothing (bd-p0.19). Key preview uses the same preview source with the Rust pitch shifter. |
-| **Downloads**: queue, progress, validation, library insert | Frontend calls the plugin and waits | Rust download manager on the plugin host (`karaoke-plugins`, [Plugin Host](../screens/doc-31%20-%20Plugin-Host-Spec.md)), emits progress events; the frontend only shows the tray. Song sources get their own spec on top of the host. |
+| **Downloads**: queue, progress, validation, library insert | Frontend calls the plugin and waits | Rust download manager on the plugin host (`encore-plugins`, [Plugin Host](../screens/doc-31%20-%20Plugin-Host-Spec.md)), emits progress events; the frontend only shows the tray. Song sources get their own spec on top of the host. |
 | **Session / profile / record logic** | — | Rust. |
 | **IPC types** | Hand-written duplicates in `types.ts` (400 lines) | Generated from Rust (e.g. `tauri-specta` or `ts-rs`), so the contract can't drift. |
 | **Mock data** in `api.ts` (browser fallback) | Fake songs when there's no Tauri | Removed; frontend-only work uses gallery fixtures. |
@@ -50,7 +50,7 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 
 ## Dev harness: stable testing and interactive AI debugging
 
-**Why the current setup is fragile** (from reading `scripts/aurakaraoke-mcp-daemon.mjs` and `src-tauri/src/mcp/`):
+**Why the current setup is fragile** (from reading legacy MCP server scripts and `src-tauri/src/mcp/`):
 
 - The MCP server lives **inside the app**, so when the app crashes, hangs or is mid-rebuild, the AI loses its tools; even `tools/list` launches the app.
 - The daemon only builds when the binary is missing, so it **silently runs stale code** after changes.
@@ -67,7 +67,7 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
                             │  app lifecycle: build → launch → restart → stop
                             │  captures app stdout/stderr + webview console into a ring buffer
                             │
-                            └─WebDriver (WebdriverIO, same stack as e2e)──► aura-karaoke (debug build)
+                            └─WebDriver (WebdriverIO, same stack as e2e)──► encore (debug build)
                                  screenshots, keys, clicks, DOM/text,          tauri-plugin-wdio-webdriver
                                  eval JS, and debug commands via               + debug-only Tauri commands
                                  window.__TAURI__ invoke                        (cfg(debug_assertions))
@@ -80,7 +80,7 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 - **Fake mic input**: launch with a WAV file per mic as input. Pitch and scoring tests become reproducible without anyone singing, and much closer to reality than injected pitch packets.
 - **Ports**: chosen free by the OS at launch and kept in the harness; nothing hashed, nothing shared between worktrees.
 - **One code path**: the e2e suite and `verify.sh` use the same harness library, so it's exercised on every commit.
-- **Removed**: the embedded MCP server (`src-tauri/src/mcp/`), its HTTP port, the daemon script, `AURA_MCP_PORT`.
+- **Removed**: the embedded MCP server (`src-tauri/src/mcp/`), its HTTP port, the daemon script, the legacy MCP port.
 
 ---
 

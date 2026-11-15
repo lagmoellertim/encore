@@ -1,10 +1,10 @@
 use crate::error::AppError;
 use crate::mics::MicRegistry;
 use crate::state::AppState;
-use karaoke_core::{
+use encore_core::{
     compute_get_ready_setup, GetReadySetup, GetReadySlot,
 };
-use karaoke_store::Store;
+use encore_store::Store;
 use tauri::State;
 
 pub fn get_ready_setup_internal(
@@ -17,7 +17,7 @@ pub fn get_ready_setup_internal(
         .map_err(|e| AppError::internal(e.to_string()))?
         .ok_or_else(|| AppError::not_found(format!("Song '{}' not found", song_id)))?;
 
-    let (song, _) = karaoke_core::ultrastar::import(&song_record.txt_path)
+    let (song, _) = encore_core::ultrastar::import(&song_record.txt_path)
         .map_err(|e| AppError::parse(e.to_string()))?;
 
     let stored_slots = store
@@ -95,14 +95,14 @@ pub fn names_import(state: State<'_, AppState>, names: Vec<String>) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
-    use karaoke_store::SongRecord;
+    use encore_store::SongRecord;
 
     #[test]
     fn test_ac5_sing_session_start_key_and_get_ready_setup() {
         let store = Store::open_in_memory().unwrap();
         let mic_registry = MicRegistry::new(store.clone());
 
-        let temp_dir = std::env::temp_dir().join(format!("aura_test_{}", uuid::Uuid::new_v4()));
+        let temp_dir = std::env::temp_dir().join(format!("encore_test_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&temp_dir).unwrap();
         let txt_path = temp_dir.join("song.txt");
         let content = "\
@@ -142,7 +142,7 @@ E
             txt_mtime: 1000,
             added_at: 1000,
             broken_reason: None,
-            status: karaoke_store::SongStatus::Ok,
+            status: encore_store::SongStatus::Ok,
             missing_since: None,
             duplicate_of: None,
             creator: None,

@@ -47,7 +47,7 @@ Things that do **not** belong in the song file: scores, favorites, the last key 
 | --- | --- | --- | --- |
 | **A. UltraStar only** | Read UltraStar (spec 1.x plus lenient legacy parsing). Nothing else. | Lowest; mostly exists | Whole ecosystem, zero conversion |
 | **B. UltraStar + format-agnostic core** | Like A, but the core `Song` model knows nothing about UltraStar: the parser is one **importer** among possible others (e.g. Rock Band/MIDI vocals with harmonies later). Parts are indexed, not P1/P2. | Small; mostly a refactor of the model and parser boundary | Same as A, and keeps every door open |
-| **C. Own sidecar next to UltraStar** | UltraStar stays the chart; an optional `song.aura.json` adds what UltraStar can't express (3+ parts, ms-precise timing, section markers). | Medium; we define and maintain a format only we read | Extra features for songs that have the sidecar |
+| **C. Own sidecar next to UltraStar** | UltraStar stays the chart; an optional `song.encore.json` adds what UltraStar can't express (3+ parts, ms-precise timing, section markers). | Medium; we define and maintain a format only we read | Extra features for songs that have the sidecar |
 | **D. Own primary format** | A versioned bundle (e.g. one archive with a JSON chart + media), with UltraStar import/export. | High: spec, converter, migration, tooling, and every download goes through conversion | Clean model, single-file songs, ms timing, harmonies |
 
 ## Decision

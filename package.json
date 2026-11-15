@@ -5,12 +5,12 @@
   "private": true,
   "packageManager": "pnpm@12.14.0",
   "scripts": {
-    "start": "cargo run --bin aura-karaoke",
-    "launch": "pnpm --filter aura-desktop build && cargo run --bin aura-karaoke",
-    "build": "pnpm --filter aura-desktop build && cargo build --release",
+    "start": "cargo run --bin encore",
+    "launch": "pnpm --filter encore-desktop build && cargo run --bin encore",
+    "build": "pnpm --filter encore-desktop build && cargo build --release",
     "test": "cargo test --workspace",
-    "dev:frontend": "pnpm --filter aura-desktop dev",
-    "tokens": "pnpm --filter aura-desktop tokens",
+    "dev:frontend": "pnpm --filter encore-desktop dev",
+    "tokens": "pnpm --filter encore-desktop tokens",
     "bindings": "cargo run --bin export_bindings",
     "verify": "node scripts/verify.ts",
     "test:e2e": "node scripts/test-tauri-ui.ts",
@@ -31,7 +31,7 @@
     "capture": "node tools/dev-harness/capture.ts",
     "prune-target": "node scripts/prune-target.ts",
     "clean-targets": "node scripts/clean-targets.ts",
-    "tauri": "pnpm --filter aura-desktop tauri"
+    "tauri": "pnpm --filter encore-desktop tauri"
   },
   "devDependencies": {
     "@wdio/cli": "^9.31.0",

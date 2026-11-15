@@ -15,7 +15,7 @@ import type {
 
 export function getAppBinaryPath(): string {
   const isWindows = process.platform === 'win32';
-  return path.resolve('target/debug', isWindows ? 'aura-karaoke.exe' : 'aura-karaoke');
+  return path.resolve('target/debug', isWindows ? 'encore.exe' : 'encore');
 }
 
 export function isPidAlive(pid: number): boolean {
@@ -78,8 +78,8 @@ export class AppController {
     this.harnessDir = path.resolve('target/dev-harness');
     fs.mkdirSync(this.harnessDir, { recursive: true });
     // Startup kills whatever this file names, so harness processes running side by side each need
-    // their own: pnpm verify sets AURA_HARNESS_INSTANCE per suite in its parallel stage.
-    const instance = process.env.AURA_HARNESS_INSTANCE;
+    // their own: pnpm verify sets ENCORE_HARNESS_INSTANCE per suite in its parallel stage.
+    const instance = process.env.ENCORE_HARNESS_INSTANCE;
     this.pidFilePath = path.join(this.harnessDir, instance ? `app-${instance}.pid` : 'app.pid');
 
     this.cleanupLeftoverPid();
@@ -256,8 +256,8 @@ export class AppController {
         library_size: options.library_size ?? this.lastOptions.library_size,
         data_dir: options.data_dir ?? this.lastOptions.data_dir,
         fake_mics: options.fake_mics ?? this.lastOptions.fake_mics,
-        // pnpm verify sets AURA_SKIP_BUILD for its parallel stage, having already built the binary.
-        rebuild: process.env.AURA_SKIP_BUILD ? false : (options.rebuild ?? this.lastOptions.rebuild ?? true),
+        // pnpm verify sets ENCORE_SKIP_BUILD for its parallel stage, having already built the binary.
+        rebuild: process.env.ENCORE_SKIP_BUILD ? false : (options.rebuild ?? this.lastOptions.rebuild ?? true),
       };
       this.lastOptions = mergedOptions;
 
@@ -288,7 +288,7 @@ export class AppController {
         if (this.isFrontendStale()) {
           this.addLog('info', 'build', 'Frontend changes detected; building apps/desktop...');
           try {
-            const out = execSync('pnpm --filter aura-desktop build', {
+            const out = execSync('pnpm --filter encore-desktop build', {
               encoding: 'utf8',
               stdio: ['ignore', 'pipe', 'pipe'],
             });
@@ -303,7 +303,7 @@ export class AppController {
           buildLogs.push('Frontend up-to-date');
         }
 
-        this.addLog('info', 'build', 'Running incremental cargo build --bin aura-karaoke...');
+        this.addLog('info', 'build', 'Running incremental cargo build --bin encore...');
         try {
           const cargoEnv = { ...process.env };
           if (cargoEnv.RUSTC_WRAPPER === undefined) {
@@ -316,7 +316,7 @@ export class AppController {
               cargoEnv.RUSTC_WRAPPER = '';
             }
           }
-          const out = execSync('cargo build --bin aura-karaoke', {
+          const out = execSync('cargo build --bin encore', {
             encoding: 'utf8',
             env: cargoEnv,
             stdio: ['ignore', 'pipe', 'pipe'],
@@ -360,14 +360,14 @@ export class AppController {
         ...(process.env as Record<string, string>),
         TAURI_WEBDRIVER_PORT: String(port),
         WDIO_EMBEDDED_SERVER: 'true',
-        AURA_HEADLESS: mergedOptions.headless ? '1' : '0',
-        AURA_MUTE: mergedOptions.muted ? '1' : '0',
-        AURA_LIBRARY_DIR: targetLib,
-        AURA_DATA_DIR: targetDataDir,
+        ENCORE_HEADLESS: mergedOptions.headless ? '1' : '0',
+        ENCORE_MUTE: mergedOptions.muted ? '1' : '0',
+        ENCORE_LIBRARY_DIR: targetLib,
+        ENCORE_DATA_DIR: targetDataDir,
       };
 
       if (mergedOptions.fake_mics && mergedOptions.fake_mics.length > 0) {
-        env.AURA_FAKE_MICS = mergedOptions.fake_mics.join(',');
+        env.ENCORE_FAKE_MICS = mergedOptions.fake_mics.join(',');
       }
 
       this.addLog('info', 'harness', `Launching app binary on WebDriver port ${port} (headless=${mergedOptions.headless}, muted=${mergedOptions.muted})...`);

@@ -8,7 +8,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function runHighwayPerf() {
   console.log('===> [Highway Performance Benchmark] Measuring 8-mic frame draw time...');
 
-  const fixtureAudio = path.resolve('crates/karaoke-audio/tests/fixtures/synthesized_test.wav');
+  const fixtureAudio = path.resolve('crates/encore-audio/tests/fixtures/synthesized_test.wav');
   if (!fs.existsSync(fixtureAudio)) {
     throw new Error(`Fixture audio not found at ${fixtureAudio}`);
   }
@@ -32,7 +32,7 @@ async function runHighwayPerf() {
   fs.copyFileSync(fixtureAudio, path.join(songDir, 'audio.wav'));
 
   const chartContent = `#TITLE:000 Highway Song
-#ARTIST:Aura Stars
+#ARTIST:Encore Stars
 #MP3:audio.wav
 #COVER:cover.png
 #BPM:120.00

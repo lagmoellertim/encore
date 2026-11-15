@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "aurakaraoke": {
+    "encore": {
       "type": "stdio",
       "command": "node",
       "args": [

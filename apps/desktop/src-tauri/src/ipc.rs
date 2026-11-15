@@ -80,9 +80,9 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::singing::SingFrameEvent,
             crate::singing::SingScoreEvent,
             crate::singing::SingLineEndEvent,
-            karaoke_audio::PlaybackState,
-            karaoke_audio::AudioOutputStateEvent,
-            karaoke_store::Settings,
+            encore_audio::PlaybackState,
+            encore_audio::AudioOutputStateEvent,
+            encore_store::Settings,
             commands::library::LibraryScanProgressEvent,
             crate::gamepad::PadInputEvent,
             crate::gamepad::PadDevicesEvent,
@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn test_export_bindings() {
-        let temp_dir = std::env::temp_dir().join(format!("aura_bindings_{}", std::process::id()));
+        let temp_dir = std::env::temp_dir().join(format!("encore_bindings_{}", std::process::id()));
         export_ts_bindings(&temp_dir).unwrap();
         let content = std::fs::read_to_string(temp_dir.join("bindings.ts")).unwrap();
         assert!(content.contains("scanLibrary"));

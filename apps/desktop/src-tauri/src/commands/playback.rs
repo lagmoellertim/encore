@@ -1,6 +1,6 @@
 use crate::error::AppError;
 use crate::state::AppState;
-use karaoke_audio::{MediaPlaybackManager, PlaybackState, UiSoundKind};
+use encore_audio::{MediaPlaybackManager, PlaybackState, UiSoundKind};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::Arc;
@@ -100,7 +100,7 @@ pub async fn start_media_playback_inner(
         v
     });
 
-    let is_muted = std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
+    let is_muted = std::env::var("ENCORE_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
         || std::env::args().any(|a| a == "--no-audio" || a == "--mute");
 
     let manager = MediaPlaybackManager::start_full(
@@ -236,7 +236,7 @@ pub async fn stop_media_playback(state: State<'_, AppState>) -> Result<(), AppEr
 pub fn get_runtime_flags() -> RuntimeFlags {
     let is_headless = crate::window::is_headless();
     let is_muted = std::env::args().any(|a| a == "--no-audio" || a == "--mute")
-        || std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false);
+        || std::env::var("ENCORE_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false);
 
     RuntimeFlags {
         headless: is_headless,
@@ -371,7 +371,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn song_dir(name: &str, files: &[&str]) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("aura-stems-{}-{}", name, std::process::id()));
+        let dir = std::env::temp_dir().join(format!("encore-stems-{}-{}", name, std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         for f in files {
             let path = dir.join(f);

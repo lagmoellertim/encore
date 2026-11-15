@@ -1,7 +1,7 @@
 use crate::mics::MicRegistry;
 use crate::singing::SingSession;
-use karaoke_audio::{AudioEngine, MediaPlaybackManager};
-use karaoke_store::Store;
+use encore_audio::{AudioEngine, MediaPlaybackManager};
+use encore_store::Store;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 

@@ -2,10 +2,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { browser, expect, $ } from '@wdio/globals';
 
-describe('AuraKaraoke Native Desktop Application', () => {
+describe('Encore Native Desktop Application', () => {
   it('should launch the native Tauri binary and load the full music library', async () => {
     // 1. Verify Title & Set Living-Room TV 1080p Viewport (1920x1080)
-    await expect(browser).toHaveTitle('AuraKaraoke');
+    await expect(browser).toHaveTitle('Encore');
     await browser.setWindowSize(1920, 1080);
     const winSize = await browser.getWindowSize();
     console.log('[DEBUG] Living Room TV Viewport:', winSize);
@@ -34,6 +34,6 @@ describe('AuraKaraoke Native Desktop Application', () => {
     // 5. Capture screenshot directly from the native webview via WebDriver
     const screenshotDir = path.resolve('target/e2e');
     fs.mkdirSync(screenshotDir, { recursive: true });
-    await browser.saveScreenshot(path.join(screenshotDir, 'aurakaraoke_native_wdio.png'));
+    await browser.saveScreenshot(path.join(screenshotDir, 'encore_native_wdio.png'));
   });
 });

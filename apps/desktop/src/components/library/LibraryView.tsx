@@ -44,7 +44,7 @@ export interface LibraryViewData {
   isScanning: boolean;
   /** The focused song's detail (best score, favorite), when loaded. */
   songDetail: SongDetail | null;
-  /** The focused song's difficulty, 1–5, from its notes (karaoke_core::song_difficulty); the card shows none until it is known. */
+  /** The focused song's difficulty, 1–5, from its notes (encore_core::song_difficulty); the card shows none until it is known. */
   songDifficulty?: { id: string; value: number } | null;
   /** Kept for the earlier overlay; search is part of the View now. */
   searchOpen?: boolean;

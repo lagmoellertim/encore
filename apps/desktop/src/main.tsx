@@ -127,14 +127,14 @@ class RootErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('Uncaught error in AuraKaraoke UI:', error, errorInfo);
+    console.error('Uncaught error in Encore UI:', error, errorInfo);
   }
 
   public render() {
     if (this.state.hasError) {
       return (
         <div style={{ padding: '40px', color: '#ff6b6b', background: '#0b0d14', height: '100vh', fontFamily: 'monospace' }}>
-          <h1 style={{ fontSize: '24px', fontWeight: 'bold' }}>AuraKaraoke Startup Error</h1>
+          <h1 style={{ fontSize: '24px', fontWeight: 'bold' }}>Encore Startup Error</h1>
           <p style={{ marginTop: '10px', color: '#ccc' }}>An error occurred while loading the UI:</p>
           <pre style={{ background: '#131722', padding: '16px', borderRadius: '8px', marginTop: '16px', overflow: 'auto', border: '1px solid #232a40' }}>
             {this.state.error?.toString()}

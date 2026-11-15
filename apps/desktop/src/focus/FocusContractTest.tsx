@@ -40,7 +40,7 @@ const TEST_SONGS: Song[] = [
   { title: 'Golden Skies', artist: 'Marlow', year: 1997, art: { bg: '#1E3D2F', fg: '#FFB3C7' } },
   { title: 'Electric Echo', artist: 'The Lanterns', year: 2008, art: { bg: '#0F5257', fg: '#F2E86D' } },
   { title: 'Silent River', artist: 'Nova', year: 2021, art: { bg: '#3D1E3A', fg: '#B3FFC7' } },
-  { title: 'Solar Flare', artist: 'Aura', year: 2024, art: { bg: '#520F1E', fg: '#E8F26D' } },
+  { title: 'Solar Flare', artist: 'Encore', year: 2024, art: { bg: '#520F1E', fg: '#E8F26D' } },
 ];
 
 function FocusableTile({

@@ -78,7 +78,7 @@ The app ships **no source plugins** *(product owner, 2026-11-10)*. Every plugin,
 - Unzipping into the folder by hand also works; *Check again* (`sources_rescan`) picks it up. *Open plugins folder* (`sources_open_folder`, through `tauri-plugin-opener`) shows the folder.
 - With no plugin installed, Get Songs and Settings say so and offer *Install plugin* (copy in bd-p3.2).
 
-Debug builds also load the fake plugin from the build's own output when `AURA_FAKE_SOURCES=1` is set (the dev harness sets it with `fake_sources: true`); it is trusted and needs no turning on. Release builds never contain it.
+Debug builds also load the fake plugin from the build's own output when `ENCORE_FAKE_SOURCES=1` is set (the dev harness sets it with `fake_sources: true`); it is trusted and needs no turning on. Release builds never contain it.
 
 The host scans the folder when it starts and when Settings › Song sources opens. Two folders with the same `id`: neither loads, and Settings shows both as *error*, "Two plugins use the id <id>". A folder without a valid manifest shows in Settings as *error* with the reason, so a person who dropped it in sees why it doesn't work.
 
@@ -132,7 +132,7 @@ All method and field names are camelCase. Every result object may carry more fie
 **`initialize`** (host → plugin, first request, always)
 
 ```json
-{ "contract": 2, "app": { "name": "AuraKaraoke", "version": "0.9.0" },
+{ "contract": 2, "app": { "name": "Encore", "version": "0.9.0" },
   "platform": { "os": "macos", "arch": "aarch64" }, "locale": "de-DE",
   "dataDir": "...", "cacheDir": "...", "tools": { "ffmpeg": "/…/ffmpeg" }, "options": { "username": "ana", "password": "…", "videoQuality": "1080" } }
 ```
@@ -196,7 +196,7 @@ No audio preview in v1 *(product owner, 2026-11-10)*. A later contract version c
 
 - `notes` and `audio` are required; the others are optional.
 - **The plugin fetches, the app finishes.** The plugin delivers the notes file as the source gave it, without parsing or editing it, and the media files it fetched. It doesn't name the song's folder or files, and it never writes outside `stagingDir`, `dataDir` and `cacheDir`. The app parses the notes, names the files, fills in the header lines that point at them and moves the folder into the library (see "Writing the song folder").
-- Audio must be a format the engine decodes (Symphonia): MP3, M4A/AAC, OGG Vorbis, FLAC or WAV. M4A/AAC is new: `karaoke-audio` enables Symphonia's `isomp4` and `aac` features for it (today only mp3, wav, ogg, flac, pcm). Video can be any format the bundled ffmpeg reads; H.264 plays without a transcode, everything else is transcoded as it plays (bd-3i1), so plugins should prefer H.264.
+- Audio must be a format the engine decodes (Symphonia): MP3, M4A/AAC, OGG Vorbis, FLAC or WAV. M4A/AAC is new: `encore-audio` enables Symphonia's `isomp4` and `aac` features for it (today only mp3, wav, ogg, flac, pcm). Video can be any format the bundled ffmpeg reads; H.264 plays without a transcode, everything else is transcoded as it plays (bd-3i1), so plugins should prefer H.264.
 - `warnings` are shown on the finished job in the tray.
 
 ### Errors
@@ -231,8 +231,8 @@ A job ends *finished*, *failed* (with the step it failed in and the message) or 
 
 ### Staging and destination
 
-- **Where a song goes:** a song downloads into a temporary staging folder first (below) and only reaches its final place once it has passed Checking. Its final place is the **library folder itself**, with no subfolder for downloads *(product owner, 2026-11-10)*: the default library folder (`AuraKaraoke` in the OS music folder, bd-rxb), where downloaded songs sit next to the others. With more than one library folder, the setting *Download songs to* in Settings › Song sources picks which one; it lists only library folders, so a download is always in the library. Changing it moves nothing; new songs go to the new choice. Below, *download folder* means that library folder.
-- **Staging:** `<download folder>/.aura-staging/<job id>/`, on the same volume as the destination, so moving is an atomic rename. The library scan must skip folders whose name starts with `.` (new: `collect_scanned_files` in `crates/karaoke-store/src/scan.rs` doesn't yet), so a half-done download never shows up as a song. Staging folders left from an earlier run are deleted when the host starts.
+- **Where a song goes:** a song downloads into a temporary staging folder first (below) and only reaches its final place once it has passed Checking. Its final place is the **library folder itself**, with no subfolder for downloads *(product owner, 2026-11-10)*: the default library folder (`Encore` in the OS music folder, bd-rxb), where downloaded songs sit next to the others. With more than one library folder, the setting *Download songs to* in Settings › Song sources picks which one; it lists only library folders, so a download is always in the library. Changing it moves nothing; new songs go to the new choice. Below, *download folder* means that library folder.
+- **Staging:** `<download folder>/.encore-staging/<job id>/`, on the same volume as the destination, so moving is an atomic rename. The library scan must skip folders whose name starts with `.` (new: `collect_scanned_files` in `crates/encore-store/src/scan.rs` doesn't yet), so a half-done download never shows up as a song. Staging folders left from an earlier run are deleted when the host starts.
 - **Destination:** `<download folder>/<Artist> - <Title>/`, with characters invalid on any of the three OSes replaced (`<>:"/\|?*`, trailing dots and spaces), cut to 120 characters, and ` (2)`, ` (3)` added if the folder exists. Every version is its own song (bd-wmx), so a second version gets its own folder.
 
 ### Validation (Checking)
@@ -370,7 +370,7 @@ Applied on approval, 2026-11-10.
 2. **Per-platform entries in the manifest, with `"*"` for scripts.** A plugin chooses binaries per platform, a script with an interpreter, or both. *(proposed, after product owner's question on per-OS binaries)*
 3. **USDB fetches media itself with yt-dlp;** the app knows nothing about YouTube. *(product owner, 2026-11-10)*
 4. **Plugins load from `<app_data_dir>/plugins/`,** off until trusted, untrusted again when they change. The app ships none. *(product owner, 2026-11-10; the trust rule is proposed)*
-5. **Passwords are stored in `aura.db`,** not the OS credential store, and never sent to the frontend. *(product owner, 2026-11-10)*
+5. **Passwords are stored in `encore.db`,** not the OS credential store, and never sent to the frontend. *(product owner, 2026-11-10)*
 6. **The plugin fetches, the app finishes:** the plugin delivers the files as fetched; the app parses, names the files, sets the media header lines, moves and indexes. *(proposed, after product owner, 2026-11-10: the app manages the library)*
 7. **Downloads go straight into a library folder,** the default one unless *Download songs to* picks another. *(product owner, 2026-11-10)*
 8. **Options in the manifest** so Settings draws the form without starting the plugin. *(product owner, 2026-11-10)*

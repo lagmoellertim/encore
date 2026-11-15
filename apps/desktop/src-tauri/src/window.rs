@@ -1,12 +1,12 @@
 //! Main window visibility. The window starts hidden (`tauri.conf.json`) and is shown only on a
-//! normal launch. Headless runs (`AURA_HEADLESS=1` or `--headless`, used by the dev harness and
+//! normal launch. Headless runs (`ENCORE_HEADLESS=1` or `--headless`, used by the dev harness and
 //! e2e) never show it and never activate the app, so tests don't take focus from the developer.
 
 use tauri::{App, AppHandle, Builder, Manager, Wry};
 
 pub fn is_headless() -> bool {
     std::env::args().any(|a| a == "--headless")
-        || std::env::var("AURA_HEADLESS").map(|v| v == "1" || v == "true").unwrap_or(false)
+        || std::env::var("ENCORE_HEADLESS").map(|v| v == "1" || v == "true").unwrap_or(false)
 }
 
 /// macOS activates the app at launch unless told not to. Windows and Linux don't activate an app
@@ -34,11 +34,11 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
-pub fn apply_window_mode(app: &AppHandle, mode: karaoke_store::WindowMode) {
+pub fn apply_window_mode(app: &AppHandle, mode: encore_store::WindowMode) {
     if let Some(window) = app.get_webview_window("main") {
         let fullscreen = match mode {
-            karaoke_store::WindowMode::Fullscreen => true,
-            karaoke_store::WindowMode::Windowed => false,
+            encore_store::WindowMode::Fullscreen => true,
+            encore_store::WindowMode::Windowed => false,
         };
         let _ = window.set_fullscreen(fullscreen);
     }

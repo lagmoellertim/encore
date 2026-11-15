@@ -13,7 +13,7 @@ const COVER_COUNT = SONG_SPECS.length;
 
 /**
  * Each base song's screen color, as the app computes it from the cover (extract_screen_color_from_file in
- * crates/karaoke-store/src/color.rs), run over the downloaded covers on 2026-11-13. Re-run it if the covers change.
+ * crates/encore-store/src/color.rs), run over the downloaded covers on 2026-11-13. Re-run it if the covers change.
  * Most real covers give a muted color; only a few give a vivid one.
  */
 const SCREEN_COLORS = [

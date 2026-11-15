@@ -228,7 +228,7 @@ function renderStart(): Buffer {
 }
 
 function main() {
-  const targetDir = path.resolve('crates/karaoke-audio/assets/ui-sounds');
+  const targetDir = path.resolve('crates/encore-audio/assets/ui-sounds');
   fs.mkdirSync(targetDir, { recursive: true });
 
   const sounds: { name: string; render: () => Buffer }[] = [

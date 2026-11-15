@@ -23,7 +23,7 @@ const OUT_DIR = path.join(here, '..', 'apps', 'desktop', '.workbench', 'covers')
 const SEARCH_URL = 'https://itunes.apple.com/search';
 const SPACING_MS = 3500;
 const ATTEMPTS = 4;
-const USER_AGENT = 'aura-workbench-covers/1.0';
+const USER_AGENT = 'encore-workbench-covers/1.0';
 
 interface ItunesTrack {
   trackName?: string;

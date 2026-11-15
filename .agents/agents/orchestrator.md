@@ -61,7 +61,7 @@ The next round branches from the updated run branch, so a subtask that depends o
 
 Your final report gives:
 
-- the branch name, and the command to try it: `git switch run/<ticket>`, then `cargo run --bin aura-karaoke`
+- the branch name, and the command to try it: `git switch run/<ticket>`, then `cargo run --bin encore`
 - what to test by hand, from the acceptance criteria
 - the folder with the screenshots
 - each subtask's outcome, and which ones needed a second implementer and why

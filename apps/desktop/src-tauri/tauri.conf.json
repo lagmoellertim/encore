@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AuraKaraoke",
+  "productName": "Encore",
   "version": "0.1.0",
-  "identifier": "com.aurakaraoke.app",
+  "identifier": "com.encore.app",
   "build": {
     "beforeDevCommand": "pnpm run dev",
     "beforeBuildCommand": "pnpm run build",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "AuraKaraoke",
+        "title": "Encore",
         "visible": false,
         "width": 1920,
         "height": 1080,

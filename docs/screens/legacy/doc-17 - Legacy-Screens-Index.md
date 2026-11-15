@@ -11,7 +11,7 @@ tags:
 
 These specs describe the screens **as currently implemented** in the old "Royal Indigo" look. Use them only to understand existing behaviour while maintaining or migrating that code.
 
-- Do **not** copy their visuals (cyan rim lights, indigo gradients, `aura-*` colors, Lucide icons) into new work.
+- Do **not** copy their visuals (cyan rim lights, indigo gradients, legacy colors, Lucide icons) into new work.
 - Their P1/P2-style multiplayer, fixed player colors and key bindings are superseded by [UI/UX Guidelines](../../design/doc-5%20-%20UI-UX-Guidelines.md).
 - When a screen is migrated, delete its legacy spec in the same change.
 

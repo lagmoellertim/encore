@@ -93,13 +93,12 @@ Party queue, other game modes (Battle, Teams, Pass the mic, Medley, Practice and
 
 **Undecided**
 
-- The product name (see Brand Commitments).
 - Bundling and distribution: listed as "later" in the Roadmap. No store, installer or update channel is decided.
 
 ## Brand Commitments
 
-- **Name:** "AuraKaraoke" is a working title, not a decided name. Do not design a logo or wordmark around it or build anything that depends on it.
-- **"After Hours"** is the working name of the look, not of the game.
+- **Name:** **Encore** is the official game name.
+- **Design System:** Encore is the look of the game (a warm black stage, ivory type, cover colors, and mic colors).
 - **Voice:** short, warm, spoken. "It's a party, not a form." Verb first, sentence case, no full stop on labels ("Sing this", "Who's singing?"). Plain sentences for problems ("Nobody is on Part B. The guide vocal will sing it."), never error codes. Rating words are Perfect!, Great!, Good; those are the only exclamation marks. No emoji.
 - **Language:** English in v1. More languages come later, so copy and layouts must not block translation: no text baked into images, room for longer strings, numbers and dates formatted by locale.
 - **Licence:** open source, MIT OR Apache-2.0 (`Cargo.toml`).

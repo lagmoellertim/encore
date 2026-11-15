@@ -16,14 +16,14 @@ if (major < 23) {
 process.chdir(repoRoot);
 
 const server = new McpServer({
-  name: 'aurakaraoke-dev-harness',
+  name: 'encore-dev-harness',
   version: '0.1.0',
 });
 
 // 1. app_start
 server.tool(
   'app_start',
-  'Build and launch AuraKaraoke native app under test harness',
+  'Build and launch Encore native app under test harness',
   {
     headless: z.boolean().optional().describe('Run invisible without stealing focus (default: true)'),
     muted: z.boolean().optional().describe('Mute master audio output (default: true)'),
@@ -51,7 +51,7 @@ server.tool(
 // 2. app_restart
 server.tool(
   'app_restart',
-  'Restart AuraKaraoke app with updated code or options',
+  'Restart Encore app with updated code or options',
   {
     headless: z.boolean().optional(),
     muted: z.boolean().optional(),
@@ -79,7 +79,7 @@ server.tool(
 // 3. app_stop
 server.tool(
   'app_stop',
-  'Stop running AuraKaraoke app process',
+  'Stop running Encore app process',
   {},
   async () => {
     try {

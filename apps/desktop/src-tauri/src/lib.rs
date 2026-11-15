@@ -19,7 +19,7 @@ use tauri_specta::Event;
 
 pub fn run() {
     #[cfg(debug_assertions)]
-    let default_filter = "info,aura_karaoke=debug,aura=debug,webview=debug";
+    let default_filter = "info,encore=debug,webview=debug";
     #[cfg(not(debug_assertions))]
     let default_filter = "info";
 
@@ -35,8 +35,8 @@ pub fn run() {
     let data_dir = paths::init_app_data_dir(&context.config().identifier);
     tracing::info!("App data dir: {}", data_dir.display());
 
-    let db_path = data_dir.join("aura.db");
-    let store = karaoke_store::Store::open(&db_path)
+    let db_path = data_dir.join("encore.db");
+    let store = encore_store::Store::open(&db_path)
         .expect("error initializing SQLite store");
     tracing::info!("SQLite store initialized at {}", db_path.display());
 
@@ -44,7 +44,7 @@ pub fn run() {
 
     let initial_paths = commands::library::load_saved_library_paths(&store);
 
-    let audio_engine = karaoke_audio::AudioEngine::new(Some(data_dir))
+    let audio_engine = encore_audio::AudioEngine::new(Some(data_dir))
         .expect("error initializing AudioEngine");
     audio_engine.set_ui_sound_config(Some(initial_settings.ui_sfx_volume));
     audio_engine.set_music_gain(initial_settings.music_volume);
@@ -117,7 +117,7 @@ pub fn run() {
             let handle = app.handle();
             let out_handle = handle.clone();
             engine_setup.on_output_state_changed(move |state| {
-                let _ = (karaoke_audio::AudioOutputStateEvent { state }).emit(&out_handle);
+                let _ = (encore_audio::AudioOutputStateEvent { state }).emit(&out_handle);
             });
 
             let asset_scope = handle.asset_protocol_scope();

@@ -49,7 +49,7 @@ export const SECTIONS: SectionDef[] = [
     id: 'library',
     label: 'Library',
     icon: 'folder',
-    help: "The folders your songs come from. The app's default folder is ~/Music/AuraKaraoke.",
+    help: "The folders your songs come from. The app's default folder is ~/Music/Encore.",
   },
   {
     id: 'about',

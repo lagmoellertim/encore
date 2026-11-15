@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * AuraKaraoke Native Desktop E2E Test Runner
+ * Encore Native Desktop E2E Test Runner
  * Cross-platform runner (macOS, Windows, Linux) driving the compiled native desktop binary
  * via Tauri's embedded WebDriver.
  */
@@ -52,14 +52,14 @@ async function main() {
 
   const port = env.TAURI_WEBDRIVER_PORT || String(await getFreePort());
   env.TAURI_WEBDRIVER_PORT = port;
-  env.AURA_LIBRARY_DIR = env.AURA_LIBRARY_DIR || './target/test-songs';
-  env.AURA_MUTE = env.AURA_MUTE || '1';
-  env.AURA_HEADLESS = env.AURA_HEADLESS || '1';
+  env.ENCORE_LIBRARY_DIR = env.ENCORE_LIBRARY_DIR || './target/test-songs';
+  env.ENCORE_MUTE = env.ENCORE_MUTE || '1';
+  env.ENCORE_HEADLESS = env.ENCORE_HEADLESS || '1';
 
-  // pnpm verify sets AURA_SKIP_BUILD for its parallel stage, having already built the binary.
-  if (!env.AURA_SKIP_BUILD) {
+  // pnpm verify sets ENCORE_SKIP_BUILD for its parallel stage, having already built the binary.
+  if (!env.ENCORE_SKIP_BUILD) {
     console.log('===> [Native Desktop Test] Ensuring native desktop binary is compiled...');
-    execSync('cargo build --bin aura-karaoke', { stdio: 'inherit', env });
+    execSync('cargo build --bin encore', { stdio: 'inherit', env });
   }
 
   console.log('===> [Native Desktop Test] Ensuring test song library fixtures are generated...');

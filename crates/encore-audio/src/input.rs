@@ -1,0 +1,1176 @@
+use anyhow::Context;
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::StreamConfig;
+use crossbeam_channel::Sender;
+use encore_core::{PitchDetector, PitchResult};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+struct DebugRecordingSession {
+    buffer: Vec<f32>,
+    target_samples: usize,
+    sample_rate: u32,
+    file_path: String,
+}
+
+static DEBUG_SESSION: parking_lot::Mutex<Option<DebugRecordingSession>> = parking_lot::Mutex::new(None);
+
+pub fn start_voice_debug_recording(duration_secs: f32, file_path: &str) -> Result<(), String> {
+    let mut lock = DEBUG_SESSION.lock();
+    *lock = Some(DebugRecordingSession {
+        buffer: Vec::with_capacity((duration_secs.max(0.05) * 48000.0) as usize),
+        target_samples: (duration_secs.max(0.05) * 48000.0) as usize,
+        sample_rate: 44100,
+        file_path: file_path.to_string(),
+    });
+    Ok(())
+}
+
+pub fn is_voice_debug_recording() -> bool {
+    DEBUG_SESSION.lock().is_some()
+}
+
+pub fn write_wav_file(path: &str, samples: &[f32], sample_rate: u32) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut file = std::fs::File::create(path)?;
+
+    let num_samples = samples.len() as u32;
+    let bits_per_sample: u16 = 16;
+    let num_channels: u16 = 1;
+    let byte_rate = sample_rate * num_channels as u32 * (bits_per_sample as u32 / 8);
+    let block_align = num_channels * (bits_per_sample / 8);
+    let data_chunk_size = num_samples * 2;
+    let total_file_size = 36 + data_chunk_size;
+
+    // RIFF Header
+    file.write_all(b"RIFF")?;
+    file.write_all(&total_file_size.to_le_bytes())?;
+    file.write_all(b"WAVE")?;
+
+    // fmt subchunk
+    file.write_all(b"fmt ")?;
+    file.write_all(&16u32.to_le_bytes())?;
+    file.write_all(&1u16.to_le_bytes())?;
+    file.write_all(&num_channels.to_le_bytes())?;
+    file.write_all(&sample_rate.to_le_bytes())?;
+    file.write_all(&byte_rate.to_le_bytes())?;
+    file.write_all(&block_align.to_le_bytes())?;
+    file.write_all(&bits_per_sample.to_le_bytes())?;
+
+    // data subchunk
+    file.write_all(b"data")?;
+    file.write_all(&data_chunk_size.to_le_bytes())?;
+
+    for &sample in samples {
+        let clamped = sample.clamp(-1.0, 1.0);
+        let sample_i16 = (clamped * 32767.0) as i16;
+        file.write_all(&sample_i16.to_le_bytes())?;
+    }
+
+    file.flush()?;
+    Ok(())
+}
+
+/// Decode an audio file (e.g. WAV) to interleaved f32 samples using Symphonia.
+pub fn read_audio_file<P: AsRef<std::path::Path>>(path: P) -> anyhow::Result<(Vec<f32>, u32, usize)> {
+    use std::fs::File;
+    use symphonia::core::audio::SampleBuffer;
+    use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
+    use symphonia::core::formats::FormatOptions;
+    use symphonia::core::io::MediaSourceStream;
+    use symphonia::core::meta::MetadataOptions;
+    use symphonia::core::probe::Hint;
+
+    let path_ref = path.as_ref();
+    let file = File::open(path_ref).with_context(|| format!("Failed to open audio file {:?}", path_ref))?;
+    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+
+    let mut hint = Hint::new();
+    if let Some(ext) = path_ref.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+
+    let format_opts = FormatOptions::default();
+    let metadata_opts = MetadataOptions::default();
+
+    let probed = symphonia::default::get_probe()
+        .format(&hint, mss, &format_opts, &metadata_opts)
+        .with_context(|| format!("Failed to probe audio format for {:?}", path_ref))?;
+
+    let mut format = probed.format;
+    let track = format
+        .tracks()
+        .iter()
+        .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
+        .ok_or_else(|| anyhow::anyhow!("No valid audio track found in {:?}", path_ref))?;
+
+    let track_id = track.id;
+    let sample_rate = track.codec_params.sample_rate.unwrap_or(44100);
+    let channels = track.codec_params.channels.map(|c| c.count()).unwrap_or(1);
+
+    let dec_opts = DecoderOptions::default();
+    let mut decoder = symphonia::default::get_codecs()
+        .make(&track.codec_params, &dec_opts)
+        .with_context(|| "Failed to create audio decoder")?;
+
+    let mut all_samples = Vec::new();
+    let mut sample_buf = None;
+
+    while let Ok(packet) = format.next_packet() {
+        if packet.track_id() != track_id {
+            continue;
+        }
+
+        if let Ok(decoded) = decoder.decode(&packet) {
+            let cap = decoded.capacity();
+            if sample_buf.as_ref().map(|b: &SampleBuffer<f32>| b.capacity() < cap).unwrap_or(true) {
+                let spec = *decoded.spec();
+                sample_buf = Some(SampleBuffer::<f32>::new(cap as u64, spec));
+            }
+
+            if let Some(buf) = sample_buf.as_mut() {
+                buf.copy_interleaved_ref(decoded);
+                all_samples.extend_from_slice(buf.samples());
+            }
+        }
+    }
+
+    Ok((all_samples, sample_rate, channels))
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct FakeReplayClick {
+    pub click_index: usize,
+    pub output_time: std::time::Instant,
+}
+
+static FAKE_REPLAY_LISTENERS: parking_lot::RwLock<Vec<crossbeam_channel::Sender<FakeReplayClick>>> =
+    parking_lot::RwLock::new(Vec::new());
+
+pub fn broadcast_fake_replay_click(click_index: usize, output_time: std::time::Instant) {
+    let msg = FakeReplayClick {
+        click_index,
+        output_time,
+    };
+    let listeners = FAKE_REPLAY_LISTENERS.read();
+    for tx in listeners.iter() {
+        let _ = tx.try_send(msg);
+    }
+}
+
+pub type SampleTapCallback = Arc<dyn Fn(&[f32], u32, std::time::Instant) + Send + Sync>;
+
+#[derive(Debug, Clone)]
+pub struct FakeMicSpec {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+}
+
+pub fn get_fake_mic_specs() -> Vec<FakeMicSpec> {
+    #[cfg(any(debug_assertions, test))]
+    {
+        if let Ok(val) = std::env::var("ENCORE_FAKE_MICS") {
+            return val
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .enumerate()
+                .filter_map(|(idx, entry)| {
+                    let id = format!("fake:{}", idx + 1);
+                    let (name, path) = if let Some((n, p)) = entry.split_once('=') {
+                        (n.trim().to_string(), p.trim().to_string())
+                    } else {
+                        ("Fake mic".to_string(), entry)
+                    };
+                    let is_replay = path.starts_with("replay:");
+                    let p = std::path::Path::new(&path);
+                    let resolved = if p.is_absolute() || p.exists() {
+                        p.to_path_buf()
+                    } else if let Ok(root) = std::env::var("CARGO_MANIFEST_DIR") {
+                        let candidate = std::path::Path::new(&root).join(p);
+                        if candidate.exists() {
+                            candidate
+                        } else {
+                            p.to_path_buf()
+                        }
+                    } else {
+                        p.to_path_buf()
+                    };
+                    if is_replay || resolved.exists() {
+                        Some(FakeMicSpec { id, name, path })
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+        }
+    }
+    Vec::new()
+}
+
+#[derive(Debug, Default)]
+pub struct MicLiveStatus {
+    rms_bits: std::sync::atomic::AtomicU32,
+    voiced: AtomicBool,
+}
+
+impl MicLiveStatus {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn set(&self, rms: f32, voiced: bool) {
+        self.rms_bits.store(rms.to_bits(), Ordering::Relaxed);
+        self.voiced.store(voiced, Ordering::Relaxed);
+    }
+
+    pub fn get(&self) -> (f32, bool) {
+        let rms = f32::from_bits(self.rms_bits.load(Ordering::Relaxed));
+        let voiced = self.voiced.load(Ordering::Relaxed);
+        (rms, voiced)
+    }
+}
+
+/// Dedicated per-chunk microphone processor encapsulating gain boost, soft limiting,
+/// sample accumulation, debug voice capture and MPM pitch detection.
+pub struct MicProcessor {
+    sample_rate: u32,
+    channels: usize,
+    target_channel: u32,
+    mic_gain: f32,
+    pitch_detector: PitchDetector,
+    sample_accumulator: Vec<f32>,
+    pitch_sender: Option<Sender<PitchResult>>,
+    pitch_enabled: Arc<AtomicBool>,
+    live_status: Arc<MicLiveStatus>,
+    sample_tap: Arc<parking_lot::RwLock<Option<SampleTapCallback>>>,
+    hop_counter: usize,
+    timestamp_enabled: bool,
+}
+
+impl MicProcessor {
+    pub const WINDOW_SIZE: usize = 2048; // 42.6ms at 48kHz: gives 4+ full periods for low male vocals (60-120Hz)
+    pub const HOP_SIZE: usize = 512;    // 10.6ms update hop: gives rapid 94Hz live pitch updates with half CPU usage
+
+    pub fn new(
+        sample_rate: u32,
+        channels: usize,
+        target_channel: u32,
+        mic_gain: f32,
+        pitch_sender: Option<Sender<PitchResult>>,
+    ) -> Self {
+        Self::with_options(
+            sample_rate,
+            channels,
+            target_channel,
+            mic_gain,
+            pitch_sender,
+            Arc::new(AtomicBool::new(true)),
+            Arc::new(MicLiveStatus::new()),
+        )
+    }
+
+    pub fn with_options(
+        sample_rate: u32,
+        channels: usize,
+        target_channel: u32,
+        mic_gain: f32,
+        pitch_sender: Option<Sender<PitchResult>>,
+        pitch_enabled: Arc<AtomicBool>,
+        live_status: Arc<MicLiveStatus>,
+    ) -> Self {
+        Self::with_options_and_tap(
+            sample_rate,
+            channels,
+            target_channel,
+            mic_gain,
+            pitch_sender,
+            pitch_enabled,
+            live_status,
+            Arc::new(parking_lot::RwLock::new(None)),
+        )
+    }
+
+    pub fn with_options_and_tap(
+        sample_rate: u32,
+        channels: usize,
+        target_channel: u32,
+        mic_gain: f32,
+        pitch_sender: Option<Sender<PitchResult>>,
+        pitch_enabled: Arc<AtomicBool>,
+        live_status: Arc<MicLiveStatus>,
+        sample_tap: Arc<parking_lot::RwLock<Option<SampleTapCallback>>>,
+    ) -> Self {
+        Self {
+            sample_rate,
+            channels: channels.max(1),
+            target_channel,
+            mic_gain: clamp_mic_gain(Some(mic_gain)),
+            pitch_detector: PitchDetector::new(sample_rate),
+            sample_accumulator: Vec::with_capacity(Self::WINDOW_SIZE * 2),
+            pitch_sender,
+            pitch_enabled,
+            live_status,
+            sample_tap,
+            hop_counter: 0,
+            timestamp_enabled: false,
+        }
+    }
+
+    pub fn reset_accumulator(&mut self) {
+        self.sample_accumulator.clear();
+        self.hop_counter = 0;
+    }
+
+    pub fn reset_accumulator_to_sample(&mut self, sample_index: usize) {
+        self.sample_accumulator.clear();
+        self.hop_counter = sample_index / Self::HOP_SIZE;
+    }
+
+    pub fn set_timestamp_enabled(&mut self, enabled: bool) {
+        self.timestamp_enabled = enabled;
+    }
+
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    pub fn channels(&self) -> usize {
+        self.channels
+    }
+
+    pub fn target_channel(&self) -> u32 {
+        self.target_channel
+    }
+
+    pub fn mic_gain(&self) -> f32 {
+        self.mic_gain
+    }
+
+    /// Process an interleaved chunk of audio samples and return any voiced PitchResults.
+    pub fn process_samples(&mut self, data: &[f32]) -> Vec<PitchResult> {
+        self.process_samples_detailed(data)
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
+    /// Process an interleaved chunk of audio samples and return the result for every hop (Some if voiced, None if unvoiced).
+    pub fn process_samples_detailed(&mut self, data: &[f32]) -> Vec<Option<PitchResult>> {
+        let mut mono_chunk = Vec::with_capacity(data.len() / self.channels.max(1));
+
+        // Software Mic Gain Boost with C^1 Continuous Soft Limiter
+        let apply_gain_and_soft_limit = |raw: f32| -> f32 {
+            crate::dsp::soft_clip(raw * self.mic_gain)
+        };
+
+        if self.channels == 1 {
+            for &sample in data {
+                mono_chunk.push(apply_gain_and_soft_limit(sample));
+            }
+        } else if self.target_channel == 0 {
+            // Mixdown of all channels
+            for chunk in data.chunks_exact(self.channels) {
+                let sample = chunk.iter().sum::<f32>() / self.channels as f32;
+                mono_chunk.push(apply_gain_and_soft_limit(sample));
+            }
+        } else {
+            // Extract specific 1-indexed channel
+            let ch_idx = (self.target_channel as usize).saturating_sub(1);
+            for chunk in data.chunks_exact(self.channels) {
+                let sample = if ch_idx < chunk.len() {
+                    chunk[ch_idx]
+                } else {
+                    chunk[0]
+                };
+                mono_chunk.push(apply_gain_and_soft_limit(sample));
+            }
+        }
+
+        let tap_guard = self.sample_tap.read();
+        if let Some(ref tap) = *tap_guard {
+            tap(&mono_chunk, self.sample_rate, std::time::Instant::now());
+        }
+        drop(tap_guard);
+
+        // Debug voice recording capture
+        {
+            let mut session_opt = DEBUG_SESSION.lock();
+            if let Some(session) = session_opt.as_mut() {
+                session.sample_rate = self.sample_rate;
+                session.buffer.extend_from_slice(&mono_chunk);
+                if session.buffer.len() >= session.target_samples {
+                    let path = session.file_path.clone();
+                    let buf = std::mem::take(&mut session.buffer);
+                    let sr = session.sample_rate;
+                    *session_opt = None;
+                    std::thread::spawn(move || {
+                        if let Err(e) = write_wav_file(&path, &buf, sr) {
+                            tracing::error!("Failed to write debug wav: {}", e);
+                        } else {
+                            tracing::info!("Saved debug recording to {} ({} samples, {}Hz)", path, buf.len(), sr);
+                        }
+                    });
+                }
+            }
+        }
+
+        let sum_sq: f32 = mono_chunk.iter().map(|&s| s * s).sum();
+        let chunk_rms = (sum_sq / mono_chunk.len().max(1) as f32).sqrt();
+        let mut chunk_voiced = false;
+
+        let do_pitch = self.pitch_enabled.load(Ordering::Relaxed);
+        let mut results = Vec::new();
+
+        if do_pitch {
+            self.sample_accumulator.extend_from_slice(&mono_chunk);
+            while self.sample_accumulator.len() >= Self::WINDOW_SIZE {
+                let window = &self.sample_accumulator[..Self::WINDOW_SIZE];
+                let mut result = self.pitch_detector.detect_pitch(window);
+                if let Some(ref mut res) = result {
+                    if self.timestamp_enabled {
+                        let hop_time_ms = (self.hop_counter as f64 * Self::HOP_SIZE as f64 / self.sample_rate as f64) * 1000.0;
+                        res.timestamp_ms = Some(hop_time_ms);
+                    }
+                    if res.clarity >= 0.70 && res.rms >= 0.015 {
+                        chunk_voiced = true;
+                    }
+                    if let Some(ref sender) = self.pitch_sender {
+                        let _ = sender.try_send(res.clone());
+                    }
+                }
+                results.push(result);
+                self.sample_accumulator.drain(..Self::HOP_SIZE);
+                self.hop_counter += 1;
+            }
+        } else {
+            self.sample_accumulator.clear();
+            chunk_voiced = chunk_rms >= 0.02;
+        }
+
+        self.live_status.set(chunk_rms, chunk_voiced);
+        results
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, specta::Type)]
+pub enum ChannelRoute {
+    #[default]
+    All,
+    LeftOnly,
+    RightOnly,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+pub struct AudioDeviceInfo {
+    pub id: String,
+    pub name: String,
+    pub display_name: String,
+    pub default: bool,
+    pub max_channels: u16,
+}
+
+pub fn list_input_devices() -> Result<Vec<AudioDeviceInfo>, anyhow::Error> {
+    struct RawDevice {
+        id: String,
+        name: String,
+        default: bool,
+        max_channels: u16,
+    }
+
+    let mut raw_devices: Vec<RawDevice> = Vec::new();
+
+    // 1. Fake mics (debug/test environments)
+    let fake_mics = get_fake_mic_specs();
+    for fake in fake_mics {
+        raw_devices.push(RawDevice {
+            id: fake.id,
+            name: fake.name,
+            default: false,
+            max_channels: 1,
+        });
+    }
+
+    // 2. CPAL real input devices
+    let host = cpal::default_host();
+    let default_device_id = host
+        .default_input_device()
+        .and_then(|d| d.id().ok())
+        .map(|id| id.to_string());
+
+    if let Ok(input_devs) = host.input_devices() {
+        for device in input_devs {
+            let id = match device.id() {
+                Ok(id) => id.to_string(),
+                Err(e) => {
+                    tracing::warn!("Skipping audio input device with error reading ID: {}", e);
+                    continue;
+                }
+            };
+
+            // Avoid duplicate device IDs from backend enumerations
+            if raw_devices.iter().any(|d| d.id == id) {
+                continue;
+            }
+
+            let name = device
+                .description()
+                .map(|d| d.name().to_string())
+                .unwrap_or_else(|_| device.to_string());
+
+            let max_channels = device
+                .supported_input_configs()
+                .ok()
+                .and_then(|configs| configs.map(|c| c.channels()).max())
+                .unwrap_or_else(|| {
+                    device
+                        .default_input_config()
+                        .map(|c| c.channels())
+                        .unwrap_or(1)
+                });
+
+            let is_default = default_device_id.as_deref() == Some(&id);
+
+            raw_devices.push(RawDevice {
+                id,
+                name,
+                default: is_default,
+                max_channels,
+            });
+        }
+    }
+
+    // 3. Group devices with identical names and assign stable suffixes based on sorted ID
+    let mut name_to_indices: HashMap<String, Vec<usize>> = HashMap::new();
+    for (idx, dev) in raw_devices.iter().enumerate() {
+        name_to_indices.entry(dev.name.clone()).or_default().push(idx);
+    }
+
+    let mut display_names = vec![String::new(); raw_devices.len()];
+    for (name, mut indices) in name_to_indices {
+        if indices.len() == 1 {
+            display_names[indices[0]] = name;
+        } else {
+            // Sort indices by persistent device ID to ensure numbering never flips across restarts
+            indices.sort_by(|&a, &b| raw_devices[a].id.cmp(&raw_devices[b].id));
+            for (order, &idx) in indices.iter().enumerate() {
+                if order == 0 {
+                    display_names[idx] = name.clone();
+                } else {
+                    display_names[idx] = format!("{} ({})", name, order + 1);
+                }
+            }
+        }
+    }
+
+    let mut devices: Vec<AudioDeviceInfo> = raw_devices
+        .into_iter()
+        .zip(display_names)
+        .map(|(raw, display_name)| AudioDeviceInfo {
+            id: raw.id,
+            name: raw.name,
+            display_name,
+            default: raw.default,
+            max_channels: raw.max_channels,
+        })
+        .collect();
+
+    if !devices.is_empty() && !devices.iter().any(|d| d.default) {
+        devices[0].default = true;
+    }
+
+    Ok(devices)
+}
+
+pub struct MicPitchStream {
+    running: Arc<AtomicBool>,
+    pitch_enabled: Arc<AtomicBool>,
+    live_status: Arc<MicLiveStatus>,
+    sample_tap: Arc<parking_lot::RwLock<Option<SampleTapCallback>>>,
+    _thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for MicPitchStream {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+impl MicPitchStream {
+    pub fn is_running(&self) -> bool {
+        self.running.load(Ordering::SeqCst)
+    }
+
+    pub fn stop(&self) {
+        self.running.store(false, Ordering::SeqCst);
+    }
+
+    pub fn set_pitch_enabled(&self, enabled: bool) {
+        self.pitch_enabled.store(enabled, Ordering::SeqCst);
+    }
+
+    pub fn is_pitch_enabled(&self) -> bool {
+        self.pitch_enabled.load(Ordering::SeqCst)
+    }
+
+    pub fn get_live_level(&self) -> (f32, bool) {
+        self.live_status.get()
+    }
+
+    pub fn set_sample_tap(&self, tap: Option<SampleTapCallback>) {
+        *self.sample_tap.write() = tap;
+    }
+}
+
+/// Lowest and highest mic gain, as a plain factor (1.0 = unchanged). The Settings "Input level"
+/// slider (10 %–200 %) and `mic_set_gain` use this same range; the engine clamps to it as well.
+pub const MIC_GAIN_MIN: f64 = 0.1;
+pub const MIC_GAIN_MAX: f64 = 2.0;
+
+/// Clamp a gain into the mic gain range. A missing gain means unchanged (1.0).
+pub fn clamp_mic_gain(gain: Option<f32>) -> f32 {
+    gain.unwrap_or(1.0).clamp(MIC_GAIN_MIN as f32, MIC_GAIN_MAX as f32)
+}
+
+pub fn start_mic_pitch_tracking(
+    device_id: Option<&str>,
+    channel: Option<u32>,
+    pitch_sender: Sender<PitchResult>,
+) -> Result<MicPitchStream, anyhow::Error> {
+    start_mic_pitch_tracking_full(device_id, channel, None, pitch_sender)
+}
+
+static FAKE_MIC_REWIND_REQUEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static ACTIVE_AUDIO_CLOCK: parking_lot::RwLock<Option<crate::playback::AudioClock>> = parking_lot::RwLock::new(None);
+
+pub fn set_active_audio_clock(clock: Option<crate::playback::AudioClock>) {
+    *ACTIVE_AUDIO_CLOCK.write() = clock;
+}
+
+pub fn get_active_audio_clock() -> Option<crate::playback::AudioClock> {
+    ACTIVE_AUDIO_CLOCK.read().clone()
+}
+
+/// Rewind all active fake microphone streams back to audio sample 0.
+/// Used in debug/testing to synchronize fake mic audio with song playback.
+pub fn rewind_fake_mics() {
+    FAKE_MIC_REWIND_REQUEST.store(true, Ordering::SeqCst);
+}
+
+fn start_fake_mic_stream_internal(
+    path: &str,
+    channel: Option<u32>,
+    gain: Option<f32>,
+    pitch_enabled: Arc<AtomicBool>,
+    live_status: Arc<MicLiveStatus>,
+    pitch_sender: Option<Sender<PitchResult>>,
+) -> Result<MicPitchStream, anyhow::Error> {
+    let p = std::path::Path::new(path);
+    let resolved = if p.is_absolute() || p.exists() {
+        p.to_path_buf()
+    } else if let Ok(root) = std::env::var("CARGO_MANIFEST_DIR") {
+        let candidate = std::path::Path::new(&root).join(p);
+        if candidate.exists() {
+            candidate
+        } else {
+            p.to_path_buf()
+        }
+    } else {
+        p.to_path_buf()
+    };
+
+    let (samples, sample_rate, channels) = read_audio_file(&resolved)
+        .with_context(|| format!("Failed to load fake mic audio file from {:?}", resolved))?;
+
+    if samples.is_empty() {
+        return Err(anyhow::anyhow!("Fake mic audio file {:?} contains no samples", resolved));
+    }
+
+    let target_channel = channel.unwrap_or(0);
+    let mic_gain = clamp_mic_gain(gain);
+    let sample_tap = Arc::new(parking_lot::RwLock::new(None));
+
+    let mut processor = MicProcessor::with_options_and_tap(
+        sample_rate,
+        channels,
+        target_channel,
+        mic_gain,
+        pitch_sender,
+        pitch_enabled.clone(),
+        live_status.clone(),
+        sample_tap.clone(),
+    );
+
+    let running = Arc::new(AtomicBool::new(true));
+    let running_clone = running.clone();
+
+    // 10 ms chunks: frames = round(sample_rate * 0.010)
+    let chunk_frames = ((sample_rate as f32) * 0.010).round().max(1.0) as usize;
+    let chunk_samples_len = chunk_frames * channels;
+
+    let thread = std::thread::spawn(move || {
+        let chunk_duration = std::time::Duration::from_millis(10);
+        let mut next_tick = std::time::Instant::now();
+        let mut cursor = 0;
+        let mut was_clock_active = false;
+
+        while running_clone.load(Ordering::Relaxed) {
+            let clock_opt = get_active_audio_clock();
+            let is_song_playing = clock_opt.as_ref().map(|c| c.is_playing()).unwrap_or(false);
+
+            if FAKE_MIC_REWIND_REQUEST.swap(false, Ordering::SeqCst) {
+                if is_song_playing {
+                    if let Some(ref clock) = clock_opt {
+                        let target_frame = clock.current_frame.load(Ordering::Relaxed);
+                        cursor = if clock.sample_rate == sample_rate {
+                            target_frame
+                        } else {
+                            ((target_frame as f64 / clock.sample_rate as f64) * sample_rate as f64).round() as usize
+                        };
+                        processor.reset_accumulator_to_sample(cursor);
+                    }
+                } else {
+                    cursor = 0;
+                    processor.reset_accumulator();
+                    next_tick = std::time::Instant::now();
+                }
+            }
+
+            if is_song_playing {
+                let clock = clock_opt.unwrap();
+                if !was_clock_active {
+                    cursor = 0;
+                    processor.reset_accumulator();
+                    processor.set_timestamp_enabled(true);
+                    was_clock_active = true;
+                }
+
+                let target_frame = clock.current_frame.load(Ordering::Relaxed);
+                let target_sample = if clock.sample_rate == sample_rate {
+                    target_frame
+                } else {
+                    ((target_frame as f64 / clock.sample_rate as f64) * sample_rate as f64).round() as usize
+                };
+
+                if target_sample < cursor {
+                    // Song seeked backwards
+                    cursor = target_sample;
+                    processor.reset_accumulator_to_sample(cursor);
+                } else if target_sample > cursor {
+                    let needed = target_sample - cursor;
+                    let available = samples.len().saturating_sub(cursor);
+                    let take = needed.min(available);
+                    if take > 0 {
+                        let chunk = &samples[cursor..cursor + take];
+                        cursor += take;
+                        processor.process_samples(chunk);
+                    }
+                }
+
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            } else {
+                if was_clock_active {
+                    processor.set_timestamp_enabled(false);
+                    was_clock_active = false;
+                }
+
+                let now = std::time::Instant::now();
+                if next_tick > now {
+                    std::thread::sleep(next_tick - now);
+                }
+                next_tick += chunk_duration;
+
+                let mut chunk = Vec::with_capacity(chunk_samples_len);
+                while chunk.len() < chunk_samples_len {
+                    let needed = chunk_samples_len - chunk.len();
+                    let available = samples.len() - cursor;
+                    let take = needed.min(available);
+                    chunk.extend_from_slice(&samples[cursor..cursor + take]);
+                    cursor += take;
+                    if cursor >= samples.len() {
+                        cursor = 0; // loop WAV
+                    }
+                }
+
+                processor.process_samples(&chunk);
+            }
+        }
+    });
+
+    Ok(MicPitchStream {
+        running,
+        pitch_enabled,
+        live_status,
+        sample_tap,
+        _thread: Some(thread),
+    })
+}
+
+fn start_fake_replay_stream_internal(
+    path: &str,
+    channel: Option<u32>,
+    gain: Option<f32>,
+    pitch_enabled: Arc<AtomicBool>,
+    live_status: Arc<MicLiveStatus>,
+    pitch_sender: Option<Sender<PitchResult>>,
+) -> Result<MicPitchStream, anyhow::Error> {
+    let spec = path.strip_prefix("replay:").unwrap_or(path);
+    let mut parts = spec.split(':');
+    let delay_ms: f64 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(40.0);
+    let max_clicks: Option<u32> = parts.next().and_then(|s| s.parse().ok());
+
+    let sample_rate = 48000;
+    let channels = 1;
+    let target_channel = channel.unwrap_or(0);
+    let mic_gain = clamp_mic_gain(gain);
+    let sample_tap = Arc::new(parking_lot::RwLock::new(None));
+
+    let mut processor = MicProcessor::with_options_and_tap(
+        sample_rate,
+        channels,
+        target_channel,
+        mic_gain,
+        pitch_sender,
+        pitch_enabled.clone(),
+        live_status.clone(),
+        sample_tap.clone(),
+    );
+
+    let running = Arc::new(AtomicBool::new(true));
+    let running_clone = running.clone();
+
+    let (replay_tx, replay_rx) = crossbeam_channel::unbounded::<FakeReplayClick>();
+    {
+        FAKE_REPLAY_LISTENERS.write().push(replay_tx.clone());
+    }
+
+    let thread = std::thread::spawn(move || {
+        let chunk_frames = (sample_rate as f64 * 0.010).round() as usize; // 10ms = 480 frames
+        let chunk_duration = std::time::Duration::from_millis(10);
+        let mut next_tick = std::time::Instant::now();
+        let mut scheduled_clicks: std::collections::VecDeque<std::time::Instant> = std::collections::VecDeque::new();
+
+        while running_clone.load(Ordering::Relaxed) {
+            while let Ok(msg) = replay_rx.try_recv() {
+                if max_clicks.map_or(true, |max| (msg.click_index as u32) < max) {
+                    let replay_at = msg.output_time + std::time::Duration::from_secs_f64(delay_ms / 1000.0);
+                    scheduled_clicks.push_back(replay_at);
+                }
+            }
+
+            let now = std::time::Instant::now();
+            if next_tick > now {
+                std::thread::sleep(next_tick - now);
+            }
+            let chunk_start = std::time::Instant::now();
+            next_tick = chunk_start + chunk_duration;
+
+            let mut chunk = vec![0.0f32; chunk_frames];
+            for (idx, sample) in chunk.iter_mut().enumerate() {
+                let sample_time = chunk_start + std::time::Duration::from_secs_f64(idx as f64 / sample_rate as f64);
+                for &scheduled_at in &scheduled_clicks {
+                    if sample_time >= scheduled_at {
+                        let elapsed = (sample_time - scheduled_at).as_secs_f64() as f32;
+                        if elapsed < 0.020 {
+                            let attack = (elapsed / 0.001).min(1.0);
+                            let decay = (-elapsed / 0.005).exp();
+                            let s = (2.0 * std::f32::consts::PI * 2000.0 * elapsed).sin() * attack * decay * 0.8;
+                            *sample += s;
+                        }
+                    }
+                }
+            }
+
+            scheduled_clicks.retain(|&sc| {
+                sc + std::time::Duration::from_millis(50) > chunk_start
+            });
+
+            processor.process_samples(&chunk);
+        }
+
+        FAKE_REPLAY_LISTENERS.write().retain(|tx| !tx.same_channel(&replay_tx));
+    });
+
+    Ok(MicPitchStream {
+        running,
+        pitch_enabled,
+        live_status,
+        sample_tap,
+        _thread: Some(thread),
+    })
+}
+
+fn start_cpal_input_stream_internal(
+    device: cpal::Device,
+    channel: Option<u32>,
+    gain: Option<f32>,
+    pitch_enabled: Arc<AtomicBool>,
+    live_status: Arc<MicLiveStatus>,
+    pitch_sender: Option<Sender<PitchResult>>,
+) -> Result<MicPitchStream, anyhow::Error> {
+    let default_config = device.default_input_config().or_else(|_| {
+        device
+            .supported_input_configs()?
+            .next()
+            .map(|r| r.with_max_sample_rate())
+            .ok_or_else(|| anyhow::anyhow!("Device has no supported input configs"))
+    })?;
+    let sample_rate = default_config.sample_rate();
+    let channels = default_config.channels() as usize;
+    let config: StreamConfig = default_config.into();
+
+    let target_channel = channel.unwrap_or(0); // 0 = all/mixdown, 1..N = 1-indexed channel
+
+    let running = Arc::new(AtomicBool::new(true));
+    let running_clone = running.clone();
+
+    let (ready_tx, ready_rx) = crossbeam_channel::bounded::<Result<(), String>>(1);
+
+    let pitch_enabled_clone = pitch_enabled.clone();
+    let live_status_clone = live_status.clone();
+    let sample_tap = Arc::new(parking_lot::RwLock::new(None));
+    let sample_tap_clone = sample_tap.clone();
+
+    let thread = std::thread::spawn(move || {
+        let mic_gain = clamp_mic_gain(gain);
+        let mut processor = MicProcessor::with_options_and_tap(
+            sample_rate,
+            channels,
+            target_channel,
+            mic_gain,
+            pitch_sender,
+            pitch_enabled_clone,
+            live_status_clone,
+            sample_tap_clone,
+        );
+        let thread_running = running_clone.clone();
+
+        let stream_result = device.build_input_stream(
+            config,
+            move |data: &[f32], _: &cpal::InputCallbackInfo| {
+                if !thread_running.load(Ordering::Relaxed) {
+                    return;
+                }
+                processor.process_samples(data);
+            },
+            |err| {
+                tracing::error!("Audio input stream error: {}", err);
+            },
+            None,
+        );
+
+        match stream_result {
+            Ok(stream) => {
+                if let Err(e) = stream.play() {
+                    let _ = ready_tx.send(Err(e.to_string()));
+                    return;
+                }
+                let _ = ready_tx.send(Ok(()));
+
+                while running_clone.load(Ordering::Relaxed) {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+            }
+            Err(e) => {
+                let _ = ready_tx.send(Err(e.to_string()));
+            }
+        }
+    });
+
+    match ready_rx.recv() {
+        Ok(Ok(())) => Ok(MicPitchStream {
+            running,
+            pitch_enabled,
+            live_status,
+            sample_tap,
+            _thread: Some(thread),
+        }),
+        Ok(Err(err)) => Err(anyhow::anyhow!("Failed to start microphone: {}", err)),
+        Err(_) => Err(anyhow::anyhow!("Audio thread initialization failed")),
+    }
+}
+
+pub fn start_mic_stream_with_options(
+    device_id: Option<&str>,
+    channel: Option<u32>,
+    gain: Option<f32>,
+    pitch_enabled: bool,
+    pitch_sender: Option<Sender<PitchResult>>,
+) -> Result<MicPitchStream, anyhow::Error> {
+    let fake_mics = get_fake_mic_specs();
+    let pitch_enabled_arc = Arc::new(AtomicBool::new(pitch_enabled));
+    let live_status_arc = Arc::new(MicLiveStatus::new());
+
+    if let Some(target_id) = device_id.filter(|s| !s.is_empty()) {
+        if target_id.starts_with("fake:") {
+            if let Some(fake) = fake_mics.iter().find(|f| f.id == target_id) {
+                if fake.path.starts_with("replay:") {
+                    tracing::info!("Starting fake replay mic tracking for device '{}' ({})", fake.id, fake.path);
+                    return start_fake_replay_stream_internal(
+                        &fake.path,
+                        channel,
+                        gain,
+                        pitch_enabled_arc,
+                        live_status_arc,
+                        pitch_sender,
+                    );
+                }
+                tracing::info!("Starting fake mic tracking for device '{}' with source '{}'", fake.id, fake.path);
+                return start_fake_mic_stream_internal(
+                    &fake.path,
+                    channel,
+                    gain,
+                    pitch_enabled_arc,
+                    live_status_arc,
+                    pitch_sender,
+                );
+            } else {
+                return Err(anyhow::anyhow!("Fake input device '{}' not found", target_id));
+            }
+        }
+
+        let host = cpal::default_host();
+        let parsed_id: cpal::DeviceId = std::str::FromStr::from_str(target_id)
+            .map_err(|e| anyhow::anyhow!("Invalid audio device id '{}': {}", target_id, e))?;
+
+        let device = host
+            .device_by_id(&parsed_id)
+            .ok_or_else(|| anyhow::anyhow!("Audio input device with id '{}' not found", target_id))?;
+
+        return start_cpal_input_stream_internal(
+            device,
+            channel,
+            gain,
+            pitch_enabled_arc,
+            live_status_arc,
+            pitch_sender,
+        );
+    }
+
+    // Default to fake mic if available in test/debug environments
+    if !fake_mics.is_empty() {
+        let idx = channel.map(|c| c.saturating_sub(1) as usize).unwrap_or(0);
+        let fake = fake_mics.get(idx).or_else(|| fake_mics.first()).unwrap();
+        if fake.path.starts_with("replay:") {
+            tracing::info!("Using default fake replay mic '{}' ({})", fake.id, fake.path);
+            return start_fake_replay_stream_internal(
+                &fake.path,
+                channel,
+                gain,
+                pitch_enabled_arc,
+                live_status_arc,
+                pitch_sender,
+            );
+        }
+        tracing::info!("Using default fake mic '{}' ({})", fake.id, fake.path);
+        return start_fake_mic_stream_internal(
+            &fake.path,
+            channel,
+            gain,
+            pitch_enabled_arc,
+            live_status_arc,
+            pitch_sender,
+        );
+    }
+
+    let host = cpal::default_host();
+    let device = host
+        .default_input_device()
+        .ok_or_else(|| anyhow::anyhow!("No default input device available"))?;
+
+    start_cpal_input_stream_internal(
+        device,
+        channel,
+        gain,
+        pitch_enabled_arc,
+        live_status_arc,
+        pitch_sender,
+    )
+}
+
+pub fn start_mic_pitch_tracking_full(
+    device_id: Option<&str>,
+    channel: Option<u32>,
+    gain: Option<f32>,
+    pitch_sender: Sender<PitchResult>,
+) -> Result<MicPitchStream, anyhow::Error> {
+    start_mic_stream_with_options(device_id, channel, gain, true, Some(pitch_sender))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn live_rms_for_gain(gain: f32) -> f32 {
+        let live_status = Arc::new(MicLiveStatus::new());
+        let mut processor = MicProcessor::with_options_and_tap(
+            48_000,
+            1,
+            0,
+            gain,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            live_status.clone(),
+            Arc::new(parking_lot::RwLock::new(None)),
+        );
+        // A 440 Hz sine at amplitude 0.5 has an RMS of about 0.354 before gain
+        let sine: Vec<f32> = (0..4_800)
+            .map(|i| 0.5 * (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 48_000.0).sin())
+            .collect();
+        processor.process_samples(&sine);
+        live_status.get().0
+    }
+
+    #[test]
+    fn test_low_mic_gain_reaches_the_signal() {
+        // Gains under 0.5 used to be raised to 0.5, so 10 %–40 % on the slider did nothing
+        let at_10 = live_rms_for_gain(0.1);
+        let at_30 = live_rms_for_gain(0.3);
+        assert!((at_10 - 0.0354).abs() < 0.003, "gain 0.1 gave RMS {at_10}");
+        assert!((at_30 - 0.106).abs() < 0.005, "gain 0.3 gave RMS {at_30}");
+    }
+
+    #[test]
+    fn test_mic_gain_clamped_to_settings_range() {
+        assert_eq!(clamp_mic_gain(Some(0.01)), MIC_GAIN_MIN as f32);
+        assert_eq!(clamp_mic_gain(Some(8.0)), MIC_GAIN_MAX as f32);
+        assert_eq!(clamp_mic_gain(None), 1.0);
+        assert_eq!(clamp_mic_gain(Some(0.1)), 0.1);
+    }
+
+    #[test]
+    fn test_voice_debug_recording_produces_wav() {
+        let temp_dir = std::env::temp_dir();
+        let test_wav = temp_dir.join("test_debug_recording.wav");
+        let test_wav_str = test_wav.to_string_lossy().to_string();
+
+        let _ = std::fs::remove_file(&test_wav);
+
+        // Request 0.1s of recording (at 48kHz = 4800 samples)
+        start_voice_debug_recording(0.1, &test_wav_str).expect("Failed to start recording");
+        assert!(is_voice_debug_recording());
+
+        let mut processor = MicProcessor::new(48000, 1, 0, 1.0, None);
+        let samples = vec![0.25f32; 5000];
+        let _ = processor.process_samples(&samples);
+
+        // Allow background thread to finish writing: the file exists before its data is in it.
+        let mut written = false;
+        for _ in 0..200 {
+            if std::fs::metadata(&test_wav).is_ok_and(|m| m.len() > 44) {
+                written = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+
+        assert!(written, "WAV file must be written to disk");
+        let metadata = std::fs::metadata(&test_wav).expect("Metadata");
+        assert!(metadata.len() > 44, "WAV header + data must be written");
+
+        let _ = std::fs::remove_file(&test_wav);
+    }
+}

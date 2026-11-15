@@ -25,7 +25,7 @@ const INITIAL_REPEAT_DELAY_MS = 320;
 const REPEAT_INTERVAL_MS = 110;
 const MOUSE_MOVE_THRESHOLD_PX = 6;
 /** Window event (DEV builds only) that carries a PadInputEvent as `detail`. */
-export const DEV_PAD_EVENT = 'aura:pad-input';
+export const DEV_PAD_EVENT = 'encore:pad-input';
 type PadInputPayload = PadInputEvent;
 
 interface RegisteredAction {

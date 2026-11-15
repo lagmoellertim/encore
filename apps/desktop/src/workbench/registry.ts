@@ -2,7 +2,7 @@ import type { ComponentType } from 'react';
 import type { Environment } from './globalOptions';
 
 /** Marker string: scripts/check-release.ts fails the release build if it appears in the bundle. */
-export const WORKBENCH_MARKER = 'AURA_WORKBENCH_DEV_ONLY';
+export const WORKBENCH_MARKER = 'ENCORE_WORKBENCH_DEV_ONLY';
 
 export type KnobValue = number | string | boolean;
 export type KnobValues = Record<string, KnobValue>;

@@ -228,8 +228,7 @@ Nothing listens until the player asks: focusing or hovering *+ Add a mic* does n
 | The parser reads `#DUETSINGERP1` / `#DUETSINGERP2` too (today only `#P1`, `#P2` and `#DUETARTISTP1/2`), and `#P3`; `SongPart` tells a name from the file apart from its fallback | Older duet files lose their names today, and the fallback must not be shown |
 | `setup_save(slots)`: the machine-wide last setup, in the store | Saving on every change. `song_prefs.last_setup` exists per song but is never written; the last setup is machine-wide, so it needs its own row |
 | `song_key_save(song_id, key)`, or saving the key in `sing_session_start` | The key is remembered at Start. Today only `sing_session_finish` writes `last_key`, so a quit song forgets it |
-| `names_list() -> Vec<String>` (most recently used first) and adding a typed name | The picker's names come from Rust, not `aura_players` (Phase 1 review: the new screen must not read it). Results' name picker uses the same list |
-| A one-time import of `aura_players` names into that list | Existing names survive the switch |
+| `names_list() -> Vec<String>` (most recently used first) and adding a typed name | The picker's names come from Rust. Results' name picker uses the same list |
 | `preview_play` takes a vocal level, and `preview_set_vocal_volume(level)` changes it live | The guide vocal is heard in the preview at the level the player sets |
 | Voice labels skip octave gaps (decision 21) | Part of `get_ready_setup`'s voice labels |
 | Remove `default_difficulty` from settings (decision 26) | New slots start on Normal |
@@ -334,8 +333,8 @@ The global map is [Input Map and Domain Model](../product/doc-3%20-%20Input-Map-
 ## Removals
 
 - `ReadyLobbyScreen.tsx`, and `SongCard.tsx` and `MicCard` if nothing else uses them.
-- The `get-ready` route's legacy rendering in `LegacyScreenRouter.tsx`, and the `players` state that `ShellContext.tsx` reads from `aura_players`.
-- `aura_players` from the `localStorage` allow-list once Results no longer reads it.
+- The `get-ready` route's legacy rendering in `LegacyScreenRouter.tsx`.
+- Legacy `localStorage` player data once Results no longer reads it.
 
 ## Changes to other documents
 
@@ -344,14 +343,14 @@ Applied on 2026-11-09, except the Results row: doc-28 is a draft in another sess
 | Document | Change |
 | --- | --- |
 | [UX Concept](../product/doc-1%20-%20UX-Concept.md) | §5.3 points to this spec and summarizes it. The guide vocal is set on Get Ready and in the pause menu (§9's Audio row). Key: no key name in v1 until key estimation exists. Defaults: mics not in the last setup stay out. Video isn't on Get Ready: it's only the Settings switch. Parts read "Mara's part" when the file names them, else "Part A", with a voice label |
-| `AGENTS.md` §6.3, §7 | This spec is in the approved list. `aura_players` leaves the allow-list when built |
+| `AGENTS.md` §6.3, §7 | This spec is in the approved list. |
 | [Shell spec](doc-8%20-%20Shell-Screen-Spec.md) | Get Ready hint rows as above. The reduced header on Get Ready reads "Who's singing?"; Get Ready has no Mic check (bd-snq). The listening-screen row drops Get Ready |
 | [Library spec](doc-24%20-%20Library-Screen-Spec.md) | The Get Ready row: drop "Owns the 'Set up mics' path" (Get Ready never offers mic setup). Get Ready uses the screen color and `card-veil` |
 | [Input Map](../product/doc-3%20-%20Input-Map-and-Domain-Model.md) | On Get Ready, X picks up and places a slot (not "remove mic"), and Y removes a mic, since the screen has no search. Mouse: drag and drop |
 | [Sing spec](doc-26%20-%20Sing-Screen-Spec.md) | Guide vocal is set in the pause menu **and on Get Ready**, still one level for every song (decision 15 there). A song started with no singers plays with dim lanes and no cards |
 | [Settings spec](doc-27%20-%20Settings-Screen-Spec.md) | Music volume's help and decision 6: the guide vocal is set in the pause menu and on Get Ready. Remove the Gameplay › Difficulty row and `default_difficulty`, and its decision 8 (decision 26 here). Music videos is the only video choice |
 | [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md) | Invariant 7 ("Choose singers first") is removed: Start is always enabled. Types: Phase 2 singers are name or no name |
-| [Results spec](doc-28%20-%20Results-Screen-Spec.md) (draft) | Its name picker reads the Rust name list, not `aura_players` (decision 27). A singer with no name shows as "Guest" next to the mic tag, as here |
+| [Results spec](doc-28%20-%20Results-Screen-Spec.md) (draft) | Its name picker reads the Rust name list (decision 27). A singer with no name shows as "Guest" next to the mic tag, as here |
 | [Design System](../design/doc-6%20-%20Design-System.md) | `MicSlot` (with `close`, `lifted`, `dragging`), `SingerPicker` and the name sheet, `SoundRow`, filled `play`/`pause` glyphs, signed `Stepper`; `MicCard` removed |
 | Legacy: doc-20 | Points to this spec |
 
@@ -388,7 +387,7 @@ Product owner's answers to the open questions, 2026-11-09:
 24. No action to swap two parts' singers; pick up and drag cover it.
 25. No warning at Start for an unplugged mic: the slot's notice is enough.
 26. Settings loses its Difficulty row and `default_difficulty`.
-27. The singer picker reads a name list kept in Rust, shared with Results, with a one-time import of the `aura_players` names.
+27. The singer picker reads a name list kept in Rust, shared with Results.
 28. Removing names from that list is a later Settings ticket, not Phase 2 and not Get Ready.
 29. The Sound card shows no best score.
 

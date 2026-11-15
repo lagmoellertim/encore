@@ -1,7 +1,7 @@
 use crate::error::AppError;
 use crate::singing::{SingSession, SingSessionResult, SingSlotConfig};
 use crate::state::AppState;
-use karaoke_core::{compute_timeline, SingTimeline, Song};
+use encore_core::{compute_timeline, SingTimeline, Song};
 use std::sync::Arc;
 use tauri::{AppHandle, State};
 
@@ -15,7 +15,7 @@ pub async fn sing_session_start(
     key_shift: i32,
     slots: Vec<SingSlotConfig>,
 ) -> Result<SingTimeline, AppError> {
-    karaoke_audio::input::rewind_fake_mics();
+    encore_audio::input::rewind_fake_mics();
     let timeline = compute_timeline(&song);
 
     state
@@ -36,7 +36,7 @@ pub async fn sing_session_start(
     *state.sing_session.lock() = Some(session);
 
     let session_arc = Arc::clone(&state.sing_session);
-    let cb: Arc<dyn Fn(u32, &karaoke_core::PitchResult) + Send + Sync> = Arc::new(move |mic_num, pitch| {
+    let cb: Arc<dyn Fn(u32, &encore_core::PitchResult) + Send + Sync> = Arc::new(move |mic_num, pitch| {
         if let Some(ref mut session) = *session_arc.lock() {
             session.process_mic_pitch(mic_num, pitch);
         }
@@ -136,7 +136,7 @@ pub async fn sing_session_restart(
 ) -> Result<(), AppError> {
     let mut session_guard = state.sing_session.lock();
     if let Some(ref mut session) = *session_guard {
-        karaoke_audio::input::rewind_fake_mics();
+        encore_audio::input::rewind_fake_mics();
         session.restart();
         Ok(())
     } else {

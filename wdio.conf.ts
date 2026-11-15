@@ -1,7 +1,7 @@
 import type { Options } from '@wdio/types';
 
 const isWindows = process.platform === 'win32';
-const appBinary = isWindows ? './target/debug/aura-karaoke.exe' : './target/debug/aura-karaoke';
+const appBinary = isWindows ? './target/debug/encore.exe' : './target/debug/encore';
 
 export const config: Options.Testrunner = {
   runner: 'local',
@@ -33,9 +33,9 @@ export const config: Options.Testrunner = {
         appBinaryPath: appBinary,
         driverProvider: 'embedded',
         env: {
-          AURA_LIBRARY_DIR: process.env.AURA_LIBRARY_DIR || './target/test-songs',
-          AURA_MUTE: process.env.AURA_MUTE || '1',
-          AURA_HEADLESS: process.env.AURA_HEADLESS || '1',
+          ENCORE_LIBRARY_DIR: process.env.ENCORE_LIBRARY_DIR || './target/test-songs',
+          ENCORE_MUTE: process.env.ENCORE_MUTE || '1',
+          ENCORE_HEADLESS: process.env.ENCORE_HEADLESS || '1',
         },
       },
     ],

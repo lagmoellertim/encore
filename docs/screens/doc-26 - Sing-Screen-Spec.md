@@ -307,7 +307,7 @@ Everything is reachable by pad alone and keyboard alone. The mouse is a convenie
 
 ## Removals
 
-- `GameplayView.tsx`, and with it the `aurakaraoke_highway_layout` localStorage key and its legacy controls: the mic monitor and vocal hotkeys, and the progress bar's seeking.
+- `GameplayView.tsx`, and with it the legacy highway layout localStorage key and its legacy controls: the mic monitor and vocal hotkeys, and the progress bar's seeking.
 - **Debug tools:** the telemetry HUD (D), the glitch flight recorder's display and the F9 key are removed for now. The Rust voice recording command stays, because the harness tool `record_voice_sample` and its self-test use it. Glitch detection stays in `pipeline.rs`, per invariant 6.2.6. The checks in `scripts/check-release.ts` and `scripts/verify.ts` that look for the HUD's text stay harmless until they're next edited.
 - Any of `PlaybackProgressBar.tsx` and `AmbientBackdrop.tsx` that nothing else uses.
 

@@ -9,7 +9,7 @@ tags:
 ---
 # Platform Architecture & Cross-Platform Guidelines
 
-AuraKaraoke is designed from the ground up for a 1080p TV party experience across **macOS, Windows, and Linux** (including SteamOS). Development and automated testing currently run on macOS, but every architectural decision and code change must operate identically across all three tier-1 platforms without OS-specific assumptions.
+Encore is designed from the ground up for a 1080p TV party experience across **macOS, Windows, and Linux** (including SteamOS). Development and automated testing currently run on macOS, but every architectural decision and code change must operate identically across all three tier-1 platforms without OS-specific assumptions.
 
 ---
 
@@ -43,7 +43,7 @@ AuraKaraoke is designed from the ground up for a 1080p TV party experience acros
 
 ### 3.1 Audio Devices & Backend Handling
 
-AuraKaraoke uses `cpal` for cross-platform low-latency audio capture and playback:
+Encore uses `cpal` for cross-platform low-latency audio capture and playback:
 - **macOS (CoreAudio):** Low latency (typically ~10–15 ms buffer). Devices identified by unique persistent UID.
 - **Windows (WASAPI):** Uses shared or exclusive mode endpoints. Devices identified by endpoint GUID string.
 - **Linux (ALSA / PipeWire):** PipeWire provides modern audio routing through its ALSA compatibility layer (`pipewire-alsa`). Devices identified by ALSA PCM device strings.
@@ -56,7 +56,7 @@ AuraKaraoke uses `cpal` for cross-platform low-latency audio capture and playbac
 
 All video rendering streams frames over a local WebSocket loopback connection to a canvas highway:
 - **Executable Resolution (`ffmpeg_path`):**
-  1. `AURA_FFMPEG` environment variable (explicit override for testing and custom sidecars).
+  1. `ENCORE_FFMPEG` environment variable (explicit override for testing and custom sidecars).
   2. Binary adjacent to the running executable (`ffmpeg.exe` on Windows, `ffmpeg` on macOS/Linux).
   3. System `PATH`.
   4. If unresolved: video playback is gracefully disabled for that song; a clear warning is logged with OS-specific installation hints (`brew install ffmpeg`, `winget install Gyan.FFmpeg`, or package manager commands), and audio playback proceeds uninterrupted.
@@ -74,7 +74,7 @@ UltraStar songs authored on Windows frequently contain mixed-case filenames (`Tr
 
 All automation scripts are written in Node.js TypeScript (`scripts/*.ts`) and executed with `node` (Node ≥ 23 native type stripping):
 - No bash scripts (`.sh`) or batch files (`.bat`) remain in the build and test lifecycle.
-- Executables are referenced platform-neutrally (`aura-karaoke.exe` on Windows vs `aura-karaoke` on Unix).
+- Executables are referenced platform-neutrally (`encore.exe` on Windows vs `encore` on Unix).
 - Process termination on Windows uses process tree killing (`taskkill /T /F`) to prevent orphaned headless browser or driver instances.
 
 ### 3.5 Gamepad Subsystem (`gilrs` & evdev Permissions)

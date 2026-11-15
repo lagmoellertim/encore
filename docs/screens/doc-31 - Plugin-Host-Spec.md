@@ -33,7 +33,7 @@ A first, simple plugin system: a plugin is a zip with a `plugin.toml` and the fi
 ## Terms
 
 - **Plugin:** a folder with a `plugin.toml` and a program. The app starts the program as a child process.
-- **Host:** the Rust side that runs plugins (new crate `karaoke-plugins`).
+- **Host:** the Rust side that runs plugins (new crate `encore-plugins`).
 - **Target:** an `<os>-<arch>` pair, such as `macos-aarch64`.
 - **Run entry:** the command, arguments and environment the host uses for one target.
 
@@ -185,7 +185,7 @@ A plugin declares its settings in the manifest, so Settings can draw the form wi
 
 ### Storing and sending
 
-- Values are kept in `aura.db`, table `plugin_options` (`plugin_id`, `key`, `value` as JSON). A key the manifest doesn't declare any more is dropped on load; a missing key gets its default.
+- Values are kept in `encore.db`, table `plugin_options` (`plugin_id`, `key`, `value` as JSON). A key the manifest doesn't declare any more is dropped on load; a missing key gets its default.
 - **Passwords never reach the frontend.** `plugins_options_get` returns `{ "set": true | false }` for a `password` option instead of its value. `plugins_options_set` leaves a password unchanged when its key is missing, and clears it with `""`.
 - The host checks values against the manifest before saving (type, `required`, `choices`); a wrong value is refused with the option's label, "Choose a video quality", "Fill in Username".
 - The plugin gets every value, passwords included, in `initialize` and, when the person saves the form, in `options/apply` (see "Protocol"). A plugin that refuses them answers with an error; the host keeps the new values and shows the message.
@@ -202,14 +202,14 @@ A plugin declares its settings in the manifest, so Settings can draw the form wi
   <app_cache_dir>/plugins/<id>/     cache, may be deleted any time
   ```
 
-- `<app_data_dir>` is the app's one data folder (`apps/desktop/src-tauri/src/paths.rs`); `<app_cache_dir>` is `dirs::cache_dir()` plus the app identifier, a new helper next to `app_data_dir()`. Both follow `AURA_DATA_DIR` in debug builds (the cache as `<AURA_DATA_DIR>/cache`).
-- `<plugins_root>` is `<app_data_dir>/plugins` on macOS and Linux. On Windows it's `%LOCALAPPDATA%\com.aurakaraoke.app\plugins`, because `<app_data_dir>` is in the Roaming profile, which some networks copy between computers at sign-in, and plugin programs are per computer and can be large.
+- `<app_data_dir>` is the app's one data folder (`apps/desktop/src-tauri/src/paths.rs`); `<app_cache_dir>` is `dirs::cache_dir()` plus the app identifier, a new helper next to `app_data_dir()`. Both follow `ENCORE_DATA_DIR` in debug builds (the cache as `<ENCORE_DATA_DIR>/cache`).
+- `<plugins_root>` is `<app_data_dir>/plugins` on macOS and Linux. On Windows it's `%LOCALAPPDATA%\com.encore.app\plugins`, because `<app_data_dir>` is in the Roaming profile, which some networks copy between computers at sign-in, and plugin programs are per computer and can be large.
 
   | OS | `<plugins_root>` | `<app_data_dir>` | `<app_cache_dir>` |
   | --- | --- | --- | --- |
-  | macOS | `~/Library/Application Support/com.aurakaraoke.app/plugins` | `~/Library/Application Support/com.aurakaraoke.app` | `~/Library/Caches/com.aurakaraoke.app` |
-  | Windows | `%LOCALAPPDATA%\com.aurakaraoke.app\plugins` | `%APPDATA%\com.aurakaraoke.app` | `%LOCALAPPDATA%\com.aurakaraoke.app\cache` |
-  | Linux | `~/.local/share/com.aurakaraoke.app/plugins` | `~/.local/share/com.aurakaraoke.app` | `~/.cache/com.aurakaraoke.app` |
+  | macOS | `~/Library/Application Support/com.encore.app/plugins` | `~/Library/Application Support/com.encore.app` | `~/Library/Caches/com.encore.app` |
+  | Windows | `%LOCALAPPDATA%\com.encore.app\plugins` | `%APPDATA%\com.encore.app` | `%LOCALAPPDATA%\com.encore.app\cache` |
+  | Linux | `~/.local/share/com.encore.app/plugins` | `~/.local/share/com.encore.app` | `~/.cache/com.encore.app` |
 
   On Windows `dirs::cache_dir()` is `%LOCALAPPDATA%` itself, so the cache gets its own `cache` subfolder there.
 - The host scans the folder at start and on `plugins_rescan`. A folder without a valid manifest is listed as *error* with the reason. Two folders with one `id`: both *error*, "Two plugins use the id <id>". Folders starting with `.` are skipped.
@@ -224,7 +224,7 @@ A plugin declares its settings in the manifest, so Settings can draw the form wi
 
 - A new plugin is *off*. Turning it on is the person's choice, after: "Turn on <name>? It runs as a program on this computer and can read your files. Only turn on plugins you trust." (*Turn on* / *Cancel*).
 - The host stores the SHA-256 of `plugin.toml` and of the chosen run command's file (when it's inside the folder). If either changes, through an update or by hand, the plugin is *off* again, "<name> changed. Turn it on again to use it."
-- On and off, and the hashes, are kept in `aura.db` (new table `plugin_state`: `id`, `enabled`, `manifest_sha256`, `command_sha256`).
+- On and off, and the hashes, are kept in `encore.db` (new table `plugin_state`: `id`, `enabled`, `manifest_sha256`, `command_sha256`).
 
 ## States
 
@@ -253,7 +253,7 @@ The host defines only the lifecycle. Every other method belongs to whatever uses
 
 ```json
 { "api": 1,
-  "app": { "name": "AuraKaraoke", "version": "0.9.0" },
+  "app": { "name": "Encore", "version": "0.9.0" },
   "platform": { "os": "macos", "arch": "aarch64" },
   "locale": "de-DE",
   "pluginDir": "<plugins_root>/usdb", "dataDir": "<app_data_dir>/plugin-data/usdb", "cacheDir": "<app_cache_dir>/plugins/usdb",
@@ -272,7 +272,7 @@ Errors use JSON-RPC error objects. The host's own failures reach callers as `Plu
 
 ## Data from Rust
 
-`karaoke-plugins` exposes:
+`encore-plugins` exposes:
 
 ```rust
 pub struct PluginHost { /* registry, processes, store */ }
@@ -303,7 +303,7 @@ The dev harness gets `app_start({ fake_plugins: true })` and `app_state` reports
 
 ### Echo (for tests)
 
-`plugins/echo/`, a small Rust binary in this workspace (`aura-echo-plugin`) with its own `plugin.toml`, loaded only by debug builds when `AURA_FAKE_PLUGINS=1` is set, trusted and on. It answers `initialize` and `shutdown`, plus `echo` (returns its params), `sleep { ms }`, `crash` (exits 1), `notify { method, params }` (sends that notification), `stderr { text }` and `options` (returns the values it last got). Its manifest declares one option of each type, and its `options/apply` fails with "Wrong password" when the password is `wrong`, so the whole option path can be tested. It's the reference implementation and what the host's tests use. Release builds never contain it.
+`plugins/echo/`, a small Rust binary in this workspace (`encore-echo-plugin`) with its own `plugin.toml`, loaded only by debug builds when `ENCORE_FAKE_PLUGINS=1` is set, trusted and on. It answers `initialize` and `shutdown`, plus `echo` (returns its params), `sleep { ms }`, `crash` (exits 1), `notify { method, params }` (sends that notification), `stderr { text }` and `options` (returns the values it last got). Its manifest declares one option of each type, and its `options/apply` fails with "Wrong password" when the password is `wrong`, so the whole option path can be tested. It's the reference implementation and what the host's tests use. Release builds never contain it.
 
 No real plugins ship with the app.
 
@@ -336,7 +336,7 @@ Applied on approval, 2026-11-15.
 
 - **doc-30 Plugin Contract Spec:** moved to `docs/screens/superseded/`, tagged `superseded`, with a banner pointing here. A song-source spec on top of this host replaces its source parts later.
 - **AGENTS.md** §7 hard constraint 2: name the exception, installing a plugin needs a keyboard and mouse (doc-31).
-- **AGENTS.md** §4 repository map: `crates/karaoke-plugins/` and `plugins/echo/` instead of `karaoke-sources` and `plugins/fake/`; the screen specs line names this spec instead of doc-30. §6.3: `plugin_state` and `plugin_options` in SQLite, passwords included, never sent to the frontend.
+- **AGENTS.md** §4 repository map: `crates/encore-plugins/` and `plugins/echo/` instead of `karaoke-sources` and `plugins/fake/`; the screen specs line names this spec instead of doc-30. §6.3: `plugin_state` and `plugin_options` in SQLite, passwords included, never sent to the frontend.
 - **UX Concept** §8 and **Roadmap** "Downloads" row: song sources become a kind of plugin on this host, specified later.
 - **Platforms** (doc-9) checklist: run key resolution `<os>-<arch>` → `<os>` → `default`; `.exe` and executable bit; `/` in commands on Windows; plugins under `%LOCALAPPDATA%` on Windows, not Roaming.
 - **Song File Format:** drop the reference to plugin contract v2.
@@ -351,7 +351,7 @@ Applied on approval, 2026-11-15.
 5. **Child process, JSON-RPC 2.0 over stdio, one line per message,** kept from doc-30. *(proposed)*
 6. **Off until turned on, off again when it changes,** kept from doc-30. *(proposed)*
 7. **Options in the manifest from v1,** with `checkbox`, `text`, `password`, `select` and `multiselect`, so plugins can be tried out with settings. *(product owner, 2026-11-15)*
-8. **Passwords in `aura.db`, never sent to the frontend,** kept from doc-30. *(proposed)*
+8. **Passwords in `encore.db`, never sent to the frontend,** kept from doc-30. *(proposed)*
 9. **Plugins in `%LOCALAPPDATA%` on Windows,** everywhere else in the app data folder. *(product owner, 2026-11-15)*
 10. **Repositories come later** as a `repository.toml` on top of this manifest, which needs no change for it. *(product owner, 2026-11-15)*
 11. **Plugins may bundle an icon** (PNG or SVG, square), with the first letter on a tile when there is none. *(product owner, 2026-11-15; format rules proposed)*
@@ -362,7 +362,7 @@ Applied on approval, 2026-11-15.
 
 An epic under bd-p3, "Plugin host", data only:
 
-1. `karaoke-plugins` crate: manifest parsing and validation (options included), run selection, line codec, and the echo plugin.
+1. `encore-plugins` crate: manifest parsing and validation (options included), run selection, line codec, and the echo plugin.
 2. Registry and install: folder scan, inspect, install, update, remove, trust, options storage and checks, `plugin_state` and `plugin_options` migrations. *(after 1)*
 3. Process host: start, initialize, requests, notifications, timeouts, idle stop, crash handling. *(after 1; parallel with 2)*
 4. Tauri commands and event, bindings, harness `fake_plugins` and `app_state`. *(after 2, 3)*

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * AuraKaraoke Release Build Check
+ * Encore Release Build Check
  * Verifies that release builds contain no debug tooling (HUD, debug commands)
  * and that debug builds retain them. Completely cross-platform (macOS, Windows, Linux).
  */
@@ -27,7 +27,7 @@ function checkFrontendBundle(): void {
     throw new Error(`Frontend dist assets directory not found at ${assetsDir}`);
   }
 
-  const forbiddenRegex = /debug_inject_pitch|debug_state|Live Pitch Telemetry|Captured Twitches|Live Oscilloscope|AURA_WORKBENCH_DEV_ONLY/;
+  const forbiddenRegex = /debug_inject_pitch|debug_state|Live Pitch Telemetry|Captured Twitches|Live Oscilloscope|ENCORE_WORKBENCH_DEV_ONLY/;
   const files = fs.readdirSync(assetsDir).filter((f) => f.endsWith('.js'));
 
   for (const file of files) {
@@ -54,16 +54,16 @@ function main() {
   }
 
   const isWindows = process.platform === 'win32';
-  const binName = isWindows ? 'aura-karaoke.exe' : 'aura-karaoke';
+  const binName = isWindows ? 'encore.exe' : 'encore';
 
   console.log('===> [1/4] Building Frontend for Production...');
-  execSync('pnpm --filter aura-desktop build', { stdio: 'inherit', env });
+  execSync('pnpm --filter encore-desktop build', { stdio: 'inherit', env });
 
   console.log('===> [2/4] Verifying Frontend Production Bundle has No Debug Tools...');
   checkFrontendBundle();
 
   console.log('===> [3/4] Verifying Release Binary has No Debug Commands...');
-  execSync('cargo build --release --bin aura-karaoke', {
+  execSync('cargo build --release --bin encore', {
     stdio: 'inherit',
     env: { ...env, CARGO_TARGET_DIR: releaseTargetDir() },
   });
@@ -77,7 +77,7 @@ function main() {
   }
 
   console.log('===> [4/4] Verifying Debug Binary has Debug Commands...');
-  execSync('cargo build --bin aura-karaoke', { stdio: 'inherit', env });
+  execSync('cargo build --bin encore', { stdio: 'inherit', env });
   const debugBin = path.resolve('target/debug', binName);
   if (!fs.existsSync(debugBin)) {
     throw new Error(`Debug binary not found at ${debugBin}`);

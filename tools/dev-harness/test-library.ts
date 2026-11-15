@@ -72,7 +72,7 @@ export function ensureTestLibrary(dir: string = path.resolve('target/test-songs'
   }
   fs.mkdirSync(targetDir, { recursive: true });
 
-  const fixtureAudio = path.resolve('crates/karaoke-audio/tests/fixtures/synthesized_test.wav');
+  const fixtureAudio = path.resolve('crates/encore-audio/tests/fixtures/synthesized_test.wav');
   const dummyWav = Buffer.from(
     '524946462400000057415645666d7420100000000100010044ac000088580100020010006461746100000000',
     'hex'
@@ -124,10 +124,10 @@ export function ensureTestLibrary(dir: string = path.resolve('target/test-songs'
 
   const songs = [
     {
-      dirName: 'Aura Stars - Bohemian Star',
-      txtFileName: 'Aura Stars - Bohemian Star.txt',
+      dirName: 'Encore Stars - Bohemian Star',
+      txtFileName: 'Encore Stars - Bohemian Star.txt',
       content: `#TITLE:Bohemian Star
-#ARTIST:Aura Stars
+#ARTIST:Encore Stars
 #MP3:audio.wav
 #COVER:cover.png
 #BPM:72.00
@@ -308,7 +308,7 @@ E
 
   // One cover of each kind, and one song with none.
   const coverFor = new Map<string, Buffer>([
-    ['Aura Stars - Bohemian Star', makeCover('vivid', 20)],
+    ['Encore Stars - Bohemian Star', makeCover('vivid', 20)],
     ['Rick Runner - Never Gonna Glide', makeCover('dark', 225)],
     ["Elton & Kiki - Don't Go Breaking Beats", makeCover('mono', 0)],
   ]);

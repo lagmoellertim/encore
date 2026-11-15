@@ -806,6 +806,25 @@
       ]
     },
     {
+      "id": "get-songs",
+      "name": "Get Songs",
+      "items": [
+        {
+          "key": "get-songs/gs-store",
+          "screen": "get-songs",
+          "spec": {
+            "scenario": "usdb",
+            "idea": "store",
+            "knobs": {}
+          },
+          "name": "Get Songs · Store",
+          "stillId": "gs-store",
+          "x": 96,
+          "y": 96
+        }
+      ]
+    },
+    {
       "id": "mic-color",
       "name": "Mic color",
       "items": [

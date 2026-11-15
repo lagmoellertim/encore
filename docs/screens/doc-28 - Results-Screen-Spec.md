@@ -242,7 +242,7 @@ Quit to library from the pause menu never reaches Results.
 | Song title, artist, part names, screen color | Library song detail and the song's parts | Exist |
 | Mic colors and numbers | Mic registry | Exists |
 | Reduce motion | Setting `reduce_motion` | Exists |
-| Player list for the name picker | `aura_players` (Phase 2's allowed `localStorage` key) | Exists |
+| Player list for the name picker | `names_list()` (Rust store) | Exists |
 
 **Rust changes this spec needs**
 

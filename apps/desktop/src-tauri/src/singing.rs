@@ -1,12 +1,12 @@
 use crate::error::AppError;
 use crate::mics::MicRegistry;
-use karaoke_audio::AudioEngine;
-use karaoke_core::difficulty::Difficulty;
-use karaoke_core::pitch::{PipelineConfig, PitchPipeline, ProcessedPitchFrame};
-use karaoke_core::scoring::{BestLineInfo, LineRating, ScoreCalculator, ScoreStats};
-use karaoke_core::ultrastar::{Song, SongPart};
-use karaoke_core::PitchResult;
-use karaoke_store::Store;
+use encore_audio::AudioEngine;
+use encore_core::difficulty::Difficulty;
+use encore_core::pitch::{PipelineConfig, PitchPipeline, ProcessedPitchFrame};
+use encore_core::scoring::{BestLineInfo, LineRating, ScoreCalculator, ScoreStats};
+use encore_core::ultrastar::{Song, SongPart};
+use encore_core::PitchResult;
+use encore_store::Store;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -334,7 +334,7 @@ impl SingSession {
                         }
                         Singer::Anonymous => (None, None, true),
                     };
-                    scores_to_save.push(karaoke_store::ScoreRecord {
+                    scores_to_save.push(encore_store::ScoreRecord {
                         id: uuid::Uuid::new_v4().to_string(),
                         song_id: self.song_id.clone(),
                         played_at: now_sec,
@@ -376,8 +376,8 @@ impl SingSession {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use karaoke_core::ultrastar::SongHeader;
-    use karaoke_core::{Line, Note, NoteType};
+    use encore_core::ultrastar::SongHeader;
+    use encore_core::{Line, Note, NoteType};
 
     #[test]
     fn test_key_shift_validation() {

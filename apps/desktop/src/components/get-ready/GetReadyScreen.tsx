@@ -23,7 +23,6 @@ import {
 } from '../../ipc/bindings';
 import { useSettings } from '../../hooks/useSettings';
 import { createSource } from '../../lib/source';
-import { importLegacyNames } from './legacyNames';
 import { getPartLabel } from './partLabel';
 import { useGetReadyPreview } from './useGetReadyPreview';
 import { GetReadyView, type GetReadyViewHandle } from './GetReadyView';
@@ -88,11 +87,9 @@ export function GetReadyScreen({
       });
   }, []);
 
-  // 1. One-time import of legacy names, then the name list
+  // 1. Initial name list load
   useEffect(() => {
-    importLegacyNames()
-      .catch(console.warn)
-      .finally(() => refreshNames());
+    refreshNames();
   }, [refreshNames]);
 
   useEffect(() => {

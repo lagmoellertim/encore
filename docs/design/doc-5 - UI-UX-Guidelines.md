@@ -7,7 +7,7 @@ updated_date: '2026-11-04T19:59:00Z'
 tags:
   - ui
 ---
-# AuraKaraoke — UI & UX Guidelines
+# Encore — UI & UX Guidelines
 
 This is the **single source of truth for how the game looks, reads and responds**. Every screen, overlay and component follows it.
 
@@ -119,7 +119,7 @@ Rules:
 1. **Use the component if one exists** (catalog in [Design System](doc-6%20-%20Design-System.md)). Don't restyle it from outside with overrides that change its look.
 2. **Need something new?** Add it to the design system (`design-system/encore/`, CSS in `kit.css` with the `enck-` prefix, tokens only), export it from `index.ts`, and list it in doc-6. Show it in a workbench frame, then use it. Keep it presentational (§4).
 3. **Layout glue** (grids, gaps, positioning) may use Tailwind with the `enc-*` colours or plain CSS using `var(--enc-…)`. Never arbitrary hex values.
-4. **Check visually** in the workbench (`pnpm --filter aura-desktop dev`, open `/`) and in the real app (§9).
+4. **Check visually** in the workbench (`pnpm --filter encore-desktop dev`, open `/`) and in the real app (§9).
 
 ---
 
@@ -340,13 +340,13 @@ Carried over from the previous baseline; they still apply to every screen.
 - **GPU-friendly.** No `filter: blur()` > 20 px on large elements; no per-item `backdrop-filter` in lists (a few pitch lanes are fine). Move tracks with `translate3d`, never `scrollIntoView({behavior:'smooth'})`.
 - **Localized re-renders.** Repeating items are `React.memo` (the design-system tiles, rows, chips and score cards already are). Moving focus re-renders at most the two items that changed.
 - **Custom controls only.** No native `<select>`, radios or scrollbars in game UI.
-- **Verify in the full app.** Build (`pnpm --filter aura-desktop build`), then drive the real Tauri app (`pnpm test:e2e` or the dev harness MCP tools, AGENTS.md §5): navigate with keys/pad, take a 1080p screenshot, assert 0 console errors.
+- **Verify in the full app.** Build (`pnpm --filter encore-desktop build`), then drive the real Tauri app (`pnpm test:e2e` or the dev harness MCP tools, AGENTS.md §5): navigate with keys/pad, take a 1080p screenshot, assert 0 console errors.
 
 ---
 
 ## 10. Definition of done for UI work
 
-- [ ] Uses design-system components and tokens; no hex, no legacy `aura-*` colors, no emoji.
+- [ ] Uses design-system components and tokens; no hex, no legacy colors, no emoji.
 - [ ] Works with pad alone and keyboard alone; glyphs follow the last pad or keyboard used and stay while the mouse is in use.
 - [ ] Has a `HintBar` and a spec in `docs/screens/` with the full pad/keyboard/mouse mapping.
 - [ ] One ivory focus, restored on return, never lost.
@@ -364,5 +364,5 @@ Carried over from the previous baseline; they still apply to every screen.
 - **Song content:** UltraStar is the current format; licensing for lyrics, videos and cover art is open.
 - **Persistence:** player profiles across sessions vs. session-scoped guests (settled in [UX Concept](../product/doc-1%20-%20UX-Concept.md) §6 and [Input Map and Domain Model](../product/doc-3%20-%20Input-Map-and-Domain-Model.md)); online features (none designed).
 - **Scoring:** exact scoring and rating thresholds (the mockups use placeholder logic).
-- **Name and logo:** "AuraKaraoke" is the repository's working name; the final game name and logo are open. Until a logo exists, use the name in `title-l`.
+- **Name and logo:** "Encore" is the official game name. Until a logo exists, use the name in `title-l`.
 - **Not designed yet:** Results/leaderboard (ranking any number of singers, optional team totals), player management, mic identify flow, first-run setup, loading screen, error states (e.g. mic disconnected mid-song). Build these from the rules above and flag the design gaps; don't invent a new visual language.

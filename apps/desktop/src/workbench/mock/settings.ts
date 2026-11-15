@@ -31,7 +31,7 @@ export const DEVICES: AudioDeviceInfo[] = [
 ];
 
 export const FOLDERS: LibraryFolderInfo[] = [
-  { path: '/Users/you/Music/AuraKaraoke', song_count: 312, is_default: true },
+  { path: '/Users/you/Music/Encore', song_count: 312, is_default: true },
   { path: '/Volumes/Party Drive/UltraStar Songs', song_count: 1240, is_default: false },
   { path: '/Users/you/Downloads/Karaoke Packs', song_count: 58, is_default: false },
 ];

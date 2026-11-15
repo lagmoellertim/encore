@@ -9,8 +9,8 @@ async function runSmokeWalk() {
       headless: true,
       muted: true,
       fake_mics: [
-        'crates/karaoke-audio/tests/fixtures/synthesized_test.wav',
-        'crates/karaoke-audio/tests/fixtures/synthesized_test.wav',
+        'crates/encore-audio/tests/fixtures/synthesized_test.wav',
+        'crates/encore-audio/tests/fixtures/synthesized_test.wav',
       ],
       rebuild: true,
     });

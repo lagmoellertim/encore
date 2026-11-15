@@ -1,7 +1,7 @@
 use crate::error::AppError;
-use karaoke_audio::{AudioDeviceInfo, MicPitchStream, SampleTapCallback};
-use karaoke_core::PitchResult;
-use karaoke_store::{MicRecord, Store};
+use encore_audio::{AudioDeviceInfo, MicPitchStream, SampleTapCallback};
+use encore_core::PitchResult;
+use encore_store::{MicRecord, Store};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -380,7 +380,7 @@ pub struct MicRegistry {
 impl MicRegistry {
     pub fn new(store: Store) -> Arc<Self> {
         let initial_configured = store.list_mics().unwrap_or_default();
-        let initial_devices = karaoke_audio::list_input_devices().unwrap_or_default();
+        let initial_devices = encore_audio::list_input_devices().unwrap_or_default();
 
         let registry = Arc::new(Self {
             store,
@@ -467,7 +467,7 @@ impl MicRegistry {
 
     pub fn list_mics(&self) -> Result<Vec<Mic>, AppError> {
         // Query current hardware devices
-        if let Ok(devs) = karaoke_audio::list_input_devices() {
+        if let Ok(devs) = encore_audio::list_input_devices() {
             let mut inner = self.inner.lock();
             inner.devices = devs;
         }
@@ -480,7 +480,7 @@ impl MicRegistry {
             if inner_devs.iter().any(|d| d.id == device_id) {
                 inner_devs
             } else {
-                karaoke_audio::list_input_devices().map_err(|e| AppError::device(e.to_string()))?
+                encore_audio::list_input_devices().map_err(|e| AppError::device(e.to_string()))?
             }
         };
         let dev = devs
@@ -559,7 +559,7 @@ impl MicRegistry {
             if inner_devs.iter().any(|d| d.id == device_id) {
                 inner_devs
             } else {
-                karaoke_audio::list_input_devices().map_err(|e| AppError::device(e.to_string()))?
+                encore_audio::list_input_devices().map_err(|e| AppError::device(e.to_string()))?
             }
         };
         let dev = devs
@@ -603,7 +603,7 @@ impl MicRegistry {
     }
 
     pub fn set_gain(&self, number: u32, gain: f64) -> Result<(), AppError> {
-        let (min, max) = (karaoke_audio::MIC_GAIN_MIN, karaoke_audio::MIC_GAIN_MAX);
+        let (min, max) = (encore_audio::MIC_GAIN_MIN, encore_audio::MIC_GAIN_MAX);
         if !(min..=max).contains(&gain) || gain.is_nan() {
             return Err(AppError::invalid_argument(format!(
                 "Gain out of range ({min}..={max}): {gain}"
@@ -937,7 +937,7 @@ impl MicRegistry {
         // Apply stream starts
         for ((device_id, channel), mic_num_opt, gain, mode) in to_start {
             let (tx, rx) = crossbeam_channel::unbounded::<PitchResult>();
-            let stream_res = karaoke_audio::start_mic_stream_with_options(
+            let stream_res = encore_audio::start_mic_stream_with_options(
                 Some(&device_id),
                 Some(channel),
                 Some(gain),

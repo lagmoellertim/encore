@@ -1,5 +1,5 @@
 /**
- * AuraKaraoke UI Sound Effects Engine
+ * Encore UI Sound Effects Engine
  * Dispatches UI sound events to the Rust audio engine sfx bus.
  * All sound generation and playback runs natively in Rust.
  */

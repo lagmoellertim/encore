@@ -5,7 +5,7 @@ import * as tools from './tools.ts';
 async function runMicRegistryTest() {
   console.log('===> [Mic Registry E2E Test] Starting...');
 
-  const fixtureSrc = path.resolve('crates/karaoke-audio/tests/fixtures/synthesized_test.wav');
+  const fixtureSrc = path.resolve('crates/encore-audio/tests/fixtures/synthesized_test.wav');
   const tempDir = path.resolve('target/dev-harness/test-mic-fixtures');
   fs.mkdirSync(tempDir, { recursive: true });
 

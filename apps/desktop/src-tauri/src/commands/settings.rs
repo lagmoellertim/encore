@@ -1,6 +1,6 @@
 use crate::error::AppError;
 use crate::state::AppState;
-use karaoke_store::{Settings, SettingsPatch};
+use encore_store::{Settings, SettingsPatch};
 use tauri::{AppHandle, State};
 use tauri_specta::Event;
 
@@ -32,7 +32,7 @@ pub async fn settings_update(
     }
     if let Some(vol) = patch.music_volume {
         // The music bus only. Setting the master as well squared the music level during a song,
-        // turned UI sounds down with it, and undid a muted run (AURA_MUTE).
+        // turned UI sounds down with it, and undid a muted run (ENCORE_MUTE).
         state.audio_engine.set_music_gain(vol);
     }
     if let Some(mode) = patch.window_mode {

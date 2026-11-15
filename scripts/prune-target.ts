@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * AuraKaraoke Build Cache Pruning
+ * Encore Build Cache Pruning
  * Cargo never deletes old build variants: every dependency, feature or profile change leaves a full
  * copy of our crates behind, and each worktree adds its own. So `target/debug` and the build folder
  * all worktrees share (.cargo/config.toml) grow by gigabytes a day.
@@ -11,7 +11,7 @@
  *
  * Usage: node scripts/prune-target.ts [--force] [--limit-gb <n>]
  *   --force        prune regardless of size
- *   --limit-gb     size limit for the build folders (default: AURA_TARGET_LIMIT_GB or 8)
+ *   --limit-gb     size limit for the build folders (default: ENCORE_TARGET_LIMIT_GB or 8)
  * Runs automatically at the start of `pnpm verify`.
  */
 
@@ -82,7 +82,7 @@ function removeOlderThanADay(dir: string, filter: (name: string) => boolean): nu
 }
 
 export function pruneTarget(options: { limitGb?: number; force?: boolean } = {}): void {
-  const limitGb = options.limitGb ?? (Number(process.env.AURA_TARGET_LIMIT_GB) || 8);
+  const limitGb = options.limitGb ?? (Number(process.env.ENCORE_TARGET_LIMIT_GB) || 8);
 
   const harnessDir = path.resolve('target/dev-harness');
   const harnessFreed =

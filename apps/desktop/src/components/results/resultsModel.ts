@@ -54,7 +54,7 @@ export interface ResultsViewProps {
   key_shift: number;
   /** SingSessionResult.slots */
   slots: ResultSlot[];
-  /** No IPC type yet: the player list for the name picker (aura_players in localStorage). */
+  /** No IPC type yet: the player list for the name picker. */
   players: string[];
   /** Stand-ins when absent: the screen shows what the button would do. */
   onBackToLibrary?: () => void;

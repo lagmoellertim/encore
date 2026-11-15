@@ -1,4 +1,4 @@
-# AuraKaraoke 🎤✨
+# Encore 🎤✨
 
 A modern, high-performance, and visually stunning Karaoke game built in **Rust** and **Tauri v2**. Designed to replace dated and clunky legacy karaoke players (like UltraStar Deluxe) with a sleek, 60+ FPS rhythm game experience, and responsive library management.
 
@@ -38,10 +38,12 @@ A modern, high-performance, and visually stunning Karaoke game built in **Rust**
 karaoke_ai/
 ├── Cargo.toml                       # Cargo Workspace configuration
 ├── crates/
-│   ├── karaoke-core/                # UltraStar parser/serializer, pitch detection (MPM), scoring
-│   └── karaoke-audio/               # cpal low-latency microphone capture, fake mics, Symphonia playback, DSP limiter
+│   ├── encore-core/                 # UltraStar parser/serializer, pitch detection (MPM), scoring
+│   ├── encore-audio/                # cpal low-latency microphone capture, fake mics, Symphonia playback, DSP limiter
+│   ├── encore-store/                # SQLite library, settings and mic persistence (encore.db)
+│   └── encore-stretch/              # Vendored Signalsmith Stretch pitch shift library
 ├── apps/
-│   └── desktop/                     # Tauri v2 desktop application
+│   └── desktop/                     # Tauri v2 desktop application (encore)
 │       ├── src-tauri/               # Tauri backend handlers, commands, and app state
 │       └── src/                     # React + TypeScript + Tailwind + Canvas Note Highway
 └── tools/dev-harness/               # Standalone MCP test harness & WebDriver automation
@@ -53,21 +55,21 @@ karaoke_ai/
 
 ### Prerequisites
 - Rust 1.80+ (`cargo`)
-- Node.js 18+ & npm
+- Node.js 18+ & npm / pnpm
 
 ### Development Mode
 
 1. **Install Frontend Dependencies:**
    ```bash
    cd apps/desktop
-   npm install
+   pnpm install
    ```
 
 2. **Run Application in Tauri:**
    ```bash
-   cargo run --bin aura-karaoke
+   cargo run --bin encore
    ```
-   *(Or run `npm run dev` in `apps/desktop` for browser preview mode)*
+   *(Or run `pnpm dev` in `apps/desktop` for browser preview mode)*
 
 ### Running Automated Tests & Dev Harness
 
@@ -93,7 +95,7 @@ The Dev Harness (`tools/dev-harness/main.ts`) runs as a standalone Model Context
 
 - **Beads (`bd`)**: Tickets, phases and decisions. Run `bd bootstrap` once after cloning, then `bd ready` or `bd list --status open`. See `AGENTS.md` §11.
 - **[UX Concept](docs/product/doc-1%20-%20UX-Concept.md)**: Target UX architecture, 1080p TV layout, and domain model (party vs. mics, song parts, scoring).
-- **[Roadmap](docs/product/doc-2%20-%20Roadmap.md)**: Phased transition roadmap from legacy code to the After Hours design system.
+- **[Roadmap](docs/product/doc-2%20-%20Roadmap.md)**: Phased transition roadmap from legacy code to the Encore design system.
 - **[Platforms](docs/engineering/doc-9%20-%20Platforms.md)**: Platform architecture, supported OS versions, subsystem matrix, and cross-platform review checklist.
 - **[AGENTS.md](AGENTS.md)**: Fast onboarding guide, architecture map, core invariants, dev harness commands, and verification protocols.
 - **[Architecture and Learnings](docs/engineering/doc-10%20-%20Architecture-and-Learnings.md)**: Deep technical manual covering McLeod Pitch Method (MPM) DSP mathematics, human vocal tract physiology, latency compensation, and engineering post-mortems.

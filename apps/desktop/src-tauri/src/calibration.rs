@@ -425,7 +425,7 @@ mod tests {
 
         // 2. Insert calibration click at 42 ms offset
         let click_offset_frames = (0.042 * sample_rate as f64).round() as usize; // 2016
-        let click = karaoke_audio::generate_calibration_click(sample_rate, 0.8);
+        let click = encore_audio::generate_calibration_click(sample_rate, 0.8);
         for (idx, &s) in click.iter().step_by(2).enumerate() {
             if click_offset_frames + idx < buffer.len() {
                 buffer[click_offset_frames + idx] += s;

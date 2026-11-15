@@ -8,9 +8,9 @@ tags:
   - audio
   - pitch
 ---
-# AuraKaraoke — Engineering Learnings & Audio/Pitch Architecture Manual
+# Encore — Engineering Learnings & Audio/Pitch Architecture Manual
 
-> **Audience**: Audio Engineers, Game Developers, and AI Agents working on AuraKaraoke.  
+> **Audience**: Audio Engineers, Game Developers, and AI Agents working on Encore.  
 > **Last Updated**: October 2026  
 > **Scope**: Pitch Detection (MPM), Vocal Tract Physiology, Audio Hardware Latency, Highway Rendering, and Post-Mortems of Critical Engine Glitches.
 
@@ -42,7 +42,7 @@ tags:
 
 ## 1. System Architecture Overview
 
-AuraKaraoke is partitioned into three cooperating layers:
+Encore is partitioned into three cooperating layers:
 
 ```mermaid
 flowchart TD
@@ -68,10 +68,10 @@ flowchart TD
 ```
 
 ### Key Modules:
-- **`crates/karaoke-core`**:
+- **`crates/encore-core`**:
   - `ultrastar/parser.rs`: High-performance UltraStar `.txt` parser supporting BPM changes, golden notes (`*`), freestyle (`F`), rap (`R`), and millisecond-accurate timing calculation.
   - `pitch/mod.rs`: Pure Rust McLeod Pitch Method (MPM) with Normalized Square Difference Function (NSDF), sub-sample parabolic interpolation, and harmonic overtone verification.
-- **`crates/karaoke-audio`**:
+- **`crates/encore-audio`**:
   - `input.rs`: Real-time low-latency microphone capture with `cpal`, ring-buffering, and 5-second debug WAV recording.
   - `playback.rs`: Multi-track Symphonia audio playback (backing track + vocals) with hardware clock synchronization.
   - `video.rs`: Decoupled FFmpeg hardware-accelerated video decoding over MJPEG HTTP stream with sub-frame `videogap` sync.
@@ -108,7 +108,7 @@ In [GameplayView.tsx](file:///Users/lagmoellertim/Projects/karaoke_ai/apps/deskt
 
 ## 3. DSP: McLeod Pitch Method (MPM) in Rust
 
-Standard autocorrelation algorithms (YIN, ACF) struggle with high vocal formants and are computationally heavy. AuraKaraoke uses the **McLeod Pitch Method (MPM)** implemented in `crates/karaoke-core/src/pitch/mod.rs`.
+Standard autocorrelation algorithms (YIN, ACF) struggle with high vocal formants and are computationally heavy. Encore uses the **McLeod Pitch Method (MPM)** implemented in `crates/encore-core/src/pitch/mod.rs`.
 
 ### The Mathematical Pipeline:
 1. **Normalized Square Difference Function (NSDF)**:
@@ -279,7 +279,7 @@ A pitch detector tested only on clean synthetic sine waves will fail in a live k
 
 ## 6. Per-Note Octave Tolerance Projection (Console-Grade Highway Stability)
 
-In commercial console karaoke games (SingStar, Let's Sing, Rock Band), octave tolerance ensures that singing in any comfortable octave projects directly onto the target note capsules. AuraKaraoke locks the octave offset on a per-note basis with hysteresis:
+In commercial console karaoke games (SingStar, Let's Sing, Rock Band), octave tolerance ensures that singing in any comfortable octave projects directly onto the target note capsules. Encore locks the octave offset on a per-note basis with hysteresis:
 
 ```typescript
 // Per-Note Locked Octave Tolerance Projection
@@ -377,7 +377,7 @@ When modifying the pitch or audio pipeline, **ALWAYS uphold the following invari
 8. **NEVER allocate, free, or wait on a busy lock in the audio callback.** Any dynamic buffer, session, or decoder cleanup must be offloaded non-blockingly to `rt_drop`.
 9. **ALWAYS ramp every start, stop, seek, key change, and gain change.** Parameter and transport transitions must use smooth micro-ramps (10–20 ms) to eliminate digital clicks and pops.
 10. **ALWAYS add any output DSP delay (including limiter lookahead) to reported latency.** Any delay introduced before the DAC (e.g. 1.5 ms limiter lookahead) must be included in `HeardAnchor.latency_ms` and calibration click timestamps (`out_ts`).
-11. **NEVER open a real audio device in a muted run or a default test.** Opening and closing an output device is audible on many devices (Bluetooth, HDMI, USB DACs) even when it plays silence. Muted runs (`AURA_MUTE=1`, `--mute`, `--no-audio`) render through a timer thread instead of a device (`NullOutput` in `engine.rs`), and Rust tests that need a real device run only with `AURA_AUDIO_DEVICE_TESTS=1`. Test signals never use DC (a constant non-zero value), which thumps the speaker.
+11. **NEVER open a real audio device in a muted run or a default test.** Opening and closing an output device is audible on many devices (Bluetooth, HDMI, USB DACs) even when it plays silence. Muted runs (`ENCORE_MUTE=1`, `--mute`, `--no-audio`) render through a timer thread instead of a device (`NullOutput` in `engine.rs`), and Rust tests that need a real device run only with `ENCORE_AUDIO_DEVICE_TESTS=1`. Test signals never use DC (a constant non-zero value), which thumps the speaker.
 
 ---
 
@@ -481,7 +481,7 @@ Flight Recorder reports showed sudden on-screen needle jerks ($\Delta \approx 6.
 
 ### System Architecture Audit: Rust DSP vs Frontend Highway
 A thorough audit of the DSP and rendering boundary confirmed the separation of concerns:
-- **Rust Backend (`karaoke-audio/input.rs`, `karaoke-core/src/pitch/mod.rs`)**:
+- **Rust Backend (`encore-audio/input.rs`, `encore-core/src/pitch/mod.rs`)**:
   - CPAL capture runs at 48 kHz in chunks of 512 samples ($10.66\text{ms}$).
   - Soft limiter, AEC speaker cancellation, and MPM (McLeod Pitch Method) NSDF autocorrelation run in $< 0.1\text{ms}$ per packet.
   - Outputs pure physical acoustic measurements: fundamental frequency $f_0$, `raw_midi`, and autocorrelation peak `clarity`.
@@ -534,15 +534,15 @@ While bubble filling and phrase onsets were smooth and accurate, the teardrop po
 ## 10. Architectural Decision: Song Library Storage & Unversioned Songs (2026-11-02)
 
 1. **No Songs in Git**: The repository must never contain bundled songs, sample audio, MP3s, or versioned UltraStar charts. The `songs/` folder in the repository root is deprecated and removed from git history.
-2. **Library in User Folder**: The default song library location is resolved in user space (`dirs::audio_dir()/AuraKaraoke` or `<user_home>/AuraKaraoke/songs`). Users configure their own folders via settings or config (`library_folders.json`).
+2. **Library in User Folder**: The default song library location is resolved in user space (`dirs::audio_dir()/Encore` or `<user_home>/Encore/songs`). Users configure their own folders via settings or config (`library_folders.json`).
 3. **No Bundled Demo Songs**: The application does not auto-generate demo songs or write sample MP3s into user directories. If a directory is empty, the UI displays an empty library state with guidance on adding songs.
-4. **Testing via Ephemeral Fixtures**: Dev harness, unit tests, and E2E WebDriver tests must never rely on committed repository songs. Instead, tests use `AURA_LIBRARY_DIR` pointing to an ephemeral test fixture directory (`target/test-songs`), generated on demand by `tools/dev-harness/test-library.ts` with minimal, synthetic, copyright-free audio. Such a run never opens the real `aura.db`: without `AURA_DATA_DIR`, `paths.rs` gives it a throwaway data folder.
+4. **Testing via Ephemeral Fixtures**: Dev harness, unit tests, and E2E WebDriver tests must never rely on committed repository songs. Instead, tests use `ENCORE_LIBRARY_DIR` pointing to an ephemeral test fixture directory (`target/test-songs`), generated on demand by `tools/dev-harness/test-library.ts` with minimal, synthetic, copyright-free audio. Such a run never opens the real `encore.db`: without `ENCORE_DATA_DIR`, `paths.rs` gives it a throwaway data folder.
 
 ---
 
 ## 11. Data Layer: SQLite Store, Song Identity & High-Performance Library Index
 
-The persistent data architecture is implemented in the pure Rust crate `crates/karaoke-store` and backed by SQLite (`<app_data_dir>/aura.db`), managed without external runtime database dependencies using `rusqlite` with bundled SQLite.
+The persistent data architecture is implemented in the pure Rust crate `crates/encore-store` and backed by SQLite (`<app_data_dir>/encore.db`), managed without external runtime database dependencies using `rusqlite` with bundled SQLite.
 
 ### 11.1 Actor Thread Architecture & Concurrency
 - **Single Connection behind MPSC Actor**: The SQLite connection is owned by a dedicated background worker thread communicating over an MPSC channel with synchronous oneshot response channels. This design eliminates SQLite mutex contention across async Tauri commands while ensuring serialization of disk writes.
@@ -593,7 +593,7 @@ When rescanning library folders, files are matched to existing database records 
 - **Search Architecture (`SearchIndex`)**:
   - Matches word starts, prefixes, and trigram substrings in titles/artists, plus full words in lyrics.
   - Returns matched field (`title`, `artist`, or `lyrics`) along with a context snippet highlighting the match.
-- **Measured Benchmarks (`crates/karaoke-store/tests/library_perf.rs`)**:
+- **Measured Benchmarks (`crates/encore-store/tests/library_perf.rs`)**:
   - Cold scan of 10,000 songs: **2.50 s** (requirement: < 10 s).
   - Incremental rescan with zero changes: **549 ms** (requirement: < 1 s).
   - Query latency for any 50-song page: **3.09 ms – 7.07 ms** (requirement: < 50 ms).
@@ -606,10 +606,10 @@ When rescanning library folders, files are matched to existing database records 
 Changing the key made songs sound warbly, "underwater" and dull.
 
 ### Root Cause
-The hand-written phase vocoder in `karaoke-audio/src/pitch_shift.rs` used a 2048-sample window (about 43 ms, 21–23 Hz bins). Chord tones and bass partials sit closer than that, so they shared bins and beat against each other. Measured on a chord with harmonics shifted ±3 semitones: only 8–10 dB of signal over artefacts (a lone sine: about 79 dB). Smaller faults added to it: frames mapped start-to-start instead of centre-to-centre (output 2–5 ms off, growing with the shift); one peak map shared by backing and vocal stem; Catmull-Rom resampling with no anti-aliasing (−2.5 dB at 15 kHz, aliasing on upward shifts).
+The hand-written phase vocoder in `encore-audio/src/pitch_shift.rs` used a 2048-sample window (about 43 ms, 21–23 Hz bins). Chord tones and bass partials sit closer than that, so they shared bins and beat against each other. Measured on a chord with harmonics shifted ±3 semitones: only 8–10 dB of signal over artefacts (a lone sine: about 79 dB). Smaller faults added to it: frames mapped start-to-start instead of centre-to-centre (output 2–5 ms off, growing with the shift); one peak map shared by backing and vocal stem; Catmull-Rom resampling with no anti-aliasing (−2.5 dB at 15 kHz, aliasing on upward shifts).
 
 ### Fix
-Key changes use [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/) (MIT), vendored in `crates/karaoke-stretch` and compiled with `cc` only. Its crates.io wrapper runs `bindgen`, which needs libclang on every build machine. It was chosen by listening to A/B renders of real songs against the old shifter and a fixed version of it. No pure-Rust option was usable: `cute-dsp`'s Signalsmith port is a stub, `pitch_shift` uses an even smaller window, and `timestretch` dropped steady tones above about 8 kHz in tests and handles only 1–2 channels.
+Key changes use [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/) (MIT), vendored in `crates/encore-stretch` and compiled with `cc` only. Its crates.io wrapper runs `bindgen`, which needs libclang on every build machine. It was chosen by listening to A/B renders of real songs against the old shifter and a fixed version of it. No pure-Rust option was usable: `cute-dsp`'s Signalsmith port is a stub, `pitch_shift` uses an even smaller window, and `timestretch` dropped steady tones above about 8 kHz in tests and handles only 1–2 channels.
 
 `pitch_shift.rs` keeps its API. Output frame `i` is input frame `i` transposed, using the library's own `exact()` alignment: the first `input_latency` frames go in as pre-roll, the first `output_latency` output frames are dropped, and `input_latency` frames of silence flush the tail. Backing and vocal stem get one instance each, with the same latency, so they stay aligned.
 

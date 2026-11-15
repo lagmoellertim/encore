@@ -17,7 +17,7 @@ function querySqlite(dbPath: string, sql: string): string {
 async function runScoreTest() {
   console.log('===> [Score E2E Test] Starting fake-mic scoring e2e test...');
 
-  const fixtureAudio = path.resolve('crates/karaoke-audio/tests/fixtures/synthesized_test.wav');
+  const fixtureAudio = path.resolve('crates/encore-audio/tests/fixtures/synthesized_test.wav');
   if (!fs.existsSync(fixtureAudio)) {
     throw new Error(`Fixture audio not found at ${fixtureAudio}`);
   }
@@ -50,7 +50,7 @@ async function runScoreTest() {
   // Note 1: beat 0 to 8 (500ms - 1500ms), pitch 21 (A4)
   // Note 2: beat 8 to 16 (1500ms - 2500ms), pitch 12 (C4)
   const chartContent = `#TITLE:000 Score Test Song
-#ARTIST:Aura Stars
+#ARTIST:Encore Stars
 #MP3:audio.wav
 #COVER:cover.png
 #BPM:120.00
@@ -162,8 +162,8 @@ E
     }
 
     // 9. Assert SQLite database has recorded scores and song_prefs
-    console.log('[Score Test] 9. Verifying SQLite persistence in aura.db...');
-    const dbPath = path.join(testDataDir, 'aura.db');
+    console.log('[Score Test] 9. Verifying SQLite persistence in encore.db...');
+    const dbPath = path.join(testDataDir, 'encore.db');
     if (!fs.existsSync(dbPath)) {
       throw new Error(`Expected SQLite database at ${dbPath}`);
     }

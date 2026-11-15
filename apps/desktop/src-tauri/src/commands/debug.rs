@@ -4,8 +4,8 @@ use crate::error::AppError;
 use crate::mics::MicPitchEvent;
 use crate::paths::app_data_dir;
 use crate::state::AppState;
-use karaoke_audio::PlaybackState;
-use karaoke_core::PitchResult;
+use encore_audio::PlaybackState;
+use encore_core::PitchResult;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{AppHandle, State};
@@ -25,7 +25,7 @@ pub fn record_voice_debug_sample(duration_seconds: Option<f32>) -> Result<String
     let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
     let path = debug_dir.join(format!("debug_singing_{}.wav", timestamp));
     let path_str = path.to_string_lossy().to_string();
-    karaoke_audio::start_voice_debug_recording(dur, &path_str)
+    encore_audio::start_voice_debug_recording(dur, &path_str)
         .map_err(|e| AppError::internal(e.to_string()))?;
     Ok(path_str)
 }
@@ -81,7 +81,7 @@ pub struct DebugState {
     pub library_paths: Vec<String>,
     #[specta(type = u32)]
     pub library_song_count: usize,
-    pub audio_engine: karaoke_audio::AudioEngineState,
+    pub audio_engine: encore_audio::AudioEngineState,
 }
 
 #[tauri::command]
@@ -101,7 +101,7 @@ pub async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, AppEr
 
     let query_res = state
         .store
-        .library_query(&karaoke_store::LibraryQueryArgs {
+        .library_query(&encore_store::LibraryQueryArgs {
             shelf: "all".to_string(),
             sort: "title".to_string(),
             text: None,
@@ -133,10 +133,10 @@ pub fn debug_inject_pitch(
 ) -> Result<(), AppError> {
     let clarity = clarity.unwrap_or(0.9);
     let rms = rms.unwrap_or(0.1);
-    let frequency = karaoke_core::midi_to_frequency(midi);
+    let frequency = encore_core::midi_to_frequency(midi);
     let semitone = midi.round() as i32;
     let cents_offset = (midi - semitone as f32) * 100.0;
-    let note_name = karaoke_core::midi_to_note_name(semitone);
+    let note_name = encore_core::midi_to_note_name(semitone);
 
     let pitch = PitchResult {
         frequency,
@@ -199,7 +199,7 @@ pub async fn debug_pad(
 #[tauri::command]
 #[specta::specta]
 pub fn debug_rewind_fake_mics() -> Result<(), AppError> {
-    karaoke_audio::input::rewind_fake_mics();
+    encore_audio::input::rewind_fake_mics();
     Ok(())
 }
 
@@ -216,7 +216,7 @@ mod tests {
 
     #[test]
     fn test_tracing_init_and_debug_console() {
-        let env_filter = tracing_subscriber::EnvFilter::new("info,aura_karaoke=debug,aura=debug,webview=debug");
+        let env_filter = tracing_subscriber::EnvFilter::new("info,encore=debug,webview=debug");
         let _ = tracing_subscriber::fmt()
             .with_env_filter(env_filter)
             .with_writer(std::io::stderr)

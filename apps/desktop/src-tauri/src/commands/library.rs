@@ -2,8 +2,8 @@ use crate::error::AppError;
 use crate::library::scan::{collect_scanned_files, parse_song_file_for_rescan};
 use crate::paths::get_default_user_library_dir;
 use crate::state::AppState;
-use karaoke_core::Song;
-use karaoke_store::{
+use encore_core::Song;
+use encore_store::{
     execute_rescan, LibraryPositionArgs, LibraryQueryArgs, LibraryQueryResult, LibrarySection,
     LibrarySectionArgs, RescanResult, ShelfInfo, SongDetail, SongSummary,
 };
@@ -20,9 +20,9 @@ pub struct LibraryScanProgressEvent {
     pub done: bool,
 }
 
-pub fn load_saved_library_paths(store: &karaoke_store::Store) -> Vec<PathBuf> {
+pub fn load_saved_library_paths(store: &encore_store::Store) -> Vec<PathBuf> {
     #[cfg(debug_assertions)]
-    if let Ok(dir) = std::env::var("AURA_LIBRARY_DIR") {
+    if let Ok(dir) = std::env::var("ENCORE_LIBRARY_DIR") {
         let trimmed = dir.trim();
         if !trimmed.is_empty() {
             return vec![PathBuf::from(trimmed)];
@@ -355,25 +355,25 @@ pub fn scan_library(
 #[tauri::command(async)]
 #[specta::specta]
 pub fn load_song_file(file_path: String) -> Result<Song, AppError> {
-    let (song, _) = karaoke_core::ultrastar::import(&file_path)
+    let (song, _) = encore_core::ultrastar::import(&file_path)
         .map_err(|e| AppError::parse(e.to_string()))?;
     Ok(song)
 }
 
-/// The song's difficulty, 1–5, rated from its notes (0 when it has none). See `karaoke_core::song_difficulty`.
+/// The song's difficulty, 1–5, rated from its notes (0 when it has none). See `encore_core::song_difficulty`.
 // `async` so reading the file runs off the main thread: the Library calls it on every focus.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn song_difficulty(file_path: String) -> Result<u8, AppError> {
-    let (song, _) = karaoke_core::ultrastar::import(&file_path)
+    let (song, _) = encore_core::ultrastar::import(&file_path)
         .map_err(|e| AppError::parse(e.to_string()))?;
-    Ok(karaoke_core::song_difficulty(&song))
+    Ok(encore_core::song_difficulty(&song))
 }
 
 #[tauri::command]
 #[specta::specta]
 pub fn parse_ultrastar_raw(content: String) -> Result<Song, AppError> {
-    let (song, _) = karaoke_core::ultrastar::parse_from_str(&content)
+    let (song, _) = encore_core::ultrastar::parse_from_str(&content)
         .map_err(|e| AppError::parse(e.to_string()))?;
     Ok(song)
 }

@@ -191,7 +191,7 @@ Fullscreen is borderless and covers the whole display, on every platform; there 
 - **Folder row:** a `folder` icon in a 56 px tile (`--line-faint`, `radius-md`, icon `--ink-soft`) where other rows have their control; then two lines: the full path in `label` with its parent part in `--ink-muted` and the folder's own name in `--ink` (`~` for the home folder; a long parent is shortened in the middle: "/Volumes/Party Drive/…/UltraStar Songs"), and under it the songs found there in `caption`, `--ink-muted`: "312 songs", with "· Default" for the app's default folder. While a rescan runs, each folder's count updates from `library_scan_progress`. Focused or hovered, a `close` icon button shows at the right end. X (F) or that button removes the folder after the confirm dialog.
 - Then two action rows: **Add folder** (`plus`; opens the system folder dialog; a folder already in the list isn't added twice, and a toast says "That folder is already in your library."; the new folder is added last and focus stays on Add folder) and **Rescan library** (`rotate`; `scan_library`; while scanning it says "Scanning… 1,240 songs" on the right, and A does nothing).
 
-**About.** Rows: **Version** (text only, not focusable: "AuraKaraoke 0.4.0"). Licences and diagnostics export join it later. With nothing focusable, entering the section leaves focus in the sections, and Right does nothing.
+**About.** Rows: **Version** (text only, not focusable: "Encore 0.4.0"). Licences and diagnostics export join it later. With nothing focusable, entering the section leaves focus in the sections, and Right does nothing.
 
 ## Components
 
@@ -347,7 +347,7 @@ On rows, Ⓑ Back means "to the sections".
   - Song folder: the full path as the title, then "312 songs. Press X to remove the folder." (F with a keyboard).
   - Add folder: "Pick a folder with UltraStar songs. Its subfolders are included."
   - Rescan library: "Look for songs added, changed or removed in your folders."
-  - Library section, with focus in the sections: "The folders your songs come from. The app's default folder is ~/Music/AuraKaraoke."
+  - Library section, with focus in the sections: "The folders your songs come from. The app's default folder is ~/Music/Encore."
 - Input chooser: "Add a mic", "Change input", "Choose the interface and input your mic is plugged into.", "Interface", "30 of 32 free", "Input 5", "Find by singing", "Listening… sing into the mic", "Found X-USB Mixer · Input 17", "Add mic", "Use this input".
 - Calibrate latency: "Calibrate latency", "Hold every mic close to a speaker. The app plays 8 clicks, which takes about 10 seconds.", "Start", "Listening…", "42 ms", "Looks good", "Didn't hear the clicks clearly. Move the mic closer to the speaker.", "Save", "Try again", "Calibrated", "Not calibrated".
 - Toasts and dialogs: as in States, plus "That folder is already in your library." and "Add a mic first."
@@ -382,7 +382,7 @@ Applied on 2026-11-07, when this spec was approved, except where noted.
 4. The spec comes with an interactive prototype. *(product owner, 2026-11-07)*
 5. Each mic opens a page instead of all mic settings being rows in the list, so the Mics list stays one row per mic.
 6. UI sounds is one slider where 0 is off; the separate mute setting goes. Guide vocal is set in the pause menu *(product owner, 2026-11-07)* and on Get Ready *(2026-11-09, [Get Ready spec](doc-29%20-%20Get-Ready-Screen-Spec.md))*, never here.
-7. Add folder uses the system folder dialog, which needs a mouse or keyboard. That's fine: folders are set up once, and the app already has a default folder (`Music/AuraKaraoke`). *(product owner, 2026-11-07)*
+7. Add folder uses the system folder dialog, which needs a mouse or keyboard. That's fine: folders are set up once, and the app already has a default folder (`Music/Encore`). *(product owner, 2026-11-07)*
 8. Difficulty is per singer on Get Ready, where a new slot starts on Normal, so Settings has no Difficulty row and `default_difficulty` goes *(2026-11-09, [Get Ready spec](doc-29%20-%20Get-Ready-Screen-Spec.md) decision 26)*. Until Get Ready is built, the row stays in the app.
 9. Back goes one level at a time: rows → sections → Library. Left can't always reach the sections, because it changes values.
 10. Window mode is Windowed or Fullscreen; fullscreen is always borderless. *(product owner asked for window options, 2026-11-07)*

@@ -22,7 +22,7 @@ async function runSelfTest() {
     console.log('[Dev Harness] 2. Testing read_screen...');
     const screen = await tools.readScreen(true);
     console.log(`[Dev Harness] Screen title: "${screen.title}", viewport: ${screen.viewport.width}x${screen.viewport.height}`);
-    if (!screen.title || !screen.title.includes('AuraKaraoke')) {
+    if (!screen.title || !screen.title.includes('Encore')) {
       throw new Error(`Unexpected screen title: "${screen.title}"`);
     }
 
@@ -143,7 +143,7 @@ async function runSelfTest() {
     }
 
     // Test real audio preview with key_shift and mid-stream retuning
-    const fixtureAudioPath = path.resolve('crates/karaoke-audio/tests/fixtures/synthesized_test.wav');
+    const fixtureAudioPath = path.resolve('crates/encore-audio/tests/fixtures/synthesized_test.wav');
     const playWithKeyRes = (await tools.evalJs(`
       return await window.__TAURI_INTERNALS__.invoke('preview_play', {
         audioPath: ${JSON.stringify(fixtureAudioPath)},

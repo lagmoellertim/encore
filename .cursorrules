@@ -1,6 +1,6 @@
-# AuraKaraoke — Cursor Rules & Guidelines
+# Encore — Cursor Rules & Guidelines
 
-You are developing on AuraKaraoke, a low-latency, high-performance living-room karaoke rhythm game built with Rust (CPAL, McLeod Pitch Method, FFmpeg) and a Tauri v2 / React 18 / Canvas frontend.
+You are developing on Encore, a low-latency, high-performance living-room karaoke rhythm game built with Rust (CPAL, McLeod Pitch Method, FFmpeg) and a Tauri v2 / React 19 / Canvas frontend.
 
 ## Primary Source of Truth
 Always read and strictly follow **`AGENTS.md`**.
@@ -8,12 +8,12 @@ Always read and strictly follow **`AGENTS.md`**.
 ## Key Documentation Index
 - Tickets and decisions are in beads, documents in `docs/` (see `AGENTS.md` §11): `bd search "<query>"`, `rg -il "<query>" docs`
 - UI/UX Guidelines (single source of truth): doc-5, `docs/design/`
-- Design System in code (After Hours): doc-6, `apps/desktop/src/design-system/`
+- Design System in code (Encore): doc-6, `apps/desktop/src/design-system/`
 - Screen Specifications: `docs/screens/` (template: doc-7; `legacy/` = old screens only)
 - DSP Math & Engineering Architecture: doc-10, `docs/engineering/`
 
 ## Dev Harness MCP Tools
-Drive and look at the real app with the `aurakaraoke` harness tools listed in `AGENTS.md` section 5, such as `app_start`, `screenshot`, `press`, `move_mouse` and `resize_window`.
+Drive and look at the real app with the `encore` harness tools listed in `AGENTS.md` section 5, such as `app_start`, `screenshot`, `press`, `move_mouse` and `resize_window`.
 
 ## Workflow: Atomic Changeset & Commit Protocol
 1. Break tasks into small, self-contained units of work.
@@ -25,4 +25,4 @@ Drive and look at the real app with the `aurakaraoke` harness tools listed in `A
 1. **Continuous Linear Pitch Projection**: `targetPitch = filteredMidi - baseOffset` (no `% 12` wrapping for highway coordinates).
 2. **Plosive Filter**: Reject raw MIDI < 38.0 (< 75 Hz).
 3. **16ms Input Budget**: Zero main-thread blocking; every action works with pad, keyboard and mouse alone; one lime focus ring.
-4. **New UI uses the After Hours design system**: components from `apps/desktop/src/design-system`, tokens only (no hex), no emoji (use `Icon`), no fixed P1/P2, color belongs to the mic, never the player.
+4. **New UI uses the Encore design system**: components from `apps/desktop/src/design-system`, tokens only (no hex), no emoji (use `Icon`), no fixed P1/P2, color belongs to the mic, never the player.

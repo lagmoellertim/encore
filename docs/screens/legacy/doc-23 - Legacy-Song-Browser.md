@@ -16,7 +16,7 @@ The Song Browser (`SongSelectionStage.tsx`) is the primary menu where players ex
 ## 1. Visual Layout & Structure
 
 * **Top Game Bar (`TopGameBar.tsx`)**:
-  * Brand mark: `AURAKARAOKE` in clean tracking-wider uppercase with microphone emblem.
+  * Brand mark: `ENCORE` in clean tracking-wider uppercase with microphone emblem.
   * **Tier 1 (Primary Sorts)**: `RECOMMENDED`, `TITLE`, `ARTIST`, `YEAR`, `GENRE`.
   * **Tier 2 (Sub-Playlists)**: `For you`, `To begin`, `Timeless`, `Local Top`, `Duet Battles`, `All songs`.
   * **Right Utility**: Quick Search (`/`) and System Settings (`F1`).
@@ -71,7 +71,7 @@ The Song Browser implements seamless **4-zone vertical traversal**:
   * Clean typography placed directly beneath artwork: artist name (`text-xs text-indigo-200/60 font-medium`) and title (`text-sm font-bold text-white`).
 * **Selected Card**:
   * Elevated with smooth scale lift ($1.08\times$).
-  * Luminous Ice & Electric Cyan rim light (`bg-gradient-to-b from-white via-cyan-300 to-cyan-500/90`) with soft electric cyan aura glow (`shadow-[0_0_25px_rgba(34,211,238,0.4)]`).
+  * Luminous Ice & Electric Cyan rim light (`bg-gradient-to-b from-white via-cyan-300 to-cyan-500/90`) with soft electric cyan halo glow (`shadow-[0_0_25px_rgba(34,211,238,0.4)]`).
   * Deep indigo inner container (`bg-gradient-to-b from-[#18124C] to-[#0E0A2D]`).
 
 ---

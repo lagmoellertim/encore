@@ -19,6 +19,6 @@ export function releaseTargetDir(): string {
 }
 
 export function releaseBinaryPath(): string {
-  const binName = process.platform === 'win32' ? 'aura-karaoke.exe' : 'aura-karaoke';
+  const binName = process.platform === 'win32' ? 'encore.exe' : 'encore';
   return path.join(releaseTargetDir(), 'release', binName);
 }

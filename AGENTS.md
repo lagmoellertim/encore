@@ -1,4 +1,4 @@
-# AuraKaraoke — Agent & Developer Handbook
+# Encore — Agent & Developer Handbook
 
 Read this first. It says what the product is, where the code lives, how to verify and commit, and which rules must never break. Deeper material is linked, not repeated: **project knowledge (tickets, phases, decisions, documents) lives in beads and `docs/`, see §11.**
 
@@ -6,7 +6,7 @@ Read this first. It says what the product is, where the code lives, how to verif
 
 ## 1. The product in one paragraph
 
-AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 people and sometimes 8 or more, passing microphones around and singing UltraStar songs. It is driven by game controller or keyboard, with the mouse as a convenience, and is designed at 1920×1080 to be read from about 3 m away. Players and mics are separate concepts (a mic has a fixed number and color; a player is just a name), and the singing screen scales by song *part*, not by person. "AuraKaraoke" is the repository's working name; the final game name and logo are still open.
+Encore is **party karaoke for a TV**: a group on the couch, usually 2–4 people and sometimes 8 or more, passing microphones around and singing UltraStar songs. It is driven by game controller or keyboard, with the mouse as a convenience, and is designed at 1920×1080 to be read from about 3 m away. Players and mics are separate concepts (a mic has a fixed number and color; a player is just a name), and the singing screen scales by song *part*, not by person.
 
 **Stack (decided):** Rust workspace (pitch detection, audio, video) + Tauri v2 desktop app with a React 19 / TypeScript / Tailwind frontend and an HTML5 canvas for the note highway. macOS, Windows and Linux are equal targets.
 
@@ -17,23 +17,23 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 | Task | Command | Notes |
 | :--- | :--- | :--- |
 | Find project knowledge | `bd search "<query>"` and `rg -il "<query>" docs` | Tickets and decisions, then documents. See §11. |
-| Verify everything | `pnpm verify` | Rust tests → bindings freshness → frontend build + bundle leak check → dev harness self-test → harness suites (input router, focus, shell, mic registry, smoke walk) and native UI test in parallel → the scoring test alone. The self-test does the build; the parallel stage runs with `AURA_SKIP_BUILD=1` because any `cargo build`, even a no-op, deletes and recreates the binary. About 1 min warm; failing runs print their output (`VERIFY_VERBOSE=1` prints all). A main agent runs it when told (§3); in an agent run, the orchestrator runs it once at the end. |
-| Rust tests | `cargo test --workspace` | Single crate: `cargo test -p karaoke-core`. |
-| Frontend build | `pnpm --filter aura-desktop build` (or `npm --prefix apps/desktop run build`) | `tsc && vite build`; must pass with 0 errors. |
+| Verify everything | `pnpm verify` | Rust tests → bindings freshness → frontend build + bundle leak check → dev harness self-test → harness suites (input router, focus, shell, mic registry, smoke walk) and native UI test in parallel → the scoring test alone. The self-test does the build; the parallel stage runs with `ENCORE_SKIP_BUILD=1` because any `cargo build`, even a no-op, deletes and recreates the binary. About 1 min warm; failing runs print their output (`VERIFY_VERBOSE=1` prints all). A main agent runs it when told (§3); in an agent run, the orchestrator runs it once at the end. |
+| Rust tests | `cargo test --workspace` | Single crate: `cargo test -p encore-core`. |
+| Frontend build | `pnpm --filter encore-desktop build` (or `npm --prefix apps/desktop run build`) | `tsc && vite build`; must pass with 0 errors. |
 | Dev harness self-test | `pnpm harness:selftest` (or `node tools/dev-harness/selftest.ts`) | Self-test exercising lifecycle, UI tools, screenshot, and console logs. |
 | Dev harness smokewalk | `pnpm harness:smokewalk` (or `node tools/dev-harness/smokewalk.ts`) | E2E smoke walk with fake mic input and live pitch tracking. |
-| Native UI test | `pnpm test:e2e` | Builds `aura-karaoke` (debug) and runs WebdriverIO (`wdio.conf.ts`, specs in `tests/e2e/`) against the real Tauri binary. Headless and muted by default; `AURA_HEADLESS=0 pnpm test:e2e` shows the window. |
+| Native UI test | `pnpm test:e2e` | Builds `encore` (debug) and runs WebdriverIO (`wdio.conf.ts`, specs in `tests/e2e/`) against the real Tauri binary. Headless and muted by default; `ENCORE_HEADLESS=0 pnpm test:e2e` shows the window. |
 | Check release bundle | `pnpm check-release` | Verifies production release build strips all debug commands, state inspection, and HUD. The release build goes to the **main checkout's** `target/release`, shared by all worktrees. |
-| Prune build cache | `pnpm prune-target` (`--force` to prune now) | Cargo never deletes old build variants, so `target/debug` grows by GBs a day. Over the limit (`AURA_TARGET_LIMIT_GB`, default 8) it cleans the workspace crates, then the whole dev profile if needed; next build ~2 min. Runs at the start of `pnpm verify`. |
+| Prune build cache | `pnpm prune-target` (`--force` to prune now) | Cargo never deletes old build variants, so `target/debug` grows by GBs a day. Over the limit (`ENCORE_TARGET_LIMIT_GB`, default 8) it cleans the workspace crates, then the whole dev profile if needed; next build ~2 min. Runs at the start of `pnpm verify`. |
 | Run a ticket with agents | In Antigravity, select Gemini 3.8 Flash High and say `Run <bead-id>` | An orchestrator and its subagents work in their own worktrees and end in a `run/<ticket>` branch to test by hand. See "Agent runs" in the [Spec Process](docs/process/doc-4%20-%20Spec-Process.md). |
 | Check how a screen looks | `pnpm capture <screen>` | About a minute, no model involved. Measures layout problems, and saves screenshots at several window sizes and inputs, next to their references, to `target/evidence/`. The window stays hidden, with motion off so each shot shows the final state. |
 | Check pinned workbench frames | `pnpm capture --workbench [screen]` | About a minute, headless, no model. Shoots every pin of the screen in `apps/desktop/src/workbench/pins/<screen>.json` at 1920×1080 and 1280×720, frame only, to `target/evidence/<worktree>/workbench/<screen>/`. With no screen, every screen that has pins. Agents add, label and order pins by editing those JSON files; the workbench doesn't write them. Starts its own dev server. |
 | Check a screen keeps the shared rules | `pnpm harness:screen-rules [screen]` | Walks each screen in `tools/dev-harness/test-screen-rules.ts` with keys, pad and mouse: focus ring whole at two window sizes, glyphs stay on mouse move, key and pad glyphs match, hover never scrolls. Part of `pnpm verify`. |
 | Routine steps of an agent run | `node scripts/task.ts start\|tick\|merge <id> ...` | Starts a subtask, ticks its boxes without rewriting the text, and merges a finished one. |
 | Check a ticket can be handed off | `pnpm check-handoff <id>` | Checks a ticket and its subtasks, and prints the rounds to run them in. |
-| Run the app | `cargo run --bin aura-karaoke` (or `npm start`) | Native app with audio capture, playback and video. |
-| Frontend only | `pnpm --filter aura-desktop dev` (or `npm --prefix apps/desktop run dev`) | Vite on :5173, no Tauri IPC (most features won't work). Use for the prototype workbench at `/` (`/?workbench`). |
-| Regenerate design tokens | `pnpm --filter aura-desktop tokens` (or `npm --prefix apps/desktop run tokens`) | After editing `apps/desktop/src/design-system/tokens.json`. |
+| Run the app | `cargo run --bin encore` (or `npm start`) | Native app with audio capture, playback and video. |
+| Frontend only | `pnpm --filter encore-desktop dev` (or `npm --prefix apps/desktop run dev`) | Vite on :5173, no Tauri IPC (most features won't work). Use for the prototype workbench at `/` (`/?workbench`). |
+| Regenerate design tokens | `pnpm --filter encore-desktop tokens` (or `npm --prefix apps/desktop run tokens`) | After editing `apps/desktop/src/design-system/tokens.json`. |
 
 ---
 
@@ -64,21 +64,21 @@ AuraKaraoke is **party karaoke for a TV**: a group on the couch, usually 2–4 p
 ```
 karaoke_ai/
 ├── crates/                         # Rust workspace members
-│   ├── karaoke-core/               # Pure logic, no I/O
+│   ├── encore-core/                # Pure logic, no I/O
 │   │   ├── src/pitch/              # McLeod Pitch Method (NSDF, peak picking, parabolic interpolation), MIDI helpers
 │   │   ├── src/ultrastar/          # UltraStar .txt model & parser (beats, golden/freestyle/rap notes, ms timing)
 │   │   └── src/scoring/            # Scoring rules
-│   ├── karaoke-audio/              # CPAL mic capture & fake mics (input.rs), Symphonia playback & clock (playback.rs),
+│   ├── encore-audio/               # CPAL mic capture & fake mics (input.rs), Symphonia playback & clock (playback.rs),
 │   │                               # FFmpeg video (video.rs), DSP limiter (dsp.rs), key change (pitch_shift.rs),
 │   │                               # unified device watcher
-│   ├── karaoke-store/              # SQLite store (aura.db), migrations, song identity & rescan, settings, library query
-│   ├── karaoke-plugins/            # Plugin host (Phase 3): plugin.toml, zip install, trust, options, child processes over JSON-RPC
-│   └── karaoke-stretch/            # Vendored Signalsmith Stretch (C++, MIT) behind a safe wrapper; built with `cc` only
+│   ├── encore-store/               # SQLite store (encore.db), migrations, song identity & rescan, settings, library query
+│   ├── encore-plugins/             # Plugin host (Phase 3): plugin.toml, zip install, trust, options, child processes over JSON-RPC
+│   └── encore-stretch/             # Vendored Signalsmith Stretch (C++, MIT) behind a safe wrapper; built with `cc` only
 ├── apps/desktop/
 │   ├── src-tauri/src/
 │   │   ├── lib.rs                  # App run(), plugin setup, command mounting
 │   │   ├── state.rs                # AppState (store, audio engine, mic registry, gamepad service)
-│   │   ├── paths.rs                # The one app data dir resolver (resolve_app_data_dir, AURA_DATA_DIR override)
+│   │   ├── paths.rs                # The one app data dir resolver (resolve_app_data_dir, ENCORE_DATA_DIR override)
 │   │   ├── window.rs               # Main window visibility, headless mode (is_headless)
 │   │   ├── error.rs                # AppError with typed error codes
 │   │   ├── gamepad.rs              # Gilrs ~250 Hz background gamepad poller and family detector
@@ -108,7 +108,7 @@ karaoke_ai/
                                     # engineering/ (platforms, DSP & post-mortems, song format) · process/ · screens/
 ```
 
-**Where pitch and scoring logic actually live:** raw pitch detection is Rust (`karaoke-core/src/pitch`, fed by `karaoke-audio/src/input.rs`). The post-processing that the invariants in §6 protect (register offset, plosive floor, latency compensation, smoothing, glitch detection) is in **`karaoke-core/src/pitch/pipeline.rs`**, and scoring is in **`karaoke-core/src/scoring/mod.rs`** (10,000 pts/part, tempo-independent, golden split, note threshold, combo, best-line), run per mic slot by `apps/desktop/src-tauri/src/singing.rs`. `apps/desktop/src/components/sing/SingScreen.tsx` receives the results as `sing_frame` and `sing_score` events: it draws them and displays the authoritative Rust-calculated scores.
+**Where pitch and scoring logic actually live:** raw pitch detection is Rust (`encore-core/src/pitch`, fed by `encore-audio/src/input.rs`). The post-processing that the invariants in §6 protect (register offset, plosive floor, latency compensation, smoothing, glitch detection) is in **`encore-core/src/pitch/pipeline.rs`**, and scoring is in **`encore-core/src/scoring/mod.rs`** (10,000 pts/part, tempo-independent, golden split, note threshold, combo, best-line), run per mic slot by `apps/desktop/src-tauri/src/singing.rs`. `apps/desktop/src/components/sing/SingScreen.tsx` receives the results as `sing_frame` and `sing_score` events: it draws them and displays the authoritative Rust-calculated scores.
 
 ---
 
@@ -116,8 +116,8 @@ karaoke_ai/
 
 The dev harness (`tools/dev-harness/`) runs as a standalone MCP server outside the Tauri app, communicating via standard stdio and automating the app through WebDriver (WebdriverIO). The harness manages the application lifecycle independently: listing tools never starts the app, and app crashes or rebuilds cannot terminate the MCP connection.
 
-- **Architecture:** The harness compiles the app incrementally if stale (`cargo build --bin aura-karaoke`), dynamically allocates a free OS port (`:0`), and launches the Tauri binary with WebDriver enabled (`TAURI_WEBDRIVER_PORT`).
-- **Headless & Muted:** Every test launch (harness and `pnpm test:e2e`) runs headless (`AURA_HEADLESS=1`) and muted (`AURA_MUTE=1`, output buffers zeroed while master clock runs) by default. The window starts hidden (`tauri.conf.json`) and is shown only on a normal launch; headless runs never show it, and on macOS they also never activate the app or show a Dock icon, so tests don't take focus. To watch a run, pass `headless: false` to `app_start` or set `AURA_HEADLESS=0`.
+- **Architecture:** The harness compiles the app incrementally if stale (`cargo build --bin encore`), dynamically allocates a free OS port (`:0`), and launches the Tauri binary with WebDriver enabled (`TAURI_WEBDRIVER_PORT`).
+- **Headless & Muted:** Every test launch (harness and `pnpm test:e2e`) runs headless (`ENCORE_HEADLESS=1`) and muted (`ENCORE_MUTE=1`, output buffers zeroed while master clock runs) by default. The window starts hidden (`tauri.conf.json`) and is shown only on a normal launch; headless runs never show it, and on macOS they also never activate the app or show a Dock icon, so tests don't take focus. To watch a run, pass `headless: false` to `app_start` or set `ENCORE_HEADLESS=0`.
 - **Waiting:** suites wait for state with `tools.waitFor(...)` (screen, open mics, mic status) instead of fixed sleeps.
 - **Registration:** Configured in `opencode.json` and `.mcp.json` running `node tools/dev-harness/main.ts`.
 - **Diagnostics & Logs:** Unified log ring buffer captures stdout, stderr, and webview console logs with filtering.
@@ -170,11 +170,9 @@ Preserve these when touching architecture, pitch detection, audio or the highway
 
 ### 6.3 Persistence, store and `localStorage` allow-list
 
-All persistent application data (settings, volumes, latencies, profiles, scores, library folders, plugin state and plugin options including their passwords) lives in SQLite (`<app_data_dir>/aura.db`) managed by `karaoke-store`. Passwords never reach the frontend ([Plugin Host](docs/screens/doc-31%20-%20Plugin-Host-Spec.md)).
-- **Data directory resolver:** `paths.rs` (`resolve_app_data_dir()`) resolves `<OS data dir>/com.aurakaraoke.app`. In debug builds, the `AURA_DATA_DIR` environment variable overrides it (used by the dev harness to isolate test data in `target/dev-harness/data-dirs/`). A debug run that sets `AURA_LIBRARY_DIR` without `AURA_DATA_DIR` gets a throwaway folder in the system temp dir, so test songs never reach the real library database.
-- `localStorage` is strictly restricted to per-screen UI conveniences only. Allowed keys:
-  - `aura_players`: player configs (legacy). Retained on the allow-list only for the one-time migration import into Rust names in `legacyNames.ts` (bd-p2.28.7); no screen reads or writes it directly. The key leaves this list when Results no longer needs it.
-  Never add new keys to `localStorage`.
+All persistent application data (settings, volumes, latencies, profiles, scores, library folders, plugin state and plugin options including their passwords) lives in SQLite (`<app_data_dir>/encore.db`) managed by `encore-store`. Passwords never reach the frontend ([Plugin Host](docs/screens/doc-31%20-%20Plugin-Host-Spec.md)).
+- **Data directory resolver:** `paths.rs` (`resolve_app_data_dir()`) resolves `<OS data dir>/com.encore.app`. In debug builds, the `ENCORE_DATA_DIR` environment variable overrides it (used by the dev harness to isolate test data in `target/dev-harness/data-dirs/`). A debug run that sets `ENCORE_LIBRARY_DIR` without `ENCORE_DATA_DIR` gets a throwaway folder in the system temp dir, so test songs never reach the real library database.
+- `localStorage` is strictly restricted to per-screen UI conveniences only. No cross-screen or permanent application data may be stored in `localStorage`. Never add new keys to `localStorage`.
 
 ### 6.4 Mic registry & listen leases
 
@@ -254,7 +252,7 @@ All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guide
 
 The in-game telemetry HUD (D) and F9 key were removed with `GameplayView` (see `docs/screens/doc-26 - Sing-Screen-Spec.md`). The dev harness tool `record_voice_sample` and the Rust command `record_voice_debug_sample` remain available for automated testing. Glitch detection stays in `pipeline.rs` (invariant §6.2.6).
 
-`<app_data_dir>` is one folder for everything the app writes (debug captures, `ui-sounds/` overrides, `library_folders.json`): `<OS data dir>/com.aurakaraoke.app`, the same as Tauri's `app_data_dir()`. Debug builds: `AURA_DATA_DIR` overrides it.
+`<app_data_dir>` is one folder for everything the app writes (debug captures, `ui-sounds/` overrides, `library_folders.json`): `<OS data dir>/com.encore.app`, the same as Tauri's `app_data_dir()`. Debug builds: `ENCORE_DATA_DIR` overrides it.
 
 ---
 

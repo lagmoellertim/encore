@@ -11,7 +11,7 @@ export function AboutSection({ version }: AboutSectionProps) {
     <>
       <SettingRow
         label="Version"
-        detail={`AuraKaraoke ${version}`}
+        detail={`Encore ${version}`}
         className="is-text"
       />
     </>

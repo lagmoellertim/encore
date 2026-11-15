@@ -2,7 +2,7 @@ import type { BestScoreInfo, SongSummary } from '../viewTypes';
 
 /*
  * What the Library's song card shows beyond SongSummary (Encore, 2026-11-14): the card colour, the length, a
- * difficulty (from karaoke_core::song_difficulty; 0 until the notes are loaded), the modes, the best score with its medal (from the song detail, only when
+ * difficulty (from encore_core::song_difficulty; 0 until the notes are loaded), the modes, the best score with its medal (from the song detail, only when
  * the song has been sung).
  */
 

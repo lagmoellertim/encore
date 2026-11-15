@@ -9,7 +9,7 @@ tags:
 ---
 # Encore — Design System in Code
 
-The look of AuraKaraoke since 2026-11-15: a warm black stage with a soft film grain, ivory type, the song's cover colour on the song card, and a colour for every mic. Bricolage Grotesque for anything big, Inter for the rest. Encore replaced After Hours (decision bd-ve8, "Encore replaces After Hours"). This file covers **how to use it in code**; the rules for when and why are in [UI/UX Guidelines](doc-5%20-%20UI-UX-Guidelines.md).
+The look of Encore: a warm black stage with a soft film grain, ivory type, the song's cover colour on the song card, and a colour for every mic. Bricolage Grotesque for anything big, Inter for the rest. Encore replaced After Hours (decision bd-ve8, "Encore replaces After Hours"). This file covers **how to use it in code**; the rules for when and why are in [UI/UX Guidelines](doc-5%20-%20UI-UX-Guidelines.md).
 
 - Source: [`apps/desktop/src/design-system/encore/`](../../apps/desktop/src/design-system/encore/), imported as `design-system/encore` (or `design-system`, which re-exports it).
 - Reference: the workbench (`/` on the dev server), page **Encore**: one frame per screen. The workbench is the only UI source (doc-4).

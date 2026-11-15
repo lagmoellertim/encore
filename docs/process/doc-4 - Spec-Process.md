@@ -24,7 +24,7 @@ Every screen is prototyped in the **workbench** before it is built, and the prot
 
 ## Prototypes and the workbench
 
-The workbench is a dev-only page of the desktop frontend: run `pnpm --filter aura-desktop dev` and open `/?workbench`. It needs no Tauri and no Rust, and it isn't part of the release bundle. It's where the product owner and an agent brainstorm a screen together and check ideas in the real UI.
+The workbench is a dev-only page of the desktop frontend: run `pnpm --filter encore-desktop dev` and open `/?workbench`. It needs no Tauri and no Rust, and it isn't part of the release bundle. It's where the product owner and an agent brainstorm a screen together and check ideas in the real UI.
 
 **Each screen splits in two:**
 

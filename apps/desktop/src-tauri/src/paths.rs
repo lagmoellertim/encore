@@ -5,13 +5,13 @@ static APP_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 /// The one app data folder every subsystem uses (UI sound overrides, debug captures,
 /// library folders). Same location as Tauri's `app_data_dir()`: `<data dir>/<identifier>`.
-/// Debug builds: `AURA_DATA_DIR` overrides it, and a run with `AURA_LIBRARY_DIR` alone gets a
+/// Debug builds: `ENCORE_DATA_DIR` overrides it, and a run with `ENCORE_LIBRARY_DIR` alone gets a
 /// throwaway folder, so test songs never reach the real library database.
 pub fn resolve_app_data_dir(identifier: &str) -> PathBuf {
     #[cfg(debug_assertions)]
     if let Some(dir) = debug_data_dir_override(
-        std::env::var("AURA_DATA_DIR").ok(),
-        std::env::var("AURA_LIBRARY_DIR").ok(),
+        std::env::var("ENCORE_DATA_DIR").ok(),
+        std::env::var("ENCORE_LIBRARY_DIR").ok(),
     ) {
         return dir;
     }
@@ -26,7 +26,7 @@ fn debug_data_dir_override(data_dir: Option<String>, library_dir: Option<String>
     if let Some(custom) = set(data_dir) {
         return Some(PathBuf::from(custom.trim()));
     }
-    set(library_dir).map(|_| std::env::temp_dir().join(format!("aura-karaoke-{}", std::process::id())))
+    set(library_dir).map(|_| std::env::temp_dir().join(format!("encore-{}", std::process::id())))
 }
 
 pub fn init_app_data_dir(identifier: &str) -> &'static Path {
@@ -34,18 +34,18 @@ pub fn init_app_data_dir(identifier: &str) -> &'static Path {
 }
 
 pub fn app_data_dir() -> &'static Path {
-    APP_DATA_DIR.get_or_init(|| resolve_app_data_dir("com.aurakaraoke.app"))
+    APP_DATA_DIR.get_or_init(|| resolve_app_data_dir("com.encore.app"))
 }
 
 pub fn get_default_user_library_dir() -> PathBuf {
     if let Some(audio) = dirs::audio_dir() {
-        audio.join("AuraKaraoke")
+        audio.join("Encore")
     } else if let Some(doc) = dirs::document_dir() {
-        doc.join("AuraKaraoke").join("songs")
+        doc.join("Encore").join("songs")
     } else if let Some(home) = dirs::home_dir() {
-        home.join("AuraKaraoke").join("songs")
+        home.join("Encore").join("songs")
     } else {
-        PathBuf::from("AuraKaraoke_Songs")
+        PathBuf::from("Encore_Songs")
     }
 }
 
@@ -55,8 +55,8 @@ mod tests {
 
     #[test]
     fn test_resolve_app_data_dir() {
-        let dir = resolve_app_data_dir("com.test.app");
-        assert!(dir.to_string_lossy().contains("com.test.app"));
+        let dir = resolve_app_data_dir("com.encore.test");
+        assert!(dir.to_string_lossy().contains("com.encore.test"));
     }
 
     #[cfg(debug_assertions)]
@@ -75,6 +75,6 @@ mod tests {
     #[test]
     fn test_get_default_user_library_dir() {
         let lib_dir = get_default_user_library_dir();
-        assert!(lib_dir.to_string_lossy().contains("AuraKaraoke"));
+        assert!(lib_dir.to_string_lossy().contains("Encore"));
     }
 }

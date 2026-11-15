@@ -38,12 +38,12 @@ Change files in this worktree only. To create a new file, use a shell command.
 Check your work with quick checks for what you changed, and don't run `pnpm verify`, because the orchestrator runs it once for the whole run:
 
 - Rust: `cargo test -p <crate>` for each crate you changed.
-- Frontend: `pnpm --filter aura-desktop build`.
+- Frontend: `pnpm --filter encore-desktop build`.
 - A harness suite when you changed what it covers, for example `pnpm harness:shell`.
 - A `ui` subtask: `pnpm harness:screen-rules <screen>`. If your subtask adds a screen, add it to `screens` in `tools/dev-harness/test-screen-rules.ts`.
 - Before committing, if you changed a screen's structure, focus or routes: `pnpm harness:smokewalk && pnpm test:e2e`. They take about a minute, and they walk the whole app, so they catch what you broke elsewhere well before the run's final `pnpm verify`.
 
-Harness suites rebuild the app first. Don't set `AURA_SKIP_BUILD` while checking a change, because the app would then run your old code.
+Harness suites rebuild the app first. Don't set `ENCORE_SKIP_BUILD` while checking a change, because the app would then run your old code.
 
 In the harness, `move_mouse` only switches to mouse mode, and `hover` triggers hover handlers. Neither can produce CSS `:hover`, so name how hover looks in your report as something to test by hand. Call `settle` before you measure a position or size.
 

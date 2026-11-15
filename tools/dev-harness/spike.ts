@@ -59,7 +59,7 @@ async function runSpike() {
     console.log(`[SPIKE] 1. Free port chosen: ${port}`);
 
     const isWindows = process.platform === 'win32';
-    const binaryPath = path.resolve('target/debug', isWindows ? 'aura-karaoke.exe' : 'aura-karaoke');
+    const binaryPath = path.resolve('target/debug', isWindows ? 'encore.exe' : 'encore');
     if (!fs.existsSync(binaryPath)) {
       throw new Error(`Binary not found at ${binaryPath}. Run cargo build first.`);
     }
@@ -69,9 +69,9 @@ async function runSpike() {
         ...process.env,
         TAURI_WEBDRIVER_PORT: String(port),
         WDIO_EMBEDDED_SERVER: 'true',
-        AURA_HEADLESS: '1',
-        AURA_MUTE: '1',
-        AURA_LIBRARY_DIR: './songs',
+        ENCORE_HEADLESS: '1',
+        ENCORE_MUTE: '1',
+        ENCORE_LIBRARY_DIR: './songs',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -155,8 +155,8 @@ async function runSpike() {
       results.notes.push(`Step 4 keys missing: ${JSON.stringify(receivedKeys)}`);
     }
 
-    // 5. A screenshot works while the window is hidden (AURA_HEADLESS=1)
-    console.log(`[SPIKE] 5. Testing screenshot with hidden window (AURA_HEADLESS=1)...`);
+    // 5. A screenshot works while the window is hidden (ENCORE_HEADLESS=1)
+    console.log(`[SPIKE] 5. Testing screenshot with hidden window (ENCORE_HEADLESS=1)...`);
     try {
       const screenshotBase64 = await browser.takeScreenshot();
       const targetDir = path.resolve('target/dev-harness');

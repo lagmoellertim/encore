@@ -288,7 +288,7 @@ async function runShellTests() {
 
     // Mic toasts against the real registry: fake mics going missing and coming back
     console.log('[Shell Test] Testing mic toasts with fake mics...');
-    const fixtureSrc = path.resolve('crates/karaoke-audio/tests/fixtures/synthesized_test.wav');
+    const fixtureSrc = path.resolve('crates/encore-audio/tests/fixtures/synthesized_test.wav');
     const micDir = path.resolve('target/dev-harness/test-shell-mics');
     const micDataDir = path.join(micDir, 'data');
     const fake1 = path.join(micDir, 'fake_mic_1.wav');

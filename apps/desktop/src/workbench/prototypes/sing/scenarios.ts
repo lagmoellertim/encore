@@ -35,7 +35,7 @@ export const SING_VIDEOS = { wide: '/__workbench/videos/wide.mp4', '4x3': '/__wo
 
 const SUMMARY: SingSongSummary = {
   title: 'Sample Song',
-  artist: 'Aura Stars',
+  artist: 'Encore Stars',
   cover: coverAt(0),
   duration_ms: SONG_MS,
 };

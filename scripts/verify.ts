@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * AuraKaraoke Full Verification Script
+ * Encore Full Verification Script
  * Cross-platform verification (macOS, Windows, Linux), after pruning target/debug if it is over
  * its size limit (scripts/prune-target.ts), validating:
  * 1. Rust workspace tests (including pitch golden test)
@@ -143,7 +143,7 @@ async function main() {
   }
 
   console.log('===> [2/4] Building Desktop App (TypeScript + Vite) & Checking Leaks...');
-  execSync('pnpm --filter aura-desktop build', { stdio: 'inherit', env });
+  execSync('pnpm --filter encore-desktop build', { stdio: 'inherit', env });
   checkAudioEngineGuard();
   checkFrontendBundleLeak();
   checkReleaseBinaryLeak();
@@ -160,12 +160,12 @@ async function main() {
   // Every suite and the native e2e launch their own headless app on a free port with their own
   // data dir, so they run in parallel. Output is shown for failures (or with VERIFY_VERBOSE=1).
   // Nothing may build here: every cargo build, even with nothing to compile, deletes and recreates
-  // target/debug/aura-karaoke, so a concurrent spawn can fail with ENOENT.
+  // target/debug/encore, so a concurrent spawn can fail with ENOENT.
   console.log('===> [4/4] Running Dev Harness suites and native WebDriver test in parallel...');
-  const stageEnv: NodeJS.ProcessEnv = { ...env, AURA_SKIP_BUILD: '1' };
+  const stageEnv: NodeJS.ProcessEnv = { ...env, ENCORE_SKIP_BUILD: '1' };
   const runs = [
     ...['test-input-router', 'test-focus-manager', 'test-shell', 'test-mic-registry', 'test-library-mouse', 'test-screen-rules', 'smokewalk', 'test-score'].map((suite) =>
-      runBuffered(suite, [`tools/dev-harness/${suite}.ts`], { ...stageEnv, AURA_HARNESS_INSTANCE: suite })
+      runBuffered(suite, [`tools/dev-harness/${suite}.ts`], { ...stageEnv, ENCORE_HARNESS_INSTANCE: suite })
     ),
     runBuffered('native e2e', ['scripts/test-tauri-ui.ts'], stageEnv),
   ];

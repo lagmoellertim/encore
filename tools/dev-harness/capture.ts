@@ -497,7 +497,7 @@ const screens: Record<string, Screen> = {
           await tools.evalJs(`
             if (window.__setLibraryFolders) {
               window.__setLibraryFolders([
-                { path: '~/Music/AuraKaraoke', song_count: 86, is_default: true },
+                { path: '~/Music/Encore', song_count: 86, is_default: true },
                 { path: '~/Music/Karaoke', song_count: 312, is_default: false },
                 { path: '/Volumes/Party Drive/Karaoke Backup/UltraStar Songs', song_count: 1840, is_default: false },
                 { path: '~/Downloads/New songs', song_count: 14, is_default: false },
@@ -545,7 +545,7 @@ const screens: Record<string, Screen> = {
           await tools.evalJs(`
             if (window.__setLibraryFolders) {
               window.__setLibraryFolders([
-                { path: '~/Music/AuraKaraoke', song_count: 86, is_default: true },
+                { path: '~/Music/Encore', song_count: 86, is_default: true },
                 { path: '~/Music/Karaoke', song_count: 312, is_default: false },
               ]);
             }
@@ -718,7 +718,7 @@ const screens: Record<string, Screen> = {
   },
   sing: {
     customStart: async () => {
-      const fixtureAudio = path.resolve('crates/karaoke-audio/tests/fixtures/synthesized_test.wav');
+      const fixtureAudio = path.resolve('crates/encore-audio/tests/fixtures/synthesized_test.wav');
       if (!fs.existsSync(fixtureAudio)) {
         throw new Error(`Fixture audio not found at ${fixtureAudio}`);
       }
@@ -752,7 +752,7 @@ const screens: Record<string, Screen> = {
       fs.writeFileSync(songAudioPath, longWav);
 
       const chartContent = `#TITLE:000 Sing Capture Song
-#ARTIST:Aura Stars
+#ARTIST:Encore Stars
 #MP3:audio.wav
 #COVER:cover.png
 #BPM:120.00

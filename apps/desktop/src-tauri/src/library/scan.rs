@@ -1,2 +1,2 @@
-pub use karaoke_store::scan::*;
-pub use karaoke_store::SongSummary;
+pub use encore_store::scan::*;
+pub use encore_store::SongSummary;
