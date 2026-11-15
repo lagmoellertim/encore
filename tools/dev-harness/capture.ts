@@ -438,13 +438,24 @@ const screens: Record<string, Screen> = {
       {
         name: 'audio-adjusting',
         act: async () => {
-          await tools.press({ keys: ['Enter'] });
+          await tools.pressPad({ button: 'south' });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'audio-after-b',
+        act: async () => {
+          await tools.pressPad({ button: 'left' });
+          await tools.settle();
+          await tools.pressPad({ button: 'b' });
           await tools.settle();
         },
       },
       {
         name: 'audio-volume-changed',
         act: async () => {
+          await tools.press({ keys: ['Enter'] });
+          await tools.settle();
           await tools.press({ keys: ['ArrowLeft', 'ArrowLeft', 'Enter'] });
           await tools.settle();
         },
@@ -1103,6 +1114,15 @@ E
             ]);
             window.__setMicLevels({ 1: 0.65, 2: 0.35 });
           `);
+          await tools.waitFor('get-ready mounted', async () => tools.evalJs('return !!window.__getReady'));
+          await tools.evalJs(`window.__getReady?.setFocus?.('slot-1');`);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'duet-focus-part-2-after-right',
+        act: async () => {
+          await tools.press({ keys: ['ArrowRight'] });
           await tools.settle();
         },
       },
