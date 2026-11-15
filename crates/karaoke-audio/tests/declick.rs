@@ -113,7 +113,6 @@ fn song(freq: f32, seconds: f32) -> Arc<SongSession> {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.1"]
 fn song_starts_mid_waveform_without_a_pop() {
     let engine = engine();
     let mut tape = Tape::new(Arc::clone(&engine));
@@ -128,7 +127,6 @@ fn song_starts_mid_waveform_without_a_pop() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.1"]
 fn pause_and_resume_without_a_pop() {
     let engine = engine();
     let session = song(440.0, 4.0);
@@ -151,7 +149,6 @@ fn pause_and_resume_without_a_pop() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.1"]
 fn seek_while_playing_without_a_pop() {
     let engine = engine();
     let session = song(440.0, 4.0);
@@ -167,7 +164,6 @@ fn seek_while_playing_without_a_pop() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.1"]
 fn detach_while_playing_without_a_pop() {
     let engine = engine();
     let session = song(440.0, 4.0);
@@ -183,7 +179,6 @@ fn detach_while_playing_without_a_pop() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.1"]
 fn switching_songs_crossfades_without_a_pop() {
     let engine = engine();
     let first = song(440.0, 4.0);
@@ -204,7 +199,6 @@ fn raw_song(freq: f32) -> RawSongAudio {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.1"]
 fn key_change_while_playing_crossfades_without_a_pop() {
     let engine = engine();
     let raw = raw_song(440.0);
@@ -223,7 +217,6 @@ fn key_change_while_playing_crossfades_without_a_pop() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.1"]
 fn key_change_while_paused_then_resume_without_a_pop() {
     let engine = engine();
     let raw = raw_song(440.0);

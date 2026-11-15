@@ -972,6 +972,7 @@ pub struct SongSession {
     pub vocal_gain: Arc<AtomicU32>,
     pub current_frame: Arc<AtomicUsize>,
     pub read_pos: Arc<parking_lot::Mutex<f64>>,
+    pub pending_seek: Arc<std::sync::atomic::AtomicI64>,
     pub sample_rate: u32,
     pub is_playing: Arc<AtomicBool>,
     pub is_finished: Arc<AtomicBool>,
@@ -995,6 +996,7 @@ impl SongSession {
             vocal_gain: Arc::new(AtomicU32::new(initial_vocal_volume.clamp(0.0, 1.0).to_bits())),
             current_frame: Arc::new(AtomicUsize::new(initial_frame)),
             read_pos: Arc::new(parking_lot::Mutex::new(initial_frame as f64)),
+            pending_seek: Arc::new(std::sync::atomic::AtomicI64::new(-1)),
             is_playing: Arc::new(AtomicBool::new(false)),
             is_finished: Arc::new(AtomicBool::new(false)),
             heard: Arc::new(parking_lot::Mutex::new(HeardAnchor::default())),
@@ -1011,6 +1013,7 @@ impl SongSession {
             vocal_gain: Arc::clone(&self.vocal_gain),
             current_frame: Arc::clone(&self.current_frame),
             read_pos: Arc::clone(&self.read_pos),
+            pending_seek: Arc::clone(&self.pending_seek),
             is_playing: Arc::clone(&self.is_playing),
             is_finished: Arc::clone(&self.is_finished),
             heard: Arc::clone(&self.heard),
@@ -1040,7 +1043,7 @@ impl SongSession {
         let clamped = target_frame.min(max_frame);
 
         self.current_frame.store(clamped, Ordering::SeqCst);
-        *self.read_pos.lock() = clamped as f64;
+        self.pending_seek.store(clamped as i64, Ordering::SeqCst);
         self.is_finished.store(false, Ordering::SeqCst);
     }
 
@@ -1117,6 +1120,204 @@ pub struct AudioEngineState {
     pub output_device: Option<String>,
 }
 
+#[inline]
+fn ms_to_frames(ms: f64, sample_rate: u32) -> usize {
+    ((ms / 1000.0) * sample_rate as f64).round().max(1.0) as usize
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SeekState {
+    Idle,
+    FadingOut { target_frame: usize },
+    FadingIn,
+}
+
+pub enum SongTransition {
+    None,
+    SongSwitch {
+        outgoing: Arc<SongSession>,
+        outgoing_pos: f64,
+        outgoing_ramp: crate::dsp::Ramp,
+    },
+    KeyChange {
+        outgoing: Arc<SongSession>,
+        crossfade_ramp: crate::dsp::Ramp,
+    },
+}
+
+pub struct MusicMixerState {
+    pub current_session: Option<Arc<SongSession>>,
+    pub pos: f64,
+    pub transport_ramp: crate::dsp::Ramp,
+    pub is_fading_out_to_pause: bool,
+    pub seek_state: SeekState,
+    pub seek_ramp: crate::dsp::Ramp,
+    pub transition: SongTransition,
+}
+
+impl MusicMixerState {
+    pub fn new() -> Self {
+        Self {
+            current_session: None,
+            pos: 0.0,
+            transport_ramp: crate::dsp::Ramp::new(0.0),
+            is_fading_out_to_pause: false,
+            seek_state: SeekState::Idle,
+            seek_ramp: crate::dsp::Ramp::new(1.0),
+            transition: SongTransition::None,
+        }
+    }
+
+    pub fn is_silent(&self) -> bool {
+        self.transport_ramp.value() == 0.0 && !self.is_fading_out_to_pause
+    }
+}
+
+pub struct MixerState {
+    pub music: MusicMixerState,
+}
+
+impl MixerState {
+    pub fn new() -> Self {
+        Self {
+            music: MusicMixerState::new(),
+        }
+    }
+}
+
+fn read_session_frame(session: &SongSession, pos: f64) -> (f32, f32) {
+    let idx0 = pos.floor() as usize;
+    let frac = (pos - idx0 as f64) as f32;
+
+    let b_lock = session.backing.samples.read();
+    let b_frames = session.backing.decoded_frames.load(Ordering::Relaxed);
+
+    if idx0 < b_frames {
+        let idx1 = (idx0 + 1).min(b_frames.saturating_sub(1));
+        let b_l = b_lock.get(idx0 * 2).copied().unwrap_or(0.0);
+        let b_r = b_lock.get(idx0 * 2 + 1).copied().unwrap_or(b_l);
+        let b_l1 = b_lock.get(idx1 * 2).copied().unwrap_or(b_l);
+        let b_r1 = b_lock.get(idx1 * 2 + 1).copied().unwrap_or(b_r);
+        drop(b_lock);
+
+        let b_interp_l = b_l * (1.0 - frac) + b_l1 * frac;
+        let b_interp_r = b_r * (1.0 - frac) + b_r1 * frac;
+
+        let vocal_gain = f32::from_bits(session.vocal_gain.load(Ordering::Relaxed));
+        let b_gain = 1.0 - (vocal_gain * 0.3);
+
+        let (v_interp_l, v_interp_r) = if let Some(ref v) = session.vocals {
+            let v_lock = v.samples.read();
+            let v_frames = v.decoded_frames.load(Ordering::Relaxed);
+            if idx0 < v_frames {
+                let v_idx1 = (idx0 + 1).min(v_frames.saturating_sub(1));
+                let vl0 = v_lock.get(idx0 * 2).copied().unwrap_or(0.0);
+                let vr0 = v_lock.get(idx0 * 2 + 1).copied().unwrap_or(vl0);
+                let vl1 = v_lock.get(v_idx1 * 2).copied().unwrap_or(vl0);
+                let vr1 = v_lock.get(v_idx1 * 2 + 1).copied().unwrap_or(vr0);
+                (vl0 * (1.0 - frac) + vl1 * frac, vr0 * (1.0 - frac) + vr1 * frac)
+            } else {
+                (0.0, 0.0)
+            }
+        } else {
+            (0.0, 0.0)
+        };
+
+        (
+            b_interp_l * b_gain + v_interp_l * vocal_gain,
+            b_interp_r * b_gain + v_interp_r * vocal_gain,
+        )
+    } else {
+        (0.0, 0.0)
+    }
+}
+
+#[cfg(debug_assertions)]
+pub struct OutputRingBuffer {
+    buffer: Vec<f32>,
+    write_pos: usize,
+    count: usize,
+    sample_rate: u32,
+}
+
+#[cfg(debug_assertions)]
+impl OutputRingBuffer {
+    pub fn new(max_frames: usize, sample_rate: u32) -> Self {
+        Self {
+            buffer: vec![0.0; max_frames * 2],
+            write_pos: 0,
+            count: 0,
+            sample_rate,
+        }
+    }
+
+    pub fn push(&mut self, data: &[f32], sample_rate: u32) {
+        self.sample_rate = sample_rate;
+        let cap = self.buffer.len();
+        if cap == 0 || data.is_empty() {
+            return;
+        }
+        let len = data.len();
+        if len >= cap {
+            let tail = &data[len - cap..];
+            self.buffer.copy_from_slice(tail);
+            self.write_pos = 0;
+            self.count = cap;
+            return;
+        }
+
+        let first_chunk = (cap - self.write_pos).min(len);
+        self.buffer[self.write_pos..self.write_pos + first_chunk].copy_from_slice(&data[..first_chunk]);
+        let remaining = len - first_chunk;
+        if remaining > 0 {
+            self.buffer[..remaining].copy_from_slice(&data[first_chunk..]);
+            self.write_pos = remaining;
+        } else {
+            self.write_pos = (self.write_pos + first_chunk) % cap;
+        }
+        self.count = (self.count + len).min(cap);
+    }
+
+    pub fn to_samples(&self, max_duration_secs: f32) -> (Vec<f32>, u32) {
+        let max_samples = ((max_duration_secs * self.sample_rate as f32).round() as usize * 2).max(2);
+        let count = self.count;
+        let samples_to_take = count.min(max_samples).min(self.buffer.len());
+        let samples_to_take = samples_to_take - (samples_to_take % 2);
+        let cap = self.buffer.len();
+        let mut out = Vec::with_capacity(samples_to_take);
+        let start_pos = (self.write_pos + cap - samples_to_take) % cap;
+        for i in 0..samples_to_take {
+            out.push(self.buffer[(start_pos + i) % cap]);
+        }
+        (out, self.sample_rate)
+    }
+}
+
+pub fn write_wav_stereo(path: &Path, samples: &[f32], sr: u32) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let data_len = (samples.len() * 2) as u32;
+    let mut w = Vec::with_capacity(44 + data_len as usize);
+    w.extend_from_slice(b"RIFF");
+    w.extend_from_slice(&(36 + data_len).to_le_bytes());
+    w.extend_from_slice(b"WAVEfmt ");
+    w.extend_from_slice(&16u32.to_le_bytes());
+    w.extend_from_slice(&1u16.to_le_bytes()); // PCM format
+    w.extend_from_slice(&2u16.to_le_bytes()); // 2 channels (stereo)
+    w.extend_from_slice(&sr.to_le_bytes());
+    w.extend_from_slice(&(sr * 4).to_le_bytes()); // byte rate
+    w.extend_from_slice(&4u16.to_le_bytes()); // block align
+    w.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
+    w.extend_from_slice(b"data");
+    w.extend_from_slice(&data_len.to_le_bytes());
+    for &s in samples {
+        w.extend_from_slice(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+    }
+    std::fs::write(path, w)?;
+    Ok(())
+}
+
 pub struct EngineInner {
     pub running: AtomicBool,
     pub output_sample_rate: AtomicU32,
@@ -1129,6 +1330,9 @@ pub struct EngineInner {
     pub current_device_name: parking_lot::Mutex<Option<String>>,
     pub need_reopen: AtomicBool,
     pub song_session: parking_lot::Mutex<Option<Arc<SongSession>>>,
+    pub mixer_state: parking_lot::Mutex<MixerState>,
+    #[cfg(debug_assertions)]
+    pub output_ring: parking_lot::Mutex<OutputRingBuffer>,
     pub preview_state: parking_lot::Mutex<PreviewState>,
     /// Bumped by every preview play and stop, so a play that was still decoding
     /// can tell it has been overtaken.
@@ -1173,18 +1377,155 @@ impl EngineInner {
 
         let num_frames = data.len() / 2;
 
-        // 1. Prepare song session (music bus)
-        let session_opt = self.song_session.lock().clone();
-        let mut session_pos = session_opt.as_ref().map(|s| *s.read_pos.lock());
-        let buffer_start_pos = session_pos;
+        let mut mixer = self.mixer_state.lock();
 
-        // 2. Prepare preview state
+        // 1. Sync attached session with mixer.music.current_session
+        let attached = self.song_session.lock().clone();
+        let current_session_clone = mixer.music.current_session.clone();
+        match (&current_session_clone, &attached) {
+            (Some(curr), Some(att)) if Arc::ptr_eq(curr, att) => {
+                // Same instance, no change
+            }
+            (None, None) => {
+                // Both empty, no change
+            }
+            (Some(outgoing), None) => {
+                // Session was detached
+                if mixer.music.is_silent() {
+                    mixer.music.current_session = None;
+                    mixer.music.transition = SongTransition::None;
+                } else {
+                    let mut outgoing_ramp = crate::dsp::Ramp::new(mixer.music.transport_ramp.value());
+                    outgoing_ramp.set_target(0.0, ms_to_frames(15.0, out_sample_rate));
+                    let outgoing_pos = mixer.music.pos;
+                    mixer.music.transition = SongTransition::SongSwitch {
+                        outgoing: Arc::clone(outgoing),
+                        outgoing_pos,
+                        outgoing_ramp,
+                    };
+                    mixer.music.current_session = None;
+                    mixer.music.transport_ramp.set_target(0.0, 0);
+                    mixer.music.is_fading_out_to_pause = false;
+                }
+            }
+            (None, Some(incoming)) => {
+                // Newly attached session
+                mixer.music.current_session = Some(Arc::clone(incoming));
+                mixer.music.pos = *incoming.read_pos.lock();
+                mixer.music.seek_state = SeekState::Idle;
+                mixer.music.seek_ramp = crate::dsp::Ramp::new(1.0);
+                mixer.music.transition = SongTransition::None;
+                mixer.music.is_fading_out_to_pause = false;
+                if incoming.is_playing.load(Ordering::Relaxed) {
+                    mixer.music.transport_ramp = crate::dsp::Ramp::new(0.0);
+                    mixer.music.transport_ramp.set_target(1.0, ms_to_frames(15.0, out_sample_rate));
+                } else {
+                    mixer.music.transport_ramp = crate::dsp::Ramp::new(0.0);
+                }
+            }
+            (Some(outgoing), Some(incoming)) => {
+                // Session switched: check if key change or song switch
+                let is_key_change = Arc::ptr_eq(&outgoing.read_pos, &incoming.read_pos);
+                if is_key_change {
+                    let is_paused = !outgoing.is_playing.load(Ordering::Relaxed) || mixer.music.is_silent();
+                    if is_paused {
+                        // When paused, swap without a crossfade; the resume fade-in covers it.
+                        mixer.music.current_session = Some(Arc::clone(incoming));
+                        mixer.music.transition = SongTransition::None;
+                    } else {
+                        // Key change while playing: 100 ms equal-power crossfade at same playhead
+                        mixer.music.current_session = Some(Arc::clone(incoming));
+                        let mut crossfade_ramp = crate::dsp::Ramp::new(0.0);
+                        crossfade_ramp.set_target(1.0, ms_to_frames(100.0, out_sample_rate));
+                        mixer.music.transition = SongTransition::KeyChange {
+                            outgoing: Arc::clone(outgoing),
+                            crossfade_ramp,
+                        };
+                    }
+                } else {
+                    // Song switch: outgoing fades out over 15 ms, incoming fades in over 15 ms
+                    let mut outgoing_ramp = crate::dsp::Ramp::new(mixer.music.transport_ramp.value());
+                    outgoing_ramp.set_target(0.0, ms_to_frames(15.0, out_sample_rate));
+                    let outgoing_pos = mixer.music.pos;
+                    mixer.music.transition = SongTransition::SongSwitch {
+                        outgoing: Arc::clone(outgoing),
+                        outgoing_pos,
+                        outgoing_ramp,
+                    };
+                    mixer.music.current_session = Some(Arc::clone(incoming));
+                    mixer.music.pos = *incoming.read_pos.lock();
+                    mixer.music.is_fading_out_to_pause = false;
+                    mixer.music.seek_state = SeekState::Idle;
+                    mixer.music.seek_ramp = crate::dsp::Ramp::new(1.0);
+                    mixer.music.transport_ramp = crate::dsp::Ramp::new(0.0);
+                    if incoming.is_playing.load(Ordering::Relaxed) {
+                        mixer.music.transport_ramp.set_target(1.0, ms_to_frames(15.0, out_sample_rate));
+                    }
+                }
+            }
+        }
+
+        // 2. Play / Pause state handling
+        if let Some(ref session) = mixer.music.current_session {
+            let is_playing = session.is_playing.load(Ordering::Relaxed);
+            if is_playing {
+                if mixer.music.is_fading_out_to_pause {
+                    mixer.music.is_fading_out_to_pause = false;
+                    mixer.music.transport_ramp.set_target(1.0, ms_to_frames(15.0, out_sample_rate));
+                } else if mixer.music.transport_ramp.value() < 1.0 && mixer.music.transport_ramp.target() < 1.0 {
+                    mixer.music.transport_ramp.set_target(1.0, ms_to_frames(15.0, out_sample_rate));
+                }
+            } else if !mixer.music.is_fading_out_to_pause && mixer.music.transport_ramp.value() > 0.0 {
+                // Pause requested: fade out over 15 ms, still advancing playhead
+                mixer.music.is_fading_out_to_pause = true;
+                mixer.music.transport_ramp.set_target(0.0, ms_to_frames(15.0, out_sample_rate));
+            }
+        }
+
+        // 3. Pending seek handling
+        let pending = mixer
+            .music
+            .current_session
+            .as_ref()
+            .map(|s| s.pending_seek.load(Ordering::Acquire))
+            .unwrap_or(-1);
+        if pending >= 0 {
+            let target_frame = pending as usize;
+            if mixer.music.is_silent() {
+                mixer.music.pos = target_frame as f64;
+                if let Some(ref s) = mixer.music.current_session {
+                    s.pending_seek.store(-1, Ordering::Release);
+                }
+                mixer.music.seek_state = SeekState::Idle;
+                mixer.music.seek_ramp = crate::dsp::Ramp::new(1.0);
+            } else {
+                match mixer.music.seek_state {
+                    SeekState::Idle => {
+                        mixer.music.seek_state = SeekState::FadingOut { target_frame };
+                        mixer.music.seek_ramp = crate::dsp::Ramp::new(1.0);
+                        mixer.music.seek_ramp.set_target(0.0, ms_to_frames(10.0, out_sample_rate));
+                    }
+                    SeekState::FadingOut { target_frame: ref mut tf } => {
+                        *tf = target_frame;
+                    }
+                    SeekState::FadingIn => {
+                        mixer.music.seek_state = SeekState::FadingOut { target_frame };
+                        mixer.music.seek_ramp = crate::dsp::Ramp::new(1.0);
+                        mixer.music.seek_ramp.set_target(0.0, ms_to_frames(10.0, out_sample_rate));
+                    }
+                }
+            }
+        }
+
+        let buffer_start_pos = mixer.music.current_session.as_ref().map(|_| mixer.music.pos);
+
+        // 4. Prepare preview state
         let mut preview_guard = self.preview_state.lock();
 
-        // 3. Prepare SFX state
+        // 5. Prepare SFX state
         let mut sfx_guard = self.sfx_state.lock();
 
-        // 4. Prepare calibration click state
+        // 6. Prepare calibration click state
         let mut calib_guard = self.calibration_click_state.lock();
         if calib_guard.active_voice.is_none() && !calib_guard.pending_requests.is_empty() {
             let req = calib_guard.pending_requests.remove(0);
@@ -1199,54 +1540,79 @@ impl EngineInner {
 
         for i in 0..num_frames {
             // --- A. Music Bus ---
-            let (mut music_l, mut music_r) = (0.0f32, 0.0f32);
-            if let (Some(ref session), Some(ref mut pos)) = (&session_opt, &mut session_pos) {
-                if session.is_playing.load(Ordering::Relaxed) {
-                    let step = session.sample_rate as f64 / out_sample_rate as f64;
-                    let idx0 = pos.floor() as usize;
-                    let frac = (*pos - idx0 as f64) as f32;
-
-                    let b_lock = session.backing.samples.read();
-                    let b_frames = session.backing.decoded_frames.load(Ordering::Relaxed);
-
-                    if idx0 < b_frames {
-                        let idx1 = (idx0 + 1).min(b_frames.saturating_sub(1));
-                        let b_l = b_lock.get(idx0 * 2).copied().unwrap_or(0.0);
-                        let b_r = b_lock.get(idx0 * 2 + 1).copied().unwrap_or(b_l);
-                        let b_l1 = b_lock.get(idx1 * 2).copied().unwrap_or(b_l);
-                        let b_r1 = b_lock.get(idx1 * 2 + 1).copied().unwrap_or(b_r);
-                        let b_interp_l = b_l * (1.0 - frac) + b_l1 * frac;
-                        let b_interp_r = b_r * (1.0 - frac) + b_r1 * frac;
-
-                        let vocal_gain = f32::from_bits(session.vocal_gain.load(Ordering::Relaxed));
-                        let b_gain = 1.0 - (vocal_gain * 0.3);
-
-                        let (v_interp_l, v_interp_r) = if let Some(ref v) = session.vocals {
-                            let v_lock = v.samples.read();
-                            let v_frames = v.decoded_frames.load(Ordering::Relaxed);
-                            if idx0 < v_frames {
-                                let v_idx1 = (idx0 + 1).min(v_frames.saturating_sub(1));
-                                let vl0 = v_lock.get(idx0 * 2).copied().unwrap_or(0.0);
-                                let vr0 = v_lock.get(idx0 * 2 + 1).copied().unwrap_or(vl0);
-                                let vl1 = v_lock.get(v_idx1 * 2).copied().unwrap_or(vl0);
-                                let vr1 = v_lock.get(v_idx1 * 2 + 1).copied().unwrap_or(vr0);
-                                (vl0 * (1.0 - frac) + vl1 * frac, vr0 * (1.0 - frac) + vr1 * frac)
-                            } else {
-                                (0.0, 0.0)
-                            }
-                        } else {
-                            (0.0, 0.0)
-                        };
-
-                        music_l = (b_interp_l * b_gain + v_interp_l * vocal_gain) * music_gain;
-                        music_r = (b_interp_r * b_gain + v_interp_r * vocal_gain) * music_gain;
-
-                        *pos += step;
-                    } else if session.backing.is_finished.load(Ordering::Relaxed) {
-                        session.is_finished.store(true, Ordering::SeqCst);
-                    }
-                }
+            let t_gain = mixer.music.transport_ramp.next();
+            if mixer.music.is_fading_out_to_pause && mixer.music.transport_ramp.is_settled() && t_gain == 0.0 {
+                mixer.music.is_fading_out_to_pause = false;
             }
+
+            let seek_gain = match mixer.music.seek_state {
+                SeekState::Idle => 1.0,
+                SeekState::FadingOut { target_frame } => {
+                    let g = mixer.music.seek_ramp.next();
+                    if mixer.music.seek_ramp.is_settled() && g == 0.0 {
+                        mixer.music.pos = target_frame as f64;
+                        if let Some(ref s) = mixer.music.current_session {
+                            s.pending_seek.store(-1, Ordering::Release);
+                        }
+                        mixer.music.seek_ramp.set_target(1.0, ms_to_frames(10.0, out_sample_rate));
+                        mixer.music.seek_state = SeekState::FadingIn;
+                    }
+                    g
+                }
+                SeekState::FadingIn => {
+                    let g = mixer.music.seek_ramp.next();
+                    if mixer.music.seek_ramp.is_settled() && g == 1.0 {
+                        mixer.music.seek_state = SeekState::Idle;
+                    }
+                    g
+                }
+            };
+
+            let is_session_active = mixer.music.current_session.as_ref().is_some_and(|s| {
+                s.is_playing.load(Ordering::Relaxed)
+                    || mixer.music.is_fading_out_to_pause
+                    || mixer.music.transport_ramp.value() > 0.0
+            });
+
+            let cur_pos = mixer.music.pos;
+            let (cur_l, cur_r) = if is_session_active {
+                let s = mixer.music.current_session.as_ref().unwrap();
+                let frame = read_session_frame(s, cur_pos);
+                let step = s.sample_rate as f64 / out_sample_rate as f64;
+                mixer.music.pos += step;
+                frame
+            } else {
+                (0.0, 0.0)
+            };
+
+            let (music_l, music_r) = match mixer.music.transition {
+                SongTransition::None => (
+                    cur_l * t_gain * seek_gain * music_gain,
+                    cur_r * t_gain * seek_gain * music_gain,
+                ),
+                SongTransition::SongSwitch { ref outgoing, ref mut outgoing_pos, ref mut outgoing_ramp } => {
+                    let out_gain = outgoing_ramp.next();
+                    let (out_l, out_r) = read_session_frame(outgoing, *outgoing_pos);
+                    let out_step = outgoing.sample_rate as f64 / out_sample_rate as f64;
+                    *outgoing_pos += out_step;
+                    (
+                        (cur_l * t_gain * seek_gain + out_l * out_gain) * music_gain,
+                        (cur_r * t_gain * seek_gain + out_r * out_gain) * music_gain,
+                    )
+                }
+                SongTransition::KeyChange { ref outgoing, ref mut crossfade_ramp } => {
+                    let t = crossfade_ramp.next();
+                    let gain_out = (t * std::f32::consts::FRAC_PI_2).cos();
+                    let gain_in = (t * std::f32::consts::FRAC_PI_2).sin();
+                    let (out_l, out_r) = read_session_frame(outgoing, cur_pos);
+                    let blend_l = out_l * gain_out + cur_l * gain_in;
+                    let blend_r = out_r * gain_out + cur_r * gain_in;
+                    (
+                        blend_l * t_gain * seek_gain * music_gain,
+                        blend_r * t_gain * seek_gain * music_gain,
+                    )
+                }
+            };
 
             // --- B. Preview Bus ---
             let (prev_raw_l, prev_raw_r) = preview_guard.render_frame(out_sample_rate);
@@ -1296,6 +1662,17 @@ impl EngineInner {
             }
         }
 
+        // Clean finished transitions
+        match mixer.music.transition {
+            SongTransition::SongSwitch { ref outgoing_ramp, .. } if outgoing_ramp.is_settled() && outgoing_ramp.value() == 0.0 => {
+                mixer.music.transition = SongTransition::None;
+            }
+            SongTransition::KeyChange { ref crossfade_ramp, .. } if crossfade_ramp.is_settled() && crossfade_ramp.value() == 1.0 => {
+                mixer.music.transition = SongTransition::None;
+            }
+            _ => {}
+        }
+
         if let Some(ref voice) = calib_guard.active_voice {
             if voice.current_frame >= voice.buffer.len() / 2 {
                 calib_guard.active_voice = None;
@@ -1303,9 +1680,12 @@ impl EngineInner {
         }
 
         // Write back updated music position
-        if let (Some(ref session), Some(pos)) = (&session_opt, session_pos) {
-            *session.read_pos.lock() = pos;
-            session.current_frame.store(pos.round() as usize, Ordering::Relaxed);
+        if let Some(ref session) = mixer.music.current_session {
+            *session.read_pos.lock() = mixer.music.pos;
+            let pending = session.pending_seek.load(Ordering::Acquire);
+            if pending < 0 && mixer.music.seek_state == SeekState::Idle {
+                session.current_frame.store(mixer.music.pos.round() as usize, Ordering::Relaxed);
+            }
             if let Some(start) = buffer_start_pos {
                 *session.heard.lock() = HeardAnchor {
                     start_ms: start / session.sample_rate as f64 * 1000.0,
@@ -1314,6 +1694,10 @@ impl EngineInner {
                 };
             }
         }
+
+        // Master output tap for debug checks
+        #[cfg(debug_assertions)]
+        self.output_ring.lock().push(data, out_sample_rate);
     }
 }
 
@@ -1351,6 +1735,12 @@ impl AudioEngine {
             current_device_name: parking_lot::Mutex::new(Some("Offline Renderer".to_string())),
             need_reopen: AtomicBool::new(false),
             song_session: parking_lot::Mutex::new(None),
+            mixer_state: parking_lot::Mutex::new(MixerState::new()),
+            #[cfg(debug_assertions)]
+            output_ring: parking_lot::Mutex::new(OutputRingBuffer::new(
+                (output_sample_rate as usize * 10).max(48000 * 10),
+                output_sample_rate,
+            )),
             preview_state: parking_lot::Mutex::new(PreviewState::new()),
             preview_generation: AtomicU64::new(0),
             sfx_state: parking_lot::Mutex::new(SfxState::new()),
@@ -1404,6 +1794,12 @@ impl AudioEngine {
             current_device_name: parking_lot::Mutex::new(initial_device_name),
             need_reopen: AtomicBool::new(false),
             song_session: parking_lot::Mutex::new(None),
+            mixer_state: parking_lot::Mutex::new(MixerState::new()),
+            #[cfg(debug_assertions)]
+            output_ring: parking_lot::Mutex::new(OutputRingBuffer::new(
+                (output_sample_rate as usize * 10).max(48000 * 10),
+                output_sample_rate,
+            )),
             preview_state: parking_lot::Mutex::new(PreviewState::new()),
             preview_generation: AtomicU64::new(0),
             sfx_state: parking_lot::Mutex::new(SfxState::new()),
@@ -1826,6 +2222,12 @@ impl AudioEngine {
     /// Internal helper exposing raw render method for headless/unit tests without opening CPAL hardware.
     pub fn render_samples(&self, data: &mut [f32]) {
         self.inner.render(data);
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn write_output_debug_wav(&self, duration_secs: f32, path: &str) -> Result<()> {
+        let (samples, sr) = self.inner.output_ring.lock().to_samples(duration_secs);
+        write_wav_stereo(Path::new(path), &samples, sr)
     }
 }
 
