@@ -445,11 +445,14 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
   // Favorite: writes it, then updates the counts and the loaded rows
   const toggleFavorite = useCallback(
     async (song: SongSummary) => {
-      const nextVal = !song.is_favorite;
       const targetId = song.id;
+      // The card's heart shows the loaded detail when there is one, so toggle from what it shows.
+      const shown = songDetail && songDetail.song.id === targetId ? songDetail.is_favorite : song.is_favorite;
+      const nextVal = !shown;
 
       try {
         await apiSetFavorite(targetId, nextVal);
+        setSongDetail((d) => (d && d.song.id === targetId ? { ...d, is_favorite: nextVal } : d));
 
         setShelfCounts((prev) => {
           const cur = prev['Favorites'] ?? 0;
@@ -473,7 +476,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
         console.warn('Failed to set favorite:', e);
       }
     },
-    [activeShelf, reloadLibrary]
+    [activeShelf, reloadLibrary, songDetail]
   );
 
   // Sing song (opens get-ready)
