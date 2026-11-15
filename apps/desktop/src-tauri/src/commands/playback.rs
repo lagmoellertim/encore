@@ -251,6 +251,7 @@ pub fn preview_play(
     state: State<'_, AppState>,
     audio_path: String,
     vocals_path: Option<String>,
+    instrumental_path: Option<String>,
     start_ms: Option<f64>,
     key_shift: Option<i32>,
     vocal_volume: Option<f32>,
@@ -262,10 +263,28 @@ pub fn preview_play(
             key
         )));
     }
+    // The same tracks Sing plays: instrumental plus the vocal stem when both exist (so the guide
+    // vocal level is heard), otherwise the full mix alone.
+    let (backing, vocals) =
+        resolve_song_stems(audio_path, vocals_path.as_deref(), instrumental_path.as_deref());
     state
         .audio_engine
-        .preview_play(audio_path, vocals_path, start_ms, key_shift, vocal_volume)
+        .preview_play(backing, vocals, start_ms, key_shift, vocal_volume)
         .map_err(|e| AppError::internal(e.to_string()))
+}
+
+/// True when the song has split stems (a vocal stem and an instrumental), so its guide vocal level
+/// can be changed. Uses the same rule as Sing and the Get Ready preview (`resolve_song_stems`).
+#[tauri::command]
+#[specta::specta]
+pub fn song_has_guide_vocal(
+    audio_path: String,
+    vocals_path: Option<String>,
+    instrumental_path: Option<String>,
+) -> bool {
+    resolve_song_stems(audio_path, vocals_path.as_deref(), instrumental_path.as_deref())
+        .1
+        .is_some()
 }
 
 // `async` for the same reason as `preview_play`.

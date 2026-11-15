@@ -8,8 +8,10 @@ import {
 
 export interface UseGetReadyPreviewOptions {
   audioPath?: string | null;
+  /** The song's own `#VOCALS` and `#INSTRUMENTAL` names; Rust finds the files and plays the stems
+   * when both exist, so the guide vocal level is heard. */
   vocalsPath?: string | null;
-  previewAudioPath?: string | null;
+  instrumentalPath?: string | null;
   previewStartMs?: number | null;
   durationMs?: number | null;
   brokenReason?: string | null;
@@ -35,7 +37,7 @@ export interface UseGetReadyPreviewReturn {
 export function useGetReadyPreview({
   audioPath,
   vocalsPath,
-  previewAudioPath,
+  instrumentalPath,
   previewStartMs,
   durationMs,
   brokenReason,
@@ -57,10 +59,7 @@ export function useGetReadyPreview({
   }, []);
 
   const play = useCallback(async () => {
-    const targetAudio = previewAudioPath || audioPath;
-    const targetVocals = previewAudioPath ? null : vocalsPath;
-
-    if (!targetAudio || brokenReason) {
+    if (!audioPath || brokenReason) {
       setIsPlaying(false);
       onError?.(new Error("Couldn't play a preview"));
       return;
@@ -70,8 +69,9 @@ export function useGetReadyPreview({
       const defaultStartMs =
         previewStartMs ?? (durationMs && durationMs > 0 ? durationMs * 0.3 : 0);
       await previewPlay(
-        targetAudio,
-        targetVocals,
+        audioPath,
+        vocalsPath,
+        instrumentalPath,
         defaultStartMs,
         currentKey,
         guideVocalVolume
@@ -98,7 +98,7 @@ export function useGetReadyPreview({
   }, [
     audioPath,
     vocalsPath,
-    previewAudioPath,
+    instrumentalPath,
     previewStartMs,
     durationMs,
     brokenReason,
@@ -135,7 +135,7 @@ export function useGetReadyPreview({
   }, [guideVocalVolume, isPlaying]);
 
   // Stop if audio track changes while playing
-  const currentTrack = `${audioPath}|${vocalsPath}`;
+  const currentTrack = `${audioPath}|${vocalsPath}|${instrumentalPath}`;
   const prevTrackRef = useRef(currentTrack);
   useEffect(() => {
     if (prevTrackRef.current !== currentTrack) {

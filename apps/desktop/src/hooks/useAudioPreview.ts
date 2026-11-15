@@ -135,7 +135,7 @@ export function useAudioPreview(
       playingKeyRef.current = trackKey;
       playStartedAtRef.current = performance.now();
       try {
-        await previewPlay(targetAudio, targetVocals, defaultStartMs);
+        await previewPlay(targetAudio, targetVocals, null, defaultStartMs);
         // Focus moved on while this was starting.
         if (runRef.current === run) showPlaying();
       } catch (err) {

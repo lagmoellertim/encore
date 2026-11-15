@@ -12,6 +12,7 @@ import {
   namesList,
   namesAdd,
   getMediaUrlSync,
+  songHasGuideVocal,
 } from '../../services/api';
 import {
   events,
@@ -286,17 +287,30 @@ export function GetReadyScreen({
     [updateSettings]
   );
 
-  const [hasVocalTrackOverride, setHasVocalTrackOverride] = useState<boolean | null>(null);
-  const baseHasVocalTrack = Boolean(
-    (song?.header?.vocals && song.header.vocals.trim().length > 0) ||
-    (summary?.vocals && summary.vocals.trim().length > 0)
-  );
-  const effectiveHasVocalTrack = hasVocalTrackOverride ?? baseHasVocalTrack;
-
   // 7. Audio preview hook
   const audioPath = summary?.mp3 || (song as any)?.audio_path || song?.header?.mp3;
-  const vocalsPath = summary?.vocals || song?.header?.vocals;
-  const previewAudioPath = summary?.preview_mp3;
+  // The song's own stem names, as Sing passes them: the library summary's `vocals` is the full mix.
+  const vocalsPath = song?.header?.vocals ?? null;
+  const instrumentalPath = song?.header?.instrumental ?? null;
+
+  // The Vocals setting shows only for a song with split stems (a vocal stem and an instrumental):
+  // with the full mix alone the guide vocal can't change. Rust decides, by the same rule as Sing.
+  const [hasVocalTrackOverride, setHasVocalTrackOverride] = useState<boolean | null>(null);
+  const [baseHasVocalTrack, setBaseHasVocalTrack] = useState(false);
+  useEffect(() => {
+    setBaseHasVocalTrack(false);
+    if (!audioPath || !vocalsPath) return;
+    let active = true;
+    songHasGuideVocal(audioPath, vocalsPath, instrumentalPath)
+      .then((has) => {
+        if (active) setBaseHasVocalTrack(has);
+      })
+      .catch(console.warn);
+    return () => {
+      active = false;
+    };
+  }, [audioPath, vocalsPath, instrumentalPath]);
+  const effectiveHasVocalTrack = hasVocalTrackOverride ?? baseHasVocalTrack;
   const previewStartMs = summary?.preview_start_ms ?? song?.header?.preview;
   const durationMs = summary?.duration_ms || song?.total_duration_ms;
 
@@ -307,7 +321,7 @@ export function GetReadyScreen({
   } = useGetReadyPreview({
     audioPath,
     vocalsPath,
-    previewAudioPath,
+    instrumentalPath,
     previewStartMs,
     durationMs,
     brokenReason: summary?.broken_reason,

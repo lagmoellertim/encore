@@ -153,10 +153,6 @@ export function GetReadyCard({
   const keyValue = currentKey === 0 ? 'Original' : `${currentKey > 0 ? '+' : '−'}${Math.abs(currentKey)}`;
   const keyNote = currentKey === 0 ? '' : `semitone${Math.abs(currentKey) === 1 ? '' : 's'}`;
   const vocals = Math.round(guideVocalPct);
-  // What the preview plays: the key when it isn't the original, and the guide vocal level when the song has one.
-  const previewOf = [currentKey === 0 ? null : `key ${keyValue}`, hasVocalTrack ? (vocals === 0 ? 'no vocals' : `vocals ${vocals}%`) : null]
-    .filter(Boolean)
-    .join(' · ');
   return (
     <aside className="encg-card" aria-label="Song">
       {coverUrl ? <img src={coverUrl} alt={summary ? `Cover of ${summary.title}` : ''} /> : <span className="encg-cover-none" aria-hidden="true" />}
@@ -194,27 +190,23 @@ export function GetReadyCard({
               +
             </button>
           </div>
-          <div className={cx('encg-setting', focused === 'vocals' && 'is-focus', !hasVocalTrack && 'is-off')} {...(focused === 'vocals' ? { 'data-focus': '' } : {})}>
-            <span className="encg-setting-label">Vocals</span>
-            {hasVocalTrack ? (
-              <>
-                <button type="button" className="enc-btn encg-step" aria-label="Quieter guide vocal" disabled={vocals <= 0} onClick={() => onGuideVocalChange(Math.max(0, vocals - VOCAL_STEP))}>
-                  −
-                </button>
-                <span className="encg-setting-value" role="meter" aria-label="Guide vocal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={vocals}>
-                  <b>{vocals === 0 ? 'Off' : `${vocals}%`}</b>
-                  <span className="encg-vocal-bar" aria-hidden="true">
-                    <span style={{ width: `${vocals}%` }} />
-                  </span>
+          {hasVocalTrack ? (
+            <div className={cx('encg-setting', focused === 'vocals' && 'is-focus')} {...(focused === 'vocals' ? { 'data-focus': '' } : {})}>
+              <span className="encg-setting-label">Vocals</span>
+              <button type="button" className="enc-btn encg-step" aria-label="Quieter guide vocal" disabled={vocals <= 0} onClick={() => onGuideVocalChange(Math.max(0, vocals - VOCAL_STEP))}>
+                −
+              </button>
+              <span className="encg-setting-value" role="meter" aria-label="Guide vocal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={vocals}>
+                <b>{vocals === 0 ? 'Off' : `${vocals}%`}</b>
+                <span className="encg-vocal-bar" aria-hidden="true">
+                  <span style={{ width: `${vocals}%` }} />
                 </span>
-                <button type="button" className="enc-btn encg-step" aria-label="Louder guide vocal" disabled={vocals >= 100} onClick={() => onGuideVocalChange(Math.min(100, vocals + VOCAL_STEP))}>
-                  +
-                </button>
-              </>
-            ) : (
-              <span className="encg-setting-none">None in this song</span>
-            )}
-          </div>
+              </span>
+              <button type="button" className="enc-btn encg-step" aria-label="Louder guide vocal" disabled={vocals >= 100} onClick={() => onGuideVocalChange(Math.min(100, vocals + VOCAL_STEP))}>
+                +
+              </button>
+            </div>
+          ) : null}
         </div>
         <button type="button" className={cx('enc-btn encg-preview', previewPlaying && 'is-on')} aria-pressed={previewPlaying} onClick={onTogglePreview}>
           <Glyph action="options" />
@@ -226,10 +218,7 @@ export function GetReadyCard({
               <span />
             </span>
           ) : null}
-          <span>
-            {previewPlaying ? 'Playing the chorus' : 'Hear the chorus'}
-            {previewOf ? <span className="encg-preview-of"> · {previewOf}</span> : null}
-          </span>
+          <span>Preview</span>
         </button>
       </div>
     </aside>

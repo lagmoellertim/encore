@@ -42,7 +42,12 @@ export const commands = {
 	setMediaMasterVolume: (volume: number) => typedError<null, AppError>(__TAURI_INVOKE("set_media_master_volume", { volume })),
 	setMediaVocalVolume: (volume: number) => typedError<null, AppError>(__TAURI_INVOKE("set_media_vocal_volume", { volume })),
 	getMediaPlaybackState: () => typedError<PlaybackState | null, AppError>(__TAURI_INVOKE("get_media_playback_state")),
-	previewPlay: (audioPath: string, vocalsPath: string | null, startMs: number | null, keyShift: number | null, vocalVolume: number | null) => typedError<null, AppError>(__TAURI_INVOKE("preview_play", { audioPath, vocalsPath, startMs, keyShift, vocalVolume })),
+	previewPlay: (audioPath: string, vocalsPath: string | null, instrumentalPath: string | null, startMs: number | null, keyShift: number | null, vocalVolume: number | null) => typedError<null, AppError>(__TAURI_INVOKE("preview_play", { audioPath, vocalsPath, instrumentalPath, startMs, keyShift, vocalVolume })),
+	/**
+	 *  True when the song has split stems (a vocal stem and an instrumental), so its guide vocal level
+	 *  can be changed. Uses the same rule as Sing and the Get Ready preview (`resolve_song_stems`).
+	 */
+	songHasGuideVocal: (audioPath: string, vocalsPath: string | null, instrumentalPath: string | null) => __TAURI_INVOKE<boolean>("song_has_guide_vocal", { audioPath, vocalsPath, instrumentalPath }),
 	previewSetKey: (keyShift: number) => typedError<null, AppError>(__TAURI_INVOKE("preview_set_key", { keyShift })),
 	previewSetVocalVolume: (volume: number) => typedError<null, AppError>(__TAURI_INVOKE("preview_set_vocal_volume", { volume })),
 	previewStop: () => typedError<null, AppError>(__TAURI_INVOKE("preview_stop")),

@@ -854,6 +854,7 @@ export async function simulateOutputLoss(lost: boolean): Promise<void> {
 export async function previewPlay(
   audioPath: string,
   vocalsPath?: string | null,
+  instrumentalPath?: string | null,
   startMs?: number | null,
   keyShift?: number | null,
   vocalVolume?: number | null
@@ -863,12 +864,25 @@ export async function previewPlay(
       commands.previewPlay(
         audioPath,
         vocalsPath || null,
+        instrumentalPath || null,
         startMs !== undefined ? startMs : null,
         keyShift !== undefined ? keyShift : null,
         vocalVolume !== undefined ? vocalVolume : null
       )
     );
   }
+}
+
+/** Whether the song has split stems (a vocal stem and an instrumental), so the guide vocal level can change. */
+export async function songHasGuideVocal(
+  audioPath: string,
+  vocalsPath?: string | null,
+  instrumentalPath?: string | null
+): Promise<boolean> {
+  if (isTauri()) {
+    return await commands.songHasGuideVocal(audioPath, vocalsPath || null, instrumentalPath || null);
+  }
+  return false;
 }
 
 export async function previewSetKey(keyShift: number): Promise<void> {

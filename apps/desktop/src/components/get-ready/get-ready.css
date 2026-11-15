@@ -27,17 +27,14 @@
 .encg-adjust { display: flex; flex-direction: column; gap: 8px; }
 .encg-setting { display: flex; align-items: center; gap: 6px; height: 52px; padding: 0 6px 0 20px; border-radius: var(--enc-r-pill); background: var(--enc-on-song-veil); outline: 3px solid transparent; outline-offset: 3px; transition: outline-color 0.15s ease; }
 .encg-setting.is-focus { outline-color: var(--enc-ink); }
-.encg-setting.is-off { opacity: 0.55; }
 .encg-setting-label { flex: 1; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .encg-step { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 2px solid var(--enc-ink) !important; color: var(--enc-ink); font-size: 20px; font-weight: 600; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
 .encg-step:disabled { opacity: 0.3; cursor: default; }
 .encg-setting-value { width: 132px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
 .encg-setting-value b { font-family: var(--enc-display); font-size: 22px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
 .encg-setting-value small { font-size: 12px; font-weight: 600; opacity: 0.75; }
-.encg-setting-none { padding-right: 16px; font-size: 15px; font-weight: 600; opacity: 0.8; }
 .encg-vocal-bar { display: block; width: 72px; height: 4px; border-radius: 2px; background: var(--enc-on-song-faint); overflow: hidden; }
 .encg-vocal-bar > span { display: block; height: 100%; border-radius: 2px; background: var(--enc-ink); transition: width 0.2s var(--enc-ease-out); }
-.encg-preview-of { font-weight: 600; opacity: 0.8; }
 .encg-round { width: 52px; height: 52px; flex: none; border-radius: 50%; border: 2px solid var(--enc-ink) !important; color: var(--enc-ink); font-size: 26px; font-weight: 600; line-height: 1; }
 .encg-round:disabled { opacity: 0.35; cursor: default; }
 .encg-key-value { flex: 1; height: 52px; border-radius: 14px; background: var(--enc-on-song-veil); display: flex; align-items: center; justify-content: center; gap: 10px; }
