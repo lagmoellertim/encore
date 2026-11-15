@@ -241,6 +241,79 @@ fn key_change_while_paused_then_resume_without_a_pop() {
 }
 
 #[test]
+fn stop_during_a_key_change_crossfade_without_a_pop() {
+    let engine = engine();
+    let raw = raw_song(440.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 0, 0.0);
+    let session = Arc::new(SongSession::new(b, v, 0.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(1_000.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 3, session.get_position_ms());
+    engine.attach_song(Arc::new(session.with_audio(b, v)));
+    tape.render_ms(30.0);
+    engine.detach_song();
+    tape.render_ms(100.0);
+    tape.assert_click_free("stop during key crossfade");
+}
+
+#[test]
+fn two_key_changes_inside_one_crossfade_without_a_pop() {
+    let engine = engine();
+    let raw = raw_song(440.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 0, 0.0);
+    let session = Arc::new(SongSession::new(b, v, 0.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(1_000.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 2, session.get_position_ms());
+    engine.attach_song(Arc::new(session.with_audio(b, v)));
+    tape.render_ms(40.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 4, session.get_position_ms());
+    engine.attach_song(Arc::new(session.with_audio(b, v)));
+    tape.render_ms(400.0);
+    tape.assert_click_free("two key changes 40 ms apart");
+}
+
+#[test]
+fn two_song_switches_inside_one_fade_without_a_pop() {
+    let engine = engine();
+    let a = song(440.0, 4.0);
+    a.play();
+    engine.attach_song(Arc::clone(&a));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(151.3);
+    let b = song(330.0, 4.0);
+    b.play();
+    engine.attach_song(b);
+    tape.render_ms(5.3);
+    let c = song(550.0, 4.0);
+    c.play();
+    engine.attach_song(c);
+    tape.render_ms(100.0);
+    tape.assert_click_free("two song switches 5 ms apart");
+}
+
+#[test]
+fn seek_then_pause_inside_the_seek_fade_without_a_pop() {
+    let engine = engine();
+    let s = song(440.0, 4.0);
+    s.play();
+    engine.attach_song(Arc::clone(&s));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(151.3);
+    s.seek(2000.7);
+    tape.render_ms(3.0);
+    s.pause();
+    tape.render_ms(60.0);
+    s.play();
+    tape.render_ms(60.0);
+    tape.assert_click_free("seek then pause");
+}
+
+#[test]
 fn decoder_underrun_fades_instead_of_cracking() {
     let engine = engine();
     let samples = sine(440.0, 0.5, 4.0, SR);
