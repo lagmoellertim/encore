@@ -22,24 +22,76 @@
 .encg-overline { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .encg-controls-head .enc-glyph { border-color: var(--enc-ink); color: var(--enc-ink); }
 .encg-key { display: flex; align-items: center; gap: 8px; }
-/* Key and Vocals: one calm row each, a pill on the card with the label left and − value + right. The pad's focus
+/* Key and Vocals: one calm row each, a pill on the card with the label left and Stepper/Slider right. The pad's focus
    rings the row it is on. */
 .encg-adjust { display: flex; flex-direction: column; gap: 8px; }
 .encg-setting { display: flex; align-items: center; gap: 6px; height: 52px; padding: 0 6px 0 20px; border-radius: var(--enc-r-pill); background: var(--enc-on-song-veil); outline: 3px solid transparent; outline-offset: 3px; transition: outline-color 0.15s ease; }
 .encg-setting.is-focus { outline-color: var(--enc-ink); }
 .encg-setting-label { flex: 1; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-.encg-step { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 2px solid var(--enc-ink) !important; color: var(--enc-ink); font-size: 20px; font-weight: 600; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
-.encg-step:disabled { opacity: 0.3; cursor: default; }
-.encg-setting-value { width: 132px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
-.encg-setting-value b { font-family: var(--enc-display); font-size: 22px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
-.encg-setting-value small { font-size: 12px; font-weight: 600; opacity: 0.75; }
-.encg-vocal-bar { display: block; width: 72px; height: 4px; border-radius: 2px; background: var(--enc-on-song-faint); overflow: hidden; }
-.encg-vocal-bar > span { display: block; height: 100%; border-radius: 2px; background: var(--enc-ink); transition: width 0.2s var(--enc-ease-out); }
-.encg-round { width: 52px; height: 52px; flex: none; border-radius: 50%; border: 2px solid var(--enc-ink) !important; color: var(--enc-ink); font-size: 26px; font-weight: 600; line-height: 1; }
-.encg-round:disabled { opacity: 0.35; cursor: default; }
-.encg-key-value { flex: 1; height: 52px; border-radius: 14px; background: var(--enc-on-song-veil); display: flex; align-items: center; justify-content: center; gap: 10px; }
-.encg-key-value b { font-family: var(--enc-display); font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
-.encg-key-value span { font-size: 15px; font-weight: 600; }
+
+/* Key and Vocals use the kit's Stepper and Slider */
+.encg-setting .enck-step {
+  border: 2px solid var(--enc-ink) !important;
+  color: var(--enc-ink);
+}
+.encg-setting .enck-step:hover:not(:disabled) {
+  border-color: var(--enc-ink) !important;
+  color: var(--enc-ink);
+}
+.encg-setting .enck-step:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.encg-setting .enck-value {
+  font-family: var(--enc-display);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--enc-ink);
+  min-width: 90px;
+  text-align: center;
+}
+.encg-setting .enck-slider {
+  gap: 8px;
+}
+.encg-setting .enck-slider-track {
+  width: 100px;
+}
+.encg-setting .enck-slider-track::before {
+  background: var(--enc-on-song-faint);
+}
+.encg-setting .enck-slider-fill {
+  background: var(--enc-ink);
+}
+.encg-setting .enck-slider-fill::after {
+  background: var(--enc-ink);
+}
+
+/* Adjusting state on the card */
+.encg-setting :is(.enck-stepper, .enck-slider).is-adjusting {
+  background: var(--enc-panel);
+  padding: 0 10px;
+  margin: 0 -4px;
+}
+.encg-setting :is(.enck-stepper, .enck-slider).is-adjusting .enck-value {
+  color: var(--enc-ivory);
+}
+.encg-setting :is(.enck-stepper, .enck-slider).is-adjusting .enck-slider-fill {
+  background: var(--enc-ivory);
+}
+.encg-setting :is(.enck-stepper, .enck-slider).is-adjusting .enck-slider-fill::after {
+  background: var(--enc-ivory);
+}
+.encg-setting .is-adjusting .enck-step:not(:disabled) {
+  background: var(--enc-ivory) !important;
+  color: var(--enc-ink) !important;
+  border-color: var(--enc-ivory) !important;
+}
+
+.is-still :is(.enck-stepper, .enck-slider),
+.encg-scope.is-still :is(.enck-stepper, .enck-slider) {
+  transition: none !important;
+}
 .encg-preview { height: 56px; border-radius: var(--enc-r-pill); display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 17px; font-weight: 700; border: 2px solid var(--enc-ink) !important; color: var(--enc-ink); }
 .encg-preview .enc-glyph { width: 28px; height: 28px; border-color: var(--enc-ink); }
 .encg-preview.is-on { border: 0 !important; background: var(--enc-ink); color: var(--enc-ivory); }

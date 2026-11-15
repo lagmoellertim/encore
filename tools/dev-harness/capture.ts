@@ -1247,6 +1247,31 @@ E
         },
       },
       {
+        name: 'sound-card-key-adjusting',
+        act: async () => {
+          await tools.evalJs(`
+            window.__getReady?.closeOverlays();
+            window.__getReady?.setFocus?.('key');
+          `);
+          await tools.settle();
+          await tools.press({ keys: ['Enter'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'sound-card-guide-adjusting',
+        act: async () => {
+          await tools.evalJs(`
+            window.__getReady?.closeOverlays();
+            window.__getReady?.setHasVocalTrack?.(true);
+            window.__getReady?.setFocus?.('guide');
+          `);
+          await tools.settle();
+          await tools.press({ keys: ['Enter'] });
+          await tools.settle();
+        },
+      },
+      {
         name: 'solo-1920x1080',
         act: async () => {
           await tools.evalJs(`
