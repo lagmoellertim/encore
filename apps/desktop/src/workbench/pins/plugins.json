@@ -1,0 +1,9 @@
+[
+  {
+    "id": "pl-list",
+    "label": "Plugins section, five plugins",
+    "scenario": "list",
+    "idea": "section-pages",
+    "knobs": {}
+  }
+]

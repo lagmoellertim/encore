@@ -95,6 +95,19 @@
           "stillId": "r-enc",
           "x": 9976,
           "y": 96
+        },
+        {
+          "key": "plugins/pl-list",
+          "screen": "plugins",
+          "spec": {
+            "scenario": "list",
+            "idea": "section-pages",
+            "knobs": {}
+          },
+          "name": "Settings › Plugins",
+          "stillId": "pl-list",
+          "x": 2072,
+          "y": 1408
         }
       ]
     },
