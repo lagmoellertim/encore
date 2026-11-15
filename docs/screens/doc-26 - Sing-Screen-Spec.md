@@ -226,7 +226,7 @@ After Continue, a missing mic's card dims, shows "Not scored", and keeps the poi
 
 Everything is reachable by pad alone and keyboard alone. The mouse is a convenience and has no pause control during a song, because anyone with a mouse has a keyboard nearby. Other buttons do nothing during a song, and Mic check doesn't open. Toasts stay suppressed.
 
-**Hint bar:** none during the song. In menus: Ⓐ Select · Ⓑ Resume, or Cancel in a confirmation and Continue in auto-pause. On a Key or Guide vocal row, the first hint becomes ◂ ▸ Change.
+**Hint bar:** none during the song. In menus: Ⓐ Select · Ⓑ Resume, or Cancel in a confirmation and Continue in auto-pause; Ⓐ Adjust on a Key or Guide vocal row, and while adjusting: ◂ ▸ Adjust · Ⓐ Done · Ⓑ Cancel.
 
 ## Focus
 

@@ -50,7 +50,8 @@
 .enck-step { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 2px solid var(--enc-line) !important; color: var(--enc-text-2); font-size: 20px; font-weight: 600; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
 .enck-step:hover:not(:disabled) { border-color: var(--enc-ivory) !important; color: var(--enc-ivory); }
 .enck-step:disabled { opacity: 0.3; cursor: default; }
-.enck-value { min-width: 96px; text-align: center; font-family: var(--enc-display); font-size: 22px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--enc-ivory); }
+.enck-value { min-width: 96px; text-align: center; font-family: var(--enc-display); font-size: 22px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--enc-ivory); display: inline-flex; flex-direction: column; align-items: center; justify-content: center; }
+.enck-value-sub { font-family: var(--enc-body); font-size: 12px; font-weight: 600; color: var(--enc-text-3); opacity: 0.8; line-height: 1; margin-top: 2px; }
 :is(.enck-stepper, .enck-picker, .enck-slider) { display: flex; align-items: center; gap: 10px; transition: transform 0.15s var(--enc-ease-out); }
 :is(.enck-stepper, .enck-picker, .enck-slider).is-adjusting { border-radius: var(--enc-r-pill); outline: 3px solid var(--enc-ivory); outline-offset: 6px; transform: scale(1.04); }
 :is(.enck-stepper, .enck-picker, .enck-slider).is-adjusting .enck-step:not(:disabled) { background: var(--enc-ivory); color: var(--enc-ink); border-color: var(--enc-ivory) !important; }
