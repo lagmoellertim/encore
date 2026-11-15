@@ -96,7 +96,7 @@ Subagents review their changeset against this checklist; a main agent does so wh
 - [ ] **Path Separators:** Are paths parsed from external files normalized (`replace('\\', "/")`)?
 - [ ] **Executable Names:** Are binary paths resolved with `.exe` extensions on Windows (`process.platform === 'win32'`)?
 - [ ] **Process Management:** Does process termination kill the entire process tree on Windows?
-- [ ] **Source plugins:** Does the plugin host pick the `run` entry for `<os>-<arch>` (then `"*"`), add `.exe` on Windows, set the executable bit on macOS and Linux, and refuse zip entries with absolute paths or `..`? Are downloaded song folder names valid on all three OSes (`<>:"/\|?*`, trailing dots and spaces)? ([Plugin Contract](../screens/doc-30%20-%20Plugin-Contract-Spec.md))
+- [ ] **Plugins:** Does the plugin host pick the `run` entry for `<os>-<arch>`, then `<os>`, then `default`, accept `/` in commands on Windows and add `.exe` there, set the executable bit on macOS and Linux, keep plugins under `%LOCALAPPDATA%` on Windows (not Roaming), and refuse zip entries with absolute paths or `..`? Are downloaded song folder names valid on all three OSes (`<>:"/\|?*`, trailing dots and spaces)? ([Plugin Host](../screens/doc-31%20-%20Plugin-Host-Spec.md))
 - [ ] **Line Endings:** Are all newly created text fixtures and JSON files configured with LF endings (enforced by `.gitattributes`)?
 - [ ] **Platform Isolation:** Is platform-specific Rust code compile-gated with `#[cfg(target_os = "...")]` behind a platform-neutral abstraction?
 - [ ] **Accelerators & Keys:** Are primary keyboard shortcuts mapped to `Command` on macOS and `Ctrl` on Windows/Linux?

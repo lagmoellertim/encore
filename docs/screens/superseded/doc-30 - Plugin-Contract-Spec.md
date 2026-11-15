@@ -3,14 +3,17 @@ id: doc-30
 title: Plugin Contract Spec
 type: specification
 created_date: '2026-11-10T12:00:00Z'
-updated_date: '2026-11-10T12:00:00Z'
+updated_date: '2026-11-15T12:00:00Z'
 tags:
   - spec
-  - approved
+  - superseded
 ---
 # Contract: Song source plugins (v2)
 
-> How the app talks to download sources, and what it does with what they deliver. This is a contract, not a screen, so it follows the [Screen Spec Template](doc-7%20-%20Screen-Spec-Template.md) where it fits and replaces the layout and focus sections with the protocol. Derived from [UX Concept](../product/doc-1%20-%20UX-Concept.md) §5.6, §8 and §10, the [Roadmap](../product/doc-2%20-%20Roadmap.md) ("Downloads" row) and [Song File Format](../engineering/doc-11%20-%20Song-File-Format.md). The legacy host (JSON-RPC, `search` and `download` only, Python USDB plugin) was removed in bd-p0.16; nothing of it is reused. The screens that use this contract (Get Songs, the Downloads tray, Settings › Song sources) are specified in bd-p3.2. Where this spec differs from another document, see "Changes to other documents".
+> [!WARNING]
+> **Deprecated 2026-11-15, replaced by the [Plugin Host Spec](../doc-31%20-%20Plugin-Host-Spec.md) (doc-31, draft).** Don't build from this document.
+
+> How the app talks to download sources, and what it does with what they deliver. This is a contract, not a screen, so it follows the [Screen Spec Template](../doc-7%20-%20Screen-Spec-Template.md) where it fits and replaces the layout and focus sections with the protocol. Derived from [UX Concept](../../product/doc-1%20-%20UX-Concept.md) §5.6, §8 and §10, the [Roadmap](../../product/doc-2%20-%20Roadmap.md) ("Downloads" row) and [Song File Format](../../engineering/doc-11%20-%20Song-File-Format.md). The legacy host (JSON-RPC, `search` and `download` only, Python USDB plugin) was removed in bd-p0.16; nothing of it is reused. The screens that use this contract (Get Songs, the Downloads tray, Settings › Song sources) are specified in bd-p3.2. Where this spec differs from another document, see "Changes to other documents".
 
 **Status:** approved 2026-11-10 (bd-p3.1) · **Reference:** none (no UI). The fake plugin (§ "Plugins for v1") is the executable reference.
 
@@ -338,7 +341,7 @@ The USDB plugin is a Rust program of its own, never linked into the app: it talk
 
 ## Components
 
-None of its own. The screens that use it (bd-p3.2) need, beyond today's design system: a **text field** and a **password field** for option forms (today there is only `SearchField`; on a pad they open the `OnScreenKeyboard`), the `DownloadBadge` already planned in the [Shell spec](doc-8%20-%20Shell-Screen-Spec.md), and `Toggle`, `Picker`, `SettingRow`, `ConfirmDialog`, `ProgressBar`, `Notice` and `Toast`, which exist.
+None of its own. The screens that use it (bd-p3.2) need, beyond today's design system: a **text field** and a **password field** for option forms (today there is only `SearchField`; on a pad they open the `OnScreenKeyboard`), the `DownloadBadge` already planned in the [Shell spec](../doc-8%20-%20Shell-Screen-Spec.md), and `Toggle`, `Picker`, `SettingRow`, `ConfirmDialog`, `ProgressBar`, `Notice` and `Toast`, which exist.
 
 ## Copy
 

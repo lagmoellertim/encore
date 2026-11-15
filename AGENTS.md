@@ -72,7 +72,7 @@ karaoke_ai/
 │   │                               # FFmpeg video (video.rs), DSP limiter (dsp.rs), key change (pitch_shift.rs),
 │   │                               # unified device watcher
 │   ├── karaoke-store/              # SQLite store (aura.db), migrations, song identity & rescan, settings, library query
-│   ├── karaoke-sources/            # Song source plugins (Phase 3): manifest, JSON-RPC host, zip install, download manager
+│   ├── karaoke-plugins/            # Plugin host (Phase 3): plugin.toml, zip install, trust, options, child processes over JSON-RPC
 │   └── karaoke-stretch/            # Vendored Signalsmith Stretch (C++, MIT) behind a safe wrapper; built with `cc` only
 ├── apps/desktop/
 │   ├── src-tauri/src/
@@ -99,7 +99,7 @@ karaoke_ai/
 │       ├── services/               # api.ts (typed IPC wrappers over ipc/bindings.ts)
 │       └── audio/gameAudio.ts      # UI sound effects (dispatched to Rust AudioEngine sfx bus)
 ├── .agents/                        # Antigravity: orchestrator, implementer and reviewer agents, rules, MCP config
-├── plugins/fake/                   # Fake song source for tests (debug builds only). Real source plugins, USDB included, live in their own repositories
+├── plugins/echo/                   # Echo plugin for the host's tests (debug builds only). Real plugins, USDB included, live in their own repositories
 ├── tools/dev-harness/              # Standalone test harness & WebDriver automation: MCP server (main.ts), CLI for agents (cli.ts), selftest.ts, smokewalk.ts
 ├── tests/e2e/                      # WebdriverIO specs against the native binary (wdio.conf.ts at the root)
 ├── scripts/                        # TypeScript scripts: verify.ts, test-tauri-ui.ts, check-release.ts, prune-target.ts, release-target.ts, setup-worktree.ts, clean-targets.ts, check-handoff.ts, task.ts
@@ -170,7 +170,7 @@ Preserve these when touching architecture, pitch detection, audio or the highway
 
 ### 6.3 Persistence, store and `localStorage` allow-list
 
-All persistent application data (settings, volumes, latencies, profiles, scores, library folders, source plugin options including their passwords) lives in SQLite (`<app_data_dir>/aura.db`) managed by `karaoke-store`. Passwords never reach the frontend ([Plugin Contract](docs/screens/doc-30%20-%20Plugin-Contract-Spec.md)).
+All persistent application data (settings, volumes, latencies, profiles, scores, library folders, plugin state and plugin options including their passwords) lives in SQLite (`<app_data_dir>/aura.db`) managed by `karaoke-store`. Passwords never reach the frontend ([Plugin Host](docs/screens/doc-31%20-%20Plugin-Host-Spec.md)).
 - **Data directory resolver:** `paths.rs` (`resolve_app_data_dir()`) resolves `<OS data dir>/com.aurakaraoke.app`. In debug builds, the `AURA_DATA_DIR` environment variable overrides it (used by the dev harness to isolate test data in `target/dev-harness/data-dirs/`). A debug run that sets `AURA_LIBRARY_DIR` without `AURA_DATA_DIR` gets a throwaway folder in the system temp dir, so test songs never reach the real library database.
 - `localStorage` is strictly restricted to per-screen UI conveniences only. Allowed keys:
   - `aura_players`: player configs (legacy). Retained on the allow-list only for the one-time migration import into Rust names in `legacyNames.ts` (bd-p2.28.7); no screen reads or writes it directly. The key leaves this list when Results no longer needs it.
@@ -228,7 +228,7 @@ All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guide
 **Hard constraints** (details in the guidelines):
 
 1. Big screen first: designed at a 1920×1080 reference inside `<Stage>`, which fills the window with no black bars; read from ~3 m.
-2. Pad alone and keyboard alone reach every action. The mouse is a convenience and needs no path of its own, because anyone with a mouse has a keyboard nearby.
+2. Pad alone and keyboard alone reach every action. The mouse is a convenience and needs no path of its own, because anyone with a mouse has a keyboard nearby. One exception: installing a plugin opens the system file dialog, so it needs a keyboard and mouse ([Plugin Host](docs/screens/doc-31%20-%20Plugin-Host-Spec.md), decision 13).
 3. Glyphs follow the last pad or keyboard used (`InputDeviceProvider`) and stay while the mouse is in use; never two devices at once.
 4. Any number of players; never a fixed "Player 1 / Player 2".
 5. Players and mics are separate: **color and number belong to the mic, the name belongs to the player.**
@@ -244,7 +244,7 @@ All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guide
 3. The View is built inside `<Stage>` + `<Screen>` with design-system components and shows a `HintBar`. Missing a component? Add it to the design system first.
 4. Check it against the pinned frames in the workbench and in the full app; walk the Definition of Done (incl. 1, 2, 4 and 8 singers).
 
-**Screen specs:** [Shell](docs/screens/doc-8%20-%20Shell-Screen-Spec.md), [Library](docs/screens/doc-24%20-%20Library-Screen-Spec.md), [Sing](docs/screens/doc-26%20-%20Sing-Screen-Spec.md), [Settings](docs/screens/doc-27%20-%20Settings-Screen-Spec.md) and [Get Ready](docs/screens/doc-29%20-%20Get-Ready-Screen-Spec.md) are approved, each with an "Encore" section that describes how it looks now; [Results](docs/screens/doc-28%20-%20Results-Screen-Spec.md) is still a draft, though its Encore look is approved (its "Encore" section), and so is the [Plugin Contract](docs/screens/doc-30%20-%20Plugin-Contract-Spec.md) for song sources: no app code names a website, video platform or download tool; plugins fetch, the app finishes and owns the library. The older specs (song select, search, the Search overlay doc-25, who's singing, singing, settings) are in `docs/screens/superseded/`, tagged `superseded`: [UX Concept](docs/product/doc-1%20-%20UX-Concept.md) overrides them, and each is replaced when its screen is rebuilt. Player management, mic identify, first-run, loading and error states are described in the [UX Concept](docs/product/doc-1%20-%20UX-Concept.md).
+**Screen specs:** [Shell](docs/screens/doc-8%20-%20Shell-Screen-Spec.md), [Library](docs/screens/doc-24%20-%20Library-Screen-Spec.md), [Sing](docs/screens/doc-26%20-%20Sing-Screen-Spec.md), [Settings](docs/screens/doc-27%20-%20Settings-Screen-Spec.md) and [Get Ready](docs/screens/doc-29%20-%20Get-Ready-Screen-Spec.md) are approved, each with an "Encore" section that describes how it looks now; [Results](docs/screens/doc-28%20-%20Results-Screen-Spec.md) is still a draft, though its Encore look is approved (its "Encore" section). The [Plugin Host](docs/screens/doc-31%20-%20Plugin-Host-Spec.md) is approved: plugins are zips with a `plugin.toml`, run as child processes, and the host doesn't know what they do. Song sources come later as a spec on top of it; no app code names a website, video platform or download tool. The older specs (song select, search, the Search overlay doc-25, who's singing, singing, settings, the Plugin Contract doc-30) are in `docs/screens/superseded/`, tagged `superseded`: [UX Concept](docs/product/doc-1%20-%20UX-Concept.md) overrides them, and each is replaced when its screen is rebuilt. Player management, mic identify, first-run, loading and error states are described in the [UX Concept](docs/product/doc-1%20-%20UX-Concept.md).
 
 **One look:** every screen uses Encore (decision bd-ve8, "Encore replaces After Hours", 2026-11-15). The old Royal Indigo and After Hours looks are gone; `docs/screens/legacy/` is history.
 

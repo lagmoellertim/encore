@@ -67,12 +67,12 @@ Things that do **not** belong in the song file: scores, favorites, the last key 
 - **Phase 1** (in bd-p1.3 / bd-p1.6, no extra step): the model uses indexed parts; `ultrastar/` is the only importer behind an `import(path) → Song` boundary; parse warnings are stored per song (`broken_reason` / warnings) instead of being dropped.
 - **Later list:**
   - "Song format review: own format (sidecar or bundle), decided when an editor, AI-generated charts, harmonies or own distribution become a goal."
-  - "`SongWriter` for header-only edits by plugins (video path, stem tags)." Plugin contract v2 ([spec](../screens/doc-30%20-%20Plugin-Contract-Spec.md)) needs only part of it: setting the media header lines of a new song in staging, before it enters the library, by the same rules below. Editing songs already in the library (stem splitting) stays on this list and reuses that code.
+  - "`SongWriter` for header-only edits by plugins (video path, stem tags)." Downloaded songs (the song-source spec on top of the [Plugin Host](../screens/doc-31%20-%20Plugin-Host-Spec.md)) need only part of it: setting the media header lines of a new song in staging, before it enters the library, by the same rules below. Editing songs already in the library (stem splitting) stays on this list and reuses that code.
 
 ## Reading and writing
 
 - **v1 only reads** UltraStar files and never changes them.
-- **Downloads:** the app, not the plugin, writes a downloaded song's folder and sets its `#MP3`/`#AUDIO`/`#VIDEO`/`#COVER`/`#BACKGROUND` lines, in staging, before the song is in the library ([Plugin Contract](../screens/doc-30%20-%20Plugin-Contract-Spec.md)). Plugins never write song files.
+- **Downloads:** the app, not the plugin, writes a downloaded song's folder and sets its `#MP3`/`#AUDIO`/`#VIDEO`/`#COVER`/`#BACKGROUND` lines, in staging, before the song is in the library (from the superseded [Plugin Contract](../screens/superseded/doc-30%20-%20Plugin-Contract-Spec.md); the song-source spec keeps it). Plugins never write song files.
 - **Later, the app may write** to the header of a song in the library. Known case:
   - stem splitting adding separate vocals / instrumental files and their tags.
 - When that comes, writes go through **one Rust `SongWriter`**. It changes only the named header tags and keeps encoding, line endings and every other line byte-for-byte. It writes atomically (temp file + rename), keeps a `.bak` of the original the first time, and triggers a rescan of that song.
