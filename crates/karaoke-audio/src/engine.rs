@@ -1366,17 +1366,59 @@ pub enum StarveState {
     FadingIn,
 }
 
-pub enum SongTransition {
-    None,
-    SongSwitch {
-        outgoing: Arc<SongSession>,
-        outgoing_pos: f64,
-        outgoing_ramp: crate::dsp::Ramp,
-    },
-    KeyChange {
-        outgoing: Arc<SongSession>,
-        crossfade_ramp: crate::dsp::Ramp,
-    },
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum OutgoingPosition {
+    Independent(f64),
+    FollowsPlayhead,
+}
+
+pub struct OutgoingSource {
+    pub session: Option<Arc<SongSession>>,
+    pub ramp: crate::dsp::Ramp,
+    pub is_equal_power: bool,
+    pub initial_gain: f32,
+    pub position: OutgoingPosition,
+    pub vocal_gain: f32,
+}
+
+impl OutgoingSource {
+    pub fn current_gain(&self) -> f32 {
+        if self.is_equal_power {
+            let t = self.ramp.value();
+            self.initial_gain * (t * std::f32::consts::FRAC_PI_2).cos()
+        } else {
+            self.ramp.value()
+        }
+    }
+
+    pub fn next_gain(&mut self) -> f32 {
+        if self.is_equal_power {
+            let t = self.ramp.next();
+            self.initial_gain * (t * std::f32::consts::FRAC_PI_2).cos()
+        } else {
+            self.ramp.next()
+        }
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.ramp.is_settled()
+            && ((self.is_equal_power && self.ramp.value() >= 1.0)
+                || (!self.is_equal_power && self.ramp.value() <= 0.0))
+    }
+
+    pub fn quick_fade_out(&mut self, ms: f64, out_sample_rate: u32) {
+        let cur = self.current_gain();
+        let frames = (ms / 1000.0 * out_sample_rate as f64).round() as usize;
+        let frames = frames.max(1);
+        self.is_equal_power = false;
+        self.initial_gain = cur;
+        if cur <= 1e-6 {
+            self.ramp = crate::dsp::Ramp::new(0.0);
+        } else {
+            self.ramp = crate::dsp::Ramp::new(cur);
+            self.ramp.set_target(0.0, frames);
+        }
+    }
 }
 
 pub struct MusicMixerState {
@@ -1389,7 +1431,8 @@ pub struct MusicMixerState {
     pub starve_state: StarveState,
     pub starve_ramp: crate::dsp::Ramp,
     pub vocal_ramp: Option<crate::dsp::Ramp>,
-    pub transition: SongTransition,
+    pub incoming_key_ramp: Option<crate::dsp::Ramp>,
+    pub transitions: Vec<OutgoingSource>,
 }
 
 impl MusicMixerState {
@@ -1404,8 +1447,22 @@ impl MusicMixerState {
             starve_state: StarveState::Idle,
             starve_ramp: crate::dsp::Ramp::new(1.0),
             vocal_ramp: None,
-            transition: SongTransition::None,
+            incoming_key_ramp: None,
+            transitions: Vec::with_capacity(4),
         }
+    }
+
+    pub fn current_gain(&self) -> f32 {
+        let t = self.transport_ramp.value();
+        let seek = match self.seek_state {
+            SeekState::Idle => 1.0,
+            _ => self.seek_ramp.value(),
+        };
+        let starve = match self.starve_state {
+            StarveState::Idle => 1.0,
+            _ => self.starve_ramp.value(),
+        };
+        t * seek * starve
     }
 
     pub fn is_silent(&self) -> bool {
@@ -1437,6 +1494,62 @@ impl MixerState {
             sfx_ramp: None,
             limiter: crate::dsp::Limiter::new(48_000),
         }
+    }
+
+    pub fn push_music_transition(&mut self, source: OutgoingSource, out_sample_rate: u32) {
+        let (music, pending_garbage) = (&mut self.music, &mut self.pending_garbage);
+
+        // Drop any already-finished transitions first
+        music.transitions.retain_mut(|trans| {
+            if trans.is_finished() {
+                if let Some(sess) = trans.session.take() {
+                    if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(sess)) {
+                        pending_garbage.push(item);
+                    }
+                }
+                false
+            } else {
+                true
+            }
+        });
+
+        // When a fourth would join, the oldest gets a quick 5 ms fade from its current level instead of being cut
+        let rem_5ms = (0.005 * out_sample_rate as f64).round() as usize;
+        let rem_5ms = rem_5ms.max(1);
+        if music.transitions.len() >= 3 {
+            if let Some(oldest) = music.transitions.first_mut() {
+                if oldest.ramp.frames_remaining > rem_5ms {
+                    oldest.quick_fade_out(5.0, out_sample_rate);
+                }
+            }
+        }
+
+        if music.transitions.len() >= 4 {
+            let mut dropped = music.transitions.remove(0);
+            if let Some(sess) = dropped.session.take() {
+                if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(sess)) {
+                    pending_garbage.push(item);
+                }
+            }
+        }
+
+        music.transitions.push(source);
+    }
+
+    pub fn clean_finished_transitions(&mut self) {
+        let (music, pending_garbage) = (&mut self.music, &mut self.pending_garbage);
+        music.transitions.retain_mut(|trans| {
+            if trans.is_finished() {
+                if let Some(sess) = trans.session.take() {
+                    if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(sess)) {
+                        pending_garbage.push(item);
+                    }
+                }
+                false
+            } else {
+                true
+            }
+        });
     }
 }
 
@@ -1734,128 +1847,223 @@ impl EngineInner {
 
         // 1. Sync attached session with mixer.music.current_session
         let attached = self.song_session.lock().clone();
-        let current_session_clone = mixer.music.current_session.clone();
-        match (&current_session_clone, &attached) {
-            (Some(curr), Some(att)) if Arc::ptr_eq(curr, att) => {
-                // Same instance, no change
-            }
-            (None, None) => {
-                // Both empty, no change
-            }
-            (Some(outgoing), None) => {
-                // Session was detached
-                mixer.music.vocal_ramp = None;
-                if let StarveState::Held { held_pos, held_frames } = mixer.music.starve_state {
-                    if held_frames > 0 {
-                        let held_ms = (held_frames as f64 / out_sample_rate as f64) * 1000.0;
-                        let pos_ms = held_pos / outgoing.sample_rate as f64 * 1000.0;
-                        tracing::warn!(
-                            "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
-                            pos_ms,
-                            held_ms
-                        );
-                    }
-                }
-                mixer.music.starve_state = StarveState::Idle;
-                mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
-
-                if mixer.music.is_silent() {
-                    let old_sess = mixer.music.current_session.take();
-                    if let Some(s) = old_sess {
-                        if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s)) {
-                            mixer.pending_garbage.push(item);
-                        }
-                    }
-                    mixer.music.transition = SongTransition::None;
-                } else {
-                    let mut outgoing_ramp = crate::dsp::Ramp::new(mixer.music.transport_ramp.value());
-                    outgoing_ramp.set_target(0.0, ms_to_frames(15.0, out_sample_rate));
-                    let outgoing_pos = mixer.music.pos;
-                    mixer.music.transition = SongTransition::SongSwitch {
-                        outgoing: Arc::clone(outgoing),
-                        outgoing_pos,
-                        outgoing_ramp,
-                    };
-                    mixer.music.current_session = None;
-                    mixer.music.transport_ramp.set_target(0.0, 0);
-                    mixer.music.is_fading_out_to_pause = false;
-                }
-            }
-            (None, Some(incoming)) => {
-                // Newly attached session
-                mixer.music.vocal_ramp = None;
-                mixer.music.current_session = Some(Arc::clone(incoming));
-                mixer.music.pos = *incoming.read_pos.lock();
-                mixer.music.seek_state = SeekState::Idle;
-                mixer.music.seek_ramp = crate::dsp::Ramp::new(1.0);
-                mixer.music.starve_state = StarveState::Idle;
-                mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
-                mixer.music.transition = SongTransition::None;
-                mixer.music.is_fading_out_to_pause = false;
-                if incoming.is_playing.load(Ordering::Relaxed) {
-                    mixer.music.transport_ramp = crate::dsp::Ramp::new(0.0);
-                    mixer.music.transport_ramp.set_target(1.0, ms_to_frames(15.0, out_sample_rate));
-                } else {
-                    mixer.music.transport_ramp = crate::dsp::Ramp::new(0.0);
-                }
-            }
-            (Some(outgoing), Some(incoming)) => {
-                // Session switched: check if key change or song switch
-                let is_key_change = Arc::ptr_eq(&outgoing.read_pos, &incoming.read_pos);
-                if is_key_change {
-                    let is_paused = !outgoing.is_playing.load(Ordering::Relaxed) || mixer.music.is_silent();
-                    if is_paused {
-                        // When paused, swap without a crossfade; the resume fade-in covers it.
-                        let old_sess = mixer.music.current_session.replace(Arc::clone(incoming));
-                        if let Some(s) = old_sess {
-                            if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s)) {
-                                mixer.pending_garbage.push(item);
-                            }
-                        }
-                        mixer.music.transition = SongTransition::None;
-                    } else {
-                        // Key change while playing: 100 ms equal-power crossfade at same playhead
-                        mixer.music.current_session = Some(Arc::clone(incoming));
-                        let mut crossfade_ramp = crate::dsp::Ramp::new(0.0);
-                        crossfade_ramp.set_target(1.0, ms_to_frames(100.0, out_sample_rate));
-                        mixer.music.transition = SongTransition::KeyChange {
-                            outgoing: Arc::clone(outgoing),
-                            crossfade_ramp,
-                        };
-                    }
-                } else {
-                    // Song switch: outgoing fades out over 15 ms, incoming fades in over 15 ms
+        let is_same = match (&mixer.music.current_session, &attached) {
+            (Some(curr), Some(att)) => Arc::ptr_eq(curr, att),
+            (None, None) => true,
+            _ => false,
+        };
+        if !is_same {
+            match attached {
+                None => {
+                    // Session was detached
                     mixer.music.vocal_ramp = None;
                     if let StarveState::Held { held_pos, held_frames } = mixer.music.starve_state {
                         if held_frames > 0 {
-                            let held_ms = (held_frames as f64 / out_sample_rate as f64) * 1000.0;
-                            let pos_ms = held_pos / outgoing.sample_rate as f64 * 1000.0;
-                            tracing::warn!(
-                                "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
-                                pos_ms,
-                                held_ms
-                            );
+                            if let Some(ref outgoing) = mixer.music.current_session {
+                                let held_ms = (held_frames as f64 / out_sample_rate as f64) * 1000.0;
+                                let pos_ms = held_pos / outgoing.sample_rate as f64 * 1000.0;
+                                tracing::warn!(
+                                    "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
+                                    pos_ms,
+                                    held_ms
+                                );
+                            }
                         }
                     }
                     mixer.music.starve_state = StarveState::Idle;
                     mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
 
-                    let mut outgoing_ramp = crate::dsp::Ramp::new(mixer.music.transport_ramp.value());
-                    outgoing_ramp.set_target(0.0, ms_to_frames(15.0, out_sample_rate));
-                    let outgoing_pos = mixer.music.pos;
-                    mixer.music.transition = SongTransition::SongSwitch {
-                        outgoing: Arc::clone(outgoing),
-                        outgoing_pos,
-                        outgoing_ramp,
+                    // Any transitions following playhead switch to independent since playhead will stop
+                    let cur_pos = mixer.music.pos;
+                    for trans in &mut mixer.music.transitions {
+                        if let OutgoingPosition::FollowsPlayhead = trans.position {
+                            trans.position = OutgoingPosition::Independent(cur_pos);
+                        }
+                    }
+
+                    let in_factor = if let Some(ref r) = mixer.music.incoming_key_ramp {
+                        (r.value() * std::f32::consts::FRAC_PI_2).sin()
+                    } else {
+                        1.0
                     };
-                    mixer.music.current_session = Some(Arc::clone(incoming));
-                    mixer.music.pos = *incoming.read_pos.lock();
+                    let actual_gain = mixer.music.current_gain() * in_factor;
+
+                    if actual_gain <= 1e-6 {
+                        let old_sess = mixer.music.current_session.take();
+                        if let Some(s) = old_sess {
+                            if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s)) {
+                                mixer.pending_garbage.push(item);
+                            }
+                        }
+                    } else {
+                        let outgoing = mixer.music.current_session.as_ref().unwrap();
+                        let vocal_gain = f32::from_bits(outgoing.vocal_gain.load(Ordering::Relaxed));
+                        let mut outgoing_ramp = crate::dsp::Ramp::new(actual_gain);
+                        outgoing_ramp.set_target(0.0, ms_to_frames(15.0, out_sample_rate));
+                        let source = OutgoingSource {
+                            session: Some(Arc::clone(outgoing)),
+                            ramp: outgoing_ramp,
+                            is_equal_power: false,
+                            initial_gain: actual_gain,
+                            position: OutgoingPosition::Independent(cur_pos),
+                            vocal_gain,
+                        };
+                        mixer.push_music_transition(source, out_sample_rate);
+                        let old_sess = mixer.music.current_session.take();
+                        if let Some(s) = old_sess {
+                            if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s)) {
+                                mixer.pending_garbage.push(item);
+                            }
+                        }
+                    }
+                    mixer.music.incoming_key_ramp = None;
+                    mixer.music.transport_ramp.set_target(0.0, 0);
                     mixer.music.is_fading_out_to_pause = false;
-                    mixer.music.seek_state = SeekState::Idle;
-                    mixer.music.seek_ramp = crate::dsp::Ramp::new(1.0);
-                    mixer.music.transport_ramp = crate::dsp::Ramp::new(0.0);
-                    if incoming.is_playing.load(Ordering::Relaxed) {
-                        mixer.music.transport_ramp.set_target(1.0, ms_to_frames(15.0, out_sample_rate));
+                }
+                Some(incoming) => {
+                    if mixer.music.current_session.is_none() {
+                        // Newly attached session
+                        mixer.music.vocal_ramp = None;
+                        mixer.music.current_session = Some(Arc::clone(&incoming));
+                        mixer.music.pos = *incoming.read_pos.lock();
+                        mixer.music.seek_state = SeekState::Idle;
+                        mixer.music.seek_ramp = crate::dsp::Ramp::new(1.0);
+                        mixer.music.starve_state = StarveState::Idle;
+                        mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
+                        mixer.music.incoming_key_ramp = None;
+                        mixer.music.is_fading_out_to_pause = false;
+                        if incoming.is_playing.load(Ordering::Relaxed) {
+                            mixer.music.transport_ramp = crate::dsp::Ramp::new(0.0);
+                            mixer.music.transport_ramp.set_target(1.0, ms_to_frames(15.0, out_sample_rate));
+                        } else {
+                            mixer.music.transport_ramp = crate::dsp::Ramp::new(0.0);
+                        }
+                    } else {
+                        // Session switched: check if key change or song switch
+                        let is_key_change = mixer.music.current_session.as_ref().map_or(false, |curr| {
+                            Arc::ptr_eq(&curr.read_pos, &incoming.read_pos)
+                        });
+                        if is_key_change {
+                            let is_paused = mixer.music.current_session.as_ref().map_or(true, |curr| {
+                                !curr.is_playing.load(Ordering::Relaxed)
+                            }) || mixer.music.is_silent();
+
+                            if is_paused {
+                                // When paused, swap without a crossfade; the resume fade-in covers it.
+                                let old_sess = mixer.music.current_session.replace(Arc::clone(&incoming));
+                                if let Some(s) = old_sess {
+                                    if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s)) {
+                                        mixer.pending_garbage.push(item);
+                                    }
+                                }
+                                mixer.music.incoming_key_ramp = None;
+                            } else {
+                                // Key change while playing: 100 ms equal-power crossfade at same playhead
+                                let in_factor = if let Some(ref r) = mixer.music.incoming_key_ramp {
+                                    (r.value() * std::f32::consts::FRAC_PI_2).sin()
+                                } else {
+                                    1.0
+                                };
+                                let actual_gain = mixer.music.current_gain() * in_factor;
+
+                                let (ramp, is_equal_power) = if (in_factor - 1.0).abs() < 1e-4 {
+                                    let mut r = crate::dsp::Ramp::new(0.0);
+                                    r.set_target(1.0, ms_to_frames(100.0, out_sample_rate));
+                                    (r, true)
+                                } else {
+                                    let mut r = crate::dsp::Ramp::new(actual_gain);
+                                    r.set_target(0.0, ms_to_frames(100.0, out_sample_rate));
+                                    (r, false)
+                                };
+
+                                let outgoing = mixer.music.current_session.as_ref().unwrap();
+                                let vocal_gain = f32::from_bits(outgoing.vocal_gain.load(Ordering::Relaxed));
+                                let source = OutgoingSource {
+                                    session: Some(Arc::clone(outgoing)),
+                                    ramp,
+                                    is_equal_power,
+                                    initial_gain: actual_gain,
+                                    position: OutgoingPosition::FollowsPlayhead,
+                                    vocal_gain,
+                                };
+                                mixer.push_music_transition(source, out_sample_rate);
+
+                                let old_sess = mixer.music.current_session.replace(Arc::clone(&incoming));
+                                if let Some(s) = old_sess {
+                                    if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s)) {
+                                        mixer.pending_garbage.push(item);
+                                    }
+                                }
+
+                                let mut crossfade_ramp = crate::dsp::Ramp::new(0.0);
+                                crossfade_ramp.set_target(1.0, ms_to_frames(100.0, out_sample_rate));
+                                mixer.music.incoming_key_ramp = Some(crossfade_ramp);
+                            }
+                        } else {
+                            // Song switch: outgoing fades out over 15 ms, incoming fades in over 15 ms
+                            mixer.music.vocal_ramp = None;
+                            if let StarveState::Held { held_pos, held_frames } = mixer.music.starve_state {
+                                if held_frames > 0 {
+                                    if let Some(ref outgoing) = mixer.music.current_session {
+                                        let held_ms = (held_frames as f64 / out_sample_rate as f64) * 1000.0;
+                                        let pos_ms = held_pos / outgoing.sample_rate as f64 * 1000.0;
+                                        tracing::warn!(
+                                            "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
+                                            pos_ms,
+                                            held_ms
+                                        );
+                                    }
+                                }
+                            }
+                            mixer.music.starve_state = StarveState::Idle;
+                            mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
+
+                            // Any transitions following old playhead switch to independent
+                            let old_pos = mixer.music.pos;
+                            for trans in &mut mixer.music.transitions {
+                                if let OutgoingPosition::FollowsPlayhead = trans.position {
+                                    trans.position = OutgoingPosition::Independent(old_pos);
+                                }
+                            }
+
+                            let in_factor = if let Some(ref r) = mixer.music.incoming_key_ramp {
+                                (r.value() * std::f32::consts::FRAC_PI_2).sin()
+                            } else {
+                                1.0
+                            };
+                            let actual_gain = mixer.music.current_gain() * in_factor;
+
+                            let outgoing = mixer.music.current_session.as_ref().unwrap();
+                            let vocal_gain = f32::from_bits(outgoing.vocal_gain.load(Ordering::Relaxed));
+                            let mut outgoing_ramp = crate::dsp::Ramp::new(actual_gain);
+                            outgoing_ramp.set_target(0.0, ms_to_frames(15.0, out_sample_rate));
+                            let source = OutgoingSource {
+                                session: Some(Arc::clone(outgoing)),
+                                ramp: outgoing_ramp,
+                                is_equal_power: false,
+                                initial_gain: actual_gain,
+                                position: OutgoingPosition::Independent(old_pos),
+                                vocal_gain,
+                            };
+                            mixer.push_music_transition(source, out_sample_rate);
+
+                            let old_sess = mixer.music.current_session.replace(Arc::clone(&incoming));
+                            if let Some(s) = old_sess {
+                                if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s)) {
+                                    mixer.pending_garbage.push(item);
+                                }
+                            }
+
+                            mixer.music.pos = *incoming.read_pos.lock();
+                            mixer.music.is_fading_out_to_pause = false;
+                            mixer.music.seek_state = SeekState::Idle;
+                            mixer.music.seek_ramp = crate::dsp::Ramp::new(1.0);
+                            mixer.music.incoming_key_ramp = None;
+                            mixer.music.transport_ramp = crate::dsp::Ramp::new(0.0);
+                            if incoming.is_playing.load(Ordering::Relaxed) {
+                                mixer.music.transport_ramp.set_target(1.0, ms_to_frames(15.0, out_sample_rate));
+                            }
+                        }
                     }
                 }
             }
@@ -1989,22 +2197,24 @@ impl EngineInner {
             (b_lock, b_frames, v_guard, step)
         });
 
-        // Take stream locks ONCE per buffer for outgoing transition session
-        let outgoing_session_arc = match mixer.music.transition {
-            SongTransition::SongSwitch { ref outgoing, .. } | SongTransition::KeyChange { ref outgoing, .. } => {
-                Some(Arc::clone(outgoing))
-            }
-            SongTransition::None => None,
-        };
+        // Take stream locks ONCE per buffer for outgoing transitions
+        let outgoing_sessions: Vec<Arc<SongSession>> = mixer
+            .music
+            .transitions
+            .iter()
+            .filter_map(|t| t.session.clone())
+            .collect();
 
-        let outgoing_locks = outgoing_session_arc.as_ref().map(|outgoing| {
-            let b_lock = outgoing.backing.samples.read();
-            let b_frames = outgoing.backing.decoded_frames.load(Ordering::Relaxed);
-            let v_guard = outgoing.vocals.as_ref().map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
-            let vocal_gain = f32::from_bits(outgoing.vocal_gain.load(Ordering::Relaxed));
-            let step = outgoing.sample_rate as f64 / out_sample_rate as f64;
-            (b_lock, b_frames, v_guard, vocal_gain, step)
-        });
+        let outgoing_locks: Vec<_> = outgoing_sessions
+            .iter()
+            .map(|s| {
+                let b_lock = s.backing.samples.read();
+                let b_frames = s.backing.decoded_frames.load(Ordering::Relaxed);
+                let v_guard = s.vocals.as_ref().map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
+                let step = s.sample_rate as f64 / out_sample_rate as f64;
+                (b_lock, b_frames, v_guard, step)
+            })
+            .collect();
 
         for i in 0..num_frames {
             // --- A. Music Bus ---
@@ -2155,44 +2365,47 @@ impl EngineInner {
                 (0.0, 0.0)
             };
 
-            let (music_l, music_r) = match mixer.music.transition {
-                SongTransition::None => (
-                    cur_l * t_gain * seek_gain * starve_gain * cur_music_gain,
-                    cur_r * t_gain * seek_gain * starve_gain * cur_music_gain,
-                ),
-                SongTransition::SongSwitch { ref mut outgoing_pos, ref mut outgoing_ramp, .. } => {
-                    let out_gain = outgoing_ramp.next();
-                    let (out_l, out_r) = if let Some((ref b_lock, b_frames, ref v_guard, vocal_gain, step)) = outgoing_locks {
-                        let v_info = v_guard.as_ref().map(|(vl, vf)| (&**vl as &[f32], *vf));
-                        let frame = sample_stream_locked(b_lock, b_frames, v_info, vocal_gain, *outgoing_pos);
-                        *outgoing_pos += step;
-                        frame
-                    } else {
-                        (0.0, 0.0)
-                    };
-                    (
-                        (cur_l * t_gain * seek_gain * starve_gain + out_l * out_gain) * cur_music_gain,
-                        (cur_r * t_gain * seek_gain * starve_gain + out_r * out_gain) * cur_music_gain,
-                    )
+            let key_in_gain = if let Some(ref mut ramp) = mixer.music.incoming_key_ramp {
+                let t = ramp.next();
+                let g = (t * std::f32::consts::FRAC_PI_2).sin();
+                if ramp.is_settled() && ramp.value() >= 1.0 {
+                    mixer.music.incoming_key_ramp = None;
                 }
-                SongTransition::KeyChange { ref mut crossfade_ramp, .. } => {
-                    let t = crossfade_ramp.next();
-                    let gain_out = (t * std::f32::consts::FRAC_PI_2).cos();
-                    let gain_in = (t * std::f32::consts::FRAC_PI_2).sin();
-                    let (out_l, out_r) = if let Some((ref b_lock, b_frames, ref v_guard, _, _)) = outgoing_locks {
-                        let v_info = v_guard.as_ref().map(|(vl, vf)| (&**vl as &[f32], *vf));
-                        sample_stream_locked(b_lock, b_frames, v_info, cur_vocal_gain, cur_pos)
-                    } else {
-                        (0.0, 0.0)
-                    };
-                    let blend_l = out_l * gain_out + cur_l * gain_in;
-                    let blend_r = out_r * gain_out + cur_r * gain_in;
-                    (
-                        blend_l * t_gain * seek_gain * starve_gain * cur_music_gain,
-                        blend_r * t_gain * seek_gain * starve_gain * cur_music_gain,
-                    )
-                }
+                g
+            } else {
+                1.0
             };
+
+            let cur_bus_l = cur_l * (t_gain * seek_gain * starve_gain * key_in_gain);
+            let cur_bus_r = cur_r * (t_gain * seek_gain * starve_gain * key_in_gain);
+
+            let mut trans_l = 0.0f32;
+            let mut trans_r = 0.0f32;
+            for (idx, trans) in mixer.music.transitions.iter_mut().enumerate() {
+                if let Some(lock) = outgoing_locks.get(idx) {
+                    let (ref b_lock, b_frames, ref v_guard, step) = *lock;
+                    let v_info = v_guard.as_ref().map(|(vl, vf)| (&**vl as &[f32], *vf));
+                    let v_gain = if matches!(trans.position, OutgoingPosition::FollowsPlayhead) {
+                        cur_vocal_gain
+                    } else {
+                        trans.vocal_gain
+                    };
+                    let out_pos = match trans.position {
+                        OutgoingPosition::FollowsPlayhead => cur_pos,
+                        OutgoingPosition::Independent(pos) => pos,
+                    };
+                    let (raw_l, raw_r) = sample_stream_locked(b_lock, b_frames, v_info, v_gain, out_pos);
+                    if let OutgoingPosition::Independent(ref mut pos) = trans.position {
+                        *pos += step;
+                    }
+                    let out_gain = trans.next_gain();
+                    trans_l += raw_l * out_gain;
+                    trans_r += raw_r * out_gain;
+                }
+            }
+
+            let music_l = (cur_bus_l + trans_l) * cur_music_gain;
+            let music_r = (cur_bus_r + trans_r) * cur_music_gain;
 
             // --- B. Preview Bus ---
             let cur_preview_gain = mixer.preview_ramp.as_mut().unwrap().next();
@@ -2242,23 +2455,7 @@ impl EngineInner {
         }
 
         // Clean finished transitions
-        match mixer.music.transition {
-            SongTransition::SongSwitch { ref outgoing_ramp, .. } if outgoing_ramp.is_settled() && outgoing_ramp.value() == 0.0 => {
-                if let SongTransition::SongSwitch { outgoing, .. } = std::mem::replace(&mut mixer.music.transition, SongTransition::None) {
-                    if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(outgoing)) {
-                        mixer.pending_garbage.push(item);
-                    }
-                }
-            }
-            SongTransition::KeyChange { ref crossfade_ramp, .. } if crossfade_ramp.is_settled() && crossfade_ramp.value() == 1.0 => {
-                if let SongTransition::KeyChange { outgoing, .. } = std::mem::replace(&mut mixer.music.transition, SongTransition::None) {
-                    if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(outgoing)) {
-                        mixer.pending_garbage.push(item);
-                    }
-                }
-            }
-            _ => {}
-        }
+        mixer.clean_finished_transitions();
 
         if let Some(ref voice) = calib_guard.active_voice {
             if voice.current_frame >= voice.buffer.len() / 2 {
@@ -2267,7 +2464,7 @@ impl EngineInner {
         }
 
         // Write back updated music position
-        if let Some(session) = mixer.music.current_session.clone() {
+        if let Some(ref session) = cur_session_arc {
             let b_frames = session.backing.decoded_frames.load(Ordering::Relaxed);
             let b_finished = session.backing.is_finished.load(Ordering::Relaxed);
             if b_finished && mixer.music.pos >= b_frames as f64 {
@@ -3840,8 +4037,11 @@ mod tests {
         );
     }
 
+    static RT_DROP_TEST_MUTEX: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
     #[test]
     fn test_finished_preview_slot_dropped_on_rt_drop_thread() {
+        let _guard = RT_DROP_TEST_MUTEX.lock();
         let test_thread_id = std::thread::current().id();
         let dropped_slot_thread = Arc::new(parking_lot::Mutex::new(None));
         let dropped_clone = Arc::clone(&dropped_slot_thread);
@@ -3890,5 +4090,66 @@ mod tests {
             drop_tid, test_thread_id,
             "finished preview slot must be dropped on rt_drop thread, not the rendering thread"
         );
+    }
+
+    #[test]
+    fn test_five_key_changes_20ms_apart_drop_on_rt_drop_thread() {
+        let _guard = RT_DROP_TEST_MUTEX.lock();
+        let test_thread_id = std::thread::current().id();
+        let dropped_sessions = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let dropped_clone = Arc::clone(&dropped_sessions);
+
+        crate::rt_drop::set_drop_hook(move |tid, garbage| {
+            if matches!(garbage, crate::rt_drop::Garbage::Session(_)) {
+                dropped_clone.lock().push(tid);
+            }
+        });
+
+        let engine = AudioEngine::new_offline(48_000, None);
+        let raw = crate::playback::RawSongAudio {
+            sample_rate: 48_000,
+            backing: Arc::new(vec![0.5f32; 48_000 * 2 * 6]),
+            vocals: None,
+        };
+        let (b, v) = crate::playback::open_audio_streams_from_raw(&raw, 0, 0.0);
+        let session = Arc::new(SongSession::new(b, v, 0.0, 0.0));
+        session.play();
+        engine.attach_song(Arc::clone(&session));
+
+        let mut buf = vec![0.0f32; 256 * 2];
+        let mut render_ms = |ms: f32| {
+            let frames = (ms / 1000.0 * 48_000.0) as usize;
+            let mut done = 0;
+            while done < frames {
+                let n = 256.min(frames - done);
+                engine.render_samples(&mut buf[..n * 2]);
+                done += n;
+            }
+        };
+
+        render_ms(100.0);
+
+        for key in 1..=5 {
+            let (b, v) = crate::playback::open_audio_streams_from_raw(&raw, key, session.get_position_ms());
+            engine.attach_song(Arc::new(session.with_audio(b, v)));
+            render_ms(20.0);
+        }
+        render_ms(300.0);
+
+        let start = std::time::Instant::now();
+        while dropped_sessions.lock().is_empty() && start.elapsed() < std::time::Duration::from_millis(1000) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+
+        crate::rt_drop::clear_drop_hook();
+
+        let tids = dropped_sessions.lock().clone();
+        assert!(!tids.is_empty(), "sessions should have been dropped via rt_drop");
+        for tid in tids {
+            assert_ne!(
+                tid, test_thread_id,
+                "SongSession must be dropped on rt_drop thread, not the rendering thread"
+            );
+        }
     }
 }
