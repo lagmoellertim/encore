@@ -9,6 +9,7 @@ pub enum Garbage {
     Slot(PreviewSlot),
     Source(Arc<DecodedPreviewSource>),
     Session(Arc<SongSession>),
+    Samples(Vec<f32>),
 }
 
 #[cfg(test)]
@@ -48,6 +49,17 @@ fn sender() -> &'static Sender<Garbage> {
             .expect("Failed to spawn rt_drop worker thread");
         tx
     })
+}
+
+/// Initializes the rt_drop worker thread immediately.
+/// Calling this multiple times or after first use is a safe no-op.
+pub fn init() {
+    let _ = sender();
+}
+
+/// Returns whether the rt_drop background worker thread has been initialized.
+pub fn is_initialized() -> bool {
+    SENDER.get().is_some()
 }
 
 /// Attempts to send an item to the background deallocation thread without blocking.
