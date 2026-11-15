@@ -167,7 +167,7 @@ async function main() {
   console.log('===> [4/4] Running Dev Harness suites and native WebDriver test in parallel...');
   const stageEnv: NodeJS.ProcessEnv = { ...env, AURA_SKIP_BUILD: '1' };
   const runs = [
-    ...['test-input-router', 'test-focus-manager', 'test-shell', 'test-mic-registry', 'test-library-mouse', 'test-screen-rules', 'smokewalk', 'test-score', 'test-plugins'].map((suite) =>
+    ...['test-input-router', 'test-focus-manager', 'test-shell', 'test-mic-registry', 'test-library-mouse', 'test-screen-rules', 'smokewalk', 'test-score', 'test-plugins', 'test-plugins-ui'].map((suite) =>
       runBuffered(suite, [`tools/dev-harness/${suite}.ts`], { ...stageEnv, AURA_HARNESS_INSTANCE: suite })
     ),
     runBuffered('native e2e', ['scripts/test-tauri-ui.ts'], stageEnv),

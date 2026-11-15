@@ -12,7 +12,10 @@ import './settings.css';
 import type { AudioDeviceInfo, FreeInputTarget, LibraryFolderInfo, Mic, MicColor } from '../viewTypes';
 import type { FullSettings, SettingsPatch } from '../viewTypes';
 import { useSource, type Source } from '../../lib/source';
-import { useSettingsFocus, SECTIONS, type SettingsStart } from './useSettingsFocus';
+import { useSettingsFocus, SECTIONS, PLUGINS_SECTION, ABOUT_SECTION, type SettingsStart } from './useSettingsFocus';
+import { usePluginsSection, type PluginsSectionProps } from './usePluginsSection';
+import { PluginsSection } from './sections/PluginsSection';
+import { PluginPageView } from './PluginPageView';
 import { MicsSection } from './sections/MicsSection';
 import { AudioSection } from './sections/AudioSection';
 import { GameplaySection } from './sections/GameplaySection';
@@ -30,7 +33,7 @@ import type { CalibrationProgress } from './calibrationModel';
  * It imports no IPC, services, shell, audio or Tauri module (test-view-purity).
  */
 
-export interface SettingsViewProps {
+export interface SettingsViewProps extends PluginsSectionProps {
   settings: FullSettings;
   mics: Mic[];
   /** Live level of every mic, by mic number. */
@@ -108,8 +111,10 @@ export function SettingsView({
   onAddFolder,
   onRemoveFolder,
   onRescan,
+  ...pluginProps
 }: SettingsViewProps) {
   const { device } = useInputDevice();
+  const pluginsState = usePluginsSection(pluginProps, onNotify, start?.pluginId);
   const isMouseMode = device === 'mouse';
   const micLevels = useSource(micLevelsSource);
 
@@ -183,6 +188,7 @@ export function SettingsView({
     },
     onRescan,
     onPromptRemoveFolder: (folder) => setConfirmFolder(folder),
+    plugins: pluginsState.controller,
   });
 
   const setRowForSectionRef = useRef<(sec: number, r: number) => void>(() => {});
@@ -279,23 +285,24 @@ export function SettingsView({
       const maxY = Math.max(0, inner.scrollHeight - containerH);
       return Math.max(0, Math.min(y, maxY));
     });
-  }, [zone, currentRowIndex, selectedSection, isMouseMode, activeMicNumber]);
+  }, [zone, currentRowIndex, selectedSection, isMouseMode, activeMicNumber, pluginsState.plugin?.id]);
 
   // Reset scroll when section or page changes
   useEffect(() => {
     setScrollOffset(0);
-  }, [selectedSection, activeMicNumber]);
+  }, [selectedSection, activeMicNumber, pluginsState.plugin?.id]);
 
   const handleFocusRow = useCallback(
     (index: number) => {
       setZone('rows');
-      setRowForSection(selectedSection, index);
+      if (selectedSection === PLUGINS_SECTION) pluginsState.controller.setRow(index);
+      else setRowForSection(selectedSection, index);
     },
-    [selectedSection, setZone, setRowForSection]
+    [selectedSection, setZone, setRowForSection, pluginsState.controller]
   );
 
   const activeMic = mics.find((m) => m.number === activeMicNumber);
-  const isAnyOverlayOpen = chooserOpen || calibrateOpen || confirmFolder !== null;
+  const isAnyOverlayOpen = chooserOpen || calibrateOpen || confirmFolder !== null || pluginsState.overlayOpen;
 
   return (
     <ScopeProvider name="settings">
@@ -407,7 +414,35 @@ export function SettingsView({
                     onRemoveFolder={(folder) => setConfirmFolder(folder)}
                   />
                 )}
-                {selectedSection === 5 && <AboutSection version={appVersion} />}
+                {selectedSection === PLUGINS_SECTION &&
+                  (pluginsState.plugin ? (
+                    <PluginPageView
+                      plugin={pluginsState.plugin}
+                      rows={pluginsState.pageRows}
+                      values={pluginsState.values}
+                      applyError={pluginsState.applyError}
+                      focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                      chip={pluginsState.chip}
+                      onPad={pluginsState.onPad}
+                      onFocusRow={handleFocusRow}
+                      onToggleEnabled={() => pluginsState.toggleEnabled(pluginsState.plugin!)}
+                      onRemove={() => pluginsState.askRemove(pluginsState.plugin!)}
+                      onSetOption={pluginsState.setOption}
+                      onToggleChip={pluginsState.toggleChip}
+                      onEditText={pluginsState.editText}
+                    />
+                  ) : (
+                    <PluginsSection
+                      plugins={pluginProps.plugins}
+                      focusedRow={zone === 'rows' ? currentRowIndex : -1}
+                      onFocusRow={handleFocusRow}
+                      onOpenPlugin={pluginsState.openPage}
+                      onInstall={pluginsState.pickZip}
+                      onRescan={pluginsState.rescan}
+                      onOpenFolder={pluginsState.openFolder}
+                    />
+                  ))}
+                {selectedSection === ABOUT_SECTION && <AboutSection version={appVersion} />}
               </div>
             </div>
 
@@ -467,6 +502,9 @@ export function SettingsView({
           onSave={onCalibrateSave}
           onClose={() => setCalibrateOpen(false)}
         />
+
+        {/* Plugins: the typing card and the Turn on, Update and Remove questions */}
+        {pluginsState.overlays}
 
         {/* Confirm Remove Folder Modal */}
         {confirmFolder && (

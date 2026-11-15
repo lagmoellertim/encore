@@ -1,22 +1,30 @@
 import { registerPrototype } from '../../registry';
-import { PLUGINS_SCENARIOS, type PluginsScenarioProps } from './scenarios';
-import { PluginsSettings } from './PluginsSettings';
+import { Toast } from '../../../design-system/encore';
+import { SettingsWorkbench, type Note } from '../settings/SettingsWorkbench';
+import type { SettingsScenarioProps } from '../settings/scenarios';
+import { PLUGINS_SCENARIOS } from './scenarios';
 
-/* Settings › Plugins (doc-31, Plugin Host Spec, draft): the plugin list, a plugin's page, install, trust, options. */
+/* Settings › Plugins (doc-32, approved): the real Settings View on its Plugins section, over the mock plugin host. */
 
-registerPrototype<PluginsScenarioProps>({
+function Notes({ notes }: { notes: Note[] }) {
+  return (
+    <div className="enc enck-toasts" aria-live="polite">
+      {notes.map((n) => (
+        <Toast key={n.id} message={n.message} tone={n.type === 'warning' ? 'warn' : 'info'} />
+      ))}
+    </div>
+  );
+}
+
+function PluginsApproved(props: SettingsScenarioProps) {
+  return <SettingsWorkbench {...props} Notes={Notes} />;
+}
+
+registerPrototype<SettingsScenarioProps>({
   id: 'plugins',
   title: 'Settings › Plugins',
   flowOrder: 6,
   scenarios: PLUGINS_SCENARIOS,
-  ideas: [
-    {
-      id: 'section-pages',
-      label: 'Section and pages',
-      component: PluginsSettings,
-      knobs: [
-        { id: 'picked', label: 'File picked', kind: 'select', options: ['New plugin', 'Update', 'Same version', 'Not a plugin', 'Cancelled'], default: 'New plugin' },
-      ],
-    },
-  ],
+  ideas: [],
+  approved: PluginsApproved,
 });

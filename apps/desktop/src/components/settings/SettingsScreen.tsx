@@ -5,7 +5,7 @@ import { useShell } from '../../shell/ShellContext';
 import { useSettings, type SettingsPatch } from '../../hooks/useSettings';
 import { gameSound } from '../../audio/gameAudio';
 import { createSource, type Source } from '../../lib/source';
-import type { LibraryFolderInfo, MicColor } from '../../ipc/bindings';
+import type { LibraryFolderInfo, MicColor, PluginInfo } from '../../ipc/bindings';
 import {
   micsListen,
   micsRelease,
@@ -19,6 +19,17 @@ import {
   openFolderDialog,
   scanLibrary,
   listenLibraryScanProgress,
+  pluginsList,
+  pluginsRescan,
+  pluginsPickZip,
+  pluginsInspectZip,
+  pluginsInstall,
+  pluginsSetEnabled,
+  pluginsOptionsGet,
+  pluginsOptionsSet,
+  pluginsRemove,
+  pluginsOpenFolder,
+  listenPluginsChanged,
 } from '../../services/api';
 import { SettingsView } from './SettingsView';
 import { useLatencyCalibration } from './useLatencyCalibration';
@@ -186,6 +197,56 @@ export function SettingsScreen() {
     [addToast]
   );
 
+  // Plugins (doc-32): the list, kept current by plugins_changed (commands and process state changes)
+  const [plugins, setPlugins] = useState<PluginInfo[]>([]);
+  useEffect(() => {
+    pluginsList().then(setPlugins).catch(console.warn);
+    let unlisten: (() => void) | null = null;
+    let gone = false;
+    listenPluginsChanged((event) => setPlugins(event.plugins))
+      .then((fn) => {
+        if (gone) fn();
+        else unlisten = fn;
+      })
+      .catch(console.warn);
+    return () => {
+      gone = true;
+      unlisten?.();
+    };
+  }, []);
+
+  const errorText = (e: any) => (typeof e?.message === 'string' ? e.message : String(e));
+
+  const onPickPluginZip = useCallback(async () => {
+    const path = await pluginsPickZip().catch(() => null);
+    if (!path) return null;
+    try {
+      return { path, zip: await pluginsInspectZip(path) };
+    } catch (e) {
+      return { error: errorText(e) || "This zip isn't a plugin" };
+    }
+  }, []);
+
+  const onInstallPlugin = useCallback(async (path: string) => {
+    const info = await pluginsInstall(path);
+    setPlugins(await pluginsList());
+    return info;
+  }, []);
+
+  const onSetPluginEnabled = useCallback(async (id: string, on: boolean) => {
+    await pluginsSetEnabled(id, on);
+    setPlugins(await pluginsList());
+  }, []);
+
+  const onRemovePlugin = useCallback(async (id: string) => {
+    await pluginsRemove(id);
+    setPlugins(await pluginsList());
+  }, []);
+
+  const onRescanPlugins = useCallback(() => {
+    pluginsRescan().then(setPlugins).catch(console.warn);
+  }, []);
+
   const onRescan = useCallback(async () => {
     if (scanning) return;
     setScanning(true);
@@ -244,6 +305,17 @@ export function SettingsScreen() {
       onAddFolder={onAddFolder}
       onRemoveFolder={onRemoveFolder}
       onRescan={onRescan}
+      plugins={plugins}
+      onPickPluginZip={onPickPluginZip}
+      onInstallPlugin={onInstallPlugin}
+      onSetPluginEnabled={onSetPluginEnabled}
+      onLoadPluginOptions={pluginsOptionsGet}
+      onSetPluginOptions={pluginsOptionsSet}
+      onRemovePlugin={onRemovePlugin}
+      onRescanPlugins={onRescanPlugins}
+      onOpenPluginsFolder={() => {
+        pluginsOpenFolder().catch(console.warn);
+      }}
     />
   );
 }

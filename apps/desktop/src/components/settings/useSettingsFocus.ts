@@ -4,6 +4,7 @@ import { stepMicColor, useInputDevice, type Hint, type IconName } from '../../de
 import type { FullSettings, SettingsPatch } from '../viewTypes';
 import type { LibraryFolderInfo, Mic, MicColor } from '../viewTypes';
 import { formatFolderPath } from './sections/LibrarySection';
+import type { SectionController } from './usePluginsSection';
 
 export interface SectionDef {
   id: string;
@@ -44,6 +45,12 @@ export const SECTIONS: SectionDef[] = [
     help: "The folders your songs come from. The app's default folder is ~/Music/AuraKaraoke.",
   },
   {
+    id: 'plugins',
+    label: 'Plugins',
+    icon: 'plug',
+    help: 'Programs that add to the app. Install them from a zip, then turn them on.',
+  },
+  {
     id: 'about',
     label: 'About',
     icon: 'info',
@@ -51,12 +58,16 @@ export const SECTIONS: SectionDef[] = [
   },
 ];
 
+/** Plugins and About (doc-32 puts Plugins between Library and About). */
+export const PLUGINS_SECTION = 5;
+export const ABOUT_SECTION = 6;
+
 export type FocusZone = 'nav' | 'rows';
 
 export interface RowInfo {
   label: string;
   help: string;
-  kind: 'slider' | 'picker' | 'segmented' | 'toggle' | 'action' | 'open' | 'folder';
+  kind: 'slider' | 'picker' | 'segmented' | 'toggle' | 'action' | 'open' | 'folder' | 'chips';
 }
 
 // Session-level memory so navigating away and returning preserves focus
@@ -69,12 +80,15 @@ const sessionRowMemory: Record<number, number> = {
   3: 0,
   4: 0,
   5: 0,
+  6: 0,
 };
 
 /** Where the screen starts. Without it, the app resumes where the session left off. */
 export interface SettingsStart {
   section: number;
   micNumber?: number | null;
+  /** Opens this plugin's page (Plugins section). */
+  pluginId?: string | null;
 }
 
 export interface UseSettingsFocusOptions {
@@ -99,6 +113,8 @@ export interface UseSettingsFocusOptions {
   onOpenAddFolder: () => void;
   onRescan: () => void;
   onPromptRemoveFolder: (folder: LibraryFolderInfo) => void;
+  /** The Plugins section keeps its own rows, page and keys (usePluginsSection). */
+  plugins?: SectionController;
 }
 
 export function useSettingsFocus({
@@ -122,6 +138,7 @@ export function useSettingsFocus({
   onOpenAddFolder,
   onRescan,
   onPromptRemoveFolder,
+  plugins,
 }: UseSettingsFocusOptions) {
   const { device } = useInputDevice();
 
@@ -317,12 +334,16 @@ export function useSettingsFocus({
         }
         return rows;
       })(),
-      5: [], // About has no focusable rows
+      [PLUGINS_SECTION]: plugins?.rows ?? [],
+      [ABOUT_SECTION]: [], // About has no focusable rows
     };
-  }, [configuredMics, activeMicNumber, libraryFolders, device]);
+  }, [configuredMics, activeMicNumber, libraryFolders, device, plugins?.rows]);
 
   const currentRows = sectionRows[selectedSection] || [];
-  const currentRowIndex = Math.min(rowMemory[selectedSection] ?? 0, Math.max(0, currentRows.length - 1));
+  const onPlugins = selectedSection === PLUGINS_SECTION && !!plugins;
+  const currentRowIndex = onPlugins
+    ? plugins!.row
+    : Math.min(rowMemory[selectedSection] ?? 0, Math.max(0, currentRows.length - 1));
 
   const changeValueInPlace = useCallback(
     (delta: number) => {
@@ -495,13 +516,15 @@ export function useSettingsFocus({
         if (zone === 'nav') {
           setSelectedSection((prev) => Math.max(0, prev - 1));
         } else if (zone === 'rows') {
-          setRowForSection(selectedSection, Math.max(0, currentRowIndex - 1));
+          if (onPlugins) plugins!.setRow(Math.max(0, currentRowIndex - 1));
+          else setRowForSection(selectedSection, Math.max(0, currentRowIndex - 1));
         }
       } else if (dir === 'down') {
         if (zone === 'nav') {
           setSelectedSection((prev) => Math.min(SECTIONS.length - 1, prev + 1));
         } else if (zone === 'rows') {
-          setRowForSection(selectedSection, Math.min(currentRows.length - 1, currentRowIndex + 1));
+          if (onPlugins) plugins!.setRow(Math.min(currentRows.length - 1, currentRowIndex + 1));
+          else setRowForSection(selectedSection, Math.min(currentRows.length - 1, currentRowIndex + 1));
         }
       } else if (dir === 'right') {
         if (zone === 'nav') {
@@ -509,10 +532,13 @@ export function useSettingsFocus({
             setZone('rows');
           }
         } else if (zone === 'rows') {
-          changeValueInPlace(1);
+          if (onPlugins) plugins!.move('right');
+          else changeValueInPlace(1);
         }
       } else if (dir === 'left') {
-        if (zone === 'rows') {
+        if (zone === 'rows' && onPlugins) {
+          if (plugins!.move('left') === 'nav') setZone('nav');
+        } else if (zone === 'rows') {
           const row = currentRows[currentRowIndex];
           if (row && (row.kind === 'slider' || row.kind === 'picker' || row.kind === 'segmented')) {
             changeValueInPlace(-1);
@@ -537,7 +563,8 @@ export function useSettingsFocus({
           setZone('rows');
         }
       } else if (zone === 'rows') {
-        confirmRow();
+        if (onPlugins) plugins!.confirm();
+        else confirmRow();
       }
     },
     { scope: 'settings' }
@@ -546,7 +573,9 @@ export function useSettingsFocus({
   useAction(
     'back',
     () => {
-      if (selectedSection === 0 && activeMicNumber !== null) {
+      if (zone === 'rows' && onPlugins) {
+        if (!plugins!.back()) setZone('nav');
+      } else if (selectedSection === 0 && activeMicNumber !== null) {
         const micNum = activeMicNumber;
         setActiveMicNumber(null);
         const idx = configuredMics.findIndex((m) => m.number === micNum);
@@ -594,6 +623,12 @@ export function useSettingsFocus({
   // Hint bar configuration
   const hints = useMemo<Hint[]>(() => {
     const list: Hint[] = [];
+    if (zone === 'rows' && onPlugins) {
+      list.push(...plugins!.hints);
+      list.push({ actions: ['jumpPrev', 'jumpNext'], label: 'Section' });
+      list.push({ action: 'back', label: plugins!.backLabel });
+      return list;
+    }
     if (zone === 'nav') {
       list.push({ action: 'confirm', label: 'Open' });
     } else {
@@ -623,7 +658,7 @@ export function useSettingsFocus({
       label: zone === 'nav' ? 'Library' : activeMicNumber !== null ? 'Mics' : 'Back',
     });
     return list;
-  }, [zone, selectedSection, currentRowIndex, currentRows, settings, activeMicNumber]);
+  }, [zone, selectedSection, currentRowIndex, currentRows, settings, activeMicNumber, onPlugins, plugins]);
 
   const activeRow = currentRows[currentRowIndex];
   const helpTitle = zone === 'nav' || !activeRow ? SECTIONS[selectedSection].label : activeRow.label;
