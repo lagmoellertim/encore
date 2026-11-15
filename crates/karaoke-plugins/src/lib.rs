@@ -11,10 +11,19 @@ pub use codec::{
     HandledMessage, Id, IncomingMessage, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse,
     RequestMatcher, RpcError,
 };
+pub use install::{
+    compute_file_sha256, compute_sha256, inspect_zip, install_zip, remove_plugin, InstallError,
+    ZipInfo,
+};
 pub use manifest::{
     ChoiceSpec, CommandResolutionError, Manifest, ManifestError, OptionSpec, OptionType,
     PluginMeta, RunEntry, SUPPORTED_API_VERSION,
 };
+pub use options::{
+    default_value_for_spec, load_options_for_frontend, load_options_for_plugin,
+    prepare_options_for_save, save_plugin_options, OptionsError,
+};
+pub use registry::{PluginInfo, PluginPaths, PluginRegistry, PluginStatus, RegistryError};
 
 /// The echo plugin's manifest TOML, embedded so the registry can load it in debug builds.
 pub const ECHO_MANIFEST_TOML: &str = include_str!("../../../plugins/echo/plugin.toml");
