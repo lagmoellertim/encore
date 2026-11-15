@@ -412,7 +412,6 @@ fn preview_key_change_without_a_click() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.6"]
 fn loud_songs_are_limited_below_full_scale() {
     let engine = engine();
     // A song mastered hot, played at full vocal level: well past full scale before the master.
@@ -428,7 +427,6 @@ fn loud_songs_are_limited_below_full_scale() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.6"]
 fn quiet_songs_pass_the_master_untouched() {
     let engine = engine();
     let session = Arc::new(SongSession::new(stream(sine(440.0, 0.85, 2.0, SR), SR), None, 0.0, 0.0));
@@ -439,4 +437,22 @@ fn quiet_songs_pass_the_master_untouched() {
     // A 0.85 sine is below the -1 dBFS ceiling and must come out at its own level, unshaped.
     let peak = tape.out[tape.out.len() - 4_800..].iter().fold(0.0f32, |a, v| a.max(v.abs()));
     assert!((peak - 0.85).abs() < 0.002, "0.85 sine came out at {peak}");
+}
+
+#[test]
+fn test_reported_output_latency_includes_lookahead() {
+    let engine = engine();
+    let session = Arc::new(SongSession::new(stream(sine(440.0, 0.5, 2.0, SR), SR), None, 0.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(50.0);
+
+    let heard = *session.heard.lock();
+    // Offline engine has latency None, so latency_ms should be exactly the lookahead delay (1.5 ms at 48 kHz).
+    assert!(
+        (heard.latency_ms - 1.5).abs() < 1e-3,
+        "HeardAnchor latency_ms {} did not include the 1.5 ms lookahead delay",
+        heard.latency_ms
+    );
 }

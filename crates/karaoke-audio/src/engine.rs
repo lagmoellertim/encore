@@ -1,4 +1,4 @@
-use crate::dsp::soft_clip;
+pub use crate::dsp::{hermite_interpolate, resample_hermite, Limiter};
 use crate::input::AudioDeviceInfo;
 use crate::playback::{decode_all_interleaved, open_preview_stream, AudioClock, PlaybackState, StreamingAudio};
 use anyhow::{Context, Result};
@@ -164,7 +164,7 @@ impl UiSoundBuffers {
                         match decode_all_interleaved(&candidate) {
                             Ok((src_rate, samples)) => {
                                 tracing::info!("Loaded custom UI sound override for '{}' from {:?}", stem, candidate);
-                                loaded = Some(resample_linear(&samples, src_rate, out_sample_rate));
+                                loaded = Some(resample_hermite(&samples, src_rate, out_sample_rate));
                                 break;
                             }
                             Err(e) => {
@@ -193,7 +193,7 @@ impl UiSoundBuffers {
             };
 
             if let Some((src_rate, samples)) = crate::playback::try_decode_wav(embedded) {
-                resample_linear(&samples, src_rate, out_sample_rate)
+                resample_hermite(&samples, src_rate, out_sample_rate)
             } else {
                 Vec::new()
             }
@@ -427,7 +427,7 @@ fn decode_preview_source(
     let vocals_track = vocals_path.as_ref().and_then(|vp| {
         decode_all_interleaved(vp).ok().map(|(sr_v, raw_v)| {
             let aligned_samples = if sr_v != sample_rate_b {
-                resample_linear(&raw_v, sr_v, sample_rate_b)
+                resample_hermite(&raw_v, sr_v, sample_rate_b)
             } else {
                 raw_v
             };
@@ -891,24 +891,42 @@ impl PreviewSlot {
             let frac = (pos - idx0 as f64) as f32;
 
             let (b_l, b_r) = if idx0 < b_frames {
+                let idx_prev = idx0.saturating_sub(1);
                 let idx1 = (idx0 + 1).min(b_frames.saturating_sub(1));
+                let idx2 = (idx0 + 2).min(b_frames.saturating_sub(1));
+                let l_prev = b_lock.get(idx_prev * 2).copied().unwrap_or(0.0);
+                let r_prev = b_lock.get(idx_prev * 2 + 1).copied().unwrap_or(l_prev);
                 let l0 = b_lock.get(idx0 * 2).copied().unwrap_or(0.0);
                 let r0 = b_lock.get(idx0 * 2 + 1).copied().unwrap_or(l0);
                 let l1 = b_lock.get(idx1 * 2).copied().unwrap_or(l0);
                 let r1 = b_lock.get(idx1 * 2 + 1).copied().unwrap_or(r0);
-                (l0 * (1.0 - frac) + l1 * frac, r0 * (1.0 - frac) + r1 * frac)
+                let l2 = b_lock.get(idx2 * 2).copied().unwrap_or(l1);
+                let r2 = b_lock.get(idx2 * 2 + 1).copied().unwrap_or(r1);
+                (
+                    hermite_interpolate(l_prev, l0, l1, l2, frac),
+                    hermite_interpolate(r_prev, r0, r1, r2, frac),
+                )
             } else {
                 (0.0, 0.0)
             };
 
             let (v_l, v_r) = if let Some((ref v_lock, v_frames)) = v_guard {
                 if idx0 < v_frames {
+                    let idx_prev = idx0.saturating_sub(1);
                     let idx1 = (idx0 + 1).min(v_frames.saturating_sub(1));
+                    let idx2 = (idx0 + 2).min(v_frames.saturating_sub(1));
+                    let l_prev = v_lock.get(idx_prev * 2).copied().unwrap_or(0.0);
+                    let r_prev = v_lock.get(idx_prev * 2 + 1).copied().unwrap_or(l_prev);
                     let l0 = v_lock.get(idx0 * 2).copied().unwrap_or(0.0);
                     let r0 = v_lock.get(idx0 * 2 + 1).copied().unwrap_or(l0);
                     let l1 = v_lock.get(idx1 * 2).copied().unwrap_or(l0);
                     let r1 = v_lock.get(idx1 * 2 + 1).copied().unwrap_or(r0);
-                    (l0 * (1.0 - frac) + l1 * frac, r0 * (1.0 - frac) + r1 * frac)
+                    let l2 = v_lock.get(idx2 * 2).copied().unwrap_or(l1);
+                    let r2 = v_lock.get(idx2 * 2 + 1).copied().unwrap_or(r1);
+                    (
+                        hermite_interpolate(l_prev, l0, l1, l2, frac),
+                        hermite_interpolate(r_prev, r0, r1, r2, frac),
+                    )
                 } else {
                     (0.0, 0.0)
                 }
@@ -1394,6 +1412,7 @@ pub struct MixerState {
     pub music_ramp: Option<crate::dsp::Ramp>,
     pub preview_ramp: Option<crate::dsp::Ramp>,
     pub sfx_ramp: Option<crate::dsp::Ramp>,
+    pub limiter: crate::dsp::Limiter,
 }
 
 impl MixerState {
@@ -1406,6 +1425,7 @@ impl MixerState {
             music_ramp: None,
             preview_ramp: None,
             sfx_ramp: None,
+            limiter: crate::dsp::Limiter::new(48_000),
         }
     }
 }
@@ -1422,25 +1442,43 @@ fn sample_stream_locked(
     let frac = (pos - idx0 as f64) as f32;
 
     if idx0 < b_frames {
+        let idx_prev = idx0.saturating_sub(1);
         let idx1 = (idx0 + 1).min(b_frames.saturating_sub(1));
+        let idx2 = (idx0 + 2).min(b_frames.saturating_sub(1));
+
+        let b_l_prev = b_lock.get(idx_prev * 2).copied().unwrap_or(0.0);
+        let b_r_prev = b_lock.get(idx_prev * 2 + 1).copied().unwrap_or(b_l_prev);
         let b_l = b_lock.get(idx0 * 2).copied().unwrap_or(0.0);
         let b_r = b_lock.get(idx0 * 2 + 1).copied().unwrap_or(b_l);
         let b_l1 = b_lock.get(idx1 * 2).copied().unwrap_or(b_l);
         let b_r1 = b_lock.get(idx1 * 2 + 1).copied().unwrap_or(b_r);
+        let b_l2 = b_lock.get(idx2 * 2).copied().unwrap_or(b_l1);
+        let b_r2 = b_lock.get(idx2 * 2 + 1).copied().unwrap_or(b_r1);
 
-        let b_interp_l = b_l * (1.0 - frac) + b_l1 * frac;
-        let b_interp_r = b_r * (1.0 - frac) + b_r1 * frac;
+        let b_interp_l = hermite_interpolate(b_l_prev, b_l, b_l1, b_l2, frac);
+        let b_interp_r = hermite_interpolate(b_r_prev, b_r, b_r1, b_r2, frac);
 
         let b_gain = 1.0 - (vocal_gain * 0.3);
 
         let (v_interp_l, v_interp_r) = if let Some((v_lock, v_frames)) = v_guard {
             if idx0 < v_frames {
+                let v_idx_prev = idx0.saturating_sub(1);
                 let v_idx1 = (idx0 + 1).min(v_frames.saturating_sub(1));
+                let v_idx2 = (idx0 + 2).min(v_frames.saturating_sub(1));
+
+                let vl_prev = v_lock.get(v_idx_prev * 2).copied().unwrap_or(0.0);
+                let vr_prev = v_lock.get(v_idx_prev * 2 + 1).copied().unwrap_or(vl_prev);
                 let vl0 = v_lock.get(idx0 * 2).copied().unwrap_or(0.0);
                 let vr0 = v_lock.get(idx0 * 2 + 1).copied().unwrap_or(vl0);
                 let vl1 = v_lock.get(v_idx1 * 2).copied().unwrap_or(vl0);
                 let vr1 = v_lock.get(v_idx1 * 2 + 1).copied().unwrap_or(vr0);
-                (vl0 * (1.0 - frac) + vl1 * frac, vr0 * (1.0 - frac) + vr1 * frac)
+                let vl2 = v_lock.get(v_idx2 * 2).copied().unwrap_or(vl1);
+                let vr2 = v_lock.get(v_idx2 * 2 + 1).copied().unwrap_or(vr1);
+
+                (
+                    hermite_interpolate(vl_prev, vl0, vl1, vl2, frac),
+                    hermite_interpolate(vr_prev, vr0, vr1, vr2, frac),
+                )
             } else {
                 (0.0, 0.0)
             }
@@ -1615,8 +1653,15 @@ impl EngineInner {
 
         let mut mixer = self.mixer_state.lock();
 
+        if mixer.limiter.sample_rate() != out_sample_rate {
+            mixer.limiter.reset(out_sample_rate);
+        }
+        let lookahead_frames = mixer.limiter.lookahead_frames();
+        let lookahead_ms = mixer.limiter.lookahead_ms();
+
         let output_just_opened = self.output_needs_fade_in.swap(false, Ordering::SeqCst);
         if output_just_opened {
+            mixer.limiter.reset(out_sample_rate);
             let mut r = crate::dsp::Ramp::new(0.0);
             r.set_target(master_gain_target, ms_to_frames(20.0, out_sample_rate));
             mixer.master_ramp = Some(r);
@@ -2146,7 +2191,9 @@ impl EngineInner {
                 if voice.current_frame == 0 {
                     let out_ts = callback_at
                         + latency.unwrap_or_default()
-                        + std::time::Duration::from_secs_f64(i as f64 / out_sample_rate as f64);
+                        + std::time::Duration::from_secs_f64(
+                            (i as f64 + lookahead_frames as f64) / out_sample_rate as f64,
+                        );
                     if let Some(sender) = voice.timestamp_sender.take() {
                         let _ = sender.send(out_ts);
                     }
@@ -2166,17 +2213,12 @@ impl EngineInner {
 
             // --- D. Master Bus + Limiter ---
             let cur_master_gain = mixer.master_ramp.as_mut().unwrap().next();
-            if cur_master_gain == 0.0 {
-                // Strictly silent when muted
-                data[i * 2] = 0.0;
-                data[i * 2 + 1] = 0.0;
-            } else {
-                let mix_l = (music_l + prev_l + sfx_l + cal_l) * cur_master_gain;
-                let mix_r = (music_r + prev_r + sfx_r + cal_r) * cur_master_gain;
+            let mix_l = (music_l + prev_l + sfx_l + cal_l) * cur_master_gain;
+            let mix_r = (music_r + prev_r + sfx_r + cal_r) * cur_master_gain;
 
-                data[i * 2] = soft_clip(mix_l).clamp(-1.0, 1.0);
-                data[i * 2 + 1] = soft_clip(mix_r).clamp(-1.0, 1.0);
-            }
+            let (out_l, out_r) = mixer.limiter.process_frame(mix_l, mix_r);
+            data[i * 2] = out_l;
+            data[i * 2 + 1] = out_r;
         }
 
         // Clean finished transitions
@@ -2215,7 +2257,7 @@ impl EngineInner {
                 *session.heard.lock() = HeardAnchor {
                     start_ms: start / session.sample_rate as f64 * 1000.0,
                     at: Some(callback_at),
-                    latency_ms: latency.map_or(0.0, |l| l.as_secs_f64() * 1000.0),
+                    latency_ms: latency.map_or(0.0, |l| l.as_secs_f64() * 1000.0) + lookahead_ms,
                 };
             }
         }
@@ -2963,37 +3005,37 @@ mod tests {
         let engine = AudioEngine::new_offline(48000, None);
         engine.set_master_gain(0.0); // Muted
 
-        let backing_samples = Arc::new(parking_lot::RwLock::new(vec![0.8f32; 200])); // 100 stereo frames
+        let backing_samples = Arc::new(parking_lot::RwLock::new(vec![0.8f32; 400])); // 200 stereo frames
         let backing = StreamingAudio {
             sample_rate: 48000,
             samples: backing_samples,
-            decoded_frames: Arc::new(AtomicUsize::new(100)),
+            decoded_frames: Arc::new(AtomicUsize::new(200)),
             is_finished: Arc::new(AtomicBool::new(false)),
-            total_frames: Arc::new(AtomicUsize::new(100)),
+            total_frames: Arc::new(AtomicUsize::new(200)),
         };
 
         let session = Arc::new(SongSession::new(backing, None, 0.5, 0.0));
         session.play();
         engine.attach_song(Arc::clone(&session));
 
-        let mut output_data = vec![999.0f32; 100]; // 50 frames
+        let mut output_data = vec![999.0f32; 200]; // 100 frames
         engine.render_samples(&mut output_data);
 
         // 1. All output samples must be strictly zero
         assert!(output_data.iter().all(|&s| s == 0.0), "Muted audio output must contain only zero samples");
 
-        // 2. Clock position must have advanced by 50 frames
-        assert_eq!(session.current_frame.load(Ordering::Relaxed), 50, "Playback clock position must advance while muted");
+        // 2. Clock position must have advanced by 100 frames
+        assert_eq!(session.current_frame.load(Ordering::Relaxed), 100, "Playback clock position must advance while muted");
 
-        // Unmute and render next 50 frames
+        // Unmute and render next 100 frames (exceeds 72-frame limiter lookahead)
         engine.set_master_gain(1.0);
         engine.render_samples(&mut output_data);
 
         // 1. Output samples must be non-zero
         assert!(output_data.iter().any(|&s| s != 0.0), "Unmuted output must produce non-zero samples");
 
-        // 2. Clock position must advance to 100
-        assert_eq!(session.current_frame.load(Ordering::Relaxed), 100, "Clock must advance to 100 frames");
+        // 2. Clock position must advance to 200
+        assert_eq!(session.current_frame.load(Ordering::Relaxed), 200, "Clock must advance to 200 frames");
     }
 
     #[test]
@@ -3484,10 +3526,11 @@ mod tests {
 
         // Simulate output device reopen setting output_needs_fade_in
         engine.inner.output_needs_fade_in.store(true, Ordering::SeqCst);
-        let mut buf2 = vec![0.0f32; 100];
+        let mut buf2 = vec![0.0f32; 256 * 2]; // 256 frames (exceeds 72-frame lookahead)
         engine.render_samples(&mut buf2);
         assert!(buf2[0] < 0.002, "First sample after output stream build must start near 0.0, got {}", buf2[0]);
-        assert!(buf2[98] > buf2[0], "Samples must ramp up over time");
+        let last = buf2.len() - 2;
+        assert!(buf2[last] > buf2[0], "Samples must ramp up over time");
     }
 
     #[test]
