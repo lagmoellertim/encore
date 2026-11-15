@@ -143,6 +143,7 @@ pub fn run() {
             if matches!(
                 invoke.message.command(),
                 "record_voice_debug_sample"
+                    | "record_output_sample"
                     | "save_pitch_debug_trace"
                     | "debug_console"
                     | "debug_state"

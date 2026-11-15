@@ -97,6 +97,7 @@ pub fn create_debug_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .semantic_types(semantic)
         .commands(tauri_specta::collect_commands![
             commands::debug::record_voice_debug_sample,
+            commands::debug::record_output_sample,
             commands::debug::save_pitch_debug_trace,
             commands::debug::debug_console,
             commands::debug::debug_state,
