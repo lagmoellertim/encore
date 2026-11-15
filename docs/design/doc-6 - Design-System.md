@@ -29,6 +29,7 @@ The look of AuraKaraoke since 2026-11-15: a warm black stage with a soft film gr
 | `mics.ts` | `MIC_COLORS` (key → hex) and `micColor()`. |
 | `icons.tsx` | `Icon`: 24 px stroke icons in `currentColor`. |
 | `logic.ts` | `stepMicColor()`, `moveInputGrid()`: pure helpers the controls share. |
+| `valueEdit.ts` | `useValueEdit` (adjust/finish/cancel state for value controls) and `adjustHints`. |
 | `index.ts` | Public entry; also loads the bundled faces (`@fontsource-variable/inter`, `@fontsource-variable/bricolage-grotesque`). |
 | `../lib.ts` | Not visual: glyph tables (`getGlyph`, `padGlyphs`), the mic colour list, `meterLevel`, `clamp`. |
 | `../softBlur.ts` | The soft blur Sing draws a song's cover with when it has no video. |
@@ -111,8 +112,8 @@ Calm, quick menus; big on moments (entering a song, the flight into Sing, Result
 
 Highlights; the source is the reference.
 
-- **`SettingRow`**: label (and sub) left, one control right; `opens` adds a chevron, `action` an icon disc, `tone="danger"` a red title.
-- **Controls** share the Get Ready card's shape: `−  value  +` with 40 px round steps (`Stepper`, `Slider` with an ivory track, `Picker` with dots, `MicColorPicker` with a swatch). `Toggle` is a pill that turns ivory when on.
+- **`SettingRow`**: label (and sub) left, one control right; `opens` adds a chevron, `action` an icon disc, `tone="danger"` a red title. Takes `adjusting`: while set, its focus ring steps back to `--enc-text-3`.
+- **Controls** share the Get Ready card's shape: `−  value  +` with 40 px round steps (`Stepper`, `Slider` with an ivory track, `Picker` with dots, `MicColorPicker` with a swatch). `Toggle` is a pill that turns ivory when on. Value controls take `adjusting`: in edit mode the control lifts into an ivory pill with filled ivory steps and ink glyphs (no transition under Reduce motion). `useValueEdit` manages the adjust/finish/cancel state and `adjustHints` provides *Adjust · Done · Cancel* hints.
 - **`Button`**: `primary` is ivory with ink (one per screen, where it commits something), `secondary` warm grey, `ghost` text only, `danger` red.
 - **`Overlay`**: a warm veil with blur over the screen, its own input scope; B and Esc close it. Cards on it use `--enc-panel`.
 - **`NamePicker`**: names in three columns, Guest, Type a name, Remove from song; typing uses the field on a keyboard and `OnScreenKeyboard` on a pad (Space on Y, Delete on X, Done on Menu).

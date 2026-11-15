@@ -280,6 +280,7 @@ export interface SettingRowProps {
   tone?: 'default' | 'danger';
   dimmed?: boolean;
   focused?: boolean;
+  adjusting?: boolean;
   onFocus?: () => void;
   onClick?: () => void;
   children?: ReactNode;
@@ -287,7 +288,7 @@ export interface SettingRowProps {
 }
 
 /** A settings row: the label left, one control (Slider, Picker, Toggle, Stepper) right; or an action or a row that opens a page. */
-export function SettingRow({ label, sub, lead, icon, detail, opens, action, tone = 'default', dimmed, focused, onFocus, onClick, children, className }: SettingRowProps) {
+export function SettingRow({ label, sub, lead, icon, detail, opens, action, tone = 'default', dimmed, focused, adjusting, onFocus, onClick, children, className }: SettingRowProps) {
   const effectiveLead = lead ?? (action && icon ? <span className="enck-row-icon"><Icon name={icon} size={24} /></span> : null);
   const click = () => {
     onFocus?.();
@@ -295,7 +296,7 @@ export function SettingRow({ label, sub, lead, icon, detail, opens, action, tone
   };
   return (
     <div
-      className={cx('enck-row', action && 'is-action', tone === 'danger' && 'is-danger', dimmed && 'is-dimmed', focused && 'is-focus', className)}
+      className={cx('enck-row', action && 'is-action', tone === 'danger' && 'is-danger', dimmed && 'is-dimmed', focused && 'is-focus', adjusting && 'is-adjusting', className)}
       {...focusAttrs(focused)}
       onClick={click}
     >
@@ -347,6 +348,7 @@ export function Slider({
   onChange,
   label,
   format,
+  adjusting,
   className,
 }: {
   value: number;
@@ -356,6 +358,7 @@ export function Slider({
   onChange?: (value: number) => void;
   label?: string;
   focused?: boolean;
+  adjusting?: boolean;
   format?: (v: number) => string;
   className?: string;
 }) {
@@ -375,7 +378,7 @@ export function Slider({
   const fromPointerRef = useRef(fromPointer);
   fromPointerRef.current = fromPointer;
   return (
-    <div className={cx('enck-slider', className)} onClick={(e) => e.stopPropagation()}>
+    <div className={cx('enck-slider', adjusting && 'is-adjusting', className)} onClick={(e) => e.stopPropagation()}>
       <button type="button" className="enc-btn enck-step" aria-label={`Lower ${label || ''}`} disabled={v <= min} onClick={() => set(v - step)}>
         −
       </button>
@@ -413,11 +416,26 @@ export function Slider({
 }
 
 /** ‹ value ›: picks one of a few options and wraps (the only list that wraps). */
-export function Picker({ options, value = 0, onChange, label, className }: { options: string[]; value?: number; onChange?: (index: number) => void; label?: string; focused?: boolean; className?: string }) {
+export function Picker({
+  options,
+  value = 0,
+  onChange,
+  label,
+  adjusting,
+  className,
+}: {
+  options: string[];
+  value?: number;
+  onChange?: (index: number) => void;
+  label?: string;
+  focused?: boolean;
+  adjusting?: boolean;
+  className?: string;
+}) {
   const i = clamp(value, 0, Math.max(0, options.length - 1));
   const set = (n: number) => onChange?.((n + options.length) % options.length);
   return (
-    <div className={cx('enck-picker', className)} role="group" aria-label={label} onClick={(e) => e.stopPropagation()}>
+    <div className={cx('enck-picker', adjusting && 'is-adjusting', className)} role="group" aria-label={label} onClick={(e) => e.stopPropagation()}>
       <button type="button" className="enc-btn enck-step" aria-label="Previous option" onClick={() => set(i - 1)}>
         <Icon name="back" size={18} strokeWidth={2.8} />
       </button>
@@ -445,6 +463,7 @@ export function Stepper({
   onChange,
   format,
   label,
+  adjusting,
   className,
 }: {
   value: number;
@@ -455,13 +474,14 @@ export function Stepper({
   format?: (value: number) => string;
   label?: string;
   focused?: boolean;
+  adjusting?: boolean;
   className?: string;
 }) {
   const v = clamp(value ?? 0, min, max);
   const set = (n: number) => onChange?.(clamp(n, min, max));
   const shown = format ? format(v) : v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : '0';
   return (
-    <div className={cx('enck-stepper', className)} role="group" aria-label={label} onClick={(e) => e.stopPropagation()}>
+    <div className={cx('enck-stepper', adjusting && 'is-adjusting', className)} role="group" aria-label={label} onClick={(e) => e.stopPropagation()}>
       <button type="button" className="enc-btn enck-step" aria-label={`Lower ${label || 'value'}`} disabled={v <= min} onClick={() => set(v - step)}>
         −
       </button>
@@ -474,13 +494,28 @@ export function Stepper({
 }
 
 /** ‹ swatch + colour name ›: the mic colours, wrapping, skipping the ones other mics have. */
-export function MicColorPicker({ value, onChange, taken = [], label = 'Mic color', className }: { value: MicColor; onChange?: (color: MicColor) => void; taken?: (MicColor | string)[]; label?: string; focused?: boolean; className?: string }) {
+export function MicColorPicker({
+  value,
+  onChange,
+  taken = [],
+  label = 'Mic color',
+  adjusting,
+  className,
+}: {
+  value: MicColor;
+  onChange?: (color: MicColor) => void;
+  taken?: (MicColor | string)[];
+  label?: string;
+  focused?: boolean;
+  adjusting?: boolean;
+  className?: string;
+}) {
   const step = (delta: number) => {
     const next = stepMicColor(value, delta, taken);
     if (next !== value) onChange?.(next);
   };
   return (
-    <div className={cx('enck-picker enck-color-picker', className)} role="group" aria-label={label} onClick={(e) => e.stopPropagation()}>
+    <div className={cx('enck-picker enck-color-picker', adjusting && 'is-adjusting', className)} role="group" aria-label={label} onClick={(e) => e.stopPropagation()}>
       <button type="button" className="enc-btn enck-step" aria-label="Previous color" onClick={() => step(-1)}>
         <Icon name="back" size={18} strokeWidth={2.8} />
       </button>
