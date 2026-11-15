@@ -233,3 +233,74 @@ default = ""
     host.remove("test-echo").await.expect("remove");
     assert_eq!(host.list().len(), 0);
 }
+
+/// Options changed while a plugin's process is down (crashed or stopped idle) reach it when it starts again;
+/// process state changes reach `subscribe_changes`; the folder is only scanned again on rescan, install, enable
+/// and remove, not on every request.
+#[tokio::test]
+async fn test_host_stopped_process_gets_new_options_and_scan_is_cached() {
+    let temp = tempdir().unwrap();
+    let store = Store::open(temp.path().join("aura.db")).unwrap();
+    let paths = PluginPaths {
+        plugins_root: temp.path().join("plugins"),
+        data_root: temp.path().join("data"),
+        cache_root: temp.path().join("cache"),
+    };
+    fs::create_dir_all(&paths.plugins_root).unwrap();
+    let plugins_root = paths.plugins_root.clone();
+
+    let echo_bin_bytes = fs::read(echo_plugin_path()).expect("read echo binary");
+    let manifest_toml = r#"
+api = 1
+
+[plugin]
+id = "test-echo"
+name = "Test Echo"
+version = "1.0.0"
+
+[run.default]
+command = "bin/echo"
+
+[[options]]
+key = "greeting"
+type = "text"
+label = "Greeting"
+default = "Hi"
+"#;
+    let zip_path = temp.path().join("echo.zip");
+    create_test_zip(&zip_path, &[("plugin.toml", manifest_toml.as_bytes()), ("bin/echo", &echo_bin_bytes)]);
+
+    let host = PluginHost::new(paths, store);
+    let mut changes = host.subscribe_changes();
+    host.install_zip(&zip_path).await.expect("install_zip");
+    host.set_enabled("test-echo", true).await.expect("enable");
+
+    // Starting the process is a state change.
+    host.request("test-echo", "echo", json!({}), None).await.expect("start");
+    let changed = tokio::time::timeout(std::time::Duration::from_secs(5), changes.recv()).await;
+    assert_eq!(changed.expect("a change within 5 s").expect("recv"), "test-echo");
+
+    // Crash it: the process is down but still known to the host.
+    let _ = host.request("test-echo", "crash", json!({}), None).await;
+    assert_ne!(host.list()[0].state, PluginStatus::Running);
+
+    // Change an option while it's down, then start it again: initialize must carry the new value.
+    let mut new_opts = HashMap::new();
+    new_opts.insert("greeting".to_string(), json!("Howdy"));
+    host.set_options("test-echo", &new_opts).await.expect("set_options while stopped");
+    let got = host.request("test-echo", "options", json!({}), None).await.expect("options after restart");
+    assert_eq!(got.get("greeting"), Some(&json!("Howdy")), "restarted plugin got {got}");
+
+    // A hand edit of plugin.toml isn't seen until a rescan (no scan per request)...
+    let manifest_path = plugins_root.join("test-echo").join("plugin.toml");
+    let edited = fs::read_to_string(&manifest_path).unwrap().replace("Test Echo", "Test Echo Edited");
+    fs::write(&manifest_path, edited).unwrap();
+    assert_eq!(host.list()[0].name, "Test Echo");
+    // ...and after one, the changed plugin is off again.
+    host.rescan().await.expect("rescan");
+    let after = &host.list()[0];
+    assert_eq!(after.name, "Test Echo Edited");
+    assert_eq!(after.state, PluginStatus::Off);
+
+    host.stop_all().await;
+}

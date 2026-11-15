@@ -75,6 +75,7 @@ pub fn run() {
         session_results: Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new())),
         plugin_host: Arc::clone(&plugin_host),
     };
+    let mut plugin_changes = plugin_host.subscribe_changes();
 
     let is_headless = window::is_headless();
     #[cfg(debug_assertions)]
@@ -140,6 +141,16 @@ pub fn run() {
             let bg_handle = handle.clone();
             tauri::async_runtime::spawn(async move {
                 commands::library::run_background_scan(bg_handle).await;
+            });
+
+            // A plugin's process started, crashed or stopped: send the list again so Settings shows its state.
+            let changes_handle = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                use tokio::sync::broadcast::error::RecvError;
+                while let Ok(_) | Err(RecvError::Lagged(_)) = plugin_changes.recv().await {
+                    let state = changes_handle.state::<state::AppState>();
+                    commands::plugins::emit_plugins_changed(&changes_handle, &state);
+                }
             });
 
             window::apply_window_mode(app.handle(), initial_settings.window_mode);

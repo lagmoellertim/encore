@@ -18,21 +18,46 @@ use crate::registry::{PluginInfo, PluginPaths, PluginRegistry, PluginStatus, Reg
 pub struct PluginHost {
     registry: PluginRegistry,
     processes: Arc<Mutex<HashMap<String, PluginProcess>>>,
+    /// The last folder scan. doc-31: the host scans at start and on rescan; install, enable and remove refresh it.
+    /// Scanning reads every manifest and hashes every plugin program, so requests never trigger it.
+    scanned: Arc<Mutex<Option<Vec<PluginInfo>>>>,
+    /// A plugin's id whenever its process state changes, for `plugins_changed`.
+    changes: broadcast::Sender<String>,
 }
 
 impl PluginHost {
     pub fn new(paths: PluginPaths, store: karaoke_store::Store) -> Self {
-        Self {
-            registry: PluginRegistry::new(paths, store),
-            processes: Arc::new(Mutex::new(HashMap::new())),
-        }
+        Self::from_registry(PluginRegistry::new(paths, store))
     }
 
     pub fn from_registry(registry: PluginRegistry) -> Self {
+        let (changes, _) = broadcast::channel(64);
         Self {
             registry,
             processes: Arc::new(Mutex::new(HashMap::new())),
+            scanned: Arc::new(Mutex::new(None)),
+            changes,
         }
+    }
+
+    /// Gets a plugin's id each time its process starts, crashes or stops, so the app can send `plugins_changed`.
+    pub fn subscribe_changes(&self) -> broadcast::Receiver<String> {
+        self.changes.subscribe()
+    }
+
+    /// The cached scan, scanning first if there is none.
+    fn scanned(&self) -> Vec<PluginInfo> {
+        let mut cache = self.scanned.lock();
+        if cache.is_none() {
+            *cache = Some(self.registry.scan());
+        }
+        cache.as_ref().cloned().unwrap_or_default()
+    }
+
+    /// Scans the folder again (after install, enable, remove and rescan).
+    fn refresh(&self) {
+        let fresh = self.registry.scan();
+        *self.scanned.lock() = Some(fresh);
     }
 
     pub fn registry(&self) -> &PluginRegistry {
@@ -41,7 +66,7 @@ impl PluginHost {
 
     /// List all detected plugins, reflecting current process states.
     pub fn list(&self) -> Vec<PluginInfo> {
-        let mut plugins = self.registry.scan();
+        let mut plugins = self.scanned();
         let procs = self.processes.lock().clone();
 
         for plugin in &mut plugins {
@@ -68,11 +93,23 @@ impl PluginHost {
     }
 
     /// Rescan plugins folder and clean up any stopped processes that no longer exist.
-    pub fn rescan(&self) -> Result<(), RegistryError> {
-        let plugins = self.list();
-        let valid_ids: std::collections::HashSet<String> = plugins.into_iter().map(|p| p.id).collect();
-        let mut procs = self.processes.lock();
-        procs.retain(|id, p| valid_ids.contains(id) || p.is_running());
+    pub async fn rescan(&self) -> Result<(), RegistryError> {
+        self.refresh();
+        // A plugin that is no longer ready (changed by hand, its folder gone, now invalid) stops: doc-31, "Trust".
+        let ready: std::collections::HashSet<String> = self
+            .scanned()
+            .into_iter()
+            .filter(|p| matches!(p.state, PluginStatus::Ready | PluginStatus::Running))
+            .map(|p| p.id)
+            .collect();
+        let stopped: Vec<PluginProcess> = {
+            let mut procs = self.processes.lock();
+            let gone: Vec<String> = procs.keys().filter(|id| !ready.contains(*id)).cloned().collect();
+            gone.into_iter().filter_map(|id| procs.remove(&id)).collect()
+        };
+        for p in stopped {
+            let _ = p.stop().await;
+        }
         Ok(())
     }
 
@@ -96,7 +133,9 @@ impl PluginHost {
             let _ = p.stop().await;
         }
 
-        self.registry.install_zip(path)
+        let result = self.registry.install_zip(path);
+        self.refresh();
+        result
     }
 
     /// Remove a plugin, stopping its process first and deleting all its files & state.
@@ -109,7 +148,9 @@ impl PluginHost {
             let _ = p.stop().await;
         }
 
-        self.registry.remove(id)
+        let result = self.registry.remove(id);
+        self.refresh();
+        result
     }
 
     /// Turn a plugin on or off. Turning off stops its process.
@@ -124,7 +165,9 @@ impl PluginHost {
             }
         }
 
-        self.registry.set_enabled(id, on)
+        let result = self.registry.set_enabled(id, on);
+        self.refresh();
+        result
     }
 
     /// Retrieve frontend-formatted options (passwords masked to `{ set: bool }`).
@@ -151,16 +194,17 @@ impl PluginHost {
         };
 
         if let Some(p) = proc {
-            if p.is_running() {
-                let plugin_opts = self.registry.get_options_for_plugin(id)?;
-                let opts_val = serde_json::to_value(plugin_opts).unwrap_or_default();
-                if let Err(e) = p.apply_options(opts_val).await {
-                    let msg = match e {
-                        PluginError::Remote { message, .. } => message,
-                        other => other.to_string(),
-                    };
-                    return Err(OptionsError::general(msg));
-                }
+            let plugin_opts = self.registry.get_options_for_plugin(id)?;
+            let opts_val = serde_json::to_value(plugin_opts).unwrap_or_default();
+            if !p.is_running() {
+                // Stopped (idle or crashed) but kept: its next start must send the new values in `initialize`.
+                p.set_options(opts_val);
+            } else if let Err(e) = p.apply_options(opts_val).await {
+                let msg = match e {
+                    PluginError::Remote { message, .. } => message,
+                    other => other.to_string(),
+                };
+                return Err(OptionsError::general(msg));
             }
         }
 
@@ -257,6 +301,7 @@ impl PluginHost {
             let mut config = ProcessConfig::new(id, cmd, plugin_dir, data_dir, cache_dir);
             let stored_opts = self.registry.get_options_for_plugin(id).unwrap_or_default();
             config.options = serde_json::to_value(stored_opts).unwrap_or_default();
+            config.state_changed = Some(self.changes.clone());
             config.password_keys = manifest
                 .options
                 .iter()
@@ -299,6 +344,7 @@ impl PluginHost {
             .filter(|o| o.r#type == OptionType::Password)
             .map(|o| o.key.clone())
             .collect();
+        config.state_changed = Some(self.changes.clone());
 
         Ok(config)
     }

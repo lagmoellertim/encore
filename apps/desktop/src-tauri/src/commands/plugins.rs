@@ -77,13 +77,14 @@ pub fn plugins_list(state: State<'_, AppState>) -> Result<Vec<PluginInfo>, AppEr
 
 #[tauri::command]
 #[specta::specta]
-pub fn plugins_rescan(
+pub async fn plugins_rescan(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Vec<PluginInfo>, AppError> {
     state
         .plugin_host
         .rescan()
+        .await
         .map_err(|e| AppError::internal(e.to_string()))?;
 
     let mut list = state.plugin_host.list();

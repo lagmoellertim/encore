@@ -103,6 +103,9 @@ pub struct ProcessConfig {
     pub platform_arch: String,
     pub locale: String,
     pub timeouts: ProcessTimeouts,
+    /// Gets this plugin's id whenever its process state changes (started, crashed, stopped), so the app can
+    /// tell the frontend (`plugins_changed`). None in tests that don't listen.
+    pub state_changed: Option<broadcast::Sender<String>>,
 }
 
 impl ProcessConfig {
@@ -129,6 +132,7 @@ impl ProcessConfig {
             platform_arch: std::env::consts::ARCH.to_string(),
             locale: "en-US".to_string(),
             timeouts: ProcessTimeouts::default(),
+            state_changed: None,
         }
     }
 }
@@ -214,6 +218,16 @@ impl ActiveHandle {
     }
 }
 
+/// Sets the process state and, when it changed, tells whoever listens to `config.state_changed`.
+fn set_state(inner: &mut Inner, state: ProcessState) {
+    if inner.state != state {
+        inner.state = state;
+        if let Some(tx) = &inner.config.state_changed {
+            let _ = tx.send(inner.config.plugin_id.clone());
+        }
+    }
+}
+
 struct Inner {
     config: ProcessConfig,
     state: ProcessState,
@@ -288,7 +302,7 @@ impl PluginProcess {
     pub fn reset(&self) {
         let mut inner = self.inner.lock().unwrap();
         inner.crash_history.clear();
-        inner.state = ProcessState::Ready;
+        set_state(&mut inner, ProcessState::Ready);
     }
 
     pub async fn stop(&self) -> Result<(), PluginError> {
@@ -313,7 +327,7 @@ impl PluginProcess {
 
             let mut inner = self.inner.lock().unwrap();
             if inner.state == ProcessState::Running {
-                inner.state = ProcessState::Ready;
+                set_state(&mut inner, ProcessState::Ready);
             }
         }
         Ok(())
@@ -406,7 +420,7 @@ impl PluginProcess {
             let crash_window = inner.config.timeouts.crash_window;
             inner.crash_history.retain(|ts| now.duration_since(*ts) <= crash_window);
             if inner.crash_history.len() >= inner.config.timeouts.crash_limit {
-                inner.state = ProcessState::Error("Stopped working".to_string());
+                set_state(&mut inner, ProcessState::Error("Stopped working".to_string()));
                 return Err(PluginError::Unavailable("Stopped working".to_string()));
             }
 
@@ -429,7 +443,7 @@ impl PluginProcess {
             Err(e) => {
                 tracing::error!("Failed to spawn plugin '{}': {e}", config.plugin_id);
                 let mut inner = self.inner.lock().unwrap();
-                inner.state = ProcessState::Unavailable("Didn't start".to_string());
+                set_state(&mut inner, ProcessState::Unavailable("Didn't start".to_string()));
                 return Err(PluginError::Unavailable("Didn't start".to_string()));
             }
         };
@@ -527,9 +541,9 @@ impl PluginProcess {
                     inner.crash_history.push(now);
 
                     if inner.crash_history.len() >= inner.config.timeouts.crash_limit {
-                        inner.state = ProcessState::Error("Stopped working".to_string());
+                        set_state(&mut inner, ProcessState::Error("Stopped working".to_string()));
                     } else {
-                        inner.state = ProcessState::Ready;
+                        set_state(&mut inner, ProcessState::Ready);
                     }
                 }
 
@@ -565,7 +579,7 @@ impl PluginProcess {
 
         if stdin_tx.send(init_msg).await.is_err() {
             let mut inner = self.inner.lock().unwrap();
-            inner.state = ProcessState::Unavailable("Didn't start".to_string());
+            set_state(&mut inner, ProcessState::Unavailable("Didn't start".to_string()));
             return Err(PluginError::Unavailable("Didn't start".to_string()));
         }
 
@@ -579,7 +593,7 @@ impl PluginProcess {
                         kill_child(&mut c).await;
                     }
                     let mut inner = self.inner.lock().unwrap();
-                    inner.state = ProcessState::Unavailable("Made for a different version of the app".to_string());
+                    set_state(&mut inner, ProcessState::Unavailable("Made for a different version of the app".to_string()));
                     return Err(PluginError::Unavailable("Made for a different version of the app".to_string()));
                 }
             }
@@ -590,12 +604,12 @@ impl PluginProcess {
                     kill_child(&mut c).await;
                 }
                 let mut inner = self.inner.lock().unwrap();
-                inner.state = ProcessState::Unavailable("Didn't start".to_string());
+                set_state(&mut inner, ProcessState::Unavailable("Didn't start".to_string()));
                 return Err(PluginError::Unavailable("Didn't start".to_string()));
             }
             Ok(Err(_oneshot_closed)) => {
                 let mut inner = self.inner.lock().unwrap();
-                inner.state = ProcessState::Unavailable("Didn't start".to_string());
+                set_state(&mut inner, ProcessState::Unavailable("Didn't start".to_string()));
                 return Err(PluginError::Unavailable("Didn't start".to_string()));
             }
             Err(_timeout) => {
@@ -605,7 +619,7 @@ impl PluginProcess {
                     kill_child(&mut c).await;
                 }
                 let mut inner = self.inner.lock().unwrap();
-                inner.state = ProcessState::Unavailable("Didn't start".to_string());
+                set_state(&mut inner, ProcessState::Unavailable("Didn't start".to_string()));
                 return Err(PluginError::Unavailable("Didn't start".to_string()));
             }
         }
@@ -622,7 +636,7 @@ impl PluginProcess {
         {
             let mut inner = self.inner.lock().unwrap();
             inner.active = Some(Arc::clone(&handle));
-            inner.state = ProcessState::Running;
+            set_state(&mut inner, ProcessState::Running);
         }
 
         let idle_timeout = config.timeouts.idle_timeout;
@@ -661,7 +675,7 @@ impl PluginProcess {
                             let mut inner = inner_arc.lock().unwrap();
                             inner.active = None;
                             if inner.state == ProcessState::Running {
-                                inner.state = ProcessState::Ready;
+                                set_state(&mut inner, ProcessState::Ready);
                             }
                         }
                         break;
