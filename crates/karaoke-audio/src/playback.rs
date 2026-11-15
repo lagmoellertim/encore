@@ -57,6 +57,28 @@ pub fn open_audio_stream<P: AsRef<Path>>(path: P) -> Result<StreamingAudio> {
     open_audio_stream_with_pitch(path, 0)
 }
 
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppendPhase {
+    Copy,
+    Swap,
+}
+
+#[cfg(test)]
+type AppendHook = Box<dyn Fn(&parking_lot::RwLock<Vec<f32>>, AppendPhase) + Send + Sync + 'static>;
+#[cfg(test)]
+static APPEND_HOOK: parking_lot::Mutex<Option<AppendHook>> = parking_lot::Mutex::new(None);
+
+#[cfg(test)]
+pub fn set_append_samples_hook<F: Fn(&parking_lot::RwLock<Vec<f32>>, AppendPhase) + Send + Sync + 'static>(hook: F) {
+    *APPEND_HOOK.lock() = Some(Box::new(hook));
+}
+
+#[cfg(test)]
+pub fn clear_append_samples_hook() {
+    *APPEND_HOOK.lock() = None;
+}
+
 /// Appends interleaved samples to a stream's sample storage without reallocating under the write lock.
 /// Returns the new total frame count (samples / 2).
 ///
@@ -96,6 +118,10 @@ pub fn append_samples(store: &parking_lot::RwLock<Vec<f32>>, data: &[f32]) -> us
     let mut new_vec = Vec::with_capacity(new_cap);
     {
         let r = store.read();
+        #[cfg(test)]
+        if let Some(ref hook) = *APPEND_HOOK.lock() {
+            hook(store, AppendPhase::Copy);
+        }
         let copy_len = r.len().min(cur_len);
         unsafe {
             new_vec.set_len(copy_len);
@@ -109,10 +135,17 @@ pub fn append_samples(store: &parking_lot::RwLock<Vec<f32>>, data: &[f32]) -> us
     }
 
     let mut lock = store.write();
+    #[cfg(test)]
+    if let Some(ref hook) = *APPEND_HOOK.lock() {
+        hook(store, AppendPhase::Swap);
+    }
     std::mem::swap(&mut *lock, &mut new_vec);
     let frames = lock.len() / 2;
     drop(lock);
-    drop(new_vec); // Old vector deallocated outside the write lock without thread spawn overhead
+
+    if let Err(crate::rt_drop::Garbage::Samples(old)) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Samples(new_vec)) {
+        drop(old);
+    }
 
     frames
 }
@@ -1487,7 +1520,8 @@ mod tests {
 
     #[test]
     fn test_append_samples_past_capacity_never_stalls_reader() {
-        use std::time::Duration;
+        static TEST_MUTEX: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+        let _test_guard = TEST_MUTEX.lock();
 
         let total_samples = 5 * 60 * 48_000 * 2;
         let chunk_size = 16 * 1024;
@@ -1499,40 +1533,52 @@ mod tests {
         let done_clone = Arc::clone(&done);
         let reader_store = Arc::clone(&store);
 
-        let samples_atomic = Arc::new(AtomicUsize::new(0));
-        let samples_atomic_clone = Arc::clone(&samples_atomic);
+        let copy_count = Arc::new(AtomicUsize::new(0));
+        let copy_count_clone = Arc::clone(&copy_count);
+        let swap_count = Arc::new(AtomicUsize::new(0));
+        let swap_count_clone = Arc::clone(&swap_count);
+
+        let copy_write_locked = Arc::new(AtomicBool::new(false));
+        let copy_write_locked_clone = Arc::clone(&copy_write_locked);
+        let copy_can_read = Arc::new(AtomicBool::new(true));
+        let copy_can_read_clone = Arc::clone(&copy_can_read);
+
+        let swap_write_locked = Arc::new(AtomicBool::new(true));
+        let swap_write_locked_clone = Arc::clone(&swap_write_locked);
+        let swap_cannot_read = Arc::new(AtomicBool::new(true));
+        let swap_cannot_read_clone = Arc::clone(&swap_cannot_read);
+
+        set_append_samples_hook(move |s, phase| match phase {
+            AppendPhase::Copy => {
+                copy_count_clone.fetch_add(1, Ordering::Relaxed);
+                if s.is_locked_exclusive() {
+                    copy_write_locked_clone.store(true, Ordering::Relaxed);
+                }
+                if s.try_read().is_none() {
+                    copy_can_read_clone.store(false, Ordering::Relaxed);
+                }
+            }
+            AppendPhase::Swap => {
+                swap_count_clone.fetch_add(1, Ordering::Relaxed);
+                if !s.is_locked_exclusive() {
+                    swap_write_locked_clone.store(false, Ordering::Relaxed);
+                }
+                if s.try_read().is_some() {
+                    swap_cannot_read_clone.store(false, Ordering::Relaxed);
+                }
+            }
+        });
 
         let reader = std::thread::spawn(move || {
             let mut reads = 0;
-            let mut jitter_timeouts = 0;
             while !done_clone.load(Ordering::Relaxed) {
-                let lock = match reader_store.try_read_for(Duration::from_millis(1)) {
-                    Some(guard) => guard,
-                    None => {
-                        // Under high CPU load during `cargo test --workspace`, thread preemption
-                        // can cause try_read_for(1ms) to occasionally exceed 1 ms if the reader or
-                        // writer thread is descheduled by the OS while holding or waiting for the lock.
-                        // Retry with a real-time buffer deadline (10 ms, matching 512 samples @ 48kHz)
-                        // to verify this was transient OS scheduling jitter and not an allocation stall.
-                        jitter_timeouts += 1;
-                        match reader_store.try_read_for(Duration::from_millis(10)) {
-                            Some(guard) => guard,
-                            None => {
-                                let cur = samples_atomic_clone.load(Ordering::Relaxed);
-                                panic!(
-                                    "reader waited more than 10 ms for read lock at {} samples written",
-                                    cur
-                                );
-                            }
-                        }
-                    }
-                };
-                let _ = lock.last();
-                drop(lock);
-                reads += 1;
+                if let Some(guard) = reader_store.try_read() {
+                    let _ = guard.last();
+                    reads += 1;
+                }
                 std::thread::yield_now();
             }
-            (reads, jitter_timeouts)
+            reads
         });
 
         let mut samples_written = 0;
@@ -1542,21 +1588,43 @@ mod tests {
             for (idx, val) in chunk[..count].iter_mut().enumerate() {
                 *val = (samples_written + idx) as f32;
             }
-            samples_atomic.store(samples_written, Ordering::Relaxed);
             append_samples(&writer_store, &chunk[..count]);
             samples_written += count;
             std::thread::yield_now();
         }
 
         done.store(true, Ordering::Relaxed);
-        let (reads, jitter_timeouts) = reader.join().expect("reader thread panicked");
+        let reads = reader.join().expect("reader thread panicked");
+        clear_append_samples_hook();
 
-        assert!(reads > 10, "reader should have executed many reads during the writer loop");
         assert!(
-            jitter_timeouts <= reads / 10 + 5,
-            "too many reads ({}) exceeded 1 ms due to excessive lock contention (total reads: {})",
-            jitter_timeouts,
-            reads
+            copy_count.load(Ordering::Relaxed) > 0,
+            "slow path copy hook should have been called"
+        );
+        assert_eq!(
+            copy_count.load(Ordering::Relaxed),
+            swap_count.load(Ordering::Relaxed),
+            "copy and swap hooks must be called in pairs"
+        );
+        assert!(
+            !copy_write_locked.load(Ordering::Relaxed),
+            "store write lock must NOT be held while large copy runs"
+        );
+        assert!(
+            copy_can_read.load(Ordering::Relaxed),
+            "readers must be able to acquire read lock during slow path copy"
+        );
+        assert!(
+            swap_write_locked.load(Ordering::Relaxed),
+            "store write lock must be held during swap"
+        );
+        assert!(
+            swap_cannot_read.load(Ordering::Relaxed),
+            "exclusive lock must prevent readers during swap"
+        );
+        assert!(
+            reads > 0,
+            "concurrent reader should perform successful reads without stalling"
         );
 
         let final_data = store.read();

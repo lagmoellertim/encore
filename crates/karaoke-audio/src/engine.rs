@@ -471,6 +471,21 @@ impl Drop for PreviewSlot {
     }
 }
 
+#[cfg(test)]
+type PreviewSlotBuildHook = Box<dyn Fn() + Send + Sync + 'static>;
+#[cfg(test)]
+static PREVIEW_SLOT_BUILD_HOOK: parking_lot::Mutex<Option<PreviewSlotBuildHook>> = parking_lot::Mutex::new(None);
+
+#[cfg(test)]
+pub fn set_preview_slot_build_hook<F: Fn() + Send + Sync + 'static>(hook: F) {
+    *PREVIEW_SLOT_BUILD_HOOK.lock() = Some(Box::new(hook));
+}
+
+#[cfg(test)]
+pub fn clear_preview_slot_build_hook() {
+    *PREVIEW_SLOT_BUILD_HOOK.lock() = None;
+}
+
 impl PreviewSlot {
     /// A preview of audio that is still being decoded, stopped through `cancel_worker`.
     fn streaming(
@@ -508,6 +523,11 @@ impl PreviewSlot {
         out_sample_rate: u32,
         vocal_gain: Arc<AtomicU32>,
     ) -> Self {
+        #[cfg(test)]
+        if let Some(ref hook) = *PREVIEW_SLOT_BUILD_HOOK.lock() {
+            hook();
+        }
+
         let sample_rate = source.backing.sample_rate;
         let total_frames = source.backing.samples.len() / 2;
         let start_frame = source_start_frame.min(total_frames);
@@ -2508,6 +2528,7 @@ impl Drop for AudioEngine {
 
 impl AudioEngine {
     pub fn new_offline(output_sample_rate: u32, app_data_dir: Option<&Path>) -> Arc<Self> {
+        crate::rt_drop::init();
         let is_muted = std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
             || std::env::args().any(|a| a == "--no-audio" || a == "--mute");
         let initial_master_gain: f32 = if is_muted { 0.0 } else { 1.0 };
@@ -2553,6 +2574,7 @@ impl AudioEngine {
     }
 
     pub fn new(app_data_dir: Option<&Path>) -> Result<Arc<Self>> {
+        crate::rt_drop::init();
         let is_muted = std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
             || std::env::args().any(|a| a == "--no-audio" || a == "--mute");
         let initial_master_gain: f32 = if is_muted { 0.0 } else { 1.0 };
@@ -4000,10 +4022,23 @@ mod tests {
     }
 
     #[test]
+    fn test_rt_drop_worker_running_before_first_render() {
+        let _guard = RT_DROP_TEST_MUTEX.lock();
+        let engine = AudioEngine::new_offline(48000, None);
+        assert!(
+            crate::rt_drop::is_initialized(),
+            "rt_drop worker must be running immediately upon engine creation, before any render"
+        );
+        let mut buf = [0.0f32; 256 * 2];
+        engine.render_samples(&mut buf);
+    }
+
+    #[test]
     fn test_preview_set_key_does_not_hold_lock_while_building() {
+        let _guard = RT_DROP_TEST_MUTEX.lock();
         let engine = AudioEngine::new_offline(48000, None);
         let sample_rate = 48000;
-        let num_frames = sample_rate * 60; // 60 seconds so it doesn't drain before key change
+        let num_frames = sample_rate * 2;
         let mut sine_samples = Vec::with_capacity(num_frames * 2);
         for i in 0..num_frames {
             let t = i as f32 / sample_rate as f32;
@@ -4023,47 +4058,36 @@ mod tests {
         let generation = engine.inner.preview_generation.load(Ordering::SeqCst);
         engine.install_preview(source, generation, 0.0, 0, None);
 
-        let running = Arc::new(AtomicBool::new(true));
-        let running_clone = Arc::clone(&running);
-        let key_changing = Arc::new(AtomicBool::new(false));
-        let key_changing_clone = Arc::clone(&key_changing);
-        let engine_clone = engine.clone();
+        let engine_clone = Arc::clone(&engine);
+        let hook_called = Arc::new(AtomicBool::new(false));
+        let hook_called_clone = Arc::clone(&hook_called);
+        let lock_acquired = Arc::new(AtomicBool::new(false));
+        let lock_acquired_clone = Arc::clone(&lock_acquired);
 
-        let render_thread = std::thread::spawn(move || {
-            let mut buf = [0.0f32; 256 * 2];
-            let mut max_wait = std::time::Duration::ZERO;
-            let mut count = 0;
-            while running_clone.load(Ordering::Relaxed) {
-                let t0 = std::time::Instant::now();
-                engine_clone.render_samples(&mut buf);
-                let elapsed = t0.elapsed();
-                if key_changing_clone.load(Ordering::Relaxed) && elapsed > max_wait {
-                    max_wait = elapsed;
-                }
-                count += 1;
-                std::thread::sleep(std::time::Duration::from_millis(1));
+        set_preview_slot_build_hook(move || {
+            hook_called_clone.store(true, Ordering::SeqCst);
+            if engine_clone.inner.preview_state.try_lock().is_some() {
+                lock_acquired_clone.store(true, Ordering::SeqCst);
             }
-            (max_wait, count)
         });
 
-        // Let render thread run a few cycles
-        std::thread::sleep(std::time::Duration::from_millis(10));
-
-        // Change the key: building the pitch shifter slot takes several ms
-        key_changing.store(true, Ordering::SeqCst);
         engine.preview_set_key(2).expect("preview_set_key failed");
-        key_changing.store(false, Ordering::SeqCst);
+        clear_preview_slot_build_hook();
 
-        // Let render thread continue
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        running.store(false, Ordering::Relaxed);
-
-        let (max_wait, count) = render_thread.join().expect("render thread panicked");
-        assert!(count > 10, "render thread should have rendered multiple buffers");
         assert!(
-            max_wait < std::time::Duration::from_millis(2),
-            "render thread waited {:?} (must be < 2 ms) during preview key change",
-            max_wait
+            hook_called.load(Ordering::SeqCst),
+            "PreviewSlot build hook should have been called during preview_set_key"
+        );
+        assert!(
+            lock_acquired.load(Ordering::SeqCst),
+            "preview_state must be unlocked while PreviewSlot::new runs"
+        );
+
+        let mut buf = [0.0f32; 256 * 2];
+        engine.render_samples(&mut buf);
+        assert!(
+            buf.iter().any(|&s| s.abs() > 0.0),
+            "engine should render samples after preview key change"
         );
     }
 
