@@ -488,8 +488,8 @@ impl PreviewSlot {
             };
 
             let mut sync_shifter = crate::pitch_shift::Synchronized4ChPitchShifter::new(sample_rate, clamped_st);
-            let mut init_b_shifted = Vec::with_capacity(prime_samples);
-            let mut init_v_shifted = Some(Vec::with_capacity(prime_samples));
+            let mut init_b_shifted = Vec::with_capacity(rem_b_frames * 2);
+            let mut init_v_shifted = Some(Vec::with_capacity(v_slice.len()));
 
             sync_shifter.process_interleaved_4ch(
                 init_b_slice,
@@ -553,18 +553,12 @@ impl PreviewSlot {
                         sync_shifter.process_interleaved_4ch(b_slice, Some(v_slice), &mut b_out, &mut v_out);
 
                         if !b_out.is_empty() {
-                            let mut lock_b = b_samples_bg.write();
-                            lock_b.extend_from_slice(&b_out);
-                            let new_b = lock_b.len() / 2;
-                            drop(lock_b);
+                            let new_b = crate::playback::append_samples(&b_samples_bg, &b_out);
                             b_decoded_bg.store(new_b, Ordering::Release);
                         }
                         if let Some(ref vo) = v_out {
                             if !vo.is_empty() {
-                                let mut lock_v = v_samples_bg.write();
-                                lock_v.extend_from_slice(vo);
-                                let new_v = lock_v.len() / 2;
-                                drop(lock_v);
+                                let new_v = crate::playback::append_samples(&v_samples_bg, vo);
                                 v_decoded_bg.store(new_v, Ordering::Release);
                             }
                         }
@@ -582,19 +576,13 @@ impl PreviewSlot {
                     sync_shifter.flush_interleaved_4ch(&mut b_out, &mut v_out);
 
                     if !b_out.is_empty() {
-                        let mut lock_b = b_samples_bg.write();
-                        lock_b.extend_from_slice(&b_out);
-                        let final_b = lock_b.len() / 2;
-                        drop(lock_b);
+                        let final_b = crate::playback::append_samples(&b_samples_bg, &b_out);
                         b_decoded_bg.store(final_b, Ordering::Release);
                         b_total_bg.store(final_b, Ordering::Release);
                     }
                     if let Some(ref vo) = v_out {
                         if !vo.is_empty() {
-                            let mut lock_v = v_samples_bg.write();
-                            lock_v.extend_from_slice(vo);
-                            let final_v = lock_v.len() / 2;
-                            drop(lock_v);
+                            let final_v = crate::playback::append_samples(&v_samples_bg, vo);
                             v_decoded_bg.store(final_v, Ordering::Release);
                             v_total_bg.store(final_v, Ordering::Release);
                         }
@@ -638,7 +626,7 @@ impl PreviewSlot {
         } else {
             // Backing only
             let mut shifter = crate::pitch_shift::StreamingPitchShifter::new(sample_rate, clamped_st);
-            let mut init_b_shifted = Vec::with_capacity(prime_samples);
+            let mut init_b_shifted = Vec::with_capacity(rem_b_frames * 2);
             shifter.process_interleaved(init_b_slice, &mut init_b_shifted);
 
             let init_frames_b = init_b_shifted.len() / 2;
@@ -665,10 +653,7 @@ impl PreviewSlot {
                         b_out.clear();
                         shifter.process_interleaved(chunk, &mut b_out);
                         if !b_out.is_empty() {
-                            let mut lock = b_samples_bg.write();
-                            lock.extend_from_slice(&b_out);
-                            let new_total = lock.len() / 2;
-                            drop(lock);
+                            let new_total = crate::playback::append_samples(&b_samples_bg, &b_out);
                             b_decoded_bg.store(new_total, Ordering::Release);
                         }
                     }
@@ -680,10 +665,7 @@ impl PreviewSlot {
                     b_out.clear();
                     shifter.flush_interleaved(&mut b_out);
                     if !b_out.is_empty() {
-                        let mut lock = b_samples_bg.write();
-                        lock.extend_from_slice(&b_out);
-                        let final_total = lock.len() / 2;
-                        drop(lock);
+                        let final_total = crate::playback::append_samples(&b_samples_bg, &b_out);
                         b_decoded_bg.store(final_total, Ordering::Release);
                         b_total_bg.store(final_total, Ordering::Release);
                     }
@@ -729,69 +711,83 @@ impl PreviewSlot {
         idx >= b_frames && b_finished
     }
 
-    pub fn render_frame(&mut self, out_sample_rate: u32) -> (f32, f32) {
+    pub fn render_block(&mut self, out_sample_rate: u32, out: &mut [f32]) {
+        let num_frames = out.len() / 2;
+        if num_frames == 0 {
+            return;
+        }
+
         let step = self.sample_rate as f64 / out_sample_rate as f64;
-        let pos = self.read_pos;
-        let idx0 = pos.floor() as usize;
-        let frac = (pos - idx0 as f64) as f32;
+        let vocal_gain = f32::from_bits(self.vocal_gain.load(Ordering::Relaxed));
 
         let b_lock = self.backing.samples.read();
         let b_frames = self.backing.decoded_frames.load(Ordering::Relaxed);
 
-        let (b_l, b_r) = if idx0 < b_frames {
-            let idx1 = (idx0 + 1).min(b_frames.saturating_sub(1));
-            let l0 = b_lock.get(idx0 * 2).copied().unwrap_or(0.0);
-            let r0 = b_lock.get(idx0 * 2 + 1).copied().unwrap_or(l0);
-            let l1 = b_lock.get(idx1 * 2).copied().unwrap_or(l0);
-            let r1 = b_lock.get(idx1 * 2 + 1).copied().unwrap_or(r0);
-            (l0 * (1.0 - frac) + l1 * frac, r0 * (1.0 - frac) + r1 * frac)
-        } else {
-            (0.0, 0.0)
-        };
-        drop(b_lock);
+        let v_guard = self.vocals.as_ref().map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
 
-        let (v_l, v_r) = if let Some(ref v) = self.vocals {
-            let v_lock = v.samples.read();
-            let v_frames = v.decoded_frames.load(Ordering::Relaxed);
-            if idx0 < v_frames {
-                let idx1 = (idx0 + 1).min(v_frames.saturating_sub(1));
-                let l0 = v_lock.get(idx0 * 2).copied().unwrap_or(0.0);
-                let r0 = v_lock.get(idx0 * 2 + 1).copied().unwrap_or(l0);
-                let l1 = v_lock.get(idx1 * 2).copied().unwrap_or(l0);
-                let r1 = v_lock.get(idx1 * 2 + 1).copied().unwrap_or(r0);
+        for i in 0..num_frames {
+            let pos = self.read_pos;
+            let idx0 = pos.floor() as usize;
+            let frac = (pos - idx0 as f64) as f32;
+
+            let (b_l, b_r) = if idx0 < b_frames {
+                let idx1 = (idx0 + 1).min(b_frames.saturating_sub(1));
+                let l0 = b_lock.get(idx0 * 2).copied().unwrap_or(0.0);
+                let r0 = b_lock.get(idx0 * 2 + 1).copied().unwrap_or(l0);
+                let l1 = b_lock.get(idx1 * 2).copied().unwrap_or(l0);
+                let r1 = b_lock.get(idx1 * 2 + 1).copied().unwrap_or(r0);
                 (l0 * (1.0 - frac) + l1 * frac, r0 * (1.0 - frac) + r1 * frac)
             } else {
                 (0.0, 0.0)
-            }
-        } else {
-            (0.0, 0.0)
-        };
+            };
 
-        self.read_pos += step;
-
-        let mut mult = 1.0f32;
-
-        // 1. Fade-in calculation
-        if self.fade_in_remaining > 0 && self.fade_in_total > 0 {
-            mult *= 1.0 - (self.fade_in_remaining as f32 / self.fade_in_total as f32);
-            self.fade_in_remaining = self.fade_in_remaining.saturating_sub(1);
-        }
-
-        // 2. Fade-out calculation
-        if let Some(ref mut rem) = self.fade_out_remaining {
-            if *rem > 0 && self.fade_out_total > 0 {
-                mult *= *rem as f32 / self.fade_out_total as f32;
-                *rem = rem.saturating_sub(1);
+            let (v_l, v_r) = if let Some((ref v_lock, v_frames)) = v_guard {
+                if idx0 < v_frames {
+                    let idx1 = (idx0 + 1).min(v_frames.saturating_sub(1));
+                    let l0 = v_lock.get(idx0 * 2).copied().unwrap_or(0.0);
+                    let r0 = v_lock.get(idx0 * 2 + 1).copied().unwrap_or(l0);
+                    let l1 = v_lock.get(idx1 * 2).copied().unwrap_or(l0);
+                    let r1 = v_lock.get(idx1 * 2 + 1).copied().unwrap_or(r0);
+                    (l0 * (1.0 - frac) + l1 * frac, r0 * (1.0 - frac) + r1 * frac)
+                } else {
+                    (0.0, 0.0)
+                }
             } else {
-                mult = 0.0;
+                (0.0, 0.0)
+            };
+
+            self.read_pos += step;
+
+            let mut mult = 1.0f32;
+
+            // 1. Fade-in calculation
+            if self.fade_in_remaining > 0 && self.fade_in_total > 0 {
+                mult *= 1.0 - (self.fade_in_remaining as f32 / self.fade_in_total as f32);
+                self.fade_in_remaining = self.fade_in_remaining.saturating_sub(1);
             }
+
+            // 2. Fade-out calculation
+            if let Some(ref mut rem) = self.fade_out_remaining {
+                if *rem > 0 && self.fade_out_total > 0 {
+                    mult *= *rem as f32 / self.fade_out_total as f32;
+                    *rem = rem.saturating_sub(1);
+                } else {
+                    mult = 0.0;
+                }
+            }
+
+            let l = (b_l + v_l * vocal_gain) * mult;
+            let r = (b_r + v_r * vocal_gain) * mult;
+
+            out[i * 2] += l;
+            out[i * 2 + 1] += r;
         }
+    }
 
-        let vocal_gain = f32::from_bits(self.vocal_gain.load(Ordering::Relaxed));
-        let l = (b_l + v_l * vocal_gain) * mult;
-        let r = (b_r + v_r * vocal_gain) * mult;
-
-        (l, r)
+    pub fn render_frame(&mut self, out_sample_rate: u32) -> (f32, f32) {
+        let mut buf = [0.0f32; 2];
+        self.render_block(out_sample_rate, &mut buf);
+        (buf[0], buf[1])
     }
 }
 
@@ -802,6 +798,7 @@ pub struct PreviewState {
     pub vocal_gain: Arc<AtomicU32>,
     pub current: Option<PreviewSlot>,
     pub crossfade: Option<PreviewSlot>,
+    pub pending_garbage: Vec<crate::rt_drop::Garbage>,
 }
 
 impl PreviewState {
@@ -812,6 +809,7 @@ impl PreviewState {
             vocal_gain: Arc::new(AtomicU32::new(1.0f32.to_bits())),
             current: None,
             crossfade: None,
+            pending_garbage: Vec::new(),
         }
     }
 
@@ -860,7 +858,11 @@ impl PreviewState {
         if let Some(mut old) = self.current.take() {
             old.cancel_worker.store(true, Ordering::Relaxed);
             old.start_fade_out(out_sample_rate);
-            self.crossfade = Some(old);
+            if let Some(old_cf) = self.crossfade.replace(old) {
+                if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Slot(old_cf)) {
+                    self.pending_garbage.push(item);
+                }
+            }
         }
         self.source = source;
         self.stream_path = stream_path;
@@ -883,7 +885,11 @@ impl PreviewState {
             let current_source_frame = old.source_start_frame + old.read_pos.floor() as usize;
             old.cancel_worker.store(true, Ordering::Relaxed);
             old.start_fade_out(out_sample_rate);
-            self.crossfade = Some(old);
+            if let Some(old_cf) = self.crossfade.replace(old) {
+                if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Slot(old_cf)) {
+                    self.pending_garbage.push(item);
+                }
+            }
 
             let new_slot = PreviewSlot::new(
                 &source,
@@ -911,47 +917,71 @@ impl PreviewState {
         if let Some(mut curr) = self.current.take() {
             curr.cancel_worker.store(true, Ordering::Relaxed);
             curr.start_fade_out(out_sample_rate);
-            self.crossfade = Some(curr);
+            if let Some(old_cf) = self.crossfade.replace(curr) {
+                if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Slot(old_cf)) {
+                    self.pending_garbage.push(item);
+                }
+            }
         }
         self.source = None;
         self.stream_path = None;
     }
 
-    pub fn render_frame(&mut self, out_sample_rate: u32) -> (f32, f32) {
+    pub fn render_block(&mut self, out_sample_rate: u32, out: &mut [f32]) {
+        out.fill(0.0);
+
+        if !self.pending_garbage.is_empty() {
+            let mut remaining = Vec::new();
+            for item in self.pending_garbage.drain(..) {
+                if let Err(item) = crate::rt_drop::try_drop(item) {
+                    remaining.push(item);
+                }
+            }
+            self.pending_garbage = remaining;
+        }
+
         let mut cf_finished = false;
-        let (cf_l, cf_r) = if let Some(ref mut slot) = self.crossfade {
-            let out = slot.render_frame(out_sample_rate);
+        if let Some(ref mut slot) = self.crossfade {
+            slot.render_block(out_sample_rate, out);
             if slot.fade_out_remaining == Some(0) || slot.is_finished() {
                 cf_finished = true;
             }
-            out
-        } else {
-            (0.0, 0.0)
-        };
+        }
         if cf_finished {
-            self.crossfade = None;
+            let old = self.crossfade.take().unwrap();
+            if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Slot(old)) {
+                self.pending_garbage.push(item);
+            }
         }
 
         let mut cur_finished = false;
-        let (cur_l, cur_r) = if let Some(ref mut slot) = self.current {
-            let out = slot.render_frame(out_sample_rate);
+        if let Some(ref mut slot) = self.current {
+            slot.render_block(out_sample_rate, out);
             if slot.is_finished() {
                 cur_finished = true;
             }
-            out
-        } else {
-            (0.0, 0.0)
-        };
+        }
         if cur_finished {
-            self.current = None;
+            let old = self.current.take().unwrap();
+            if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Slot(old)) {
+                self.pending_garbage.push(item);
+            }
         }
 
         if self.current.is_none() && self.crossfade.is_none() {
-            self.source = None;
+            if let Some(src) = self.source.take() {
+                if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Source(src)) {
+                    self.pending_garbage.push(item);
+                }
+            }
             self.stream_path = None;
         }
+    }
 
-        (cf_l + cur_l, cf_r + cur_r)
+    pub fn render_frame(&mut self, out_sample_rate: u32) -> (f32, f32) {
+        let mut buf = [0.0f32; 2];
+        self.render_block(out_sample_rate, &mut buf);
+        (buf[0], buf[1])
     }
 }
 
@@ -1175,22 +1205,30 @@ impl MusicMixerState {
 
 pub struct MixerState {
     pub music: MusicMixerState,
+    pub preview_buf: Vec<f32>,
+    pub pending_garbage: Vec<crate::rt_drop::Garbage>,
 }
 
 impl MixerState {
     pub fn new() -> Self {
         Self {
             music: MusicMixerState::new(),
+            preview_buf: Vec::with_capacity(4096),
+            pending_garbage: Vec::new(),
         }
     }
 }
 
-fn read_session_frame(session: &SongSession, pos: f64) -> (f32, f32) {
+#[inline]
+fn sample_stream_locked(
+    b_lock: &[f32],
+    b_frames: usize,
+    v_guard: Option<(&[f32], usize)>,
+    vocal_gain: f32,
+    pos: f64,
+) -> (f32, f32) {
     let idx0 = pos.floor() as usize;
     let frac = (pos - idx0 as f64) as f32;
-
-    let b_lock = session.backing.samples.read();
-    let b_frames = session.backing.decoded_frames.load(Ordering::Relaxed);
 
     if idx0 < b_frames {
         let idx1 = (idx0 + 1).min(b_frames.saturating_sub(1));
@@ -1198,17 +1236,13 @@ fn read_session_frame(session: &SongSession, pos: f64) -> (f32, f32) {
         let b_r = b_lock.get(idx0 * 2 + 1).copied().unwrap_or(b_l);
         let b_l1 = b_lock.get(idx1 * 2).copied().unwrap_or(b_l);
         let b_r1 = b_lock.get(idx1 * 2 + 1).copied().unwrap_or(b_r);
-        drop(b_lock);
 
         let b_interp_l = b_l * (1.0 - frac) + b_l1 * frac;
         let b_interp_r = b_r * (1.0 - frac) + b_r1 * frac;
 
-        let vocal_gain = f32::from_bits(session.vocal_gain.load(Ordering::Relaxed));
         let b_gain = 1.0 - (vocal_gain * 0.3);
 
-        let (v_interp_l, v_interp_r) = if let Some(ref v) = session.vocals {
-            let v_lock = v.samples.read();
-            let v_frames = v.decoded_frames.load(Ordering::Relaxed);
+        let (v_interp_l, v_interp_r) = if let Some((v_lock, v_frames)) = v_guard {
             if idx0 < v_frames {
                 let v_idx1 = (idx0 + 1).min(v_frames.saturating_sub(1));
                 let vl0 = v_lock.get(idx0 * 2).copied().unwrap_or(0.0);
@@ -1230,6 +1264,15 @@ fn read_session_frame(session: &SongSession, pos: f64) -> (f32, f32) {
     } else {
         (0.0, 0.0)
     }
+}
+
+pub fn read_session_frame(session: &SongSession, pos: f64) -> (f32, f32) {
+    let b_lock = session.backing.samples.read();
+    let b_frames = session.backing.decoded_frames.load(Ordering::Relaxed);
+    let v_guard = session.vocals.as_ref().map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
+    let vocal_gain = f32::from_bits(session.vocal_gain.load(Ordering::Relaxed));
+    let v_info = v_guard.as_ref().map(|(l, f)| (&**l as &[f32], *f));
+    sample_stream_locked(&b_lock, b_frames, v_info, vocal_gain, pos)
 }
 
 #[cfg(debug_assertions)]
@@ -1379,6 +1422,17 @@ impl EngineInner {
 
         let mut mixer = self.mixer_state.lock();
 
+        // Retry any pending garbage from previous callbacks
+        if !mixer.pending_garbage.is_empty() {
+            let mut remaining = Vec::new();
+            for item in mixer.pending_garbage.drain(..) {
+                if let Err(item) = crate::rt_drop::try_drop(item) {
+                    remaining.push(item);
+                }
+            }
+            mixer.pending_garbage = remaining;
+        }
+
         // 1. Sync attached session with mixer.music.current_session
         let attached = self.song_session.lock().clone();
         let current_session_clone = mixer.music.current_session.clone();
@@ -1392,7 +1446,12 @@ impl EngineInner {
             (Some(outgoing), None) => {
                 // Session was detached
                 if mixer.music.is_silent() {
-                    mixer.music.current_session = None;
+                    let old_sess = mixer.music.current_session.take();
+                    if let Some(s) = old_sess {
+                        if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s)) {
+                            mixer.pending_garbage.push(item);
+                        }
+                    }
                     mixer.music.transition = SongTransition::None;
                 } else {
                     let mut outgoing_ramp = crate::dsp::Ramp::new(mixer.music.transport_ramp.value());
@@ -1430,7 +1489,12 @@ impl EngineInner {
                     let is_paused = !outgoing.is_playing.load(Ordering::Relaxed) || mixer.music.is_silent();
                     if is_paused {
                         // When paused, swap without a crossfade; the resume fade-in covers it.
-                        mixer.music.current_session = Some(Arc::clone(incoming));
+                        let old_sess = mixer.music.current_session.replace(Arc::clone(incoming));
+                        if let Some(s) = old_sess {
+                            if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s)) {
+                                mixer.pending_garbage.push(item);
+                            }
+                        }
                         mixer.music.transition = SongTransition::None;
                     } else {
                         // Key change while playing: 100 ms equal-power crossfade at same playhead
@@ -1521,6 +1585,10 @@ impl EngineInner {
 
         // 4. Prepare preview state
         let mut preview_guard = self.preview_state.lock();
+        if mixer.preview_buf.len() < num_frames * 2 {
+            mixer.preview_buf.resize(num_frames * 2, 0.0);
+        }
+        preview_guard.render_block(out_sample_rate, &mut mixer.preview_buf[..num_frames * 2]);
 
         // 5. Prepare SFX state
         let mut sfx_guard = self.sfx_state.lock();
@@ -1537,6 +1605,45 @@ impl EngineInner {
                 timestamp_sender: Some(req.timestamp_sender),
             });
         }
+
+        // Take stream locks ONCE per buffer for active music session
+        let is_session_active = mixer.music.current_session.as_ref().is_some_and(|s| {
+            s.is_playing.load(Ordering::Relaxed)
+                || mixer.music.is_fading_out_to_pause
+                || mixer.music.transport_ramp.value() > 0.0
+        });
+
+        let cur_session_arc = if is_session_active {
+            mixer.music.current_session.clone()
+        } else {
+            None
+        };
+
+        let cur_locks = cur_session_arc.as_ref().map(|s| {
+            let b_lock = s.backing.samples.read();
+            let b_frames = s.backing.decoded_frames.load(Ordering::Relaxed);
+            let v_guard = s.vocals.as_ref().map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
+            let vocal_gain = f32::from_bits(s.vocal_gain.load(Ordering::Relaxed));
+            let step = s.sample_rate as f64 / out_sample_rate as f64;
+            (b_lock, b_frames, v_guard, vocal_gain, step)
+        });
+
+        // Take stream locks ONCE per buffer for outgoing transition session
+        let outgoing_session_arc = match mixer.music.transition {
+            SongTransition::SongSwitch { ref outgoing, .. } | SongTransition::KeyChange { ref outgoing, .. } => {
+                Some(Arc::clone(outgoing))
+            }
+            SongTransition::None => None,
+        };
+
+        let outgoing_locks = outgoing_session_arc.as_ref().map(|outgoing| {
+            let b_lock = outgoing.backing.samples.read();
+            let b_frames = outgoing.backing.decoded_frames.load(Ordering::Relaxed);
+            let v_guard = outgoing.vocals.as_ref().map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
+            let vocal_gain = f32::from_bits(outgoing.vocal_gain.load(Ordering::Relaxed));
+            let step = outgoing.sample_rate as f64 / out_sample_rate as f64;
+            (b_lock, b_frames, v_guard, vocal_gain, step)
+        });
 
         for i in 0..num_frames {
             // --- A. Music Bus ---
@@ -1568,17 +1675,10 @@ impl EngineInner {
                 }
             };
 
-            let is_session_active = mixer.music.current_session.as_ref().is_some_and(|s| {
-                s.is_playing.load(Ordering::Relaxed)
-                    || mixer.music.is_fading_out_to_pause
-                    || mixer.music.transport_ramp.value() > 0.0
-            });
-
             let cur_pos = mixer.music.pos;
-            let (cur_l, cur_r) = if is_session_active {
-                let s = mixer.music.current_session.as_ref().unwrap();
-                let frame = read_session_frame(s, cur_pos);
-                let step = s.sample_rate as f64 / out_sample_rate as f64;
+            let (cur_l, cur_r) = if let Some((ref b_lock, b_frames, ref v_guard, vocal_gain, step)) = cur_locks {
+                let v_info = v_guard.as_ref().map(|(vl, vf)| (&**vl as &[f32], *vf));
+                let frame = sample_stream_locked(b_lock, b_frames, v_info, vocal_gain, cur_pos);
                 mixer.music.pos += step;
                 frame
             } else {
@@ -1590,21 +1690,31 @@ impl EngineInner {
                     cur_l * t_gain * seek_gain * music_gain,
                     cur_r * t_gain * seek_gain * music_gain,
                 ),
-                SongTransition::SongSwitch { ref outgoing, ref mut outgoing_pos, ref mut outgoing_ramp } => {
+                SongTransition::SongSwitch { ref mut outgoing_pos, ref mut outgoing_ramp, .. } => {
                     let out_gain = outgoing_ramp.next();
-                    let (out_l, out_r) = read_session_frame(outgoing, *outgoing_pos);
-                    let out_step = outgoing.sample_rate as f64 / out_sample_rate as f64;
-                    *outgoing_pos += out_step;
+                    let (out_l, out_r) = if let Some((ref b_lock, b_frames, ref v_guard, vocal_gain, step)) = outgoing_locks {
+                        let v_info = v_guard.as_ref().map(|(vl, vf)| (&**vl as &[f32], *vf));
+                        let frame = sample_stream_locked(b_lock, b_frames, v_info, vocal_gain, *outgoing_pos);
+                        *outgoing_pos += step;
+                        frame
+                    } else {
+                        (0.0, 0.0)
+                    };
                     (
                         (cur_l * t_gain * seek_gain + out_l * out_gain) * music_gain,
                         (cur_r * t_gain * seek_gain + out_r * out_gain) * music_gain,
                     )
                 }
-                SongTransition::KeyChange { ref outgoing, ref mut crossfade_ramp } => {
+                SongTransition::KeyChange { ref mut crossfade_ramp, .. } => {
                     let t = crossfade_ramp.next();
                     let gain_out = (t * std::f32::consts::FRAC_PI_2).cos();
                     let gain_in = (t * std::f32::consts::FRAC_PI_2).sin();
-                    let (out_l, out_r) = read_session_frame(outgoing, cur_pos);
+                    let (out_l, out_r) = if let Some((ref b_lock, b_frames, ref v_guard, vocal_gain, _)) = outgoing_locks {
+                        let v_info = v_guard.as_ref().map(|(vl, vf)| (&**vl as &[f32], *vf));
+                        sample_stream_locked(b_lock, b_frames, v_info, vocal_gain, cur_pos)
+                    } else {
+                        (0.0, 0.0)
+                    };
                     let blend_l = out_l * gain_out + cur_l * gain_in;
                     let blend_r = out_r * gain_out + cur_r * gain_in;
                     (
@@ -1615,9 +1725,8 @@ impl EngineInner {
             };
 
             // --- B. Preview Bus ---
-            let (prev_raw_l, prev_raw_r) = preview_guard.render_frame(out_sample_rate);
-            let prev_l = prev_raw_l * preview_gain;
-            let prev_r = prev_raw_r * preview_gain;
+            let prev_l = mixer.preview_buf[i * 2] * preview_gain;
+            let prev_r = mixer.preview_buf[i * 2 + 1] * preview_gain;
 
             // --- C. SFX Bus ---
             let (sfx_raw_l, sfx_raw_r) = if sfx_gain <= 0.0 { (0.0, 0.0) } else { sfx_guard.render_frame() };
@@ -1665,10 +1774,18 @@ impl EngineInner {
         // Clean finished transitions
         match mixer.music.transition {
             SongTransition::SongSwitch { ref outgoing_ramp, .. } if outgoing_ramp.is_settled() && outgoing_ramp.value() == 0.0 => {
-                mixer.music.transition = SongTransition::None;
+                if let SongTransition::SongSwitch { outgoing, .. } = std::mem::replace(&mut mixer.music.transition, SongTransition::None) {
+                    if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(outgoing)) {
+                        mixer.pending_garbage.push(item);
+                    }
+                }
             }
             SongTransition::KeyChange { ref crossfade_ramp, .. } if crossfade_ramp.is_settled() && crossfade_ramp.value() == 1.0 => {
-                mixer.music.transition = SongTransition::None;
+                if let SongTransition::KeyChange { outgoing, .. } = std::mem::replace(&mut mixer.music.transition, SongTransition::None) {
+                    if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(outgoing)) {
+                        mixer.pending_garbage.push(item);
+                    }
+                }
             }
             _ => {}
         }
@@ -2048,11 +2165,12 @@ impl AudioEngine {
             match open_preview_stream(&audio_path, start_ms, Arc::clone(&cancel)) {
                 Ok((backing, start_frame)) => {
                     let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
-                    let mut state = self.inner.preview_state.lock();
                     let gain = vocal_volume.unwrap_or(1.0).clamp(0.0, 1.0);
-                    state.vocal_gain.store(gain.to_bits(), Ordering::SeqCst);
-                    let slot = PreviewSlot::streaming(backing, start_frame, cancel, out_rate, Arc::clone(&state.vocal_gain));
+                    let vocal_gain = Arc::new(AtomicU32::new(gain.to_bits()));
+                    let slot = PreviewSlot::streaming(backing, start_frame, cancel, out_rate, Arc::clone(&vocal_gain));
+                    let mut state = self.inner.preview_state.lock();
                     if self.inner.preview_generation.load(Ordering::SeqCst) == generation {
+                        state.vocal_gain = vocal_gain;
                         state.install(None, Some(audio_path), slot, out_rate);
                     }
                     return Ok(());
@@ -2078,14 +2196,13 @@ impl AudioEngine {
         vocal_volume: Option<f32>,
     ) {
         let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
-        let mut state = self.inner.preview_state.lock();
         let gain = vocal_volume.unwrap_or(1.0).clamp(0.0, 1.0);
-        state.vocal_gain.store(gain.to_bits(), Ordering::SeqCst);
-        let slot = PreviewState::build_slot(&source, start_ms, key_shift, Arc::clone(&state.vocal_gain), out_rate);
+        let vocal_gain = Arc::new(AtomicU32::new(gain.to_bits()));
+        let slot = PreviewState::build_slot(&source, start_ms, key_shift, Arc::clone(&vocal_gain), out_rate);
 
-        // Checked under the lock: a stop that bumps the generation after this check
-        // then takes the lock after the install, and stops this preview.
+        let mut state = self.inner.preview_state.lock();
         if self.inner.preview_generation.load(Ordering::SeqCst) == generation {
+            state.vocal_gain = vocal_gain;
             state.install(Some(source), None, slot, out_rate);
         }
     }
@@ -2115,7 +2232,51 @@ impl AudioEngine {
         }
 
         let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
-        self.inner.preview_state.lock().set_key(key_shift, out_rate)
+
+        // Read source, key, position and generation under the lock
+        let (source, current_source_frame, captured_pos, vocal_gain, captured_gen) = {
+            let state = self.inner.preview_state.lock();
+            let source = match state.source {
+                Some(ref s) => Arc::clone(s),
+                None => return Ok(()),
+            };
+            let current = match state.current {
+                Some(ref c) => c,
+                None => return Ok(()),
+            };
+            if current.key_shift == key_shift {
+                return Ok(());
+            }
+            let captured_pos = current.read_pos;
+            let current_source_frame = current.source_start_frame + captured_pos.floor() as usize;
+            let vocal_gain = Arc::clone(&state.vocal_gain);
+            let gen = self.inner.preview_generation.load(Ordering::SeqCst);
+            (source, current_source_frame, captured_pos, vocal_gain, gen)
+        };
+
+        // Build the new slot OUTSIDE the lock
+        let mut new_slot = PreviewSlot::new(
+            &source,
+            current_source_frame,
+            key_shift,
+            PREVIEW_FADE_OUT_MS,
+            PREVIEW_FADE_OUT_MS,
+            out_rate,
+            vocal_gain,
+        );
+
+        // Install under the lock only if no newer play, stop or key change came in
+        let mut state = self.inner.preview_state.lock();
+        if self.inner.preview_generation.load(Ordering::SeqCst) == captured_gen {
+            if let Some(ref current) = state.current {
+                let elapsed_frames = (current.read_pos - captured_pos).max(0.0);
+                new_slot.read_pos += elapsed_frames;
+            }
+            self.inner.preview_generation.fetch_add(1, Ordering::SeqCst);
+            state.install(Some(source), None, new_slot, out_rate);
+        }
+
+        Ok(())
     }
 
     pub fn preview_stop(&self) {
@@ -2989,5 +3150,125 @@ mod tests {
         // And song continues playing with session attached
         assert!(session.is_playing.load(Ordering::Relaxed));
         assert!(engine.inner.song_session.lock().is_some());
+    }
+
+    #[test]
+    fn test_preview_set_key_does_not_hold_lock_while_building() {
+        let engine = AudioEngine::new_offline(48000, None);
+        let sample_rate = 48000;
+        let num_frames = sample_rate * 2;
+        let mut sine_samples = Vec::with_capacity(num_frames * 2);
+        for i in 0..num_frames {
+            let t = i as f32 / sample_rate as f32;
+            let s = (2.0 * std::f32::consts::PI * 440.0 * t).sin() * 0.7;
+            sine_samples.push(s);
+            sine_samples.push(s);
+        }
+
+        let source = Arc::new(DecodedPreviewSource::new_raw(
+            "key_building_test.wav".to_string(),
+            None,
+            sine_samples,
+            sample_rate as u32,
+            None,
+        ));
+
+        let generation = engine.inner.preview_generation.load(Ordering::SeqCst);
+        engine.install_preview(source, generation, 0.0, 0, None);
+
+        let running = Arc::new(AtomicBool::new(true));
+        let running_clone = Arc::clone(&running);
+        let key_changing = Arc::new(AtomicBool::new(false));
+        let key_changing_clone = Arc::clone(&key_changing);
+        let engine_clone = engine.clone();
+
+        let render_thread = std::thread::spawn(move || {
+            let mut buf = [0.0f32; 256 * 2];
+            let mut max_wait = std::time::Duration::ZERO;
+            let mut count = 0;
+            while running_clone.load(Ordering::Relaxed) {
+                let t0 = std::time::Instant::now();
+                engine_clone.render_samples(&mut buf);
+                let elapsed = t0.elapsed();
+                if key_changing_clone.load(Ordering::Relaxed) && elapsed > max_wait {
+                    max_wait = elapsed;
+                }
+                count += 1;
+                std::thread::yield_now();
+            }
+            (max_wait, count)
+        });
+
+        // Let render thread run a few cycles
+        std::thread::sleep(std::time::Duration::from_millis(10));
+
+        // Change the key: building the pitch shifter slot takes several ms
+        key_changing.store(true, Ordering::SeqCst);
+        engine.preview_set_key(2).expect("preview_set_key failed");
+        key_changing.store(false, Ordering::SeqCst);
+
+        // Let render thread continue
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        running.store(false, Ordering::Relaxed);
+
+        let (max_wait, count) = render_thread.join().expect("render thread panicked");
+        assert!(count > 10, "render thread should have rendered multiple buffers");
+        assert!(
+            max_wait < std::time::Duration::from_millis(2),
+            "render thread waited {:?} (must be < 2 ms) during preview key change",
+            max_wait
+        );
+    }
+
+    #[test]
+    fn test_finished_preview_slot_dropped_on_rt_drop_thread() {
+        let test_thread_id = std::thread::current().id();
+        let dropped_slot_thread = Arc::new(parking_lot::Mutex::new(None));
+        let dropped_clone = Arc::clone(&dropped_slot_thread);
+
+        crate::rt_drop::set_drop_hook(move |tid, garbage| {
+            if matches!(garbage, crate::rt_drop::Garbage::Slot(_)) {
+                *dropped_clone.lock() = Some(tid);
+            }
+        });
+
+        let sample_rate: u32 = 44100;
+        let num_frames = 200; // ~4.5 ms of audio
+        let mut samples = Vec::with_capacity(num_frames * 2);
+        for _ in 0..num_frames {
+            samples.push(0.5);
+            samples.push(0.5);
+        }
+
+        let source = Arc::new(DecodedPreviewSource::new_raw(
+            "short_slot.wav".to_string(),
+            None,
+            samples,
+            sample_rate,
+            None,
+        ));
+
+        let mut state = PreviewState::new();
+        state.play(source, 0.0, 0, None, sample_rate);
+
+        // Render past the end so the slot finishes
+        for _ in 0..300 {
+            let _ = state.render_frame(sample_rate);
+        }
+
+        let start = std::time::Instant::now();
+        while dropped_slot_thread.lock().is_none() && start.elapsed() < std::time::Duration::from_millis(1000) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+
+        crate::rt_drop::clear_drop_hook();
+
+        let drop_tid = dropped_slot_thread
+            .lock()
+            .expect("finished preview slot should have been received by rt_drop thread");
+        assert_ne!(
+            drop_tid, test_thread_id,
+            "finished preview slot must be dropped on rt_drop thread, not the rendering thread"
+        );
     }
 }
