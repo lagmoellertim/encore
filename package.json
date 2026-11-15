@@ -25,6 +25,7 @@
     "harness:flow": "node tools/dev-harness/test-flow-evening.ts",
     "harness:library-virtual": "node tools/dev-harness/test-library-virtual.ts",
     "harness:calibration": "node tools/dev-harness/test-calibration.ts",
+    "harness:plugins": "node tools/dev-harness/test-plugins.ts",
     "check-release": "node scripts/check-release.ts",
     "setup": "node scripts/setup-worktree.ts",
     "check-handoff": "node scripts/check-handoff.ts",

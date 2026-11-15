@@ -27,7 +27,9 @@ pub use process::{
     extract_passwords, redact_passwords, Notification, PluginError, PluginProcess, ProcessConfig,
     ProcessState, ProcessTimeouts,
 };
+pub use host::PluginHost;
 pub use registry::{PluginInfo, PluginPaths, PluginRegistry, PluginStatus, RegistryError};
 
 /// The echo plugin's manifest TOML, embedded so the registry can load it in debug builds.
+#[cfg(debug_assertions)]
 pub const ECHO_MANIFEST_TOML: &str = include_str!("../../../plugins/echo/plugin.toml");

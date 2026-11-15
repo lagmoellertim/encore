@@ -75,6 +75,9 @@ function main() {
   if (releaseContent.includes('debug_inject_pitch') || releaseContent.includes('debug_state')) {
     throw new Error('ERROR: Debug commands found in release binary!');
   }
+  if (releaseContent.includes('aura-echo-plugin')) {
+    throw new Error('ERROR: aura-echo-plugin found in release binary!');
+  }
 
   console.log('===> [4/4] Verifying Debug Binary has Debug Commands...');
   execSync('cargo build --bin aura-karaoke', { stdio: 'inherit', env });

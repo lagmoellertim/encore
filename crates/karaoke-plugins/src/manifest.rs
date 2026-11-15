@@ -25,13 +25,13 @@ pub enum CommandResolutionError {
     NotFound(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct ChoiceSpec {
     pub value: String,
     pub label: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum OptionType {
     Checkbox,
@@ -56,7 +56,7 @@ impl std::str::FromStr for OptionType {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct OptionSpec {
     pub key: String,
     pub r#type: OptionType,
@@ -626,6 +626,51 @@ pub fn resolve_command(
             Err(CommandResolutionError::NotFound(command.to_string()))
         }
     } else {
+        #[cfg(debug_assertions)]
+        {
+            if let Ok(path) = std::env::var(format!("CARGO_BIN_EXE_{command}")) {
+                let p = PathBuf::from(path);
+                if p.is_file() {
+                    return Ok(p);
+                }
+            }
+            if let Ok(mut exe_dir) = std::env::current_exe() {
+                exe_dir.pop();
+                let candidate = if is_windows {
+                    exe_dir.join(format!("{command}.exe"))
+                } else {
+                    exe_dir.join(command)
+                };
+                if candidate.is_file() {
+                    return Ok(candidate);
+                }
+                if exe_dir.file_name().and_then(|f| f.to_str()) == Some("deps") {
+                    exe_dir.pop();
+                    let candidate = if is_windows {
+                        exe_dir.join(format!("{command}.exe"))
+                    } else {
+                        exe_dir.join(command)
+                    };
+                    if candidate.is_file() {
+                        return Ok(candidate);
+                    }
+                }
+            }
+            let mut dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            for _ in 0..5 {
+                let candidate = if is_windows {
+                    dir.join("target/debug").join(format!("{command}.exe"))
+                } else {
+                    dir.join("target/debug").join(command)
+                };
+                if candidate.is_file() {
+                    return Ok(candidate);
+                }
+                if !dir.pop() {
+                    break;
+                }
+            }
+        }
         which::which(command)
             .map_err(|_| CommandResolutionError::NotFound(command.to_string()))
     }

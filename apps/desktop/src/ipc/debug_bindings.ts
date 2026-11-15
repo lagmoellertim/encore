@@ -13,6 +13,7 @@ export const debugCommands = {
 	debugPad: (button: PadButton, holdMs: number | null) => typedError<null, AppError>(__TAURI_INVOKE("debug_pad", { button, holdMs })),
 	debugRewindFakeMics: () => typedError<null, AppError>(__TAURI_INVOKE("debug_rewind_fake_mics")),
 	debugSimulateOutputLoss: (lost: boolean) => typedError<null, AppError>(__TAURI_INVOKE("debug_simulate_output_loss", { lost })),
+	debugPluginRequest: (id: string, method: string, params: Value | null) => typedError<Value, AppError>(__TAURI_INVOKE("debug_plugin_request", { id, method, params })),
 };
 
 /* Types */
@@ -34,13 +35,32 @@ export type BusGains = {
 	sfx: number,
 };
 
+export type ChoiceSpec = {
+	value: string,
+	label: string,
+};
+
 export type DebugState = {
 	active_mics: string[],
 	playback_state: PlaybackState | null,
 	library_paths: string[],
 	library_song_count: number,
 	audio_engine: AudioEngineState,
+	plugins: PluginInfo[],
 };
+
+export type OptionSpec = {
+	key: string,
+	type: OptionType,
+	label: string,
+	help?: string | null,
+	required?: boolean,
+	default?: Value | null,
+	choices?: ChoiceSpec[] | null,
+	placeholder?: string | null,
+};
+
+export type OptionType = "checkbox" | "text" | "password" | "select" | "multiselect";
 
 export type PadButton = "south" | "bottom" | "a" | "east" | "right_face" | "b" | "west" | "left_face" | "x" | "north" | "top_face" | "y" | "lb" | "l1" | "rb" | "r1" | "lt" | "l2" | "rt" | "r2" | "view" | "select" | "share" | "options" | "menu" | "start" | "up" | "dpad_up" | "down" | "dpad_down" | "left" | "dpad_left" | "right" | "dpad_right" | "r_stick_up" | "r_stick_down";
 
@@ -57,6 +77,23 @@ export type PlaybackState = {
 	 */
 	output_latency_ms?: number,
 };
+
+export type PluginInfo = {
+	id: string,
+	name: string,
+	version: string,
+	description?: string | null,
+	homepage?: string | null,
+	icon?: string | null,
+	state: PluginStatus,
+	message?: string | null,
+	target?: string | null,
+	options: OptionSpec[],
+};
+
+export type PluginStatus = "off" | "ready" | "running" | "unavailable" | "error";
+
+export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

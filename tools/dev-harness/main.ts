@@ -31,6 +31,7 @@ server.tool(
     library_size: z.number().optional().describe('Generate and use a library of this many songs with varied covers, e.g. 200'),
     data_dir: z.string().optional().describe('App data directory for SQLite db and settings (default: fresh temp dir)'),
     fake_mics: z.array(z.string()).optional().describe('Optional list of WAV file paths for synthetic mic inputs'),
+    fake_plugins: z.boolean().optional().describe('Enable built-in echo reference plugin in debug builds (AURA_FAKE_PLUGINS=1)'),
     rebuild: z.boolean().optional().describe('Check and build stale frontend/backend (default: true)'),
   },
   async (args) => {

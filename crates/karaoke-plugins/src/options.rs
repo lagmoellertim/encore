@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use karaoke_store::{Store, StoreError};
 use crate::manifest::{Manifest, OptionSpec, OptionType};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error, specta::Type)]
 #[error("{message}")]
 pub struct OptionsError {
     #[serde(skip_serializing_if = "Option::is_none")]
