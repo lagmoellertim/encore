@@ -1,0 +1,5 @@
+[
+  { "id": "mc-arrows", "label": "Arrows (today), 4 mics", "scenario": "four-mics", "idea": "arrows", "knobs": {} },
+  { "id": "mc-row", "label": "Swatch row, 4 mics", "scenario": "four-mics", "idea": "swatch-row", "knobs": {} },
+  { "id": "mc-grid", "label": "Swatch grid, 8 mics", "scenario": "eight-mics", "idea": "swatch-grid", "knobs": {} }
+]

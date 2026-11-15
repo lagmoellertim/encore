@@ -804,6 +804,51 @@
           "y": 1408
         }
       ]
+    },
+    {
+      "id": "mic-color",
+      "name": "Mic color",
+      "items": [
+        {
+          "key": "mic-color/mc-arrows",
+          "screen": "mic-color",
+          "spec": {
+            "scenario": "four-mics",
+            "idea": "arrows",
+            "knobs": {}
+          },
+          "name": "Arrows (today)",
+          "stillId": "mc-arrows",
+          "x": 96,
+          "y": 96
+        },
+        {
+          "key": "mic-color/mc-row",
+          "screen": "mic-color",
+          "spec": {
+            "scenario": "four-mics",
+            "idea": "swatch-row",
+            "knobs": {}
+          },
+          "name": "Swatch row",
+          "stillId": "mc-row",
+          "x": 2072,
+          "y": 96
+        },
+        {
+          "key": "mic-color/mc-grid",
+          "screen": "mic-color",
+          "spec": {
+            "scenario": "eight-mics",
+            "idea": "swatch-grid",
+            "knobs": {}
+          },
+          "name": "Swatch grid",
+          "stillId": "mc-grid",
+          "x": 4048,
+          "y": 96
+        }
+      ]
     }
   ]
 }

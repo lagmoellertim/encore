@@ -83,7 +83,7 @@ safe 96 ┌───────────────────────
 | `Picker` (‹ value › with dots, wraps) | Lanes, Window mode, a mic's interface and input |
 | `Toggle` | On/off settings |
 | `Stepper` | Mic latency in ms |
-| `MicColorPicker` (new) | Mic color |
+| `MicColorGrid` (new, replaces `MicColorPicker`; product owner 2026-11-15) | Mic color |
 | Text on the right (`--ink-soft`) and a `forward` icon | Rows that open something: a mic, "Add a mic" |
 | Action row: a leading icon in a 56 px circle and the label, no control on the right | Calibrate latency, Add folder, Rescan library, Remove mic (label in `--danger`). A row never repeats its label in a button |
 
@@ -101,7 +101,7 @@ There is no primary (lime) action on this screen: every change applies at once a
 | Row | Control | Range | Setting |
 | --- | --- | --- | --- |
 | Input | Opening row: "Scarlett 18i20 · Input 3" on the right | Opens the input chooser as "Change input", on this mic's interface and input | `mic_set_input` |
-| Color | `MicColorPicker` | 12 mic colors; colors other mics use are skipped | `mic_set_color` |
+| Color | `MicColorGrid` | 12 mic colors in a small grid; colors other mics use are darkened and can't be picked | `mic_set_color` |
 | Input level | `Slider` | 10 %–200 %, steps of 10, 100 % = unchanged | `mic_set_gain` (gain 0.1–2.0) |
 | Latency | `Stepper`, with "Calibrated" or "Not calibrated" in `--ink-muted` left of it | 0–300 ms, steps of 5 | `device_set_latency`. Set by Calibrate latency; the stepper is for fine-tuning. Help: "Set by Calibrate latency. Change it only if your singing still shows up early or late. Shared by every mic on USB Audio Device (2)." |
 | Remove mic | Action row | — | Confirm dialog, then `mic_remove` |
@@ -201,7 +201,7 @@ Fullscreen is borderless and covers the whole display, on every platform; there 
 | Sections | `SideNav` |
 | Rows | `SettingRow`, `Slider`, `Picker`, `Segmented`, `Toggle`, `Stepper`, `Icon` |
 | Song folders | `SettingRow` with a leading icon tile and a second line, `IconButton` |
-| Mic rows, mic page | `MicTag`, `MicLevel`, `MicColorPicker` |
+| Mic rows, mic page | `MicTag`, `MicLevel`, `MicColorGrid` |
 | Help | `Panel` |
 | Input chooser | `Overlay`, `Picker`, `InputGrid`, `MicLevel`, `Button` |
 | Calibrate latency | `Overlay`, `MicTag`, `MicLevel`, `Button`, `Icon` |
@@ -210,7 +210,7 @@ Fullscreen is borderless and covers the whole display, on every platform; there 
 
 New components needed:
 
-- `MicColorPicker`: ‹ swatch + color name ›, 12 options, no dots, wraps, skips colors other mics use. Same height and arrows as `Picker`.
+- `MicColorGrid` (product owner 2026-11-15, chosen over ‹ › arrows and an inline swatch row in the workbench's *Mic color* prototype, idea *Swatch grid*): in the row, a 48 px pill chip with the color's 30 px dot and name. A opens a small panel under the row, aligned to its right edge: the 12 colors as 56 px dots in a 6 × 2 grid, 18 px apart, in the design system's order, with the name of the color under the cursor beneath them. The cursor starts on the mic's color and moves with the arrows in both directions, skipping colors other mics use and stopping at the grid's edges (no wrap). The color applies as the cursor moves (`mic_set_color`). A closes the panel and keeps it, B puts the old color back and closes it. Colors other mics use are darkened, carry no number, and can't be picked. The current color has an ivory ring, the cursor's dot also grows 12%. Mouse: a click on the chip opens the panel, a click on a dot picks it and closes it, a click outside closes it.
 - `SettingRow` gains an optional `detail` (text on the right, `--ink-soft`) and an `opens` flag that adds the `forward` icon, for rows that open something.
 - `Icon`: add `folder`. The other icons exist.
 - `SettingRow` gains an optional `lead` (an icon tile or `MicTag` before the label) and `sub` (a second line under the label), used by mic and folder rows.
@@ -295,7 +295,7 @@ On rows, Ⓑ Back means "to the sections".
 - **Regions:** sections ↔ rows, as in Input mapping. The help panel isn't focusable. The header isn't in the focus graph (shell rule).
 - **Focus memory:** each section remembers its focused row for the session. Leaving the mic page returns to that mic's row.
 - **When the focused item disappears:** a removed mic or folder moves focus to the next row, or the previous when it was last, or Add a mic / Add folder. A mic page whose mic is removed elsewhere returns to the Mics list.
-- **Loops:** only pickers and the color picker wrap. Rows and sections don't.
+- **Loops:** only pickers wrap. Rows, sections and the color grid don't.
 - **Mouse:** hover moves the logical focus without a ring and never scrolls the rows (screen rule).
 
 ## Scaling with players and mics
