@@ -32,7 +32,8 @@ Change what is set once, not per song: mics, volumes, how singing looks and play
 | --- | --- |
 | Mics: *Identify* | Mic check (bd-p4.2) |
 | Audio: output device ("Follow system default" or a chosen device), UI sound pack | A later ticket. Today the engine always plays on the system default and follows it when it changes |
-| Song sources (plugins, their options, download settings) | Phase 3, Get Songs |
+| Plugins: installed plugins, their pages and options | [Plugins Settings](doc-32%20-%20Plugins-Settings-Spec.md), a section between Library and About |
+| Song sources (download settings) | Phase 3, Get Songs |
 | Players (profiles, Event mode, End session) | Phase 5 |
 | Library: duplicate detection, hidden songs, reset scores | Their own tickets |
 | Display: lyrics size, color-blind note shapes, safe-area adjust | Their own tickets |

@@ -356,7 +356,7 @@ Applied on approval, 2026-11-15.
 10. **Repositories come later** as a `repository.toml` on top of this manifest, which needs no change for it. *(product owner, 2026-11-15)*
 11. **Plugins may bundle an icon** (PNG or SVG, square), with the first letter on a tile when there is none. *(product owner, 2026-11-15; format rules proposed)*
 12. **Install by picking a file:** the system file dialog, nothing else; no Downloads list, no drop. *(product owner, 2026-11-15)*
-13. **Installing a plugin needs a keyboard and mouse,** an exception to "pad alone reaches every action": it happens once, at the computer, and the system file dialog can't be driven by a pad. Everything else about plugins (turning on, options, remove) works with the pad. *(product owner, 2026-11-15)*
+13. **Installing a plugin needs a keyboard and mouse,** an exception to "pad alone reaches every action": it happens once, at the computer, and the system file dialog can't be driven by a pad. Everything else about plugins (turning on, options, remove) works with the pad. *(product owner, 2026-11-15)* Typing a plugin's text or password options needs a keyboard too ([Plugins Settings](doc-32%20-%20Plugins-Settings-Spec.md) decision 4).
 
 ## Follow-ups (created when this spec is approved)
 

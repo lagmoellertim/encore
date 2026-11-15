@@ -116,4 +116,5 @@ Highlights; the source is the reference.
 - **`Button`**: `primary` is ivory with ink (one per screen, where it commits something), `secondary` warm grey, `ghost` text only, `danger` red.
 - **`Overlay`**: a warm veil with blur over the screen, its own input scope; B and Esc close it. Cards on it use `--enc-panel`.
 - **`NamePicker`**: names in three columns, Guest, Type a name, Remove from song; typing uses the field on a keyboard and `OnScreenKeyboard` on a pad (Space on Y, Delete on X, Done on Menu).
+- **Settings › Plugins** ([Plugins Settings](../screens/doc-32%20-%20Plugins-Settings-Spec.md)) adds `PluginTile` (a plugin's icon or first letter), `StateChip` (On, Off, Unavailable, Error), `ChipGroup` (multiselect chips), `ValueText` (a row's text value with an empty state), `TextEntryCard` (one keyboard-only text field on a card) and `ChoiceDialog` (`ConfirmDialog`'s shape with an ivory first button). Built from the workbench prototype `prototypes/plugins/`.
 - **`Toast`**: a dark pill with an icon, lower right inside the safe area (lower left on Get Ready), never focused, 4 s.
