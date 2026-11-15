@@ -7,67 +7,100 @@ use serde_json::json;
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Metadata, Subscriber};
 
-fn echo_plugin_cmd_and_args() -> (PathBuf, Vec<String>) {
-    // 1. CARGO_BIN_EXE
-    if let Ok(path) = std::env::var("CARGO_BIN_EXE_aura-echo-plugin") {
-        let p = PathBuf::from(path);
-        if p.exists() {
-            return (p, Vec::new());
+fn echo_plugin_path() -> PathBuf {
+    let find_binary = || -> Option<PathBuf> {
+        // 1. CARGO_BIN_EXE
+        if let Ok(path) = std::env::var("CARGO_BIN_EXE_aura-echo-plugin") {
+            let p = PathBuf::from(path);
+            if p.is_file() {
+                return Some(p);
+            }
         }
-    }
 
-    // 2. Next to test binary
-    if let Ok(mut path) = std::env::current_exe() {
-        path.pop();
-        if path.file_name().and_then(|f| f.to_str()) == Some("deps") {
-            path.pop();
-        }
-        let exe = if cfg!(windows) { path.join("aura-echo-plugin.exe") } else { path.join("aura-echo-plugin") };
-        if exe.exists() {
-            return (exe, Vec::new());
-        }
-    }
-
-    // 3. Check workspace target/debug
-    let mut dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    for _ in 0..5 {
-        let exe = if cfg!(windows) {
-            dir.join("target/debug/aura-echo-plugin.exe")
+        let exe_name = if cfg!(windows) {
+            "aura-echo-plugin.exe"
         } else {
-            dir.join("target/debug/aura-echo-plugin")
+            "aura-echo-plugin"
         };
-        if exe.exists() {
-            return (exe, Vec::new());
+
+        // 2. Next to current test executable or in parent of deps/
+        if let Ok(mut path) = std::env::current_exe() {
+            path.pop();
+            let candidate = path.join(exe_name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+            if path.file_name().and_then(|f| f.to_str()) == Some("deps") {
+                path.pop();
+                let candidate = path.join(exe_name);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
         }
-        if !dir.pop() {
-            break;
+
+        // 3. Search target/debug walking up from CARGO_MANIFEST_DIR or current_dir
+        let start_dir = std::env::var("CARGO_MANIFEST_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+
+        let mut dir = start_dir;
+        for _ in 0..6 {
+            let candidate = dir.join("target").join("debug").join(exe_name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+            if !dir.pop() {
+                break;
+            }
         }
+
+        None
+    };
+
+    if let Some(path) = find_binary() {
+        return path;
     }
 
-    // 4. Fallback: cargo run with explicit manifest
-    let mut dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    for _ in 0..5 {
+    // Build aura-echo-plugin on demand if missing
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
+    let start_dir = std::env::var("CARGO_MANIFEST_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+
+    let mut workspace_manifest = None;
+    let mut dir = start_dir;
+    for _ in 0..6 {
         let manifest = dir.join("Cargo.toml");
-        if manifest.exists() {
-            return (
-                PathBuf::from("cargo"),
-                vec![
-                    "run".to_string(),
-                    "--manifest-path".to_string(),
-                    manifest.to_string_lossy().to_string(),
-                    "-q".to_string(),
-                    "-p".to_string(),
-                    "aura-echo-plugin".to_string(),
-                    "--".to_string(),
-                ],
-            );
+        if manifest.is_file() && dir.join("plugins").join("echo").is_dir() {
+            workspace_manifest = Some(manifest);
+            break;
         }
         if !dir.pop() {
             break;
         }
     }
 
-    panic!("Could not find aura-echo-plugin binary or workspace Cargo.toml");
+    let mut cmd = std::process::Command::new(cargo);
+    cmd.args(["build", "-p", "aura-echo-plugin"]);
+    if let Some(manifest) = workspace_manifest {
+        cmd.arg("--manifest-path").arg(manifest);
+    }
+    let output = cmd.output();
+
+    if let Some(path) = find_binary() {
+        return path;
+    }
+
+    let stderr = output
+        .map(|o| String::from_utf8_lossy(&o.stderr).to_string())
+        .unwrap_or_else(|e| format!("failed to invoke cargo: {e}"));
+
+    panic!("Could not find or build aura-echo-plugin binary. Cargo output:\n{stderr}");
+}
+
+fn echo_plugin_cmd_and_args() -> (PathBuf, Vec<String>) {
+    (echo_plugin_path(), Vec::new())
 }
 
 fn make_echo_config(dir: &Path) -> ProcessConfig {
