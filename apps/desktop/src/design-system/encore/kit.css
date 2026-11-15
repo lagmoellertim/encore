@@ -1,5 +1,9 @@
 /* Encore's screen and control components (kit.tsx). Px at 1920×1080. Tokens from encore.css. */
 
+/* The Stage's button reset. It comes first: it has the same specificity as the component rules below, so placed
+   after them it won and drew every button (side nav, dialog buttons, tabs) at the inherited 13px. */
+.enc-stage :where(button, input) { font: inherit; color: inherit; }
+
 /* ---------------------------------------------------------------- focus: one ivory ring, never on hover */
 .enck-row, .enck-nav-item, .enck-button, .enck-iconbtn, .enck-cell { outline: 3px solid transparent; outline-offset: 3px; transition: outline-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, opacity 0.2s ease; }
 .enck-row.is-focus, .enck-nav-item.is-focus, .enck-button.is-focus, .enck-iconbtn.is-focus, .enck-cell.is-focus { outline-color: var(--enc-ivory); }
@@ -150,6 +154,5 @@
 .enc-stage-frame.is-boxed { position: absolute; }
 .enc-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; color: #f4efe6; -webkit-font-smoothing: antialiased; }
 .enc-stage *, .enc-stage *::before, .enc-stage *::after { box-sizing: border-box; }
-.enc-stage :where(button, input) { font: inherit; color: inherit; }
 .enc-reduce-motion *, .enc-reduce-motion *::before, .enc-reduce-motion *::after { transition: none !important; animation: none !important; }
 .enc.enck-toasts.is-left { right: auto; left: 96px; align-items: flex-start; }
