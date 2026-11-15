@@ -1162,6 +1162,14 @@ pub enum SeekState {
     FadingIn,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum StarveState {
+    Idle,
+    FadingOut,
+    Held { held_pos: f64, held_frames: usize },
+    FadingIn,
+}
+
 pub enum SongTransition {
     None,
     SongSwitch {
@@ -1182,6 +1190,8 @@ pub struct MusicMixerState {
     pub is_fading_out_to_pause: bool,
     pub seek_state: SeekState,
     pub seek_ramp: crate::dsp::Ramp,
+    pub starve_state: StarveState,
+    pub starve_ramp: crate::dsp::Ramp,
     pub transition: SongTransition,
 }
 
@@ -1194,12 +1204,15 @@ impl MusicMixerState {
             is_fading_out_to_pause: false,
             seek_state: SeekState::Idle,
             seek_ramp: crate::dsp::Ramp::new(1.0),
+            starve_state: StarveState::Idle,
+            starve_ramp: crate::dsp::Ramp::new(1.0),
             transition: SongTransition::None,
         }
     }
 
     pub fn is_silent(&self) -> bool {
-        self.transport_ramp.value() == 0.0 && !self.is_fading_out_to_pause
+        (self.transport_ramp.value() == 0.0 && !self.is_fading_out_to_pause)
+            || (self.starve_ramp.value() == 0.0 && matches!(self.starve_state, StarveState::Held { .. }))
     }
 }
 
@@ -1445,6 +1458,20 @@ impl EngineInner {
             }
             (Some(outgoing), None) => {
                 // Session was detached
+                if let StarveState::Held { held_pos, held_frames } = mixer.music.starve_state {
+                    if held_frames > 0 {
+                        let held_ms = (held_frames as f64 / out_sample_rate as f64) * 1000.0;
+                        let pos_ms = held_pos / outgoing.sample_rate as f64 * 1000.0;
+                        tracing::warn!(
+                            "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
+                            pos_ms,
+                            held_ms
+                        );
+                    }
+                }
+                mixer.music.starve_state = StarveState::Idle;
+                mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
+
                 if mixer.music.is_silent() {
                     let old_sess = mixer.music.current_session.take();
                     if let Some(s) = old_sess {
@@ -1473,6 +1500,8 @@ impl EngineInner {
                 mixer.music.pos = *incoming.read_pos.lock();
                 mixer.music.seek_state = SeekState::Idle;
                 mixer.music.seek_ramp = crate::dsp::Ramp::new(1.0);
+                mixer.music.starve_state = StarveState::Idle;
+                mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
                 mixer.music.transition = SongTransition::None;
                 mixer.music.is_fading_out_to_pause = false;
                 if incoming.is_playing.load(Ordering::Relaxed) {
@@ -1508,6 +1537,20 @@ impl EngineInner {
                     }
                 } else {
                     // Song switch: outgoing fades out over 15 ms, incoming fades in over 15 ms
+                    if let StarveState::Held { held_pos, held_frames } = mixer.music.starve_state {
+                        if held_frames > 0 {
+                            let held_ms = (held_frames as f64 / out_sample_rate as f64) * 1000.0;
+                            let pos_ms = held_pos / outgoing.sample_rate as f64 * 1000.0;
+                            tracing::warn!(
+                                "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
+                                pos_ms,
+                                held_ms
+                            );
+                        }
+                    }
+                    mixer.music.starve_state = StarveState::Idle;
+                    mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
+
                     let mut outgoing_ramp = crate::dsp::Ramp::new(mixer.music.transport_ramp.value());
                     outgoing_ramp.set_target(0.0, ms_to_frames(15.0, out_sample_rate));
                     let outgoing_pos = mixer.music.pos;
@@ -1556,6 +1599,20 @@ impl EngineInner {
         if pending >= 0 {
             let target_frame = pending as usize;
             if mixer.music.is_silent() {
+                if let StarveState::Held { held_pos, held_frames } = mixer.music.starve_state {
+                    if held_frames > 0 {
+                        let song_sr = mixer.music.current_session.as_ref().map(|s| s.sample_rate).unwrap_or(out_sample_rate);
+                        let held_ms = (held_frames as f64 / out_sample_rate as f64) * 1000.0;
+                        let pos_ms = held_pos / song_sr as f64 * 1000.0;
+                        tracing::warn!(
+                            "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
+                            pos_ms,
+                            held_ms
+                        );
+                    }
+                }
+                mixer.music.starve_state = StarveState::Idle;
+                mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
                 mixer.music.pos = target_frame as f64;
                 if let Some(ref s) = mixer.music.current_session {
                     s.pending_seek.store(-1, Ordering::Release);
@@ -1657,6 +1714,21 @@ impl EngineInner {
                 SeekState::FadingOut { target_frame } => {
                     let g = mixer.music.seek_ramp.next();
                     if mixer.music.seek_ramp.is_settled() && g == 0.0 {
+                        if let StarveState::Held { held_pos, held_frames } = mixer.music.starve_state {
+                            if held_frames > 0 {
+                                let song_sr = cur_session_arc.as_ref().map(|s| s.sample_rate).unwrap_or(out_sample_rate);
+                                let held_ms = (held_frames as f64 / out_sample_rate as f64) * 1000.0;
+                                let pos_ms = held_pos / song_sr as f64 * 1000.0;
+                                tracing::warn!(
+                                    "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
+                                    pos_ms,
+                                    held_ms
+                                );
+                            }
+                        }
+                        mixer.music.starve_state = StarveState::Idle;
+                        mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
+
                         mixer.music.pos = target_frame as f64;
                         if let Some(ref s) = mixer.music.current_session {
                             s.pending_seek.store(-1, Ordering::Release);
@@ -1675,11 +1747,94 @@ impl EngineInner {
                 }
             };
 
+            let starve_gain = if let Some(ref s) = cur_session_arc {
+                let song_sr = s.sample_rate;
+                let fade_frames_song = ms_to_frames(10.0, song_sr);
+                let starve_threshold = (fade_frames_song + 64) as f64;
+                let resume_threshold = ms_to_frames(100.0, song_sr) as f64;
+
+                let b_finished = s.backing.is_finished.load(Ordering::Relaxed);
+                let b_decoded = s.backing.decoded_frames.load(Ordering::Relaxed) as f64;
+
+                let (v_finished, v_decoded) = match s.vocals {
+                    Some(ref v) => (v.is_finished.load(Ordering::Relaxed), v.decoded_frames.load(Ordering::Relaxed) as f64),
+                    None => (true, f64::MAX),
+                };
+
+                let is_starved = (!b_finished && (mixer.music.pos + starve_threshold >= b_decoded))
+                    || (!v_finished && (mixer.music.pos + starve_threshold >= v_decoded));
+
+                let can_resume = (b_finished || b_decoded >= mixer.music.pos + resume_threshold)
+                    && (v_finished || v_decoded >= mixer.music.pos + resume_threshold);
+
+                match mixer.music.starve_state {
+                    StarveState::Idle => {
+                        if is_starved && (s.is_playing.load(Ordering::Relaxed) || mixer.music.transport_ramp.value() > 0.0) {
+                            mixer.music.starve_ramp.set_target(0.0, ms_to_frames(10.0, out_sample_rate));
+                            mixer.music.starve_state = StarveState::FadingOut;
+                        }
+                        mixer.music.starve_ramp.next()
+                    }
+                    StarveState::FadingOut => {
+                        if can_resume {
+                            mixer.music.starve_ramp.set_target(1.0, ms_to_frames(10.0, out_sample_rate));
+                            mixer.music.starve_state = StarveState::FadingIn;
+                            mixer.music.starve_ramp.next()
+                        } else {
+                            let g = mixer.music.starve_ramp.next();
+                            if mixer.music.starve_ramp.is_settled() && g == 0.0 {
+                                mixer.music.starve_state = StarveState::Held {
+                                    held_pos: mixer.music.pos,
+                                    held_frames: 0,
+                                };
+                            }
+                            g
+                        }
+                    }
+                    StarveState::Held { held_pos, ref mut held_frames } => {
+                        if can_resume {
+                            let held_ms = (*held_frames as f64 / out_sample_rate as f64) * 1000.0;
+                            let pos_ms = held_pos / song_sr as f64 * 1000.0;
+                            tracing::warn!(
+                                "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
+                                pos_ms,
+                                held_ms
+                            );
+                            mixer.music.starve_ramp.set_target(1.0, ms_to_frames(10.0, out_sample_rate));
+                            mixer.music.starve_state = StarveState::FadingIn;
+                            mixer.music.starve_ramp.next()
+                        } else {
+                            *held_frames += 1;
+                            mixer.music.pos = held_pos;
+                            0.0
+                        }
+                    }
+                    StarveState::FadingIn => {
+                        if is_starved {
+                            mixer.music.starve_ramp.set_target(0.0, ms_to_frames(10.0, out_sample_rate));
+                            mixer.music.starve_state = StarveState::FadingOut;
+                        } else if mixer.music.starve_ramp.is_settled() && mixer.music.starve_ramp.value() == 1.0 {
+                            mixer.music.starve_state = StarveState::Idle;
+                        }
+                        mixer.music.starve_ramp.next()
+                    }
+                }
+            } else {
+                1.0
+            };
+
+            let is_held = matches!(mixer.music.starve_state, StarveState::Held { .. });
             let cur_pos = mixer.music.pos;
             let (cur_l, cur_r) = if let Some((ref b_lock, b_frames, ref v_guard, vocal_gain, step)) = cur_locks {
                 let v_info = v_guard.as_ref().map(|(vl, vf)| (&**vl as &[f32], *vf));
-                let frame = sample_stream_locked(b_lock, b_frames, v_info, vocal_gain, cur_pos);
-                mixer.music.pos += step;
+                let frame = if is_held {
+                    (0.0, 0.0)
+                } else {
+                    sample_stream_locked(b_lock, b_frames, v_info, vocal_gain, cur_pos)
+                };
+                if !is_held {
+                    mixer.music.pos += step;
+                }
                 frame
             } else {
                 (0.0, 0.0)
@@ -1687,8 +1842,8 @@ impl EngineInner {
 
             let (music_l, music_r) = match mixer.music.transition {
                 SongTransition::None => (
-                    cur_l * t_gain * seek_gain * music_gain,
-                    cur_r * t_gain * seek_gain * music_gain,
+                    cur_l * t_gain * seek_gain * starve_gain * music_gain,
+                    cur_r * t_gain * seek_gain * starve_gain * music_gain,
                 ),
                 SongTransition::SongSwitch { ref mut outgoing_pos, ref mut outgoing_ramp, .. } => {
                     let out_gain = outgoing_ramp.next();
@@ -1701,8 +1856,8 @@ impl EngineInner {
                         (0.0, 0.0)
                     };
                     (
-                        (cur_l * t_gain * seek_gain + out_l * out_gain) * music_gain,
-                        (cur_r * t_gain * seek_gain + out_r * out_gain) * music_gain,
+                        (cur_l * t_gain * seek_gain * starve_gain + out_l * out_gain) * music_gain,
+                        (cur_r * t_gain * seek_gain * starve_gain + out_r * out_gain) * music_gain,
                     )
                 }
                 SongTransition::KeyChange { ref mut crossfade_ramp, .. } => {
@@ -1718,8 +1873,8 @@ impl EngineInner {
                     let blend_l = out_l * gain_out + cur_l * gain_in;
                     let blend_r = out_r * gain_out + cur_r * gain_in;
                     (
-                        blend_l * t_gain * seek_gain * music_gain,
-                        blend_r * t_gain * seek_gain * music_gain,
+                        blend_l * t_gain * seek_gain * starve_gain * music_gain,
+                        blend_r * t_gain * seek_gain * starve_gain * music_gain,
                     )
                 }
             };

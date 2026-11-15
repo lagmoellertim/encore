@@ -934,7 +934,8 @@ pub fn open_audio_streams_from_raw(
     // Half a second of run-up lets the phase vocoder settle before the resume point.
     let start_frame = ((start_ms.max(0.0) / 1000.0) * sample_rate as f64) as usize;
     let from = start_frame.saturating_sub(sample_rate as usize / 2).min(span);
-    // Frames before the resume point read as silence until the head job fills them.
+    // Known gap: after a key change, frames before the transposed stream's start (`from`) read as
+    // silence until the head job fills them, so seeking back right away plays silence.
     backing.decoded.store(from.min(backing.total), Ordering::Release);
     vocals.decoded.store(from.min(vocals.total), Ordering::Release);
 

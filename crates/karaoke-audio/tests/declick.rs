@@ -241,7 +241,6 @@ fn key_change_while_paused_then_resume_without_a_pop() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.3"]
 fn decoder_underrun_fades_instead_of_cracking() {
     let engine = engine();
     let samples = sine(440.0, 0.5, 4.0, SR);
@@ -262,6 +261,32 @@ fn decoder_underrun_fades_instead_of_cracking() {
     tape.render_ms(300.0);
     tape.assert_click_free("underrun");
     assert!(tape.level_of_last_ms(50.0) > 0.2, "playback resumes after the stall");
+}
+
+#[test]
+fn stall_holds_playhead_and_resumes() {
+    let engine = engine();
+    let samples = sine(440.0, 0.5, 4.0, SR);
+    let backing = stream(samples, SR);
+    backing.decoded_frames.store(SR as usize * 3 / 10, Ordering::Release);
+    backing.is_finished.store(false, Ordering::Release);
+    let decoded = Arc::clone(&backing.decoded_frames);
+    let finished = Arc::clone(&backing.is_finished);
+    let session = Arc::new(SongSession::new(backing, None, 0.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(400.0);
+    let held_pos = session.get_position_ms();
+    assert!(held_pos < 300.0 && held_pos >= 280.0, "stalled within margin: {held_pos}");
+    tape.render_ms(100.0);
+    assert_eq!(session.get_position_ms(), held_pos, "playhead does not move during stall");
+
+    decoded.store(SR as usize * 4, Ordering::Release);
+    finished.store(true, Ordering::Release);
+    tape.render_ms(200.0);
+    assert!(session.get_position_ms() > held_pos + 150.0, "playback resumes from held position");
 }
 
 #[test]
