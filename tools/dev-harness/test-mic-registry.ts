@@ -233,7 +233,7 @@ async function runMicRegistryTest() {
     // Leave Settings so step 8 starts from the Mics list
     await tools.evalJs('window.__shell.openTab("library");');
 
-    // 8. Test Settings screen MicColorPicker cycles colors and color persists across restart (AC 7)
+    // 8. Settings: the mic color grid shows 12 colors, a taken one can't be picked, and the color persists across restart (AC 7)
     console.log('[Mic Registry Test] 8. Testing Settings deck 12 colors and persistence across restart...');
     await tools.evalJs('window.__shell.openTab("settings");');
 
@@ -255,75 +255,41 @@ async function runMicRegistryTest() {
       }
     `);
 
-    // Wait for Mic 1 MicColorPicker to render
-    const pickerCheck = await tools.waitFor('mic 1 MicColorPicker renders', async () => {
+    // Wait for Mic 1's color chip (MicColorGrid, bd-p2.35)
+    const chipColor = await tools.waitFor('mic 1 MicColorGrid chip renders', async () => {
       return await tools.evalJs(`
-        const picker = document.querySelector('.enck-color-picker');
-        if (!picker) return null;
-        const val = picker.querySelector('.enck-picker-value');
-        const swatch = picker.querySelector('.enck-swatch');
-        const nextBtn = picker.querySelector('button[aria-label="Next color"]');
-        const prevBtn = picker.querySelector('button[aria-label="Previous color"]');
-        if (val && swatch && nextBtn && prevBtn) {
-          return {
-            text: val.textContent?.trim(),
-            swatch: swatch.style.background || swatch.style.backgroundColor || swatch.getAttribute('style'),
-          };
-        }
-        return null;
+        const chip = document.querySelector('.enck-colorchip');
+        return chip ? chip.textContent?.trim().toLowerCase() : null;
       `);
     }, 4000, 200);
-    console.log('[Mic Registry Test] Mic 1 MicColorPicker found:', pickerCheck);
+    console.log('[Mic Registry Test] Mic 1 color chip found:', chipColor);
 
-    // Cycle forward until mic 1 color reaches 'mint' (skipping taken color 'pink')
-    const colorsSeen: string[] = [pickerCheck.text.toLowerCase()];
-    while (!colorsSeen.includes('mint')) {
-      const cur = colorsSeen[colorsSeen.length - 1];
-      await tools.evalJs(`
-        const nextBtn = document.querySelector('.enck-color-picker button[aria-label="Next color"]');
-        if (nextBtn) nextBtn.click();
+    // The chip opens the grid: all 12 colors, the one Mic 2 uses (pink) darkened and not pickable
+    await tools.evalJs(`document.querySelector('.enck-colorchip')?.click();`);
+    const grid = await tools.waitFor('color grid opens', async () => {
+      return await tools.evalJs(`
+        const dots = Array.from(document.querySelectorAll('.enck-colorpop-grid [role="option"]'));
+        if (dots.length === 0) return null;
+        return dots.map((d) => ({ label: d.getAttribute('aria-label'), disabled: d.disabled }));
       `);
-      const next = await tools.waitFor(`color stepped from ${cur}`, async () => {
-        const val = await tools.evalJs(`
-          const el = document.querySelector('.enck-color-picker .enck-picker-value');
-          return el?.textContent?.trim().toLowerCase();
-        `);
-        return val && val !== cur ? val : null;
-      }, 4000, 100);
-      colorsSeen.push(next);
-    }
-    console.log('[Mic Registry Test] Colors seen while cycling forward to mint:', colorsSeen);
-
-    // Verify 'pink' was skipped because it is taken by mic 2
-    if (colorsSeen.includes('pink')) {
-      throw new Error(`Expected taken color 'pink' to be skipped by MicColorPicker, but it was visited: ${colorsSeen}`);
-    }
-
-    // Test stepping backward with Previous color button
-    await tools.evalJs(`
-      const prevBtn = document.querySelector('.enck-color-picker button[aria-label="Previous color"]');
-      if (prevBtn) prevBtn.click();
-    `);
-    const steppedBack = await tools.waitFor('color steps back to grey', async () => {
-      const val = await tools.evalJs(`
-        const el = document.querySelector('.enck-color-picker .enck-picker-value');
-        return el?.textContent?.trim().toLowerCase();
-      `);
-      return val === 'grey' ? val : null;
     }, 4000, 100);
-    console.log('[Mic Registry Test] Stepped back to:', steppedBack);
+    console.log('[Mic Registry Test] Color grid:', grid);
+    if (grid.length !== 12) {
+      throw new Error(`Expected 12 colors in the grid, got ${grid.length}`);
+    }
+    const pink = grid.find((d: any) => d.label?.toLowerCase().startsWith('pink'));
+    if (!pink?.disabled) {
+      throw new Error(`Expected pink (used by mic 2) to be darkened and not pickable, got ${JSON.stringify(pink)}`);
+    }
 
-    // Step forward again to mint
-    await tools.evalJs(`
-      const nextBtn = document.querySelector('.enck-color-picker button[aria-label="Next color"]');
-      if (nextBtn) nextBtn.click();
-    `);
-    await tools.waitFor('color returns to mint', async () => {
-      const val = await tools.evalJs(`
-        const el = document.querySelector('.enck-color-picker .enck-picker-value');
-        return el?.textContent?.trim().toLowerCase();
+    // Picking mint closes the grid and shows it on the chip
+    await tools.evalJs(`document.querySelector('.enck-colorpop-grid [aria-label="Mint"]')?.click();`);
+    await tools.waitFor('chip shows mint and the grid closed', async () => {
+      return await tools.evalJs(`
+        const chip = document.querySelector('.enck-colorchip');
+        const open = !!document.querySelector('.enck-colorpop');
+        return !open && chip?.textContent?.trim().toLowerCase() === 'mint' ? true : null;
       `);
-      return val === 'mint' ? val : null;
     }, 4000, 100);
 
     // Verify mic 1 is now mint in store

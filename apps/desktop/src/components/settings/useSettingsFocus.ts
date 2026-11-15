@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useAction } from '../../input';
 import {
   useInputDevice,
@@ -139,7 +139,17 @@ export function useSettingsFocus({
     start ? { ...sessionRowMemory, [start.section]: 0 } : { ...sessionRowMemory }
   );
   const [activeMicNumber, setActiveMicNumber] = useState<number | null>(() => start?.micNumber ?? null);
-  const { adjusting, begin, finish, cancel } = useValueEdit<unknown>();
+  const { adjusting, begin: beginEdit, finish, cancel } = useValueEdit<unknown>();
+  // Where the adjusting started (section:row:zone:mic). Focus moving anywhere else ends it, keeping the value.
+  const adjustAtRef = useRef<string | null>(null);
+  const posRef = useRef('');
+  const begin = useCallback(
+    (id: string, value: unknown, at?: string) => {
+      adjustAtRef.current = at ?? posRef.current;
+      beginEdit(id, value);
+    },
+    [beginEdit]
+  );
 
   // If active mic is removed, return to mic list
   useEffect(() => {
@@ -475,10 +485,16 @@ export function useSettingsFocus({
     [onSave, activeMicNumber, configuredMics, onMicColor, onMicGain, onMicLatency]
   );
 
-  // Moving away from the row/section/zone ends adjusting and keeps the current value
+  // Moving away from the row/section/zone ends adjusting and keeps the current value. A begin that moves focus to its
+  // row first (the color chip's click) names that row, so the move it makes itself doesn't end it.
+  const posKey = `${selectedSection}:${currentRowIndex}:${zone}:${activeMicNumber}`;
+  posRef.current = posKey;
   useEffect(() => {
-    finish();
-  }, [selectedSection, currentRowIndex, zone, activeMicNumber, finish]);
+    if (adjustAtRef.current !== null && adjustAtRef.current !== posKey) {
+      adjustAtRef.current = null;
+      finish();
+    }
+  }, [posKey, finish]);
 
   const confirmRow = useCallback(() => {
     const row = currentRows[currentRowIndex];
@@ -588,7 +604,7 @@ export function useSettingsFocus({
     if (!currentMic) return;
     setZone('rows');
     setRowForSection(0, 1);
-    begin('color', currentMic.color);
+    begin('color', currentMic.color, `0:1:rows:${activeMicNumber}`);
   }, [configuredMics, activeMicNumber, setZone, setRowForSection, begin]);
 
   // Actions
