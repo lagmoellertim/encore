@@ -6,6 +6,7 @@ import {
   Button,
   Icon,
   moveInputGrid,
+  useValueEdit,
   type MicColor,
 } from '../../design-system/encore';
 import { useAction } from '../../input';
@@ -58,6 +59,15 @@ export function InputChooserView({
   const [isListening, setIsListening] = useState(false);
   const [foundText, setFoundText] = useState<string | null>(null);
   const [litChannel, setLitChannel] = useState<number | null>(null);
+  const { adjusting, begin, finish, cancel } = useValueEdit<number>();
+  const isAdjusting = zone === 'iface' && adjusting?.id === 'interface';
+  const isAdjustingRef = useRef(false);
+  isAdjustingRef.current = isAdjusting;
+
+  // Leaving the interface row or closing ends adjusting
+  useEffect(() => {
+    finish();
+  }, [zone, isOpen, finish]);
 
   const isListeningRef = useRef(false);
   isListeningRef.current = isListening;
@@ -263,13 +273,18 @@ export function InputChooserView({
       if (eligibleDevices.length === 0) return;
 
       if (zone === 'iface') {
-        if (dir === 'left') {
-          const nextIdx = (selectedDeviceIndex - 1 + eligibleDevices.length) % eligibleDevices.length;
-          handleDeviceChange(nextIdx);
-        } else if (dir === 'right') {
-          const nextIdx = (selectedDeviceIndex + 1) % eligibleDevices.length;
-          handleDeviceChange(nextIdx);
-        } else if (dir === 'down') {
+        if (isAdjusting) {
+          if (dir === 'left') {
+            const nextIdx = (selectedDeviceIndex - 1 + eligibleDevices.length) % eligibleDevices.length;
+            handleDeviceChange(nextIdx);
+          } else if (dir === 'right') {
+            const nextIdx = (selectedDeviceIndex + 1) % eligibleDevices.length;
+            handleDeviceChange(nextIdx);
+          }
+          // Up and down do nothing while adjusting
+          return;
+        }
+        if (dir === 'down') {
           setZone('grid');
         }
       } else if (zone === 'grid') {
@@ -303,7 +318,11 @@ export function InputChooserView({
         return;
       }
       if (zone === 'iface') {
-        setZone('grid');
+        if (isAdjusting) {
+          finish();
+        } else {
+          begin('interface', selectedDeviceIndex);
+        }
       } else if (zone === 'grid') {
         handleSaveInput();
       } else if (zone === 'buttons') {
@@ -317,14 +336,23 @@ export function InputChooserView({
     { scope: 'input-chooser' }
   );
 
-  useAction('back', onClose, { scope: 'input-chooser' });
+  const handleBack = useCallback(() => {
+    if (isAdjustingRef.current) {
+      const was = cancel();
+      if (was !== undefined) {
+        handleDeviceChange(was);
+      }
+      return;
+    }
+    onClose();
+  }, [cancel, handleDeviceChange, onClose]);
 
   if (!isOpen) return null;
 
   const title = targetMic ? 'Change input' : 'Add a mic';
 
   return (
-    <Overlay title={title} scope="input-chooser" onClose={onClose}>
+    <Overlay title={title} scope="input-chooser" onClose={handleBack}>
       <div
         className="enck-card"
         style={{
@@ -358,7 +386,7 @@ export function InputChooserView({
           <div className="flex flex-col gap-6">
             {/* Interface Picker Row */}
             <div
-              className={`enck-row ${zone === 'iface' ? 'is-focus' : ''}`}
+              className={`enck-row ${zone === 'iface' ? 'is-focus' : ''} ${isAdjusting ? 'is-adjusting' : ''}`}
               onClick={() => setZone('iface')}
             >
               <span className="text-[24px] font-bold text-[var(--enc-ivory)]">Interface</span>
@@ -367,6 +395,7 @@ export function InputChooserView({
                 value={selectedDeviceIndex}
                 onChange={handleDeviceChange}
                 focused={zone === 'iface'}
+                adjusting={isAdjusting}
                 label="Interface"
               />
               <span className="text-[21px] text-[var(--enc-text-3)] font-medium">

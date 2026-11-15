@@ -6,17 +6,6 @@
 /* Edit mode, focused but not adjusting: the control stays quiet; the arrows move. */
 .ivc .ivc-row.is-armed .enck-row-control { opacity: 0.85; }
 
-/* Edit mode, adjusting: the row's ring steps back and the control lifts into an ivory pill with filled steps. */
-.ivc .ivc-row.is-adjusting { outline-color: var(--enc-text-3); }
-.ivc .ivc-row.is-adjusting .enck-row-control {
-  border-radius: var(--enc-r-pill);
-  outline: 3px solid var(--enc-ivory);
-  outline-offset: 6px;
-  transform: scale(1.04);
-  transition: transform 0.15s var(--enc-ease-out);
-}
-.ivc .ivc-row.is-adjusting .enck-step:not(:disabled) { background: var(--enc-ivory); color: var(--enc-ink); border-color: var(--enc-ivory) !important; }
-
 .ivc .ivc-mode { margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--enc-rule); font-size: 17px; line-height: 1.45; color: var(--enc-text-3); }
 
 .ivc .ivc-meter { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; color: var(--enc-text-3); }

@@ -436,9 +436,27 @@ const screens: Record<string, Screen> = {
         },
       },
       {
+        name: 'audio-adjusting',
+        act: async () => {
+          await tools.pressPad({ button: 'south' });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'audio-after-b',
+        act: async () => {
+          await tools.pressPad({ button: 'left' });
+          await tools.settle();
+          await tools.pressPad({ button: 'b' });
+          await tools.settle();
+        },
+      },
+      {
         name: 'audio-volume-changed',
         act: async () => {
-          await tools.press({ keys: ['ArrowLeft'] });
+          await tools.press({ keys: ['Enter'] });
+          await tools.settle();
+          await tools.press({ keys: ['ArrowLeft', 'ArrowLeft', 'Enter'] });
           await tools.settle();
         },
       },
@@ -801,10 +819,28 @@ E
         },
       },
       {
+        name: 'sing-pause-adjust-key',
+        act: async () => {
+          // Down to Key (row index 2), Enter starts adjusting, Right x2 sets key to +2
+          await tools.press({ keys: ['ArrowDown', 'ArrowDown'], delay_ms: 80 });
+          await tools.press({ keys: ['Enter'], delay_ms: 80 });
+          await tools.press({ keys: ['ArrowRight', 'ArrowRight'], delay_ms: 80 });
+          await sleep(500);
+        },
+      },
+      {
+        name: 'sing-pause-key-adjusted',
+        act: async () => {
+          // Enter finishes adjustment
+          await tools.press({ keys: ['Enter'], delay_ms: 80 });
+          await sleep(500);
+        },
+      },
+      {
         name: 'sing-confirm-restart',
         act: async () => {
-          // Focus 'Restart song' and confirm
-          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          // Up to 'Restart song' (row index 1) and confirm
+          await tools.press({ keys: ['ArrowUp'], delay_ms: 80 });
           await tools.press({ keys: ['Enter'], delay_ms: 80 });
           await sleep(500);
         },
@@ -1078,6 +1114,15 @@ E
             ]);
             window.__setMicLevels({ 1: 0.65, 2: 0.35 });
           `);
+          await tools.waitFor('get-ready mounted', async () => tools.evalJs('return !!window.__getReady'));
+          await tools.evalJs(`window.__getReady?.setFocus?.('slot-1');`);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'duet-focus-part-2-after-right',
+        act: async () => {
+          await tools.press({ keys: ['ArrowRight'] });
           await tools.settle();
         },
       },
@@ -1225,6 +1270,31 @@ E
             window.__getReady?.setPreviewPlaying?.(true);
             window.__getReady?.setFocus?.('guide');
           `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'sound-card-key-adjusting',
+        act: async () => {
+          await tools.evalJs(`
+            window.__getReady?.closeOverlays();
+            window.__getReady?.setFocus?.('key');
+          `);
+          await tools.settle();
+          await tools.press({ keys: ['Enter'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'sound-card-guide-adjusting',
+        act: async () => {
+          await tools.evalJs(`
+            window.__getReady?.closeOverlays();
+            window.__getReady?.setHasVocalTrack?.(true);
+            window.__getReady?.setFocus?.('guide');
+          `);
+          await tools.settle();
+          await tools.press({ keys: ['Enter'] });
           await tools.settle();
         },
       },

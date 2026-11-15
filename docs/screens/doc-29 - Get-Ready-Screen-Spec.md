@@ -267,9 +267,10 @@ The global map is [Input Map and Domain Model](../product/doc-3%20-%20Input-Map-
 | Slot | Ⓐ Singer and difficulty · Ⓧ Pick up · Ⓨ Remove · Ⓑ Back |
 | Lifted slot | ✛ Move · Ⓧ Place · Ⓑ Put back |
 | + Add a mic | Ⓐ Choose a mic · Ⓑ Back |
-| Key | ◀▶ Key · Ⓑ Back |
+| Key | ✛ Move · Ⓐ Adjust · Ⓑ Back |
 | Preview | Ⓐ Preview / Stop preview · Ⓑ Back |
-| Guide vocal | ◀▶ Guide vocal · Ⓑ Back |
+| Guide vocal | ✛ Move · Ⓐ Adjust · Ⓑ Back |
+| Key or Guide vocal (adjusting) | ✛ Adjust · Ⓐ Done · Ⓑ Cancel |
 | Start | Ⓐ Start · Ⓑ Back |
 | Singer picker | Ⓐ Select · Ⓑ Cancel; on Difficulty ◀▶ Difficulty · Ⓑ Close; on the name field with a pad, the search keyboard's hints |
 

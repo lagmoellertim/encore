@@ -2,8 +2,8 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, u
 import type { Difficulty, GetReadyPart, GetReadySlot, Mic, Song, SongSummary } from '../viewTypes';
 import type { Direction } from '../../input/types';
 import type { Source } from '../../lib/source';
-import { useAction } from '../../input';
-import { cardColor, minutes, micColor, Glyph, Hint, Marquee, NamePicker, cx, InSlots, type ScreenSlots } from '../../design-system/encore';
+import { ScopeProvider, useAction } from '../../input';
+import { cardColor, minutes, micColor, Glyph, Hint, Marquee, NamePicker, cx, InSlots, type ScreenSlots, Stepper, Slider, useValueEdit, adjustHints } from '../../design-system/encore';
 import { createPortal } from 'react-dom';
 import './get-ready.css';
 
@@ -132,9 +132,13 @@ export function GetReadyCard({
   hasVocalTrack,
   previewPlaying,
   focused,
+  adjustingKey,
+  adjustingVocals,
   onKeyChange,
   onGuideVocalChange,
   onTogglePreview,
+  onFocusKey,
+  onFocusVocals,
 }: {
   summary: SongSummary | null;
   coverUrl: string | null;
@@ -147,12 +151,14 @@ export function GetReadyCard({
   previewPlaying: boolean;
   /** The control the pad's focus is on, if any. */
   focused?: 'key' | 'vocals' | null;
+  adjustingKey?: boolean;
+  adjustingVocals?: boolean;
   onKeyChange: (key: number) => void;
   onGuideVocalChange: (pct: number) => void;
   onTogglePreview: () => void;
+  onFocusKey?: () => void;
+  onFocusVocals?: () => void;
 }) {
-  const keyValue = currentKey === 0 ? 'Original' : `${currentKey > 0 ? '+' : '−'}${Math.abs(currentKey)}`;
-  const keyNote = currentKey === 0 ? '' : `semitone${Math.abs(currentKey) === 1 ? '' : 's'}`;
   const vocals = Math.round(guideVocalPct);
   return (
     <aside className="encg-card" aria-label="Song">
@@ -178,34 +184,40 @@ export function GetReadyCard({
 
       <div className="encg-controls">
         <div className="encg-adjust">
-          <div className={cx('encg-setting', focused === 'key' && 'is-focus')} {...(focused === 'key' ? { 'data-focus': '' } : {})}>
+          <div
+            className={cx('encg-setting', focused === 'key' && !adjustingKey && 'is-focus', adjustingKey && 'is-adjusting')}
+            {...(focused === 'key' && !adjustingKey ? { 'data-focus': '' } : {})}
+            onClick={() => onFocusKey?.()}
+          >
             <span className="encg-setting-label">Key</span>
-            <button type="button" className="enc-btn encg-step" aria-label="Lower the key" disabled={currentKey <= -KEY_RANGE} onClick={() => onKeyChange(currentKey - 1)}>
-              −
-            </button>
-            <span className="encg-setting-value">
-              <b>{keyValue}</b>
-              {keyNote ? <small>{keyNote}</small> : null}
-            </span>
-            <button type="button" className="enc-btn encg-step" aria-label="Raise the key" disabled={currentKey >= KEY_RANGE} onClick={() => onKeyChange(currentKey + 1)}>
-              +
-            </button>
+            <Stepper
+              label="Key"
+              value={currentKey}
+              min={-KEY_RANGE}
+              max={KEY_RANGE}
+              step={1}
+              format={(v) => (v === 0 ? 'Original' : v > 0 ? `+${v}` : `−${Math.abs(v)}`)}
+              adjusting={adjustingKey}
+              onChange={onKeyChange}
+            />
           </div>
           {hasVocalTrack ? (
-            <div className={cx('encg-setting', focused === 'vocals' && 'is-focus')} {...(focused === 'vocals' ? { 'data-focus': '' } : {})}>
+            <div
+              className={cx('encg-setting', focused === 'vocals' && !adjustingVocals && 'is-focus', adjustingVocals && 'is-adjusting')}
+              {...(focused === 'vocals' && !adjustingVocals ? { 'data-focus': '' } : {})}
+              onClick={() => onFocusVocals?.()}
+            >
               <span className="encg-setting-label">Vocals</span>
-              <button type="button" className="enc-btn encg-step" aria-label="Quieter guide vocal" disabled={vocals <= 0} onClick={() => onGuideVocalChange(Math.max(0, vocals - VOCAL_STEP))}>
-                −
-              </button>
-              <span className="encg-setting-value" role="meter" aria-label="Guide vocal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={vocals}>
-                <b>{vocals === 0 ? 'Off' : `${vocals}%`}</b>
-                <span className="encg-vocal-bar" aria-hidden="true">
-                  <span style={{ width: `${vocals}%` }} />
-                </span>
-              </span>
-              <button type="button" className="enc-btn encg-step" aria-label="Louder guide vocal" disabled={vocals >= 100} onClick={() => onGuideVocalChange(Math.min(100, vocals + VOCAL_STEP))}>
-                +
-              </button>
+              <Slider
+                label="Guide vocal"
+                value={vocals}
+                min={0}
+                max={100}
+                step={VOCAL_STEP}
+                format={(v) => (v === 0 ? 'Off' : `${v}%`)}
+                adjusting={adjustingVocals}
+                onChange={onGuideVocalChange}
+              />
             </div>
           ) : null}
         </div>
@@ -232,6 +244,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   const micBy = useMemo(() => new Map(mics.map((m) => [m.number, m] as const)), [mics]);
 
   const [focus, setFocus] = useState<Focus>(() => (slots[0] ? { kind: 'slot', mic: slots[0].mic_number } : { kind: 'add', part: 0 }));
+  const { adjusting, begin, finish, cancel } = useValueEdit<number>();
   const [held, setHeld] = useState<{ mic: number; before: GetReadySlot[] } | null>(null);
   const [extraNames, setExtraNames] = useState<string[]>([]);
   // The mic whose singer is being picked in the name picker (A on a singer row).
@@ -541,6 +554,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     },
     removeSlot: (mic: number) => remove(mic),
     setFocus: (id: string) => {
+      finish();
       const f = focusOf(id);
       if (f) setFocus(f);
     },
@@ -550,25 +564,89 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   /* ---- Input ---- */
   const focused = order[focusAt];
   const focusedSlot = focused.kind === 'slot' ? slots.find((s) => s.mic_number === focused.mic) : undefined;
-  const input = { enabled: props.active !== false && naming === null };
+  const input = { scope: 'get-ready', enabled: props.active !== false && naming === null };
   useAction('move', (dir) => {
     if (held) return moveHeld(held.mic, dir);
-    if (dir === 'up' || dir === 'down') {
-      const next = order[focusAt + (dir === 'up' ? -1 : 1)];
-      if (next) setFocus(next);
-    } else if (focused.kind === 'key') {
-      setKey(currentKey + (dir === 'left' ? -1 : 1));
-    } else if (focused.kind === 'vocals') {
-      setVocals(props.guideVocalPct + (dir === 'left' ? -VOCAL_STEP : VOCAL_STEP));
-    } else if (focusedSlot) {
-      cycleSinger(focusedSlot, dir === 'left' ? -1 : 1);
-    } else if (focused.kind === 'add' && duet) {
-      const part = focused.part + (dir === 'left' ? -1 : 1);
-      if (part >= 0 && part < parts.length) setFocus({ kind: 'add', part });
+    if (adjusting) {
+      if (dir === 'left' || dir === 'right') {
+        if (adjusting.id === 'key') {
+          setKey(currentKey + (dir === 'left' ? -1 : 1));
+        } else if (adjusting.id === 'vocals') {
+          setVocals(props.guideVocalPct + (dir === 'left' ? -VOCAL_STEP : VOCAL_STEP));
+        }
+      }
+      return;
+    }
+
+    const soundCardColumn: Focus[] = [
+      { kind: 'key' },
+      ...(props.hasVocalTrack ? [{ kind: 'vocals' as const }] : []),
+      { kind: 'start' },
+    ];
+
+    const getPartItems = (p: number): Focus[] => {
+      const partSlots = slots.filter((s) => s.part_index === p);
+      return [
+        ...partSlots.map((s) => ({ kind: 'slot' as const, mic: s.mic_number })),
+        { kind: 'add' as const, part: p },
+      ];
+    };
+
+    if (focused.kind === 'key' || focused.kind === 'vocals' || focused.kind === 'start') {
+      const soundIndex = soundCardColumn.findIndex((f) => sameFocus(f, focused));
+      if (dir === 'up') {
+        if (soundIndex > 0) setFocus(soundCardColumn[soundIndex - 1]);
+      } else if (dir === 'down') {
+        if (soundIndex < soundCardColumn.length - 1) setFocus(soundCardColumn[soundIndex + 1]);
+      } else if (dir === 'left') {
+        const lastPartIdx = parts.length - 1;
+        if (lastPartIdx >= 0) {
+          const lastPartItems = getPartItems(lastPartIdx);
+          if (focused.kind === 'start') {
+            setFocus(lastPartItems[lastPartItems.length - 1]);
+          } else {
+            const h = focused.kind === 'key' ? 0 : 1;
+            setFocus(lastPartItems[Math.min(h, lastPartItems.length - 1)]);
+          }
+        }
+      }
+      return;
+    }
+
+    const currentPart = focused.kind === 'slot' ? slots.find((s) => s.mic_number === focused.mic)?.part_index ?? 0 : focused.part;
+    const currentPartItems = getPartItems(currentPart);
+    const currentIndex = currentPartItems.findIndex((f) => sameFocus(f, focused));
+    const h = currentIndex >= 0 ? currentIndex : 0;
+
+    if (dir === 'up') {
+      if (h > 0) {
+        setFocus(currentPartItems[h - 1]);
+      }
+    } else if (dir === 'down') {
+      if (h < currentPartItems.length - 1) {
+        setFocus(currentPartItems[h + 1]);
+      } else {
+        setFocus({ kind: 'start' });
+      }
+    } else if (dir === 'left') {
+      if (currentPart > 0) {
+        const prevPartItems = getPartItems(currentPart - 1);
+        setFocus(prevPartItems[Math.min(h, prevPartItems.length - 1)]);
+      }
+    } else if (dir === 'right') {
+      if (currentPart < parts.length - 1) {
+        const nextPartItems = getPartItems(currentPart + 1);
+        setFocus(nextPartItems[Math.min(h, nextPartItems.length - 1)]);
+      } else {
+        setFocus(soundCardColumn[Math.min(h, soundCardColumn.length - 1)]);
+      }
     }
   }, input);
   useAction('confirm', () => {
     if (held) return drop();
+    if (adjusting) return finish();
+    if (focused.kind === 'key') return begin('key', currentKey);
+    if (focused.kind === 'vocals') return begin('vocals', props.guideVocalPct);
     if (focused.kind === 'add') addSinger(focused.part);
     else if (focused.kind === 'start') start();
     else if (focusedSlot) setNaming(focusedSlot.mic_number);
@@ -581,18 +659,27 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     if (!held && focusedSlot) remove(focusedSlot.mic_number);
   }, input);
   useAction('back', () => {
-    if (held) putBack();
-    else props.onBack();
+    if (held) return putBack();
+    if (adjusting) {
+      const was = cancel();
+      if (was !== undefined) {
+        if (adjusting.id === 'key') setKey(was);
+        else if (adjusting.id === 'vocals') setVocals(was);
+      }
+      return;
+    }
+    props.onBack();
   }, input);
-  useAction('prev', () => !held && focusedSlot && stepLevel(focusedSlot, -1), input);
-  useAction('next', () => !held && focusedSlot && stepLevel(focusedSlot, 1), input);
-  useAction('jumpPrev', () => setKey(currentKey - 1), input);
-  useAction('jumpNext', () => setKey(currentKey + 1), input);
+  useAction('prev', () => !held && !adjusting && focusedSlot && stepLevel(focusedSlot, -1), input);
+  useAction('next', () => !held && !adjusting && focusedSlot && stepLevel(focusedSlot, 1), input);
+  useAction('jumpPrev', () => !adjusting && setKey(currentKey - 1), input);
+  useAction('jumpNext', () => !adjusting && setKey(currentKey + 1), input);
   useAction('options', () => props.onTogglePreview(), input);
-  useAction('menu', () => !held && start(), input);
+  useAction('menu', () => !held && !adjusting && start(), input);
 
   /* ---- Drawing ---- */
   const heldSlot = held ? slots.find((s) => s.mic_number === held.mic) : undefined;
+  const showFocus = props.active !== false && !held && naming === null;
 
   /** One singer row; `ghost` is the copy that follows the mouse while a row is dragged. */
   const renderRow = (slot: GetReadySlot, ghost: boolean) => {
@@ -612,14 +699,14 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
           (ghost || (isHeld && !isGap)) && 'is-held',
           isGap && 'is-gap',
           ghost && 'is-ghost',
-          !held && !ghost && isFocus({ kind: 'slot', mic: slot.mic_number }) && 'is-focus'
+          showFocus && !ghost && isFocus({ kind: 'slot', mic: slot.mic_number }) && 'is-focus'
         )}
         style={{ '--mic': micColor(mic?.color) } as CSSProperties}
         data-mic={ghost ? undefined : slot.mic_number}
-        {...(props.active !== false && !held && !ghost && isFocus({ kind: 'slot', mic: slot.mic_number }) ? { 'data-focus': '' } : {})}
+        {...(showFocus && !ghost && isFocus({ kind: 'slot', mic: slot.mic_number }) ? { 'data-focus': '' } : {})}
         aria-hidden={ghost || undefined}
         onPointerDown={ghost ? undefined : (e) => onRowPointerDown(e, slot.mic_number)}
-        onClick={ghost ? undefined : () => clicked() && !held && setFocus({ kind: 'slot', mic: slot.mic_number })}
+        onClick={ghost ? undefined : () => clicked() && !held && (finish(), setFocus({ kind: 'slot', mic: slot.mic_number }))}
       >
         <button
           type="button"
@@ -706,10 +793,20 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
       guideVocalPct={props.guideVocalPct}
       hasVocalTrack={props.hasVocalTrack}
       previewPlaying={previewPlaying}
-      focused={held || props.active === false ? null : focused.kind === 'key' || focused.kind === 'vocals' ? focused.kind : null}
+      focused={!showFocus ? null : focused.kind === 'key' || focused.kind === 'vocals' ? focused.kind : null}
+      adjustingKey={adjusting?.id === 'key'}
+      adjustingVocals={adjusting?.id === 'vocals'}
       onKeyChange={setKey}
       onGuideVocalChange={setVocals}
       onTogglePreview={props.onTogglePreview}
+      onFocusKey={() => {
+        finish();
+        setFocus({ kind: 'key' });
+      }}
+      onFocusVocals={() => {
+        finish();
+        setFocus({ kind: 'vocals' });
+      }}
     />
   );
   const body = (
@@ -749,8 +846,8 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
 
               <button
                 type="button"
-                className={cx('enc-btn encg-add', !held && isFocus({ kind: 'add', part: p }) && 'is-focus')}
-                {...(props.active !== false && !held && isFocus({ kind: 'add', part: p }) ? { 'data-focus': '' } : {})}
+                className={cx('enc-btn encg-add', showFocus && isFocus({ kind: 'add', part: p }) && 'is-focus')}
+                {...(showFocus && isFocus({ kind: 'add', part: p }) ? { 'data-focus': '' } : {})}
                 disabled={!canAdd}
                 onClick={() => addSinger(p)}
               >
@@ -784,14 +881,22 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
         </div>
         <span className="encg-mic-status">{freeMics.length ? `${freeMics.length} ${freeMics.length === 1 ? 'mic' : 'mics'} free` : 'All mics in use'}</span>
         {/* Start sits with the singers, so the hint bar below stays one slim row */}
-        <button type="button" {...(props.active !== false && isFocus({ kind: 'start' }) && !held ? { 'data-focus': '' } : {})} className={cx('enc-btn encg-start', isFocus({ kind: 'start' }) && !held && 'is-focus')} disabled={!slots.length} onClick={start}>
+        <button type="button" {...(showFocus && isFocus({ kind: 'start' }) ? { 'data-focus': '' } : {})} className={cx('enc-btn encg-start', showFocus && isFocus({ kind: 'start' }) && 'is-focus')} disabled={!slots.length} onClick={start}>
           <Glyph action="menu" />
           <span>{slots.length ? 'Start singing' : 'Add a singer first'}</span>
         </button>
       </div>
     </section>
   );
-  const hints = (
+  const hints = adjusting ? (
+    <footer className="enc-hints">
+      <div>
+        {adjustHints().map((h) => (
+          <Hint key={h.label + h.action} action={h.action ?? 'confirm'} label={h.label} />
+        ))}
+      </div>
+    </footer>
+  ) : (
     <footer className="enc-hints">
       <div>
         {held ? (
@@ -802,14 +907,21 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
           </>
         ) : (
           <>
-            <Hint
-              action="move"
-              label={focused.kind === 'key' ? 'Move · ◀ ▶ key' : focused.kind === 'vocals' ? 'Move · ◀ ▶ vocals' : 'Move · ◀ ▶ singer'}
-            />
-            {focusedSlot ? <Hint action="confirm" label="Name" /> : null}
-            <Hint action={['prev', 'next']} label="Difficulty" />
-            <Hint action="secondary" label="Pick up" />
-            <Hint action="search" label="Remove" />
+            <Hint action="move" label="Move" />
+            {focused.kind === 'key' || focused.kind === 'vocals' ? (
+              <Hint action="confirm" label="Adjust" />
+            ) : focusedSlot ? (
+              <>
+                <Hint action="confirm" label="Singer" />
+                <Hint action={['prev', 'next']} label="Difficulty" />
+                <Hint action="secondary" label="Pick up" />
+                <Hint action="search" label="Remove" />
+              </>
+            ) : focused.kind === 'add' ? (
+              <Hint action="confirm" label="Add singer" />
+            ) : focused.kind === 'start' ? (
+              <Hint action="confirm" label="Start" />
+            ) : null}
             <Hint action="back" label="Back" />
           </>
         )}
@@ -869,21 +981,23 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   if (props.frame) {
     const stage = props.frame.top.closest<HTMLElement>('.enc');
     return (
-      <>
+      <ScopeProvider name="get-ready">
         <InSlots slots={props.frame} pieces={{ top, body, card, hints }} className={cx('encg-scope', props.still && 'is-still')} style={songColor} />
         {picker && stage ? createPortal(picker, stage) : null}
-      </>
+      </ScopeProvider>
     );
   }
   return (
-    <div className={cx('enc encg', props.still && 'is-still')} style={songColor}>
-      {top}
-      <div className="encg-main">
-        {card}
-        {body}
+    <ScopeProvider name="get-ready">
+      <div className={cx('enc encg', props.still && 'is-still')} style={songColor}>
+        {top}
+        <div className="encg-main">
+          {card}
+          {body}
+        </div>
+        {hints}
+        {picker}
       </div>
-      {hints}
-      {picker}
-    </div>
+    </ScopeProvider>
   );
 });

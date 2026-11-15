@@ -1,5 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Panel, Picker, Screen, SettingRow, SideNav, Slider, Stepper, Toast, Toggle, cx, Hint } from '../../../design-system/encore';
+import {
+  Panel,
+  Picker,
+  Screen,
+  SettingRow,
+  SideNav,
+  Slider,
+  Stepper,
+  Toast,
+  Toggle,
+  cx,
+  Hint,
+  useValueEdit,
+  adjustHints,
+} from '../../../design-system/encore';
 import { ScopeProvider, useAction } from '../../../input';
 import type { IdeaProps } from '../../registry';
 import type { ValueControlsScenarioProps, ValueRow } from './scenarios';
@@ -59,7 +73,7 @@ function ValueControlsState({ mode, layout, sections, knobs }: IdeaProps<ValueCo
   const [section, setSection] = useState(0);
   const [zone, setZone] = useState<'nav' | 'rows'>('rows');
   const [rowMemory, setRowMemory] = useState<Record<number, number>>({});
-  const [editing, setEditing] = useState<{ id: string; was: number } | null>(null);
+  const { adjusting, begin, finish, cancel } = useValueEdit<number>();
   const [toasts, setToasts] = useState<{ id: number; message: string }[]>([]);
   const [presses, setPresses] = useState(0);
 
@@ -67,7 +81,7 @@ function ValueControlsState({ mode, layout, sections, knobs }: IdeaProps<ValueCo
   const row = rowMemory[section] ?? 0;
   const current = rows[row];
 
-  useEffect(() => setEditing(null), [section, row, zone]);
+  useEffect(() => finish(), [section, row, zone, finish]);
 
   const toast = (message: string) => {
     const id = Date.now() + Math.random();
@@ -103,7 +117,7 @@ function ValueControlsState({ mode, layout, sections, knobs }: IdeaProps<ValueCo
       }
       const horizontal = dir === 'left' || dir === 'right';
       const by = dir === 'left' ? -1 : 1;
-      if (mode === 'edit' && editing && current) {
+      if (mode === 'edit' && adjusting && current) {
         // Adjusting: Left/Right change it; Up/Down do nothing until A or B ends it.
         if (horizontal) step(current, by);
         return;
@@ -129,8 +143,8 @@ function ValueControlsState({ mode, layout, sections, knobs }: IdeaProps<ValueCo
       if (zone === 'nav') return setZone('rows');
       if (!current) return;
       if (mode === 'edit' && isValue(current)) {
-        if (editing) setEditing(null);
-        else setEditing({ id: current.id, was: values[current.id] as number });
+        if (adjusting) finish();
+        else begin(current.id, values[current.id] as number);
         return;
       }
       if (isValue(current)) step(current, 1);
@@ -143,9 +157,14 @@ function ValueControlsState({ mode, layout, sections, knobs }: IdeaProps<ValueCo
     'back',
     () => {
       count();
-      if (editing) {
-        if (!backKeeps) setValue(editing.id, editing.was);
-        setEditing(null);
+      if (adjusting) {
+        if (backKeeps) {
+          finish();
+        } else {
+          const id = adjusting.id;
+          const was = cancel();
+          if (was !== undefined) setValue(id, was);
+        }
         return;
       }
       if (settings && zone === 'rows') setZone('nav');
@@ -162,7 +181,11 @@ function ValueControlsState({ mode, layout, sections, knobs }: IdeaProps<ValueCo
   const hints: Hint[] = (() => {
     const back: Hint = { action: 'back', label: settings ? (zone === 'rows' ? 'Sections' : 'Back') : 'Resume' };
     if (zone === 'nav') return [{ action: 'move', label: 'Move' }, { action: 'confirm', label: 'Open' }, back];
-    if (editing) return [{ action: 'move', label: 'Adjust' }, { action: 'confirm', label: 'Done' }, { action: 'back', label: backKeeps ? 'Done' : 'Cancel' }];
+    if (adjusting) {
+      return backKeeps
+        ? [{ action: 'move', label: 'Adjust' }, { action: 'confirm', label: 'Done' }, { action: 'back', label: 'Done' }]
+        : adjustHints();
+    }
     if (isValue(current)) {
       return mode === 'direct'
         ? [{ action: 'move', label: 'Change' }, back]
@@ -174,15 +197,15 @@ function ValueControlsState({ mode, layout, sections, knobs }: IdeaProps<ValueCo
 
   // ------------------------------------------------------------------ drawing
 
-  const control = (r: ValueRow) => {
+  const control = (r: ValueRow, isAdjusting: boolean) => {
     const v = values[r.id];
     switch (r.kind) {
       case 'slider':
-        return <Slider label={r.label} value={v as number} min={r.min} max={r.max} step={r.step} format={formatter(r)} onChange={(n) => setValue(r.id, n)} />;
+        return <Slider label={r.label} value={v as number} min={r.min} max={r.max} step={r.step} format={formatter(r)} adjusting={isAdjusting} onChange={(n) => setValue(r.id, n)} />;
       case 'stepper':
-        return <Stepper label={r.label} value={v as number} min={r.min} max={r.max} step={r.step} format={formatter(r)} onChange={(n) => setValue(r.id, n)} />;
+        return <Stepper label={r.label} value={v as number} min={r.min} max={r.max} step={r.step} format={formatter(r)} adjusting={isAdjusting} onChange={(n) => setValue(r.id, n)} />;
       case 'picker':
-        return <Picker label={r.label} options={r.options ?? []} value={v as number} onChange={(n) => setValue(r.id, n)} />;
+        return <Picker label={r.label} options={r.options ?? []} value={v as number} adjusting={isAdjusting} onChange={(n) => setValue(r.id, n)} />;
       case 'toggle':
         return <Toggle label={r.label} checked={v === true} onChange={(c) => setValue(r.id, c)} />;
       default:
@@ -192,7 +215,7 @@ function ValueControlsState({ mode, layout, sections, knobs }: IdeaProps<ValueCo
 
   const rowList = rows.map((r, i) => {
     const focused = zone === 'rows' && row === i;
-    const adjusting = editing?.id === r.id;
+    const isAdjusting = adjusting?.id === r.id;
     return (
       <SettingRow
         key={r.id}
@@ -200,11 +223,11 @@ function ValueControlsState({ mode, layout, sections, knobs }: IdeaProps<ValueCo
         action={r.kind === 'action'}
         tone={r.id === 'remove' ? 'danger' : 'default'}
         focused={focused}
+        adjusting={isAdjusting}
         className={cx(
           'ivc-row',
           focused && isValue(r) && mode === 'direct' && 'is-live',
-          focused && isValue(r) && mode === 'edit' && !adjusting && 'is-armed',
-          adjusting && 'is-adjusting'
+          focused && isValue(r) && mode === 'edit' && !isAdjusting && 'is-armed',
         )}
         onFocus={() => {
           setZone('rows');
@@ -212,7 +235,7 @@ function ValueControlsState({ mode, layout, sections, knobs }: IdeaProps<ValueCo
         }}
         onClick={() => act(r)}
       >
-        {control(r)}
+        {control(r, isAdjusting)}
       </SettingRow>
     );
   });
