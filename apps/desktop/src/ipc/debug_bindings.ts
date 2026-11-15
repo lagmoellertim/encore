@@ -5,6 +5,7 @@ import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 /** Commands */
 export const debugCommands = {
 	recordVoiceDebugSample: (durationSeconds: number | null) => typedError<string, AppError>(__TAURI_INVOKE("record_voice_debug_sample", { durationSeconds })),
+	recordOutputSample: (durationSeconds: number | null) => typedError<string, AppError>(__TAURI_INVOKE("record_output_sample", { durationSeconds })),
 	savePitchDebugTrace: (traceJson: string) => typedError<string, AppError>(__TAURI_INVOKE("save_pitch_debug_trace", { traceJson })),
 	debugConsole: (level: string, message: string, stack: string | null) => __TAURI_INVOKE<void>("debug_console", { level, message, stack }),
 	debugState: () => typedError<DebugState, AppError>(__TAURI_INVOKE("debug_state")),

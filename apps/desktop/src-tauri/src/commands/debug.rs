@@ -32,6 +32,24 @@ pub fn record_voice_debug_sample(duration_seconds: Option<f32>) -> Result<String
 
 #[tauri::command]
 #[specta::specta]
+pub fn record_output_sample(
+    duration_seconds: Option<f32>,
+    state: State<'_, AppState>,
+) -> Result<String, AppError> {
+    let dur = duration_seconds.unwrap_or(5.0);
+    let debug_dir = get_debug_dir()?;
+    let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
+    let path = debug_dir.join(format!("debug_output_{}.wav", timestamp));
+    let path_str = path.to_string_lossy().to_string();
+    state
+        .audio_engine
+        .write_output_debug_wav(dur, &path_str)
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    Ok(path_str)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn save_pitch_debug_trace(trace_json: String) -> Result<String, AppError> {
     let debug_dir = get_debug_dir()?;
     let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");

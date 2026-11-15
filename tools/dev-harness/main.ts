@@ -473,6 +473,28 @@ server.tool(
   }
 );
 
+// record_output_sample
+server.tool(
+  'record_output_sample',
+  'Record a debug WAV sample from the master audio output',
+  {
+    seconds: z.number().optional().describe('Recording duration (default: 5)'),
+  },
+  async (args) => {
+    try {
+      const res = await tools.recordOutputSample(args.seconds);
+      return {
+        content: [{ type: 'text', text: JSON.stringify(res, null, 2) }],
+      };
+    } catch (err: any) {
+      return {
+        content: [{ type: 'text', text: `Failed to record output sample: ${err.message}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
 // 16. simulate_output_loss
 server.tool(
   'simulate_output_loss',

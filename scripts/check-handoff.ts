@@ -63,7 +63,8 @@ const subtasks = (children.ok ? (JSON.parse(children.stdout || '[]') as Ticket[]
   .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
   .map(readTicket)
   .filter((t): t is Ticket => t !== null);
-const work = subtasks.length > 0 ? subtasks : [root];
+const openSubtasks = subtasks.filter((t) => t.status === 'open');
+const work = openSubtasks.length > 0 ? openSubtasks : subtasks.length > 0 ? subtasks : [root];
 const inRun = new Set(work.map((t) => t.id));
 const problems: string[] = [];
 

@@ -2,6 +2,7 @@
 /// Passes signals up to +/- 0.70 with 100% linear transparency.
 /// For loud signals above 0.70, smoothly and asymptotically saturates up to +/- 0.98 using tanh.
 /// Zero discontinuity, zero slope cliff-edges, zero digital clicks.
+/// Retained for the mic input path.
 #[inline]
 pub fn soft_clip(x: f32) -> f32 {
     const THRESHOLD: f32 = 0.70;
@@ -14,6 +15,281 @@ pub fn soft_clip(x: f32) -> f32 {
     } else {
         let sign = if x > 0.0 { 1.0 } else { -1.0 };
         sign * (THRESHOLD + MARGIN * ((ax - THRESHOLD) / MARGIN).tanh())
+    }
+}
+
+/// C^1-smooth safety clip that only acts above 0.95 and asymptotically saturates up to 0.99.
+/// Signals up to +/- 0.95 pass bit-exact.
+#[inline]
+pub fn safety_clip(x: f32) -> f32 {
+    const THRESHOLD: f32 = 0.95;
+    const CEILING: f32 = 0.99;
+    const MARGIN: f32 = CEILING - THRESHOLD; // 0.04
+
+    let ax = x.abs();
+    if ax <= THRESHOLD {
+        x
+    } else {
+        let sign = if x > 0.0 { 1.0 } else { -1.0 };
+        sign * (THRESHOLD + MARGIN * ((ax - THRESHOLD) / MARGIN).tanh())
+    }
+}
+
+/// 4-point cubic Hermite (Catmull-Rom) interpolation.
+/// Evaluates the curve between y0 (at frac = 0.0) and y1 (at frac = 1.0)
+/// with tangents matched to adjacent points y_prev and y_next.
+#[inline]
+pub fn hermite_interpolate(y_prev: f32, y0: f32, y1: f32, y_next: f32, frac: f32) -> f32 {
+    let c0 = y0;
+    let c1 = 0.5 * (y1 - y_prev);
+    let c2 = y_prev - 2.5 * y0 + 2.0 * y1 - 0.5 * y_next;
+    let c3 = 0.5 * (y_next - y_prev) + 1.5 * (y0 - y1);
+    ((c3 * frac + c2) * frac + c1) * frac + c0
+}
+
+/// 4-point cubic Hermite (Catmull-Rom) audio resampling helper for stereo f32 interleaved PCM buffers.
+/// Edge points are clamped at buffer boundaries.
+pub fn resample_hermite(input: &[f32], in_rate: u32, out_rate: u32) -> Vec<f32> {
+    if in_rate == out_rate || input.is_empty() {
+        return input.to_vec();
+    }
+    let in_frames = input.len() / 2;
+    let ratio = in_rate as f64 / out_rate as f64;
+    let out_frames = ((in_frames as f64) / ratio).round() as usize;
+    let mut out = Vec::with_capacity(out_frames * 2);
+
+    for f in 0..out_frames {
+        let in_pos = f as f64 * ratio;
+        let idx0 = in_pos.floor() as usize;
+        let frac = (in_pos - idx0 as f64) as f32;
+
+        let idx_prev = idx0.saturating_sub(1);
+        let idx1 = (idx0 + 1).min(in_frames.saturating_sub(1));
+        let idx2 = (idx0 + 2).min(in_frames.saturating_sub(1));
+
+        let l_prev = input.get(idx_prev * 2).copied().unwrap_or(0.0);
+        let r_prev = input.get(idx_prev * 2 + 1).copied().unwrap_or(l_prev);
+
+        let l0 = input.get(idx0 * 2).copied().unwrap_or(0.0);
+        let r0 = input.get(idx0 * 2 + 1).copied().unwrap_or(l0);
+
+        let l1 = input.get(idx1 * 2).copied().unwrap_or(l0);
+        let r1 = input.get(idx1 * 2 + 1).copied().unwrap_or(r0);
+
+        let l2 = input.get(idx2 * 2).copied().unwrap_or(l1);
+        let r2 = input.get(idx2 * 2 + 1).copied().unwrap_or(r1);
+
+        let l = hermite_interpolate(l_prev, l0, l1, l2, frac);
+        let r = hermite_interpolate(r_prev, r0, r1, r2, frac);
+
+        out.push(l);
+        out.push(r);
+    }
+
+    out
+}
+
+pub const LIMITER_LOOKAHEAD_SECS: f64 = 0.0015;
+pub const LIMITER_CEILING: f32 = 0.891; // -1 dBFS
+pub const LIMITER_RELEASE_SECS: f32 = 0.080;
+pub const MAX_LOOKAHEAD_FRAMES: usize = 288; // 1.5 ms at 192 kHz
+
+/// Lookahead peak limiter with bit-exact passthrough below -1 dBFS (0.891).
+/// Lookahead is 1.5 ms, delay line is preallocated for up to 192 kHz without callback allocations.
+/// Target gain is the minimum over the lookahead window of ceiling / max(|l|, |r|).
+/// Attack reaches target within the lookahead window; release is an ~80 ms one-pole filter.
+/// Followed by a C^1-smooth safety clip that only acts above 0.95.
+#[derive(Debug, Clone)]
+pub struct Limiter {
+    sample_rate: u32,
+    lookahead_frames: usize,
+    delay_line: Vec<f32>,
+    target_history: Vec<f32>,
+    write_pos: usize,
+    current_gain: f32,
+    target_gain: f32,
+    ramp: Ramp,
+    release_alpha: f32,
+}
+
+impl Limiter {
+    pub fn new(sample_rate: u32) -> Self {
+        let mut limiter = Self {
+            sample_rate: 0,
+            lookahead_frames: 0,
+            delay_line: vec![0.0f32; MAX_LOOKAHEAD_FRAMES * 2],
+            target_history: vec![1.0f32; MAX_LOOKAHEAD_FRAMES],
+            write_pos: 0,
+            current_gain: 1.0,
+            target_gain: 1.0,
+            ramp: Ramp::new(1.0),
+            release_alpha: 0.0,
+        };
+        limiter.reset(sample_rate);
+        limiter
+    }
+
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    pub fn lookahead_frames(&self) -> usize {
+        self.lookahead_frames
+    }
+
+    pub fn lookahead_ms(&self) -> f64 {
+        if self.sample_rate == 0 {
+            0.0
+        } else {
+            (self.lookahead_frames as f64 / self.sample_rate as f64) * 1000.0
+        }
+    }
+
+    pub fn reset(&mut self, sample_rate: u32) {
+        self.sample_rate = sample_rate;
+        self.lookahead_frames = ((LIMITER_LOOKAHEAD_SECS * sample_rate as f64).round() as usize)
+            .clamp(1, MAX_LOOKAHEAD_FRAMES);
+        self.delay_line[..self.lookahead_frames * 2].fill(0.0);
+        self.target_history[..self.lookahead_frames].fill(1.0);
+        self.write_pos = 0;
+        self.current_gain = 1.0;
+        self.target_gain = 1.0;
+        self.ramp = Ramp::new(1.0);
+        self.release_alpha = 1.0 - (-1.0 / (sample_rate as f32 * LIMITER_RELEASE_SECS)).exp();
+    }
+
+    #[inline]
+    pub fn process_frame(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
+        let l = self.lookahead_frames;
+        if l == 0 {
+            return (safety_clip(in_l), safety_clip(in_r));
+        }
+
+        // 1. Read delayed sample written l frames ago
+        let del_l = self.delay_line[self.write_pos * 2];
+        let del_r = self.delay_line[self.write_pos * 2 + 1];
+
+        // 2. Apply current gain to the delayed sample.
+        // Below ceiling, samples pass bit-exact.
+        let out_l = if self.current_gain >= 1.0 { del_l } else { del_l * self.current_gain };
+        let out_r = if self.current_gain >= 1.0 { del_r } else { del_r * self.current_gain };
+
+        // 3. Write new sample into delay line
+        self.delay_line[self.write_pos * 2] = in_l;
+        self.delay_line[self.write_pos * 2 + 1] = in_r;
+
+        // 4. Compute static target for new sample
+        let peak = in_l.abs().max(in_r.abs());
+        let static_target = if peak > LIMITER_CEILING {
+            LIMITER_CEILING / peak
+        } else {
+            1.0
+        };
+        self.target_history[self.write_pos] = static_target;
+
+        // 5. Advance write pointer
+        self.write_pos = (self.write_pos + 1) % l;
+
+        // 6. Find minimum target across the entire lookahead window
+        let mut min_target = 1.0f32;
+        for &t in &self.target_history[..l] {
+            if t < min_target {
+                min_target = t;
+            }
+        }
+
+        // 7. Update gain towards target: attack reaches target within lookahead, release is 80 ms one-pole
+        if min_target < self.target_gain {
+            self.ramp.current = self.current_gain;
+            self.ramp.set_target(min_target, l);
+            self.target_gain = min_target;
+            self.current_gain = self.ramp.next();
+        } else if self.ramp.frames_remaining > 0 {
+            self.current_gain = self.ramp.next();
+        } else if min_target > self.current_gain {
+            self.current_gain += self.release_alpha * (min_target - self.current_gain);
+            if (1.0 - self.current_gain).abs() < 1e-6 {
+                self.current_gain = 1.0;
+            }
+            self.target_gain = min_target;
+            self.ramp.current = self.current_gain;
+            self.ramp.target = self.current_gain;
+        } else {
+            self.current_gain = min_target;
+            self.target_gain = min_target;
+            self.ramp.current = min_target;
+            self.ramp.target = min_target;
+        }
+
+        // 8. Safety clip on output (acts only above 0.95)
+        (safety_clip(out_l), safety_clip(out_r))
+    }
+}
+
+/// Linear parameter and gain ramp that advances by a constant step each frame
+/// and settles exactly on its target value without overshooting or floating-point drift.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ramp {
+    pub current: f32,
+    pub target: f32,
+    pub step: f32,
+    pub frames_remaining: usize,
+}
+
+impl Ramp {
+    pub fn new(initial: f32) -> Self {
+        Self {
+            current: initial,
+            target: initial,
+            step: 0.0,
+            frames_remaining: 0,
+        }
+    }
+
+    #[inline]
+    pub fn value(&self) -> f32 {
+        self.current
+    }
+
+    #[inline]
+    pub fn target(&self) -> f32 {
+        self.target
+    }
+
+    #[inline]
+    pub fn is_settled(&self) -> bool {
+        self.frames_remaining == 0 && self.current == self.target
+    }
+
+    /// Sets a new target to reach in `frames` frames.
+    pub fn set_target(&mut self, target: f32, frames: usize) {
+        self.target = target;
+        if frames == 0 {
+            self.current = target;
+            self.step = 0.0;
+            self.frames_remaining = 0;
+        } else {
+            self.step = (target - self.current) / frames as f32;
+            self.frames_remaining = frames;
+        }
+    }
+
+    /// Advances by one frame and returns the new value.
+    /// Settles exactly on its target when reached.
+    #[inline]
+    pub fn next(&mut self) -> f32 {
+        if self.frames_remaining == 0 {
+            self.current = self.target;
+            return self.current;
+        }
+        self.frames_remaining -= 1;
+        if self.frames_remaining == 0 {
+            self.current = self.target;
+            self.step = 0.0;
+        } else {
+            self.current += self.step;
+        }
+        self.current
     }
 }
 
@@ -37,5 +313,163 @@ mod tests {
         assert_eq!(soft_clip(-0.70), -0.70);
         assert!((soft_clip(0.7001) - 0.7001).abs() < 1e-4);
         assert!((soft_clip(0.6999) - 0.6999).abs() < 1e-4);
+    }
+
+    #[test]
+    fn test_ramp_settles_exactly_on_target() {
+        let mut ramp = Ramp::new(0.0);
+        assert!(ramp.is_settled());
+        assert_eq!(ramp.value(), 0.0);
+
+        ramp.set_target(1.0, 10);
+        assert!(!ramp.is_settled());
+
+        for i in 1..=9 {
+            let v = ramp.next();
+            assert!((v - (i as f32 * 0.1)).abs() < 1e-5);
+            assert!(!ramp.is_settled());
+        }
+
+        let final_val = ramp.next();
+        assert_eq!(final_val, 1.0);
+        assert!(ramp.is_settled());
+        assert_eq!(ramp.next(), 1.0);
+
+        // Ramp down to 0 over 5 frames
+        ramp.set_target(0.0, 5);
+        for _ in 0..4 {
+            ramp.next();
+            assert!(!ramp.is_settled());
+        }
+        assert_eq!(ramp.next(), 0.0);
+        assert!(ramp.is_settled());
+
+        // Zero-frame jump
+        ramp.set_target(0.75, 0);
+        assert_eq!(ramp.value(), 0.75);
+        assert!(ramp.is_settled());
+    }
+
+    #[test]
+    fn test_safety_clip_continuous_and_monotonic() {
+        let mut prev = -10.0f32;
+        for i in -500..=500 {
+            let x = i as f32 / 100.0;
+            let y = safety_clip(x);
+            assert!(y >= prev, "Non-monotonic at x={}: y={} < prev={}", x, y, prev);
+            assert!(y <= 0.991 && y >= -0.991, "Exceeded ceiling at x={}: y={}", x, y);
+            prev = y;
+        }
+
+        // Exact bit-exact transparency up to 0.95
+        assert_eq!(safety_clip(0.95), 0.95);
+        assert_eq!(safety_clip(-0.95), -0.95);
+        assert_eq!(safety_clip(0.50), 0.50);
+        assert_eq!(safety_clip(0.0), 0.0);
+        assert!((safety_clip(0.9501) - 0.9501).abs() < 1e-4);
+    }
+
+    #[test]
+    fn test_hermite_reproduces_1khz_sine_error_under_1e3() {
+        let in_rate = 44_100;
+        let out_rate = 48_000;
+        let freq = 1_000.0f64;
+        let duration = 0.1; // 100 ms
+        let in_frames = (duration * in_rate as f64) as usize;
+        let mut input = Vec::with_capacity(in_frames * 2);
+
+        for i in 0..in_frames {
+            let t = i as f64 / in_rate as f64;
+            let s = (t * freq * std::f64::consts::TAU).sin() as f32;
+            input.push(s);
+            input.push(s);
+        }
+
+        let resampled = resample_hermite(&input, in_rate, out_rate);
+        let out_frames = resampled.len() / 2;
+
+        // Ignore the first and last 4 frames where clamped edges affect derivative calculation
+        let mut max_err = 0.0f32;
+        for f in 4..out_frames.saturating_sub(4) {
+            let t = f as f64 / out_rate as f64;
+            let expected = (t * freq * std::f64::consts::TAU).sin() as f32;
+            let actual_l = resampled[f * 2];
+            let actual_r = resampled[f * 2 + 1];
+            let err_l = (actual_l - expected).abs();
+            let err_r = (actual_r - expected).abs();
+            if err_l > max_err {
+                max_err = err_l;
+            }
+            if err_r > max_err {
+                max_err = err_r;
+            }
+        }
+
+        assert!(
+            max_err < 1e-3,
+            "Hermite 44.1 -> 48 kHz max error {max_err} is not under 1e-3"
+        );
+    }
+
+    #[test]
+    fn test_limiter_never_exceeds_ceiling_on_step() {
+        let sr = 48_000;
+        let mut limiter = Limiter::new(sr);
+        let amp_0db = 1.0f32;
+        let amp_12db = 1.0 * 10.0f32.powf(12.0 / 20.0); // ~3.98107
+
+        let mut max_out = 0.0f32;
+
+        // Run 0 dBFS signal until settled
+        for _ in 0..500 {
+            let (l, r) = limiter.process_frame(amp_0db, amp_0db);
+            max_out = max_out.max(l.abs()).max(r.abs());
+        }
+
+        // Sudden +12 dB step
+        for _ in 0..1000 {
+            let (l, r) = limiter.process_frame(amp_12db, amp_12db);
+            max_out = max_out.max(l.abs()).max(r.abs());
+        }
+
+        let limit = LIMITER_CEILING + 0.005;
+        assert!(
+            max_out <= limit,
+            "Limiter max output {max_out} exceeded 0.891 + 0.005 ({limit})"
+        );
+    }
+
+    #[test]
+    fn test_limiter_passes_minus_3dbfs_sine_bit_exact() {
+        let sr = 48_000;
+        let mut limiter = Limiter::new(sr);
+        let amp_minus_3db = 10.0f32.powf(-3.0 / 20.0); // ~0.707946
+        let freq = 440.0f32;
+        let n_frames = 1000;
+        let lookahead = limiter.lookahead_frames();
+
+        let mut input = Vec::with_capacity(n_frames);
+        for i in 0..n_frames {
+            let s = (i as f32 * freq * std::f32::consts::TAU / sr as f32).sin() * amp_minus_3db;
+            input.push(s);
+        }
+
+        let mut output = Vec::with_capacity(n_frames);
+        for &s in &input {
+            let (l, r) = limiter.process_frame(s, s);
+            assert_eq!(l, r);
+            output.push(l);
+        }
+
+        // Verify delayed samples match bit-exact
+        for i in 0..(n_frames - lookahead) {
+            let in_sample = input[i];
+            let out_sample = output[i + lookahead];
+            assert_eq!(
+                in_sample.to_bits(),
+                out_sample.to_bits(),
+                "Frame {i}: input {in_sample} != output {out_sample} (bit-exact mismatch)"
+            );
+        }
     }
 }

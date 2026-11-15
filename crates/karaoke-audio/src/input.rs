@@ -1157,10 +1157,10 @@ mod tests {
         let samples = vec![0.25f32; 5000];
         let _ = processor.process_samples(&samples);
 
-        // Allow background thread to finish writing
+        // Allow background thread to finish writing: the file exists before its data is in it.
         let mut written = false;
-        for _ in 0..50 {
-            if test_wav.exists() {
+        for _ in 0..200 {
+            if std::fs::metadata(&test_wav).is_ok_and(|m| m.len() > 44) {
                 written = true;
                 break;
             }

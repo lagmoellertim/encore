@@ -29,6 +29,7 @@ tags:
    - [Bug 5: Hardware ADC / Audio Buffer Latency ("MIDI earlier than voice")](#bug-5-hardware-adc--audio-buffer-latency-midi-earlier-than-voice)
    - [Bug 6: Stale Median Buffer & Phrasing Onset Snap (The Phantom Discontinuity)](#bug-6-stale-median-buffer--phrasing-onset-snap-the-phantom-discontinuity)
    - [Bug 7: Floor/Ceiling Clamping & Note-by-Note Octave Tolerance Projection](#bug-7-floorceiling-clamping--note-by-note-octave-tolerance-projection)
+   - [Clicks and pops in the audio engine (bd-p2.33 Post-Mortem)](#clicks-and-pops-in-the-audio-engine-bd-p233-post-mortem)
 6. [Dominant Register Voting (Console-Grade Octave Stability)](#6-dominant-register-voting-console-grade-octave-stability)
 7. [Fluid Highway Rendering & Progressive Magnetic Lock](#7-fluid-highway-rendering--progressive-magnetic-lock)
 8. [Telemetry, Oscilloscope & In-Flight Flight Recorder](#8-telemetry-oscilloscope--in-flight-flight-recorder)
@@ -260,6 +261,22 @@ A pitch detector tested only on clean synthetic sine waves will fail in a live k
 
 ---
 
+### Clicks and pops in the audio engine (bd-p2.33 Post-Mortem)
+- **Symptom**: Audible digital clicks, pops, or crackles occurred during playback state changes (starting playback mid-waveform, pausing, seeking, stopping, switching songs, key changes, preview browsing, and UI sound voice stealing), and loud songs mastered near or above 0 dBFS clipped harshly.
+- **Root Cause**:
+  1. **Discontinuous Playback Cuts**: Sudden changes in waveform amplitude without ramps produce instantaneous steps whose second difference $\Delta^2 x$ exceeds the 0.02 click threshold by orders of magnitude.
+  2. **Real-Time Audio Callback Allocation**: Deallocating song sessions or decoder streams inside the audio callback causes heap deallocation (`free()`) or waiting on busy mutexes, triggering buffer underruns.
+  3. **Lack of Peak Lookahead on Master**: Simple soft-clipping altered the waveform non-linearly on loud passages while still permitting inter-sample overshoot.
+  4. **Linear Resampling Distortion**: 2-point linear interpolation in the music bus and preview slot introduced harmonic distortion during rate conversion (e.g. 44.1 kHz to 48 kHz).
+- **Fix**:
+  1. **Micro-Ramped State Transitions**: Every start, stop, pause, seek, key change, and gain adjustment ramps smoothly using raised-cosine or linear ramps (10–20 ms), guaranteeing click-free operation.
+  2. **Dedicated Background Drop Thread (`rt_drop`)**: Finished sessions and preview slots are handed off non-blockingly to a dedicated background drop thread, eliminating heap allocation, deallocation, and blocking in the audio callback.
+  3. **Lookahead Peak Limiter**: Implemented a 1.5 ms lookahead peak limiter in `dsp.rs` with preallocated delay lines for up to 192 kHz. It computes the minimum gain target over the lookahead window at $-1\text{ dBFS}$ ($0.891$), attacks within the lookahead, releases over 80 ms (one-pole), passes quiet audio bit-exact, and includes a $C^1$-smooth safety clip above $0.95$.
+  4. **4-Point Cubic Hermite (Catmull-Rom) Resampling**: Replaced 2-point linear interpolation in the music bus, PreviewSlot, and UI sounds with clamped-edge 4-point cubic Hermite interpolation, keeping 1 kHz resampling error under $10^{-3}$.
+  5. **Latency Alignment**: Lookahead delay (1.5 ms) is added to `HeardAnchor.latency_ms` and calibration click timestamps (`out_ts`), keeping audio-video synchronization and latency calibration exact.
+
+---
+
 ## 6. Per-Note Octave Tolerance Projection (Console-Grade Highway Stability)
 
 In commercial console karaoke games (SingStar, Let's Sing, Rock Band), octave tolerance ensures that singing in any comfortable octave projects directly onto the target note capsules. AuraKaraoke locks the octave offset on a per-note basis with hysteresis:
@@ -357,6 +374,10 @@ When modifying the pitch or audio pipeline, **ALWAYS uphold the following invari
 5. **PRESERVE Retina / HiDPI canvas scaling.** Always apply `ctx.scale(devicePixelRatio, devicePixelRatio)` and clear with unscaled canvas dimensions.
 6. **NEVER log false alarms in the flight recorder.** Only log a glitch if the visible needle moved $\ge 2.8\text{ semitones}$. Successful harmonic folds where $\Delta < 1.0\text{ st}$ must never trigger alerts.
 7. **ALWAYS use `micLocalMs` for note onset and syllable duration calculations.** Using raw playback `localMs` burns latency against human reaction windows and offsets hit segments into the future.
+8. **NEVER allocate, free, or wait on a busy lock in the audio callback.** Any dynamic buffer, session, or decoder cleanup must be offloaded non-blockingly to `rt_drop`.
+9. **ALWAYS ramp every start, stop, seek, key change, and gain change.** Parameter and transport transitions must use smooth micro-ramps (10–20 ms) to eliminate digital clicks and pops.
+10. **ALWAYS add any output DSP delay (including limiter lookahead) to reported latency.** Any delay introduced before the DAC (e.g. 1.5 ms limiter lookahead) must be included in `HeardAnchor.latency_ms` and calibration click timestamps (`out_ts`).
+11. **NEVER open a real audio device in a muted run or a default test.** Opening and closing an output device is audible on many devices (Bluetooth, HDMI, USB DACs) even when it plays silence. Muted runs (`AURA_MUTE=1`, `--mute`, `--no-audio`) render through a timer thread instead of a device (`NullOutput` in `engine.rs`), and Rust tests that need a real device run only with `AURA_AUDIO_DEVICE_TESTS=1`. Test signals never use DC (a constant non-zero value), which thumps the speaker.
 
 ---
 

@@ -113,7 +113,6 @@ fn song(freq: f32, seconds: f32) -> Arc<SongSession> {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.1"]
 fn song_starts_mid_waveform_without_a_pop() {
     let engine = engine();
     let mut tape = Tape::new(Arc::clone(&engine));
@@ -128,7 +127,6 @@ fn song_starts_mid_waveform_without_a_pop() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.1"]
 fn pause_and_resume_without_a_pop() {
     let engine = engine();
     let session = song(440.0, 4.0);
@@ -151,7 +149,6 @@ fn pause_and_resume_without_a_pop() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.1"]
 fn seek_while_playing_without_a_pop() {
     let engine = engine();
     let session = song(440.0, 4.0);
@@ -167,7 +164,6 @@ fn seek_while_playing_without_a_pop() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.1"]
 fn detach_while_playing_without_a_pop() {
     let engine = engine();
     let session = song(440.0, 4.0);
@@ -183,7 +179,6 @@ fn detach_while_playing_without_a_pop() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.1"]
 fn switching_songs_crossfades_without_a_pop() {
     let engine = engine();
     let first = song(440.0, 4.0);
@@ -204,7 +199,6 @@ fn raw_song(freq: f32) -> RawSongAudio {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.1"]
 fn key_change_while_playing_crossfades_without_a_pop() {
     let engine = engine();
     let raw = raw_song(440.0);
@@ -223,7 +217,6 @@ fn key_change_while_playing_crossfades_without_a_pop() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.1"]
 fn key_change_while_paused_then_resume_without_a_pop() {
     let engine = engine();
     let raw = raw_song(440.0);
@@ -248,7 +241,108 @@ fn key_change_while_paused_then_resume_without_a_pop() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.3"]
+fn stop_during_a_key_change_crossfade_without_a_pop() {
+    let engine = engine();
+    let raw = raw_song(440.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 0, 0.0);
+    let session = Arc::new(SongSession::new(b, v, 0.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(1_000.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 3, session.get_position_ms());
+    engine.attach_song(Arc::new(session.with_audio(b, v)));
+    tape.render_ms(30.0);
+    engine.detach_song();
+    tape.render_ms(100.0);
+    tape.assert_click_free("stop during key crossfade");
+}
+
+#[test]
+fn two_key_changes_inside_one_crossfade_without_a_pop() {
+    let engine = engine();
+    let raw = raw_song(440.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 0, 0.0);
+    let session = Arc::new(SongSession::new(b, v, 0.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(1_000.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 2, session.get_position_ms());
+    engine.attach_song(Arc::new(session.with_audio(b, v)));
+    tape.render_ms(40.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 4, session.get_position_ms());
+    engine.attach_song(Arc::new(session.with_audio(b, v)));
+    tape.render_ms(400.0);
+    tape.assert_click_free("two key changes 40 ms apart");
+}
+
+#[test]
+fn two_song_switches_inside_one_fade_without_a_pop() {
+    let engine = engine();
+    let a = song(440.0, 4.0);
+    a.play();
+    engine.attach_song(Arc::clone(&a));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(151.3);
+    let b = song(330.0, 4.0);
+    b.play();
+    engine.attach_song(b);
+    tape.render_ms(5.3);
+    let c = song(550.0, 4.0);
+    c.play();
+    engine.attach_song(c);
+    tape.render_ms(100.0);
+    tape.assert_click_free("two song switches 5 ms apart");
+}
+
+#[test]
+fn seek_then_pause_inside_the_seek_fade_without_a_pop() {
+    let engine = engine();
+    let s = song(440.0, 4.0);
+    s.play();
+    engine.attach_song(Arc::clone(&s));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(151.3);
+    s.seek(2000.7);
+    tape.render_ms(3.0);
+    s.pause();
+    tape.render_ms(60.0);
+    s.play();
+    tape.render_ms(60.0);
+    tape.assert_click_free("seek then pause");
+}
+
+/// Starts a key change while playing and runs `action` 30 ms into its 100 ms crossfade.
+fn during_key_crossfade(what: &str, action: impl Fn(&SongSession)) {
+    let engine = engine();
+    let raw = raw_song(440.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 0, 0.0);
+    let session = Arc::new(SongSession::new(b, v, 0.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(1_000.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 3, session.get_position_ms());
+    let retuned = Arc::new(session.with_audio(b, v));
+    engine.attach_song(Arc::clone(&retuned));
+    tape.render_ms(30.0);
+    action(&retuned);
+    tape.render_ms(300.0);
+    tape.assert_click_free(what);
+}
+
+#[test]
+fn seek_during_a_key_change_crossfade_without_a_pop() {
+    during_key_crossfade("seek during key crossfade", |s| s.seek(3_000.7));
+}
+
+#[test]
+fn pause_during_a_key_change_crossfade_without_a_pop() {
+    during_key_crossfade("pause during key crossfade", |s| s.pause());
+}
+
+#[test]
 fn decoder_underrun_fades_instead_of_cracking() {
     let engine = engine();
     let samples = sine(440.0, 0.5, 4.0, SR);
@@ -272,7 +366,32 @@ fn decoder_underrun_fades_instead_of_cracking() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.4"]
+fn stall_holds_playhead_and_resumes() {
+    let engine = engine();
+    let samples = sine(440.0, 0.5, 4.0, SR);
+    let backing = stream(samples, SR);
+    backing.decoded_frames.store(SR as usize * 3 / 10, Ordering::Release);
+    backing.is_finished.store(false, Ordering::Release);
+    let decoded = Arc::clone(&backing.decoded_frames);
+    let finished = Arc::clone(&backing.is_finished);
+    let session = Arc::new(SongSession::new(backing, None, 0.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(400.0);
+    let held_pos = session.get_position_ms();
+    assert!(held_pos < 300.0 && held_pos >= 280.0, "stalled within margin: {held_pos}");
+    tape.render_ms(100.0);
+    assert_eq!(session.get_position_ms(), held_pos, "playhead does not move during stall");
+
+    decoded.store(SR as usize * 4, Ordering::Release);
+    finished.store(true, Ordering::Release);
+    tape.render_ms(200.0);
+    assert!(session.get_position_ms() > held_pos + 150.0, "playback resumes from held position");
+}
+
+#[test]
 fn master_and_vocal_level_changes_are_smooth() {
     let engine = engine();
     let backing = stream(sine(440.0, 0.4, 4.0, SR), SR);
@@ -294,7 +413,6 @@ fn master_and_vocal_level_changes_are_smooth() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.4"]
 fn mute_still_reaches_exact_silence() {
     let engine = engine();
     let session = song(440.0, 4.0);
@@ -310,7 +428,6 @@ fn mute_still_reaches_exact_silence() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.5"]
 fn ui_sounds_start_and_steal_voices_without_a_click() {
     let engine = engine();
     let mut tape = Tape::new(Arc::clone(&engine));
@@ -366,7 +483,6 @@ fn temp_wavs(tag: &str, freqs: &[f32]) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.5"]
 fn browsing_previews_quickly_without_a_click() {
     let engine = engine();
     let files = temp_wavs("browse", &[440.0, 330.0, 550.0, 392.0]);
@@ -398,7 +514,6 @@ fn preview_key_change_without_a_click() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.6"]
 fn loud_songs_are_limited_below_full_scale() {
     let engine = engine();
     // A song mastered hot, played at full vocal level: well past full scale before the master.
@@ -414,7 +529,6 @@ fn loud_songs_are_limited_below_full_scale() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.6"]
 fn quiet_songs_pass_the_master_untouched() {
     let engine = engine();
     let session = Arc::new(SongSession::new(stream(sine(440.0, 0.85, 2.0, SR), SR), None, 0.0, 0.0));
@@ -425,4 +539,22 @@ fn quiet_songs_pass_the_master_untouched() {
     // A 0.85 sine is below the -1 dBFS ceiling and must come out at its own level, unshaped.
     let peak = tape.out[tape.out.len() - 4_800..].iter().fold(0.0f32, |a, v| a.max(v.abs()));
     assert!((peak - 0.85).abs() < 0.002, "0.85 sine came out at {peak}");
+}
+
+#[test]
+fn test_reported_output_latency_includes_lookahead() {
+    let engine = engine();
+    let session = Arc::new(SongSession::new(stream(sine(440.0, 0.5, 2.0, SR), SR), None, 0.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(50.0);
+
+    let heard = *session.heard.lock();
+    // Offline engine has latency None, so latency_ms should be exactly the lookahead delay (1.5 ms at 48 kHz).
+    assert!(
+        (heard.latency_ms - 1.5).abs() < 1e-3,
+        "HeardAnchor latency_ms {} did not include the 1.5 ms lookahead delay",
+        heard.latency_ms
+    );
 }

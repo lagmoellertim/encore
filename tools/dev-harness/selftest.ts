@@ -93,6 +93,12 @@ async function runSelfTest() {
       throw new Error(`Expected wav_path containing /debug/debug_singing_, got: ${voiceRes.wav_path}`);
     }
 
+    const outputRes = await tools.recordOutputSample(0.1);
+    console.log(`[Dev Harness] record_output_sample result:`, outputRes);
+    if (!outputRes.wav_path || !outputRes.wav_path.includes('/debug/debug_output_')) {
+      throw new Error(`Expected wav_path containing /debug/debug_output_, got: ${outputRes.wav_path}`);
+    }
+
     const traceRes = (await tools.evalJs(`
       return await window.__TAURI_INTERNALS__.invoke('save_pitch_debug_trace', { traceJson: '{"test": true}' });
     `)) as string;

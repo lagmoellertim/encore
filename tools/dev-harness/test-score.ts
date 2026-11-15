@@ -128,7 +128,8 @@ E
         const screen = await tools.readScreen(false);
         return screen.current_screen === 'results';
       },
-      { timeoutMs: 25000, intervalMs: 250 }
+      25000,
+      250
     );
     console.log('[Score Test] Successfully arrived at results screen!');
 
