@@ -386,15 +386,20 @@ impl Manifest {
     /// Select the run entry matching the current OS and architecture:
     /// `<os>-<arch>`, then `<os>`, then `default`.
     pub fn run_for(&self, os: &str, arch: &str) -> Option<&RunEntry> {
+        self.run_for_target(os, arch).map(|(_, entry)| entry)
+    }
+
+    /// Select the run entry and key matching the current OS and architecture.
+    pub fn run_for_target(&self, os: &str, arch: &str) -> Option<(&str, &RunEntry)> {
         let os_arch = format!("{os}-{arch}");
-        if let Some(entry) = self.run.get(&os_arch) {
-            return Some(entry);
+        if let Some((k, entry)) = self.run.get_key_value(&os_arch) {
+            return Some((k.as_str(), entry));
         }
-        if let Some(entry) = self.run.get(os) {
-            return Some(entry);
+        if let Some((k, entry)) = self.run.get_key_value(os) {
+            return Some((k.as_str(), entry));
         }
-        if let Some(entry) = self.run.get("default") {
-            return Some(entry);
+        if let Some((k, entry)) = self.run.get_key_value("default") {
+            return Some((k.as_str(), entry));
         }
         None
     }

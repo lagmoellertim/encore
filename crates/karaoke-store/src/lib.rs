@@ -1,6 +1,7 @@
 pub mod color;
 pub mod identity;
 pub mod migrations;
+pub mod plugins;
 pub mod rescan;
 pub mod scan;
 pub mod schema;
@@ -12,6 +13,7 @@ pub use identity::{
     compute_meta_key, compute_notes_fingerprint, compute_sort_key, normalise_text, strip_diacritics,
 };
 pub use migrations::{get_user_version, run_migrations};
+pub use plugins::PluginStateRecord;
 pub use rescan::{
     execute_rescan, is_canonical_over, ParsedSongData, RescanAction, RescanBatch, RescanResult,
     ScannedFileInfo, THIRTY_DAYS_SECONDS,
