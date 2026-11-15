@@ -148,6 +148,8 @@ export function SettingsView({
     activeMicNumber,
     setActiveMicNumber,
     adjustingRow,
+    openMicColor,
+    closeMicColor,
     hints,
     helpTitle,
     helpText,
@@ -349,6 +351,8 @@ export function SettingsView({
                         setChooserOpen(true);
                       }}
                       onColorChange={(color) => onMicColor(activeMic.number, color)}
+                      onOpenColor={openMicColor}
+                      onCloseColor={closeMicColor}
                       onGainChange={(gain) => onMicGain(activeMic.number, gain)}
                       onLatencyChange={(ms) => onMicLatency(activeMic.device_id, ms, activeMic.calibrated)}
                       onRemove={() => onMicRemove(activeMic.number)}

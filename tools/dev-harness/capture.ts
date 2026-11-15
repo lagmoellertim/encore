@@ -313,6 +313,22 @@ const screens: Record<string, Screen> = {
         },
       },
       {
+        // The color grid open on the mic page, the cursor moved up a row (bd-p2.35).
+        name: 'mic-color-grid',
+        act: async () => {
+          await tools.press({ keys: ['ArrowDown', 'Enter', 'ArrowUp'], delay_ms: 100 });
+          await tools.settle();
+        },
+      },
+      {
+        // B puts the mic's old color back and closes the grid.
+        name: 'mic-color-after-b',
+        act: async () => {
+          await tools.press({ keys: ['Escape'] });
+          await tools.settle();
+        },
+      },
+      {
         name: 'chooser-32-inputs',
         act: async () => {
           await tools.evalJs(`

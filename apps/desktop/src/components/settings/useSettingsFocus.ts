@@ -1,16 +1,17 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useAction } from '../../input';
 import {
-  stepMicColor,
   useInputDevice,
   useValueEdit,
   adjustHints,
+  moveColorGrid,
   type Hint,
   type IconName,
 } from '../../design-system/encore';
 import type { FullSettings, SettingsPatch, LaneMode, WindowMode } from '../viewTypes';
 import type { LibraryFolderInfo, Mic, MicColor } from '../viewTypes';
 import { formatFolderPath } from './sections/LibrarySection';
+import { MIC_COLORS } from '../../design-system/lib';
 
 export interface SectionDef {
   id: string;
@@ -341,16 +342,8 @@ export function useSettingsFocus({
         const currentMic = configuredMics.find((m) => m.number === activeMicNumber);
         if (!currentMic) return;
 
-        if (currentRowIndex === 1) {
-          // Color
-          const taken = configuredMics
-            .filter((m) => m.number !== currentMic.number)
-            .map((m) => m.color);
-          const nextCol = stepMicColor(currentMic.color, delta, taken);
-          if (nextCol !== currentMic.color) {
-            onMicColor(currentMic.number, nextCol);
-          }
-        } else if (currentRowIndex === 2) {
+        // Color (row 1) moves in its grid instead: moveMicColor.
+        if (currentRowIndex === 2) {
           // Input level
           const currentGain = Math.round(currentMic.gain * 100);
           const nextGain = Math.max(10, Math.min(200, currentGain + delta * 10));
@@ -575,10 +568,37 @@ export function useSettingsFocus({
     onNotify,
   ]);
 
+  // The mic page's color grid (MicColorGrid): while it is open, all four arrows move its cursor, and the color
+  // applies as it moves. Colors other mics use can't be picked.
+  const moveMicColor = useCallback(
+    (dir: 'up' | 'down' | 'left' | 'right') => {
+      const currentMic = configuredMics.find((m) => m.number === activeMicNumber);
+      if (!currentMic) return;
+      const taken = new Set(configuredMics.filter((m) => m.number !== currentMic.number).map((m) => m.color));
+      const at = MIC_COLORS.indexOf(currentMic.color);
+      const next = moveColorGrid(Math.max(0, at), dir, MIC_COLORS.length, (i) => taken.has(MIC_COLORS[i]));
+      if (MIC_COLORS[next] !== currentMic.color) onMicColor(currentMic.number, MIC_COLORS[next]);
+    },
+    [configuredMics, activeMicNumber, onMicColor]
+  );
+
+  /** The mouse opened the grid from its chip: focus the Color row and start adjusting it. */
+  const openMicColor = useCallback(() => {
+    const currentMic = configuredMics.find((m) => m.number === activeMicNumber);
+    if (!currentMic) return;
+    setZone('rows');
+    setRowForSection(0, 1);
+    begin('color', currentMic.color);
+  }, [configuredMics, activeMicNumber, setZone, setRowForSection, begin]);
+
   // Actions
   useAction(
     'move',
     (dir) => {
+      if (adjusting?.id === 'color') {
+        moveMicColor(dir);
+        return;
+      }
       if (dir === 'up') {
         if (adjusting) return;
         if (zone === 'nav') {
@@ -745,6 +765,9 @@ export function useSettingsFocus({
     activeMicNumber,
     setActiveMicNumber,
     adjustingRow: zone === 'rows' && adjusting ? currentRowIndex : -1,
+    openMicColor,
+    /** The grid closed by the mouse (a pick or a click outside): keep the color. */
+    closeMicColor: finish,
     hints,
     helpTitle,
     helpText,

@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ScopeProvider, useAction, useInputDevice } from '../../input';
-import { clamp, type GlyphAction, type MicColor, type MicNumber } from '../lib';
+import { MIC_COLORS, clamp, type GlyphAction, type MicColor, type MicNumber } from '../lib';
 import { Glyph, cx, type Hint } from './components';
 import { Icon, type IconName, type IconProps } from './icons';
 import { micColor } from './mics';
@@ -535,6 +535,85 @@ export function MicColorPicker({
       <button type="button" className="enc-btn enck-step" aria-label="Next color" onClick={() => step(1)}>
         <Icon name="forward" size={18} strokeWidth={2.8} />
       </button>
+    </div>
+  );
+}
+
+const colorName = (c: MicColor) => c.charAt(0).toUpperCase() + c.slice(1);
+
+/**
+ * A mic's colour (doc-27, replaces MicColorPicker on the mic page): a chip with the colour's dot and name, and while
+ * `open` a small panel under it with every colour in a 6 × 2 grid. Colours other mics use are darkened and can't be
+ * picked. The screen owns the keys (moveColorGrid) and applies a colour as the cursor moves, so the cursor is the
+ * mic's colour. Mouse: the chip opens and closes the panel, a dot picks and closes, a click outside closes.
+ */
+export function MicColorGrid({
+  value,
+  taken = [],
+  open = false,
+  onPick,
+  onOpen,
+  onClose,
+  label = 'Mic color',
+  className,
+}: {
+  value: MicColor;
+  taken?: (MicColor | string)[];
+  open?: boolean;
+  onPick?: (color: MicColor) => void;
+  onOpen?: () => void;
+  /** The panel closes (Done, a pick or a click outside), keeping the colour shown. */
+  onClose?: () => void;
+  label?: string;
+  className?: string;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const takenSet = new Set(taken.map((t) => t.toLowerCase()));
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) onCloseRef.current?.();
+    };
+    window.addEventListener('pointerdown', outside, true);
+    return () => window.removeEventListener('pointerdown', outside, true);
+  }, [open]);
+  return (
+    <div ref={rootRef} className={cx('enck-colorgrid', open && 'is-open', className)} onClick={(e) => e.stopPropagation()}>
+      <button type="button" className="enc-btn enck-colorchip" aria-label={`${label}: ${colorName(value)}`} aria-expanded={open} onClick={() => (open ? onClose?.() : onOpen?.())}>
+        <i className="enck-colordot is-chip" style={{ background: micColor(value) }} aria-hidden="true" />
+        <b>{colorName(value)}</b>
+      </button>
+      {open ? (
+        <div className="enck-colorpop" role="dialog" aria-label={label}>
+          <div className="enck-colorpop-grid" role="listbox" aria-label={label}>
+            {MIC_COLORS.map((c) => {
+              const isTaken = takenSet.has(c);
+              const current = c === value;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  role="option"
+                  aria-selected={current}
+                  aria-label={isTaken ? `${colorName(c)}, used by another mic` : colorName(c)}
+                  className={cx('enc-btn enck-colordot', current && 'is-current', isTaken && 'is-taken')}
+                  style={{ background: micColor(c) }}
+                  disabled={isTaken}
+                  onClick={() => {
+                    onPick?.(c);
+                    onClose?.();
+                  }}
+                />
+              );
+            })}
+          </div>
+          <b className="enck-colorpop-name" aria-live="polite">
+            {colorName(value)}
+          </b>
+        </div>
+      ) : null}
     </div>
   );
 }

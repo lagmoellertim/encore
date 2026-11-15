@@ -18,5 +18,6 @@ export * from './names';
 export * from './song';
 export * from './stage';
 export * from './valueEdit';
+export * from './colorGrid';
 export { useInputDevice } from '../../input';
 export type { MicColor, MicNumber } from '../lib';
