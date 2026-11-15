@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LibraryView, type LibraryViewData } from '../../../components/library/LibraryView';
 import type { SongSummary } from '../../../lib/libraryTypes';
 import { createSource } from '../../../lib/source';
 import type { ScreenSlots } from '../../../design-system/encore';
 import { useFramePaused } from '../../paused';
+import { melodyOf } from './laneMelody';
 import {
   defaultSort,
   matchSongs,
@@ -47,6 +48,7 @@ export function LibraryApproved({
   active,
   frame,
   onSing,
+  previewPlaying,
 }: LibraryScenarioProps & {
   /** False while Get Ready has the input (the song stage journey). */
   active?: boolean;
@@ -54,6 +56,8 @@ export function LibraryApproved({
   frame?: ScreenSlots;
   /** Replaces the logged Sing (the journey moves on to Get Ready). */
   onSing?: (song: SongSummary) => void;
+  /** Plays a pretend preview: the "Previewing chorus" chip and a moving preview lane. */
+  previewPlaying?: boolean;
 }) {
   const still = useFramePaused();
   const [query, setQuery] = useState('');
@@ -71,6 +75,29 @@ export function LibraryApproved({
   const ordered = useMemo(() => orderSongs(shelfSongs(input, shelf), currentSort), [input, shelf, currentSort]);
   const sections = useMemo(() => sectionsOf(ordered, currentSort), [ordered, currentSort]);
   const songMap = useMemo(() => new Map(ordered.map((song, i) => [i, song] as const)), [ordered]);
+  const [focusIndex, setFocusIndex] = useState(0);
+  const focused = songMap.get(focusIndex) ?? null;
+  // The card's lane: the song's mock melody, and a pretend preview clock (the workbench plays no audio).
+  const previewNotes = useMemo(() => (focused ? { id: focused.id, notes: melodyOf(focused).parts[0] } : null), [focused]);
+  const position = useMemo(() => createSource(0), []);
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    setPlaying(false);
+    if (!focused) return;
+    const start = melodyOf(focused).previewStartMs;
+    position.set(start);
+    if (!previewPlaying || still) return;
+    let timer = 0;
+    const rest = window.setTimeout(() => {
+      const at = performance.now();
+      setPlaying(true);
+      timer = window.setInterval(() => position.set(start + performance.now() - at), 250);
+    }, 150);
+    return () => {
+      window.clearTimeout(rest);
+      window.clearInterval(timer);
+    };
+  }, [focused, previewPlaying, still, position]);
 
   // A shelf or sort change starts at the top, as the app's container does.
   const toTop = useCallback(() => {
@@ -90,7 +117,8 @@ export function LibraryApproved({
     isScanning: !!scanning,
     songDetail: null,
     searchOpen: false,
-    previewPlaying: false,
+    previewPlaying: playing,
+    previewNotes,
     initialFocus: { index: 0, col: 0, scrollOffset: 0 },
     focusRequest,
     searchResults: query ? matchSongs(songs, query) : [],
@@ -102,6 +130,7 @@ export function LibraryApproved({
     <LibraryView
       {...data}
       previewProgress={progress}
+      previewPosition={position}
       onSelectShelf={(next) => {
         setShelf(next);
         setSort(sortFor(next, sort));
@@ -111,7 +140,7 @@ export function LibraryApproved({
         setSort(label);
         toTop();
       }}
-      onFocusChange={() => {}}
+      onFocusChange={setFocusIndex}
       onVisibleChange={() => {}}
       onFastScrollChange={() => {}}
       onSing={(song) => (onSing ? onSing(song) : log('sing', song.id))}

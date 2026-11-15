@@ -101,9 +101,11 @@
 .encl-title { margin: 0; font-family: var(--enc-display); font-size: 48px; line-height: 1.04; font-weight: 800; letter-spacing: -0.035em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .encl-artist { font-family: var(--enc-display); font-size: 24px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .encl-lane { position: relative; height: 52px; flex: none; border-radius: var(--enc-r-m); background: var(--enc-on-song-veil); overflow: hidden; }
-.encl-lane > span { position: absolute; height: 8px; border-radius: 4px; background: var(--enc-ink); }
-.encl-lane > span.is-ahead { opacity: 0.32; }
-.encl-playhead { left: 36%; top: 0; width: 3px !important; height: 52px !important; border-radius: 0 !important; }
+.encl-lane-layer { position: absolute; inset: 0; }
+.encl-lane-layer.is-ahead { opacity: 0.32; }
+.encl-lane-track { position: absolute; inset: 0; will-change: transform; }
+.encl-lane-track > i { position: absolute; height: 7px; border-radius: 4px; background: var(--enc-ink); }
+.encl-playhead { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--enc-ink); }
 .encl-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; }
 .encl-facts > div { display: flex; flex-direction: column; gap: 6px; }
 .encl-facts dt { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }

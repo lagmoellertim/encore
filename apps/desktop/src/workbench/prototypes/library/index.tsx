@@ -21,6 +21,12 @@ registerPrototype<LibraryScenarioProps>({
       component: LibraryEncoreJourney,
       knobs: [],
     },
+    {
+      id: 'preview-playing',
+      label: 'Approved, preview playing',
+      component: ({ knobs: _knobs, ...p }) => <LibraryApproved {...p} previewPlaying />,
+      knobs: [],
+    },
   ],
   approved: LibraryApproved,
   environment: (props, env) => {

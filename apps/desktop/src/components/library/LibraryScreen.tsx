@@ -9,6 +9,7 @@ import {
   getLibraryRandomSong,
   setFavorite as apiSetFavorite,
   getSongDifficulty,
+  loadSongDetails,
   type LibrarySection,
   type SongSummary,
   type SongDetail,
@@ -18,6 +19,7 @@ import { useAudioPreview } from '../../hooks/useAudioPreview';
 import { useSettings } from '../../hooks/useSettings';
 import { createSource } from '../../lib/source';
 import { LibraryView, type LibraryViewData } from './LibraryView';
+import type { LaneNote } from './PreviewLane';
 import type { ScreenSlots } from '../../design-system/encore';
 import { SORT_STOPS } from './libraryGrid';
 
@@ -134,6 +136,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
   const [isFastScrolling, setIsFastScrolling] = useState<boolean>(false);
   const [songDetail, setSongDetail] = useState<SongDetail | null>(null);
   const [songDifficultyOf, setSongDifficultyOf] = useState<{ id: string; value: number } | null>(null);
+  const [previewNotes, setPreviewNotes] = useState<{ id: string; notes: LaneNote[] } | null>(null);
 
   const fetchingPagesRef = useRef<Set<number>>(new Set());
   const isRestoringOnMountRef = useRef<boolean>(true);
@@ -395,7 +398,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
     };
   }, [focusedSong]);
 
-  const { isPlaying: isPreviewPlaying, progress: previewProgressValue } = useAudioPreview(previewTrack, {
+  const { isPlaying: isPreviewPlaying, progress: previewProgressValue, positionMs: previewPositionValue } = useAudioPreview(previewTrack, {
     // Library stays mounted under Get Ready on the song stage; its preview only plays while it is the screen.
     enabled: active !== false && topOverlay !== 'search',
     debounceMs: 150,
@@ -406,6 +409,11 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
   useEffect(() => {
     previewProgress.set(previewProgressValue);
   }, [previewProgress, previewProgressValue]);
+  // The card's preview lane runs on between these updates.
+  const previewPosition = useMemo(() => createSource(0), []);
+  useEffect(() => {
+    previewPosition.set(previewPositionValue);
+  }, [previewPosition, previewPositionValue]);
 
   // Fetch song details for card
   useEffect(() => {
@@ -441,6 +449,27 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       cancelled = true;
     };
   }, [focusedSong?.id]);
+
+  // The card's preview lane draws the focused song's Part A notes. They load once focus rests, like the preview.
+  useEffect(() => {
+    if (!focusedSong || focusedSong.broken_reason || isFastScrolling) return;
+    let cancelled = false;
+    const { id, path } = focusedSong;
+    const timer = window.setTimeout(() => {
+      loadSongDetails(path)
+        .then((song) => {
+          const notes: LaneNote[] = (song.parts[0]?.lines ?? []).flatMap((line) =>
+            line.notes.map((n) => ({ start_ms: n.start_ms, end_ms: n.end_ms, pitch: n.pitch })),
+          );
+          if (!cancelled) setPreviewNotes({ id, notes });
+        })
+        .catch(() => {});
+    }, 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [focusedSong?.id, isFastScrolling]);
 
   // Favorite: writes it, then updates the counts and the loaded rows
   const toggleFavorite = useCallback(
@@ -582,6 +611,8 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       songDifficulty={songDifficultyOf}
       previewPlaying={isPreviewPlaying}
       previewProgress={previewProgress}
+      previewPosition={previewPosition}
+      previewNotes={previewNotes}
       initialFocus={initialFocus}
       focusRequest={focusRequest}
       onSelectShelf={setActiveShelf}

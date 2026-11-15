@@ -18,9 +18,10 @@ The Library is built in Encore (decision bd-ve8, "Encore replaces After Hours").
 
 - **Top line:** a Search pill; the shelves as a tab track (LB RB, the pill slides and colours the label under it); a Settings pill at the right with the Menu glyph. The top line is not a focus zone any more: Search is Y, Settings is Menu (M), shelves are LB RB.
 - **Left:** the shelf's name and song count, the Sort pill (View cycles it), then the covers seven to a row with title and artist (the focused tile lifts, outlines in the song's colour, and long text scrolls like a marquee). On Title A–Z and Artist A–Z an A–Z rail jumps a section (LT RT).
-- **Right:** the song card in the song's colour (from its cover): cover with a "Previewing chorus" chip while the preview plays, genre · year · length, title, artist, a preview lane, difficulty, Sing as (Solo, Duet), your best score (from the song's history; "Not sung yet" otherwise), the Sing button and the heart (X).
+- **Right:** the song card in the song's colour (from its cover): cover with a "Previewing chorus" chip while the preview plays, genre · year · length, title, artist, the preview lane (below), difficulty, Sing as (Solo, Duet), your best score (from the song's history; "Not sung yet" otherwise), the Sing button and the heart (X).
 - **Search is built in** and replaces the Search overlay (doc-25, superseded): Y opens it in place of the covers; on a keyboard you type into the field, on a pad an on-screen letter grid types (Space on Y, Delete on X); results list on the right of the grid; picking one shows that song focused on All songs. B closes search.
 - **Random** has its own button (the random action); Menu no longer picks a random song.
+- **Preview lane (2026-11-15).** The song's real notes for the preview, scrolling right to left past a fixed ink playhead in time with the preview audio, like a small Sing lane. Notes left of the playhead are ink and the ones ahead are faint (0.32), so a note fills in as it crosses. 52 px high, about 10 s across, playhead 36% from the left. Pitch is scaled to fit the notes of the preview's first 40 s, so the lane doesn't rescale while it plays. Duets show Part A only; golden notes look like the others. Before the preview starts (the 150 ms rest), during fast scrolling and with Reduce motion, the lane holds still with the playhead at the preview's start; a new song swaps in its notes at once, without a fade. A broken song, or one whose notes haven't loaded yet, shows the empty lane. The lane is decorative (`aria-hidden`). It replaces the decorative bars. The lane follows the preview's clock, so it stops where the preview stops. Built in `PreviewLane` (2026-11-15); the workbench idea **Approved, preview playing** shows it moving. A whole-song outline was tried and not chosen.
 - **Sing** glides the card across into Get Ready on the song stage (doc-8); Back on Get Ready glides it back with focus where it was.
 
 **Status:** approved 2026-11-04 · planned (bd-p2.11) · **Reference:** the workbench at [`/?workbench=library`](/?workbench=library) (the After Hours HTML prototype was deleted on 2026-11-15). Search was first specified in the [Search Overlay spec](superseded/doc-25%20-%20Search-Overlay-Spec.md), now built into the Library; the empty, scanning and broken-song states by bd-p2.19.
@@ -132,6 +133,7 @@ The vivid color carries over to Get Ready. The bottom of the gradient is the sam
 | Song details and best score | `library_song` | Exists |
 | Toggle a favorite | `favorite_set` | Exists |
 | Preview | `preview_play`, `preview_stop` | Exists |
+| Preview lane notes and position | The focused song's notes from `load_song_file` (Part A), loaded with its difficulty; the preview position from the preview's playback clock (the source behind the progress) | Exists; loading notes only for the focused song, after the rest |
 
 **Rust changes this spec needs**
 
@@ -269,4 +271,4 @@ Approved by the product owner on 2026-11-04. The document changes were applied o
 
 ## Open questions
 
-None. The screen states are open in bd-p2.19.
+The screen states are open in bd-p2.19.

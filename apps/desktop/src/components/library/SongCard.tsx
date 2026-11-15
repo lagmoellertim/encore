@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { SongSummary } from '../viewTypes';
 import { getMediaUrlSync } from '../../lib/mediaUrl';
 import { Glyph, HeartIcon, Marquee } from '../../design-system/encore';
@@ -12,6 +13,7 @@ export function SongCard({
   primaryLabel,
   onPrimary,
   onToggleFavorite,
+  lane,
 }: {
   song: SongSummary;
   info: EncoreSongInfo;
@@ -21,6 +23,8 @@ export function SongCard({
   primaryLabel: string;
   onPrimary: () => void;
   onToggleFavorite: () => void;
+  /** The preview lane (PreviewLane). */
+  lane: ReactNode;
 }) {
   return (
     <aside className="encl-card" aria-label="Selected song">
@@ -54,12 +58,7 @@ export function SongCard({
         </div>
       </div>
 
-      <div className="encl-lane" aria-hidden="true">
-        {info.lane.map((b, i) => (
-          <span key={i} className={b.past ? undefined : 'is-ahead'} style={{ left: `${b.left}%`, top: b.top, width: `${b.width}%` }} />
-        ))}
-        <span className="encl-playhead" />
-      </div>
+      {lane}
 
       <dl className="encl-facts">
         <div>

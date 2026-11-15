@@ -8,6 +8,7 @@ import { CoverShelf, COLS } from './CoverShelf';
 import { songInfo } from './songInfo';
 import { KEY_COLS, LETTERS, SearchPanel, WIDE_KEYS, type SearchFocus } from './SearchPanel';
 import { SongCard } from './SongCard';
+import { PreviewLane, type LaneNote } from './PreviewLane';
 import './library.css';
 
 /*
@@ -48,6 +49,8 @@ export interface LibraryViewData {
   /** Kept for the earlier overlay; search is part of the View now. */
   searchOpen?: boolean;
   previewPlaying: boolean;
+  /** The focused song's notes for the card's preview lane (Part A), once loaded. */
+  previewNotes?: { id: string; notes: LaneNote[] } | null;
   /** Where focus starts when the View mounts (from the session memory). */
   initialFocus: { index: number; col: number; scrollOffset: number };
   /** Set by the container to move focus after a load. A new token applies it once. */
@@ -94,6 +97,8 @@ export interface LibraryViewProps extends LibraryViewData, LibraryViewCallbacks 
   active?: boolean;
   /** Draw into the song stage's frame instead of a screen of its own. */
   frame?: ScreenSlots;
+  /** The preview's position in song time, from a source the container keeps up to date (the card's lane). */
+  previewPosition?: Source<number>;
 }
 
 type Mode = 'shelf' | 'search';
@@ -418,6 +423,15 @@ export function LibraryView(props: LibraryViewProps) {
         primaryLabel="Sing"
         onPrimary={() => props.onSing(cardSong)}
         onToggleFavorite={() => props.onToggleFavorite(cardSong)}
+        lane={
+          <PreviewLane
+            notes={!cardSong.broken_reason && props.previewNotes?.id === cardSong.id ? props.previewNotes.notes : null}
+            startMs={cardSong.preview_start_ms ?? cardSong.duration_ms * 0.3}
+            position={props.previewPosition}
+            playing={props.previewPlaying && mode === 'shelf'}
+            still={!!still}
+          />
+        }
       />
     ) : null;
   const hints = (

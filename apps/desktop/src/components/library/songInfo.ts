@@ -3,7 +3,7 @@ import type { BestScoreInfo, SongSummary } from '../viewTypes';
 /*
  * What the Library's song card shows beyond SongSummary (Encore, 2026-11-14): the card colour, the length, a
  * difficulty (from karaoke_core::song_difficulty; 0 until the notes are loaded), the modes, the best score with its medal (from the song detail, only when
- * the song has been sung), and the decorative preview lane.
+ * the song has been sung).
  */
 
 export interface EncoreSongInfo {
@@ -14,33 +14,9 @@ export interface EncoreSongInfo {
   modes: string;
   best: string | null;
   medal: string;
-  /** Short note bars of the chorus preview, in % across and px down a 52 px lane. */
-  lane: { left: number; top: number; width: number; past: boolean }[];
-}
-
-function hash(id: string): number {
-  let h = 0;
-  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return h;
 }
 
 import { cardColor, minutes } from '../../design-system/encore';
-
-/** The board's lane: bars from left to right, the ones before the 36% playhead fully drawn. */
-function laneOf(seed: number) {
-  const bars: EncoreSongInfo['lane'] = [];
-  let x = 3;
-  let n = seed * 97 + 13;
-  while (x < 92) {
-    n = (n * 9301 + 49297) % 233280;
-    const r = n / 233280;
-    const w = 4 + Math.round(r * 7);
-    const t = 8 + Math.round((((n * 7) % 233280) / 233280) * 32);
-    bars.push({ left: x, top: t, width: w, past: x + w < 36 });
-    x += w + 1.5 + r * 2.5;
-  }
-  return bars;
-}
 
 function medalOf(score: number): string {
   if (score >= 9000) return 'Platinum';
@@ -50,7 +26,6 @@ function medalOf(score: number): string {
 }
 
 export function songInfo(song: SongSummary, best: BestScoreInfo | null | undefined, difficulty = 0): EncoreSongInfo {
-  const h = hash(song.id);
   return {
     color: cardColor(song),
     length: minutes(song.duration_ms),
@@ -58,7 +33,6 @@ export function songInfo(song: SongSummary, best: BestScoreInfo | null | undefin
     modes: song.is_duet ? 'Solo · Duet' : 'Solo',
     best: best ? Math.round(best.score).toLocaleString('en') : null,
     medal: best ? medalOf(best.score) : '',
-    lane: laneOf((h % 997) + 1),
   };
 }
 
