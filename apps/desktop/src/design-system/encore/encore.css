@@ -99,8 +99,9 @@
 
 /* Tabs: a dark pill track, the chosen tab ivory */
 .enc-track { position: relative; display: flex; gap: 4px; padding: 6px; border-radius: var(--enc-r-pill); background: var(--enc-raised); }
-/* The chosen tab's ivory pill, under the labels; it slides between tabs */
-.enc-tab { height: 46px; padding: 0 22px; border-radius: var(--enc-r-pill); font-size: 17px; font-weight: 600; color: var(--enc-text-3); display: inline-flex; align-items: center; }
+/* The chosen tab's ivory pill, under the labels; it slides between tabs. Scoped to the track so it beats the Stage's
+   button reset (kit.css `.enc-stage :where(button, input)`): the buttons and the pill's copy must be the same width. */
+.enc-track .enc-tab { height: 46px; padding: 0 22px; border-radius: var(--enc-r-pill); font-size: 17px; font-weight: 600; color: var(--enc-text-3); display: inline-flex; align-items: center; flex: none; white-space: nowrap; }
 /* The chosen tab's pill: the same row of labels in ivory and ink, laid exactly over the track and clipped to the pill */
 .enc-track-pill { position: absolute; inset: 0; display: flex; gap: 4px; padding: 6px; background: var(--enc-ivory); pointer-events: none; }
 .enc-track-pill .enc-tab { color: var(--enc-ink); }
