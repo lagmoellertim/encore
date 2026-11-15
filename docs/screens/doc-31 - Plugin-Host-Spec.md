@@ -188,6 +188,7 @@ A plugin declares its settings in the manifest, so Settings can draw the form wi
 - Values are kept in `aura.db`, table `plugin_options` (`plugin_id`, `key`, `value` as JSON). A key the manifest doesn't declare any more is dropped on load; a missing key gets its default.
 - **Passwords never reach the frontend.** `plugins_options_get` returns `{ "set": true | false }` for a `password` option instead of its value. `plugins_options_set` leaves a password unchanged when its key is missing, and clears it with `""`.
 - The host checks values against the manifest before saving (type, `required`, `choices`); a wrong value is refused with the option's label, "Choose a video quality", "Fill in Username".
+- A save may carry only some keys (Settings saves each change on its own, doc-32): the others keep their stored values, and `required` only refuses an empty value that is given, so required options can be filled one after the other.
 - The plugin gets every value, passwords included, in `initialize` and, when the person saves the form, in `options/apply` (see "Protocol"). A plugin that refuses them answers with an error; the host keeps the new values and shows the message.
 - Values survive updates. Remove deletes them. A plugin that's off can still be configured.
 
