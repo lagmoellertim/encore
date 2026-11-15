@@ -1305,7 +1305,17 @@ impl SongSession {
     }
 
     pub fn is_finished(&self) -> bool {
-        self.is_finished.load(Ordering::Relaxed)
+        if self.is_finished.load(Ordering::Relaxed) {
+            return true;
+        }
+        let idx = self.current_frame.load(Ordering::Relaxed);
+        let b_frames = self.backing.decoded_frames.load(Ordering::Relaxed);
+        let b_finished = self.backing.is_finished.load(Ordering::Relaxed);
+        if idx >= b_frames && b_finished {
+            self.is_finished.store(true, Ordering::SeqCst);
+            return true;
+        }
+        false
     }
 
     pub fn state(&self, master_volume: f32) -> PlaybackState {
@@ -2124,13 +2134,21 @@ impl EngineInner {
             let cur_pos = mixer.music.pos;
             let (cur_l, cur_r) = if let Some((ref b_lock, b_frames, ref v_guard, step)) = cur_locks {
                 let v_info = v_guard.as_ref().map(|(vl, vf)| (&**vl as &[f32], *vf));
+                let idx0 = cur_pos.floor() as usize;
                 let frame = if is_held {
                     (0.0, 0.0)
                 } else {
                     sample_stream_locked(b_lock, b_frames, v_info, cur_vocal_gain, cur_pos)
                 };
                 if !is_held {
-                    mixer.music.pos += step;
+                    if idx0 < b_frames {
+                        mixer.music.pos += step;
+                    } else if cur_session_arc.as_ref().is_some_and(|s| s.backing.is_finished.load(Ordering::Relaxed)) {
+                        mixer.music.pos = mixer.music.pos.min(b_frames as f64);
+                        if let Some(ref s) = cur_session_arc {
+                            s.is_finished.store(true, Ordering::SeqCst);
+                        }
+                    }
                 }
                 frame
             } else {
@@ -2249,7 +2267,13 @@ impl EngineInner {
         }
 
         // Write back updated music position
-        if let Some(ref session) = mixer.music.current_session {
+        if let Some(session) = mixer.music.current_session.clone() {
+            let b_frames = session.backing.decoded_frames.load(Ordering::Relaxed);
+            let b_finished = session.backing.is_finished.load(Ordering::Relaxed);
+            if b_finished && mixer.music.pos >= b_frames as f64 {
+                mixer.music.pos = b_frames as f64;
+                session.is_finished.store(true, Ordering::SeqCst);
+            }
             *session.read_pos.lock() = mixer.music.pos;
             let pending = session.pending_seek.load(Ordering::Acquire);
             if pending < 0 && mixer.music.seek_state == SeekState::Idle {
@@ -3038,6 +3062,49 @@ mod tests {
 
         // 2. Clock position must advance to 200
         assert_eq!(session.current_frame.load(Ordering::Relaxed), 200, "Clock must advance to 200 frames");
+    }
+
+    #[test]
+    fn test_song_session_finishes_at_end_of_audio() {
+        let engine = AudioEngine::new_offline(48000, None);
+        engine.set_master_gain(1.0);
+
+        let backing_samples = Arc::new(parking_lot::RwLock::new(vec![0.5f32; 200])); // 100 stereo frames
+        let backing = StreamingAudio {
+            sample_rate: 48000,
+            samples: backing_samples,
+            decoded_frames: Arc::new(AtomicUsize::new(100)),
+            is_finished: Arc::new(AtomicBool::new(true)),
+            total_frames: Arc::new(AtomicUsize::new(100)),
+        };
+
+        let session = Arc::new(SongSession::new(backing, None, 0.5, 0.0));
+        session.play();
+        engine.attach_song(Arc::clone(&session));
+
+        assert!(!session.is_finished(), "Session must not be finished at start");
+
+        // Render first 50 frames
+        let mut output_data = vec![0.0f32; 100]; // 50 frames
+        engine.render_samples(&mut output_data);
+        assert_eq!(session.current_frame.load(Ordering::Relaxed), 50);
+        assert!(!session.is_finished(), "Session must not be finished at halfway mark");
+
+        // Render remaining 50 frames
+        engine.render_samples(&mut output_data);
+        assert_eq!(session.current_frame.load(Ordering::Relaxed), 100);
+        assert!(session.is_finished(), "Session must be marked finished when reaching end of audio");
+        assert!(session.state(1.0).finished, "PlaybackState.finished must be true");
+
+        // Further renders produce silence and keep position clamped
+        engine.render_samples(&mut output_data);
+        assert_eq!(session.current_frame.load(Ordering::Relaxed), 100);
+        assert!(session.is_finished());
+
+        // Seeking backwards clears is_finished
+        session.seek(0.0);
+        assert!(!session.is_finished(), "Seeking backwards must reset finished flag");
+        assert!(!session.state(1.0).finished);
     }
 
     #[test]
