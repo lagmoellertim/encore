@@ -326,7 +326,6 @@ fn mute_still_reaches_exact_silence() {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.5"]
 fn ui_sounds_start_and_steal_voices_without_a_click() {
     let engine = engine();
     let mut tape = Tape::new(Arc::clone(&engine));
@@ -338,7 +337,7 @@ fn ui_sounds_start_and_steal_voices_without_a_click() {
     let mut tape = Tape::new(Arc::clone(&engine));
     // Holding a direction: more presses than voices.
     for _ in 0..6 {
-        engine.play_ui_sound(UiSoundKind::Start);
+        engine.play_ui_sound(UiSoundKind::Navigate);
         tape.render_ms(6.0);
     }
     tape.render_ms(50.0);
@@ -382,7 +381,6 @@ fn temp_wavs(tag: &str, freqs: &[f32]) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "fails until bd-p2.33.5"]
 fn browsing_previews_quickly_without_a_click() {
     let engine = engine();
     let files = temp_wavs("browse", &[440.0, 330.0, 550.0, 392.0]);
