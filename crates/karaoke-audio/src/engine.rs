@@ -1934,11 +1934,13 @@ impl EngineInner {
         let buffer_start_pos = mixer.music.current_session.as_ref().map(|_| mixer.music.pos);
 
         // 4. Prepare preview state
-        let mut preview_guard = self.preview_state.lock();
-        if mixer.preview_buf.len() < num_frames * 2 {
-            mixer.preview_buf.resize(num_frames * 2, 0.0);
+        {
+            let mut preview_guard = self.preview_state.lock();
+            if mixer.preview_buf.len() < num_frames * 2 {
+                mixer.preview_buf.resize(num_frames * 2, 0.0);
+            }
+            preview_guard.render_block(out_sample_rate, &mut mixer.preview_buf[..num_frames * 2]);
         }
-        preview_guard.render_block(out_sample_rate, &mut mixer.preview_buf[..num_frames * 2]);
 
         // 5. Prepare SFX state
         let mut sfx_guard = self.sfx_state.lock();
@@ -3707,7 +3709,7 @@ mod tests {
     fn test_preview_set_key_does_not_hold_lock_while_building() {
         let engine = AudioEngine::new_offline(48000, None);
         let sample_rate = 48000;
-        let num_frames = sample_rate * 2;
+        let num_frames = sample_rate * 60; // 60 seconds so it doesn't drain before key change
         let mut sine_samples = Vec::with_capacity(num_frames * 2);
         for i in 0..num_frames {
             let t = i as f32 / sample_rate as f32;
@@ -3745,7 +3747,7 @@ mod tests {
                     max_wait = elapsed;
                 }
                 count += 1;
-                std::thread::yield_now();
+                std::thread::sleep(std::time::Duration::from_millis(1));
             }
             (max_wait, count)
         });
