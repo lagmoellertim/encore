@@ -57,6 +57,63 @@ pub fn open_audio_stream<P: AsRef<Path>>(path: P) -> Result<StreamingAudio> {
     open_audio_stream_with_pitch(path, 0)
 }
 
+/// Appends interleaved samples to a stream's sample storage without reallocating under the write lock.
+/// Returns the new total frame count (samples / 2).
+///
+/// When the data fits the capacity it appends under the write lock. Otherwise it builds the bigger
+/// Vec outside the write lock (each store has a single writer, so copying under a read lock is safe),
+/// swaps it in under the write lock, and drops the old one after unlocking.
+pub fn append_samples(store: &parking_lot::RwLock<Vec<f32>>, data: &[f32]) -> usize {
+    if data.is_empty() {
+        return store.read().len() / 2;
+    }
+
+    // Check if data fits the existing capacity.
+    let (fits, cur_len) = {
+        let r = store.read();
+        let cur_len = r.len();
+        (r.capacity().saturating_sub(cur_len) >= data.len(), cur_len)
+    };
+
+    if fits {
+        let mut lock = store.write();
+        let cur_len = lock.len();
+        if lock.capacity().saturating_sub(cur_len) >= data.len() {
+            unsafe {
+                lock.set_len(cur_len + data.len());
+                std::ptr::copy_nonoverlapping(data.as_ptr(), lock.as_mut_ptr().add(cur_len), data.len());
+            }
+            return lock.len() / 2;
+        }
+    }
+
+    // Slow path: allocate and build the larger Vec outside the write lock.
+    let needed = cur_len + data.len();
+    let new_cap = (cur_len * 2).max(needed).max(32 * 1024);
+    let mut new_vec = Vec::with_capacity(new_cap);
+    {
+        let r = store.read();
+        let copy_len = r.len().min(cur_len);
+        unsafe {
+            new_vec.set_len(copy_len);
+            std::ptr::copy_nonoverlapping(r.as_ptr(), new_vec.as_mut_ptr(), copy_len);
+        }
+    }
+    unsafe {
+        let old_len = new_vec.len();
+        new_vec.set_len(old_len + data.len());
+        std::ptr::copy_nonoverlapping(data.as_ptr(), new_vec.as_mut_ptr().add(old_len), data.len());
+    }
+
+    let mut lock = store.write();
+    std::mem::swap(&mut *lock, &mut new_vec);
+    let frames = lock.len() / 2;
+    drop(lock);
+    std::thread::spawn(move || drop(new_vec)); // Old vector deallocated outside the write lock in the background
+
+    frames
+}
+
 pub fn try_decode_wav(bytes: &[u8]) -> Option<(u32, Vec<f32>)> {
     if bytes.len() < 44 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return None;
@@ -189,7 +246,7 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
         // Prime the stream with the first ~1.5s so CPAL playback begins immediately (< 10ms)
         let initial_chunk_samples = ((sample_rate as usize) * 3).min(decoded.len());
         let initial_raw = &decoded[..initial_chunk_samples];
-        let mut initial_shifted = Vec::with_capacity(initial_raw.len());
+        let mut initial_shifted = Vec::with_capacity(decoded.len());
         shifter.process_interleaved(initial_raw, &mut initial_shifted);
 
         let init_f = initial_shifted.len() / 2;
@@ -213,10 +270,7 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
                 shifted_chunk.clear();
                 shifter.process_interleaved(chunk, &mut shifted_chunk);
                 if !shifted_chunk.is_empty() {
-                    let mut lock = samples_bg.write();
-                    lock.extend_from_slice(&shifted_chunk);
-                    let new_total = lock.len() / 2;
-                    drop(lock);
+                    let new_total = append_samples(&samples_bg, &shifted_chunk);
                     decoded_frames_bg.store(new_total, Ordering::Release);
                 }
             }
@@ -224,10 +278,7 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
             shifted_chunk.clear();
             shifter.flush_interleaved(&mut shifted_chunk);
             if !shifted_chunk.is_empty() {
-                let mut lock = samples_bg.write();
-                lock.extend_from_slice(&shifted_chunk);
-                let final_total = lock.len() / 2;
-                drop(lock);
+                let final_total = append_samples(&samples_bg, &shifted_chunk);
                 decoded_frames_bg.store(final_total, Ordering::Release);
                 total_frames_bg.store(final_total, Ordering::Release);
             } else {
@@ -330,11 +381,13 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
     }
 
     let initial_samples = if let Some(ref mut s) = shifter {
-        let mut shifted = Vec::with_capacity(initial_raw.len());
+        let mut shifted = Vec::with_capacity(estimated_frames * 2);
         s.process_interleaved(&initial_raw, &mut shifted);
         shifted
     } else {
-        initial_raw
+        let mut unshifted = Vec::with_capacity(estimated_frames * 2);
+        unshifted.extend_from_slice(&initial_raw);
+        unshifted
     };
 
     let initial_frames = initial_samples.len() / 2;
@@ -397,10 +450,7 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
                     }
 
                     if !shifted_batch.is_empty() {
-                        let mut lock = samples_bg.write();
-                        lock.extend_from_slice(&shifted_batch);
-                        let new_total = lock.len() / 2;
-                        drop(lock);
+                        let new_total = append_samples(&samples_bg, &shifted_batch);
                         decoded_frames_bg.store(new_total, Ordering::Release);
                     }
                     batch.clear();
@@ -420,10 +470,7 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
         }
 
         if !shifted_batch.is_empty() {
-            let mut lock = samples_bg.write();
-            lock.extend_from_slice(&shifted_batch);
-            let final_total = lock.len() / 2;
-            drop(lock);
+            let final_total = append_samples(&samples_bg, &shifted_batch);
             decoded_frames_bg.store(final_total, Ordering::Release);
             total_frames_bg.store(final_total, Ordering::Release);
         } else {
@@ -662,10 +709,7 @@ pub fn open_preview_stream<P: AsRef<Path>>(
                 while more && batch.len() < 16 * 1024 {
                     more = decode_next(&mut batch);
                 }
-                let mut samples = bg.samples.write();
-                samples.extend_from_slice(&batch);
-                let frames = samples.len() / 2;
-                drop(samples);
+                let frames = append_samples(&bg.samples, &batch);
                 bg.decoded_frames.store(frames, Ordering::Release);
             }
             bg.total_frames
@@ -952,8 +996,8 @@ pub fn open_synchronized_audio_streams<P: AsRef<Path>, Q: AsRef<Path>>(
         &raw_v[..]
     };
 
-    let mut init_b_shifted = Vec::with_capacity(init_b_slice.len());
-    let mut init_v_shifted = Some(Vec::with_capacity(init_v_slice.len()));
+    let mut init_b_shifted = Vec::with_capacity(total_frames_b * 2);
+    let mut init_v_shifted = Some(Vec::with_capacity(total_frames_v * 2));
 
     sync_shifter.process_interleaved_4ch(
         init_b_slice,
@@ -1030,19 +1074,13 @@ pub fn open_synchronized_audio_streams<P: AsRef<Path>, Q: AsRef<Path>>(
             );
 
             if !b_out.is_empty() {
-                let mut lock = b_samples_bg.write();
-                lock.extend_from_slice(&b_out);
-                let new_total = lock.len() / 2;
-                drop(lock);
+                let new_total = append_samples(&b_samples_bg, &b_out);
                 b_decoded_bg.store(new_total, Ordering::Release);
             }
 
             if let Some(ref vo) = v_out {
                 if !vo.is_empty() {
-                    let mut lock = v_samples_bg.write();
-                    lock.extend_from_slice(vo);
-                    let new_total = lock.len() / 2;
-                    drop(lock);
+                    let new_total = append_samples(&v_samples_bg, vo);
                     v_decoded_bg.store(new_total, Ordering::Release);
                 }
             }
@@ -1059,10 +1097,7 @@ pub fn open_synchronized_audio_streams<P: AsRef<Path>, Q: AsRef<Path>>(
         sync_shifter.flush_interleaved_4ch(&mut b_out, &mut v_out);
 
         if !b_out.is_empty() {
-            let mut lock = b_samples_bg.write();
-            lock.extend_from_slice(&b_out);
-            let final_total = lock.len() / 2;
-            drop(lock);
+            let final_total = append_samples(&b_samples_bg, &b_out);
             b_decoded_bg.store(final_total, Ordering::Release);
             b_total_bg.store(final_total, Ordering::Release);
         } else {
@@ -1072,10 +1107,7 @@ pub fn open_synchronized_audio_streams<P: AsRef<Path>, Q: AsRef<Path>>(
 
         if let Some(ref vo) = v_out {
             if !vo.is_empty() {
-                let mut lock = v_samples_bg.write();
-                lock.extend_from_slice(vo);
-                let final_total = lock.len() / 2;
-                drop(lock);
+                let final_total = append_samples(&v_samples_bg, vo);
                 v_decoded_bg.store(final_total, Ordering::Release);
                 v_total_bg.store(final_total, Ordering::Release);
             } else {
@@ -1447,5 +1479,65 @@ mod tests {
             decoded,
             total_frames
         );
+    }
+
+    #[test]
+    fn test_append_samples_past_capacity_never_stalls_reader() {
+        use std::time::Duration;
+
+        let total_samples = 5 * 60 * 48_000 * 2;
+        let chunk_size = 16 * 1024;
+
+        let store = Arc::new(parking_lot::RwLock::new(Vec::new()));
+        let writer_store = Arc::clone(&store);
+
+        let done = Arc::new(AtomicBool::new(false));
+        let done_clone = Arc::clone(&done);
+        let reader_store = Arc::clone(&store);
+
+        let samples_atomic = Arc::new(AtomicUsize::new(0));
+        let samples_atomic_clone = Arc::clone(&samples_atomic);
+
+        let reader = std::thread::spawn(move || {
+            let mut reads = 0;
+            while !done_clone.load(Ordering::Relaxed) {
+                let lock = match reader_store.try_read_for(Duration::from_millis(1)) {
+                    Some(guard) => guard,
+                    None => {
+                        let cur = samples_atomic_clone.load(Ordering::Relaxed);
+                        panic!("reader waited more than 1 ms for read lock at {} samples written", cur);
+                    }
+                };
+                let _ = lock.last();
+                drop(lock);
+                reads += 1;
+                std::hint::spin_loop();
+            }
+            reads
+        });
+
+        let mut samples_written = 0;
+        let mut chunk = vec![0.0f32; chunk_size];
+        while samples_written < total_samples {
+            let count = (total_samples - samples_written).min(chunk_size);
+            for (idx, val) in chunk[..count].iter_mut().enumerate() {
+                *val = (samples_written + idx) as f32;
+            }
+            samples_atomic.store(samples_written, Ordering::Relaxed);
+            append_samples(&writer_store, &chunk[..count]);
+            samples_written += count;
+            std::thread::yield_now();
+        }
+
+        done.store(true, Ordering::Relaxed);
+        let reads = reader.join().expect("reader thread panicked");
+
+        assert!(reads > 10, "reader should have executed many reads during the writer loop");
+
+        let final_data = store.read();
+        assert_eq!(final_data.len(), total_samples, "append_samples must keep every sample");
+        for (idx, &val) in final_data.iter().enumerate().step_by(1024) {
+            assert_eq!(val, idx as f32, "sample at index {} corrupted", idx);
+        }
     }
 }
