@@ -31,11 +31,9 @@ pub async fn settings_update(
             .set_ui_sound_config(patch.ui_sfx_volume);
     }
     if let Some(vol) = patch.music_volume {
+        // The music bus only. Setting the master as well squared the music level during a song,
+        // turned UI sounds down with it, and undid a muted run (AURA_MUTE).
         state.audio_engine.set_music_gain(vol);
-        let player = state.media_player.lock().await;
-        if let Some(p) = player.as_ref() {
-            p.set_master_gain(vol);
-        }
     }
     if let Some(mode) = patch.window_mode {
         crate::window::apply_window_mode(&app, mode);

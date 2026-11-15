@@ -377,6 +377,7 @@ When modifying the pitch or audio pipeline, **ALWAYS uphold the following invari
 8. **NEVER allocate, free, or wait on a busy lock in the audio callback.** Any dynamic buffer, session, or decoder cleanup must be offloaded non-blockingly to `rt_drop`.
 9. **ALWAYS ramp every start, stop, seek, key change, and gain change.** Parameter and transport transitions must use smooth micro-ramps (10–20 ms) to eliminate digital clicks and pops.
 10. **ALWAYS add any output DSP delay (including limiter lookahead) to reported latency.** Any delay introduced before the DAC (e.g. 1.5 ms limiter lookahead) must be included in `HeardAnchor.latency_ms` and calibration click timestamps (`out_ts`).
+11. **NEVER open a real audio device in a muted run or a default test.** Opening and closing an output device is audible on many devices (Bluetooth, HDMI, USB DACs) even when it plays silence. Muted runs (`AURA_MUTE=1`, `--mute`, `--no-audio`) render through a timer thread instead of a device (`NullOutput` in `engine.rs`), and Rust tests that need a real device run only with `AURA_AUDIO_DEVICE_TESTS=1`. Test signals never use DC (a constant non-zero value), which thumps the speaker.
 
 ---
 

@@ -313,6 +313,35 @@ fn seek_then_pause_inside_the_seek_fade_without_a_pop() {
     tape.assert_click_free("seek then pause");
 }
 
+/// Starts a key change while playing and runs `action` 30 ms into its 100 ms crossfade.
+fn during_key_crossfade(what: &str, action: impl Fn(&SongSession)) {
+    let engine = engine();
+    let raw = raw_song(440.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 0, 0.0);
+    let session = Arc::new(SongSession::new(b, v, 0.0, 0.0));
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let mut tape = Tape::new(Arc::clone(&engine));
+    tape.render_ms(1_000.0);
+    let (b, v) = open_audio_streams_from_raw(&raw, 3, session.get_position_ms());
+    let retuned = Arc::new(session.with_audio(b, v));
+    engine.attach_song(Arc::clone(&retuned));
+    tape.render_ms(30.0);
+    action(&retuned);
+    tape.render_ms(300.0);
+    tape.assert_click_free(what);
+}
+
+#[test]
+fn seek_during_a_key_change_crossfade_without_a_pop() {
+    during_key_crossfade("seek during key crossfade", |s| s.seek(3_000.7));
+}
+
+#[test]
+fn pause_during_a_key_change_crossfade_without_a_pop() {
+    during_key_crossfade("pause during key crossfade", |s| s.pause());
+}
+
 #[test]
 fn decoder_underrun_fades_instead_of_cracking() {
     let engine = engine();

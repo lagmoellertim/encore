@@ -1392,6 +1392,9 @@ pub enum OutgoingPosition {
     FollowsPlayhead,
 }
 
+/// Most sources fading out at once; `push_music_transition` keeps the list this short.
+pub const MAX_OUTGOING: usize = 4;
+
 pub struct OutgoingSource {
     pub session: Option<Arc<SongSession>>,
     pub ramp: crate::dsp::Ramp,
@@ -1424,6 +1427,18 @@ impl OutgoingSource {
         self.ramp.is_settled()
             && ((self.is_equal_power && self.ramp.value() >= 1.0)
                 || (!self.is_equal_power && self.ramp.value() <= 0.0))
+    }
+
+    /// Multiplies the whole remaining fade by `g`, keeping its shape and length.
+    pub fn scale(&mut self, g: f32) {
+        self.initial_gain *= g;
+        if !self.is_equal_power {
+            // The ramp is the gain itself: scale where it is and where it goes.
+            let remaining = self.ramp.frames_remaining;
+            let target = self.ramp.target * g;
+            self.ramp.current *= g;
+            self.ramp.set_target(target, remaining);
+        }
     }
 
     pub fn quick_fade_out(&mut self, ms: f64, out_sample_rate: u32) {
@@ -1468,7 +1483,7 @@ impl MusicMixerState {
             starve_ramp: crate::dsp::Ramp::new(1.0),
             vocal_ramp: None,
             incoming_key_ramp: None,
-            transitions: Vec::with_capacity(4),
+            transitions: Vec::with_capacity(MAX_OUTGOING),
         }
     }
 
@@ -1544,7 +1559,7 @@ impl MixerState {
             }
         }
 
-        if music.transitions.len() >= 4 {
+        if music.transitions.len() >= MAX_OUTGOING {
             let mut dropped = music.transitions.remove(0);
             if let Some(sess) = dropped.session.take() {
                 if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(sess)) {
@@ -1782,6 +1797,61 @@ impl EngineInner {
         self.render_at(data, None);
     }
 
+    /// Tells the listener when output is lost or comes back; nothing when it stays as it was.
+    fn report_output_state(&self, opened: bool) {
+        if !opened {
+            if !self.output_lost.swap(true, Ordering::SeqCst) {
+                tracing::warn!("AudioEngine output stream lost: no output device could be opened");
+                if let Some(ref cb) = *self.output_state_listener.lock() {
+                    cb(AudioOutputStatus::Lost);
+                }
+            }
+        } else if self.output_lost.swap(false, Ordering::SeqCst) {
+            tracing::info!("AudioEngine output stream restored");
+            if let Some(ref cb) = *self.output_state_listener.lock() {
+                cb(AudioOutputStatus::Restored);
+            }
+        }
+    }
+
+    /// Polls input devices for hot-plug, disconnect and fake mic changes.
+    fn scan_input_devices(
+        &self,
+        last_scan: &mut std::time::Instant,
+        last_sig: &mut String,
+        interval: &mut std::time::Duration,
+    ) {
+        if last_scan.elapsed() < *interval {
+            return;
+        }
+        let start = std::time::Instant::now();
+        *last_scan = start;
+        let Ok(devs) = crate::input::list_input_devices() else { return };
+        let scan_duration = start.elapsed();
+        if scan_duration > *interval {
+            tracing::warn!(
+                "Input device enumeration took {:?}, backing off interval to {:?}",
+                scan_duration,
+                scan_duration * 2
+            );
+            *interval = scan_duration * 2;
+        } else if *interval > std::time::Duration::from_millis(2000) {
+            *interval = std::time::Duration::from_millis(2000);
+        }
+
+        let sig = devs
+            .iter()
+            .map(|d| format!("{}:{}:{}", d.id, d.name, d.max_channels))
+            .collect::<Vec<_>>()
+            .join(";");
+        if sig != *last_sig {
+            *last_sig = sig;
+            if let Some(ref cb) = *self.input_device_listener.lock() {
+                cb(devs);
+            }
+        }
+    }
+
     /// Renders one output buffer. `latency` is how long until its first frame is heard, when the
     /// audio backend reports it.
     pub fn render_at(&self, data: &mut [f32], latency: Option<std::time::Duration>) {
@@ -1893,11 +1963,14 @@ impl EngineInner {
                     mixer.music.starve_state = StarveState::Idle;
                     mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
 
-                    // Any transitions following playhead switch to independent since playhead will stop
+                    // Any transitions following playhead switch to independent since playhead will stop.
+                    // They keep the playhead gain they had, which no longer applies to them.
                     let cur_pos = mixer.music.pos;
+                    let playhead_gain = mixer.music.current_gain();
                     for trans in &mut mixer.music.transitions {
                         if let OutgoingPosition::FollowsPlayhead = trans.position {
                             trans.position = OutgoingPosition::Independent(cur_pos);
+                            trans.scale(playhead_gain);
                         }
                     }
 
@@ -1984,7 +2057,9 @@ impl EngineInner {
                                 } else {
                                     1.0
                                 };
-                                let actual_gain = mixer.music.current_gain() * in_factor;
+                                // Only the key's own crossfade level: as it follows the playhead,
+                                // the playhead's gain is applied to it per frame.
+                                let actual_gain = in_factor;
 
                                 let (ramp, is_equal_power) = if (in_factor - 1.0).abs() < 1e-4 {
                                     let mut r = crate::dsp::Ramp::new(0.0);
@@ -2038,11 +2113,14 @@ impl EngineInner {
                             mixer.music.starve_state = StarveState::Idle;
                             mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
 
-                            // Any transitions following old playhead switch to independent
+                            // Any transitions following old playhead switch to independent, keeping the
+                            // playhead gain they had.
                             let old_pos = mixer.music.pos;
+                            let playhead_gain = mixer.music.current_gain();
                             for trans in &mut mixer.music.transitions {
                                 if let OutgoingPosition::FollowsPlayhead = trans.position {
                                     trans.position = OutgoingPosition::Independent(old_pos);
+                                    trans.scale(playhead_gain);
                                 }
                             }
 
@@ -2217,24 +2295,21 @@ impl EngineInner {
             (b_lock, b_frames, v_guard, step)
         });
 
-        // Take stream locks ONCE per buffer for outgoing transitions
-        let outgoing_sessions: Vec<Arc<SongSession>> = mixer
-            .music
-            .transitions
-            .iter()
-            .filter_map(|t| t.session.clone())
-            .collect();
+        // Take stream locks ONCE per buffer for outgoing transitions. Fixed arrays, indexed like
+        // `transitions`: a Vec here allocated on every buffer of a crossfade.
+        debug_assert!(mixer.music.transitions.len() <= MAX_OUTGOING);
+        let outgoing_sessions: [Option<Arc<SongSession>>; MAX_OUTGOING] =
+            std::array::from_fn(|i| mixer.music.transitions.get(i).and_then(|t| t.session.clone()));
 
-        let outgoing_locks: Vec<_> = outgoing_sessions
-            .iter()
-            .map(|s| {
+        let outgoing_locks: [Option<_>; MAX_OUTGOING] = std::array::from_fn(|i| {
+            outgoing_sessions[i].as_ref().map(|s| {
                 let b_lock = s.backing.samples.read();
                 let b_frames = s.backing.decoded_frames.load(Ordering::Relaxed);
                 let v_guard = s.vocals.as_ref().map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
                 let step = s.sample_rate as f64 / out_sample_rate as f64;
                 (b_lock, b_frames, v_guard, step)
             })
-            .collect();
+        });
 
         for i in 0..num_frames {
             // --- A. Music Bus ---
@@ -2401,8 +2476,11 @@ impl EngineInner {
 
             let mut trans_l = 0.0f32;
             let mut trans_r = 0.0f32;
+            // A key change's outgoing key plays at the same playhead, so it shares the playhead's
+            // pause, seek and stall fades: without them a seek during the crossfade jumped it.
+            let playhead_gain = t_gain * seek_gain * starve_gain;
             for (idx, trans) in mixer.music.transitions.iter_mut().enumerate() {
-                if let Some(lock) = outgoing_locks.get(idx) {
+                if let Some(Some(lock)) = outgoing_locks.get(idx) {
                     let (ref b_lock, b_frames, ref v_guard, step) = *lock;
                     let v_info = v_guard.as_ref().map(|(vl, vf)| (&**vl as &[f32], *vf));
                     let v_gain = if matches!(trans.position, OutgoingPosition::FollowsPlayhead) {
@@ -2418,7 +2496,10 @@ impl EngineInner {
                     if let OutgoingPosition::Independent(ref mut pos) = trans.position {
                         *pos += step;
                     }
-                    let out_gain = trans.next_gain();
+                    let mut out_gain = trans.next_gain();
+                    if matches!(trans.position, OutgoingPosition::FollowsPlayhead) {
+                        out_gain *= playhead_gain;
+                    }
                     trans_l += raw_l * out_gain;
                     trans_r += raw_r * out_gain;
                 }
@@ -2474,7 +2555,10 @@ impl EngineInner {
             data[i * 2 + 1] = out_r;
         }
 
-        // Clean finished transitions
+        // Release this buffer's own references first: otherwise, after `clean_finished_transitions`
+        // hands a session to rt_drop, the last reference (and the song's audio) could be freed here.
+        drop(outgoing_locks);
+        drop(outgoing_sessions);
         mixer.clean_finished_transitions();
 
         if let Some(ref voice) = calib_guard.active_voice {
@@ -2511,6 +2595,57 @@ impl EngineInner {
     }
 }
 
+/// True when the app runs muted: `AURA_MUTE=1`, `--mute` or `--no-audio`.
+pub fn muted_by_environment() -> bool {
+    std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
+        || std::env::args().any(|a| a == "--no-audio" || a == "--mute")
+}
+
+const NULL_OUTPUT_NAME: &str = "Muted (no output device)";
+const NULL_OUTPUT_RATE: u32 = 48_000;
+
+/// Stands in for the output device while muted: renders in 10 ms blocks on a timer and drops the
+/// result, so the playback clock, UI sounds and previews behave as with a device.
+struct NullOutput {
+    running: Arc<AtomicBool>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+impl NullOutput {
+    fn start(inner: Arc<EngineInner>) -> Self {
+        let running = Arc::new(AtomicBool::new(true));
+        let keep_going = Arc::clone(&running);
+        inner.output_sample_rate.store(NULL_OUTPUT_RATE, Ordering::Relaxed);
+        inner.reload_ui_sounds_for_rate(NULL_OUTPUT_RATE);
+        let thread = std::thread::Builder::new()
+            .name("null-audio-output".to_string())
+            .spawn(move || {
+                let block_frames = NULL_OUTPUT_RATE as usize / 100;
+                let block = std::time::Duration::from_millis(10);
+                let mut buf = vec![0.0f32; block_frames * 2];
+                let mut next = std::time::Instant::now();
+                while keep_going.load(Ordering::Relaxed) {
+                    inner.render_at(&mut buf, Some(std::time::Duration::ZERO));
+                    next += block;
+                    let now = std::time::Instant::now();
+                    if next > now {
+                        std::thread::sleep(next - now);
+                    } else if now - next > block * 10 {
+                        // Fell far behind (machine asleep, debugger): don't race to catch up.
+                        next = now;
+                    }
+                }
+            })
+            .expect("Failed to spawn null audio output thread");
+        Self { running, thread }
+    }
+
+    fn stop(self) {
+        self.running.store(false, Ordering::Relaxed);
+        let _ = self.thread.join();
+    }
+}
+
 pub struct AudioEngine {
     inner: Arc<EngineInner>,
     _worker: parking_lot::Mutex<Option<std::thread::JoinHandle<()>>>,
@@ -2529,8 +2664,7 @@ impl Drop for AudioEngine {
 impl AudioEngine {
     pub fn new_offline(output_sample_rate: u32, app_data_dir: Option<&Path>) -> Arc<Self> {
         crate::rt_drop::init();
-        let is_muted = std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
-            || std::env::args().any(|a| a == "--no-audio" || a == "--mute");
+        let is_muted = muted_by_environment();
         let initial_master_gain: f32 = if is_muted { 0.0 } else { 1.0 };
         let ui_sounds = UiSoundBuffers::load(output_sample_rate, app_data_dir);
 
@@ -2575,13 +2709,16 @@ impl AudioEngine {
 
     pub fn new(app_data_dir: Option<&Path>) -> Result<Arc<Self>> {
         crate::rt_drop::init();
-        let is_muted = std::env::var("AURA_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
-            || std::env::args().any(|a| a == "--no-audio" || a == "--mute");
+        let is_muted = muted_by_environment();
         let initial_master_gain: f32 = if is_muted { 0.0 } else { 1.0 };
 
-        let host = cpal::default_host();
-        let default_device = host.default_output_device();
-        let (initial_device_id, initial_device_name, output_sample_rate) = if let Some(ref dev) = default_device {
+        // Muted (tests, the harness, --mute): open no output device at all. Opening and closing one
+        // is audible on its own on many devices (Bluetooth, HDMI, USB DACs), even when it is fed
+        // silence. A timer thread renders instead, so the playback clock still runs.
+        let default_device = if is_muted { None } else { cpal::default_host().default_output_device() };
+        let (initial_device_id, initial_device_name, output_sample_rate) = if is_muted {
+            (None, Some(NULL_OUTPUT_NAME.to_string()), NULL_OUTPUT_RATE)
+        } else if let Some(ref dev) = default_device {
             let id = dev.id().ok().map(|i| i.to_string());
             let name = dev.description().map(|d| d.name().to_string()).unwrap_or_else(|_| dev.to_string());
             let rate = dev
@@ -2631,12 +2768,32 @@ impl AudioEngine {
         let inner_worker = Arc::clone(&inner);
         let worker_thread = std::thread::spawn(move || {
             let mut current_stream: Option<cpal::Stream> = None;
+            let mut null_output: Option<NullOutput> = None;
             let mut last_input_scan = std::time::Instant::now();
             let mut last_input_sig = String::new();
             let mut input_scan_interval = std::time::Duration::from_millis(2000);
 
             while inner_worker.running.load(Ordering::Relaxed) {
                 let simulated_loss = inner_worker.output_loss_simulated.load(Ordering::SeqCst);
+
+                if is_muted {
+                    let need_reopen = inner_worker.need_reopen.swap(false, Ordering::SeqCst);
+                    let want = !simulated_loss;
+                    if need_reopen || want != null_output.is_some() {
+                        if let Some(old) = null_output.take() {
+                            old.stop();
+                        }
+                        if want {
+                            null_output = Some(NullOutput::start(Arc::clone(&inner_worker)));
+                        }
+                        inner_worker.report_output_state(want);
+                    }
+                    inner_worker.scan_input_devices(&mut last_input_scan, &mut last_input_sig, &mut input_scan_interval);
+                    let mut guard = inner_worker.worker_wake_mutex.lock();
+                    inner_worker.worker_wake.wait_for(&mut guard, std::time::Duration::from_millis(500));
+                    continue;
+                }
+
                 let host = cpal::default_host();
                 let def_dev_opt = if simulated_loss {
                     None
@@ -2712,59 +2869,19 @@ impl AudioEngine {
                     if !opened {
                         *inner_worker.current_device_id.lock() = None;
                         *inner_worker.current_device_name.lock() = None;
-                        if !inner_worker.output_lost.swap(true, Ordering::SeqCst) {
-                            tracing::warn!("AudioEngine output stream lost: no output device could be opened");
-                            let listener = inner_worker.output_state_listener.lock();
-                            if let Some(ref cb) = *listener {
-                                cb(AudioOutputStatus::Lost);
-                            }
-                        }
-                    } else if inner_worker.output_lost.swap(false, Ordering::SeqCst) {
-                        tracing::info!("AudioEngine output stream restored");
-                        let listener = inner_worker.output_state_listener.lock();
-                        if let Some(ref cb) = *listener {
-                            cb(AudioOutputStatus::Restored);
-                        }
                     }
+                    inner_worker.report_output_state(opened);
                 }
 
-                // Poll input devices for hot-plug / disconnect / fake mic changes
-                if last_input_scan.elapsed() >= input_scan_interval {
-                    let start = std::time::Instant::now();
-                    last_input_scan = start;
-                    if let Ok(devs) = crate::input::list_input_devices() {
-                        let scan_duration = start.elapsed();
-                        if scan_duration > input_scan_interval {
-                            tracing::warn!(
-                                "Input device enumeration took {:?}, backing off interval to {:?}",
-                                scan_duration,
-                                scan_duration * 2
-                            );
-                            input_scan_interval = scan_duration * 2;
-                        } else if input_scan_interval > std::time::Duration::from_millis(2000) {
-                            input_scan_interval = std::time::Duration::from_millis(2000);
-                        }
-
-                        let sig = devs
-                            .iter()
-                            .map(|d| format!("{}:{}:{}", d.id, d.name, d.max_channels))
-                            .collect::<Vec<_>>()
-                            .join(";");
-
-                        if sig != last_input_sig {
-                            last_input_sig = sig;
-                            let listener = inner_worker.input_device_listener.lock();
-                            if let Some(ref cb) = *listener {
-                                cb(devs);
-                            }
-                        }
-                    }
-                }
+                inner_worker.scan_input_devices(&mut last_input_scan, &mut last_input_sig, &mut input_scan_interval);
 
                 {
                     let mut guard = inner_worker.worker_wake_mutex.lock();
                     inner_worker.worker_wake.wait_for(&mut guard, std::time::Duration::from_millis(500));
                 }
+            }
+            if let Some(n) = null_output.take() {
+                n.stop();
             }
         });
 
@@ -3922,8 +4039,17 @@ mod tests {
         assert_eq!(*events.lock(), vec![AudioOutputStatus::Lost, AudioOutputStatus::Restored]);
     }
 
+    /// Tests that open real audio devices run only with `AURA_AUDIO_DEVICE_TESTS=1`.
+    fn device_tests_enabled() -> bool {
+        std::env::var("AURA_AUDIO_DEVICE_TESTS").is_ok_and(|v| v == "1")
+    }
+
     #[test]
     fn test_simulate_output_loss_with_engine() {
+        // Opens the real output device, which is audible on many machines: opt-in only.
+        if !device_tests_enabled() {
+            return;
+        }
         if cpal::default_host().default_output_device().is_none() {
             return;
         }
@@ -3971,6 +4097,10 @@ mod tests {
 
     #[test]
     fn test_device_change_reopen_emits_nothing_and_song_continues() {
+        // Opens the real output device, which is audible on many machines: opt-in only.
+        if !device_tests_enabled() {
+            return;
+        }
         if cpal::default_host().default_output_device().is_none() {
             return;
         }
@@ -3995,7 +4125,8 @@ mod tests {
             return;
         }
 
-        let backing_samples = Arc::new(parking_lot::RwLock::new(vec![0.8f32; 48000 * 2]));
+        // Silence: the test only checks that the song survives a reopen.
+        let backing_samples = Arc::new(parking_lot::RwLock::new(vec![0.0f32; 48000 * 2]));
         let backing = StreamingAudio {
             sample_rate: 48000,
             samples: backing_samples,
