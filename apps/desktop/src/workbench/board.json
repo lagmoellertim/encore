@@ -746,6 +746,64 @@
           "y": 248
         }
       ]
+    },
+    {
+      "id": "value-controls",
+      "name": "Value controls",
+      "items": [
+        {
+          "key": "value-controls/vc-direct",
+          "screen": "value-controls",
+          "spec": {
+            "scenario": "settings",
+            "idea": "direct",
+            "knobs": {}
+          },
+          "name": "Direct · Settings",
+          "stillId": "vc-direct",
+          "x": 96,
+          "y": 96
+        },
+        {
+          "key": "value-controls/vc-edit",
+          "screen": "value-controls",
+          "spec": {
+            "scenario": "settings",
+            "idea": "edit-mode",
+            "knobs": {}
+          },
+          "name": "Edit mode · Settings",
+          "stillId": "vc-edit",
+          "x": 2072,
+          "y": 96
+        },
+        {
+          "key": "value-controls/vc-direct-pause",
+          "screen": "value-controls",
+          "spec": {
+            "scenario": "pause",
+            "idea": "direct",
+            "knobs": {}
+          },
+          "name": "Direct · Pause menu",
+          "stillId": "vc-direct-pause",
+          "x": 96,
+          "y": 1408
+        },
+        {
+          "key": "value-controls/vc-edit-pause",
+          "screen": "value-controls",
+          "spec": {
+            "scenario": "pause",
+            "idea": "edit-mode",
+            "knobs": {}
+          },
+          "name": "Edit mode · Pause menu",
+          "stillId": "vc-edit-pause",
+          "x": 2072,
+          "y": 1408
+        }
+      ]
     }
   ]
 }

@@ -15,7 +15,7 @@
 /* The workbench chrome is not part of any design: it only frames the prototypes. */
 html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #050409; }
 .wb-root { position: fixed; inset: 0; background: #050409; color: var(--ink-soft); font: 500 13px/1.3 var(--font-sans, system-ui, sans-serif); }
-.wb-body { position: fixed; top: 44px; left: 0; right: 0; bottom: 0; }
+.wb-body { position: fixed; top: var(--wb-bar-h, 44px); left: 0; right: 0; bottom: 0; }
 /* With the bar hidden (O, or chrome=0) the frame fills the window. */
 .wb-root.is-bar-hidden .wb-body { top: 0; }
 .wb-focus { position: absolute; inset: 0; display: flex; background: #050409; color: var(--ink-soft); }
@@ -66,10 +66,12 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #0504
 .wb-canvas-zoom { position: absolute; right: 12px; bottom: 12px; color: var(--ink-muted); }
 .wb-canvas-hint { position: absolute; left: 12px; bottom: 12px; max-width: 28%; color: var(--ink-muted); pointer-events: none; }
 
-/* The top bar: one 44 px line of text menus on the workbench's own near-black chrome, with a 1 px bottom line. */
-.wb-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 30; height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 10px; background: #0c0b11; border-bottom: 1px solid var(--line); user-select: none; color: var(--ink-soft); }
+/* The top bar: a 44 px line of text menus on the workbench's own near-black chrome, with a 1 px bottom line. In a
+   narrow window it wraps onto more lines instead of drawing its menus over each other; the body follows its height. */
+.wb-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 30; min-height: 44px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 7px 10px; background: #0c0b11; border-bottom: 1px solid var(--line); user-select: none; color: var(--ink-soft); }
 .wb-bar-left, .wb-bar-middle, .wb-bar-right { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.wb-bar-middle { flex: 1; }
+.wb-bar-middle { flex: 1 1 auto; flex-wrap: wrap; }
+.wb-bar-right { flex-wrap: wrap; }
 .wb-bar-right { margin-left: auto; }
 .wb-bar-title { padding: 0 6px 0 4px; font-weight: 700; color: var(--ink); white-space: nowrap; }
 .wb-bar-status { margin-right: 8px; color: var(--ink-muted); white-space: nowrap; }

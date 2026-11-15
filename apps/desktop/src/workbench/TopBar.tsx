@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { getGlyph, type GlyphAction } from '../design-system/lib';
 import {
   DEFAULT_GLOBALS,
@@ -45,8 +45,23 @@ export interface TopBarProps {
  * Middle: the mode's menus. Right: the global options. It is the workbench's own chrome, quiet and neutral.
  */
 export function TopBar({ mode, onMode, globals, onGlobals, status, middleRef, children }: TopBarProps) {
+  // In a narrow window the bar wraps onto more lines; the body below starts under it (--wb-bar-h in workbench.css).
+  const barRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const root = document.documentElement;
+    const sync = () => root.style.setProperty('--wb-bar-h', `${bar.offsetHeight}px`);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(bar);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty('--wb-bar-h');
+    };
+  }, []);
   return (
-    <header className="wb-bar" data-bar data-mode={mode} data-motion={globals.motion}>
+    <header ref={barRef} className="wb-bar" data-bar data-mode={mode} data-motion={globals.motion}>
       <div className="wb-bar-left">
         <span className="wb-bar-title">Workbench</span>
         <Segmented<BarMode> options={MODES} value={mode} onPick={onMode} />

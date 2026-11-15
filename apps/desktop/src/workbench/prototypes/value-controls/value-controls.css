@@ -1,0 +1,33 @@
+/* Value controls comparison (workbench only): how a focused value row shows what Left/Right will do. */
+
+/* Direct: the focused value row lights its − + / ‹ ›, so Left/Right read as "change this". */
+.ivc .ivc-row.is-live .enck-step:not(:disabled) { border-color: var(--enc-ivory) !important; color: var(--enc-ivory); }
+
+/* Edit mode, focused but not adjusting: the control stays quiet; the arrows move. */
+.ivc .ivc-row.is-armed .enck-row-control { opacity: 0.85; }
+
+/* Edit mode, adjusting: the row's ring steps back and the control lifts into an ivory pill with filled steps. */
+.ivc .ivc-row.is-adjusting { outline-color: var(--enc-text-3); }
+.ivc .ivc-row.is-adjusting .enck-row-control {
+  border-radius: var(--enc-r-pill);
+  outline: 3px solid var(--enc-ivory);
+  outline-offset: 6px;
+  transform: scale(1.04);
+  transition: transform 0.15s var(--enc-ease-out);
+}
+.ivc .ivc-row.is-adjusting .enck-step:not(:disabled) { background: var(--enc-ivory); color: var(--enc-ink); border-color: var(--enc-ivory) !important; }
+
+.ivc .ivc-mode { margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--enc-rule); font-size: 17px; line-height: 1.45; color: var(--enc-text-3); }
+
+.ivc .ivc-meter { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; color: var(--enc-text-3); }
+.ivc .ivc-meter b { font-family: var(--enc-display); font-size: 20px; color: var(--enc-ivory); font-variant-numeric: tabular-nums; }
+.ivc .ivc-meter button { padding: 2px 10px; border-radius: var(--enc-r-pill); border: 1px solid var(--enc-line) !important; color: var(--enc-text-2); font-size: 14px; }
+
+/* Pause menu: the real menu's column, built from SettingRows so it uses the kit's controls. */
+.ivc .ivc-pause { width: 720px; height: 100%; margin: 0 auto; display: flex; flex-direction: column; justify-content: center; gap: 28px; }
+.ivc .ivc-pause header { display: flex; flex-direction: column; gap: 8px; text-align: center; }
+.ivc .ivc-pause h2 { margin: 0; font-family: var(--enc-display); font-size: 56px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; }
+.ivc .ivc-pause header p { margin: 0; font-size: 19px; font-weight: 500; color: var(--enc-text-3); }
+.ivc .ivc-pause-rows { display: flex; flex-direction: column; gap: 10px; }
+.ivc .ivc-pause .ivc-mode { text-align: center; border-top: none; }
+.ivc .ivc-pause-hints { position: absolute; left: 96px; right: 96px; bottom: 44px; display: flex; justify-content: flex-end; align-items: center; gap: 28px; }
