@@ -1,5 +1,7 @@
 [package]
 name = "aura-karaoke"
+# The app; `tauri` needs it because src/bin/export_bindings.rs is a second binary.
+default-run = "aura-karaoke"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
