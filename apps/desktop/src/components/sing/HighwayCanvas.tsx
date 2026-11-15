@@ -439,12 +439,12 @@ export function HighwayCanvas({
         ctx.beginPath();
         ctx.roundRect(lane.x, lane.y, lane.w, lane.h, r);
         // A warm stage panel, see-through enough to keep the light (or the video) behind it
-        ctx.fillStyle = 'rgba(27,23,20,0.62)';
+        ctx.fillStyle = 'rgba(27,23,20,0.3)';
         ctx.fill();
         ctx.clip();
 
         // Before the now line, what has been sung sits on a slightly deeper ground
-        ctx.fillStyle = 'rgba(20,17,15,0.28)';
+        ctx.fillStyle = 'rgba(20,17,15,0.14)';
         ctx.fillRect(lane.x, lane.y, lane.nowX - lane.x, lane.h);
 
         // Now line (ivory)

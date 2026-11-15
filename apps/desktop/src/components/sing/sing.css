@@ -4,7 +4,7 @@
 
 /* What is behind the lanes: the video or blurred cover, warmed by a veil (no grain, no song light on Sing) */
 .encs-backdrop { position: absolute; inset: 0; z-index: -3; }
-.encs-veil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20, 17, 15, 0.55) 0%, rgba(20, 17, 15, 0.25) 35%, rgba(20, 17, 15, 0.45) 100%); }
+.encs-veil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20, 17, 15, 0.22) 0%, rgba(20, 17, 15, 0.04) 35%, rgba(20, 17, 15, 0.3) 100%); }
 
 .encs-highway { position: absolute; inset: 0; pointer-events: none; }
 

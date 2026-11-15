@@ -13,6 +13,8 @@ export interface VideoBackdropProps {
   videoEnabled?: boolean;
   /** The Settings "Reduce motion", on top of the system preference. */
   reduceMotion?: boolean;
+  /** The song has a video but its stream is not open yet: wait for it on the dark ground, not the cover. */
+  videoPending?: boolean;
 }
 
 /** A decoded frame waiting for its song time. */
@@ -41,6 +43,8 @@ import {
 const UNKNOWN_BARS: FrameBars = { y: null, x: null };
 /** How often a frame is checked for baked-in black bars. */
 const BAR_CHECK_MS = 400;
+/** The cross-fade between the cover (or the dark ground) and the first video frame. */
+const FADE_MS = 300;
 
 export function VideoBackdrop({
   summary,
@@ -49,6 +53,7 @@ export function VideoBackdrop({
   clock,
   videoEnabled = true,
   reduceMotion: reduceMotionSetting = false,
+  videoPending = false,
 }: VideoBackdropProps) {
   const clockRef = useRef(clock);
   clockRef.current = clock;
@@ -74,6 +79,9 @@ export function VideoBackdrop({
 
   const [hasActiveVideo, setHasActiveVideo] = useState(false);
   const fallbackToCover = false;
+  // The first video frame is slow to arrive: wait for it on the plain dark ground instead of flashing the
+  // cover, and only show the cover when no frame has come after this long (the video is not coming).
+  const [gaveUpWaiting, setGaveUpWaiting] = useState(false);
   const fallbackTriggeredRef = useRef(false);
 
   const backdropStartedRef = useRef(false);
@@ -465,7 +473,27 @@ export function VideoBackdrop({
     !videoStreamUrl.startsWith('wss://');
 
   const showVideoLayers = videoEnabled && !!videoStreamUrl;
-  const showCover = !showVideoLayers || fallbackToCover || !hasActiveVideo;
+  // The video is expected: its stream is up, or the song has one and the session is still opening it.
+  const expectsVideo = videoEnabled && (!!videoStreamUrl || videoPending);
+  const showCover = !expectsVideo || fallbackToCover || (!hasActiveVideo && gaveUpWaiting);
+
+  // The cover stays mounted for the length of its fade-out once the video is there.
+  const [coverMounted, setCoverMounted] = useState(showCover);
+  useEffect(() => {
+    if (showCover) {
+      setCoverMounted(true);
+      return;
+    }
+    const t = window.setTimeout(() => setCoverMounted(false), FADE_MS);
+    return () => window.clearTimeout(t);
+  }, [showCover]);
+
+  useEffect(() => {
+    setGaveUpWaiting(false);
+    if (!expectsVideo || hasActiveVideo) return;
+    const t = window.setTimeout(() => setGaveUpWaiting(true), 3000);
+    return () => window.clearTimeout(t);
+  }, [expectsVideo, hasActiveVideo, videoStreamUrl]);
 
   return (
     <div
@@ -475,7 +503,11 @@ export function VideoBackdrop({
     >
       {/* Still blurred cover: shown when no video, video off in settings, or low-FPS fallback. It goes through
           the soft blur like a video frame (the canvas below); the CSS filter is only for a cover a canvas can't read. */}
-      {showCover && (
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{ opacity: showCover ? 1 : 0, transition: `opacity ${FADE_MS}ms ease-out` }}
+      >
+      {coverMounted && (
         coverUrl ? (
           coverBlur === 'canvas' ? null : coverBlur === 'css' ? (
           <div
@@ -505,9 +537,11 @@ export function VideoBackdrop({
         className="absolute inset-[-40px] w-[calc(100%+80px)] h-[calc(100%+80px)] pointer-events-none"
         style={{
           transform: 'scale(1.08)',
-          display: showCover && coverUrl && coverBlur === 'canvas' ? 'block' : 'none',
+          display: coverMounted && coverUrl && coverBlur === 'canvas' ? 'block' : 'none',
         }}
       />
+
+      </div>
 
       {/* Live video soft blur: a 160x90 canvas, blurred as it is drawn, scaled up to cover the screen */}
       {showVideoLayers && !fallbackToCover && (
@@ -519,7 +553,8 @@ export function VideoBackdrop({
           className="absolute inset-[-40px] w-[calc(100%+80px)] h-[calc(100%+80px)] object-cover pointer-events-none"
           style={{
             transform: 'scale(1.08)',
-            display: hasActiveVideo ? 'block' : 'none',
+            opacity: hasActiveVideo ? 1 : 0,
+            transition: `opacity ${FADE_MS}ms ease-out`,
           }}
         />
       )}
@@ -547,7 +582,8 @@ export function VideoBackdrop({
           data-testid="fg-video-canvas"
           className="absolute pointer-events-none"
           style={{
-            display: hasActiveVideo ? 'block' : 'none',
+            opacity: hasActiveVideo ? 1 : 0,
+            transition: `opacity ${FADE_MS}ms ease-out`,
           }}
         />
       )}

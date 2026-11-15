@@ -61,6 +61,8 @@ export interface SingSessionState {
   keyShift: number;
   timeline: SingTimeline | null;
   videoStreamUrl: string | null;
+  /** The song has a video that is still being opened (no stream URL yet). */
+  videoPending: boolean;
   /** The song plays over a separate vocal stem, so the guide vocal level can change. */
   guideVocal: boolean;
 }
@@ -108,6 +110,7 @@ export function useSingSession(setup: SingSetup) {
   const [keyShift, setKeyShift] = useState<number>(setup.transposition || 0);
   const [timeline, setTimeline] = useState<SingTimeline | null>(null);
   const [videoStreamUrl, setVideoStreamUrl] = useState<string | null>(null);
+  const [songHasVideo, setSongHasVideo] = useState(false);
   const [guideVocal, setGuideVocal] = useState<boolean>(false);
 
   // Settings are read once when the song starts. Saving one mid-song, such as the guide vocal
@@ -382,6 +385,7 @@ export function useSingSession(setup: SingSetup) {
     const rawVideoPath =
       setup.summary.video || setup.song.header?.video || (setup.song as any).video;
     const videoPathOrUrl = videoEnabled ? rawVideoPath : null;
+    setSongHasVideo(!!videoPathOrUrl);
     const videogapMs =
       setup.song.header?.videogap != null
         ? setup.song.header.videogap * 1000
@@ -637,6 +641,7 @@ export function useSingSession(setup: SingSetup) {
     keyShift,
     timeline,
     videoStreamUrl,
+    videoPending: songHasVideo && !videoStreamUrl,
     guideVocal,
     pause,
     resume,

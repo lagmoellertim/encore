@@ -89,6 +89,7 @@ export function SingScreen({ setup }: SingScreenProps) {
       source={session.source}
       missingMics={session.missingMics}
       videoStreamUrl={session.videoStreamUrl}
+      videoPending={session.videoPending}
       videoEnabled={settings.video_default !== false}
       reduceMotion={Boolean(settings.reduce_motion)}
       showRatings={settings.line_ratings !== false}

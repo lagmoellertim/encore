@@ -42,6 +42,8 @@ export interface SingViewProps {
   missingMics: Set<number>;
   /** The video's stream or file URL, or null for the background: a song with no video, or video off. */
   videoStreamUrl: string | null;
+  /** The song has a video whose stream is still opening: the backdrop waits for it, not showing the cover. */
+  videoPending?: boolean;
   /** The Settings "video default". */
   videoEnabled: boolean;
   reduceMotion: boolean;
@@ -107,6 +109,7 @@ export function SingView(props: SingViewProps) {
     source,
     missingMics,
     videoStreamUrl,
+    videoPending,
     videoEnabled,
     reduceMotion,
     showRatings,
@@ -200,6 +203,7 @@ export function SingView(props: SingViewProps) {
               isPlaying={!isPaused}
               clock={source.clock}
               videoEnabled={videoEnabled && backdrop === 'video'}
+              videoPending={backdrop === 'video' && !!videoPending}
               reduceMotion={motionless}
             />
             <div className="encs-veil" />
