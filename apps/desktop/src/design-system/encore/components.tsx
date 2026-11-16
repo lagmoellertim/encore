@@ -150,7 +150,12 @@ export function Marquee({ children, active = true, className }: { children: stri
     if (!el || !inner) return;
     let anim: Animation | null = null;
     const still = () =>
-      el.closest('.is-still, .enc-reduce-motion') != null || (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+      typeof document !== 'undefined' &&
+      (document.getElementById('capture-no-motion') != null ||
+        document.body?.classList.contains('is-still') ||
+        document.documentElement?.classList.contains('is-still') ||
+        el.closest('.is-still, .enc-reduce-motion') != null ||
+        (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false));
     const run = () => {
       anim?.cancel();
       anim = null;

@@ -21,12 +21,33 @@ import {
   downloadsRemove,
   downloadsClearFinished,
   downloadsList,
+  getMediaUrlSync,
   listenStoreSourcesChanged,
   listenStoreCovers,
   listenDownloadsChanged,
 } from '../../services/api';
 
 const ALL_SORTS: StoreSort[] = ['newest', 'views', 'rating'];
+
+function mapSong(s: StoreSong): StoreSong {
+  return {
+    ...s,
+    cover: s.cover ? (getMediaUrlSync(s.cover) ?? s.cover) : null,
+  };
+}
+
+function mapJob(j: DownloadJob): DownloadJob {
+  if (j.song && j.song.cover) {
+    return {
+      ...j,
+      song: {
+        ...j.song,
+        cover: getMediaUrlSync(j.song.cover) ?? j.song.cover,
+      },
+    };
+  }
+  return j;
+}
 
 function applyCovers(
   songs: StoreSong[],
@@ -35,9 +56,12 @@ function applyCovers(
   let changed = false;
   const next = songs.map((s) => {
     const c = coversMap.get(s.key);
-    if (c && (s.cover !== c.cover || s.color !== c.color)) {
-      changed = true;
-      return { ...s, cover: c.cover, color: c.color };
+    if (c) {
+      const resolved = getMediaUrlSync(c.cover) ?? c.cover;
+      if (s.cover !== resolved || s.color !== c.color) {
+        changed = true;
+        return { ...s, cover: resolved, color: c.color };
+      }
     }
     return s;
   });
@@ -74,7 +98,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
 
     downloadsList()
       .then((jl) => {
-        setJobs(jl as DownloadJob[]);
+        setJobs((jl as DownloadJob[]).map(mapJob));
       })
       .catch((err) => console.warn('Failed to load downloads list:', err));
   }, []);
@@ -106,8 +130,11 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
         prev.map((j) => {
           if (j.song) {
             const c = coverMap.get(j.song.key);
-            if (c && (j.song.cover !== c.cover || j.song.color !== c.color)) {
-              return { ...j, song: { ...j.song, cover: c.cover, color: c.color } };
+            if (c) {
+              const resolved = getMediaUrlSync(c.cover) ?? c.cover;
+              if (j.song.cover !== resolved || j.song.color !== c.color) {
+                return { ...j, song: { ...j.song, cover: resolved, color: c.color } };
+              }
             }
           }
           return j;
@@ -120,7 +147,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
       .catch(console.warn);
 
     listenDownloadsChanged((e) => {
-      setJobs(e.jobs as DownloadJob[]);
+      setJobs((e.jobs as DownloadJob[]).map(mapJob));
     })
       .then((fn) => {
         unlistenDownloads = fn;
@@ -173,7 +200,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
               sh.sort === sort
                 ? {
                     ...sh,
-                    songs: res.songs as StoreSong[],
+                    songs: (res.songs as StoreSong[]).map(mapSong),
                     total: res.total != null ? res.total : undefined,
                     more: res.more,
                     loading: false,
@@ -245,7 +272,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
     storeSearch(trimmed, null)
       .then((res) => {
         if (currentQueryRef.current.trim() !== trimmed) return;
-        setSearchResults(res.songs as StoreSong[]);
+        setSearchResults((res.songs as StoreSong[]).map(mapSong));
         searchCursorRef.current = res.nextCursor ?? null;
       })
       .catch((err) => {

@@ -32,8 +32,9 @@ pub fn path_to_asset_url(path_str: &str) -> String {
         return path_str.to_string();
     }
 
-    let mut out = String::with_capacity(path_str.len() * 3);
-    for b in path_str.bytes() {
+    let clean = path_str.strip_prefix("file://").unwrap_or(path_str);
+    let mut out = String::with_capacity(clean.len() * 3);
+    for b in clean.bytes() {
         if b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.' || b == b'~' {
             out.push(b as char);
         } else {
