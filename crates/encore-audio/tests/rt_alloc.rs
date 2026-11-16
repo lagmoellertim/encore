@@ -118,3 +118,46 @@ fn callback_never_allocates_or_frees_audio() {
         assert_eq!(render(&engine, 100.0), (0, 0), "round {round}: stop");
     }
 }
+
+/// Feeds 10 s of mic audio through a `MicProcessor` in `chunk_frames`-frame callbacks and returns
+/// the number of heap allocations made while processing.
+fn mic_allocations(channels: usize, chunk_frames: usize, pitch_enabled: bool, target_channel: u32) -> usize {
+    use encore_audio::input::{MicLiveStatus, MicProcessor};
+    use std::sync::atomic::AtomicBool;
+
+    let mono = sine(220.0, 10.0);
+    let interleaved: Vec<f32> = mono
+        .chunks_exact(2)
+        .flat_map(|f| (0..channels).map(move |c| f[0] * (1.0 - 0.1 * c as f32)))
+        .collect();
+    let mut processor = MicProcessor::with_options_and_tap(
+        SR,
+        channels,
+        target_channel,
+        1.0,
+        None,
+        Arc::new(AtomicBool::new(pitch_enabled)),
+        Arc::new(MicLiveStatus::new()),
+        Arc::new(parking_lot::RwLock::new(None)),
+    );
+    let chunk_len = chunk_frames * channels;
+    // Warm-up: first-use setup may allocate once.
+    processor.process_samples_detailed(&interleaved[..chunk_len]);
+
+    ALLOCS.with(|a| a.set(0));
+    for chunk in interleaved[chunk_len..].chunks(chunk_len) {
+        RENDERING.with(|r| r.set(true));
+        let _ = processor.process_samples_detailed(chunk);
+        RENDERING.with(|r| r.set(false));
+    }
+    ALLOCS.with(|a| a.get())
+}
+
+#[test]
+fn mic_callback_never_allocates() {
+    for &chunk_frames in &[128usize, 256, 512] {
+        assert_eq!(mic_allocations(1, chunk_frames, false, 0), 0, "mono, {chunk_frames} frames, pitch off");
+        assert_eq!(mic_allocations(4, chunk_frames, false, 0), 0, "4ch mixdown, {chunk_frames} frames, pitch off");
+        assert_eq!(mic_allocations(4, chunk_frames, false, 2), 0, "4ch channel 2, {chunk_frames} frames, pitch off");
+    }
+}

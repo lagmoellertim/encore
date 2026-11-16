@@ -12,24 +12,45 @@ struct DebugRecordingSession {
     buffer: Vec<f32>,
     target_samples: usize,
     sample_rate: u32,
-    file_path: String,
+    /// Set by the audio callback once the buffer is handed to the writer thread.
+    complete: bool,
+    /// Hands the finished buffer and its sample rate to the writer thread. Sending never allocates.
+    writer: Sender<(Vec<f32>, u32)>,
 }
 
 static DEBUG_SESSION: parking_lot::Mutex<Option<DebugRecordingSession>> = parking_lot::Mutex::new(None);
 
 pub fn start_voice_debug_recording(duration_secs: f32, file_path: &str) -> Result<(), String> {
+    let target_samples = (duration_secs.max(0.05) * 48000.0) as usize;
+    // The writer thread is spawned here, off the audio callback, and waits for the finished buffer.
+    let (writer, done) = crossbeam_channel::bounded::<(Vec<f32>, u32)>(1);
+    let path = file_path.to_string();
+    std::thread::Builder::new()
+        .name("voice-debug-writer".to_string())
+        .spawn(move || {
+            if let Ok((buf, sr)) = done.recv() {
+                if let Err(e) = write_wav_file(&path, &buf, sr) {
+                    tracing::error!("Failed to write debug wav: {}", e);
+                } else {
+                    tracing::info!("Saved debug recording to {} ({} samples, {}Hz)", path, buf.len(), sr);
+                }
+            }
+        })
+        .map_err(|e| format!("Failed to spawn debug recording writer: {e}"))?;
+
     let mut lock = DEBUG_SESSION.lock();
     *lock = Some(DebugRecordingSession {
-        buffer: Vec::with_capacity((duration_secs.max(0.05) * 48000.0) as usize),
-        target_samples: (duration_secs.max(0.05) * 48000.0) as usize,
+        buffer: Vec::with_capacity(target_samples),
+        target_samples,
         sample_rate: 44100,
-        file_path: file_path.to_string(),
+        complete: false,
+        writer,
     });
     Ok(())
 }
 
 pub fn is_voice_debug_recording() -> bool {
-    DEBUG_SESSION.lock().is_some()
+    DEBUG_SESSION.lock().as_ref().is_some_and(|s| !s.complete)
 }
 
 pub fn write_wav_file(path: &str, samples: &[f32], sample_rate: u32) -> std::io::Result<()> {
@@ -243,6 +264,8 @@ pub struct MicProcessor {
     mic_gain: f32,
     pitch_detector: PitchDetector,
     sample_accumulator: Vec<f32>,
+    /// Reused for each chunk's mono signal so the callback does not allocate per buffer.
+    mono_scratch: Vec<f32>,
     pitch_sender: Option<Sender<PitchResult>>,
     pitch_enabled: Arc<AtomicBool>,
     live_status: Arc<MicLiveStatus>,
@@ -305,6 +328,7 @@ impl MicProcessor {
         sample_tap: Arc<parking_lot::RwLock<Option<SampleTapCallback>>>,
     ) -> Self {
         Self {
+            mono_scratch: Vec::with_capacity(Self::WINDOW_SIZE * 2),
             sample_rate,
             channels: channels.max(1),
             target_channel,
@@ -360,7 +384,9 @@ impl MicProcessor {
 
     /// Process an interleaved chunk of audio samples and return the result for every hop (Some if voiced, None if unvoiced).
     pub fn process_samples_detailed(&mut self, data: &[f32]) -> Vec<Option<PitchResult>> {
-        let mut mono_chunk = Vec::with_capacity(data.len() / self.channels.max(1));
+        // Taken out of self so the closure below can borrow self; put back before returning.
+        let mut mono_chunk = std::mem::take(&mut self.mono_scratch);
+        mono_chunk.clear();
 
         // Software Mic Gain Boost with C^1 Continuous Soft Limiter
         let apply_gain_and_soft_limit = |raw: f32| -> f32 {
@@ -390,30 +416,26 @@ impl MicProcessor {
             }
         }
 
-        let tap_guard = self.sample_tap.read();
-        if let Some(ref tap) = *tap_guard {
-            tap(&mono_chunk, self.sample_rate, std::time::Instant::now());
+        // Never wait on the tap lock: if it is being replaced right now, this chunk skips the tap.
+        if let Some(tap_guard) = self.sample_tap.try_read() {
+            if let Some(ref tap) = *tap_guard {
+                tap(&mono_chunk, self.sample_rate, std::time::Instant::now());
+            }
         }
-        drop(tap_guard);
 
-        // Debug voice recording capture
-        {
-            let mut session_opt = DEBUG_SESSION.lock();
+        // Debug voice recording capture. Never waits: if the session is locked elsewhere, skip this chunk.
+        if let Some(mut session_opt) = DEBUG_SESSION.try_lock() {
             if let Some(session) = session_opt.as_mut() {
-                session.sample_rate = self.sample_rate;
-                session.buffer.extend_from_slice(&mono_chunk);
-                if session.buffer.len() >= session.target_samples {
-                    let path = session.file_path.clone();
-                    let buf = std::mem::take(&mut session.buffer);
-                    let sr = session.sample_rate;
-                    *session_opt = None;
-                    std::thread::spawn(move || {
-                        if let Err(e) = write_wav_file(&path, &buf, sr) {
-                            tracing::error!("Failed to write debug wav: {}", e);
-                        } else {
-                            tracing::info!("Saved debug recording to {} ({} samples, {}Hz)", path, buf.len(), sr);
-                        }
-                    });
+                if !session.complete {
+                    session.sample_rate = self.sample_rate;
+                    let room = session.target_samples.saturating_sub(session.buffer.len());
+                    session.buffer.extend_from_slice(&mono_chunk[..room.min(mono_chunk.len())]);
+                    if session.buffer.len() >= session.target_samples {
+                        session.complete = true;
+                        let buf = std::mem::take(&mut session.buffer);
+                        // Sending into a capacity-1 channel that is only used once cannot fail.
+                        let _ = session.writer.try_send((buf, session.sample_rate));
+                    }
                 }
             }
         }
@@ -452,6 +474,7 @@ impl MicProcessor {
         }
 
         self.live_status.set(chunk_rms, chunk_voiced);
+        self.mono_scratch = mono_chunk;
         results
     }
 }
