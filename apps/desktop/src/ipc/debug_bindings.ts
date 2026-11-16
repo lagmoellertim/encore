@@ -111,6 +111,8 @@ export type PluginInfo = {
 	icon?: string | null,
 	state: PluginStatus,
 	message?: string | null,
+	/**  Whether Settings can turn the plugin on: false when it is unavailable or two plugins share its id. */
+	can_turn_on: boolean,
 	readiness?: PluginReadiness | null,
 	target?: string | null,
 	source?: SourceSpec | null,

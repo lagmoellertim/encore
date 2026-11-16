@@ -93,6 +93,8 @@ impl PluginHost {
                         plugin.state = PluginStatus::Error;
                         plugin.message = Some(err.clone());
                         plugin.readiness = None;
+                        // Turning it on again runs setup again (doc-33 decision 25).
+                        plugin.can_turn_on = true;
                     }
                 }
             } else if let Some(proc) = procs.get(&plugin.id) {
@@ -105,11 +107,14 @@ impl PluginHost {
                         plugin.state = PluginStatus::Error;
                         plugin.message = Some(err);
                         plugin.readiness = None;
+                        // Turning it on again starts it afresh (doc-33 decision 25).
+                        plugin.can_turn_on = true;
                     }
                     ProcessState::Unavailable(err) => {
                         plugin.state = PluginStatus::Unavailable;
                         plugin.message = Some(err);
                         plugin.readiness = None;
+                        plugin.can_turn_on = false;
                     }
                     ProcessState::Ready => {
                         plugin.readiness = proc.readiness();
@@ -211,7 +216,16 @@ impl PluginHost {
             return result;
         }
 
-        // On turning on:
+        // On turning on: a crashed process is forgotten, with its crash count, and a failed setup is run again.
+        // `retry` starts the plugin at once even without a [source] table (doc-33 decision 25).
+        let stale = self.processes.lock().remove(id);
+        let stale_error = stale.as_ref().is_some_and(|p| matches!(p.state(), ProcessState::Error(_)));
+        let setup_failed = matches!(self.setup_states.lock().get(id), Some(SetupStatus::Failed(_)));
+        let retry = stale_error || setup_failed;
+        if let Some(p) = stale {
+            let _ = p.stop().await;
+        }
+
         // Clear any previous failed setup state
         {
             let mut states = self.setup_states.lock();
@@ -283,6 +297,10 @@ impl PluginHost {
 
         let result = self.registry.set_enabled(id, on);
         self.refresh();
+        // A song source starts as soon as it's turned on, so it can get ready before anyone opens Get Songs.
+        if result.is_ok() && (manifest.source.is_some() || retry) {
+            let _ = self.ensure_started(id).await;
+        }
         let _ = self.changes.send(id.to_string());
         result
     }

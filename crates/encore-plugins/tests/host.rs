@@ -355,6 +355,7 @@ command = "bin/echo"
     assert_eq!(plugin.state, PluginStatus::Error);
     assert_eq!(plugin.message.as_deref(), Some("Setup failed"));
     assert_eq!(plugin.readiness, None);
+    assert!(plugin.can_turn_on, "Setup failed can be turned on again");
 
     // 2. Fix the setup script to sleep slightly and then exit 0
     let setup_file = paths.plugins_root.join("test-setup-plugin").join("bin").join("setup.sh");
@@ -387,10 +388,168 @@ command = "bin/echo"
     let enable_res = enable_task.await.expect("task join").expect("setup retry must succeed");
     assert_eq!(enable_res.state, PluginStatus::Ready);
 
+    // Turning on again runs setup and starts the plugin at once (doc-33 decision 25).
     let list_success = host.list();
     let plugin_success = list_success.iter().find(|p| p.id == "test-setup-plugin").expect("found");
-    assert_eq!(plugin_success.state, PluginStatus::Ready);
+    assert_eq!(plugin_success.state, PluginStatus::Running);
     assert_eq!(plugin_success.message, None);
 
     host.stop_all().await;
+}
+
+/// Packs the echo binary with `plugin.toml` into a zip in the temp folder, and returns its path.
+fn echo_zip(temp: &Path, name: &str, manifest_toml: &str) -> std::path::PathBuf {
+    let echo_bin_bytes = fs::read(echo_plugin_path()).expect("read echo binary");
+    let zip_path = temp.join(format!("{name}.zip"));
+    create_test_zip(&zip_path, &[("plugin.toml", manifest_toml.as_bytes()), ("bin/echo", &echo_bin_bytes)]);
+    zip_path
+}
+
+fn host_in(temp: &Path) -> PluginHost {
+    let store = Store::open(temp.join("encore.db")).unwrap();
+    let paths = PluginPaths {
+        plugins_root: temp.join("plugins"),
+        data_root: temp.join("data"),
+        cache_root: temp.join("cache"),
+    };
+    fs::create_dir_all(&paths.plugins_root).unwrap();
+    PluginHost::new(paths, store)
+}
+
+fn info(host: &PluginHost, id: &str) -> encore_plugins::PluginInfo {
+    host.list().into_iter().find(|p| p.id == id).expect("plugin listed")
+}
+
+/// doc-33 decision 25: a song source that's turned on starts at once, and stops when it's turned off.
+#[tokio::test]
+async fn test_source_starts_when_turned_on_and_stops_when_off() {
+    let temp = tempdir().unwrap();
+    let host = host_in(temp.path());
+    let zip = echo_zip(
+        temp.path(),
+        "source",
+        r#"
+api = 1
+
+[plugin]
+id = "test-source"
+name = "Test Source"
+version = "1.0.0"
+
+[source]
+sorts = ["newest"]
+
+[run.default]
+command = "bin/echo"
+"#,
+    );
+    host.install_zip(&zip).await.expect("install_zip");
+
+    host.set_enabled("test-source", true).await.expect("set_enabled");
+    assert_eq!(info(&host, "test-source").state, PluginStatus::Running);
+
+    host.set_enabled("test-source", false).await.expect("set_enabled off");
+    assert_eq!(info(&host, "test-source").state, PluginStatus::Off);
+    host.stop_all().await;
+}
+
+/// doc-33 decision 25: a plugin without a [source] table isn't started by turning it on, only by its first request.
+#[tokio::test]
+async fn test_plugin_without_source_starts_on_first_request() {
+    let temp = tempdir().unwrap();
+    let host = host_in(temp.path());
+    let zip = echo_zip(
+        temp.path(),
+        "plain",
+        r#"
+api = 1
+
+[plugin]
+id = "test-plain"
+name = "Test Plain"
+version = "1.0.0"
+
+[run.default]
+command = "bin/echo"
+"#,
+    );
+    host.install_zip(&zip).await.expect("install_zip");
+
+    host.set_enabled("test-plain", true).await.expect("set_enabled");
+    assert_eq!(info(&host, "test-plain").state, PluginStatus::Ready);
+
+    host.request("test-plain", "echo", json!({}), None).await.expect("first request");
+    assert_eq!(info(&host, "test-plain").state, PluginStatus::Running);
+    host.stop_all().await;
+}
+
+/// doc-33 decision 25: after "Stopped working" the plugin can be turned on again, which forgets the crashes and starts it.
+#[tokio::test]
+async fn test_stopped_working_can_be_turned_on_again() {
+    let temp = tempdir().unwrap();
+    let host = host_in(temp.path());
+    let zip = echo_zip(
+        temp.path(),
+        "crashy",
+        r#"
+api = 1
+
+[plugin]
+id = "test-crashy"
+name = "Test Crashy"
+version = "1.0.0"
+
+[run.default]
+command = "bin/echo"
+"#,
+    );
+    host.install_zip(&zip).await.expect("install_zip");
+    host.set_enabled("test-crashy", true).await.expect("set_enabled");
+
+    // Three crashes in a row (each request in between restarts the process), the third one sets "Stopped working".
+    let _ = host.request("test-crashy", "crash", json!({}), None).await;
+    host.request("test-crashy", "echo", json!({}), None).await.expect("restart after crash 1");
+    let _ = host.request("test-crashy", "crash", json!({}), None).await;
+    host.request("test-crashy", "echo", json!({}), None).await.expect("restart after crash 2");
+    let _ = host.request("test-crashy", "crash", json!({}), None).await;
+
+    let stopped = info(&host, "test-crashy");
+    assert_eq!(stopped.state, PluginStatus::Error);
+    assert_eq!(stopped.message.as_deref(), Some("Stopped working"));
+    assert!(stopped.can_turn_on, "Stopped working can be turned on again");
+
+    host.set_enabled("test-crashy", true).await.expect("turn on again");
+    assert_eq!(info(&host, "test-crashy").state, PluginStatus::Running);
+    host.stop_all().await;
+}
+
+/// Two folders with one id: both are errors that can't be turned on, and they aren't unavailable.
+#[tokio::test]
+async fn test_duplicate_ids_cannot_turn_on() {
+    let temp = tempdir().unwrap();
+    let host = host_in(temp.path());
+    let manifest = r#"
+api = 1
+
+[plugin]
+id = "test-dup"
+name = "Test Dup"
+version = "1.0.0"
+
+[run.default]
+command = "bin/echo"
+"#;
+    for folder in ["first", "second"] {
+        let dir = temp.path().join("plugins").join(folder);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("plugin.toml"), manifest).unwrap();
+    }
+
+    let dups: Vec<_> = host.list().into_iter().filter(|p| p.id == "test-dup").collect();
+    assert_eq!(dups.len(), 2);
+    for p in &dups {
+        assert_eq!(p.state, PluginStatus::Error);
+        assert_eq!(p.message.as_deref(), Some("Two plugins use the id test-dup"));
+        assert!(!p.can_turn_on);
+    }
 }
