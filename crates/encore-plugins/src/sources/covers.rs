@@ -1,0 +1,188 @@
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use parking_lot::Mutex;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreCover {
+    pub key: String,
+    pub cover: String,
+    pub color: String,
+}
+
+#[derive(Clone)]
+pub struct CoverManager {
+    cache_dir: PathBuf,
+    sample_dir: PathBuf,
+    client: reqwest::Client,
+    memory_cache: Arc<Mutex<HashMap<String, (String, String)>>>,
+    fetch_count: Arc<AtomicUsize>,
+}
+
+impl CoverManager {
+    pub fn new(cache_root: &Path) -> Self {
+        let cache_dir = cache_root.join("covers");
+        let sample_dir = cache_root.join("samples");
+        let _ = std::fs::create_dir_all(&cache_dir);
+        let _ = std::fs::create_dir_all(&sample_dir);
+
+        Self {
+            cache_dir,
+            sample_dir,
+            client: reqwest::Client::new(),
+            memory_cache: Arc::new(Mutex::new(HashMap::new())),
+            fetch_count: Arc::new(AtomicUsize::new(0)),
+        }
+    }
+
+    pub fn fetch_count(&self) -> usize {
+        self.fetch_count.load(Ordering::SeqCst)
+    }
+
+    pub fn cache_dir(&self) -> &Path {
+        &self.cache_dir
+    }
+
+    pub fn sample_dir(&self) -> &Path {
+        &self.sample_dir
+    }
+
+    /// Fetches a single cover and returns its StoreCover representation with screen color.
+    /// If already cached on disk or in memory, reads without fetching.
+    pub async fn get_or_fetch_cover(&self, key: &str, url_or_path: &str) -> Option<StoreCover> {
+        // 1. Check in-memory cache
+        if let Some((path, color)) = self.memory_cache.lock().get(url_or_path).cloned() {
+            return Some(StoreCover {
+                key: key.to_string(),
+                cover: path,
+                color,
+            });
+        }
+
+        let hash = format!("{:x}", Sha256::digest(url_or_path.as_bytes()));
+        let ext = if url_or_path.to_lowercase().ends_with(".png") {
+            "png"
+        } else {
+            "jpg"
+        };
+        let cache_file = self.cache_dir.join(format!("{hash}.{ext}"));
+
+        // 2. Check disk cache
+        if cache_file.is_file() {
+            let color = encore_store::color::extract_screen_color_from_file(&cache_file)
+                .unwrap_or_else(|| "#3a3430".to_string());
+            let path_str = cache_file.to_string_lossy().to_string();
+            self.memory_cache.lock().insert(url_or_path.to_string(), (path_str.clone(), color.clone()));
+            return Some(StoreCover {
+                key: key.to_string(),
+                cover: path_str,
+                color,
+            });
+        }
+
+        // 3. Not in cache: perform fetch
+        self.fetch_count.fetch_add(1, Ordering::SeqCst);
+        let bytes = if url_or_path.starts_with("http://") || url_or_path.starts_with("https://") {
+            let resp = self.client.get(url_or_path).send().await.ok()?;
+            if !resp.status().is_success() {
+                return None;
+            }
+            resp.bytes().await.ok()?.to_vec()
+        } else if let Some(stripped) = url_or_path.strip_prefix("file://") {
+            let file_path = if cfg!(windows) && stripped.starts_with('/') && stripped.chars().nth(2) == Some(':') {
+                &stripped[1..]
+            } else {
+                stripped
+            };
+            std::fs::read(file_path).ok()?
+        } else {
+            std::fs::read(url_or_path).ok()?
+        };
+
+        std::fs::write(&cache_file, &bytes).ok()?;
+
+        let color = encore_store::color::extract_screen_color_from_file(&cache_file)
+            .unwrap_or_else(|| "#3a3430".to_string());
+        let path_str = cache_file.to_string_lossy().to_string();
+        self.memory_cache.lock().insert(url_or_path.to_string(), (path_str.clone(), color.clone()));
+
+        Some(StoreCover {
+            key: key.to_string(),
+            cover: path_str,
+            color,
+        })
+    }
+
+    /// Fetches all covers for a page concurrently, then reports them through the callback.
+    pub async fn fetch_covers_for_page<F>(&self, items: Vec<(String, String)>, callback: F)
+    where
+        F: Fn(Vec<StoreCover>) + Send + Sync + 'static,
+    {
+        if items.is_empty() {
+            return;
+        }
+
+        let mut set = tokio::task::JoinSet::new();
+        for (key, url) in items {
+            let this = self.clone();
+            set.spawn(async move {
+                this.get_or_fetch_cover(&key, &url).await
+            });
+        }
+
+        let mut covers = Vec::new();
+        while let Some(res) = set.join_next().await {
+            if let Ok(Some(cover)) = res {
+                covers.push(cover);
+            }
+        }
+
+        if !covers.is_empty() {
+            callback(covers);
+        }
+    }
+
+    /// Fetches an audio sample to the cache on request.
+    pub async fn fetch_sample(&self, url_or_path: &str) -> Option<PathBuf> {
+        let hash = format!("{:x}", Sha256::digest(url_or_path.as_bytes()));
+        let ext = if url_or_path.to_lowercase().ends_with(".ogg") {
+            "ogg"
+        } else if url_or_path.to_lowercase().ends_with(".mp3") {
+            "mp3"
+        } else if url_or_path.to_lowercase().ends_with(".flac") {
+            "flac"
+        } else {
+            "wav"
+        };
+        let cache_file = self.sample_dir.join(format!("{hash}.{ext}"));
+
+        if cache_file.is_file() {
+            return Some(cache_file);
+        }
+
+        let bytes = if url_or_path.starts_with("http://") || url_or_path.starts_with("https://") {
+            let resp = self.client.get(url_or_path).send().await.ok()?;
+            if !resp.status().is_success() {
+                return None;
+            }
+            resp.bytes().await.ok()?.to_vec()
+        } else if let Some(stripped) = url_or_path.strip_prefix("file://") {
+            let file_path = if cfg!(windows) && stripped.starts_with('/') && stripped.chars().nth(2) == Some(':') {
+                &stripped[1..]
+            } else {
+                stripped
+            };
+            std::fs::read(file_path).ok()?
+        } else {
+            std::fs::read(url_or_path).ok()?
+        };
+
+        std::fs::write(&cache_file, &bytes).ok()?;
+        Some(cache_file)
+    }
+}

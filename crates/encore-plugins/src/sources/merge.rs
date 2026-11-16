@@ -1,0 +1,213 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use crate::protocol::SourceResult;
+
+/// Turns a string into normalized folded words separated by space, using encore-store search tokens.
+pub fn normalize_string(s: &str) -> String {
+    encore_store::search::tokens(s)
+        .into_iter()
+        .map(|t| t.norm)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreVersion {
+    pub result_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub creator: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edition: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub golden_notes: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rating: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub views: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreSong {
+    pub key: String,
+    pub source_id: String,
+    pub source_name: String,
+    pub title: String,
+    pub artist: String,
+    pub cover: Option<String>,
+    pub color: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub genre: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub year: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edition: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub golden_notes: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub languages: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub creator: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rating: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub views: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duet: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_video: Option<bool>,
+    pub has_preview: bool,
+    pub versions: Vec<StoreVersion>,
+    pub in_library: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub added_at: Option<String>,
+}
+
+/// Groups versions per source by normalized title and artist. Best-rated version leads.
+pub fn group_versions(source_id: &str, source_name: &str, results: Vec<SourceResult>) -> Vec<StoreSong> {
+    // Preserve order of appearance for the first occurrence of each song
+    let mut groups: Vec<((String, String), Vec<SourceResult>)> = Vec::new();
+
+    for res in results {
+        let norm_artist = normalize_string(&res.artist);
+        let norm_title = normalize_string(&res.title);
+        let key = (norm_artist, norm_title);
+
+        if let Some((_, list)) = groups.iter_mut().find(|(k, _)| *k == key) {
+            list.push(res);
+        } else {
+            groups.push((key, vec![res]));
+        }
+    }
+
+    let mut songs = Vec::with_capacity(groups.len());
+
+    for ((norm_artist, norm_title), mut list) in groups {
+        // Sort versions best-rated first: rating desc, views desc
+        list.sort_by(|a, b| {
+            let r_a = a.rating.unwrap_or(0.0);
+            let r_b = b.rating.unwrap_or(0.0);
+            r_b.partial_cmp(&r_a)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| {
+                    let v_a = a.views.unwrap_or(0);
+                    let v_b = b.views.unwrap_or(0);
+                    v_b.cmp(&v_a)
+                })
+        });
+
+        let leading = &list[0];
+
+        let versions: Vec<StoreVersion> = list.iter().map(|r| StoreVersion {
+            result_id: r.id.clone(),
+            creator: r.creator.clone(),
+            edition: r.edition.clone(),
+            golden_notes: r.golden_notes,
+            rating: r.rating,
+            views: r.views,
+        }).collect();
+
+        let has_preview = list.iter().any(|r| r.preview.is_some());
+        let cover = leading.cover.clone().or_else(|| list.iter().find_map(|r| r.cover.clone()));
+        let genre = leading.genre.clone().or_else(|| list.iter().find_map(|r| r.genre.clone()));
+        let year = leading.year.or_else(|| list.iter().find_map(|r| r.year));
+        let edition = leading.edition.clone().or_else(|| list.iter().find_map(|r| r.edition.clone()));
+        let golden_notes = leading.golden_notes.or_else(|| list.iter().find_map(|r| r.golden_notes));
+        let languages = leading.languages.clone().or_else(|| list.iter().find_map(|r| r.languages.clone()));
+        let duet = leading.duet.or_else(|| list.iter().find_map(|r| r.duet));
+        let duration_ms = leading.duration_ms.or_else(|| list.iter().find_map(|r| r.duration_ms));
+        let has_video = leading.has_video.or_else(|| list.iter().find_map(|r| r.has_video));
+        let added_at = leading.added_at.clone().or_else(|| list.iter().find_map(|r| r.added_at.clone()));
+
+        songs.push(StoreSong {
+            key: format!("{}:{}:{}", source_id, norm_artist, norm_title),
+            source_id: source_id.to_string(),
+            source_name: source_name.to_string(),
+            title: leading.title.clone(),
+            artist: leading.artist.clone(),
+            cover,
+            color: "#3a3430".to_string(), // Neutral fallback until cover loads
+            genre,
+            year,
+            edition,
+            golden_notes,
+            languages,
+            creator: leading.creator.clone(),
+            rating: leading.rating,
+            views: leading.views,
+            duet,
+            duration_ms,
+            has_video,
+            has_preview,
+            versions,
+            in_library: None,
+            added_at,
+        });
+    }
+
+    songs
+}
+
+/// Results take turns between sources (round-robin).
+pub fn interleave_turns(source_results: Vec<Vec<StoreSong>>) -> Vec<StoreSong> {
+    let mut out = Vec::new();
+    let mut iters: Vec<_> = source_results.into_iter().map(|v| v.into_iter()).collect();
+
+    loop {
+        let mut any_added = false;
+        for iter in &mut iters {
+            if let Some(song) = iter.next() {
+                out.push(song);
+                any_added = true;
+            }
+        }
+        if !any_added {
+            break;
+        }
+    }
+
+    out
+}
+
+/// Checks whether every source provided added_at on all returned results.
+pub fn every_result_has_added_at(source_raw: &[(String, Vec<SourceResult>)]) -> bool {
+    if source_raw.is_empty() {
+        return false;
+    }
+    source_raw.iter().all(|(_, results)| {
+        !results.is_empty() && results.iter().all(|r| r.added_at.is_some())
+    })
+}
+
+/// Sorts StoreSong rows by added_at descending.
+pub fn merge_by_added_at(mut songs: Vec<StoreSong>) -> Vec<StoreSong> {
+    songs.sort_by(|a, b| {
+        let at_a = a.added_at.as_deref().unwrap_or("");
+        let at_b = b.added_at.as_deref().unwrap_or("");
+        at_b.cmp(at_a)
+    });
+    songs
+}
+
+/// Matches StoreSong rows against library songs by normalized title and artist.
+pub fn match_in_library(songs: &mut [StoreSong], library_songs: &[encore_store::SongRecord]) {
+    let mut lib_map = std::collections::HashMap::new();
+    for lib in library_songs {
+        if lib.duplicate_of.is_none() && lib.status != encore_store::SongStatus::Missing {
+            let key = (normalize_string(&lib.artist), normalize_string(&lib.title));
+            lib_map.entry(key).or_insert_with(|| lib.id.clone());
+        }
+    }
+
+    for song in songs {
+        let key = (normalize_string(&song.artist), normalize_string(&song.title));
+        if let Some(id) = lib_map.get(&key) {
+            song.in_library = Some(id.clone());
+        } else {
+            song.in_library = None;
+        }
+    }
+}

@@ -36,6 +36,8 @@ pub struct PluginInfo {
     pub readiness: Option<crate::protocol::PluginReadiness>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::manifest::SourceSpec>,
     pub options: Vec<OptionSpec>,
 }
 
@@ -208,6 +210,7 @@ impl PluginRegistry {
                         message: Some(error_msg),
                         readiness: None,
                         target: None,
+                        source: None,
                         options: Vec::new(),
                     });
                 }
@@ -226,6 +229,7 @@ impl PluginRegistry {
                             message: Some(format!("Two plugins use the id {id}")),
                             readiness: None,
                             target: None,
+                            source: manifest.source.clone(),
                             options: manifest.options.clone(),
                         });
                         continue;
@@ -247,6 +251,7 @@ impl PluginRegistry {
                                 message: Some("Not available on this computer".to_string()),
                                 readiness: None,
                                 target: None,
+                                source: manifest.source.clone(),
                                 options: manifest.options.clone(),
                             });
                             continue;
@@ -269,6 +274,7 @@ impl PluginRegistry {
                                 message: Some(format!("Needs {}", run_entry.command)),
                                 readiness: None,
                                 target: Some(target_key),
+                                source: manifest.source.clone(),
                                 options: manifest.options.clone(),
                             });
                             continue;
@@ -318,13 +324,14 @@ impl PluginRegistry {
                         message,
                         readiness: None,
                         target: Some(target_key),
+                        source: manifest.source.clone(),
                         options: manifest.options.clone(),
                     });
                 }
             }
         }
 
-        // 4. In debug builds, include echo plugin if ENCORE_FAKE_PLUGINS=1
+        // 4. In debug builds, include echo and fake-source plugins if ENCORE_FAKE_PLUGINS=1
         #[cfg(debug_assertions)]
         {
             if std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1") {
@@ -340,9 +347,27 @@ impl PluginRegistry {
                         message: None,
                         readiness: None,
                         target: Some("default".to_string()),
+                        source: None,
                         options: echo_manifest.options.clone(),
                     };
                     results.push(echo_info);
+                }
+                if let Ok(fake_manifest) = Manifest::parse(crate::FAKE_SOURCE_MANIFEST_TOML) {
+                    let fake_info = PluginInfo {
+                        id: fake_manifest.plugin.id.clone(),
+                        name: fake_manifest.plugin.name.clone(),
+                        version: fake_manifest.plugin.version.to_string(),
+                        description: fake_manifest.plugin.description.clone(),
+                        homepage: fake_manifest.plugin.homepage.clone(),
+                        icon: None,
+                        state: PluginStatus::Ready,
+                        message: None,
+                        readiness: None,
+                        target: Some("default".to_string()),
+                        source: fake_manifest.source.clone(),
+                        options: fake_manifest.options.clone(),
+                    };
+                    results.push(fake_info);
                 }
             }
         }
