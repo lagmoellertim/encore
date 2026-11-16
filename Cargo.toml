@@ -6,6 +6,7 @@ members = [
     "crates/encore-stretch",
     "crates/encore-plugins",
     "plugins/echo",
+    "plugins/fake-source",
     "apps/desktop/src-tauri",
 ]
 resolver = "2"

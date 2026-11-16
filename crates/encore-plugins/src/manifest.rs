@@ -92,6 +92,12 @@ pub struct PluginMeta {
     pub icon: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct SourceSpec {
+    #[serde(default)]
+    pub sorts: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
     pub api: u32,
@@ -99,6 +105,8 @@ pub struct Manifest {
     pub run: HashMap<String, RunEntry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup: Option<HashMap<String, RunEntry>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<SourceSpec>,
     #[serde(default)]
     pub options: Vec<OptionSpec>,
 }
@@ -110,8 +118,15 @@ struct RawManifest {
     plugin: Option<RawPluginMeta>,
     run: Option<HashMap<String, RawRunEntry>>,
     setup: Option<HashMap<String, RawRunEntry>>,
+    source: Option<RawSourceSpec>,
     #[serde(default)]
     options: Option<Vec<RawOptionSpec>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawSourceSpec {
+    #[serde(default)]
+    sorts: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -222,6 +237,21 @@ impl Manifest {
             None
         };
 
+        // 3c. Source table validation (optional)
+        let validated_source = if let Some(raw_source) = raw.source {
+            let sorts = raw_source.sorts.unwrap_or_default();
+            for s in &sorts {
+                if s.trim().is_empty() {
+                    return Err(ManifestError::ValidationError(
+                        "source.sorts: sort names cannot be empty".to_string(),
+                    ));
+                }
+            }
+            Some(SourceSpec { sorts })
+        } else {
+            None
+        };
+
         // 4. Options validation
         let mut validated_options = Vec::new();
         let mut seen_keys = HashSet::new();
@@ -306,6 +336,7 @@ impl Manifest {
             },
             run: validated_run,
             setup: validated_setup,
+            source: validated_source,
             options: validated_options,
         })
     }

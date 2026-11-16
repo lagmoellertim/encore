@@ -479,6 +479,35 @@ impl PluginHost {
             return Ok(config);
         }
 
+        #[cfg(debug_assertions)]
+        if id.starts_with("fake-source") && std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1") {
+            let manifest = Manifest::parse(crate::FAKE_SOURCE_MANIFEST_TOML)
+                .map_err(|e| PluginError::Unavailable(e.to_string()))?;
+            let plugin_dir = self.registry.paths().plugins_root.join(id);
+            let data_dir = self.registry.paths().data_root.join(id);
+            let cache_dir = self.registry.paths().cache_root.join("plugins").join(id);
+            let _ = std::fs::create_dir_all(&plugin_dir);
+            let _ = std::fs::create_dir_all(&data_dir);
+            let _ = std::fs::create_dir_all(&cache_dir);
+
+            let is_windows = cfg!(target_os = "windows");
+            let cmd = resolve_command("encore-fake-source-plugin", &plugin_dir, is_windows)
+                .map_err(|e| PluginError::Unavailable(e.to_string()))?;
+
+            let mut config = ProcessConfig::new(id, cmd, plugin_dir, data_dir, cache_dir);
+            config.tools = tools;
+            let stored_opts = self.registry.get_options_for_plugin(id).unwrap_or_default();
+            config.options = serde_json::to_value(stored_opts).unwrap_or_default();
+            config.state_changed = Some(self.changes.clone());
+            config.password_keys = manifest
+                .options
+                .iter()
+                .filter(|o| o.r#type == OptionType::Password)
+                .map(|o| o.key.clone())
+                .collect();
+            return Ok(config);
+        }
+
         let plugin_dir = self.registry.paths().plugins_root.join(id);
         if !plugin_dir.exists() {
             return Err(PluginError::NotFound);

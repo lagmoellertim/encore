@@ -265,6 +265,7 @@ pub fn install_zip(
         message: None,
         readiness: None,
         target: None,
+        source: manifest.source.clone(),
         options: manifest.options.clone(),
     })
 }
