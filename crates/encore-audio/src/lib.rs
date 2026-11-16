@@ -5,6 +5,7 @@ pub mod pitch_shift;
 pub mod playback;
 pub mod rt_drop;
 pub mod video;
+pub mod voice;
 
 pub use dsp::*;
 pub use engine::*;
@@ -13,3 +14,4 @@ pub use pitch_shift::*;
 pub use playback::*;
 pub use rt_drop::*;
 pub use video::*;
+pub use voice::*;
