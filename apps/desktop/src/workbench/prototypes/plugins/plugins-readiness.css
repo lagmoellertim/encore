@@ -1,0 +1,8 @@
+/* Settings › Plugins, readiness on the plugin page (doc-33 part 1). Px at 1920×1080. */
+
+.plr-readiness { display: flex; flex-direction: column; gap: 12px; padding: 2px 0 6px; }
+.plr-progress { display: flex; align-items: center; gap: 16px; max-width: 560px; }
+.plr-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--enc-raised-2); overflow: hidden; }
+.plr-bar i { display: block; height: 100%; border-radius: 4px; background: var(--enc-ivory); }
+.plr-progress b { font-family: var(--enc-display); font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 56px; text-align: right; }
+.plr-first-option { display: flex; flex-direction: column; }

@@ -1,0 +1,11 @@
+/* The Library's top line with a *Get songs* pill beside Settings (doc-33 decision 11). Px at 1920×1080. */
+
+.encl-gs-entry { position: absolute; inset: 0; }
+
+/* In the View's top line, level with the Settings pill */
+.encl-gs-entry .encl-getsongs { position: absolute; top: 50%; translate: 0 -50%; padding-right: 10px; }
+.encl-gs-entry .encl-getsongs .enc-glyph.is-small-box { height: 30px; }
+
+/* Menu now opens Get songs, so the Settings pill no longer shows its glyph */
+.encl-gs-entry .encl-settings .enc-glyph { display: none; }
+.encl-gs-entry .encl-settings { padding-right: 22px; }

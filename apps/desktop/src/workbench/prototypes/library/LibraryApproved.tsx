@@ -49,6 +49,7 @@ export function LibraryApproved({
   frame,
   onSing,
   previewPlaying,
+  onMenu,
 }: LibraryScenarioProps & {
   /** False while Get Ready has the input (the song stage journey). */
   active?: boolean;
@@ -58,6 +59,8 @@ export function LibraryApproved({
   onSing?: (song: SongSummary) => void;
   /** Plays a pretend preview: the "Previewing chorus" chip and a moving preview lane. */
   previewPlaying?: boolean;
+  /** Replaces what Menu does (the View reports it as onOpenSettings); doc-33 decision 11 puts Get songs there. */
+  onMenu?: () => void;
 }) {
   const still = useFramePaused();
   const [query, setQuery] = useState('');
@@ -153,7 +156,7 @@ export function LibraryApproved({
         const current = currentSongId ? ordered.findIndex((s) => s.id === currentSongId) : null;
         return randomIndex(ordered.length, current === -1 ? null : current);
       }}
-      onOpenSettings={() => log('open settings')}
+      onOpenSettings={() => (onMenu ? onMenu() : log('open settings'))}
       onSearch={setQuery}
       onPickSearchResult={(song) => {
         // Shown on All songs, as the app's container does.

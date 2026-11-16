@@ -5,5 +5,41 @@
     "scenario": "list",
     "idea": "approved",
     "knobs": {}
+  },
+  {
+    "id": "pl-ready-list",
+    "label": "Readiness, the list",
+    "scenario": "list",
+    "idea": "readiness",
+    "knobs": {
+      "show": "List"
+    }
+  },
+  {
+    "id": "pl-ready-progress",
+    "label": "Readiness, getting the list",
+    "scenario": "list",
+    "idea": "readiness",
+    "knobs": {
+      "show": "Page: getting the list"
+    }
+  },
+  {
+    "id": "pl-ready-options",
+    "label": "Readiness, wrong password",
+    "scenario": "list",
+    "idea": "readiness",
+    "knobs": {
+      "show": "Page: wrong password"
+    }
+  },
+  {
+    "id": "pl-ready-retry",
+    "label": "Readiness, didn't answer",
+    "scenario": "list",
+    "idea": "readiness",
+    "knobs": {
+      "show": "Page: didn't answer"
+    }
   }
 ]

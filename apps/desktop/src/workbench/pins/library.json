@@ -138,5 +138,12 @@
     "scenario": "songs-40",
     "idea": "encore-journey",
     "knobs": {}
+  },
+  {
+    "id": "l-get-songs-entry",
+    "label": "Get songs next to Settings",
+    "scenario": "songs-40",
+    "idea": "get-songs-entry",
+    "knobs": {}
   }
 ]
