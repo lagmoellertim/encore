@@ -192,8 +192,19 @@ pub fn merge_by_added_at(mut songs: Vec<StoreSong>) -> Vec<StoreSong> {
     songs
 }
 
-/// Matches StoreSong rows against library songs by normalized title and artist.
-pub fn match_in_library(songs: &mut [StoreSong], library_songs: &[encore_store::SongRecord]) {
+/// Matches StoreSong rows against library songs:
+/// First checks song_sources row for the same source and result id,
+/// otherwise falls back to normalized title and artist match.
+pub fn match_in_library(
+    songs: &mut [StoreSong],
+    library_songs: &[encore_store::SongRecord],
+    song_sources: &[encore_store::SongSourceRecord],
+) {
+    let mut source_map = std::collections::HashMap::new();
+    for src in song_sources {
+        source_map.insert((src.source_id.clone(), src.result_id.clone()), src.song_id.clone());
+    }
+
     let mut lib_map = std::collections::HashMap::new();
     for lib in library_songs {
         if lib.duplicate_of.is_none() && lib.status != encore_store::SongStatus::Missing {
@@ -203,11 +214,19 @@ pub fn match_in_library(songs: &mut [StoreSong], library_songs: &[encore_store::
     }
 
     for song in songs {
-        let key = (normalize_string(&song.artist), normalize_string(&song.title));
-        if let Some(id) = lib_map.get(&key) {
-            song.in_library = Some(id.clone());
-        } else {
-            song.in_library = None;
+        let mut matched = None;
+        for version in &song.versions {
+            if let Some(id) = source_map.get(&(song.source_id.clone(), version.result_id.clone())) {
+                matched = Some(id.clone());
+                break;
+            }
         }
+        if matched.is_none() {
+            let key = (normalize_string(&song.artist), normalize_string(&song.title));
+            if let Some(id) = lib_map.get(&key) {
+                matched = Some(id.clone());
+            }
+        }
+        song.in_library = matched;
     }
 }

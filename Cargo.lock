@@ -1250,8 +1250,11 @@ dependencies = [
 name = "encore-plugins"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "encore-audio",
+ "encore-core",
  "encore-store",
+ "image",
  "parking_lot",
  "reqwest",
  "schemars 0.8.22",
@@ -1266,6 +1269,7 @@ dependencies = [
  "toml 0.8.23",
  "tracing",
  "tracing-subscriber",
+ "uuid",
  "which",
  "zip",
 ]

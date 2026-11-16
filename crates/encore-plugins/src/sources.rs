@@ -209,7 +209,8 @@ impl SourceManager {
 
         // Match against existing library songs
         let library_songs = self.store.get_all_songs().unwrap_or_default();
-        match_in_library(&mut merged_songs, &library_songs);
+        let song_sources = self.store.get_all_song_sources().unwrap_or_default();
+        match_in_library(&mut merged_songs, &library_songs, &song_sources);
 
         // Pre-fetch covers concurrently in background if callback provided
         if let Some(cb) = cover_callback {

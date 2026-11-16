@@ -21,7 +21,8 @@ pub use rescan::{
 pub use schema::{
     BestScoreInfo, FavoriteRecord, LibraryFolderRecord, LibraryPositionArgs, LibraryQueryArgs,
     LibraryQueryResult, LibrarySection, LibrarySectionArgs, MicRecord, ScoreRecord,
-    SearchMatchField, ShelfInfo, SongDetail, SongPrefsRecord, SongRecord, SongStatus, SongSummary,
+    SearchMatchField, ShelfInfo, SongDetail, SongPrefsRecord, SongRecord, SongSourceRecord,
+    SongStatus, SongSummary,
 };
 pub use search::{SearchHit, SearchIndex, SqliteSearchIndex};
 pub use settings::{ConfirmButton, LaneMode, Settings, SettingsPatch, WindowMode};
