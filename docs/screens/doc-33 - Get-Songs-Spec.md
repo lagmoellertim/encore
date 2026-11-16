@@ -366,7 +366,7 @@ command = "uv"
 args    = ["run", "--frozen", "--python-preference", "only-managed", "usdb_plugin"]
 ```
 
-- `pyproject.toml` and `uv.lock` in the zip pin the Python version and the packages, yt-dlp among them. The setup step installs them into the plugin folder's `.venv`, once per version.
+- `pyproject.toml` and `uv.lock` in the zip pin the Python version and the packages; yt-dlp isn't among them, so it can update itself (below). The setup step installs them into the plugin folder's `.venv`, once per version.
 - **uv-managed Python only:** its builds bring a recent SQLite with FTS5 and the trigram tokenizer (SQLite 3.34 or newer). A system Python can bring an older SQLite, and the search would then silently get worse.
 - uv itself isn't bundled: without it the plugin is *unavailable*, "Needs uv". Its README says how to install it on each OS.
 
@@ -379,7 +379,7 @@ args    = ["run", "--frozen", "--python-preference", "only-managed", "usdb_plugi
 - **Preview:** each result's `preview` is USDB's sample URL.
 - **Download:** writes a ready song folder into `stagingDir` *(decision 17)*:
   - The notes from USDB; the plugin rewrites only the header lines that name files.
-  - Audio and video through yt-dlp, used as a Python package (no separate binary to fetch). yt-dlp is updated by releasing the plugin with a newer lock file.
+  - Audio and video through yt-dlp, which the plugin installs into its `dataDir` from PyPI and updates itself: at most once a day before a download, and once more after a failure that looks like an outdated yt-dlp, then that download is retried (product owner, 2026-11-16). yt-dlp needs a JavaScript runtime for YouTube; the plugin installs Deno from PyPI next to it, so nothing needs installing by hand. The plugin's plan (`usdb-plugin/docs/plan.md`) has the details.
   - The audio converted to OGG Vorbis or MP3 with ffmpeg (yt-dlp's audio extraction), since YouTube gives M4A or Opus. It uses the app's ffmpeg from `tools.ffmpeg` *(decision 21)*; when that's missing, its readiness is not ready, "Needs ffmpeg".
   - The video as it comes, H.264 MP4 preferred up to the chosen quality.
   - The cover from USDB, or the video thumbnail.
