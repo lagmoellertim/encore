@@ -624,6 +624,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       onToggleFavorite={toggleFavorite}
       onRandom={pickRandom}
       onOpenSettings={openSettings}
+      onOpenGetSongs={() => openTab('get-songs')}
       searchResults={searchResults}
       recentSearches={recentSearches}
       librarySize={librarySize}

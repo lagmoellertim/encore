@@ -2,7 +2,6 @@
 
 /* Top line: Library on the left, the views in the middle */
 .gs .gs-back { position: absolute; left: 0; top: 50%; translate: 0 -50%; padding-left: 10px; }
-.gs .gs-back .enc-glyph.is-small-box { height: 30px; }
 
 .gs-left { gap: 16px; }
 

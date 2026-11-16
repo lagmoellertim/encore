@@ -110,6 +110,29 @@ const openGetReady = async () => {
 const screens: Screen[] = [
   { name: 'library', open: openTab('library'), hasGlyphs: true },
   {
+    name: 'get-songs',
+    open: async () => {
+      await openTab('get-songs')();
+      await tools.settle(300);
+      await tools.waitFor('get-songs screen', async () => {
+        const s = (await tools.readScreen(false)).current_screen;
+        return s === 'get-songs';
+      }, 5000);
+    },
+    hasGlyphs: true,
+    walk: [
+      'ArrowRight',
+      'ArrowRight',
+      'ArrowDown',
+      'ArrowLeft',
+      'ArrowDown',
+      'ArrowRight',
+      'ArrowUp',
+      'ArrowLeft',
+      'ArrowUp',
+    ],
+  },
+  {
     name: 'settings',
     open: openTab('settings'),
     hasGlyphs: true,
@@ -345,7 +368,7 @@ async function checkHover(screen: Screen) {
 async function main() {
   console.log('===> [Screen Rules] Starting...');
   try {
-    await tools.appStart({ ...withLibrarySize({ library_size: 60 }), headless: true, muted: true });
+    await tools.appStart({ ...withLibrarySize({ library_size: 60 }), headless: true, muted: true, fake_sources: true });
     await tools.waitFor('library songs', async () => (await tools.library(undefined, 1)).length > 0, 60000, 250);
     await tools.settle();
 

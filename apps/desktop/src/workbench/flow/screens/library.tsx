@@ -94,6 +94,7 @@ function FlowLibrary({ world, nav, searchOpen }: { world: World; nav: FlowNav; s
         nav.openOverlay('search');
       }}
       onOpenSettings={() => nav.go({ type: 'SWITCH_TAB', tab: 'settings' })}
+      onOpenGetSongs={() => nav.go({ type: 'SWITCH_TAB', tab: 'get-songs' })}
     />
   );
 }

@@ -462,7 +462,7 @@ export function GetSongsView(props: GetSongsViewProps) {
   const top = (
     <header className="encl-top">
       <button type="button" className="enc-btn enc-pill-btn gs-back" onClick={onBack}>
-        <Glyph action="back" kind="small-box" />
+        <Glyph action="back" />
         Library
       </button>
       <nav aria-label="Get songs">
@@ -616,7 +616,7 @@ export function GetSongsView(props: GetSongsViewProps) {
               {results.map((r, row) => {
                 const on = row === searchFocusRow;
                 const p = primary(r);
-                const ringed = on && (typing || searchZone === 'results');
+                const ringed = !versionsOf && on && (typing || searchZone === 'results');
                 return (
                   <button
                     key={songKey(r)}

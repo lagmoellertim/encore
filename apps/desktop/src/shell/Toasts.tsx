@@ -34,7 +34,14 @@ function ToastItemWrapper({ toast, onDismiss }: { toast: ToastItem; onDismiss: (
   const tone = toast.type === 'error' ? 'error' : toast.type === 'warning' ? 'warn' : toast.type === 'success' ? 'success' : 'default';
   return (
     <div style={{ pointerEvents: 'auto' }}>
-      <Toast message={toast.message} tone={tone} onClick={() => onDismiss(toast.id)} />
+      <Toast
+        message={toast.message}
+        tone={tone}
+        onClick={() => {
+          toast.onClick?.();
+          onDismiss(toast.id);
+        }}
+      />
     </div>
   );
 }
