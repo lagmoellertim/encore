@@ -25,6 +25,7 @@ pub use timeline::{compute_timeline, GapKind, SingTimeline, TimelineGap};
 pub use ultrastar::{
     calculate_beat_to_ms, decode_song_bytes, import, parse_from_str, parse_ultrastar_txt,
     serialize_to_ultrastar_txt, Line, Note, NoteType, ParseError, Song, SongHeader, SongPart,
+    SongWriter, SongWriterError,
 };
 
 #[cfg(test)]
