@@ -950,6 +950,7 @@ fn start_cpal_input_stream_internal(
     })?;
     let sample_rate = default_config.sample_rate();
     let channels = default_config.channels() as usize;
+    let buffer_sizes = crate::engine::buffer_size_candidates(default_config.buffer_size());
     let config: StreamConfig = default_config.into();
 
     let target_channel = channel.unwrap_or(0); // 0 = all/mixdown, 1..N = 1-indexed channel
@@ -966,31 +967,56 @@ fn start_cpal_input_stream_internal(
 
     let thread = std::thread::spawn(move || {
         let mic_gain = clamp_mic_gain(gain);
-        let mut processor = MicProcessor::with_options_and_tap(
-            sample_rate,
-            channels,
-            target_channel,
-            mic_gain,
-            pitch_sender,
-            pitch_enabled_clone,
-            live_status_clone,
-            sample_tap_clone,
-        );
-        let thread_running = running_clone.clone();
+        // A refused buffer size consumes the callback it was built with, so each attempt gets a fresh processor.
+        let make_processor = || {
+            MicProcessor::with_options_and_tap(
+                sample_rate,
+                channels,
+                target_channel,
+                mic_gain,
+                pitch_sender.clone(),
+                pitch_enabled_clone.clone(),
+                live_status_clone.clone(),
+                sample_tap_clone.clone(),
+            )
+        };
 
-        let stream_result = device.build_input_stream(
-            config,
-            move |data: &[f32], _: &cpal::InputCallbackInfo| {
-                if !thread_running.load(Ordering::Relaxed) {
-                    return;
+        let mut built = None;
+        let mut last_err = None;
+        for size in buffer_sizes {
+            let mut processor = make_processor();
+            let stream_config = StreamConfig { buffer_size: size, ..config.clone() };
+            let thread_running = running_clone.clone();
+            let res = device.build_input_stream(
+                stream_config,
+                move |data: &[f32], _: &cpal::InputCallbackInfo| {
+                    if !thread_running.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    processor.process_block(data);
+                },
+                |err| {
+                    tracing::error!("Audio input stream error: {}", err);
+                },
+                None,
+            );
+            match res {
+                Ok(stream) => {
+                    tracing::info!("mic input stream built with buffer size {:?}", size);
+                    built = Some(stream);
+                    break;
                 }
-                processor.process_block(data);
-            },
-            |err| {
-                tracing::error!("Audio input stream error: {}", err);
-            },
-            None,
-        );
+                Err(e) => {
+                    tracing::warn!("mic input refused buffer size {:?}: {}", size, e);
+                    last_err = Some(e);
+                }
+            }
+        }
+        // The candidate list always ends with the device default, so an error was recorded when nothing built.
+        let stream_result = match built {
+            Some(stream) => Ok(stream),
+            None => Err(last_err.expect("buffer size candidates are never empty")),
+        };
 
         match stream_result {
             Ok(stream) => {

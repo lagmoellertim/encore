@@ -168,3 +168,25 @@ fn mic_callback_with_pitch_never_allocates() {
         }
     }
 }
+
+/// Eight voice slots summed into the bus allocate nothing while rendering, including after a detach (doc-35).
+#[test]
+fn voice_bus_with_eight_slots_never_allocates() {
+    use encore_audio::VoiceRing;
+
+    let engine = AudioEngine::new_offline(SR, None);
+    // Warm-up buffer, as above.
+    render(&engine, 10.0);
+    let mut rings = Vec::new();
+    for _ in 0..8 {
+        let ring = Arc::new(VoiceRing::new(16_384));
+        ring.push(&sine(440.0, 0.25));
+        assert!(engine.attach_voice(Arc::clone(&ring), SR, 1024).is_some(), "slot");
+        rings.push(ring);
+    }
+    assert_eq!(render(&engine, 100.0), (0, 0), "eight voice slots rendering");
+    for slot in 0..4 {
+        engine.detach_voice(slot);
+    }
+    assert_eq!(render(&engine, 100.0), (0, 0), "voice slots fading out");
+}
