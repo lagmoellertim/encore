@@ -554,7 +554,23 @@ fn main() {
                         return;
                     }
 
-                    if result_id.contains("slow") {
+                    if result_id.contains("long-download") {
+                        // Opt-in: progress every 0.5 s for 3 s, then the normal finish. Outlives a short request timeout.
+                        if let Some(req_id) = &id {
+                            for _ in 0..6 {
+                                send_json(&stdout, &json!({
+                                    "jsonrpc": "2.0",
+                                    "method": "download/progress",
+                                    "params": {
+                                        "requestId": req_id,
+                                        "step": { "id": "video", "name": "Video" },
+                                        "fraction": 0.5
+                                    }
+                                }));
+                                std::thread::sleep(Duration::from_millis(500));
+                            }
+                        }
+                    } else if result_id.contains("slow") {
                         if let Some(req_id) = &id {
                             send_json(&stdout, &json!({
                                 "jsonrpc": "2.0",

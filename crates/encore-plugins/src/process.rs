@@ -58,6 +58,10 @@ pub struct Notification {
     pub params: Option<Value>,
 }
 
+/// Passed as a request's timeout to wait with no timeout at all. Only the caller's own watchdog, a cancel
+/// or a crash ends such a request (doc-31 "Timeouts": download has no overall timeout).
+pub const NO_TIMEOUT: Duration = Duration::MAX;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProcessState {
     Ready,
@@ -309,6 +313,12 @@ impl PluginProcess {
         inner.config.timeouts = timeouts;
     }
 
+    /// Changes the timeout that requests without their own timeout get (tests lower it to stay fast).
+    pub fn set_default_request_timeout(&self, timeout: Duration) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.config.timeouts.default_request_timeout = timeout;
+    }
+
     pub fn set_options(&self, options: Value) {
         let mut inner = self.inner.lock().unwrap();
         inner.passwords = extract_passwords(&options, &inner.config.password_keys);
@@ -415,7 +425,14 @@ impl PluginProcess {
             return Err(PluginError::Crashed);
         }
 
-        match tokio::time::timeout(effective_timeout, rx).await {
+        // NO_TIMEOUT waits for the answer with no deadline (`Duration::MAX` would overflow tokio's clock).
+        let outcome = if effective_timeout == NO_TIMEOUT {
+            Ok(rx.await)
+        } else {
+            tokio::time::timeout(effective_timeout, rx).await
+        };
+
+        match outcome {
             Ok(Ok(Ok(val))) => {
                 drop(guard);
                 Ok(val)
