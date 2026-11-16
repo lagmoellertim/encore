@@ -550,7 +550,7 @@ mod tests {
             midi_note: midi,
             semitone,
             cents_offset: cents,
-            note_name: "C4".to_string(),
+            note_name: "C4".into(),
             timestamp_ms: None,
         }
     }
