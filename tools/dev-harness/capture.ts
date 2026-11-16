@@ -439,6 +439,99 @@ const screens: Record<string, Screen> = {
         },
       },
       {
+        name: 'discover-right-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs("window.__shell.openTab('library')");
+          await tools.settle(300);
+          await tools.evalJs("window.__shell.openTab('get-songs')");
+          await tools.settle();
+          await tools.waitFor('discover shelves', async () => {
+            const text = (await tools.readScreen(true)).visible_text;
+            return text?.includes('New songs');
+          }, 15000, 300);
+          // Right along the first shelf: the focus must move and the row scroll with it
+          await tools.press({ keys: ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight'], delay_ms: 80 });
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'discover-cancel-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs("window.__shell.openTab('library')");
+          await tools.settle(300);
+          await tools.evalJs("window.__shell.openTab('get-songs')");
+          await tools.settle();
+          await tools.waitFor('discover shelves', async () => {
+            const text = (await tools.readScreen(true)).visible_text;
+            return text?.includes('New songs');
+          }, 15000, 300);
+          // The focused song (the first of the first shelf) is getting: its card's button reads Cancel
+          await tools.evalJs(`
+            const gs = window.__getSongs;
+            const song = gs?.shelves?.[0]?.songs?.[0];
+            if (song) gs.setJobs([{ id: 'job-cancel-1', resultId: song.versions?.[0]?.resultId ?? song.key, song, state: 'running', step: 'Audio', fraction: 0.4, warnings: [] }]);
+          `);
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'search-long-end-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs("window.__shell.openTab('library')");
+          await tools.settle(300);
+          await tools.evalJs("window.__shell.openTab('get-songs')");
+          await tools.settle();
+          await tools.evalJs(`
+            const searchBtn = document.querySelector('button[aria-label="Search online"]');
+            if (searchBtn) searchBtn.click();
+          `);
+          await tools.settle(300);
+          await tools.press({ keys: ['a'], delay_ms: 80 });
+          await tools.settle(500);
+          // Down past the visible rows, to the last result; the list scrolls and more results load near the end
+          await tools.press({ keys: Array.from({ length: 25 }, () => 'ArrowDown'), delay_ms: 40 });
+          await tools.settle(800);
+        },
+      },
+      {
+        name: 'downloads-long-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs("window.__shell.openTab('library')");
+          await tools.settle(300);
+          await tools.evalJs("window.__shell.openTab('get-songs')");
+          await tools.settle();
+          await tools.waitFor('discover shelves', async () => {
+            const text = (await tools.readScreen(true)).visible_text;
+            return text?.includes('New songs');
+          }, 15000, 300);
+          await tools.evalJs(`
+            const gs = window.__getSongs;
+            const songs = (gs?.shelves?.[0]?.songs ?? []).slice(0, 9);
+            gs?.setJobs(songs.map((song, i) => ({
+              id: 'job-long-' + i,
+              resultId: song.versions?.[0]?.resultId ?? song.key,
+              song,
+              state: i === 0 ? 'running' : i === 1 ? 'failed' : i < 5 ? 'waiting' : 'done',
+              step: i === 0 ? 'Audio' : i === 1 ? 'Audio' : 'Waiting',
+              fraction: i === 0 ? 0.3 : undefined,
+              message: i === 1 ? 'No audio found for this song' : undefined,
+              warnings: [],
+              songId: i > 4 ? song.key : undefined,
+            })));
+          `);
+          await tools.settle(300);
+          await tools.press({ keys: ['e'], delay_ms: 80 });
+          await tools.settle(300);
+          // Down to the last job; the list scrolls to keep it in view
+          await tools.press({ keys: Array.from({ length: 8 }, () => 'ArrowDown'), delay_ms: 60 });
+          await tools.settle(500);
+        },
+      },
+      {
         name: 'empty-state-1920x1080',
         act: async () => {
           await size(1920, 1080)();

@@ -187,7 +187,14 @@ export function GetSongsView(props: GetSongsViewProps) {
   const [rowAt, setRowAt] = useState(() => focusRows[0] ?? 0);
   const [colAt, setColAt] = useState<number[]>(() => rows.map(() => 0));
   const col = colAt[rowAt] ?? 0;
-  const setCol = (row: number, c: number) => setColAt((prev) => prev.map((v, i) => (i === row ? c : v)));
+  // The column list starts empty while the shelves load, so a row past its end must grow it, or the move is lost.
+  const setCol = (row: number, c: number) =>
+    setColAt((prev) => {
+      const next = prev.slice();
+      while (next.length <= row) next.push(0);
+      next[row] = c;
+      return next;
+    });
 
   /* ---- Category: See all full list ---- */
   const catShelf = view.kind === 'category' ? shown.find((s) => s.id === view.shelfId || s.sort === view.shelfId) : undefined;
@@ -279,6 +286,11 @@ export function GetSongsView(props: GetSongsViewProps) {
       return;
     }
     const j = jobOf(r);
+    // doc-33 decision 26: while the song waits or comes in, the primary button is Cancel
+    if (!versionId && (j?.state === 'running' || j?.state === 'waiting')) {
+      onCancel(j.id);
+      return;
+    }
     if (j?.state === 'running' || j?.state === 'waiting') return;
     onGet(r, versionId);
   };
@@ -443,6 +455,34 @@ export function GetSongsView(props: GetSongsViewProps) {
   }, [tab, view.kind, rowAt, col, still]);
 
   const catRef = useRef<HTMLDivElement | null>(null);
+  /* Search results and the Downloads list scroll inside their own box, so the focused row is kept in view there too. */
+  const resultsRef = useRef<HTMLDivElement | null>(null);
+  const jobsRef = useRef<HTMLDivElement | null>(null);
+  const keepRowInView = (box: HTMLElement | null, row: Element | undefined) => {
+    if (!box || !row) return;
+    const b = box.getBoundingClientRect();
+    const e = row.getBoundingClientRect();
+    if (e.bottom > b.bottom) box.scrollTop += e.bottom - b.bottom + 8;
+    else if (e.top < b.top) box.scrollTop -= b.top - e.top + 8;
+  };
+  useLayoutEffect(() => {
+    if (tab !== 'discover' || view.kind !== 'search' || searchZone !== 'results') return;
+    if (hoveredRef.current) {
+      hoveredRef.current = false;
+      return;
+    }
+    keepRowInView(resultsRef.current, resultsRef.current?.children[Math.min(searchRow, results.length - 1)]);
+  }, [tab, view.kind, searchZone, searchRow, results.length]);
+
+  useLayoutEffect(() => {
+    if (tab !== 'downloads') return;
+    if (hoveredRef.current) {
+      hoveredRef.current = false;
+      return;
+    }
+    keepRowInView(jobsRef.current, jobsRef.current?.children[jobFocus]);
+  }, [tab, jobFocus, jobList.length]);
+
   useLayoutEffect(() => {
     if (view.kind !== 'category') return;
     if (hoveredRef.current) {
@@ -514,7 +554,7 @@ export function GetSongsView(props: GetSongsViewProps) {
           </div>
         </div>
         {jobList.length ? (
-          <div className="gs-jobs">
+          <div className="gs-jobs" ref={jobsRef}>
             {jobList.map((j, i) => {
               const r = j.song ?? byKey.get(j.resultId);
               if (!r) return null;
@@ -613,7 +653,7 @@ export function GetSongsView(props: GetSongsViewProps) {
                 <p className="encl-help">Searches every song source at once. Press Done to go to the results.</p>
               </div>
             )}
-            <div className="encl-results" aria-label="Results">
+            <div className="encl-results" aria-label="Results" ref={resultsRef}>
               {results.map((r, row) => {
                 const on = row === searchFocusRow;
                 const p = primary(r);
@@ -797,7 +837,10 @@ export function GetSongsView(props: GetSongsViewProps) {
       sourceName={sourceName(focused.sourceId)}
       previewing={isPreviewing}
       onPrimary={() => {
-        if (tab === 'downloads' && fp.kind === 'sing') {
+        if (fp.kind === 'running' || fp.kind === 'waiting') {
+          const j = jobOf(focused);
+          if (j) onCancel(j.id);
+        } else if (tab === 'downloads' && fp.kind === 'sing') {
           onSing(focused.inLibrary ?? songKey(focused));
         } else if (fp.kind === 'sing') {
           onSing(focused.inLibrary ?? songKey(focused));
@@ -859,7 +902,7 @@ export function GetSongsView(props: GetSongsViewProps) {
             {focused ? (
               <Hint
                 action="confirm"
-                label={fp.kind === 'running' || fp.kind === 'waiting' ? 'Getting' : PRIMARY_LABEL[fp.kind]}
+                label={fp.kind === 'running' || fp.kind === 'waiting' ? 'Cancel' : PRIMARY_LABEL[fp.kind]}
                 main
               />
             ) : rows[rowAt] && view.kind === 'home' ? (
