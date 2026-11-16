@@ -25,6 +25,7 @@ use tokio::process::Command;
 use tokio::sync::{broadcast, mpsc};
 
 use crate::codec::{encode_request, HandledMessage, Id, RequestMatcher, RpcError};
+use crate::plugin_log::PluginLog;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PluginError {
@@ -109,6 +110,8 @@ pub struct ProcessConfig {
     /// Gets this plugin's id whenever its process state changes (started, crashed, stopped), so the app can
     /// tell the frontend (`plugins_changed`). None in tests that don't listen.
     pub state_changed: Option<broadcast::Sender<String>>,
+    /// The plugin's log file (doc-31 "Logs"). None in tests that don't keep one.
+    pub log: Option<Arc<PluginLog>>,
 }
 
 impl ProcessConfig {
@@ -137,7 +140,15 @@ impl ProcessConfig {
             tools: None,
             timeouts: ProcessTimeouts::default(),
             state_changed: None,
+            log: None,
         }
+    }
+}
+
+/// Writes one line to a plugin's log, if it has one.
+fn log_line(log: Option<&Arc<PluginLog>>, kind: &str, text: &str) {
+    if let Some(log) = log {
+        log.write(kind, text);
     }
 }
 
@@ -369,6 +380,12 @@ impl PluginProcess {
         Ok(())
     }
 
+    /// Writes a host line (`host` kind) to this plugin's log file.
+    fn host_line(&self, text: &str) {
+        let log = self.inner.lock().unwrap().config.log.clone();
+        log_line(log.as_ref(), "host", text);
+    }
+
     pub async fn request_with_id(
         &self,
         id: impl Into<Id>,
@@ -423,6 +440,7 @@ impl PluginProcess {
             }
             Err(_elapsed) => {
                 drop(guard);
+                self.host_line(&format!("request {method} timed out"));
                 Err(PluginError::Timeout)
             }
         }
@@ -474,6 +492,7 @@ impl PluginProcess {
             let crash_window = inner.config.timeouts.crash_window;
             inner.crash_history.retain(|ts| now.duration_since(*ts) <= crash_window);
             if inner.crash_history.len() >= inner.config.timeouts.crash_limit {
+                log_line(inner.config.log.as_ref(), "host", "Stopped working");
                 set_state(&mut inner, ProcessState::Error("Stopped working".to_string()));
                 return Err(PluginError::Unavailable("Stopped working".to_string()));
             }
@@ -496,6 +515,7 @@ impl PluginProcess {
             Ok(c) => c,
             Err(e) => {
                 tracing::error!("Failed to spawn plugin '{}': {e}", config.plugin_id);
+                log_line(config.log.as_ref(), "host", &format!("Didn't start: {e}"));
                 let mut inner = self.inner.lock().unwrap();
                 set_state(&mut inner, ProcessState::Unavailable("Didn't start".to_string()));
                 return Err(PluginError::Unavailable("Didn't start".to_string()));
@@ -528,11 +548,13 @@ impl PluginProcess {
 
         let plugin_id_stderr = config.plugin_id.clone();
         let passwords_stderr = passwords.clone();
+        let log_stderr = config.log.clone();
         tokio::spawn(async move {
             let mut reader = BufReader::new(child_stderr).lines();
             while let Ok(Some(line)) = reader.next_line().await {
                 let sanitized = redact_passwords(&line, &passwords_stderr);
                 tracing::debug!(plugin_id = %plugin_id_stderr, "{sanitized}");
+                log_line(log_stderr.as_ref(), "stderr", &sanitized);
             }
         });
 
@@ -543,6 +565,7 @@ impl PluginProcess {
         let shutdown_flag_stdout = Arc::clone(&shutdown_flag);
         let inner_weak = Arc::downgrade(&self.inner);
         let killer_stdout = Arc::clone(&child_killer);
+        let log_stdout = config.log.clone();
 
         tokio::spawn(async move {
             let mut reader = BufReader::new(child_stdout).lines();
@@ -561,6 +584,12 @@ impl PluginProcess {
                                     .and_then(|m| m.as_str())
                                     .unwrap_or("");
                                 let sanitized = redact_passwords(message, &passwords_stdout);
+                                let kind = match level {
+                                    "error" => "error",
+                                    "warn" => "warn",
+                                    _ => "info",
+                                };
+                                log_line(log_stdout.as_ref(), kind, &sanitized);
                                 match level {
                                     "error" => tracing::error!(plugin_id = %plugin_id_stdout, "{sanitized}"),
                                     "warn" => tracing::warn!(plugin_id = %plugin_id_stdout, "{sanitized}"),
@@ -602,7 +631,25 @@ impl PluginProcess {
                     data: None,
                 });
 
-                if let Some(inner_arc) = inner_weak.upgrade() {
+                // Its exit code, if it has exited by now (its output has closed, so it's about to).
+                let exit = {
+                    let mut k = killer_stdout.lock().await;
+                    match k.as_mut() {
+                        Some(child) => tokio::time::timeout(Duration::from_secs(2), child.wait())
+                            .await
+                            .ok()
+                            .and_then(|r| r.ok()),
+                        None => None,
+                    }
+                };
+                match exit.map(|status| status.code()) {
+                    Some(Some(code)) => log_line(log_stdout.as_ref(), "host", &format!("exited with code {code}")),
+                    Some(None) => log_line(log_stdout.as_ref(), "host", "exited"),
+                    None => {}
+                }
+                log_line(log_stdout.as_ref(), "host", "crashed");
+
+                let stopped_working = if let Some(inner_arc) = inner_weak.upgrade() {
                     let mut inner = inner_arc.lock().unwrap();
                     inner.active = None;
                     inner.readiness = None;
@@ -613,9 +660,16 @@ impl PluginProcess {
 
                     if inner.crash_history.len() >= inner.config.timeouts.crash_limit {
                         set_state(&mut inner, ProcessState::Error("Stopped working".to_string()));
+                        true
                     } else {
                         set_state(&mut inner, ProcessState::Ready);
+                        false
                     }
+                } else {
+                    false
+                };
+                if stopped_working {
+                    log_line(log_stdout.as_ref(), "host", "Stopped working");
                 }
 
                 let mut k = killer_stdout.lock().await;
@@ -672,6 +726,12 @@ impl PluginProcess {
                         });
                         let mut inner = self.inner.lock().unwrap();
                         inner.readiness = Some(r);
+                        drop(inner);
+                        log_line(
+                            config.log.as_ref(),
+                            "host",
+                            &format!("started: {} ({} {})", config.command.display(), config.platform_os, config.platform_arch),
+                        );
                     }
                     _ => {
                         shutdown_flag.store(true, Ordering::SeqCst);
