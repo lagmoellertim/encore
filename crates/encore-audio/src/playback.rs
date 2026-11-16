@@ -334,9 +334,8 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
     }
 
     // For compressed formats (MP3, OGG, FLAC)
-    let head = file_bytes[..file_bytes.len().min(SIGNATURE_LEN)].to_vec();
     let bytes: Arc<[u8]> = file_bytes.into();
-    let probed = probe_audio(path_ref, &head, || {
+    let probed = probe_audio(path_ref, || {
         Ok(MediaSourceStream::new(Box::new(std::io::Cursor::new(Arc::clone(&bytes))), Default::default()))
     })?;
 
@@ -518,39 +517,26 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
     })
 }
 
-/// How many leading bytes tell the containers apart: an MP4's `ftyp` sits at byte 4.
-const SIGNATURE_LEN: usize = 16;
-
-/// Whether the first bytes of a file look like an audio container or an MPEG frame. Random bytes
-/// don't, and symphonia's mp3 reader logs junk for every frame it scans in them, so they're refused
-/// before the probe runs.
-fn has_audio_signature(head: &[u8]) -> bool {
-    head.starts_with(b"RIFF")
-        || head.starts_with(b"OggS")
-        || head.starts_with(b"fLaC")
-        || head.starts_with(b"ID3")
-        || head.get(4..8) == Some(b"ftyp")
-        || matches!(head, [0xFF, second, ..] if second & 0xE0 == 0xE0)
-}
-
-fn read_signature(path: &Path) -> Result<Vec<u8>> {
-    use std::io::Read;
-    let file = std::fs::File::open(path).with_context(|| format!("Failed to open audio file: {:?}", path))?;
-    let mut head = Vec::with_capacity(SIGNATURE_LEN);
-    file.take(SIGNATURE_LEN as u64).read_to_end(&mut head)?;
-    Ok(head)
-}
-
-/// Probes a file's format from its content, never from its name: USDB serves AAC in MP4 under a
-/// `.mp3` name (doc-33 decision 27), and a name-based hint makes the mp3 reader take such a file and
-/// log junk for every frame. `head` is the file's first bytes, checked before the probe.
-fn probe_audio<F>(path: &Path, head: &[u8], open: F) -> Result<symphonia::core::probe::ProbeResult>
+/// Probes a file's format from its content first, with no hint, so a file that carries the wrong
+/// extension (USDB serves AAC in MP4 under a `.mp3` name, doc-33 decision 27) is read as what it is.
+/// Only when the content doesn't settle it is the extension tried, as before, which keeps every file
+/// that played before playing: an MP3 with junk before its first frame is one of those.
+fn probe_audio<F>(path: &Path, open: F) -> Result<symphonia::core::probe::ProbeResult>
 where
-    F: FnOnce() -> Result<MediaSourceStream>,
+    F: Fn() -> Result<MediaSourceStream>,
 {
-    anyhow::ensure!(has_audio_signature(head), "Not an audio file: {:?}", path);
-    symphonia::default::get_probe()
-        .format(&Hint::new(), open()?, &FormatOptions::default(), &MetadataOptions::default())
+    let probe = symphonia::default::get_probe();
+    let format_opts = FormatOptions::default();
+    let metadata_opts = MetadataOptions::default();
+    if let Ok(probed) = probe.format(&Hint::new(), open()?, &format_opts, &metadata_opts) {
+        return Ok(probed);
+    }
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+    probe
+        .format(&hint, open()?, &format_opts, &metadata_opts)
         .with_context(|| format!("Failed to probe audio format: {:?}", path))
 }
 
@@ -564,9 +550,8 @@ pub fn decode_all_interleaved<P: AsRef<Path>>(path: P) -> Result<(u32, Vec<f32>)
         return Ok((sample_rate, decoded));
     }
 
-    let head = file_bytes[..file_bytes.len().min(SIGNATURE_LEN)].to_vec();
     let bytes: Arc<[u8]> = file_bytes.into();
-    let probed = probe_audio(path_ref, &head, || {
+    let probed = probe_audio(path_ref, || {
         Ok(MediaSourceStream::new(Box::new(std::io::Cursor::new(Arc::clone(&bytes))), Default::default()))
     })?;
 
@@ -647,8 +632,7 @@ pub fn open_preview_stream<P: AsRef<Path>>(
     cancel: Arc<AtomicBool>,
 ) -> Result<(StreamingAudio, usize)> {
     let path_ref = path.as_ref();
-    let head = read_signature(path_ref)?;
-    let mut format = probe_audio(path_ref, &head, || {
+    let mut format = probe_audio(path_ref, || {
         let file = std::fs::File::open(path_ref).with_context(|| format!("Failed to open audio file: {:?}", path_ref))?;
         Ok(MediaSourceStream::new(Box::new(file), Default::default()))
     })?

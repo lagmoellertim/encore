@@ -13,6 +13,41 @@ fn fixture(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// Deterministic bytes, so a test always sees the same file. `0xFF` is swapped out: it starts an
+/// MPEG frame, and junk with frame syncs in it would test the mp3 reader's resync, not this.
+fn junk(len: usize) -> Vec<u8> {
+    let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+    (0..len)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            match (state >> 24) as u8 {
+                0xFF => 0xFE,
+                b => b,
+            }
+        })
+        .collect()
+}
+
+/// A scratch folder for one test, removed when it's dropped.
+struct ScratchDir(PathBuf);
+
+impl ScratchDir {
+    fn new(test: &str) -> Self {
+        let dir =
+            std::env::temp_dir().join(format!("encore-preview-{test}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+}
+
+impl Drop for ScratchDir {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
 /// The fixtures are 0.5 s of a 440 Hz tone at 44.1 kHz; decoders may pad a little.
 fn assert_half_second_of_tone(sample_rate: u32, samples: &[f32], what: &str) {
     assert!(!samples.is_empty(), "{what} decoded to nothing");
@@ -55,6 +90,16 @@ fn mp3_ogg_flac_and_wav_previews_still_decode() {
     check_preview_decodes(&fixture("sine.wav"), "WAV");
 }
 
+#[test]
+fn mp3_with_junk_before_its_first_frame_still_decodes() {
+    let scratch = ScratchDir::new("junk-mp3");
+    let mut bytes = junk(2048);
+    bytes.extend(std::fs::read(fixture("sine_no_id3.mp3")).unwrap());
+    let path = scratch.0.join("junk.mp3");
+    std::fs::write(&path, &bytes).unwrap();
+    check_preview_decodes(&path, "MP3 with 2 KB of junk and no ID3 tag");
+}
+
 /// Collects what symphonia writes through `log`, which its readers use for junk and warnings.
 struct SymphoniaLines(Mutex<Vec<String>>);
 
@@ -69,10 +114,12 @@ impl log::Log for SymphoniaLines {
     }
 
     fn log(&self, record: &log::Record) {
+        // Measured at the default filter (lib.rs: symphonia=error), so only symphonia's errors
+        // count as lines the log would hold.
         let on_counted_test = std::thread::current().name() == Some(COUNTED_TEST);
         if on_counted_test
             && record.target().starts_with("symphonia")
-            && record.level() <= log::Level::Info
+            && record.level() <= log::Level::Error
         {
             self.0
                 .lock()
@@ -86,39 +133,35 @@ impl log::Log for SymphoniaLines {
 
 #[test]
 fn random_bytes_named_mp3_fail_quietly() {
-    // Deterministic noise, so the test always sees the same bytes.
-    let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
-    let noise: Vec<u8> = (0..64 * 1024)
-        .map(|_| {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            (state >> 24) as u8
-        })
-        .collect();
-    let dir = std::env::temp_dir().join(format!("encore-preview-noise-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("noise.mp3");
-    std::fs::write(&path, &noise).unwrap();
+    let scratch = ScratchDir::new("noise");
+    let path = scratch.0.join("noise.mp3");
+    std::fs::write(&path, junk(64 * 1024)).unwrap();
 
     let _ = log::set_logger(&LINES);
     log::set_max_level(log::LevelFilter::Trace);
-    LINES.0.lock().unwrap().clear();
 
+    // Each failed open is counted on its own: a preview that can't be read logs a few lines, however
+    // big the file is.
+    LINES.0.lock().unwrap().clear();
     assert!(
         decode_all_interleaved(&path).is_err(),
         "noise must not decode"
     );
+    assert_few_lines("decoding noise");
+
+    LINES.0.lock().unwrap().clear();
     assert!(
         open_preview_stream(&path, 0.0, Arc::new(AtomicBool::new(false))).is_err(),
         "noise must not stream"
     );
+    assert_few_lines("streaming noise");
+}
 
+fn assert_few_lines(what: &str) {
     let lines = LINES.0.lock().unwrap().clone();
-    std::fs::remove_dir_all(&dir).ok();
     assert!(
         lines.len() <= 3,
-        "symphonia wrote {} lines for noise: {:?}",
+        "symphonia wrote {} error lines {what}: {:?}",
         lines.len(),
         lines.iter().take(5).collect::<Vec<_>>()
     );
