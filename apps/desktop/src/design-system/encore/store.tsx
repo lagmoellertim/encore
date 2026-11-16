@@ -551,7 +551,6 @@ export function StoreCard(props: StoreCardProps) {
           type="button"
           className={cx('enc-btn encl-sing enck-primary gs-primary', `is-${primaryKind}`)}
           onClick={props.onPrimary}
-          disabled={isWaiting || isRunning}
         >
           {isRunning ? (
             <i className="enck-primary-fill gs-primary-fill" style={{ width: `${fraction * 100}%` }} aria-hidden="true" />
@@ -563,8 +562,17 @@ export function StoreCard(props: StoreCardProps) {
           ) : (
             <Glyph action="confirm" className="encl-sing-badge" />
           )}
-          <span className="enck-primary-label gs-primary-label">{isRunning ? step : PRIMARY_LABEL[primaryKind] ?? 'Get'}</span>
-          {isRunning ? <span className="enck-primary-pct gs-primary-pct">{Math.round(fraction * 100)}%</span> : null}
+          {/* doc-33 decision 26: while the song waits or comes in, the button cancels; the step beside it says where it is */}
+          <span className="enck-primary-label gs-primary-label">
+            {isRunning || isWaiting ? 'Cancel' : PRIMARY_LABEL[primaryKind] ?? 'Get'}
+          </span>
+          {isRunning ? (
+            <span className="enck-primary-pct gs-primary-pct">
+              {step} {Math.round(fraction * 100)}%
+            </span>
+          ) : isWaiting ? (
+            <span className="enck-primary-pct gs-primary-pct">Waiting</span>
+          ) : null}
         </button>
         {versions > 1 ? (
           <button type="button" className="enc-btn encl-fav" onClick={props.onVersions} aria-label={`${versions} versions`}>

@@ -7,6 +7,7 @@
   { "id": "gs-search-none", "label": "Search, nothing found", "scenario": "search-none", "idea": "approved", "knobs": {} },
   { "id": "gs-versions", "label": "Versions", "scenario": "versions", "idea": "approved", "knobs": {} },
   { "id": "gs-downloading", "label": "Discover, downloads running", "scenario": "downloading", "idea": "approved", "knobs": {} },
+  { "id": "gs-getting", "label": "Discover, the focused song getting (Cancel)", "scenario": "downloading-card", "idea": "approved", "knobs": {} },
   { "id": "gs-downloads", "label": "Downloads", "scenario": "downloads", "idea": "approved", "knobs": {} },
   { "id": "gs-empty", "label": "No source ready", "scenario": "sign-in", "idea": "approved", "knobs": {} }
 ]

@@ -148,6 +148,8 @@ export const GET_SONGS_SCENARIOS: Scenario<GetSongsScenarioProps>[] = [
   { id: 'usdb', label: 'USDB, signed in', props: scenario() },
   { id: 'preview', label: 'Discover, sample playing', props: scenario({ samplePlaying: true }) },
   { id: 'downloading', label: 'Downloads running', props: scenario({ jobs: BUSY }) },
+  // The focused song (the first of the first shelf) is getting: its card reads Cancel, with the step beside it (doc-33 decision 26)
+  { id: 'downloading-card', label: 'Discover, the focused song getting', props: scenario({ jobs: [{ resultId: USDB_SHELVES[0].results[0].id, state: 'running', step: 'Audio', fraction: 0.4 }] }) },
   { id: 'downloads', label: 'Downloads view', props: scenario({ jobs: BUSY, start: { view: 'downloads' } }) },
   { id: 'search', label: 'Search: "queen"', props: scenario({ start: { view: 'search', query: 'queen' } }) },
   { id: 'search-none', label: 'Search: nothing found', props: scenario({ start: { view: 'search', query: 'zzyzx' } }) },

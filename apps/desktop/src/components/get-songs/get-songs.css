@@ -40,8 +40,8 @@
 .gs-cat-grid > div { min-width: 0; display: flex; }
 .gs-cat-grid > div > .gs-tile { flex: 1; }
 
-/* The card: the Library's, with a smaller cover so the store facts fit */
-.gs-card .gs-cover, .gs-card .gs-cover img, .gs-card .encl-cover-none { width: 392px; height: 340px; }
+/* The card: the Library's, with its square 392 px cover (doc-33, square like the Library card's) */
+.gs-card .gs-cover, .gs-card .gs-cover img, .gs-card .encl-cover-none { width: 392px; height: 392px; }
 .gs-card .gs-cover img { object-fit: cover; }
 .gs-source-tag { position: absolute; left: 14px; top: 14px; height: 32px; padding: 0 14px; border-radius: var(--enc-r-pill); background: var(--enc-ink); color: var(--enc-ivory); display: inline-flex; align-items: center; font-size: 14px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .gs-chips { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -60,7 +60,7 @@
 .gs-primary:disabled { cursor: default; }
 .gs-primary-fill { position: absolute; inset: 0 auto 0 0; z-index: -1; background: var(--enc-raised-2); transition: width 0.2s linear; }
 .gs-primary-spin { width: 42px; height: 42px; flex: none; border-radius: 50%; background: var(--song); color: var(--enc-ink); display: inline-flex; align-items: center; justify-content: center; }
-.gs-primary-pct { margin-left: auto; font-size: 22px; font-variant-numeric: tabular-nums; color: var(--enc-text-2); }
+.gs-primary-pct { margin-left: auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 22px; font-variant-numeric: tabular-nums; color: var(--enc-text-2); }
 
 /* Search: the Library's field and letter grid; the results carry their source and state */
 .gs-osk { display: flex; flex-direction: column; gap: 10px; transition: opacity 0.2s ease; }
