@@ -250,7 +250,16 @@ export function SettingsView({
     (window as any).__settingsCloseChooser = () => {
       setChooserOpen(false);
     };
-  }, [setSelectedSection, setZone, setRowForSection, setActiveMicNumber]);
+    (window as any).__settingsOpenPlugin = (id: string | null) => {
+      setSelectedSection(PLUGINS_SECTION);
+      setZone('rows');
+      if (id) {
+        pluginsState.openPage(id);
+      } else {
+        pluginsState.controller.setRow(0);
+      }
+    };
+  }, [setSelectedSection, setZone, setRowForSection, setActiveMicNumber, pluginsState]);
 
   // Mics section lease: active only while on Mics section (selectedSection === 0)
   useEffect(() => {
@@ -437,6 +446,7 @@ export function SettingsView({
                       onPad={pluginsState.onPad}
                       onFocusRow={handleFocusRow}
                       onToggleEnabled={() => pluginsState.toggleEnabled(pluginsState.plugin!)}
+                      onRetry={pluginsState.retry}
                       onRemove={() => pluginsState.askRemove(pluginsState.plugin!)}
                       onSetOption={pluginsState.setOption}
                       onToggleChip={pluginsState.toggleChip}

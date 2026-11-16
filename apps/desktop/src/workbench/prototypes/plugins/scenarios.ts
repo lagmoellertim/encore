@@ -19,6 +19,19 @@ function scenario(id: string, label: string, pluginId: string | null, data: Part
 
 const pick = (p: MockPick) => ({ pick: p });
 
+export const READINESS_PLUGINS = PLUGIN_MOCK.plugins.map((p) => {
+  if (p.id === 'usdb') {
+    return { ...p, state: 'running' as const, readiness: { ready: false, message: 'Getting the song list', progress: 0.4 } };
+  }
+  if (p.id === 'stems') {
+    return { ...p, state: 'running' as const, readiness: { ready: false, message: 'Wrong username or password', action: 'options' as const } };
+  }
+  if (p.id === 'party-lights') {
+    return { ...p, state: 'running' as const, message: null, readiness: { ready: false, message: "The lights didn't answer", action: 'retry' as const } };
+  }
+  return p;
+});
+
 export const PLUGINS_SCENARIOS: Scenario<SettingsScenarioProps>[] = [
   scenario('list', 'Five plugins (install: new plugin)', null),
   scenario('list-update', 'Five plugins (install: update)', null, pick('Update')),
@@ -28,4 +41,8 @@ export const PLUGINS_SCENARIOS: Scenario<SettingsScenarioProps>[] = [
   scenario('page-off', 'Stem Splitter page, off', 'stems'),
   scenario('page-changed', 'Changed since turned on', 'party-lights'),
   scenario('page-unavailable', 'Not available here', 'lyrics'),
+  scenario('list-ready', 'Plugins list with readiness', null, { plugins: READINESS_PLUGINS }),
+  scenario('page-ready-progress', 'Readiness: getting the list', 'usdb', { plugins: READINESS_PLUGINS }),
+  scenario('page-ready-options', 'Readiness: wrong password', 'stems', { plugins: READINESS_PLUGINS }),
+  scenario('page-ready-retry', "Readiness: didn't answer", 'party-lights', { plugins: READINESS_PLUGINS }),
 ];

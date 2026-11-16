@@ -6,6 +6,14 @@ import { isOn } from '../usePluginsSection';
 /* Settings › Plugins, the list (doc-32): every installed plugin with its state, then Install plugin, Check again and
  * Open plugins folder. */
 
+export function pluginRowSub(p: PluginInfo): string {
+  const r = p.readiness;
+  if (r && !r.ready && r.message) {
+    return r.progress != null ? `${r.message} · ${Math.round(r.progress * 100)}%` : r.message;
+  }
+  return p.message || `Version ${p.version}`;
+}
+
 export interface PluginsSectionProps {
   plugins: PluginInfo[];
   focusedRow: number;
@@ -33,7 +41,7 @@ export function PluginsSection({ plugins, focusedRow, onFocusRow, onOpenPlugin, 
           onClick={() => onOpenPlugin(p.id)}
           lead={<PluginTile name={p.name} icon={p.icon} quiet={!isOn(p)} />}
           label={p.name}
-          sub={p.message || `Version ${p.version}`}
+          sub={pluginRowSub(p)}
           detail={<StateChip state={p.state} />}
           opens
         />

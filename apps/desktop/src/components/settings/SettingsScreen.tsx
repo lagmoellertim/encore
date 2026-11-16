@@ -112,6 +112,9 @@ export function SettingsScreen() {
       setScanning(isScanning);
       setScanCount(count);
     };
+    (window as any).__setPlugins = (p: PluginInfo[]) => {
+      setPlugins(p);
+    };
   }, []);
 
   const onChange = useCallback(

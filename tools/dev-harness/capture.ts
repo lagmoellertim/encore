@@ -540,9 +540,87 @@ const screens: Record<string, Screen> = {
         },
       },
       {
+        name: 'plugins-row-readiness',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__setPlugins) {
+              window.__setPlugins([
+                {
+                  id: 'usdb',
+                  name: 'USDB',
+                  version: '1.0.0',
+                  description: 'The UltraStar community song database',
+                  state: 'running',
+                  readiness: { ready: false, message: 'Getting the song list', progress: 0.4 },
+                  options: []
+                },
+                {
+                  id: 'stems',
+                  name: 'Stem Splitter',
+                  version: '0.3.1',
+                  description: 'Splits a song into voice and music',
+                  state: 'running',
+                  readiness: { ready: false, message: 'Wrong username or password', action: 'options' },
+                  options: []
+                },
+                {
+                  id: 'party-lights',
+                  name: 'Party Lights',
+                  version: '1.2.0',
+                  description: 'Lights that follow the song',
+                  state: 'running',
+                  readiness: { ready: false, message: "The lights didn't answer", action: 'retry' },
+                  options: []
+                }
+              ]);
+            }
+            if (window.__settingsOpenPlugin) {
+              window.__settingsOpenPlugin(null);
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'plugin-page-readiness-progress',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__settingsOpenPlugin) {
+              window.__settingsOpenPlugin('usdb');
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'plugin-page-readiness-options',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__settingsOpenPlugin) {
+              window.__settingsOpenPlugin('stems');
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'plugin-page-readiness-retry',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__settingsOpenPlugin) {
+              window.__settingsOpenPlugin('party-lights');
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
         name: 'about-section',
         act: async () => {
           await tools.evalJs(`
+            if (window.__settingsOpenPlugin) {
+              window.__settingsOpenPlugin(null);
+            }
             if (window.__setLibraryFolders) {
               window.__setLibraryFolders([
                 { path: '~/Music/Encore', song_count: 86, is_default: true },
