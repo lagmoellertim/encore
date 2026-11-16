@@ -119,9 +119,9 @@ fn callback_never_allocates_or_frees_audio() {
     }
 }
 
-/// Feeds 10 s of mic audio through a `MicProcessor` in `chunk_frames`-frame callbacks and returns
-/// the number of heap allocations made while processing.
-fn mic_allocations(channels: usize, chunk_frames: usize, pitch_enabled: bool, target_channel: u32) -> usize {
+/// Feeds 10 s of mic audio through a `MicProcessor` with pitch detection on and a pitch sender
+/// attached, in `chunk_frames`-frame callbacks. Returns (allocations made while processing, voiced hops).
+fn mic_allocations(channels: usize, chunk_frames: usize, target_channel: u32) -> (usize, usize) {
     use encore_audio::input::{MicLiveStatus, MicProcessor};
     use std::sync::atomic::AtomicBool;
 
@@ -130,34 +130,41 @@ fn mic_allocations(channels: usize, chunk_frames: usize, pitch_enabled: bool, ta
         .chunks_exact(2)
         .flat_map(|f| (0..channels).map(move |c| f[0] * (1.0 - 0.1 * c as f32)))
         .collect();
+    let (pitch_tx, pitch_rx) = crossbeam_channel::bounded(256);
     let mut processor = MicProcessor::with_options_and_tap(
         SR,
         channels,
         target_channel,
         1.0,
-        None,
-        Arc::new(AtomicBool::new(pitch_enabled)),
+        Some(pitch_tx),
+        Arc::new(AtomicBool::new(true)),
         Arc::new(MicLiveStatus::new()),
         Arc::new(parking_lot::RwLock::new(None)),
     );
     let chunk_len = chunk_frames * channels;
     // Warm-up: first-use setup may allocate once.
-    processor.process_samples_detailed(&interleaved[..chunk_len]);
+    processor.process_block(&interleaved[..chunk_len]);
+    while pitch_rx.try_recv().is_ok() {}
 
+    let mut voiced = 0;
     ALLOCS.with(|a| a.set(0));
     for chunk in interleaved[chunk_len..].chunks(chunk_len) {
         RENDERING.with(|r| r.set(true));
-        let _ = processor.process_samples_detailed(chunk);
+        voiced += processor.process_block(chunk).iter().filter(|h| h.is_some()).count();
         RENDERING.with(|r| r.set(false));
+        // The pitch sender is drained on the test thread between callbacks, outside the counted region.
+        while pitch_rx.try_recv().is_ok() {}
     }
-    ALLOCS.with(|a| a.get())
+    (ALLOCS.with(|a| a.get()), voiced)
 }
 
 #[test]
-fn mic_callback_never_allocates() {
+fn mic_callback_with_pitch_never_allocates() {
     for &chunk_frames in &[128usize, 256, 512] {
-        assert_eq!(mic_allocations(1, chunk_frames, false, 0), 0, "mono, {chunk_frames} frames, pitch off");
-        assert_eq!(mic_allocations(4, chunk_frames, false, 0), 0, "4ch mixdown, {chunk_frames} frames, pitch off");
-        assert_eq!(mic_allocations(4, chunk_frames, false, 2), 0, "4ch channel 2, {chunk_frames} frames, pitch off");
+        for &(channels, target) in &[(1usize, 0u32), (4, 0), (4, 2)] {
+            let (allocs, voiced) = mic_allocations(channels, chunk_frames, target);
+            assert!(voiced > 0, "{channels}ch target {target}, {chunk_frames} frames: no voiced pitch results");
+            assert_eq!(allocs, 0, "{channels}ch target {target}, {chunk_frames} frames, pitch on");
+        }
     }
 }

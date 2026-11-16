@@ -266,6 +266,8 @@ pub struct MicProcessor {
     sample_accumulator: Vec<f32>,
     /// Reused for each chunk's mono signal so the callback does not allocate per buffer.
     mono_scratch: Vec<f32>,
+    /// Per-hop results for the current chunk, reused so the callback does not allocate.
+    hop_results: Vec<Option<PitchResult>>,
     pitch_sender: Option<Sender<PitchResult>>,
     pitch_enabled: Arc<AtomicBool>,
     live_status: Arc<MicLiveStatus>,
@@ -329,6 +331,8 @@ impl MicProcessor {
     ) -> Self {
         Self {
             mono_scratch: Vec::with_capacity(Self::WINDOW_SIZE * 2),
+            // Covers chunks up to roughly 15k frames without growing.
+            hop_results: Vec::with_capacity(32),
             sample_rate,
             channels: channels.max(1),
             target_channel,
@@ -376,14 +380,17 @@ impl MicProcessor {
 
     /// Process an interleaved chunk of audio samples and return any voiced PitchResults.
     pub fn process_samples(&mut self, data: &[f32]) -> Vec<PitchResult> {
-        self.process_samples_detailed(data)
-            .into_iter()
-            .flatten()
-            .collect()
+        self.process_block(data).iter().flatten().cloned().collect()
     }
 
-    /// Process an interleaved chunk of audio samples and return the result for every hop (Some if voiced, None if unvoiced).
+    /// Owned copy of `process_block`'s per-hop results. Allocates; the audio callback uses `process_block`.
     pub fn process_samples_detailed(&mut self, data: &[f32]) -> Vec<Option<PitchResult>> {
+        self.process_block(data).to_vec()
+    }
+
+    /// Real-time entry point. Processes an interleaved chunk and returns the result for every hop
+    /// (Some if voiced, None if unvoiced). The slice is valid until the next call. Does not allocate.
+    pub fn process_block(&mut self, data: &[f32]) -> &[Option<PitchResult>] {
         // Taken out of self so the closure below can borrow self; put back before returning.
         let mut mono_chunk = std::mem::take(&mut self.mono_scratch);
         mono_chunk.clear();
@@ -445,7 +452,7 @@ impl MicProcessor {
         let mut chunk_voiced = false;
 
         let do_pitch = self.pitch_enabled.load(Ordering::Relaxed);
-        let mut results = Vec::new();
+        self.hop_results.clear();
 
         if do_pitch {
             self.sample_accumulator.extend_from_slice(&mono_chunk);
@@ -464,7 +471,7 @@ impl MicProcessor {
                         let _ = sender.try_send(res.clone());
                     }
                 }
-                results.push(result);
+                self.hop_results.push(result);
                 self.sample_accumulator.drain(..Self::HOP_SIZE);
                 self.hop_counter += 1;
             }
@@ -475,7 +482,7 @@ impl MicProcessor {
 
         self.live_status.set(chunk_rms, chunk_voiced);
         self.mono_scratch = mono_chunk;
-        results
+        &self.hop_results
     }
 }
 
@@ -789,7 +796,7 @@ fn start_fake_mic_stream_internal(
                     if take > 0 {
                         let chunk = &samples[cursor..cursor + take];
                         cursor += take;
-                        processor.process_samples(chunk);
+                        processor.process_block(chunk);
                     }
                 }
 
@@ -818,7 +825,7 @@ fn start_fake_mic_stream_internal(
                     }
                 }
 
-                processor.process_samples(&chunk);
+                processor.process_block(&chunk);
             }
         }
     });
@@ -911,7 +918,7 @@ fn start_fake_replay_stream_internal(
                 sc + std::time::Duration::from_millis(50) > chunk_start
             });
 
-            processor.process_samples(&chunk);
+            processor.process_block(&chunk);
         }
 
         FAKE_REPLAY_LISTENERS.write().retain(|tx| !tx.same_channel(&replay_tx));
@@ -977,7 +984,7 @@ fn start_cpal_input_stream_internal(
                 if !thread_running.load(Ordering::Relaxed) {
                     return;
                 }
-                processor.process_samples(data);
+                processor.process_block(data);
             },
             |err| {
                 tracing::error!("Audio input stream error: {}", err);
