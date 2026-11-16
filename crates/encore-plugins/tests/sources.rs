@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tempfile::tempdir;
@@ -21,69 +21,8 @@ fn create_test_zip(zip_path: &Path, entries: &[(&str, &[u8])]) {
     zip.finish().expect("finish zip file");
 }
 
-fn fake_source_plugin_path() -> PathBuf {
-    let find_binary = || -> Option<PathBuf> {
-        if let Ok(path) = std::env::var("CARGO_BIN_EXE_encore-fake-source-plugin") {
-            let p = PathBuf::from(path);
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-
-        let exe_name = if cfg!(windows) {
-            "encore-fake-source-plugin.exe"
-        } else {
-            "encore-fake-source-plugin"
-        };
-
-        if let Ok(mut path) = std::env::current_exe() {
-            path.pop();
-            let candidate = path.join(exe_name);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-            if path.file_name().and_then(|f| f.to_str()) == Some("deps") {
-                path.pop();
-                let candidate = path.join(exe_name);
-                if candidate.is_file() {
-                    return Some(candidate);
-                }
-            }
-        }
-
-        let start_dir = std::env::var("CARGO_MANIFEST_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-
-        let mut dir = start_dir;
-        for _ in 0..6 {
-            let candidate = dir.join("target").join("debug").join(exe_name);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-            if !dir.pop() {
-                break;
-            }
-        }
-
-        None
-    };
-
-    if let Some(path) = find_binary() {
-        return path;
-    }
-
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
-    let mut cmd = std::process::Command::new(cargo);
-    cmd.args(["build", "-p", "encore-fake-source-plugin"]);
-    let _ = cmd.output();
-
-    if let Some(path) = find_binary() {
-        return path;
-    }
-
-    panic!("Could not find or build encore-fake-source-plugin binary");
-}
+mod common;
+use common::fake_source_plugin_path;
 
 fn package_fake_source(
     zip_path: &Path,
