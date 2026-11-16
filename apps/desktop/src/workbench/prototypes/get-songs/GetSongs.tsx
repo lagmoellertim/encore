@@ -5,10 +5,17 @@ import {
   Glyph,
   Hint,
   Icon,
+  JobRow,
   Marquee,
   OnScreenKeyboard,
   Overlay,
   SearchIcon,
+  SeeAllTile,
+  Stars,
+  StateBadge,
+  StoreCard,
+  StoreShelf,
+  StoreTile,
   TabTrack,
   Toast,
   cardColor,
@@ -19,7 +26,7 @@ import {
 import '../../../components/library/library.css';
 import { useFramePaused } from '../../paused';
 import type { IdeaProps } from '../../registry';
-import type { GetSongsScenarioProps, StoreJob, StoreResult, StoreShelf, StoreVersion } from './types';
+import type { GetSongsScenarioProps, StoreJob, StoreResult, StoreVersion } from './types';
 import './get-songs.css';
 
 /*
@@ -55,18 +62,6 @@ function stepsOf(r: StoreResult | undefined): string[] {
   return ['Notes', 'Audio', ...(r?.hasVideo === false ? [] : ['Video']), 'Checking', 'Adding to library'];
 }
 
-/** Five stars from a 0–1 rating, half stars rounded down. */
-function Stars({ rating, size = 18 }: { rating: number; size?: number }) {
-  const n = Math.round(rating * 5);
-  return (
-    <span className="gs-stars" role="img" aria-label={`Rated ${n} of 5`}>
-      {[1, 2, 3, 4, 5].map((k) => (
-        <Icon key={k} name="star" size={size} filled={k <= n} strokeWidth={2.2} className={k <= n ? 'is-on' : undefined} />
-      ))}
-    </span>
-  );
-}
-
 /** What the primary button does for a song, from its job and library state. */
 type Primary = { kind: 'get' } | { kind: 'sing' } | { kind: 'waiting' } | { kind: 'running'; step: string; fraction: number } | { kind: 'retry'; message: string };
 
@@ -79,227 +74,6 @@ function primaryOf(r: StoreResult | undefined, job: StoreJob | undefined, inLib:
 }
 
 const PRIMARY_LABEL: Record<Primary['kind'], string> = { get: 'Get', sing: 'Sing', waiting: 'Waiting', running: 'Getting', retry: 'Retry' };
-
-/* ------------------------------------------------------------------------------------------------ tile */
-
-function StateBadge({ p }: { p: Primary }) {
-  if (p.kind === 'sing')
-    return (
-      <span className="gs-badge is-in">
-        <Icon name="check" size={16} strokeWidth={3} />
-        In library
-      </span>
-    );
-  if (p.kind === 'waiting') return <span className="gs-badge">Waiting</span>;
-  if (p.kind === 'retry')
-    return (
-      <span className="gs-badge is-failed">
-        <Icon name="warning" size={16} strokeWidth={2.6} />
-        Failed
-      </span>
-    );
-  return null;
-}
-
-function Tile({
-  r,
-  p,
-  on,
-  focused,
-  source,
-  onClick,
-  onHover,
-}: {
-  r: StoreResult | null;
-  p: Primary;
-  on: boolean;
-  focused: boolean;
-  source?: string;
-  onClick?: () => void;
-  onHover?: () => void;
-}) {
-  if (!r)
-    return (
-      <span className="encl-tile is-loading gs-tile" aria-hidden="true">
-        <span className="encl-art" />
-        <span className="gs-skel" />
-      </span>
-    );
-  return (
-    <button
-      type="button"
-      className={cx('enc-btn encl-tile gs-tile', on && 'is-on')}
-      style={{ '--song': cardColor(r.color) } as CSSProperties}
-      {...(focused ? { 'data-focus': '' } : {})}
-      aria-label={`${r.title} by ${r.artist}`}
-      onClick={onClick}
-      onMouseEnter={onHover}
-    >
-      <span className="gs-art-wrap">
-        {r.cover ? <img className="encl-art" src={r.cover} alt="" /> : <NoCover title={r.title} className="encl-art" />}
-        <StateBadge p={p} />
-        {p.kind === 'running' ? (
-          <span className="gs-tile-progress" aria-label={`${p.step} ${Math.round(p.fraction * 100)}%`}>
-            <i style={{ width: `${Math.max(4, p.fraction * 100)}%` }} />
-          </span>
-        ) : null}
-      </span>
-      <span className="encl-tile-text">
-        <span className="encl-tile-title">
-          <Marquee active={on}>{r.title}</Marquee>
-        </span>
-        <span className="encl-tile-artist">
-          <Marquee active={on}>{source ? `${r.artist} · ${source}` : r.artist}</Marquee>
-        </span>
-      </span>
-    </button>
-  );
-}
-
-function SeeAllTile({ shelf, on, focused, onClick, onHover }: { shelf: StoreShelf; on: boolean; focused: boolean; onClick: () => void; onHover: () => void }) {
-  return (
-    <button type="button" className={cx('enc-btn encl-tile gs-tile gs-seeall', on && 'is-on')} {...(focused ? { 'data-focus': '' } : {})} onClick={onClick} onMouseEnter={onHover}>
-      <span className="encl-art gs-seeall-art">
-        <Icon name="forward" size={40} strokeWidth={2.4} />
-        <span>See all</span>
-      </span>
-      <span className="encl-tile-text">
-        <span className="encl-tile-title">{shelf.total ? `${shelf.total.toLocaleString('en')} songs` : 'More songs'}</span>
-      </span>
-    </button>
-  );
-}
-
-/* ------------------------------------------------------------------------------------------------ card */
-
-/** A cover's place when the source gives none: the title's first letter on a quiet tile. */
-function NoCover({ title, className }: { title: string; className: string }) {
-  return (
-    <span className={cx(className, 'gs-nocover')} aria-hidden="true">
-      {title.trim().charAt(0).toUpperCase()}
-    </span>
-  );
-}
-
-/** The card's facts, in order of use, from what the result has; at most three. */
-function factsOf(r: StoreResult): { label: string; value: ReactNode }[] {
-  const out: { label: string; value: ReactNode }[] = [];
-  if (r.rating != null) out.push({ label: 'Rating', value: <Stars rating={r.rating} /> });
-  if (r.views != null) out.push({ label: 'Views', value: r.views.toLocaleString('en') });
-  if (r.creator) out.push({ label: 'Charted by', value: <span className="gs-fact-text">{r.creator}</span> });
-  if ((r.versions ?? 1) > 1) out.push({ label: 'Versions', value: r.versions });
-  return out.slice(0, 3);
-}
-
-function StoreCard({
-  r,
-  p,
-  sourceName,
-  previewing,
-  onPrimary,
-  onVersions,
-}: {
-  r: StoreResult;
-  p: Primary;
-  sourceName: string;
-  /** Its sample is playing (decision 13): the Library's "Previewing" chip on the cover. */
-  previewing: boolean;
-  onPrimary: () => void;
-  onVersions: () => void;
-}) {
-  const versions = r.versions ?? 1;
-  const meta = [r.genre, r.year, r.durationMs ? minutes(r.durationMs) : null].filter(Boolean);
-  const chips = [
-    ...(r.languages ?? []),
-    r.edition,
-    r.goldenNotes ? 'Golden notes' : null,
-    r.duet === true ? 'Duet' : r.duet === false ? 'Solo' : null,
-    r.hasVideo ? 'Video' : null,
-  ].filter((c): c is string => !!c);
-  const facts = factsOf(r);
-  // What only the notes file tells: the song's length and parts. Said once, so a sparse card doesn't look broken.
-  const later = r.durationMs == null && r.duet == null && p.kind !== 'sing';
-  return (
-    <aside className="encl-card gs-card" aria-label="Selected song">
-      <div className="encl-cover gs-cover">
-        {r.cover ? <img src={r.cover} alt={`Cover of ${r.title}`} /> : <NoCover title={r.title} className="encl-cover-none" />}
-        <span className="gs-source-tag">{sourceName}</span>
-        {previewing ? (
-          <div className="encl-previewing">
-            <span className="encl-eq" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </span>
-            Previewing
-          </div>
-        ) : null}
-      </div>
-
-      <div className="encl-meta">
-        {meta.length ? (
-          <div className="encl-meta-line">
-            {meta.map((m, i) => (
-              <span key={i}>
-                {i > 0 ? <span aria-hidden="true">·&nbsp;&nbsp;</span> : null}
-                {m}
-              </span>
-            ))}
-          </div>
-        ) : null}
-        <h1 className="encl-title" data-card-title>
-          <Marquee key={r.id}>{r.title}</Marquee>
-        </h1>
-        <div className="encl-artist">
-          <Marquee key={r.id}>{r.artist}</Marquee>
-        </div>
-      </div>
-
-      {chips.length ? (
-        <div className="gs-chips">
-          {chips.map((f) => (
-            <span key={f}>{f}</span>
-          ))}
-        </div>
-      ) : null}
-
-      {facts.length ? (
-        <dl className="encl-facts">
-          {facts.map((f) => (
-            <div key={f.label}>
-              <dt>{f.label}</dt>
-              <dd>{f.value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-
-      {later ? <p className="gs-card-later">Length and duet parts show once the song is in your library.</p> : null}
-      {p.kind === 'retry' ? <div className="gs-card-error">{p.message}</div> : null}
-
-      <div className="encl-actions">
-        <button type="button" className={cx('enc-btn encl-sing gs-primary', `is-${p.kind}`)} onClick={onPrimary} disabled={p.kind === 'waiting' || p.kind === 'running'}>
-          {p.kind === 'running' ? <i className="gs-primary-fill" style={{ width: `${p.fraction * 100}%` }} aria-hidden="true" /> : null}
-          {p.kind === 'running' || p.kind === 'waiting' ? (
-            <span className="gs-primary-spin" aria-hidden="true">
-              <Icon name="download" size={22} strokeWidth={2.6} />
-            </span>
-          ) : (
-            <Glyph action="confirm" className="encl-sing-badge" />
-          )}
-          <span>{p.kind === 'running' ? p.step : PRIMARY_LABEL[p.kind]}</span>
-          {p.kind === 'running' ? <span className="gs-primary-pct">{Math.round(p.fraction * 100)}%</span> : null}
-        </button>
-        {versions > 1 ? (
-          <button type="button" className="enc-btn encl-fav" onClick={onVersions} aria-label={`${versions} versions`}>
-            <Glyph action="secondary" onSong />
-            Versions
-          </button>
-        ) : null}
-      </div>
-    </aside>
-  );
-}
 
 /* ------------------------------------------------------------------------------------------------ screen */
 
@@ -676,17 +450,6 @@ export function GetSongs({
     </header>
   );
 
-  // The shelf's name is the app's; the sources that filled it show as tags only when there are several.
-  const rowHead = (s: StoreShelf) => (
-    <div className="gs-row-head">
-      <h3>{s.name}</h3>
-      {s.why ? <span className="gs-row-why">{s.why}</span> : null}
-      {multi && !s.why ? s.from.map((id) => <span key={id} className="gs-row-source">{sourceName(id)}</span>) : null}
-      <span style={{ flex: 1 }} />
-      {loading || !s.total ? null : <span className="gs-row-count">{s.total.toLocaleString('en')} songs</span>}
-    </div>
-  );
-
   let body;
   if (tab === 'downloads') {
     body = (
@@ -708,46 +471,15 @@ export function GetSongs({
               if (!r) return null;
               const on = i === jobFocus;
               return (
-                <button
+                <JobRow
                   key={j.resultId}
-                  type="button"
-                  className={cx('enc-btn encl-result gs-job', on && 'is-on', `is-${j.state}`)}
-                  style={{ '--song-of-row': cardColor(r.color) } as CSSProperties}
-                  {...(on ? { 'data-focus': '' } : {})}
+                  song={r}
+                  job={j}
+                  source={sourceName(r.sourceId)}
+                  on={on}
+                  focused={on}
                   onClick={() => setJobAt(i)}
-                >
-                  {r.cover ? <img src={r.cover} alt="" /> : <span style={{ width: 60, height: 60 }} />}
-                  <span className="encl-result-text">
-                    <span className="encl-result-title">{r.title}</span>
-                    <span className="encl-result-sub">
-                      {r.artist} · {sourceName(r.sourceId)}
-                    </span>
-                  </span>
-                  <span className="gs-job-state">
-                    {j.state === 'running' ? (
-                      <>
-                        <span className="gs-job-step">
-                          {j.step} <b>{Math.round((j.fraction ?? 0) * 100)}%</b>
-                        </span>
-                        <span className="gs-job-bar">
-                          <i style={{ width: `${Math.max(3, (j.fraction ?? 0) * 100)}%` }} />
-                        </span>
-                      </>
-                    ) : j.state === 'waiting' ? (
-                      <span className="gs-job-step">Waiting for a free slot</span>
-                    ) : j.state === 'failed' ? (
-                      <span className="gs-job-step is-failed">
-                        <Icon name="warning" size={18} />
-                        {j.step}: {j.message}
-                      </span>
-                    ) : (
-                      <span className="gs-job-step is-done">
-                        <Icon name="check" size={18} strokeWidth={3} />
-                        In library{j.warnings?.length ? ` · ${j.warnings.join(', ')}` : ''}
-                      </span>
-                    )}
-                  </span>
-                </button>
+                />
               );
             })}
           </div>
@@ -835,7 +567,7 @@ export function GetSongs({
                       <span className="encl-result-sub">{[r.artist, r.year, sourceName(r.sourceId)].filter(Boolean).join(' · ')}</span>
                     </span>
                     <span className="gs-result-state">
-                      {p.kind === 'running' ? `${p.step} ${Math.round(p.fraction * 100)}%` : p.kind === 'get' ? (r.duet ? 'Duet' : '') : <StateBadge p={p} />}
+                      {p.kind === 'running' ? `${p.step} ${Math.round(p.fraction * 100)}%` : p.kind === 'get' ? (r.duet ? 'Duet' : '') : <StateBadge state={p} />}
                     </span>
                   </button>
                 );
@@ -871,12 +603,12 @@ export function GetSongs({
           <div className="gs-cat-grid">
             {catResults.map((r, i) => (
               <div key={r.id} data-cat-index={i}>
-                <Tile r={r} p={primary(r)} on={i === catAt} focused={i === catAt} source={sourceOnTiles ? sourceName(r.sourceId) : undefined} onClick={() => (i === catAt ? get(r) : setCatAt(i))} onHover={() => setCatAt(i)} />
+                <StoreTile song={r} state={primary(r)} on={i === catAt} focused={!versionsOf && i === catAt} source={sourceOnTiles ? sourceName(r.sourceId) : undefined} onClick={() => (i === catAt ? get(r) : setCatAt(i))} onHover={() => setCatAt(i)} />
               </div>
             ))}
             {Array.from({ length: cols * 2 }, (_, i) => (
               <div key={`more-${i}`}>
-                <Tile r={null} p={{ kind: 'get' }} on={false} focused={false} />
+                <StoreTile loading on={false} focused={false} />
               </div>
             ))}
           </div>
@@ -904,53 +636,50 @@ export function GetSongs({
       <section className="encl-left gs-left" aria-label="Discover">
         <div className="gs-home" ref={homeRef}>
           {rows.map((s, i) => (
-            <div
+            <StoreShelf
               key={s.id}
-              className={cx('gs-row', i === rowAt && 'is-current')}
               ref={(el) => {
                 rowRefs.current[i] = el;
               }}
+              title={s.name}
+              why={s.why}
+              sources={multi && !s.why ? s.from.map(sourceName) : undefined}
+              total={s.total}
+              loading={loading}
+              empty={!s.results.length}
+              current={i === rowAt}
+              cols={cols}
+              focusedIndex={i === rowAt ? col : undefined}
+              showSeeAll={!loading}
+              seeAllTotal={s.total ? `${s.total.toLocaleString('en')} songs` : 'More songs'}
+              onSeeAll={() => {
+                setCatAt(0);
+                setView({ kind: 'category', shelfId: s.id });
+              }}
+              onHoverSeeAll={() => {
+                setRowAt(i);
+                setCol(i, s.results.length);
+              }}
+              still={still}
             >
-              {rowHead(s)}
-              {!loading && !s.results.length ? (
-                <div className="gs-row-error">Nothing here right now. The sources are asked again when you come back.</div>
-              ) : (
-                <div className="gs-row-track">
-                  {loading
-                    ? Array.from({ length: cols + 1 }, (_, k) => <Tile key={k} r={null} p={{ kind: 'get' }} on={false} focused={false} />)
-                    : s.results.map((r, k) => (
-                        <Tile
-                          key={r.id}
-                          r={r}
-                          p={primary(r)}
-                          on={i === rowAt && k === col}
-                          focused={i === rowAt && k === col}
-                          source={sourceOnTiles ? sourceName(r.sourceId) : undefined}
-                          onClick={() => (i === rowAt && k === col ? get(r) : (setRowAt(i), setCol(i, k)))}
-                          onHover={() => {
-                            setRowAt(i);
-                            setCol(i, k);
-                          }}
-                        />
-                      ))}
-                  {!loading ? (
-                    <SeeAllTile
-                      shelf={s}
-                      on={i === rowAt && col === s.results.length}
-                      focused={i === rowAt && col === s.results.length}
-                      onClick={() => {
-                        setCatAt(0);
-                        setView({ kind: 'category', shelfId: s.id });
-                      }}
+              {loading
+                ? Array.from({ length: cols + 1 }, (_, k) => <StoreTile key={k} loading on={false} focused={false} />)
+                : s.results.map((r, k) => (
+                    <StoreTile
+                      key={r.id}
+                      song={r}
+                      state={primary(r)}
+                      on={i === rowAt && k === col}
+                      focused={!versionsOf && i === rowAt && k === col}
+                      source={sourceOnTiles ? sourceName(r.sourceId) : undefined}
+                      onClick={() => (i === rowAt && k === col ? get(r) : (setRowAt(i), setCol(i, k)))}
                       onHover={() => {
                         setRowAt(i);
-                        setCol(i, s.results.length);
+                        setCol(i, k);
                       }}
                     />
-                  ) : null}
-                </div>
-              )}
-            </div>
+                  ))}
+            </StoreShelf>
           ))}
         </div>
       </section>
@@ -959,8 +688,8 @@ export function GetSongs({
 
   const card = focused ? (
     <StoreCard
-      r={focused}
-      p={fp}
+      song={focused}
+      primary={fp}
       sourceName={sourceName(focused.sourceId)}
       previewing={previewing}
       onPrimary={() => (tab === 'downloads' && fp.kind === 'sing' ? log('sing (opens Get Ready)', focused.id) : get(focused))}

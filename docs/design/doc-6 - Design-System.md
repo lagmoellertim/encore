@@ -31,6 +31,10 @@ The look of Encore: a warm black stage with a soft film grain, ivory type, the s
 | `logic.ts` | `stepMicColor()`, `moveInputGrid()`: pure helpers the controls share. |
 | `colorGrid.ts` | `moveColorGrid()`: a step through the mic color grid, skipping taken colors, stopping at the edges. No imports, so `colorGrid.test.ts` runs on plain node. |
 | `valueEdit.ts` | `useValueEdit` (adjust/finish/cancel state for value controls) and `adjustHints`. |
+| `plugins.css` | Styles for Settings › Plugins (`PluginTile`, `StateChip`, `ChipGroup`, `ValueText`). |
+| `plugins.tsx` | Settings › Plugins components and dialogs. |
+| `store.css` | Styles for Get Songs (`enck-` prefix): `StoreTile`, `StoreShelf`, `StoreCard`, `JobRow`, `Stars`. |
+| `store.tsx` | `StoreTile`, `StoreShelf`, `SeeAllTile`, `StoreCard`, `JobRow`, `Stars`, `StateBadge`, `NoCover`. |
 | `index.ts` | Public entry; also loads the bundled faces (`@fontsource-variable/inter`, `@fontsource-variable/bricolage-grotesque`). |
 | `../lib.ts` | Not visual: glyph tables (`getGlyph`, `padGlyphs`), the mic colour list, `meterLevel`, `clamp`. |
 | `../softBlur.ts` | The soft blur Sing draws a song's cover with when it has no video. |
@@ -119,4 +123,5 @@ Highlights; the source is the reference.
 - **`Overlay`**: a warm veil with blur over the screen, its own input scope; B and Esc close it. Cards on it use `--enc-panel`.
 - **`NamePicker`**: names in three columns, Guest, Type a name, Remove from song; typing uses the field on a keyboard and `OnScreenKeyboard` on a pad (Space on Y, Delete on X, Done on Menu).
 - **Settings › Plugins** ([Plugins Settings](../screens/doc-32%20-%20Plugins-Settings-Spec.md)) adds `PluginTile` (a plugin's icon or first letter), `StateChip` (On, Off, Unavailable, Error), `ChipGroup` (multiselect chips), `ValueText` (a row's text value with an empty state), `TextEntryCard` (one keyboard-only text field on a card) and `ChoiceDialog` (`ConfirmDialog`'s shape with an ivory first button). Built from the workbench prototype `prototypes/plugins/`.
+- **Get Songs** ([Get Songs Spec](../screens/doc-33%20-%20Get-Songs-Spec.md)) adds `StoreTile` (cover, state pill, progress foot, letter tile without a cover, placeholder while loading), `StoreShelf` (heading line, a sideways row ending in a See all tile, the focused row's scroll), `StoreCard` (built from the fields a song has, the primary button with progress, the Previewing chip, Versions), `JobRow` (downloads queue row with step, progress bar, error or finished status) and `Stars` (0–5 stars from 0–1 rating).
 - **`Toast`**: a dark pill with an icon, lower right inside the safe area (lower left on Get Ready), never focused, 4 s.
