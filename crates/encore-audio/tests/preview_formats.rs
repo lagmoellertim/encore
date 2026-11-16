@@ -82,12 +82,51 @@ fn aac_in_mp4_named_mp3_decodes_for_preview() {
     check_preview_decodes(&fixture("aac_in_mp4.mp3"), "AAC in MP4 named .mp3");
 }
 
+/// Writes 0.5 s of a 440 Hz tone as a 44.1 kHz, 16-bit, stereo PCM WAV, so the test needs no
+/// committed `.wav` (the repo's `.gitignore` ignores them outside a few named folders).
+fn write_sine_wav(path: &Path) {
+    const RATE: u32 = 44_100;
+    const CHANNELS: u16 = 2;
+    const BITS: u16 = 16;
+    const FRAMES: u32 = RATE / 2;
+    let block_align = CHANNELS * BITS / 8;
+    let data_len = FRAMES * block_align as u32;
+
+    let mut bytes = Vec::with_capacity(44 + data_len as usize);
+    bytes.extend_from_slice(b"RIFF");
+    bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+    bytes.extend_from_slice(b"WAVE");
+    bytes.extend_from_slice(b"fmt ");
+    bytes.extend_from_slice(&16u32.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    bytes.extend_from_slice(&CHANNELS.to_le_bytes());
+    bytes.extend_from_slice(&RATE.to_le_bytes());
+    bytes.extend_from_slice(&(RATE * block_align as u32).to_le_bytes());
+    bytes.extend_from_slice(&block_align.to_le_bytes());
+    bytes.extend_from_slice(&BITS.to_le_bytes());
+    bytes.extend_from_slice(b"data");
+    bytes.extend_from_slice(&data_len.to_le_bytes());
+    for frame in 0..FRAMES {
+        let t = frame as f64 / RATE as f64;
+        let sample =
+            ((2.0 * std::f64::consts::PI * 440.0 * t).sin() * 0.5 * i16::MAX as f64) as i16;
+        for _ in 0..CHANNELS {
+            bytes.extend_from_slice(&sample.to_le_bytes());
+        }
+    }
+    std::fs::write(path, bytes).unwrap();
+}
+
 #[test]
 fn mp3_ogg_flac_and_wav_previews_still_decode() {
+    let scratch = ScratchDir::new("formats");
+    let wav = scratch.0.join("sine.wav");
+    write_sine_wav(&wav);
+
     check_preview_decodes(&fixture("sine.mp3"), "MP3");
     check_preview_decodes(&fixture("sine.ogg"), "OGG Vorbis");
     check_preview_decodes(&fixture("sine.flac"), "FLAC");
-    check_preview_decodes(&fixture("sine.wav"), "WAV");
+    check_preview_decodes(&wav, "WAV");
 }
 
 #[test]
