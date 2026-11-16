@@ -2605,7 +2605,7 @@ impl EngineInner {
         #[cfg(debug_assertions)]
         self.output_ring.lock().push(data, out_sample_rate);
         #[cfg(debug_assertions)]
-        crate::sim_room::push_song_output(data, 2);
+        crate::sim_room::push_song_output(data, 2, out_sample_rate);
     }
 }
 
