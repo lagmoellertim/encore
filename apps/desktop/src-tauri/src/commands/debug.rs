@@ -180,7 +180,7 @@ pub fn debug_inject_pitch(
     let frequency = encore_core::midi_to_frequency(midi);
     let semitone = midi.round() as i32;
     let cents_offset = (midi - semitone as f32) * 100.0;
-    let note_name = encore_core::midi_to_note_name(semitone);
+    let note_name = encore_core::pitch::note_name_static(semitone);
 
     let pitch = PitchResult {
         frequency,
