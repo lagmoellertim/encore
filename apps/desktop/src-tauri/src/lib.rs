@@ -17,24 +17,75 @@ use std::sync::{Arc, Mutex};
 use tauri::Manager;
 use tauri_specta::Event;
 
-pub fn run() {
+/// The app's log file (`<app data>/logs/encore.log`, doc-31 "Logs"): written with the same filter as stderr.
+/// Each start renames the last run's file to `encore.log.1`, so two runs are kept.
+#[derive(Clone)]
+struct AppLogFile(Arc<Mutex<std::fs::File>>);
+
+impl std::io::Write for AppLogFile {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).flush()
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for AppLogFile {
+    type Writer = AppLogFile;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+fn open_app_log(logs_root: &std::path::Path) -> Option<AppLogFile> {
+    std::fs::create_dir_all(logs_root).ok()?;
+    let current = logs_root.join("encore.log");
+    let previous = logs_root.join("encore.log.1");
+    if current.exists() {
+        let _ = std::fs::remove_file(&previous);
+        let _ = std::fs::rename(&current, &previous);
+    }
+    let file = std::fs::OpenOptions::new().create(true).append(true).open(&current).ok()?;
+    Some(AppLogFile(Arc::new(Mutex::new(file))))
+}
+
+/// Sets up tracing: stderr (as before, the dev harness reads it) and the app log file.
+fn init_logging(logs_root: &std::path::Path) {
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::util::SubscriberInitExt;
+    use tracing_subscriber::Layer;
+
     #[cfg(debug_assertions)]
     let default_filter = "info,encore=debug,webview=debug";
     #[cfg(not(debug_assertions))]
     let default_filter = "info";
 
-    let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default_filter));
-
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(env_filter)
+    let make_filter = || {
+        tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default_filter))
+    };
+    let stderr_layer = tracing_subscriber::fmt::layer()
         .with_writer(std::io::stderr)
-        .try_init();
+        .with_filter(make_filter());
+    let file_layer = open_app_log(logs_root).map(|file| {
+        tracing_subscriber::fmt::layer()
+            .with_ansi(false)
+            .with_writer(file)
+            .with_filter(make_filter())
+    });
+    let _ = tracing_subscriber::registry().with(stderr_layer).with(file_layer).try_init();
+}
 
+pub fn run() {
     let context = tauri::generate_context!();
     let data_dir = paths::init_app_data_dir(&context.config().identifier);
     let cache_dir = paths::init_app_cache_dir(&context.config().identifier);
     let plugins_root = paths::init_plugins_root(&context.config().identifier);
+    let logs_root = data_dir.join("logs");
+    init_logging(&logs_root);
     tracing::info!("App data dir: {}", data_dir.display());
 
     let db_path = data_dir.join("encore.db");
@@ -46,6 +97,7 @@ pub fn run() {
         plugins_root: plugins_root.to_path_buf(),
         data_root: data_dir.join("plugin-data"),
         cache_root: cache_dir.to_path_buf(),
+        logs_root: logs_root.clone(),
     };
     let plugin_host = Arc::new(encore_plugins::PluginHost::new(plugin_paths.clone(), store.clone()));
     let source_manager = Arc::new(encore_plugins::SourceManager::new(

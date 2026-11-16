@@ -11,7 +11,8 @@ use tokio::sync::broadcast;
 use crate::install::{InstallError, ZipInfo};
 use crate::manifest::{resolve_command, Manifest, OptionType};
 use crate::options::OptionsError;
-use crate::process::{Notification, PluginError, PluginProcess, ProcessConfig, ProcessState};
+use crate::plugin_log::PluginLog;
+use crate::process::{extract_passwords, redact_passwords, Notification, PluginError, PluginProcess, ProcessConfig, ProcessState};
 use crate::registry::{PluginInfo, PluginPaths, PluginRegistry, PluginStatus, RegistryError};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -246,6 +247,18 @@ impl PluginHost {
                 }
             };
 
+            // The setup step's output goes to the plugin's log file as it arrives (doc-31 "Logs").
+            let log = Arc::new(PluginLog::new(&self.registry.paths().logs_root, id));
+            let password_keys: Vec<String> = manifest
+                .options
+                .iter()
+                .filter(|o| o.r#type == OptionType::Password)
+                .map(|o| o.key.clone())
+                .collect();
+            let stored = serde_json::to_value(self.registry.get_options_for_plugin(id).unwrap_or_default())
+                .unwrap_or_default();
+            let passwords = extract_passwords(&stored, &password_keys);
+
             // Report readiness "Installing what it needs" while setup runs
             {
                 let mut states = self.setup_states.lock();
@@ -262,11 +275,14 @@ impl PluginHost {
             cmd.stdin(std::process::Stdio::null());
             cmd.stdout(std::process::Stdio::piped());
             cmd.stderr(std::process::Stdio::piped());
+            cmd.kill_on_drop(true);
 
-            let output = match cmd.output().await {
-                Ok(out) => out,
+            let mut child = match cmd.spawn() {
+                Ok(child) => child,
                 Err(e) => {
                     tracing::error!(plugin_id = %id, "Setup failed: {e}");
+                    log.write("host", &format!("Setup didn't start: {e}"));
+                    log.write("host", "Setup failed");
                     {
                         let mut states = self.setup_states.lock();
                         states.insert(id.to_string(), SetupStatus::Failed("Setup failed".to_string()));
@@ -276,10 +292,29 @@ impl PluginHost {
                     return Err(RegistryError::CannotEnable("Setup failed".to_string()));
                 }
             };
+            let readers: Vec<_> = [
+                child.stdout.take().map(|out| spawn_setup_reader(out, Arc::clone(&log), passwords.clone())),
+                child.stderr.take().map(|err| spawn_setup_reader(err, Arc::clone(&log), passwords.clone())),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            let status = child.wait().await;
+            for reader in readers {
+                let _ = reader.await;
+            }
 
-            if !output.status.success() {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                tracing::error!(plugin_id = %id, "Setup failed: {}", stderr.trim());
+            let succeeded = matches!(&status, Ok(s) if s.success());
+            if !succeeded {
+                match &status {
+                    Ok(s) => match s.code() {
+                        Some(code) => log.write("host", &format!("setup exited with code {code}")),
+                        None => log.write("host", "setup exited without a code"),
+                    },
+                    Err(e) => log.write("host", &format!("setup didn't finish: {e}")),
+                }
+                log.write("host", "Setup failed");
+                tracing::error!(plugin_id = %id, "Setup failed");
                 {
                     let mut states = self.setup_states.lock();
                     states.insert(id.to_string(), SetupStatus::Failed("Setup failed".to_string()));
@@ -465,7 +500,8 @@ impl PluginHost {
             return Ok(p.clone());
         }
 
-        let config = self.create_process_config(id)?;
+        let mut config = self.create_process_config(id)?;
+        config.log = Some(Arc::new(PluginLog::new(&self.registry.paths().logs_root, id)));
         let proc = PluginProcess::new(config);
         procs.insert(id.to_string(), proc.clone());
         Ok(proc)
@@ -574,4 +610,18 @@ impl PluginHost {
 
         Ok(config)
     }
+}
+
+/// Copies a setup command's output to the plugin's log, line by line, with passwords redacted.
+fn spawn_setup_reader<R>(reader: R, log: Arc<PluginLog>, passwords: Vec<String>) -> tokio::task::JoinHandle<()>
+where
+    R: tokio::io::AsyncRead + Unpin + Send + 'static,
+{
+    use tokio::io::AsyncBufReadExt;
+    tokio::spawn(async move {
+        let mut lines = tokio::io::BufReader::new(reader).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            log.write("setup", &redact_passwords(&line, &passwords));
+        }
+    })
 }

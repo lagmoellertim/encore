@@ -48,6 +48,8 @@ pub struct PluginPaths {
     pub plugins_root: PathBuf,
     pub data_root: PathBuf,
     pub cache_root: PathBuf,
+    /// The app's logs folder (`<app data>/logs`): `encore.log` and `plugins/<id>.log` (doc-31 "Logs").
+    pub logs_root: PathBuf,
 }
 
 pub fn compute_command_hash(
@@ -495,13 +497,17 @@ impl PluginRegistry {
     }
 
     pub fn remove(&self, id: &str) -> Result<(), InstallError> {
-        remove_plugin(
+        let result = remove_plugin(
             id,
             &self.paths.plugins_root,
             &self.paths.data_root,
             &self.paths.cache_root,
             &self.store,
-        )
+        );
+        if result.is_ok() {
+            crate::plugin_log::remove_logs(&self.paths.logs_root, id);
+        }
+        result
     }
 
     pub fn get_options_for_frontend(&self, id: &str) -> Result<HashMap<String, Value>, OptionsError> {

@@ -33,6 +33,7 @@ async fn test_host_echo_request_options_and_lifecycle() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     fs::create_dir_all(&paths.plugins_root).unwrap();
 
@@ -156,6 +157,7 @@ async fn test_host_stopped_process_gets_new_options_and_scan_is_cached() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     fs::create_dir_all(&paths.plugins_root).unwrap();
     let plugins_root = paths.plugins_root.clone();
@@ -224,6 +226,7 @@ async fn test_echo_readiness_initialize_and_changed_fires_plugins_changed() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     fs::create_dir_all(&paths.plugins_root).unwrap();
 
@@ -312,6 +315,7 @@ async fn test_setup_step_lifecycle_failure_and_retry() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     fs::create_dir_all(&paths.plugins_root).unwrap();
 
@@ -411,6 +415,7 @@ fn host_in(temp: &Path) -> PluginHost {
         plugins_root: temp.join("plugins"),
         data_root: temp.join("data"),
         cache_root: temp.join("cache"),
+        logs_root: temp.join("logs"),
     };
     fs::create_dir_all(&paths.plugins_root).unwrap();
     PluginHost::new(paths, store)

@@ -4,6 +4,7 @@ pub mod host;
 pub mod install;
 pub mod manifest;
 pub mod options;
+pub mod plugin_log;
 pub mod process;
 pub mod protocol;
 pub mod registry;

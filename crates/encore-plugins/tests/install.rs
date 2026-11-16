@@ -220,6 +220,7 @@ fn test_trust_hash_verification_and_tamper_detection() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     let store = Store::open_in_memory().expect("open store");
     let registry = PluginRegistry::new(paths.clone(), store.clone());
@@ -271,6 +272,7 @@ fn test_trust_hash_verification_setup_command_tamper_detection() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     let store = Store::open_in_memory().expect("open store");
     let registry = PluginRegistry::new(paths.clone(), store.clone());
@@ -334,6 +336,7 @@ fn test_remove_deletes_all_folders_state_and_options() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     let store = Store::open_in_memory().expect("open store");
     let registry = PluginRegistry::new(paths.clone(), store.clone());
@@ -379,6 +382,7 @@ fn test_scanning_manifests_duplicates_and_dot_folders() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     let store = Store::open_in_memory().expect("open store");
     let registry = PluginRegistry::new(paths.clone(), store);
@@ -438,6 +442,7 @@ fn test_fake_plugins_echo_manifest_in_debug() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     let store = Store::open_in_memory().expect("open store");
     let registry = PluginRegistry::new(paths, store);

@@ -120,6 +120,7 @@ async fn setup_env() -> (tempfile::TempDir, Store, PluginHost, DownloadManager, 
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     fs::create_dir_all(&paths.plugins_root).unwrap();
     fs::create_dir_all(&paths.cache_root).unwrap();

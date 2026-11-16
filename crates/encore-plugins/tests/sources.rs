@@ -85,6 +85,7 @@ async fn test_fake_source_newest_pagination_query_and_versions() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     fs::create_dir_all(&paths.plugins_root).unwrap();
 
@@ -180,6 +181,7 @@ async fn test_in_library_matching() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     fs::create_dir_all(&paths.plugins_root).unwrap();
 
@@ -266,6 +268,7 @@ async fn test_cover_caching_and_color_callback() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     fs::create_dir_all(&paths.plugins_root).unwrap();
 
@@ -355,6 +358,7 @@ async fn test_slow_source_left_out_at_15s_timeout() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     fs::create_dir_all(&paths.plugins_root).unwrap();
 
