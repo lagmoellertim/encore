@@ -156,6 +156,10 @@ export function LibraryView(props: LibraryViewProps) {
   const cardReport = useRef(props.onCardSongChange);
   cardReport.current = props.onCardSongChange;
   useEffect(() => cardReport.current?.(cardSong), [cardSong?.id]);
+  // What Enter sings and what F favorites, so the hints show only keys that do something. In search, Enter in the
+  // field sings the first result; F favorites only a focused result.
+  const singTarget = mode === 'search' ? (searchFocus.zone === 'results' ? focusedResult : typing ? (results[0] ?? null) : null) : (shelfSong ?? null);
+  const favoriteTarget = mode === 'search' ? focusedResult : (shelfSong ?? null);
   const detail = songDetail && cardSong && songDetail.song.id === cardSong.id ? songDetail : null;
   const info = useMemo(() => (cardSong ? songInfo(cardSong, detail?.best_score, props.songDifficulty?.id === cardSong.id ? props.songDifficulty.value : 0) : null), [cardSong, detail, props.songDifficulty]);
   const favorite = detail ? detail.is_favorite : !!cardSong?.is_favorite;
@@ -263,7 +267,8 @@ export function LibraryView(props: LibraryViewProps) {
     'secondary',
     () => {
       if (mode === 'search') {
-        if (!typing) pressKey(LETTERS.length + 1);
+        if (searchFocus.zone === 'results' && focusedResult) props.onToggleFavorite(focusedResult);
+        else if (!typing) pressKey(LETTERS.length + 1);
       } else if (shelfSong) props.onToggleFavorite(shelfSong);
     },
     input
@@ -455,15 +460,14 @@ export function LibraryView(props: LibraryViewProps) {
   const hints = (
     <footer className="enc-hints">
       <div>
-        <Hint action="confirm" label="Sing" main />
-        <Hint action="secondary" label="Favorite" />
-        <Hint action="search" label="Search" />
-        {mode === 'search' ? <Hint action="back" label="Close search" /> : null}
+        {singTarget ? <Hint action="confirm" label="Sing" main /> : null}
+        {favoriteTarget ? <Hint action="secondary" label="Favorite" /> : null}
+        {mode === 'shelf' ? <Hint action="search" label="Search" /> : <Hint action="back" label="Close search" />}
       </div>
       <div>
         <Hint action={['prev', 'next']} label="Shelves" />
-        {sections.length ? <Hint action={['jumpPrev', 'jumpNext']} label="Jump A–Z" /> : null}
-        <Hint action="random" label="Random song" />
+        {mode === 'shelf' && sections.length ? <Hint action={['jumpPrev', 'jumpNext']} label="Jump A–Z" /> : null}
+        {mode === 'shelf' ? <Hint action="random" label="Random song" /> : null}
       </div>
     </footer>
   );

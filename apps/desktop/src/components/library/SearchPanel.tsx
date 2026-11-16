@@ -42,9 +42,13 @@ export function SearchPanel({
   const empty = !query.trim();
   const keyOn = (k: number) => focus.zone === 'keys' && focus.key === k;
   const field = useRef<HTMLInputElement | null>(null);
+  // The field keeps the keyboard while focus is in the field. Once focus moves to a result, the field lets go, so
+  // keys reach the app (F favorites the result, Enter sings it) instead of typing into the query.
   useEffect(() => {
-    if (typing) field.current?.focus();
-  }, [typing]);
+    if (!typing) return;
+    if (focus.zone === 'results') field.current?.blur();
+    else field.current?.focus();
+  }, [typing, focus.zone]);
 
   return (
     <div className="encl-search" role="search">
