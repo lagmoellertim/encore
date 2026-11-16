@@ -42,9 +42,13 @@ export function SearchPanel({
   const empty = !query.trim();
   const keyOn = (k: number) => focus.zone === 'keys' && focus.key === k;
   const field = useRef<HTMLInputElement | null>(null);
+  // The field keeps the keyboard while focus is in the field. Once focus moves to a result, the field lets go, so
+  // keys reach the app (F favorites the result, Enter sings it) instead of typing into the query.
   useEffect(() => {
-    if (typing) field.current?.focus();
-  }, [typing]);
+    if (!typing) return;
+    if (focus.zone === 'results') field.current?.blur();
+    else field.current?.focus();
+  }, [typing, focus.zone]);
 
   return (
     <div className="encl-search" role="search">
@@ -106,7 +110,7 @@ export function SearchPanel({
             <button
               key={s.id}
               type="button"
-              className={cx('enc-btn encl-result', ((focus.zone === 'results' && focus.row === row) || (focus.zone === 'keys' && row === 0)) && 'is-on')}
+              className={cx('enc-btn encl-result', focus.zone === 'results' && focus.row === row && 'is-on')}
               {...(focus.zone === 'results' && focus.row === row ? { 'data-focus': '' } : {})}
               style={{ '--song-of-row': cardColor(s) } as CSSProperties}
               onClick={() => onPickResult(s)}
