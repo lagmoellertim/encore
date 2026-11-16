@@ -78,6 +78,11 @@ build:
     pnpm --filter encore-desktop build
     cargo build --release
 
+# Build distributable bundle(s) and installer(s) (e.g. `just bundle`, `just bundle -b dmg`, `just bundle -t universal-apple-darwin`)
+bundle *args:
+    pnpm --filter encore-desktop tauri build {{args}}
+
+
 # Build the frontend bundle with TypeScript checking
 build-frontend:
     pnpm --filter encore-desktop build

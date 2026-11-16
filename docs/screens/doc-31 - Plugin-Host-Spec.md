@@ -246,11 +246,14 @@ A plugin declares its settings in the manifest, so Settings can draw the form wi
 
 ## Process model
 
-- Each plugin runs as **one child process**, started on its first request, not at app start.
-- **Transport:** JSON-RPC 2.0 over stdin/stdout, one message per line (UTF-8 JSON, `\n`-terminated). stderr goes to the app log tagged with the plugin id and is never parsed.
+- Each plugin runs as **one child process**, started on its first request, not at app start. A song source (`[source]`) is the exception: it starts at app start and as soon as it's turned on, because it has to get ready before anyone opens Get Songs ([Get Songs](doc-33%20-%20Get-Songs-Spec.md) decision 25).
+- **Transport:** JSON-RPC 2.0 over stdin/stdout, one message per line (UTF-8 JSON, `\n`-terminated). stderr goes to the app log tagged with the plugin id, and to the plugin's log file (below), and is never parsed.
 - Requests may run concurrently; answers are matched by `id` in any order. Both sides may send notifications.
 - **Idle stop:** after 10 min with no request in flight, the host sends `shutdown`, closes stdin and kills the process after 2 s. Also on app quit, remove, update and turning off.
-- **Crashes:** the process exiting unexpectedly fails every request in flight with `PluginCrashed`. The next request starts it again. After 3 crashes in 5 min the plugin is *error*, "Stopped working", until it's turned off and on, or the app restarts.
+- **Crashes:** the process exiting unexpectedly fails every request in flight with `PluginCrashed`. The next request starts it again. After 3 crashes in 5 min the plugin is *error*, "Stopped working", until it's turned off and on, or the app restarts. *Turned on* stays usable for it (doc-33 decision 25).
+- **Logs** ([Get Songs](doc-33%20-%20Get-Songs-Spec.md) decision 24): files in a `logs` folder in the app data folder, next to `plugins`, `plugin-data` and `encore.db`. Nothing in the app shows them.
+  - `logs/encore.log`: the app's own log, at the same level as the console (`info`; debug builds `encore=debug`). On each start the last one becomes `encore.log.1`, so two runs are kept. It still goes to stderr as well.
+  - `logs/plugins/<id>.log`: everything about one plugin, whatever the app log's level: each line of its setup command's stdout and stderr, each line of its stderr, each `log` message with its level, and the host's own lines about it (started, exited with its code, crashed, "Stopped working", "Setup failed", timed out). Each line starts with the local time and its kind (`setup`, `stderr`, `info`, `warn`, `error`, `host`); password option values are replaced by `***`, as in the app log. Past 1 MB the file becomes `<id>.log.1` and a new one starts. Removing the plugin deletes both.
 - **Timeouts:** `initialize` 10 s; any other request 30 s unless the caller passes its own. A timeout fails that request; the process keeps running.
 
 ## Protocol

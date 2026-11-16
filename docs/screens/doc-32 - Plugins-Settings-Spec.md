@@ -163,7 +163,7 @@ Not affected.
 | Plugins | The list (prototype scenario *Five plugins*) |
 | Off, changed since turned on | Off chip; the message under the name and on the page |
 | Unavailable | Unavailable chip, "Needs python3" or "Not available on this computer"; Turned on dimmed |
-| Error | Error chip, "Stopped working" or "Two plugins use the id <id>"; Turned on dimmed |
+| Error | Error chip, "Stopped working", "Setup failed" or "Two plugins use the id <id>". Turned on is dimmed only for "Two plugins use the id"; after "Stopped working" or "Setup failed" it stays usable, and turning the plugin on again retries ([Get Songs](doc-33%20-%20Get-Songs-Spec.md) decision 25) |
 | Option refused | The page's warn notice with the plugin's message |
 | Installing | Nothing extra; the host answers in well under a second for a normal zip |
 | Not a plugin | Toast "This zip isn't a plugin" (warn) |

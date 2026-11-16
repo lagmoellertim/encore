@@ -8,6 +8,7 @@
     "start": "cargo run --bin encore",
     "launch": "pnpm --filter encore-desktop build && cargo run --bin encore",
     "build": "pnpm --filter encore-desktop build && cargo build --release",
+    "bundle": "pnpm --filter encore-desktop tauri build",
     "test": "cargo test --workspace",
     "dev:frontend": "pnpm --filter encore-desktop dev",
     "tokens": "pnpm --filter encore-desktop tokens",

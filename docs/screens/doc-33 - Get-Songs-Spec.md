@@ -45,6 +45,10 @@ All the product owner's, confirmed on approval (2026-11-16).
 21. **Plugins use the app's ffmpeg, never their own.** The host passes the ffmpeg it uses for video in `tools.ffmpeg` (`ffmpeg_path()`: `ENCORE_FFMPEG`, then one next to the app, then the system `PATH`), which today is the system's. When the app ships its own, plugins get that one with no change. Without any ffmpeg, `tools.ffmpeg` is left out and the USDB plugin isn't ready: "Needs ffmpeg". *(2026-11-16)*
 22. **The host fetches covers itself, page by page:** when a page of results arrives, all its covers load at once, with no rate limit, as USDB's own list page loads its 30 images; each is cached for good. Samples load one at a time, when a song keeps focus. *(2026-11-16)*
 23. **The protocol is published as an OpenRPC document, and plugins use stock tools.** The host's Rust types export to `sdk/plugin-protocol.openrpc.json`. A plugin in any language generates its types from that with a generic JSON Schema generator, and handles messages with any JSON-RPC library. The project maintains nothing per language. *(2026-11-16)*
+24. **Logs are files, not UI.** The app writes its own log and one log per plugin to files in the app data folder (doc-31 "Logs"): a plugin's setup output, its stderr and its `log` messages, at every level. Nothing in the app shows or opens them; a person finds them in the data folder, next to the plugins folder that *Open plugins folder* opens. *(product owner, 2026-11-16, after the first live test)*
+25. **Turning a plugin on again retries it.** After "Setup failed" or "Stopped working", *Turned on* stays usable: turning the plugin on runs setup again or starts it again. Only "Two plugins use the id <id>" and *unavailable* dim it. A song source that's turned on starts at once, without waiting for the app's next start. *(product owner, 2026-11-16, after the first live test)*
+26. **A download can be cancelled where it was started.** While the focused song waits or comes in, the card's primary button reads *Cancel*, with the step and percentage beside it over the fill, and A cancels it, as X does in the Downloads tab. *(product owner, 2026-11-16, after the hand test)*
+27. **Samples play whatever the decoder can read, AAC in MP4 included.** USDB serves many samples as AAC in an MP4 container under a `.mp3` name, so the format comes from the file's content, never its name. Song audio stays as decision 18 says. *(product owner, 2026-11-16, after the hand test)*
 
 ## 1. Plugin host: readiness and setup
 
@@ -90,7 +94,7 @@ args    = ["sync", "--frozen"]
 - **Command not found:** *unavailable*, "Needs <command>", as for `run`.
 - **Trust:** the host also hashes the chosen setup command's file when it's inside the plugin folder, alongside `plugin.toml` and the run command (doc-31 "Trust"). A changed setup program turns the plugin off again.
 - **When it runs:** when the plugin is turned on and after an update. It doesn't run at install, because the plugin isn't trusted yet then.
-- While it runs, the host reports the readiness `{ ready: false, message: "Installing what it needs" }` itself. If it fails: *error*, "Setup failed", with its stderr in the log; turning the plugin on again retries.
+- While it runs, the host reports the readiness `{ ready: false, message: "Installing what it needs" }` itself. If it fails: *error*, "Setup failed", with its output in the plugin's log file (doc-31 "Logs"); turning the plugin on again retries (decision 25).
 - With setup done, the run command (`uv run --frozen main.py`) starts within the 10 s `initialize` timeout.
 
 **Settings › Plugins** (doc-32) is the only place that shows readiness. To be designed in the workbench before approval:
@@ -161,7 +165,7 @@ stagingDir/
 - **Preview** *(decision 13)*:
   - When a song with a `preview` keeps focus as long as the Library waits before its chorus, the host fetches the sample and plays it on the preview bus of the `AudioEngine`, from the start.
   - Moving focus stops it. Samples are cached in the app's cache folder.
-  - A sample that can't be fetched or decoded (MP3, OGG Vorbis, FLAC or WAV, decision 18) plays nothing, without a message.
+  - A sample that can't be fetched or decoded (MP3, OGG Vorbis, FLAC, WAV, or AAC in MP4 or ADTS; the format is read from the content, decision 27) plays nothing, without a message.
   - Nothing plays while a song is being sung.
 
 **Errors:** JSON-RPC errors; `message` is shown as is with the download step it failed in. Timeouts and crashes are "<source> stopped responding". doc-30's error codes (`needsSignIn`, `offline`, …) are replaced by readiness.
@@ -215,7 +219,7 @@ The Library's frame: `.enc` stage, padding 48 px top, 96 px sides, 44 px bottom,
   - **Getting:** an 8 px bar across the cover's foot.
   - **Without a cover:** the title's first letter on `--enc-raised-2`.
 - **The card:** the Library's `encl-card`, built from the fields the song has:
-  - Cover 392 × 340 with the source tag top left; while its sample plays, the Library's "Previewing" chip on the cover.
+  - Cover 392 × 392, square like the Library card's (product owner, 2026-11-16, after the hand test), cropped to fill, with the source tag top left; while its sample plays, the Library's "Previewing" chip on the cover.
   - Meta line (genre · year · length), title, artist.
   - Chips: language, edition, golden notes, duet, video.
   - Up to three facts (rating as stars, views, charted by, versions).
@@ -223,7 +227,7 @@ The Library's frame: `.enc` stage, padding 48 px top, 96 px sides, 44 px bottom,
   - A failed job's reason.
   - The primary button and, with several versions, *Versions* (X).
 - **The primary button** is the one ivory-on-song action:
-  - *Get*; then a download icon with the step's name and percentage over a fill while the song comes in; *Waiting* while queued.
+  - *Get*; then *Cancel* while the song is queued or comes in, with "Waiting", or the step's name and percentage, beside it over the fill *(decision 26)*. A cancels.
   - *Sing* once the song is in the library, *Retry* when it failed.
 - **Versions:** a 960 px card on the veil with the song's cover, title and artist. Then one row per version: "Charted by <creator>" (*Best* on the first), "edition · golden notes · views", and stars. Hint bar *A Get this version · B Close*.
 - **Toasts:** lower right, as the Shell's.
@@ -307,7 +311,7 @@ type DownloadJob = {
 | Letter grid: type, space, delete, done (Menu is Done while the grid has focus) | A, Y, X, Menu | — | Click the keys |
 
 Hint bar, in order:
-- **Discover and See all:** Ⓐ Get (or Sing, Retry, Getting, See all) · Ⓧ Versions (when there are several) · Ⓨ Search · LB RB Discover · Downloads · Ⓑ Library on Discover, Ⓑ Discover on See all.
+- **Discover and See all:** Ⓐ Get (or Cancel, Sing, Retry, See all) · Ⓧ Versions (when there are several) · Ⓨ Search · LB RB Discover · Downloads · Ⓑ Library on Discover, Ⓑ Discover on See all.
 - **Search:** Ⓐ Get … · Ⓧ Versions · LB RB · Ⓑ Close search. On the letter grid: Ⓐ Type · Ⓨ Space · Ⓧ Delete · ☰ Done.
 - **Downloads:** Ⓐ Sing or Retry (when the job allows) · Ⓧ Cancel or Remove · ⧉ Clear finished (when one is finished) · LB RB · Ⓑ Discover.
 - **No source ready:** Ⓐ Open Settings · Ⓑ Library.
@@ -456,7 +460,7 @@ Refused values are an error, and its `message` is shown next to the form:
 ← { "jsonrpc": "2.0", "id": 7, "error": { "code": 1, "message": "Wrong username or password" } }
 ```
 
-**`log`**: a notification, for messages that should reach the app log at a level. Plain stderr goes there at `debug`.
+**`log`**: a notification, for messages that should reach the app log at a level. Plain stderr goes there at `debug`. Both always land in the plugin's own log file, whatever the app log's level (doc-31 "Logs").
 
 ```json
 ← { "jsonrpc": "2.0", "method": "log", "params": { "level": "warn", "message": "USDB answered 503, trying again in 30 s" } }
@@ -637,7 +641,8 @@ Applied on approval, 2026-11-16, except `AGENTS.md`, which subtask 1 changes tog
 
 - **doc-30 Plugin Contract Spec:** fully superseded; the banner points here.
 - **doc-31 Plugin Host:** readiness in the `initialize` answer, `readiness/changed`, `$/cancel`, `tools.ffmpeg` in `initialize`, `[setup.<key>]` with run's key rules, and the setup command's hash under Trust (part 1, part 7).
-- **doc-32 Settings › Plugins:** shows readiness on the row and page (part 1).
+- **doc-32 Settings › Plugins:** shows readiness on the row and page (part 1). *Turned on* stays usable after "Setup failed" and "Stopped working" (decision 25, 2026-11-16).
+- **doc-31 Plugin Host, 2026-11-16:** "Logs" (decision 24); a song source starts when it's turned on (decision 25).
 - **doc-11 Song File Format:** downloaded songs arrive as song folders written by the plugin; the app only edits header lines when Checking drops a file (decision 17).
 - **UX Concept** §5.6 and §8: shelves are the app's; sources are one interface (search and download) with optional fields; downloads arrive as song folders; no source status in Get Songs; Downloads is a tab; samples play as previews.
 - **Roadmap**, "Downloads" row: points to this spec.

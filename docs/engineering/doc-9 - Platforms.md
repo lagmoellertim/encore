@@ -101,3 +101,43 @@ Subagents review their changeset against this checklist; a main agent does so wh
 - [ ] **Platform Isolation:** Is platform-specific Rust code compile-gated with `#[cfg(target_os = "...")]` behind a platform-neutral abstraction?
 - [ ] **Accelerators & Keys:** Are primary keyboard shortcuts mapped to `Command` on macOS and `Ctrl` on Windows/Linux?
 - [ ] **Verification:** Does `pnpm verify` (Rust tests, frontend build + bundle leak check, dev harness self-test, and native desktop UI test) pass cleanly?
+
+---
+
+## 5. Distribution, Packaging & Installers (Zero-Cost / Certificate-Free)
+
+Encore builds native standalone packages and installers without requiring paid commercial certificates (\$0 setup):
+
+### 5.1 Packaging Commands (`just bundle`)
+
+`just bundle` (or `pnpm bundle`) forwards all flags directly to Tauri CLI:
+
+| Target | Command | Output Artifact |
+| :--- | :--- | :--- |
+| **Current host OS (default)** | `just bundle` | `.dmg` + `.app` (macOS), NSIS `.exe` (Windows), `.AppImage` + `.deb` (Linux) |
+| **macOS `.dmg` installer** | `just bundle -b dmg` | `target/release/bundle/dmg/Encore_0.1.0_*.dmg` |
+| **macOS `.app` bundle** | `just bundle -b app` | `target/release/bundle/macos/Encore.app` |
+| **macOS Universal (Fat) binary** | `just bundle -t universal-apple-darwin` | Universal binary (arm64 + x86_64, requires both rustup targets) |
+| **Linux portable AppImage** | `just bundle -b appimage` | `target/release/bundle/appimage/Encore_0.1.0_*.AppImage` |
+| **Linux Debian package** | `just bundle -b deb` | `target/release/bundle/deb/encore_0.1.0_*_amd64.deb` |
+| **Windows NSIS installer** | `just bundle -b nsis` | `target/release/bundle/nsis/Encore_0.1.0_*_setup.exe` |
+
+### 5.2 Zero-Cost Distribution Guidelines
+
+- **macOS (Ad-Hoc Signed):**
+  - Configured with `signingIdentity: "-"` in `tauri.conf.json` and `Entitlements.plist`.
+  - Enables local execution and microphone permission prompts (`NSMicrophoneUsageDescription`).
+  - Downloaded web binaries trigger Gatekeeper's quarantine dialog. Users clear quarantine with:
+    ```bash
+    xattr -cr /Applications/Encore.app
+    ```
+    or Right-click $\rightarrow$ Open on first launch.
+  - Distributing via a free community **Homebrew Cask** automatically manages quarantine for users.
+- **Windows (NSIS Installer):**
+  - Free standalone NSIS installer bundles the Visual C++ runtime and uses the online WebView2 bootstrapper.
+  - Initial downloads show Windows SmartScreen (*"More info"* $\rightarrow$ *"Run anyway"*).
+  - Can be submitted to Microsoft's official free package manager **Winget** (`microsoft/winget-pkgs`).
+- **Linux & SteamOS (AppImage & DEB):**
+  - Portable AppImage runs anywhere (`chmod +x Encore_*.AppImage`) without needing root or modifying SteamOS's read-only system partition.
+  - On Steam Deck, users can add the AppImage as a Non-Steam Game to launch in Game Mode.
+
