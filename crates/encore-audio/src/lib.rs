@@ -4,6 +4,8 @@ pub mod input;
 pub mod pitch_shift;
 pub mod playback;
 pub mod rt_drop;
+#[cfg(any(debug_assertions, test))]
+pub mod sim_room;
 pub mod video;
 pub mod voice;
 
