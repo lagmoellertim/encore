@@ -172,4 +172,6 @@ export interface GetSongsScenarioProps {
   loading?: boolean;
   /** Result ids whose download fails at a step, for the failure path: resultId → [step, message]. */
   failures?: Record<string, [string, string]>;
+  /** Plays mock sample (Previewing chip on card). */
+  samplePlaying?: boolean;
 }

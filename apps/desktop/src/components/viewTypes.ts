@@ -359,3 +359,107 @@ export type InspectZipResult = {
 	icon: string | null,
 	options: OptionSpec[],
 };
+
+// Get Songs (doc-33)
+export type StoreSort = 'newest' | 'views' | 'rating';
+
+export type StoreSource = {
+	id: string,
+	name: string,
+	sorts: StoreSort[],
+	readiness?: { ready: boolean; message?: string; progress?: number; action?: 'options' | 'retry' },
+};
+
+export type StoreVersion = {
+	resultId: string,
+	creator?: string,
+	edition?: string,
+	goldenNotes?: boolean,
+	rating?: number,
+	views?: number,
+};
+
+export type StoreSong = {
+	key: string,
+	sourceId: string,
+	sourceName: string,
+	title: string,
+	artist: string,
+	cover: string | null,
+	color: string,
+	genre?: string,
+	year?: number,
+	edition?: string,
+	goldenNotes?: boolean,
+	languages?: string[],
+	creator?: string,
+	rating?: number,
+	views?: number,
+	duet?: boolean,
+	durationMs?: number,
+	hasVideo?: boolean,
+	hasPreview: boolean,
+	versions: StoreVersion[],
+	inLibrary: string | null,
+};
+
+export type StoreShelfData = {
+	sort: StoreSort,
+	songs: StoreSong[],
+	total?: number,
+	more: boolean,
+	loading: boolean,
+	id?: string,
+	name?: string,
+	why?: string,
+	from?: string[],
+};
+
+export type DownloadJobState = 'waiting' | 'running' | 'done' | 'failed';
+
+export type DownloadJob = {
+	id: string,
+	song: StoreSong,
+	resultId: string,
+	state: DownloadJobState,
+	step: string,
+	fraction?: number,
+	message?: string,
+	warnings: string[],
+	songId?: string,
+};
+
+export type StoreStart =
+  | { view: 'discover' }
+  | { view: 'category'; shelfId: string }
+  | { view: 'search'; query: string }
+  | { view: 'downloads' };
+
+export interface GetSongsViewProps {
+  sources: StoreSource[];
+  shelves: StoreShelfData[];
+  searchResults?: StoreSong[] | null;
+  jobs: DownloadJob[];
+  previewPlaying?: boolean;
+  reduceMotion?: boolean;
+  still?: boolean;
+  cols?: number;
+  start?: StoreStart;
+  openVersions?: string | null;
+  loading?: boolean;
+  toasts?: { id: number | string; message: string }[];
+  onLoadMore?: (sort: StoreSort) => void;
+  onSearch?: (query: string) => void;
+  onLoadMoreResults?: () => void;
+  onFocusSong?: (song: StoreSong | null) => void;
+  onGet: (song: StoreSong, resultId?: string) => void;
+  onCancel: (id: string) => void;
+  onRetry: (id: string) => void;
+  onRemove: (id: string) => void;
+  onClearFinished: () => void;
+  onSing: (songId: string) => void;
+  onBack: () => void;
+  onOpenSettings: () => void;
+}
+
+

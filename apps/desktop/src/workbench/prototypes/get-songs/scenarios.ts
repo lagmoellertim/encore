@@ -146,6 +146,7 @@ const RICH = shelvesFor(ALL_FIELDS);
 
 export const GET_SONGS_SCENARIOS: Scenario<GetSongsScenarioProps>[] = [
   { id: 'usdb', label: 'USDB, signed in', props: scenario() },
+  { id: 'preview', label: 'Discover, sample playing', props: scenario({ samplePlaying: true }) },
   { id: 'downloading', label: 'Downloads running', props: scenario({ jobs: BUSY }) },
   { id: 'downloads', label: 'Downloads view', props: scenario({ jobs: BUSY, start: { view: 'downloads' } }) },
   { id: 'search', label: 'Search: "queen"', props: scenario({ start: { view: 'search', query: 'queen' } }) },
