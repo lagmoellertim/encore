@@ -293,9 +293,32 @@ impl Ramp {
     }
 }
 
+/// Maps a volume setting (0..=1, as the Settings slider shows it) to a linear bus gain.
+/// Loudness is heard on a log scale, so a linear slider barely changes until it nears 0;
+/// a cubic taper gives even steps by ear: 80% ≈ −6 dB, 50% ≈ −18 dB, 20% ≈ −42 dB, 0 is silent.
+#[inline]
+pub fn volume_to_gain(volume: f32) -> f32 {
+    volume.clamp(0.0, 1.0).powi(3)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volume_to_gain_is_a_monotonic_perceptual_taper() {
+        assert_eq!(volume_to_gain(0.0), 0.0);
+        assert_eq!(volume_to_gain(1.0), 1.0);
+        assert_eq!(volume_to_gain(1.5), 1.0);
+        assert_eq!(volume_to_gain(-0.2), 0.0);
+        let db = |v: f32| 20.0 * volume_to_gain(v).log10();
+        assert!((db(0.5) - -18.06).abs() < 0.1);
+        // Each 10% step is audible: at least 2.5 dB apart across the slider's range.
+        for step in 1..10 {
+            let (a, b) = (step as f32 / 10.0, (step + 1) as f32 / 10.0);
+            assert!(db(b) - db(a) > 2.5, "{a} -> {b}");
+        }
+    }
 
     #[test]
     fn test_soft_clip_continuous_and_monotonic() {

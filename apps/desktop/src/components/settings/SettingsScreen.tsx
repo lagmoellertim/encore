@@ -105,16 +105,16 @@ export function SettingsScreen() {
 
   const onChange = useCallback(
     (patch: Partial<SettingsPatch>) => {
-      const saving = (async () => {
+      return (async () => {
         try {
           await updateSettings(patch);
+          // Moving the UI sounds slider plays the focus sound at the new volume, so only once
+          // the engine has it: played earlier, it sounded at the old volume.
+          if ('ui_sfx_volume' in patch) gameSound.playNavigate();
         } catch (err) {
           addToast("Couldn't save that setting.", { type: 'error' });
         }
       })();
-      // Moving the UI sounds slider plays the focus sound at the new volume
-      if ('ui_sfx_volume' in patch) gameSound.playNavigate();
-      return saving;
     },
     [updateSettings, addToast]
   );

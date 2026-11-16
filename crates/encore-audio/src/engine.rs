@@ -2521,8 +2521,9 @@ impl EngineInner {
 
             // --- B. Preview Bus ---
             let cur_preview_gain = mixer.preview_ramp.as_mut().unwrap().next();
-            let prev_l = mixer.preview_buf[i * 2] * cur_preview_gain;
-            let prev_r = mixer.preview_buf[i * 2 + 1] * cur_preview_gain;
+            // Previews are music too: the music volume turns them down along with songs.
+            let prev_l = mixer.preview_buf[i * 2] * cur_preview_gain * cur_music_gain;
+            let prev_r = mixer.preview_buf[i * 2 + 1] * cur_preview_gain * cur_music_gain;
 
             // --- C. SFX Bus ---
             let cur_sfx_gain = mixer.sfx_ramp.as_mut().unwrap().next();
@@ -3853,6 +3854,28 @@ mod tests {
 
         engine.preview_stop();
         assert_eq!(engine.preview_position_ms(), None);
+    }
+
+    #[test]
+    fn test_preview_follows_the_music_volume() {
+        let engine = AudioEngine::new_offline(44100, None);
+        engine.preview_play(fixture_path(), None, Some(1000.0), None, None).unwrap();
+        let rms = |engine: &AudioEngine| {
+            // 200 ms, of which the last 100 ms are measured (past any ramp).
+            let mut buf = vec![0.0f32; 8820 * 2];
+            engine.inner.render_at(&mut buf, None);
+            let tail = &buf[8820..];
+            (tail.iter().map(|v| v * v).sum::<f32>() / tail.len() as f32).sqrt()
+        };
+        let full = rms(&engine);
+        assert!(full > 1e-3, "preview is audible at full music volume: {full}");
+
+        engine.set_music_gain(0.25);
+        let quarter = rms(&engine);
+        assert!((quarter / full - 0.25).abs() < 0.08, "music gain 0.25 scales the preview: {}", quarter / full);
+
+        engine.set_music_gain(0.0);
+        assert!(rms(&engine) < 1e-6, "music volume 0 silences the preview");
     }
 
     #[test]

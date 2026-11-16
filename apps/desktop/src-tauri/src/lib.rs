@@ -46,8 +46,8 @@ pub fn run() {
 
     let audio_engine = encore_audio::AudioEngine::new(Some(data_dir))
         .expect("error initializing AudioEngine");
-    audio_engine.set_ui_sound_config(Some(initial_settings.ui_sfx_volume));
-    audio_engine.set_music_gain(initial_settings.music_volume);
+    audio_engine.set_ui_sound_config(Some(encore_audio::volume_to_gain(initial_settings.ui_sfx_volume)));
+    audio_engine.set_music_gain(encore_audio::volume_to_gain(initial_settings.music_volume));
 
     let mic_registry = mics::MicRegistry::new(store.clone());
 

@@ -25,15 +25,16 @@ pub async fn settings_update(
         .map_err(AppError::invalid_argument)?;
 
     // Apply audio engine bus adjustments
-    if patch.ui_sfx_volume.is_some() {
+    // Volumes are slider positions; the engine takes linear gains (see `volume_to_gain`).
+    if let Some(vol) = patch.ui_sfx_volume {
         state
             .audio_engine
-            .set_ui_sound_config(patch.ui_sfx_volume);
+            .set_ui_sound_config(Some(encore_audio::volume_to_gain(vol)));
     }
     if let Some(vol) = patch.music_volume {
-        // The music bus only. Setting the master as well squared the music level during a song,
-        // turned UI sounds down with it, and undid a muted run (ENCORE_MUTE).
-        state.audio_engine.set_music_gain(vol);
+        // The music bus only (songs and previews). Setting the master as well squared the music
+        // level during a song, turned UI sounds down with it, and undid a muted run (ENCORE_MUTE).
+        state.audio_engine.set_music_gain(encore_audio::volume_to_gain(vol));
     }
     if let Some(mode) = patch.window_mode {
         crate::window::apply_window_mode(&app, mode);
