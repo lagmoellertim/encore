@@ -25,7 +25,10 @@ pub fn load_saved_library_paths(store: &encore_store::Store) -> Vec<PathBuf> {
     if let Ok(dir) = std::env::var("ENCORE_LIBRARY_DIR") {
         let trimmed = dir.trim();
         if !trimmed.is_empty() {
-            return vec![PathBuf::from(trimmed)];
+            let p = PathBuf::from(trimmed);
+            let now = chrono::Utc::now().timestamp();
+            let _ = store.add_library_folder(&p.to_string_lossy(), now);
+            return vec![p];
         }
     }
 

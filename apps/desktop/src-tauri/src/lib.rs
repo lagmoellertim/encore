@@ -47,7 +47,17 @@ pub fn run() {
         data_root: data_dir.join("plugin-data"),
         cache_root: cache_dir.to_path_buf(),
     };
-    let plugin_host = Arc::new(encore_plugins::PluginHost::new(plugin_paths, store.clone()));
+    let plugin_host = Arc::new(encore_plugins::PluginHost::new(plugin_paths.clone(), store.clone()));
+    let source_manager = Arc::new(encore_plugins::SourceManager::new(
+        (*plugin_host).clone(),
+        store.clone(),
+        &plugin_paths.cache_root,
+    ));
+    let download_manager = Arc::new(encore_plugins::DownloadManager::new(
+        (*plugin_host).clone(),
+        store.clone(),
+        plugin_paths.cache_root.clone(),
+    ));
 
     let initial_settings = store.get_settings().unwrap_or_default();
 
@@ -74,8 +84,13 @@ pub fn run() {
         sing_session: Arc::new(parking_lot::Mutex::new(None)),
         session_results: Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new())),
         plugin_host: Arc::clone(&plugin_host),
+        source_manager: Arc::clone(&source_manager),
+        download_manager: Arc::clone(&download_manager),
+        store_songs_cache: Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new())),
     };
     let mut plugin_changes = plugin_host.subscribe_changes();
+    let mut dl_changes = download_manager.subscribe_downloads_changed();
+    let mut song_added_rx = download_manager.subscribe_song_added();
 
     let is_headless = window::is_headless();
     #[cfg(debug_assertions)]
@@ -143,14 +158,72 @@ pub fn run() {
                 commands::library::run_background_scan(bg_handle).await;
             });
 
-            // A plugin's process started, crashed or stopped: send the list again so Settings shows its state.
+            // A plugin's process started, crashed or stopped: send the list again so Settings shows its state,
+            // and emit store_sources_changed if ready sources changed.
             let changes_handle = handle.clone();
             tauri::async_runtime::spawn(async move {
                 use tokio::sync::broadcast::error::RecvError;
                 while let Ok(_) | Err(RecvError::Lagged(_)) = plugin_changes.recv().await {
                     let state = changes_handle.state::<state::AppState>();
                     commands::plugins::emit_plugins_changed(&changes_handle, &state);
+                    commands::store::emit_store_sources_changed(&changes_handle, &state);
                 }
+            });
+
+            // Rate-limited downloads_changed event (at most 10 per second)
+            let dl_handle = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                let mut ticker = tokio::time::interval(std::time::Duration::from_millis(100));
+                ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                let mut last_emit = tokio::time::Instant::now() - std::time::Duration::from_secs(1);
+                let mut pending_jobs: Option<Vec<encore_plugins::DownloadJob>> = None;
+                let min_interval = std::time::Duration::from_millis(100);
+
+                loop {
+                    tokio::select! {
+                        recv_res = dl_changes.recv() => {
+                            match recv_res {
+                                Ok(jobs) => {
+                                    let now = tokio::time::Instant::now();
+                                    if now.duration_since(last_emit) >= min_interval {
+                                        last_emit = now;
+                                        pending_jobs = None;
+                                        commands::store::emit_downloads_changed(&dl_handle, jobs);
+                                    } else {
+                                        pending_jobs = Some(jobs);
+                                    }
+                                }
+                                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                            }
+                        }
+                        _ = ticker.tick() => {
+                            if let Some(jobs) = pending_jobs.take() {
+                                last_emit = tokio::time::Instant::now();
+                                commands::store::emit_downloads_changed(&dl_handle, jobs);
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Song added event forwarding
+            let sa_handle = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                while let Ok(event) = song_added_rx.recv().await {
+                    let _ = (commands::store::SongAddedEvent {
+                        song_id: event.song_id,
+                        title: event.title,
+                    })
+                    .emit(&sa_handle);
+                }
+            });
+
+            // Ensure enabled song sources are started on boot
+            let startup_store = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                let state = startup_store.state::<state::AppState>();
+                commands::store::ensure_sources_started(&startup_store, &state).await;
             });
 
             window::apply_window_mode(app.handle(), initial_settings.window_mode);

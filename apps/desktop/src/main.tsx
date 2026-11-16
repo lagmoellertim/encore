@@ -7,7 +7,7 @@ import './index.css';
 import { InputRouter } from './input';
 import { FocusProvider } from './focus';
 import { FocusContractTest } from './focus/FocusContractTest';
-import { events } from './ipc';
+import { commands, events } from './ipc';
 import { getMediaUrlSync } from './services/api';
 import { setMediaUrlResolver } from './lib/mediaUrl';
 
@@ -29,6 +29,7 @@ if (isTauri()) {
 
 if (typeof window !== 'undefined') {
   (window as any).__events = events;
+  (window as any).__commands = commands;
 }
 
 // Webview console and error forwarding to backend stderr

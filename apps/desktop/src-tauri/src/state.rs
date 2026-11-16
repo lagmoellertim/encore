@@ -15,4 +15,24 @@ pub struct AppState {
     pub sing_session: Arc<parking_lot::Mutex<Option<SingSession>>>,
     pub session_results: Arc<parking_lot::Mutex<std::collections::HashMap<String, crate::singing::SingSessionResult>>>,
     pub plugin_host: Arc<encore_plugins::PluginHost>,
+    pub source_manager: Arc<encore_plugins::SourceManager>,
+    pub download_manager: Arc<encore_plugins::DownloadManager>,
+    pub store_songs_cache: Arc<parking_lot::Mutex<std::collections::HashMap<(String, String), encore_plugins::StoreSong>>>,
+}
+
+impl AppState {
+    pub fn cache_store_songs(&self, songs: &[encore_plugins::StoreSong]) {
+        let mut guard = self.store_songs_cache.lock();
+        for s in songs {
+            for v in &s.versions {
+                guard.insert((s.source_id.clone(), v.result_id.clone()), s.clone());
+            }
+            guard.insert((s.source_id.clone(), s.key.clone()), s.clone());
+        }
+    }
+
+    pub fn find_cached_song(&self, source_id: &str, result_id: &str) -> Option<encore_plugins::StoreSong> {
+        let guard = self.store_songs_cache.lock();
+        guard.get(&(source_id.to_string(), result_id.to_string())).cloned()
+    }
 }

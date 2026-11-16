@@ -80,6 +80,16 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::plugins::plugins_options_set,
             commands::plugins::plugins_open_folder,
             commands::plugins::plugins_pick_zip,
+            commands::store::store_sources,
+            commands::store::store_shelf,
+            commands::store::store_search,
+            commands::store::store_preview_play,
+            commands::store::downloads_start,
+            commands::store::downloads_cancel,
+            commands::store::downloads_retry,
+            commands::store::downloads_remove,
+            commands::store::downloads_clear_finished,
+            commands::store::downloads_list,
         ])
         .events(tauri_specta::collect_events![
             crate::mics::MicPitchEvent,
@@ -97,6 +107,10 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::gamepad::PadInputEvent,
             crate::gamepad::PadDevicesEvent,
             commands::plugins::PluginsChangedEvent,
+            commands::store::StoreSourcesChangedEvent,
+            commands::store::StoreCoversEvent,
+            commands::store::DownloadsChangedEvent,
+            commands::store::SongAddedEvent,
         ])
 }
 

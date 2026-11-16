@@ -112,9 +112,28 @@ impl DownloadManagerInner {
 
                 let worker_inner = Arc::clone(self);
                 let worker_job_id = job_id.clone();
-                let handle = tokio::spawn(async move {
-                    run_download_job(worker_inner, worker_job_id).await;
-                });
+                let handle = if let Ok(rt) = tokio::runtime::Handle::try_current() {
+                    rt.spawn(async move {
+                        run_download_job(worker_inner, worker_job_id).await;
+                    })
+                } else {
+                    let (tx, rx) = tokio::sync::oneshot::channel();
+                    std::thread::spawn(move || {
+                        if let Ok(rt) = tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+                            rt.block_on(async {
+                                let task = tokio::spawn(async move {
+                                    run_download_job(worker_inner, worker_job_id).await;
+                                });
+                                let _ = tx.send(task);
+                            });
+                        }
+                    });
+                    if let Ok(task) = rx.blocking_recv() {
+                        task
+                    } else {
+                        continue;
+                    }
+                };
 
                 self.active_tasks.lock().insert(job_id, handle);
             } else {
@@ -778,7 +797,20 @@ fn add_to_library(
     source_id: &str,
     result_id: &str,
 ) -> Result<(String, String), String> {
-    let folders = store.get_library_folders().map_err(|e| e.to_string())?;
+    let mut folders = store.get_library_folders().map_err(|e| e.to_string())?;
+    #[cfg(debug_assertions)]
+    if folders.is_empty() {
+        if let Ok(dir) = std::env::var("ENCORE_LIBRARY_DIR") {
+            let trimmed = dir.trim();
+            if !trimmed.is_empty() {
+                let now = chrono::Utc::now().timestamp();
+                let _ = store.add_library_folder(trimmed, now);
+                if let Ok(f) = store.get_library_folders() {
+                    folders = f;
+                }
+            }
+        }
+    }
     if folders.is_empty() {
         return Err("No library folder configured".to_string());
     }
