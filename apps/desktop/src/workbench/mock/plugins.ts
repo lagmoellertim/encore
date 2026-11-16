@@ -198,7 +198,19 @@ export function usePluginMock(data: PluginMockData = PLUGIN_MOCK): PluginsSectio
     onSetPluginOptions: async (id, change) => {
       log('plugins_options_set', id, change);
       setValues((vs) => ({ ...vs, [id]: { ...(vs[id] ?? {}), ...change } }));
-      return change.password === 'wrong' ? { key: 'password', message: 'Wrong username or password' } : null;
+      if (change.password === 'wrong') {
+        return { key: 'password', message: 'Wrong username or password' };
+      }
+      setPlugins((ps) =>
+        ps.map((p) => {
+          if (p.id !== id) return p;
+          if (p.readiness && !p.readiness.ready) {
+            return { ...p, readiness: { ready: true } };
+          }
+          return p;
+        })
+      );
+      return null;
     },
     onRemovePlugin: async (id) => {
       log('plugins_remove', id);

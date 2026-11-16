@@ -337,6 +337,13 @@ export type OptionsError = {
 
 export type PluginStatus = "off" | "ready" | "running" | "unavailable" | "error";
 
+export type PluginReadiness = {
+	ready: boolean,
+	message?: string | null,
+	progress?: number | null,
+	action?: string | null,
+};
+
 export type PluginInfo = {
 	id: string,
 	name: string,
@@ -346,6 +353,7 @@ export type PluginInfo = {
 	icon?: string | null,
 	state: PluginStatus,
 	message?: string | null,
+	readiness?: PluginReadiness | null,
 	target?: string | null,
 	options: OptionSpec[],
 };
