@@ -72,4 +72,8 @@
 # - github.token    → use GITHUB_TOKEN env var instead
 
 export:
-    auto: true
+  auto: true
+repos:
+  primary: "."
+  additional:
+    - "../usdb-plugin"
