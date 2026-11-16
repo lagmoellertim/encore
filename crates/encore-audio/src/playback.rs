@@ -334,20 +334,11 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
     }
 
     // For compressed formats (MP3, OGG, FLAC)
-    let cursor = std::io::Cursor::new(file_bytes);
-    let mss = MediaSourceStream::new(Box::new(cursor), Default::default());
-
-    let mut hint = Hint::new();
-    if let Some(ext) = path_ref.extension().and_then(|e| e.to_str()) {
-        hint.with_extension(ext);
-    }
-
-    let format_opts = FormatOptions::default();
-    let metadata_opts = MetadataOptions::default();
-
-    let probed = symphonia::default::get_probe()
-        .format(&hint, mss, &format_opts, &metadata_opts)
-        .with_context(|| format!("Failed to probe audio format: {:?}", path_ref))?;
+    let head = file_bytes[..file_bytes.len().min(SIGNATURE_LEN)].to_vec();
+    let bytes: Arc<[u8]> = file_bytes.into();
+    let probed = probe_audio(path_ref, &head, || {
+        Ok(MediaSourceStream::new(Box::new(std::io::Cursor::new(Arc::clone(&bytes))), Default::default()))
+    })?;
 
     let mut format = probed.format;
     let track = format
@@ -358,7 +349,7 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
 
     let track_id = track.id;
     let sample_rate = track.codec_params.sample_rate.unwrap_or(44100);
-    let channels = track.codec_params.channels.map(|c| c.count() as u16).unwrap_or(2);
+    let mut channels = track.codec_params.channels.map(|c| c.count() as u16).unwrap_or(2);
     let estimated_frames = track.codec_params.n_frames.unwrap_or(sample_rate as u64 * 300) as usize;
 
     let dec_opts = DecoderOptions::default();
@@ -391,6 +382,7 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
         if let Ok(decoded) = decoder.decode(&packet) {
             if sample_buf.is_none() {
                 let spec = *decoded.spec();
+                channels = spec.channels.count() as u16;
                 let duration = decoded.capacity() as u64;
                 sample_buf = Some(SampleBuffer::<f32>::new(duration, spec));
             }
@@ -526,6 +518,42 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
     })
 }
 
+/// How many leading bytes tell the containers apart: an MP4's `ftyp` sits at byte 4.
+const SIGNATURE_LEN: usize = 16;
+
+/// Whether the first bytes of a file look like an audio container or an MPEG frame. Random bytes
+/// don't, and symphonia's mp3 reader logs junk for every frame it scans in them, so they're refused
+/// before the probe runs.
+fn has_audio_signature(head: &[u8]) -> bool {
+    head.starts_with(b"RIFF")
+        || head.starts_with(b"OggS")
+        || head.starts_with(b"fLaC")
+        || head.starts_with(b"ID3")
+        || head.get(4..8) == Some(b"ftyp")
+        || matches!(head, [0xFF, second, ..] if second & 0xE0 == 0xE0)
+}
+
+fn read_signature(path: &Path) -> Result<Vec<u8>> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).with_context(|| format!("Failed to open audio file: {:?}", path))?;
+    let mut head = Vec::with_capacity(SIGNATURE_LEN);
+    file.take(SIGNATURE_LEN as u64).read_to_end(&mut head)?;
+    Ok(head)
+}
+
+/// Probes a file's format from its content, never from its name: USDB serves AAC in MP4 under a
+/// `.mp3` name (doc-33 decision 27), and a name-based hint makes the mp3 reader take such a file and
+/// log junk for every frame. `head` is the file's first bytes, checked before the probe.
+fn probe_audio<F>(path: &Path, head: &[u8], open: F) -> Result<symphonia::core::probe::ProbeResult>
+where
+    F: FnOnce() -> Result<MediaSourceStream>,
+{
+    anyhow::ensure!(has_audio_signature(head), "Not an audio file: {:?}", path);
+    symphonia::default::get_probe()
+        .format(&Hint::new(), open()?, &FormatOptions::default(), &MetadataOptions::default())
+        .with_context(|| format!("Failed to probe audio format: {:?}", path))
+}
+
 /// Decodes an entire audio file into interleaved stereo f32 samples.
 pub fn decode_all_interleaved<P: AsRef<Path>>(path: P) -> Result<(u32, Vec<f32>)> {
     let path_ref = path.as_ref();
@@ -536,20 +564,11 @@ pub fn decode_all_interleaved<P: AsRef<Path>>(path: P) -> Result<(u32, Vec<f32>)
         return Ok((sample_rate, decoded));
     }
 
-    let cursor = std::io::Cursor::new(file_bytes);
-    let mss = MediaSourceStream::new(Box::new(cursor), Default::default());
-
-    let mut hint = Hint::new();
-    if let Some(ext) = path_ref.extension().and_then(|e| e.to_str()) {
-        hint.with_extension(ext);
-    }
-
-    let format_opts = FormatOptions::default();
-    let metadata_opts = MetadataOptions::default();
-
-    let probed = symphonia::default::get_probe()
-        .format(&hint, mss, &format_opts, &metadata_opts)
-        .with_context(|| format!("Failed to probe audio format: {:?}", path_ref))?;
+    let head = file_bytes[..file_bytes.len().min(SIGNATURE_LEN)].to_vec();
+    let bytes: Arc<[u8]> = file_bytes.into();
+    let probed = probe_audio(path_ref, &head, || {
+        Ok(MediaSourceStream::new(Box::new(std::io::Cursor::new(Arc::clone(&bytes))), Default::default()))
+    })?;
 
     let mut format = probed.format;
     let track = format
@@ -560,7 +579,7 @@ pub fn decode_all_interleaved<P: AsRef<Path>>(path: P) -> Result<(u32, Vec<f32>)
 
     let track_id = track.id;
     let sample_rate = track.codec_params.sample_rate.unwrap_or(44100);
-    let channels = track.codec_params.channels.map(|c| c.count() as u16).unwrap_or(2);
+    let mut channels = track.codec_params.channels.map(|c| c.count() as u16).unwrap_or(2);
 
     let dec_opts = DecoderOptions::default();
     let mut decoder = symphonia::default::get_codecs()
@@ -587,6 +606,7 @@ pub fn decode_all_interleaved<P: AsRef<Path>>(path: P) -> Result<(u32, Vec<f32>)
         if let Ok(decoded) = decoder.decode(&packet) {
             if sample_buf.is_none() {
                 let spec = *decoded.spec();
+                channels = spec.channels.count() as u16;
                 let duration = decoded.capacity() as u64;
                 sample_buf = Some(SampleBuffer::<f32>::new(duration, spec));
             }
@@ -627,19 +647,12 @@ pub fn open_preview_stream<P: AsRef<Path>>(
     cancel: Arc<AtomicBool>,
 ) -> Result<(StreamingAudio, usize)> {
     let path_ref = path.as_ref();
-    let file = std::fs::File::open(path_ref)
-        .with_context(|| format!("Failed to open audio file: {:?}", path_ref))?;
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
-
-    let mut hint = Hint::new();
-    if let Some(ext) = path_ref.extension().and_then(|e| e.to_str()) {
-        hint.with_extension(ext);
-    }
-
-    let mut format = symphonia::default::get_probe()
-        .format(&hint, mss, &FormatOptions::default(), &MetadataOptions::default())
-        .with_context(|| format!("Failed to probe audio format: {:?}", path_ref))?
-        .format;
+    let head = read_signature(path_ref)?;
+    let mut format = probe_audio(path_ref, &head, || {
+        let file = std::fs::File::open(path_ref).with_context(|| format!("Failed to open audio file: {:?}", path_ref))?;
+        Ok(MediaSourceStream::new(Box::new(file), Default::default()))
+    })?
+    .format;
     let track = format
         .tracks()
         .iter()
@@ -651,7 +664,6 @@ pub fn open_preview_stream<P: AsRef<Path>>(
         .codec_params
         .sample_rate
         .ok_or_else(|| anyhow::anyhow!("Unknown sample rate in {:?}", path_ref))?;
-    let channels = track.codec_params.channels.map(|c| c.count()).unwrap_or(2);
     let file_frames = track.codec_params.n_frames.map(|n| n as usize);
 
     let mut decoder = symphonia::default::get_codecs()
@@ -696,6 +708,7 @@ pub fn open_preview_stream<P: AsRef<Path>>(
                 let Ok(decoded) = decoder.decode(&packet) else {
                     continue;
                 };
+                let channels = decoded.spec().channels.count();
                 let buf = sample_buf
                     .get_or_insert_with(|| SampleBuffer::new(decoded.capacity() as u64, *decoded.spec()));
                 buf.copy_interleaved_ref(decoded);

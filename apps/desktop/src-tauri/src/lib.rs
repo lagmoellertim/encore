@@ -52,20 +52,24 @@ fn open_app_log(logs_root: &std::path::Path) -> Option<AppLogFile> {
     Some(AppLogFile(Arc::new(Mutex::new(file))))
 }
 
+/// The log filter when RUST_LOG is unset. symphonia logs every junk byte of a file it misreads at
+/// warn or info, so it's held to errors: one bad sample can't flood the log.
+fn default_log_filter() -> &'static str {
+    #[cfg(debug_assertions)]
+    return "info,encore=debug,webview=debug,symphonia=error";
+    #[cfg(not(debug_assertions))]
+    return "info,symphonia=error";
+}
+
 /// Sets up tracing: stderr (as before, the dev harness reads it) and the app log file.
 fn init_logging(logs_root: &std::path::Path) {
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
     use tracing_subscriber::Layer;
 
-    #[cfg(debug_assertions)]
-    let default_filter = "info,encore=debug,webview=debug";
-    #[cfg(not(debug_assertions))]
-    let default_filter = "info";
-
     let make_filter = || {
         tracing_subscriber::EnvFilter::try_from_default_env()
-            .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default_filter))
+            .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default_log_filter()))
     };
     let stderr_layer = tracing_subscriber::fmt::layer()
         .with_writer(std::io::stderr)
@@ -319,4 +323,46 @@ pub fn run() {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod log_filter_tests {
+    use super::default_log_filter;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone)]
+    struct Shared(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Shared {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn default_filter_keeps_symphonia_warnings_out_of_the_log() {
+        let written = Shared(Arc::new(Mutex::new(Vec::new())));
+        let writer = written.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .with_env_filter(tracing_subscriber::EnvFilter::new(default_log_filter()))
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::warn!(target: "symphonia_bundle_mp3::demuxer", "skipping junk at 3116 bytes");
+            tracing::info!(target: "symphonia_core::probe", "found the format marker");
+            tracing::error!(target: "symphonia_format_isomp4", "a real error");
+            tracing::info!(target: "encore_audio::playback", "kept line");
+        });
+        let text = String::from_utf8(written.0.lock().unwrap().clone()).unwrap();
+        assert!(!text.contains("skipping junk"), "symphonia warnings reached the log: {text}");
+        assert!(!text.contains("found the format marker"), "symphonia info reached the log: {text}");
+        assert!(text.contains("a real error"), "symphonia errors must still be logged: {text}");
+        assert!(text.contains("kept line"), "the app's own info must still be logged: {text}");
+    }
 }
