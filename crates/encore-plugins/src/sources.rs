@@ -49,6 +49,7 @@ pub struct SourceManager {
     host: PluginHost,
     store: encore_store::Store,
     covers: CoverManager,
+    sample_urls: std::sync::Arc<parking_lot::Mutex<std::collections::HashMap<(String, String), String>>>,
 }
 
 impl SourceManager {
@@ -57,6 +58,7 @@ impl SourceManager {
             host,
             store,
             covers: CoverManager::new(cache_root),
+            sample_urls: std::sync::Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new())),
         }
     }
 
@@ -70,6 +72,14 @@ impl SourceManager {
 
     pub fn covers(&self) -> &CoverManager {
         &self.covers
+    }
+
+    pub fn get_sample_url(&self, source_id: &str, result_id: &str) -> Option<String> {
+        self.sample_urls.lock().get(&(source_id.to_string(), result_id.to_string())).cloned()
+    }
+
+    pub fn record_sample_url(&self, source_id: &str, result_id: &str, url: &str) {
+        self.sample_urls.lock().insert((source_id.to_string(), result_id.to_string()), url.to_string());
     }
 
     /// List all currently ready song source plugins with their sorts.
@@ -187,6 +197,11 @@ impl SourceManager {
         let mut per_source_songs = Vec::new();
 
         for (src_id, src_name, sr) in &successful {
+            for r in &sr.results {
+                if let Some(ref p) = r.preview {
+                    self.sample_urls.lock().insert((src_id.clone(), r.id.clone()), p.clone());
+                }
+            }
             if sr.next_cursor.is_some() {
                 any_more = true;
                 if successful.len() == 1 {

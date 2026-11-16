@@ -332,9 +332,34 @@ impl PluginRegistry {
         }
 
         // 4. In debug builds, include echo and fake-source plugins if ENCORE_FAKE_PLUGINS=1
+        //    or ONLY fake-source if ENCORE_FAKE_SOURCES=1
         #[cfg(debug_assertions)]
         {
-            if std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1") {
+            if std::env::var("ENCORE_FAKE_SOURCES").as_deref() == Ok("1") {
+                results.clear();
+                if let Ok(fake_manifest) = Manifest::parse(crate::FAKE_SOURCE_MANIFEST_TOML) {
+                    let fake_info = PluginInfo {
+                        id: fake_manifest.plugin.id.clone(),
+                        name: fake_manifest.plugin.name.clone(),
+                        version: fake_manifest.plugin.version.to_string(),
+                        description: fake_manifest.plugin.description.clone(),
+                        homepage: fake_manifest.plugin.homepage.clone(),
+                        icon: None,
+                        state: PluginStatus::Ready,
+                        message: None,
+                        readiness: Some(crate::protocol::PluginReadiness {
+                            ready: false,
+                            message: Some("Starting fake source".to_string()),
+                            progress: None,
+                            action: None,
+                        }),
+                        target: Some("default".to_string()),
+                        source: fake_manifest.source.clone(),
+                        options: fake_manifest.options.clone(),
+                    };
+                    results.push(fake_info);
+                }
+            } else if std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1") {
                 if let Ok(echo_manifest) = Manifest::parse(crate::ECHO_MANIFEST_TOML) {
                     let echo_info = PluginInfo {
                         id: echo_manifest.plugin.id.clone(),
@@ -485,6 +510,13 @@ impl PluginRegistry {
         {
             if id == "echo" && std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1") {
                 return Manifest::parse(crate::ECHO_MANIFEST_TOML)
+                    .map_err(|e| OptionsError::general(e.to_string()));
+            }
+            if id == "fake-source"
+                && (std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1")
+                    || std::env::var("ENCORE_FAKE_SOURCES").as_deref() == Ok("1"))
+            {
+                return Manifest::parse(crate::FAKE_SOURCE_MANIFEST_TOML)
                     .map_err(|e| OptionsError::general(e.to_string()));
             }
         }

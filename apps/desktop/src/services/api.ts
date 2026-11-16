@@ -1,7 +1,22 @@
 import { useEffect } from 'react';
 import { isTauri, convertFileSrc } from '@tauri-apps/api/core';
 import { commands, events, unwrap } from '../ipc';
-import type { InspectZipResult, OptionsError, PluginInfo, PluginsChangedEvent, Value as PluginValue } from '../ipc';
+import type {
+  DownloadJob,
+  DownloadsChangedEvent,
+  InspectZipResult,
+  OptionsError,
+  PluginInfo,
+  PluginsChangedEvent,
+  SongAddedEvent,
+  SourceInfo,
+  StoreCoversEvent,
+  StoreSearchResult,
+  StoreShelfData,
+  StoreSong,
+  StoreSourcesChangedEvent,
+  Value as PluginValue,
+} from '../ipc';
 import {
   Song,
   SongSummary,
@@ -1048,6 +1063,77 @@ export async function pluginsOpenFolder(): Promise<void> {
 export async function listenPluginsChanged(callback: (event: PluginsChangedEvent) => void): Promise<() => void> {
   if (isTauri()) {
     return await events.pluginsChanged.listen((e) => callback(e.payload));
+  }
+  return () => {};
+}
+
+export async function storeSources(): Promise<SourceInfo[]> {
+  if (!isTauri()) return [];
+  return await unwrap(commands.storeSources());
+}
+
+export async function storeShelf(sort: string, cursor?: string | null): Promise<StoreShelfData> {
+  return await unwrap(commands.storeShelf(sort, cursor ?? null));
+}
+
+export async function storeSearch(query: string, cursor?: string | null): Promise<StoreSearchResult> {
+  return await unwrap(commands.storeSearch(query, cursor ?? null));
+}
+
+export async function storePreviewPlay(sourceId: string, resultId: string): Promise<void> {
+  if (!isTauri()) return;
+  await unwrap(commands.storePreviewPlay(sourceId, resultId));
+}
+
+export async function downloadsStart(sourceId: string, resultId: string): Promise<string> {
+  return await unwrap(commands.downloadsStart(sourceId, resultId));
+}
+
+export async function downloadsCancel(id: string): Promise<boolean> {
+  return await unwrap(commands.downloadsCancel(id));
+}
+
+export async function downloadsRetry(id: string): Promise<boolean> {
+  return await unwrap(commands.downloadsRetry(id));
+}
+
+export async function downloadsRemove(id: string): Promise<boolean> {
+  return await unwrap(commands.downloadsRemove(id));
+}
+
+export async function downloadsClearFinished(): Promise<void> {
+  await unwrap(commands.downloadsClearFinished());
+}
+
+export async function downloadsList(): Promise<DownloadJob[]> {
+  if (!isTauri()) return [];
+  return await unwrap(commands.downloadsList());
+}
+
+export async function listenStoreSourcesChanged(callback: (event: StoreSourcesChangedEvent) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.storeSourcesChanged.listen((e) => callback(e.payload));
+  }
+  return () => {};
+}
+
+export async function listenStoreCovers(callback: (event: StoreCoversEvent) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.storeCovers.listen((e) => callback(e.payload));
+  }
+  return () => {};
+}
+
+export async function listenDownloadsChanged(callback: (event: DownloadsChangedEvent) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.downloadsChanged.listen((e) => callback(e.payload));
+  }
+  return () => {};
+}
+
+export async function listenSongAdded(callback: (event: SongAddedEvent) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.songAdded.listen((e) => callback(e.payload));
   }
   return () => {};
 }

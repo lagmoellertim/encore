@@ -328,6 +328,13 @@ impl PluginHost {
         Ok(())
     }
 
+    /// Ensure a plugin process is started and has finished initialization.
+    pub async fn ensure_started(&self, id: &str) -> Result<(), PluginError> {
+        let proc = self.get_or_create_process(id)?;
+        proc.ensure_started().await?;
+        Ok(())
+    }
+
     /// Dispatch a JSON-RPC request to a plugin. Spawns the child process if not already running.
     pub async fn request(
         &self,
@@ -480,7 +487,10 @@ impl PluginHost {
         }
 
         #[cfg(debug_assertions)]
-        if id.starts_with("fake-source") && std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1") {
+        if id.starts_with("fake-source")
+            && (std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1")
+                || std::env::var("ENCORE_FAKE_SOURCES").as_deref() == Ok("1"))
+        {
             let manifest = Manifest::parse(crate::FAKE_SOURCE_MANIFEST_TOML)
                 .map_err(|e| PluginError::Unavailable(e.to_string()))?;
             let plugin_dir = self.registry.paths().plugins_root.join(id);

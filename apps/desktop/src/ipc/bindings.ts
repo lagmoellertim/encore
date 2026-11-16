@@ -83,11 +83,22 @@ export const commands = {
 	pluginsOpenFolder: () => typedError<null, AppError>(__TAURI_INVOKE("plugins_open_folder")),
 	/**  Install plugin: the system file dialog, filtered to zips (doc-32). None when cancelled. */
 	pluginsPickZip: () => typedError<string | null, AppError>(__TAURI_INVOKE("plugins_pick_zip")),
+	storeSources: () => typedError<SourceInfo[], AppError>(__TAURI_INVOKE("store_sources")),
+	storeShelf: (sort: string, cursor: string | null) => typedError<StoreShelfData, AppError>(__TAURI_INVOKE("store_shelf", { sort, cursor })),
+	storeSearch: (query: string, cursor: string | null) => typedError<StoreSearchResult, AppError>(__TAURI_INVOKE("store_search", { query, cursor })),
+	storePreviewPlay: (sourceId: string, resultId: string) => typedError<null, AppError>(__TAURI_INVOKE("store_preview_play", { sourceId, resultId })),
+	downloadsStart: (sourceId: string, resultId: string) => typedError<string, AppError>(__TAURI_INVOKE("downloads_start", { sourceId, resultId })),
+	downloadsCancel: (id: string) => typedError<boolean, AppError>(__TAURI_INVOKE("downloads_cancel", { id })),
+	downloadsRetry: (id: string) => typedError<boolean, AppError>(__TAURI_INVOKE("downloads_retry", { id })),
+	downloadsRemove: (id: string) => typedError<boolean, AppError>(__TAURI_INVOKE("downloads_remove", { id })),
+	downloadsClearFinished: () => typedError<null, AppError>(__TAURI_INVOKE("downloads_clear_finished")),
+	downloadsList: () => typedError<DownloadJob[], AppError>(__TAURI_INVOKE("downloads_list")),
 };
 
 /** Events */
 export const events = {
 	audioOutputState: makeEvent<AudioOutputStateEvent, AudioOutputStateEvent>("audio_output_state"),
+	downloadsChanged: makeEvent<DownloadsChangedEvent, DownloadsChangedEvent>("downloads_changed"),
 	latencyCalibrationClick: makeEvent<LatencyCalibrationClickEvent, LatencyCalibrationClickEvent>("latency_calibration_click"),
 	latencyCalibrationResult: makeEvent<LatencyCalibrationResultEvent, LatencyCalibrationResultEvent>("latency_calibration_result"),
 	libraryScanProgress: makeEvent<LibraryScanProgressEvent, LibraryScanProgressEvent>("library_scan_progress"),
@@ -102,6 +113,9 @@ export const events = {
 	singFrame: makeEvent<SingFrameEvent, SingFrameEvent>("sing_frame"),
 	singLineEnd: makeEvent<SingLineEndEvent, SingLineEndEvent>("sing_line_end"),
 	singScore: makeEvent<SingScoreEvent, SingScoreEvent>("sing_score"),
+	songAdded: makeEvent<SongAddedEvent, SongAddedEvent>("song_added"),
+	storeCovers: makeEvent<StoreCoversEvent, StoreCoversEvent>("store_covers"),
+	storeSourcesChanged: makeEvent<StoreSourcesChangedEvent, StoreSourcesChangedEvent>("store_sources_changed"),
 };
 
 /* Types */
@@ -171,6 +185,24 @@ export type DeviceCalibrationResult = {
 };
 
 export type Difficulty = "easy" | "normal" | "medium" | "hard" | "strict";
+
+export type DownloadJob = {
+	id: string,
+	song: StoreSong,
+	resultId: string,
+	state: DownloadState,
+	step: string,
+	fraction?: number | null,
+	message?: string | null,
+	warnings: string[],
+	songId?: string | null,
+};
+
+export type DownloadState = "waiting" | "running" | "done" | "failed";
+
+export type DownloadsChangedEvent = {
+	jobs: DownloadJob[],
+};
 
 export type FirstVoiceResult = {
 	device_id: string,
@@ -454,6 +486,7 @@ export type PluginInfo = {
 	message?: string | null,
 	readiness?: PluginReadiness | null,
 	target?: string | null,
+	source?: SourceSpec | null,
 	options: OptionSpec[],
 };
 
@@ -613,6 +646,11 @@ export type Song = {
 	warnings: string[],
 };
 
+export type SongAddedEvent = {
+	songId: string,
+	title: string,
+};
+
 export type SongDetail = {
 	song: SongRecord,
 	best_score: BestScoreInfo | null,
@@ -723,6 +761,78 @@ export type SongSummary = {
 	screen_color: string | null,
 	title_matches?: ([number, number])[],
 	artist_matches?: ([number, number])[],
+};
+
+export type SourceInfo = {
+	id: string,
+	name: string,
+	sorts: string[],
+};
+
+export type SourceSpec = {
+	sorts?: string[],
+};
+
+export type StoreCover = {
+	key: string,
+	cover: string,
+	color: string,
+};
+
+export type StoreCoversEvent = {
+	covers: StoreCover[],
+};
+
+export type StoreSearchResult = {
+	songs: StoreSong[],
+	more: boolean,
+	nextCursor?: string | null,
+};
+
+export type StoreShelfData = {
+	sort: string,
+	songs: StoreSong[],
+	total?: number | null,
+	more: boolean,
+	loading: boolean,
+};
+
+export type StoreSong = {
+	key: string,
+	sourceId: string,
+	sourceName: string,
+	title: string,
+	artist: string,
+	cover: string | null,
+	color: string,
+	genre?: string | null,
+	year?: number | null,
+	edition?: string | null,
+	goldenNotes?: boolean | null,
+	languages?: string[] | null,
+	creator?: string | null,
+	rating?: number | null,
+	views?: number | null,
+	duet?: boolean | null,
+	durationMs?: number | null,
+	hasVideo?: boolean | null,
+	hasPreview: boolean,
+	versions: StoreVersion[],
+	inLibrary: string | null,
+	addedAt?: string | null,
+};
+
+export type StoreSourcesChangedEvent = {
+	sources: SourceInfo[],
+};
+
+export type StoreVersion = {
+	resultId: string,
+	creator?: string | null,
+	edition?: string | null,
+	goldenNotes?: boolean | null,
+	rating?: number | null,
+	views?: number | null,
 };
 
 export type TimelineGap = {

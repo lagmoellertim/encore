@@ -40,6 +40,14 @@ export type ChoiceSpec = {
 	label: string,
 };
 
+export type DebugSourceInfo = {
+	id: string,
+	name: string,
+	sorts: string[],
+	ready: boolean,
+	readiness?: PluginReadiness | null,
+};
+
 export type DebugState = {
 	active_mics: string[],
 	playback_state: PlaybackState | null,
@@ -47,7 +55,23 @@ export type DebugState = {
 	library_song_count: number,
 	audio_engine: AudioEngineState,
 	plugins: PluginInfo[],
+	sources: DebugSourceInfo[],
+	jobs: DownloadJob[],
 };
+
+export type DownloadJob = {
+	id: string,
+	song: StoreSong,
+	resultId: string,
+	state: DownloadState,
+	step: string,
+	fraction?: number | null,
+	message?: string | null,
+	warnings: string[],
+	songId?: string | null,
+};
+
+export type DownloadState = "waiting" | "running" | "done" | "failed";
 
 export type OptionSpec = {
 	key: string,
@@ -89,6 +113,7 @@ export type PluginInfo = {
 	message?: string | null,
 	readiness?: PluginReadiness | null,
 	target?: string | null,
+	source?: SourceSpec | null,
 	options: OptionSpec[],
 };
 
@@ -101,6 +126,44 @@ export type PluginReadiness = {
 };
 
 export type PluginStatus = "off" | "ready" | "running" | "unavailable" | "error";
+
+export type SourceSpec = {
+	sorts?: string[],
+};
+
+export type StoreSong = {
+	key: string,
+	sourceId: string,
+	sourceName: string,
+	title: string,
+	artist: string,
+	cover: string | null,
+	color: string,
+	genre?: string | null,
+	year?: number | null,
+	edition?: string | null,
+	goldenNotes?: boolean | null,
+	languages?: string[] | null,
+	creator?: string | null,
+	rating?: number | null,
+	views?: number | null,
+	duet?: boolean | null,
+	durationMs?: number | null,
+	hasVideo?: boolean | null,
+	hasPreview: boolean,
+	versions: StoreVersion[],
+	inLibrary: string | null,
+	addedAt?: string | null,
+};
+
+export type StoreVersion = {
+	resultId: string,
+	creator?: string | null,
+	edition?: string | null,
+	goldenNotes?: boolean | null,
+	rating?: number | null,
+	views?: number | null,
+};
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
 

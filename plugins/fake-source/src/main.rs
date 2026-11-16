@@ -293,8 +293,23 @@ fn main() {
 
         match method {
             "initialize" => {
-                if let Some(p_dir) = params.get("pluginDir").and_then(|p| p.as_str()) {
-                    plugin_dir = Some(PathBuf::from(p_dir));
+                if let Some(p_dir) = params
+                    .get("plugin_dir")
+                    .or_else(|| params.get("pluginDir"))
+                    .and_then(|p| p.as_str())
+                {
+                    let pb = PathBuf::from(p_dir);
+                    let _ = std::fs::create_dir_all(&pb);
+                    let cover_path = pb.join("cover.png");
+                    if !cover_path.exists() {
+                        let _ = std::fs::write(&cover_path, COVER_PNG);
+                    }
+                    let sample_path = pb.join("sample.wav");
+                    if !sample_path.exists() {
+                        let wav = generate_wav(5.0, 44100, 440.0);
+                        let _ = std::fs::write(&sample_path, &wav);
+                    }
+                    plugin_dir = Some(pb);
                 }
                 if let Some(opts) = params.get("options") {
                     stored_options = opts.clone();
@@ -312,6 +327,36 @@ fn main() {
                         "ready": false,
                         "message": "Wrong username or password",
                         "action": "options"
+                    }))
+                } else if sim == "scripted" {
+                    let tx_notif = Arc::clone(&stdout);
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(50));
+                        let notif1 = json!({
+                            "jsonrpc": "2.0",
+                            "method": "readiness/changed",
+                            "params": {
+                                "ready": false,
+                                "message": "Getting the song list",
+                                "progress": 0.5
+                            }
+                        });
+                        send_json(&tx_notif, &notif1);
+
+                        std::thread::sleep(Duration::from_millis(50));
+                        let notif2 = json!({
+                            "jsonrpc": "2.0",
+                            "method": "readiness/changed",
+                            "params": {
+                                "ready": true
+                            }
+                        });
+                        send_json(&tx_notif, &notif2);
+                    });
+                    Some(json!({
+                        "ready": false,
+                        "message": "Getting the song list",
+                        "progress": 0.2
                     }))
                 } else {
                     Some(json!({ "ready": true }))
@@ -470,8 +515,16 @@ fn main() {
                 let params = params.clone();
 
                 std::thread::spawn(move || {
-                    let result_id = params.get("resultId").and_then(|v| v.as_str()).unwrap_or("");
-                    let staging_dir = params.get("stagingDir").and_then(|v| v.as_str()).unwrap_or("");
+                    let result_id = params
+                        .get("result_id")
+                        .or_else(|| params.get("resultId"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    let staging_dir = params
+                        .get("staging_dir")
+                        .or_else(|| params.get("stagingDir"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
 
                     if result_id.contains("fail:notes") {
                         if let Some(req_id) = &id {

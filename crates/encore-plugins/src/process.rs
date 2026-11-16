@@ -377,7 +377,7 @@ impl PluginProcess {
         timeout: Option<Duration>,
     ) -> Result<Value, PluginError> {
         let id = id.into();
-        let handle = self.ensure_started().await?;
+        let handle = self.ensure_active().await?;
 
         let effective_timeout = timeout.unwrap_or_else(|| {
             self.inner.lock().unwrap().config.timeouts.default_request_timeout
@@ -438,7 +438,12 @@ impl PluginProcess {
         self.request_with_id(id, method, params, timeout).await
     }
 
-    async fn ensure_started(&self) -> Result<Arc<ActiveHandle>, PluginError> {
+    pub async fn ensure_started(&self) -> Result<(), PluginError> {
+        self.ensure_active().await?;
+        Ok(())
+    }
+
+    async fn ensure_active(&self) -> Result<Arc<ActiveHandle>, PluginError> {
         // Fast path: already active
         {
             let inner = self.inner.lock().unwrap();

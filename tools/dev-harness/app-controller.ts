@@ -257,6 +257,7 @@ export class AppController {
         data_dir: options.data_dir ?? this.lastOptions.data_dir,
         fake_mics: options.fake_mics ?? this.lastOptions.fake_mics,
         fake_plugins: options.fake_plugins ?? this.lastOptions.fake_plugins,
+        fake_sources: options.fake_sources ?? this.lastOptions.fake_sources,
         // pnpm verify sets ENCORE_SKIP_BUILD for its parallel stage, having already built the binary.
         rebuild: process.env.ENCORE_SKIP_BUILD ? false : (options.rebuild ?? this.lastOptions.rebuild ?? true),
       };
@@ -304,7 +305,7 @@ export class AppController {
           buildLogs.push('Frontend up-to-date');
         }
 
-        this.addLog('info', 'build', 'Running incremental cargo build --bin encore...');
+        this.addLog('info', 'build', 'Running incremental cargo build --bin encore --bin encore-fake-source-plugin...');
         try {
           const cargoEnv = { ...process.env };
           if (cargoEnv.RUSTC_WRAPPER === undefined) {
@@ -317,7 +318,7 @@ export class AppController {
               cargoEnv.RUSTC_WRAPPER = '';
             }
           }
-          const out = execSync('cargo build --bin encore', {
+          const out = execSync('cargo build --bin encore --bin encore-fake-source-plugin', {
             encoding: 'utf8',
             env: cargoEnv,
             stdio: ['ignore', 'pipe', 'pipe'],
@@ -373,6 +374,10 @@ export class AppController {
 
       if (mergedOptions.fake_plugins) {
         env.ENCORE_FAKE_PLUGINS = '1';
+      }
+
+      if (mergedOptions.fake_sources) {
+        env.ENCORE_FAKE_SOURCES = '1';
       }
 
       this.addLog('info', 'harness', `Launching app binary on WebDriver port ${port} (headless=${mergedOptions.headless}, muted=${mergedOptions.muted})...`);
