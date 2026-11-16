@@ -88,7 +88,7 @@ interface FocusState {
 
 /** `frame` and `active` come from the song stage (SongStageScreen), which draws Library and Get Ready as one screen. */
 export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?: boolean } = {}) {
-  const { openGetReady, openTab, addToast, topOverlay } = useShell();
+  const { openGetReady, openTab, addToast } = useShell();
   const { settings } = useSettings();
 
   const [shelfCounts, setShelfCounts] = useState<Record<string, number>>({});
@@ -382,25 +382,26 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
     });
   }, [visibleIndices, totalSongs, activeShelf, currentSort, songMap]);
 
-  // Focused song, as the View last reported it
-  const focusedSong = songMap.get(focus.index) || null;
+  // The song the card shows, as the View reports it: the focused search result, the grid's focused song, or none.
+  // The preview, lane and difficulty all follow it.
+  const [cardSong, setCardSong] = useState<SongSummary | null>(null);
 
-  // Preview for the focused song. Its progress goes to the View through a source, not a prop.
+  // Preview for the card's song. Its progress goes to the View through a source, not a prop.
   const previewTrack = useMemo(() => {
-    if (!focusedSong) return null;
+    if (!cardSong) return null;
     return {
-      audioPath: focusedSong.mp3,
-      vocalsPath: focusedSong.vocals,
-      previewAudioPath: focusedSong.preview_mp3,
-      startMs: focusedSong.preview_start_ms,
-      durationMs: focusedSong.duration_ms,
-      brokenReason: focusedSong.broken_reason,
+      audioPath: cardSong.mp3,
+      vocalsPath: cardSong.vocals,
+      previewAudioPath: cardSong.preview_mp3,
+      startMs: cardSong.preview_start_ms,
+      durationMs: cardSong.duration_ms,
+      brokenReason: cardSong.broken_reason,
     };
-  }, [focusedSong]);
+  }, [cardSong]);
 
   const { isPlaying: isPreviewPlaying, progress: previewProgressValue, positionMs: previewPositionValue } = useAudioPreview(previewTrack, {
     // Library stays mounted under Get Ready on the song stage; its preview only plays while it is the screen.
-    enabled: active !== false && topOverlay !== 'search',
+    enabled: active !== false,
     debounceMs: 150,
     isScrolling: isFastScrolling,
   });
@@ -417,12 +418,12 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
 
   // Fetch song details for card
   useEffect(() => {
-    if (!focusedSong) {
+    if (!cardSong) {
       setSongDetail(null);
       return;
     }
     let cancelled = false;
-    getLibrarySong(focusedSong.id)
+    getLibrarySong(cardSong.id)
       .then((det) => {
         if (!cancelled) setSongDetail(det);
       })
@@ -432,29 +433,29 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
     return () => {
       cancelled = true;
     };
-  }, [focusedSong?.id]);
+  }, [cardSong?.id]);
 
-  // The card's difficulty is rated from the song's notes, which Rust does (encore_core::song_difficulty) for the focused song only.
+  // The card's difficulty is rated from the song's notes, which Rust does (encore_core::song_difficulty) for the card's song only.
   useEffect(() => {
-    if (!focusedSong) {
+    if (!cardSong) {
       setSongDifficultyOf(null);
       return;
     }
     let cancelled = false;
-    const { id, path } = focusedSong;
+    const { id, path } = cardSong;
     getSongDifficulty(path).then((value) => {
       if (!cancelled) setSongDifficultyOf({ id, value });
     });
     return () => {
       cancelled = true;
     };
-  }, [focusedSong?.id]);
+  }, [cardSong?.id]);
 
-  // The card's preview lane draws the focused song's Part A notes. They load once focus rests, like the preview.
+  // The card's preview lane draws the card's song Part A notes. They load once focus rests, like the preview.
   useEffect(() => {
-    if (!focusedSong || focusedSong.broken_reason || isFastScrolling) return;
+    if (!cardSong || cardSong.broken_reason || isFastScrolling) return;
     let cancelled = false;
-    const { id, path } = focusedSong;
+    const { id, path } = cardSong;
     const timer = window.setTimeout(() => {
       loadSongDetails(path)
         .then((song) => {
@@ -469,7 +470,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [focusedSong?.id, isFastScrolling]);
+  }, [cardSong?.id, isFastScrolling]);
 
   // Favorite: writes it, then updates the counts and the loaded rows
   const toggleFavorite = useCallback(
@@ -551,7 +552,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
     [totalSongs, activeShelf, currentSort]
   );
 
-  // Search is part of the View (Encore): the query comes in, results go back; a picked song is shown on All songs.
+  // Search is part of the View (Encore): the query comes in, results go back, and a picked result opens Get Ready.
   const [searchResults, setSearchResults] = useState<SongSummary[]>([]);
   const searchSeq = useRef(0);
   const handleSearch = useCallback((query: string) => {
@@ -564,19 +565,6 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       .then((res) => seq === searchSeq.current && setSearchResults(res.songs || []))
       .catch(() => seq === searchSeq.current && setSearchResults([]));
   }, []);
-  const handlePickSearchResult = useCallback(
-    async (song: SongSummary) => {
-      if (activeShelf !== 'All songs') {
-        // The shelf change reloads the list and restores focus to this song.
-        sessionMemory.lastSungSongId = song.id;
-        setActiveShelf('All songs');
-        return;
-      }
-      const pos = await getLibrarySongPosition({ song_id: song.id, shelf: 'all', sort: SORT_TO_ID[currentSort] || 'relevance' }).catch(() => null);
-      if (pos != null && pos >= 0) requestFocus(pos, 0);
-    },
-    [activeShelf, currentSort, requestFocus]
-  );
   // Quick picks while the search field is empty (the last songs sung), and the library's size.
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [librarySize, setLibrarySize] = useState<number | undefined>(undefined);
@@ -629,7 +617,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       recentSearches={recentSearches}
       librarySize={librarySize}
       onSearch={handleSearch}
-      onPickSearchResult={handlePickSearchResult}
+      onCardSongChange={setCardSong}
       frame={frame}
       active={active}
     />

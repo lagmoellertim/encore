@@ -106,7 +106,7 @@ export function SearchPanel({
             <button
               key={s.id}
               type="button"
-              className={cx('enc-btn encl-result', ((focus.zone === 'results' && focus.row === row) || (focus.zone === 'keys' && row === 0)) && 'is-on')}
+              className={cx('enc-btn encl-result', focus.zone === 'results' && focus.row === row && 'is-on')}
               {...(focus.zone === 'results' && focus.row === row ? { 'data-focus': '' } : {})}
               style={{ '--song-of-row': cardColor(s) } as CSSProperties}
               onClick={() => onPickResult(s)}

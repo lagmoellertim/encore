@@ -101,6 +101,80 @@ const screens: Record<string, Screen> = {
           await tools.press({ keys: ['Escape'], delay_ms: 300 });
         },
       },
+      // Search is built in (doc-24): the card shows only the focused result, and picking one opens Get Ready.
+      {
+        name: 'search-open-no-focus',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs("window.__shell.openTab('library')");
+          await tools.settle(300);
+          // Back to All songs (the earlier steps left another shelf selected), so the grid's song is a real one
+          for (let i = 0; i < 5; i++) await tools.press({ keys: ['q'], delay_ms: 80 });
+          await tools.settle(300);
+          await tools.press({ keys: ['/'], delay_ms: 120 });
+          await tools.settle(400);
+        },
+      },
+      {
+        name: 'search-typed-results-no-focus',
+        act: async () => {
+          await tools.evalJs(`
+            const inp = document.querySelector('input.encl-query-input');
+            if (inp) {
+              const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+              setter.call(inp, 'a');
+              inp.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          `);
+          await tools.settle(800);
+        },
+      },
+      {
+        name: 'search-result-focused',
+        act: async () => {
+          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          await tools.settle(800);
+        },
+      },
+      {
+        name: 'search-result-moved',
+        act: async () => {
+          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          await tools.settle(800);
+        },
+      },
+      {
+        name: 'search-back-to-field',
+        act: async () => {
+          await tools.press({ keys: ['ArrowUp', 'ArrowUp'], delay_ms: 80 });
+          await tools.settle(600);
+        },
+      },
+      {
+        name: 'search-pick-opens-get-ready',
+        act: async () => {
+          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          await tools.settle(300);
+          await tools.press({ keys: ['Enter'], delay_ms: 80 });
+          await tools.waitFor('get-ready after search pick', async () => (await tools.readScreen(false)).current_screen === 'get-ready', 5000);
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'search-back-from-get-ready',
+        act: async () => {
+          await tools.press({ keys: ['Escape'], delay_ms: 80 });
+          await tools.waitFor('library after get ready', async () => (await tools.readScreen(false)).current_screen === 'library', 5000);
+          await tools.settle(600);
+        },
+      },
+      {
+        name: 'search-closed-grid-song',
+        act: async () => {
+          await tools.press({ keys: ['Escape'], delay_ms: 80 });
+          await tools.settle(800);
+        },
+      },
     ],
   },
   search: {

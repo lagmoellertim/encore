@@ -83,8 +83,8 @@ export interface LibraryViewCallbacks {
   onOpenGetSongs?: () => void;
   /** The search query changed: the container answers with `searchResults`. */
   onSearch?: (query: string) => void;
-  /** A search result was picked: the container shows it on All songs (a shelf change and a focus request). */
-  onPickSearchResult?: (song: SongSummary) => void;
+  /** The song the card shows (the focused search result, or the grid's song), or null for an empty card. The container previews and loads its lane and difficulty. */
+  onCardSongChange?: (song: SongSummary | null) => void;
 }
 
 export interface LibraryViewProps extends LibraryViewData, LibraryViewCallbacks {
@@ -150,7 +150,12 @@ export function LibraryView(props: LibraryViewProps) {
 
   const shelfSong = songMap.get(at);
   const results = useMemo(() => (mode === 'search' && query.trim() ? (props.searchResults ?? []).slice(0, 7) : []), [mode, query, props.searchResults]);
-  const cardSong = mode === 'search' && results.length ? results[Math.min(results.length - 1, searchFocus.zone === 'results' ? searchFocus.row : 0)] : shelfSong;
+  // The card shows a search result only while one has focus; in the field or the letter grid it is empty.
+  const focusedResult = mode === 'search' && searchFocus.zone === 'results' ? (results[Math.min(results.length - 1, searchFocus.row)] ?? null) : null;
+  const cardSong = mode === 'search' ? focusedResult : (shelfSong ?? null);
+  const cardReport = useRef(props.onCardSongChange);
+  cardReport.current = props.onCardSongChange;
+  useEffect(() => cardReport.current?.(cardSong), [cardSong?.id]);
   const detail = songDetail && cardSong && songDetail.song.id === cardSong.id ? songDetail : null;
   const info = useMemo(() => (cardSong ? songInfo(cardSong, detail?.best_score, props.songDifficulty?.id === cardSong.id ? props.songDifficulty.value : 0) : null), [cardSong, detail, props.songDifficulty]);
   const favorite = detail ? detail.is_favorite : !!cardSong?.is_favorite;
@@ -162,19 +167,22 @@ export function LibraryView(props: LibraryViewProps) {
     else if (WIDE_KEYS[k - LETTERS.length] === 'Delete') setQuery((q) => q.slice(0, -1));
     else setQuery('');
   };
+  // Picking a result sings it, as A on a grid song does. Search stays open behind Get Ready, with its query and
+  // this result focused, so Back from Get Ready returns there.
   const pickResult = (song: SongSummary) => {
-    setMode('shelf');
-    setQuery('');
-    props.onPickSearchResult?.(song);
+    const row = results.indexOf(song);
+    if (row >= 0) setSearchFocus({ zone: 'results', row });
+    props.onSing(song);
   };
   const openSearch = () => {
     setMode('search');
     setQuery('');
-    setSearchFocus(typing ? { zone: 'results', row: 0 } : { zone: 'keys', key: 0 });
+    setSearchFocus({ zone: 'keys', key: 0 });
   };
+  // Typing puts focus back in the field, so the card empties until a result is focused again.
   const typeQuery = (text: string) => {
     setQuery(text);
-    setSearchFocus({ zone: 'results', row: 0 });
+    setSearchFocus({ zone: 'keys', key: 0 });
   };
   const jumpLetter = (d: number) => {
     if (!sections.length) return;
@@ -218,10 +226,11 @@ export function LibraryView(props: LibraryViewProps) {
     (dir) => {
       if (mode === 'search') {
         if (typing) {
-          // The text field keeps Left and Right; Up and Down walk the results.
-          const row = searchFocus.zone === 'results' ? searchFocus.row : 0;
-          if (dir === 'up') setSearchFocus({ zone: 'results', row: Math.max(0, row - 1) });
-          if (dir === 'down') setSearchFocus({ zone: 'results', row: Math.max(0, Math.min(results.length - 1, row + 1)) });
+          // The text field keeps Left and Right; Up and Down move between the field and the results.
+          const row = searchFocus.zone === 'results' ? searchFocus.row : -1;
+          if (dir === 'down' && results.length) setSearchFocus({ zone: 'results', row: Math.min(results.length - 1, row + 1) });
+          if (dir === 'up' && row > 0) setSearchFocus({ zone: 'results', row: row - 1 });
+          else if (dir === 'up' && row === 0) setSearchFocus({ zone: 'keys', key: 0 });
           return;
         }
         if (searchFocus.zone === 'keys') setSearchFocus(moveInKeys(searchFocus.key, dir));
@@ -426,7 +435,7 @@ export function LibraryView(props: LibraryViewProps) {
         song={cardSong}
         info={info}
         favorite={favorite}
-        previewing={props.previewPlaying && mode === 'shelf'}
+        previewing={props.previewPlaying}
         primaryLabel="Sing"
         onPrimary={() => props.onSing(cardSong)}
         onToggleFavorite={() => props.onToggleFavorite(cardSong)}
@@ -435,12 +444,14 @@ export function LibraryView(props: LibraryViewProps) {
             notes={!cardSong.broken_reason && props.previewNotes?.id === cardSong.id ? props.previewNotes.notes : null}
             startMs={cardSong.preview_start_ms ?? cardSong.duration_ms * 0.3}
             position={props.previewPosition}
-            playing={props.previewPlaying && mode === 'shelf'}
+            playing={props.previewPlaying}
             still={!!still}
           />
         }
       />
-    ) : null;
+    ) : (
+      <aside className="encl-card is-empty" aria-hidden="true" />
+    );
   const hints = (
     <footer className="enc-hints">
       <div>
