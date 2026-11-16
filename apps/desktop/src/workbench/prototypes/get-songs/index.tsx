@@ -14,19 +14,6 @@ registerPrototype<GetSongsScenarioProps>({
   title: 'Get Songs',
   flowOrder: 1.5,
   scenarios: GET_SONGS_SCENARIOS,
-  ideas: [
-    {
-      id: 'store',
-      label: 'Store',
-      component: GetSongs,
-      knobs: [
-        { id: 'cols', label: 'Covers per row', kind: 'number', min: 5, max: 8, step: 1, default: 7 },
-        { id: 'sourceOnTiles', label: 'Source under covers', kind: 'select', options: ['With several sources', 'Always', 'Never'], default: 'With several sources' },
-        { id: 'atOnce', label: 'Downloads at once', kind: 'number', min: 1, max: 6, step: 1, default: 3 },
-        { id: 'hideOwned', label: 'Hide songs you have', kind: 'toggle', default: false },
-        { id: 'samplePlaying', label: 'Sample playing (for a frame)', kind: 'toggle', default: false },
-        { id: 'speed', label: 'Download speed', kind: 'select', options: ['Normal', 'Slow', 'Fast', 'Paused'], default: 'Normal' },
-      ],
-    },
-  ],
+  ideas: [],
+  approved: GetSongs,
 });

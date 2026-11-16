@@ -1,12 +1,12 @@
 [
-  { "id": "gs-store", "label": "Discover, USDB", "scenario": "usdb", "idea": "store", "knobs": {} },
-  { "id": "gs-preview", "label": "Discover, sample playing", "scenario": "usdb", "idea": "store", "knobs": { "samplePlaying": true } },
-  { "id": "gs-two-sources", "label": "Discover, two sources (one sparse)", "scenario": "two-sources", "idea": "store", "knobs": {} },
-  { "id": "gs-see-all", "label": "See all: New songs", "scenario": "category", "idea": "store", "knobs": {} },
-  { "id": "gs-search", "label": "Search", "scenario": "search", "idea": "store", "knobs": {} },
-  { "id": "gs-search-none", "label": "Search, nothing found", "scenario": "search-none", "idea": "store", "knobs": {} },
-  { "id": "gs-versions", "label": "Versions", "scenario": "versions", "idea": "store", "knobs": {} },
-  { "id": "gs-downloading", "label": "Discover, downloads running", "scenario": "downloading", "idea": "store", "knobs": { "speed": "Paused" } },
-  { "id": "gs-downloads", "label": "Downloads", "scenario": "downloads", "idea": "store", "knobs": { "speed": "Paused" } },
-  { "id": "gs-empty", "label": "No source ready", "scenario": "sign-in", "idea": "store", "knobs": {} }
+  { "id": "gs-store", "label": "Discover, USDB", "scenario": "usdb", "idea": "approved", "knobs": {} },
+  { "id": "gs-preview", "label": "Discover, sample playing", "scenario": "preview", "idea": "approved", "knobs": {} },
+  { "id": "gs-two-sources", "label": "Discover, two sources (one sparse)", "scenario": "two-sources", "idea": "approved", "knobs": {} },
+  { "id": "gs-see-all", "label": "See all: New songs", "scenario": "category", "idea": "approved", "knobs": {} },
+  { "id": "gs-search", "label": "Search", "scenario": "search", "idea": "approved", "knobs": {} },
+  { "id": "gs-search-none", "label": "Search, nothing found", "scenario": "search-none", "idea": "approved", "knobs": {} },
+  { "id": "gs-versions", "label": "Versions", "scenario": "versions", "idea": "approved", "knobs": {} },
+  { "id": "gs-downloading", "label": "Discover, downloads running", "scenario": "downloading", "idea": "approved", "knobs": {} },
+  { "id": "gs-downloads", "label": "Downloads", "scenario": "downloads", "idea": "approved", "knobs": {} },
+  { "id": "gs-empty", "label": "No source ready", "scenario": "sign-in", "idea": "approved", "knobs": {} }
 ]

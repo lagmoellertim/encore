@@ -26,7 +26,7 @@ export function FrameContent({ proto, spec, environment }: { proto: PrototypeDef
   // their state (shelf, sort, favorites) from the props only on mount, so they must remount to show the new scenario.
   if (spec.idea === APPROVED_IDEA_ID && proto.approved) {
     const Approved = proto.approved;
-    return <Approved key={spec.scenario} {...resolved.props} />;
+    return <Approved key={spec.scenario} {...resolved.props} knobs={spec.knobs} />;
   }
   const idea = proto.ideas.find((i: { id: string }) => i.id === spec.idea);
   if (!idea) return null;
