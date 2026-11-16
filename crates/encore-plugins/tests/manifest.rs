@@ -287,6 +287,60 @@ command = "bin/win.exe"
 }
 
 #[test]
+fn test_setup_for_selection_and_key_validation() {
+    let toml = r#"
+api = 1
+[plugin]
+id = "test-setup"
+name = "Test Setup"
+version = "1.0.0"
+
+[run.macos]
+command = "bin/run-mac"
+
+[run.default]
+command = "python3"
+
+[setup.macos]
+command = "bin/setup-mac"
+
+[setup.default]
+command = "uv"
+args = ["sync", "--frozen"]
+"#;
+    let manifest = Manifest::parse(toml).expect("valid manifest with setup");
+    let (run_key, _) = manifest.run_for_target("macos", "aarch64").expect("run target");
+    let (setup_key, setup_entry) = manifest.setup_for_target("macos", "aarch64").expect("setup target");
+    assert_eq!(setup_key, run_key, "setup must pick the same key run would on this computer");
+    assert_eq!(setup_key, "macos");
+    assert_eq!(setup_entry.command, "bin/setup-mac");
+
+    // On linux, both pick default
+    let (run_key_linux, _) = manifest.run_for_target("linux", "x86_64").expect("run target");
+    let (setup_key_linux, setup_entry_linux) = manifest.setup_for_target("linux", "x86_64").expect("setup target");
+    assert_eq!(setup_key_linux, run_key_linux);
+    assert_eq!(setup_key_linux, "default");
+    assert_eq!(setup_entry_linux.command, "uv");
+
+    // Any other key in setup is a manifest error
+    let toml_invalid_setup_key = r#"
+api = 1
+[plugin]
+id = "test-setup-invalid"
+name = "Test Setup"
+version = "1.0.0"
+
+[run.default]
+command = "python3"
+
+[setup.solaris]
+command = "bin/setup-solaris"
+"#;
+    let err = Manifest::parse(toml_invalid_setup_key).expect_err("invalid setup key must fail");
+    assert!(err.to_string().contains("setup.solaris"), "error must name invalid setup key: {err}");
+}
+
+#[test]
 fn test_command_resolution() {
     let dir = tempdir().expect("temp dir");
     let bin_dir = dir.path().join("bin");

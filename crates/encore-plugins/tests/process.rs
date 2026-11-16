@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use encore_plugins::{PluginError, PluginProcess, ProcessConfig, ProcessState};
+use encore_plugins::{Id as RpcId, PluginError, PluginProcess, PluginTools, ProcessConfig, ProcessState};
 use serde_json::json;
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Metadata, Subscriber};
@@ -527,4 +527,117 @@ async fn test_other_notifications_and_remote_errors() {
     }
 
     process.stop().await.unwrap();
+}
+
+#[tokio::test]
+async fn test_cancel_request_fails_at_once_with_cancelled_and_ignores_late_answer() {
+    let temp = tempfile::tempdir().unwrap();
+    let echo_bin = echo_plugin_path();
+
+    let plugin_dir = temp.path().join("plugin");
+    let data_dir = temp.path().join("data");
+    let cache_dir = temp.path().join("cache");
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    std::fs::create_dir_all(&data_dir).unwrap();
+    std::fs::create_dir_all(&cache_dir).unwrap();
+
+    let config = ProcessConfig::new(
+        "test-cancel-plugin",
+        echo_bin,
+        plugin_dir,
+        data_dir,
+        cache_dir,
+    );
+    let process = PluginProcess::new(config);
+
+    // Send a long sleep request with specific ID 42
+    let req_proc = process.clone();
+    let start = std::time::Instant::now();
+    let req_handle = tokio::spawn(async move {
+        req_proc
+            .request_with_id(RpcId::Number(42), "sleep", json!({ "ms": 3000 }), None)
+            .await
+    });
+
+    // Wait slightly so request is in-flight
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    // Cancel request 42
+    process.cancel_request(RpcId::Number(42)).await.expect("cancel_request succeeds");
+
+    // Must fail at once with Cancelled
+    let result = req_handle.await.expect("join handle");
+    let elapsed = start.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(500),
+        "cancelled request must fail at once, took {:?}",
+        elapsed
+    );
+    assert_eq!(result, Err(PluginError::Cancelled));
+
+    // Wait for the plugin's sleep to finish in background to verify late answer is dropped without error
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    // Next request on same process works normally
+    let echo_res = process.request("echo", json!({ "test": "ok" }), None).await.unwrap();
+    assert_eq!(echo_res["test"], "ok");
+
+    process.stop().await.unwrap();
+}
+
+#[tokio::test]
+async fn test_initialize_carries_tools_ffmpeg_and_omits_when_none() {
+    let temp = tempfile::tempdir().unwrap();
+    let echo_bin = echo_plugin_path();
+
+    // 1. With tools.ffmpeg present
+    let p1 = temp.path().join("plugin1");
+    let d1 = temp.path().join("data1");
+    let c1 = temp.path().join("cache1");
+    std::fs::create_dir_all(&p1).unwrap();
+    std::fs::create_dir_all(&d1).unwrap();
+    std::fs::create_dir_all(&c1).unwrap();
+
+    let mut config_with_tool = ProcessConfig::new(
+        "test-tool-present",
+        echo_bin.clone(),
+        p1,
+        d1,
+        c1,
+    );
+    let dummy_ffmpeg = temp.path().join("dummy_ffmpeg");
+    config_with_tool.tools = Some(PluginTools {
+        ffmpeg: Some(dummy_ffmpeg.clone()),
+    });
+    let process_with_tool = PluginProcess::new(config_with_tool);
+    let init_params = process_with_tool.request("init_params", json!({}), None).await.unwrap();
+    assert_eq!(
+        init_params["tools"]["ffmpeg"].as_str(),
+        Some(dummy_ffmpeg.to_str().unwrap())
+    );
+    process_with_tool.stop().await.unwrap();
+
+    // 2. With tools = None (no tools.ffmpeg)
+    let p2 = temp.path().join("plugin2");
+    let d2 = temp.path().join("data2");
+    let c2 = temp.path().join("cache2");
+    std::fs::create_dir_all(&p2).unwrap();
+    std::fs::create_dir_all(&d2).unwrap();
+    std::fs::create_dir_all(&c2).unwrap();
+
+    let mut config_without_tool = ProcessConfig::new(
+        "test-tool-absent",
+        echo_bin,
+        p2,
+        d2,
+        c2,
+    );
+    config_without_tool.tools = None;
+    let process_without_tool = PluginProcess::new(config_without_tool);
+    let init_params_none = process_without_tool.request("init_params", json!({}), None).await.unwrap();
+    assert!(
+        init_params_none.get("tools").is_none() || init_params_none["tools"].is_null(),
+        "tools must be omitted when none: {init_params_none:?}"
+    );
+    process_without_tool.stop().await.unwrap();
 }

@@ -97,6 +97,8 @@ pub struct Manifest {
     pub api: u32,
     pub plugin: PluginMeta,
     pub run: HashMap<String, RunEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<HashMap<String, RunEntry>>,
     #[serde(default)]
     pub options: Vec<OptionSpec>,
 }
@@ -107,6 +109,7 @@ struct RawManifest {
     api: Option<i64>,
     plugin: Option<RawPluginMeta>,
     run: Option<HashMap<String, RawRunEntry>>,
+    setup: Option<HashMap<String, RawRunEntry>>,
     #[serde(default)]
     options: Option<Vec<RawOptionSpec>>,
 }
@@ -199,6 +202,26 @@ impl Manifest {
             });
         }
 
+        // 3b. Setup table validation (optional)
+        let validated_setup = if let Some(raw_setup) = raw.setup {
+            let mut map = HashMap::new();
+            for (setup_key, raw_entry) in raw_setup {
+                validate_setup_key(&setup_key)?;
+                let command = raw_entry.command
+                    .ok_or_else(|| ManifestError::ValidationError(format!("setup.{setup_key}.command: missing command field")))?;
+                validate_command_path(&setup_key, &command)?;
+
+                map.insert(setup_key, RunEntry {
+                    command,
+                    args: raw_entry.args.unwrap_or_default(),
+                    env: raw_entry.env.unwrap_or_default(),
+                });
+            }
+            Some(map)
+        } else {
+            None
+        };
+
         // 4. Options validation
         let mut validated_options = Vec::new();
         let mut seen_keys = HashSet::new();
@@ -282,6 +305,7 @@ impl Manifest {
                 icon: raw_plugin.icon,
             },
             run: validated_run,
+            setup: validated_setup,
             options: validated_options,
         })
     }
@@ -403,6 +427,28 @@ impl Manifest {
         }
         None
     }
+
+    /// Select the setup entry matching the current OS and architecture:
+    /// `<os>-<arch>`, then `<os>`, then `default`.
+    pub fn setup_for(&self, os: &str, arch: &str) -> Option<&RunEntry> {
+        self.setup_for_target(os, arch).map(|(_, entry)| entry)
+    }
+
+    /// Select the setup entry and key matching the current OS and architecture.
+    pub fn setup_for_target(&self, os: &str, arch: &str) -> Option<(&str, &RunEntry)> {
+        let setup = self.setup.as_ref()?;
+        let os_arch = format!("{os}-{arch}");
+        if let Some((k, entry)) = setup.get_key_value(&os_arch) {
+            return Some((k.as_str(), entry));
+        }
+        if let Some((k, entry)) = setup.get_key_value(os) {
+            return Some((k.as_str(), entry));
+        }
+        if let Some((k, entry)) = setup.get_key_value("default") {
+            return Some((k.as_str(), entry));
+        }
+        None
+    }
 }
 
 fn validate_plugin_id(id: &str) -> Result<(), ManifestError> {
@@ -456,6 +502,28 @@ fn validate_run_key(key: &str) -> Result<(), ManifestError> {
 
     Err(ManifestError::ValidationError(
         format!("run.{key}: invalid run target key (must be <os>-<arch>, <os>, or default)")
+    ))
+}
+
+fn validate_setup_key(key: &str) -> Result<(), ManifestError> {
+    if key == "default" {
+        return Ok(());
+    }
+    let valid_oses = ["macos", "windows", "linux"];
+    let valid_arches = ["x86_64", "aarch64"];
+
+    if valid_oses.contains(&key) {
+        return Ok(());
+    }
+
+    if let Some((os_part, arch_part)) = key.split_once('-') {
+        if valid_oses.contains(&os_part) && valid_arches.contains(&arch_part) {
+            return Ok(());
+        }
+    }
+
+    Err(ManifestError::ValidationError(
+        format!("setup.{key}: invalid setup target key (must be <os>-<arch>, <os>, or default)")
     ))
 }
 

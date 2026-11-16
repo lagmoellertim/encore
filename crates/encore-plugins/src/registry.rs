@@ -33,6 +33,8 @@ pub struct PluginInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub readiness: Option<crate::protocol::PluginReadiness>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
     pub options: Vec<OptionSpec>,
 }
@@ -42,6 +44,46 @@ pub struct PluginPaths {
     pub plugins_root: PathBuf,
     pub data_root: PathBuf,
     pub cache_root: PathBuf,
+}
+
+pub fn compute_command_hash(
+    manifest: &Manifest,
+    plugin_dir: &Path,
+    is_windows: bool,
+) -> String {
+    let run_cmd_hash = if let Some((_, run_entry)) = manifest.run_for_target(std::env::consts::OS, std::env::consts::ARCH) {
+        if run_entry.command.contains('/') || (is_windows && run_entry.command.contains('\\')) {
+            if let Ok(resolved) = resolve_command(&run_entry.command, plugin_dir, is_windows) {
+                compute_file_sha256(&resolved).unwrap_or_default()
+            } else {
+                String::new()
+            }
+        } else {
+            String::new()
+        }
+    } else {
+        String::new()
+    };
+
+    let setup_cmd_hash = if let Some((_, setup_entry)) = manifest.setup_for_target(std::env::consts::OS, std::env::consts::ARCH) {
+        if setup_entry.command.contains('/') || (is_windows && setup_entry.command.contains('\\')) {
+            if let Ok(resolved) = resolve_command(&setup_entry.command, plugin_dir, is_windows) {
+                compute_file_sha256(&resolved).unwrap_or_default()
+            } else {
+                String::new()
+            }
+        } else {
+            String::new()
+        }
+    } else {
+        String::new()
+    };
+
+    if setup_cmd_hash.is_empty() {
+        run_cmd_hash
+    } else {
+        format!("{run_cmd_hash}:{setup_cmd_hash}")
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -164,6 +206,7 @@ impl PluginRegistry {
                         icon: None,
                         state: PluginStatus::Error,
                         message: Some(error_msg),
+                        readiness: None,
                         target: None,
                         options: Vec::new(),
                     });
@@ -181,6 +224,7 @@ impl PluginRegistry {
                             icon: None,
                             state: PluginStatus::Error,
                             message: Some(format!("Two plugins use the id {id}")),
+                            readiness: None,
                             target: None,
                             options: manifest.options.clone(),
                         });
@@ -201,6 +245,7 @@ impl PluginRegistry {
                                 icon: manifest.plugin.icon.as_ref().map(|i| folder_path.join(i).to_string_lossy().to_string()),
                                 state: PluginStatus::Unavailable,
                                 message: Some("Not available on this computer".to_string()),
+                                readiness: None,
                                 target: None,
                                 options: manifest.options.clone(),
                             });
@@ -210,7 +255,7 @@ impl PluginRegistry {
 
                     // Check command resolution
                     let is_windows = cfg!(target_os = "windows");
-                    let resolved_cmd = match resolve_command(&run_entry.command, &folder_path, is_windows) {
+                    let _resolved_cmd = match resolve_command(&run_entry.command, &folder_path, is_windows) {
                         Ok(p) => p,
                         Err(_) => {
                             results.push(PluginInfo {
@@ -222,6 +267,7 @@ impl PluginRegistry {
                                 icon: manifest.plugin.icon.as_ref().map(|i| folder_path.join(i).to_string_lossy().to_string()),
                                 state: PluginStatus::Unavailable,
                                 message: Some(format!("Needs {}", run_entry.command)),
+                                readiness: None,
                                 target: Some(target_key),
                                 options: manifest.options.clone(),
                             });
@@ -232,12 +278,7 @@ impl PluginRegistry {
                     // Trust & hash verification
                     let manifest_file = folder_path.join("plugin.toml");
                     let current_manifest_hash = compute_file_sha256(&manifest_file).unwrap_or_default();
-
-                    let current_cmd_hash = if run_entry.command.contains('/') || (is_windows && run_entry.command.contains('\\')) {
-                        compute_file_sha256(&resolved_cmd).unwrap_or_default()
-                    } else {
-                        String::new()
-                    };
+                    let current_cmd_hash = compute_command_hash(&manifest, &folder_path, is_windows);
 
                     let stored_state = self.store.get_plugin_state(id).unwrap_or(None);
 
@@ -275,6 +316,7 @@ impl PluginRegistry {
                         icon: icon_url,
                         state,
                         message,
+                        readiness: None,
                         target: Some(target_key),
                         options: manifest.options.clone(),
                     });
@@ -296,6 +338,7 @@ impl PluginRegistry {
                         icon: None,
                         state: PluginStatus::Ready,
                         message: None,
+                        readiness: None,
                         target: Some("default".to_string()),
                         options: echo_manifest.options.clone(),
                     };
@@ -316,7 +359,9 @@ impl PluginRegistry {
         })?;
 
         if on {
-            if plugin.state == PluginStatus::Error || plugin.state == PluginStatus::Unavailable {
+            if plugin.state == PluginStatus::Unavailable
+                || (plugin.state == PluginStatus::Error && plugin.message.as_deref() != Some("Setup failed"))
+            {
                 return Err(RegistryError::CannotEnable(
                     plugin.message.clone().unwrap_or_else(|| "Plugin is not runnable".to_string())
                 ));
@@ -329,18 +374,12 @@ impl PluginRegistry {
             let manifest = Manifest::load_from_dir(&plugin_dir)
                 .map_err(|e| RegistryError::CannotEnable(e.to_string()))?;
 
-            let (_, run_entry) = manifest
+            let _ = manifest
                 .run_for_target(std::env::consts::OS, std::env::consts::ARCH)
                 .ok_or_else(|| RegistryError::CannotEnable("Not available on this computer".to_string()))?;
 
             let is_windows = cfg!(target_os = "windows");
-            let cmd_hash = if run_entry.command.contains('/') || (is_windows && run_entry.command.contains('\\')) {
-                let resolved = resolve_command(&run_entry.command, &plugin_dir, is_windows)
-                    .map_err(|e| RegistryError::CannotEnable(e.to_string()))?;
-                compute_file_sha256(&resolved)?
-            } else {
-                String::new()
-            };
+            let cmd_hash = compute_command_hash(&manifest, &plugin_dir, is_windows);
 
             self.store.set_plugin_state(&PluginStateRecord {
                 id: id.to_string(),
@@ -352,6 +391,7 @@ impl PluginRegistry {
             let mut updated = plugin;
             updated.state = PluginStatus::Ready;
             updated.message = None;
+            updated.readiness = None;
             Ok(updated)
         } else {
             let existing = self.store.get_plugin_state(id)?.unwrap_or_else(|| PluginStateRecord {
@@ -371,6 +411,7 @@ impl PluginRegistry {
             let mut updated = plugin;
             updated.state = PluginStatus::Off;
             updated.message = None;
+            updated.readiness = None;
             Ok(updated)
         }
     }

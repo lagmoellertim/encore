@@ -200,7 +200,7 @@ pub fn install_zip(
         }
     }
 
-    // 3. Set executable bit on run commands on Unix
+    // 3. Set executable bit on run and setup commands on Unix
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -211,6 +211,18 @@ pub fn install_zip(
                     let mut perms = fs::metadata(&cmd_path)?.permissions();
                     perms.set_mode(0o755);
                     let _ = fs::set_permissions(&cmd_path, perms);
+                }
+            }
+        }
+        if let Some(setup_map) = &manifest.setup {
+            for setup_entry in setup_map.values() {
+                if setup_entry.command.contains('/') {
+                    let cmd_path = temp_dir.join(&setup_entry.command);
+                    if cmd_path.is_file() {
+                        let mut perms = fs::metadata(&cmd_path)?.permissions();
+                        perms.set_mode(0o755);
+                        let _ = fs::set_permissions(&cmd_path, perms);
+                    }
                 }
             }
         }
@@ -251,6 +263,7 @@ pub fn install_zip(
         icon: manifest.plugin.icon.clone(),
         state: PluginStatus::Off,
         message: None,
+        readiness: None,
         target: None,
         options: manifest.options.clone(),
     })

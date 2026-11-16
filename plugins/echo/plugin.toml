@@ -6,6 +6,10 @@ name = "Echo"
 version = "1.0.0"
 description = "Echo reference plugin for tests"
 
+[setup.default]
+command = "encore-echo-plugin"
+args = ["--setup"]
+
 [run.default]
 command = "encore-echo-plugin"
 

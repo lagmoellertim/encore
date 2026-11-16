@@ -304,3 +304,182 @@ default = "Hi"
 
     host.stop_all().await;
 }
+
+#[tokio::test]
+async fn test_echo_readiness_initialize_and_changed_fires_plugins_changed() {
+    let temp = tempdir().unwrap();
+    let store = Store::open(temp.path().join("encore.db")).unwrap();
+    let paths = PluginPaths {
+        plugins_root: temp.path().join("plugins"),
+        data_root: temp.path().join("data"),
+        cache_root: temp.path().join("cache"),
+    };
+    fs::create_dir_all(&paths.plugins_root).unwrap();
+
+    let echo_bin_bytes = fs::read(echo_plugin_path()).expect("read echo binary");
+    let manifest_toml = r#"
+api = 1
+
+[plugin]
+id = "test-readiness"
+name = "Test Readiness"
+version = "1.0.0"
+
+[run.default]
+command = "bin/echo"
+
+[[options]]
+key = "simulate_readiness"
+type = "text"
+label = "Simulate Readiness"
+default = ""
+"#;
+    let zip_path = temp.path().join("readiness.zip");
+    create_test_zip(&zip_path, &[("plugin.toml", manifest_toml.as_bytes()), ("bin/echo", &echo_bin_bytes)]);
+
+    let host = PluginHost::new(paths, store);
+    let mut changes = host.subscribe_changes();
+    host.install_zip(&zip_path).await.expect("install_zip");
+
+    // Configure simulate_readiness option before starting so initialize answers with it
+    let mut opts = HashMap::new();
+    opts.insert("simulate_readiness".to_string(), json!("not_ready"));
+    host.set_options("test-readiness", &opts).await.expect("set simulate_readiness option");
+
+    host.set_enabled("test-readiness", true).await.expect("enable");
+
+    // Start plugin with echo request -> initialize triggers
+    host.request("test-readiness", "echo", json!({ "hello": "world" }), None).await.expect("start");
+
+    // Verify plugins_list shows readiness from initialize answer
+    let list = host.list();
+    let plugin = list.iter().find(|p| p.id == "test-readiness").expect("found");
+    assert_eq!(plugin.state, PluginStatus::Running);
+    assert_eq!(
+        plugin.readiness,
+        Some(encore_plugins::PluginReadiness {
+            ready: false,
+            message: Some("Getting the song list".to_string()),
+            progress: Some(0.2),
+            action: None,
+        })
+    );
+
+    // Drain startup change notifications
+    while let Ok(_) = changes.try_recv() {}
+
+    // Now call the scripted "readiness" method on echo plugin
+    host.request("test-readiness", "readiness", json!({}), None).await.expect("call readiness");
+
+    // Changes must fire for readiness updates
+    let changed_id = tokio::time::timeout(std::time::Duration::from_secs(5), changes.recv()).await;
+    assert_eq!(changed_id.unwrap().unwrap(), "test-readiness");
+
+    // Wait a brief moment for final readiness { ready: true } notification
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    let list_after = host.list();
+    let plugin_after = list_after.iter().find(|p| p.id == "test-readiness").expect("found");
+    assert_eq!(
+        plugin_after.readiness,
+        Some(encore_plugins::PluginReadiness {
+            ready: true,
+            message: None,
+            progress: None,
+            action: None,
+        })
+    );
+
+    host.stop_all().await;
+}
+
+#[tokio::test]
+async fn test_setup_step_lifecycle_failure_and_retry() {
+    let temp = tempdir().unwrap();
+    let store = Store::open(temp.path().join("encore.db")).unwrap();
+    let paths = PluginPaths {
+        plugins_root: temp.path().join("plugins"),
+        data_root: temp.path().join("data"),
+        cache_root: temp.path().join("cache"),
+    };
+    fs::create_dir_all(&paths.plugins_root).unwrap();
+
+    let echo_bin_bytes = fs::read(echo_plugin_path()).expect("read echo binary");
+    let manifest_toml = r#"
+api = 1
+
+[plugin]
+id = "test-setup-plugin"
+name = "Test Setup Plugin"
+version = "1.0.0"
+
+[setup.default]
+command = "bin/setup.sh"
+
+[run.default]
+command = "bin/echo"
+"#;
+    let zip_path = temp.path().join("setup.zip");
+    // Initially failing setup script
+    let failing_setup = b"#!/bin/sh\necho 'simulated setup error' >&2\nexit 1\n";
+    create_test_zip(
+        &zip_path,
+        &[
+            ("plugin.toml", manifest_toml.as_bytes()),
+            ("bin/setup.sh", failing_setup),
+            ("bin/echo", &echo_bin_bytes),
+        ],
+    );
+
+    let host = PluginHost::new(paths.clone(), store.clone());
+    host.install_zip(&zip_path).await.expect("install_zip");
+
+    // 1. Turning on runs setup, which fails
+    let err = host.set_enabled("test-setup-plugin", true).await.unwrap_err();
+    assert_eq!(err.to_string(), "Cannot enable plugin: Setup failed");
+
+    // Verify plugin is left in error state with message "Setup failed"
+    let list = host.list();
+    let plugin = list.iter().find(|p| p.id == "test-setup-plugin").expect("found");
+    assert_eq!(plugin.state, PluginStatus::Error);
+    assert_eq!(plugin.message.as_deref(), Some("Setup failed"));
+    assert_eq!(plugin.readiness, None);
+
+    // 2. Fix the setup script to sleep slightly and then exit 0
+    let setup_file = paths.plugins_root.join("test-setup-plugin").join("bin").join("setup.sh");
+    fs::write(&setup_file, b"#!/bin/sh\nsleep 0.1\nexit 0\n").expect("write fixed setup");
+
+    // 3. Turning on again retries setup
+    let enable_host = host.clone();
+    let mut changes = host.subscribe_changes();
+    let enable_task = tokio::spawn(async move {
+        enable_host.set_enabled("test-setup-plugin", true).await
+    });
+
+    // While setup runs, readiness must say "Installing what it needs"
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), changes.recv()).await;
+    let running_list = host.list();
+    if let Some(p) = running_list.iter().find(|p| p.id == "test-setup-plugin") {
+        if p.state != PluginStatus::Ready {
+            assert_eq!(
+                p.readiness,
+                Some(encore_plugins::PluginReadiness {
+                    ready: false,
+                    message: Some("Installing what it needs".to_string()),
+                    progress: None,
+                    action: None,
+                })
+            );
+        }
+    }
+
+    let enable_res = enable_task.await.expect("task join").expect("setup retry must succeed");
+    assert_eq!(enable_res.state, PluginStatus::Ready);
+
+    let list_success = host.list();
+    let plugin_success = list_success.iter().find(|p| p.id == "test-setup-plugin").expect("found");
+    assert_eq!(plugin_success.state, PluginStatus::Ready);
+    assert_eq!(plugin_success.message, None);
+
+    host.stop_all().await;
+}

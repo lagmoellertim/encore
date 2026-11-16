@@ -1188,6 +1188,7 @@ dependencies = [
 name = "encore-plugins"
 version = "0.1.0"
 dependencies = [
+ "encore-audio",
  "encore-store",
  "parking_lot",
  "schemars 0.8.22",
