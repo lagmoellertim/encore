@@ -32,6 +32,7 @@ Encore is **party karaoke for a TV**: a group on the couch, usually 2–4 people
 | Routine steps of an agent run | `node scripts/task.ts start\|tick\|merge <id> ...` | Starts a subtask, ticks its boxes without rewriting the text, and merges a finished one. |
 | Check a ticket can be handed off | `pnpm check-handoff <id>` | Checks a ticket and its subtasks, and prints the rounds to run them in. |
 | Run the app | `cargo run --bin encore` (or `npm start`) | Native app with audio capture, playback and video. |
+| Export plugin protocol | `pnpm plugin-protocol` (or `cargo run --bin export_plugin_protocol`) | Writes `sdk/plugin-protocol.openrpc.json`. Part of `pnpm verify`. |
 | Frontend only | `pnpm --filter encore-desktop dev` (or `npm --prefix apps/desktop run dev`) | Vite on :5173, no Tauri IPC (most features won't work). Use for the prototype workbench at `/` (`/?workbench`). |
 | Regenerate design tokens | `pnpm --filter encore-desktop tokens` (or `npm --prefix apps/desktop run tokens`) | After editing `apps/desktop/src/design-system/tokens.json`. |
 
@@ -98,6 +99,7 @@ karaoke_ai/
 │       ├── hooks/                  # useGameInput (thin adapter over useAction), useSettings, useAudioPreview
 │       ├── services/               # api.ts (typed IPC wrappers over ipc/bindings.ts)
 │       └── audio/gameAudio.ts      # UI sound effects (dispatched to Rust AudioEngine sfx bus)
+├── sdk/                            # Plugin protocol OpenRPC document (plugin-protocol.openrpc.json)
 ├── .agents/                        # Antigravity: orchestrator, implementer and reviewer agents, rules, MCP config
 ├── plugins/echo/                   # Echo plugin for the host's tests (debug builds only). Real plugins, USDB included, live in their own repositories
 ├── tools/dev-harness/              # Standalone test harness & WebDriver automation: MCP server (main.ts), CLI for agents (cli.ts), selftest.ts, smokewalk.ts

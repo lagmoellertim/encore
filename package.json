@@ -12,6 +12,7 @@
     "dev:frontend": "pnpm --filter encore-desktop dev",
     "tokens": "pnpm --filter encore-desktop tokens",
     "bindings": "cargo run --bin export_bindings",
+    "plugin-protocol": "cargo run --bin export_plugin_protocol",
     "verify": "node scripts/verify.ts",
     "test:e2e": "node scripts/test-tauri-ui.ts",
     "harness:selftest": "node tools/dev-harness/selftest.ts",

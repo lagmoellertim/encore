@@ -4,7 +4,10 @@ pub mod install;
 pub mod manifest;
 pub mod options;
 pub mod process;
+pub mod protocol;
 pub mod registry;
+
+pub use protocol::*;
 
 pub use codec::{
     decode_line, encode_message, encode_notification, encode_request, encode_response,

@@ -1190,6 +1190,7 @@ version = "0.1.0"
 dependencies = [
  "encore-store",
  "parking_lot",
+ "schemars 0.8.22",
  "semver",
  "serde",
  "serde_json",

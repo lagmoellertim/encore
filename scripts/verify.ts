@@ -145,6 +145,16 @@ async function main() {
     throw new Error('IPC bindings are stale. Run cargo run --bin export_bindings or pnpm bindings.');
   }
 
+  console.log('===> [1.6/4] Checking plugin protocol OpenRPC document freshness...');
+  const openrpcPath = path.resolve('sdk/plugin-protocol.openrpc.json');
+  const beforeOpenrpc = fs.existsSync(openrpcPath) ? fs.readFileSync(openrpcPath, 'utf8') : '';
+  execSync('cargo run --bin export_plugin_protocol', { stdio: 'inherit', env });
+  const afterOpenrpc = fs.existsSync(openrpcPath) ? fs.readFileSync(openrpcPath, 'utf8') : '';
+  if (beforeOpenrpc !== afterOpenrpc) {
+    fs.writeFileSync(openrpcPath, beforeOpenrpc);
+    throw new Error('sdk/plugin-protocol.openrpc.json is stale. Run cargo run --bin export_plugin_protocol or pnpm plugin-protocol.');
+  }
+
   console.log('===> [2/4] Building Desktop App (TypeScript + Vite) & Checking Leaks...');
   execSync('pnpm --filter encore-desktop build', { stdio: 'inherit', env });
   checkAudioEngineGuard();

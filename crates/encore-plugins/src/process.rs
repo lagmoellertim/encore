@@ -102,6 +102,7 @@ pub struct ProcessConfig {
     pub platform_os: String,
     pub platform_arch: String,
     pub locale: String,
+    pub tools: Option<crate::protocol::PluginTools>,
     pub timeouts: ProcessTimeouts,
     /// Gets this plugin's id whenever its process state changes (started, crashed, stopped), so the app can
     /// tell the frontend (`plugins_changed`). None in tests that don't listen.
@@ -131,6 +132,7 @@ impl ProcessConfig {
             platform_os: std::env::consts::OS.to_string(),
             platform_arch: std::env::consts::ARCH.to_string(),
             locale: "en-US".to_string(),
+            tools: None,
             timeouts: ProcessTimeouts::default(),
             state_changed: None,
         }
@@ -555,26 +557,30 @@ impl PluginProcess {
         });
 
         // Initialize request
-        let init_params = serde_json::json!({
-            "api": 1,
-            "app": {
-                "name": &config.app_name,
-                "version": &config.app_version,
+        let init_params = crate::protocol::InitializeParams {
+            api: crate::manifest::SUPPORTED_API_VERSION,
+            app: crate::protocol::AppInfo {
+                name: config.app_name.clone(),
+                version: config.app_version.clone(),
             },
-            "platform": {
-                "os": &config.platform_os,
-                "arch": &config.platform_arch,
+            platform: crate::protocol::PlatformInfo {
+                os: config.platform_os.clone(),
+                arch: config.platform_arch.clone(),
             },
-            "locale": &config.locale,
-            "pluginDir": config.plugin_dir.to_string_lossy(),
-            "dataDir": config.data_dir.to_string_lossy(),
-            "cacheDir": config.cache_dir.to_string_lossy(),
-            "options": &config.options,
-        });
+            locale: config.locale.clone(),
+            plugin_dir: config.plugin_dir.clone(),
+            data_dir: config.data_dir.clone(),
+            cache_dir: config.cache_dir.clone(),
+            tools: config.tools.clone(),
+            options: config.options.clone(),
+        };
+
+        let init_params_value = serde_json::to_value(&init_params)
+            .map_err(|e| PluginError::Internal(e.to_string()))?;
 
         let init_id = Id::Number(0);
         let init_rx = matcher.register(init_id.clone());
-        let init_msg = encode_request(init_id, "initialize", Some(init_params))
+        let init_msg = encode_request(init_id, "initialize", Some(init_params_value))
             .map_err(|e| PluginError::Internal(e.to_string()))?;
 
         if stdin_tx.send(init_msg).await.is_err() {
@@ -585,16 +591,21 @@ impl PluginProcess {
 
         match tokio::time::timeout(config.timeouts.init_timeout, init_rx).await {
             Ok(Ok(Ok(val))) => {
-                let api = val.get("api").and_then(|v| v.as_i64());
-                if api != Some(1) {
-                    shutdown_flag.store(true, Ordering::SeqCst);
-                    let mut k = child_killer.lock().await;
-                    if let Some(mut c) = k.take() {
-                        kill_child(&mut c).await;
+                let init_res: Result<crate::protocol::InitializeResult, _> = serde_json::from_value(val);
+                match init_res {
+                    Ok(res) if res.api == crate::manifest::SUPPORTED_API_VERSION => {
+                        // Successfully initialized
                     }
-                    let mut inner = self.inner.lock().unwrap();
-                    set_state(&mut inner, ProcessState::Unavailable("Made for a different version of the app".to_string()));
-                    return Err(PluginError::Unavailable("Made for a different version of the app".to_string()));
+                    _ => {
+                        shutdown_flag.store(true, Ordering::SeqCst);
+                        let mut k = child_killer.lock().await;
+                        if let Some(mut c) = k.take() {
+                            kill_child(&mut c).await;
+                        }
+                        let mut inner = self.inner.lock().unwrap();
+                        set_state(&mut inner, ProcessState::Unavailable("Made for a different version of the app".to_string()));
+                        return Err(PluginError::Unavailable("Made for a different version of the app".to_string()));
+                    }
                 }
             }
             Ok(Ok(Err(_rpc_err))) => {
