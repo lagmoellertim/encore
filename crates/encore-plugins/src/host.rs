@@ -31,6 +31,8 @@ pub struct PluginHost {
     scanned: Arc<Mutex<Option<Vec<PluginInfo>>>>,
     /// A plugin's id whenever its process state changes, for `plugins_changed`.
     changes: broadcast::Sender<String>,
+    /// Overrides the default request timeout of every plugin process (set by tests); None keeps 30 s.
+    default_request_timeout: Arc<Mutex<Option<Duration>>>,
 }
 
 impl PluginHost {
@@ -46,12 +48,21 @@ impl PluginHost {
             setup_states: Arc::new(Mutex::new(HashMap::new())),
             scanned: Arc::new(Mutex::new(None)),
             changes,
+            default_request_timeout: Arc::new(Mutex::new(None)),
         }
     }
 
     /// Gets a plugin's id each time its process starts, crashes or stops, so the app can send `plugins_changed`.
     pub fn subscribe_changes(&self) -> broadcast::Receiver<String> {
         self.changes.subscribe()
+    }
+
+    /// Changes the default request timeout of every plugin process, running ones included (tests lower it to stay fast).
+    pub fn set_default_request_timeout(&self, timeout: Duration) {
+        *self.default_request_timeout.lock() = Some(timeout);
+        for proc in self.processes.lock().values() {
+            proc.set_default_request_timeout(timeout);
+        }
     }
 
     /// The cached scan, scanning first if there is none.
@@ -502,6 +513,9 @@ impl PluginHost {
 
         let mut config = self.create_process_config(id)?;
         config.log = Some(Arc::new(PluginLog::new(&self.registry.paths().logs_root, id)));
+        if let Some(timeout) = *self.default_request_timeout.lock() {
+            config.timeouts.default_request_timeout = timeout;
+        }
         let proc = PluginProcess::new(config);
         procs.insert(id.to_string(), proc.clone());
         Ok(proc)

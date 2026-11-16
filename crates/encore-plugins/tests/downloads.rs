@@ -537,3 +537,70 @@ async fn test_remove_and_clear_finished() {
 
     let _ = host.stop_all().await;
 }
+
+#[tokio::test]
+async fn test_download_outlives_default_request_timeout() {
+    let (_temp, _store, host, manager, _lib) = setup_env().await;
+    // Other requests keep their default, so this shows the download alone escapes it: the source takes ~3 s.
+    host.set_default_request_timeout(Duration::from_secs(1));
+
+    let song = make_store_song("fake-source", "Fake Source", "fake-long-download", "Long Download", "Artist");
+    let job_id = manager.start(song, None);
+
+    let start = std::time::Instant::now();
+    loop {
+        let j = manager.get(&job_id).unwrap();
+        if j.state == DownloadState::Done {
+            break;
+        }
+        if j.state == DownloadState::Failed {
+            panic!("Download must outlive the default request timeout, but failed: {:?}", j.message);
+        }
+        if start.elapsed() > Duration::from_secs(15) {
+            panic!("Timed out waiting for long download");
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(start.elapsed() > Duration::from_secs(1), "The download must run past the 1 s default");
+
+    let _ = host.stop_all().await;
+}
+
+#[tokio::test]
+async fn test_silent_download_still_ends_on_progress_watchdog() {
+    let (_temp, _store, host, manager, _lib) = setup_env().await;
+    host.set_default_request_timeout(Duration::from_secs(1));
+    manager.set_progress_timeout(Duration::from_millis(300));
+
+    let song = make_store_song("fake-source", "Fake Source", "fake-hang", "Hang Song", "Artist");
+    let job_id = manager.start(song, None);
+
+    let start = std::time::Instant::now();
+    loop {
+        let j = manager.get(&job_id).unwrap();
+        if j.state == DownloadState::Failed {
+            assert_eq!(j.message.as_deref(), Some("Fake Source stopped responding"));
+            break;
+        }
+        if start.elapsed() > Duration::from_secs(5) {
+            panic!("Timed out waiting for the progress watchdog");
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    let _ = host.stop_all().await;
+}
+
+#[tokio::test]
+async fn test_other_requests_still_time_out_at_default() {
+    let (_temp, _store, host, _manager, _lib) = setup_env().await;
+    host.set_default_request_timeout(Duration::from_secs(1));
+
+    // The fake source answers "slow" searches after 2 s, past the 1 s default.
+    let res = host
+        .request("fake-source", "search", serde_json::json!({ "query": "slow" }), None)
+        .await;
+    assert_eq!(res, Err(encore_plugins::PluginError::Timeout));
+
+    let _ = host.stop_all().await;
+}
