@@ -2,7 +2,11 @@
 //!
 //! A fake mic hears the engine's own output (the song) through a room impulse response, a coupling
 //! gain and a delay, and that is mixed into its voice file. This lets feedback, bleed and guide-vocal
-//! scoring be reproduced headless. Configured by `ENCORE_SIM_ROOM_COUPLING_DB`,
+//! scoring be reproduced headless.
+//!
+//! The room hears the mix before master gain (music, preview, sfx and calibration, clamped to
+//! +-1), so muted runs (master gain 0) still simulate a room. The speakers are not what the mic hears
+//! in a muted run, but the room is about the song, not the output level. Configured by `ENCORE_SIM_ROOM_COUPLING_DB`,
 //! `ENCORE_SIM_ROOM_DELAY_MS` and `ENCORE_SIM_ROOM_IR` (optional WAV path; default a synthetic
 //! 150 ms decaying room). Compiled only in debug builds and tests.
 
@@ -26,20 +30,52 @@ struct SongRing {
     rate: u32,
 }
 
+/// Set once a room is configured from the environment (a fake mic with a room started). Until then the
+/// engine's render path does not write to the ring, so unrelated engine runs cannot disturb it.
+static ROOM_TAP_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 static SONG_RING: parking_lot::Mutex<SongRing> = parking_lot::Mutex::new(SongRing {
     buf: [0.0; SONG_RING_LEN],
     written: 0,
     rate: 48_000,
 });
 
-/// Serializes the tests that use the shared song ring.
 #[cfg(test)]
-pub static RING_TEST_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+thread_local! {
+    /// A song ring private to the test thread, so tests cannot see the engine or each other.
+    static TEST_RING: std::cell::RefCell<Option<&'static parking_lot::Mutex<SongRing>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Gives the calling test its own song ring. Call first in a test that uses the song.
+#[cfg(test)]
+pub fn use_test_ring() {
+    let ring: &'static parking_lot::Mutex<SongRing> = Box::leak(Box::new(parking_lot::Mutex::new(SongRing {
+        buf: [0.0; SONG_RING_LEN],
+        written: 0,
+        rate: 48_000,
+    })));
+    TEST_RING.with(|c| *c.borrow_mut() = Some(ring));
+}
+
+/// The ring the calling thread reads and writes: its test ring, or the global one once a room is on.
+fn song_ring() -> Option<&'static parking_lot::Mutex<SongRing>> {
+    #[cfg(test)]
+    if let Some(ring) = TEST_RING.with(|c| *c.borrow()) {
+        return Some(ring);
+    }
+    if ROOM_TAP_ON.load(std::sync::atomic::Ordering::Relaxed) {
+        Some(&SONG_RING)
+    } else {
+        None
+    }
+}
 
 /// Called from the engine's render path with interleaved output at `rate`. Never waits for the lock:
 /// if a reader holds it, this buffer is skipped.
 pub fn push_song_output(interleaved: &[f32], channels: usize, rate: u32) {
-    let Some(mut ring) = SONG_RING.try_lock() else { return };
+    let Some(ring_lock) = song_ring() else { return };
+    let Some(mut ring) = ring_lock.try_lock() else { return };
     ring.rate = rate;
     let channels = channels.max(1);
     for frame in interleaved.chunks_exact(channels) {
@@ -63,17 +99,27 @@ pub struct SongReader {
 impl SongReader {
     /// Starts at the current end of the song, for a mic at `out_rate`. Called at setup, not per chunk.
     pub fn new(out_rate: u32) -> Self {
-        let ring = SONG_RING.lock();
+        // One sample ahead, so the first interpolation point is never before the song starts.
+        let (written, rate) = match song_ring() {
+            Some(ring_lock) => {
+                let ring = ring_lock.lock();
+                (ring.written, ring.rate)
+            }
+            None => (0, 48_000),
+        };
         Self {
-            // One sample ahead, so the first interpolation point is never before the song starts.
-            next: ring.written as f64 + 1.0,
-            step: ring.rate as f64 / out_rate as f64,
+            next: written as f64 + 1.0,
+            step: rate as f64 / out_rate as f64,
         }
     }
 
     /// Fills `out` with the next song samples. Never waits for the lock: if the ring is busy, zeros.
     pub fn read(&mut self, out: &mut [f32]) {
-        let Some(ring) = SONG_RING.try_lock() else {
+        let Some(ring_lock) = song_ring() else {
+            out.fill(0.0);
+            return;
+        };
+        let Some(ring) = ring_lock.try_lock() else {
             out.fill(0.0);
             return;
         };
@@ -236,6 +282,7 @@ impl SimRoom {
     /// Builds the room from the environment for a fake mic at `sample_rate`, if one is configured.
     pub fn from_env(sample_rate: u32) -> Option<Self> {
         let config = RoomConfig::from_env()?;
+        ROOM_TAP_ON.store(true, std::sync::atomic::Ordering::Relaxed);
         match Self::new(&config, sample_rate) {
             Ok(room) => Some(room),
             Err(e) => {
@@ -351,7 +398,7 @@ mod tests {
 
     #[test]
     fn click_at_48k_arrives_at_delay_in_44k_mic() {
-        let _guard = RING_TEST_LOCK.lock();
+        use_test_ring();
         let config = RoomConfig { coupling_db: 0.0, delay_ms: 40.0, ir_path: None };
         let mut room = SimRoom::new(&config, 44_100).expect("room");
         // 10 ms of silence, then a click at 48 kHz: it should be heard at 10 ms + 40 ms = 50 ms.

@@ -1257,7 +1257,7 @@ mod tests {
 #[cfg(all(test, any(debug_assertions, test)))]
 mod sim_room_mic_tests {
     use super::*;
-    use crate::sim_room::{push_song_output, RoomConfig, SimRoom, RING_TEST_LOCK};
+    use crate::sim_room::{push_song_output, use_test_ring, RoomConfig, SimRoom};
 
     /// Runs `voice` through the fake mic processing path and returns the processed samples.
     fn capture(room: &mut Option<FakeRoom>, voice: &[f32]) -> Vec<f32> {
@@ -1288,7 +1288,7 @@ mod sim_room_mic_tests {
 
     #[test]
     fn coupling_minus_100_is_bit_identical_to_no_room() {
-        let _guard = RING_TEST_LOCK.lock();
+        use_test_ring();
         let mut audible: Option<FakeRoom> = Some(SimRoom::new(&RoomConfig { coupling_db: -6.0, delay_ms: 40.0, ir_path: None }, 48_000).expect("room"));
         let voice: Vec<f32> = (0..24_000).map(|i| 0.3 * (2.0 * std::f32::consts::PI * 220.0 * i as f32 / 48_000.0).sin()).collect();
         let mut no_room: Option<FakeRoom> = None;
@@ -1312,7 +1312,7 @@ mod sim_room_mic_tests {
 
     #[test]
     fn fake_mic_hears_song_through_room_in_real_time_order() {
-        let _guard = RING_TEST_LOCK.lock();
+        use_test_ring();
         // Engine pushes 10 ms of song, then the fake mic processes 10 ms of (silent) voice, repeatedly.
         // The song is a 1 kHz tone at 0.5 amplitude. Voice is silent, so anything out is the room.
         let sr_out = 48_000u32;
