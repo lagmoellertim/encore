@@ -96,7 +96,7 @@ pub struct InitializeParams {
 }
 
 /// Plugin readiness reported in `initialize` response or `readiness/changed` notification.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginReadiness {
     pub ready: bool,

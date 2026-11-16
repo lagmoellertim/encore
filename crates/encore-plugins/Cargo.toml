@@ -17,6 +17,7 @@ sha2 = "0.10"
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
 which = "7.0"
 encore-store = { path = "../encore-store" }
+encore-audio = { path = "../encore-audio" }
 specta = { workspace = true, features = ["serde_json"] }
 schemars = { version = "0.8", features = ["derive"] }
 parking_lot = "0.12"

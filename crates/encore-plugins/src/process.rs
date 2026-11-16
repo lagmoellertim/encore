@@ -38,6 +38,8 @@ pub enum PluginError {
     Crashed,
     #[error("Request timed out")]
     Timeout,
+    #[error("Cancelled")]
+    Cancelled,
     #[error("Remote error ({code}): {message}")]
     Remote {
         code: i64,
@@ -233,6 +235,7 @@ fn set_state(inner: &mut Inner, state: ProcessState) {
 struct Inner {
     config: ProcessConfig,
     state: ProcessState,
+    readiness: Option<crate::protocol::PluginReadiness>,
     crash_history: Vec<Instant>,
     active: Option<Arc<ActiveHandle>>,
     passwords: Vec<String>,
@@ -254,6 +257,7 @@ impl PluginProcess {
             inner: Arc::new(Mutex::new(Inner {
                 config,
                 state: ProcessState::Ready,
+                readiness: None,
                 crash_history: Vec::new(),
                 active: None,
                 passwords,
@@ -266,6 +270,14 @@ impl PluginProcess {
 
     pub fn state(&self) -> ProcessState {
         self.inner.lock().unwrap().state.clone()
+    }
+
+    pub fn readiness(&self) -> Option<crate::protocol::PluginReadiness> {
+        self.inner.lock().unwrap().readiness.clone()
+    }
+
+    pub fn set_readiness(&self, readiness: Option<crate::protocol::PluginReadiness>) {
+        self.inner.lock().unwrap().readiness = readiness;
     }
 
     pub fn is_running(&self) -> bool {
@@ -304,12 +316,14 @@ impl PluginProcess {
     pub fn reset(&self) {
         let mut inner = self.inner.lock().unwrap();
         inner.crash_history.clear();
+        inner.readiness = None;
         set_state(&mut inner, ProcessState::Ready);
     }
 
     pub async fn stop(&self) -> Result<(), PluginError> {
         let handle = {
             let mut inner = self.inner.lock().unwrap();
+            inner.readiness = None;
             inner.active.take()
         };
 
@@ -328,6 +342,7 @@ impl PluginProcess {
             }
 
             let mut inner = self.inner.lock().unwrap();
+            inner.readiness = None;
             if inner.state == ProcessState::Running {
                 set_state(&mut inner, ProcessState::Ready);
             }
@@ -335,19 +350,39 @@ impl PluginProcess {
         Ok(())
     }
 
-    pub async fn request(
+    pub async fn cancel_request(&self, id: impl Into<Id>) -> Result<(), PluginError> {
+        let id = id.into();
+        let handle = {
+            let inner = self.inner.lock().unwrap();
+            inner.active.clone()
+        };
+        if let Some(h) = handle {
+            h.matcher.cancel(&id);
+            let cancel_params = serde_json::json!({ "id": match &id {
+                Id::Number(n) => serde_json::json!(n),
+                Id::String(s) => serde_json::json!(s),
+            }});
+            let notif_line = crate::codec::encode_notification("$/cancel", Some(cancel_params))
+                .map_err(|e| PluginError::Internal(e.to_string()))?;
+            let _ = h.send_line(notif_line).await;
+        }
+        Ok(())
+    }
+
+    pub async fn request_with_id(
         &self,
+        id: impl Into<Id>,
         method: &str,
         params: Value,
         timeout: Option<Duration>,
     ) -> Result<Value, PluginError> {
+        let id = id.into();
         let handle = self.ensure_started().await?;
 
         let effective_timeout = timeout.unwrap_or_else(|| {
             self.inner.lock().unwrap().config.timeouts.default_request_timeout
         });
 
-        let id = Id::Number(self.next_request_id.fetch_add(1, Ordering::SeqCst));
         let rx = handle.matcher.register(id.clone());
 
         let req_line = encode_request(id, method, Some(params))
@@ -370,7 +405,9 @@ impl PluginProcess {
             }
             Ok(Ok(Err(rpc_err))) => {
                 drop(guard);
-                if rpc_err.code == -32000 && rpc_err.message == "Plugin crashed" {
+                if rpc_err.code == -32800 || rpc_err.message == "Cancelled" {
+                    Err(PluginError::Cancelled)
+                } else if rpc_err.code == -32000 && rpc_err.message == "Plugin crashed" {
                     Err(PluginError::Crashed)
                 } else {
                     Err(PluginError::Remote {
@@ -389,6 +426,16 @@ impl PluginProcess {
                 Err(PluginError::Timeout)
             }
         }
+    }
+
+    pub async fn request(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Option<Duration>,
+    ) -> Result<Value, PluginError> {
+        let id = Id::Number(self.next_request_id.fetch_add(1, Ordering::SeqCst));
+        self.request_with_id(id, method, params, timeout).await
     }
 
     async fn ensure_started(&self) -> Result<Arc<ActiveHandle>, PluginError> {
@@ -515,6 +562,22 @@ impl PluginProcess {
                                     _ => tracing::info!(plugin_id = %plugin_id_stdout, "{sanitized}"),
                                 }
                             } else {
+                                if notif.method == "readiness/changed" {
+                                    if let Some(params) = notif.params.as_ref() {
+                                        if let Ok(r) = serde_json::from_value::<crate::protocol::PluginReadiness>(params.clone()) {
+                                            if let Some(inner_arc) = inner_weak.upgrade() {
+                                                let (notify, pid) = {
+                                                    let mut inner = inner_arc.lock().unwrap();
+                                                    inner.readiness = Some(r);
+                                                    (inner.config.state_changed.clone(), inner.config.plugin_id.clone())
+                                                };
+                                                if let Some(tx) = notify {
+                                                    let _ = tx.send(pid);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 let _ = notif_tx_outer.send(Notification {
                                     method: notif.method,
                                     params: notif.params,
@@ -537,6 +600,7 @@ impl PluginProcess {
                 if let Some(inner_arc) = inner_weak.upgrade() {
                     let mut inner = inner_arc.lock().unwrap();
                     inner.active = None;
+                    inner.readiness = None;
                     let now = Instant::now();
                     let crash_window = inner.config.timeouts.crash_window;
                     inner.crash_history.retain(|ts| now.duration_since(*ts) <= crash_window);
@@ -595,6 +659,14 @@ impl PluginProcess {
                 match init_res {
                     Ok(res) if res.api == crate::manifest::SUPPORTED_API_VERSION => {
                         // Successfully initialized
+                        let r = res.readiness.unwrap_or_else(|| crate::protocol::PluginReadiness {
+                            ready: true,
+                            message: None,
+                            progress: None,
+                            action: None,
+                        });
+                        let mut inner = self.inner.lock().unwrap();
+                        inner.readiness = Some(r);
                     }
                     _ => {
                         shutdown_flag.store(true, Ordering::SeqCst);
@@ -685,6 +757,7 @@ impl PluginProcess {
                         if let Some(inner_arc) = inner_idle_weak.upgrade() {
                             let mut inner = inner_arc.lock().unwrap();
                             inner.active = None;
+                            inner.readiness = None;
                             if inner.state == ProcessState::Running {
                                 set_state(&mut inner, ProcessState::Ready);
                             }
