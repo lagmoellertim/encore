@@ -8,6 +8,7 @@ pub const MIGRATIONS: &[(i32, &str)] = &[
     (4, include_str!("../migrations/0004_device_latencies_calibrated.sql")),
     (5, include_str!("../migrations/0005_get_ready_data.sql")),
     (6, include_str!("../migrations/0006_plugins.sql")),
+    (7, include_str!("../migrations/0007_song_sources.sql")),
 ];
 
 /// Get current database user_version.
@@ -49,17 +50,17 @@ mod tests {
 
         // Run migrations
         run_migrations(&mut conn).expect("run migrations");
-        assert_eq!(get_user_version(&conn).unwrap(), 6);
+        assert_eq!(get_user_version(&conn).unwrap(), 7);
 
         // Verify tables exist
         let count: i32 = conn
             .query_row(
-                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('settings', 'songs', 'mics', 'scores', 'favorites', 'song_prefs', 'device_latencies', 'last_setup_slots', 'singer_names', 'plugin_state', 'plugin_options');",
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('settings', 'songs', 'mics', 'scores', 'favorites', 'song_prefs', 'device_latencies', 'last_setup_slots', 'singer_names', 'plugin_state', 'plugin_options', 'song_sources');",
                 [],
                 |r| r.get(0),
             )
             .unwrap();
-        assert_eq!(count, 11);
+        assert_eq!(count, 12);
 
         // Verify FTS5 virtual tables exist
         let fts_count: i32 = conn
@@ -73,6 +74,6 @@ mod tests {
 
         // Running again is idempotent
         run_migrations(&mut conn).expect("run migrations again");
-        assert_eq!(get_user_version(&conn).unwrap(), 6);
+        assert_eq!(get_user_version(&conn).unwrap(), 7);
     }
 }

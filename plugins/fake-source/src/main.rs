@@ -4,6 +4,44 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 use serde_json::{json, Value};
 
+const COVER_PNG: &[u8] = include_bytes!("../cover.png");
+
+fn generate_wav(duration_secs: f32, sample_rate: u32, freq: f32) -> Vec<u8> {
+    let num_samples = (duration_secs * sample_rate as f32) as u32;
+    let num_channels: u16 = 2; // stereo
+    let bits_per_sample: u16 = 16;
+    let byte_rate = sample_rate * num_channels as u32 * (bits_per_sample as u32 / 8);
+    let block_align = num_channels * (bits_per_sample / 8);
+    let data_chunk_size = num_samples * block_align as u32;
+    let file_size = 36 + data_chunk_size;
+
+    let mut out = Vec::with_capacity((44 + data_chunk_size) as usize);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&file_size.to_le_bytes());
+    out.extend_from_slice(b"WAVE");
+    out.extend_from_slice(b"fmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&num_channels.to_le_bytes());
+    out.extend_from_slice(&sample_rate.to_le_bytes());
+    out.extend_from_slice(&byte_rate.to_le_bytes());
+    out.extend_from_slice(&block_align.to_le_bytes());
+    out.extend_from_slice(&bits_per_sample.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_chunk_size.to_le_bytes());
+
+    for i in 0..num_samples {
+        let t = i as f32 / sample_rate as f32;
+        let sample = (t * freq * 2.0 * std::f32::consts::PI).sin() * 0.25;
+        let sample_i16 = (sample * 32767.0) as i16;
+        let bytes = sample_i16.to_le_bytes();
+        out.extend_from_slice(&bytes); // Left
+        out.extend_from_slice(&bytes); // Right
+    }
+
+    out
+}
+
 fn send_json(stdout: &Arc<Mutex<io::Stdout>>, val: &Value) {
     let lock = stdout.lock().unwrap();
     let mut out = lock;
@@ -426,44 +464,175 @@ fn main() {
                 }
             }
             "download" => {
-                let result_id = params.get("resultId").and_then(|v| v.as_str()).unwrap_or("");
-                let staging_dir = params.get("stagingDir").and_then(|v| v.as_str()).unwrap_or("");
+                let stdout = Arc::clone(&stdout);
+                let plugin_dir = plugin_dir.clone();
+                let id = id.clone();
+                let params = params.clone();
 
-                if result_id.contains("fail:notes") {
+                std::thread::spawn(move || {
+                    let result_id = params.get("resultId").and_then(|v| v.as_str()).unwrap_or("");
+                    let staging_dir = params.get("stagingDir").and_then(|v| v.as_str()).unwrap_or("");
+
+                    if result_id.contains("fail:notes") {
+                        if let Some(req_id) = &id {
+                            send_json(&stdout, &json!({
+                                "jsonrpc": "2.0",
+                                "method": "download/progress",
+                                "params": {
+                                    "requestId": req_id,
+                                    "step": { "id": "notes", "name": "Notes" }
+                                }
+                            }));
+                            send_json(&stdout, &json!({
+                                "jsonrpc": "2.0",
+                                "id": req_id,
+                                "error": { "code": 1, "message": "Failed to download notes" }
+                            }));
+                        }
+                        return;
+                    }
+
+                    if result_id.contains("crash") {
+                        std::process::exit(1);
+                    }
+
+                    if result_id.contains("hang") {
+                        std::thread::sleep(Duration::from_secs(3600));
+                        return;
+                    }
+
+                    if result_id.contains("slow") {
+                        if let Some(req_id) = &id {
+                            send_json(&stdout, &json!({
+                                "jsonrpc": "2.0",
+                                "method": "download/progress",
+                                "params": {
+                                    "requestId": req_id,
+                                    "step": { "id": "notes", "name": "Notes" }
+                                }
+                            }));
+                            std::thread::sleep(Duration::from_millis(50));
+                            send_json(&stdout, &json!({
+                                "jsonrpc": "2.0",
+                                "method": "download/progress",
+                                "params": {
+                                    "requestId": req_id,
+                                    "step": { "id": "audio", "name": "Audio" },
+                                    "fraction": 0.5
+                                }
+                            }));
+                            std::thread::sleep(Duration::from_millis(50));
+                        }
+                    } else if let Some(req_id) = &id {
+                        send_json(&stdout, &json!({
+                            "jsonrpc": "2.0",
+                            "method": "download/progress",
+                            "params": {
+                                "requestId": req_id,
+                                "step": { "id": "notes", "name": "Notes" }
+                            }
+                        }));
+                        send_json(&stdout, &json!({
+                            "jsonrpc": "2.0",
+                            "method": "download/progress",
+                            "params": {
+                                "requestId": req_id,
+                                "step": { "id": "audio", "name": "Audio" },
+                                "fraction": 0.5
+                            }
+                        }));
+                        send_json(&stdout, &json!({
+                            "jsonrpc": "2.0",
+                            "method": "download/progress",
+                            "params": {
+                                "requestId": req_id,
+                                "step": { "id": "video", "name": "Video" },
+                                "fraction": 1.0
+                            }
+                        }));
+                    }
+
+                    let staging_path = PathBuf::from(staging_dir);
+                    let _ = std::fs::create_dir_all(&staging_path);
+
+                    let wav_bytes = generate_wav(5.0, 44100, 440.0);
+                    let cover_bytes = COVER_PNG;
+
+                    let notes_filename = if result_id.contains("m4a") {
+                        let _ = std::fs::write(staging_path.join("audio.m4a"), b"dummy m4a content");
+                        let txt = "#TITLE:M4A Song\n#ARTIST:Test Artist\n#AUDIO:audio.m4a\n#BPM:120\n: 0 4 60 Hello\nE\n";
+                        let fname = "M4A Song.txt";
+                        let _ = std::fs::write(staging_path.join(fname), txt);
+                        fname.to_string()
+                    } else if result_id.contains("broken-video") || result_id.contains("broken_video") {
+                        let _ = std::fs::write(staging_path.join("audio.wav"), &wav_bytes);
+                        let _ = std::fs::write(staging_path.join("video.mp4"), b"not a valid video file");
+                        let _ = std::fs::write(staging_path.join("cover.png"), cover_bytes);
+                        let txt = "#TITLE:Broken Video Song\n#ARTIST:Test Artist\n#AUDIO:audio.wav\n#VIDEO:video.mp4\n#COVER:cover.png\n#BPM:120\n: 0 4 60 Hello\nE\n";
+                        let fname = "Broken Video Song.txt";
+                        let _ = std::fs::write(staging_path.join(fname), txt);
+                        fname.to_string()
+                    } else if result_id.contains("vocals") {
+                        let vocals_wav = generate_wav(5.0, 44100, 880.0);
+                        let _ = std::fs::write(staging_path.join("audio.wav"), &wav_bytes);
+                        let _ = std::fs::write(staging_path.join("vocals.wav"), &vocals_wav);
+                        let _ = std::fs::write(staging_path.join("instrumental.wav"), &wav_bytes);
+                        let _ = std::fs::write(staging_path.join("cover.png"), cover_bytes);
+                        let txt = "#TITLE:Vocals Song\n#ARTIST:Test Artist\n#AUDIO:audio.wav\n#VOCALS:vocals.wav\n#INSTRUMENTAL:instrumental.wav\n#COVER:cover.png\n#BPM:120\n: 0 4 60 Hello\nE\n";
+                        let fname = "Vocals Song.txt";
+                        let _ = std::fs::write(staging_path.join(fname), txt);
+                        fname.to_string()
+                    } else if result_id == "fake-queen-1" || result_id == "fake-queen-2" {
+                        let vocals_wav = generate_wav(5.0, 44100, 880.0);
+                        let _ = std::fs::write(staging_path.join("audio.wav"), &wav_bytes);
+                        let _ = std::fs::write(staging_path.join("vocals.wav"), &vocals_wav);
+                        let _ = std::fs::write(staging_path.join("instrumental.wav"), &wav_bytes);
+                        let _ = std::fs::write(staging_path.join("cover.png"), cover_bytes);
+                        let txt = "#TITLE:Bohemian Rhapsody\n#ARTIST:Queen\n#AUDIO:audio.wav\n#VOCALS:vocals.wav\n#INSTRUMENTAL:instrumental.wav\n#COVER:cover.png\n#BPM:120\n: 0 4 60 Mama\nE\n";
+                        let fname = "Queen - Bohemian Rhapsody.txt";
+                        let _ = std::fs::write(staging_path.join(fname), txt);
+                        fname.to_string()
+                    } else {
+                        let all_songs = build_catalog(&plugin_dir);
+                        let song = all_songs.into_iter().find(|s| s.id == result_id).unwrap_or(SongData {
+                            id: result_id.to_string(),
+                            title: "Dancing Queen".to_string(),
+                            artist: "ABBA".to_string(),
+                            cover: None,
+                            genre: None,
+                            year: Some(1976),
+                            edition: None,
+                            golden_notes: None,
+                            languages: None,
+                            creator: None,
+                            rating: Some(0.9),
+                            views: Some(1000),
+                            preview: None,
+                            duet: None,
+                            duration_ms: Some(180000),
+                            has_video: None,
+                            added_at: None,
+                        });
+
+                        let _ = std::fs::write(staging_path.join("audio.wav"), &wav_bytes);
+                        let _ = std::fs::write(staging_path.join("cover.png"), cover_bytes);
+                        let txt = format!(
+                            "#TITLE:{}\n#ARTIST:{}\n#AUDIO:audio.wav\n#COVER:cover.png\n#BPM:120\n: 0 4 60 Hel-\n: 4 4 62 lo \nE\n",
+                            song.title, song.artist
+                        );
+                        let fname = format!("{} - {}.txt", song.artist, song.title);
+                        let _ = std::fs::write(staging_path.join(&fname), txt);
+                        fname
+                    };
+
                     if let Some(id) = id {
                         send_json(&stdout, &json!({
                             "jsonrpc": "2.0",
                             "id": id,
-                            "error": { "code": 1, "message": "Failed to download notes" }
+                            "result": { "notes": notes_filename }
                         }));
                     }
-                    continue;
-                }
-
-                if let Some(req_id) = &id {
-                    send_json(&stdout, &json!({
-                        "jsonrpc": "2.0",
-                        "method": "download/progress",
-                        "params": {
-                            "requestId": req_id,
-                            "step": { "id": "notes", "name": "Notes" }
-                        }
-                    }));
-                }
-
-                // Delivery implementation for subtask 6
-                let _ = std::fs::create_dir_all(staging_dir);
-                let notes_file = "song.txt";
-                let notes_path = PathBuf::from(staging_dir).join(notes_file);
-                let _ = std::fs::write(&notes_path, "#TITLE:Test\n#ARTIST:Test\n#BPM:120\n: 0 4 60 Hello\n");
-
-                if let Some(id) = id {
-                    send_json(&stdout, &json!({
-                        "jsonrpc": "2.0",
-                        "id": id,
-                        "result": { "notes": notes_file }
-                    }));
-                }
+                });
             }
             "options/apply" => {
                 if let Some(opts) = params.get("options") {

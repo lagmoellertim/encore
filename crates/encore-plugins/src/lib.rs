@@ -1,4 +1,5 @@
 pub mod codec;
+pub mod downloads;
 pub mod host;
 pub mod install;
 pub mod manifest;
@@ -7,6 +8,8 @@ pub mod process;
 pub mod protocol;
 pub mod registry;
 pub mod sources;
+
+pub use downloads::{DownloadJob, DownloadManager, DownloadState, SongAddedEvent};
 
 pub use protocol::*;
 pub use sources::{

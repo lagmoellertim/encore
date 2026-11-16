@@ -224,3 +224,12 @@ pub struct LibraryQueryResult {
     pub songs: Vec<SongSummary>,
     pub total: u32,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SongSourceRecord {
+    pub source_id: String,
+    pub result_id: String,
+    pub song_id: String,
+    pub added_at: i64,
+}
