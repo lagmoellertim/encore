@@ -226,7 +226,7 @@ All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guide
 **Hard constraints** (details in the guidelines):
 
 1. Big screen first: designed at a 1920×1080 reference inside `<Stage>`, which fills the window with no black bars; read from ~3 m.
-2. Pad alone and keyboard alone reach every action. The mouse is a convenience and needs no path of its own, because anyone with a mouse has a keyboard nearby. One exception: installing a plugin opens the system file dialog, so it needs a keyboard and mouse ([Plugin Host](docs/screens/doc-31%20-%20Plugin-Host-Spec.md), decision 13).
+2. Pad alone and keyboard alone reach every action. The mouse is a convenience and needs no path of its own, because anyone with a mouse has a keyboard nearby. One exception: installing a plugin and typing a plugin's text or password options need a keyboard and mouse ([Plugin Host](docs/screens/doc-31%20-%20Plugin-Host-Spec.md) decision 13, [Plugins Settings](docs/screens/doc-32%20-%20Plugins-Settings-Spec.md)).
 3. Glyphs follow the last pad or keyboard used (`InputDeviceProvider`) and stay while the mouse is in use; never two devices at once.
 4. Any number of players; never a fixed "Player 1 / Player 2".
 5. Players and mics are separate: **color and number belong to the mic, the name belongs to the player.**

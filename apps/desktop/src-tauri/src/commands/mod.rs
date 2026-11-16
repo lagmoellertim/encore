@@ -5,5 +5,6 @@ pub mod get_ready;
 pub mod library;
 pub mod mics;
 pub mod playback;
+pub mod plugins;
 pub mod settings;
 pub mod singing;

@@ -5,6 +5,7 @@ import type { SettingsStart } from '../../../components/settings/useSettingsFocu
 import type { CalibrationProgress } from '../../../components/settings/calibrationModel';
 import type { Scenario } from '../../registry';
 import { mics as micsFor, levelsFor } from '../../scenarios';
+import { PLUGIN_MOCK, type PluginMockData } from '../../mock/plugins';
 
 /* Mock props for the Settings View: what the container would pass, built from the IPC types. */
 
@@ -23,6 +24,8 @@ export interface SettingsScenarioProps {
   start?: SettingsStart;
   overlay?: 'chooser' | 'calibrate' | null;
   appVersion: string;
+  /** The mock plugin host's plugins and zips (Plugins section). */
+  pluginData?: PluginMockData;
 }
 
 
@@ -86,7 +89,8 @@ export const SETTINGS_SCENARIOS: Scenario<SettingsScenarioProps>[] = [
   scenario('sec-gameplay', 'Gameplay section', { ...base(mics2), start: { section: 2 } }),
   scenario('sec-display', 'Display section', { ...base(mics2), start: { section: 3 } }),
   scenario('sec-library', 'Library section, 3 folders', { ...base(mics2), start: { section: 4 } }),
-  scenario('sec-about', 'About section', { ...base(mics2), start: { section: 5 } }),
+  scenario('sec-plugins', 'Plugins section, 5 plugins', { ...base(mics2), start: { section: 5 }, pluginData: PLUGIN_MOCK }),
+  scenario('sec-about', 'About section', { ...base(mics2), start: { section: 6 } }),
   scenario('mic-page', 'Mic page, Mic 1', { ...base(mics3), start: { section: 0, micNumber: 1 } }),
   scenario('chooser', 'Input chooser, 4 interfaces', { ...base(mics2), start: { section: 0 }, overlay: 'chooser' }),
   scenario('calibrate-start', 'Calibrate latency, start', { ...base(mics6), start: { section: 0 }, overlay: 'calibrate' }),

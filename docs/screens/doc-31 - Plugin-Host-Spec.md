@@ -188,6 +188,7 @@ A plugin declares its settings in the manifest, so Settings can draw the form wi
 - Values are kept in `encore.db`, table `plugin_options` (`plugin_id`, `key`, `value` as JSON). A key the manifest doesn't declare any more is dropped on load; a missing key gets its default.
 - **Passwords never reach the frontend.** `plugins_options_get` returns `{ "set": true | false }` for a `password` option instead of its value. `plugins_options_set` leaves a password unchanged when its key is missing, and clears it with `""`.
 - The host checks values against the manifest before saving (type, `required`, `choices`); a wrong value is refused with the option's label, "Choose a video quality", "Fill in Username".
+- A save may carry only some keys (Settings saves each change on its own, doc-32): the others keep their stored values, and `required` only refuses an empty value that is given, so required options can be filled one after the other.
 - The plugin gets every value, passwords included, in `initialize` and, when the person saves the form, in `options/apply` (see "Protocol"). A plugin that refuses them answers with an error; the host keeps the new values and shows the message.
 - Values survive updates. Remove deletes them. A plugin that's off can still be configured.
 
@@ -356,7 +357,7 @@ Applied on approval, 2026-11-15.
 10. **Repositories come later** as a `repository.toml` on top of this manifest, which needs no change for it. *(product owner, 2026-11-15)*
 11. **Plugins may bundle an icon** (PNG or SVG, square), with the first letter on a tile when there is none. *(product owner, 2026-11-15; format rules proposed)*
 12. **Install by picking a file:** the system file dialog, nothing else; no Downloads list, no drop. *(product owner, 2026-11-15)*
-13. **Installing a plugin needs a keyboard and mouse,** an exception to "pad alone reaches every action": it happens once, at the computer, and the system file dialog can't be driven by a pad. Everything else about plugins (turning on, options, remove) works with the pad. *(product owner, 2026-11-15)*
+13. **Installing a plugin needs a keyboard and mouse,** an exception to "pad alone reaches every action": it happens once, at the computer, and the system file dialog can't be driven by a pad. Everything else about plugins (turning on, options, remove) works with the pad. *(product owner, 2026-11-15)* Typing a plugin's text or password options needs a keyboard too ([Plugins Settings](doc-32%20-%20Plugins-Settings-Spec.md) decision 4).
 
 ## Follow-ups (created when this spec is approved)
 

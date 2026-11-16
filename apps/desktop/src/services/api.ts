@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { isTauri, convertFileSrc } from '@tauri-apps/api/core';
 import { commands, events, unwrap } from '../ipc';
+import type { InspectZipResult, OptionsError, PluginInfo, PluginsChangedEvent, Value as PluginValue } from '../ipc';
 import {
   Song,
   SongSummary,
@@ -994,3 +995,59 @@ export async function namesImport(names: string[]): Promise<void> {
 }
 
 export { getSettings, updateSettings, useSettings } from '../hooks/useSettings';
+
+// --- Plugins (doc-31, doc-32) ---
+
+
+export async function pluginsList(): Promise<PluginInfo[]> {
+  if (!isTauri()) return [];
+  return await unwrap(commands.pluginsList());
+}
+
+export async function pluginsRescan(): Promise<PluginInfo[]> {
+  if (!isTauri()) return [];
+  return await unwrap(commands.pluginsRescan());
+}
+
+/** The system file dialog, filtered to zips. null when cancelled. */
+export async function pluginsPickZip(): Promise<string | null> {
+  if (!isTauri()) return null;
+  return await unwrap(commands.pluginsPickZip());
+}
+
+export async function pluginsInspectZip(path: string): Promise<InspectZipResult> {
+  return await unwrap(commands.pluginsInspectZip(path));
+}
+
+export async function pluginsInstall(path: string): Promise<PluginInfo> {
+  return await unwrap(commands.pluginsInstall(path));
+}
+
+export async function pluginsSetEnabled(id: string, on: boolean): Promise<PluginInfo> {
+  return await unwrap(commands.pluginsSetEnabled(id, on));
+}
+
+export async function pluginsOptionsGet(id: string): Promise<Record<string, PluginValue>> {
+  if (!isTauri()) return {};
+  return (await unwrap(commands.pluginsOptionsGet(id))) as Record<string, PluginValue>;
+}
+
+export async function pluginsOptionsSet(id: string, values: Record<string, PluginValue>): Promise<OptionsError | null> {
+  return await unwrap(commands.pluginsOptionsSet(id, values));
+}
+
+export async function pluginsRemove(id: string): Promise<void> {
+  await unwrap(commands.pluginsRemove(id));
+}
+
+export async function pluginsOpenFolder(): Promise<void> {
+  if (!isTauri()) return;
+  await unwrap(commands.pluginsOpenFolder());
+}
+
+export async function listenPluginsChanged(callback: (event: PluginsChangedEvent) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.pluginsChanged.listen((e) => callback(e.payload));
+  }
+  return () => {};
+}

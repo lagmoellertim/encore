@@ -70,6 +70,16 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::get_ready::names_import,
             commands::calibration::latency_calibrate_start,
             commands::calibration::latency_calibrate_cancel,
+            commands::plugins::plugins_list,
+            commands::plugins::plugins_rescan,
+            commands::plugins::plugins_inspect_zip,
+            commands::plugins::plugins_install,
+            commands::plugins::plugins_remove,
+            commands::plugins::plugins_set_enabled,
+            commands::plugins::plugins_options_get,
+            commands::plugins::plugins_options_set,
+            commands::plugins::plugins_open_folder,
+            commands::plugins::plugins_pick_zip,
         ])
         .events(tauri_specta::collect_events![
             crate::mics::MicPitchEvent,
@@ -86,6 +96,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::library::LibraryScanProgressEvent,
             crate::gamepad::PadInputEvent,
             crate::gamepad::PadDevicesEvent,
+            commands::plugins::PluginsChangedEvent,
         ])
 }
 
@@ -107,6 +118,7 @@ pub fn create_debug_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::debug::debug_pad,
             commands::debug::debug_rewind_fake_mics,
             commands::debug::debug_simulate_output_loss,
+            commands::debug::debug_plugin_request,
         ])
 }
 

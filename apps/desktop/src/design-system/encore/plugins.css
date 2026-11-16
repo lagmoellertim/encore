@@ -1,0 +1,27 @@
+/* Encore's parts for Settings › Plugins (plugins.tsx, doc-32). Px at 1920×1080, Encore tokens only. */
+
+.enck-plugin-tile { width: 52px; height: 52px; flex: none; border-radius: var(--enc-r-m); background: var(--enc-ivory); color: var(--enc-ink); display: flex; align-items: center; justify-content: center; font-family: var(--enc-display); font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+.enck-plugin-tile.is-quiet { background: var(--enc-raised-2); color: var(--enc-text-2); }
+.enck-plugin-tile.is-big { width: 96px; height: 96px; border-radius: var(--enc-r-l); font-size: 48px; }
+/* A bundled icon: the plugin's own art in the tile's shape, on the tile colour when it's transparent. */
+.enck-plugin-tile.is-icon { background: var(--enc-raised-2); overflow: hidden; }
+.enck-plugin-tile.is-icon img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.enck-plugin-tile.is-icon.is-quiet img { opacity: 0.55; filter: saturate(0.4); }
+
+.enck-state-chip { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: var(--enc-r-pill); font-size: 16px; font-weight: 700; background: var(--enc-raised-2); color: var(--enc-text-2); white-space: nowrap; }
+.enck-state-chip.is-ready, .enck-state-chip.is-running { background: var(--enc-ivory); color: var(--enc-ink); }
+.enck-state-chip.is-unavailable { color: var(--enc-text-3); }
+.enck-state-chip.is-error { color: #ff6b4a; }
+
+.enck-chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 520px; }
+.enck-chip { height: 44px; padding: 0 16px; border-radius: var(--enc-r-pill); display: inline-flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 700; background: var(--enc-raised-2); color: var(--enc-text-2); outline: 2px solid transparent; outline-offset: 2px; transition: outline-color 0.15s ease, background-color 0.15s ease; }
+.enck-chip.is-on { background: var(--enc-ivory); color: var(--enc-ink); }
+.enck-row.is-focus .enck-chip.is-at { outline-color: var(--enc-ivory); }
+[data-input-device='mouse'] .enck-chip.is-at { outline-color: transparent; }
+
+.enck-value-text { display: inline-block; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; font-family: var(--enc-display); font-size: 21px; font-weight: 800; letter-spacing: -0.02em; color: var(--enc-ivory); }
+.enck-value-text.is-empty { font-family: inherit; font-size: 18px; font-weight: 500; letter-spacing: 0; color: var(--enc-text-off); }
+
+.enck-text-entry-overline { margin-bottom: -12px; }
+
+.enck-dialog-note { font-size: 20px; color: var(--enc-text-2); margin-top: -12px; }

@@ -21,3 +21,14 @@
 .enck-card { width: 100%; max-width: 1100px; padding: 44px; border-radius: var(--enc-r-card); background: var(--enc-panel); display: flex; flex-direction: column; gap: 24px; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55); }
 .enck-h2 { margin: 0; font-family: var(--enc-display); font-size: 44px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; color: var(--enc-ivory); }
 .enck-button.is-listening { background: var(--enc-ivory); color: var(--enc-ink); }
+
+/* Plugins (doc-32): the list's gap before its actions, and a plugin's page */
+.enck-plugin-gap { height: 10px; flex: none; }
+.enck-plugin-head { display: flex; align-items: center; gap: 24px; padding: 6px 0 10px; }
+.enck-plugin-head-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.enck-plugin-head-text h2 { margin: 0; font-family: var(--enc-display); font-size: 44px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; color: var(--enc-ivory); }
+.enck-plugin-head-text span { font-size: 18px; font-weight: 600; color: var(--enc-text-3); }
+.enck-plugin-head-text p { margin: 0; font-size: 20px; color: var(--enc-text-2); }
+.enck-plugin-options { margin: 14px 0 4px; }
+.enck-plugin-required { color: var(--enc-text-3); font-weight: 500; }
+.enck-plugin-remove { margin-top: 18px; }

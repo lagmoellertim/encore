@@ -82,6 +82,7 @@ pub struct DebugState {
     #[specta(type = u32)]
     pub library_song_count: usize,
     pub audio_engine: encore_audio::AudioEngineState,
+    pub plugins: Vec<encore_plugins::PluginInfo>,
 }
 
 #[tauri::command]
@@ -112,12 +113,18 @@ pub async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, AppEr
 
     let library_paths = paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
 
+    let mut plugins = state.plugin_host.list();
+    for p in &mut plugins {
+        crate::commands::plugins::format_plugin_icon(p);
+    }
+
     Ok(DebugState {
         active_mics: mics,
         playback_state,
         library_paths,
         library_song_count: query_res.total as usize,
         audio_engine: state.audio_engine.debug_state(),
+        plugins,
     })
 }
 
@@ -208,6 +215,21 @@ pub fn debug_rewind_fake_mics() -> Result<(), AppError> {
 pub fn debug_simulate_output_loss(state: State<'_, AppState>, lost: bool) -> Result<(), AppError> {
     state.audio_engine.simulate_output_loss(lost);
     Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn debug_plugin_request(
+    id: String,
+    method: String,
+    params: Option<serde_json::Value>,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, AppError> {
+    state
+        .plugin_host
+        .request(&id, &method, params.unwrap_or(serde_json::Value::Null), None)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))
 }
 
 #[cfg(test)]

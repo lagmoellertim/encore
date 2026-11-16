@@ -14,4 +14,5 @@ pub struct AppState {
     pub store: Store,
     pub sing_session: Arc<parking_lot::Mutex<Option<SingSession>>>,
     pub session_results: Arc<parking_lot::Mutex<std::collections::HashMap<String, crate::singing::SingSessionResult>>>,
+    pub plugin_host: Arc<encore_plugins::PluginHost>,
 }

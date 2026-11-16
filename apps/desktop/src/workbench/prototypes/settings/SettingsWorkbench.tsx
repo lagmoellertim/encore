@@ -20,6 +20,7 @@ import {
   startCalibration,
   type SettingsState,
 } from '../../mock/settings';
+import { PLUGIN_MOCK, usePluginMock } from '../../mock/plugins';
 import type { SettingsScenarioProps } from './scenarios';
 
 /*
@@ -59,7 +60,9 @@ function SettingsWorkbenchState({
   start,
   overlay,
   appVersion,
+  pluginData,
 }: Omit<SettingsScenarioProps, 'scenarioId'> & { View: typeof SettingsView; Notes?: NotesView }) {
+  const pluginProps = usePluginMock(pluginData ?? PLUGIN_MOCK);
   // What the app shows as toasts; only drawn when the idea brings its own toasts (Encore).
   const [notes, setNotes] = useState<Note[]>([]);
   const notify = (message: string, type?: 'warning') => {
@@ -181,6 +184,7 @@ function SettingsWorkbenchState({
         return next.folders.length;
       }}
       onRescan={() => log('rescan library')}
+      {...pluginProps}
     />
       {Notes ? <Notes notes={notes} /> : null}
     </>

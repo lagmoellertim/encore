@@ -1,0 +1,48 @@
+api = 1
+
+[plugin]
+id = "echo"
+name = "Echo"
+version = "1.0.0"
+description = "Echo reference plugin for tests"
+
+[run.default]
+command = "encore-echo-plugin"
+
+[[options]]
+key = "enabled"
+type = "checkbox"
+label = "Enabled"
+default = true
+
+[[options]]
+key = "greeting"
+type = "text"
+label = "Greeting"
+default = "Hello"
+
+[[options]]
+key = "password"
+type = "password"
+label = "Password"
+default = ""
+
+[[options]]
+key = "format"
+type = "select"
+label = "Format"
+default = "json"
+choices = [
+  { value = "json", label = "JSON" },
+  { value = "text", label = "Plain Text" },
+]
+
+[[options]]
+key = "features"
+type = "multiselect"
+label = "Features"
+default = ["logging"]
+choices = [
+  { value = "logging", label = "Logging" },
+  { value = "metrics", label = "Metrics" },
+]

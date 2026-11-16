@@ -256,6 +256,7 @@ export class AppController {
         library_size: options.library_size ?? this.lastOptions.library_size,
         data_dir: options.data_dir ?? this.lastOptions.data_dir,
         fake_mics: options.fake_mics ?? this.lastOptions.fake_mics,
+        fake_plugins: options.fake_plugins ?? this.lastOptions.fake_plugins,
         // pnpm verify sets ENCORE_SKIP_BUILD for its parallel stage, having already built the binary.
         rebuild: process.env.ENCORE_SKIP_BUILD ? false : (options.rebuild ?? this.lastOptions.rebuild ?? true),
       };
@@ -368,6 +369,10 @@ export class AppController {
 
       if (mergedOptions.fake_mics && mergedOptions.fake_mics.length > 0) {
         env.ENCORE_FAKE_MICS = mergedOptions.fake_mics.join(',');
+      }
+
+      if (mergedOptions.fake_plugins) {
+        env.ENCORE_FAKE_PLUGINS = '1';
       }
 
       this.addLog('info', 'harness', `Launching app binary on WebDriver port ${port} (headless=${mergedOptions.headless}, muted=${mergedOptions.muted})...`);

@@ -307,3 +307,55 @@ export type BestLineInfo = {
 	hit_ratio: number,
 };
 export type RatingGrade = "ToneDeaf" | "Amateur" | "Wannabe" | "Hopeful" | "RisingStar" | "LeadSinger" | "Superstar";
+
+// Plugins (doc-31, doc-32): structurally the generated types in ipc/bindings.ts.
+
+export type PluginValue = null | boolean | number | string | PluginValue[] | { [key in string]: PluginValue };
+
+export type ChoiceSpec = {
+	value: string,
+	label: string,
+};
+
+export type OptionType = "checkbox" | "text" | "password" | "select" | "multiselect";
+
+export type OptionSpec = {
+	key: string,
+	type: OptionType,
+	label: string,
+	help?: string | null,
+	required?: boolean,
+	default?: PluginValue | null,
+	choices?: ChoiceSpec[] | null,
+	placeholder?: string | null,
+};
+
+export type OptionsError = {
+	key?: string | null,
+	message: string,
+};
+
+export type PluginStatus = "off" | "ready" | "running" | "unavailable" | "error";
+
+export type PluginInfo = {
+	id: string,
+	name: string,
+	version: string,
+	description?: string | null,
+	homepage?: string | null,
+	icon?: string | null,
+	state: PluginStatus,
+	message?: string | null,
+	target?: string | null,
+	options: OptionSpec[],
+};
+
+export type InspectZipResult = {
+	id: string,
+	name: string,
+	version: string,
+	description: string | null,
+	homepage: string | null,
+	icon: string | null,
+	options: OptionSpec[],
+};

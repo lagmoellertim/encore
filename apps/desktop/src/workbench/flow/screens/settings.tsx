@@ -26,6 +26,7 @@ import {
   withSettingsState,
   type SettingsState,
 } from '../../mock/settings';
+import { usePluginMock } from '../../mock/plugins';
 import type { FlowNav, FlowScreen } from '../types';
 import type { World } from '../world';
 
@@ -65,6 +66,8 @@ function FlowSettings({ world, nav }: { world: World; nav: FlowNav }) {
 
   // Each callback works on the state of the last render. The View calls them one at a time, from a click.
   const current: SettingsState = settingsStateOf(world);
+  // Plugins aren't part of the world: the mock host keeps them for as long as Settings is open.
+  const pluginProps = usePluginMock();
   const commit = (next: SettingsState) => nav.updateWorld((w) => withSettingsState(w, next));
 
   return (
@@ -116,6 +119,7 @@ function FlowSettings({ world, nav }: { world: World; nav: FlowNav }) {
         return next.folders.length;
       }}
       onRescan={() => console.info('[flow settings] rescan library')}
+      {...pluginProps}
     />
   );
 }
