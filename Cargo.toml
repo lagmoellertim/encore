@@ -73,6 +73,13 @@ opt-level = 3
 [profile.dev.package.symphonia-format-ogg]
 opt-level = 3
 
+# AAC samples (in MP4 or ADTS) decode in the debug build as fast as the others.
+[profile.dev.package.symphonia-format-isomp4]
+opt-level = 3
+
+[profile.dev.package.symphonia-codec-aac]
+opt-level = 3
+
 # Shared decoder internals (MDCT, bit reading, sample conversion) used by every codec.
 [profile.dev.package.symphonia-core]
 opt-level = 3
