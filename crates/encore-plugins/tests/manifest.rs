@@ -287,6 +287,60 @@ command = "bin/win.exe"
 }
 
 #[test]
+fn test_setup_for_selection_and_key_validation() {
+    let toml = r#"
+api = 1
+[plugin]
+id = "test-setup"
+name = "Test Setup"
+version = "1.0.0"
+
+[run.macos]
+command = "bin/run-mac"
+
+[run.default]
+command = "python3"
+
+[setup.macos]
+command = "bin/setup-mac"
+
+[setup.default]
+command = "uv"
+args = ["sync", "--frozen"]
+"#;
+    let manifest = Manifest::parse(toml).expect("valid manifest with setup");
+    let (run_key, _) = manifest.run_for_target("macos", "aarch64").expect("run target");
+    let (setup_key, setup_entry) = manifest.setup_for_target("macos", "aarch64").expect("setup target");
+    assert_eq!(setup_key, run_key, "setup must pick the same key run would on this computer");
+    assert_eq!(setup_key, "macos");
+    assert_eq!(setup_entry.command, "bin/setup-mac");
+
+    // On linux, both pick default
+    let (run_key_linux, _) = manifest.run_for_target("linux", "x86_64").expect("run target");
+    let (setup_key_linux, setup_entry_linux) = manifest.setup_for_target("linux", "x86_64").expect("setup target");
+    assert_eq!(setup_key_linux, run_key_linux);
+    assert_eq!(setup_key_linux, "default");
+    assert_eq!(setup_entry_linux.command, "uv");
+
+    // Any other key in setup is a manifest error
+    let toml_invalid_setup_key = r#"
+api = 1
+[plugin]
+id = "test-setup-invalid"
+name = "Test Setup"
+version = "1.0.0"
+
+[run.default]
+command = "python3"
+
+[setup.solaris]
+command = "bin/setup-solaris"
+"#;
+    let err = Manifest::parse(toml_invalid_setup_key).expect_err("invalid setup key must fail");
+    assert!(err.to_string().contains("setup.solaris"), "error must name invalid setup key: {err}");
+}
+
+#[test]
 fn test_command_resolution() {
     let dir = tempdir().expect("temp dir");
     let bin_dir = dir.path().join("bin");
@@ -412,97 +466,8 @@ fn test_embedded_echo_manifest() {
     assert_eq!(manifest.options.len(), 5);
 }
 
-fn echo_plugin_path() -> std::path::PathBuf {
-    let find_binary = || -> Option<std::path::PathBuf> {
-        // 1. CARGO_BIN_EXE
-        if let Ok(path) = std::env::var("CARGO_BIN_EXE_encore-echo-plugin") {
-            let p = std::path::PathBuf::from(path);
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-
-        let exe_name = if cfg!(windows) {
-            "encore-echo-plugin.exe"
-        } else {
-            "encore-echo-plugin"
-        };
-
-        // 2. Next to current test executable or in parent of deps/
-        if let Ok(mut path) = std::env::current_exe() {
-            path.pop();
-            let candidate = path.join(exe_name);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-            if path.file_name().and_then(|f| f.to_str()) == Some("deps") {
-                path.pop();
-                let candidate = path.join(exe_name);
-                if candidate.is_file() {
-                    return Some(candidate);
-                }
-            }
-        }
-
-        // 3. Search target/debug walking up from CARGO_MANIFEST_DIR or current_dir
-        let start_dir = std::env::var("CARGO_MANIFEST_DIR")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")));
-
-        let mut dir = start_dir;
-        for _ in 0..6 {
-            let candidate = dir.join("target").join("debug").join(exe_name);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-            if !dir.pop() {
-                break;
-            }
-        }
-
-        None
-    };
-
-    if let Some(path) = find_binary() {
-        return path;
-    }
-
-    // Build encore-echo-plugin on demand if missing
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
-    let start_dir = std::env::var("CARGO_MANIFEST_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")));
-
-    let mut workspace_manifest = None;
-    let mut dir = start_dir;
-    for _ in 0..6 {
-        let manifest = dir.join("Cargo.toml");
-        if manifest.is_file() && dir.join("plugins").join("echo").is_dir() {
-            workspace_manifest = Some(manifest);
-            break;
-        }
-        if !dir.pop() {
-            break;
-        }
-    }
-
-    let mut cmd = std::process::Command::new(cargo);
-    cmd.args(["build", "-p", "encore-echo-plugin"]);
-    if let Some(manifest) = workspace_manifest {
-        cmd.arg("--manifest-path").arg(manifest);
-    }
-    let output = cmd.output();
-
-    if let Some(path) = find_binary() {
-        return path;
-    }
-
-    let stderr = output
-        .map(|o| String::from_utf8_lossy(&o.stderr).to_string())
-        .unwrap_or_else(|e| format!("failed to invoke cargo: {e}"));
-
-    panic!("Could not find or build encore-echo-plugin binary. Cargo output:\n{stderr}");
-}
+mod common;
+use common::echo_plugin_path;
 
 fn echo_plugin_cmd() -> Command {
     Command::new(echo_plugin_path())

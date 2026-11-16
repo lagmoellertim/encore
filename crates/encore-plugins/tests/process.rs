@@ -2,102 +2,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use encore_plugins::{PluginError, PluginProcess, ProcessConfig, ProcessState};
+use encore_plugins::{Id as RpcId, PluginError, PluginProcess, PluginTools, ProcessConfig, ProcessState};
 use serde_json::json;
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Metadata, Subscriber};
 
-fn echo_plugin_path() -> PathBuf {
-    let find_binary = || -> Option<PathBuf> {
-        // 1. CARGO_BIN_EXE
-        if let Ok(path) = std::env::var("CARGO_BIN_EXE_encore-echo-plugin") {
-            let p = PathBuf::from(path);
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-
-        let exe_name = if cfg!(windows) {
-            "encore-echo-plugin.exe"
-        } else {
-            "encore-echo-plugin"
-        };
-
-        // 2. Next to current test executable or in parent of deps/
-        if let Ok(mut path) = std::env::current_exe() {
-            path.pop();
-            let candidate = path.join(exe_name);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-            if path.file_name().and_then(|f| f.to_str()) == Some("deps") {
-                path.pop();
-                let candidate = path.join(exe_name);
-                if candidate.is_file() {
-                    return Some(candidate);
-                }
-            }
-        }
-
-        // 3. Search target/debug walking up from CARGO_MANIFEST_DIR or current_dir
-        let start_dir = std::env::var("CARGO_MANIFEST_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-
-        let mut dir = start_dir;
-        for _ in 0..6 {
-            let candidate = dir.join("target").join("debug").join(exe_name);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-            if !dir.pop() {
-                break;
-            }
-        }
-
-        None
-    };
-
-    if let Some(path) = find_binary() {
-        return path;
-    }
-
-    // Build encore-echo-plugin on demand if missing
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
-    let start_dir = std::env::var("CARGO_MANIFEST_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-
-    let mut workspace_manifest = None;
-    let mut dir = start_dir;
-    for _ in 0..6 {
-        let manifest = dir.join("Cargo.toml");
-        if manifest.is_file() && dir.join("plugins").join("echo").is_dir() {
-            workspace_manifest = Some(manifest);
-            break;
-        }
-        if !dir.pop() {
-            break;
-        }
-    }
-
-    let mut cmd = std::process::Command::new(cargo);
-    cmd.args(["build", "-p", "encore-echo-plugin"]);
-    if let Some(manifest) = workspace_manifest {
-        cmd.arg("--manifest-path").arg(manifest);
-    }
-    let output = cmd.output();
-
-    if let Some(path) = find_binary() {
-        return path;
-    }
-
-    let stderr = output
-        .map(|o| String::from_utf8_lossy(&o.stderr).to_string())
-        .unwrap_or_else(|e| format!("failed to invoke cargo: {e}"));
-
-    panic!("Could not find or build encore-echo-plugin binary. Cargo output:\n{stderr}");
-}
+mod common;
+use common::echo_plugin_path;
 
 fn echo_plugin_cmd_and_args() -> (PathBuf, Vec<String>) {
     (echo_plugin_path(), Vec::new())
@@ -527,4 +438,117 @@ async fn test_other_notifications_and_remote_errors() {
     }
 
     process.stop().await.unwrap();
+}
+
+#[tokio::test]
+async fn test_cancel_request_fails_at_once_with_cancelled_and_ignores_late_answer() {
+    let temp = tempfile::tempdir().unwrap();
+    let echo_bin = echo_plugin_path();
+
+    let plugin_dir = temp.path().join("plugin");
+    let data_dir = temp.path().join("data");
+    let cache_dir = temp.path().join("cache");
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    std::fs::create_dir_all(&data_dir).unwrap();
+    std::fs::create_dir_all(&cache_dir).unwrap();
+
+    let config = ProcessConfig::new(
+        "test-cancel-plugin",
+        echo_bin,
+        plugin_dir,
+        data_dir,
+        cache_dir,
+    );
+    let process = PluginProcess::new(config);
+
+    // Send a long sleep request with specific ID 42
+    let req_proc = process.clone();
+    let start = std::time::Instant::now();
+    let req_handle = tokio::spawn(async move {
+        req_proc
+            .request_with_id(RpcId::Number(42), "sleep", json!({ "ms": 3000 }), None)
+            .await
+    });
+
+    // Wait slightly so request is in-flight
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    // Cancel request 42
+    process.cancel_request(RpcId::Number(42)).await.expect("cancel_request succeeds");
+
+    // Must fail at once with Cancelled
+    let result = req_handle.await.expect("join handle");
+    let elapsed = start.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(500),
+        "cancelled request must fail at once, took {:?}",
+        elapsed
+    );
+    assert_eq!(result, Err(PluginError::Cancelled));
+
+    // Wait for the plugin's sleep to finish in background to verify late answer is dropped without error
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    // Next request on same process works normally
+    let echo_res = process.request("echo", json!({ "test": "ok" }), None).await.unwrap();
+    assert_eq!(echo_res["test"], "ok");
+
+    process.stop().await.unwrap();
+}
+
+#[tokio::test]
+async fn test_initialize_carries_tools_ffmpeg_and_omits_when_none() {
+    let temp = tempfile::tempdir().unwrap();
+    let echo_bin = echo_plugin_path();
+
+    // 1. With tools.ffmpeg present
+    let p1 = temp.path().join("plugin1");
+    let d1 = temp.path().join("data1");
+    let c1 = temp.path().join("cache1");
+    std::fs::create_dir_all(&p1).unwrap();
+    std::fs::create_dir_all(&d1).unwrap();
+    std::fs::create_dir_all(&c1).unwrap();
+
+    let mut config_with_tool = ProcessConfig::new(
+        "test-tool-present",
+        echo_bin.clone(),
+        p1,
+        d1,
+        c1,
+    );
+    let dummy_ffmpeg = temp.path().join("dummy_ffmpeg");
+    config_with_tool.tools = Some(PluginTools {
+        ffmpeg: Some(dummy_ffmpeg.clone()),
+    });
+    let process_with_tool = PluginProcess::new(config_with_tool);
+    let init_params = process_with_tool.request("init_params", json!({}), None).await.unwrap();
+    assert_eq!(
+        init_params["tools"]["ffmpeg"].as_str(),
+        Some(dummy_ffmpeg.to_str().unwrap())
+    );
+    process_with_tool.stop().await.unwrap();
+
+    // 2. With tools = None (no tools.ffmpeg)
+    let p2 = temp.path().join("plugin2");
+    let d2 = temp.path().join("data2");
+    let c2 = temp.path().join("cache2");
+    std::fs::create_dir_all(&p2).unwrap();
+    std::fs::create_dir_all(&d2).unwrap();
+    std::fs::create_dir_all(&c2).unwrap();
+
+    let mut config_without_tool = ProcessConfig::new(
+        "test-tool-absent",
+        echo_bin,
+        p2,
+        d2,
+        c2,
+    );
+    config_without_tool.tools = None;
+    let process_without_tool = PluginProcess::new(config_without_tool);
+    let init_params_none = process_without_tool.request("init_params", json!({}), None).await.unwrap();
+    assert!(
+        init_params_none.get("tools").is_none() || init_params_none["tools"].is_null(),
+        "tools must be omitted when none: {init_params_none:?}"
+    );
+    process_without_tool.stop().await.unwrap();
 }

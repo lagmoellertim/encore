@@ -38,6 +38,8 @@ export interface SectionController {
   /** The row's own hints, before "Section" and Back. */
   hints: Hint[];
   backLabel: string;
+  helpTitle?: string;
+  helpText?: string;
 }
 
 type Overlay =
@@ -46,10 +48,15 @@ type Overlay =
   | { kind: 'remove'; id: string; name: string }
   | { kind: 'edit'; option: OptionSpec };
 
-export type PageRow = { kind: 'enabled' } | { kind: 'option'; option: OptionSpec } | { kind: 'remove' };
+export type PageRow =
+  | { kind: 'retry' }
+  | { kind: 'enabled' }
+  | { kind: 'option'; option: OptionSpec }
+  | { kind: 'remove' };
 
 export const isOn = (p: PluginInfo) => p.state === 'ready' || p.state === 'running';
-export const canTurnOn = (p: PluginInfo) => p.state !== 'unavailable' && p.state !== 'error';
+/** The host decides (doc-33 decision 25); the UI doesn't match on message text. */
+export const canTurnOn = (p: PluginInfo) => p.can_turn_on;
 
 /** The value an option shows: the stored one, else its default, else the type's empty value. */
 export function optionValue(values: Record<string, PluginValue>, option: OptionSpec): PluginValue {
@@ -131,9 +138,18 @@ export function usePluginsSection(
     }
   }, [plugins]);
 
+  const hasRetry = Boolean(plugin?.readiness && !plugin.readiness.ready && plugin.readiness.action === 'retry');
   const pageRows: PageRow[] = useMemo(
-    () => (plugin ? [{ kind: 'enabled' }, ...plugin.options.map((option) => ({ kind: 'option' as const, option })), { kind: 'remove' }] : []),
-    [plugin]
+    () =>
+      plugin
+        ? [
+            ...(hasRetry ? [{ kind: 'retry' as const }] : []),
+            { kind: 'enabled' as const },
+            ...plugin.options.map((option) => ({ kind: 'option' as const, option })),
+            { kind: 'remove' as const },
+          ]
+        : [],
+    [plugin, hasRetry]
   );
 
   const listCount = plugins.length + LIST_ACTIONS;
@@ -232,6 +248,18 @@ export function usePluginsSection(
     else setOverlay({ kind: 'trust', id: p.id, name: p.name });
   };
 
+  const retryPlugin = useCallback(
+    async (p: PluginInfo) => {
+      try {
+        const refused = await onSetPluginOptions(p.id, {});
+        setApplyError(refused ? refused.message : null);
+      } catch (e: any) {
+        setApplyError(e?.message ?? String(e));
+      }
+    },
+    [onSetPluginOptions]
+  );
+
   // ------------------------------------------------------------------ the controller
 
   const confirm = () => {
@@ -246,7 +274,8 @@ export function usePluginsSection(
     }
     const r = pageRows[row];
     if (!r) return;
-    if (r.kind === 'enabled') toggleEnabled(plugin);
+    if (r.kind === 'retry') retryPlugin(plugin);
+    else if (r.kind === 'enabled') toggleEnabled(plugin);
     else if (r.kind === 'remove') setOverlay({ kind: 'remove', id: plugin.id, name: plugin.name });
     else {
       const o = r.option;
@@ -280,6 +309,12 @@ export function usePluginsSection(
 
   const rows: RowInfo[] = plugin
     ? pageRows.map((r) => {
+        if (r.kind === 'retry')
+          return {
+            label: 'Try again',
+            help: 'Try again asks it once more.',
+            kind: 'action',
+          };
         if (r.kind === 'enabled')
           return {
             label: 'Turned on',
@@ -306,6 +341,7 @@ export function usePluginsSection(
     }
     const r = pageRows[row];
     if (!r) return [];
+    if (r.kind === 'retry') return [{ action: 'confirm', label: 'Try again' }];
     if (r.kind === 'enabled') return canTurnOn(plugin) ? [{ action: 'confirm', label: isOn(plugin) ? 'Turn off' : 'Turn on' }] : [];
     if (r.kind === 'remove') return [{ action: 'confirm', label: 'Remove plugin' }];
     switch (r.option.type) {
@@ -320,6 +356,16 @@ export function usePluginsSection(
     }
   })();
 
+  const helpTitle = plugin && plugin.readiness && !plugin.readiness.ready ? plugin.name : undefined;
+  const helpText =
+    plugin && plugin.readiness && !plugin.readiness.ready
+      ? plugin.readiness.action === 'options'
+        ? 'Fix the setting it names below; it tries again when you save.'
+        : plugin.readiness.action === 'retry'
+          ? 'Try again asks it once more.'
+          : 'It finishes on its own. You can leave Settings meanwhile.'
+      : undefined;
+
   const controller: SectionController = {
     rows,
     row,
@@ -333,6 +379,8 @@ export function usePluginsSection(
     },
     hints,
     backLabel: plugin ? 'All plugins' : 'Back',
+    helpTitle,
+    helpText,
   };
 
   // ------------------------------------------------------------------ overlays
@@ -433,6 +481,9 @@ export function usePluginsSection(
     openPage,
     pickZip,
     toggleEnabled,
+    retry: () => {
+      if (plugin) retryPlugin(plugin);
+    },
     askRemove: (p: PluginInfo) => setOverlay({ kind: 'remove', id: p.id, name: p.name }),
     setOption,
     toggleChip: (option: OptionSpec, at: number) => {

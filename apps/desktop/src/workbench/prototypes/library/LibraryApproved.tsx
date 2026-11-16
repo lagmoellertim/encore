@@ -156,18 +156,9 @@ export function LibraryApproved({
         const current = currentSongId ? ordered.findIndex((s) => s.id === currentSongId) : null;
         return randomIndex(ordered.length, current === -1 ? null : current);
       }}
-      onOpenSettings={() => (onMenu ? onMenu() : log('open settings'))}
+      onOpenSettings={() => log('open settings')}
+      onOpenGetSongs={() => (onMenu ? onMenu() : log('open get songs'))}
       onSearch={setQuery}
-      onPickSearchResult={(song) => {
-        // Shown on All songs, as the app's container does.
-        const all = orderSongs(shelfSongs(input, 'All songs'), shelf === 'All songs' ? currentSort : defaultSort('All songs'));
-        if (shelf !== 'All songs') {
-          setShelf('All songs');
-          setSort(defaultSort('All songs'));
-        }
-        tokenRef.current += 1;
-        setFocusRequest({ index: Math.max(0, all.findIndex((x) => x.id === song.id)), scrollOffset: 0, token: tokenRef.current });
-      }}
       still={still}
       active={active}
       frame={frame}

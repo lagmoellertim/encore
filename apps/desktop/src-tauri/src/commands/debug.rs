@@ -75,6 +75,17 @@ pub fn debug_console(level: String, message: String, stack: Option<String>) {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugSourceInfo {
+    pub id: String,
+    pub name: String,
+    pub sorts: Vec<String>,
+    pub ready: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub readiness: Option<encore_plugins::PluginReadiness>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct DebugState {
     pub active_mics: Vec<String>,
     pub playback_state: Option<PlaybackState>,
@@ -83,6 +94,8 @@ pub struct DebugState {
     pub library_song_count: usize,
     pub audio_engine: encore_audio::AudioEngineState,
     pub plugins: Vec<encore_plugins::PluginInfo>,
+    pub sources: Vec<DebugSourceInfo>,
+    pub jobs: Vec<encore_plugins::DownloadJob>,
 }
 
 #[tauri::command]
@@ -118,6 +131,28 @@ pub async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, AppEr
         crate::commands::plugins::format_plugin_icon(p);
     }
 
+    let sources = state
+        .plugin_host
+        .list()
+        .into_iter()
+        .filter(|p| p.source.is_some())
+        .map(|p| {
+            let is_ready = matches!(
+                p.state,
+                encore_plugins::PluginStatus::Ready | encore_plugins::PluginStatus::Running
+            ) && p.readiness.as_ref().map_or(false, |r| r.ready);
+            DebugSourceInfo {
+                id: p.id,
+                name: p.name,
+                sorts: p.source.map(|s| s.sorts).unwrap_or_default(),
+                ready: is_ready,
+                readiness: p.readiness,
+            }
+        })
+        .collect();
+
+    let jobs = state.download_manager.list();
+
     Ok(DebugState {
         active_mics: mics,
         playback_state,
@@ -125,6 +160,8 @@ pub async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, AppEr
         library_song_count: query_res.total as usize,
         audio_engine: state.audio_engine.debug_state(),
         plugins,
+        sources,
+        jobs,
     })
 }
 

@@ -78,6 +78,9 @@ function main() {
   if (releaseContent.includes('encore-echo-plugin')) {
     throw new Error('ERROR: encore-echo-plugin found in release binary!');
   }
+  if (releaseContent.includes('encore-fake-source-plugin')) {
+    throw new Error('ERROR: encore-fake-source-plugin found in release binary!');
+  }
 
   console.log('===> [4/4] Verifying Debug Binary has Debug Commands...');
   execSync('cargo build --bin encore', { stdio: 'inherit', env });

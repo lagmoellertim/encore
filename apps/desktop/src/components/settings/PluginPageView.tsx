@@ -1,6 +1,6 @@
 import React from 'react';
 import { ChipGroup, Notice, Picker, PluginTile, SettingRow, Toggle, ValueText } from '../../design-system/encore';
-import type { OptionSpec, PluginInfo, PluginValue } from '../viewTypes';
+import type { OptionSpec, PluginInfo, PluginReadiness, PluginValue } from '../viewTypes';
 import { canTurnOn, isOn, optionValue, passwordIsSet, type PageRow } from './usePluginsSection';
 
 /* Settings › Plugins, one plugin's page (doc-32): its head, its message, Turned on, its options and Remove plugin.
@@ -16,10 +16,28 @@ export interface PluginPageViewProps {
   onPad: boolean;
   onFocusRow: (index: number) => void;
   onToggleEnabled: () => void;
+  onRetry?: () => void;
   onRemove: () => void;
   onSetOption: (option: OptionSpec, value: PluginValue) => void;
   onToggleChip: (option: OptionSpec, at: number) => void;
   onEditText: (option: OptionSpec) => void;
+}
+
+function ReadinessNotice({ r }: { r: PluginReadiness }) {
+  if (r.ready || !r.message) return null;
+  return (
+    <div className="enck-plugin-readiness">
+      <Notice tone={r.action ? 'warn' : 'info'}>{r.message}</Notice>
+      {r.progress != null ? (
+        <div className="enck-plugin-progress" role="progressbar" aria-valuenow={Math.round(r.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+          <span className="enck-plugin-bar">
+            <i style={{ width: `${Math.max(2, r.progress * 100)}%` }} />
+          </span>
+          <b>{Math.round(r.progress * 100)}%</b>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export function PluginPageView({
@@ -32,6 +50,7 @@ export function PluginPageView({
   onPad,
   onFocusRow,
   onToggleEnabled,
+  onRetry,
   onRemove,
   onSetOption,
   onToggleChip,
@@ -51,11 +70,19 @@ export function PluginPageView({
           {plugin.description ? <p>{plugin.description}</p> : null}
         </div>
       </div>
-      {plugin.message ? <Notice tone={plugin.state === 'off' ? 'info' : 'warn'}>{plugin.message}</Notice> : null}
+      {plugin.readiness ? <ReadinessNotice r={plugin.readiness} /> : null}
+      {(!plugin.readiness || plugin.readiness.ready) && plugin.message ? (
+        <Notice tone={plugin.state === 'off' ? 'info' : 'warn'}>{plugin.message}</Notice>
+      ) : null}
       {applyError ? <Notice tone="warn">{applyError}</Notice> : null}
 
       {rows.map((r, i) => {
         const focused = focusedRow === i;
+        if (r.kind === 'retry') {
+          return (
+            <SettingRow key="retry" label="Try again" action icon="rotate" focused={focused} onFocus={() => onFocusRow(i)} onClick={onRetry} />
+          );
+        }
         if (r.kind === 'enabled') {
           return (
             <SettingRow key="enabled" label="Turned on" dimmed={!canTurnOn(plugin)} focused={focused} onFocus={() => onFocusRow(i)} onClick={onToggleEnabled}>
@@ -71,9 +98,10 @@ export function PluginPageView({
           );
         }
         const o = r.option;
+        const isFirstOption = plugin.options[0] === o;
         return (
           <div key={o.key}>
-            {i === 1 ? <div className="enck-overline enck-plugin-options">Settings</div> : null}
+            {isFirstOption ? <div className="enck-overline enck-plugin-options">Settings</div> : null}
             <OptionRow
               option={o}
               value={optionValue(values, o)}

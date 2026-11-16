@@ -32,6 +32,7 @@ import {
   micsList,
   micAdd,
   listenMicsChanged,
+  listenSongAdded,
   loadSongDetails,
   singSessionStart,
   singSessionFinish,
@@ -53,7 +54,7 @@ export interface ShellContextValue {
   toasts: ToastItem[];
 
   // Navigation
-  openTab: (tab: TabRoute) => void;
+  openTab: (tab: TabRoute, options?: { tab?: 'discover' | 'downloads'; section?: string | number }) => void;
   openGetReady: (
     songId: string,
     summary?: SongSummary,
@@ -74,7 +75,7 @@ export interface ShellContextValue {
   // Toasts
   addToast: (
     message: string,
-    options?: { type?: 'info' | 'success' | 'warning' | 'error'; durationMs?: number }
+    options?: { type?: 'info' | 'success' | 'warning' | 'error'; durationMs?: number; onClick?: () => void }
   ) => string;
   removeToast: (id: string) => void;
 
@@ -248,8 +249,16 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Navigation action creators
-  const openTab = useCallback((tab: TabRoute) => {
-    dispatch({ type: 'NAVIGATE', transition: { type: 'SWITCH_TAB', tab } });
+  const openTab = useCallback((tab: TabRoute, options?: { tab?: 'discover' | 'downloads'; section?: string | number }) => {
+    dispatch({
+      type: 'NAVIGATE',
+      transition: {
+        type: 'SWITCH_TAB',
+        tab,
+        tabOption: options?.tab,
+        section: options?.section,
+      },
+    });
   }, []);
 
   const openGetReady = useCallback(
@@ -307,13 +316,13 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'CLOSE_ALL_OVERLAYS' });
   }, []);
 
-  const heldToastsRef = useRef<Array<{ message: string; options?: { type?: 'info' | 'success' | 'warning' | 'error'; durationMs?: number } }>>([]);
+  const heldToastsRef = useRef<Array<{ message: string; options?: { type?: 'info' | 'success' | 'warning' | 'error'; durationMs?: number; onClick?: () => void } }>>([]);
   const prevScreenRef = useRef<ScreenName>(state.route.screen);
 
   const addToast = useCallback(
     (
       message: string,
-      options?: { type?: 'info' | 'success' | 'warning' | 'error'; durationMs?: number }
+      options?: { type?: 'info' | 'success' | 'warning' | 'error'; durationMs?: number; onClick?: () => void }
     ) => {
       // Suppress toasts during Sing; hold them to flush on Results / Library
       if (state.route.screen === 'sing') {
@@ -329,12 +338,35 @@ export function ShellProvider({ children }: { children: ReactNode }) {
           message,
           type: options?.type ?? 'info',
           durationMs: options?.durationMs ?? 4000,
+          onClick: options?.onClick,
         },
       });
       return id;
     },
     [state.route.screen]
   );
+
+  // Listen to songs added through downloads
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listenSongAdded((e) => {
+      addToast(`Song added: ${e.title}`, {
+        type: 'success',
+        onClick: () => {
+          openTab('get-songs', { tab: 'downloads' });
+        },
+      });
+      loadSongs().catch(console.warn);
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(console.warn);
+
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [addToast, openTab, loadSongs]);
 
   // When leaving Sing, flush held toasts
   useEffect(() => {

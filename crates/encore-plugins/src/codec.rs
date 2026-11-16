@@ -196,6 +196,22 @@ impl RequestMatcher {
         self.pending.lock().unwrap().len()
     }
 
+    /// Cancel a pending request by ID: fails the registered receiver with -32800 Cancelled immediately.
+    /// Returns true if the request was pending and cancelled, false otherwise.
+    pub fn cancel(&self, id: &Id) -> bool {
+        let tx = self.pending.lock().unwrap().remove(id);
+        if let Some(tx) = tx {
+            let _ = tx.send(Err(RpcError {
+                code: -32800,
+                message: "Cancelled".to_string(),
+                data: None,
+            }));
+            true
+        } else {
+            false
+        }
+    }
+
     /// Cancel/fail all pending requests (e.g. on child process crash).
     pub fn fail_all(&self, error: &RpcError) {
         let mut map = self.pending.lock().unwrap();

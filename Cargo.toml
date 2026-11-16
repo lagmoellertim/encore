@@ -6,6 +6,7 @@ members = [
     "crates/encore-stretch",
     "crates/encore-plugins",
     "plugins/echo",
+    "plugins/fake-source",
     "apps/desktop/src-tauri",
 ]
 resolver = "2"
@@ -70,6 +71,13 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.symphonia-format-ogg]
+opt-level = 3
+
+# AAC samples (in MP4 or ADTS) decode in the debug build as fast as the others.
+[profile.dev.package.symphonia-format-isomp4]
+opt-level = 3
+
+[profile.dev.package.symphonia-codec-aac]
 opt-level = 3
 
 # Shared decoder internals (MDCT, bit reading, sample conversion) used by every codec.

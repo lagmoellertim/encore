@@ -1,0 +1,25 @@
+api = 1
+
+[plugin]
+id = "fake-source"
+name = "Fake Source"
+version = "0.1.0"
+description = "Fake song source for tests"
+
+[run.default]
+command = "encore-fake-source-plugin"
+
+[source]
+sorts = ["newest", "views", "rating"]
+
+[[options]]
+key = "simulate_readiness"
+type = "text"
+label = "Simulate Readiness"
+default = "ready"
+
+[[options]]
+key = "delay_search_ms"
+type = "text"
+label = "Delay Search (ms)"
+default = "0"

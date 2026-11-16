@@ -38,6 +38,7 @@ pnpm-debug.log*
 *.wav
 !crates/encore-audio/tests/fixtures/*.wav
 !crates/encore-audio/assets/ui-sounds/*.wav
+!plugins/fake-source/*.wav
 
 # Playwright MCP artifacts
 .playwright-mcp/

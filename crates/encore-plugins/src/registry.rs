@@ -32,8 +32,14 @@ pub struct PluginInfo {
     pub state: PluginStatus,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// Whether Settings can turn the plugin on: false when it is unavailable or two plugins share its id.
+    pub can_turn_on: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub readiness: Option<crate::protocol::PluginReadiness>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::manifest::SourceSpec>,
     pub options: Vec<OptionSpec>,
 }
 
@@ -42,6 +48,48 @@ pub struct PluginPaths {
     pub plugins_root: PathBuf,
     pub data_root: PathBuf,
     pub cache_root: PathBuf,
+    /// The app's logs folder (`<app data>/logs`): `encore.log` and `plugins/<id>.log` (doc-31 "Logs").
+    pub logs_root: PathBuf,
+}
+
+pub fn compute_command_hash(
+    manifest: &Manifest,
+    plugin_dir: &Path,
+    is_windows: bool,
+) -> String {
+    let run_cmd_hash = if let Some((_, run_entry)) = manifest.run_for_target(std::env::consts::OS, std::env::consts::ARCH) {
+        if run_entry.command.contains('/') || (is_windows && run_entry.command.contains('\\')) {
+            if let Ok(resolved) = resolve_command(&run_entry.command, plugin_dir, is_windows) {
+                compute_file_sha256(&resolved).unwrap_or_default()
+            } else {
+                String::new()
+            }
+        } else {
+            String::new()
+        }
+    } else {
+        String::new()
+    };
+
+    let setup_cmd_hash = if let Some((_, setup_entry)) = manifest.setup_for_target(std::env::consts::OS, std::env::consts::ARCH) {
+        if setup_entry.command.contains('/') || (is_windows && setup_entry.command.contains('\\')) {
+            if let Ok(resolved) = resolve_command(&setup_entry.command, plugin_dir, is_windows) {
+                compute_file_sha256(&resolved).unwrap_or_default()
+            } else {
+                String::new()
+            }
+        } else {
+            String::new()
+        }
+    } else {
+        String::new()
+    };
+
+    if setup_cmd_hash.is_empty() {
+        run_cmd_hash
+    } else {
+        format!("{run_cmd_hash}:{setup_cmd_hash}")
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -163,8 +211,11 @@ impl PluginRegistry {
                         homepage: None,
                         icon: None,
                         state: PluginStatus::Error,
+                        can_turn_on: false,
                         message: Some(error_msg),
+                        readiness: None,
                         target: None,
+                        source: None,
                         options: Vec::new(),
                     });
                 }
@@ -180,8 +231,11 @@ impl PluginRegistry {
                             homepage: manifest.plugin.homepage.clone(),
                             icon: None,
                             state: PluginStatus::Error,
+                            can_turn_on: false,
                             message: Some(format!("Two plugins use the id {id}")),
+                            readiness: None,
                             target: None,
+                            source: manifest.source.clone(),
                             options: manifest.options.clone(),
                         });
                         continue;
@@ -200,8 +254,11 @@ impl PluginRegistry {
                                 homepage: manifest.plugin.homepage.clone(),
                                 icon: manifest.plugin.icon.as_ref().map(|i| folder_path.join(i).to_string_lossy().to_string()),
                                 state: PluginStatus::Unavailable,
+                                can_turn_on: false,
                                 message: Some("Not available on this computer".to_string()),
+                                readiness: None,
                                 target: None,
+                                source: manifest.source.clone(),
                                 options: manifest.options.clone(),
                             });
                             continue;
@@ -210,7 +267,7 @@ impl PluginRegistry {
 
                     // Check command resolution
                     let is_windows = cfg!(target_os = "windows");
-                    let resolved_cmd = match resolve_command(&run_entry.command, &folder_path, is_windows) {
+                    let _resolved_cmd = match resolve_command(&run_entry.command, &folder_path, is_windows) {
                         Ok(p) => p,
                         Err(_) => {
                             results.push(PluginInfo {
@@ -221,8 +278,11 @@ impl PluginRegistry {
                                 homepage: manifest.plugin.homepage.clone(),
                                 icon: manifest.plugin.icon.as_ref().map(|i| folder_path.join(i).to_string_lossy().to_string()),
                                 state: PluginStatus::Unavailable,
+                                can_turn_on: false,
                                 message: Some(format!("Needs {}", run_entry.command)),
+                                readiness: None,
                                 target: Some(target_key),
+                                source: manifest.source.clone(),
                                 options: manifest.options.clone(),
                             });
                             continue;
@@ -232,12 +292,7 @@ impl PluginRegistry {
                     // Trust & hash verification
                     let manifest_file = folder_path.join("plugin.toml");
                     let current_manifest_hash = compute_file_sha256(&manifest_file).unwrap_or_default();
-
-                    let current_cmd_hash = if run_entry.command.contains('/') || (is_windows && run_entry.command.contains('\\')) {
-                        compute_file_sha256(&resolved_cmd).unwrap_or_default()
-                    } else {
-                        String::new()
-                    };
+                    let current_cmd_hash = compute_command_hash(&manifest, &folder_path, is_windows);
 
                     let stored_state = self.store.get_plugin_state(id).unwrap_or(None);
 
@@ -274,18 +329,47 @@ impl PluginRegistry {
                         homepage: manifest.plugin.homepage.clone(),
                         icon: icon_url,
                         state,
+                        can_turn_on: true,
                         message,
+                        readiness: None,
                         target: Some(target_key),
+                        source: manifest.source.clone(),
                         options: manifest.options.clone(),
                     });
                 }
             }
         }
 
-        // 4. In debug builds, include echo plugin if ENCORE_FAKE_PLUGINS=1
+        // 4. In debug builds, include echo and fake-source plugins if ENCORE_FAKE_PLUGINS=1
+        //    or ONLY fake-source if ENCORE_FAKE_SOURCES=1
         #[cfg(debug_assertions)]
         {
-            if std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1") {
+            if std::env::var("ENCORE_FAKE_SOURCES").as_deref() == Ok("1") {
+                results.clear();
+                if let Ok(fake_manifest) = Manifest::parse(crate::FAKE_SOURCE_MANIFEST_TOML) {
+                    let fake_info = PluginInfo {
+                        id: fake_manifest.plugin.id.clone(),
+                        name: fake_manifest.plugin.name.clone(),
+                        version: fake_manifest.plugin.version.to_string(),
+                        description: fake_manifest.plugin.description.clone(),
+                        homepage: fake_manifest.plugin.homepage.clone(),
+                        icon: None,
+                        state: PluginStatus::Ready,
+                        can_turn_on: true,
+                        message: None,
+                        readiness: Some(crate::protocol::PluginReadiness {
+                            ready: false,
+                            message: Some("Starting fake source".to_string()),
+                            progress: None,
+                            action: None,
+                        }),
+                        target: Some("default".to_string()),
+                        source: fake_manifest.source.clone(),
+                        options: fake_manifest.options.clone(),
+                    };
+                    results.push(fake_info);
+                }
+            } else if std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1") {
                 if let Ok(echo_manifest) = Manifest::parse(crate::ECHO_MANIFEST_TOML) {
                     let echo_info = PluginInfo {
                         id: echo_manifest.plugin.id.clone(),
@@ -295,11 +379,32 @@ impl PluginRegistry {
                         homepage: echo_manifest.plugin.homepage.clone(),
                         icon: None,
                         state: PluginStatus::Ready,
+                        can_turn_on: true,
                         message: None,
+                        readiness: None,
                         target: Some("default".to_string()),
+                        source: None,
                         options: echo_manifest.options.clone(),
                     };
                     results.push(echo_info);
+                }
+                if let Ok(fake_manifest) = Manifest::parse(crate::FAKE_SOURCE_MANIFEST_TOML) {
+                    let fake_info = PluginInfo {
+                        id: fake_manifest.plugin.id.clone(),
+                        name: fake_manifest.plugin.name.clone(),
+                        version: fake_manifest.plugin.version.to_string(),
+                        description: fake_manifest.plugin.description.clone(),
+                        homepage: fake_manifest.plugin.homepage.clone(),
+                        icon: None,
+                        state: PluginStatus::Ready,
+                        can_turn_on: true,
+                        message: None,
+                        readiness: None,
+                        target: Some("default".to_string()),
+                        source: fake_manifest.source.clone(),
+                        options: fake_manifest.options.clone(),
+                    };
+                    results.push(fake_info);
                 }
             }
         }
@@ -315,8 +420,20 @@ impl PluginRegistry {
             RegistryError::NotFound(id.to_string())
         })?;
 
+        // Debug-only test plugins have no folder and are always ready (scan), so there's nothing to trust or store.
+        #[cfg(debug_assertions)]
+        if on && self.is_synthetic(id) {
+            let mut updated = plugin;
+            updated.state = PluginStatus::Ready;
+            updated.message = None;
+            updated.readiness = None;
+            return Ok(updated);
+        }
+
         if on {
-            if plugin.state == PluginStatus::Error || plugin.state == PluginStatus::Unavailable {
+            if plugin.state == PluginStatus::Unavailable
+                || (plugin.state == PluginStatus::Error && plugin.message.as_deref() != Some("Setup failed"))
+            {
                 return Err(RegistryError::CannotEnable(
                     plugin.message.clone().unwrap_or_else(|| "Plugin is not runnable".to_string())
                 ));
@@ -329,18 +446,12 @@ impl PluginRegistry {
             let manifest = Manifest::load_from_dir(&plugin_dir)
                 .map_err(|e| RegistryError::CannotEnable(e.to_string()))?;
 
-            let (_, run_entry) = manifest
+            let _ = manifest
                 .run_for_target(std::env::consts::OS, std::env::consts::ARCH)
                 .ok_or_else(|| RegistryError::CannotEnable("Not available on this computer".to_string()))?;
 
             let is_windows = cfg!(target_os = "windows");
-            let cmd_hash = if run_entry.command.contains('/') || (is_windows && run_entry.command.contains('\\')) {
-                let resolved = resolve_command(&run_entry.command, &plugin_dir, is_windows)
-                    .map_err(|e| RegistryError::CannotEnable(e.to_string()))?;
-                compute_file_sha256(&resolved)?
-            } else {
-                String::new()
-            };
+            let cmd_hash = compute_command_hash(&manifest, &plugin_dir, is_windows);
 
             self.store.set_plugin_state(&PluginStateRecord {
                 id: id.to_string(),
@@ -352,6 +463,7 @@ impl PluginRegistry {
             let mut updated = plugin;
             updated.state = PluginStatus::Ready;
             updated.message = None;
+            updated.readiness = None;
             Ok(updated)
         } else {
             let existing = self.store.get_plugin_state(id)?.unwrap_or_else(|| PluginStateRecord {
@@ -371,6 +483,7 @@ impl PluginRegistry {
             let mut updated = plugin;
             updated.state = PluginStatus::Off;
             updated.message = None;
+            updated.readiness = None;
             Ok(updated)
         }
     }
@@ -384,13 +497,17 @@ impl PluginRegistry {
     }
 
     pub fn remove(&self, id: &str) -> Result<(), InstallError> {
-        remove_plugin(
+        let result = remove_plugin(
             id,
             &self.paths.plugins_root,
             &self.paths.data_root,
             &self.paths.cache_root,
             &self.store,
-        )
+        );
+        if result.is_ok() {
+            crate::plugin_log::remove_logs(&self.paths.logs_root, id);
+        }
+        result
     }
 
     pub fn get_options_for_frontend(&self, id: &str) -> Result<HashMap<String, Value>, OptionsError> {
@@ -414,11 +531,27 @@ impl PluginRegistry {
         save_plugin_options(&self.store, &manifest, values)
     }
 
+    /// The debug-only echo and fake source plugins, which are served without a folder in `plugins_root`.
+    #[cfg(debug_assertions)]
+    fn is_synthetic(&self, id: &str) -> bool {
+        (id == "echo" && std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1"))
+            || (id == "fake-source"
+                && (std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1")
+                    || std::env::var("ENCORE_FAKE_SOURCES").as_deref() == Ok("1")))
+    }
+
     pub fn load_manifest(&self, id: &str) -> Result<Manifest, OptionsError> {
         #[cfg(debug_assertions)]
         {
             if id == "echo" && std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1") {
                 return Manifest::parse(crate::ECHO_MANIFEST_TOML)
+                    .map_err(|e| OptionsError::general(e.to_string()));
+            }
+            if id == "fake-source"
+                && (std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1")
+                    || std::env::var("ENCORE_FAKE_SOURCES").as_deref() == Ok("1"))
+            {
+                return Manifest::parse(crate::FAKE_SOURCE_MANIFEST_TOML)
                     .map_err(|e| OptionsError::general(e.to_string()));
             }
         }

@@ -8,3 +8,4 @@ pub mod playback;
 pub mod plugins;
 pub mod settings;
 pub mod singing;
+pub mod store;

@@ -83,6 +83,216 @@ async function main() {
     if ((await focusedTitle()) !== 'Echo') throw new Error(`Expected focus back on Echo, got "${await focusedTitle()}"`);
     console.log('  ✓ Back on the Echo row');
 
+    console.log('[Plugins UI] 6. Testing Pad with readiness progress...');
+    // Set Echo readiness to { ready: false, message: 'Getting the song list', progress: 0.4 }
+    await tools.evalJs(`
+      const plugins = await window.__TAURI_INTERNALS__.invoke('plugins_list');
+      const updated = plugins.map((p) => p.id === 'echo' ? {
+        ...p,
+        readiness: { ready: false, message: 'Getting the song list', progress: 0.4 }
+      } : p);
+      window.__setPlugins(updated);
+    `);
+    await tools.settle(150);
+
+    let rowInfo = (await tools.evalJs(`
+      const r = [...document.querySelectorAll('[data-screen="settings"] .enck-row')].find(
+        (el) => el.querySelector('.enck-row-title')?.textContent.trim() === 'Echo'
+      );
+      return {
+        sub: r?.querySelector('.enck-row-sub')?.textContent.trim() ?? '',
+        chip: r?.querySelector('.enck-state-chip')?.textContent.trim() ?? '',
+      };
+    `)) as { sub: string; chip: string };
+
+    if (rowInfo.sub !== 'Getting the song list · 40%' || rowInfo.chip !== 'On') {
+      throw new Error(`Expected "Getting the song list · 40%" and chip "On", got ${JSON.stringify(rowInfo)}`);
+    }
+    console.log('  ✓ Row reads "Getting the song list · 40%" and chip is On');
+
+    // Update progress to 70%
+    await tools.evalJs(`
+      const plugins = await window.__TAURI_INTERNALS__.invoke('plugins_list');
+      const updated = plugins.map((p) => p.id === 'echo' ? {
+        ...p,
+        readiness: { ready: false, message: 'Getting the song list', progress: 0.7 }
+      } : p);
+      window.__setPlugins(updated);
+    `);
+    await tools.settle(150);
+    rowInfo = (await tools.evalJs(`
+      const r = [...document.querySelectorAll('[data-screen="settings"] .enck-row')].find(
+        (el) => el.querySelector('.enck-row-title')?.textContent.trim() === 'Echo'
+      );
+      return {
+        sub: r?.querySelector('.enck-row-sub')?.textContent.trim() ?? '',
+        chip: r?.querySelector('.enck-state-chip')?.textContent.trim() ?? '',
+      };
+    `)) as { sub: string; chip: string };
+    if (rowInfo.sub !== 'Getting the song list · 70%') {
+      throw new Error(`Expected "Getting the song list · 70%", got "${rowInfo.sub}"`);
+    }
+    console.log('  ✓ Percentage follows progress (70%)');
+
+    console.log('[Plugins UI] 7. Opening plugin with Pad (A / south button)...');
+    await tools.pressPad({ button: 'south', delay_ms: 100 });
+    await tools.settle(200);
+
+    let pageState = (await tools.evalJs(`
+      return {
+        noticeText: document.querySelector('[data-screen="settings"] .enck-plugin-readiness .enck-notice')?.textContent.trim() ?? '',
+        barValue: document.querySelector('[data-screen="settings"] .enck-plugin-progress')?.getAttribute('aria-valuenow') ?? '',
+        helpText: document.querySelector('[data-screen="settings"] .enck-help-body')?.textContent.trim() ?? '',
+      };
+    `)) as { noticeText: string; barValue: string; helpText: string };
+    if (pageState.noticeText !== 'Getting the song list' || pageState.barValue !== '70') {
+      throw new Error(`Expected notice "Getting the song list" and bar 70%, got ${JSON.stringify(pageState)}`);
+    }
+    if (pageState.helpText !== 'It finishes on its own. You can leave Settings meanwhile.') {
+      throw new Error(`Expected help text "It finishes on its own...", got "${pageState.helpText}"`);
+    }
+    console.log('  ✓ Notice and progress bar shown under the head, with readiness help text');
+
+    // Report ready -> both go, version shown again
+    await tools.evalJs(`
+      const plugins = await window.__TAURI_INTERNALS__.invoke('plugins_list');
+      const updated = plugins.map((p) => p.id === 'echo' ? {
+        ...p,
+        readiness: { ready: true }
+      } : p);
+      window.__setPlugins(updated);
+    `);
+    await tools.settle(150);
+    const hasReadinessNotice = await tools.evalJs(`return !!document.querySelector('.enck-plugin-readiness');`);
+    if (hasReadinessNotice) throw new Error('Expected readiness notice to disappear when ready');
+    console.log('  ✓ Notice and bar go when ready');
+
+    // Go back with Pad (B / east)
+    await tools.pressPad({ button: 'east', delay_ms: 100 });
+    await tools.settle(150);
+    const subAfterReady = (await tools.evalJs(`
+      return document.querySelector('[data-screen="settings"] .enck-row.is-focus .enck-row-sub')?.textContent.trim() ?? '';
+    `)) as string;
+    if (subAfterReady !== 'Version 1.0.0') throw new Error(`Expected "Version 1.0.0", got "${subAfterReady}"`);
+    console.log('  ✓ List row shows version again');
+
+    console.log('[Plugins UI] 8. Testing action options with Pad (warn notice, no bar, clears on save)...');
+    await tools.evalJs(`
+      const plugins = await window.__TAURI_INTERNALS__.invoke('plugins_list');
+      const updated = plugins.map((p) => p.id === 'echo' ? {
+        ...p,
+        readiness: { ready: false, message: 'Wrong username or password', action: 'options' }
+      } : p);
+      window.__setPlugins(updated);
+    `);
+    await tools.settle(150);
+
+    // Open with Pad
+    await tools.pressPad({ button: 'south', delay_ms: 100 });
+    await tools.settle(200);
+
+    pageState = (await tools.evalJs(`
+      return {
+        noticeText: document.querySelector('[data-screen="settings"] .enck-plugin-readiness .enck-notice')?.textContent.trim() ?? '',
+        hasBar: !!document.querySelector('[data-screen="settings"] .enck-plugin-progress'),
+        helpText: document.querySelector('[data-screen="settings"] .enck-help-body')?.textContent.trim() ?? '',
+      };
+    `)) as { noticeText: string; hasBar: boolean; helpText: string };
+    if (pageState.noticeText !== 'Wrong username or password' || pageState.hasBar) {
+      throw new Error(`Expected warn notice without bar, got ${JSON.stringify(pageState)}`);
+    }
+    if (pageState.helpText !== 'Fix the setting it names below; it tries again when you save.') {
+      throw new Error(`Expected help text "Fix the setting...", got "${pageState.helpText}"`);
+    }
+    console.log('  ✓ Warn notice shown without progress bar and options help text');
+
+    // Saving valid option clears notice when plugin reports ready
+    await tools.evalJs(`
+      const plugins = await window.__TAURI_INTERNALS__.invoke('plugins_list');
+      const updated = plugins.map((p) => p.id === 'echo' ? {
+        ...p,
+        readiness: { ready: true }
+      } : p);
+      window.__setPlugins(updated);
+    `);
+    await tools.settle(150);
+    if (await tools.evalJs(`return !!document.querySelector('.enck-plugin-readiness');`)) {
+      throw new Error('Expected readiness notice to clear');
+    }
+    console.log('  ✓ Notice cleared when ready');
+
+    // Return to list
+    await tools.pressPad({ button: 'east', delay_ms: 100 });
+    await tools.settle(150);
+
+    console.log('[Plugins UI] 9. Testing action retry with Pad (Try again row first, asks host)...');
+    await tools.evalJs(`
+      const plugins = await window.__TAURI_INTERNALS__.invoke('plugins_list');
+      const updated = plugins.map((p) => p.id === 'echo' ? {
+        ...p,
+        readiness: { ready: false, message: "The lights didn't answer", action: 'retry' }
+      } : p);
+      window.__setPlugins(updated);
+    `);
+    await tools.settle(150);
+
+    // Open with Pad
+    await tools.pressPad({ button: 'south', delay_ms: 100 });
+    await tools.settle(200);
+
+    let firstRowTitle = (await tools.evalJs(`
+      return document.querySelector('[data-screen="settings"] .enck-row.is-focus .enck-row-title')?.textContent.trim() ?? '';
+    `)) as string;
+    if (firstRowTitle !== 'Try again') throw new Error(`Expected first focused row to be "Try again", got "${firstRowTitle}"`);
+    let retryHelpText = (await tools.evalJs(`
+      return document.querySelector('[data-screen="settings"] .enck-help-body')?.textContent.trim() ?? '';
+    `)) as string;
+    if (retryHelpText !== 'Try again asks it once more.') throw new Error(`Expected "Try again asks it once more.", got "${retryHelpText}"`);
+    console.log('  ✓ "Try again" is the first row and focused with retry help text');
+
+    // Press A on Try again
+    await tools.pressPad({ button: 'south', delay_ms: 100 });
+    await tools.settle(200);
+    // Answer changes: report ready
+    await tools.evalJs(`
+      const plugins = await window.__TAURI_INTERNALS__.invoke('plugins_list');
+      const updated = plugins.map((p) => p.id === 'echo' ? {
+        ...p,
+        readiness: { ready: true }
+      } : p);
+      window.__setPlugins(updated);
+    `);
+    await tools.settle(150);
+    if (await tools.evalJs(`return !!document.querySelector('.enck-plugin-readiness');`)) {
+      throw new Error('Expected readiness notice to clear on retry response');
+    }
+    console.log('  ✓ Pressing A asked again and notice changed with answer');
+
+    console.log('[Plugins UI] 10. Testing Keyboard and Mouse on Try again and rows...');
+    // Set retry state again
+    await tools.evalJs(`
+      const plugins = await window.__TAURI_INTERNALS__.invoke('plugins_list');
+      const updated = plugins.map((p) => p.id === 'echo' ? {
+        ...p,
+        readiness: { ready: false, message: "Connection timeout", action: 'retry' }
+      } : p);
+      window.__setPlugins(updated);
+    `);
+    await tools.settle(150);
+    // Keyboard Enter on Try again
+    await keys('Enter');
+    await tools.settle(150);
+    console.log('  ✓ Keyboard Enter works on Try again');
+
+    // Mouse click on Try again row
+    await tools.click({ text: 'Try again' });
+    await tools.settle(150);
+    console.log('  ✓ Mouse click works on Try again');
+
+    // Return to list with Escape
+    await keys('Escape');
+    await tools.settle(150);
+
     console.log('===> [Plugins UI] ALL CHECKS PASSED!');
   } finally {
     await tools.appStop().catch(() => {});

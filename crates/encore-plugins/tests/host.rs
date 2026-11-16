@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use serde_json::json;
 use tempfile::tempdir;
 use encore_store::Store;
@@ -20,97 +20,8 @@ fn create_test_zip(zip_path: &Path, entries: &[(&str, &[u8])]) {
     zip.finish().expect("finish zip file");
 }
 
-fn echo_plugin_path() -> PathBuf {
-    let find_binary = || -> Option<PathBuf> {
-        // 1. CARGO_BIN_EXE
-        if let Ok(path) = std::env::var("CARGO_BIN_EXE_encore-echo-plugin") {
-            let p = PathBuf::from(path);
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-
-        let exe_name = if cfg!(windows) {
-            "encore-echo-plugin.exe"
-        } else {
-            "encore-echo-plugin"
-        };
-
-        // 2. Next to current test executable or in parent of deps/
-        if let Ok(mut path) = std::env::current_exe() {
-            path.pop();
-            let candidate = path.join(exe_name);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-            if path.file_name().and_then(|f| f.to_str()) == Some("deps") {
-                path.pop();
-                let candidate = path.join(exe_name);
-                if candidate.is_file() {
-                    return Some(candidate);
-                }
-            }
-        }
-
-        // 3. Search target/debug walking up from CARGO_MANIFEST_DIR or current_dir
-        let start_dir = std::env::var("CARGO_MANIFEST_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-
-        let mut dir = start_dir;
-        for _ in 0..6 {
-            let candidate = dir.join("target").join("debug").join(exe_name);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-            if !dir.pop() {
-                break;
-            }
-        }
-
-        None
-    };
-
-    if let Some(path) = find_binary() {
-        return path;
-    }
-
-    // Build encore-echo-plugin on demand if missing
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
-    let start_dir = std::env::var("CARGO_MANIFEST_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-
-    let mut workspace_manifest = None;
-    let mut dir = start_dir;
-    for _ in 0..6 {
-        let manifest = dir.join("Cargo.toml");
-        if manifest.is_file() && dir.join("plugins").join("echo").is_dir() {
-            workspace_manifest = Some(manifest);
-            break;
-        }
-        if !dir.pop() {
-            break;
-        }
-    }
-
-    let mut cmd = std::process::Command::new(cargo);
-    cmd.args(["build", "-p", "encore-echo-plugin"]);
-    if let Some(manifest) = workspace_manifest {
-        cmd.arg("--manifest-path").arg(manifest);
-    }
-    let output = cmd.output();
-
-    if let Some(path) = find_binary() {
-        return path;
-    }
-
-    let stderr = output
-        .map(|o| String::from_utf8_lossy(&o.stderr).to_string())
-        .unwrap_or_else(|e| format!("failed to invoke cargo: {e}"));
-
-    panic!("Could not find or build encore-echo-plugin binary. Cargo output:\n{stderr}");
-}
+mod common;
+use common::echo_plugin_path;
 
 #[tokio::test]
 async fn test_host_echo_request_options_and_lifecycle() {
@@ -122,6 +33,7 @@ async fn test_host_echo_request_options_and_lifecycle() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     fs::create_dir_all(&paths.plugins_root).unwrap();
 
@@ -245,6 +157,7 @@ async fn test_host_stopped_process_gets_new_options_and_scan_is_cached() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     fs::create_dir_all(&paths.plugins_root).unwrap();
     let plugins_root = paths.plugins_root.clone();
@@ -303,4 +216,345 @@ default = "Hi"
     assert_eq!(after.state, PluginStatus::Off);
 
     host.stop_all().await;
+}
+
+#[tokio::test]
+async fn test_echo_readiness_initialize_and_changed_fires_plugins_changed() {
+    let temp = tempdir().unwrap();
+    let store = Store::open(temp.path().join("encore.db")).unwrap();
+    let paths = PluginPaths {
+        plugins_root: temp.path().join("plugins"),
+        data_root: temp.path().join("data"),
+        cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
+    };
+    fs::create_dir_all(&paths.plugins_root).unwrap();
+
+    let echo_bin_bytes = fs::read(echo_plugin_path()).expect("read echo binary");
+    let manifest_toml = r#"
+api = 1
+
+[plugin]
+id = "test-readiness"
+name = "Test Readiness"
+version = "1.0.0"
+
+[run.default]
+command = "bin/echo"
+
+[[options]]
+key = "simulate_readiness"
+type = "text"
+label = "Simulate Readiness"
+default = ""
+"#;
+    let zip_path = temp.path().join("readiness.zip");
+    create_test_zip(&zip_path, &[("plugin.toml", manifest_toml.as_bytes()), ("bin/echo", &echo_bin_bytes)]);
+
+    let host = PluginHost::new(paths, store);
+    let mut changes = host.subscribe_changes();
+    host.install_zip(&zip_path).await.expect("install_zip");
+
+    // Configure simulate_readiness option before starting so initialize answers with it
+    let mut opts = HashMap::new();
+    opts.insert("simulate_readiness".to_string(), json!("not_ready"));
+    host.set_options("test-readiness", &opts).await.expect("set simulate_readiness option");
+
+    host.set_enabled("test-readiness", true).await.expect("enable");
+
+    // Start plugin with echo request -> initialize triggers
+    host.request("test-readiness", "echo", json!({ "hello": "world" }), None).await.expect("start");
+
+    // Verify plugins_list shows readiness from initialize answer
+    let list = host.list();
+    let plugin = list.iter().find(|p| p.id == "test-readiness").expect("found");
+    assert_eq!(plugin.state, PluginStatus::Running);
+    assert_eq!(
+        plugin.readiness,
+        Some(encore_plugins::PluginReadiness {
+            ready: false,
+            message: Some("Getting the song list".to_string()),
+            progress: Some(0.2),
+            action: None,
+        })
+    );
+
+    // Drain startup change notifications
+    while let Ok(_) = changes.try_recv() {}
+
+    // Now call the scripted "readiness" method on echo plugin
+    host.request("test-readiness", "readiness", json!({}), None).await.expect("call readiness");
+
+    // Changes must fire for readiness updates
+    let changed_id = tokio::time::timeout(std::time::Duration::from_secs(5), changes.recv()).await;
+    assert_eq!(changed_id.unwrap().unwrap(), "test-readiness");
+
+    // Wait a brief moment for final readiness { ready: true } notification
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    let list_after = host.list();
+    let plugin_after = list_after.iter().find(|p| p.id == "test-readiness").expect("found");
+    assert_eq!(
+        plugin_after.readiness,
+        Some(encore_plugins::PluginReadiness {
+            ready: true,
+            message: None,
+            progress: None,
+            action: None,
+        })
+    );
+
+    host.stop_all().await;
+}
+
+#[tokio::test]
+async fn test_setup_step_lifecycle_failure_and_retry() {
+    let temp = tempdir().unwrap();
+    let store = Store::open(temp.path().join("encore.db")).unwrap();
+    let paths = PluginPaths {
+        plugins_root: temp.path().join("plugins"),
+        data_root: temp.path().join("data"),
+        cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
+    };
+    fs::create_dir_all(&paths.plugins_root).unwrap();
+
+    let echo_bin_bytes = fs::read(echo_plugin_path()).expect("read echo binary");
+    let manifest_toml = r#"
+api = 1
+
+[plugin]
+id = "test-setup-plugin"
+name = "Test Setup Plugin"
+version = "1.0.0"
+
+[setup.default]
+command = "bin/setup.sh"
+
+[run.default]
+command = "bin/echo"
+"#;
+    let zip_path = temp.path().join("setup.zip");
+    // Initially failing setup script
+    let failing_setup = b"#!/bin/sh\necho 'simulated setup error' >&2\nexit 1\n";
+    create_test_zip(
+        &zip_path,
+        &[
+            ("plugin.toml", manifest_toml.as_bytes()),
+            ("bin/setup.sh", failing_setup),
+            ("bin/echo", &echo_bin_bytes),
+        ],
+    );
+
+    let host = PluginHost::new(paths.clone(), store.clone());
+    host.install_zip(&zip_path).await.expect("install_zip");
+
+    // 1. Turning on runs setup, which fails
+    let err = host.set_enabled("test-setup-plugin", true).await.unwrap_err();
+    assert_eq!(err.to_string(), "Cannot enable plugin: Setup failed");
+
+    // Verify plugin is left in error state with message "Setup failed"
+    let list = host.list();
+    let plugin = list.iter().find(|p| p.id == "test-setup-plugin").expect("found");
+    assert_eq!(plugin.state, PluginStatus::Error);
+    assert_eq!(plugin.message.as_deref(), Some("Setup failed"));
+    assert_eq!(plugin.readiness, None);
+    assert!(plugin.can_turn_on, "Setup failed can be turned on again");
+
+    // 2. Fix the setup script to sleep slightly and then exit 0
+    let setup_file = paths.plugins_root.join("test-setup-plugin").join("bin").join("setup.sh");
+    fs::write(&setup_file, b"#!/bin/sh\nsleep 0.1\nexit 0\n").expect("write fixed setup");
+
+    // 3. Turning on again retries setup
+    let enable_host = host.clone();
+    let mut changes = host.subscribe_changes();
+    let enable_task = tokio::spawn(async move {
+        enable_host.set_enabled("test-setup-plugin", true).await
+    });
+
+    // While setup runs, readiness must say "Installing what it needs"
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), changes.recv()).await;
+    let running_list = host.list();
+    if let Some(p) = running_list.iter().find(|p| p.id == "test-setup-plugin") {
+        if p.state != PluginStatus::Ready {
+            assert_eq!(
+                p.readiness,
+                Some(encore_plugins::PluginReadiness {
+                    ready: false,
+                    message: Some("Installing what it needs".to_string()),
+                    progress: None,
+                    action: None,
+                })
+            );
+        }
+    }
+
+    let enable_res = enable_task.await.expect("task join").expect("setup retry must succeed");
+    assert_eq!(enable_res.state, PluginStatus::Ready);
+
+    // Turning on again runs setup and starts the plugin at once (doc-33 decision 25).
+    let list_success = host.list();
+    let plugin_success = list_success.iter().find(|p| p.id == "test-setup-plugin").expect("found");
+    assert_eq!(plugin_success.state, PluginStatus::Running);
+    assert_eq!(plugin_success.message, None);
+
+    host.stop_all().await;
+}
+
+/// Packs the echo binary with `plugin.toml` into a zip in the temp folder, and returns its path.
+fn echo_zip(temp: &Path, name: &str, manifest_toml: &str) -> std::path::PathBuf {
+    let echo_bin_bytes = fs::read(echo_plugin_path()).expect("read echo binary");
+    let zip_path = temp.join(format!("{name}.zip"));
+    create_test_zip(&zip_path, &[("plugin.toml", manifest_toml.as_bytes()), ("bin/echo", &echo_bin_bytes)]);
+    zip_path
+}
+
+fn host_in(temp: &Path) -> PluginHost {
+    let store = Store::open(temp.join("encore.db")).unwrap();
+    let paths = PluginPaths {
+        plugins_root: temp.join("plugins"),
+        data_root: temp.join("data"),
+        cache_root: temp.join("cache"),
+        logs_root: temp.join("logs"),
+    };
+    fs::create_dir_all(&paths.plugins_root).unwrap();
+    PluginHost::new(paths, store)
+}
+
+fn info(host: &PluginHost, id: &str) -> encore_plugins::PluginInfo {
+    host.list().into_iter().find(|p| p.id == id).expect("plugin listed")
+}
+
+/// doc-33 decision 25: a song source that's turned on starts at once, and stops when it's turned off.
+#[tokio::test]
+async fn test_source_starts_when_turned_on_and_stops_when_off() {
+    let temp = tempdir().unwrap();
+    let host = host_in(temp.path());
+    let zip = echo_zip(
+        temp.path(),
+        "source",
+        r#"
+api = 1
+
+[plugin]
+id = "test-source"
+name = "Test Source"
+version = "1.0.0"
+
+[source]
+sorts = ["newest"]
+
+[run.default]
+command = "bin/echo"
+"#,
+    );
+    host.install_zip(&zip).await.expect("install_zip");
+
+    host.set_enabled("test-source", true).await.expect("set_enabled");
+    assert_eq!(info(&host, "test-source").state, PluginStatus::Running);
+
+    host.set_enabled("test-source", false).await.expect("set_enabled off");
+    assert_eq!(info(&host, "test-source").state, PluginStatus::Off);
+    host.stop_all().await;
+}
+
+/// doc-33 decision 25: a plugin without a [source] table isn't started by turning it on, only by its first request.
+#[tokio::test]
+async fn test_plugin_without_source_starts_on_first_request() {
+    let temp = tempdir().unwrap();
+    let host = host_in(temp.path());
+    let zip = echo_zip(
+        temp.path(),
+        "plain",
+        r#"
+api = 1
+
+[plugin]
+id = "test-plain"
+name = "Test Plain"
+version = "1.0.0"
+
+[run.default]
+command = "bin/echo"
+"#,
+    );
+    host.install_zip(&zip).await.expect("install_zip");
+
+    host.set_enabled("test-plain", true).await.expect("set_enabled");
+    assert_eq!(info(&host, "test-plain").state, PluginStatus::Ready);
+
+    host.request("test-plain", "echo", json!({}), None).await.expect("first request");
+    assert_eq!(info(&host, "test-plain").state, PluginStatus::Running);
+    host.stop_all().await;
+}
+
+/// doc-33 decision 25: after "Stopped working" the plugin can be turned on again, which forgets the crashes and starts it.
+#[tokio::test]
+async fn test_stopped_working_can_be_turned_on_again() {
+    let temp = tempdir().unwrap();
+    let host = host_in(temp.path());
+    let zip = echo_zip(
+        temp.path(),
+        "crashy",
+        r#"
+api = 1
+
+[plugin]
+id = "test-crashy"
+name = "Test Crashy"
+version = "1.0.0"
+
+[run.default]
+command = "bin/echo"
+"#,
+    );
+    host.install_zip(&zip).await.expect("install_zip");
+    host.set_enabled("test-crashy", true).await.expect("set_enabled");
+
+    // Three crashes in a row (each request in between restarts the process), the third one sets "Stopped working".
+    let _ = host.request("test-crashy", "crash", json!({}), None).await;
+    host.request("test-crashy", "echo", json!({}), None).await.expect("restart after crash 1");
+    let _ = host.request("test-crashy", "crash", json!({}), None).await;
+    host.request("test-crashy", "echo", json!({}), None).await.expect("restart after crash 2");
+    let _ = host.request("test-crashy", "crash", json!({}), None).await;
+
+    let stopped = info(&host, "test-crashy");
+    assert_eq!(stopped.state, PluginStatus::Error);
+    assert_eq!(stopped.message.as_deref(), Some("Stopped working"));
+    assert!(stopped.can_turn_on, "Stopped working can be turned on again");
+
+    host.set_enabled("test-crashy", true).await.expect("turn on again");
+    assert_eq!(info(&host, "test-crashy").state, PluginStatus::Running);
+    host.stop_all().await;
+}
+
+/// Two folders with one id: both are errors that can't be turned on, and they aren't unavailable.
+#[tokio::test]
+async fn test_duplicate_ids_cannot_turn_on() {
+    let temp = tempdir().unwrap();
+    let host = host_in(temp.path());
+    let manifest = r#"
+api = 1
+
+[plugin]
+id = "test-dup"
+name = "Test Dup"
+version = "1.0.0"
+
+[run.default]
+command = "bin/echo"
+"#;
+    for folder in ["first", "second"] {
+        let dir = temp.path().join("plugins").join(folder);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("plugin.toml"), manifest).unwrap();
+    }
+
+    let dups: Vec<_> = host.list().into_iter().filter(|p| p.id == "test-dup").collect();
+    assert_eq!(dups.len(), 2);
+    for p in &dups {
+        assert_eq!(p.state, PluginStatus::Error);
+        assert_eq!(p.message.as_deref(), Some("Two plugins use the id test-dup"));
+        assert!(!p.can_turn_on);
+    }
 }

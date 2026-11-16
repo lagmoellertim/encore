@@ -101,6 +101,80 @@ const screens: Record<string, Screen> = {
           await tools.press({ keys: ['Escape'], delay_ms: 300 });
         },
       },
+      // Search is built in (doc-24): the card shows only the focused result, and picking one opens Get Ready.
+      {
+        name: 'search-open-no-focus',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs("window.__shell.openTab('library')");
+          await tools.settle(300);
+          // Back to All songs (the earlier steps left another shelf selected), so the grid's song is a real one
+          for (let i = 0; i < 5; i++) await tools.press({ keys: ['q'], delay_ms: 80 });
+          await tools.settle(300);
+          await tools.press({ keys: ['/'], delay_ms: 120 });
+          await tools.settle(400);
+        },
+      },
+      {
+        name: 'search-typed-results-no-focus',
+        act: async () => {
+          await tools.evalJs(`
+            const inp = document.querySelector('input.encl-query-input');
+            if (inp) {
+              const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+              setter.call(inp, 'a');
+              inp.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          `);
+          await tools.settle(800);
+        },
+      },
+      {
+        name: 'search-result-focused',
+        act: async () => {
+          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          await tools.settle(800);
+        },
+      },
+      {
+        name: 'search-result-moved',
+        act: async () => {
+          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          await tools.settle(800);
+        },
+      },
+      {
+        name: 'search-back-to-field',
+        act: async () => {
+          await tools.press({ keys: ['ArrowUp', 'ArrowUp'], delay_ms: 80 });
+          await tools.settle(600);
+        },
+      },
+      {
+        name: 'search-pick-opens-get-ready',
+        act: async () => {
+          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          await tools.settle(300);
+          await tools.press({ keys: ['Enter'], delay_ms: 80 });
+          await tools.waitFor('get-ready after search pick', async () => (await tools.readScreen(false)).current_screen === 'get-ready', 5000);
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'search-back-from-get-ready',
+        act: async () => {
+          await tools.press({ keys: ['Escape'], delay_ms: 80 });
+          await tools.waitFor('library after get ready', async () => (await tools.readScreen(false)).current_screen === 'library', 5000);
+          await tools.settle(600);
+        },
+      },
+      {
+        name: 'search-closed-grid-song',
+        act: async () => {
+          await tools.press({ keys: ['Escape'], delay_ms: 80 });
+          await tools.settle(800);
+        },
+      },
     ],
   },
   search: {
@@ -229,6 +303,327 @@ const screens: Record<string, Screen> = {
             })();
           `);
           await new Promise((r) => setTimeout(r, 800));
+        },
+      },
+    ],
+  },
+  'get-songs': {
+    library_size: 40,
+    mustFillWindow: ['.enc-stage-frame'],
+    customStart: async () => ({
+      fake_sources: true,
+    }),
+    onBeforeSteps: async () => {
+      await tools.evalJs("window.__shell.openTab('get-songs')");
+      await tools.settle(500);
+      await tools.waitFor('get-songs ready', async () => {
+        const s = (await tools.readScreen(false)).current_screen;
+        return s === 'get-songs';
+      }, 15000, 300);
+    },
+    steps: [
+      {
+        name: 'discover-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs("window.__shell.openTab('get-songs')");
+          await tools.settle();
+          await tools.waitFor('discover shelves', async () => {
+            const text = (await tools.readScreen(true)).visible_text;
+            return text?.includes('New songs');
+          }, 15000, 300);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'discover-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'see-all-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs(`
+            const seeAll = document.querySelector('.gs-seeall');
+            if (seeAll) seeAll.click();
+          `);
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'see-all-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'search-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs(`
+            // Return to discover from see-all
+            const discoverBtn = document.querySelector('.gs-category button');
+            if (discoverBtn) discoverBtn.click();
+            // Open search
+            const searchBtn = document.querySelector('button[aria-label="Search online"]');
+            if (searchBtn) searchBtn.click();
+          `);
+          await tools.settle(500);
+          await tools.press({ keys: ['a'], delay_ms: 80 });
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'search-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'versions-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs(`
+            // In search, query for queen to get Bohemian Rhapsody (2 versions)
+            const input = document.querySelector('.encl-query-input');
+            if (input) {
+              const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+              setter.call(input, 'queen');
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          `);
+          await tools.settle(600);
+          await tools.evalJs(`
+            const results = Array.from(document.querySelectorAll('.encl-result'));
+            const boh = results.find(r => r.textContent?.includes('Bohemian'));
+            if (boh) boh.click();
+          `);
+          await tools.settle(300);
+          await tools.evalJs(`
+            const vBtn = document.querySelector('button[aria-label*="versions"]') || Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes('versions'));
+            if (vBtn) vBtn.click();
+          `);
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'versions-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'downloads-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          // Close versions overlay
+          await tools.press({ keys: ['Escape'] });
+          await tools.settle(300);
+          await tools.evalJs(`
+            // Close search if open
+            const closeSearch = document.querySelector('.encl-close');
+            if (closeSearch) closeSearch.click();
+          `);
+          await tools.settle(300);
+          await tools.evalJs(`
+            window.__getSongs?.setJobs([
+              {
+                id: 'job-1',
+                resultId: 'fake-queen-1',
+                song: {
+                  key: 'fake:queen:1',
+                  sourceId: 'fake',
+                  resultId: 'fake-queen-1',
+                  title: 'Bohemian Rhapsody',
+                  artist: 'Queen',
+                  year: 1975,
+                  cover: '',
+                  color: 'purple',
+                  duet: false,
+                  preview: '',
+                },
+                state: 'running',
+                step: 'Downloading audio',
+                fraction: 0.65,
+                warnings: [],
+              },
+              {
+                id: 'job-2',
+                resultId: 'fake-sweet-1',
+                song: {
+                  key: 'fake:sweet:1',
+                  sourceId: 'fake',
+                  resultId: 'fake-sweet-1',
+                  title: "Sweet Child O' Mine",
+                  artist: "Guns N' Roses",
+                  year: 1987,
+                  cover: '',
+                  color: 'orange',
+                  duet: false,
+                  preview: '',
+                },
+                state: 'waiting',
+                step: 'Waiting in queue',
+                fraction: 0,
+                warnings: [],
+              },
+              {
+                id: 'job-3',
+                resultId: 'fake-waterloo-1',
+                song: {
+                  key: 'fake:waterloo:1',
+                  sourceId: 'fake',
+                  resultId: 'fake-waterloo-1',
+                  title: 'Waterloo',
+                  artist: 'ABBA',
+                  year: 1974,
+                  cover: '',
+                  color: 'blue',
+                  duet: false,
+                  preview: '',
+                },
+                state: 'done',
+                step: 'Complete',
+                fraction: 1,
+                warnings: [],
+                songId: 'song-waterloo-1',
+              },
+            ]);
+          `);
+          await tools.settle(300);
+          await tools.evalJs(`
+            // Switch to downloads tab
+            const dlTab = Array.from(document.querySelectorAll('.enc-tab')).find(t => t.textContent?.includes('Downloads'));
+            if (dlTab) dlTab.click();
+          `);
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'downloads-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'discover-right-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs("window.__shell.openTab('library')");
+          await tools.settle(300);
+          await tools.evalJs("window.__shell.openTab('get-songs')");
+          await tools.settle();
+          await tools.waitFor('discover shelves', async () => {
+            const text = (await tools.readScreen(true)).visible_text;
+            return text?.includes('New songs');
+          }, 15000, 300);
+          // Right along the first shelf: the focus must move and the row scroll with it
+          await tools.press({ keys: ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight'], delay_ms: 80 });
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'discover-cancel-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs("window.__shell.openTab('library')");
+          await tools.settle(300);
+          await tools.evalJs("window.__shell.openTab('get-songs')");
+          await tools.settle();
+          await tools.waitFor('discover shelves', async () => {
+            const text = (await tools.readScreen(true)).visible_text;
+            return text?.includes('New songs');
+          }, 15000, 300);
+          // The focused song (the first of the first shelf) is getting: its card's button reads Cancel
+          await tools.evalJs(`
+            const gs = window.__getSongs;
+            const song = gs?.shelves?.[0]?.songs?.[0];
+            if (song) gs.setJobs([{ id: 'job-cancel-1', resultId: song.versions?.[0]?.resultId ?? song.key, song, state: 'running', step: 'Audio', fraction: 0.4, warnings: [] }]);
+          `);
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'search-long-end-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs("window.__shell.openTab('library')");
+          await tools.settle(300);
+          await tools.evalJs("window.__shell.openTab('get-songs')");
+          await tools.settle();
+          await tools.evalJs(`
+            const searchBtn = document.querySelector('button[aria-label="Search online"]');
+            if (searchBtn) searchBtn.click();
+          `);
+          await tools.settle(300);
+          await tools.press({ keys: ['a'], delay_ms: 80 });
+          await tools.settle(500);
+          // Down past the visible rows, to the last result; the list scrolls and more results load near the end
+          await tools.press({ keys: Array.from({ length: 25 }, () => 'ArrowDown'), delay_ms: 40 });
+          await tools.settle(800);
+        },
+      },
+      {
+        name: 'downloads-long-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs("window.__shell.openTab('library')");
+          await tools.settle(300);
+          await tools.evalJs("window.__shell.openTab('get-songs')");
+          await tools.settle();
+          await tools.waitFor('discover shelves', async () => {
+            const text = (await tools.readScreen(true)).visible_text;
+            return text?.includes('New songs');
+          }, 15000, 300);
+          await tools.evalJs(`
+            const gs = window.__getSongs;
+            const songs = (gs?.shelves?.[0]?.songs ?? []).slice(0, 9);
+            gs?.setJobs(songs.map((song, i) => ({
+              id: 'job-long-' + i,
+              resultId: song.versions?.[0]?.resultId ?? song.key,
+              song,
+              state: i === 0 ? 'running' : i === 1 ? 'failed' : i < 5 ? 'waiting' : 'done',
+              step: i === 0 ? 'Audio' : i === 1 ? 'Audio' : 'Waiting',
+              fraction: i === 0 ? 0.3 : undefined,
+              message: i === 1 ? 'No audio found for this song' : undefined,
+              warnings: [],
+              songId: i > 4 ? song.key : undefined,
+            })));
+          `);
+          await tools.settle(300);
+          await tools.press({ keys: ['e'], delay_ms: 80 });
+          await tools.settle(300);
+          // Down to the last job; the list scrolls to keep it in view
+          await tools.press({ keys: Array.from({ length: 8 }, () => 'ArrowDown'), delay_ms: 60 });
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'empty-state-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs(`
+            // Switch back to discover tab
+            const discTab = Array.from(document.querySelectorAll('.enc-tab')).find(t => t.textContent?.includes('Discover'));
+            if (discTab) discTab.click();
+            // Clear sources to show empty state
+            window.__getSongs?.setSources([]);
+          `);
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'empty-state-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
         },
       },
     ],
@@ -540,9 +935,87 @@ const screens: Record<string, Screen> = {
         },
       },
       {
+        name: 'plugins-row-readiness',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__setPlugins) {
+              window.__setPlugins([
+                {
+                  id: 'usdb',
+                  name: 'USDB',
+                  version: '1.0.0',
+                  description: 'The UltraStar community song database',
+                  state: 'running',
+                  readiness: { ready: false, message: 'Getting the song list', progress: 0.4 },
+                  options: []
+                },
+                {
+                  id: 'stems',
+                  name: 'Stem Splitter',
+                  version: '0.3.1',
+                  description: 'Splits a song into voice and music',
+                  state: 'running',
+                  readiness: { ready: false, message: 'Wrong username or password', action: 'options' },
+                  options: []
+                },
+                {
+                  id: 'party-lights',
+                  name: 'Party Lights',
+                  version: '1.2.0',
+                  description: 'Lights that follow the song',
+                  state: 'running',
+                  readiness: { ready: false, message: "The lights didn't answer", action: 'retry' },
+                  options: []
+                }
+              ]);
+            }
+            if (window.__settingsOpenPlugin) {
+              window.__settingsOpenPlugin(null);
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'plugin-page-readiness-progress',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__settingsOpenPlugin) {
+              window.__settingsOpenPlugin('usdb');
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'plugin-page-readiness-options',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__settingsOpenPlugin) {
+              window.__settingsOpenPlugin('stems');
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'plugin-page-readiness-retry',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__settingsOpenPlugin) {
+              window.__settingsOpenPlugin('party-lights');
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
         name: 'about-section',
         act: async () => {
           await tools.evalJs(`
+            if (window.__settingsOpenPlugin) {
+              window.__settingsOpenPlugin(null);
+            }
             if (window.__setLibraryFolders) {
               window.__setLibraryFolders([
                 { path: '~/Music/Encore', song_count: 86, is_default: true },

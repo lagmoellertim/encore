@@ -220,6 +220,7 @@ fn test_trust_hash_verification_and_tamper_detection() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     let store = Store::open_in_memory().expect("open store");
     let registry = PluginRegistry::new(paths.clone(), store.clone());
@@ -265,12 +266,77 @@ fn test_trust_hash_verification_and_tamper_detection() {
 }
 
 #[test]
+fn test_trust_hash_verification_setup_command_tamper_detection() {
+    let temp = tempdir().expect("tempdir");
+    let paths = PluginPaths {
+        plugins_root: temp.path().join("plugins"),
+        data_root: temp.path().join("data"),
+        cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
+    };
+    let store = Store::open_in_memory().expect("open store");
+    let registry = PluginRegistry::new(paths.clone(), store.clone());
+
+    let manifest = r#"
+api = 1
+[plugin]
+id = "setup-tamper-plugin"
+name = "Setup Tamper Plugin"
+version = "1.0.0"
+
+[run.default]
+command = "bin/run.sh"
+
+[setup.default]
+command = "bin/setup.sh"
+"#;
+
+    let zip_file = temp.path().join("setup_tamper.zip");
+    create_test_zip(
+        &zip_file,
+        &[
+            ("plugin.toml", manifest.as_bytes()),
+            ("bin/run.sh", b"#!/bin/sh\necho running\n"),
+            ("bin/setup.sh", b"#!/bin/sh\necho setup\n"),
+        ],
+    );
+
+    registry.install_zip(&zip_file).expect("install");
+
+    // Turn plugin on
+    let enabled_info = registry.set_enabled("setup-tamper-plugin", true).expect("turn on");
+    assert_eq!(enabled_info.state, PluginStatus::Ready);
+
+    let db_state = store.get_plugin_state("setup-tamper-plugin").unwrap().unwrap();
+    assert!(db_state.enabled);
+    assert!(!db_state.command_sha256.is_empty());
+
+    // Tamper with setup.sh
+    let setup_path = paths.plugins_root.join("setup-tamper-plugin").join("bin").join("setup.sh");
+    fs::write(&setup_path, b"#!/bin/sh\necho tampered setup\n").expect("write tampered setup");
+
+    // Scanning should turn plugin off and set reason message
+    let list = registry.scan();
+    let tampered = list.iter().find(|p| p.id == "setup-tamper-plugin").expect("found");
+    assert_eq!(tampered.state, PluginStatus::Off);
+    assert_eq!(
+        tampered.message.as_deref(),
+        Some("Setup Tamper Plugin changed. Turn it on again to use it.")
+    );
+
+    // Verify DB row was also updated to enabled = false
+    let db_state_after = store.get_plugin_state("setup-tamper-plugin").unwrap().unwrap();
+    assert!(!db_state_after.enabled);
+}
+
+#[test]
 fn test_remove_deletes_all_folders_state_and_options() {
     let temp = tempdir().expect("tempdir");
     let paths = PluginPaths {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     let store = Store::open_in_memory().expect("open store");
     let registry = PluginRegistry::new(paths.clone(), store.clone());
@@ -316,6 +382,7 @@ fn test_scanning_manifests_duplicates_and_dot_folders() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     let store = Store::open_in_memory().expect("open store");
     let registry = PluginRegistry::new(paths.clone(), store);
@@ -375,6 +442,7 @@ fn test_fake_plugins_echo_manifest_in_debug() {
         plugins_root: temp.path().join("plugins"),
         data_root: temp.path().join("data"),
         cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
     };
     let store = Store::open_in_memory().expect("open store");
     let registry = PluginRegistry::new(paths, store);

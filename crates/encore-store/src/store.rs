@@ -4,7 +4,7 @@ use encore_core::{Difficulty, GetReadySlot};
 use crate::schema::{
     BestScoreInfo, FavoriteRecord, LibraryFolderRecord, LibraryPositionArgs, LibraryQueryArgs,
     LibraryQueryResult, LibrarySection, LibrarySectionArgs, MicRecord, ScoreRecord,
-    ShelfInfo, SongDetail, SongPrefsRecord, SongRecord, SongStatus, SongSummary,
+    ShelfInfo, SongDetail, SongPrefsRecord, SongRecord, SongSourceRecord, SongStatus, SongSummary,
 };
 use crate::settings::{Settings, SettingsPatch};
 use crate::StoreError;
@@ -323,6 +323,106 @@ impl Store {
                 folders.push(folder?);
             }
             Ok(folders)
+        })
+    }
+
+    pub fn add_song_source(
+        &self,
+        source_id: &str,
+        result_id: &str,
+        song_id: &str,
+        added_at: i64,
+    ) -> Result<(), StoreError> {
+        let source_id = source_id.to_string();
+        let result_id = result_id.to_string();
+        let song_id = song_id.to_string();
+        self.with_conn(move |conn| {
+            conn.execute(
+                "INSERT INTO song_sources (source_id, result_id, song_id, added_at) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(source_id, result_id) DO UPDATE SET song_id = ?3, added_at = ?4;",
+                params![source_id, result_id, song_id, added_at],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn get_song_source(
+        &self,
+        source_id: &str,
+        result_id: &str,
+    ) -> Result<Option<String>, StoreError> {
+        let source_id = source_id.to_string();
+        let result_id = result_id.to_string();
+        self.with_conn(move |conn| {
+            let mut stmt = conn.prepare("SELECT song_id FROM song_sources WHERE source_id = ?1 AND result_id = ?2;")?;
+            let mut rows = stmt.query(params![source_id, result_id])?;
+            if let Some(row) = rows.next()? {
+                Ok(Some(row.get(0)?))
+            } else {
+                Ok(None)
+            }
+        })
+    }
+
+    pub fn get_song_sources_for_song(
+        &self,
+        song_id: &str,
+    ) -> Result<Vec<SongSourceRecord>, StoreError> {
+        let song_id = song_id.to_string();
+        self.with_conn(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT source_id, result_id, song_id, added_at FROM song_sources WHERE song_id = ?1 ORDER BY added_at ASC;",
+            )?;
+            let rows = stmt.query_map(params![song_id], |row| {
+                Ok(SongSourceRecord {
+                    source_id: row.get(0)?,
+                    result_id: row.get(1)?,
+                    song_id: row.get(2)?,
+                    added_at: row.get(3)?,
+                })
+            })?;
+            let mut list = Vec::new();
+            for r in rows {
+                list.push(r?);
+            }
+            Ok(list)
+        })
+    }
+
+    pub fn get_all_song_sources(&self) -> Result<Vec<SongSourceRecord>, StoreError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT source_id, result_id, song_id, added_at FROM song_sources ORDER BY added_at ASC;",
+            )?;
+            let rows = stmt.query_map([], |row| {
+                Ok(SongSourceRecord {
+                    source_id: row.get(0)?,
+                    result_id: row.get(1)?,
+                    song_id: row.get(2)?,
+                    added_at: row.get(3)?,
+                })
+            })?;
+            let mut list = Vec::new();
+            for r in rows {
+                list.push(r?);
+            }
+            Ok(list)
+        })
+    }
+
+    pub fn remove_song_source(
+        &self,
+        source_id: &str,
+        result_id: &str,
+    ) -> Result<bool, StoreError> {
+        let source_id = source_id.to_string();
+        let result_id = result_id.to_string();
+        self.with_conn(move |conn| {
+            let count = conn.execute(
+                "DELETE FROM song_sources WHERE source_id = ?1 AND result_id = ?2;",
+                params![source_id, result_id],
+            )?;
+            Ok(count > 0)
         })
     }
 
@@ -2366,6 +2466,17 @@ mod tests {
         assert_eq!(folders[0].path, "/songs/folder1");
         assert!(store.remove_library_folder("/songs/folder1").unwrap());
         assert_eq!(store.get_library_folders().unwrap().len(), 1);
+
+        // 2b. Song sources
+        assert_eq!(store.get_all_song_sources().unwrap().len(), 0);
+        store.add_song_source("usdb", "1234", "song-uuid-1", 1000).unwrap();
+        assert_eq!(store.get_song_source("usdb", "1234").unwrap().as_deref(), Some("song-uuid-1"));
+        assert_eq!(store.get_song_source("usdb", "9999").unwrap(), None);
+        assert_eq!(store.get_song_sources_for_song("song-uuid-1").unwrap().len(), 1);
+        assert_eq!(store.get_all_song_sources().unwrap().len(), 1);
+        assert!(store.remove_song_source("usdb", "1234").unwrap());
+        assert_eq!(store.get_song_source("usdb", "1234").unwrap(), None);
+        assert!(!store.remove_song_source("usdb", "1234").unwrap());
 
         // 3. Songs table
         let song = SongRecord {

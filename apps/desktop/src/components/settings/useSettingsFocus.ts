@@ -798,8 +798,8 @@ export function useSettingsFocus({
   }, [adjusting, zone, isCurrentRowValue, selectedSection, currentRowIndex, currentRows, settings, activeMicNumber, onPlugins, plugins]);
 
   const activeRow = currentRows[currentRowIndex];
-  const helpTitle = zone === 'nav' || !activeRow ? SECTIONS[selectedSection].label : activeRow.label;
-  const helpText = zone === 'nav' || !activeRow ? SECTIONS[selectedSection].help : activeRow.help;
+  const helpTitle = zone === 'nav' || !activeRow ? SECTIONS[selectedSection].label : onPlugins && plugins?.helpTitle ? plugins.helpTitle : activeRow.label;
+  const helpText = zone === 'nav' || !activeRow ? SECTIONS[selectedSection].help : onPlugins && plugins?.helpText ? plugins.helpText : activeRow.help;
 
   return {
     selectedSection,

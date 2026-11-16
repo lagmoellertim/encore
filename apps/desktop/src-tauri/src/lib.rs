@@ -17,24 +17,79 @@ use std::sync::{Arc, Mutex};
 use tauri::Manager;
 use tauri_specta::Event;
 
-pub fn run() {
+/// The app's log file (`<app data>/logs/encore.log`, doc-31 "Logs"): written with the same filter as stderr.
+/// Each start renames the last run's file to `encore.log.1`, so two runs are kept.
+#[derive(Clone)]
+struct AppLogFile(Arc<Mutex<std::fs::File>>);
+
+impl std::io::Write for AppLogFile {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).flush()
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for AppLogFile {
+    type Writer = AppLogFile;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+fn open_app_log(logs_root: &std::path::Path) -> Option<AppLogFile> {
+    std::fs::create_dir_all(logs_root).ok()?;
+    let current = logs_root.join("encore.log");
+    let previous = logs_root.join("encore.log.1");
+    if current.exists() {
+        let _ = std::fs::remove_file(&previous);
+        let _ = std::fs::rename(&current, &previous);
+    }
+    let file = std::fs::OpenOptions::new().create(true).append(true).open(&current).ok()?;
+    Some(AppLogFile(Arc::new(Mutex::new(file))))
+}
+
+/// The log filter when RUST_LOG is unset. symphonia logs every junk byte of a file it misreads at
+/// warn or info, so it's held to errors: one bad sample can't flood the log.
+fn default_log_filter() -> &'static str {
     #[cfg(debug_assertions)]
-    let default_filter = "info,encore=debug,webview=debug";
+    return "info,encore=debug,webview=debug,symphonia=error";
     #[cfg(not(debug_assertions))]
-    let default_filter = "info";
+    return "info,symphonia=error";
+}
 
-    let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default_filter));
+/// Sets up tracing: stderr (as before, the dev harness reads it) and the app log file.
+fn init_logging(logs_root: &std::path::Path) {
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::util::SubscriberInitExt;
+    use tracing_subscriber::Layer;
 
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(env_filter)
+    let make_filter = || {
+        tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default_log_filter()))
+    };
+    let stderr_layer = tracing_subscriber::fmt::layer()
         .with_writer(std::io::stderr)
-        .try_init();
+        .with_filter(make_filter());
+    let file_layer = open_app_log(logs_root).map(|file| {
+        tracing_subscriber::fmt::layer()
+            .with_ansi(false)
+            .with_writer(file)
+            .with_filter(make_filter())
+    });
+    let _ = tracing_subscriber::registry().with(stderr_layer).with(file_layer).try_init();
+}
 
+pub fn run() {
     let context = tauri::generate_context!();
     let data_dir = paths::init_app_data_dir(&context.config().identifier);
     let cache_dir = paths::init_app_cache_dir(&context.config().identifier);
     let plugins_root = paths::init_plugins_root(&context.config().identifier);
+    let logs_root = data_dir.join("logs");
+    init_logging(&logs_root);
     tracing::info!("App data dir: {}", data_dir.display());
 
     let db_path = data_dir.join("encore.db");
@@ -46,8 +101,19 @@ pub fn run() {
         plugins_root: plugins_root.to_path_buf(),
         data_root: data_dir.join("plugin-data"),
         cache_root: cache_dir.to_path_buf(),
+        logs_root: logs_root.clone(),
     };
-    let plugin_host = Arc::new(encore_plugins::PluginHost::new(plugin_paths, store.clone()));
+    let plugin_host = Arc::new(encore_plugins::PluginHost::new(plugin_paths.clone(), store.clone()));
+    let source_manager = Arc::new(encore_plugins::SourceManager::new(
+        (*plugin_host).clone(),
+        store.clone(),
+        &plugin_paths.cache_root,
+    ));
+    let download_manager = Arc::new(encore_plugins::DownloadManager::new(
+        (*plugin_host).clone(),
+        store.clone(),
+        plugin_paths.cache_root.clone(),
+    ));
 
     let initial_settings = store.get_settings().unwrap_or_default();
 
@@ -74,8 +140,13 @@ pub fn run() {
         sing_session: Arc::new(parking_lot::Mutex::new(None)),
         session_results: Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new())),
         plugin_host: Arc::clone(&plugin_host),
+        source_manager: Arc::clone(&source_manager),
+        download_manager: Arc::clone(&download_manager),
+        store_songs_cache: Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new())),
     };
     let mut plugin_changes = plugin_host.subscribe_changes();
+    let mut dl_changes = download_manager.subscribe_downloads_changed();
+    let mut song_added_rx = download_manager.subscribe_song_added();
 
     let is_headless = window::is_headless();
     #[cfg(debug_assertions)]
@@ -143,14 +214,72 @@ pub fn run() {
                 commands::library::run_background_scan(bg_handle).await;
             });
 
-            // A plugin's process started, crashed or stopped: send the list again so Settings shows its state.
+            // A plugin's process started, crashed or stopped: send the list again so Settings shows its state,
+            // and emit store_sources_changed if ready sources changed.
             let changes_handle = handle.clone();
             tauri::async_runtime::spawn(async move {
                 use tokio::sync::broadcast::error::RecvError;
                 while let Ok(_) | Err(RecvError::Lagged(_)) = plugin_changes.recv().await {
                     let state = changes_handle.state::<state::AppState>();
                     commands::plugins::emit_plugins_changed(&changes_handle, &state);
+                    commands::store::emit_store_sources_changed(&changes_handle, &state);
                 }
+            });
+
+            // Rate-limited downloads_changed event (at most 10 per second)
+            let dl_handle = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                let mut ticker = tokio::time::interval(std::time::Duration::from_millis(100));
+                ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                let mut last_emit = tokio::time::Instant::now() - std::time::Duration::from_secs(1);
+                let mut pending_jobs: Option<Vec<encore_plugins::DownloadJob>> = None;
+                let min_interval = std::time::Duration::from_millis(100);
+
+                loop {
+                    tokio::select! {
+                        recv_res = dl_changes.recv() => {
+                            match recv_res {
+                                Ok(jobs) => {
+                                    let now = tokio::time::Instant::now();
+                                    if now.duration_since(last_emit) >= min_interval {
+                                        last_emit = now;
+                                        pending_jobs = None;
+                                        commands::store::emit_downloads_changed(&dl_handle, jobs);
+                                    } else {
+                                        pending_jobs = Some(jobs);
+                                    }
+                                }
+                                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                            }
+                        }
+                        _ = ticker.tick() => {
+                            if let Some(jobs) = pending_jobs.take() {
+                                last_emit = tokio::time::Instant::now();
+                                commands::store::emit_downloads_changed(&dl_handle, jobs);
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Song added event forwarding
+            let sa_handle = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                while let Ok(event) = song_added_rx.recv().await {
+                    let _ = (commands::store::SongAddedEvent {
+                        song_id: event.song_id,
+                        title: event.title,
+                    })
+                    .emit(&sa_handle);
+                }
+            });
+
+            // Ensure enabled song sources are started on boot
+            let startup_store = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                let state = startup_store.state::<state::AppState>();
+                commands::store::ensure_sources_started(&startup_store, &state).await;
             });
 
             window::apply_window_mode(app.handle(), initial_settings.window_mode);
@@ -194,4 +323,46 @@ pub fn run() {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod log_filter_tests {
+    use super::default_log_filter;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone)]
+    struct Shared(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Shared {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn default_filter_keeps_symphonia_warnings_out_of_the_log() {
+        let written = Shared(Arc::new(Mutex::new(Vec::new())));
+        let writer = written.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .with_env_filter(tracing_subscriber::EnvFilter::new(default_log_filter()))
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::warn!(target: "symphonia_bundle_mp3::demuxer", "skipping junk at 3116 bytes");
+            tracing::info!(target: "symphonia_core::probe", "found the format marker");
+            tracing::error!(target: "symphonia_format_isomp4", "a real error");
+            tracing::info!(target: "encore_audio::playback", "kept line");
+        });
+        let text = String::from_utf8(written.0.lock().unwrap().clone()).unwrap();
+        assert!(!text.contains("skipping junk"), "symphonia warnings reached the log: {text}");
+        assert!(!text.contains("found the format marker"), "symphonia info reached the log: {text}");
+        assert!(text.contains("a real error"), "symphonia errors must still be logged: {text}");
+        assert!(text.contains("kept line"), "the app's own info must still be logged: {text}");
+    }
 }

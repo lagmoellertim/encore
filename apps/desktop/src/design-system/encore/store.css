@@ -1,0 +1,394 @@
+/* Encore's parts for Get Songs (store.tsx, doc-33). Px at 1920×1080, Encore tokens only. */
+
+/* Shelf: heading line, a sideways row ending in a See all tile */
+.enck-shelf {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: opacity 0.25s ease;
+}
+
+.enck-shelf:not(.is-current) {
+  opacity: 0.62;
+}
+
+.enck-shelf-head {
+  height: 36px;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.enck-shelf-head h3 {
+  margin: 0;
+  font-family: var(--enc-display);
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.enck-shelf-why {
+  font-size: 17px;
+  color: var(--enc-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.enck-shelf-source {
+  align-self: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--enc-r-pill);
+  background: var(--enc-raised-2);
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--enc-text-2);
+}
+
+.enck-shelf-count {
+  font-size: 17px;
+  color: var(--enc-text-3);
+}
+
+.enck-shelf-error {
+  height: 120px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  font-size: 18px;
+  color: var(--enc-text-3);
+}
+
+.enck-shelf-track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - (var(--enck-cols, var(--gs-cols, 7)) - 1) * 20px) / var(--enck-cols, var(--gs-cols, 7)));
+  column-gap: 20px;
+  overflow: hidden;
+  padding: 12px;
+  margin: -12px;
+}
+
+/* Tiles: the Library's encl-tile, plus a state badge and a progress line on the cover */
+.enck-tile {
+  min-width: 0;
+}
+
+.enck-art-wrap {
+  position: relative;
+  display: block;
+}
+
+.enck-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  height: 30px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--enc-r-pill);
+  background: var(--enc-ink);
+  color: var(--enc-ivory);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.enck-badge.is-in svg {
+  color: #2fbf8f;
+}
+
+.enck-badge.is-failed svg {
+  color: #ff6b4a;
+}
+
+.enck-tile-progress {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  height: 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--enc-stage) 75%, transparent);
+  overflow: hidden;
+}
+
+.enck-tile-progress i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--enc-ivory);
+  transition: width 0.2s linear;
+}
+
+.enck-skel {
+  display: block;
+  height: 16px;
+  width: 70%;
+  border-radius: 6px;
+  background: var(--enc-raised);
+}
+
+/* See all tile */
+.enck-seeall-art {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--enc-panel) !important;
+  border: 2px dashed var(--enc-line);
+  color: var(--enc-text-2);
+  font-family: var(--enc-display);
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.enck-seeall.is-on .enck-seeall-art {
+  border-style: solid;
+  border-color: var(--enc-ivory);
+  color: var(--enc-ivory);
+}
+
+.enck-seeall.is-on .encl-art {
+  outline-color: var(--enc-ivory);
+}
+
+/* Letter fallback without cover */
+.enck-nocover {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  background: var(--enc-raised-2) !important;
+  color: var(--enc-text-3);
+  font-family: var(--enc-display);
+  font-weight: 800;
+  font-size: 64px;
+  letter-spacing: -0.03em;
+}
+
+.encl-card .enck-nocover {
+  background: var(--enc-on-song-veil) !important;
+  color: var(--enc-on-song-faint);
+  font-size: 160px;
+}
+
+.encl-result-nocover,
+.encl-result .enck-nocover,
+.encl-result .gs-nocover {
+  width: 60px !important;
+  height: 60px !important;
+  border-radius: 10px !important;
+  font-size: 28px !important;
+  flex: none;
+}
+
+/* Card */
+.enck-card .enck-cover,
+.enck-card .enck-cover img,
+.enck-card .encl-cover-none,
+.enck-card .encl-cover,
+.enck-card .encl-cover img {
+  width: 392px;
+  height: 340px;
+}
+
+.enck-card .enck-cover img,
+.enck-card .encl-cover img {
+  object-fit: cover;
+}
+
+.enck-source-tag {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--enc-r-pill);
+  background: var(--enc-ink);
+  color: var(--enc-ivory);
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.enck-card-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.enck-card-chips span {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--enc-r-pill);
+  border: 2px solid var(--enc-on-song-faint);
+  display: inline-flex;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.enck-fact-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.enck-card-error {
+  font-size: 16px;
+  font-weight: 600;
+  padding: 10px 14px;
+  border-radius: var(--enc-r-m);
+  background: var(--enc-on-song-veil);
+}
+
+.enck-card-later {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  opacity: 0.72;
+}
+
+.enck-primary {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.enck-primary.is-running,
+.enck-primary.is-getting {
+  font-size: 20px;
+  gap: 12px;
+}
+
+.enck-primary-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--enc-ivory);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.enck-primary:disabled {
+  cursor: default;
+}
+
+.enck-primary-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  background: var(--enc-raised-2);
+  transition: width 0.2s linear;
+}
+
+.enck-primary-spin {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--song);
+  color: var(--enc-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.enck-primary-pct {
+  margin-left: auto;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  color: var(--enc-text-2);
+}
+
+/* JobRow */
+.enck-job {
+  flex: none;
+}
+
+.enck-job-state {
+  width: 420px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.enck-job-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--enc-text-2);
+}
+
+.enck-job-step b {
+  font-variant-numeric: tabular-nums;
+  color: var(--enc-ivory);
+}
+
+.enck-job-step.is-failed svg {
+  color: #ff6b4a;
+}
+
+.enck-job-step.is-done svg {
+  color: #2fbf8f;
+}
+
+.enck-job.is-waiting .enck-job-step {
+  color: var(--enc-text-4);
+}
+
+.enck-job-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--enc-raised-2);
+  overflow: hidden;
+}
+
+.enck-job-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--enc-ivory);
+  transition: width 0.2s linear;
+}
+
+/* Stars */
+.enck-stars {
+  display: inline-flex;
+  gap: 2px;
+  color: var(--enc-on-song-faint);
+}
+
+.enck-stars .is-on {
+  color: var(--enc-ink);
+}
+
+.enck-row .enck-stars,
+.gs-version .enck-stars,
+.gs-versions .enck-stars {
+  color: var(--enc-raised-2);
+}
+
+.enck-row .enck-stars .is-on,
+.gs-version .enck-stars .is-on,
+.gs-versions .enck-stars .is-on {
+  color: var(--enc-ivory);
+}

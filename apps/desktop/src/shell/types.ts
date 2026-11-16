@@ -1,6 +1,6 @@
 import type { Song, SongSummary, MatchResults, ActiveSinger, PlayerConfig, MicConfig, SingSlotConfig } from '../types';
 
-export type TabRoute = 'library' | 'settings';
+export type TabRoute = 'library' | 'settings' | 'get-songs';
 
 export type OverlayId = 'search' | 'players' | 'downloads' | 'confirm';
 
@@ -29,11 +29,13 @@ export interface ToastItem {
   message: string;
   type?: 'info' | 'success' | 'warning' | 'error';
   durationMs?: number;
+  onClick?: () => void;
 }
 
 export type ScreenRoute =
   | { screen: 'library' }
-  | { screen: 'settings' }
+  | { screen: 'settings'; section?: string | number }
+  | { screen: 'get-songs'; tab?: 'discover' | 'downloads' }
   | { screen: 'get-ready'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
   | { screen: 'sing'; setup: SingSetup }
   | { screen: 'results'; resultId: string; data: ResultsData };
@@ -50,11 +52,16 @@ export interface ShellState {
 export type ValidTransition<From extends ScreenName> =
   From extends 'library'
     ?
-        | { type: 'SWITCH_TAB'; tab: 'settings' }
+        | { type: 'SWITCH_TAB'; tab: 'settings' | 'get-songs'; tabOption?: 'discover' | 'downloads'; section?: string | number }
         | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
     : From extends 'settings'
     ?
-        | { type: 'SWITCH_TAB'; tab: 'library' }
+        | { type: 'SWITCH_TAB'; tab: 'library' | 'get-songs'; tabOption?: 'discover' | 'downloads' }
+        | { type: 'BACK_TO_LIBRARY' }
+    : From extends 'get-songs'
+    ?
+        | { type: 'SWITCH_TAB'; tab: TabRoute; tabOption?: 'discover' | 'downloads'; section?: string | number }
+        | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
         | { type: 'BACK_TO_LIBRARY' }
     : From extends 'get-ready'
     ?
@@ -73,7 +80,7 @@ export type ValidTransition<From extends ScreenName> =
     : never;
 
 export type AnyTransition =
-  | { type: 'SWITCH_TAB'; tab: TabRoute }
+  | { type: 'SWITCH_TAB'; tab: TabRoute; tabOption?: 'discover' | 'downloads'; section?: string | number }
   | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
   | { type: 'START_SINGING'; setup: SingSetup }
   | { type: 'FINISH_SINGING'; data: ResultsData }

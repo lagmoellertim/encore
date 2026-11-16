@@ -6,6 +6,7 @@ export interface AppStartOptions {
   data_dir?: string;
   fake_mics?: string[];
   fake_plugins?: boolean;
+  fake_sources?: boolean;
   rebuild?: boolean;
 }
 
