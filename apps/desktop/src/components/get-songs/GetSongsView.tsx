@@ -8,6 +8,7 @@ import {
   JobRow,
   OnScreenKeyboard,
   Overlay,
+  RowCover,
   SearchIcon,
   Stars,
   StateBadge,
@@ -635,7 +636,7 @@ export function GetSongsView(props: GetSongsViewProps) {
                       setSearchRow(row);
                     }}
                   >
-                    {r.cover ? <img src={r.cover} alt="" /> : <span style={{ width: 60, height: 60 }} />}
+                    <RowCover cover={r.cover} title={r.title} />
                     <span className="encl-result-text">
                       <span className="encl-result-title">{r.title}</span>
                       <span className="encl-result-sub">{[r.artist, r.year, sourceName(r.sourceId)].filter(Boolean).join(' · ')}</span>
@@ -791,6 +792,7 @@ export function GetSongsView(props: GetSongsViewProps) {
         inLibrary: !!focused.inLibrary,
         versions: focused.versions?.length ?? 1,
       }}
+      still={still}
       primary={fp}
       sourceName={sourceName(focused.sourceId)}
       previewing={isPreviewing}

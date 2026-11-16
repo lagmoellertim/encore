@@ -111,21 +111,22 @@ export function getMediaUrlSync(filePath?: string | null): string | undefined {
     return filePath;
   }
 
-  const cached = mediaUrlCache.get(filePath);
+  const cleanPath = filePath.startsWith('file://') ? filePath.slice(7) : filePath;
+  const cached = mediaUrlCache.get(cleanPath);
   if (cached) return cached;
 
   if (isTauri()) {
     try {
-      const converted = convertFileSrc(filePath);
-      mediaUrlCache.set(filePath, converted);
+      const converted = convertFileSrc(cleanPath);
+      mediaUrlCache.set(cleanPath, converted);
       return converted;
     } catch (e) {
       console.warn('convertFileSrc error:', e);
     }
   }
 
-  mediaUrlCache.set(filePath, filePath);
-  return filePath;
+  mediaUrlCache.set(cleanPath, cleanPath);
+  return cleanPath;
 }
 
 export async function getMediaUrl(filePath?: string | null): Promise<string | undefined> {

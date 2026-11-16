@@ -1,4 +1,4 @@
-import { Children, forwardRef, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { Children, forwardRef, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { cx, Glyph, Marquee } from './components';
 import { Icon } from './icons';
 import { cardColor, minutes } from './song';
@@ -8,6 +8,15 @@ import './store.css';
  * Encore's parts for Get Songs (doc-33), moved from the prototype into the design system:
  * StoreTile, StoreShelf, SeeAllTile, StoreCard, JobRow, Stars, StateBadge, NoCover.
  */
+
+/** Row cover with initial letter fallback if cover is missing or fails to load. */
+export function RowCover({ cover, title, className }: { cover?: string | null; title: string; className?: string }) {
+  const [failed, setFailed] = useState(false);
+  if (cover && !failed) {
+    return <img src={cover} alt="" onError={() => setFailed(true)} className={className} />;
+  }
+  return <NoCover title={title} className={cx('encl-result-nocover', className)} />;
+}
 
 /** Five stars from a 0–1 rating. */
 export interface StarsProps {
@@ -359,6 +368,7 @@ export interface StoreCardProps {
   creator?: string;
   versions?: number;
   previewing?: boolean;
+  still?: boolean;
   primary?: StoreCardPrimaryState;
   primaryStep?: string;
   primaryFraction?: number;
@@ -466,6 +476,10 @@ export function StoreCard(props: StoreCardProps) {
   const isRunning = primaryKind === 'running' || primaryKind === 'getting';
   const isWaiting = primaryKind === 'waiting';
 
+  const [failedCover, setFailedCover] = useState<string | null>(null);
+  const showCover = Boolean(cover && failedCover !== cover);
+  const still = props.still ?? false;
+
   return (
     <aside
       className={cx('encl-card enck-card gs-card', props.className)}
@@ -473,7 +487,11 @@ export function StoreCard(props: StoreCardProps) {
       aria-label="Selected song"
     >
       <div className="encl-cover enck-cover gs-cover">
-        {cover ? <img src={cover} alt={`Cover of ${title}`} /> : <NoCover title={title} className="encl-cover-none" />}
+        {showCover ? (
+          <img src={cover!} alt="" onError={() => setFailedCover(cover!)} />
+        ) : (
+          <NoCover title={title} className="encl-cover-none" />
+        )}
         {sourceName ? <span className="enck-source-tag gs-source-tag">{sourceName}</span> : null}
         {previewing ? (
           <div className="encl-previewing">
@@ -499,10 +517,10 @@ export function StoreCard(props: StoreCardProps) {
           </div>
         ) : null}
         <h1 className="encl-title" data-card-title>
-          <Marquee key={title}>{title}</Marquee>
+          <Marquee key={title} active={!still}>{title}</Marquee>
         </h1>
         <div className="encl-artist">
-          <Marquee key={title}>{artist}</Marquee>
+          <Marquee key={artist} active={!still}>{artist}</Marquee>
         </div>
       </div>
 
@@ -545,7 +563,7 @@ export function StoreCard(props: StoreCardProps) {
           ) : (
             <Glyph action="confirm" className="encl-sing-badge" />
           )}
-          <span>{isRunning ? step : PRIMARY_LABEL[primaryKind] ?? 'Get'}</span>
+          <span className="enck-primary-label gs-primary-label">{isRunning ? step : PRIMARY_LABEL[primaryKind] ?? 'Get'}</span>
           {isRunning ? <span className="enck-primary-pct gs-primary-pct">{Math.round(fraction * 100)}%</span> : null}
         </button>
         {versions > 1 ? (
@@ -619,7 +637,7 @@ export function JobRow(props: JobRowProps) {
       onClick={props.onClick}
       onMouseEnter={props.onHover}
     >
-      {cover ? <img src={cover} alt="" /> : <span style={{ width: 60, height: 60 }} />}
+      <RowCover cover={cover} title={title} />
       <span className="encl-result-text">
         <span className="encl-result-title">{title}</span>
         <span className="encl-result-sub">{source ? `${artist} · ${source}` : artist}</span>
