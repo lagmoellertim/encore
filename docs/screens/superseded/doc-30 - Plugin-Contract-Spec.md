@@ -11,7 +11,7 @@ tags:
 # Contract: Song source plugins (v2)
 
 > [!WARNING]
-> **Deprecated 2026-11-15, replaced by the [Plugin Host Spec](../doc-31%20-%20Plugin-Host-Spec.md) (doc-31, draft).** Don't build from this document.
+> **Deprecated 2026-11-15, replaced by the [Plugin Host Spec](../doc-31%20-%20Plugin-Host-Spec.md) (doc-31) and, for song sources, downloads and Get Songs, the [Get Songs Spec](../doc-33%20-%20Get-Songs-Spec.md) (doc-33, 2026-11-16).** Don't build from this document.
 
 > How the app talks to download sources, and what it does with what they deliver. This is a contract, not a screen, so it follows the [Screen Spec Template](../doc-7%20-%20Screen-Spec-Template.md) where it fits and replaces the layout and focus sections with the protocol. Derived from [UX Concept](../../product/doc-1%20-%20UX-Concept.md) §5.6, §8 and §10, the [Roadmap](../../product/doc-2%20-%20Roadmap.md) ("Downloads" row) and [Song File Format](../../engineering/doc-11%20-%20Song-File-Format.md). The legacy host (JSON-RPC, `search` and `download` only, Python USDB plugin) was removed in bd-p0.16; nothing of it is reused. The screens that use this contract (Get Songs, the Downloads tray, Settings › Song sources) are specified in bd-p3.2. Where this spec differs from another document, see "Changes to other documents".
 

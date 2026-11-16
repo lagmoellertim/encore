@@ -72,7 +72,7 @@ Things that do **not** belong in the song file: scores, favorites, the last key 
 ## Reading and writing
 
 - **v1 only reads** UltraStar files and never changes them.
-- **Downloads:** the app, not the plugin, writes a downloaded song's folder and sets its `#MP3`/`#AUDIO`/`#VIDEO`/`#COVER`/`#BACKGROUND` lines, in staging, before the song is in the library (from the superseded [Plugin Contract](../screens/superseded/doc-30%20-%20Plugin-Contract-Spec.md); the song-source spec keeps it). Plugins never write song files.
+- **Downloads:** the plugin delivers a ready song folder in staging: the txt and the files its header lines name ([Get Songs Spec](../screens/doc-33%20-%20Get-Songs-Spec.md), decision 17, 2026-11-16; this reverses the superseded [Plugin Contract](../screens/superseded/doc-30%20-%20Plugin-Contract-Spec.md)). The app checks it with the library's parser and decoders, and only edits header lines when it drops a file that doesn't open (a broken video, cover or background).
 - **Later, the app may write** to the header of a song in the library. Known case:
   - stem splitting adding separate vocals / instrumental files and their tags.
 - When that comes, writes go through **one Rust `SongWriter`**. It changes only the named header tags and keeps encoding, line endings and every other line byte-for-byte. It writes atomically (temp file + rename), keeps a `.bak` of the original the first time, and triggers a rescan of that song.

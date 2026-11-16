@@ -238,6 +238,8 @@ Exact tolerances are tuned in play tests. The difficulty shows as a small badge 
 
 ### 5.6 Get Songs — *J7 download new songs*
 
+> Specified in the [Get Songs Spec](../screens/doc-33%20-%20Get-Songs-Spec.md) (doc-33, approved 2026-11-16), which differs from this section: the shelves are the app's (New songs, Popular, Top rated); sources share one interface with optional fields and deliver ready song folders; Get Songs shows no source status; Downloads is a tab, not a tray; songs with a sample play it as a preview. Where they differ, doc-33 holds.
+
 **Purpose:** find songs that aren't in the library yet, and get them without leaving the couch.
 
 ```
@@ -375,6 +377,8 @@ Modes that exist in karaoke games, for later (each would add a mode selector to 
 ---
 
 ## 8. Download sources: the plugin contract (UX view)
+
+> Superseded in detail by the [Get Songs Spec](../screens/doc-33%20-%20Get-Songs-Spec.md) (doc-33): one interface (`search` and `download`), only id, title and artist required, readiness instead of named states.
 
 The app renders **all** UI; a source plugin only answers questions and delivers files. Plugins run on the [Plugin Host](../screens/doc-31%20-%20Plugin-Host-Spec.md); the song-source contract on top of it is a later spec. What the superseded [Plugin Contract spec](../screens/superseded/doc-30%20-%20Plugin-Contract-Spec.md) decided still stands as the intent: plugins are zips the app installs, nothing source-specific is in the app, the plugin fetches the files and the app writes the song folder into the library. That way every source looks and behaves the same, and supporting a new source means writing a plugin, not touching screens.
 

@@ -12,7 +12,9 @@ tags:
 
 > The Plugins section of Settings: the installed plugins, each plugin's page, installing from a zip, turning plugins on and their options. Built on the [Plugin Host Spec](doc-31%20-%20Plugin-Host-Spec.md) (doc-31) and inside [Settings](doc-27%20-%20Settings-Screen-Spec.md) (doc-27), whose layout, input and focus rules apply unless this spec says otherwise. Rules: [UI/UX Guidelines](../design/doc-5%20-%20UI-UX-Guidelines.md). Components: [Design System](../design/doc-6%20-%20Design-System.md). Where this spec differs from another document, see "Changes to other documents".
 
-**Status:** approved 2026-11-15 (bd-p3.10) · planned, on `features/plugin-support`
+**Status:** approved 2026-11-15 (bd-p3.10) · built, on `main` since `fec2b63`
+
+**Changed by the [Get Songs Spec](doc-33%20-%20Get-Songs-Spec.md) (doc-33, approved 2026-11-16):** a running plugin's readiness shows on its row (the message as the sub, with the percentage) and on its page (a notice, a progress bar, *Try again* for `retry`). The reference is the workbench idea *Readiness (doc-33)* on this prototype; the Get Songs epic builds it.
 
 **Prototype:** `apps/desktop/src/workbench/prototypes/plugins/`, open at [`/?workbench=plugins`](/?workbench=plugins), idea *Section and pages*; one frame, **Settings › Plugins**, on the Encore page. The prototype keeps its own focus model and section list; the build puts the section into `SettingsView` and `useSettingsFocus` and keeps the prototype's drawing (rows, plugin page, dialogs, tiles).
 

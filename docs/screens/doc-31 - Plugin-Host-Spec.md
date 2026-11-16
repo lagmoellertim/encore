@@ -14,6 +14,13 @@ tags:
 
 **Status:** approved 2026-11-15 (bd-p3.8) · **Reference:** none (no UI). The echo plugin (§ "Plugins for v1") is the executable reference.
 
+**Changed by the [Get Songs Spec](doc-33%20-%20Get-Songs-Spec.md) (doc-33, approved 2026-11-16).** Where the two differ, doc-33 part 1 and part 7 hold, and they're built by the Get Songs epic:
+- **Readiness:** a running plugin says whether it can serve, `{ ready, message?, progress?, action? }`, in its `initialize` answer and with the `readiness/changed` notification. `PluginInfo` gets `readiness`. The lifecycle states below don't change.
+- **Setup step:** optional `[setup.<key>]` entries, chosen like `run`, run when the plugin is turned on and after an update; the setup command's file is hashed under "Trust" like the run command's.
+- **`$/cancel`:** the host can cancel a request; the plugin answers it with `-32800`.
+- **`tools.ffmpeg`** in `initialize`: the ffmpeg the app itself uses, for plugins that convert media.
+- **The protocol's messages** become Rust types, published as an OpenRPC document (doc-33 part 8).
+
 ## Purpose
 
 A first, simple plugin system: a plugin is a zip with a `plugin.toml` and the files it needs, and the app can install it, start the right program for this computer and exchange messages with it. The host is **generic**: it knows nothing about songs, sources or downloads. What a kind of plugin does (search songs, split stems, …) is a later spec built on top of this one.

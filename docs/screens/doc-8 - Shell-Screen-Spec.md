@@ -139,7 +139,7 @@ Rules:
 | --- | --- |
 | Library | Ⓐ Sing · Ⓧ Favorite · Ⓨ Search · LT/RT A–Z · ⧉ Sort · ☰ Mic check |
 | Library, empty | Ⓐ (focused button's verb) · ☰ Mic check |
-| Get songs (Phase 3) | Ⓐ Details · Ⓨ Search · ☰ Mic check · Ⓑ Back |
+| Get songs (Phase 3) | See the [Get Songs Spec](doc-33%20-%20Get-Songs-Spec.md) (doc-33), "Input mapping": it's reached from the Library's *Get songs* pill on Menu, not a tab |
 | Settings | Per focused row, see the [Settings spec](doc-27%20-%20Settings-Screen-Spec.md): ◀▶ Change or Ⓐ (verb) · LT/RT Section · ☰ Mic check · Ⓑ Back |
 | Get Ready | Per focus, see the [Get Ready spec](doc-29%20-%20Get-Ready-Screen-Spec.md). On a slot: Ⓐ Singer and difficulty · Ⓧ Pick up · Ⓨ Remove · Ⓑ Back. No Mic check |
 | Sing | none |
