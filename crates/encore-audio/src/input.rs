@@ -690,6 +690,56 @@ pub fn rewind_fake_mics() {
     FAKE_MIC_REWIND_REQUEST.store(true, Ordering::SeqCst);
 }
 
+#[cfg(any(debug_assertions, test))]
+type FakeRoom = crate::sim_room::SimRoom;
+#[cfg(not(any(debug_assertions, test)))]
+type FakeRoom = ();
+
+#[cfg(any(debug_assertions, test))]
+fn make_fake_room(sample_rate: u32) -> Option<FakeRoom> {
+    crate::sim_room::SimRoom::from_env(sample_rate)
+}
+
+#[cfg(not(any(debug_assertions, test)))]
+fn make_fake_room(_sample_rate: u32) -> Option<FakeRoom> {
+    None
+}
+
+/// Feeds a fake mic chunk to the processor. With a simulated room, the song the room hears is
+/// mixed into the voice first. Without one this is exactly `process_block`. Does not allocate.
+#[cfg(any(debug_assertions, test))]
+fn feed_fake_mic(processor: &mut MicProcessor, room: &mut Option<FakeRoom>, chunk: &[f32], channels: usize) {
+    match room {
+        Some(room) if channels <= 2 => {
+            let block = crate::sim_room::BLOCK;
+            let mut voice = [0.0f32; crate::sim_room::BLOCK * 2];
+            for piece in chunk.chunks(block * channels) {
+                let n = piece.len();
+                let frames = n / channels;
+                voice[..n].copy_from_slice(piece);
+                let mut song = [0.0f32; crate::sim_room::BLOCK];
+                let mut room_out = [0.0f32; crate::sim_room::BLOCK];
+                crate::sim_room::pull_latest_song(&mut song[..frames]);
+                room.mix(&song[..frames], &mut room_out[..frames]);
+                for f in 0..frames {
+                    for c in 0..channels {
+                        voice[f * channels + c] += room_out[f];
+                    }
+                }
+                processor.process_block(&voice[..n]);
+            }
+        }
+        _ => {
+            processor.process_block(chunk);
+        }
+    }
+}
+
+#[cfg(not(any(debug_assertions, test)))]
+fn feed_fake_mic(processor: &mut MicProcessor, _room: &mut Option<FakeRoom>, chunk: &[f32], _channels: usize) {
+    processor.process_block(chunk);
+}
+
 fn start_fake_mic_stream_internal(
     path: &str,
     channel: Option<u32>,
@@ -736,6 +786,7 @@ fn start_fake_mic_stream_internal(
 
     let running = Arc::new(AtomicBool::new(true));
     let running_clone = running.clone();
+    let mut room = make_fake_room(sample_rate);
 
     // 10 ms chunks: frames = round(sample_rate * 0.010)
     let chunk_frames = ((sample_rate as f32) * 0.010).round().max(1.0) as usize;
@@ -796,7 +847,7 @@ fn start_fake_mic_stream_internal(
                     if take > 0 {
                         let chunk = &samples[cursor..cursor + take];
                         cursor += take;
-                        processor.process_block(chunk);
+                        feed_fake_mic(&mut processor, &mut room, chunk, channels);
                     }
                 }
 
@@ -825,7 +876,7 @@ fn start_fake_mic_stream_internal(
                     }
                 }
 
-                processor.process_block(&chunk);
+                feed_fake_mic(&mut processor, &mut room, &chunk, channels);
             }
         }
     });
