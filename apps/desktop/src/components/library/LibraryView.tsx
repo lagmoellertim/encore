@@ -80,6 +80,7 @@ export interface LibraryViewCallbacks {
   /** Kept for the earlier overlay; search opens inside the View. */
   onOpenSearch?: () => void;
   onOpenSettings: () => void;
+  onOpenGetSongs?: () => void;
   /** The search query changed: the container answers with `searchResults`. */
   onSearch?: (query: string) => void;
   /** A search result was picked: the container shows it on All songs (a shelf change and a focus request). */
@@ -294,7 +295,7 @@ export function LibraryView(props: LibraryViewProps) {
     },
     input
   );
-  useAction('menu', () => props.onOpenSettings(), input);
+  useAction('menu', () => (props.onOpenGetSongs ? props.onOpenGetSongs() : props.onOpenSettings()), input);
   useAction('jumpPrev', () => mode === 'shelf' && jumpLetter(-1), input);
   useAction('jumpNext', () => mode === 'shelf' && jumpLetter(1), input);
 
@@ -337,11 +338,17 @@ export function LibraryView(props: LibraryViewProps) {
         />
         <Glyph action="next" kind="small-box" />
       </nav>
-      <button type="button" className="enc-btn enc-pill-btn encl-settings" aria-label="Settings" onClick={props.onOpenSettings}>
-        <Icon name="gear" size={22} />
-        Settings
-        <Glyph action="menu" kind="small-box" />
-      </button>
+      <div className="encl-top-right">
+        <button type="button" className="enc-btn enc-pill-btn encl-getsongs" aria-label="Get songs" onClick={props.onOpenGetSongs}>
+          <Icon name="download" size={22} />
+          Get songs
+          <Glyph action="menu" kind="small-box" />
+        </button>
+        <button type="button" className="enc-btn enc-pill-btn encl-settings" aria-label="Settings" onClick={props.onOpenSettings}>
+          <Icon name="gear" size={22} />
+          Settings
+        </button>
+      </div>
     </header>
   );
   const body = (

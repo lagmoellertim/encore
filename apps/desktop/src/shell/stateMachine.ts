@@ -17,8 +17,23 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
           if (
             currentScreen === 'library' ||
             currentScreen === 'settings' ||
+            currentScreen === 'get-songs' ||
             currentScreen === 'get-ready'
           ) {
+            if (transition.tab === 'get-songs') {
+              return {
+                ...state,
+                route: { screen: 'get-songs', tab: transition.tabOption },
+                overlays: [],
+              };
+            }
+            if (transition.tab === 'settings') {
+              return {
+                ...state,
+                route: { screen: 'settings', section: transition.section },
+                overlays: [],
+              };
+            }
             return {
               ...state,
               route: { screen: transition.tab },
@@ -33,7 +48,8 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
           if (
             currentScreen === 'library' ||
             currentScreen === 'results' ||
-            currentScreen === 'get-ready'
+            currentScreen === 'get-ready' ||
+            currentScreen === 'get-songs'
           ) {
             const from =
               transition.from ??
@@ -158,6 +174,7 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
       switch (state.route.screen) {
         case 'settings':
         case 'results':
+        case 'get-songs':
           return {
             ...state,
             route: { screen: 'library' },

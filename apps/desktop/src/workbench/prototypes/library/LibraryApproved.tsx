@@ -156,7 +156,8 @@ export function LibraryApproved({
         const current = currentSongId ? ordered.findIndex((s) => s.id === currentSongId) : null;
         return randomIndex(ordered.length, current === -1 ? null : current);
       }}
-      onOpenSettings={() => (onMenu ? onMenu() : log('open settings'))}
+      onOpenSettings={() => log('open settings')}
+      onOpenGetSongs={() => (onMenu ? onMenu() : log('open get songs'))}
       onSearch={setQuery}
       onPickSearchResult={(song) => {
         // Shown on All songs, as the app's container does.

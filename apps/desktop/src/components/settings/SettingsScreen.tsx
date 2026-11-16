@@ -34,13 +34,14 @@ import {
 import { SettingsView } from './SettingsView';
 import { useLatencyCalibration } from './useLatencyCalibration';
 import { useInputChooserData } from './useInputChooserData';
+import type { SettingsStart } from './useSettingsFocus';
 
 /*
  * Settings, the container: loads the data, listens to the app's events, saves settings, plays their
  * sounds, runs the mic and folder commands and renders SettingsView. It does not draw anything itself.
  */
 
-export function SettingsScreen() {
+export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
   const { configuredMics, micLevels, openTab, addToast } = useShell();
   const { settings, updateSettings } = useSettings();
 
@@ -273,6 +274,7 @@ export function SettingsScreen() {
       scanning={scanning}
       scanCount={scanCount}
       appVersion={appVersion}
+      start={start}
       calibration={calibration.progress}
       inputLevels={chooser.levels}
       onBack={() => openTab('library')}

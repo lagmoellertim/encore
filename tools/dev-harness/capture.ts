@@ -233,6 +233,234 @@ const screens: Record<string, Screen> = {
       },
     ],
   },
+  'get-songs': {
+    library_size: 40,
+    mustFillWindow: ['.enc-stage-frame'],
+    customStart: async () => ({
+      fake_sources: true,
+    }),
+    onBeforeSteps: async () => {
+      await tools.evalJs("window.__shell.openTab('get-songs')");
+      await tools.settle(500);
+      await tools.waitFor('get-songs ready', async () => {
+        const s = (await tools.readScreen(false)).current_screen;
+        return s === 'get-songs';
+      }, 15000, 300);
+    },
+    steps: [
+      {
+        name: 'discover-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs("window.__shell.openTab('get-songs')");
+          await tools.settle();
+          await tools.waitFor('discover shelves', async () => {
+            const text = (await tools.readScreen(true)).visible_text;
+            return text?.includes('New songs');
+          }, 15000, 300);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'discover-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'see-all-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs(`
+            const seeAll = document.querySelector('.gs-seeall');
+            if (seeAll) seeAll.click();
+          `);
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'see-all-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'search-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs(`
+            // Return to discover from see-all
+            const discoverBtn = document.querySelector('.gs-category button');
+            if (discoverBtn) discoverBtn.click();
+            // Open search
+            const searchBtn = document.querySelector('button[aria-label="Search online"]');
+            if (searchBtn) searchBtn.click();
+          `);
+          await tools.settle(500);
+          await tools.press({ keys: ['a'], delay_ms: 80 });
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'search-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'versions-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs(`
+            // In search, query for queen to get Bohemian Rhapsody (2 versions)
+            const input = document.querySelector('.encl-query-input');
+            if (input) {
+              const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+              setter.call(input, 'queen');
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          `);
+          await tools.settle(600);
+          await tools.evalJs(`
+            const results = Array.from(document.querySelectorAll('.encl-result'));
+            const boh = results.find(r => r.textContent?.includes('Bohemian'));
+            if (boh) boh.click();
+          `);
+          await tools.settle(300);
+          await tools.evalJs(`
+            const vBtn = document.querySelector('button[aria-label*="versions"]') || Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes('versions'));
+            if (vBtn) vBtn.click();
+          `);
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'versions-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'downloads-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          // Close versions overlay
+          await tools.press({ keys: ['Escape'] });
+          await tools.settle(300);
+          await tools.evalJs(`
+            // Close search if open
+            const closeSearch = document.querySelector('.encl-close');
+            if (closeSearch) closeSearch.click();
+          `);
+          await tools.settle(300);
+          await tools.evalJs(`
+            window.__getSongs?.setJobs([
+              {
+                id: 'job-1',
+                resultId: 'fake-queen-1',
+                song: {
+                  key: 'fake:queen:1',
+                  sourceId: 'fake',
+                  resultId: 'fake-queen-1',
+                  title: 'Bohemian Rhapsody',
+                  artist: 'Queen',
+                  year: 1975,
+                  cover: '',
+                  color: 'purple',
+                  duet: false,
+                  preview: '',
+                },
+                state: 'running',
+                step: 'Downloading audio',
+                fraction: 0.65,
+                warnings: [],
+              },
+              {
+                id: 'job-2',
+                resultId: 'fake-sweet-1',
+                song: {
+                  key: 'fake:sweet:1',
+                  sourceId: 'fake',
+                  resultId: 'fake-sweet-1',
+                  title: "Sweet Child O' Mine",
+                  artist: "Guns N' Roses",
+                  year: 1987,
+                  cover: '',
+                  color: 'orange',
+                  duet: false,
+                  preview: '',
+                },
+                state: 'waiting',
+                step: 'Waiting in queue',
+                fraction: 0,
+                warnings: [],
+              },
+              {
+                id: 'job-3',
+                resultId: 'fake-waterloo-1',
+                song: {
+                  key: 'fake:waterloo:1',
+                  sourceId: 'fake',
+                  resultId: 'fake-waterloo-1',
+                  title: 'Waterloo',
+                  artist: 'ABBA',
+                  year: 1974,
+                  cover: '',
+                  color: 'blue',
+                  duet: false,
+                  preview: '',
+                },
+                state: 'done',
+                step: 'Complete',
+                fraction: 1,
+                warnings: [],
+                songId: 'song-waterloo-1',
+              },
+            ]);
+          `);
+          await tools.settle(300);
+          await tools.evalJs(`
+            // Switch to downloads tab
+            const dlTab = Array.from(document.querySelectorAll('.enc-tab')).find(t => t.textContent?.includes('Downloads'));
+            if (dlTab) dlTab.click();
+          `);
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'downloads-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+      {
+        name: 'empty-state-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs(`
+            // Switch back to discover tab
+            const discTab = Array.from(document.querySelectorAll('.enc-tab')).find(t => t.textContent?.includes('Discover'));
+            if (discTab) discTab.click();
+            // Clear sources to show empty state
+            window.__getSongs?.setSources([]);
+          `);
+          await tools.settle(500);
+        },
+      },
+      {
+        name: 'empty-state-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+    ],
+  },
   settings: {
     library_size: 1,
     mustFillWindow: ['.enc-stage-frame'],

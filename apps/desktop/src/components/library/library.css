@@ -2,11 +2,12 @@
 
 .encl { padding: 48px 96px 44px; display: flex; flex-direction: column; gap: 36px; }
 
-/* Top: Search, shelves between LB and RB, Get songs */
+/* Top: Search, shelves between LB and RB, Get songs and Settings */
 .encl-top { position: relative; height: 64px; flex: none; display: flex; align-items: center; justify-content: center; }
-/* Settings: at the right of the top line, on Menu */
-.encl-settings { position: absolute; right: 0; top: 50%; translate: 0 -50%; padding-right: 10px; }
-.encl-settings .enc-glyph.is-small-box { height: 30px; }
+.encl-top-right { position: absolute; right: 0; top: 50%; translate: 0 -50%; display: flex; align-items: center; gap: 12px; }
+.encl-getsongs { padding-right: 10px; }
+.encl-getsongs .enc-glyph.is-small-box { height: 30px; }
+.encl-settings { padding-right: 22px; }
 .encl-top nav { display: flex; align-items: center; gap: 14px; }
 
 .encl-main { display: flex; gap: 56px; flex: 1; min-height: 0; }

@@ -5,6 +5,7 @@ import type { ScreenRoute } from './types';
 import { SettingsScreen } from '../components/settings/SettingsScreen';
 import { SongStageScreen } from '../components/song-stage/SongStageScreen';
 import { ResultsScreen } from '../components/results/ResultsScreen';
+import { GetSongsScreen } from '../components/get-songs/GetSongsScreen';
 
 interface NewStageRouterProps {
   route: ScreenRoute;
@@ -23,7 +24,19 @@ export function NewStageRouter({ route, overlay }: NewStageRouterProps) {
           // Library, Get Ready and Sing share the song stage, so the moves between them play.
           <SongStageScreen route={route} />
         ) : route.screen === 'settings' ? (
-          <SettingsScreen />
+          <SettingsScreen
+            start={
+              route.section != null
+                ? typeof route.section === 'number'
+                  ? { section: route.section }
+                  : route.section === 'plugins'
+                  ? { section: 5 }
+                  : undefined
+                : undefined
+            }
+          />
+        ) : route.screen === 'get-songs' ? (
+          <GetSongsScreen initialTab={route.tab} />
         ) : route.screen === 'results' ? (
           <ResultsScreen key={route.resultId} resultId={route.resultId} data={route.data} />
         ) : null}
