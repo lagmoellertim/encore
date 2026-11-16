@@ -22,6 +22,8 @@ Settings is built in Encore. Its reference is the workbench frame **Encore Setti
 
 **Status:** approved 2026-11-07 · planned (bd-p2.26) · **Reference:** the workbench at [`/?workbench=settings`](/?workbench=settings) (the After Hours HTML prototype was deleted on 2026-11-15).
 
+**Changed by [Hear the Singers](doc-34%20-%20Hear-the-Singers-Spec.md) (doc-34, approved 2026-11-16):** Audio gets a **Singers** row between Music volume and UI sounds (`voice_volume`, 0 is off), and a mic's Input level also sets how loud it is through the speakers. The reference is Approved in the workbench; bd-p2.36.11 wires it.
+
 ## Purpose
 
 Change what is set once, not per song: mics, volumes, how singing looks and plays, the window, and song folders. Heading copy: "Settings".
@@ -103,7 +105,7 @@ There is no primary (lime) action on this screen: every change applies at once a
 | --- | --- | --- | --- |
 | Input | Opening row: "Scarlett 18i20 · Input 3" on the right | Opens the input chooser as "Change input", on this mic's interface and input | `mic_set_input` |
 | Color | `MicColorGrid` | 12 mic colors in a small grid; colors other mics use are darkened and can't be picked | `mic_set_color` |
-| Input level | `Slider` | 10 %–200 %, steps of 10, 100 % = unchanged | `mic_set_gain` (gain 0.1–2.0) |
+| Input level | `Slider` | 10 %–200 %, steps of 10, 100 % = unchanged | `mic_set_gain` (gain 0.1–2.0). Also sets how loud this mic is through the speakers (doc-34) |
 | Latency | `Stepper`, with "Calibrated" or "Not calibrated" in `--ink-muted` left of it | 0–300 ms, steps of 5 | `device_set_latency`. Set by Calibrate latency; the stepper is for fine-tuning. Help: "Set by Calibrate latency. Change it only if your singing still shows up early or late. Shared by every mic on USB Audio Device (2)." |
 | Remove mic | Action row | — | Confirm dialog, then `mic_remove` |
 
@@ -158,6 +160,7 @@ Calibration also runs from First run (bd-p4.4), which reuses this overlay. A mic
 | Row | Control | Setting |
 | --- | --- | --- |
 | Music volume | `Slider` | `music_volume` |
+| Singers | `Slider`, 0 shows "Off" | `voice_volume` (doc-34) |
 | UI sounds | `Slider`, 0 shows "Off" | `ui_sfx_volume` |
 
 Moving the UI sounds slider plays the focus sound at the new volume.
@@ -327,18 +330,19 @@ On rows, Ⓑ Back means "to the sections".
 ## Copy
 
 - Sections: "Mics", "Audio", "Gameplay", "Display", "Library", "About".
-- Rows: "Mic 1" … "Add a mic", "Calibrate latency", "Input", "Color", "Input level", "Latency", "Remove mic"; "Music volume", "UI sounds"; "Lanes", "Line rating messages"; "Music videos", "Window mode", "Reduce motion"; "Song folders", "312 songs", "Default", "Add folder", "Rescan library"; "Version".
+- Rows: "Mic 1" … "Add a mic", "Calibrate latency", "Input", "Color", "Input level", "Latency", "Remove mic"; "Music volume", "Singers", "UI sounds"; "Lanes", "Line rating messages"; "Music videos", "Window mode", "Reduce motion"; "Song folders", "312 songs", "Default", "Add folder", "Rescan library"; "Version".
 - Values: "Easy", "Normal", "Hard"; "Per part", "Per mic"; "Windowed", "Fullscreen"; "Input 1"; "Off"; "45 ms"; "Not connected", "Needs identifying"; color names as in the design system ("Red", "Blue", …).
 - Help lines (one per row, shown in the help panel):
   - Mic row: "USB Audio Device (2), input 1. Open it to change its color, level or latency."
   - Add a mic: "Choose a free input, or sing into the mic to find it."
   - Input: "The interface and input this mic is plugged into."
   - Color: "Pick the color of the ring on this mic."
-  - Input level: "Raise it if this mic barely moves the meter when you sing."
+  - Input level: "How loud this mic is, for scoring and through the speakers. Raise it if this mic barely moves the meter when you sing."
   - Calibrate latency: "Measure how late every mic hears the music, so your singing lines up. Takes about 10 seconds."
   - Latency: "Set by Calibrate latency. Change it only if your singing still shows up early or late. Shared by every mic on USB Audio Device (2)."
   - Remove mic: "The input becomes free again."
   - Music volume: "How loud the song plays. The guide vocal is set on Get Ready and in the pause menu."
+  - Singers: "How loud the mics are through the speakers while you sing. 0 turns them off. Each mic's Input level sets it apart from the others."
   - UI sounds: "Sounds when you move around and choose."
   - Lanes: "One lane per part of the song, or one per mic."
   - Line rating messages: "Good, Great! and Perfect! after each line."

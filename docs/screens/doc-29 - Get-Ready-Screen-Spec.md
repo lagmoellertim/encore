@@ -17,13 +17,15 @@ tags:
 Get Ready is built in Encore. Its reference is the workbench frame **Encore Get Ready**, and **Encore Library into Get Ready** shows how it arrives. Where the text below describes the After Hours look (the lime focus ring, the screen-colour ground, dimmed tiles, After Hours components and sizes), this section wins; behaviour not mentioned here is unchanged.
 
 - **Top:** the steps "Pick a song · Get ready · Sing", the current one in a pill.
-- **The song card** (left, the song's colour): cover, genre · year · length · Solo/Duet, title, artist, then **Key** (− Original +, LT RT) and **Vocals** (the guide vocal: − 50% +, only for a song with split stems: a vocal track and an instrumental; hidden for the full mix alone), and **Preview** (View), which plays the chorus in the chosen key with the chosen guide vocal level.
+- **The song card** (left, the song's colour): cover, genre · year · length · Solo/Duet, title, artist, then **Key** (− Original +, LT RT) and **Vocals** (the guide vocal: − 50% +, only for a song with split stems: a vocal track and an instrumental; hidden for the full mix alone), **Singers** (how loud the mics are through the speakers, doc-34), and **Preview** (View), which plays the chorus in the chosen key with the chosen guide vocal level.
 - **Who sings what?** (right): one panel per part. A row is a grip, the mic tag in its colour, the singer (◀ ▶ cycles the names; **A opens the name picker**: the name list, Guest, Type a name, Remove from song; a name another mic has shows that mic and moves over), the difficulty (LB RB) and remove. Each part ends in "Add a singer", which gives the next free mic. The bench under the parts lists "Up next" names and **+ New player** (opens the name keyboard). Start sits at the right of the bench (Menu).
 - **Moving singers:** X picks a row up and places it (arrows move it within and between parts, B puts it back); the mouse drags rows smoothly, with a gap where the row will land; Y removes.
 - **Start** flies the card and the singers into Sing (doc-8, the flight).
 - No sound card, mic-slot cards, add-mic list or singer picker overlay: the card, the rows and the name picker above replace them.
 
 **Status:** approved 2026-11-09 (bd-p2.8) · **Reference:** the workbench at [`/?workbench=get-ready`](/?workbench=get-ready) (the After Hours HTML prototype was deleted on 2026-11-15).
+
+**Changed by [Hear the Singers](doc-34%20-%20Hear-the-Singers-Spec.md) (doc-34, approved 2026-11-16):** the song card gets a **Singers** row under Vocals, on every song (`voice_volume`, the same setting as Settings › Audio and the pause menu). Focus on the card goes Key → Vocals → Singers → Start singing. The mics are heard through the speakers on Get Ready, Preview included. The reference is Approved in the workbench; bd-p2.36.11 wires it.
 
 ## Purpose
 

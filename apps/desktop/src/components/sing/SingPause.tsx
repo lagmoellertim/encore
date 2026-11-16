@@ -15,8 +15,8 @@ import {
 /*
  * The pause menu in Encore's language (doc-26).
  * The items, confirmations, auto-pause dialogs and input are:
- * Resume, Restart song, Key, Guide vocal (with a vocal track), End song, Quit to library.
- * Key and Guide vocal use the kit's Stepper and Slider with edit mode.
+ * Resume, Restart song, Key, Guide vocal (with a vocal track), Singers (when offered), End song, Quit to library.
+ * Key, Guide vocal and Singers use the kit's Stepper and Slider with edit mode.
  * SettingRow rows with ring focus under the title and song line.
  */
 
@@ -24,7 +24,7 @@ type Mode = 'pause' | 'confirmRestart' | 'confirmQuit' | 'autoMic' | 'autoOut';
 
 type PauseItem =
   | { kind: 'action'; id: string; label: string; primary?: boolean; onPick: () => void }
-  | { kind: 'value'; id: 'key' | 'vocal'; label: string };
+  | { kind: 'value'; id: 'key' | 'vocal' | 'singers'; label: string };
 
 export interface SingPauseProps {
   summary: SingSongSummary;
@@ -37,6 +37,10 @@ export interface SingPauseProps {
   onEndSong: () => void;
   onQuit: () => void;
   onGuideVocalChange: (vol: number) => void;
+  /** How loud the mics play through the speakers, 0 to 1; 0 is off. */
+  initialSingersVolume?: number;
+  /** Shows the Singers row when given (prototype idea "Singers", bd-p2.36.2). */
+  onSingersVolumeChange?: (vol: number) => void;
 }
 
 export function SingPause({
@@ -50,6 +54,8 @@ export function SingPause({
   onEndSong,
   onQuit,
   onGuideVocalChange,
+  initialSingersVolume = 0,
+  onSingersVolumeChange,
 }: SingPauseProps) {
   const [mode, setMode] = useState<Mode>(() =>
     autoPauseState?.type === 'mic' ? 'autoMic' : autoPauseState?.type === 'output' ? 'autoOut' : 'pause'
@@ -62,6 +68,7 @@ export function SingPause({
   const [focus, setFocus] = useState(0);
   const [key, setKey] = useState(keyShift);
   const [vol, setVol] = useState(Math.round(initialVocalVolume * 100));
+  const [singersVol, setSingersVol] = useState(Math.round(initialSingersVolume * 100));
   const { adjusting, begin, finish, cancel } = useValueEdit<number>();
 
   useEffect(() => {
@@ -78,6 +85,15 @@ export function SingPause({
     [onGuideVocalChange]
   );
 
+  const changeSingers = useCallback(
+    (pct: number) => {
+      const v = Math.max(0, Math.min(100, pct));
+      setSingersVol(v);
+      onSingersVolumeChange?.(v / 100);
+    },
+    [onSingersVolumeChange]
+  );
+
   const resume = useCallback(() => {
     onResume(key);
   }, [onResume, key]);
@@ -89,6 +105,7 @@ export function SingPause({
       if (was !== undefined) {
         if (id === 'key') setKey(was);
         else if (id === 'vocal') changeVol(was);
+        else if (id === 'singers') changeSingers(was);
       }
       return;
     }
@@ -97,7 +114,7 @@ export function SingPause({
     } else {
       resume();
     }
-  }, [adjusting, cancel, mode, resume, changeVol]);
+  }, [adjusting, cancel, mode, resume, changeVol, changeSingers]);
 
   const { title, subtitle, items } = useMemo((): { title: string; subtitle: string | null; items: PauseItem[] } => {
     if (mode === 'confirmQuit')
@@ -147,12 +164,15 @@ export function SingPause({
     if (hasVocals) {
       list.push({ kind: 'value', id: 'vocal', label: 'Guide vocal' });
     }
+    if (onSingersVolumeChange) {
+      list.push({ kind: 'value', id: 'singers', label: 'Singers' });
+    }
     list.push(
       { kind: 'action', id: 'end', label: 'End song', onPick: onEndSong },
       { kind: 'action', id: 'quit', label: 'Quit to library', onPick: () => setMode('confirmQuit') }
     );
     return { title: 'Paused', subtitle: `${summary.title} · ${summary.artist}`, items: list };
-  }, [mode, autoPauseState, hasVocals, summary, resume, onRestart, onEndSong, onQuit]);
+  }, [mode, autoPauseState, hasVocals, onSingersVolumeChange, summary, resume, onRestart, onEndSong, onQuit]);
 
   const scope = 'sing-pause';
   useAction(
@@ -165,6 +185,8 @@ export function SingPause({
             setKey((k) => Math.max(-6, Math.min(6, k + delta)));
           } else if (adjusting.id === 'vocal') {
             changeVol(vol + delta * 10);
+          } else if (adjusting.id === 'singers') {
+            changeSingers(singersVol + delta * 10);
           }
         }
         return;
@@ -184,7 +206,7 @@ export function SingPause({
         if (adjusting) {
           finish();
         } else {
-          begin(item.id, item.id === 'key' ? key : vol);
+          begin(item.id, item.id === 'key' ? key : item.id === 'singers' ? singersVol : vol);
         }
         return;
       }
@@ -285,6 +307,33 @@ export function SingPause({
                       sub={key !== keyShift ? 'on resume' : undefined}
                       adjusting={isAdjusting}
                       onChange={(k) => setKey(k)}
+                    />
+                  </SettingRow>
+                );
+              }
+              if (it.id === 'singers') {
+                return (
+                  <SettingRow
+                    key="singers"
+                    label="Singers"
+                    focused={focused}
+                    adjusting={isAdjusting}
+                    className="encs-pause-item"
+                    onPointerEnter={() => !adjusting && setFocus(i)}
+                    onClick={() => {
+                      if (adjusting) finish();
+                      else begin('singers', singersVol);
+                    }}
+                  >
+                    <Slider
+                      label="Singers"
+                      value={singersVol}
+                      min={0}
+                      max={100}
+                      step={10}
+                      format={(v) => (v === 0 ? 'Off' : `${v}%`)}
+                      adjusting={isAdjusting}
+                      onChange={(v) => changeSingers(v)}
                     />
                   </SettingRow>
                 );

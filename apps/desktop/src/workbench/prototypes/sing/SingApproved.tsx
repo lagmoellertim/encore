@@ -19,6 +19,8 @@ export function SingApproved(props: SingWorkbenchProps) {
   const probeRef = useRef<HTMLSpanElement | null>(null);
   const [paused, setPaused] = useState(props.isPaused);
   const [guideVol, setGuideVol] = useState(props.guideVocalVolume);
+  // The pause menu's Singers row (doc-34), held here as the container would; the setting's default is 50 %.
+  const [singersVol, setSingersVol] = useState(0.5);
   const [still, setStill] = useState(false);
 
   const source = useMemo<ScriptedSingSource>(
@@ -87,6 +89,11 @@ export function SingApproved(props: SingWorkbenchProps) {
         onGuideVocalChange={(vol) => {
           log('guide vocal', vol);
           setGuideVol(vol);
+        }}
+        singersVolume={singersVol}
+        onSingersVolumeChange={(vol) => {
+          log('singers', vol);
+          setSingersVol(vol);
         }}
       />
     </>

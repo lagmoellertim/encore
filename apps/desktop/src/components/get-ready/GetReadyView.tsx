@@ -67,6 +67,10 @@ export interface GetReadyViewProps extends GetReadyData, Partial<Pick<GetReadyCa
   active?: boolean;
   /** Draw into the song stage's frame instead of a screen of its own. */
   frame?: ScreenSlots;
+  /** How loud the mics play through the speakers, 0 to 100; 0 is off. */
+  singersPct?: number;
+  /** Shows the Singers row on the card when given (prototype idea "Singers", bd-p2.36.2). */
+  onSingersChange?: (pct: number) => void;
 }
 
 /** Imperative handle the container uses for its test and capture helpers. */
@@ -96,7 +100,7 @@ const KEY_RANGE = 6;
 /** The guide vocal moves in steps of 10%. */
 const VOCAL_STEP = 10;
 
-type Focus = { kind: 'key' } | { kind: 'vocals' } | { kind: 'slot'; mic: number } | { kind: 'add'; part: number } | { kind: 'start' };
+type Focus = { kind: 'key' } | { kind: 'vocals' } | { kind: 'singers' } | { kind: 'slot'; mic: number } | { kind: 'add'; part: number } | { kind: 'start' };
 const sameFocus = (a: Focus, b: Focus) =>
   a.kind === b.kind && (a.kind !== 'slot' || a.mic === (b as { mic: number }).mic) && (a.kind !== 'add' || a.part === (b as { part: number }).part);
 
@@ -134,11 +138,15 @@ export function GetReadyCard({
   focused,
   adjustingKey,
   adjustingVocals,
+  adjustingSingers,
   onKeyChange,
   onGuideVocalChange,
   onTogglePreview,
   onFocusKey,
   onFocusVocals,
+  singersPct,
+  onSingersChange,
+  onFocusSingers,
 }: {
   summary: SongSummary | null;
   coverUrl: string | null;
@@ -150,14 +158,19 @@ export function GetReadyCard({
   hasVocalTrack: boolean;
   previewPlaying: boolean;
   /** The control the pad's focus is on, if any. */
-  focused?: 'key' | 'vocals' | null;
+  focused?: 'key' | 'vocals' | 'singers' | null;
   adjustingKey?: boolean;
   adjustingVocals?: boolean;
+  adjustingSingers?: boolean;
   onKeyChange: (key: number) => void;
   onGuideVocalChange: (pct: number) => void;
   onTogglePreview: () => void;
   onFocusKey?: () => void;
   onFocusVocals?: () => void;
+  /** How loud the mics play through the speakers, 0 to 100. The row shows when onSingersChange is given. */
+  singersPct?: number;
+  onSingersChange?: (pct: number) => void;
+  onFocusSingers?: () => void;
 }) {
   const vocals = Math.round(guideVocalPct);
   return (
@@ -220,6 +233,25 @@ export function GetReadyCard({
               />
             </div>
           ) : null}
+          {onSingersChange ? (
+            <div
+              className={cx('encg-setting', focused === 'singers' && !adjustingSingers && 'is-focus', adjustingSingers && 'is-adjusting')}
+              {...(focused === 'singers' && !adjustingSingers ? { 'data-focus': '' } : {})}
+              onClick={() => onFocusSingers?.()}
+            >
+              <span className="encg-setting-label">Singers</span>
+              <Slider
+                label="Singers"
+                value={Math.round(singersPct ?? 0)}
+                min={0}
+                max={100}
+                step={VOCAL_STEP}
+                format={(v) => (v === 0 ? 'Off' : `${v}%`)}
+                adjusting={adjustingSingers}
+                onChange={onSingersChange}
+              />
+            </div>
+          ) : null}
         </div>
         <button type="button" className={cx('enc-btn encg-preview', previewPlaying && 'is-on')} aria-pressed={previewPlaying} onClick={onTogglePreview}>
           <Glyph action="options" />
@@ -260,6 +292,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   // Focus order: the card's Key and Vocals first (above the singers), then each part's rows and its Add button, then Start.
   const order: Focus[] = [{ kind: 'key' }];
   if (props.hasVocalTrack) order.push({ kind: 'vocals' });
+  if (props.onSingersChange) order.push({ kind: 'singers' });
   parts.forEach((_, p) => {
     slots.filter((s) => s.part_index === p).forEach((s) => order.push({ kind: 'slot', mic: s.mic_number }));
     order.push({ kind: 'add', part: p });
@@ -524,6 +557,9 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   const setVocals = (pct: number) => {
     if (props.hasVocalTrack) props.onGuideVocalChange(Math.max(0, Math.min(100, Math.round(pct))));
   };
+  const setSingers = (pct: number) => {
+    props.onSingersChange?.(Math.max(0, Math.min(100, Math.round(pct))));
+  };
   const setKey = (k: number) => {
     // Clamp rather than reject, so a saved key outside the range still steps back into it.
     const next = Math.max(-KEY_RANGE, Math.min(KEY_RANGE, k));
@@ -538,7 +574,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     if (kind === 'slot') return { kind: 'slot', mic: Number(n) };
     if (kind === 'add') return { kind: 'add', part: Number(n) };
     if (kind === 'guide' || kind === 'vocals') return { kind: 'vocals' };
-    if (kind === 'key' || kind === 'start') return { kind };
+    if (kind === 'key' || kind === 'start' || kind === 'singers') return { kind };
     return null;
   };
   useImperativeHandle(ref, () => ({
@@ -573,6 +609,8 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
           setKey(currentKey + (dir === 'left' ? -1 : 1));
         } else if (adjusting.id === 'vocals') {
           setVocals(props.guideVocalPct + (dir === 'left' ? -VOCAL_STEP : VOCAL_STEP));
+        } else if (adjusting.id === 'singers') {
+          setSingers((props.singersPct ?? 0) + (dir === 'left' ? -VOCAL_STEP : VOCAL_STEP));
         }
       }
       return;
@@ -581,6 +619,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     const soundCardColumn: Focus[] = [
       { kind: 'key' },
       ...(props.hasVocalTrack ? [{ kind: 'vocals' as const }] : []),
+      ...(props.onSingersChange ? [{ kind: 'singers' as const }] : []),
       { kind: 'start' },
     ];
 
@@ -592,7 +631,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
       ];
     };
 
-    if (focused.kind === 'key' || focused.kind === 'vocals' || focused.kind === 'start') {
+    if (focused.kind === 'key' || focused.kind === 'vocals' || focused.kind === 'singers' || focused.kind === 'start') {
       const soundIndex = soundCardColumn.findIndex((f) => sameFocus(f, focused));
       if (dir === 'up') {
         if (soundIndex > 0) setFocus(soundCardColumn[soundIndex - 1]);
@@ -605,7 +644,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
           if (focused.kind === 'start') {
             setFocus(lastPartItems[lastPartItems.length - 1]);
           } else {
-            const h = focused.kind === 'key' ? 0 : 1;
+            const h = Math.max(0, soundIndex);
             setFocus(lastPartItems[Math.min(h, lastPartItems.length - 1)]);
           }
         }
@@ -647,6 +686,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     if (adjusting) return finish();
     if (focused.kind === 'key') return begin('key', currentKey);
     if (focused.kind === 'vocals') return begin('vocals', props.guideVocalPct);
+    if (focused.kind === 'singers') return begin('singers', props.singersPct ?? 0);
     if (focused.kind === 'add') addSinger(focused.part);
     else if (focused.kind === 'start') start();
     else if (focusedSlot) setNaming(focusedSlot.mic_number);
@@ -665,6 +705,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
       if (was !== undefined) {
         if (adjusting.id === 'key') setKey(was);
         else if (adjusting.id === 'vocals') setVocals(was);
+        else if (adjusting.id === 'singers') setSingers(was);
       }
       return;
     }
@@ -793,9 +834,16 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
       guideVocalPct={props.guideVocalPct}
       hasVocalTrack={props.hasVocalTrack}
       previewPlaying={previewPlaying}
-      focused={!showFocus ? null : focused.kind === 'key' || focused.kind === 'vocals' ? focused.kind : null}
+      focused={!showFocus ? null : focused.kind === 'key' || focused.kind === 'vocals' || focused.kind === 'singers' ? focused.kind : null}
       adjustingKey={adjusting?.id === 'key'}
       adjustingVocals={adjusting?.id === 'vocals'}
+      adjustingSingers={adjusting?.id === 'singers'}
+      singersPct={props.singersPct}
+      onSingersChange={props.onSingersChange ? setSingers : undefined}
+      onFocusSingers={() => {
+        finish();
+        setFocus({ kind: 'singers' });
+      }}
       onKeyChange={setKey}
       onGuideVocalChange={setVocals}
       onTogglePreview={props.onTogglePreview}
@@ -908,7 +956,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
         ) : (
           <>
             <Hint action="move" label="Move" />
-            {focused.kind === 'key' || focused.kind === 'vocals' ? (
+            {focused.kind === 'key' || focused.kind === 'vocals' || focused.kind === 'singers' ? (
               <Hint action="confirm" label="Adjust" />
             ) : focusedSlot ? (
               <>

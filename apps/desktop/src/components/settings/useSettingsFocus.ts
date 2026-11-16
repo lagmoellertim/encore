@@ -123,7 +123,17 @@ export interface UseSettingsFocusOptions {
   onPromptRemoveFolder: (folder: LibraryFolderInfo) => void;
   /** The Plugins section keeps its own rows, page and keys (usePluginsSection). */
   plugins?: SectionController;
+  /** Adds the Singers row to Audio when given (prototype idea "Singers", bd-p2.36.2). */
+  singers?: SingersControl;
 }
+
+/** How loud the mics play through the speakers, 0 to 1 (0 is off), and how to change it. */
+export interface SingersControl {
+  volume: number;
+  onChange: (volume: number) => void;
+}
+
+type AudioRow = 'music' | 'singers' | 'ui';
 
 export function useSettingsFocus({
   start,
@@ -147,8 +157,10 @@ export function useSettingsFocus({
   onRescan,
   onPromptRemoveFolder,
   plugins,
+  singers,
 }: UseSettingsFocusOptions) {
   const { device } = useInputDevice();
+  const audioRows: AudioRow[] = singers ? ['music', 'singers', 'ui'] : ['music', 'ui'];
 
   const [selectedSection, setSelectedSectionState] = useState<number>(() => start?.section ?? sessionSelectedSection);
   const [zone, setZoneState] = useState<FocusZone>(() => (start ? 'rows' : sessionZone));
@@ -224,7 +236,9 @@ export function useSettingsFocus({
         },
         {
           label: 'Input level',
-          help: 'Raise it if this mic barely moves the meter when you sing.',
+          help: singers
+            ? 'How loud this mic is, for scoring and through the speakers. Raise it if this mic barely moves the meter when you sing.'
+            : 'Raise it if this mic barely moves the meter when you sing.',
           kind: 'slider',
         },
         {
@@ -273,18 +287,27 @@ export function useSettingsFocus({
 
     return {
       0: micRows,
-      1: [
-        {
-          label: 'Music volume',
-          help: 'How loud the song plays. The guide vocal is set in the pause menu.',
-          kind: 'slider',
-        },
-        {
+      1: audioRows.map((id): RowInfo => {
+        if (id === 'music') {
+          return {
+            label: 'Music volume',
+            help: 'How loud the song plays. The guide vocal is set in the pause menu.',
+            kind: 'slider',
+          };
+        }
+        if (id === 'singers') {
+          return {
+            label: 'Singers',
+            help: "How loud the mics are through the speakers while you sing. 0 turns them off. Each mic's Input level sets it apart from the others.",
+            kind: 'slider',
+          };
+        }
+        return {
           label: 'UI sounds',
           help: 'Sounds when you move around and choose.',
           kind: 'slider',
-        },
-      ],
+        };
+      }),
       2: [
         {
           label: 'Lanes',
@@ -356,7 +379,8 @@ export function useSettingsFocus({
       [PLUGINS_SECTION]: plugins?.rows ?? [],
       [ABOUT_SECTION]: [], // About has no focusable rows
     };
-  }, [configuredMics, activeMicNumber, libraryFolders, device, plugins?.rows]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configuredMics, activeMicNumber, libraryFolders, device, plugins?.rows, !!singers]);
 
   const currentRows = sectionRows[selectedSection] || [];
   const onPlugins = selectedSection === PLUGINS_SECTION && !!plugins;
@@ -391,12 +415,17 @@ export function useSettingsFocus({
         }
       } else if (selectedSection === 1) {
         // Audio
-        if (currentRowIndex === 0) {
+        const audioRow = audioRows[currentRowIndex];
+        if (audioRow === 'music') {
           // Music volume
           const current = Math.round(settings.music_volume * 100);
           const next = Math.max(0, Math.min(100, current + delta * 10));
           if (next !== current) onSave({ music_volume: next / 100 });
-        } else if (currentRowIndex === 1) {
+        } else if (audioRow === 'singers' && singers) {
+          const current = Math.round(singers.volume * 100);
+          const next = Math.max(0, Math.min(100, current + delta * 10));
+          if (next !== current) singers.onChange(next / 100);
+        } else if (audioRow === 'ui') {
           // UI sounds
           const current = Math.round(settings.ui_sfx_volume * 100);
           const next = Math.max(0, Math.min(100, current + delta * 10));
@@ -423,7 +452,8 @@ export function useSettingsFocus({
         }
       }
     },
-    [selectedSection, currentRowIndex, currentRows, settings, onSave, activeMicNumber, configuredMics, onMicColor, onMicGain, onMicLatency]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedSection, currentRowIndex, currentRows, settings, onSave, activeMicNumber, configuredMics, onMicColor, onMicGain, onMicLatency, singers]
   );
 
   // Determine if the currently focused row is a value row (has edit mode)
@@ -434,8 +464,8 @@ export function useSettingsFocus({
       return currentRowIndex === 1 || currentRowIndex === 2 || currentRowIndex === 3;
     }
     if (selectedSection === 1) {
-      // Audio: row 0 (Music volume), 1 (UI sounds)
-      return currentRowIndex === 0 || currentRowIndex === 1;
+      // Audio: every row is a slider (Music volume, Singers when offered, UI sounds)
+      return currentRowIndex < audioRows.length;
     }
     if (selectedSection === 2) {
       // Gameplay: row 0 (Lanes)
@@ -446,7 +476,7 @@ export function useSettingsFocus({
       return currentRowIndex === 1;
     }
     return false;
-  }, [zone, selectedSection, activeMicNumber, currentRowIndex]);
+  }, [zone, selectedSection, activeMicNumber, currentRowIndex, audioRows.length]);
 
   const beginEditCurrentRow = useCallback(() => {
     if (selectedSection === 0 && activeMicNumber !== null) {
@@ -460,9 +490,12 @@ export function useSettingsFocus({
         begin('latency', currentMic.latency_ms);
       }
     } else if (selectedSection === 1) {
-      if (currentRowIndex === 0) {
+      const audioRow = audioRows[currentRowIndex];
+      if (audioRow === 'music') {
         begin('music_volume', settings.music_volume);
-      } else if (currentRowIndex === 1) {
+      } else if (audioRow === 'singers' && singers) {
+        begin('singers_volume', singers.volume);
+      } else if (audioRow === 'ui') {
         begin('ui_sfx_volume', settings.ui_sfx_volume);
       }
     } else if (selectedSection === 2) {
@@ -474,7 +507,8 @@ export function useSettingsFocus({
         begin('window_mode', settings.window_mode);
       }
     }
-  }, [selectedSection, activeMicNumber, currentRowIndex, configuredMics, settings, begin]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSection, activeMicNumber, currentRowIndex, configuredMics, settings, begin, singers]);
 
   const revertValue = useCallback(
     (id: string, was: unknown) => {
@@ -482,6 +516,8 @@ export function useSettingsFocus({
         onSave({ music_volume: was as number });
       } else if (id === 'ui_sfx_volume') {
         onSave({ ui_sfx_volume: was as number });
+      } else if (id === 'singers_volume') {
+        singers?.onChange(was as number);
       } else if (id === 'lane_mode') {
         onSave({ lane_mode: was as LaneMode });
       } else if (id === 'window_mode') {

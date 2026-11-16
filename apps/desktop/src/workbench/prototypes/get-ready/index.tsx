@@ -38,6 +38,8 @@ function fresh(data: GetReadyData): Live {
 
 function GetReadyApproved(data: GetReadyData) {
   const [live, setLive] = useState<Live | null>(null);
+  // The card's Singers row (doc-34), held here as the container would; the setting's default is 50 %.
+  const [singersPct, setSingersPct] = useState(50);
   // A new scenario starts from its own data, so the state of the last one does not carry over.
   const state = live && live.base === data ? live : fresh(data);
   const current = (prev: Live | null) => (prev && prev.base === data ? prev : fresh(data));
@@ -75,6 +77,11 @@ function GetReadyApproved(data: GetReadyData) {
       onAddMic={(micNumber, partIndex) => setLive((p) => ({ ...current(p), slots: addSlot(current(p).slots, micNumber, partIndex) }))}
       onNameUsed={(name) => log('name used', name)}
       onNotify={(message) => log('toast', message)}
+      singersPct={singersPct}
+      onSingersChange={(pct) => {
+        log('singers', pct);
+        setSingersPct(pct);
+      }}
     />
   );
 }

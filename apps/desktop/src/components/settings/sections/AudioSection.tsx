@@ -1,9 +1,12 @@
 import React from 'react';
 import { SettingRow, Slider } from '../../../design-system/encore';
 import type { FullSettings } from '../../../hooks/useSettings';
+import type { SingersControl } from '../useSettingsFocus';
 
 export interface AudioSectionProps {
   settings: FullSettings;
+  /** Adds the Singers row between Music volume and UI sounds when given (prototype idea "Singers", bd-p2.36.2). */
+  singers?: SingersControl;
   focusedRow: number;
   adjustingRow?: number;
   onFocusRow: (index: number) => void;
@@ -12,6 +15,7 @@ export interface AudioSectionProps {
 
 export function AudioSection({
   settings,
+  singers,
   focusedRow,
   adjustingRow = -1,
   onFocusRow,
@@ -19,6 +23,8 @@ export function AudioSection({
 }: AudioSectionProps) {
   const musicVal = Math.round(settings.music_volume * 100);
   const uiVal = Math.round(settings.ui_sfx_volume * 100);
+  const singersRow = singers ? 1 : -1;
+  const uiRow = singers ? 2 : 1;
 
   const handleMusicChange = (val: number) => {
     onSave({ music_volume: val / 100 });
@@ -49,11 +55,32 @@ export function AudioSection({
         />
       </SettingRow>
 
+      {singers ? (
+        <SettingRow
+          label="Singers"
+          focused={focusedRow === singersRow}
+          adjusting={adjustingRow === singersRow}
+          onFocus={() => onFocusRow(singersRow)}
+        >
+          <Slider
+            value={Math.round(singers.volume * 100)}
+            min={0}
+            max={100}
+            step={10}
+            label="Singers"
+            focused={focusedRow === singersRow}
+            adjusting={adjustingRow === singersRow}
+            format={(v) => (v === 0 ? 'Off' : `${v}%`)}
+            onChange={(v) => singers.onChange(v / 100)}
+          />
+        </SettingRow>
+      ) : null}
+
       <SettingRow
         label="UI sounds"
-        focused={focusedRow === 1}
-        adjusting={adjustingRow === 1}
-        onFocus={() => onFocusRow(1)}
+        focused={focusedRow === uiRow}
+        adjusting={adjustingRow === uiRow}
+        onFocus={() => onFocusRow(uiRow)}
       >
         <Slider
           value={uiVal}
@@ -61,8 +88,8 @@ export function AudioSection({
           max={100}
           step={10}
           label="UI sounds"
-          focused={focusedRow === 1}
-          adjusting={adjustingRow === 1}
+          focused={focusedRow === uiRow}
+          adjusting={adjustingRow === uiRow}
           format={(v) => (v === 0 ? 'Off' : `${v}%`)}
           onChange={handleUiChange}
         />

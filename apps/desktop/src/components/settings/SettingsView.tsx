@@ -12,7 +12,7 @@ import './settings.css';
 import type { AudioDeviceInfo, FreeInputTarget, LibraryFolderInfo, Mic, MicColor } from '../viewTypes';
 import type { FullSettings, SettingsPatch } from '../viewTypes';
 import { useSource, type Source } from '../../lib/source';
-import { useSettingsFocus, SECTIONS, PLUGINS_SECTION, ABOUT_SECTION, type SettingsStart } from './useSettingsFocus';
+import { useSettingsFocus, SECTIONS, PLUGINS_SECTION, ABOUT_SECTION, type SettingsStart, type SingersControl } from './useSettingsFocus';
 import { usePluginsSection, type PluginsSectionProps } from './usePluginsSection';
 import { PluginsSection } from './sections/PluginsSection';
 import { PluginPageView } from './PluginPageView';
@@ -76,6 +76,8 @@ export interface SettingsViewProps extends PluginsSectionProps {
   /** Removes a folder. Returns the number of folders left, or null when it could not be removed. */
   onRemoveFolder: (path: string) => Promise<number | null>;
   onRescan: () => void;
+  /** Adds the Singers row to Audio when given (prototype idea "Singers", bd-p2.36.2). */
+  singers?: SingersControl;
 }
 
 export function SettingsView({
@@ -111,6 +113,7 @@ export function SettingsView({
   onAddFolder,
   onRemoveFolder,
   onRescan,
+  singers,
   ...pluginProps
 }: SettingsViewProps) {
   const { device } = useInputDevice();
@@ -161,6 +164,7 @@ export function SettingsView({
   } = useSettingsFocus({
     start,
     settings,
+    singers,
     onSave: onChange,
     onBack,
     onNotify,
@@ -398,6 +402,7 @@ export function SettingsView({
                 {selectedSection === 1 && (
                   <AudioSection
                     settings={settings}
+                    singers={singers}
                     focusedRow={effectiveFocusedRow}
                     adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
                     onFocusRow={handleFocusRow}

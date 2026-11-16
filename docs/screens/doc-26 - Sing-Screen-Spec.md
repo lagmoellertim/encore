@@ -22,7 +22,9 @@ Sing is built in Encore. Its reference is the workbench frame **Encore Sing**; *
 - **Lanes setting:** combined (one lane per part, its singers sharing it) or split (one lane per singer), as before.
 - **Top:** one score pill per mic (number disc in the mic's colour, name, score; a line rating replaces the name for a moment in the mic's colour), the time pill, and the overview strip under them (phrases, golden notes, click to seek).
 - **Lyrics:** the line in Bricolage, wiping syllable by syllable from grey into ivory; the next line small under it; three lead-in dots after a rest.
-- **Also:** the title with its cover lower left for the first seconds, the skip pill lower right during long gaps, the count-in, and the pause menu as a column of pills (Resume, Restart song, Key − +, Guide vocal − +, End song, Quit to library, with their confirmations).
+- **Also:** the title with its cover lower left for the first seconds, the skip pill lower right during long gaps, the count-in, and the pause menu as a column of pills (Resume, Restart song, Key − +, Guide vocal − +, Singers − +, End song, Quit to library, with their confirmations).
+
+**Changed by [Hear the Singers](doc-34%20-%20Hear-the-Singers-Spec.md) (doc-34, approved 2026-11-16):** the pause menu gets a **Singers** row after Guide vocal (`voice_volume`, 0 is off), adjusted like Guide vocal and heard on resume: the mics are muted while paused. The reference is Approved in the workbench; bd-p2.36.11 wires it.
 
 **Status:** approved 2026-11-07 · planned (bd-p2.23) · **Reference:** the workbench at [`/?workbench=sing`](/?workbench=sing) (the After Hours HTML prototype was deleted on 2026-11-15). Test videos aren't committed: `scripts/still-workbench-videos.ts` makes the workbench's video stills from local files in `docs/screens/references/sing/local/` when a machine has them.
 
@@ -268,7 +270,7 @@ Everything is reachable by pad alone and keyboard alone. The mouse is a convenie
 
 - Skip: "Skip intro", "Skip break", "Skip outro".
 - Ratings: "Good", "Great!", "Perfect!". Card: "Not scored".
-- Pause: "Paused", "Resume", "Restart song", "Key", "Guide vocal", "End song", "Quit to library".
+- Pause: "Paused", "Resume", "Restart song", "Key", "Guide vocal", "Singers", "End song", "Quit to library".
 - No note under the pause menu: a changed key is heard on resume, and nothing explains it (product owner, 2026-11-07).
 - Confirmations: "Quit without saving scores?", "Keep singing", "Restart the song?", "Scores so far are lost."
 - Auto-pause: as in the table above.

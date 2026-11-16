@@ -3,14 +3,14 @@ id: doc-35
 title: Hearing the Singers
 type: specification
 created_date: '2026-11-16T12:00:00Z'
-updated_date: '2026-11-16T12:00:00Z'
+updated_date: '2026-11-16T18:00:00Z'
 tags:
   - audio
   - approved
 ---
 # Hearing the singers through the speakers: engine design
 
-> **Status:** approved 2026-11-16 by the product owner · Decision bd-yrh · Epic bd-p2.36. The UI (controls, pause menu, what protection shows) is decided in its own spec, doc-34 (bd-p2.36.2). Numbers marked as defaults are replaced by the measurements of the spike bd-p2.36.1.
+> **Status:** approved 2026-11-16 by the product owner · Decision bd-yrh · Epic bd-p2.36. The UI is decided in [Hear the Singers Spec](../screens/doc-34%20-%20Hear-the-Singers-Spec.md) (doc-34, approved 2026-11-16), which changed sections 7–9 and the order of work below. Numbers marked as defaults are replaced by the measurements of the spike bd-p2.36.1.
 
 ## Context
 
@@ -22,7 +22,7 @@ Right now the speakers play only the song. The singers can't be heard in the roo
 Product owner choices (2026-11-16):
 - Mic hardware varies: one-receiver wireless kits, separate USB mics, or both at once. The design must handle mics that run on a different clock from the output.
 - Bleed removal also cleans the pitch input, as part of this feature.
-- The feature is on by default, at a moderate Voice volume.
+- The feature is on by default: Singers at 50 % (doc-34).
 
 Designed from scratch. Nothing from the removed Phase 0 code is reused.
 
@@ -50,7 +50,7 @@ INPUT callback (per mic, mic clock)
     └─ Echo canceller  ◄── reference: engine output, converted to this mic's clock
          │ cleaned
          ├─► pitch path: gain + soft limit → MPM (as today)
-         └─► voice send: high-pass → gate/expander → howl notches → mic level
+         └─► voice send: high-pass → gate/expander → howl notches → mic gain
                 → lock-free ring ──┐
 OUTPUT callback (output clock)     │
   each mic ring → clock converter ─┘→ voice bus × Voice volume (+ emergency duck)
@@ -89,24 +89,21 @@ The design choices behind this:
    - Gate/expander: the key is a fast level follower on the cleaned signal against a tracked room floor, held open while the pitch detector says voiced. Closed: −20 dB, 5 ms attack, 150 ms release.
    - Howl detector: a 1024-point FFT on the send every 10 ms. It flags a narrow peak (about 15 dB over its neighbours) that holds or grows for 150 ms, and places a notch (Q 30, −12 dB, deepening if needed). Up to 8 notches per mic, each released after 10 s without a peak.
    - Emergency duck: if the send still rises 300 ms after notching, that mic drops by 12 dB and recovers over 5 s. The engine emits `voice_protection` (mic number, kind).
-   - Gain cap: Voice volume times mic level is clamped to a ceiling. The ceiling is a constant at first, set from the spike's measured headroom.
+   - Gain cap: `voice_volume` times the mic's gain is clamped to a ceiling. The ceiling is a constant at first, set from the spike's measured headroom.
 6. **Simulated room for tests** (debug builds only, extends the fake mics in `input.rs`):
    - A fake mic whose signal is a voice file plus the engine's own output, passed through a room impulse response, a coupling gain and a delay.
    - With it, feedback, bleed and scoring pollution can be reproduced headless in the harness. This is what makes the whole feature testable without a room.
    - Add a dev-harness option `room: { coupling_db, delay_ms, ir }` on `app_start`.
 7. **Settings and the mic registry:**
-   - `Settings.hear_singers: bool` (default true) and `Settings.voice_volume: f32` (default 0.5 of the cap).
-   - A voice level per mic, stored with the mic in the registry, default 1.0.
+   - One setting, `Settings.voice_volume: f32`, 0–1 where 0 is off (doc-34 decision 1). There is no separate on/off switch.
+   - No separate voice level per mic: the voice send uses the mic's existing `gain` (Input level, `mic_set_gain`), the same value the pitch path uses (doc-34 decision 2).
    - Typed commands and events through tauri-specta. Regenerate the bindings; never edit them by hand.
 8. **Lifecycle:**
-   - Voice slots attach when a `Pitch` lease opens on Sing and detach when it closes, with 20 ms fades.
-   - Pause mutes the voice bus. Get Ready / mic check behaviour is for the spec to decide.
+   - Voice slots attach while Get Ready or Sing holds a listen lease, and detach when it closes, with 20 ms fades (doc-34 decision 4). Get Ready's Preview gets no special case.
+   - Pause mutes the voice bus until Resume (doc-34 decision 7).
+   - A muted output (latency above 60 ms) and protection events show nothing in the UI (doc-34 decisions 5 and 8). `voice_protection` stays for logs and the harness.
    - Calibration and the debug capture stay on `sample_tap`, which is untouched. The voice send is its own path.
-9. **UI** (spec doc-34, product owner, prototyped in the workbench first):
-   - Settings › Audio: Singers on/off and Voice volume.
-   - The Mic page: a voice level per mic.
-   - Sing pause menu: Voice volume.
-   - What a `voice_protection` event shows: a toast, or a mark on that mic's card.
+9. **UI** (doc-34): one **Singers** slider (0 is Off) in Settings › Audio, on the Get Ready song card and in Sing's pause menu, all on `voice_volume`. The Input level help on the mic page says it also sets the speaker level.
 
 ## Order of work
 
@@ -117,10 +114,10 @@ The design choices behind this:
    - The simulated room.
 
    No audible change yet. The golden pitch test is unchanged.
-3. **Voice path:** voice bus, low-latency buffers, high-pass + gate, settings plumbing. Behind `hear_singers`, which stays default **off** until step 5 lands.
+3. **Voice path:** voice bus, low-latency buffers, high-pass + gate, settings plumbing. `voice_volume` defaults to 0 (off) until step 5 lands.
 4. **Feedback protection:** howl notches, emergency duck, gain cap, event. Tested with the simulated room by raising coupling until the loop would howl.
-5. **Echo canceller:** on the voice send, then on the pitch path. Then switch `hear_singers` to default **on**.
-6. **UI** from the approved doc-34, in parallel with steps 3–5 once the commands exist.
+5. **Echo canceller:** on the voice send, then on the pitch path. Then set the `voice_volume` default to 0.5.
+6. **UI** from the approved doc-34 (bd-p2.36.11), once `voice_volume` exists (step 3).
 
 Step 2's three parts are independent of each other. After that, 3 → 4 → 5 run in a chain because they share the engine and voice files, with 6 alongside.
 
@@ -130,8 +127,8 @@ Step 2's three parts are independent of each other. After that, 3 → 4 → 5 ru
 - `crates/encore-audio/src/input.rs` — real-time-safe `MicProcessor`, canceller hook, simulated room
 - `crates/encore-audio/src/voice/{mod,ring,aec,protect}.rs` — new
 - `crates/encore-audio/src/dsp.rs` — biquad (high-pass, notch) next to `Limiter` and `Ramp`
-- `apps/desktop/src-tauri/src/mics/mod.rs` — attach/detach voice slots with the lease, voice level per mic
-- `crates/encore-store/src/settings.rs` — `hear_singers`, `voice_volume`
+- `apps/desktop/src-tauri/src/mics/mod.rs` — attach/detach voice slots with the Get Ready and Sing leases
+- `crates/encore-store/src/settings.rs` — `voice_volume`
 - `tools/dev-harness/` — `room` option on `app_start`
 
 ## Verification
