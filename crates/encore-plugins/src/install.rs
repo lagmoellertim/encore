@@ -263,6 +263,7 @@ pub fn install_zip(
         icon: manifest.plugin.icon.clone(),
         state: PluginStatus::Off,
         message: None,
+        can_turn_on: true,
         readiness: None,
         target: None,
         source: manifest.source.clone(),

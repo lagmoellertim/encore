@@ -353,6 +353,8 @@ export type PluginInfo = {
 	icon?: string | null,
 	state: PluginStatus,
 	message?: string | null,
+	/** The host decides: false when unavailable or two plugins share the id (doc-33 decision 25). */
+	can_turn_on: boolean,
 	readiness?: PluginReadiness | null,
 	target?: string | null,
 	options: OptionSpec[],

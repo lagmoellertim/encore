@@ -43,6 +43,7 @@ export const USDB: PluginInfo = {
   homepage: 'https://usdb.animux.de',
   icon: ICON_USDB,
   state: 'ready',
+  can_turn_on: true,
   options: [
     { key: 'username', type: 'text', label: 'Username', required: true, placeholder: 'Your USDB name' },
     { key: 'password', type: 'password', label: 'Password', required: true },
@@ -81,6 +82,7 @@ const STEMS: PluginInfo = {
   description: 'Splits a song into voice and music',
   icon: ICON_STEMS,
   state: 'off',
+  can_turn_on: true,
   options: [
     {
       key: 'model',
@@ -102,6 +104,7 @@ const LYRICS: PluginInfo = {
   version: '2.0.0',
   description: 'Fills in missing lyrics',
   state: 'unavailable',
+  can_turn_on: false,
   message: 'Needs python3',
   options: [],
 };
@@ -113,6 +116,7 @@ const LIGHTS: PluginInfo = {
   description: 'Lights that follow the song',
   icon: ICON_LIGHTS,
   state: 'off',
+  can_turn_on: true,
   message: 'Party Lights changed. Turn it on again to use it.',
   options: [{ key: 'bridge', type: 'text', label: 'Bridge address', placeholder: '192.168.1.20' }],
 };
@@ -122,6 +126,7 @@ const BROKEN: PluginInfo = {
   name: 'Scoreboard',
   version: '0.9.0',
   state: 'error',
+  can_turn_on: true,
   message: 'Stopped working',
   options: [],
 };
@@ -175,7 +180,7 @@ export function usePluginMock(data: PluginMockData = PLUGIN_MOCK): PluginsSectio
       const existing = plugins.find((p) => p.id === zip.id);
       const info: PluginInfo = existing
         ? { ...existing, version: zip.version, state: 'off', message: null }
-        : { id: zip.id, name: zip.name, version: zip.version, icon: zip.icon, state: 'off', options: [] };
+        : { id: zip.id, name: zip.name, version: zip.version, icon: zip.icon, state: 'off', can_turn_on: true, options: [] };
       setPlugins((ps) => (existing ? ps.map((p) => (p.id === zip.id ? info : p)) : [...ps, info]));
       return info;
     },

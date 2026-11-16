@@ -179,6 +179,8 @@ pub async fn plugins_set_enabled(
 
     format_plugin_icon(&mut info);
     emit_plugins_changed(&app, &state);
+    // Turning a song source on or off changes the ready sources, whether or not its process starts now.
+    crate::commands::store::emit_store_sources_changed(&app, &state);
 
     Ok(info)
 }

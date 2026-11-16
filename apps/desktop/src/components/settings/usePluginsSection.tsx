@@ -55,7 +55,8 @@ export type PageRow =
   | { kind: 'remove' };
 
 export const isOn = (p: PluginInfo) => p.state === 'ready' || p.state === 'running';
-export const canTurnOn = (p: PluginInfo) => p.state !== 'unavailable' && p.state !== 'error';
+/** The host decides (doc-33 decision 25); the UI doesn't match on message text. */
+export const canTurnOn = (p: PluginInfo) => p.can_turn_on;
 
 /** The value an option shows: the stored one, else its default, else the type's empty value. */
 export function optionValue(values: Record<string, PluginValue>, option: OptionSpec): PluginValue {

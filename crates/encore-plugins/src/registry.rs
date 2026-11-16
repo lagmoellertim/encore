@@ -32,6 +32,8 @@ pub struct PluginInfo {
     pub state: PluginStatus,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// Whether Settings can turn the plugin on: false when it is unavailable or two plugins share its id.
+    pub can_turn_on: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub readiness: Option<crate::protocol::PluginReadiness>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -207,6 +209,7 @@ impl PluginRegistry {
                         homepage: None,
                         icon: None,
                         state: PluginStatus::Error,
+                        can_turn_on: false,
                         message: Some(error_msg),
                         readiness: None,
                         target: None,
@@ -226,6 +229,7 @@ impl PluginRegistry {
                             homepage: manifest.plugin.homepage.clone(),
                             icon: None,
                             state: PluginStatus::Error,
+                            can_turn_on: false,
                             message: Some(format!("Two plugins use the id {id}")),
                             readiness: None,
                             target: None,
@@ -248,6 +252,7 @@ impl PluginRegistry {
                                 homepage: manifest.plugin.homepage.clone(),
                                 icon: manifest.plugin.icon.as_ref().map(|i| folder_path.join(i).to_string_lossy().to_string()),
                                 state: PluginStatus::Unavailable,
+                                can_turn_on: false,
                                 message: Some("Not available on this computer".to_string()),
                                 readiness: None,
                                 target: None,
@@ -271,6 +276,7 @@ impl PluginRegistry {
                                 homepage: manifest.plugin.homepage.clone(),
                                 icon: manifest.plugin.icon.as_ref().map(|i| folder_path.join(i).to_string_lossy().to_string()),
                                 state: PluginStatus::Unavailable,
+                                can_turn_on: false,
                                 message: Some(format!("Needs {}", run_entry.command)),
                                 readiness: None,
                                 target: Some(target_key),
@@ -321,6 +327,7 @@ impl PluginRegistry {
                         homepage: manifest.plugin.homepage.clone(),
                         icon: icon_url,
                         state,
+                        can_turn_on: true,
                         message,
                         readiness: None,
                         target: Some(target_key),
@@ -346,6 +353,7 @@ impl PluginRegistry {
                         homepage: fake_manifest.plugin.homepage.clone(),
                         icon: None,
                         state: PluginStatus::Ready,
+                        can_turn_on: true,
                         message: None,
                         readiness: Some(crate::protocol::PluginReadiness {
                             ready: false,
@@ -369,6 +377,7 @@ impl PluginRegistry {
                         homepage: echo_manifest.plugin.homepage.clone(),
                         icon: None,
                         state: PluginStatus::Ready,
+                        can_turn_on: true,
                         message: None,
                         readiness: None,
                         target: Some("default".to_string()),
@@ -386,6 +395,7 @@ impl PluginRegistry {
                         homepage: fake_manifest.plugin.homepage.clone(),
                         icon: None,
                         state: PluginStatus::Ready,
+                        can_turn_on: true,
                         message: None,
                         readiness: None,
                         target: Some("default".to_string()),
@@ -407,6 +417,16 @@ impl PluginRegistry {
         let plugin = plugins.iter().find(|p| p.id == id).cloned().ok_or_else(|| {
             RegistryError::NotFound(id.to_string())
         })?;
+
+        // Debug-only test plugins have no folder and are always ready (scan), so there's nothing to trust or store.
+        #[cfg(debug_assertions)]
+        if on && self.is_synthetic(id) {
+            let mut updated = plugin;
+            updated.state = PluginStatus::Ready;
+            updated.message = None;
+            updated.readiness = None;
+            return Ok(updated);
+        }
 
         if on {
             if plugin.state == PluginStatus::Unavailable
@@ -503,6 +523,15 @@ impl PluginRegistry {
     ) -> Result<HashMap<String, Value>, OptionsError> {
         let manifest = self.load_manifest(id)?;
         save_plugin_options(&self.store, &manifest, values)
+    }
+
+    /// The debug-only echo and fake source plugins, which are served without a folder in `plugins_root`.
+    #[cfg(debug_assertions)]
+    fn is_synthetic(&self, id: &str) -> bool {
+        (id == "echo" && std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1"))
+            || (id == "fake-source"
+                && (std::env::var("ENCORE_FAKE_PLUGINS").as_deref() == Ok("1")
+                    || std::env::var("ENCORE_FAKE_SOURCES").as_deref() == Ok("1")))
     }
 
     pub fn load_manifest(&self, id: &str) -> Result<Manifest, OptionsError> {
