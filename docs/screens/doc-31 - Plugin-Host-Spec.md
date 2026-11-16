@@ -23,13 +23,13 @@ tags:
 
 ## Purpose
 
-A first, simple plugin system: a plugin is a zip with a `plugin.toml` and the files it needs, and the app can install it, start the right program for this computer and exchange messages with it. The host is **generic**: it knows nothing about songs, sources or downloads. What a kind of plugin does (search songs, split stems, …) is a later spec built on top of this one.
+A first, simple plugin system: a plugin is a zip with a `plugin.toml` and the files it needs, and the app can install it, start the right program for this computer and exchange messages with it. The host is **generic**: it knows nothing about songs, sources or downloads. What a kind of plugin does (search songs, …) is a later spec built on top of this one. Stem splitting is not a plugin: it is part of the host (decision bd-deo).
 
 ## Scope
 
 | In this spec | Not in this spec |
 | --- | --- |
-| The zip and `plugin.toml` format | What any kind of plugin does (song sources, stems) |
+| The zip and `plugin.toml` format | What any kind of plugin does (song sources) |
 | Choosing the program per OS and architecture | How Settings draws option forms (later, from the workbench) |
 | Options: declared in the manifest, stored, sent to the plugin | Settings screen for plugins (later, from the workbench) |
 | Plugins folder, zip install, update, remove | |
