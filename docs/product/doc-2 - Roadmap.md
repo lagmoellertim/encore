@@ -3,7 +3,7 @@ id: doc-2
 title: Roadmap
 type: guide
 created_date: '2026-11-04T14:34:00Z'
-updated_date: '2026-11-04T14:34:00Z'
+updated_date: '2026-11-16T12:00:00Z'
 tags:
   - product
   - roadmap
@@ -91,7 +91,7 @@ What **stays** in the frontend: rendering the highway and lyrics (including pure
 | Screens | Three visual generations: legacy "Royal Indigo" (`GameplayView`, `ResultsView`, `ReadyLobbyScreen`, `ConsoleSettingsDeck`, `PluginDownloader`), half-migrated song select, After Hours design system (gallery only). |
 | Dead code | Not imported anywhere: `SettingsView.tsx` (1.4k lines), `Navbar.tsx`; `GameControls.tsx` only used by the dead `SettingsView`. |
 | Monoliths | `GameplayView.tsx` 3.1k lines (highway + pitch post-processing + scoring + HUD + playback); `lib.rs` 1.3k lines (every Tauri command); `App.tsx` routes with `useState` flags. |
-| Out-of-scope features | Vocal FX, echo canceller + room calibration, mic monitoring ("hear yourself"), AI lyric sync / LRCLIB (`karaoke-ai-sync`). |
+| Out-of-scope features | Vocal FX, echo canceller + room calibration, mic monitoring ("hear yourself"), AI lyric sync / LRCLIB (`karaoke-ai-sync`). Hearing singers through the speakers returned as new work on 2026-11-16 (bd-yrh); the old monitoring and canceller are not its basis. |
 | Debug tooling | Telemetry HUD (D), F9 voice recorder, pitch trace writer: always on; `debug_pitch_trace.json` is committed in the repo root. |
 | Tests | 33 Rust tests, one e2e spec, no frontend unit tests; the pitch invariants are untested. |
 | Plugins | JSON-RPC host plus a Python USDB/YouTube plugin, built without a plan; protocol has `search` and `download` only. Removed in bd-p0.16. |
@@ -114,4 +114,4 @@ Each phase's goal and exit criteria are in its epic, its steps are that epic's c
 
 ## Not in v1
 
-Party queue · game modes beyond Classic · practice / lyrics-only · phones as mics · voice range / key suggestions · vocal FX · echo cancellation · mic monitoring · AI lyric sync · licensing/attribution UI · lyrics search · search suggestions · song format review (own sidecar or bundle format; triggers in [Song File Format](../engineering/doc-11%20-%20Song-File-Format.md)) · writing song files (beyond plugin header edits) · **Steam integration on SteamOS** (Linux itself is a v1 platform): Steam's floating on-screen keyboard (Steamworks `ShowFloatingGamepadTextInput`; whether it works for a non-Steam shortcut has to be tested on the device) and Steam Input glyphs · **voice search through the karaoke mics** (hold Search, say a title or artist; local speech recognition, e.g. whisper.cpp, matched against the library instead of free dictation; needs no controller mic) · typing on a phone as a remote keyboard (with phones-as-mics).
+Party queue · game modes beyond Classic · practice / lyrics-only · phones as mics · voice range / key suggestions · vocal FX · AI lyric sync · licensing/attribution UI · lyrics search · search suggestions · song format review (own sidecar or bundle format; triggers in [Song File Format](../engineering/doc-11%20-%20Song-File-Format.md)) · writing song files (beyond plugin header edits) · **Steam integration on SteamOS** (Linux itself is a v1 platform): Steam's floating on-screen keyboard (Steamworks `ShowFloatingGamepadTextInput`; whether it works for a non-Steam shortcut has to be tested on the device) and Steam Input glyphs · **voice search through the karaoke mics** (hold Search, say a title or artist; local speech recognition, e.g. whisper.cpp, matched against the library instead of free dictation; needs no controller mic) · typing on a phone as a remote keyboard (with phones-as-mics).

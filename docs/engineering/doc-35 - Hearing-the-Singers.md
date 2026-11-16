@@ -1,0 +1,152 @@
+---
+id: doc-35
+title: Hearing the Singers
+type: specification
+created_date: '2026-11-16T12:00:00Z'
+updated_date: '2026-11-16T12:00:00Z'
+tags:
+  - audio
+  - approved
+---
+# Hearing the singers through the speakers: engine design
+
+> **Status:** approved 2026-11-16 by the product owner · Decision bd-yrh · Epic bd-p2.36. The UI (controls, pause menu, what protection shows) is decided in its own spec, doc-34 (bd-p2.36.2). Numbers marked as defaults are replaced by the measurements of the spike bd-p2.36.1.
+
+## Context
+
+Right now the speakers play only the song. The singers can't be heard in the room. Decision bd-yrh (2026-11-16) reverses the old "no mic monitoring" rule: while a song is sung, the mics play through the speakers. The mics are not very directional and pick up a lot of speaker sound. That causes two problems:
+
+1. **Howling feedback:** speaker → mic → speaker builds up at some frequency.
+2. **Music bleed:** the song and guide vocal come back through the mics, slightly late, and sound muddy. The same bleed reaches pitch detection today, so the guide vocal from the speakers can earn points.
+
+Product owner choices (2026-11-16):
+- Mic hardware varies: one-receiver wireless kits, separate USB mics, or both at once. The design must handle mics that run on a different clock from the output.
+- Bleed removal also cleans the pitch input, as part of this feature.
+- The feature is on by default, at a moderate Voice volume.
+
+Designed from scratch. Nothing from the removed Phase 0 code is reused.
+
+## How the engine works today
+
+- **Output:** `crates/encore-audio/src/engine.rs`
+  - `EngineInner::render_at` mixes music, preview, sfx and calibration, then applies master gain and `dsp::Limiter` (~L2561).
+  - The stream is built in the worker loop (~L2840) with `BufferSize::Default`.
+  - `output_latency_ms` and `HeardAnchor.latency_ms` include the limiter lookahead.
+- **Input:** `crates/encore-audio/src/input.rs`
+  - Each mic opens its own cpal input stream (`start_cpal_input_stream_internal`).
+  - The callback runs `MicProcessor::process_samples_detailed`: channel select, `apply_gain_and_soft_limit`, the `sample_tap` hook, debug capture, then MPM pitch detection.
+  - That callback allocates (`mono_chunk`, the accumulator `drain`) and takes the `DEBUG_SESSION` lock.
+- **Leases:** `apps/desktop/src-tauri/src/mics/mod.rs`
+  - Streams are open only while a lease exists (`MicListenMode::{Level, Pitch}`). Sing holds `Pitch`.
+  - `set_sample_tap` is a single slot that latency calibration already uses (`src-tauri/src/calibration.rs`).
+- **Latency calibration:** measures the delay from the output click to each mic device. That is a ready-made seed for the speaker→mic delay.
+- **Settings:** `crates/encore-store/src/settings.rs`. The `Settings` / `SettingsPatch` JSON struct holds the volumes.
+
+## Signal flow (target)
+
+```
+INPUT callback (per mic, mic clock)
+  raw mono (channel select, no gain yet)
+    └─ Echo canceller  ◄── reference: engine output, converted to this mic's clock
+         │ cleaned
+         ├─► pitch path: gain + soft limit → MPM (as today)
+         └─► voice send: high-pass → gate/expander → howl notches → mic level
+                → lock-free ring ──┐
+OUTPUT callback (output clock)     │
+  each mic ring → clock converter ─┘→ voice bus × Voice volume (+ emergency duck)
+  music + preview + sfx + calibration + voice → master gain → limiter → DAC
+  post-limiter output → reference ring (read by every mic's canceller)
+```
+
+The design choices behind this:
+
+- **DSP runs in the input callback.** The cleaned signal has to feed both pitch detection and the voice send, and the canceller needs the raw mic signal.
+- **The output callback only mixes.**
+- **One reusable clock converter, `DriftResampler`, used in two places:** the reference going into each mic's clock, and each mic coming into the output clock. It is a lock-free single-producer ring plus a streaming cubic-Hermite resampler (the same interpolation as `resample_hermite`). A slow PI loop steers its ratio from how full the ring is: it aims for about 2 blocks and is clamped to ±500 ppm. This covers every hardware mix. Mics that share a receiver simply converge to the same ratio.
+- **Real-time safe.** No allocation and no waiting locks in either callback (doc-10 rule 8). All buffers are allocated when the lease opens, and teardown goes through `rt_drop`.
+- **Pitch path guarantee.** With the canceller bypassed, the pitch path stays bit-identical (golden pitch test). With it active, the pitch path gains only the canceller's block delay (≤ 3 ms), and that delay is added to the mic latency reported to scoring.
+
+## Components
+
+1. **`DriftResampler` + `VoiceRing`** (new `crates/encore-audio/src/voice/ring.rs`): ring plus resampler, with an underrun fill (short fade, never a click) and an overflow skip. Unit tests at ±300 ppm over 10 simulated minutes: the fill level stays bounded and nothing clicks.
+2. **Voice bus** (`engine.rs`):
+   - New `EngineInner.voice_gain` atomic and a `voice_ramp` in `MixerState`.
+   - A fixed-size table of up to 8 active voice slots, swapped in from outside the callback the way song sessions are.
+   - The voice sum is added before master gain and the limiter.
+3. **Low-latency streams:**
+   - Ask for `BufferSize::Fixed` at 128 frames for output and input, then 256, then the default if the device refuses. Each step is logged.
+   - Output buffer changes keep `HeardAnchor` exact, because that value comes from the reported latency.
+   - The budget, mic to speaker: input buffer + canceller block + ring target + output buffer + limiter, under ~25 ms.
+   - If the reported output latency is above 60 ms (Bluetooth, a TV), voices are muted and an event explains why. TV processing delay isn't visible to cpal, so the spike measures it.
+4. **Echo canceller** (new `voice/aec.rs`), one per mic:
+   - Delay estimate: start from this device's latency-calibration result (or the output latency if it was never calibrated), then refine it continuously with cross-correlation on decimated envelopes.
+   - Frequency-domain adaptive filter: partitioned blocks of 64 frames, tail long enough for the measured room (default 150 ms).
+   - Double-talk detector: freezes adaptation while someone sings over the music.
+   - Residual suppressor: a spectral gain on what the filter leaves behind. It is stronger on the voice send than on the pitch path, so pitch isn't distorted.
+   - Uses `rustfft` (pure Rust, builds on all three platforms). No C++ dependency.
+5. **Feedback protection** (new `voice/protect.rs`), on the voice send only:
+   - High-pass at 100 Hz (biquad).
+   - Gate/expander: the key is a fast level follower on the cleaned signal against a tracked room floor, held open while the pitch detector says voiced. Closed: −20 dB, 5 ms attack, 150 ms release.
+   - Howl detector: a 1024-point FFT on the send every 10 ms. It flags a narrow peak (about 15 dB over its neighbours) that holds or grows for 150 ms, and places a notch (Q 30, −12 dB, deepening if needed). Up to 8 notches per mic, each released after 10 s without a peak.
+   - Emergency duck: if the send still rises 300 ms after notching, that mic drops by 12 dB and recovers over 5 s. The engine emits `voice_protection` (mic number, kind).
+   - Gain cap: Voice volume times mic level is clamped to a ceiling. The ceiling is a constant at first, set from the spike's measured headroom.
+6. **Simulated room for tests** (debug builds only, extends the fake mics in `input.rs`):
+   - A fake mic whose signal is a voice file plus the engine's own output, passed through a room impulse response, a coupling gain and a delay.
+   - With it, feedback, bleed and scoring pollution can be reproduced headless in the harness. This is what makes the whole feature testable without a room.
+   - Add a dev-harness option `room: { coupling_db, delay_ms, ir }` on `app_start`.
+7. **Settings and the mic registry:**
+   - `Settings.hear_singers: bool` (default true) and `Settings.voice_volume: f32` (default 0.5 of the cap).
+   - A voice level per mic, stored with the mic in the registry, default 1.0.
+   - Typed commands and events through tauri-specta. Regenerate the bindings; never edit them by hand.
+8. **Lifecycle:**
+   - Voice slots attach when a `Pitch` lease opens on Sing and detach when it closes, with 20 ms fades.
+   - Pause mutes the voice bus. Get Ready / mic check behaviour is for the spec to decide.
+   - Calibration and the debug capture stay on `sample_tap`, which is untouched. The voice send is its own path.
+9. **UI** (spec doc-34, product owner, prototyped in the workbench first):
+   - Settings › Audio: Singers on/off and Voice volume.
+   - The Mic page: a voice level per mic.
+   - Sing pause menu: Voice volume.
+   - What a `voice_protection` event shows: a toast, or a mark on that mic's card.
+
+## Order of work
+
+1. **Spike on the real setup** (bd-p2.36.1, human): coupling and headroom, acoustic delay and room tail, bleed level, whether the guide vocal is voiced, clock drift, output latency including the TV. It sets the constants: gain cap, tail length, thresholds.
+2. **Foundation (agent):**
+   - Make the `MicProcessor` callback real-time safe (no allocation, no blocking lock).
+   - `DriftResampler` / `VoiceRing`.
+   - The simulated room.
+
+   No audible change yet. The golden pitch test is unchanged.
+3. **Voice path:** voice bus, low-latency buffers, high-pass + gate, settings plumbing. Behind `hear_singers`, which stays default **off** until step 5 lands.
+4. **Feedback protection:** howl notches, emergency duck, gain cap, event. Tested with the simulated room by raising coupling until the loop would howl.
+5. **Echo canceller:** on the voice send, then on the pitch path. Then switch `hear_singers` to default **on**.
+6. **UI** from the approved doc-34, in parallel with steps 3–5 once the commands exist.
+
+Step 2's three parts are independent of each other. After that, 3 → 4 → 5 run in a chain because they share the engine and voice files, with 6 alongside.
+
+## Critical files
+
+- `crates/encore-audio/src/engine.rs` — voice bus, reference tap, buffer sizes
+- `crates/encore-audio/src/input.rs` — real-time-safe `MicProcessor`, canceller hook, simulated room
+- `crates/encore-audio/src/voice/{mod,ring,aec,protect}.rs` — new
+- `crates/encore-audio/src/dsp.rs` — biquad (high-pass, notch) next to `Limiter` and `Ramp`
+- `apps/desktop/src-tauri/src/mics/mod.rs` — attach/detach voice slots with the lease, voice level per mic
+- `crates/encore-store/src/settings.rs` — `hear_singers`, `voice_volume`
+- `tools/dev-harness/` — `room` option on `app_start`
+
+## Verification
+
+- **Rust unit tests:**
+  - Resampler drift and fill stability.
+  - Gate timing.
+  - Howl detector: catches a synthetic loop within 300 ms, and never notches a held sung note (vibrato and long notes as negative cases).
+  - Canceller: at least 20 dB bleed reduction (ERLE) on a convolved music signal, and it stays stable through double talk.
+  - `cargo test --workspace`; the golden pitch test is bit-identical with the canceller bypassed.
+- **Harness with the simulated room:**
+  - Coupling at +6 dB over unity: no sustained howl, and `voice_protection` fires.
+  - Nobody singing: the voice bus output stays at least 20 dB under the music.
+  - The guide vocal through the room doesn't score (new scoring test).
+  - Outside Sing, `app_state` shows zero input streams and a silent voice bus.
+  - Measured mic → output latency under 25 ms on macOS.
+- **By hand on the party setup:** each mic is heard, no howl at party volume, no audible bleed, no clicks over a 5-minute song with mixed USB and wireless mics.
+- `pnpm verify` passes, and the platform checklist in doc-9 is walked: buffer-size fallback on WASAPI and PipeWire.

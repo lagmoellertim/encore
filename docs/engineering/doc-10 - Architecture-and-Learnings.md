@@ -3,7 +3,7 @@ id: doc-10
 title: Architecture and Learnings
 type: guide
 created_date: '2026-11-04T14:34:00Z'
-updated_date: '2026-11-04T14:34:00Z'
+updated_date: '2026-11-16T12:00:00Z'
 tags:
   - audio
   - pitch
@@ -75,7 +75,7 @@ flowchart TD
   - `input.rs`: Real-time low-latency microphone capture with `cpal`, ring-buffering, and 5-second debug WAV recording.
   - `playback.rs`: Multi-track Symphonia audio playback (backing track + vocals) with hardware clock synchronization.
   - `video.rs`: Decoupled FFmpeg hardware-accelerated video decoding over MJPEG HTTP stream with sub-frame `videogap` sync.
-  - `dsp.rs`: Audio DSP utilities including soft-knee limiter clipping. *(Historical note: echo cancellation, vocal FX, and mic monitoring were removed in bd-p0.11 and bd-p0.12; see the Phase 0 milestone).*
+  - `dsp.rs`: Audio DSP utilities including soft-knee limiter clipping. Singers heard through the speakers (voice bus, feedback protection, music bleed removal) is new work under decision bd-yrh, designed in [Hearing the Singers](doc-35%20-%20Hearing-the-Singers.md) (doc-35); the monitoring and echo canceller removed in Phase 0 are superseded and not a reference for it.
 - **`apps/desktop/src/components/GameplayView.tsx`**:
   - Full-screen high-performance HTML5 Canvas note highway.
   - Fluid visual pitch smoothing, progressive magnetic lock, and real-time liquid neon hit fills.
@@ -483,7 +483,7 @@ Flight Recorder reports showed sudden on-screen needle jerks ($\Delta \approx 6.
 A thorough audit of the DSP and rendering boundary confirmed the separation of concerns:
 - **Rust Backend (`encore-audio/input.rs`, `encore-core/src/pitch/mod.rs`)**:
   - CPAL capture runs at 48 kHz in chunks of 512 samples ($10.66\text{ms}$).
-  - Soft limiter, AEC speaker cancellation, and MPM (McLeod Pitch Method) NSDF autocorrelation run in $< 0.1\text{ms}$ per packet.
+  - Soft limiter and MPM (McLeod Pitch Method) NSDF autocorrelation run in $< 0.1\text{ms}$ per packet.
   - Outputs pure physical acoustic measurements: fundamental frequency $f_0$, `raw_midi`, and autocorrelation peak `clarity`.
   - **Verdict**: Completely pure, zero visual bias, ultra-fast. Belongs strictly in Rust.
 - **Frontend Highway (`GameplayView.tsx`)**:
