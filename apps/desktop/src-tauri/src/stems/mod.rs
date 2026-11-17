@@ -1,0 +1,20 @@
+//! Stem splitting queue, song-folder stem writing/removal, and battery power monitoring
+//! (doc-37 decisions 7, 8, 9, 11, 13, 15).
+
+pub mod power;
+pub mod queue;
+pub mod write;
+
+#[cfg(test)]
+mod tests;
+
+pub use power::{MockPowerMonitor, PowerMonitor, PowerStatus, SystemPowerMonitor, BATTERY_POLL_INTERVAL};
+pub use queue::{
+    estimate_ready_in_s, estimate_ready_in_s_f64, target_done_s, CurrentSplitJob,
+    GeneratedStemsSummary, PausedReason, RemoveGeneratedResult, SongStemsState, StemsEvent,
+    StemsQueueStatus, StemsService, FIRST_WINDOW_S,
+};
+pub use write::{
+    pick_free_stem_name, probe_folder_writable, remove_generated_stems_for_song,
+    write_stems_to_song_folder, WriteStemsError, WrittenStems,
+};
