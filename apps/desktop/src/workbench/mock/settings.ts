@@ -49,7 +49,7 @@ export const PICKED_FOLDER = '/Users/you/Music/Karaoke Extra';
 export const CALIBRATION_CLICKS = 8;
 
 export function initialSettingsMemory(): SettingsMemory {
-  return { settings: DEFAULT_SETTINGS, folders: FOLDERS, calibration: INITIAL_CALIBRATION };
+  return { settings: { ...DEFAULT_SETTINGS, voice_volume: 0.5 }, folders: FOLDERS, calibration: INITIAL_CALIBRATION };
 }
 
 /** The name of an interface, or its id when it is not in the list. */

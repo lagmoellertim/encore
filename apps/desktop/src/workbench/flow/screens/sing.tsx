@@ -5,7 +5,7 @@ import type { LayoutPart, LayoutSinger } from '../../../components/sing/singLayo
 import type { SingSetup } from '../../../shell/types';
 import { createSessionSource, scoresOf, SONG_MS, TIMELINE } from '../../mock/session';
 import type { FlowNav, FlowScreen } from '../types';
-import { resultsFor, setGuideVocal, setLibrary, type World } from '../world';
+import { resultsFor, setGuideVocal, setLibrary, setVoiceVolume, type World } from '../world';
 import type { ScriptedSingSource } from '../../../components/sing/singSource';
 import { useFlowPrefs } from '../flowPrefs';
 
@@ -95,6 +95,7 @@ function FlowSing({ world, nav, setup }: { world: World; nav: FlowNav; setup: Si
       countUntilMs={null}
       hasVocals={false}
       guideVocalVolume={world.guideVocalPct / 100}
+      singersVolume={world.settings.settings.voice_volume}
       onPause={() => setPaused(true)}
       onResume={() => setPaused(false)}
       onSeek={(ms) => source.seek(ms)}
@@ -109,6 +110,7 @@ function FlowSing({ world, nav, setup }: { world: World; nav: FlowNav; setup: Si
         nav.go({ type: 'EXIT_SINGING' });
       }}
       onGuideVocalChange={(vol) => nav.updateWorld((w) => setGuideVocal(w, vol * 100))}
+      onSingersVolumeChange={(vol) => nav.updateWorld((w) => setVoiceVolume(w, vol))}
     />
   );
 }

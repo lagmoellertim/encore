@@ -271,7 +271,7 @@ export function GetReadyScreen({
     setupSave(newSlots).catch(console.warn);
   }, []);
 
-  // 6. Settings for guide vocal volume
+  // 6. Settings for guide vocal and singers volume
   const { settings, updateSettings } = useSettings();
   const guideVocalVolume = settings.guide_vocal_volume ?? 0.5;
   const guideVocalPct = Math.round(guideVocalVolume * 100);
@@ -280,6 +280,16 @@ export function GetReadyScreen({
     (nextPct: number) => {
       const vol = Math.max(0, Math.min(1, nextPct / 100));
       updateSettings({ guide_vocal_volume: vol }).catch(console.warn);
+    },
+    [updateSettings]
+  );
+
+  const singersPct = Math.round((settings.voice_volume ?? 0) * 100);
+
+  const handleSingersChange = useCallback(
+    (nextPct: number) => {
+      const vol = Math.max(0, Math.min(1, nextPct / 100));
+      updateSettings({ voice_volume: vol }).catch(console.warn);
     },
     [updateSettings]
   );
@@ -539,6 +549,7 @@ export function GetReadyScreen({
       currentKey={currentKey}
       lastKey={lastKey}
       guideVocalPct={guideVocalPct}
+      singersPct={singersPct}
       hasVocalTrack={effectiveHasVocalTrack}
       previewPlaying={effectivePreviewPlaying}
       reduceMotion={settings.reduce_motion}
@@ -548,6 +559,7 @@ export function GetReadyScreen({
       onStart={handleStart}
       onKeyChange={setCurrentKey}
       onGuideVocalChange={handleGuideVocalChange}
+      onSingersChange={handleSingersChange}
       onTogglePreview={togglePreview}
       onStopPreview={stopPreview}
       onSlotsPreview={setSlots}

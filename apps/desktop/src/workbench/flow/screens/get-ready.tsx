@@ -6,7 +6,7 @@ import { useMockLevel } from '../../scenarios';
 import { addSlot } from '../../mock/getReady';
 import type { FlowNav, FlowScreen } from '../types';
 import { useFlowPrefs } from '../flowPrefs';
-import { addName, setGuideVocal, setKey, setSlots, setupFor, slotsOf, songById, type World } from '../world';
+import { addName, setGuideVocal, setKey, setSlots, setVoiceVolume, setupFor, slotsOf, songById, type World } from '../world';
 
 /*
  * Get Ready in the flow (bd-p2.31.5): the real GetReadyView over the world. Slots and the key are kept per song in the
@@ -74,6 +74,8 @@ function FlowGetReady({ world, nav, songId }: { world: World; nav: FlowNav; song
       }}
       onKeyChange={(key) => nav.updateWorld((w) => setKey(w, songId, key))}
       onGuideVocalChange={(pct) => nav.updateWorld((w) => setGuideVocal(w, pct))}
+      singersPct={Math.round(world.settings.settings.voice_volume * 100)}
+      onSingersChange={(pct) => nav.updateWorld((w) => setVoiceVolume(w, pct / 100))}
       onTogglePreview={() => setPreviewPlaying((on) => !on)}
       onStopPreview={() => setPreviewPlaying(false)}
       onSlotsPreview={setPreview}
