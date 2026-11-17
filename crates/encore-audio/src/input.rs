@@ -5,7 +5,7 @@ use crossbeam_channel::Sender;
 use encore_core::{PitchDetector, PitchResult};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 
 struct DebugRecordingSession {
@@ -255,16 +255,29 @@ impl MicLiveStatus {
     }
 }
 
+/// Default capacity of each mic's voice send ring, in stereo frames (~170 ms at 48 kHz).
+pub const VOICE_RING_CAPACITY: usize = 8192;
+
+struct VoiceSend {
+    protect: crate::voice::VoiceProtect,
+    ring: Arc<crate::voice::VoiceRing>,
+    /// Reused stereo interleaved buffer pushed into `ring`, so the callback never allocates.
+    stereo_scratch: Vec<f32>,
+}
+
 /// Dedicated per-chunk microphone processor encapsulating gain boost, soft limiting,
-/// sample accumulation, debug voice capture and MPM pitch detection.
+/// sample accumulation, debug voice capture, MPM pitch detection, and optional voice send.
 pub struct MicProcessor {
     sample_rate: u32,
     channels: usize,
     target_channel: u32,
-    mic_gain: f32,
+    /// Shared linear mic gain (f32 bits), updated live when Input level changes.
+    mic_gain: Arc<AtomicU32>,
     pitch_detector: PitchDetector,
     sample_accumulator: Vec<f32>,
-    /// Reused for each chunk's mono signal so the callback does not allocate per buffer.
+    /// Reused for each chunk's pre-gain raw mono signal so the callback does not allocate.
+    raw_mono_scratch: Vec<f32>,
+    /// Reused for each chunk's post-gain mono signal so the callback does not allocate per buffer.
     mono_scratch: Vec<f32>,
     /// Per-hop results for the current chunk, reused so the callback does not allocate.
     hop_results: Vec<Option<PitchResult>>,
@@ -272,6 +285,7 @@ pub struct MicProcessor {
     pitch_enabled: Arc<AtomicBool>,
     live_status: Arc<MicLiveStatus>,
     sample_tap: Arc<parking_lot::RwLock<Option<SampleTapCallback>>>,
+    voice_send: Option<VoiceSend>,
     hop_counter: usize,
     timestamp_enabled: bool,
 }
@@ -329,20 +343,51 @@ impl MicProcessor {
         live_status: Arc<MicLiveStatus>,
         sample_tap: Arc<parking_lot::RwLock<Option<SampleTapCallback>>>,
     ) -> Self {
+        Self::with_voice_send(
+            sample_rate,
+            channels,
+            target_channel,
+            Arc::new(AtomicU32::new(clamp_mic_gain(Some(mic_gain)).to_bits())),
+            pitch_sender,
+            pitch_enabled,
+            live_status,
+            sample_tap,
+            None,
+        )
+    }
+
+    pub fn with_voice_send(
+        sample_rate: u32,
+        channels: usize,
+        target_channel: u32,
+        mic_gain: Arc<AtomicU32>,
+        pitch_sender: Option<Sender<PitchResult>>,
+        pitch_enabled: Arc<AtomicBool>,
+        live_status: Arc<MicLiveStatus>,
+        sample_tap: Arc<parking_lot::RwLock<Option<SampleTapCallback>>>,
+        voice_ring: Option<Arc<crate::voice::VoiceRing>>,
+    ) -> Self {
+        let voice_send = voice_ring.map(|ring| VoiceSend {
+            protect: crate::voice::VoiceProtect::new(sample_rate),
+            ring,
+            stereo_scratch: Vec::with_capacity(Self::WINDOW_SIZE * 4),
+        });
         Self {
+            raw_mono_scratch: Vec::with_capacity(Self::WINDOW_SIZE * 2),
             mono_scratch: Vec::with_capacity(Self::WINDOW_SIZE * 2),
             // Covers chunks up to roughly 15k frames without growing.
             hop_results: Vec::with_capacity(32),
             sample_rate,
             channels: channels.max(1),
             target_channel,
-            mic_gain: clamp_mic_gain(Some(mic_gain)),
+            mic_gain,
             pitch_detector: PitchDetector::new(sample_rate),
             sample_accumulator: Vec::with_capacity(Self::WINDOW_SIZE * 2),
             pitch_sender,
             pitch_enabled,
             live_status,
             sample_tap,
+            voice_send,
             hop_counter: 0,
             timestamp_enabled: false,
         }
@@ -375,7 +420,12 @@ impl MicProcessor {
     }
 
     pub fn mic_gain(&self) -> f32 {
+        f32::from_bits(self.mic_gain.load(Ordering::Relaxed))
+    }
+
+    pub fn set_mic_gain(&self, gain: f32) {
         self.mic_gain
+            .store(clamp_mic_gain(Some(gain)).to_bits(), Ordering::Relaxed);
     }
 
     /// Process an interleaved chunk of audio samples and return any voiced PitchResults.
@@ -391,23 +441,29 @@ impl MicProcessor {
     /// Real-time entry point. Processes an interleaved chunk and returns the result for every hop
     /// (Some if voiced, None if unvoiced). The slice is valid until the next call. Does not allocate.
     pub fn process_block(&mut self, data: &[f32]) -> &[Option<PitchResult>] {
-        // Taken out of self so the closure below can borrow self; put back before returning.
+        // Taken out of self so closures/borrows stay clean; put back before returning.
+        let mut raw_mono = std::mem::take(&mut self.raw_mono_scratch);
         let mut mono_chunk = std::mem::take(&mut self.mono_scratch);
+        raw_mono.clear();
         mono_chunk.clear();
 
-        // Software Mic Gain Boost with C^1 Continuous Soft Limiter
+        let mic_gain = f32::from_bits(self.mic_gain.load(Ordering::Relaxed));
+
+        // Software Mic Gain Boost with C^1 Continuous Soft Limiter (pitch path, bit-identical to before)
         let apply_gain_and_soft_limit = |raw: f32| -> f32 {
-            crate::dsp::soft_clip(raw * self.mic_gain)
+            crate::dsp::soft_clip(raw * mic_gain)
         };
 
         if self.channels == 1 {
             for &sample in data {
+                raw_mono.push(sample);
                 mono_chunk.push(apply_gain_and_soft_limit(sample));
             }
         } else if self.target_channel == 0 {
             // Mixdown of all channels
             for chunk in data.chunks_exact(self.channels) {
                 let sample = chunk.iter().sum::<f32>() / self.channels as f32;
+                raw_mono.push(sample);
                 mono_chunk.push(apply_gain_and_soft_limit(sample));
             }
         } else {
@@ -419,6 +475,7 @@ impl MicProcessor {
                 } else {
                     chunk[0]
                 };
+                raw_mono.push(sample);
                 mono_chunk.push(apply_gain_and_soft_limit(sample));
             }
         }
@@ -450,6 +507,7 @@ impl MicProcessor {
         let sum_sq: f32 = mono_chunk.iter().map(|&s| s * s).sum();
         let chunk_rms = (sum_sq / mono_chunk.len().max(1) as f32).sqrt();
         let mut chunk_voiced = false;
+        let mut pitch_voiced = false;
 
         let do_pitch = self.pitch_enabled.load(Ordering::Relaxed);
         self.hop_results.clear();
@@ -466,6 +524,7 @@ impl MicProcessor {
                     }
                     if res.clarity >= 0.70 && res.rms >= 0.015 {
                         chunk_voiced = true;
+                        pitch_voiced = true;
                     }
                     if let Some(ref sender) = self.pitch_sender {
                         let _ = sender.try_send(res.clone());
@@ -480,7 +539,20 @@ impl MicProcessor {
             chunk_voiced = chunk_rms >= 0.02;
         }
 
+        // Voice send path (doc-35): raw mono -> 100 Hz high-pass -> gate -> mic gain -> lock-free ring.
+        // Never allocates; runs only when a Get Ready or Sing lease attached a voice ring.
+        if let Some(ref mut send) = self.voice_send {
+            send.stereo_scratch.clear();
+            for &raw in &raw_mono {
+                let s = send.protect.process_sample(raw, pitch_voiced) * mic_gain;
+                send.stereo_scratch.push(s);
+                send.stereo_scratch.push(s);
+            }
+            send.ring.push(&send.stereo_scratch);
+        }
+
         self.live_status.set(chunk_rms, chunk_voiced);
+        self.raw_mono_scratch = raw_mono;
         self.mono_scratch = mono_chunk;
         &self.hop_results
     }
@@ -620,6 +692,11 @@ pub struct MicPitchStream {
     pitch_enabled: Arc<AtomicBool>,
     live_status: Arc<MicLiveStatus>,
     sample_tap: Arc<parking_lot::RwLock<Option<SampleTapCallback>>>,
+    mic_gain: Arc<AtomicU32>,
+    sample_rate: u32,
+    input_latency_ms: Arc<AtomicU64>,
+    voice_ring: Option<Arc<crate::voice::VoiceRing>>,
+    voice_target_fill: usize,
     _thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -644,6 +721,27 @@ impl MicPitchStream {
 
     pub fn is_pitch_enabled(&self) -> bool {
         self.pitch_enabled.load(Ordering::SeqCst)
+    }
+
+    pub fn set_gain(&self, gain: f32) {
+        self.mic_gain
+            .store(clamp_mic_gain(Some(gain)).to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    /// Measured or buffer-derived input latency in ms.
+    pub fn input_latency_ms(&self) -> f64 {
+        f64::from_bits(self.input_latency_ms.load(Ordering::Relaxed))
+    }
+
+    /// Returns the voice send ring and its target fill (in frames) when opened with voice send on.
+    pub fn voice_ring(&self) -> Option<(Arc<crate::voice::VoiceRing>, usize)> {
+        self.voice_ring
+            .as_ref()
+            .map(|r| (Arc::clone(r), self.voice_target_fill))
     }
 
     pub fn get_live_level(&self) -> (f32, bool) {
@@ -745,6 +843,7 @@ fn start_fake_mic_stream_internal(
     pitch_enabled: Arc<AtomicBool>,
     live_status: Arc<MicLiveStatus>,
     pitch_sender: Option<Sender<PitchResult>>,
+    voice_send: bool,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let p = std::path::Path::new(path);
     let resolved = if p.is_absolute() || p.exists() {
@@ -768,27 +867,33 @@ fn start_fake_mic_stream_internal(
     }
 
     let target_channel = channel.unwrap_or(0);
-    let mic_gain = clamp_mic_gain(gain);
+    let mic_gain = Arc::new(AtomicU32::new(clamp_mic_gain(gain).to_bits()));
     let sample_tap = Arc::new(parking_lot::RwLock::new(None));
+    let voice_ring = voice_send.then(|| Arc::new(crate::voice::VoiceRing::new(VOICE_RING_CAPACITY)));
 
-    let mut processor = MicProcessor::with_options_and_tap(
+    // 10 ms chunks: frames = round(sample_rate * 0.010)
+    let chunk_frames = ((sample_rate as f32) * 0.010).round().max(1.0) as usize;
+    let chunk_samples_len = chunk_frames * channels;
+    let voice_target_fill = chunk_frames.clamp(256, 1024);
+    let input_latency_ms = Arc::new(AtomicU64::new(
+        ((chunk_frames as f64 / sample_rate as f64) * 1000.0).to_bits(),
+    ));
+
+    let mut processor = MicProcessor::with_voice_send(
         sample_rate,
         channels,
         target_channel,
-        mic_gain,
+        Arc::clone(&mic_gain),
         pitch_sender,
         pitch_enabled.clone(),
         live_status.clone(),
         sample_tap.clone(),
+        voice_ring.clone(),
     );
 
     let running = Arc::new(AtomicBool::new(true));
     let running_clone = running.clone();
     let mut room = make_fake_room(sample_rate);
-
-    // 10 ms chunks: frames = round(sample_rate * 0.010)
-    let chunk_frames = ((sample_rate as f32) * 0.010).round().max(1.0) as usize;
-    let chunk_samples_len = chunk_frames * channels;
 
     let thread = std::thread::spawn(move || {
         let chunk_duration = std::time::Duration::from_millis(10);
@@ -884,6 +989,11 @@ fn start_fake_mic_stream_internal(
         pitch_enabled,
         live_status,
         sample_tap,
+        mic_gain,
+        sample_rate,
+        input_latency_ms,
+        voice_ring,
+        voice_target_fill,
         _thread: Some(thread),
     })
 }
@@ -895,6 +1005,7 @@ fn start_fake_replay_stream_internal(
     pitch_enabled: Arc<AtomicBool>,
     live_status: Arc<MicLiveStatus>,
     pitch_sender: Option<Sender<PitchResult>>,
+    voice_send: bool,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let spec = path.strip_prefix("replay:").unwrap_or(path);
     let mut parts = spec.split(':');
@@ -904,18 +1015,25 @@ fn start_fake_replay_stream_internal(
     let sample_rate = 48000;
     let channels = 1;
     let target_channel = channel.unwrap_or(0);
-    let mic_gain = clamp_mic_gain(gain);
+    let mic_gain = Arc::new(AtomicU32::new(clamp_mic_gain(gain).to_bits()));
     let sample_tap = Arc::new(parking_lot::RwLock::new(None));
+    let voice_ring = voice_send.then(|| Arc::new(crate::voice::VoiceRing::new(VOICE_RING_CAPACITY)));
+    let chunk_frames = (sample_rate as f64 * 0.010).round() as usize; // 10ms = 480 frames
+    let voice_target_fill = chunk_frames.clamp(256, 1024);
+    let input_latency_ms = Arc::new(AtomicU64::new(
+        ((chunk_frames as f64 / sample_rate as f64) * 1000.0).to_bits(),
+    ));
 
-    let mut processor = MicProcessor::with_options_and_tap(
+    let mut processor = MicProcessor::with_voice_send(
         sample_rate,
         channels,
         target_channel,
-        mic_gain,
+        Arc::clone(&mic_gain),
         pitch_sender,
         pitch_enabled.clone(),
         live_status.clone(),
         sample_tap.clone(),
+        voice_ring.clone(),
     );
 
     let running = Arc::new(AtomicBool::new(true));
@@ -978,6 +1096,11 @@ fn start_fake_replay_stream_internal(
         pitch_enabled,
         live_status,
         sample_tap,
+        mic_gain,
+        sample_rate,
+        input_latency_ms,
+        voice_ring,
+        voice_target_fill,
         _thread: Some(thread),
     })
 }
@@ -989,6 +1112,7 @@ fn start_cpal_input_stream_internal(
     pitch_enabled: Arc<AtomicBool>,
     live_status: Arc<MicLiveStatus>,
     pitch_sender: Option<Sender<PitchResult>>,
+    voice_send: bool,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let default_config = device.default_input_config().or_else(|_| {
         device
@@ -1007,26 +1131,32 @@ fn start_cpal_input_stream_internal(
     let running = Arc::new(AtomicBool::new(true));
     let running_clone = running.clone();
 
-    let (ready_tx, ready_rx) = crossbeam_channel::bounded::<Result<(), String>>(1);
+    let (ready_tx, ready_rx) = crossbeam_channel::bounded::<Result<usize, String>>(1);
 
     let pitch_enabled_clone = pitch_enabled.clone();
     let live_status_clone = live_status.clone();
     let sample_tap = Arc::new(parking_lot::RwLock::new(None));
     let sample_tap_clone = sample_tap.clone();
+    let mic_gain = Arc::new(AtomicU32::new(clamp_mic_gain(gain).to_bits()));
+    let mic_gain_clone = Arc::clone(&mic_gain);
+    let voice_ring = voice_send.then(|| Arc::new(crate::voice::VoiceRing::new(VOICE_RING_CAPACITY)));
+    let voice_ring_clone = voice_ring.clone();
+    let input_latency_ms = Arc::new(AtomicU64::new(0f64.to_bits()));
+    let input_latency_clone = Arc::clone(&input_latency_ms);
 
     let thread = std::thread::spawn(move || {
-        let mic_gain = clamp_mic_gain(gain);
         // A refused buffer size consumes the callback it was built with, so each attempt gets a fresh processor.
         let make_processor = || {
-            MicProcessor::with_options_and_tap(
+            MicProcessor::with_voice_send(
                 sample_rate,
                 channels,
                 target_channel,
-                mic_gain,
+                Arc::clone(&mic_gain_clone),
                 pitch_sender.clone(),
                 pitch_enabled_clone.clone(),
                 live_status_clone.clone(),
                 sample_tap_clone.clone(),
+                voice_ring_clone.clone(),
             )
         };
 
@@ -1036,12 +1166,24 @@ fn start_cpal_input_stream_internal(
             let mut processor = make_processor();
             let stream_config = StreamConfig { buffer_size: size, ..config.clone() };
             let thread_running = running_clone.clone();
+            let lat_atomic = Arc::clone(&input_latency_clone);
             let res = device.build_input_stream(
                 stream_config,
-                move |data: &[f32], _: &cpal::InputCallbackInfo| {
+                move |data: &[f32], info: &cpal::InputCallbackInfo| {
                     if !thread_running.load(Ordering::Relaxed) {
                         return;
                     }
+                    let frames = data.len() / channels.max(1);
+                    let buf_ms = (frames as f64 / sample_rate as f64) * 1000.0;
+                    let ts = info.timestamp();
+                    let ts_ms = ts.callback.duration_since(ts.capture).as_secs_f64() * 1000.0;
+                    // Guard against bogus backend timestamps (> 200 ms) while keeping real CoreAudio/WASAPI latency.
+                    let measured_ms = if ts_ms.is_finite() && ts_ms > 0.0 && ts_ms < 200.0 {
+                        ts_ms.max(buf_ms)
+                    } else {
+                        buf_ms
+                    };
+                    lat_atomic.store(measured_ms.to_bits(), Ordering::Relaxed);
                     processor.process_block(data);
                 },
                 |err| {
@@ -1051,8 +1193,14 @@ fn start_cpal_input_stream_internal(
             );
             match res {
                 Ok(stream) => {
+                    let block_frames = match size {
+                        cpal::BufferSize::Fixed(n) => n as usize,
+                        cpal::BufferSize::Default => 256,
+                    };
+                    let init_ms = (block_frames as f64 / sample_rate as f64) * 1000.0;
+                    input_latency_clone.store(init_ms.to_bits(), Ordering::Relaxed);
                     tracing::info!("mic input stream built with buffer size {:?}", size);
-                    built = Some(stream);
+                    built = Some((stream, block_frames));
                     break;
                 }
                 Err(e) => {
@@ -1063,17 +1211,17 @@ fn start_cpal_input_stream_internal(
         }
         // The candidate list always ends with the device default, so an error was recorded when nothing built.
         let stream_result = match built {
-            Some(stream) => Ok(stream),
+            Some(pair) => Ok(pair),
             None => Err(last_err.expect("buffer size candidates are never empty")),
         };
 
         match stream_result {
-            Ok(stream) => {
+            Ok((stream, block_frames)) => {
                 if let Err(e) = stream.play() {
                     let _ = ready_tx.send(Err(e.to_string()));
                     return;
                 }
-                let _ = ready_tx.send(Ok(()));
+                let _ = ready_tx.send(Ok(block_frames));
 
                 while running_clone.load(Ordering::Relaxed) {
                     std::thread::sleep(std::time::Duration::from_millis(50));
@@ -1086,13 +1234,21 @@ fn start_cpal_input_stream_internal(
     });
 
     match ready_rx.recv() {
-        Ok(Ok(())) => Ok(MicPitchStream {
-            running,
-            pitch_enabled,
-            live_status,
-            sample_tap,
-            _thread: Some(thread),
-        }),
+        Ok(Ok(block_frames)) => {
+            let voice_target_fill = (block_frames * 2).clamp(256, 1024);
+            Ok(MicPitchStream {
+                running,
+                pitch_enabled,
+                live_status,
+                sample_tap,
+                mic_gain,
+                sample_rate,
+                input_latency_ms,
+                voice_ring,
+                voice_target_fill,
+                _thread: Some(thread),
+            })
+        }
         Ok(Err(err)) => Err(anyhow::anyhow!("Failed to start microphone: {}", err)),
         Err(_) => Err(anyhow::anyhow!("Audio thread initialization failed")),
     }
@@ -1104,6 +1260,17 @@ pub fn start_mic_stream_with_options(
     gain: Option<f32>,
     pitch_enabled: bool,
     pitch_sender: Option<Sender<PitchResult>>,
+) -> Result<MicPitchStream, anyhow::Error> {
+    start_mic_stream_full(device_id, channel, gain, pitch_enabled, pitch_sender, false)
+}
+
+pub fn start_mic_stream_full(
+    device_id: Option<&str>,
+    channel: Option<u32>,
+    gain: Option<f32>,
+    pitch_enabled: bool,
+    pitch_sender: Option<Sender<PitchResult>>,
+    voice_send: bool,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let fake_mics = get_fake_mic_specs();
     let pitch_enabled_arc = Arc::new(AtomicBool::new(pitch_enabled));
@@ -1121,6 +1288,7 @@ pub fn start_mic_stream_with_options(
                         pitch_enabled_arc,
                         live_status_arc,
                         pitch_sender,
+                        voice_send,
                     );
                 }
                 tracing::info!("Starting fake mic tracking for device '{}' with source '{}'", fake.id, fake.path);
@@ -1131,6 +1299,7 @@ pub fn start_mic_stream_with_options(
                     pitch_enabled_arc,
                     live_status_arc,
                     pitch_sender,
+                    voice_send,
                 );
             } else {
                 return Err(anyhow::anyhow!("Fake input device '{}' not found", target_id));
@@ -1152,6 +1321,7 @@ pub fn start_mic_stream_with_options(
             pitch_enabled_arc,
             live_status_arc,
             pitch_sender,
+            voice_send,
         );
     }
 
@@ -1168,6 +1338,7 @@ pub fn start_mic_stream_with_options(
                 pitch_enabled_arc,
                 live_status_arc,
                 pitch_sender,
+                voice_send,
             );
         }
         tracing::info!("Using default fake mic '{}' ({})", fake.id, fake.path);
@@ -1178,6 +1349,7 @@ pub fn start_mic_stream_with_options(
             pitch_enabled_arc,
             live_status_arc,
             pitch_sender,
+            voice_send,
         );
     }
 
@@ -1193,6 +1365,7 @@ pub fn start_mic_stream_with_options(
         pitch_enabled_arc,
         live_status_arc,
         pitch_sender,
+        voice_send,
     )
 }
 

@@ -47,6 +47,16 @@ impl VoiceSlot {
     }
 }
 
+/// Pre-built voice slot constructed outside `mixer_state`'s lock so the audio callback is never
+/// stalled while building a `DriftResampler` (bd-p2.36.7).
+pub struct PreparedVoiceSlot {
+    ring: Arc<VoiceRing>,
+    resampler: DriftResampler,
+    mic_rate: u32,
+    target_fill: usize,
+    out_rate: u32,
+}
+
 pub struct VoiceBus {
     slots: [VoiceSlot; MAX_VOICE_SLOTS],
     /// Bus gain: follows the voice volume, and goes to zero while the output latency is too high.
@@ -56,6 +66,10 @@ pub struct VoiceBus {
     scratch: Vec<f32>,
     /// The summed bus, interleaved stereo, valid for the frames of the last `render_block`.
     pub mix: Vec<f32>,
+    /// Post-gain RMS of the latest rendered window (used by `app_state` / harness checks).
+    level_rms: f32,
+    /// Previous block's `(sum_sq, sample_count)` for combining two short (< 256-frame) blocks.
+    prev_block_energy: (f64, usize),
 }
 
 impl VoiceBus {
@@ -66,6 +80,8 @@ impl VoiceBus {
             rate,
             scratch: vec![0.0; SCRATCH_FRAMES * 2],
             mix: vec![0.0; SCRATCH_FRAMES * 2],
+            level_rms: 0.0,
+            prev_block_energy: (0.0, 0),
         }
     }
 
@@ -74,20 +90,59 @@ impl VoiceBus {
         self.slots.iter().filter(|s| s.live).count()
     }
 
+    /// Latest post-gain RMS level on the voice bus (0.0 when silent).
+    pub fn level_rms(&self) -> f32 {
+        self.level_rms
+    }
+
+    /// Latest post-gain level on the voice bus in dBFS, clamped to a finite floor of −120 dBFS.
+    pub fn level_dbfs(&self) -> f32 {
+        20.0 * self.level_rms.max(1e-6).log10()
+    }
+
+    /// Builds a voice slot outside any engine lock so `attach_prepared` only has to swap it in.
+    pub fn prepare_slot(
+        ring: Arc<VoiceRing>,
+        mic_rate: u32,
+        target_fill: usize,
+        out_rate: u32,
+    ) -> PreparedVoiceSlot {
+        PreparedVoiceSlot {
+            ring,
+            resampler: DriftResampler::new(mic_rate, out_rate, target_fill),
+            mic_rate,
+            target_fill,
+            out_rate,
+        }
+    }
+
+    /// Swaps a pre-built slot into the first free entry and starts its 20 ms fade-in.
+    /// Returns the slot index and any displaced old `VoiceRing` so the caller can drop it after
+    /// releasing `mixer_state`'s lock, or `Err(prepared)` when all eight slots are in use.
+    pub fn attach_prepared(
+        &mut self,
+        prepared: PreparedVoiceSlot,
+    ) -> Result<(usize, Option<Arc<VoiceRing>>), PreparedVoiceSlot> {
+        let Some(index) = self.slots.iter().position(|s| !s.live) else {
+            return Err(prepared);
+        };
+        let slot = &mut self.slots[index];
+        let old_ring = slot.ring.replace(prepared.ring);
+        slot.resampler = Some(prepared.resampler);
+        slot.mic_rate = prepared.mic_rate;
+        slot.target_fill = prepared.target_fill;
+        slot.gain = Ramp::new(0.0);
+        slot.gain.set_target(1.0, fade_frames(prepared.out_rate));
+        slot.live = true;
+        slot.detaching = false;
+        Ok((index, old_ring))
+    }
+
     /// Puts `ring` (written at `mic_rate`) into a free slot and fades it in over 20 ms. Returns the
     /// slot index, or `None` when all eight are in use. Runs off the callback.
     pub fn attach(&mut self, ring: Arc<VoiceRing>, mic_rate: u32, target_fill: usize, out_rate: u32) -> Option<usize> {
-        let index = self.slots.iter().position(|s| !s.live)?;
-        let slot = &mut self.slots[index];
-        slot.ring = Some(ring);
-        slot.resampler = Some(DriftResampler::new(mic_rate, out_rate, target_fill));
-        slot.mic_rate = mic_rate;
-        slot.target_fill = target_fill;
-        slot.gain = Ramp::new(0.0);
-        slot.gain.set_target(1.0, fade_frames(out_rate));
-        slot.live = true;
-        slot.detaching = false;
-        Some(index)
+        let prepared = Self::prepare_slot(ring, mic_rate, target_fill, out_rate);
+        self.attach_prepared(prepared).ok().map(|(idx, _old)| idx)
     }
 
     /// Fades slot `index` out over 20 ms; it stops being summed once the fade ends.
@@ -137,10 +192,27 @@ impl VoiceBus {
                 slot.detaching = false;
             }
         }
+        let mut sum_sq = 0.0f64;
         for i in 0..frames {
             let g = self.gain.next();
-            mix[2 * i] *= g;
-            mix[2 * i + 1] *= g;
+            let l = mix[2 * i] * g;
+            let r = mix[2 * i + 1] * g;
+            mix[2 * i] = l;
+            mix[2 * i + 1] = r;
+            sum_sq += (l as f64) * (l as f64) + (r as f64) * (r as f64);
+        }
+        let count = frames * 2;
+        if sum_sq == 0.0 && self.gain.value() == 0.0 {
+            self.level_rms = 0.0;
+            self.prev_block_energy = (0.0, 0);
+        } else if frames < 256 {
+            let (prev_sq, prev_n) = self.prev_block_energy;
+            let total_n = (count + prev_n).max(1);
+            self.level_rms = ((sum_sq + prev_sq) / total_n as f64).sqrt() as f32;
+            self.prev_block_energy = (sum_sq, count);
+        } else {
+            self.level_rms = (sum_sq / count.max(1) as f64).sqrt() as f32;
+            self.prev_block_energy = (sum_sq, count);
         }
     }
 }

@@ -186,6 +186,8 @@ pub enum MicListenMode {
 pub struct MicListenRequest {
     pub mics: MicListenTarget,
     pub mode: MicListenMode,
+    #[serde(default)]
+    pub voice: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -193,6 +195,7 @@ pub struct Lease {
     pub id: String,
     pub target: MicListenTarget,
     pub mode: MicListenMode,
+    pub voice: bool,
     pub created_at: std::time::Instant,
 }
 
@@ -357,6 +360,8 @@ pub fn match_mics_to_devices(
 struct ActiveStream {
     stream: MicPitchStream,
     mode: MicListenMode,
+    voice_active: bool,
+    voice_slot: Option<usize>,
     device_id: String,
     channel: u32,
     mic_number: Option<u32>,
@@ -372,18 +377,20 @@ struct RegistryInner {
 
 pub struct MicRegistry {
     store: Store,
+    audio_engine: parking_lot::RwLock<Option<Arc<encore_audio::AudioEngine>>>,
     app_handle: Arc<parking_lot::RwLock<Option<AppHandle>>>,
     inner: Arc<parking_lot::Mutex<RegistryInner>>,
     pitch_callback: Arc<parking_lot::RwLock<Option<Arc<dyn Fn(u32, &PitchResult) + Send + Sync>>>>,
 }
 
 impl MicRegistry {
-    pub fn new(store: Store) -> Arc<Self> {
+    pub fn new(store: Store, audio_engine: Option<Arc<encore_audio::AudioEngine>>) -> Arc<Self> {
         let initial_configured = store.list_mics().unwrap_or_default();
         let initial_devices = encore_audio::list_input_devices().unwrap_or_default();
 
         let registry = Arc::new(Self {
             store,
+            audio_engine: parking_lot::RwLock::new(audio_engine),
             app_handle: Arc::new(parking_lot::RwLock::new(None)),
             inner: Arc::new(parking_lot::Mutex::new(RegistryInner {
                 configured: initial_configured,
@@ -400,6 +407,10 @@ impl MicRegistry {
         registry
     }
 
+    pub fn set_audio_engine(&self, engine: Arc<encore_audio::AudioEngine>) {
+        *self.audio_engine.write() = Some(engine);
+    }
+
     pub fn set_pitch_callback(&self, callback: Option<Arc<dyn Fn(u32, &PitchResult) + Send + Sync>>) {
         *self.pitch_callback.write() = callback;
     }
@@ -414,6 +425,18 @@ impl MicRegistry {
         let inner = self.inner.lock();
         let rec = inner.configured.iter().find(|m| m.number == mic_number)?;
         self.store.get_device_latency(&rec.device_id).ok().flatten()
+    }
+
+    pub fn get_stream_input_latency(&self, mic_number: u32) -> Option<f64> {
+        let inner = self.inner.lock();
+        inner
+            .streams
+            .values()
+            .find(|s| s.mic_number == Some(mic_number))
+            .map(|s| s.stream.input_latency_ms())
+            .or_else(|| {
+                inner.streams.values().next().map(|s| s.stream.input_latency_ms())
+            })
     }
 
     pub fn set_app_handle(&self, handle: AppHandle) {
@@ -616,6 +639,11 @@ impl MicRegistry {
             if let Some(m) = inner.configured.iter_mut().find(|m| m.number == number) {
                 m.gain = gain;
             }
+            for active in inner.streams.values_mut() {
+                if active.mic_number == Some(number) {
+                    active.stream.set_gain(gain as f32);
+                }
+            }
         }
 
         self.sync_streams();
@@ -671,6 +699,11 @@ impl MicRegistry {
             inner.configured = updated;
             // Stop streams temporarily so sync_streams can rebind them to the new mic numbers
             for (_, s) in inner.streams.drain() {
+                if let Some(slot) = s.voice_slot {
+                    if let Some(ref engine) = *self.audio_engine.read() {
+                        engine.detach_voice(slot);
+                    }
+                }
                 s.stream.stop();
             }
         }
@@ -685,6 +718,7 @@ impl MicRegistry {
             id: lease_id.clone(),
             target: request.mics,
             mode: request.mode,
+            voice: request.voice,
             created_at: std::time::Instant::now(),
         };
 
@@ -849,8 +883,8 @@ impl MicRegistry {
         };
 
         // Determine all inputs desired by active leases
-        // Map from (device_id, channel) -> (Option<mic_number>, gain, effective_mode)
-        let mut desired: HashMap<(String, u32), (Option<u32>, f32, MicListenMode)> = HashMap::new();
+        // Map from (device_id, channel) -> (Option<mic_number>, gain, effective_mode, voice_active)
+        let mut desired: HashMap<(String, u32), (Option<u32>, f32, MicListenMode, bool)> = HashMap::new();
 
         for lease in &leases {
             match &lease.target {
@@ -860,9 +894,12 @@ impl MicRegistry {
                             let key = (rm.device_id.clone(), rm.channel);
                             let entry = desired
                                 .entry(key)
-                                .or_insert((Some(rm.number), rm.gain as f32, lease.mode));
+                                .or_insert((Some(rm.number), rm.gain as f32, lease.mode, lease.voice));
                             if lease.mode == MicListenMode::Pitch {
                                 entry.2 = MicListenMode::Pitch;
+                            }
+                            if lease.voice {
+                                entry.3 = true;
                             }
                         }
                     }
@@ -873,9 +910,12 @@ impl MicRegistry {
                             let key = (rm.device_id.clone(), rm.channel);
                             let entry = desired
                                 .entry(key)
-                                .or_insert((Some(rm.number), rm.gain as f32, lease.mode));
+                                .or_insert((Some(rm.number), rm.gain as f32, lease.mode, lease.voice));
                             if lease.mode == MicListenMode::Pitch {
                                 entry.2 = MicListenMode::Pitch;
+                            }
+                            if lease.voice {
+                                entry.3 = true;
                             }
                         }
                     }
@@ -890,9 +930,12 @@ impl MicRegistry {
                         });
                         let mic_num = mic_info.map(|m| m.number);
                         let gain = mic_info.map_or(1.0f32, |m| m.gain as f32);
-                        let entry = desired.entry(key).or_insert((mic_num, gain, lease.mode));
+                        let entry = desired.entry(key).or_insert((mic_num, gain, lease.mode, lease.voice));
                         if lease.mode == MicListenMode::Pitch {
                             entry.2 = MicListenMode::Pitch;
+                        }
+                        if lease.voice {
+                            entry.3 = true;
                         }
                     }
                 }
@@ -906,11 +949,11 @@ impl MicRegistry {
         {
             let mut inner = self.inner.lock();
 
-            // Check existing streams: stop unneeded ones or if mode changed
+            // Check existing streams: stop unneeded ones or if mode or voice changed
             for (key, active) in inner.streams.iter_mut() {
-                if let Some(&(mic_num, _, desired_mode)) = desired.get(key) {
+                if let Some(&(mic_num, _, desired_mode, desired_voice)) = desired.get(key) {
                     active.mic_number = mic_num;
-                    if active.mode != desired_mode {
+                    if active.mode != desired_mode || active.voice_active != desired_voice {
                         to_stop.push(key.clone());
                     }
                 } else {
@@ -919,25 +962,33 @@ impl MicRegistry {
             }
 
             // Check desired inputs: start missing ones or restarted ones
-            for (key, &(mic_num, gain, mode)) in &desired {
+            for (key, &(mic_num, gain, mode, voice)) in &desired {
                 if !inner.streams.contains_key(key) || to_stop.contains(key) {
-                    to_start.push((key.clone(), mic_num, gain, mode));
+                    to_start.push((key.clone(), mic_num, gain, mode, voice));
                 }
             }
         }
 
         // Apply stream stops
         for key in to_stop {
-            let mut inner = self.inner.lock();
-            if let Some(s) = inner.streams.remove(&key) {
+            let removed = {
+                let mut inner = self.inner.lock();
+                inner.streams.remove(&key)
+            };
+            if let Some(s) = removed {
+                if let Some(slot) = s.voice_slot {
+                    if let Some(ref engine) = *self.audio_engine.read() {
+                        engine.detach_voice(slot);
+                    }
+                }
                 s.stream.stop();
             }
         }
 
         // Apply stream starts
-        for ((device_id, channel), mic_num_opt, gain, mode) in to_start {
+        for ((device_id, channel), mic_num_opt, gain, mode, voice_active) in to_start {
             let (tx, rx) = crossbeam_channel::unbounded::<PitchResult>();
-            let stream_res = encore_audio::start_mic_stream_with_options(
+            let stream_res = encore_audio::start_mic_stream_full(
                 Some(&device_id),
                 Some(channel),
                 Some(gain),
@@ -947,10 +998,23 @@ impl MicRegistry {
                 } else {
                     None
                 },
+                voice_active,
             );
 
             match stream_res {
                 Ok(stream) => {
+                    let mut voice_slot = None;
+                    if voice_active {
+                        if let Some((ring, target_fill)) = stream.voice_ring() {
+                            if let Some(ref engine) = *self.audio_engine.read() {
+                                voice_slot = engine.attach_voice(ring, stream.sample_rate(), target_fill);
+                                if voice_slot.is_none() {
+                                    tracing::warn!("Failed to attach voice to audio engine (no free slots)");
+                                }
+                            }
+                        }
+                    }
+
                     if mode == MicListenMode::Pitch {
                         let app_opt = self.app_handle.read().clone();
                         let pitch_cb_holder = Arc::clone(&self.pitch_callback);
@@ -979,6 +1043,8 @@ impl MicRegistry {
                         ActiveStream {
                             stream,
                             mode,
+                            voice_active,
+                            voice_slot,
                             device_id,
                             channel,
                             mic_number: mic_num_opt,
@@ -1352,7 +1418,7 @@ mod tests {
     #[test]
     fn test_mic_gain_bounds_enforced() {
         let store = Store::open_in_memory().unwrap();
-        let registry = MicRegistry::new(store);
+        let registry = MicRegistry::new(store, None);
         registry.update_devices(vec![AudioDeviceInfo {
             id: "dev-1".to_string(),
             name: "Mic 1".to_string(),
@@ -1392,7 +1458,7 @@ mod tests {
     #[test]
     fn test_mic_color_uniqueness_and_defaulting() {
         let store = Store::open_in_memory().unwrap();
-        let registry = MicRegistry::new(store);
+        let registry = MicRegistry::new(store, None);
         registry.update_devices(vec![
             AudioDeviceInfo {
                 id: "dev-1".to_string(),
@@ -1445,7 +1511,7 @@ mod tests {
     #[test]
     fn test_mic_set_input_moves_input_and_refuses_conflict() {
         let store = Store::open_in_memory().unwrap();
-        let registry = MicRegistry::new(store);
+        let registry = MicRegistry::new(store, None);
         registry.update_devices(vec![
             AudioDeviceInfo {
                 id: "dev-1".to_string(),
@@ -1504,7 +1570,7 @@ mod tests {
     #[test]
     fn test_device_set_latency_calibrated_flag() {
         let store = Store::open_in_memory().unwrap();
-        let registry = MicRegistry::new(store);
+        let registry = MicRegistry::new(store, None);
         registry.update_devices(vec![AudioDeviceInfo {
             id: "dev-1".to_string(),
             name: "Mic 1".to_string(),
@@ -1579,7 +1645,7 @@ mod tests {
     #[test]
     fn test_free_inputs_lease_lifecycle_and_active_mics() {
         let store = Store::open_in_memory().unwrap();
-        let registry = MicRegistry::new(store);
+        let registry = MicRegistry::new(store, None);
 
         // Initially no active streams
         assert!(registry.active_mic_numbers().is_empty());
@@ -1603,6 +1669,7 @@ mod tests {
             .listen(MicListenRequest {
                 mics: MicListenTarget::FreeInputs(free_inputs.clone()),
                 mode: MicListenMode::Level,
+                voice: false,
             })
             .unwrap();
 

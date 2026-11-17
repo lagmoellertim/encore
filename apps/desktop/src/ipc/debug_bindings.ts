@@ -173,8 +173,12 @@ export type Value = null | boolean | number | string | Value[] | { [key in strin
 export type VoiceBusState = {
 	/**  Voice slots summed into the bus, including ones still fading out. */
 	live_slots: number,
-	/**  The voice gain the bus is set to, before any latency mute. */
+	/**  The voice gain the bus is set to, before any latency or pause mute. */
 	gain: number,
+	/**  Post-gain linear RMS level of the voice bus (0.0 when silent). */
+	level_rms: number,
+	/**  Post-gain level of the voice bus in dBFS (clamped to −120.0 when silent). */
+	level_dbfs: number,
 	/**  Why the bus is silent although its gain is set, if it is. */
 	muted_reason: string | null,
 };

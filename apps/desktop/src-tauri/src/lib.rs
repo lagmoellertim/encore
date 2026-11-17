@@ -123,8 +123,9 @@ pub fn run() {
         .expect("error initializing AudioEngine");
     audio_engine.set_ui_sound_config(Some(encore_audio::volume_to_gain(initial_settings.ui_sfx_volume)));
     audio_engine.set_music_gain(encore_audio::volume_to_gain(initial_settings.music_volume));
+    audio_engine.set_voice_gain(encore_audio::volume_to_gain(initial_settings.voice_volume));
 
-    let mic_registry = mics::MicRegistry::new(store.clone());
+    let mic_registry = mics::MicRegistry::new(store.clone(), Some(Arc::clone(&audio_engine)));
 
     let reg_watcher = Arc::clone(&mic_registry);
     audio_engine.on_input_devices_changed(move |devs| {
