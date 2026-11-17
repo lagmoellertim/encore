@@ -8,6 +8,7 @@ pub mod mics;
 pub mod paths;
 pub mod singing;
 pub mod state;
+pub mod stems;
 pub mod window;
 
 pub use error::AppError;
@@ -115,6 +116,17 @@ pub fn run() {
         plugin_paths.cache_root.clone(),
     ));
 
+    let models_dir = data_dir.join("models");
+    let stems_cache_dir = cache_dir.join("stems");
+    let stems_catalog = encore_stems::Catalog::embedded().expect("embedded stems catalog must parse");
+    let model_store = Arc::new(encore_stems::ModelStore::new(models_dir, stems_catalog));
+    let stems_service = Arc::new(stems::StemsService::new(
+        store.clone(),
+        Arc::clone(&model_store),
+        stems_cache_dir,
+        Arc::new(stems::SystemPowerMonitor),
+    ));
+
     let initial_settings = store.get_settings().unwrap_or_default();
 
     let initial_paths = commands::library::load_saved_library_paths(&store);
@@ -142,6 +154,7 @@ pub fn run() {
         plugin_host: Arc::clone(&plugin_host),
         source_manager: Arc::clone(&source_manager),
         download_manager: Arc::clone(&download_manager),
+        stems_service: Arc::clone(&stems_service),
         store_songs_cache: Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new())),
     };
     let mut plugin_changes = plugin_host.subscribe_changes();
@@ -314,9 +327,11 @@ pub fn run() {
 
     window::configure_app(&mut app, is_headless);
     let quit_host = Arc::clone(&plugin_host);
+    let quit_stems = Arc::clone(&stems_service);
     app.run(move |_app_handle, event| {
         if let tauri::RunEvent::Exit = event {
-            tracing::info!("App exit detected, stopping all plugins");
+            tracing::info!("App exit detected, stopping stems worker and plugins");
+            quit_stems.shutdown();
             let host = Arc::clone(&quit_host);
             tauri::async_runtime::block_on(async move {
                 host.stop_all().await;

@@ -7,6 +7,11 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 
+[features]
+default = []
+# Test and dev-harness fake model family (never enabled in release builds).
+fake-model = ["encore-stems/fake-model"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -18,6 +23,8 @@ encore-core = { path = "../../../crates/encore-core" }
 encore-audio = { path = "../../../crates/encore-audio" }
 encore-store = { path = "../../../crates/encore-store" }
 encore-plugins = { path = "../../../crates/encore-plugins" }
+encore-stems = { path = "../../../crates/encore-stems" }
+starship-battery = "0.12"
 parking_lot = "0.12"
 uuid = { version = "1", features = ["v4"] }
 dirs = "6.0"
@@ -36,3 +43,7 @@ tauri-plugin-wdio-webdriver = "1"
 tauri-specta = { workspace = true }
 specta = { workspace = true }
 specta-typescript = { workspace = true }
+
+[dev-dependencies]
+encore-stems = { path = "../../../crates/encore-stems", features = ["fake-model"] }
+tempfile = "3"
