@@ -90,6 +90,16 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::store::downloads_remove,
             commands::store::downloads_clear_finished,
             commands::store::downloads_list,
+            commands::stems::stems_overview,
+            commands::stems::stems_download_model,
+            commands::stems::stems_cancel_model,
+            commands::stems::stems_remove_model,
+            commands::stems::stems_use_model,
+            commands::stems::stems_test_speed,
+            commands::stems::stems_split_song,
+            commands::stems::stems_song_state,
+            commands::stems::stems_resplit,
+            commands::stems::stems_remove_generated,
         ])
         .events(tauri_specta::collect_events![
             crate::mics::MicPitchEvent,
@@ -111,6 +121,8 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::store::StoreCoversEvent,
             commands::store::DownloadsChangedEvent,
             commands::store::SongAddedEvent,
+            commands::stems::StemsOverview,
+            commands::stems::StemsSongChangedEvent,
         ])
 }
 

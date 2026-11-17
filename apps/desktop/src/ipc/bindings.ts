@@ -93,6 +93,16 @@ export const commands = {
 	downloadsRemove: (id: string) => typedError<boolean, AppError>(__TAURI_INVOKE("downloads_remove", { id })),
 	downloadsClearFinished: () => typedError<null, AppError>(__TAURI_INVOKE("downloads_clear_finished")),
 	downloadsList: () => typedError<DownloadJob[], AppError>(__TAURI_INVOKE("downloads_list")),
+	stemsOverview: () => typedError<StemsOverview, AppError>(__TAURI_INVOKE("stems_overview")),
+	stemsDownloadModel: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("stems_download_model", { id })),
+	stemsCancelModel: (id: string) => typedError<boolean, AppError>(__TAURI_INVOKE("stems_cancel_model", { id })),
+	stemsRemoveModel: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("stems_remove_model", { id })),
+	stemsUseModel: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("stems_use_model", { id })),
+	stemsTestSpeed: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("stems_test_speed", { id })),
+	stemsSplitSong: (songId: string) => typedError<SongStemsState, AppError>(__TAURI_INVOKE("stems_split_song", { songId })),
+	stemsSongState: (songId: string) => typedError<SongStemsState, AppError>(__TAURI_INVOKE("stems_song_state", { songId })),
+	stemsResplit: () => typedError<number, AppError>(__TAURI_INVOKE("stems_resplit")),
+	stemsRemoveGenerated: () => typedError<RemoveGeneratedResult, AppError>(__TAURI_INVOKE("stems_remove_generated")),
 };
 
 /** Events */
@@ -114,6 +124,8 @@ export const events = {
 	singLineEnd: makeEvent<SingLineEndEvent, SingLineEndEvent>("sing_line_end"),
 	singScore: makeEvent<SingScoreEvent, SingScoreEvent>("sing_score"),
 	songAdded: makeEvent<SongAddedEvent, SongAddedEvent>("song_added"),
+	stemsChanged: makeEvent<StemsOverview, StemsOverview>("stems_changed"),
+	stemsSongChanged: makeEvent<StemsSongChangedEvent, StemsSongChangedEvent>("stems_song_changed"),
 	storeCovers: makeEvent<StoreCoversEvent, StoreCoversEvent>("store_covers"),
 	storeSourcesChanged: makeEvent<StoreSourcesChangedEvent, StoreSourcesChangedEvent>("store_sources_changed"),
 };
@@ -376,6 +388,10 @@ export type MicsChangedEvent = {
 	mics: Mic[],
 };
 
+export type ModelNeeds = "Any computer" | "Fast computer" | "Very fast computer";
+
+export type ModelQuality = "Good quality" | "Very good quality" | "Best quality";
+
 export type Note = {
 	note_type: NoteType,
 	start_beat: number,
@@ -538,6 +554,13 @@ export type ProcessedPitchFrame = {
 };
 
 export type RatingGrade = "ToneDeaf" | "Amateur" | "Wannabe" | "Hopeful" | "RisingStar" | "LeadSinger" | "Superstar";
+
+/**  Outcome of [`StemsService::remove_generated`]. */
+export type RemoveGeneratedResult = {
+	songsRemoved: number,
+	bytesFreed: number,
+	modeChangedToPickedAndNew: boolean,
+};
 
 export type RuntimeFlags = {
 	headless: boolean,
@@ -751,6 +774,21 @@ export type SongRecord = {
 
 export type SongStatus = "ok" | "missing" | "duplicate";
 
+/**  Per-song stems state for Get Ready (doc-37 "Data from Rust"). */
+export type SongStemsState = 
+/**  No model chosen, song folder is read-only (`stems_skipped`), or song has its own `#VOCALS`. */
+{ state: "none" } | 
+/**  Song has guide vocals ready to play. */
+{ state: "ready" } | 
+/**  Song is waiting in the queue or currently being split. */
+{ state: "waiting"; 
+/**  Estimated wall-clock seconds until the song can start with a guide vocal. */
+ready_in_s: number; 
+/**  True when queued explicitly by hand (e.g., *Split vocals* with mode Off). */
+split_by_hand: boolean } | 
+/**  Song is eligible for splitting, but not queued (e.g., mode Off before *Split vocals*). */
+{ state: "not_queued" };
+
 export type SongSummary = {
 	id: string,
 	path: string,
@@ -791,9 +829,34 @@ export type SourceSpec = {
 	sorts?: string[],
 };
 
+export type SplitMode = "Off" | "Picked and new songs" | "All songs";
+
+export type SplitRunOn = "Best" | "Processor" | "Graphics card" | "AI accelerator";
+
+export type SplitSpeed = "Slow" | "Balanced" | "Fast";
+
 export type StemsMode = "off" | "picked_and_new" | "all";
 
+/**  The overview struct returned by `stems_overview` and emitted by `stems_changed`. */
+export type StemsOverview = {
+	models: VocalSplittingModel[],
+	settings: VocalSplittingSettings,
+	hardware: VocalSplittingHardware,
+	now?: VocalSplittingNow | null,
+	waiting: number,
+	library: VocalSplittingLibrary,
+	paused?: string | null,
+	generated: VocalSplittingGenerated,
+	busy?: VocalSplittingBusy | null,
+	testResult?: VocalSplittingTestResult | null,
+};
+
 export type StemsRunOn = "best" | "processor" | "graphics_card" | "ai_accelerator";
+
+export type StemsSongChangedEvent = {
+	songId: string,
+	state: SongStemsState,
+};
 
 export type StemsSpeed = "slow" | "balanced" | "fast";
 
@@ -869,6 +932,64 @@ export type TimelineGap = {
 export type UiSoundKind = "navigate" | "confirm" | "cancel" | "tab" | "toggle" | "start";
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
+
+export type VocalSplittingBusy = {
+	id: string,
+	pct: number,
+	step: VocalSplittingStep,
+};
+
+export type VocalSplittingGenerated = {
+	songs: number,
+	mb: number,
+	by?: string | null,
+};
+
+export type VocalSplittingHardware = {
+	battery: boolean,
+	options: SplitRunOn[],
+	notWithModel: SplitRunOn[],
+};
+
+export type VocalSplittingLibrary = {
+	ready: number,
+	total: number,
+};
+
+export type VocalSplittingModel = {
+	id: string,
+	name: string,
+	quality?: ModelQuality | null,
+	sdr?: number | null,
+	mb: number,
+	karaoke?: boolean | null,
+	licence: string,
+	needs: ModelNeeds,
+	downloaded: boolean,
+	speed?: number | null,
+	error?: string | null,
+};
+
+export type VocalSplittingNow = {
+	title: string,
+	pct: number,
+};
+
+export type VocalSplittingSettings = {
+	model: string | null,
+	mode: SplitMode,
+	live: boolean,
+	pauseOnBattery: boolean,
+	runOn: SplitRunOn,
+	speed: SplitSpeed,
+};
+
+export type VocalSplittingStep = "download" | "test";
+
+export type VocalSplittingTestResult = {
+	modelId: string,
+	seq: number,
+};
 
 export type VoiceLabel = "higher" | "lower" | "highest" | "middle" | "lowest";
 
