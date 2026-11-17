@@ -51,6 +51,7 @@ pub struct Settings {
     pub line_ratings: bool,
     pub music_volume: f32,
     pub guide_vocal_volume: f32,
+    pub voice_volume: f32,
     pub lane_mode: LaneMode,
     pub window_mode: WindowMode,
 }
@@ -65,6 +66,7 @@ impl Default for Settings {
             line_ratings: true,
             music_volume: 1.0,
             guide_vocal_volume: 0.5,
+            voice_volume: 0.0,
             lane_mode: LaneMode::Part,
             window_mode: WindowMode::Windowed,
         }
@@ -94,6 +96,9 @@ impl Settings {
         if let Some(v) = patch.guide_vocal_volume {
             self.guide_vocal_volume = v;
         }
+        if let Some(v) = patch.voice_volume {
+            self.voice_volume = v;
+        }
         if let Some(v) = patch.lane_mode {
             self.lane_mode = v;
         }
@@ -112,6 +117,7 @@ pub struct SettingsPatch {
     pub line_ratings: Option<bool>,
     pub music_volume: Option<f32>,
     pub guide_vocal_volume: Option<f32>,
+    pub voice_volume: Option<f32>,
     pub lane_mode: Option<LaneMode>,
     pub window_mode: Option<WindowMode>,
 }
@@ -131,6 +137,11 @@ impl SettingsPatch {
         if let Some(vol) = self.guide_vocal_volume {
             if !(0.0..=1.0).contains(&vol) || vol.is_nan() {
                 return Err(format!("guide_vocal_volume out of range (0.0..=1.0): {vol}"));
+            }
+        }
+        if let Some(vol) = self.voice_volume {
+            if !(0.0..=1.0).contains(&vol) || vol.is_nan() {
+                return Err(format!("voice_volume out of range (0.0..=1.0): {vol}"));
             }
         }
         Ok(())

@@ -228,7 +228,7 @@ export function GetReadyScreen({
     let leaseId: string | null = null;
     let unlistenLevels: (() => void) | null = null;
 
-    micsListen({ mics: 'all', mode: 'level' })
+    micsListen({ mics: 'all', mode: 'level', voice: true })
       .then((id) => {
         leaseId = id;
       })

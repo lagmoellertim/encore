@@ -82,6 +82,7 @@ pub async fn start_media_playback_inner(
     if let Some(mut old) = player_lock.take() {
         old.stop().await;
     }
+    state.audio_engine.set_voice_paused(false);
 
     let resolved_video_path = video_path_or_url.map(|v| {
         let is_stream = v.starts_with("rtsp://")
@@ -194,6 +195,7 @@ pub async fn start_media_playback(
 #[tauri::command]
 #[specta::specta]
 pub async fn pause_media_playback(state: State<'_, AppState>) -> Result<(), AppError> {
+    state.audio_engine.set_voice_paused(true);
     let lock = state.media_player.lock().await;
     if let Some(player) = lock.as_ref() {
         player.pause();
@@ -204,6 +206,7 @@ pub async fn pause_media_playback(state: State<'_, AppState>) -> Result<(), AppE
 #[tauri::command]
 #[specta::specta]
 pub async fn resume_media_playback(state: State<'_, AppState>) -> Result<(), AppError> {
+    state.audio_engine.set_voice_paused(false);
     let lock = state.media_player.lock().await;
     if let Some(player) = lock.as_ref() {
         player.play();
@@ -224,6 +227,7 @@ pub async fn seek_media_playback(state: State<'_, AppState>, position_ms: f64) -
 #[tauri::command]
 #[specta::specta]
 pub async fn stop_media_playback(state: State<'_, AppState>) -> Result<(), AppError> {
+    state.audio_engine.set_voice_paused(false);
     let mut lock = state.media_player.lock().await;
     if let Some(mut player) = lock.take() {
         player.stop().await;
