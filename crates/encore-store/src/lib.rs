@@ -7,6 +7,7 @@ pub mod scan;
 pub mod schema;
 pub mod search;
 pub mod settings;
+pub mod stems;
 pub mod store;
 
 pub use identity::{
@@ -25,7 +26,10 @@ pub use schema::{
     SongStatus, SongSummary,
 };
 pub use search::{SearchHit, SearchIndex, SqliteSearchIndex};
-pub use settings::{ConfirmButton, LaneMode, Settings, SettingsPatch, WindowMode};
+pub use settings::{
+    ConfirmButton, LaneMode, Settings, SettingsPatch, StemsMode, StemsRunOn, StemsSpeed, WindowMode,
+};
+pub use stems::{PendingStemsSummary, SplitSongRecord, StemLibraryCounts, StemModelRecord};
 pub use store::Store;
 
 #[derive(Debug, thiserror::Error)]

@@ -151,6 +151,9 @@ E
             screen_color: None,
             sort_title: None,
             sort_artist: None,
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
         store.insert_song(&song_record).unwrap();
 

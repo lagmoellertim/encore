@@ -69,6 +69,12 @@ pub struct SongRecord {
     pub screen_color: Option<String>,
     pub sort_title: Option<String>,
     pub sort_artist: Option<String>,
+    #[serde(default)]
+    pub stems_by: Option<String>,
+    #[serde(default)]
+    pub stems_skipped: bool,
+    #[serde(default)]
+    pub stems_bytes: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

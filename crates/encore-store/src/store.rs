@@ -454,14 +454,16 @@ impl Store {
                     has_video, has_golden, has_vocals_stem, preview_start_ms,
                     cover_path, audio_path, video_path, txt_mtime, added_at,
                     broken_reason, status, missing_since, duplicate_of,
-                    creator, p1_name, p2_name, screen_color, sort_title, sort_artist
+                    creator, p1_name, p2_name, screen_color, sort_title, sort_artist,
+                    stems_by, stems_skipped, stems_bytes
                 ) VALUES (
                     ?1, ?2, ?3, ?4, ?5, ?6, ?7,
                     ?8, ?9, ?10, ?11, ?12, ?13, ?14,
                     ?15, ?16, ?17, ?18,
                     ?19, ?20, ?21, ?22, ?23,
                     ?24, ?25, ?26, ?27,
-                    ?28, ?29, ?30, ?31, ?32, ?33
+                    ?28, ?29, ?30, ?31, ?32, ?33,
+                    ?34, ?35, ?36
                 );",
                 params![
                     song.id,
@@ -497,6 +499,9 @@ impl Store {
                     song.screen_color,
                     song.sort_title,
                     song.sort_artist,
+                    song.stems_by,
+                    song.stems_skipped as i32,
+                    song.stems_bytes as i64,
                 ],
             )?;
             Ok(())
@@ -516,14 +521,16 @@ impl Store {
                             has_video, has_golden, has_vocals_stem, preview_start_ms,
                             cover_path, audio_path, video_path, txt_mtime, added_at,
                             broken_reason, status, missing_since, duplicate_of,
-                            creator, p1_name, p2_name, screen_color, sort_title, sort_artist
+                            creator, p1_name, p2_name, screen_color, sort_title, sort_artist,
+                            stems_by, stems_skipped, stems_bytes
                         ) VALUES (
                             ?1, ?2, ?3, ?4, ?5, ?6, ?7,
                             ?8, ?9, ?10, ?11, ?12, ?13, ?14,
                             ?15, ?16, ?17, ?18,
                             ?19, ?20, ?21, ?22, ?23,
                             ?24, ?25, ?26, ?27,
-                            ?28, ?29, ?30, ?31, ?32, ?33
+                            ?28, ?29, ?30, ?31, ?32, ?33,
+                            ?34, ?35, ?36
                         );"
                     )?;
                     let mut fts_stmt = conn.prepare_cached(
@@ -565,6 +572,9 @@ impl Store {
                             song.screen_color,
                             song.sort_title,
                             song.sort_artist,
+                            song.stems_by,
+                            song.stems_skipped as i32,
+                            song.stems_bytes as i64,
                         ])?;
                         fts_stmt.execute(params![song.id, song.title, song.artist, lyrics])?;
                     }
@@ -706,7 +716,10 @@ impl Store {
                     p2_name = ?29,
                     screen_color = ?30,
                     sort_title = ?31,
-                    sort_artist = ?32
+                    sort_artist = ?32,
+                    stems_by = ?33,
+                    stems_skipped = ?34,
+                    stems_bytes = ?35
                 WHERE id = ?1;",
                 params![
                     song.id,
@@ -741,6 +754,9 @@ impl Store {
                     song.screen_color,
                     song.sort_title,
                     song.sort_artist,
+                    song.stems_by,
+                    song.stems_skipped as i32,
+                    song.stems_bytes as i64,
                 ],
             )?;
             Ok(())
@@ -757,7 +773,8 @@ impl Store {
                     has_video, has_golden, has_vocals_stem, preview_start_ms,
                     cover_path, audio_path, video_path, txt_mtime, added_at,
                     broken_reason, status, missing_since, duplicate_of,
-                    creator, p1_name, p2_name, screen_color, sort_title, sort_artist
+                    creator, p1_name, p2_name, screen_color, sort_title, sort_artist,
+                    stems_by, stems_skipped, stems_bytes
                 FROM songs WHERE id = ?1;",
             )?;
             let mut rows = stmt.query(params![id])?;
@@ -779,7 +796,8 @@ impl Store {
                     has_video, has_golden, has_vocals_stem, preview_start_ms,
                     cover_path, audio_path, video_path, txt_mtime, added_at,
                     broken_reason, status, missing_since, duplicate_of,
-                    creator, p1_name, p2_name, screen_color, sort_title, sort_artist
+                    creator, p1_name, p2_name, screen_color, sort_title, sort_artist,
+                    stems_by, stems_skipped, stems_bytes
                 FROM songs WHERE txt_path = ?1;",
             )?;
             let mut rows = stmt.query(params![txt_path])?;
@@ -800,7 +818,8 @@ impl Store {
                     has_video, has_golden, has_vocals_stem, preview_start_ms,
                     cover_path, audio_path, video_path, txt_mtime, added_at,
                     broken_reason, status, missing_since, duplicate_of,
-                    creator, p1_name, p2_name, screen_color, sort_title, sort_artist
+                    creator, p1_name, p2_name, screen_color, sort_title, sort_artist,
+                    stems_by, stems_skipped, stems_bytes
                 FROM songs ORDER BY sort_title ASC, sort_artist ASC;",
             )?;
             let rows = stmt.query_map([], Self::row_to_song_record)?;
@@ -832,12 +851,14 @@ impl Store {
         })
     }
 
-    fn row_to_song_record(row: &rusqlite::Row) -> rusqlite::Result<SongRecord> {
+    pub(crate) fn row_to_song_record(row: &rusqlite::Row) -> rusqlite::Result<SongRecord> {
         let is_duet_int: i32 = row.get(13)?;
         let has_video_int: i32 = row.get(14)?;
         let has_golden_int: i32 = row.get(15)?;
         let has_vocals_int: i32 = row.get(16)?;
         let status_str: String = row.get(24)?;
+        let stems_skipped_int: i32 = row.get(34)?;
+        let stems_bytes_int: i64 = row.get(35)?;
 
         Ok(SongRecord {
             id: row.get(0)?,
@@ -873,6 +894,9 @@ impl Store {
             screen_color: row.get(30)?,
             sort_title: row.get(31)?,
             sort_artist: row.get(32)?,
+            stems_by: row.get(33)?,
+            stems_skipped: stems_skipped_int != 0,
+            stems_bytes: stems_bytes_int.max(0) as u64,
         })
     }
 
@@ -2364,7 +2388,8 @@ impl Store {
                         has_video, has_golden, has_vocals_stem, preview_start_ms,
                         cover_path, audio_path, video_path, txt_mtime, added_at,
                         broken_reason, status, missing_since, duplicate_of,
-                        creator, p1_name, p2_name, screen_color, sort_title, sort_artist
+                        creator, p1_name, p2_name, screen_color, sort_title, sort_artist,
+                        stems_by, stems_skipped, stems_bytes
                     FROM songs WHERE id = ?1;",
                 )?;
                 let mut rows = stmt.query(params![id])?;
@@ -2513,6 +2538,9 @@ mod tests {
             screen_color: None,
             sort_title: Some("bohemian rhapsody".to_string()),
             sort_artist: Some("queen".to_string()),
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
 
         store.insert_song(&song).unwrap();
@@ -2688,6 +2716,9 @@ mod tests {
             screen_color: None,
             sort_title: None,
             sort_artist: None,
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
 
         store.insert_song(&s1).unwrap();
@@ -2875,6 +2906,9 @@ mod tests {
             screen_color: None,
             sort_title: None,
             sort_artist: None,
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
         let mut s2 = s1.clone();
         s2.id = "s2".to_string();
@@ -2928,6 +2962,9 @@ mod tests {
             screen_color: None,
             sort_title: Some("bohemian rhapsody".to_string()),
             sort_artist: Some("queen".to_string()),
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
 
         let s2 = SongRecord {
@@ -2964,6 +3001,9 @@ mod tests {
             screen_color: None,
             sort_title: Some("don't go breaking my heart".to_string()),
             sort_artist: Some("elton & kiki".to_string()),
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
 
         let s3 = SongRecord {
@@ -3000,6 +3040,9 @@ mod tests {
             screen_color: None,
             sort_title: Some("take on me".to_string()),
             sort_artist: Some("a-ha".to_string()),
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
 
         store.insert_song(&s1).unwrap();
@@ -3310,6 +3353,9 @@ mod tests {
             screen_color: None,
             sort_title: Some("song".to_string()),
             sort_artist: Some("artist".to_string()),
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
         store.insert_song(&song_rec).unwrap();
 
@@ -3428,6 +3474,9 @@ mod tests {
             screen_color: Some("#123456".to_string()),
             sort_title: Some(crate::identity::compute_sort_key(title)),
             sort_artist: Some(crate::identity::compute_sort_key(artist)),
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         }
     }
 

@@ -220,6 +220,9 @@ async fn test_in_library_matching() {
         screen_color: None,
         sort_title: Some("bohemian rhapsody".to_string()),
         sort_artist: Some("queen".to_string()),
+        stems_by: None,
+        stems_skipped: false,
+        stems_bytes: 0,
     };
     store.insert_song(&lib_song).expect("insert library song");
 
