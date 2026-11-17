@@ -1842,6 +1842,7 @@ pub struct EngineInner {
     pub current_device_name: parking_lot::Mutex<Option<String>>,
     pub need_reopen: AtomicBool,
     pub song_session: parking_lot::Mutex<Option<Arc<SongSession>>>,
+    /// The audio callback takes mixer_state first, so other code must not hold another engine lock while taking it.
     pub mixer_state: parking_lot::Mutex<MixerState>,
     #[cfg(debug_assertions)]
     pub output_ring: parking_lot::Mutex<OutputRingBuffer>,
@@ -3334,6 +3335,9 @@ impl AudioEngine {
     }
 
     pub fn debug_state(&self) -> AudioEngineState {
+        // Take mixer_state first and on its own: the audio callback locks it before any other engine lock,
+        // so holding preview/sfx while waiting for it would deadlock against the callback (bd-p2.36.6).
+        let live_slots = self.inner.mixer_state.lock().voice.live_slots();
         let mut active_sources = Vec::new();
 
         if let Some(ref s) = *self.inner.song_session.lock() {
@@ -3364,7 +3368,7 @@ impl AudioEngine {
         let voice_muted = self.inner.voice_muted.load(Ordering::Relaxed);
         let latency_ms = f64::from_bits(self.inner.output_latency_ms.load(Ordering::Relaxed));
         let voice_bus = VoiceBusState {
-            live_slots: self.inner.mixer_state.lock().voice.live_slots(),
+            live_slots,
             gain: f32::from_bits(self.inner.voice_gain.load(Ordering::Relaxed)),
             muted_reason: voice_muted.then(|| {
                 format!(
@@ -4465,6 +4469,44 @@ mod tests {
             buf.iter().any(|&s| s.abs() > 0.0),
             "engine should render samples after preview key change"
         );
+    }
+
+    /// `debug_state` and the audio callback both take `preview_state`, `sfx_state` and `mixer_state`.
+    /// Running them against each other must not deadlock (bd-p2.36.6: ABBA between them).
+    #[test]
+    fn test_debug_state_and_render_do_not_deadlock() {
+        let engine = AudioEngine::new_offline(44100, None);
+        let render_engine = Arc::clone(&engine);
+        let debug_engine = Arc::clone(&engine);
+        let (done_tx, done_rx) = std::sync::mpsc::channel::<&'static str>();
+
+        let render_done = done_tx.clone();
+        let render = std::thread::spawn(move || {
+            let mut buf = vec![0.0f32; 512 * 2];
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            while std::time::Instant::now() < deadline {
+                render_engine.inner.render_at(&mut buf, None);
+            }
+            let _ = render_done.send("render_at");
+        });
+
+        let debug = std::thread::spawn(move || {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            while std::time::Instant::now() < deadline {
+                let _ = debug_engine.debug_state();
+            }
+            let _ = done_tx.send("debug_state");
+        });
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        for _ in 0..2 {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            done_rx
+                .recv_timeout(remaining)
+                .expect("render_at and debug_state did not both return within 10 s (lock-order deadlock)");
+        }
+        render.join().expect("render thread panicked");
+        debug.join().expect("debug thread panicked");
     }
 
     static RT_DROP_TEST_MUTEX: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
