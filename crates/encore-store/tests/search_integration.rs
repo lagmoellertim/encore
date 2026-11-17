@@ -49,6 +49,9 @@ fn make_song(
         screen_color: None,
         sort_title: Some(title.to_lowercase()),
         sort_artist: Some(artist.to_lowercase()),
+        stems_by: None,
+        stems_skipped: false,
+        stems_bytes: 0,
     }
 }
 

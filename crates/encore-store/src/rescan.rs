@@ -438,6 +438,9 @@ where
             screen_color: parsed.screen_color,
             sort_title: Some(parsed.sort_title),
             sort_artist: Some(parsed.sort_artist),
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
 
         batch.inserts.push((new_song.clone(), parsed.lyrics));
@@ -589,6 +592,9 @@ mod tests {
             screen_color: None,
             sort_title: None,
             sort_artist: None,
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
         store.insert_song(&s).unwrap();
 
@@ -648,6 +654,9 @@ mod tests {
             screen_color: None,
             sort_title: None,
             sort_artist: None,
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
         store.insert_song(&s).unwrap();
 
@@ -707,6 +716,9 @@ mod tests {
             screen_color: None,
             sort_title: None,
             sort_artist: None,
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
         store.insert_song(&s).unwrap();
 
@@ -767,6 +779,9 @@ mod tests {
             screen_color: None,
             sort_title: None,
             sort_artist: None,
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
         store.insert_song(&s).unwrap();
 
@@ -828,6 +843,9 @@ mod tests {
             screen_color: None,
             sort_title: None,
             sort_artist: None,
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
         let s2 = SongRecord {
             id: "song-2".to_string(),
@@ -863,6 +881,9 @@ mod tests {
             screen_color: None,
             sort_title: None,
             sort_artist: None,
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
         store.insert_song(&s1).unwrap();
         store.insert_song(&s2).unwrap();
@@ -960,6 +981,9 @@ mod tests {
             screen_color: None,
             sort_title: None,
             sort_artist: None,
+            stems_by: None,
+            stems_skipped: false,
+            stems_bytes: 0,
         };
         store.insert_song(&s).unwrap();
 
