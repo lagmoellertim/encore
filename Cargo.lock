@@ -1202,6 +1202,7 @@ dependencies = [
  "encore-stems",
  "encore-store",
  "gilrs",
+ "libc",
  "parking_lot",
  "serde",
  "serde_json",

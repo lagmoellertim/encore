@@ -1211,6 +1211,8 @@ pub struct HeardAnchor {
 pub struct SongSession {
     pub backing: StreamingAudio,
     pub vocals: Option<StreamingAudio>,
+    pub fallback_mix: Option<StreamingAudio>,
+    pub has_fallen_back: Arc<AtomicBool>,
     pub vocal_gain: Arc<AtomicU32>,
     pub current_frame: Arc<AtomicUsize>,
     pub read_pos: Arc<parking_lot::Mutex<f64>>,
@@ -1228,6 +1230,16 @@ impl SongSession {
         initial_vocal_volume: f32,
         start_ms: f64,
     ) -> Self {
+        Self::new_with_fallback(backing, vocals, None, initial_vocal_volume, start_ms)
+    }
+
+    pub fn new_with_fallback(
+        backing: StreamingAudio,
+        vocals: Option<StreamingAudio>,
+        fallback_mix: Option<StreamingAudio>,
+        initial_vocal_volume: f32,
+        start_ms: f64,
+    ) -> Self {
         let sample_rate = backing.sample_rate;
         let initial_frame = ((start_ms / 1000.0) * sample_rate as f64).round() as usize;
 
@@ -1235,6 +1247,8 @@ impl SongSession {
             sample_rate,
             backing,
             vocals,
+            fallback_mix,
+            has_fallen_back: Arc::new(AtomicBool::new(false)),
             vocal_gain: Arc::new(AtomicU32::new(initial_vocal_volume.clamp(0.0, 1.0).to_bits())),
             current_frame: Arc::new(AtomicUsize::new(initial_frame)),
             read_pos: Arc::new(parking_lot::Mutex::new(initial_frame as f64)),
@@ -1252,6 +1266,8 @@ impl SongSession {
             sample_rate: self.sample_rate,
             backing,
             vocals,
+            fallback_mix: self.fallback_mix.clone(),
+            has_fallen_back: Arc::clone(&self.has_fallen_back),
             vocal_gain: Arc::clone(&self.vocal_gain),
             current_frame: Arc::clone(&self.current_frame),
             read_pos: Arc::clone(&self.read_pos),
@@ -1622,7 +1638,11 @@ fn sample_stream_locked(
         let b_interp_l = hermite_interpolate(b_l_prev, b_l, b_l1, b_l2, frac);
         let b_interp_r = hermite_interpolate(b_r_prev, b_r, b_r1, b_r2, frac);
 
-        let b_gain = 1.0 - (vocal_gain * 0.3);
+        let b_gain = if v_guard.is_some() {
+            1.0 - (vocal_gain * 0.3)
+        } else {
+            1.0
+        };
 
         let (v_interp_l, v_interp_r) = if let Some((v_lock, v_frames)) = v_guard {
             if idx0 < v_frames {
@@ -2283,6 +2303,75 @@ impl EngineInner {
                 current_frame: 0,
                 timestamp_sender: Some(req.timestamp_sender),
             });
+        }
+
+        // Live stems dry fallback: if live stems are playing and buffer runs dry,
+        // crossfade 50 ms to the full mix once and stay on it to the end of the song.
+        let live_dry_info = mixer.music.current_session.as_ref().and_then(|s| {
+            if let Some(ref fallback_mix) = s.fallback_mix {
+                if !s.has_fallen_back.load(Ordering::Relaxed) {
+                    let song_sr = s.sample_rate;
+                    let fade_frames_song = ms_to_frames(50.0, song_sr);
+                    let dry_threshold = (fade_frames_song + 64) as f64;
+                    let b_finished = s.backing.is_finished.load(Ordering::Relaxed);
+                    let b_decoded = s.backing.decoded_frames.load(Ordering::Relaxed) as f64;
+                    let (v_finished, v_decoded) = match s.vocals {
+                        Some(ref v) => (v.is_finished.load(Ordering::Relaxed), v.decoded_frames.load(Ordering::Relaxed) as f64),
+                        None => (true, f64::MAX),
+                    };
+                    let is_dry = (!b_finished && (mixer.music.pos + dry_threshold >= b_decoded))
+                        || (!v_finished && (mixer.music.pos + dry_threshold >= v_decoded));
+                    if is_dry {
+                        return Some((Arc::clone(s), fallback_mix.clone(), song_sr));
+                    }
+                }
+            }
+            None
+        });
+
+        if let Some((s, fallback_mix, song_sr)) = live_dry_info {
+            s.has_fallen_back.store(true, Ordering::SeqCst);
+            let pos_ms = (mixer.music.pos / song_sr as f64) * 1000.0;
+            tracing::warn!(
+                "Live stems buffer ran dry at {:.1} ms; crossfading to full mix for the rest of the song",
+                pos_ms
+            );
+            let fade_frames_out = ms_to_frames(50.0, out_sample_rate);
+            let mut outgoing_ramp = crate::dsp::Ramp::new(1.0);
+            outgoing_ramp.set_target(0.0, fade_frames_out);
+            let v_gain = f32::from_bits(s.vocal_gain.load(Ordering::Relaxed));
+            let outgoing = OutgoingSource {
+                session: Some(Arc::clone(&s)),
+                ramp: outgoing_ramp,
+                is_equal_power: true,
+                initial_gain: 1.0,
+                position: OutgoingPosition::FollowsPlayhead,
+                vocal_gain: v_gain,
+            };
+            mixer.push_music_transition(outgoing, out_sample_rate);
+
+            let fallback_session = Arc::new(SongSession {
+                sample_rate: s.sample_rate,
+                backing: fallback_mix,
+                vocals: None,
+                fallback_mix: None,
+                has_fallen_back: Arc::clone(&s.has_fallen_back),
+                vocal_gain: Arc::clone(&s.vocal_gain),
+                current_frame: Arc::clone(&s.current_frame),
+                read_pos: Arc::clone(&s.read_pos),
+                pending_seek: Arc::clone(&s.pending_seek),
+                is_playing: Arc::clone(&s.is_playing),
+                is_finished: Arc::clone(&s.is_finished),
+                heard: Arc::clone(&s.heard),
+            });
+            mixer.music.current_session = Some(Arc::clone(&fallback_session));
+            *self.song_session.lock() = Some(fallback_session);
+
+            let mut crossfade_ramp = crate::dsp::Ramp::new(0.0);
+            crossfade_ramp.set_target(1.0, fade_frames_out);
+            mixer.music.incoming_key_ramp = Some(crossfade_ramp);
+            mixer.music.starve_state = StarveState::Idle;
+            mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
         }
 
         // Take stream locks ONCE per buffer for active music session

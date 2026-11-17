@@ -47,3 +47,6 @@ specta-typescript = { workspace = true }
 [dev-dependencies]
 encore-stems = { path = "../../../crates/encore-stems", features = ["fake-model"] }
 tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

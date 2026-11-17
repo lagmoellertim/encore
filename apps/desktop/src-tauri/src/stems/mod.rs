@@ -1,6 +1,7 @@
 //! Stem splitting queue, song-folder stem writing/removal, and battery power monitoring
 //! (doc-37 decisions 7, 8, 9, 11, 13, 15).
 
+pub mod live;
 pub mod power;
 pub mod queue;
 pub mod write;
@@ -8,6 +9,7 @@ pub mod write;
 #[cfg(test)]
 mod tests;
 
+pub use live::{set_low_thread_priority, LiveStemsRegistry};
 pub use power::{MockPowerMonitor, PowerMonitor, PowerStatus, SystemPowerMonitor, BATTERY_POLL_INTERVAL};
 pub use queue::{
     estimate_ready_in_s, estimate_ready_in_s_f64, target_done_s, CurrentSplitJob,

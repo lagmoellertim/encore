@@ -175,13 +175,105 @@ pub async fn start_media_playback(
             _ => v,
         }
     });
-    let (backing_path, vocals_path) =
-        resolve_song_stems(backing_path, vocals_path.as_deref(), instrumental_path.as_deref());
+    let (resolved_backing, resolved_vocals) =
+        resolve_song_stems(backing_path.clone(), vocals_path.as_deref(), instrumental_path.as_deref());
+
+    if resolved_vocals.is_some() {
+        return start_media_playback_inner(
+            &app,
+            &state,
+            resolved_backing,
+            resolved_vocals,
+            video_path_or_url,
+            videogap_ms,
+            initial_vocal_volume,
+            start_ms,
+            pitch_shift_semitones,
+        )
+        .await;
+    }
+
+    // If split files are not on disk yet, check if live stems are ready for live singing!
+    if let Some(live) = state.stems_service.get_live_stems(&backing_path) {
+        if live.is_ready_for_playback(1) {
+            let mut player_lock = state.media_player.lock().await;
+            if let Some(mut old) = player_lock.take() {
+                old.stop().await;
+            }
+
+            let resolved_video_path = video_path_or_url.map(|v| {
+                let is_stream = v.starts_with("rtsp://")
+                    || v.starts_with("rtmp://")
+                    || v.starts_with("srt://")
+                    || v.starts_with("http://")
+                    || v.starts_with("https://");
+                if !is_stream && !v.starts_with('/') {
+                    if let Some(parent) = Path::new(&backing_path).parent() {
+                        let candidate = parent.join(&v);
+                        if candidate.is_file() {
+                            return candidate.to_string_lossy().to_string();
+                        }
+                    }
+                }
+                v
+            });
+
+            let is_muted = std::env::var("ENCORE_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
+                || std::env::args().any(|a| a == "--no-audio" || a == "--mute");
+
+            let manager = MediaPlaybackManager::start_live(
+                Arc::clone(&state.audio_engine),
+                (*live).clone(),
+                backing_path,
+                resolved_video_path,
+                videogap_ms,
+                initial_vocal_volume.unwrap_or(if is_muted { 0.0 } else { 0.5 }),
+                start_ms.unwrap_or(0.0),
+            )
+            .await
+            .map_err(|e| AppError::internal(format!("Failed to start live media playback: {:#}", e)))?;
+
+            let guide_vocal = true;
+            let video_stream_url = manager.video_stream_url();
+            let state_init = manager.state();
+            let duration_ms = state_init.duration_ms;
+
+            *player_lock = Some(manager);
+            drop(player_lock);
+
+            let player_arc = Arc::clone(&state.media_player);
+            let app_handle = app.clone();
+
+            tokio::spawn(async move {
+                let mut interval = tokio::time::interval(tokio::time::Duration::from_millis(40));
+                loop {
+                    interval.tick().await;
+                    let lock = player_arc.lock().await;
+                    if let Some(player) = lock.as_ref() {
+                        let s = player.state();
+                        let _ = s.emit(&app_handle);
+                        if s.finished {
+                            break;
+                        }
+                    } else {
+                        break;
+                    }
+                }
+            });
+
+            return Ok(MediaSessionInfo {
+                video_stream_url,
+                duration_ms,
+                guide_vocal,
+            });
+        }
+    }
+
     start_media_playback_inner(
         &app,
         &state,
-        backing_path,
-        vocals_path,
+        resolved_backing,
+        resolved_vocals,
         video_path_or_url,
         videogap_ms,
         initial_vocal_volume,
@@ -278,13 +370,18 @@ pub fn preview_play(
 #[tauri::command]
 #[specta::specta]
 pub fn song_has_guide_vocal(
+    state: State<'_, AppState>,
     audio_path: String,
     vocals_path: Option<String>,
     instrumental_path: Option<String>,
 ) -> bool {
-    resolve_song_stems(audio_path, vocals_path.as_deref(), instrumental_path.as_deref())
+    if resolve_song_stems(audio_path.clone(), vocals_path.as_deref(), instrumental_path.as_deref())
         .1
         .is_some()
+    {
+        return true;
+    }
+    state.stems_service.is_live_ready(&audio_path)
 }
 
 // `async` for the same reason as `preview_play`.

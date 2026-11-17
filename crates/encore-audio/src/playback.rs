@@ -53,6 +53,145 @@ impl StreamingAudio {
     }
 }
 
+/// Shared live stem streams for a song being split while playing (doc-37 decision 9, 17).
+///
+/// Holds streaming buffers for instrumental and vocals that the separator appends finished chunks
+/// to and the music bus reads from, sample-accurate with the song clock. Also holds the full-mix
+/// audio to fall back to if the separator runs dry.
+#[derive(Clone)]
+pub struct LiveStems {
+    pub sample_rate: u32,
+    pub total_frames: usize,
+    pub instrumental: StreamingAudio,
+    pub vocals: StreamingAudio,
+    pub fallback_mix: StreamingAudio,
+    pub is_finished: Arc<AtomicBool>,
+    pub has_fallen_back: Arc<AtomicBool>,
+}
+
+impl LiveStems {
+    /// Creates a new `LiveStems` stream set with preallocated capacity for `total_frames`.
+    pub fn new(total_frames: usize, sample_rate: u32, fallback_mix: StreamingAudio) -> Self {
+        let initial_cap = total_frames * 2;
+        let inst_samples = Arc::new(parking_lot::RwLock::new(Vec::with_capacity(initial_cap)));
+        let voc_samples = Arc::new(parking_lot::RwLock::new(Vec::with_capacity(initial_cap)));
+
+        let instrumental = StreamingAudio {
+            sample_rate,
+            samples: inst_samples,
+            decoded_frames: Arc::new(AtomicUsize::new(0)),
+            is_finished: Arc::new(AtomicBool::new(false)),
+            total_frames: Arc::new(AtomicUsize::new(total_frames)),
+        };
+
+        let vocals = StreamingAudio {
+            sample_rate,
+            samples: voc_samples,
+            decoded_frames: Arc::new(AtomicUsize::new(0)),
+            is_finished: Arc::new(AtomicBool::new(false)),
+            total_frames: Arc::new(AtomicUsize::new(total_frames)),
+        };
+
+        Self {
+            sample_rate,
+            total_frames,
+            instrumental,
+            vocals,
+            fallback_mix,
+            is_finished: Arc::new(AtomicBool::new(false)),
+            has_fallen_back: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// Creates a full-mix `StreamingAudio` from decoded planar stereo samples `[left, right]`.
+    pub fn fallback_from_planar_mix(mix: &[Vec<f32>; 2], sample_rate: u32) -> StreamingAudio {
+        let total_frames = mix[0].len();
+        let mut full_interleaved = Vec::with_capacity(total_frames * 2);
+        for i in 0..total_frames {
+            full_interleaved.push(mix[0][i]);
+            full_interleaved.push(mix[1][i]);
+        }
+        StreamingAudio {
+            sample_rate,
+            samples: Arc::new(parking_lot::RwLock::new(full_interleaved)),
+            decoded_frames: Arc::new(AtomicUsize::new(total_frames)),
+            is_finished: Arc::new(AtomicBool::new(true)),
+            total_frames: Arc::new(AtomicUsize::new(total_frames)),
+        }
+    }
+
+    /// Creates a new `LiveStems` initialized with fallback full mix from planar stereo samples.
+    pub fn from_planar_mix(mix: &[Vec<f32>; 2], sample_rate: u32) -> Self {
+        let total_frames = mix[0].len();
+        let fallback = Self::fallback_from_planar_mix(mix, sample_rate);
+        Self::new(total_frames, sample_rate, fallback)
+    }
+
+    /// Appends interleaved samples to instrumental and vocal streams.
+    pub fn append_chunk(&self, vocals_interleaved: &[f32], instrumental_interleaved: &[f32]) {
+        let v_frames = append_samples(&self.vocals.samples, vocals_interleaved);
+        let i_frames = append_samples(&self.instrumental.samples, instrumental_interleaved);
+        self.vocals.decoded_frames.store(v_frames, Ordering::Release);
+        self.instrumental.decoded_frames.store(i_frames, Ordering::Release);
+    }
+
+    /// Appends planar stereo chunks `[&[f32]; 2]` from `encore_stems` separator `on_chunk`.
+    pub fn append_planar_chunk(
+        &self,
+        start_frame: usize,
+        vocals: [&[f32]; 2],
+        instrumental: [&[f32]; 2],
+    ) {
+        let chunk_len = vocals[0].len();
+        debug_assert_eq!(vocals[0].len(), vocals[1].len());
+        debug_assert_eq!(instrumental[0].len(), instrumental[1].len());
+        debug_assert_eq!(chunk_len, instrumental[0].len());
+
+        let mut voc_interleaved = Vec::with_capacity(chunk_len * 2);
+        let mut inst_interleaved = Vec::with_capacity(chunk_len * 2);
+        for i in 0..chunk_len {
+            voc_interleaved.push(vocals[0][i]);
+            voc_interleaved.push(vocals[1][i]);
+            inst_interleaved.push(instrumental[0][i]);
+            inst_interleaved.push(instrumental[1][i]);
+        }
+
+        let new_v_frames = append_samples(&self.vocals.samples, &voc_interleaved);
+        let new_i_frames = append_samples(&self.instrumental.samples, &inst_interleaved);
+        let expected_end = start_frame + chunk_len;
+        self.vocals.decoded_frames.store(new_v_frames.max(expected_end), Ordering::Release);
+        self.instrumental.decoded_frames.store(new_i_frames.max(expected_end), Ordering::Release);
+    }
+
+    /// Finalizes the streams at end of separation.
+    pub fn finish(&self) {
+        self.instrumental.is_finished.store(true, Ordering::SeqCst);
+        self.vocals.is_finished.store(true, Ordering::SeqCst);
+        self.is_finished.store(true, Ordering::SeqCst);
+    }
+
+    /// Returns true when enough frames have been buffered to begin playback.
+    pub fn is_ready_for_playback(&self, required_frames: usize) -> bool {
+        let b = self.instrumental.decoded_frames.load(Ordering::Acquire);
+        let v = self.vocals.decoded_frames.load(Ordering::Acquire);
+        let fin = self.is_finished.load(Ordering::Acquire);
+        fin || (b >= required_frames && v >= required_frames)
+    }
+
+    /// Creates an attached `SongSession` with live stems and full-mix dry fallback.
+    pub fn create_session(&self, initial_vocal_volume: f32, start_ms: f64) -> Arc<crate::engine::SongSession> {
+        let mut sess = crate::engine::SongSession::new_with_fallback(
+            self.instrumental.clone(),
+            Some(self.vocals.clone()),
+            Some(self.fallback_mix.clone()),
+            initial_vocal_volume,
+            start_ms,
+        );
+        sess.has_fallen_back = Arc::clone(&self.has_fallen_back);
+        Arc::new(sess)
+    }
+}
+
 pub fn open_audio_stream<P: AsRef<Path>>(path: P) -> Result<StreamingAudio> {
     open_audio_stream_with_pitch(path, 0)
 }
@@ -1231,6 +1370,57 @@ impl MediaPlaybackManager {
             None,
         )
         .await
+    }
+
+    /// Starts media playback directly from live stems streams (`LiveStems`) while separation
+    /// carries on in the background.
+    pub async fn start_live(
+        engine: Arc<crate::engine::AudioEngine>,
+        live_stems: LiveStems,
+        backing_path: String,
+        video_path_or_url: Option<String>,
+        videogap_ms: Option<f64>,
+        initial_vocal_volume: f32,
+        start_ms: f64,
+    ) -> Result<Self> {
+        let params = MediaPlaybackParams {
+            backing_path,
+            vocals_path: Some("live://vocals".to_string()),
+            video_path_or_url: video_path_or_url.clone(),
+            videogap_ms,
+        };
+
+        let session = live_stems.create_session(initial_vocal_volume, start_ms);
+        engine.attach_song(Arc::clone(&session));
+        let clock = session.clock();
+
+        let video = if let Some(ref v_src) = video_path_or_url {
+            let gap = videogap_ms.unwrap_or(0.0);
+            match crate::video::VideoEngine::start(v_src.clone(), gap, start_ms, clock).await {
+                Ok(Some(engine)) => {
+                    tracing::info!("VideoEngine successfully started: {}", engine.stream_url());
+                    Some(engine)
+                }
+                Ok(None) => None,
+                Err(e) => {
+                    tracing::error!("Failed to start VideoEngine for '{}': {:#}", v_src, e);
+                    None
+                }
+            }
+        } else {
+            None
+        };
+
+        session.play();
+
+        Ok(Self {
+            engine,
+            session,
+            video,
+            params,
+            pitch: 0,
+            raw: None,
+        })
     }
 
     pub async fn start_full(
