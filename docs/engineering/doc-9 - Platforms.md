@@ -154,7 +154,7 @@ The repository includes a GitHub Action workflow (`.github/workflows/artifacts.y
    - Builds standalone NSIS installer executable.
    - Produces `Encore-Windows-exe` artifact (`Encore_0.1.0_x64-setup.exe`).
 3. **`build-linux` (Ubuntu 22.04 Runner):**
-   - Installs WebKitGTK 4.1, ALSA, GStreamer, udev, Flatpak, and `flatpak-builder`.
+   - Installs WebKitGTK 4.1, ALSA, udev, Flatpak, and `flatpak-builder`.
    - Compiles the Rust backend and React frontend once.
    - Packages all three Linux formats: portable AppImage, Flatpak bundle, and Debian package.
    - Produces `Encore-Linux-AppImage`, `Encore-Linux-Flatpak`, and `Encore-Linux-deb` artifacts.
