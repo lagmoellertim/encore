@@ -6,7 +6,7 @@
  * and that debug builds retain them. Completely cross-platform (macOS, Windows, Linux).
  */
 
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { releaseBinaryPath, releaseTargetDir } from './release-target.ts';
@@ -80,6 +80,27 @@ function main() {
   }
   if (releaseContent.includes('encore-fake-source-plugin')) {
     throw new Error('ERROR: encore-fake-source-plugin found in release binary!');
+  }
+  if (releaseContent.includes('encore-stems-fake-model')) {
+    throw new Error('ERROR: encore-stems fake-model family found in release binary!');
+  }
+
+  console.log('===> [3b/4] Verifying encore-stems Release Build has No fake-model Family...');
+  const stemsExtraArgs = process.argv
+    .slice(2)
+    .filter((arg) => arg !== '--')
+    .map((arg) => arg.replace(/^encore-stems\//, ''));
+  execFileSync('cargo', ['build', '--release', '-p', 'encore-stems', ...stemsExtraArgs], {
+    stdio: 'inherit',
+    env: { ...env, CARGO_TARGET_DIR: releaseTargetDir() },
+  });
+  const stemsRlib = path.join(releaseTargetDir(), 'release', 'libencore_stems.rlib');
+  if (!fs.existsSync(stemsRlib)) {
+    throw new Error(`encore-stems release library not found at ${stemsRlib}`);
+  }
+  const stemsContent = fs.readFileSync(stemsRlib).toString('latin1');
+  if (stemsContent.includes('encore-stems-fake-model')) {
+    throw new Error('ERROR: encore-stems fake-model family found in release build!');
   }
 
   console.log('===> [4/4] Verifying Debug Binary has Debug Commands...');
