@@ -73,6 +73,16 @@ packaging/flatpak/repo/
 .flatpak-builder/
 *.flatpak
 
+# Arch Linux packaging staging
+packaging/arch/*.tar.gz
+packaging/arch/*.pkg.tar.zst
+packaging/arch/pkg/
+packaging/arch/src/
+*.pkg.tar.zst
+
+# Standalone tarballs
+*.tar.gz
+
 # Tauri sidecar binaries
 apps/desktop/src-tauri/binaries/
 

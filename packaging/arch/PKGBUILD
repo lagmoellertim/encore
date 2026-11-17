@@ -1,0 +1,38 @@
+# Maintainer: Tim-Luca Lagmöller <mail@lagmoellertim.de>
+pkgname=encore-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Party karaoke for your TV (UltraStar compatible)"
+arch=('x86_64')
+url="https://github.com/lagmoellertim/encore"
+license=('Proprietary')
+depends=('webkit2gtk-4.1' 'alsa-lib' 'hicolor-icon-theme')
+optdepends=(
+    'ffmpeg: System FFmpeg fallback'
+    'gstreamer: Multimedia framework'
+    'gst-plugins-base: Essential GStreamer plugins'
+    'gst-plugins-good: Good GStreamer plugins'
+    'gst-plugins-bad: Bad GStreamer plugins'
+    'gst-libav: Libav codec support for GStreamer'
+)
+provides=('encore')
+conflicts=('encore')
+source=("Encore-${pkgver}-linux-x64.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+    cd "${srcdir}/encore"
+
+    # Install main binary and bundled ffmpeg into /usr/lib/encore
+    install -Dm755 encore "${pkgdir}/usr/lib/encore/encore"
+    install -Dm755 ffmpeg "${pkgdir}/usr/lib/encore/ffmpeg"
+
+    # Symlink launcher to /usr/bin/encore
+    install -d "${pkgdir}/usr/bin"
+    ln -s "/usr/lib/encore/encore" "${pkgdir}/usr/bin/encore"
+
+    # Desktop entry & application icons
+    install -Dm644 com.encore.app.desktop "${pkgdir}/usr/share/applications/com.encore.app.desktop"
+    install -Dm644 icon.png "${pkgdir}/usr/share/icons/hicolor/512x512/apps/com.encore.app.png"
+    install -Dm644 icon.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/com.encore.app.svg"
+}

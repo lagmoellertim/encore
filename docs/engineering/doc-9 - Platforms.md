@@ -120,7 +120,10 @@ Encore builds native standalone packages and installers without requiring paid c
 | **macOS Universal (Fat) binary** | `just bundle -t universal-apple-darwin` | Universal binary (arm64 + x86_64, requires both rustup targets) |
 | **Linux portable AppImage** | `just bundle -b appimage` | `target/release/bundle/appimage/Encore_0.1.0_*.AppImage` |
 | **Linux Debian package** | `just bundle -b deb` | `target/release/bundle/deb/encore_0.1.0_*_amd64.deb` |
+| **Linux RPM package** | `just bundle -b rpm` | `target/release/bundle/rpm/encore-0.1.0-1.*.rpm` |
 | **Linux Flatpak bundle** | `pnpm flatpak` | `Encore.flatpak` (via `flatpak-builder` and `build-bundle`) |
+| **Linux Arch package** | `makepkg -d` in `packaging/arch/` | `packaging/arch/encore-bin-0.1.0-1-x86_64.pkg.tar.zst` |
+| **Linux Portable Tarball** | `tar -czf Encore-*-linux-x64.tar.gz encore/` | `Encore_0.1.0_linux_x64.tar.gz` |
 | **Windows NSIS installer** | `just bundle -b nsis` | `target/release/bundle/nsis/Encore_0.1.0_*_setup.exe` |
 
 ### 5.2 Zero-Cost Distribution Guidelines
@@ -156,10 +159,10 @@ The repository includes a GitHub Action workflow (`.github/workflows/artifacts.y
 3. **`build-linux` (Ubuntu 22.04 Runner):**
    - Installs WebKitGTK 4.1, ALSA, udev, Flatpak, and `flatpak-builder`.
    - Compiles the Rust backend and React frontend once.
-   - Packages all three Linux formats: portable AppImage, Flatpak bundle, and Debian package.
-   - Produces `Encore-Linux-AppImage`, `Encore-Linux-Flatpak`, and `Encore-Linux-deb` artifacts.
+   - Packages all six Linux formats: portable AppImage, Flatpak bundle, Debian package (`.deb`), Fedora/openSUSE RPM (`.rpm`), Arch Linux package (`.pkg.tar.zst`), and standalone tarball (`.tar.gz`).
+   - Produces `Encore-Linux-AppImage`, `Encore-Linux-Flatpak`, `Encore-Linux-deb`, `Encore-Linux-rpm`, `Encore-Linux-pacman`, and `Encore-Linux-tar-gz` artifacts.
 4. **`release` (Publishing):**
    - Triggered on version tags (`v*`) or manual `workflow_dispatch` with `create_release: true`.
-   - Collects all `.dmg`, `.exe`, `.AppImage`, `.flatpak`, and `.deb` bundles and attaches them to the GitHub Release.
+   - Collects all `.dmg`, `.exe`, `.AppImage`, `.flatpak`, `.deb`, `.rpm`, `.pkg.tar.zst`, and `.tar.gz` bundles and attaches them to the GitHub Release.
 
 
