@@ -140,6 +140,19 @@ export function setGuideVocal(world: World, pct: number): World {
   return { ...world, guideVocalPct: Math.max(0, Math.min(100, Math.round(pct))) };
 }
 
+export function setVoiceVolume(world: World, vol: number): World {
+  return {
+    ...world,
+    settings: {
+      ...world.settings,
+      settings: {
+        ...world.settings.settings,
+        voice_volume: Math.max(0, Math.min(1, vol)),
+      },
+    },
+  };
+}
+
 /** Remembers a name the picker used, so it is first next time. */
 export function addName(world: World, name: string): World {
   return { ...world, names: withName(world.names, name) };

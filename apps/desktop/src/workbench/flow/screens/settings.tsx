@@ -81,6 +81,10 @@ function FlowSettings({ world, nav }: { world: World; nav: FlowNav }) {
       appVersion="0.4.0"
       calibration={calibration}
       inputLevels={inputLevels}
+      singers={{
+        volume: world.settings.settings.voice_volume,
+        onChange: (vol) => commit(patchSettings(current, { voice_volume: vol })),
+      }}
       onBack={() => nav.go({ type: 'SWITCH_TAB', tab: 'library' })}
       // The flow has no toast surface yet, so a notice is logged as the other flow screens log theirs.
       onNotify={(message) => console.info('[flow settings]', message)}

@@ -78,6 +78,10 @@ export function SingScreen({ setup }: SingScreenProps) {
     updateSettings({ guide_vocal_volume: vol }).catch(() => {});
   };
 
+  const saveSingersVolume = (vol: number) => {
+    updateSettings({ voice_volume: vol }).catch(console.warn);
+  };
+
   return (
     <SingView
       summary={setup.summary}
@@ -99,6 +103,7 @@ export function SingScreen({ setup }: SingScreenProps) {
       countUntilMs={session.countUntilMs}
       hasVocals={session.guideVocal}
       guideVocalVolume={session.vocalVolume}
+      singersVolume={settings.voice_volume ?? 0}
       onPause={session.pause}
       onResume={session.resume}
       onSeek={session.seek}
@@ -106,6 +111,7 @@ export function SingScreen({ setup }: SingScreenProps) {
       onRestart={session.restart}
       onQuit={session.exit}
       onGuideVocalChange={saveGuideVocal}
+      onSingersVolumeChange={saveSingersVolume}
     />
   );
 }
