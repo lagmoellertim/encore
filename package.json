@@ -30,6 +30,7 @@
     "harness:plugins": "node tools/dev-harness/test-plugins.ts",
     "harness:plugins-ui": "node tools/dev-harness/test-plugins-ui.ts",
     "harness:get-songs": "node tools/dev-harness/test-get-songs.ts",
+    "harness:stems": "node tools/dev-harness/test-stems.ts",
     "check-release": "node scripts/check-release.ts",
     "setup": "node scripts/setup-worktree.ts",
     "check-handoff": "node scripts/check-handoff.ts",

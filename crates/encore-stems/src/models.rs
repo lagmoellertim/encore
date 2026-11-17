@@ -117,6 +117,10 @@ impl ModelStore {
         if !dir.is_dir() {
             return false;
         }
+        #[cfg(feature = "fake-model")]
+        if entry.family == crate::catalog::Family::Fake && entry.files.is_empty() {
+            return true;
+        }
         entry.files.iter().all(|f| {
             std::fs::metadata(dir.join(&f.name))
                 .map(|m| m.is_file() && m.len() == f.size)
@@ -179,6 +183,35 @@ impl ModelStore {
             total_bytes,
             fraction: 0.0,
         });
+
+        #[cfg(feature = "fake-model")]
+        if entry.family == crate::catalog::Family::Fake && entry.files.is_empty() {
+            for frac in [0.25, 0.50, 0.75, 1.0] {
+                tokio::select! {
+                    biased;
+                    _ = wait_cancelled(&cancel, &cancel_notify) => {
+                        return Err(Error::Cancelled);
+                    }
+                    _ = tokio::time::sleep(std::time::Duration::from_millis(50)) => {}
+                }
+                if cancel.load(Ordering::SeqCst) {
+                    return Err(Error::Cancelled);
+                }
+                on_progress(DownloadProgress {
+                    bytes_downloaded: (frac * 1024.0) as u64,
+                    total_bytes: 1024,
+                    fraction: frac as f32,
+                });
+            }
+            let _ = tokio::fs::write(staging_dir.join("fake.bin"), b"fake-weights").await;
+            let final_dir = self.model_dir(id);
+            if final_dir.exists() {
+                tokio::fs::remove_dir_all(&final_dir).await?;
+            }
+            tokio::fs::rename(&staging_dir, &final_dir).await?;
+            guard.committed = true;
+            return Ok(final_dir);
+        }
 
         for file_entry in &entry.files {
             if cancel.load(Ordering::SeqCst) {

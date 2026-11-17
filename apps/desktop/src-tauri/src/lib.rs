@@ -118,13 +118,21 @@ pub fn run() {
 
     let models_dir = data_dir.join("models");
     let stems_cache_dir = cache_dir.join("stems");
-    let stems_catalog = encore_stems::Catalog::embedded().expect("embedded stems catalog must parse");
+    #[allow(unused_mut)]
+    let mut stems_catalog = encore_stems::Catalog::embedded().expect("embedded stems catalog must parse");
+    #[cfg(feature = "fake-model")]
+    stems_catalog.models.push(encore_stems::ModelEntry::fake());
     let model_store = Arc::new(encore_stems::ModelStore::new(models_dir, stems_catalog));
     let stems_service = Arc::new(stems::StemsService::new(
         store.clone(),
         Arc::clone(&model_store),
         stems_cache_dir,
         Arc::new(stems::SystemPowerMonitor),
+    ));
+    let (stems_notify_tx, mut stems_notify_rx) = tokio::sync::mpsc::unbounded_channel();
+    let stems_controller = Arc::new(commands::stems::StemsController::new(
+        Arc::clone(&stems_service),
+        stems_notify_tx,
     ));
 
     let initial_settings = store.get_settings().unwrap_or_default();
@@ -155,6 +163,7 @@ pub fn run() {
         source_manager: Arc::clone(&source_manager),
         download_manager: Arc::clone(&download_manager),
         stems_service: Arc::clone(&stems_service),
+        stems_controller: Arc::clone(&stems_controller),
         store_songs_cache: Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new())),
     };
     let mut plugin_changes = plugin_host.subscribe_changes();
@@ -200,6 +209,8 @@ pub fn run() {
     let reg_setup = Arc::clone(&mic_registry);
     let engine_setup = Arc::clone(&state.audio_engine);
     let setup_paths = initial_paths;
+    let stems_service_setup = Arc::clone(&stems_service);
+    let stems_controller_setup = Arc::clone(&stems_controller);
     builder = builder
         .manage(state)
         .setup(move |app| {
@@ -276,10 +287,73 @@ pub fn run() {
                 }
             });
 
-            // Song added event forwarding
+            // Rate-limited stems_changed event (at most 4 per second) and immediate stems_song_changed
+            let mut stems_events_rx = stems_service_setup.subscribe();
+            let stems_handle = handle.clone();
+            let stems_ctrl = Arc::clone(&stems_controller_setup);
+            tauri::async_runtime::spawn(async move {
+                let mut ticker = tokio::time::interval(std::time::Duration::from_millis(250));
+                ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                let mut last_emit = tokio::time::Instant::now() - std::time::Duration::from_secs(1);
+                let mut pending = false;
+                let min_interval = std::time::Duration::from_millis(250);
+
+                loop {
+                    tokio::select! {
+                        stems_event = stems_events_rx.recv() => {
+                            match stems_event {
+                                Ok(stems::StemsEvent::QueueChanged(_)) => {
+                                    let now = tokio::time::Instant::now();
+                                    if now.duration_since(last_emit) >= min_interval {
+                                        last_emit = now;
+                                        pending = false;
+                                        let overview = stems_ctrl.overview();
+                                        let _ = overview.emit(&stems_handle);
+                                    } else {
+                                        pending = true;
+                                    }
+                                }
+                                Ok(stems::StemsEvent::SongChanged { song_id, state }) => {
+                                    let _ = (commands::stems::StemsSongChangedEvent { song_id, state }).emit(&stems_handle);
+                                }
+                                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                            }
+                        }
+                        notify = stems_notify_rx.recv() => {
+                            match notify {
+                                Some(()) => {
+                                    let now = tokio::time::Instant::now();
+                                    if now.duration_since(last_emit) >= min_interval {
+                                        last_emit = now;
+                                        pending = false;
+                                        let overview = stems_ctrl.overview();
+                                        let _ = overview.emit(&stems_handle);
+                                    } else {
+                                        pending = true;
+                                    }
+                                }
+                                None => break,
+                            }
+                        }
+                        _ = ticker.tick() => {
+                            if pending {
+                                last_emit = tokio::time::Instant::now();
+                                pending = false;
+                                let overview = stems_ctrl.overview();
+                                let _ = overview.emit(&stems_handle);
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Song added event forwarding & stems queue handoff (doc-37 decision 16)
             let sa_handle = handle.clone();
             tauri::async_runtime::spawn(async move {
                 while let Ok(event) = song_added_rx.recv().await {
+                    let state = sa_handle.state::<state::AppState>();
+                    state.stems_service.enqueue_new_song(&event.song_id);
                     let _ = (commands::store::SongAddedEvent {
                         song_id: event.song_id,
                         title: event.title,
