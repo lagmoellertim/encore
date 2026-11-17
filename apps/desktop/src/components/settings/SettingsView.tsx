@@ -26,6 +26,16 @@ import { MicPageView } from './MicPageView';
 import { InputChooserView } from './InputChooserView';
 import { CalibrateLatencyView } from './CalibrateLatencyView';
 import type { CalibrationProgress } from './calibrationModel';
+import {
+  VocalSplittingView,
+  vocalSplittingSubtitle,
+  type VocalSplittingViewProps,
+} from './VocalSplittingView';
+
+/** Props for Settings › Audio › Vocal splitting; `onBack` is optional because SettingsView handles returning to the row. */
+export type SettingsVocalSplittingProps = Omit<VocalSplittingViewProps, 'onBack'> & {
+  onBack?: () => void;
+};
 
 /*
  * Settings, drawn from props. The container (SettingsScreen) loads the data, talks to the app and plays
@@ -78,6 +88,8 @@ export interface SettingsViewProps extends PluginsSectionProps {
   onRescan: () => void;
   /** Adds the Singers row to Audio when given (prototype idea "Singers", bd-p2.36.2). */
   singers?: SingersControl;
+  /** Adds the Vocal splitting row to Audio and opens VocalSplittingView when chosen (doc-37). */
+  vocalSplitting?: SettingsVocalSplittingProps;
 }
 
 export function SettingsView({
@@ -114,6 +126,7 @@ export function SettingsView({
   onRemoveFolder,
   onRescan,
   singers,
+  vocalSplitting,
   ...pluginProps
 }: SettingsViewProps) {
   const { device } = useInputDevice();
@@ -130,6 +143,7 @@ export function SettingsView({
   const [chooserTargetMic, setChooserTargetMic] = useState<Mic | null>(null);
   const [calibrateOpen, setCalibrateOpen] = useState(overlay === 'calibrate');
   const [confirmFolder, setConfirmFolder] = useState<LibraryFolderInfo | null>(null);
+  const [vocalSplittingOpen, setVocalSplittingOpen] = useState(() => Boolean(start?.vocalSplitting && vocalSplitting));
 
   const handleOpenAddMic = () => {
     setChooserTargetMic(null);
@@ -196,7 +210,33 @@ export function SettingsView({
     onRescan,
     onPromptRemoveFolder: (folder) => setConfirmFolder(folder),
     plugins: pluginsState.controller,
+    hasVocalSplitting: Boolean(vocalSplitting),
+    onOpenVocalSplitting: () => {
+      if (vocalSplitting) setVocalSplittingOpen(true);
+    },
   });
+
+  const vocalSplittingRowIndex = singers ? 3 : 2;
+
+  const handleOpenVocalSplitting = useCallback(() => {
+    if (!vocalSplitting) return;
+    setZone('rows');
+    setRowForSection(1, vocalSplittingRowIndex);
+    setVocalSplittingOpen(true);
+  }, [vocalSplitting, setZone, setRowForSection, vocalSplittingRowIndex]);
+
+  const handleCloseVocalSplitting = useCallback(() => {
+    setVocalSplittingOpen(false);
+    setZone('rows');
+    setRowForSection(1, vocalSplittingRowIndex);
+    vocalSplitting?.onBack?.();
+  }, [setZone, setRowForSection, vocalSplittingRowIndex, vocalSplitting]);
+
+  useEffect(() => {
+    if (selectedSection !== 1 || !vocalSplitting) {
+      setVocalSplittingOpen(false);
+    }
+  }, [selectedSection, vocalSplitting]);
 
   const setRowForSectionRef = useRef<(sec: number, r: number) => void>(() => {});
   setRowForSectionRef.current = setRowForSection;
@@ -263,7 +303,13 @@ export function SettingsView({
         pluginsState.controller.setRow(0);
       }
     };
-  }, [setSelectedSection, setZone, setRowForSection, setActiveMicNumber, pluginsState]);
+    (window as any).__settingsOpenVocalSplitting = (open: boolean = true) => {
+      setSelectedSection(1);
+      setZone('rows');
+      setRowForSection(1, vocalSplittingRowIndex);
+      setVocalSplittingOpen(open && Boolean(vocalSplitting));
+    };
+  }, [setSelectedSection, setZone, setRowForSection, setActiveMicNumber, pluginsState, vocalSplittingRowIndex, vocalSplitting]);
 
   // Mics section lease: active only while on Mics section (selectedSection === 0)
   useEffect(() => {
@@ -301,12 +347,12 @@ export function SettingsView({
       const maxY = Math.max(0, inner.scrollHeight - containerH);
       return Math.max(0, Math.min(y, maxY));
     });
-  }, [zone, currentRowIndex, selectedSection, isMouseMode, activeMicNumber, pluginsState.plugin?.id]);
+  }, [zone, currentRowIndex, selectedSection, isMouseMode, activeMicNumber, pluginsState.plugin?.id, vocalSplittingOpen]);
 
   // Reset scroll when section or page changes
   useEffect(() => {
     setScrollOffset(0);
-  }, [selectedSection, activeMicNumber, pluginsState.plugin?.id]);
+  }, [selectedSection, activeMicNumber, pluginsState.plugin?.id, vocalSplittingOpen]);
 
   const handleFocusRow = useCallback(
     (index: number) => {
@@ -321,9 +367,23 @@ export function SettingsView({
   const isAnyOverlayOpen = chooserOpen || calibrateOpen || confirmFolder !== null || pluginsState.overlayOpen;
   const effectiveFocusedRow = !isAnyOverlayOpen && zone === 'rows' ? currentRowIndex : -1;
   const effectiveNavIndex = !isAnyOverlayOpen && zone === 'nav' ? selectedSection : undefined;
+  const vsSubtitle = vocalSplitting
+    ? vocalSplittingSubtitle(vocalSplitting.models, vocalSplitting.settings.model, vocalSplitting.settings.mode)
+    : undefined;
 
   return (
     <ScopeProvider name="settings">
+      {vocalSplittingOpen && vocalSplitting ? (
+        <VocalSplittingView
+          {...vocalSplitting}
+          onBack={handleCloseVocalSplitting}
+          onSelectSection={(idx) => {
+            setVocalSplittingOpen(false);
+            setSelectedSection(idx);
+            setZone('nav');
+          }}
+        />
+      ) : (
       <div className="enc" data-screen="settings">
         {/* Full-window background covering the stage */}
         <ScreenColor color={null} reduceMotionSetting={settings.reduce_motion} />
@@ -403,6 +463,8 @@ export function SettingsView({
                   <AudioSection
                     settings={settings}
                     singers={singers}
+                    vocalSplittingSubtitle={vsSubtitle}
+                    onOpenVocalSplitting={handleOpenVocalSplitting}
                     focusedRow={effectiveFocusedRow}
                     adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
                     onFocusRow={handleFocusRow}
@@ -545,6 +607,7 @@ export function SettingsView({
           />
         )}
       </div>
+      )}
     </ScopeProvider>
   );
 }

@@ -97,6 +97,8 @@ export interface SettingsStart {
   micNumber?: number | null;
   /** Opens this plugin's page (Plugins section). */
   pluginId?: string | null;
+  /** Opens the Vocal splitting page (Audio section). */
+  vocalSplitting?: boolean;
 }
 
 export interface UseSettingsFocusOptions {
@@ -125,6 +127,9 @@ export interface UseSettingsFocusOptions {
   plugins?: SectionController;
   /** Adds the Singers row to Audio when given (prototype idea "Singers", bd-p2.36.2). */
   singers?: SingersControl;
+  /** Adds the Vocal splitting row to Audio when given (doc-37). */
+  hasVocalSplitting?: boolean;
+  onOpenVocalSplitting?: () => void;
 }
 
 /** How loud the mics play through the speakers, 0 to 1 (0 is off), and how to change it. */
@@ -133,7 +138,7 @@ export interface SingersControl {
   onChange: (volume: number) => void;
 }
 
-type AudioRow = 'music' | 'singers' | 'ui';
+type AudioRow = 'music' | 'singers' | 'ui' | 'vocal-splitting';
 
 export function useSettingsFocus({
   start,
@@ -158,9 +163,16 @@ export function useSettingsFocus({
   onPromptRemoveFolder,
   plugins,
   singers,
+  hasVocalSplitting,
+  onOpenVocalSplitting,
 }: UseSettingsFocusOptions) {
   const { device } = useInputDevice();
-  const audioRows: AudioRow[] = singers ? ['music', 'singers', 'ui'] : ['music', 'ui'];
+  const audioRows: AudioRow[] = [
+    'music',
+    ...(singers ? (['singers'] as const) : []),
+    'ui',
+    ...(hasVocalSplitting ? (['vocal-splitting'] as const) : []),
+  ];
 
   const [selectedSection, setSelectedSectionState] = useState<number>(() => start?.section ?? sessionSelectedSection);
   const [zone, setZoneState] = useState<FocusZone>(() => (start ? 'rows' : sessionZone));
@@ -302,6 +314,13 @@ export function useSettingsFocus({
             kind: 'slider',
           };
         }
+        if (id === 'vocal-splitting') {
+          return {
+            label: 'Vocal splitting',
+            help: 'Splits each song into the singer and the music, so every song gets a guide vocal you can turn down.',
+            kind: 'open',
+          };
+        }
         return {
           label: 'UI sounds',
           help: 'Sounds when you move around and choose.',
@@ -380,7 +399,7 @@ export function useSettingsFocus({
       [ABOUT_SECTION]: [], // About has no focusable rows
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [configuredMics, activeMicNumber, libraryFolders, device, plugins?.rows, !!singers]);
+  }, [configuredMics, activeMicNumber, libraryFolders, device, plugins?.rows, !!singers, !!hasVocalSplitting]);
 
   const currentRows = sectionRows[selectedSection] || [];
   const onPlugins = selectedSection === PLUGINS_SECTION && !!plugins;
@@ -464,8 +483,9 @@ export function useSettingsFocus({
       return currentRowIndex === 1 || currentRowIndex === 2 || currentRowIndex === 3;
     }
     if (selectedSection === 1) {
-      // Audio: every row is a slider (Music volume, Singers when offered, UI sounds)
-      return currentRowIndex < audioRows.length;
+      // Audio: Music volume, Singers (when offered) and UI sounds are sliders; Vocal splitting opens a page
+      const audioRow = audioRows[currentRowIndex];
+      return audioRow === 'music' || audioRow === 'singers' || audioRow === 'ui';
     }
     if (selectedSection === 2) {
       // Gameplay: row 0 (Lanes)
@@ -476,7 +496,8 @@ export function useSettingsFocus({
       return currentRowIndex === 1;
     }
     return false;
-  }, [zone, selectedSection, activeMicNumber, currentRowIndex, audioRows.length]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zone, selectedSection, activeMicNumber, currentRowIndex, !!singers, !!hasVocalSplitting]);
 
   const beginEditCurrentRow = useCallback(() => {
     if (selectedSection === 0 && activeMicNumber !== null) {
@@ -596,6 +617,10 @@ export function useSettingsFocus({
           onConfirmRemoveMic();
         }
       }
+    } else if (selectedSection === 1) {
+      if (audioRows[currentRowIndex] === 'vocal-splitting') {
+        onOpenVocalSplitting?.();
+      }
     } else if (selectedSection === 4) {
       if (libraryFolders.length === 0) {
         if (currentRowIndex === 0) {
@@ -639,6 +664,11 @@ export function useSettingsFocus({
     onRescan,
     setRowForSection,
     onNotify,
+    onOpenVocalSplitting,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    !!singers,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    !!hasVocalSplitting,
   ]);
 
   // The mic page's color grid (MicColorGrid): while it is open, all four arrows move its cursor, and the color
@@ -834,8 +864,12 @@ export function useSettingsFocus({
   }, [adjusting, zone, isCurrentRowValue, selectedSection, currentRowIndex, currentRows, settings, activeMicNumber, onPlugins, plugins]);
 
   const activeRow = currentRows[currentRowIndex];
+  const sectionHelp =
+    selectedSection === 1 && hasVocalSplitting
+      ? 'How loud the music, the singers and the menu sounds are, and vocal splitting.'
+      : SECTIONS[selectedSection].help;
   const helpTitle = zone === 'nav' || !activeRow ? SECTIONS[selectedSection].label : onPlugins && plugins?.helpTitle ? plugins.helpTitle : activeRow.label;
-  const helpText = zone === 'nav' || !activeRow ? SECTIONS[selectedSection].help : onPlugins && plugins?.helpText ? plugins.helpText : activeRow.help;
+  const helpText = zone === 'nav' || !activeRow ? sectionHelp : onPlugins && plugins?.helpText ? plugins.helpText : activeRow.help;
 
   return {
     selectedSection,

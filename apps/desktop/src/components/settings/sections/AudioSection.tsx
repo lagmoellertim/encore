@@ -7,6 +7,9 @@ export interface AudioSectionProps {
   settings: FullSettings;
   /** Adds the Singers row between Music volume and UI sounds when given (prototype idea "Singers", bd-p2.36.2). */
   singers?: SingersControl;
+  /** Adds the Vocal splitting row after UI sounds when given (doc-37). */
+  vocalSplittingSubtitle?: string;
+  onOpenVocalSplitting?: () => void;
   focusedRow: number;
   adjustingRow?: number;
   onFocusRow: (index: number) => void;
@@ -16,6 +19,8 @@ export interface AudioSectionProps {
 export function AudioSection({
   settings,
   singers,
+  vocalSplittingSubtitle,
+  onOpenVocalSplitting,
   focusedRow,
   adjustingRow = -1,
   onFocusRow,
@@ -25,6 +30,7 @@ export function AudioSection({
   const uiVal = Math.round(settings.ui_sfx_volume * 100);
   const singersRow = singers ? 1 : -1;
   const uiRow = singers ? 2 : 1;
+  const vocalSplittingRow = vocalSplittingSubtitle !== undefined ? uiRow + 1 : -1;
 
   const handleMusicChange = (val: number) => {
     onSave({ music_volume: val / 100 });
@@ -94,6 +100,17 @@ export function AudioSection({
           onChange={handleUiChange}
         />
       </SettingRow>
+
+      {vocalSplittingSubtitle !== undefined ? (
+        <SettingRow
+          label="Vocal splitting"
+          sub={vocalSplittingSubtitle}
+          opens
+          focused={focusedRow === vocalSplittingRow}
+          onFocus={() => onFocusRow(vocalSplittingRow)}
+          onClick={onOpenVocalSplitting}
+        />
+      ) : null}
     </>
   );
 }

@@ -891,7 +891,7 @@
           "screen": "vocal-splitting",
           "spec": {
             "scenario": "fast",
-            "idea": "settings-page",
+            "idea": "approved",
             "knobs": {}
           },
           "name": "Settings › Vocal splitting",
@@ -904,7 +904,7 @@
           "screen": "vocal-splitting",
           "spec": {
             "scenario": "recommend",
-            "idea": "settings-page",
+            "idea": "approved",
             "knobs": {}
           },
           "name": "After downloading: speed test and recommendation",
@@ -934,7 +934,7 @@
           "screen": "vocal-splitting",
           "spec": {
             "scenario": "performance-fallback",
-            "idea": "settings-page",
+            "idea": "approved",
             "knobs": {}
           },
           "name": "Vocal splitting › Performance",
