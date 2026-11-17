@@ -2414,6 +2414,12 @@ impl EngineInner {
             })
         });
 
+        // Debug only: the simulated room hears the mix before master gain, so muted runs still have a song.
+        #[cfg(debug_assertions)]
+        let mut room_tap = [0.0f32; 512];
+        #[cfg(debug_assertions)]
+        let mut room_tap_len = 0usize;
+
         for i in 0..num_frames {
             // --- A. Music Bus ---
             let t_gain = mixer.music.transport_ramp.next();
@@ -2658,9 +2664,27 @@ impl EngineInner {
             let mix_l = (music_l + prev_l + sfx_l + cal_l + voice_l) * cur_master_gain;
             let mix_r = (music_r + prev_r + sfx_r + cal_r + voice_r) * cur_master_gain;
 
+            #[cfg(debug_assertions)]
+            {
+                let pre_l = (music_l + prev_l + sfx_l + cal_l).clamp(-1.0, 1.0);
+                let pre_r = (music_r + prev_r + sfx_r + cal_r).clamp(-1.0, 1.0);
+                room_tap[room_tap_len] = pre_l;
+                room_tap[room_tap_len + 1] = pre_r;
+                room_tap_len += 2;
+                if room_tap_len == room_tap.len() {
+                    crate::sim_room::push_song_output(&room_tap, 2, out_sample_rate);
+                    room_tap_len = 0;
+                }
+            }
+
             let (out_l, out_r) = mixer.limiter.process_frame(mix_l, mix_r);
             data[i * 2] = out_l;
             data[i * 2 + 1] = out_r;
+        }
+
+        #[cfg(debug_assertions)]
+        if room_tap_len > 0 {
+            crate::sim_room::push_song_output(&room_tap[..room_tap_len], 2, out_sample_rate);
         }
 
         // Release this buffer's own references first: otherwise, after `clean_finished_transitions`

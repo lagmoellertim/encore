@@ -690,6 +690,54 @@ pub fn rewind_fake_mics() {
     FAKE_MIC_REWIND_REQUEST.store(true, Ordering::SeqCst);
 }
 
+#[cfg(any(debug_assertions, test))]
+type FakeRoom = crate::sim_room::SimRoom;
+#[cfg(not(any(debug_assertions, test)))]
+type FakeRoom = ();
+
+#[cfg(any(debug_assertions, test))]
+fn make_fake_room(sample_rate: u32) -> Option<FakeRoom> {
+    crate::sim_room::SimRoom::from_env(sample_rate)
+}
+
+#[cfg(not(any(debug_assertions, test)))]
+fn make_fake_room(_sample_rate: u32) -> Option<FakeRoom> {
+    None
+}
+
+/// Feeds a fake mic chunk to the processor. With a simulated room, the song the room hears is
+/// mixed into the voice first. Without one this is exactly `process_block`. Does not allocate.
+#[cfg(any(debug_assertions, test))]
+fn feed_fake_mic(processor: &mut MicProcessor, room: &mut Option<FakeRoom>, chunk: &[f32], channels: usize) {
+    match room {
+        Some(room) if channels <= 2 => {
+            let block = crate::sim_room::BLOCK;
+            let mut voice = [0.0f32; crate::sim_room::BLOCK * 2];
+            for piece in chunk.chunks(block * channels) {
+                let n = piece.len();
+                let frames = n / channels;
+                voice[..n].copy_from_slice(piece);
+                let mut room_out = [0.0f32; crate::sim_room::BLOCK];
+                room.add_room(&mut room_out[..frames]);
+                for f in 0..frames {
+                    for c in 0..channels {
+                        voice[f * channels + c] += room_out[f];
+                    }
+                }
+                processor.process_block(&voice[..n]);
+            }
+        }
+        _ => {
+            processor.process_block(chunk);
+        }
+    }
+}
+
+#[cfg(not(any(debug_assertions, test)))]
+fn feed_fake_mic(processor: &mut MicProcessor, _room: &mut Option<FakeRoom>, chunk: &[f32], _channels: usize) {
+    processor.process_block(chunk);
+}
+
 fn start_fake_mic_stream_internal(
     path: &str,
     channel: Option<u32>,
@@ -736,6 +784,7 @@ fn start_fake_mic_stream_internal(
 
     let running = Arc::new(AtomicBool::new(true));
     let running_clone = running.clone();
+    let mut room = make_fake_room(sample_rate);
 
     // 10 ms chunks: frames = round(sample_rate * 0.010)
     let chunk_frames = ((sample_rate as f32) * 0.010).round().max(1.0) as usize;
@@ -796,7 +845,7 @@ fn start_fake_mic_stream_internal(
                     if take > 0 {
                         let chunk = &samples[cursor..cursor + take];
                         cursor += take;
-                        processor.process_block(chunk);
+                        feed_fake_mic(&mut processor, &mut room, chunk, channels);
                     }
                 }
 
@@ -825,7 +874,7 @@ fn start_fake_mic_stream_internal(
                     }
                 }
 
-                processor.process_block(&chunk);
+                feed_fake_mic(&mut processor, &mut room, &chunk, channels);
             }
         }
     });
@@ -1228,5 +1277,108 @@ mod tests {
         assert!(metadata.len() > 44, "WAV header + data must be written");
 
         let _ = std::fs::remove_file(&test_wav);
+    }
+}
+
+#[cfg(all(test, any(debug_assertions, test)))]
+mod sim_room_mic_tests {
+    use super::*;
+    use crate::sim_room::{push_song_output, use_test_ring, RoomConfig, SimRoom};
+
+    /// Runs `voice` through the fake mic processing path and returns the processed samples.
+    fn capture(room: &mut Option<FakeRoom>, voice: &[f32]) -> Vec<f32> {
+        let store = Arc::new(parking_lot::Mutex::new(Vec::<f32>::new()));
+        let sink = store.clone();
+        let tap: SampleTapCallback = Arc::new(move |s: &[f32], _, _| sink.lock().extend_from_slice(s));
+        let tap_slot = Arc::new(parking_lot::RwLock::new(Some(tap)));
+        let mut processor = MicProcessor::with_options_and_tap(
+            48_000,
+            1,
+            0,
+            1.0,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(MicLiveStatus::new()),
+            tap_slot,
+        );
+        for chunk in voice.chunks(480) {
+            feed_fake_mic(&mut processor, room, chunk, 1);
+        }
+        let out = store.lock().clone();
+        out
+    }
+
+    fn bits(v: &[f32]) -> Vec<u32> {
+        v.iter().map(|x| x.to_bits()).collect()
+    }
+
+    #[test]
+    fn coupling_minus_100_is_bit_identical_to_no_room() {
+        use_test_ring();
+        let mut audible: Option<FakeRoom> = Some(SimRoom::new(&RoomConfig { coupling_db: -6.0, delay_ms: 40.0, ir_path: None }, 48_000).expect("room"));
+        let voice: Vec<f32> = (0..24_000).map(|i| 0.3 * (2.0 * std::f32::consts::PI * 220.0 * i as f32 / 48_000.0).sin()).collect();
+        let mut no_room: Option<FakeRoom> = None;
+        let mut silent: Option<FakeRoom> = RoomConfig::from_settings(Some("-100"), Some("40"), None)
+            .map(|c| SimRoom::new(&c, 48_000).expect("room"));
+        assert!(silent.is_none(), "-100 dB must not build a room");
+
+        // Song is playing, so only the room could change the output.
+        let song: Vec<f32> = (0..48_000).map(|i| 0.5 * (2.0 * std::f32::consts::PI * 1000.0 * i as f32 / 48_000.0).sin()).collect();
+        let stereo: Vec<f32> = song.iter().flat_map(|&s| [s, s]).collect();
+        push_song_output(&stereo, 2, 48_000);
+
+        let a = capture(&mut no_room, &voice);
+        let b = capture(&mut silent, &voice);
+        assert_eq!(bits(&a), bits(&b), "output differs from today's fake mic");
+
+        // The same input with an audible room must differ, so the comparison above means something.
+        let c = capture(&mut audible, &voice);
+        assert_ne!(bits(&a), bits(&c));
+    }
+
+    #[test]
+    fn fake_mic_hears_song_through_room_in_real_time_order() {
+        use_test_ring();
+        // Engine pushes 10 ms of song, then the fake mic processes 10 ms of (silent) voice, repeatedly.
+        // The song is a 1 kHz tone at 0.5 amplitude. Voice is silent, so anything out is the room.
+        let sr_out = 48_000u32;
+        let mut room: Option<FakeRoom> = Some(SimRoom::new(&RoomConfig { coupling_db: -6.0, delay_ms: 40.0, ir_path: None }, 44_100).expect("room"));
+        let mut voice_out = Vec::new();
+        let mut t = 0usize;
+        let store = Arc::new(parking_lot::Mutex::new(Vec::<f32>::new()));
+        let sink = store.clone();
+        let tap: SampleTapCallback = Arc::new(move |s: &[f32], _, _| sink.lock().extend_from_slice(s));
+        let mut processor = MicProcessor::with_options_and_tap(
+            44_100,
+            1,
+            0,
+            1.0,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(MicLiveStatus::new()),
+            Arc::new(parking_lot::RwLock::new(Some(tap))),
+        );
+        for _ in 0..100 {
+            let mut block = Vec::with_capacity(960);
+            for _ in 0..480 {
+                let s = 0.5 * (2.0 * std::f32::consts::PI * 1000.0 * t as f32 / sr_out as f32).sin();
+                block.push(s);
+                block.push(s);
+                t += 1;
+            }
+            push_song_output(&block, 2, sr_out);
+            let silent_voice = vec![0.0f32; 441];
+            feed_fake_mic(&mut processor, &mut room, &silent_voice, 1);
+        }
+        voice_out.extend(store.lock().iter().copied());
+
+        let onset = voice_out.iter().position(|v| v.abs() > 1e-4).expect("room must be heard");
+        let onset_ms = onset as f32 * 1000.0 / 44_100.0;
+        // The song starts at the room's start, so the first audible sample is one delay later.
+        assert!((onset_ms - 40.0).abs() <= 1.0, "room heard after {onset_ms} ms, expected 40 ms");
+        let late = &voice_out[(0.1 * 44_100.0) as usize..];
+        let rms = (late.iter().map(|v| v * v).sum::<f32>() / late.len() as f32).sqrt();
+        assert!(rms > 0.01, "room output too quiet after onset: rms {rms}");
+        eprintln!("sim room live: onset {onset_ms:.2} ms, rms after 100 ms {rms:.4}");
     }
 }
