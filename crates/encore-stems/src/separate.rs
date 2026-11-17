@@ -10,7 +10,7 @@
 //! - `fake` (feature `fake-model` only): vocals = mix at half level, no ONNX Runtime.
 
 use crate::catalog::{Family, ModelEntry};
-use crate::providers::{self, Provider, Speed};
+use crate::providers::{self, Provider, SessionConfig, Speed};
 use crate::stft::CenterStft;
 use crate::{null_db, trapezoidal, triangular, Error, OverlapAdd, Result};
 use ort::session::Session;
@@ -18,6 +18,7 @@ use ort::value::Tensor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Instant;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
 use symphonia::core::errors::Error as SymphoniaError;
@@ -165,16 +166,53 @@ where
     }
 
     match model.family {
-        Family::RoformerCore => {
-            let mut session = open_model_session(model, options)?;
-            separate_roformer_core(&mut session, mix, &options.cancel, on_chunk)
-        }
-        Family::Scnet => {
-            let mut session = open_model_session(model, options)?;
-            separate_scnet(&mut session, mix, &options.cancel, on_chunk)
+        Family::RoformerCore | Family::Scnet => {
+            let (mut session, config) = open_model_session(model, options)?;
+            separate_samples_with_session(
+                &mut session,
+                mix,
+                model,
+                config.duty_cycle,
+                &options.cancel,
+                on_chunk,
+            )
         }
         #[cfg(feature = "fake-model")]
         Family::Fake => separate_fake(mix, &options.cancel, on_chunk),
+    }
+}
+
+/// Runs separation on an already-opened ONNX Runtime [`Session`] (so callers such as speed tests
+/// can exclude session load time from inference timing).
+pub fn separate_samples_with_session<F>(
+    session: &mut Session,
+    mix: &[Vec<f32>; 2],
+    model: &ModelEntry,
+    duty_cycle: Option<f32>,
+    cancel: &AtomicBool,
+    on_chunk: F,
+) -> Result<Separation>
+where
+    F: FnMut(usize, [&[f32]; 2], [&[f32]; 2]),
+{
+    if mix[0].len() != mix[1].len() {
+        return Err(Error::Decode(format!(
+            "stereo mix channels have different lengths: left={}, right={}",
+            mix[0].len(),
+            mix[1].len()
+        )));
+    }
+    if cancel.load(Ordering::Relaxed) {
+        return Err(Error::Cancelled);
+    }
+
+    match model.family {
+        Family::RoformerCore => {
+            separate_roformer_core(session, mix, duty_cycle, cancel, on_chunk)
+        }
+        Family::Scnet => separate_scnet(session, mix, duty_cycle, cancel, on_chunk),
+        #[cfg(feature = "fake-model")]
+        Family::Fake => separate_fake(mix, cancel, on_chunk),
     }
 }
 
@@ -351,7 +389,10 @@ fn ort_err<T, R>(r: std::result::Result<T, ort::Error<R>>) -> Result<T> {
     r.map_err(|e| Error::Onnx(e.to_string()))
 }
 
-fn open_model_session(model: &ModelEntry, options: &SeparateOptions) -> Result<Session> {
+pub fn open_model_session(
+    model: &ModelEntry,
+    options: &SeparateOptions,
+) -> Result<(Session, SessionConfig)> {
     let graph = model
         .graph()
         .ok_or_else(|| Error::Catalog(format!("model `{}` has no ONNX graph file", model.id)))?;
@@ -362,25 +403,13 @@ fn open_model_session(model: &ModelEntry, options: &SeparateOptions) -> Result<S
             format!("model graph not found at {}", model_path.display()),
         )));
     }
-    match options.provider {
-        Provider::Cpu => open_cpu_session(&model_path),
-        Provider::WebGpu | Provider::CoreMl => {
-            let config = providers::session_config(options.provider, options.speed);
-            let cache_dir = options
-                .cache_dir
-                .clone()
-                .unwrap_or_else(|| options.model_dir.join("cache"));
-            providers::open_session(&model_path, &config, &cache_dir)
-        }
-    }
-}
-
-fn open_cpu_session(path: &Path) -> Result<Session> {
-    let env = ort_err(ort::init().build())?;
-    let builder = ort_err(Session::builder(&env))?;
-    let mut builder =
-        ort_err(builder.with_auto_device(ort::session::builder::AutoDevicePolicy::Default))?;
-    ort_err(builder.commit_from_file(path))
+    let config = providers::session_config(options.provider, options.speed);
+    let cache_dir = options
+        .cache_dir
+        .clone()
+        .unwrap_or_else(|| options.model_dir.join("cache"));
+    let session = providers::open_session(&model_path, &config, &cache_dir)?;
+    Ok((session, config))
 }
 
 fn chunk_count(total: usize, segment: usize, stride: usize) -> usize {
@@ -437,6 +466,7 @@ fn flush_ready_range<F>(
 fn separate_roformer_core<F>(
     sess: &mut Session,
     mix: &[Vec<f32>; 2],
+    duty_cycle: Option<f32>,
     cancel: &AtomicBool,
     mut on_chunk: F,
 ) -> Result<Separation>
@@ -498,7 +528,9 @@ where
             [1i64, (2 * bins) as i64, frames as i64, 2],
             tensor,
         )))?;
+        let run_t0 = Instant::now();
         let outputs = ort_err(sess.run(ort::inputs![input_name.as_str() => input_tensor]))?;
+        let run_elapsed = run_t0.elapsed();
         let (shape, masks) = ort_err(outputs[output_name.as_str()].try_extract_tensor::<f32>())?;
         let has_backing = shape[0] as usize > 1;
         let mask_len = 2 * bins * frames * 2;
@@ -550,6 +582,9 @@ where
             1.0,
             &mut on_chunk,
         );
+        if k + 1 < chunks {
+            providers::pace_chunk(run_elapsed, duty_cycle, cancel)?;
+        }
     }
 
     Ok(Separation {
@@ -565,6 +600,7 @@ where
 fn separate_scnet<F>(
     sess: &mut Session,
     mix: &[Vec<f32>; 2],
+    duty_cycle: Option<f32>,
     cancel: &AtomicBool,
     mut on_chunk: F,
 ) -> Result<Separation>
@@ -634,7 +670,9 @@ where
             [1i64, 4, SCNET_BINS as i64, SCNET_FRAMES as i64],
             tensor,
         )))?;
+        let run_t0 = Instant::now();
         let outputs = ort_err(sess.run(ort::inputs![input_name.as_str() => input_tensor]))?;
+        let run_elapsed = run_t0.elapsed();
         let (_, out) = ort_err(outputs[output_name.as_str()].try_extract_tensor::<f32>())?;
 
         // Source order: 0 = drums, 1 = bass, 2 = other, 3 = vocals.
@@ -674,6 +712,9 @@ where
             std,
             &mut on_chunk,
         );
+        if k + 1 < chunks {
+            providers::pace_chunk(run_elapsed, duty_cycle, cancel)?;
+        }
     }
 
     Ok(Separation {
