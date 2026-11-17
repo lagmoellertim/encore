@@ -190,3 +190,46 @@ fn voice_bus_with_eight_slots_never_allocates() {
     }
     assert_eq!(render(&engine, 100.0), (0, 0), "voice slots fading out");
 }
+
+/// `MicProcessor` with pitch detection and voice send (HPF + gate + ring) allocates nothing in `process_block`.
+#[test]
+fn mic_callback_with_pitch_and_voice_send_never_allocates() {
+    use encore_audio::input::{MicLiveStatus, MicProcessor, VOICE_RING_CAPACITY};
+    use encore_audio::VoiceRing;
+    use std::sync::atomic::AtomicU32;
+
+    for &chunk_frames in &[128usize, 256, 512] {
+        let mono = sine(220.0, 2.0);
+        let samples: Vec<f32> = mono.chunks_exact(2).map(|f| f[0]).collect();
+        let (pitch_tx, pitch_rx) = crossbeam_channel::bounded(256);
+        let ring = Arc::new(VoiceRing::new(VOICE_RING_CAPACITY));
+        let mut processor = MicProcessor::with_voice_send(
+            SR,
+            1,
+            0,
+            Arc::new(AtomicU32::new(1.0f32.to_bits())),
+            Some(pitch_tx),
+            Arc::new(AtomicBool::new(true)),
+            Arc::new(MicLiveStatus::new()),
+            Arc::new(parking_lot::RwLock::new(None)),
+            Some(Arc::clone(&ring)),
+        );
+        processor.process_block(&samples[..chunk_frames]);
+        while pitch_rx.try_recv().is_ok() {}
+        while ring.pop().is_some() {}
+
+        ALLOCS.with(|a| a.set(0));
+        for chunk in samples[chunk_frames..].chunks(chunk_frames) {
+            RENDERING.with(|r| r.set(true));
+            processor.process_block(chunk);
+            RENDERING.with(|r| r.set(false));
+            while pitch_rx.try_recv().is_ok() {}
+            while ring.pop().is_some() {}
+        }
+        assert_eq!(
+            ALLOCS.with(|a| a.get()),
+            0,
+            "{chunk_frames} frames with pitch + voice send allocated"
+        );
+    }
+}

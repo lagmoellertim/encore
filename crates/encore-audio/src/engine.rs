@@ -1370,8 +1370,12 @@ pub struct BusGains {
 pub struct VoiceBusState {
     /// Voice slots summed into the bus, including ones still fading out.
     pub live_slots: usize,
-    /// The voice gain the bus is set to, before any latency mute.
+    /// The voice gain the bus is set to, before any latency or pause mute.
     pub gain: f32,
+    /// Post-gain linear RMS level of the voice bus (0.0 when silent).
+    pub level_rms: f32,
+    /// Post-gain level of the voice bus in dBFS (clamped to −120.0 when silent).
+    pub level_dbfs: f32,
     /// Why the bus is silent although its gain is set, if it is.
     pub muted_reason: Option<String>,
 }
@@ -1857,6 +1861,8 @@ pub struct EngineInner {
     pub voice_gain: AtomicU32,
     /// True while the output latency is above `VOICE_LATENCY_LIMIT_MS`, as the last callback saw it.
     voice_muted: AtomicBool,
+    /// True while Sing is paused, muting the voice bus until resume (doc-34 decision 7).
+    voice_paused: AtomicBool,
     pub sfx_state: parking_lot::Mutex<SfxState>,
     pub calibration_click_state: parking_lot::Mutex<CalibrationClickState>,
     pub ui_sounds: parking_lot::RwLock<UiSoundBuffers>,
@@ -2352,9 +2358,11 @@ impl EngineInner {
             preview_guard.render_block(out_sample_rate, &mut mixer.preview_buf[..num_frames * 2]);
         }
 
-        // 4b. Sum the voice slots into the voice bus (muted while the output latency is too high)
+        // 4b. Sum the voice slots into the voice bus (muted while paused or output latency is too high)
         {
-            let voice_target = if self.voice_muted.load(Ordering::Relaxed) {
+            let voice_target = if self.voice_muted.load(Ordering::Relaxed)
+                || self.voice_paused.load(Ordering::Relaxed)
+            {
                 0.0
             } else {
                 f32::from_bits(self.voice_gain.load(Ordering::Relaxed))
@@ -2824,6 +2832,7 @@ impl AudioEngine {
             output_latency_ms: AtomicU64::new(0f64.to_bits()),
             voice_gain: AtomicU32::new(1.0f32.to_bits()),
             voice_muted: AtomicBool::new(false),
+            voice_paused: AtomicBool::new(false),
             sfx_state: parking_lot::Mutex::new(SfxState::new_with_rate(output_sample_rate)),
             calibration_click_state: parking_lot::Mutex::new(CalibrationClickState::new()),
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
@@ -2891,6 +2900,7 @@ impl AudioEngine {
             output_latency_ms: AtomicU64::new(0f64.to_bits()),
             voice_gain: AtomicU32::new(1.0f32.to_bits()),
             voice_muted: AtomicBool::new(false),
+            voice_paused: AtomicBool::new(false),
             sfx_state: parking_lot::Mutex::new(SfxState::new_with_rate(output_sample_rate)),
             calibration_click_state: parking_lot::Mutex::new(CalibrationClickState::new()),
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
@@ -3060,10 +3070,23 @@ impl AudioEngine {
     }
 
     /// Puts a mic's ring into a free voice slot (the mic's samples are written at `mic_sample_rate`).
-    /// Returns the slot, or `None` when all eight are in use. Nothing is allocated in the callback.
+    /// Builds the slot (`DriftResampler`) outside `mixer_state`'s lock and drops any replaced ring
+    /// after releasing the lock so the audio callback is never stalled. Returns the slot index, or
+    /// `None` when all eight are in use.
     pub fn attach_voice(&self, ring: Arc<VoiceRing>, mic_sample_rate: u32, target_fill: usize) -> Option<usize> {
         let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
-        self.inner.mixer_state.lock().voice.attach(ring, mic_sample_rate, target_fill, out_rate)
+        let prepared = VoiceBus::prepare_slot(ring, mic_sample_rate, target_fill, out_rate);
+        let res = self.inner.mixer_state.lock().voice.attach_prepared(prepared);
+        match res {
+            Ok((slot, old_ring)) => {
+                drop(old_ring);
+                Some(slot)
+            }
+            Err(unused) => {
+                drop(unused);
+                None
+            }
+        }
     }
 
     /// Fades a voice slot out over 20 ms and frees it.
@@ -3079,6 +3102,25 @@ impl AudioEngine {
 
     pub fn voice_gain(&self) -> f32 {
         f32::from_bits(self.inner.voice_gain.load(Ordering::Relaxed))
+    }
+
+    /// Mutes or unmutes the voice bus for Sing pause/resume (fades over 20 ms).
+    pub fn set_voice_paused(&self, paused: bool) {
+        self.inner.voice_paused.store(paused, Ordering::Relaxed);
+    }
+
+    pub fn is_voice_paused(&self) -> bool {
+        self.inner.voice_paused.load(Ordering::Relaxed)
+    }
+
+    /// Reported output latency (backend latency + limiter lookahead) in ms.
+    pub fn output_latency_ms(&self) -> f64 {
+        f64::from_bits(self.inner.output_latency_ms.load(Ordering::Relaxed))
+    }
+
+    /// Name of the active output device, if any.
+    pub fn output_device_name(&self) -> Option<String> {
+        self.inner.current_device_name.lock().clone()
     }
 
     pub fn song_position_ms(&self) -> Option<f64> {
@@ -3337,7 +3379,10 @@ impl AudioEngine {
     pub fn debug_state(&self) -> AudioEngineState {
         // Take mixer_state first and on its own: the audio callback locks it before any other engine lock,
         // so holding preview/sfx while waiting for it would deadlock against the callback (bd-p2.36.6).
-        let live_slots = self.inner.mixer_state.lock().voice.live_slots();
+        let (live_slots, level_rms, level_dbfs) = {
+            let mixer = self.inner.mixer_state.lock();
+            (mixer.voice.live_slots(), mixer.voice.level_rms(), mixer.voice.level_dbfs())
+        };
         let mut active_sources = Vec::new();
 
         if let Some(ref s) = *self.inner.song_session.lock() {
@@ -3366,17 +3411,25 @@ impl AudioEngine {
         let output_device = self.inner.current_device_name.lock().clone();
 
         let voice_muted = self.inner.voice_muted.load(Ordering::Relaxed);
+        let voice_paused = self.inner.voice_paused.load(Ordering::Relaxed);
         let latency_ms = f64::from_bits(self.inner.output_latency_ms.load(Ordering::Relaxed));
+        let muted_reason = if voice_muted {
+            Some(format!(
+                "output latency {:.0} ms is above {:.0} ms",
+                latency_ms,
+                crate::voice::bus::VOICE_LATENCY_LIMIT_MS
+            ))
+        } else if voice_paused {
+            Some("paused".to_string())
+        } else {
+            None
+        };
         let voice_bus = VoiceBusState {
             live_slots,
             gain: f32::from_bits(self.inner.voice_gain.load(Ordering::Relaxed)),
-            muted_reason: voice_muted.then(|| {
-                format!(
-                    "output latency {:.0} ms is above {:.0} ms",
-                    latency_ms,
-                    crate::voice::bus::VOICE_LATENCY_LIMIT_MS
-                )
-            }),
+            level_rms,
+            level_dbfs,
+            muted_reason,
         };
 
         AudioEngineState {

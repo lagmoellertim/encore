@@ -135,6 +135,7 @@ export type SettingsPatch = {
 	ui_sfx_volume: number | null,
 	line_ratings: boolean | null,
 	music_volume: number | null,
+	voice_volume: number | null,
 	guide_vocal_volume: number | null,
 	lane_mode: LaneMode | null,
 	window_mode: WindowMode | null,
@@ -282,6 +283,7 @@ export type FullSettings = {
   ui_sfx_volume: number;
   line_ratings: boolean;
   music_volume: number;
+  voice_volume: number;
   guide_vocal_volume: number;
   lane_mode: LaneMode;
   window_mode: WindowMode;
