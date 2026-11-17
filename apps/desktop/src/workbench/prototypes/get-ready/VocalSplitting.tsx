@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import type { GetReadyData } from '../../../components/get-ready/GetReadyView';
-import { HourglassIcon, SplitIcon } from '../vocal-splitting/icons';
+import { ActionPill, TimePill } from '../../../design-system/encore';
 import { useFramePaused } from '../../paused';
 import type { IdeaProps } from '../../registry';
 import './vocal-splitting.css';
@@ -79,14 +79,9 @@ export function GetReadyVocalSplitting({ Approved, knobs, ...data }: IdeaProps<G
               <span className="encg-setting-label">Vocals</span>
               {notReady ? (
                 // An hourglass and how long is left, in one pill: the split still takes a while.
-                <span className="vsg-pill" role="timer" aria-label={`Vocals ready in ${label}`}>
-                  <HourglassIcon size={20} />
-                  {label}
-                </span>
+                <TimePill time={label} ariaLabel={`Vocals ready in ${label}`} />
               ) : (
-                <span className="vsg-text vsg-action">
-                  <SplitIcon size={20} /> Split vocals
-                </span>
+                <ActionPill icon="split" label="Split vocals" />
               )}
             </div>,
             slot
