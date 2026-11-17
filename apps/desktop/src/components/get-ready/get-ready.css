@@ -27,6 +27,8 @@
 .encg-adjust { display: flex; flex-direction: column; gap: 8px; }
 .encg-setting { display: flex; align-items: center; gap: 6px; height: 52px; padding: 0 6px 0 20px; border-radius: var(--enc-r-pill); background: var(--enc-on-song-veil); outline: 3px solid transparent; outline-offset: 3px; transition: outline-color 0.15s ease; }
 .encg-setting.is-focus { outline-color: var(--enc-ink); }
+.encg-setting.is-waiting { cursor: default; }
+[data-input-device='mouse'] :is(.encg-setting, .encg-row, .encg-add, .encg-start).is-focus:not(:focus-visible) { outline-color: transparent; }
 .encg-setting-label { flex: 1; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 
 /* Key and Vocals use the kit's Stepper and Slider */
@@ -145,10 +147,11 @@
 /* Up next */
 .encg-bench { display: flex; align-items: center; gap: 16px; padding: 10px 10px 10px 20px; border-radius: var(--enc-r-xl); background: var(--enc-panel); flex: none; }
 .encg-bench .encg-overline { flex: none; color: var(--enc-text-3); }
-.encg-bench > div { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+.encg-bench > div { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; min-width: 0; }
 .encg-chip { display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: var(--enc-r-pill); background: var(--enc-raised); font-size: 15px; font-weight: 600; }
 .encg-new { height: 36px; padding: 0 14px; border-radius: var(--enc-r-pill); border: 2px dashed var(--enc-line) !important; color: var(--enc-text-2); font-size: 15px; font-weight: 600; }
 .encg-mic-status { flex: none; font-size: 15px; color: var(--enc-text-4); }
+.encg-start-note { flex: none; font-size: 20px; font-weight: 600; color: var(--enc-text-2); margin-right: 16px; white-space: nowrap; }
 
 /* Start: at the end of the Up next row, so the hint bar stays one slim row */
 .encg-start { flex: none; height: 52px; padding: 0 24px 0 8px; border-radius: var(--enc-r-pill); display: inline-flex; align-items: center; gap: 12px; font-family: var(--enc-display); font-size: 22px; font-weight: 800; letter-spacing: -0.02em; background: var(--enc-ivory); color: var(--enc-ink); outline: 4px solid transparent; outline-offset: 4px; }

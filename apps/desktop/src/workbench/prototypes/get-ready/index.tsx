@@ -38,13 +38,17 @@ function fresh(data: GetReadyData): Live {
   };
 }
 
-function GetReadyApproved(data: GetReadyData) {
+function sameScenario(a: GetReadyData, b: GetReadyData): boolean {
+  return a.summary === b.summary && a.slots === b.slots && a.mics === b.mics;
+}
+
+function GetReadyApproved(data: GetReadyData & { onSplitVocals?: () => void }) {
   const [live, setLive] = useState<Live | null>(null);
   // The card's Singers row (doc-34), held here as the container would; the setting's default is 50 %.
   const [singersPct, setSingersPct] = useState(50);
   // A new scenario starts from its own data, so the state of the last one does not carry over.
-  const state = live && live.base === data ? live : fresh(data);
-  const current = (prev: Live | null) => (prev && prev.base === data ? prev : fresh(data));
+  const state = live && sameScenario(live.base, data) ? live : fresh(data);
+  const current = (prev: Live | null) => (prev && sameScenario(prev.base, data) ? prev : fresh(data));
 
   // Meters: scripted, held still so the frames stay the same on every shot.
   const levelsNow = useMockLevel(data.mics, true);
@@ -83,6 +87,10 @@ function GetReadyApproved(data: GetReadyData) {
       onSingersChange={(pct) => {
         log('singers', pct);
         setSingersPct(pct);
+      }}
+      onSplitVocals={() => {
+        log('split vocals');
+        data.onSplitVocals?.();
       }}
     />
   );

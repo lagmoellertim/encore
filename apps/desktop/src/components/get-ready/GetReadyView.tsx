@@ -3,7 +3,7 @@ import type { Difficulty, GetReadyPart, GetReadySlot, Mic, Song, SongSummary } f
 import type { Direction } from '../../input/types';
 import type { Source } from '../../lib/source';
 import { ScopeProvider, useAction } from '../../input';
-import { cardColor, minutes, micColor, Glyph, Hint, Marquee, NamePicker, cx, InSlots, type ScreenSlots, Stepper, Slider, useValueEdit, adjustHints } from '../../design-system/encore';
+import { cardColor, minutes, micColor, Glyph, Hint, Marquee, NamePicker, cx, InSlots, type ScreenSlots, Stepper, Slider, TimePill, ActionPill, useValueEdit, adjustHints } from '../../design-system/encore';
 import { createPortal } from 'react-dom';
 import './get-ready.css';
 
@@ -16,6 +16,17 @@ import './get-ready.css';
  */
 
 export type NotifyOptions = { type?: 'info' | 'error' | 'success' };
+
+/** Vocal splitting state for the Vocals row while a song has no guide vocal yet (doc-37 decision 14). */
+export type VocalSplitState =
+  | { state: 'waiting'; readyInS: number }
+  | { state: 'not-queued' };
+
+/** Formats remaining split time: "13 s" under a minute, else "N min" rounded up (doc-37). */
+export function formatVocalSplitTime(readyInS: number): string {
+  const secs = Math.max(0, Math.ceil(readyInS));
+  return secs < 60 ? `${secs} s` : `${Math.ceil(secs / 60)} min`;
+}
 
 /** What the screen shows. A scenario in the workbench is this, with no sources or callbacks. */
 export interface GetReadyData {
@@ -34,6 +45,8 @@ export interface GetReadyData {
   lastKey: number | null;
   guideVocalPct: number;
   hasVocalTrack: boolean;
+  /** Vocal splitting state while the song has no guide vocal yet (doc-37). */
+  vocalSplit?: VocalSplitState;
   previewPlaying: boolean;
   reduceMotion?: boolean;
 }
@@ -71,6 +84,8 @@ export interface GetReadyViewProps extends GetReadyData, Partial<Pick<GetReadyCa
   singersPct?: number;
   /** Shows the Singers row on the card when given (prototype idea "Singers", bd-p2.36.2). */
   onSingersChange?: (pct: number) => void;
+  /** Called when the player chooses "Split vocals" on a not-queued song (doc-37). */
+  onSplitVocals?: () => void;
 }
 
 /** Imperative handle the container uses for its test and capture helpers. */
@@ -134,6 +149,7 @@ export function GetReadyCard({
   currentKey,
   guideVocalPct,
   hasVocalTrack,
+  vocalSplit,
   previewPlaying,
   focused,
   adjustingKey,
@@ -141,12 +157,16 @@ export function GetReadyCard({
   adjustingSingers,
   onKeyChange,
   onGuideVocalChange,
+  onSplitVocals,
   onTogglePreview,
   onFocusKey,
   onFocusVocals,
+  onHoverKey,
+  onHoverVocals,
   singersPct,
   onSingersChange,
   onFocusSingers,
+  onHoverSingers,
 }: {
   summary: SongSummary | null;
   coverUrl: string | null;
@@ -156,6 +176,8 @@ export function GetReadyCard({
   guideVocalPct: number;
   /** Whether the song has a vocal track to play under the singers. */
   hasVocalTrack: boolean;
+  /** Vocal splitting state while the song has no guide vocal yet (doc-37). */
+  vocalSplit?: VocalSplitState;
   previewPlaying: boolean;
   /** The control the pad's focus is on, if any. */
   focused?: 'key' | 'vocals' | 'singers' | null;
@@ -164,15 +186,20 @@ export function GetReadyCard({
   adjustingSingers?: boolean;
   onKeyChange: (key: number) => void;
   onGuideVocalChange: (pct: number) => void;
+  onSplitVocals?: () => void;
   onTogglePreview: () => void;
   onFocusKey?: () => void;
   onFocusVocals?: () => void;
+  onHoverKey?: () => void;
+  onHoverVocals?: () => void;
   /** How loud the mics play through the speakers, 0 to 100. The row shows when onSingersChange is given. */
   singersPct?: number;
   onSingersChange?: (pct: number) => void;
   onFocusSingers?: () => void;
+  onHoverSingers?: () => void;
 }) {
   const vocals = Math.round(guideVocalPct);
+  const splitTime = vocalSplit?.state === 'waiting' ? formatVocalSplitTime(vocalSplit.readyInS) : null;
   return (
     <aside className="encg-card" aria-label="Song">
       {coverUrl ? <img src={coverUrl} alt={summary ? `Cover of ${summary.title}` : ''} /> : <span className="encg-cover-none" aria-hidden="true" />}
@@ -201,6 +228,7 @@ export function GetReadyCard({
             className={cx('encg-setting', focused === 'key' && !adjustingKey && 'is-focus', adjustingKey && 'is-adjusting')}
             {...(focused === 'key' && !adjustingKey ? { 'data-focus': '' } : {})}
             onClick={() => onFocusKey?.()}
+            onMouseEnter={() => onHoverKey?.()}
           >
             <span className="encg-setting-label">Key</span>
             <Stepper
@@ -219,6 +247,7 @@ export function GetReadyCard({
               className={cx('encg-setting', focused === 'vocals' && !adjustingVocals && 'is-focus', adjustingVocals && 'is-adjusting')}
               {...(focused === 'vocals' && !adjustingVocals ? { 'data-focus': '' } : {})}
               onClick={() => onFocusVocals?.()}
+              onMouseEnter={() => onHoverVocals?.()}
             >
               <span className="encg-setting-label">Vocals</span>
               <Slider
@@ -232,12 +261,39 @@ export function GetReadyCard({
                 onChange={onGuideVocalChange}
               />
             </div>
+          ) : vocalSplit ? (
+            <div
+              className={cx(
+                'encg-setting',
+                vocalSplit.state === 'waiting' && 'is-waiting',
+                focused === 'vocals' && 'is-focus'
+              )}
+              {...(focused === 'vocals' ? { 'data-focus': '' } : {})}
+              aria-live="polite"
+              onClick={() => onFocusVocals?.()}
+              onMouseEnter={() => onHoverVocals?.()}
+            >
+              <span className="encg-setting-label">Vocals</span>
+              {vocalSplit.state === 'waiting' && splitTime ? (
+                <TimePill time={splitTime} ariaLabel={`Vocals ready in ${splitTime}`} />
+              ) : (
+                <ActionPill
+                  icon="split"
+                  label="Split vocals"
+                  onClick={() => {
+                    onFocusVocals?.();
+                    onSplitVocals?.();
+                  }}
+                />
+              )}
+            </div>
           ) : null}
           {onSingersChange ? (
             <div
               className={cx('encg-setting', focused === 'singers' && !adjustingSingers && 'is-focus', adjustingSingers && 'is-adjusting')}
               {...(focused === 'singers' && !adjustingSingers ? { 'data-focus': '' } : {})}
               onClick={() => onFocusSingers?.()}
+              onMouseEnter={() => onHoverSingers?.()}
             >
               <span className="encg-setting-label">Singers</span>
               <Slider
@@ -288,10 +344,21 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   const freeMics = mics.filter((m) => m.connected && m.status === 'connected' && !slots.some((s) => s.mic_number === m.number));
   const canAdd = freeMics.length > 0;
 
+  const vocalSplit = props.hasVocalTrack ? undefined : props.vocalSplit;
+  const hasVocalsRow = props.hasVocalTrack || vocalSplit !== undefined;
+
+  useEffect(() => {
+    if (adjusting?.id === 'vocals' && !props.hasVocalTrack) finish();
+  }, [adjusting?.id, props.hasVocalTrack, finish]);
+
+  const hoverFocus = (next: Focus) => {
+    if (!held && !adjusting && naming === null) setFocus(next);
+  };
+
   /** Focus order: each part's rows then its Add button, part after part, then Start. */
   // Focus order: the card's Key and Vocals first (above the singers), then each part's rows and its Add button, then Start.
   const order: Focus[] = [{ kind: 'key' }];
-  if (props.hasVocalTrack) order.push({ kind: 'vocals' });
+  if (hasVocalsRow) order.push({ kind: 'vocals' });
   if (props.onSingersChange) order.push({ kind: 'singers' });
   parts.forEach((_, p) => {
     slots.filter((s) => s.part_index === p).forEach((s) => order.push({ kind: 'slot', mic: s.mic_number }));
@@ -618,7 +685,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
 
     const soundCardColumn: Focus[] = [
       { kind: 'key' },
-      ...(props.hasVocalTrack ? [{ kind: 'vocals' as const }] : []),
+      ...(hasVocalsRow ? [{ kind: 'vocals' as const }] : []),
       ...(props.onSingersChange ? [{ kind: 'singers' as const }] : []),
       { kind: 'start' },
     ];
@@ -685,7 +752,11 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     if (held) return drop();
     if (adjusting) return finish();
     if (focused.kind === 'key') return begin('key', currentKey);
-    if (focused.kind === 'vocals') return begin('vocals', props.guideVocalPct);
+    if (focused.kind === 'vocals') {
+      if (props.hasVocalTrack) return begin('vocals', props.guideVocalPct);
+      if (vocalSplit?.state === 'not-queued') props.onSplitVocals?.();
+      return;
+    }
     if (focused.kind === 'singers') return begin('singers', props.singersPct ?? 0);
     if (focused.kind === 'add') addSinger(focused.part);
     else if (focused.kind === 'start') start();
@@ -748,6 +819,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
         aria-hidden={ghost || undefined}
         onPointerDown={ghost ? undefined : (e) => onRowPointerDown(e, slot.mic_number)}
         onClick={ghost ? undefined : () => clicked() && !held && (finish(), setFocus({ kind: 'slot', mic: slot.mic_number }))}
+        onMouseEnter={ghost ? undefined : () => hoverFocus({ kind: 'slot', mic: slot.mic_number })}
       >
         <button
           type="button"
@@ -833,6 +905,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
       currentKey={currentKey}
       guideVocalPct={props.guideVocalPct}
       hasVocalTrack={props.hasVocalTrack}
+      vocalSplit={vocalSplit}
       previewPlaying={previewPlaying}
       focused={!showFocus ? null : focused.kind === 'key' || focused.kind === 'vocals' || focused.kind === 'singers' ? focused.kind : null}
       adjustingKey={adjusting?.id === 'key'}
@@ -844,17 +917,21 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
         finish();
         setFocus({ kind: 'singers' });
       }}
+      onHoverSingers={() => hoverFocus({ kind: 'singers' })}
       onKeyChange={setKey}
       onGuideVocalChange={setVocals}
+      onSplitVocals={props.onSplitVocals}
       onTogglePreview={props.onTogglePreview}
       onFocusKey={() => {
         finish();
         setFocus({ kind: 'key' });
       }}
+      onHoverKey={() => hoverFocus({ kind: 'key' })}
       onFocusVocals={() => {
         finish();
         setFocus({ kind: 'vocals' });
       }}
+      onHoverVocals={() => hoverFocus({ kind: 'vocals' })}
     />
   );
   const body = (
@@ -898,6 +975,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
                 {...(showFocus && isFocus({ kind: 'add', part: p }) ? { 'data-focus': '' } : {})}
                 disabled={!canAdd}
                 onClick={() => addSinger(p)}
+                onMouseEnter={() => hoverFocus({ kind: 'add', part: p })}
               >
                 {canAdd ? '+ Add singer' : 'All mics are taken'}
               </button>
@@ -928,8 +1006,16 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
           </button>
         </div>
         <span className="encg-mic-status">{freeMics.length ? `${freeMics.length} ${freeMics.length === 1 ? 'mic' : 'mics'} free` : 'All mics in use'}</span>
+        {vocalSplit?.state === 'waiting' ? <span className="encg-start-note">Starts with the original singer</span> : null}
         {/* Start sits with the singers, so the hint bar below stays one slim row */}
-        <button type="button" {...(showFocus && isFocus({ kind: 'start' }) ? { 'data-focus': '' } : {})} className={cx('enc-btn encg-start', showFocus && isFocus({ kind: 'start' }) && 'is-focus')} disabled={!slots.length} onClick={start}>
+        <button
+          type="button"
+          {...(showFocus && isFocus({ kind: 'start' }) ? { 'data-focus': '' } : {})}
+          className={cx('enc-btn encg-start', showFocus && isFocus({ kind: 'start' }) && 'is-focus')}
+          disabled={!slots.length}
+          onClick={start}
+          onMouseEnter={() => hoverFocus({ kind: 'start' })}
+        >
           <Glyph action="menu" />
           <span>{slots.length ? 'Start singing' : 'Add a singer first'}</span>
         </button>
@@ -956,8 +1042,10 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
         ) : (
           <>
             <Hint action="move" label="Move" />
-            {focused.kind === 'key' || focused.kind === 'vocals' || focused.kind === 'singers' ? (
+            {focused.kind === 'key' || focused.kind === 'singers' || (focused.kind === 'vocals' && props.hasVocalTrack) ? (
               <Hint action="confirm" label="Adjust" />
+            ) : focused.kind === 'vocals' ? (
+              vocalSplit?.state === 'not-queued' ? <Hint action="confirm" label="Split vocals" /> : null
             ) : focusedSlot ? (
               <>
                 <Hint action="confirm" label="Singer" />

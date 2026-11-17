@@ -1,6 +1,0 @@
-/* Vocal splitting on Get Ready (exploration): the card's Vocals row before the song is split. */
-.vsg-slot { display: contents; }
-.vsg-row { cursor: default; }
-
-/* Next to Start, in the same voice as "All mics in use". */
-.vsg-start-note { font-size: 20px; font-weight: 600; color: var(--enc-text-2); margin-right: 16px; white-space: nowrap; }
