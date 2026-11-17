@@ -1,0 +1,53 @@
+app-id: com.encore.app
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+command: encore
+
+finish-args:
+  # Wayland and fallback X11 display access
+  - --socket=wayland
+  - --socket=fallback-x11
+  # Shared IPC and DRI hardware graphics acceleration
+  - --share=ipc
+  - --device=dri
+  # Low-latency audio capture & playback via PipeWire / PulseAudio
+  - --socket=pulseaudio
+  # Evdev gamepads / controllers (/dev/input/event* via evdev, Platforms doc §3.5)
+  - --device=all
+  # Network access for loopback WebSocket video streaming and plugin downloads
+  - --share=network
+  # Filesystem permissions for song libraries and media
+  - --filesystem=host:ro
+  - --filesystem=xdg-music:ro
+  - --filesystem=xdg-download
+  # FreeDesktop portal support (native file dialogs)
+  - --talk-name=org.freedesktop.portal.FileChooser
+  - --talk-name=org.freedesktop.portal.Desktop
+
+modules:
+  - name: encore
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 encore /app/bin/encore
+      - install -Dm755 ffmpeg /app/bin/ffmpeg
+      - install -Dm644 com.encore.app.desktop /app/share/applications/com.encore.app.desktop
+      - install -Dm644 com.encore.app.metainfo.xml /app/share/metainfo/com.encore.app.metainfo.xml
+      - install -Dm644 icon_128.png /app/share/icons/hicolor/128x128/apps/com.encore.app.png
+      - install -Dm644 icon_512.png /app/share/icons/hicolor/512x512/apps/com.encore.app.png
+      - install -Dm644 icon.svg /app/share/icons/hicolor/scalable/apps/com.encore.app.svg
+    sources:
+      - type: file
+        path: encore
+      - type: file
+        path: ffmpeg
+      - type: file
+        path: com.encore.app.desktop
+      - type: file
+        path: com.encore.app.metainfo.xml
+      - type: file
+        path: icon_128.png
+      - type: file
+        path: icon_512.png
+      - type: file
+        path: icon.svg

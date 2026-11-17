@@ -61,3 +61,18 @@ library_folders.json
 # beads lock file, next to .beads/, and the server-mode database
 .beads.gate.lock
 .beads/doltdb/
+
+# Flatpak build staging artifacts
+packaging/flatpak/encore
+packaging/flatpak/ffmpeg
+packaging/flatpak/icon_*.png
+packaging/flatpak/icon.svg
+packaging/flatpak/.flatpak-builder/
+packaging/flatpak/build-dir/
+packaging/flatpak/repo/
+.flatpak-builder/
+*.flatpak
+
+# Tauri sidecar binaries
+apps/desktop/src-tauri/binaries/
+

@@ -1,0 +1,278 @@
+name: Build & Package Artifacts
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Publish a draft GitHub Release with artifacts attached'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  FFMPEG_VERSION: '9.0.2'
+
+jobs:
+  build-macos:
+    name: Build macOS DMG
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            apps/desktop/src-tauri
+
+      - name: Download pinned FFmpeg binaries (arm64 & x86_64)
+        run: |
+          mkdir -p apps/desktop/src-tauri/binaries
+          # Apple Silicon (aarch64) static binary
+          curl -sL "https://github.com/Tyrrrz/FFmpegBin/releases/download/${{ env.FFMPEG_VERSION }}/ffmpeg-osx-arm64.zip" -o /tmp/ffmpeg-arm64.zip
+          unzip -q -o /tmp/ffmpeg-arm64.zip -d /tmp/ffmpeg-arm64
+          cp /tmp/ffmpeg-arm64/ffmpeg apps/desktop/src-tauri/binaries/ffmpeg-aarch64-apple-darwin
+          chmod +x apps/desktop/src-tauri/binaries/ffmpeg-aarch64-apple-darwin
+          rm -rf /tmp/ffmpeg-arm64*
+
+          # Intel (x86_64) static binary
+          curl -sL "https://github.com/Tyrrrz/FFmpegBin/releases/download/${{ env.FFMPEG_VERSION }}/ffmpeg-osx-x64.zip" -o /tmp/ffmpeg-x64.zip
+          unzip -q -o /tmp/ffmpeg-x64.zip -d /tmp/ffmpeg-x64
+          cp /tmp/ffmpeg-x64/ffmpeg apps/desktop/src-tauri/binaries/ffmpeg-x86_64-apple-darwin
+          chmod +x apps/desktop/src-tauri/binaries/ffmpeg-x86_64-apple-darwin
+          rm -rf /tmp/ffmpeg-x64*
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build macOS DMG (Apple Silicon)
+        run: pnpm bundle -- --bundles dmg --config '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}'
+
+      - name: Build macOS DMG (Intel x86_64)
+        run: pnpm bundle -- --target x86_64-apple-darwin --bundles dmg --config '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}'
+
+      - name: Upload macOS DMG Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Encore-macOS-dmg
+          path: target/**/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows EXE (NSIS)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            apps/desktop/src-tauri
+
+      - name: Download pinned Windows FFmpeg binary
+        shell: bash
+        run: |
+          mkdir -p apps/desktop/src-tauri/binaries
+          curl -sL "https://github.com/Tyrrrz/FFmpegBin/releases/download/${{ env.FFMPEG_VERSION }}/ffmpeg-windows-x64.zip" -o /tmp/ffmpeg-win.zip
+          unzip -q -o /tmp/ffmpeg-win.zip -d /tmp/ffmpeg-win
+          cp /tmp/ffmpeg-win/ffmpeg.exe apps/desktop/src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe
+          rm -rf /tmp/ffmpeg-win*
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Windows Installer (.exe)
+        shell: bash
+        run: pnpm bundle -- --bundles nsis --config '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}'
+
+      - name: Upload Windows EXE Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Encore-Windows-exe
+          path: target/**/bundle/nsis/*.exe
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Linux Artifacts (AppImage, Flatpak, DEB)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies & Flatpak tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libasound2-dev \
+            libudev-dev \
+            libfuse2 \
+            libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad \
+            gstreamer1.0-libav \
+            flatpak \
+            flatpak-builder
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            apps/desktop/src-tauri
+
+      - name: Cache Flatpak runtime
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/flatpak
+          key: flatpak-gnome-47-${{ runner.os }}
+
+      - name: Setup Flathub runtime for Flatpak
+        run: |
+          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub org.gnome.Platform//47 org.gnome.Sdk//47
+
+      - name: Download pinned Linux FFmpeg binary
+        run: |
+          mkdir -p apps/desktop/src-tauri/binaries
+          curl -sL "https://github.com/Tyrrrz/FFmpegBin/releases/download/${{ env.FFMPEG_VERSION }}/ffmpeg-linux-x64.zip" -o /tmp/ffmpeg-linux.zip
+          unzip -q -o /tmp/ffmpeg-linux.zip -d /tmp/ffmpeg-linux
+          cp /tmp/ffmpeg-linux/ffmpeg apps/desktop/src-tauri/binaries/ffmpeg-x86_64-unknown-linux-gnu
+          chmod +x apps/desktop/src-tauri/binaries/ffmpeg-x86_64-unknown-linux-gnu
+          # Also stage directly for Flatpak
+          mkdir -p packaging/flatpak
+          cp /tmp/ffmpeg-linux/ffmpeg packaging/flatpak/ffmpeg
+          chmod +x packaging/flatpak/ffmpeg
+          rm -rf /tmp/ffmpeg-linux*
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Linux Bundles (AppImage & DEB)
+        run: pnpm bundle -- --bundles appimage,deb --config '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}'
+
+      - name: Build Linux Flatpak Bundle
+        run: |
+          mkdir -p packaging/flatpak
+          cp target/release/encore packaging/flatpak/encore
+          chmod +x packaging/flatpak/encore
+          cp apps/desktop/src-tauri/icons/128x128.png packaging/flatpak/icon_128.png
+          cp apps/desktop/src-tauri/icons/icon.png packaging/flatpak/icon_512.png
+          cp apps/desktop/src-tauri/icons/icon.svg packaging/flatpak/icon.svg
+          flatpak-builder --repo=packaging/flatpak/repo --force-clean packaging/flatpak/build-dir packaging/flatpak/com.encore.app.yml
+          flatpak build-bundle packaging/flatpak/repo Encore.flatpak com.encore.app --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      - name: Upload Linux AppImage Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Encore-Linux-AppImage
+          path: target/**/bundle/appimage/*.AppImage
+          if-no-files-found: error
+
+      - name: Upload Linux Flatpak Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Encore-Linux-Flatpak
+          path: Encore.flatpak
+          if-no-files-found: error
+
+      - name: Upload Linux DEB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Encore-Linux-deb
+          path: target/**/bundle/deb/*.deb
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-macos, build-windows, build-linux]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: List downloaded artifacts
+        run: ls -la release-artifacts/
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release-artifacts/*.dmg
+            release-artifacts/*.exe
+            release-artifacts/*.AppImage
+            release-artifacts/*.flatpak
+            release-artifacts/*.deb
+          draft: ${{ github.event_name == 'workflow_dispatch' && inputs.create_release == true }}
+          prerelease: false
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

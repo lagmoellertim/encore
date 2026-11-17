@@ -57,8 +57,8 @@ Encore uses `cpal` for cross-platform low-latency audio capture and playback:
 All video rendering streams frames over a local WebSocket loopback connection to a canvas highway:
 - **Executable Resolution (`ffmpeg_path`):**
   1. `ENCORE_FFMPEG` environment variable (explicit override for testing and custom sidecars).
-  2. Binary adjacent to the running executable (`ffmpeg.exe` on Windows, `ffmpeg` on macOS/Linux).
-  3. System `PATH`.
+  2. Binary adjacent to the running executable (`ffmpeg.exe` on Windows, `ffmpeg` on macOS/Linux). In CI release builds, static FFmpeg is automatically bundled adjacent to the executable in macOS `.dmg`, Windows `.exe`, Linux `.AppImage`, and Linux `.flatpak`.
+  3. System `PATH` (used on Linux `.deb`, which declares `ffmpeg` in `deb.depends` so the package manager installs it).
   4. If unresolved: video playback is gracefully disabled for that song; a clear warning is logged with OS-specific installation hints (`brew install ffmpeg`, `winget install Gyan.FFmpeg`, or package manager commands), and audio playback proceeds uninterrupted.
 - **Hardware Acceleration:**
   - Auto-detected per OS: `videotoolbox` (macOS), `d3d11va` (Windows), `vaapi` (Linux).
@@ -120,6 +120,7 @@ Encore builds native standalone packages and installers without requiring paid c
 | **macOS Universal (Fat) binary** | `just bundle -t universal-apple-darwin` | Universal binary (arm64 + x86_64, requires both rustup targets) |
 | **Linux portable AppImage** | `just bundle -b appimage` | `target/release/bundle/appimage/Encore_0.1.0_*.AppImage` |
 | **Linux Debian package** | `just bundle -b deb` | `target/release/bundle/deb/encore_0.1.0_*_amd64.deb` |
+| **Linux Flatpak bundle** | `pnpm flatpak` | `Encore.flatpak` (via `flatpak-builder` and `build-bundle`) |
 | **Windows NSIS installer** | `just bundle -b nsis` | `target/release/bundle/nsis/Encore_0.1.0_*_setup.exe` |
 
 ### 5.2 Zero-Cost Distribution Guidelines
@@ -137,7 +138,28 @@ Encore builds native standalone packages and installers without requiring paid c
   - Free standalone NSIS installer bundles the Visual C++ runtime and uses the online WebView2 bootstrapper.
   - Initial downloads show Windows SmartScreen (*"More info"* $\rightarrow$ *"Run anyway"*).
   - Can be submitted to Microsoft's official free package manager **Winget** (`microsoft/winget-pkgs`).
-- **Linux & SteamOS (AppImage & DEB):**
+- **Linux & SteamOS (AppImage, Flatpak & DEB):**
   - Portable AppImage runs anywhere (`chmod +x Encore_*.AppImage`) without needing root or modifying SteamOS's read-only system partition.
   - On Steam Deck, users can add the AppImage as a Non-Steam Game to launch in Game Mode.
+  - Flatpak bundle (`Encore.flatpak`) runs sandboxed across all Linux distributions with portal permissions configured in `packaging/flatpak/com.encore.app.yml`.
+
+### 5.3 Automated GitHub Actions CI/CD Pipeline (`.github/workflows/artifacts.yml`)
+
+The repository includes a GitHub Action workflow (`.github/workflows/artifacts.yml`) that builds and packages all tier-1 platform artifacts in parallel:
+
+1. **`build-macos` (macOS Runner):**
+   - Builds DMG for Apple Silicon (`aarch64-apple-darwin`) and Intel (`x86_64-apple-darwin`).
+   - Produces `Encore-macOS-dmg` artifact.
+2. **`build-windows` (Windows Runner):**
+   - Builds standalone NSIS installer executable.
+   - Produces `Encore-Windows-exe` artifact (`Encore_0.1.0_x64-setup.exe`).
+3. **`build-linux` (Ubuntu 22.04 Runner):**
+   - Installs WebKitGTK 4.1, ALSA, GStreamer, udev, Flatpak, and `flatpak-builder`.
+   - Compiles the Rust backend and React frontend once.
+   - Packages all three Linux formats: portable AppImage, Flatpak bundle, and Debian package.
+   - Produces `Encore-Linux-AppImage`, `Encore-Linux-Flatpak`, and `Encore-Linux-deb` artifacts.
+4. **`release` (Publishing):**
+   - Triggered on version tags (`v*`) or manual `workflow_dispatch` with `create_release: true`.
+   - Collects all `.dmg`, `.exe`, `.AppImage`, `.flatpak`, and `.deb` bundles and attaches them to the GitHub Release.
+
 

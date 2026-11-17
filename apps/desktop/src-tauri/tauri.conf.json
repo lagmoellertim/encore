@@ -64,6 +64,7 @@
     "linux": {
       "deb": {
         "depends": [
+          "ffmpeg",
           "libwebkit2gtk-4.1-0",
           "libasound2",
           "libgstreamer1.0-0",
