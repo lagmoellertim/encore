@@ -34,6 +34,7 @@ import {
 import { SettingsView } from './SettingsView';
 import { useLatencyCalibration } from './useLatencyCalibration';
 import { useInputChooserData } from './useInputChooserData';
+import { useVocalSplitting } from './useVocalSplitting';
 import type { SettingsStart } from './useSettingsFocus';
 
 /*
@@ -265,9 +266,16 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
     }
   }, [scanning, loadFolders]);
 
+  const vocalSplitting = useVocalSplitting({
+    settings,
+    onChange,
+    onNotify,
+  });
+
   return (
     <SettingsView
       settings={settings}
+      vocalSplitting={vocalSplitting}
       mics={configuredMics}
       micLevels={micLevelsSource}
       folders={libraryFolders}
