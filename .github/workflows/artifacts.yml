@@ -87,11 +87,11 @@ jobs:
 
       - name: Build macOS DMG (Apple Silicon)
         run: |
-          pnpm bundle -- --bundles dmg --config '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}'
+          pnpm bundle --bundles dmg --config '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}'
 
       - name: Build macOS DMG (Intel x86_64)
         run: |
-          pnpm bundle -- --target x86_64-apple-darwin --bundles dmg --config '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}'
+          pnpm bundle --target x86_64-apple-darwin --bundles dmg --config '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}'
 
       - name: Upload macOS DMG Artifacts
         uses: actions/upload-artifact@v4
@@ -144,7 +144,7 @@ jobs:
       - name: Build Windows Installer (.exe)
         shell: bash
         run: |
-          pnpm bundle -- --bundles nsis --config '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}'
+          pnpm bundle --bundles nsis --config '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}'
 
       - name: Upload Windows EXE Artifacts
         uses: actions/upload-artifact@v4
@@ -229,7 +229,7 @@ jobs:
 
       - name: Build Linux Bundles (AppImage & DEB)
         run: |
-          pnpm bundle -- --bundles appimage,deb --config '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}'
+          pnpm bundle --bundles appimage,deb --config '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}'
 
       - name: Build Linux Flatpak Bundle
         run: |
