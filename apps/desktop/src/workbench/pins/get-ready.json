@@ -75,5 +75,38 @@
     "scenario": "duet",
     "idea": "encore-to-sing",
     "knobs": {}
+  },
+  {
+    "id": "gr-vocal-splitting",
+    "label": "Vocals: original singer, split in 3 min",
+    "scenario": "solo-2",
+    "idea": "vocal-splitting",
+    "knobs": {
+      "state": "Original singer",
+      "seconds": 4,
+      "minutes": 3
+    }
+  },
+  {
+    "id": "gr-vocal-splitting-manual",
+    "label": "Vocals: Split vocals, splitting by hand",
+    "scenario": "solo-2",
+    "idea": "vocal-splitting",
+    "knobs": {
+      "state": "Split vocals",
+      "seconds": 15,
+      "minutes": 3
+    }
+  },
+  {
+    "id": "gr-vocal-splitting-soon",
+    "label": "Vocals: ready soon, split while singing",
+    "scenario": "solo-2",
+    "idea": "vocal-splitting",
+    "knobs": {
+      "state": "Ready soon",
+      "seconds": 15,
+      "minutes": 3
+    }
   }
 ]

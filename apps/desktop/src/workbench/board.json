@@ -881,6 +881,68 @@
           "y": 96
         }
       ]
+    },
+    {
+      "id": "vocal-splitting",
+      "name": "Vocal splitting",
+      "items": [
+        {
+          "key": "vocal-splitting/vs-fast",
+          "screen": "vocal-splitting",
+          "spec": {
+            "scenario": "fast",
+            "idea": "settings-page",
+            "knobs": {}
+          },
+          "name": "Settings › Vocal splitting",
+          "stillId": "vs-fast",
+          "x": 96,
+          "y": 96
+        },
+        {
+          "key": "vocal-splitting/vs-recommend",
+          "screen": "vocal-splitting",
+          "spec": {
+            "scenario": "recommend",
+            "idea": "settings-page",
+            "knobs": {}
+          },
+          "name": "After downloading: speed test and recommendation",
+          "stillId": "vs-recommend",
+          "x": 2112,
+          "y": 96
+        },
+        {
+          "key": "get-ready/gr-vocal-splitting",
+          "screen": "get-ready",
+          "spec": {
+            "scenario": "solo-2",
+            "idea": "vocal-splitting",
+            "knobs": {
+              "state": "Original singer",
+              "seconds": 4,
+              "minutes": 3
+            }
+          },
+          "name": "Get Ready: original singer, split in 3 min",
+          "stillId": "gr-vocal-splitting",
+          "x": 4128,
+          "y": 96
+        },
+        {
+          "key": "vocal-splitting/vs-performance",
+          "screen": "vocal-splitting",
+          "spec": {
+            "scenario": "performance-fallback",
+            "idea": "settings-page",
+            "knobs": {}
+          },
+          "name": "Vocal splitting › Performance",
+          "stillId": "vs-performance",
+          "x": 6144,
+          "y": 96
+        }
+      ]
     }
   ]
 }
