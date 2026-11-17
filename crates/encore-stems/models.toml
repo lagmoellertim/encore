@@ -1,0 +1,65 @@
+# Shipped stem separation model catalog (doc-37 decision 2, doc-36 appendix A).
+# Loaded and validated by `encore_stems::catalog::Catalog::embedded`.
+#
+# Sorted by what computer the model needs, then quality.
+
+[[model]]
+id = "scnet-base"
+name = "SCNet"
+family = "scnet"
+quality = "good"
+needs = "any"
+license = "MIT"
+license_status = "clean"
+runs_on = ["cpu", "webgpu"]
+sdr_vocals = 11.89
+notes = "13 MB. The weights' author confirmed MIT and redistribution as ONNX (starrytong/SCNet#35)."
+[[model.files]]
+name = "scnet.int8.onnx"
+url = "https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx"
+sha256 = "98228931494151762a1c4ab1ec7899a894b1f81fd4a509921a9d2f9bacc50845"
+size = 12900277
+
+[[model]]
+id = "duality-kara2-student"
+name = "Duality Karaoke"
+family = "roformer-core"
+quality = "very-good"
+needs = "fast"
+license = "Apache-2.0"
+license_status = "clean"
+runs_on = ["cpu", "webgpu"]
+sdr_vocals = 12.84
+notes = "Two masks: vocals, and the backing vocals within them, so the instrumental can keep the backing singers."
+[[model.files]]
+name = "duality_kara2_student_core_t1100.onnx"
+url = "https://huggingface.co/musetric/mel-band-roformer-duality-kara2-student-onnx/resolve/48a53200678a45f88e21dc1af957f1e4b55ba5ae/duality_kara2_student_core_t1100.onnx"
+sha256 = "86a884e0225233a7d77f88e60d9a7e2febdb0d386d19ddc9476fcf51ed858228"
+size = 6230015
+[[model.files]]
+name = "duality_kara2_student_core_t1100.onnx.data"
+url = "https://huggingface.co/musetric/mel-band-roformer-duality-kara2-student-onnx/resolve/48a53200678a45f88e21dc1af957f1e4b55ba5ae/duality_kara2_student_core_t1100.onnx.data"
+sha256 = "176673d2446d8578976dd1a17ebca5fa0651dd23446967ff44fad5bf22c45d5c"
+size = 235400588
+
+[[model]]
+id = "duality"
+name = "Duality"
+family = "roformer-core"
+quality = "best"
+needs = "very-fast"
+license = "Apache-2.0"
+license_status = "clean"
+runs_on = ["cpu", "webgpu"]
+sdr_vocals = 14.0
+notes = "Highest measured quality. 2.3x real time on WebGPU; 0.47x on M1 Pro CPU."
+[[model.files]]
+name = "duality_core_t1100.onnx"
+url = "https://huggingface.co/musetric/aname-mel-band-roformer-duality-onnx/resolve/670e4f761511b1d1023d676dacc3005c0b536a0e/duality_core_t1100.onnx"
+sha256 = "1ae7a97c87d854cc27259a5be5115adfe8e44d046390819a6b2fe259465f5a77"
+size = 7306315
+[[model.files]]
+name = "duality_core_t1100.onnx.data"
+url = "https://huggingface.co/musetric/aname-mel-band-roformer-duality-onnx/resolve/670e4f761511b1d1023d676dacc3005c0b536a0e/duality_core_t1100.onnx.data"
+sha256 = "ba2a1daacde1608a57564c7bb24a3efe2f50388b2168143044019a6cbe3f21c6"
+size = 456274828
