@@ -1,6 +1,8 @@
 pub use crate::dsp::{hermite_interpolate, resample_hermite, Limiter};
 use crate::input::AudioDeviceInfo;
 use crate::playback::{decode_all_interleaved, open_preview_stream, AudioClock, PlaybackState, StreamingAudio};
+use crate::voice::bus::VoiceBus;
+use crate::voice::VoiceRing;
 use anyhow::{Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::StreamConfig;
@@ -1365,11 +1367,83 @@ pub struct BusGains {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+pub struct VoiceBusState {
+    /// Voice slots summed into the bus, including ones still fading out.
+    pub live_slots: usize,
+    /// The voice gain the bus is set to, before any latency mute.
+    pub gain: f32,
+    /// Why the bus is silent although its gain is set, if it is.
+    pub muted_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct AudioEngineState {
     pub active_sources: Vec<String>,
     pub bus_gains: BusGains,
     pub master_gain: f32,
     pub output_device: Option<String>,
+    pub voice_bus: VoiceBusState,
+}
+
+/// The buffer sizes a stream asks for, in order (doc-35 component 3): 128 frames, then 256, then the
+/// device default. A size outside the device's stated range is skipped.
+pub(crate) fn buffer_size_candidates(range: &cpal::SupportedBufferSize) -> Vec<cpal::BufferSize> {
+    let mut sizes = Vec::with_capacity(3);
+    for frames in [128u32, 256] {
+        let allowed = match range {
+            cpal::SupportedBufferSize::Range { min, max } => (*min..=*max).contains(&frames),
+            cpal::SupportedBufferSize::Unknown => true,
+        };
+        if allowed {
+            sizes.push(cpal::BufferSize::Fixed(frames));
+        }
+    }
+    sizes.push(cpal::BufferSize::Default);
+    sizes
+}
+
+/// Builds the output stream at the first buffer size the device accepts, logging each size it asks for.
+fn build_output_stream(
+    dev: &cpal::Device,
+    inner: &Arc<EngineInner>,
+    sample_rate: u32,
+    range: &cpal::SupportedBufferSize,
+) -> Result<cpal::Stream, cpal::Error> {
+    let mut last_err = None;
+    for size in buffer_size_candidates(range) {
+        let config = StreamConfig {
+            channels: 2,
+            sample_rate,
+            buffer_size: size,
+        };
+        let inner_cb = Arc::clone(inner);
+        let inner_err = Arc::clone(inner);
+        let res = dev.build_output_stream(
+            config,
+            move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
+                let ts = info.timestamp();
+                inner_cb.render_at(data, Some(ts.playback.duration_since(ts.callback)));
+            },
+            move |err| {
+                tracing::warn!("CPAL audio output stream error: {:?}; scheduling reopen", err);
+                inner_err.need_reopen.store(true, Ordering::SeqCst);
+                inner_err.worker_wake.notify_all();
+            },
+            None,
+        );
+        match res {
+            Ok(stream) => {
+                tracing::info!("output stream built with buffer size {:?}", size);
+                return Ok(stream);
+            }
+            Err(e) => {
+                tracing::warn!("output refused buffer size {:?}: {}", size, e);
+                last_err = Some(e);
+            }
+        }
+    }
+    // The candidate list always ends with the device default, so an error was recorded above.
+    Err(last_err.expect("buffer size candidates are never empty"))
 }
 
 #[inline]
@@ -1514,6 +1588,7 @@ impl MusicMixerState {
 
 pub struct MixerState {
     pub music: MusicMixerState,
+    pub voice: VoiceBus,
     pub preview_buf: Vec<f32>,
     pub pending_garbage: Vec<crate::rt_drop::Garbage>,
     pub master_ramp: Option<crate::dsp::Ramp>,
@@ -1527,6 +1602,7 @@ impl MixerState {
     pub fn new() -> Self {
         Self {
             music: MusicMixerState::new(),
+            voice: VoiceBus::new(48_000),
             preview_buf: Vec::with_capacity(4096),
             pending_garbage: Vec::new(),
             master_ramp: None,
@@ -1776,6 +1852,10 @@ pub struct EngineInner {
     /// How long until audio rendered now is heard (the backend's latency plus the limiter's lookahead), in ms
     /// as f64 bits. Kept by every output callback, so the preview's heard position can be told.
     output_latency_ms: AtomicU64,
+    /// Voice bus gain the control side asked for, as f32 bits. Defaults to unity.
+    pub voice_gain: AtomicU32,
+    /// True while the output latency is above `VOICE_LATENCY_LIMIT_MS`, as the last callback saw it.
+    voice_muted: AtomicBool,
     pub sfx_state: parking_lot::Mutex<SfxState>,
     pub calibration_click_state: parking_lot::Mutex<CalibrationClickState>,
     pub ui_sounds: parking_lot::RwLock<UiSoundBuffers>,
@@ -1880,8 +1960,10 @@ impl EngineInner {
         }
         let lookahead_frames = mixer.limiter.lookahead_frames();
         let lookahead_ms = mixer.limiter.lookahead_ms();
-        self.output_latency_ms
-            .store((latency.map_or(0.0, |l| l.as_secs_f64() * 1000.0) + lookahead_ms).to_bits(), Ordering::Relaxed);
+        let total_latency_ms = latency.map_or(0.0, |l| l.as_secs_f64() * 1000.0) + lookahead_ms;
+        self.output_latency_ms.store(total_latency_ms.to_bits(), Ordering::Relaxed);
+        self.voice_muted
+            .store(total_latency_ms > crate::voice::bus::VOICE_LATENCY_LIMIT_MS, Ordering::Relaxed);
 
         let output_just_opened = self.output_needs_fade_in.swap(false, Ordering::SeqCst);
         if output_just_opened {
@@ -2269,6 +2351,16 @@ impl EngineInner {
             preview_guard.render_block(out_sample_rate, &mut mixer.preview_buf[..num_frames * 2]);
         }
 
+        // 4b. Sum the voice slots into the voice bus (muted while the output latency is too high)
+        {
+            let voice_target = if self.voice_muted.load(Ordering::Relaxed) {
+                0.0
+            } else {
+                f32::from_bits(self.voice_gain.load(Ordering::Relaxed))
+            };
+            mixer.voice.render_block(out_sample_rate, num_frames, voice_target);
+        }
+
         // 5. Prepare SFX state
         let mut sfx_guard = self.sfx_state.lock();
 
@@ -2558,9 +2650,13 @@ impl EngineInner {
             };
 
             // --- D. Master Bus + Limiter ---
+            // --- D. Voice Bus (already at its gain, see render_block) ---
+            let voice_l = mixer.voice.mix[i * 2];
+            let voice_r = mixer.voice.mix[i * 2 + 1];
+
             let cur_master_gain = mixer.master_ramp.as_mut().unwrap().next();
-            let mix_l = (music_l + prev_l + sfx_l + cal_l) * cur_master_gain;
-            let mix_r = (music_r + prev_r + sfx_r + cal_r) * cur_master_gain;
+            let mix_l = (music_l + prev_l + sfx_l + cal_l + voice_l) * cur_master_gain;
+            let mix_r = (music_r + prev_r + sfx_r + cal_r + voice_r) * cur_master_gain;
 
             let (out_l, out_r) = mixer.limiter.process_frame(mix_l, mix_r);
             data[i * 2] = out_l;
@@ -2701,6 +2797,8 @@ impl AudioEngine {
             preview_state: parking_lot::Mutex::new(PreviewState::new()),
             preview_generation: AtomicU64::new(0),
             output_latency_ms: AtomicU64::new(0f64.to_bits()),
+            voice_gain: AtomicU32::new(1.0f32.to_bits()),
+            voice_muted: AtomicBool::new(false),
             sfx_state: parking_lot::Mutex::new(SfxState::new_with_rate(output_sample_rate)),
             calibration_click_state: parking_lot::Mutex::new(CalibrationClickState::new()),
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
@@ -2766,6 +2864,8 @@ impl AudioEngine {
             preview_state: parking_lot::Mutex::new(PreviewState::new()),
             preview_generation: AtomicU64::new(0),
             output_latency_ms: AtomicU64::new(0f64.to_bits()),
+            voice_gain: AtomicU32::new(1.0f32.to_bits()),
+            voice_muted: AtomicBool::new(false),
             sfx_state: parking_lot::Mutex::new(SfxState::new_with_rate(output_sample_rate)),
             calibration_click_state: parking_lot::Mutex::new(CalibrationClickState::new()),
             ui_sounds: parking_lot::RwLock::new(ui_sounds),
@@ -2836,30 +2936,9 @@ impl AudioEngine {
                             inner_worker.output_sample_rate.store(sample_rate, Ordering::Relaxed);
                             inner_worker.reload_ui_sounds_for_rate(sample_rate);
 
-                            let config = StreamConfig {
-                                channels: 2,
-                                sample_rate,
-                                buffer_size: cpal::BufferSize::Default,
-                            };
-
-                            let inner_cb = Arc::clone(&inner_worker);
                             inner_worker.output_needs_fade_in.store(true, Ordering::SeqCst);
-                            let stream_res = dev.build_output_stream(
-                                config,
-                                move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
-                                    let ts = info.timestamp();
-                                    inner_cb.render_at(data, Some(ts.playback.duration_since(ts.callback)));
-                                },
-                                {
-                                    let inner_err = Arc::clone(&inner_worker);
-                                    move |err| {
-                                        tracing::warn!("CPAL audio output stream error: {:?}; scheduling reopen", err);
-                                        inner_err.need_reopen.store(true, Ordering::SeqCst);
-                                        inner_err.worker_wake.notify_all();
-                                    }
-                                },
-                                None,
-                            );
+                            let stream_res =
+                                build_output_stream(&dev, &inner_worker, sample_rate, def_cfg.buffer_size());
 
                             match stream_res {
                                 Ok(stream) => {
@@ -2953,6 +3032,28 @@ impl AudioEngine {
     pub fn detach_song(&self) {
         crate::input::set_active_audio_clock(None);
         *self.inner.song_session.lock() = None;
+    }
+
+    /// Puts a mic's ring into a free voice slot (the mic's samples are written at `mic_sample_rate`).
+    /// Returns the slot, or `None` when all eight are in use. Nothing is allocated in the callback.
+    pub fn attach_voice(&self, ring: Arc<VoiceRing>, mic_sample_rate: u32, target_fill: usize) -> Option<usize> {
+        let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
+        self.inner.mixer_state.lock().voice.attach(ring, mic_sample_rate, target_fill, out_rate)
+    }
+
+    /// Fades a voice slot out over 20 ms and frees it.
+    pub fn detach_voice(&self, slot: usize) {
+        let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
+        self.inner.mixer_state.lock().voice.detach(slot, out_rate);
+    }
+
+    /// Sets the voice bus gain (the voice volume, already tapered to a gain).
+    pub fn set_voice_gain(&self, gain: f32) {
+        self.inner.voice_gain.store(gain.max(0.0).to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn voice_gain(&self) -> f32 {
+        f32::from_bits(self.inner.voice_gain.load(Ordering::Relaxed))
     }
 
     pub fn song_position_ms(&self) -> Option<f64> {
@@ -3236,11 +3337,26 @@ impl AudioEngine {
         let master_gain = f32::from_bits(self.inner.master_gain.load(Ordering::Relaxed));
         let output_device = self.inner.current_device_name.lock().clone();
 
+        let voice_muted = self.inner.voice_muted.load(Ordering::Relaxed);
+        let latency_ms = f64::from_bits(self.inner.output_latency_ms.load(Ordering::Relaxed));
+        let voice_bus = VoiceBusState {
+            live_slots: self.inner.mixer_state.lock().voice.live_slots(),
+            gain: f32::from_bits(self.inner.voice_gain.load(Ordering::Relaxed)),
+            muted_reason: voice_muted.then(|| {
+                format!(
+                    "output latency {:.0} ms is above {:.0} ms",
+                    latency_ms,
+                    crate::voice::bus::VOICE_LATENCY_LIMIT_MS
+                )
+            }),
+        };
+
         AudioEngineState {
             active_sources,
             bus_gains,
             master_gain,
             output_device,
+            voice_bus,
         }
     }
 
@@ -4441,5 +4557,45 @@ mod tests {
                 "SongSession must be dropped on rt_drop thread, not the rendering thread"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod voice_latency_tests {
+    use super::*;
+    use crate::voice::VoiceRing;
+
+    const SR: u32 = 48_000;
+
+    /// Above 60 ms of output latency the voice bus is silent and the state says why (doc-35 component 3).
+    #[test]
+    fn voice_bus_mutes_above_60_ms_output_latency_and_says_why() {
+        let engine = AudioEngine::new_offline(SR, None);
+        let ring = Arc::new(VoiceRing::new(65_536));
+        let tone: Vec<f32> = (0..48_000)
+            .flat_map(|i| {
+                let v = (i as f32 * 1000.0 * std::f32::consts::TAU / SR as f32).sin() * 0.5;
+                [v, v]
+            })
+            .collect();
+        ring.push(&tone);
+        engine.attach_voice(Arc::clone(&ring), SR, 1024).expect("a free slot");
+
+        let mut buf = vec![0.0f32; 512];
+        for _ in 0..40 {
+            engine.inner.render_at(&mut buf, Some(std::time::Duration::from_millis(10)));
+        }
+        let heard = buf.iter().fold(0f32, |m, s| m.max(s.abs()));
+        assert!(heard > 0.3, "voice heard at 10 ms of latency: peak {heard}");
+        assert!(engine.debug_state().voice_bus.muted_reason.is_none());
+
+        for _ in 0..40 {
+            engine.inner.render_at(&mut buf, Some(std::time::Duration::from_millis(80)));
+        }
+        let state = engine.debug_state();
+        let reason = state.voice_bus.muted_reason.expect("muted reason at 80 ms");
+        // 80 ms of backend latency plus the limiter's lookahead.
+        assert!(reason.starts_with("output latency 8") && reason.ends_with("is above 60 ms"), "reason: {reason}");
+        assert!(buf.iter().all(|&s| s == 0.0), "voice bus silent at 80 ms of latency");
     }
 }
