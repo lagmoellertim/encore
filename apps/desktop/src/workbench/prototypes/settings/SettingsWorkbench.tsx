@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { SettingsView } from '../../../components/settings/SettingsView';
+import { SettingsView, type SettingsViewProps } from '../../../components/settings/SettingsView';
 import { createSource, type Source } from '../../../lib/source';
 import type { MicColor } from '../../../ipc/bindings';
 import type { CalibrationProgress } from '../../../components/settings/calibrationModel';
@@ -42,14 +42,24 @@ const log = (name: string, ...args: unknown[]) => console.log(`[settings workben
 
 /** The scenario's mock state. Remounted per scenario, so each one starts from its own props.
  * `View` swaps the View the holder draws (the Encore idea draws the Encore Settings View with the same props). */
-export function SettingsWorkbench({ View = SettingsView, Notes, ...props }: SettingsScenarioProps & { View?: typeof SettingsView; Notes?: NotesView }) {
+export function SettingsWorkbench({
+  View = SettingsView,
+  Notes,
+  vocalSplitting,
+  ...props
+}: SettingsScenarioProps & {
+  View?: typeof SettingsView;
+  Notes?: NotesView;
+  vocalSplitting?: SettingsViewProps['vocalSplitting'];
+}) {
   const { scenarioId, ...data } = props;
-  return <SettingsWorkbenchState key={scenarioId} {...data} View={View} Notes={Notes} />;
+  return <SettingsWorkbenchState key={scenarioId} {...data} View={View} Notes={Notes} vocalSplitting={vocalSplitting} />;
 }
 
 function SettingsWorkbenchState({
   View,
   Notes,
+  vocalSplitting,
   settings: initialSettings,
   mics: initialMics,
   levels,
@@ -61,7 +71,11 @@ function SettingsWorkbenchState({
   overlay,
   appVersion,
   pluginData,
-}: Omit<SettingsScenarioProps, 'scenarioId'> & { View: typeof SettingsView; Notes?: NotesView }) {
+}: Omit<SettingsScenarioProps, 'scenarioId'> & {
+  View: typeof SettingsView;
+  Notes?: NotesView;
+  vocalSplitting?: SettingsViewProps['vocalSplitting'];
+}) {
   const pluginProps = usePluginMock(pluginData ?? PLUGIN_MOCK);
   // What the app shows as toasts; only drawn when the idea brings its own toasts (Encore).
   const [notes, setNotes] = useState<Note[]>([]);
@@ -184,6 +198,7 @@ function SettingsWorkbenchState({
         return next.folders.length;
       }}
       onRescan={() => log('rescan library')}
+      vocalSplitting={vocalSplitting}
       {...pluginProps}
     />
       {Notes ? <Notes notes={notes} /> : null}
