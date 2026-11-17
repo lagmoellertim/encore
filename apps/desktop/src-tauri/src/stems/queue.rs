@@ -1,6 +1,7 @@
 //! Single-worker background stem splitting queue (`StemsService`), pause rules, `ready_in_s`
 //! estimation, and broadcast change notifications (doc-37 decisions 7, 8, 9, 11, 13, 15).
 
+use crate::stems::live::LiveStemsRegistry;
 use crate::stems::power::{PowerMonitor, PowerStatus, BATTERY_POLL_INTERVAL};
 use crate::stems::write::{
     probe_folder_writable, remove_generated_stems_for_song, txt_has_vocals_tag,
@@ -226,6 +227,7 @@ struct StemsServiceInner {
     cache_dir: PathBuf,
     power_monitor: Arc<dyn PowerMonitor>,
     state: Mutex<QueueState>,
+    pub live_registry: Arc<LiveStemsRegistry>,
     wake: Condvar,
     worker_idle: Condvar,
     tx_events: broadcast::Sender<StemsEvent>,
@@ -252,6 +254,7 @@ impl StemsService {
     ) -> Self {
         let initial_power = power_monitor.sample();
         let (tx_events, _) = broadcast::channel(256);
+        let live_registry = Arc::new(LiveStemsRegistry::new());
 
         let inner = Arc::new(StemsServiceInner {
             store,
@@ -271,6 +274,7 @@ impl StemsService {
                 removing_generated: false,
                 shutdown: false,
             }),
+            live_registry,
             wake: Condvar::new(),
             worker_idle: Condvar::new(),
             tx_events,
@@ -301,6 +305,16 @@ impl StemsService {
     /// Subscribes to queue and per-song change events.
     pub fn subscribe(&self) -> broadcast::Receiver<StemsEvent> {
         self.inner.tx_events.subscribe()
+    }
+
+    /// Returns the live stems session for a song ID or audio path, if any.
+    pub fn get_live_stems(&self, key: &str) -> Option<Arc<encore_audio::LiveStems>> {
+        self.inner.live_registry.get(key)
+    }
+
+    /// Checks if a song has live stems ready for playback.
+    pub fn is_live_ready(&self, key: &str) -> bool {
+        self.inner.live_registry.is_ready(key, 1)
     }
 
     /// Places `song_id` at the front of the queue (used when Get Ready opens a song in
@@ -407,6 +421,14 @@ impl StemsService {
             if on_screen && !settings.stems_live {
                 if let Some(ref active) = st.active {
                     active.cancel.store(true, Ordering::Relaxed);
+                }
+            } else if on_screen && settings.stems_live {
+                if let Some(ref active) = st.active {
+                    if let Some(ref sing_id) = st.singing_song_id {
+                        if active.song_id != *sing_id {
+                            active.cancel.store(true, Ordering::Relaxed);
+                        }
+                    }
                 }
             }
             self.inner.wake.notify_all();
@@ -934,6 +956,9 @@ impl StemsServiceInner {
                 };
                 let ready_in_s =
                     estimate_ready_in_s(dur, done_s, speed, settings.stems_live, FIRST_WINDOW_S);
+                if settings.stems_live && ready_in_s == 0 {
+                    return SongStemsState::Ready;
+                }
                 return SongStemsState::Waiting {
                     ready_in_s,
                     split_by_hand,
@@ -1156,6 +1181,7 @@ fn requeue_cancelled_job(st: &mut QueueState, song_id: String, origin: JobOrigin
 }
 
 fn worker_loop(inner: Arc<StemsServiceInner>) {
+    crate::stems::set_low_thread_priority();
     loop {
         // Refresh battery state if the poll interval elapsed.
         let power_changed = {
@@ -1349,6 +1375,19 @@ fn run_single_job(
         }
     }
 
+    let live_stems = if settings.stems_live {
+        let live = Arc::new(encore_audio::LiveStems::from_planar_mix(
+            &mix,
+            SAMPLE_RATE,
+        ));
+        inner
+            .live_registry
+            .register(&song.id, &audio_path, Arc::clone(&live));
+        Some(live)
+    } else {
+        None
+    };
+
     // Resolve Run on + Speed for this model.
     let available = available_options();
     let fastest_tested = inner.fastest_tested_provider(&model_entry.id);
@@ -1367,11 +1406,16 @@ fn run_single_job(
 
     let song_id = song.id.clone();
     let pause_on_battery = settings.stems_pause_on_battery;
+    let live_chunk_ref = live_stems.clone();
     let separation = encore_stems::separate_samples(
         &mix,
         model_entry,
         &sep_options,
-        |start_frame, vocals_chunk, _inst_chunk| {
+        move |start_frame, vocals_chunk, _inst_chunk| {
+            if let Some(ref live) = live_chunk_ref {
+                live.append_planar_chunk(start_frame, vocals_chunk, _inst_chunk);
+            }
+
             let emitted_end = start_frame + vocals_chunk[0].len();
             let done_s = emitted_end as f64 / SAMPLE_RATE as f64;
             // Reserve the last 5% for Ogg Vorbis encoding and atomic header write.
@@ -1412,12 +1456,19 @@ fn run_single_job(
     );
 
     let separation = match separation {
-        Ok(sep) => sep,
+        Ok(sep) => {
+            if let Some(ref live) = live_stems {
+                live.finish();
+            }
+            sep
+        }
         Err(encore_stems::Error::Cancelled) => {
+            inner.live_registry.unregister(&song.id, Some(&audio_path));
             tracing::debug!(song_id = %song.id, "stem separation cancelled");
             return;
         }
         Err(err) => {
+            inner.live_registry.unregister(&song.id, Some(&audio_path));
             tracing::warn!(
                 song_id = %song.id,
                 model = %model_entry.id,
@@ -1430,6 +1481,7 @@ fn run_single_job(
     };
 
     if cancel.load(Ordering::Relaxed) {
+        inner.live_registry.unregister(&song.id, Some(&audio_path));
         return;
     }
 

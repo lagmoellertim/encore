@@ -1036,3 +1036,51 @@ fn sing_on_screen_with_stems_live_prioritizes_sung_song() {
 
     service.shutdown();
 }
+
+#[test]
+fn test_live_stems_registered_and_ready_during_sing() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+
+    create_song(temp.path(), &store, "live-song-1", "Live Song", 100, 200.0, false);
+    let power = Arc::new(MockPowerMonitor::laptop(false));
+    enable_fake_model(&store, StemsMode::PickedAndNew, true);
+
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::clone(&power) as Arc<dyn PowerMonitor>,
+    );
+
+    service.hold("live-song-1");
+
+    // Wait until splitting starts and live stems are registered
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            service.get_live_stems("live-song-1").is_some()
+        }),
+        "live stems session must be registered in LiveStemsRegistry"
+    );
+
+    let live = service.get_live_stems("live-song-1").expect("live stems");
+    assert!(
+        service.is_live_ready("live-song-1") || live.is_ready_for_playback(0),
+        "live stems must be ready for playback"
+    );
+
+    // Wait until finished
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            store.get_song("live-song-1").unwrap().unwrap().stems_by.as_deref() == Some("fake")
+        }),
+        "song must finish splitting and save stems"
+    );
+
+    let folder = temp.path().join("live-song-1");
+    assert!(folder.join("vocals.ogg").is_file());
+    assert!(folder.join("instrumental.ogg").is_file());
+
+    service.shutdown();
+}
