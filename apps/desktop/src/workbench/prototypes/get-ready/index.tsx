@@ -8,6 +8,8 @@ import { addSlot } from '../../mock/getReady';
 import { LONG_NAME, micsWith } from '../../environment';
 import { GET_READY_SCENARIOS } from './scenarios';
 import { GetReadyEncoreToSing } from './GetReadyEncoreToSing';
+import { GetReadyVocalSplitting } from './VocalSplitting';
+import type { IdeaProps } from '../../registry';
 
 /*
  * Get Ready (bd-p2.30.4): the View is the screen's Approved entry. Encore (2026-11-14) is the new UI concept's Get
@@ -86,6 +88,9 @@ function GetReadyApproved(data: GetReadyData) {
   );
 }
 
+/** Vocal splitting (exploration, 2026-11-17): the Vocals row while the song is being split. */
+const VocalSplittingIdea = (p: IdeaProps<GetReadyData>) => <GetReadyVocalSplitting {...p} Approved={GetReadyApproved} />;
+
 registerPrototype<GetReadyData>({
   id: 'get-ready',
   title: 'Get Ready',
@@ -97,6 +102,16 @@ registerPrototype<GetReadyData>({
       label: 'Encore, into Sing',
       component: GetReadyEncoreToSing,
       knobs: [{ id: 'lanes', label: 'Sing lanes', kind: 'select', options: ['combined', 'split'], default: 'combined' }],
+    },
+    {
+      id: 'vocal-splitting',
+      label: 'Vocal splitting',
+      component: VocalSplittingIdea,
+      knobs: [
+        { id: 'state', label: 'Vocals', kind: 'select', options: ['Ready soon', 'Original singer', 'Split vocals', 'Ready', 'Off'], default: 'Ready soon' },
+        { id: 'seconds', label: 'Ready in (s)', kind: 'number', min: 1, max: 30, step: 1, default: 15 },
+        { id: 'minutes', label: 'Split in (min)', kind: 'number', min: 1, max: 30, step: 1, default: 3 },
+      ],
     },
   ],
   approved: GetReadyApproved,

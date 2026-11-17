@@ -1,0 +1,10 @@
+[
+  {"id": "vs-first", "label": "First time: no model yet", "scenario": "first-setup", "idea": "settings-page", "knobs": {}},
+  {"id": "vs-fast", "label": "Vocal splitting, splitting a song", "scenario": "fast", "idea": "settings-page", "knobs": {}},
+  {"id": "vs-recommend", "label": "After the speed test", "scenario": "recommend", "idea": "settings-page", "knobs": {}},
+  {"id": "vs-slow", "label": "Slow computer, split while singing turned on by hand", "scenario": "slow", "idea": "settings-page", "knobs": {}},
+  {"id": "vs-downloading", "label": "Downloading a model", "scenario": "downloading", "idea": "settings-page", "knobs": {}},
+  {"id": "vs-audio", "label": "Audio, not set up yet", "scenario": "not-set-up", "idea": "settings-page", "knobs": {}},
+  {"id": "vs-performance", "label": "Performance sub-page", "scenario": "performance-fallback", "idea": "settings-page", "knobs": {}},
+  {"id": "vs-all-songs", "label": "All songs, library being split", "scenario": "all-songs", "idea": "settings-page", "knobs": {}}
+]
