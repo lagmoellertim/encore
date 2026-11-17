@@ -8,8 +8,12 @@ import type {
   OptionsError,
   PluginInfo,
   PluginsChangedEvent,
+  RemoveGeneratedResult,
   SongAddedEvent,
+  SongStemsState,
   SourceInfo,
+  StemsOverview,
+  StemsSongChangedEvent,
   StoreCoversEvent,
   StoreSearchResult,
   StoreShelfData,
@@ -1135,6 +1139,110 @@ export async function listenDownloadsChanged(callback: (event: DownloadsChangedE
 export async function listenSongAdded(callback: (event: SongAddedEvent) => void): Promise<() => void> {
   if (isTauri()) {
     return await events.songAdded.listen((e) => callback(e.payload));
+  }
+  return () => {};
+}
+
+// --- Vocal splitting (doc-37) ---
+
+export async function stemsOverview(): Promise<StemsOverview> {
+  if (!isTauri()) {
+    return {
+      models: [],
+      settings: {
+        model: null,
+        mode: 'Picked and new songs',
+        live: false,
+        pauseOnBattery: true,
+        runOn: 'Best',
+        speed: 'Balanced',
+      },
+      hardware: {
+        battery: false,
+        options: ['Best', 'Processor'],
+        notWithModel: [],
+      },
+      now: null,
+      waiting: 0,
+      library: { ready: 0, total: 0 },
+      paused: null,
+      generated: { songs: 0, mb: 0 },
+      busy: null,
+      testResult: null,
+    };
+  }
+  return await unwrap(commands.stemsOverview());
+}
+
+export async function stemsDownloadModel(id: string): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.stemsDownloadModel(id));
+  }
+}
+
+export async function stemsCancelModel(id: string): Promise<boolean> {
+  if (isTauri()) {
+    return await unwrap(commands.stemsCancelModel(id));
+  }
+  return false;
+}
+
+export async function stemsRemoveModel(id: string): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.stemsRemoveModel(id));
+  }
+}
+
+export async function stemsUseModel(id: string): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.stemsUseModel(id));
+  }
+}
+
+export async function stemsTestSpeed(id: string): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.stemsTestSpeed(id));
+  }
+}
+
+export async function stemsSplitSong(songId: string): Promise<SongStemsState> {
+  if (isTauri()) {
+    return await unwrap(commands.stemsSplitSong(songId));
+  }
+  return { state: 'none' };
+}
+
+export async function stemsSongState(songId: string): Promise<SongStemsState> {
+  if (isTauri()) {
+    return await unwrap(commands.stemsSongState(songId));
+  }
+  return { state: 'none' };
+}
+
+export async function stemsResplit(): Promise<number> {
+  if (isTauri()) {
+    return await unwrap(commands.stemsResplit());
+  }
+  return 0;
+}
+
+export async function stemsRemoveGenerated(): Promise<RemoveGeneratedResult> {
+  if (isTauri()) {
+    return await unwrap(commands.stemsRemoveGenerated());
+  }
+  return { songsRemoved: 0, bytesFreed: 0, modeChangedToPickedAndNew: false };
+}
+
+export async function listenStemsChanged(callback: (overview: StemsOverview) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.stemsChanged.listen((e) => callback(e.payload));
+  }
+  return () => {};
+}
+
+export async function listenStemsSongChanged(callback: (event: StemsSongChangedEvent) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.stemsSongChanged.listen((e) => callback(e.payload));
   }
   return () => {};
 }
