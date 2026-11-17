@@ -1,10 +1,28 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Button, ConfirmDialog, Icon, Notice, Panel, Picker, Screen, SettingRow, SideNav, Slider, Toggle, cx, type Hint } from '../../../design-system/encore';
+import {
+  ConfirmDialog,
+  FitMeter,
+  Icon,
+  ModelChip,
+  Notice,
+  Panel,
+  Picker,
+  Screen,
+  SettingRow,
+  SideNav,
+  Slider,
+  SplitStatus,
+  SuggestionDialog,
+  Toggle,
+  cx,
+  stemFit,
+  type Hint,
+  type SuggestionChange,
+} from '../../../design-system/encore';
 import { ScopeProvider, useAction } from '../../../input';
 import { SECTIONS } from '../../../components/settings/useSettingsFocus';
 import { useFramePaused } from '../../paused';
 import type { IdeaProps } from '../../registry';
-import { GaugeIcon, SplitIcon } from './icons';
 import { MODES, type Mode, type RunOn, type Speed, type Stage, type VsModel, type VsScenarioProps } from './scenarios';
 import '../../../components/settings/settings.css';
 import './vocal-splitting.css';
@@ -25,33 +43,7 @@ import './vocal-splitting.css';
 const SONG_MIN = 3.5; // a typical song, for the time estimates
 const SPEEDS: Speed[] = ['Slow', 'Balanced', 'Fast'];
 
-type Fit = 'fast' | 'ok' | 'slow' | 'very-slow';
-/** How a measured speed feels to people. 1 = split as fast as the song plays. */
-const fit = (x: number): Fit => (x >= 1.3 ? 'fast' : x >= 1 ? 'ok' : x >= 0.5 ? 'slow' : 'very-slow');
-/** How well a model runs on this computer: a word, a three-bar meter, and what it means. */
-const fitWord: Record<Fit, string> = { fast: 'Runs great', ok: 'Runs well', slow: 'Ahead of time only', 'very-slow': 'Struggles here' };
-const fitBars: Record<Fit, number> = { fast: 4, ok: 3, slow: 2, 'very-slow': 1 };
-const fitMeaning: Record<Fit, string> = {
-  fast: 'keeps up while you sing, with room to spare',
-  ok: 'usually keeps up while you sing',
-  slow: 'too slow to split while you sing, fine ahead of time',
-  'very-slow': 'splits ahead of time, but very slowly; a lighter model is much faster here',
-};
 const sentence = (s: string) => s[0].toUpperCase() + s.slice(1);
-
-function FitMeter({ speed }: { speed: number }) {
-  const f = fit(speed);
-  return (
-    <span className={cx('vsp-fit', `is-${f}`)}>
-      <span className="vsp-bars" aria-hidden="true">
-        {[0, 1, 2, 3].map((i) => (
-          <i key={i} className={i < fitBars[f] ? 'is-on' : undefined} />
-        ))}
-      </span>
-      {fitWord[f]}
-    </span>
-  );
-}
 
 const minutesPerSong = (x: number) => SONG_MIN / x;
 function duration(min: number): string {
@@ -70,19 +62,12 @@ const inSentence = (o: RunOn) => (o === 'AI accelerator' ? o : o.toLowerCase());
 /** The smallest model that isn't this one: what "Try a lighter model" offers. */
 const lighterThan = (m: VsModel, models: VsModel[]) => models.filter((o) => o.id !== m.id && o.mb < m.mb).sort((a, b) => a.mb - b.mb)[0];
 
-interface Suggestion {
-  label: string;
-  from: string;
-  to: string;
-  /** Why this value, in a sentence. */
-  why: string;
-}
 interface Advice {
   title: string;
   lines: string[];
   live: boolean;
   /** Only what would change. Empty: the suggestion isn't shown as a dialog. */
-  changes: Suggestion[];
+  changes: SuggestionChange[];
   lighter?: VsModel;
 }
 
@@ -92,7 +77,7 @@ interface Advice {
  */
 function advise(m: VsModel, models: VsModel[], left: number, liveNow: boolean, mode: Mode): Advice {
   const x = m.speed ?? 0;
-  const f = fit(x);
+  const f = stemFit(x).level;
   const live = f === 'fast' || f === 'ok';
   const why =
     f === 'fast'
@@ -148,13 +133,12 @@ function PageState(props: IdeaProps<VsScenarioProps>) {
   const [zone, setZone] = useState<'nav' | 'rows'>('rows');
   const [row, setRow] = useState(() => (props.stage === 'audio' ? 3 : props.stage === 'models' ? Math.max(0, props.models.findIndex((m) => m.id === (props.busy?.id ?? props.active))) : 0));
   const [adjusting, setAdjusting] = useState<{ key: string; was: string } | null>(null);
-  const [choice, setChoice] = useState<0 | 1>(0);
 
   const activeModel = models.find((m) => m.id === active) ?? null;
   const testedModel = models.find((m) => m.id === tested) ?? null;
   const nothingDownloaded = !models.some((m) => m.downloaded);
   const x = activeModel?.speed;
-  const f = x !== undefined ? fit(x) : null;
+  const f = x !== undefined ? stemFit(x).level : null;
   const left = props.library.total - props.library.ready;
   const lighter = activeModel && f === 'very-slow' ? lighterThan(activeModel, models) : undefined;
   const log = (what: string, ...rest: unknown[]) => console.log(`[vocal-splitting workbench] ${what}`, ...rest);
@@ -190,7 +174,6 @@ function PageState(props: IdeaProps<VsScenarioProps>) {
       return;
     }
     if (advise(testedModel, models, left, live, mode).changes.length > 0) {
-      setChoice(0);
       setOverlay('recommend');
     } else {
       finishTest(false);
@@ -212,7 +195,6 @@ function PageState(props: IdeaProps<VsScenarioProps>) {
     setActive(m.id);
     if (generated.songs > 0 && generated.by && generated.by !== m.name) {
       setResplitTo(m);
-      setChoice(1);
       setOverlay('resplit');
     }
   }
@@ -235,7 +217,6 @@ function PageState(props: IdeaProps<VsScenarioProps>) {
     // Choosing a tested model: the suggestion appears now, when the person picks it, not while they browse.
     setTested(m.id);
     if (advise(m, models, left, live, mode).changes.length > 0) {
-      setChoice(0);
       setOverlay('recommend');
     } else {
       setTested(null);
@@ -343,10 +324,7 @@ function PageState(props: IdeaProps<VsScenarioProps>) {
   useAction(
     'move',
     (dir) => {
-      if (overlay) {
-        if (twoWay && (dir === 'left' || dir === 'right')) setChoice((c) => (c === 0 ? 1 : 0));
-        return;
-      }
+      if (overlay) return;
       if (adjusting) {
         const r = rows[row];
         if (r?.values && (dir === 'left' || dir === 'right')) step(r, dir === 'left' ? -1 : 1);
@@ -365,8 +343,6 @@ function PageState(props: IdeaProps<VsScenarioProps>) {
   useAction(
     'confirm',
     () => {
-      if (overlay === 'recommend') return finishTest(choice === 0);
-      if (overlay === 'resplit') return closeResplit(choice === 0);
       if (overlay) return;
       if (zone === 'nav') return setZone('rows');
       const r = rows[row];
@@ -389,10 +365,7 @@ function PageState(props: IdeaProps<VsScenarioProps>) {
   useAction(
     'back',
     () => {
-      if (overlay === 'recommend') return finishTest(false);
-      if (overlay === 'resplit') return closeResplit(false);
-      if (overlay === 'clear') return clearStems(false);
-      if (overlay) return removeModel(null);
+      if (overlay) return;
       if (adjusting) {
         setValue(adjusting.key, adjusting.was);
         return setAdjusting(null);
@@ -507,7 +480,7 @@ function PageState(props: IdeaProps<VsScenarioProps>) {
                         <span className="vsp-ready-text">
                           <b>{justTested.name} is ready</b>
                           <span>
-                            {sentence(fitMeaning[fit(justTested.speed)])}. Your settings already fit.
+                            {sentence(stemFit(justTested.speed).meaning)}. Your settings already fit.
                           </span>
                         </span>
                       </div>
@@ -644,33 +617,33 @@ function PageState(props: IdeaProps<VsScenarioProps>) {
           ? (() => {
               const a = advise(testedModel, models, left, live, mode);
               return (
-                <Choice
+                <SuggestionDialog
                   title={a.title}
-                  speed={testedModel.speed}
+                  rating={testedModel.speed}
                   lines={a.lines}
                   changes={a.changes}
-                  note={a.lighter ? `A lighter model may suit this computer better, for example ${a.lighter.name} (${size(a.lighter.mb)}).` : undefined}
-                  yes={yesLabel}
-                  no={noLabel}
-                  choice={choice}
-                  onPick={(c) => finishTest(c === 0)}
-                  onHover={setChoice}
+                  notice={a.lighter ? `A lighter model may suit this computer better, for example ${a.lighter.name} (${size(a.lighter.mb)}).` : undefined}
+                  primaryLabel={yesLabel}
+                  secondaryLabel={noLabel}
+                  initialFocus="primary"
+                  onPrimary={() => finishTest(true)}
+                  onSecondary={() => finishTest(false)}
                 />
               );
             })()
           : null}
         {overlay === 'resplit' && resplitTo ? (
-          <Choice
+          <SuggestionDialog
             title={`Split ${generated.songs} songs again?`}
             lines={[
               `They were split with ${generated.by}. Splitting them again with ${resplitTo.name} takes ${resplitTo.speed ? duration(generated.songs * minutesPerSong(resplitTo.speed)) : 'a while'}, in the background.`,
               'Kept songs work as they are. New songs are split with the new model either way.',
             ]}
-            yes="Split again"
-            no="Keep them"
-            choice={choice}
-            onPick={(c) => closeResplit(c === 0)}
-            onHover={setChoice}
+            primaryLabel="Split again"
+            secondaryLabel="Keep them"
+            initialFocus="secondary"
+            onPrimary={() => closeResplit(true)}
+            onSecondary={() => closeResplit(false)}
           />
         ) : null}
         {overlay === 'clear' ? (
@@ -742,48 +715,34 @@ function StatusLine({
 }) {
   if (busy) {
     return (
-      <div className="vsp-queue is-running">
-        <span className="vsp-queue-icon" aria-hidden="true">
-          <Icon name="download" size={22} />
-        </span>
-        <span className="vsp-queue-main">
-          {busy.step === 'download' ? 'Downloading' : 'Checking'} <b>{busy.name}</b>
-        </span>
-        <span className="enck-plugin-bar">
-          <i style={{ width: `${Math.max(2, busy.pct * 100)}%` }} />
-        </span>
-        <b className="vsp-pct">{Math.round(busy.pct * 100)}%</b>
-      </div>
+      <SplitStatus
+        icon="download"
+        text={
+          <>
+            {busy.step === 'download' ? 'Downloading' : 'Checking'} <b>{busy.name}</b>
+          </>
+        }
+        progress={busy.pct}
+      />
     );
   }
   if (!active) return null;
   return (
-    <div className={cx('vsp-queue', now && 'is-running')}>
-      <span className="vsp-queue-icon" aria-hidden="true">
-        <SplitIcon size={22} />
-      </span>
-      <span className="vsp-queue-main">
-        {now ? (
+    <SplitStatus
+      icon="split"
+      text={
+        now ? (
           <>
             Splitting <b>{now.title}</b>
             {waiting ? ` · ${waiting} waiting${timeLeft ? `, ${timeLeft}` : ''}` : ''}
           </>
         ) : (
           'Nothing to split right now'
-        )}
-      </span>
-      {now ? (
-        <>
-          <span className="enck-plugin-bar">
-            <i style={{ width: `${Math.max(2, now.pct * 100)}%` }} />
-          </span>
-          <b className="vsp-pct">{Math.round(now.pct * 100)}%</b>
-        </>
-      ) : null}
-      <span className="vsp-queue-library">
-        {library.ready} of {library.total} songs have a guide vocal
-      </span>
-    </div>
+        )
+      }
+      progress={now?.pct}
+      libraryCount={`${library.ready} of ${library.total} songs have a guide vocal`}
+    />
   );
 }
 
@@ -825,14 +784,8 @@ function ModelRow({
   // The keywords sit on their own line under the name, at the size of the other rows' subtitles.
   const tags = (
     <span className="vsp-tags">
-      <span className="vsp-chip">
-        <Icon name="speaker" size={16} strokeWidth={2.6} />
-        {quality(m)}
-      </span>
-      <span className="vsp-chip">
-        <GaugeIcon size={16} />
-        {m.needs}
-      </span>
+      <ModelChip icon="speaker" text={quality(m)} />
+      <ModelChip icon="gauge" text={m.needs} />
     </span>
   );
   return (
@@ -848,82 +801,6 @@ function ModelRow({
           </div>
         ) : null}
       </SettingRow>
-    </div>
-  );
-}
-
-/** A two-way question: the suggestion after the speed test, or splitting songs again after a model change. */
-function Choice({
-  title,
-  speed,
-  lines,
-  changes,
-  note,
-  yes,
-  no,
-  choice,
-  onPick,
-  onHover,
-}: {
-  title: string;
-  /** Measured speed: shows the model's rating under the title. */
-  speed?: number;
-  lines: string[];
-  changes?: Suggestion[];
-  note?: string;
-  yes: string;
-  no: string;
-  choice: 0 | 1;
-  onPick: (c: 0 | 1) => void;
-  onHover: (c: 0 | 1) => void;
-}) {
-  return (
-    <div className="enck-overlay vsp-overlay" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="enck-dialog vsp-dialog">
-        <h2 className="vsp-dialog-title">{title}</h2>
-        {speed !== undefined ? (
-          <div className="vsp-dialog-rating">
-            <FitMeter speed={speed} />
-            <span>{sentence(fitMeaning[fit(speed)])}</span>
-          </div>
-        ) : null}
-        {lines.map((l, i) => (
-          <p key={i} className="vsp-dialog-line">
-            {l}
-          </p>
-        ))}
-        {changes && changes.length ? (
-          <>
-            <div className="enck-overline">Suggested change</div>
-            <dl className="vsp-settings">
-              {changes.map((g) => (
-                <div key={g.label}>
-                  <dt>
-                    {g.label}
-                    <span className="vsp-why">{g.why}</span>
-                  </dt>
-                  <dd>
-                    <span className="vsp-from">{g.from}</span> <Icon name="forward" size={18} /> {g.to}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </>
-        ) : null}
-        {note ? (
-          <Notice tone="info" className="vsp-warn">
-            {note}
-          </Notice>
-        ) : null}
-        <div className="enck-dialog-actions">
-          <Button variant="primary" focused={choice === 0} onClick={() => onPick(0)} onMouseEnter={() => onHover(0)}>
-            {yes}
-          </Button>
-          <Button variant="secondary" focused={choice === 1} onClick={() => onPick(1)} onMouseEnter={() => onHover(1)}>
-            {no}
-          </Button>
-        </div>
-      </div>
     </div>
   );
 }
@@ -952,7 +829,7 @@ function helpFor(
         m.karaoke ? `${quality(m)}. Splits the lead singer from the backing singers, so the music can keep the backing vocals.` : `${quality(m)}. Splits each song into the singer and the music.`,
         m.downloaded
           ? m.speed !== undefined
-            ? `${fitWord[fit(m.speed)]}: ${fitMeaning[fit(m.speed)]}. You can remove it here to free ${size(m.mb)}.`
+            ? `${stemFit(m.speed).word}: ${stemFit(m.speed).meaning}. You can remove it here to free ${size(m.mb)}.`
             : 'Not tested yet. Select it to check how fast it runs here.'
           : `Selecting it downloads ${size(m.mb)}, then checks how fast it runs here. You can cancel at any time.`,
         `Needs: ${m.needs === 'Any computer' ? 'runs on almost any computer' : m.needs === 'Fast computer' ? 'a reasonably fast computer' : 'a very fast computer'}.`,
@@ -971,7 +848,7 @@ function helpFor(
         body: [
           'What splits your songs. Bigger models sound cleaner and need a faster computer.',
           c.active && c.active.speed !== undefined
-            ? `${c.active.name}: ${fitWord[fit(c.active.speed)].toLowerCase()}, ${fitMeaning[fit(c.active.speed)]}.`
+            ? `${c.active.name}: ${stemFit(c.active.speed).word.toLowerCase()}, ${stemFit(c.active.speed).meaning}.`
             : 'Nothing is downloaded until you choose a model. Each one shows how good it sounds and what computer it needs.',
         ],
       };

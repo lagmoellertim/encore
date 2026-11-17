@@ -16,6 +16,7 @@ export * from './icons';
 export * from './logic';
 export * from './names';
 export * from './plugins';
+export * from './stems';
 export * from './store';
 export * from './song';
 export * from './stage';
