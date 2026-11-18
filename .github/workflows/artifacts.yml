@@ -31,7 +31,7 @@ env:
 
 jobs:
   version:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -356,7 +356,7 @@ jobs:
     needs: [version, build-linux]
     # The official archlinux image is x86_64-only. The package only repacks prebuilt
     # binaries, so the aarch64 package is built here too, with makepkg's CARCH set.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       VERSION: ${{ needs.version.outputs.version }}
     strategy:
@@ -402,7 +402,7 @@ jobs:
     # Runs when asked for, even if some platforms were switched off (skipped),
     # but never when a selected build failed.
     if: ${{ !cancelled() && inputs.create_release && needs.version.result == 'success' && !contains(needs.*.result, 'failure') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
