@@ -242,8 +242,14 @@ jobs:
       - name: Build Bundles
         run: |
           echo "$TAURI_BUILD_CONFIG" > apps/desktop/tauri-build.json
-          # --verbose: show linuxdeploy's own output if bundling fails.
-          pnpm --filter encore-desktop tauri build --verbose --bundles appimage,deb,rpm --config tauri-build.json
+          # Quiet by default; if bundling fails, rerun with --verbose to show linuxdeploy's own output.
+          # The rerun reuses the compiled binary, so it only repeats the bundling.
+          if ! pnpm --filter encore-desktop tauri build --bundles appimage,deb,rpm --config tauri-build.json; then
+            echo "::group::Bundling failed, rerunning with --verbose"
+            pnpm --filter encore-desktop tauri build --verbose --bundles appimage,deb,rpm --config tauri-build.json || true
+            echo "::endgroup::"
+            exit 1
+          fi
           mkdir -p dist
           B=target/release/bundle
           mv "$B"/appimage/*.AppImage "dist/encore-$VERSION-linux-${{ matrix.arch }}.AppImage"
@@ -303,7 +309,11 @@ jobs:
       - name: Install Flatpak tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
+          # flatpak-builder runs the host's `appstreamcli compose`, which decodes icons with
+          # gdk-pixbuf. Without MIME sniffing data and the pixbuf loaders (Recommends, skipped
+          # by --no-install-recommends) the icons fail to load and compose reports file-read-error.
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder \
+            appstream shared-mime-info libgdk-pixbuf2.0-bin librsvg2-common
       - name: Cache Flatpak runtime
         uses: actions/cache@v6
         with:
@@ -326,6 +336,16 @@ jobs:
             --repo="$F/repo" "$F/build-dir" "$F/com.encore.app.yml"
           flatpak build-bundle "$F/repo" "dist/encore-$VERSION-linux-${{ matrix.arch }}.flatpak" com.encore.app \
             --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Explain AppStream compose failure
+        if: failure()
+        run: |
+          # flatpak-builder only prints hint tags; rerun compose for the full messages.
+          F=packaging/flatpak
+          [ -d "$F/build-dir/files" ] || exit 0
+          appstreamcli --version
+          appstreamcli compose --print-report=full --prefix=/ --origin=com.encore.app \
+            --result-root="$RUNNER_TEMP/as-check" --components=com.encore.app,com.encore.app.desktop \
+            "$F/build-dir/files" || true
       - uses: actions/upload-artifact@v7
         with:
           name: artifacts-flatpak-${{ matrix.arch }}
