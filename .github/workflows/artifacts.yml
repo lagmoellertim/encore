@@ -25,6 +25,9 @@ env:
   # Written to apps/desktop/; `pnpm --filter encore-desktop` runs tauri from there,
   # so the build commands pass it as `--config tauri-build.json`.
   TAURI_BUILD_CONFIG: '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}'
+  # .cargo/config.toml puts intermediate build output in ~/.cargo/encore-build (shared
+  # between local worktrees). Swatinem/rust-cache only caches target/, so point it back.
+  CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/target
 
 jobs:
   version:
@@ -42,6 +45,16 @@ jobs:
     runs-on: macos-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: arm64
+            target: aarch64-apple-darwin
+            ffmpeg_file: ffmpeg-osx-arm64.zip
+          - label: x64
+            target: x86_64-apple-darwin
+            ffmpeg_file: ffmpeg-osx-x64.zip
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -52,37 +65,64 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Setup FFmpeg
         run: |
           BIN=apps/desktop/src-tauri/binaries
           mkdir -p "$BIN"
-          curl -fsSL "$FFMPEG_BASE_URL/$FFMPEG_VERSION/ffmpeg-osx-arm64.zip" -o ffmpeg-arm64.zip
-          curl -fsSL "$FFMPEG_BASE_URL/$FFMPEG_VERSION/ffmpeg-osx-x64.zip" -o ffmpeg-x64.zip
-          unzip -q -o ffmpeg-arm64.zip -d bin-arm64
-          unzip -q -o ffmpeg-x64.zip -d bin-x64
-          cp bin-arm64/ffmpeg "$BIN/ffmpeg-aarch64-apple-darwin"
-          cp bin-x64/ffmpeg "$BIN/ffmpeg-x86_64-apple-darwin"
-          lipo -create -output "$BIN/ffmpeg-universal-apple-darwin" \
-            "$BIN/ffmpeg-aarch64-apple-darwin" \
-            "$BIN/ffmpeg-x86_64-apple-darwin"
-          chmod +x "$BIN"/ffmpeg-*
-      - name: Build DMGs
+          curl -fsSL "$FFMPEG_BASE_URL/$FFMPEG_VERSION/${{ matrix.ffmpeg_file }}" -o ffmpeg.zip
+          unzip -q -o ffmpeg.zip -d bin
+          cp bin/ffmpeg "$BIN/ffmpeg-${{ matrix.target }}"
+          chmod +x "$BIN/ffmpeg-${{ matrix.target }}"
+      - name: Build app and DMG
         run: |
           echo "$TAURI_BUILD_CONFIG" > apps/desktop/tauri-build.json
           mkdir -p dist
-          for pair in universal-apple-darwin:universal aarch64-apple-darwin:arm64 x86_64-apple-darwin:x64; do
-            target="${pair%%:*}"
-            label="${pair##*:}"
-            pnpm --filter encore-desktop tauri build --target "$target" --bundles dmg --config tauri-build.json
-            mv target/"$target"/release/bundle/dmg/*.dmg "dist/encore-$VERSION-macos-$label.dmg"
-          done
+          pnpm --filter encore-desktop tauri build --target ${{ matrix.target }} --bundles app,dmg --config tauri-build.json
+          B=target/${{ matrix.target }}/release/bundle
+          mv "$B"/dmg/*.dmg "dist/encore-$VERSION-macos-${{ matrix.label }}.dmg"
+          # The .app goes to the macos-universal job (tar keeps symlinks, modes and signatures).
+          tar -czf encore-app.tar.gz -C "$B/macos" Encore.app
       - uses: actions/upload-artifact@v7
         with:
-          name: artifacts-macos
+          name: artifacts-macos-${{ matrix.label }}
+          path: dist/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-app-${{ matrix.label }}
+          path: encore-app.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  # Universal = the arm64 and x64 apps merged with lipo, so nothing is compiled a third time.
+  macos-universal:
+    needs: [version, build-macos]
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: macos-app-*
+      - name: Build universal DMG
+        run: |
+          for a in arm64 x64; do
+            mkdir -p "apps-$a"
+            tar -xzf "macos-app-$a/encore-app.tar.gz" -C "apps-$a"
+          done
+          mkdir -p dist
+          packaging/macos/make-universal-dmg.sh apps-arm64/Encore.app apps-x64/Encore.app \
+            "dist/encore-$VERSION-macos-universal.dmg"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: artifacts-macos-universal
           path: dist/*
           if-no-files-found: error
 
@@ -95,6 +135,19 @@ jobs:
         shell: bash
     env:
       VERSION: ${{ needs.version.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: x64
+            target: x86_64-pc-windows-msvc
+            ffmpeg_file: ffmpeg-windows-x64.zip
+            bundles: nsis,msi
+          # MSI (WiX) has no ARM64 support in Tauri, so ARM64 ships NSIS only.
+          - label: arm64
+            target: aarch64-pc-windows-msvc
+            ffmpeg_file: ffmpeg-windows-arm64.zip
+            bundles: nsis
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -105,41 +158,38 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-pc-windows-msvc,aarch64-pc-windows-msvc
+          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Setup FFmpeg
         run: |
           BIN=apps/desktop/src-tauri/binaries
           mkdir -p "$BIN"
-          curl -fsSL "$FFMPEG_BASE_URL/$FFMPEG_VERSION/ffmpeg-windows-x64.zip" -o ffmpeg-x64.zip
-          curl -fsSL "$FFMPEG_BASE_URL/$FFMPEG_VERSION/ffmpeg-windows-arm64.zip" -o ffmpeg-arm64.zip
-          unzip -q -o ffmpeg-x64.zip -d bin-x64
-          unzip -q -o ffmpeg-arm64.zip -d bin-arm64
-          cp bin-x64/ffmpeg.exe "$BIN/ffmpeg-x86_64-pc-windows-msvc.exe"
-          cp bin-arm64/ffmpeg.exe "$BIN/ffmpeg-aarch64-pc-windows-msvc.exe"
+          curl -fsSL "$FFMPEG_BASE_URL/$FFMPEG_VERSION/${{ matrix.ffmpeg_file }}" -o ffmpeg.zip
+          unzip -q -o ffmpeg.zip -d bin
+          cp bin/ffmpeg.exe "$BIN/ffmpeg-${{ matrix.target }}.exe"
       - name: Build Windows Packages
         run: |
           echo "$TAURI_BUILD_CONFIG" > apps/desktop/tauri-build.json
           mkdir -p dist
-          # MSI (WiX) has no ARM64 support in Tauri, so ARM64 ships NSIS only.
-          for spec in x86_64-pc-windows-msvc:x64:nsis,msi aarch64-pc-windows-msvc:arm64:nsis; do
-            IFS=: read -r target label bundles <<< "$spec"
-            pnpm --filter encore-desktop tauri build --target "$target" --bundles "$bundles" --config tauri-build.json
-            out="target/$target/release"
-            mv "$out"/bundle/nsis/*.exe "dist/encore-$VERSION-windows-$label-setup.exe"
-            if [[ "$bundles" == *msi* ]]; then
-              mv "$out"/bundle/msi/*.msi "dist/encore-$VERSION-windows-$label.msi"
-            fi
-            mkdir -p "portable-$label/encore"
-            cp "$out/encore.exe" "portable-$label/encore/encore.exe"
-            cp "apps/desktop/src-tauri/binaries/ffmpeg-$target.exe" "portable-$label/encore/ffmpeg.exe"
-            (cd "portable-$label" && 7z a "../dist/encore-$VERSION-windows-$label-portable.zip" encore)
-          done
+          target=${{ matrix.target }}
+          label=${{ matrix.label }}
+          pnpm --filter encore-desktop tauri build --target "$target" --bundles ${{ matrix.bundles }} --config tauri-build.json
+          out="target/$target/release"
+          mv "$out"/bundle/nsis/*.exe "dist/encore-$VERSION-windows-$label-setup.exe"
+          if [[ "${{ matrix.bundles }}" == *msi* ]]; then
+            mv "$out"/bundle/msi/*.msi "dist/encore-$VERSION-windows-$label.msi"
+          fi
+          mkdir -p portable/encore
+          cp "$out/encore.exe" portable/encore/encore.exe
+          cp "apps/desktop/src-tauri/binaries/ffmpeg-$target.exe" portable/encore/ffmpeg.exe
+          (cd portable && 7z a "../dist/encore-$VERSION-windows-$label-portable.zip" encore)
       - uses: actions/upload-artifact@v7
         with:
-          name: artifacts-windows
+          name: artifacts-windows-${{ matrix.label }}
           path: dist/*
           if-no-files-found: error
 
@@ -152,13 +202,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Ubuntu 24.04 (glibc 2.39): the bundled FFmpegBin builds need glibc 2.38
+        # (x64) / 2.39 (arm64), so older runners gain no compatibility.
         include:
           - arch: x86_64
-            runner: ubuntu-22.04
+            runner: ubuntu-24.04
             ffmpeg_file: ffmpeg-linux-x64.zip
             target_bin: ffmpeg-x86_64-unknown-linux-gnu
           - arch: aarch64
-            runner: ubuntu-22.04-arm
+            runner: ubuntu-24.04-arm
             ffmpeg_file: ffmpeg-linux-arm64.zip
             target_bin: ffmpeg-aarch64-unknown-linux-gnu
     steps:
@@ -175,6 +227,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libudev-dev libfuse2
+          # bundleMediaFramework: linuxdeploy's gstreamer plugin copies the GStreamer
+          # plugins installed here into the AppImage (same set as the deb depends).
+          sudo apt-get install -y --no-install-recommends patchelf gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
       - name: Setup FFmpeg
         run: |
           mkdir -p apps/desktop/src-tauri/binaries
@@ -187,7 +242,8 @@ jobs:
       - name: Build Bundles
         run: |
           echo "$TAURI_BUILD_CONFIG" > apps/desktop/tauri-build.json
-          pnpm --filter encore-desktop tauri build --bundles appimage,deb,rpm --config tauri-build.json
+          # --verbose: show linuxdeploy's own output if bundling fails.
+          pnpm --filter encore-desktop tauri build --verbose --bundles appimage,deb,rpm --config tauri-build.json
           mkdir -p dist
           B=target/release/bundle
           mv "$B"/appimage/*.AppImage "dist/encore-$VERSION-linux-${{ matrix.arch }}.AppImage"
@@ -224,10 +280,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  # Flatpak and Arch repackage the tarball from build-linux. They run separately so
-  # build-linux can stay on ubuntu-22.04 (older glibc for AppImage/deb), while
-  # Flatpak gets the newer flatpak-builder from 24.04: 22.04's builder calls
-  # appstream-compose, which current SDKs no longer ship.
+  # Flatpak and Arch repackage the tarball from build-linux, in parallel with each other.
   package-flatpak:
     needs: [version, build-linux]
     runs-on: ${{ matrix.runner }}
@@ -325,7 +378,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [version, build-macos, build-windows, build-linux, package-flatpak, package-arch]
+    needs: [version, build-macos, macos-universal, build-windows, build-linux, package-flatpak, package-arch]
     # Runs when asked for, even if some platforms were switched off (skipped),
     # but never when a selected build failed.
     if: ${{ !cancelled() && inputs.create_release && needs.version.result == 'success' && !contains(needs.*.result, 'failure') }}
@@ -337,6 +390,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
+          # Only release files; macos-app-* are intermediate .app bundles.
+          pattern: artifacts-*
           path: release-artifacts
           merge-multiple: true
       - name: Create versionless aliases and checksums
