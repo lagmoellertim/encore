@@ -124,7 +124,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libudev-dev libfuse2 flatpak flatpak-builder
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libudev-dev libfuse2 flatpak flatpak-builder appstream-compose
           mkdir -p apps/desktop/src-tauri/binaries
           curl -L https://github.com/Tyrrrz/FFmpegBin/releases/download/9.0.2/${{ matrix.ffmpeg_file }} -o ffmpeg.zip
           unzip ffmpeg.zip -d bin
