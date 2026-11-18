@@ -19,8 +19,8 @@ pub struct StoreCover {
 pub struct CoverManager {
     cache_dir: PathBuf,
     sample_dir: PathBuf,
-    /// `None` when the HTTP client could not be built (e.g. no CA certificates on the
-    /// system). Remote covers and samples are then unavailable; local files still work.
+    /// `None` when the HTTP client could not be built (TLS or network setup failed).
+    /// Remote covers and samples are then unavailable; local files still work.
     client: Option<reqwest::Client>,
     memory_cache: Arc<Mutex<HashMap<String, (String, String)>>>,
     fetch_count: Arc<AtomicUsize>,
@@ -29,8 +29,9 @@ pub struct CoverManager {
 static CLIENT_WARNED: AtomicBool = AtomicBool::new(false);
 
 /// Keeps a failed client build from taking the app down: `reqwest::Client::new()` panics
-/// when the system has no CA certificates, so the error is logged once and remote
-/// fetches are disabled instead.
+/// on any build error (TLS backend, certificates, system proxy config), so the error is
+/// logged once and remote fetches are disabled instead. Fetch errors are never fatal either:
+/// every request failure turns into `None`.
 fn client_or_warn<E: std::fmt::Display>(result: Result<reqwest::Client, E>) -> Option<reqwest::Client> {
     match result {
         Ok(client) => Some(client),
@@ -212,13 +213,13 @@ mod tests {
 
     fn manager_without_client(root: &Path) -> CoverManager {
         let mut manager = CoverManager::new(root);
-        manager.client = client_or_warn::<&str>(Err("no CA certificates"));
+        manager.client = client_or_warn::<&str>(Err("client build failed"));
         manager
     }
 
     #[test]
     fn failed_client_build_yields_none() {
-        assert!(client_or_warn::<&str>(Err("no CA certificates")).is_none());
+        assert!(client_or_warn::<&str>(Err("client build failed")).is_none());
     }
 
     #[tokio::test]
