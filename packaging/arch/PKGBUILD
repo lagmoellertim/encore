@@ -17,7 +17,7 @@ optdepends=(
 )
 provides=('encore')
 conflicts=('encore')
-source=("Encore-${pkgver}-linux-x64.tar.gz")
+source=("encore-${pkgver}-linux-x86_64.tar.gz")
 sha256sums=('SKIP')
 
 package() {
