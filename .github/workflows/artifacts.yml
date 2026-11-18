@@ -32,7 +32,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: version
         run: echo "version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
 
@@ -43,9 +43,9 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: 'pnpm'
@@ -80,7 +80,7 @@ jobs:
             pnpm --filter encore-desktop tauri build --target "$target" --bundles dmg --config tauri-build.json
             mv target/"$target"/release/bundle/dmg/*.dmg "dist/encore-$VERSION-macos-$label.dmg"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: artifacts-macos
           path: dist/*
@@ -96,9 +96,9 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: 'pnpm'
@@ -137,7 +137,7 @@ jobs:
             cp "apps/desktop/src-tauri/binaries/ffmpeg-$target.exe" "portable-$label/encore/ffmpeg.exe"
             (cd "portable-$label" && 7z a "../dist/encore-$VERSION-windows-$label-portable.zip" encore)
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: artifacts-windows
           path: dist/*
@@ -158,13 +158,13 @@ jobs:
             ffmpeg_file: ffmpeg-linux-x64.zip
             target_bin: ffmpeg-x86_64-unknown-linux-gnu
           - arch: aarch64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-22.04-arm
             ffmpeg_file: ffmpeg-linux-arm64.zip
             target_bin: ffmpeg-aarch64-unknown-linux-gnu
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: 'pnpm'
@@ -174,7 +174,7 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libudev-dev libfuse2 flatpak flatpak-builder appstream-compose
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libudev-dev libfuse2
       - name: Setup FFmpeg
         run: |
           mkdir -p apps/desktop/src-tauri/binaries
@@ -193,25 +193,6 @@ jobs:
           mv "$B"/appimage/*.AppImage "dist/encore-$VERSION-linux-${{ matrix.arch }}.AppImage"
           mv "$B"/deb/*.deb "dist/encore-$VERSION-linux-${{ matrix.arch }}.deb"
           mv "$B"/rpm/*.rpm "dist/encore-$VERSION-linux-${{ matrix.arch }}.rpm"
-      - name: Cache Flatpak runtime
-        uses: actions/cache@v4
-        with:
-          path: ~/.local/share/flatpak
-          key: flatpak-freedesktop-24.08-${{ matrix.arch }}
-      - name: Build Flatpak
-        run: |
-          F=packaging/flatpak
-          ICONS=apps/desktop/src-tauri/icons
-          install -m755 target/release/encore "$F/encore"
-          install -m755 bin/ffmpeg "$F/ffmpeg"
-          cp "$ICONS/128x128.png" "$F/icon_128.png"
-          cp "$ICONS/icon.png" "$F/icon_512.png"
-          cp "$ICONS/icon.svg" "$F/icon.svg"
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
-            --repo="$F/repo" "$F/build-dir" "$F/com.encore.app.yml"
-          flatpak build-bundle "$F/repo" "dist/encore-$VERSION-linux-${{ matrix.arch }}.flatpak" com.encore.app \
-            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: Build Tarball
         run: |
           STAGE="$RUNNER_TEMP/encore-tar/encore"
@@ -237,35 +218,114 @@ jobs:
               and icon.png to ~/.local/share/icons/hicolor/512x512/apps/com.encore.app.png.
           EOF
           tar -czf "dist/encore-$VERSION-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP/encore-tar" encore
-      - name: Build Arch package
-        # The official archlinux image is x86_64-only, so the pacman package is too.
-        if: ${{ matrix.arch == 'x86_64' }}
-        run: |
-          TARBALL="encore-$VERSION-linux-x86_64.tar.gz"
-          docker run --rm \
-            -v "$PWD/packaging/arch:/src:ro" \
-            -v "$PWD/dist:/out" \
-            -e VERSION="$VERSION" -e TARBALL="$TARBALL" \
-            -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
-            archlinux:base-devel \
-            bash -euo pipefail -c '
-              useradd -m builder
-              cp -r /src /build
-              cp "/out/$TARBALL" /build/
-              sed -i "s/^pkgver=.*/pkgver=$VERSION/" /build/PKGBUILD
-              chown -R builder:builder /build
-              su builder -c "cd /build && makepkg -f -d"
-              cp /build/*.pkg.tar.zst "/out/encore-$VERSION-linux-x86_64.pkg.tar.zst"
-              chown "$HOST_UID:$HOST_GID" "/out/encore-$VERSION-linux-x86_64.pkg.tar.zst"
-            '
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: artifacts-linux-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
 
+  # Flatpak and Arch repackage the tarball from build-linux. They run separately so
+  # build-linux can stay on ubuntu-22.04 (older glibc for AppImage/deb), while
+  # Flatpak gets the newer flatpak-builder from 24.04: 22.04's builder calls
+  # appstream-compose, which current SDKs no longer ship.
+  package-flatpak:
+    needs: [version, build-linux]
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: artifacts-linux-${{ matrix.arch }}
+          path: linux-dist
+      - name: Install Flatpak tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
+      - name: Cache Flatpak runtime
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/share/flatpak
+          key: flatpak-gnome-51-${{ matrix.arch }}
+      - name: Build Flatpak
+        run: |
+          F=packaging/flatpak
+          ICONS=apps/desktop/src-tauri/icons
+          tar -xzf "linux-dist/encore-$VERSION-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP"
+          install -m755 "$RUNNER_TEMP/encore/encore" "$F/encore"
+          install -m755 "$RUNNER_TEMP/encore/ffmpeg" "$F/ffmpeg"
+          cp "$ICONS/128x128.png" "$F/icon_128.png"
+          cp "$ICONS/icon.png" "$F/icon_512.png"
+          cp "$ICONS/icon.svg" "$F/icon.svg"
+          mkdir -p dist
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --version
+          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
+            --repo="$F/repo" "$F/build-dir" "$F/com.encore.app.yml"
+          flatpak build-bundle "$F/repo" "dist/encore-$VERSION-linux-${{ matrix.arch }}.flatpak" com.encore.app \
+            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+      - uses: actions/upload-artifact@v7
+        with:
+          name: artifacts-flatpak-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  package-arch:
+    needs: [version, build-linux]
+    # The official archlinux image is x86_64-only. The package only repacks prebuilt
+    # binaries, so the aarch64 package is built here too, with makepkg's CARCH set.
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: artifacts-linux-${{ matrix.arch }}
+          path: linux-dist
+      - name: Build Arch package
+        run: |
+          mkdir -p dist
+          docker run --rm \
+            -v "$PWD/packaging/arch:/src:ro" \
+            -v "$PWD/linux-dist:/in:ro" \
+            -v "$PWD/dist:/out" \
+            -e VERSION="$VERSION" -e PKG_ARCH="${{ matrix.arch }}" \
+            -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+            archlinux:base-devel \
+            bash -euo pipefail -c '
+              useradd -m builder
+              cp -r /src /build
+              cp "/in/encore-$VERSION-linux-$PKG_ARCH.tar.gz" /build/
+              sed -i "s/^pkgver=.*/pkgver=$VERSION/" /build/PKGBUILD
+              sed -i "s/^CARCH=.*/CARCH=\"$PKG_ARCH\"/" /etc/makepkg.conf
+              chown -R builder:builder /build
+              su builder -c "cd /build && makepkg -f -d"
+              OUT="/out/encore-$VERSION-linux-$PKG_ARCH.pkg.tar.zst"
+              cp /build/*-"$PKG_ARCH".pkg.tar.zst "$OUT"
+              chown "$HOST_UID:$HOST_GID" "$OUT"
+            '
+      - uses: actions/upload-artifact@v7
+        with:
+          name: artifacts-arch-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
   release:
-    needs: [version, build-macos, build-windows, build-linux]
+    needs: [version, build-macos, build-windows, build-linux, package-flatpak, package-arch]
     # Runs when asked for, even if some platforms were switched off (skipped),
     # but never when a selected build failed.
     if: ${{ !cancelled() && inputs.create_release && needs.version.result == 'success' && !contains(needs.*.result, 'failure') }}
@@ -275,7 +335,7 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: release-artifacts
           merge-multiple: true
@@ -287,7 +347,7 @@ jobs:
           done
           sha256sum -- * > sha256sums.txt
           ls -la
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ needs.version.outputs.version }}
           name: Encore ${{ needs.version.outputs.version }}

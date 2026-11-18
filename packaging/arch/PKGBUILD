@@ -3,7 +3,7 @@ pkgname=encore-bin
 pkgver=0.1.0
 pkgrel=1
 pkgdesc="Party karaoke for your TV (UltraStar compatible)"
-arch=('x86_64')
+arch=('x86_64' 'aarch64')
 url="https://github.com/lagmoellertim/encore"
 license=('Proprietary')
 depends=('webkit2gtk-4.1' 'alsa-lib' 'hicolor-icon-theme')
@@ -17,8 +17,12 @@ optdepends=(
 )
 provides=('encore')
 conflicts=('encore')
-source=("encore-${pkgver}-linux-x86_64.tar.gz")
-sha256sums=('SKIP')
+source_x86_64=("encore-${pkgver}-linux-x86_64.tar.gz")
+source_aarch64=("encore-${pkgver}-linux-aarch64.tar.gz")
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+# Prebuilt release binaries: no stripping, no debug package.
+options=('!strip' '!debug')
 
 package() {
     cd "${srcdir}/encore"
