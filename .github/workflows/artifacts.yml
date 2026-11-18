@@ -2,14 +2,22 @@ name: Build & Package Artifacts
 on:
   workflow_dispatch:
     inputs:
+      macos:
+        description: 'Build macOS'
+        type: boolean
+        default: true
+      windows:
+        description: 'Build Windows'
+        type: boolean
+        default: true
+      linux:
+        description: 'Build Linux'
+        type: boolean
+        default: true
       create_release:
         description: 'Create a GitHub release draft'
-        required: false
         type: boolean
         default: false
-  push:
-    tags: ['v*']
-    branches: ['main']
 
 jobs:
   version:
@@ -23,6 +31,7 @@ jobs:
 
   build-macos:
     needs: version
+    if: ${{ inputs.macos }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -71,6 +80,7 @@ jobs:
 
   build-windows:
     needs: version
+    if: ${{ inputs.windows }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -124,6 +134,7 @@ jobs:
 
   build-linux:
     needs: version
+    if: ${{ inputs.linux }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
