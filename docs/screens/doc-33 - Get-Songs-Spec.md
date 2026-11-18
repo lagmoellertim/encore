@@ -421,9 +421,9 @@ Every message between the app and a song source plugin, as an example. The trans
       "app": { "name": "Encore", "version": "0.9.0" },
       "platform": { "os": "macos", "arch": "aarch64" },
       "locale": "de-DE",
-      "pluginDir": "/Users/ana/Library/Application Support/com.aurakaraoke.app/plugins/usdb",
-      "dataDir": "/Users/ana/Library/Application Support/com.aurakaraoke.app/plugin-data/usdb",
-      "cacheDir": "/Users/ana/Library/Caches/com.aurakaraoke.app/plugins/usdb",
+      "pluginDir": "/Users/ana/Library/Application Support/de.lagmoellertim.encore/plugins/usdb",
+      "dataDir": "/Users/ana/Library/Application Support/de.lagmoellertim.encore/plugin-data/usdb",
+      "cacheDir": "/Users/ana/Library/Caches/de.lagmoellertim.encore/plugins/usdb",
       "tools": { "ffmpeg": "/Applications/Encore.app/Contents/MacOS/ffmpeg" },
       "options": { "username": "ana", "password": "secret", "videoQuality": "1080" } } }
 
@@ -524,7 +524,7 @@ The plugin stops the work, removes what it wrote to the staging folder, and answ
 ```json
 → { "jsonrpc": "2.0", "id": 42, "method": "download", "params": {
       "resultId": "11873",
-      "stagingDir": "/Users/ana/Library/Caches/com.aurakaraoke.app/staging/7f3c" } }
+      "stagingDir": "/Users/ana/Library/Caches/de.lagmoellertim.encore/staging/7f3c" } }
 
 ← { "jsonrpc": "2.0", "method": "download/progress", "params": { "requestId": 42, "step": { "id": "notes", "name": "Notes" } } }
 ← { "jsonrpc": "2.0", "method": "download/progress", "params": { "requestId": 42, "step": { "id": "audio", "name": "Audio" }, "fraction": 0.35 } }
