@@ -9,11 +9,6 @@ license=('Proprietary')
 depends=('webkit2gtk-4.1' 'alsa-lib' 'hicolor-icon-theme')
 optdepends=(
     'ffmpeg: System FFmpeg fallback'
-    'gstreamer: Multimedia framework'
-    'gst-plugins-base: Essential GStreamer plugins'
-    'gst-plugins-good: Good GStreamer plugins'
-    'gst-plugins-bad: Bad GStreamer plugins'
-    'gst-libav: Libav codec support for GStreamer'
 )
 provides=('encore')
 conflicts=('encore')

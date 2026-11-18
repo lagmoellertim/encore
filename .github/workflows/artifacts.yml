@@ -227,9 +227,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libudev-dev libfuse2
-          # bundleMediaFramework: linuxdeploy's gstreamer plugin copies the GStreamer
-          # plugins installed here into the AppImage (same set as the deb depends).
-          sudo apt-get install -y --no-install-recommends patchelf gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+          # No GStreamer plugins: the webview plays no media (video comes over a WebSocket
+          # from FFmpeg, audio from Rust), so the AppImage doesn't bundle them.
+          sudo apt-get install -y --no-install-recommends patchelf
       - name: Setup FFmpeg
         run: |
           mkdir -p apps/desktop/src-tauri/binaries
