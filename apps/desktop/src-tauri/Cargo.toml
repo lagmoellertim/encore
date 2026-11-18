@@ -1,6 +1,6 @@
 [package]
 name = "encore"
-# The app; `tauri` needs it because src/bin/export_bindings.rs is a second binary.
+# The app; keep it the only binary here (`tauri build` bundles every binary of this crate).
 default-run = "encore"
 version.workspace = true
 edition.workspace = true

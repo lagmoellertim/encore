@@ -5,6 +5,7 @@ members = [
     "crates/encore-store",
     "crates/encore-stretch",
     "crates/encore-plugins",
+    "crates/encore-bindings",
     "plugins/echo",
     "plugins/fake-source",
     "apps/desktop/src-tauri",
