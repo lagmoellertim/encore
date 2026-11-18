@@ -36,7 +36,7 @@ pub fn init_app_data_dir(identifier: &str) -> &'static Path {
 }
 
 pub fn app_data_dir() -> &'static Path {
-    APP_DATA_DIR.get_or_init(|| resolve_app_data_dir("com.encore.app"))
+    APP_DATA_DIR.get_or_init(|| resolve_app_data_dir("de.lagmoellertim.encore"))
 }
 
 /// The cache folder for the app (`dirs::cache_dir()` plus identifier; on Windows its cache subfolder).

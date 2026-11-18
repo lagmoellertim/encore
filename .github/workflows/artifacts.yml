@@ -262,7 +262,7 @@ jobs:
           mkdir -p "$STAGE"
           install -m755 target/release/encore "$STAGE/encore"
           install -m755 apps/desktop/src-tauri/binaries/${{ matrix.target_bin }} "$STAGE/ffmpeg"
-          cp packaging/flatpak/com.encore.app.desktop "$STAGE/com.encore.app.desktop"
+          cp packaging/flatpak/de.lagmoellertim.encore.desktop "$STAGE/de.lagmoellertim.encore.desktop"
           cp "$ICONS/icon.png" "$STAGE/icon.png"
           cp "$ICONS/icon.svg" "$STAGE/icon.svg"
           cat << 'EOF' > "$STAGE/README.txt"
@@ -275,9 +275,9 @@ jobs:
           Notes:
             - FFmpeg is bundled next to the executable and is detected automatically.
             - Required system libraries: WebKitGTK 4.1 (libwebkit2gtk-4.1) and ALSA (libasound2).
-            - To add Encore to your app menu, copy com.encore.app.desktop to
+            - To add Encore to your app menu, copy de.lagmoellertim.encore.desktop to
               ~/.local/share/applications/ (set Exec= to the full path of ./encore)
-              and icon.png to ~/.local/share/icons/hicolor/512x512/apps/com.encore.app.png.
+              and icon.png to ~/.local/share/icons/hicolor/512x512/apps/de.lagmoellertim.encore.png.
           EOF
           tar -czf "dist/encore-$VERSION-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP/encore-tar" encore
       - uses: actions/upload-artifact@v7
@@ -333,8 +333,8 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak-builder --version
           flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
-            --repo="$F/repo" "$F/build-dir" "$F/com.encore.app.yml"
-          flatpak build-bundle "$F/repo" "dist/encore-$VERSION-linux-${{ matrix.arch }}.flatpak" com.encore.app \
+            --repo="$F/repo" "$F/build-dir" "$F/de.lagmoellertim.encore.yml"
+          flatpak build-bundle "$F/repo" "dist/encore-$VERSION-linux-${{ matrix.arch }}.flatpak" de.lagmoellertim.encore \
             --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: Explain AppStream compose failure
         if: failure()
@@ -343,8 +343,8 @@ jobs:
           F=packaging/flatpak
           [ -d "$F/build-dir/files" ] || exit 0
           appstreamcli --version
-          appstreamcli compose --print-report=full --prefix=/ --origin=com.encore.app \
-            --result-root="$RUNNER_TEMP/as-check" --components=com.encore.app,com.encore.app.desktop \
+          appstreamcli compose --print-report=full --prefix=/ --origin=de.lagmoellertim.encore \
+            --result-root="$RUNNER_TEMP/as-check" --components=de.lagmoellertim.encore,de.lagmoellertim.encore.desktop \
             "$F/build-dir/files" || true
       - uses: actions/upload-artifact@v7
         with:

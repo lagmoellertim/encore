@@ -36,7 +36,7 @@ package() {
     ln -s "/usr/lib/encore/encore" "${pkgdir}/usr/bin/encore"
 
     # Desktop entry & application icons
-    install -Dm644 com.encore.app.desktop "${pkgdir}/usr/share/applications/com.encore.app.desktop"
-    install -Dm644 icon.png "${pkgdir}/usr/share/icons/hicolor/512x512/apps/com.encore.app.png"
-    install -Dm644 icon.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/com.encore.app.svg"
+    install -Dm644 de.lagmoellertim.encore.desktop "${pkgdir}/usr/share/applications/de.lagmoellertim.encore.desktop"
+    install -Dm644 icon.png "${pkgdir}/usr/share/icons/hicolor/512x512/apps/de.lagmoellertim.encore.png"
+    install -Dm644 icon.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/de.lagmoellertim.encore.svg"
 }

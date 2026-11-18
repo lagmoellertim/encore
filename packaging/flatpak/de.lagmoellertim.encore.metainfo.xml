@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>com.encore.app</id>
+  <id>de.lagmoellertim.encore</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT OR Apache-2.0</project_license>
   <name>Encore</name>
@@ -11,7 +11,7 @@
       Driven by game controller or keyboard, with the mouse as a convenience, designed for 1080p TV viewing from about 3 meters away.
     </p>
   </description>
-  <launchable type="desktop-id">com.encore.app.desktop</launchable>
+  <launchable type="desktop-id">de.lagmoellertim.encore.desktop</launchable>
   <provides>
     <binary>encore</binary>
   </provides>

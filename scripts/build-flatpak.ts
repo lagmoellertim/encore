@@ -67,7 +67,7 @@ function main() {
   console.log('===> [3/4] Running flatpak-builder...');
   const repoDir = path.join(packagingDir, 'repo');
   const buildDir = path.join(packagingDir, 'build-dir');
-  const manifest = path.join(packagingDir, 'com.encore.app.yml');
+  const manifest = path.join(packagingDir, 'de.lagmoellertim.encore.yml');
 
   execSync(`flatpak-builder --force-clean --repo="${repoDir}" "${buildDir}" "${manifest}"`, {
     stdio: 'inherit',
@@ -78,7 +78,7 @@ function main() {
   console.log('===> [4/4] Creating single-file Flatpak bundle...');
   const bundlePath = path.join(rootDir, 'Encore.flatpak');
   execSync(
-    `flatpak build-bundle "${repoDir}" "${bundlePath}" com.encore.app --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo`,
+    `flatpak build-bundle "${repoDir}" "${bundlePath}" de.lagmoellertim.encore --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo`,
     { stdio: 'inherit' }
   );
 

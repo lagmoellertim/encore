@@ -144,7 +144,7 @@ Encore builds native standalone packages and installers without requiring paid c
 - **Linux & SteamOS (AppImage, Flatpak & DEB):**
   - Portable AppImage runs anywhere (`chmod +x Encore_*.AppImage`) without needing root or modifying SteamOS's read-only system partition.
   - On Steam Deck, users can add the AppImage as a Non-Steam Game to launch in Game Mode.
-  - Flatpak bundle (`Encore.flatpak`) runs sandboxed across all Linux distributions with portal permissions configured in `packaging/flatpak/com.encore.app.yml`.
+  - Flatpak bundle (`Encore.flatpak`) runs sandboxed across all Linux distributions with portal permissions configured in `packaging/flatpak/de.lagmoellertim.encore.yml`.
 
 ### 5.3 Automated GitHub Actions CI/CD Pipeline (`.github/workflows/artifacts.yml`)
 
