@@ -195,5 +195,7 @@ export default defineConfig({
     target: "esnext",
     minify: !process.env.TAURI_ENV_DEBUG ? "esbuild" : false,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    // The app loads its bundle from disk, not over a network, so one large chunk costs nothing.
+    chunkSizeWarningLimit: 1024,
   },
 });
