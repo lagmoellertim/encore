@@ -54,14 +54,14 @@ jobs:
         run: |
           echo '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}' > apps/desktop/tauri-build.json
           # Universal
-          pnpm --filter encore-desktop tauri build --target universal-apple-darwin --bundles dmg --config tauri-build.json
+          pnpm --filter encore-desktop tauri build --target universal-apple-darwin --bundles dmg --config apps/desktop/tauri-build.json
           mkdir -p dist
           mv target/universal-apple-darwin/release/bundle/dmg/*.dmg dist/encore-${{ needs.version.outputs.version }}-macos-universal.dmg
           # ARM64
-          pnpm --filter encore-desktop tauri build --target aarch64-apple-darwin --bundles dmg --config tauri-build.json
+          pnpm --filter encore-desktop tauri build --target aarch64-apple-darwin --bundles dmg --config apps/desktop/tauri-build.json
           mv target/aarch64-apple-darwin/release/bundle/dmg/*.dmg dist/encore-${{ needs.version.outputs.version }}-macos-arm64.dmg
           # Intel
-          pnpm --filter encore-desktop tauri build --target x86_64-apple-darwin --bundles dmg --config tauri-build.json
+          pnpm --filter encore-desktop tauri build --target x86_64-apple-darwin --bundles dmg --config apps/desktop/tauri-build.json
           mv target/x86_64-apple-darwin/release/bundle/dmg/*.dmg dist/encore-${{ needs.version.outputs.version }}-macos-x64.dmg
       - uses: actions/upload-artifact@v4
         with:
@@ -99,7 +99,7 @@ jobs:
         run: |
           echo '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}' > apps/desktop/tauri-build.json
           # x64
-          pnpm --filter encore-desktop tauri build --target x86_64-pc-windows-msvc --bundles nsis,msi --config tauri-build.json
+          pnpm --filter encore-desktop tauri build --target x86_64-pc-windows-msvc --bundles nsis,msi --config apps/desktop/tauri-build.json
           mkdir -p dist
           if (Test-Path target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe) { mv target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe dist/encore-${{ needs.version.outputs.version }}-windows-x64.exe }
           if (Test-Path target/x86_64-pc-windows-msvc/release/bundle/msi/*.msi) { mv target/x86_64-pc-windows-msvc/release/bundle/msi/*.msi dist/encore-${{ needs.version.outputs.version }}-windows-x64.msi }
@@ -109,7 +109,7 @@ jobs:
           7z a dist/encore-${{ needs.version.outputs.version }}-windows-x64-portable.zip ./encore-x64/*
           
           # ARM64
-          pnpm --filter encore-desktop tauri build --target aarch64-pc-windows-msvc --bundles nsis,msi --config tauri-build.json
+          pnpm --filter encore-desktop tauri build --target aarch64-pc-windows-msvc --bundles nsis,msi --config apps/desktop/tauri-build.json
           if (Test-Path target/aarch64-pc-windows-msvc/release/bundle/nsis/*.exe) { mv target/aarch64-pc-windows-msvc/release/bundle/nsis/*.exe dist/encore-${{ needs.version.outputs.version }}-windows-arm64.exe }
           if (Test-Path target/aarch64-pc-windows-msvc/release/bundle/msi/*.msi) { mv target/aarch64-pc-windows-msvc/release/bundle/msi/*.msi dist/encore-${{ needs.version.outputs.version }}-windows-arm64.msi }
           mkdir -p encore-arm64
@@ -161,7 +161,7 @@ jobs:
       - name: Build Bundles
         run: |
           echo '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}' > apps/desktop/tauri-build.json
-          pnpm --filter encore-desktop tauri build --bundles appimage,deb,rpm --config tauri-build.json
+          pnpm --filter encore-desktop tauri build --bundles appimage,deb,rpm --config apps/desktop/tauri-build.json
           mkdir -p dist
           mv target/**/bundle/appimage/*.AppImage dist/encore-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.appimage
           mv target/**/bundle/deb/*.deb dist/encore-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.deb
