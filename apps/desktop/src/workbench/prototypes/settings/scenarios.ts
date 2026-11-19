@@ -32,7 +32,7 @@ export interface SettingsScenarioProps {
 const IDLE: CalibrationProgress = { step: 'prep', clickCount: 0, isPulsing: false, heardClicks: {}, results: {} };
 
 const base = (mics: Mic[]) => ({
-  settings: DEFAULT_SETTINGS,
+  settings: { ...DEFAULT_SETTINGS, voice_volume: 0.5 },
   mics,
   levels: levelsFor(mics),
   folders: FOLDERS,

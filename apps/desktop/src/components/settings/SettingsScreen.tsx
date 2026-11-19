@@ -277,6 +277,12 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
       start={start}
       calibration={calibration.progress}
       inputLevels={chooser.levels}
+      singers={{
+        volume: settings.voice_volume,
+        onChange: (vol) => {
+          onChange({ voice_volume: vol });
+        },
+      }}
       onBack={() => openTab('library')}
       onNotify={onNotify}
       onChange={onChange}

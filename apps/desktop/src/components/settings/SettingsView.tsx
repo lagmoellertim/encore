@@ -76,8 +76,8 @@ export interface SettingsViewProps extends PluginsSectionProps {
   /** Removes a folder. Returns the number of folders left, or null when it could not be removed. */
   onRemoveFolder: (path: string) => Promise<number | null>;
   onRescan: () => void;
-  /** Adds the Singers row to Audio when given (prototype idea "Singers", bd-p2.36.2). */
-  singers?: SingersControl;
+  /** How loud the mics play through the speakers (doc-34). */
+  singers: SingersControl;
 }
 
 export function SettingsView({
@@ -156,6 +156,7 @@ export function SettingsView({
     activeMicNumber,
     setActiveMicNumber,
     adjustingRow,
+    beginEditRow,
     openMicColor,
     closeMicColor,
     hints,
@@ -406,6 +407,7 @@ export function SettingsView({
                     focusedRow={effectiveFocusedRow}
                     adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
                     onFocusRow={handleFocusRow}
+                    onEditRow={beginEditRow}
                     onSave={onChange}
                   />
                 )}

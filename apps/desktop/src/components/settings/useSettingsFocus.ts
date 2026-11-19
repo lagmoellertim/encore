@@ -123,8 +123,8 @@ export interface UseSettingsFocusOptions {
   onPromptRemoveFolder: (folder: LibraryFolderInfo) => void;
   /** The Plugins section keeps its own rows, page and keys (usePluginsSection). */
   plugins?: SectionController;
-  /** Adds the Singers row to Audio when given (prototype idea "Singers", bd-p2.36.2). */
-  singers?: SingersControl;
+  /** How loud the mics play through the speakers, and how to change it (doc-34). */
+  singers: SingersControl;
 }
 
 /** How loud the mics play through the speakers, 0 to 1 (0 is off), and how to change it. */
@@ -160,7 +160,7 @@ export function useSettingsFocus({
   singers,
 }: UseSettingsFocusOptions) {
   const { device } = useInputDevice();
-  const audioRows: AudioRow[] = singers ? ['music', 'singers', 'ui'] : ['music', 'ui'];
+  const audioRows: AudioRow[] = ['music', 'singers', 'ui'];
 
   const [selectedSection, setSelectedSectionState] = useState<number>(() => start?.section ?? sessionSelectedSection);
   const [zone, setZoneState] = useState<FocusZone>(() => (start ? 'rows' : sessionZone));
@@ -236,9 +236,7 @@ export function useSettingsFocus({
         },
         {
           label: 'Input level',
-          help: singers
-            ? 'How loud this mic is, for scoring and through the speakers. Raise it if this mic barely moves the meter when you sing.'
-            : 'Raise it if this mic barely moves the meter when you sing.',
+          help: 'How loud this mic is, for scoring and through the speakers. Raise it if this mic barely moves the meter when you sing.',
           kind: 'slider',
         },
         {
@@ -510,6 +508,43 @@ export function useSettingsFocus({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSection, activeMicNumber, currentRowIndex, configuredMics, settings, begin, singers]);
 
+  const beginEditRow = useCallback(
+    (index: number) => {
+      setZone('rows');
+      setRowForSection(selectedSection, index);
+      if (selectedSection === 0 && activeMicNumber !== null) {
+        const currentMic = configuredMics.find((m) => m.number === activeMicNumber);
+        if (!currentMic) return;
+        if (index === 1) {
+          begin('color', currentMic.color);
+        } else if (index === 2) {
+          begin('gain', currentMic.gain);
+        } else if (index === 3) {
+          begin('latency', currentMic.latency_ms);
+        }
+      } else if (selectedSection === 1) {
+        const audioRow = audioRows[index];
+        if (audioRow === 'music') {
+          begin('music_volume', settings.music_volume);
+        } else if (audioRow === 'singers') {
+          begin('singers_volume', singers.volume);
+        } else if (audioRow === 'ui') {
+          begin('ui_sfx_volume', settings.ui_sfx_volume);
+        }
+      } else if (selectedSection === 2) {
+        if (index === 0) {
+          begin('lane_mode', settings.lane_mode);
+        }
+      } else if (selectedSection === 3) {
+        if (index === 1) {
+          begin('window_mode', settings.window_mode);
+        }
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    },
+    [selectedSection, activeMicNumber, configuredMics, settings, begin, singers, setZone, setRowForSection]
+  );
+
   const revertValue = useCallback(
     (id: string, was: unknown) => {
       if (id === 'music_volume') {
@@ -517,7 +552,7 @@ export function useSettingsFocus({
       } else if (id === 'ui_sfx_volume') {
         onSave({ ui_sfx_volume: was as number });
       } else if (id === 'singers_volume') {
-        singers?.onChange(was as number);
+        singers.onChange(was as number);
       } else if (id === 'lane_mode') {
         onSave({ lane_mode: was as LaneMode });
       } else if (id === 'window_mode') {
@@ -539,7 +574,7 @@ export function useSettingsFocus({
         }
       }
     },
-    [onSave, activeMicNumber, configuredMics, onMicColor, onMicGain, onMicLatency]
+    [onSave, activeMicNumber, configuredMics, onMicColor, onMicGain, onMicLatency, singers]
   );
 
   // Moving away from the row/section/zone ends adjusting and keeps the current value. A begin that moves focus to its
@@ -847,6 +882,7 @@ export function useSettingsFocus({
     activeMicNumber,
     setActiveMicNumber,
     adjustingRow: zone === 'rows' && adjusting ? currentRowIndex : -1,
+    beginEditRow,
     openMicColor,
     /** The grid closed by the mouse (a pick or a click outside): keep the color. */
     closeMicColor: finish,

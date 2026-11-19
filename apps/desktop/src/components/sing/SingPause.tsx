@@ -37,10 +37,10 @@ export interface SingPauseProps {
   onEndSong: () => void;
   onQuit: () => void;
   onGuideVocalChange: (vol: number) => void;
-  /** How loud the mics play through the speakers, 0 to 1; 0 is off. */
-  initialSingersVolume?: number;
-  /** Shows the Singers row when given (prototype idea "Singers", bd-p2.36.2). */
-  onSingersVolumeChange?: (vol: number) => void;
+  /** How loud the mics play through the speakers, 0 to 1; 0 is off (doc-34). */
+  initialSingersVolume: number;
+  /** Changes how loud the mics play through the speakers (doc-34). */
+  onSingersVolumeChange: (vol: number) => void;
 }
 
 export function SingPause({
@@ -54,7 +54,7 @@ export function SingPause({
   onEndSong,
   onQuit,
   onGuideVocalChange,
-  initialSingersVolume = 0,
+  initialSingersVolume,
   onSingersVolumeChange,
 }: SingPauseProps) {
   const [mode, setMode] = useState<Mode>(() =>
@@ -89,7 +89,7 @@ export function SingPause({
     (pct: number) => {
       const v = Math.max(0, Math.min(100, pct));
       setSingersVol(v);
-      onSingersVolumeChange?.(v / 100);
+      onSingersVolumeChange(v / 100);
     },
     [onSingersVolumeChange]
   );
@@ -164,15 +164,13 @@ export function SingPause({
     if (hasVocals) {
       list.push({ kind: 'value', id: 'vocal', label: 'Guide vocal' });
     }
-    if (onSingersVolumeChange) {
-      list.push({ kind: 'value', id: 'singers', label: 'Singers' });
-    }
+    list.push({ kind: 'value', id: 'singers', label: 'Singers' });
     list.push(
       { kind: 'action', id: 'end', label: 'End song', onPick: onEndSong },
       { kind: 'action', id: 'quit', label: 'Quit to library', onPick: () => setMode('confirmQuit') }
     );
     return { title: 'Paused', subtitle: `${summary.title} · ${summary.artist}`, items: list };
-  }, [mode, autoPauseState, hasVocals, onSingersVolumeChange, summary, resume, onRestart, onEndSong, onQuit]);
+  }, [mode, autoPauseState, hasVocals, summary, resume, onRestart, onEndSong, onQuit]);
 
   const scope = 'sing-pause';
   useAction(

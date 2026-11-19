@@ -41,6 +41,7 @@ export function EncoreGetReadyContainer({
   const [slots, setSlots] = useState<GetReadySlot[]>(data.slots);
   const [key, setKey] = useState(data.currentKey);
   const [vocals, setVocals] = useState(data.guideVocalPct);
+  const [singersPct, setSingersPct] = useState(50);
   const [preview, setPreview] = useState(data.previewPlaying);
   const [names, setNames] = useState(data.names);
 
@@ -57,6 +58,7 @@ export function EncoreGetReadyContainer({
       names={names}
       currentKey={key}
       guideVocalPct={vocals}
+      singersPct={singersPct}
       hasVocalTrack={data.hasVocalTrack}
       previewPlaying={preview}
       still={paused || !!data.reduceMotion}
@@ -66,6 +68,7 @@ export function EncoreGetReadyContainer({
       onStart={() => (onStart ? onStart({ slots, key, vocals }) : log('start', slots))}
       onKeyChange={setKey}
       onGuideVocalChange={setVocals}
+      onSingersChange={setSingersPct}
       onTogglePreview={() => setPreview((p) => !p)}
       onSlotsPreview={setSlots}
       onSlotsCommit={(next) => {
