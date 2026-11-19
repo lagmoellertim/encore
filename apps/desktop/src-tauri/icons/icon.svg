@@ -1,110 +1,75 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <!-- Soft App Icon Shadow -->
-    <filter id="tile-shadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="24" stdDeviation="28" flood-color="#000000" flood-opacity="0.95" />
-    </filter>
+    <!-- Hard Squircle Clip Path: strictly constrains ALL pixels to HIG squircle -->
+    <clipPath id="squircle-clip">
+      <rect x="44" y="44" width="424" height="424" rx="94" ry="94" />
+    </clipPath>
 
-    <!-- Pitch-black micro-grain filter -->
-    <filter id="pitch-grain" x="0%" y="0%" width="100%" height="100%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="4" stitchTiles="stitch" result="noise" />
-      <feColorMatrix type="matrix" values="
-        1 0 0 0 0
-        0 1 0 0 0
-        0 0 1 0 0
-        0 0 0 0.035 0" result="grain" />
-      <feComposite operator="in" in="grain" in2="SourceGraphic" result="maskedGrain" />
-      <feBlend mode="screen" in="SourceGraphic" in2="maskedGrain" />
-    </filter>
-
-    <!-- Atmospheric Stage Bloom Glow -->
-    <filter id="bloom-beam" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="15" result="blur" />
-      <feComponentTransfer in="blur" result="softBlur">
-        <feFuncA type="linear" slope="0.55" />
-      </feComponentTransfer>
-      <feMerge>
-        <feMergeNode in="softBlur" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
-    
-    <filter id="bloom-bulb" x="-60%" y="-60%" width="220%" height="220%">
-      <feGaussianBlur stdDeviation="14" result="blur" />
-      <feComponentTransfer in="blur" result="softBlur">
-        <feFuncA type="linear" slope="0.75" />
-      </feComponentTransfer>
-      <feMerge>
-        <feMergeNode in="softBlur" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
-
-    <filter id="bloom-pool" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="10" result="blur" />
-      <feComponentTransfer in="blur" result="softBlur">
-        <feFuncA type="linear" slope="0.5" />
-      </feComponentTransfer>
-      <feMerge>
-        <feMergeNode in="softBlur" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
-
-    <!-- Subtle Bezel Rim for pitch black -->
+    <!-- Subtle top rim light -->
     <linearGradient id="tile-rim" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.10" />
-      <stop offset="25%" stop-color="#FFFFFF" stop-opacity="0.02" />
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.12" />
+      <stop offset="25%" stop-color="#FFFFFF" stop-opacity="0.03" />
       <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0" />
     </linearGradient>
 
-    <!-- Radiant Vermilion Spotlight Beam Gradient -->
-    <linearGradient id="beam-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+    <!-- Radiant Encore Vermilion Orange Spotlight Beam Gradient -->
+    <linearGradient id="beam-grad" x1="34.8%" y1="24.8%" x2="49.6%" y2="72.3%">
       <stop offset="0%" stop-color="#FF401E" />
       <stop offset="50%" stop-color="#F04C28" />
       <stop offset="100%" stop-color="#EB4220" />
     </linearGradient>
+
+    <!-- Clean Smooth Beam Bloom Filter (Radius: 18px) -->
+    <filter id="beam-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="18" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <!-- Stage Grain Texture (45%) strictly masked inside filter to SourceGraphic -->
+    <filter id="tile-grain" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch" result="noise" />
+      <feColorMatrix type="matrix" values="
+        1 0 0 0 0
+        0 1 0 0 0
+        0 0 1 0 0
+        0 0 0 0.45 0" result="grain" />
+      <feComposite operator="in" in="grain" in2="SourceGraphic" result="maskedGrain" />
+    </filter>
   </defs>
 
-  <!-- Pitch Black Grainy macOS Squircle App Tile (424x424 centered in 512x512) -->
-  <g filter="url(#tile-shadow)">
+  <!-- EVERYTHING STRICTLY CLIPPED INSIDE SQUIRCLE: OUTSIDE IS 100.0% PURE TRANSPARENT (ALPHA 0) -->
+  <g clip-path="url(#squircle-clip)">
+    <!-- Pitch Black Squircle Base -->
     <rect x="44" y="44" width="424" height="424" rx="94" ry="94" fill="#000000" />
-    <rect x="44" y="44" width="424" height="424" rx="94" ry="94" fill="#020202" filter="url(#pitch-grain)" />
-    <rect x="44" y="44" width="424" height="424" rx="94" ry="94" fill="none" stroke="url(#tile-rim)" stroke-width="1.5" />
-  </g>
-
-  <!-- Ambient Stage Haze & Bounce -->
-  <g id="stage-haze" opacity="0.9">
-    <ellipse cx="316" cy="361" rx="90" ry="27" fill="#EE4C2B" opacity="0.22" filter="url(#bloom-pool)" />
-    <circle cx="156" cy="161" r="42" fill="#EE4C2B" opacity="0.38" filter="url(#bloom-bulb)" />
-    <circle cx="156" cy="161" r="26" fill="#F4EFE6" opacity="0.32" filter="url(#bloom-bulb)" />
-  </g>
-
-  <!-- Encore Spotlight Hero Graphic -->
-  <g id="encore-spotlight">
-    <!-- Radiant Conical Beam with Bloom -->
-    <path d="M 130.56 172.7 A 28 28 0 0 1 174.46 139.95 L 384 361 A 68 17 0 0 1 248 361 Z" fill="url(#beam-grad)" filter="url(#bloom-beam)" />
     
-    <!-- Stage Floor Illuminated Pool (Encore Ivory) with Bloom -->
-    <ellipse cx="316" cy="361" rx="68" ry="17" fill="#F4EFE6" filter="url(#bloom-pool)" />
-    
-    <!-- Light Source Fixture (Encore Ivory) with Bloom -->
-    <circle cx="156" cy="161" r="20" fill="#F4EFE6" filter="url(#bloom-bulb)" />
+    <!-- Stage Grain Texture Layer -->
+    <rect x="44" y="44" width="424" height="424" rx="94" ry="94" fill="#FFFFFF" filter="url(#tile-grain)" opacity="0.31" style="mix-blend-mode: screen;" />
 
-    <!-- Pure Black Scaled-Down Silhouette Standing Mic -->
-    <g id="pure-black-mic" fill="#000000">
-      <!-- Base in floor pool -->
-      <ellipse cx="316" cy="364" rx="14" ry="4" />
-      <!-- Stand pole -->
-      <rect x="314.8" y="254" width="2.4" height="110" rx="1.2" />
-      <!-- Clutch knob -->
-      <rect x="313.5" y="306" width="5" height="6" rx="1.2" />
-      <!-- Clip -->
-      <rect x="313" y="252" width="7" height="5" rx="1" transform="rotate(-30 315 255)" />
-      <!-- Mic body -->
-      <path d="M 307 236 C 303 239, 303 244, 306 248 L 315 258 C 317 260, 320 259, 321 257 L 322 255 C 324 252, 322 249, 320 247 L 311 236 C 309 234, 308 235, 307 236 Z" />
-      <!-- Capsule Head -->
-      <circle cx="306" cy="238" r="7.5" />
+    <!-- Whole Thing Centered Graphic Group (Geometric Joint Mic, Stroke: 4.0px) -->
+    <g transform="translate(21.0, 16.0)">
+      <!-- Radiant Spotlight Beam with Smooth 18px Bloom Glow -->
+      <path d="M 180.0 370.0 L 143.6 137.7 A 36.0 36.0 0 1 1 212.4 116.3 L 328.0 370.0 A 74 19 0 0 1 180.0 370.0 Z" fill="url(#beam-grad)" filter="url(#beam-glow)" />
+
+      <!-- Flat Stage Floor Illuminated Pool (Encore Ivory) -->
+      <ellipse cx="254" cy="370" rx="74" ry="19" fill="#F4EFE6" />
+
+      <!-- Flat Light Source Fixture Bulb (Encore Ivory) with +16px Wrap Collar -->
+      <circle cx="178" cy="127" r="20" fill="#F4EFE6" />
+
+      <!-- Centered Geometric Joint Microphone Silhouette (Stroke: 4.0px, Clutch Collar at 61px) -->
+      <g fill="#000000">
+        <ellipse cx="254" cy="372.5" rx="15.2" ry="4.8" fill="#000000" />
+        <rect x="252.0" y="255" width="4.0" height="115" rx="2.0" fill="#000000" />
+        <rect x="250.4" y="304.6" width="7.2" height="8.9" rx="1.4" fill="#000000" />
+        <circle cx="254" cy="255" r="4.6" fill="#000000" />
+        <rect x="249.6" y="231.8" width="8.8" height="29.0" rx="4.4" transform="rotate(-28 254 255)" fill="#000000" />
+      </g>
     </g>
+
+    <!-- Subtle Inner Rim Stroke -->
+    <rect x="44" y="44" width="424" height="424" rx="94" ry="94" fill="none" stroke="url(#tile-rim)" stroke-width="1.5" />
   </g>
 </svg>
