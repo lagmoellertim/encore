@@ -16,6 +16,7 @@ import type {
   StoreSong,
   StoreSourcesChangedEvent,
   Value as PluginValue,
+  VoiceProtectionEvent,
 } from '../ipc';
 import {
   Song,
@@ -596,6 +597,15 @@ export async function listenMicsChanged(callback: (event: MicsChangedEvent) => v
 export async function listenAudioOutputState(callback: (event: AudioOutputStateEvent) => void): Promise<() => void> {
   if (isTauri()) {
     return await events.audioOutputState.listen((e) => {
+      callback(e.payload);
+    });
+  }
+  return () => {};
+}
+
+export async function listenVoiceProtection(callback: (event: VoiceProtectionEvent) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.voiceProtection.listen((e) => {
       callback(e.payload);
     });
   }

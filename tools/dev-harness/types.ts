@@ -2,6 +2,8 @@
 export interface SimRoomOptions {
   coupling_db?: number;
   delay_ms?: number;
+  tail_ms?: number;
+  drift_ppm?: number;
   ir?: string;
 }
 
