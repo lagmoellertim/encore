@@ -1,3 +1,10 @@
+/** Simulated room heard by the fake mics (debug builds). The song reaches each fake mic through it. */
+export interface SimRoomOptions {
+  coupling_db?: number;
+  delay_ms?: number;
+  ir?: string;
+}
+
 export interface AppStartOptions {
   headless?: boolean;
   muted?: boolean;
@@ -5,6 +12,7 @@ export interface AppStartOptions {
   library_size?: number;
   data_dir?: string;
   fake_mics?: string[];
+  room?: SimRoomOptions;
   fake_plugins?: boolean;
   fake_sources?: boolean;
   rebuild?: boolean;

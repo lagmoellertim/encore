@@ -256,6 +256,7 @@ export class AppController {
         library_size: options.library_size ?? this.lastOptions.library_size,
         data_dir: options.data_dir ?? this.lastOptions.data_dir,
         fake_mics: options.fake_mics ?? this.lastOptions.fake_mics,
+        room: options.room ?? this.lastOptions.room,
         fake_plugins: options.fake_plugins ?? this.lastOptions.fake_plugins,
         fake_sources: options.fake_sources ?? this.lastOptions.fake_sources,
         // pnpm verify sets ENCORE_SKIP_BUILD for its parallel stage, having already built the binary.
@@ -388,6 +389,13 @@ export class AppController {
 
       if (mergedOptions.fake_mics && mergedOptions.fake_mics.length > 0) {
         env.ENCORE_FAKE_MICS = mergedOptions.fake_mics.join(',');
+      }
+
+      if (mergedOptions.room) {
+        const room = mergedOptions.room;
+        if (room.coupling_db !== undefined) env.ENCORE_SIM_ROOM_COUPLING_DB = String(room.coupling_db);
+        if (room.delay_ms !== undefined) env.ENCORE_SIM_ROOM_DELAY_MS = String(room.delay_ms);
+        if (room.ir) env.ENCORE_SIM_ROOM_IR = path.resolve(room.ir);
       }
 
       if (mergedOptions.fake_plugins) {

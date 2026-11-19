@@ -1250,6 +1250,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "encore-bindings"
+version = "0.1.0"
+dependencies = [
+ "encore",
+]
+
+[[package]]
 name = "encore-core"
 version = "0.1.0"
 dependencies = [

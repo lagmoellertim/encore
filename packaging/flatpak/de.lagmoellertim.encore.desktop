@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Encore
+GenericName=Karaoke Party Game
+Comment=Party karaoke for your TV
+Exec=encore
+Icon=de.lagmoellertim.encore
+Terminal=false
+Type=Application
+Categories=AudioVideo;Game;
+StartupWMClass=Encore
+Keywords=karaoke;singing;ultrastar;party;music;

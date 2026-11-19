@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn test_ac5_sing_session_start_key_and_get_ready_setup() {
         let store = Store::open_in_memory().unwrap();
-        let mic_registry = MicRegistry::new(store.clone());
+        let mic_registry = MicRegistry::new(store.clone(), None);
 
         let temp_dir = std::env::temp_dir().join(format!("encore_test_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&temp_dir).unwrap();

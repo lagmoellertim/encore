@@ -150,6 +150,7 @@ export function useSingSession(setup: SingSetup) {
     () => ({
       mics: Array.from(sessionMicNumbers),
       mode: 'pitch' as const,
+      voice: true,
     }),
     [sessionMicNumbers]
   );

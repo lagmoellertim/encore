@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use parking_lot::Mutex;
 use schemars::JsonSchema;
@@ -19,9 +19,29 @@ pub struct StoreCover {
 pub struct CoverManager {
     cache_dir: PathBuf,
     sample_dir: PathBuf,
-    client: reqwest::Client,
+    /// `None` when the HTTP client could not be built (TLS or network setup failed).
+    /// Remote covers and samples are then unavailable; local files still work.
+    client: Option<reqwest::Client>,
     memory_cache: Arc<Mutex<HashMap<String, (String, String)>>>,
     fetch_count: Arc<AtomicUsize>,
+}
+
+static CLIENT_WARNED: AtomicBool = AtomicBool::new(false);
+
+/// Keeps a failed client build from taking the app down: `reqwest::Client::new()` panics
+/// on any build error (TLS backend, certificates, system proxy config), so the error is
+/// logged once and remote fetches are disabled instead. Fetch errors are never fatal either:
+/// every request failure turns into `None`.
+fn client_or_warn<E: std::fmt::Display>(result: Result<reqwest::Client, E>) -> Option<reqwest::Client> {
+    match result {
+        Ok(client) => Some(client),
+        Err(e) => {
+            if !CLIENT_WARNED.swap(true, Ordering::SeqCst) {
+                tracing::warn!("HTTP client unavailable, remote covers and samples are disabled: {e}");
+            }
+            None
+        }
+    }
 }
 
 impl CoverManager {
@@ -34,7 +54,7 @@ impl CoverManager {
         Self {
             cache_dir,
             sample_dir,
-            client: reqwest::Client::new(),
+            client: client_or_warn(reqwest::Client::builder().build()),
             memory_cache: Arc::new(Mutex::new(HashMap::new())),
             fetch_count: Arc::new(AtomicUsize::new(0)),
         }
@@ -88,7 +108,7 @@ impl CoverManager {
         // 3. Not in cache: perform fetch
         self.fetch_count.fetch_add(1, Ordering::SeqCst);
         let bytes = if url_or_path.starts_with("http://") || url_or_path.starts_with("https://") {
-            let resp = self.client.get(url_or_path).send().await.ok()?;
+            let resp = self.client.as_ref()?.get(url_or_path).send().await.ok()?;
             if !resp.status().is_success() {
                 return None;
             }
@@ -166,7 +186,7 @@ impl CoverManager {
         }
 
         let bytes = if url_or_path.starts_with("http://") || url_or_path.starts_with("https://") {
-            let resp = self.client.get(url_or_path).send().await.ok()?;
+            let resp = self.client.as_ref()?.get(url_or_path).send().await.ok()?;
             if !resp.status().is_success() {
                 return None;
             }
@@ -184,5 +204,34 @@ impl CoverManager {
 
         std::fs::write(&cache_file, &bytes).ok()?;
         Some(cache_file)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manager_without_client(root: &Path) -> CoverManager {
+        let mut manager = CoverManager::new(root);
+        manager.client = client_or_warn::<&str>(Err("client build failed"));
+        manager
+    }
+
+    #[test]
+    fn failed_client_build_yields_none() {
+        assert!(client_or_warn::<&str>(Err("client build failed")).is_none());
+    }
+
+    #[tokio::test]
+    async fn without_client_remote_fetches_fail_and_local_files_work() {
+        let root = tempfile::tempdir().unwrap();
+        let manager = manager_without_client(root.path());
+
+        assert!(manager.get_or_fetch_cover("k", "https://example.invalid/c.jpg").await.is_none());
+        assert!(manager.fetch_sample("https://example.invalid/s.ogg").await.is_none());
+
+        let local = root.path().join("sample.ogg");
+        std::fs::write(&local, b"ogg").unwrap();
+        assert!(manager.fetch_sample(local.to_str().unwrap()).await.is_some());
     }
 }

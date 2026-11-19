@@ -34,6 +34,7 @@ export type FullSettings = {
   ui_sfx_volume: number;
   line_ratings: boolean;
   music_volume: number;
+  voice_volume: number;
   guide_vocal_volume: number;
   lane_mode: LaneMode;
   window_mode: WindowMode;
@@ -52,6 +53,7 @@ export const DEFAULT_SETTINGS: FullSettings = {
   ui_sfx_volume: 0.8,
   line_ratings: true,
   music_volume: 1.0,
+  voice_volume: 0.0,
   guide_vocal_volume: 0.5,
   lane_mode: 'part',
   window_mode: 'windowed',
@@ -97,6 +99,9 @@ function mergeSettings(
     music_volume: (raw.music_volume !== null && raw.music_volume !== undefined)
       ? raw.music_volume
       : currentSettings.music_volume,
+    voice_volume: (raw.voice_volume !== null && raw.voice_volume !== undefined)
+      ? raw.voice_volume
+      : currentSettings.voice_volume,
     guide_vocal_volume: (raw.guide_vocal_volume !== null && raw.guide_vocal_volume !== undefined)
       ? raw.guide_vocal_volume
       : currentSettings.guide_vocal_volume,
@@ -172,6 +177,7 @@ export async function updateSettings(patch: Partial<SettingsPatch>): Promise<Ful
     ui_sfx_volume: patch.ui_sfx_volume !== undefined ? patch.ui_sfx_volume : null,
     line_ratings: patch.line_ratings !== undefined ? patch.line_ratings : null,
     music_volume: patch.music_volume !== undefined ? patch.music_volume : null,
+    voice_volume: patch.voice_volume !== undefined ? patch.voice_volume : null,
     guide_vocal_volume: patch.guide_vocal_volume !== undefined ? patch.guide_vocal_volume : null,
     lane_mode: patch.lane_mode !== undefined ? patch.lane_mode : null,
     window_mode: patch.window_mode !== undefined ? patch.window_mode : null,

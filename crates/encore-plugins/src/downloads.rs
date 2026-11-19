@@ -798,6 +798,8 @@ fn add_to_library(
     source_id: &str,
     result_id: &str,
 ) -> Result<(String, String), String> {
+    // Only the debug-build fallback below reassigns it.
+    #[cfg_attr(not(debug_assertions), allow(unused_mut))]
     let mut folders = store.get_library_folders().map_err(|e| e.to_string())?;
     #[cfg(debug_assertions)]
     if folders.is_empty() {
