@@ -204,14 +204,14 @@ fn separate_10s_with_scnet_and_encode_playable_ogg() {
         candidates.push(
             home.join("Library")
                 .join("Application Support")
-                .join("com.encore.app")
+                .join("de.lagmoellertim.encore")
                 .join("models")
                 .join("scnet-base"),
         );
         candidates.push(
             home.join(".local")
                 .join("share")
-                .join("com.encore.app")
+                .join("de.lagmoellertim.encore")
                 .join("models")
                 .join("scnet-base"),
         );
@@ -219,7 +219,7 @@ fn separate_10s_with_scnet_and_encode_playable_ogg() {
     if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
         candidates.push(
             PathBuf::from(local_app_data)
-                .join("com.encore.app")
+                .join("de.lagmoellertim.encore")
                 .join("models")
                 .join("scnet-base"),
         );

@@ -32,7 +32,7 @@ fs.rmSync(dataDir, { recursive: true, force: true });
 fs.rmSync(libDir, { recursive: true, force: true });
 fs.mkdirSync(path.join(dataDir, "models"), { recursive: true });
 fs.symlinkSync(
-  path.join(process.env.HOME!, "Library/Application Support/com.encore.app/models/duality-kara2-student"),
+  path.join(process.env.HOME!, "Library/Application Support/de.lagmoellertim.encore/models/duality-kara2-student"),
   path.join(dataDir, "models/duality-kara2-student"),
 );
 const src = "/Volumes/SSD/Musik/UltraStarPlay/Michael Jackson - Billie Jean";
