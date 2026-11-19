@@ -52,13 +52,6 @@ impl LiveStemsRegistry {
         None
     }
 
-    /// Checks if a song has enough live stems ready for playback.
-    pub fn is_ready(&self, key: &str, min_frames: usize) -> bool {
-        self.get(key)
-            .map(|live| live.is_ready_for_playback(min_frames))
-            .unwrap_or(false)
-    }
-
     /// Unregisters a live stem session.
     pub fn unregister(&self, song_id: &str, audio_path: Option<&Path>) {
         let mut map = self.sessions.lock();

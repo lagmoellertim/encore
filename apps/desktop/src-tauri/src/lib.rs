@@ -391,6 +391,7 @@ pub fn run() {
                     | "debug_rewind_fake_mics"
                     | "debug_simulate_output_loss"
                     | "debug_plugin_request"
+                    | "debug_live_stems_levels"
             ) {
                 return debug_handler(invoke);
             }

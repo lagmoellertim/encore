@@ -193,9 +193,28 @@ pub async fn start_media_playback(
         .await;
     }
 
-    // If split files are not on disk yet, check if live stems are ready for live singing!
-    if let Some(live) = state.stems_service.get_live_stems(&backing_path) {
-        if live.is_ready_for_playback(1) {
+    // If split files are not on disk yet, play the live stems, but only when the split can stay
+    // ahead to the end of the song (`live_ready_for_path`, the rule Get Ready uses too).
+    if let Some(live) = state
+        .stems_service
+        .get_live_stems(&backing_path)
+        .filter(|_| state.stems_service.live_ready_for_path(&backing_path))
+    {
+        {
+            let split_frames = live
+                .instrumental
+                .decoded_frames
+                .load(std::sync::atomic::Ordering::Acquire)
+                .min(live.vocals.decoded_frames.load(std::sync::atomic::Ordering::Acquire));
+            tracing::info!(
+                song = %backing_path,
+                split_frames,
+                total_frames = live.total_frames,
+                split_s = split_frames as f64 / live.sample_rate as f64,
+                total_s = live.total_frames as f64 / live.sample_rate as f64,
+                pitch_shift_semitones = pitch_shift_semitones.unwrap_or(0),
+                "playback starts from live stems (split still running)"
+            );
             let mut player_lock = state.media_player.lock().await;
             if let Some(mut old) = player_lock.take() {
                 old.stop().await;
@@ -229,6 +248,7 @@ pub async fn start_media_playback(
                 videogap_ms,
                 initial_vocal_volume.unwrap_or(if is_muted { 0.0 } else { 0.5 }),
                 start_ms.unwrap_or(0.0),
+                pitch_shift_semitones,
             )
             .await
             .map_err(|e| AppError::internal(format!("Failed to start live media playback: {:#}", e)))?;
@@ -381,7 +401,7 @@ pub fn song_has_guide_vocal(
     {
         return true;
     }
-    state.stems_service.is_live_ready(&audio_path)
+    state.stems_service.live_ready_for_path(&audio_path)
 }
 
 // `async` for the same reason as `preview_play`.

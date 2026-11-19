@@ -244,6 +244,10 @@ impl Store {
             }
             let mut current: Settings = serde_json::from_value(serde_json::Value::Object(map))
                 .unwrap_or_default();
+            // Choosing a model when none was in use starts the "new songs" window of
+            // `PickedAndNew` (doc-37 decision 7): only songs added from now on count as new.
+            let model_chosen_now =
+                current.stems_model.is_none() && matches!(patch.stems_model, Some(Some(_)));
             current.apply_patch(patch);
 
             let tx = conn.unchecked_transaction()?;
@@ -257,6 +261,12 @@ impl Store {
                         let json_str = serde_json::to_string(&v).unwrap_or_default();
                         upsert.execute(params![k, json_str])?;
                     }
+                }
+                if model_chosen_now {
+                    upsert.execute(params![
+                        crate::stems::STEMS_NEW_SINCE_KEY,
+                        crate::stems::now_unix_seconds().to_string()
+                    ])?;
                 }
             }
             tx.commit()?;

@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::schema::SongRecord;
@@ -39,6 +39,33 @@ pub struct SplitSongRecord {
 pub struct PendingStemsSummary {
     pub count: u32,
     pub total_duration_ms: f64,
+}
+
+/// Settings key (value: Unix seconds, JSON number) for when vocal splitting was set up: a model
+/// was chosen while none was in use. `PickedAndNew` counts only songs `song_sources`-added from
+/// then on (doc-37 decision 7). Absent means no filter (no model has been chosen).
+pub const STEMS_NEW_SINCE_KEY: &str = "stems_new_since";
+
+/// Current time in Unix seconds, the unit of `song_sources.added_at`.
+pub fn now_unix_seconds() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64
+}
+
+/// Reads `stems_new_since` on an open connection; 0 when unset.
+fn stems_new_since_on(conn: &rusqlite::Connection) -> rusqlite::Result<i64> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1;",
+            params![STEMS_NEW_SINCE_KEY],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(raw
+        .and_then(|v| serde_json::from_str::<i64>(v.trim()).ok())
+        .unwrap_or(0))
 }
 
 impl Store {
@@ -244,6 +271,11 @@ impl Store {
         self.with_conn(move |conn| {
             let mut results: Vec<SongRecord> = Vec::with_capacity(target.min(256));
             let mut seen: HashSet<String> = HashSet::with_capacity(target.min(256));
+            // `PickedAndNew` only counts Get Songs songs added since vocal splitting was set up.
+            let since = match mode {
+                StemsMode::PickedAndNew => stems_new_since_on(conn)?,
+                _ => i64::MIN,
+            };
 
             // 1. Songs added by Get Songs (song_sources), newest source addition first.
             // Streaming from idx_song_sources_added_at avoids scanning or sorting the songs table.
@@ -265,9 +297,10 @@ impl Store {
                       AND s.has_vocals_stem = 0
                       AND s.stems_by IS NULL
                       AND s.stems_skipped = 0
+                      AND ss.added_at >= ?1
                     ORDER BY ss.added_at DESC, s.id ASC;",
                 )?;
-                let mut rows = stmt.query([])?;
+                let mut rows = stmt.query(params![since])?;
                 while results.len() < target {
                     let Some(row) = rows.next()? else {
                         break;
@@ -315,6 +348,40 @@ impl Store {
         })
     }
 
+    /// True when `song_id` came from Get Songs at or after the `PickedAndNew` window started
+    /// (`stems_new_since`). Older Get Songs downloads are not "new" (doc-37 decision 7).
+    pub fn is_new_get_songs_song(&self, song_id: &str) -> Result<bool, StoreError> {
+        let song_id = song_id.to_string();
+        self.with_conn(move |conn| {
+            let since = stems_new_since_on(conn)?;
+            let found: bool = conn.query_row(
+                "SELECT EXISTS (SELECT 1 FROM song_sources ss WHERE ss.song_id = ?1 AND ss.added_at >= ?2);",
+                params![song_id, since],
+                |r| r.get(0),
+            )?;
+            Ok(found)
+        })
+    }
+
+    /// The `stems_new_since` timestamp (Unix seconds), if vocal splitting was set up.
+    pub fn stems_new_since(&self) -> Result<Option<i64>, StoreError> {
+        self.with_conn(|conn| {
+            let raw: Option<String> = conn
+                .query_row(
+                    "SELECT value FROM settings WHERE key = ?1;",
+                    params![STEMS_NEW_SINCE_KEY],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            Ok(raw.and_then(|v| serde_json::from_str::<i64>(v.trim()).ok()))
+        })
+    }
+
+    /// Records `timestamp` (Unix seconds) as the start of the `PickedAndNew` window.
+    pub fn set_stems_new_since(&self, timestamp: i64) -> Result<(), StoreError> {
+        self.set_setting(STEMS_NEW_SINCE_KEY, &timestamp.to_string())
+    }
+
     /// Total count and summed duration of songs eligible for automatic splitting under `mode`.
     pub fn pending_stems_summary(&self, mode: StemsMode) -> Result<PendingStemsSummary, StoreError> {
         if mode == StemsMode::Off {
@@ -336,8 +403,9 @@ impl Store {
                        AND has_vocals_stem = 0
                        AND stems_by IS NULL
                        AND stems_skipped = 0
-                       AND EXISTS (SELECT 1 FROM song_sources ss WHERE ss.song_id = songs.id);",
-                    [],
+                       AND EXISTS (SELECT 1 FROM song_sources ss
+                                   WHERE ss.song_id = songs.id AND ss.added_at >= ?1);",
+                    params![stems_new_since_on(conn)?],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )?,
                 StemsMode::All => conn.query_row(
@@ -940,5 +1008,72 @@ mod tests {
         assert_eq!(s1_after.stems_by, None);
         assert_eq!(s1_after.stems_bytes, 0);
         assert!(!s1_after.has_vocals_stem);
+    }
+
+    /// doc-37 decision 7: `PickedAndNew` counts only Get Songs songs added after vocal splitting
+    /// was set up (`stems_new_since`); `All` keeps every Get Songs song.
+    #[test]
+    fn test_picked_and_new_skips_get_songs_downloads_from_before_vocal_splitting() {
+        let store = Store::open_in_memory().unwrap();
+        for id in ["old-download", "new-download", "library-song"] {
+            store.insert_song(&make_song(id, 10)).unwrap();
+        }
+        // Downloaded long before vocal splitting existed.
+        store.add_song_source("usdb", "old", "old-download", 1_000).unwrap();
+        // Model chosen at t = 5_000 (stamped by the settings update, no model in use before).
+        store
+            .update_settings(&SettingsPatch {
+                stems_model: Some(Some("scnet".to_string())),
+                ..Default::default()
+            })
+            .unwrap();
+        let since = store.stems_new_since().unwrap().expect("window started");
+        assert!(since > 1_000);
+        // Downloaded after the model was chosen.
+        store.add_song_source("usdb", "new", "new-download", since + 60).unwrap();
+
+        let picked = store.next_songs_to_split(StemsMode::PickedAndNew, 50).unwrap();
+        let ids: Vec<&str> = picked.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, vec!["new-download"], "old Get Songs download must not be picked");
+        assert!(store.is_new_get_songs_song("new-download").unwrap());
+        assert!(!store.is_new_get_songs_song("old-download").unwrap());
+
+        let pending = store.pending_stems_summary(StemsMode::PickedAndNew).unwrap();
+        assert_eq!(pending.count, 1);
+
+        let all = store.next_songs_to_split(StemsMode::All, 50).unwrap();
+        let mut all_ids: Vec<String> = all.iter().map(|s| s.id.clone()).collect();
+        all_ids.sort();
+        assert_eq!(
+            all_ids,
+            vec!["library-song", "new-download", "old-download"],
+            "All songs keeps every Get Songs song and the rest of the library"
+        );
+        assert_eq!(store.pending_stems_summary(StemsMode::All).unwrap().count, 3);
+    }
+
+    #[test]
+    fn test_stems_new_since_is_set_once_when_the_first_model_is_chosen() {
+        let store = Store::open_in_memory().unwrap();
+        assert_eq!(store.stems_new_since().unwrap(), None);
+        store
+            .update_settings(&SettingsPatch {
+                stems_model: Some(Some("scnet".to_string())),
+                ..Default::default()
+            })
+            .unwrap();
+        let first = store.stems_new_since().unwrap().expect("stamped");
+        // Switching between models does not restart the window.
+        store
+            .update_settings(&SettingsPatch {
+                stems_model: Some(Some("duality".to_string())),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(store.stems_new_since().unwrap(), Some(first));
+        // Settings written as a whole keep the key too.
+        let settings = store.get_settings().unwrap();
+        store.set_settings(&settings).unwrap();
+        assert_eq!(store.stems_new_since().unwrap(), Some(first));
     }
 }

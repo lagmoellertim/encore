@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useLayoutEffect, useMemo } from 'react';
 import { useShell } from '../../shell/ShellContext';
 import type { Song, SongSummary, ActiveSinger, SingSlotConfig } from '../../types';
 import {
@@ -124,7 +124,29 @@ export function GetReadyScreen({
   // Vocal splitting state for the Vocals row while a song has no guide vocal yet (doc-37)
   const [vocalSplit, setVocalSplit] = useState<VocalSplitState | undefined>(undefined);
   const [vocalSplitOverride, setVocalSplitOverride] = useState<VocalSplitState | null | undefined>(undefined);
-  const effectiveVocalSplit = vocalSplitOverride !== undefined ? (vocalSplitOverride ?? undefined) : vocalSplit;
+  // Rust re-estimates the wait only when a chunk is split (every few seconds), so the pill counts
+  // down from the latest estimate in between. It stops at 1 s until the song is ready.
+  const splitReadyAt = useMemo(
+    () => (vocalSplit?.state === 'waiting' ? Date.now() + vocalSplit.readyInS * 1000 : 0),
+    [vocalSplit],
+  );
+  const [splitNow, setSplitNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!splitReadyAt) return;
+    const id = window.setInterval(() => setSplitNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [splitReadyAt]);
+  const countedVocalSplit: VocalSplitState | undefined =
+    vocalSplit?.state === 'waiting'
+      ? {
+          state: 'waiting',
+          readyInS: Math.min(
+            vocalSplit.readyInS,
+            Math.max(1, Math.ceil((splitReadyAt - Math.max(splitNow, splitReadyAt - vocalSplit.readyInS * 1000)) / 1000)),
+          ),
+        }
+      : vocalSplit;
+  const effectiveVocalSplit = vocalSplitOverride !== undefined ? (vocalSplitOverride ?? undefined) : countedVocalSplit;
 
   // 2. Load song details helper
   const reloadSong = useCallback(async (targetSongId: string = songId) => {

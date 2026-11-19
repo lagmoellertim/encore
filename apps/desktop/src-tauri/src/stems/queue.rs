@@ -17,7 +17,7 @@ use encore_store::{
 };
 use parking_lot::{Condvar, Mutex};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -30,6 +30,20 @@ const STORE_PAGE_SIZE: u32 = 50;
 
 /// Duration of the first finalized audio window in seconds (doc-36 "First 8 s", doc-37).
 pub const FIRST_WINDOW_S: f64 = 8.0;
+
+/// Context read on each side of a live segment. It is dropped after separation; it keeps the
+/// model's own edges away from the joins, which are crossfaded in `LiveStems::write_segment`.
+const LIVE_SEGMENT_CONTEXT_FRAMES: usize = 2 * SAMPLE_RATE as usize;
+
+/// Length of one live separation segment: a whole number of coverage blocks, about 30 s.
+const LIVE_SEGMENT_FRAMES: usize = encore_audio::COVERAGE_BLOCK_FRAMES * 323;
+
+/// How far ahead of an uncovered playhead a live split starts (after a seek, or when it fell
+/// behind). The split then gets ahead of the playhead instead of chasing it at 1x.
+const LIVE_LEAD_FRAMES: usize = 12 * SAMPLE_RATE as usize;
+
+/// Slack before a segment's span within which normal playback is not a seek.
+const LIVE_SEEK_SLACK_FRAMES: usize = 3 * SAMPLE_RATE as usize;
 
 /// Why the stems queue is paused, if it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -204,6 +218,14 @@ struct ActiveJob {
     speed_preset: StemsSpeed,
     origin: JobOrigin,
     cancel: Arc<AtomicBool>,
+    /// Set once the job's audio file is resolved (live playback looks jobs up by this path).
+    audio_path: Option<PathBuf>,
+    /// Cancelled because another song went to the front of the queue (Get Ready), not because
+    /// of pause rules. It goes back right behind that song.
+    preempted: bool,
+    /// Where a live split starts, in seconds: the landing point of the song's intro (0 when there
+    /// is no intro over 10 s, or the job is not live). The ready estimate counts from here.
+    live_start_s: f64,
 }
 
 struct QueueState {
@@ -228,6 +250,10 @@ struct StemsServiceInner {
     power_monitor: Arc<dyn PowerMonitor>,
     state: Mutex<QueueState>,
     pub live_registry: Arc<LiveStemsRegistry>,
+    /// Where a live split of each song starts, in seconds (see [`live_start_frame_for`]).
+    live_start_cache: Mutex<HashMap<String, f64>>,
+    /// Model sessions opened for live splits: one per job.
+    live_session_opens: std::sync::atomic::AtomicUsize,
     wake: Condvar,
     worker_idle: Condvar,
     tx_events: broadcast::Sender<StemsEvent>,
@@ -261,6 +287,8 @@ impl StemsService {
             models,
             cache_dir,
             power_monitor,
+            live_start_cache: Mutex::new(HashMap::new()),
+            live_session_opens: std::sync::atomic::AtomicUsize::new(0),
             state: Mutex::new(QueueState {
                 held_queue: VecDeque::new(),
                 new_songs: VecDeque::new(),
@@ -279,6 +307,18 @@ impl StemsService {
             worker_idle: Condvar::new(),
             tx_events,
         });
+
+        // A model chosen before the `stems_new_since` window existed gets its window started now,
+        // so older Get Songs downloads are not split by `PickedAndNew` (doc-37 decision 7).
+        if let Ok(settings) = inner.store.get_settings() {
+            if settings.stems_model.is_some()
+                && inner.store.stems_new_since().ok().flatten().is_none()
+            {
+                let _ = inner
+                    .store
+                    .set_stems_new_since(encore_store::stems::now_unix_seconds());
+            }
+        }
 
         let worker_inner = Arc::clone(&inner);
         let handle = std::thread::Builder::new()
@@ -308,13 +348,36 @@ impl StemsService {
     }
 
     /// Returns the live stems session for a song ID or audio path, if any.
+    /// Model sessions opened for live splits since the service started (one per job).
+    pub fn live_session_opens(&self) -> usize {
+        self.inner.live_session_opens.load(Ordering::Relaxed)
+    }
+
     pub fn get_live_stems(&self, key: &str) -> Option<Arc<encore_audio::LiveStems>> {
         self.inner.live_registry.get(key)
     }
 
-    /// Checks if a song has live stems ready for playback.
-    pub fn is_live_ready(&self, key: &str) -> bool {
-        self.inner.live_registry.is_ready(key, 1)
+    /// True when live stems for the song at `audio_path` can start playback now: the split has
+    /// finished, or the song is being split and its state is `Ready` (the split can stay ahead to
+    /// the end of the song, decision 9). This is the one rule for Sing and Get Ready.
+    pub fn live_ready_for_path(&self, audio_path: &str) -> bool {
+        let path = Path::new(audio_path);
+        let song_id = {
+            let st = self.inner.state.lock();
+            match st.active.as_ref() {
+                Some(active) if active.audio_path.as_deref() == Some(path) => {
+                    active.song_id.clone()
+                }
+                _ => return false,
+            }
+        };
+        let Some(live) = self.inner.live_registry.get(audio_path) else {
+            return false;
+        };
+        if live.is_finished.load(Ordering::Acquire) {
+            return true;
+        }
+        matches!(self.song_state(&song_id), SongStemsState::Ready)
     }
 
     /// Places `song_id` at the front of the queue (used when Get Ready opens a song in
@@ -357,6 +420,15 @@ impl StemsService {
                     song_id: song_id.to_string(),
                     split_by_hand,
                 });
+                // The song on Get Ready goes first (doc-37 "the song on Get Ready, then ..."):
+                // another song's running job stops and waits behind it. A job that is singing
+                // (`SingingLive`) is never stopped.
+                if let Some(active) = st.active.as_mut() {
+                    if active.origin != JobOrigin::SingingLive {
+                        active.preempted = true;
+                        active.cancel.store(true, Ordering::Relaxed);
+                    }
+                }
             }
             self.inner.wake.notify_all();
         }
@@ -692,6 +764,17 @@ impl Drop for StemsService {
 }
 
 impl StemsServiceInner {
+    /// Where a live split of `song` starts, in seconds, cached per song.
+    fn live_start_s(&self, song: &SongRecord) -> f64 {
+        if let Some(&secs) = self.live_start_cache.lock().get(&song.id) {
+            return secs;
+        }
+        let frames = live_start_frame_for(&song.id, Path::new(&song.txt_path), usize::MAX);
+        let secs = frames as f64 / SAMPLE_RATE as f64;
+        self.live_start_cache.lock().insert(song.id.clone(), secs);
+        secs
+    }
+
     fn active_model_entry(&self, settings: &Settings) -> Option<ModelEntry> {
         let model_id = settings.stems_model.as_deref()?;
         let entry = self.models.catalog().get(model_id)?.clone();
@@ -737,11 +820,9 @@ impl StemsServiceInner {
         None
     }
 
+    /// True for a Get Songs song added since vocal splitting was set up (`PickedAndNew`).
     fn song_is_from_get_songs(&self, song_id: &str) -> bool {
-        self.store
-            .get_song_sources_for_song(song_id)
-            .map(|list| !list.is_empty())
-            .unwrap_or(false)
+        self.store.is_new_get_songs_song(song_id).unwrap_or(false)
     }
 
     fn song_covered_by_store_pending(&self, song: &SongRecord, mode: StemsMode) -> bool {
@@ -921,9 +1002,17 @@ impl StemsServiceInner {
 
         let duration_s = (song.duration_ms / 1000.0).max(0.0);
         let speed = self.measured_speed(&settings);
+        // A live split starts at the intro's landing point (doc-37, revised): its own wait counts
+        // from there, not from 0.
+        let own_duration_s = if settings.stems_live {
+            (duration_s - self.live_start_s(&song)).max(0.0)
+        } else {
+            duration_s
+        };
 
-        let (active_snapshot, held_ahead, held_entry, in_new) = {
+        let (active_snapshot, active_preempted, held_ahead, held_entry, in_new) = {
             let st = self.state.lock();
+            let active_preempted = st.active.as_ref().is_some_and(|a| a.preempted);
             let active_snap = st.active.as_ref().map(|a| {
                 (
                     a.song_id.clone(),
@@ -943,19 +1032,34 @@ impl StemsServiceInner {
                 ahead.push(entry.song_id.clone());
             }
             let in_new = st.new_songs.iter().any(|id| id == song_id);
-            (active_snap, ahead, found_held, in_new)
+            (active_snap, active_preempted, ahead, found_held, in_new)
         };
 
         // Case 1: Song is actively being split right now.
         if let Some((ref aid, active_dur_s, done_s, split_by_hand)) = active_snapshot {
             if aid == song_id {
-                let dur = if active_dur_s > 0.0 {
+                let total_s = if active_dur_s > 0.0 {
                     active_dur_s
                 } else {
                     duration_s
                 };
+                // A live split is estimated from its starting point, the first sung line (doc-37).
+                let live_start_s = self
+                    .state
+                    .lock()
+                    .active
+                    .as_ref()
+                    .map_or(0.0, |a| a.live_start_s);
+                let (dur, done) = if live_start_s > 0.0 {
+                    (
+                        (total_s - live_start_s).max(0.0),
+                        (done_s - live_start_s).max(0.0),
+                    )
+                } else {
+                    (total_s, done_s)
+                };
                 let ready_in_s =
-                    estimate_ready_in_s(dur, done_s, speed, settings.stems_live, FIRST_WINDOW_S);
+                    estimate_ready_in_s(dur, done, speed, settings.stems_live, FIRST_WINDOW_S);
                 if settings.stems_live && ready_in_s == 0 {
                     return SongStemsState::Ready;
                 }
@@ -966,8 +1070,11 @@ impl StemsServiceInner {
             }
         }
 
+        // A job that `hold()` has just stopped for another song is still `active` until the worker
+        // notices; it no longer runs ahead of anything, so it adds no wait.
         let active_rem_wall_s = active_snapshot
             .as_ref()
+            .filter(|_| !active_preempted)
             .map(|(_, dur_s, done_s, _)| ((*dur_s - *done_s).max(0.0)) / speed)
             .unwrap_or(0.0);
 
@@ -979,8 +1086,13 @@ impl StemsServiceInner {
                     ahead_wall_s += ((s.duration_ms / 1000.0).max(0.0)) / speed;
                 }
             }
-            let own_wall_s =
-                estimate_ready_in_s_f64(duration_s, 0.0, speed, settings.stems_live, FIRST_WINDOW_S);
+            let own_wall_s = estimate_ready_in_s_f64(
+                own_duration_s,
+                0.0,
+                speed,
+                settings.stems_live,
+                FIRST_WINDOW_S,
+            );
             let ready_in_s = (ahead_wall_s + own_wall_s).ceil().max(0.0) as u32;
             return SongStemsState::Waiting {
                 ready_in_s,
@@ -999,8 +1111,13 @@ impl StemsServiceInner {
             return SongStemsState::NotQueued;
         }
 
-        let own_wall_s =
-            estimate_ready_in_s_f64(duration_s, 0.0, speed, settings.stems_live, FIRST_WINDOW_S);
+        let own_wall_s = estimate_ready_in_s_f64(
+            own_duration_s,
+            0.0,
+            speed,
+            settings.stems_live,
+            FIRST_WINDOW_S,
+        );
         let ready_in_s = (active_rem_wall_s + own_wall_s).ceil().max(0.0) as u32;
         SongStemsState::Waiting {
             ready_in_s,
@@ -1153,15 +1270,22 @@ fn pick_next_job(
     None
 }
 
-fn requeue_cancelled_job(st: &mut QueueState, song_id: String, origin: JobOrigin) {
+fn requeue_cancelled_job(st: &mut QueueState, song_id: String, origin: JobOrigin, preempted: bool) {
     match origin {
         JobOrigin::SingingLive => {}
         JobOrigin::Held { split_by_hand } => {
             if !st.held_queue.iter().any(|e| e.song_id == song_id) {
-                st.held_queue.push_front(HeldEntry {
+                let entry = HeldEntry {
                     song_id,
                     split_by_hand,
-                });
+                };
+                if preempted {
+                    // Right behind the song that took its place at the front (Get Ready).
+                    let at = st.held_queue.len().min(1);
+                    st.held_queue.insert(at, entry);
+                } else {
+                    st.held_queue.push_front(entry);
+                }
             }
         }
         JobOrigin::NewSong => {
@@ -1247,6 +1371,9 @@ fn worker_loop(inner: Arc<StemsServiceInner>) {
                 speed_preset: settings.stems_speed,
                 origin,
                 cancel: Arc::clone(&cancel),
+                audio_path: None,
+                preempted: false,
+                live_start_s: 0.0,
             });
 
             (song, origin, model_entry, cancel)
@@ -1265,10 +1392,10 @@ fn worker_loop(inner: Arc<StemsServiceInner>) {
         let was_cancelled = cancel.load(Ordering::Relaxed);
         {
             let mut st = inner.state.lock();
-            let finished_id = st.active.take().map(|a| a.song_id);
+            let finished = st.active.take();
             if was_cancelled && !st.shutdown && !st.removing_generated {
-                if let Some(id) = finished_id {
-                    requeue_cancelled_job(&mut st, id, origin);
+                if let Some(active) = finished {
+                    requeue_cancelled_job(&mut st, active.song_id, origin, active.preempted);
                 }
             }
             inner.worker_idle.notify_all();
@@ -1283,7 +1410,7 @@ fn worker_loop(inner: Arc<StemsServiceInner>) {
 fn run_single_job(
     inner: &Arc<StemsServiceInner>,
     song: &SongRecord,
-    _origin: JobOrigin,
+    origin: JobOrigin,
     model_entry: &ModelEntry,
     settings: &Settings,
     cancel: &Arc<AtomicBool>,
@@ -1350,6 +1477,14 @@ fn run_single_job(
     if cancel.load(Ordering::Relaxed) {
         return;
     }
+    {
+        let mut st = inner.state.lock();
+        if let Some(ref mut active) = st.active {
+            if active.song_id == song.id {
+                active.audio_path = Some(audio_path.clone());
+            }
+        }
+    }
     let mix = match encore_stems::separate::decode_stereo_44k(&audio_path) {
         Ok(m) => m,
         Err(err) => {
@@ -1375,7 +1510,16 @@ fn run_single_job(
         }
     }
 
-    let live_stems = if settings.stems_live {
+    // Live buffers are only kept for the song on Get Ready or being sung (doc-37 decision 9);
+    // background jobs don't play live, so they don't hold a copy of the song in memory.
+    let live_eligible = settings.stems_live
+        && matches!(origin, JobOrigin::Held { .. } | JobOrigin::SingingLive);
+    let live_start_frame = if live_eligible {
+        live_start_frame_for(&song.id, txt_path, total_frames)
+    } else {
+        0
+    };
+    let live_stems = if live_eligible {
         let live = Arc::new(encore_audio::LiveStems::from_planar_mix(
             &mix,
             SAMPLE_RATE,
@@ -1383,6 +1527,20 @@ fn run_single_job(
         inner
             .live_registry
             .register(&song.id, &audio_path, Arc::clone(&live));
+        let live_start_s = live_start_frame as f64 / SAMPLE_RATE as f64;
+        tracing::info!(
+            song_id = %song.id,
+            live_start_s,
+            "live split starts at the first sung line"
+        );
+        {
+            let mut st = inner.state.lock();
+            if let Some(ref mut active) = st.active {
+                if active.song_id == song.id {
+                    active.live_start_s = live_start_s;
+                }
+            }
+        }
         Some(live)
     } else {
         None
@@ -1406,54 +1564,43 @@ fn run_single_job(
 
     let song_id = song.id.clone();
     let pause_on_battery = settings.stems_pause_on_battery;
-    let live_chunk_ref = live_stems.clone();
-    let separation = encore_stems::separate_samples(
-        &mix,
-        model_entry,
-        &sep_options,
-        move |start_frame, vocals_chunk, _inst_chunk| {
-            if let Some(ref live) = live_chunk_ref {
-                live.append_planar_chunk(start_frame, vocals_chunk, _inst_chunk);
+    let separation = match live_stems.as_ref() {
+        Some(live) => match encore_stems::separate::OpenedModel::open(model_entry, &sep_options) {
+            Ok(mut opened) => {
+                inner.live_session_opens.fetch_add(1, Ordering::Relaxed);
+                tracing::info!(song_id = %song_id, "live split: model session opened once for the job");
+                run_live_split(
+                    inner,
+                    &song_id,
+                    &mix,
+                    live,
+                    live_start_frame,
+                    &mut opened,
+                    model_entry,
+                    &sep_options,
+                    cancel,
+                    pause_on_battery,
+                )
             }
-
-            let emitted_end = start_frame + vocals_chunk[0].len();
-            let done_s = emitted_end as f64 / SAMPLE_RATE as f64;
-            // Reserve the last 5% for Ogg Vorbis encoding and atomic header write.
-            let raw_frac = if total_frames > 0 {
-                (emitted_end as f32 / total_frames as f32).clamp(0.0, 1.0)
-            } else {
-                1.0
-            };
-            let progress = raw_frac * 0.95;
-
-            let mut should_cancel_battery = false;
-            {
-                let mut st = inner.state.lock();
-                if st.last_power_poll.elapsed() >= BATTERY_POLL_INTERVAL {
-                    let sampled = inner.power_monitor.sample();
-                    st.power = sampled;
-                    st.last_power_poll = Instant::now();
-                    if sampled.on_battery && pause_on_battery {
-                        should_cancel_battery = true;
-                    }
-                }
-                if let Some(ref mut active) = st.active {
-                    if active.song_id == song_id {
-                        active.done_s = done_s;
-                        active.progress = progress;
-                    }
-                }
-            }
-
-            if should_cancel_battery {
-                cancel.store(true, Ordering::Relaxed);
-            }
-
-            let song_state = inner.compute_song_state(&song_id);
-            inner.emit_song_changed(&song_id, song_state);
-            inner.emit_queue_changed();
+            Err(err) => Err(err),
         },
-    );
+        None => encore_stems::separate_samples(
+            &mix,
+            model_entry,
+            &sep_options,
+            |start_frame, vocals_chunk, _inst_chunk| {
+                let emitted_end = start_frame + vocals_chunk[0].len();
+                report_split_progress(
+                    inner,
+                    &song_id,
+                    cancel,
+                    pause_on_battery,
+                    emitted_end,
+                    total_frames,
+                );
+            },
+        ),
+    };
 
     let separation = match separation {
         Ok(sep) => {
@@ -1485,7 +1632,11 @@ fn run_single_job(
         return;
     }
 
-    match write_stems_to_song_folder(song, &separation, is_resplit) {
+    let write_result = write_stems_to_song_folder(song, &separation, is_resplit);
+    // The files are the source from now on. A playback already running keeps its own Arc of the
+    // live buffers, so only new playbacks are affected; the memory is released here.
+    inner.live_registry.unregister(&song.id, Some(&audio_path));
+    match write_result {
         Ok(written) => {
             if let Err(err) =
                 inner
@@ -1526,6 +1677,264 @@ fn run_single_job(
             inner.state.lock().failed_songs.insert(song.id.clone());
         }
     }
+}
+
+/// Frame where a live split starts: the landing point of the song's intro gap (doc-37, revised),
+/// or 0 when the song has no intro over 10 s. Clamped to the song length.
+pub(crate) fn live_start_frame_for(song_id: &str, txt_path: &Path, total_frames: usize) -> usize {
+    let song = match encore_core::ultrastar::import(txt_path) {
+        Ok((song, _)) => song,
+        Err(err) => {
+            tracing::warn!(
+                song_id = %song_id,
+                txt = %txt_path.display(),
+                error = %err,
+                "could not read the song for its intro; live split starts at 0"
+            );
+            return 0;
+        }
+    };
+    let landing_ms = encore_core::compute_timeline(&song)
+        .gaps
+        .iter()
+        .find(|gap| gap.kind == encore_core::GapKind::Intro)
+        .and_then(|gap| gap.landing_ms);
+    landing_ms
+        .map(|ms| ((ms / 1000.0) * SAMPLE_RATE as f64).round() as usize)
+        .unwrap_or(0)
+        .min(total_frames)
+}
+
+/// Records split progress on the active job, then tells the UI. `covered_frames` is how much of
+/// the song is separated now; a battery change can cancel the job here.
+fn report_split_progress(
+    inner: &StemsServiceInner,
+    song_id: &str,
+    cancel: &AtomicBool,
+    pause_on_battery: bool,
+    covered_frames: usize,
+    total_frames: usize,
+) {
+    let mut should_cancel_battery = false;
+    {
+        let mut st = inner.state.lock();
+        if st.last_power_poll.elapsed() >= BATTERY_POLL_INTERVAL {
+            let sampled = inner.power_monitor.sample();
+            st.power = sampled;
+            st.last_power_poll = Instant::now();
+            if sampled.on_battery && pause_on_battery {
+                should_cancel_battery = true;
+            }
+        }
+        if let Some(ref mut active) = st.active {
+            if active.song_id == song_id {
+                // Reserve the last 5% for Ogg Vorbis encoding and atomic header write.
+                let raw_frac = if total_frames > 0 {
+                    (covered_frames as f32 / total_frames as f32).clamp(0.0, 1.0)
+                } else {
+                    1.0
+                };
+                active.done_s = covered_frames as f64 / SAMPLE_RATE as f64;
+                active.progress = raw_frac * 0.95;
+            }
+        }
+    }
+    if should_cancel_battery {
+        cancel.store(true, Ordering::Relaxed);
+    }
+    let song_state = inner.compute_song_state(song_id);
+    inner.emit_song_changed(song_id, song_state);
+    inner.emit_queue_changed();
+}
+
+/// The next live segment `(start, end)` to separate. While the song plays and the playhead is
+/// not covered (a seek, or the split fell behind), it starts [`LIVE_LEAD_FRAMES`] ahead of the
+/// playhead. Otherwise it starts at the first uncovered block at or after `target`. When
+/// everything from there is covered, the fill starts at the beginning of the song. Starts are
+/// block aligned, and a segment is about 30 s long.
+pub(crate) fn next_live_segment(
+    coverage: &encore_audio::CoverageMap,
+    target: usize,
+    playing: bool,
+) -> Option<(usize, usize)> {
+    let total = coverage.total_frames();
+    let from = if playing && !coverage.is_covered(target) {
+        (target + LIVE_LEAD_FRAMES).min(total.saturating_sub(1))
+    } else {
+        target
+    };
+    let start = coverage
+        .first_uncovered_from(from)
+        .or_else(|| coverage.first_uncovered_from(0))?;
+    Some((start, (start + LIVE_SEGMENT_FRAMES).min(total)))
+}
+
+/// True when the playhead has left the span a segment serves, so the segment is stopped and the
+/// split restarts from the playhead.
+///
+/// The span runs from the segment's target (or its start, when earlier), less a little slack, to
+/// the segment's end. Normal playback approaching the segment stays inside it. A segment chosen
+/// ahead of the playhead also ends its span at its end. A playhead that reached the segment's
+/// start before its frames are written (the split is slower than real time) has overtaken it.
+pub(crate) fn playhead_left_segment(
+    now: usize,
+    target: usize,
+    start: usize,
+    end: usize,
+    now_covered: bool,
+) -> bool {
+    let lo = target.min(start).saturating_sub(LIVE_SEEK_SLACK_FRAMES);
+    let hi = if start >= target { end } else { usize::MAX };
+    now < lo || now > hi || (now >= start && !now_covered)
+}
+
+/// True while playback reads the live stems (the playhead is set).
+fn playing_now(playhead: &std::sync::atomic::AtomicUsize) -> bool {
+    playhead.load(Ordering::Acquire) != encore_audio::PLAYHEAD_NOT_PLAYING
+}
+
+/// Splits a live song in segments that follow the playhead (doc-37, revised). While the song
+/// plays, the next segment starts at the first uncovered block at or after the playhead; before
+/// it plays, at the first uncovered block after the landing point. When everything from there
+/// is covered, the rest (the intro included) is filled from the start. A segment is restarted when
+/// the playhead moves outside it. Returns the complete stems when every block is covered.
+#[allow(clippy::too_many_arguments)]
+fn run_live_split(
+    inner: &Arc<StemsServiceInner>,
+    song_id: &str,
+    mix: &[Vec<f32>; 2],
+    live: &encore_audio::LiveStems,
+    landing_frame: usize,
+    opened: &mut encore_stems::separate::OpenedModel,
+    model_entry: &ModelEntry,
+    sep_options: &SeparateOptions,
+    cancel: &Arc<AtomicBool>,
+    pause_on_battery: bool,
+) -> encore_stems::Result<encore_stems::separate::Separation> {
+    let total = live.total_frames;
+    let coverage = &live.coverage;
+    let playhead = &live.playhead_frame;
+    let target_now = || {
+        let p = playhead.load(Ordering::Acquire);
+        if p == encore_audio::PLAYHEAD_NOT_PLAYING {
+            landing_frame
+        } else {
+            p.min(total)
+        }
+    };
+
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(encore_stems::Error::Cancelled);
+        }
+        let target = target_now();
+        let playing = playhead.load(Ordering::Acquire) != encore_audio::PLAYHEAD_NOT_PLAYING;
+        let Some((start, end)) = next_live_segment(coverage, target, playing) else {
+            break;
+        };
+        let ext_start = start.saturating_sub(LIVE_SEGMENT_CONTEXT_FRAMES);
+        let ext_end = (end + LIVE_SEGMENT_CONTEXT_FRAMES).min(total);
+        let seg_cancel = Arc::new(AtomicBool::new(false));
+        let options = sep_options
+            .clone()
+            .with_cancel(Arc::clone(&seg_cancel));
+        let segment_mix = [
+            mix[0][ext_start..ext_end].to_vec(),
+            mix[1][ext_start..ext_end].to_vec(),
+        ];
+        let covered_before = coverage.covered_frames();
+        tracing::info!(
+            song_id = %song_id,
+            start_s = start as f64 / SAMPLE_RATE as f64,
+            end_s = end as f64 / SAMPLE_RATE as f64,
+            target_s = target as f64 / SAMPLE_RATE as f64,
+            "live split: segment started"
+        );
+
+        let overtook = std::cell::Cell::new(false);
+        let result = opened.separate(
+            &segment_mix,
+            model_entry,
+            &options,
+            |chunk_start, vocals_chunk, inst_chunk| {
+                // The chunk is final: its owned frames go into the live buffers now, so playback
+                // can use them before the segment is complete.
+                let chunk_from = ext_start + chunk_start;
+                let chunk_to = chunk_from + vocals_chunk[0].len();
+                let part = chunk_from.max(start)..chunk_to.min(end);
+                if !part.is_empty() {
+                    let first = part.start == start;
+                    live.write_segment_part(chunk_from, vocals_chunk, inst_chunk, part, first);
+                }
+                let done_here = (ext_start + chunk_start + vocals_chunk[0].len())
+                    .saturating_sub(start)
+                    .min(end - start);
+                // The playhead left the segment's span (a seek), or reached its start before its
+                // frames were written: stop, and start from the playhead again.
+                if playing_now(playhead) {
+                    let now = target_now();
+                    let now_covered = coverage.is_covered(now);
+                    if playhead_left_segment(now, target, start, end, now_covered) {
+                        overtook.set(now >= start && !now_covered);
+                        seg_cancel.store(true, Ordering::Relaxed);
+                    }
+                }
+                if cancel.load(Ordering::Relaxed) {
+                    seg_cancel.store(true, Ordering::Relaxed);
+                }
+                report_split_progress(
+                    inner,
+                    song_id,
+                    cancel,
+                    pause_on_battery,
+                    covered_before + done_here,
+                    total,
+                );
+            },
+        );
+
+        match result {
+            Ok(sep) => {
+                // The segment's tail, into the next segment's first frames (see write_segment_tail).
+                live.write_segment_tail(
+                    ext_start,
+                    [&sep.vocals[0], &sep.vocals[1]],
+                    [&sep.instrumental[0], &sep.instrumental[1]],
+                    end,
+                );
+                tracing::info!(
+                    song_id = %song_id,
+                    covered_s = coverage.covered_frames() as f64 / SAMPLE_RATE as f64,
+                    total_s = total as f64 / SAMPLE_RATE as f64,
+                    "live split: segment written"
+                );
+            }
+            Err(encore_stems::Error::Cancelled) if !cancel.load(Ordering::Relaxed) => {
+                if overtook.get() {
+                    tracing::info!(
+                        song_id = %song_id,
+                        playhead_s = target_now() as f64 / SAMPLE_RATE as f64,
+                        "live split: playhead overtook the segment, restarting {} s ahead of it",
+                        LIVE_LEAD_FRAMES / SAMPLE_RATE as usize
+                    );
+                } else {
+                    tracing::info!(
+                        song_id = %song_id,
+                        playhead_s = target_now() as f64 / SAMPLE_RATE as f64,
+                        "live split: playhead moved (seek), restarting at the new position"
+                    );
+                }
+            }
+            Err(err) => return Err(err),
+        }
+    }
+
+    let (vocals, instrumental) = live.planar_stems();
+    Ok(encore_stems::separate::Separation {
+        sample_rate: SAMPLE_RATE,
+        vocals,
+        instrumental,
+    })
 }
 
 fn mark_song_skipped(inner: &StemsServiceInner, song: &SongRecord, reason: &str) {

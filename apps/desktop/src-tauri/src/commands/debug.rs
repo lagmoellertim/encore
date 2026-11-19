@@ -247,6 +247,84 @@ pub fn debug_rewind_fake_mics() -> Result<(), AppError> {
     Ok(())
 }
 
+/// Live stems of a song being split, as Sing hears them, for the live-stems repro: how much is
+/// split, and the levels of the split part against the full mix it was made from.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveStemsLevels {
+    pub sample_rate: u32,
+    pub total_frames: u32,
+    /// Frames the separator has written so far (both stems, any position in the song).
+    pub split_frames: u32,
+    pub finished: bool,
+    /// Song frame the playback is reading, or `null` when nothing plays the stems.
+    pub playhead_frame: Option<u32>,
+    /// True while the playback plays the full mix instead of the stems.
+    pub playing_mix: bool,
+    /// Seconds covered from the playhead on (capped at the end of the song).
+    pub covered_ahead_s: f64,
+    /// RMS over the split part (all channels, interleaved).
+    pub vocals_rms: f64,
+    pub instrumental_rms: f64,
+    pub mix_rms: f64,
+    /// RMS of (vocals + instrumental - mix): 0 when the two stems add up to the mix.
+    pub sum_minus_mix_rms: f64,
+    /// RMS of (vocals - mix): far from 0 means the vocals are not just a copy of the mix.
+    pub vocals_minus_mix_rms: f64,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn debug_live_stems_levels(state: State<'_, AppState>, audio_path: String) -> Option<LiveStemsLevels> {
+    use std::sync::atomic::Ordering;
+    let live = state.stems_service.get_live_stems(&audio_path)?;
+    let vocals = live.vocals.samples.read();
+    let instrumental = live.instrumental.samples.read();
+    let mix = live.fallback_mix.samples.read();
+    // Only covered frames count: the stems are zero where the separator has not written yet.
+    let (mut sv, mut si, mut sm, mut s_sum, mut s_vm) = (0f64, 0f64, 0f64, 0f64, 0f64);
+    let mut n = 0usize;
+    for f in (0..live.total_frames).filter(|&f| live.coverage.is_covered(f)) {
+        n += 1;
+        for c in 0..2 {
+            let i = f * 2 + c;
+            let (v, ins, m) = (vocals[i] as f64, instrumental[i] as f64, mix[i] as f64);
+            sv += v * v;
+            si += ins * ins;
+            sm += m * m;
+            s_sum += (v + ins - m) * (v + ins - m);
+            s_vm += (v - m) * (v - m);
+        }
+    }
+    let samples = (n * 2) as f64;
+    let rms = |sum: f64| if n == 0 { 0.0 } else { (sum / samples).sqrt() };
+    Some(LiveStemsLevels {
+        sample_rate: live.sample_rate,
+        total_frames: live.total_frames as u32,
+        split_frames: live.coverage.covered_frames() as u32,
+        finished: live.is_finished.load(Ordering::Acquire),
+        playhead_frame: match live.playhead_frame.load(Ordering::Acquire) {
+            encore_audio::PLAYHEAD_NOT_PLAYING => None,
+            f => Some(f as u32),
+        },
+        playing_mix: live.playing_mix.load(Ordering::Acquire),
+        covered_ahead_s: {
+            let total = live.total_frames;
+            let p = match live.playhead_frame.load(Ordering::Acquire) {
+                encore_audio::PLAYHEAD_NOT_PLAYING => 0,
+                f => f.min(total),
+            };
+            let end = live.coverage.first_uncovered_from(p).map_or(total, |b| b.max(p));
+            end.saturating_sub(p) as f64 / live.sample_rate as f64
+        },
+        vocals_rms: rms(sv),
+        instrumental_rms: rms(si),
+        mix_rms: rms(sm),
+        sum_minus_mix_rms: rms(s_sum),
+        vocals_minus_mix_rms: rms(s_vm),
+    })
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn debug_simulate_output_loss(state: State<'_, AppState>, lost: bool) -> Result<(), AppError> {

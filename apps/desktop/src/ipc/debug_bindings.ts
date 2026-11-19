@@ -14,6 +14,7 @@ export const debugCommands = {
 	debugRewindFakeMics: () => typedError<null, AppError>(__TAURI_INVOKE("debug_rewind_fake_mics")),
 	debugSimulateOutputLoss: (lost: boolean) => typedError<null, AppError>(__TAURI_INVOKE("debug_simulate_output_loss", { lost })),
 	debugPluginRequest: (id: string, method: string, params: Value | null) => typedError<Value, AppError>(__TAURI_INVOKE("debug_plugin_request", { id, method, params })),
+	debugLiveStemsLevels: (audioPath: string) => __TAURI_INVOKE<LiveStemsLevels | null>("debug_live_stems_levels", { audioPath }),
 };
 
 /* Types */
@@ -72,6 +73,32 @@ export type DownloadJob = {
 };
 
 export type DownloadState = "waiting" | "running" | "done" | "failed";
+
+/**
+ *  Live stems of a song being split, as Sing hears them, for the live-stems repro: how much is
+ *  split, and the levels of the split part against the full mix it was made from.
+ */
+export type LiveStemsLevels = {
+	sampleRate: number,
+	totalFrames: number,
+	/**  Frames the separator has written so far (both stems, any position in the song). */
+	splitFrames: number,
+	finished: boolean,
+	/**  Song frame the playback is reading, or `null` when nothing plays the stems. */
+	playheadFrame: number | null,
+	/**  True while the playback plays the full mix instead of the stems. */
+	playingMix: boolean,
+	/**  Seconds covered from the playhead on (capped at the end of the song). */
+	coveredAheadS: number,
+	/**  RMS over the split part (all channels, interleaved). */
+	vocalsRms: number,
+	instrumentalRms: number,
+	mixRms: number,
+	/**  RMS of (vocals + instrumental - mix): 0 when the two stems add up to the mix. */
+	sumMinusMixRms: number,
+	/**  RMS of (vocals - mix): far from 0 means the vocals are not just a copy of the mix. */
+	vocalsMinusMixRms: number,
+};
 
 export type OptionSpec = {
 	key: string,

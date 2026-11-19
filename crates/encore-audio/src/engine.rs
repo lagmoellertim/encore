@@ -1,6 +1,9 @@
 pub use crate::dsp::{hermite_interpolate, resample_hermite, Limiter};
 use crate::input::AudioDeviceInfo;
-use crate::playback::{decode_all_interleaved, open_preview_stream, AudioClock, PlaybackState, StreamingAudio};
+use crate::playback::{
+    decode_all_interleaved, open_preview_stream, AudioClock, CoverageMap, LiveStems, PlaybackState, StreamingAudio,
+    PLAYHEAD_NOT_PLAYING,
+};
 use anyhow::{Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::StreamConfig;
@@ -1208,11 +1211,28 @@ pub struct HeardAnchor {
     pub latency_ms: f64,
 }
 
+/// Links a session to live stems: which source it plays now (`on_mix`: the full mix).
+#[derive(Clone)]
+pub struct LiveLink {
+    pub stems: LiveStems,
+    pub on_mix: bool,
+}
+
+/// Whether a live session at `pos` (song frames) should play the full mix rather than its stems.
+/// On the stems it changes to the mix when the next 100 ms is not covered. On the mix it changes
+/// back once the next 5 s is covered. The two thresholds keep it from flapping.
+pub fn live_should_play_mix(on_mix: bool, pos: usize, coverage: &CoverageMap, sample_rate: u32) -> bool {
+    if on_mix {
+        !coverage.range_covered(pos, pos + sample_rate as usize * 5)
+    } else {
+        !coverage.range_covered(pos, pos + sample_rate as usize / 10)
+    }
+}
+
 pub struct SongSession {
     pub backing: StreamingAudio,
     pub vocals: Option<StreamingAudio>,
-    pub fallback_mix: Option<StreamingAudio>,
-    pub has_fallen_back: Arc<AtomicBool>,
+    pub live: Option<LiveLink>,
     pub vocal_gain: Arc<AtomicU32>,
     pub current_frame: Arc<AtomicUsize>,
     pub read_pos: Arc<parking_lot::Mutex<f64>>,
@@ -1230,16 +1250,6 @@ impl SongSession {
         initial_vocal_volume: f32,
         start_ms: f64,
     ) -> Self {
-        Self::new_with_fallback(backing, vocals, None, initial_vocal_volume, start_ms)
-    }
-
-    pub fn new_with_fallback(
-        backing: StreamingAudio,
-        vocals: Option<StreamingAudio>,
-        fallback_mix: Option<StreamingAudio>,
-        initial_vocal_volume: f32,
-        start_ms: f64,
-    ) -> Self {
         let sample_rate = backing.sample_rate;
         let initial_frame = ((start_ms / 1000.0) * sample_rate as f64).round() as usize;
 
@@ -1247,8 +1257,7 @@ impl SongSession {
             sample_rate,
             backing,
             vocals,
-            fallback_mix,
-            has_fallen_back: Arc::new(AtomicBool::new(false)),
+            live: None,
             vocal_gain: Arc::new(AtomicU32::new(initial_vocal_volume.clamp(0.0, 1.0).to_bits())),
             current_frame: Arc::new(AtomicUsize::new(initial_frame)),
             read_pos: Arc::new(parking_lot::Mutex::new(initial_frame as f64)),
@@ -1262,12 +1271,22 @@ impl SongSession {
     /// The same session playing other audio: same playhead, play state and vocal level, so the
     /// clock the video follows doesn't change. Used for a key change.
     pub fn with_audio(&self, backing: StreamingAudio, vocals: Option<StreamingAudio>) -> Self {
+        self.with_live_source(backing, vocals, None)
+    }
+
+    /// The same session playing `backing` and `vocals` as its live source (`live`), see
+    /// [`Self::with_audio`].
+    pub fn with_live_source(
+        &self,
+        backing: StreamingAudio,
+        vocals: Option<StreamingAudio>,
+        live: Option<LiveLink>,
+    ) -> Self {
         Self {
             sample_rate: self.sample_rate,
             backing,
             vocals,
-            fallback_mix: self.fallback_mix.clone(),
-            has_fallen_back: Arc::clone(&self.has_fallen_back),
+            live,
             vocal_gain: Arc::clone(&self.vocal_gain),
             current_frame: Arc::clone(&self.current_frame),
             read_pos: Arc::clone(&self.read_pos),
@@ -1490,6 +1509,8 @@ pub struct MusicMixerState {
     pub vocal_ramp: Option<crate::dsp::Ramp>,
     pub incoming_key_ramp: Option<crate::dsp::Ramp>,
     pub transitions: Vec<OutgoingSource>,
+    /// Set by a seek; the live source is then chosen at once, without a crossfade.
+    pub live_seeked: bool,
 }
 
 impl MusicMixerState {
@@ -1506,6 +1527,7 @@ impl MusicMixerState {
             vocal_ramp: None,
             incoming_key_ramp: None,
             transitions: Vec::with_capacity(MAX_OUTGOING),
+            live_seeked: false,
         }
     }
 
@@ -2254,6 +2276,7 @@ impl EngineInner {
                 mixer.music.starve_state = StarveState::Idle;
                 mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
                 mixer.music.pos = target_frame as f64;
+                mixer.music.live_seeked = true;
                 if let Some(ref s) = mixer.music.current_session {
                     s.pending_seek.store(-1, Ordering::Release);
                 }
@@ -2305,73 +2328,69 @@ impl EngineInner {
             });
         }
 
-        // Live stems dry fallback: if live stems are playing and buffer runs dry,
-        // crossfade 50 ms to the full mix once and stay on it to the end of the song.
-        let live_dry_info = mixer.music.current_session.as_ref().and_then(|s| {
-            if let Some(ref fallback_mix) = s.fallback_mix {
-                if !s.has_fallen_back.load(Ordering::Relaxed) {
-                    let song_sr = s.sample_rate;
-                    let fade_frames_song = ms_to_frames(50.0, song_sr);
-                    let dry_threshold = (fade_frames_song + 64) as f64;
-                    let b_finished = s.backing.is_finished.load(Ordering::Relaxed);
-                    let b_decoded = s.backing.decoded_frames.load(Ordering::Relaxed) as f64;
-                    let (v_finished, v_decoded) = match s.vocals {
-                        Some(ref v) => (v.is_finished.load(Ordering::Relaxed), v.decoded_frames.load(Ordering::Relaxed) as f64),
-                        None => (true, f64::MAX),
-                    };
-                    let is_dry = (!b_finished && (mixer.music.pos + dry_threshold >= b_decoded))
-                        || (!v_finished && (mixer.music.pos + dry_threshold >= v_decoded));
-                    if is_dry {
-                        return Some((Arc::clone(s), fallback_mix.clone(), song_sr));
-                    }
-                }
+        // Live stems follow the playhead. Where the stems are not covered the full mix plays, and
+        // back on the stems once the next 5 s is covered (see `live_should_play_mix`).
+        let live_switch = mixer.music.current_session.as_ref().and_then(|s| {
+            let link = s.live.as_ref()?;
+            if !s.is_playing.load(Ordering::Relaxed) {
+                link.stems.playhead_frame.store(PLAYHEAD_NOT_PLAYING, Ordering::Release);
+                return None;
             }
-            None
+            let pos = mixer.music.pos.max(0.0) as usize;
+            link.stems.playhead_frame.store(pos, Ordering::Release);
+            let want_mix = live_should_play_mix(link.on_mix, pos, &link.stems.coverage, s.sample_rate);
+            (want_mix != link.on_mix).then(|| (Arc::clone(s), want_mix, pos))
         });
 
-        if let Some((s, fallback_mix, song_sr)) = live_dry_info {
-            s.has_fallen_back.store(true, Ordering::SeqCst);
-            let pos_ms = (mixer.music.pos / song_sr as f64) * 1000.0;
-            tracing::warn!(
-                "Live stems buffer ran dry at {:.1} ms; crossfading to full mix for the rest of the song",
-                pos_ms
-            );
-            let fade_frames_out = ms_to_frames(50.0, out_sample_rate);
-            let mut outgoing_ramp = crate::dsp::Ramp::new(1.0);
-            outgoing_ramp.set_target(0.0, fade_frames_out);
-            let v_gain = f32::from_bits(s.vocal_gain.load(Ordering::Relaxed));
-            let outgoing = OutgoingSource {
-                session: Some(Arc::clone(&s)),
-                ramp: outgoing_ramp,
-                is_equal_power: true,
-                initial_gain: 1.0,
-                position: OutgoingPosition::FollowsPlayhead,
-                vocal_gain: v_gain,
-            };
-            mixer.push_music_transition(outgoing, out_sample_rate);
-
-            let fallback_session = Arc::new(SongSession {
-                sample_rate: s.sample_rate,
-                backing: fallback_mix,
-                vocals: None,
-                fallback_mix: None,
-                has_fallen_back: Arc::clone(&s.has_fallen_back),
-                vocal_gain: Arc::clone(&s.vocal_gain),
-                current_frame: Arc::clone(&s.current_frame),
-                read_pos: Arc::clone(&s.read_pos),
-                pending_seek: Arc::clone(&s.pending_seek),
-                is_playing: Arc::clone(&s.is_playing),
-                is_finished: Arc::clone(&s.is_finished),
-                heard: Arc::clone(&s.heard),
-            });
-            mixer.music.current_session = Some(Arc::clone(&fallback_session));
-            *self.song_session.lock() = Some(fallback_session);
-
-            let mut crossfade_ramp = crate::dsp::Ramp::new(0.0);
-            crossfade_ramp.set_target(1.0, fade_frames_out);
-            mixer.music.incoming_key_ramp = Some(crossfade_ramp);
-            mixer.music.starve_state = StarveState::Idle;
-            mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
+        if let Some((s, want_mix, pos)) = live_switch {
+            if let Some(stems) = s.live.as_ref().map(|l| l.stems.clone()) {
+                let (backing, vocals) = if want_mix {
+                    (stems.fallback_mix.clone(), None)
+                } else {
+                    (stems.instrumental.clone(), Some(stems.vocals.clone()))
+                };
+                stems.playing_mix.store(want_mix, Ordering::Release);
+                let next = Arc::new(s.with_live_source(
+                    backing,
+                    vocals,
+                    Some(LiveLink { stems, on_mix: want_mix }),
+                ));
+                let pos_ms = (pos as f64 / s.sample_rate as f64) * 1000.0;
+                tracing::info!(
+                    "Live stems: now playing the {} at {:.1} ms",
+                    if want_mix { "full mix (stems not split there yet)" } else { "stems" },
+                    pos_ms
+                );
+                let seeked = std::mem::take(&mut mixer.music.live_seeked);
+                if seeked {
+                    // A seek has already faded the playhead; switch now, with a short fade-in only.
+                    mixer.music.current_session = Some(Arc::clone(&next));
+                    *self.song_session.lock() = Some(Arc::clone(&next));
+                    let mut ramp = crate::dsp::Ramp::new(0.0);
+                    ramp.set_target(1.0, ms_to_frames(15.0, out_sample_rate));
+                    mixer.music.incoming_key_ramp = Some(ramp);
+                } else {
+                    // 50 ms equal-power crossfade at the playhead.
+                    let fade_frames = ms_to_frames(50.0, out_sample_rate);
+                    let mut outgoing_ramp = crate::dsp::Ramp::new(1.0);
+                    outgoing_ramp.set_target(0.0, fade_frames);
+                    let v_gain = f32::from_bits(s.vocal_gain.load(Ordering::Relaxed));
+                    let outgoing = OutgoingSource {
+                        session: Some(Arc::clone(&s)),
+                        ramp: outgoing_ramp,
+                        is_equal_power: true,
+                        initial_gain: 1.0,
+                        position: OutgoingPosition::FollowsPlayhead,
+                        vocal_gain: v_gain,
+                    };
+                    mixer.push_music_transition(outgoing, out_sample_rate);
+                    mixer.music.current_session = Some(Arc::clone(&next));
+                    *self.song_session.lock() = Some(Arc::clone(&next));
+                    let mut ramp = crate::dsp::Ramp::new(0.0);
+                    ramp.set_target(1.0, fade_frames);
+                    mixer.music.incoming_key_ramp = Some(ramp);
+                }
+            }
         }
 
         // Take stream locks ONCE per buffer for active music session
@@ -2439,6 +2458,7 @@ impl EngineInner {
                         mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
 
                         mixer.music.pos = target_frame as f64;
+                mixer.music.live_seeked = true;
                         if let Some(ref s) = mixer.music.current_session {
                             s.pending_seek.store(-1, Ordering::Release);
                         }
