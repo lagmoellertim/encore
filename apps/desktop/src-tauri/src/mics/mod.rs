@@ -1021,7 +1021,12 @@ impl MicRegistry {
         for ((device_id, channel), mic_num_opt, gain, mode, voice_active) in to_start {
             let (tx, rx) = crossbeam_channel::unbounded::<PitchResult>();
             let (prot_tx, prot_rx) = crossbeam_channel::unbounded::<encore_audio::VoiceProtectionEvent>();
-            let stream_res = encore_audio::start_mic_stream_full(
+            let delay_seed = self.store.get_device_latency(&device_id).ok().flatten()
+                .map(|lat| lat as f64)
+                .or_else(|| self.audio_engine.read().as_ref().map(|e| e.output_latency_ms()));
+            let ref_ring = self.audio_engine.read().as_ref().map(|e| e.reference_ring());
+
+            let stream_res = encore_audio::start_mic_stream_full_with_seed(
                 Some(&device_id),
                 Some(channel),
                 Some(gain),
@@ -1034,6 +1039,8 @@ impl MicRegistry {
                 voice_active,
                 Some(prot_tx),
                 mic_num_opt,
+                delay_seed,
+                ref_ring,
             );
 
             match stream_res {
