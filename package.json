@@ -19,6 +19,7 @@
     "test:e2e": "node scripts/test-tauri-ui.ts",
     "harness:selftest": "node tools/dev-harness/selftest.ts",
     "harness:smokewalk": "node tools/dev-harness/smokewalk.ts",
+    "harness:feedback-protect": "node tools/dev-harness/test-feedback-protect.ts",
     "harness:focus": "node tools/dev-harness/test-focus-manager.ts",
     "harness:shell": "node tools/dev-harness/test-shell.ts",
     "harness:library-mouse": "node tools/dev-harness/test-library-mouse.ts",

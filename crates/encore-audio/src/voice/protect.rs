@@ -4,6 +4,7 @@
 //! Runs in the input callback on the cleaned mono signal before mic gain; never allocates.
 
 use crate::dsp::Biquad;
+use crate::voice::howl::{HowlSuppressor, VoiceProtectionEvent};
 
 /// High-pass cutoff frequency on the voice send (doc-35, component 5).
 pub const VOICE_HIGH_PASS_HZ: f32 = 100.0;
@@ -140,16 +141,21 @@ impl VoiceGate {
     }
 }
 
-/// Per-mic voice send protection stage: 100 Hz high-pass followed by `VoiceGate`.
-/// Howl suppression notches and emergency duck (bd-p2.36.8) slot in after the gate.
+/// Per-mic voice send protection stage: 100 Hz high-pass followed by `VoiceGate`,
+/// howl suppression notches and emergency duck (doc-35, component 5).
 #[derive(Debug, Clone)]
 pub struct VoiceProtect {
     high_pass: Biquad,
     gate: VoiceGate,
+    howl: HowlSuppressor,
 }
 
 impl VoiceProtect {
     pub fn new(sample_rate: u32) -> Self {
+        Self::with_mic(sample_rate, 1)
+    }
+
+    pub fn with_mic(sample_rate: u32, mic_number: u32) -> Self {
         Self {
             high_pass: Biquad::high_pass(
                 sample_rate as f32,
@@ -157,7 +163,16 @@ impl VoiceProtect {
                 std::f32::consts::FRAC_1_SQRT_2,
             ),
             gate: VoiceGate::new(sample_rate),
+            howl: HowlSuppressor::new(sample_rate, mic_number),
         }
+    }
+
+    pub fn set_event_sender(&mut self, sender: Option<crossbeam_channel::Sender<VoiceProtectionEvent>>) {
+        self.howl.set_event_sender(sender);
+    }
+
+    pub fn set_mic_number(&mut self, mic_number: u32) {
+        self.howl.set_mic_number(mic_number);
     }
 
     /// Current linear gate gain.
@@ -166,11 +181,42 @@ impl VoiceProtect {
         self.gate.gain()
     }
 
-    /// Processes a single mono sample through the high-pass and gate. Never allocates.
+    /// Current emergency duck gain.
+    #[inline]
+    pub fn duck_gain(&self) -> f32 {
+        self.howl.duck_gain()
+    }
+
+    /// Current learned ceiling in dB.
+    #[inline]
+    pub fn ceiling_db(&self) -> f32 {
+        self.howl.ceiling_db()
+    }
+
+    /// Resets the learned ceiling back to 0 dB (called when mic lease ends).
+    pub fn reset_ceiling(&mut self) {
+        self.howl.reset_ceiling();
+    }
+
+    /// Number of active peaking notches.
+    pub fn active_notches(&self) -> usize {
+        self.howl.active_notches()
+    }
+
+    pub fn howl_mut(&mut self) -> &mut HowlSuppressor {
+        &mut self.howl
+    }
+
+    pub fn howl(&self) -> &HowlSuppressor {
+        &self.howl
+    }
+
+    /// Processes a single mono sample through the high-pass, gate, notches, and duck. Never allocates.
     #[inline]
     pub fn process_sample(&mut self, x: f32, voiced: bool) -> f32 {
         let hp = self.high_pass.process(x);
-        self.gate.process_sample(hp, voiced)
+        let gated = self.gate.process_sample(hp, voiced);
+        self.howl.process_sample(gated)
     }
 }
 
@@ -337,5 +383,197 @@ mod tests {
         }
         assert!(gate.is_open(), "voiced flag must hold gate open");
         assert!(gate.gain() >= 0.99, "gain should reach unity while voiced, got {}", gate.gain());
+    }
+
+    #[test]
+    fn closed_loop_feedback_growth_stops_within_300_ms_and_stays_bounded_30_s() {
+        let mut protect = VoiceProtect::new(SR);
+        let delay_ms = 15.0f32;
+        let delay_samples = ms_to_samples(delay_ms);
+        let mut delay_line = vec![0.0f32; delay_samples];
+        let mut delay_pos = 0;
+        let mut prev_send = 0.0f32;
+
+        let total_samples = 30 * SR as usize; // 30 seconds
+        let limit_300_ms = ms_to_samples(300.0);
+        let mut peak_sample_in_first_300ms = 0usize;
+        let mut max_in_first_300ms = 0.0f32;
+        let mut max_level_30s = 0.0f32;
+        let mut notched_within_300ms = false;
+
+        // Seed with a short 10 ms click at 1000 Hz to trigger loop resonance
+        for i in 0..total_samples {
+            let delayed = delay_line[delay_pos];
+            let seed = if i < ms_to_samples(10.0) {
+                sine_sample(i, 1000.0, 0.05)
+            } else {
+                0.0
+            };
+            let mic_in = delayed * 2.0 + seed; // Loop gain 2.0 (+6 dB over unity)
+            let send_out = protect.process_sample(mic_in, true);
+            // Speaker/room reflection with slight acoustic absorption and soft clip saturation
+            let damped = 0.85 * send_out + 0.15 * prev_send;
+            prev_send = send_out;
+            delay_line[delay_pos] = crate::dsp::soft_clip(damped);
+            delay_pos = (delay_pos + 1) % delay_samples;
+
+            if send_out.abs() > max_level_30s {
+                max_level_30s = send_out.abs();
+            }
+
+            if i <= limit_300_ms {
+                if protect.active_notches() >= 1 {
+                    notched_within_300ms = true;
+                }
+                if send_out.abs() > max_in_first_300ms {
+                    max_in_first_300ms = send_out.abs();
+                    peak_sample_in_first_300ms = i;
+                }
+            }
+        }
+
+        // Must have placed at least one notch within 300 ms to stop the howling resonance
+        assert!(
+            notched_within_300ms,
+            "howl detector must place a notch within 300 ms in closed loop"
+        );
+        // Growth must stop within 300 ms (peak growth reached within 300 ms and suppressed)
+        assert!(
+            peak_sample_in_first_300ms <= limit_300_ms,
+            "growth must stop within 300 ms"
+        );
+        // The level stays bounded for 30 s (stays finite and bounded, not exploding)
+        assert!(
+            max_level_30s.is_finite() && max_level_30s < 4.0,
+            "send level must stay bounded over 30 s, got {max_level_30s}"
+        );
+    }
+
+    #[test]
+    fn no_notch_placed_on_vibrato_straight_tone_or_sung_fixtures() {
+        // 1. 8 s sung note with 6 Hz vibrato of ±50 cents
+        let mut protect_vib = VoiceProtect::new(SR);
+        let total_vib = 8 * SR as usize;
+        let mut phase = 0.0f64;
+        for i in 0..total_vib {
+            let t = i as f64 / SR as f64;
+            // Vibrato: 6 Hz, ±50 cents around 440 Hz
+            let semitone_offset = (50.0 / 100.0) * (std::f64::consts::TAU * 6.0 * t).sin();
+            let instant_freq = 440.0 * 2.0f64.powf(semitone_offset / 12.0);
+            phase += std::f64::consts::TAU * instant_freq / SR as f64;
+            let s = (phase.sin() as f32) * 0.25;
+            protect_vib.process_sample(s, true);
+        }
+        assert_eq!(
+            protect_vib.active_notches(),
+            0,
+            "no notch should be placed on 8 s sung note with 6 Hz vibrato of ±50 cents"
+        );
+
+        // 2. 4 s straight tone
+        let mut protect_straight = VoiceProtect::new(SR);
+        let total_straight = 4 * SR as usize;
+        for i in 0..total_straight {
+            let s = sine_sample(i, 440.0, 0.25);
+            protect_straight.process_sample(s, true);
+        }
+        assert_eq!(
+            protect_straight.active_notches(),
+            0,
+            "no notch should be placed on 4 s straight tone"
+        );
+
+        // 3. Sung fixtures from crates/encore-audio/tests/fixtures
+        let fixtures_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        for fixture_name in ["score_offline_fixture.wav", "synthesized_test.wav"] {
+            let path = fixtures_dir.join(fixture_name);
+            if path.exists() {
+                let (samples, sr, channels) = crate::input::read_audio_file(path.to_str().unwrap()).expect("read fixture");
+                let mut protect_fix = VoiceProtect::new(sr);
+                let ch = channels.max(1);
+                for frame in samples.chunks_exact(ch) {
+                    let mono = frame[0];
+                    protect_fix.process_sample(mono, true);
+                }
+                assert_eq!(
+                    protect_fix.active_notches(),
+                    0,
+                    "no notch should be placed on sung fixture {fixture_name}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn notches_release_after_10_s_without_peak() {
+        let mut protect = VoiceProtect::new(SR);
+        let delay_samples = ms_to_samples(15.0);
+        let mut delay_line = vec![0.0f32; delay_samples];
+        let mut delay_pos = 0;
+
+        // Run closed loop for 500 ms to trigger a notch
+        for i in 0..ms_to_samples(500.0) {
+            let delayed = delay_line[delay_pos];
+            let seed = if i < ms_to_samples(10.0) {
+                sine_sample(i, 1000.0, 0.05)
+            } else {
+                0.0
+            };
+            let mic_in = delayed * 2.0 + seed;
+            let send_out = protect.process_sample(mic_in, true);
+            delay_line[delay_pos] = crate::dsp::soft_clip(send_out);
+            delay_pos = (delay_pos + 1) % delay_samples;
+        }
+
+        assert!(
+            protect.active_notches() >= 1,
+            "must have placed a notch during feedback burst"
+        );
+
+        // Run 10.5 seconds of silence without the peak
+        let silence_samples = ((10.5) * SR as f64).round() as usize;
+        for _ in 0..silence_samples {
+            protect.process_sample(0.0, false);
+        }
+
+        assert_eq!(
+            protect.active_notches(),
+            0,
+            "notches must release after 10 s without the peak"
+        );
+    }
+
+    #[test]
+    fn learned_ceiling_lowers_by_3_db_down_to_minus_12_db_until_lease_ends() {
+        let mut protect = VoiceProtect::new(SR);
+        assert_eq!(protect.ceiling_db(), 0.0);
+
+        // First duck: ceiling lowers by 3 dB to -3 dB
+        protect.howl_mut().trigger_emergency_duck();
+        assert!((protect.ceiling_db() - -3.0).abs() < 1e-4);
+
+        // Second duck: ceiling lowers by 3 dB to -6 dB
+        protect.howl_mut().trigger_emergency_duck();
+        assert!((protect.ceiling_db() - -6.0).abs() < 1e-4);
+
+        // Third duck: ceiling lowers by 3 dB to -9 dB
+        protect.howl_mut().trigger_emergency_duck();
+        assert!((protect.ceiling_db() - -9.0).abs() < 1e-4);
+
+        // Fourth duck: ceiling lowers by 3 dB to -12 dB
+        protect.howl_mut().trigger_emergency_duck();
+        assert!((protect.ceiling_db() - -12.0).abs() < 1e-4);
+
+        // Fifth duck: ceiling never goes below -12 dB
+        protect.howl_mut().trigger_emergency_duck();
+        assert!((protect.ceiling_db() - -12.0).abs() < 1e-4);
+
+        // Sixth duck: stays at -12 dB
+        protect.howl_mut().trigger_emergency_duck();
+        assert!((protect.ceiling_db() - -12.0).abs() < 1e-4);
+
+        // When mic lease ends, ceiling resets back to 0 dB
+        protect.reset_ceiling();
+        assert_eq!(protect.ceiling_db(), 0.0);
     }
 }

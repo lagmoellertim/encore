@@ -2675,8 +2675,8 @@ impl EngineInner {
 
             #[cfg(debug_assertions)]
             {
-                let pre_l = (music_l + prev_l + sfx_l + cal_l).clamp(-1.0, 1.0);
-                let pre_r = (music_r + prev_r + sfx_r + cal_r).clamp(-1.0, 1.0);
+                let pre_l = (music_l + prev_l + sfx_l + cal_l + voice_l).clamp(-1.0, 1.0);
+                let pre_r = (music_r + prev_r + sfx_r + cal_r + voice_r).clamp(-1.0, 1.0);
                 room_tap[room_tap_len] = pre_l;
                 room_tap[room_tap_len + 1] = pre_r;
                 room_tap_len += 2;

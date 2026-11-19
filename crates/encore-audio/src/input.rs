@@ -419,6 +419,17 @@ impl MicProcessor {
         self.target_channel
     }
 
+    pub fn set_voice_protection(
+        &mut self,
+        sender: Option<crossbeam_channel::Sender<crate::voice::VoiceProtectionEvent>>,
+        mic_number: u32,
+    ) {
+        if let Some(ref mut vs) = self.voice_send {
+            vs.protect.set_mic_number(mic_number);
+            vs.protect.set_event_sender(sender);
+        }
+    }
+
     pub fn mic_gain(&self) -> f32 {
         f32::from_bits(self.mic_gain.load(Ordering::Relaxed))
     }
@@ -844,6 +855,8 @@ fn start_fake_mic_stream_internal(
     live_status: Arc<MicLiveStatus>,
     pitch_sender: Option<Sender<PitchResult>>,
     voice_send: bool,
+    protection_sender: Option<Sender<crate::voice::VoiceProtectionEvent>>,
+    mic_number: Option<u32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let p = std::path::Path::new(path);
     let resolved = if p.is_absolute() || p.exists() {
@@ -890,6 +903,7 @@ fn start_fake_mic_stream_internal(
         sample_tap.clone(),
         voice_ring.clone(),
     );
+    processor.set_voice_protection(protection_sender, mic_number.unwrap_or(1));
 
     let running = Arc::new(AtomicBool::new(true));
     let running_clone = running.clone();
@@ -1006,6 +1020,8 @@ fn start_fake_replay_stream_internal(
     live_status: Arc<MicLiveStatus>,
     pitch_sender: Option<Sender<PitchResult>>,
     voice_send: bool,
+    protection_sender: Option<Sender<crate::voice::VoiceProtectionEvent>>,
+    mic_number: Option<u32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let spec = path.strip_prefix("replay:").unwrap_or(path);
     let mut parts = spec.split(':');
@@ -1035,6 +1051,7 @@ fn start_fake_replay_stream_internal(
         sample_tap.clone(),
         voice_ring.clone(),
     );
+    processor.set_voice_protection(protection_sender, mic_number.unwrap_or(1));
 
     let running = Arc::new(AtomicBool::new(true));
     let running_clone = running.clone();
@@ -1113,6 +1130,8 @@ fn start_cpal_input_stream_internal(
     live_status: Arc<MicLiveStatus>,
     pitch_sender: Option<Sender<PitchResult>>,
     voice_send: bool,
+    protection_sender: Option<Sender<crate::voice::VoiceProtectionEvent>>,
+    mic_number: Option<u32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let default_config = device.default_input_config().or_else(|_| {
         device
@@ -1145,9 +1164,10 @@ fn start_cpal_input_stream_internal(
     let input_latency_clone = Arc::clone(&input_latency_ms);
 
     let thread = std::thread::spawn(move || {
+        let protection_sender_clone = protection_sender.clone();
         // A refused buffer size consumes the callback it was built with, so each attempt gets a fresh processor.
-        let make_processor = || {
-            MicProcessor::with_voice_send(
+        let make_processor = move || {
+            let mut proc = MicProcessor::with_voice_send(
                 sample_rate,
                 channels,
                 target_channel,
@@ -1157,7 +1177,9 @@ fn start_cpal_input_stream_internal(
                 live_status_clone.clone(),
                 sample_tap_clone.clone(),
                 voice_ring_clone.clone(),
-            )
+            );
+            proc.set_voice_protection(protection_sender_clone.clone(), mic_number.unwrap_or(1));
+            proc
         };
 
         let mut built = None;
@@ -1261,7 +1283,7 @@ pub fn start_mic_stream_with_options(
     pitch_enabled: bool,
     pitch_sender: Option<Sender<PitchResult>>,
 ) -> Result<MicPitchStream, anyhow::Error> {
-    start_mic_stream_full(device_id, channel, gain, pitch_enabled, pitch_sender, false)
+    start_mic_stream_full(device_id, channel, gain, pitch_enabled, pitch_sender, false, None, None)
 }
 
 pub fn start_mic_stream_full(
@@ -1271,6 +1293,8 @@ pub fn start_mic_stream_full(
     pitch_enabled: bool,
     pitch_sender: Option<Sender<PitchResult>>,
     voice_send: bool,
+    protection_sender: Option<Sender<crate::voice::VoiceProtectionEvent>>,
+    mic_number: Option<u32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let fake_mics = get_fake_mic_specs();
     let pitch_enabled_arc = Arc::new(AtomicBool::new(pitch_enabled));
@@ -1289,6 +1313,8 @@ pub fn start_mic_stream_full(
                         live_status_arc,
                         pitch_sender,
                         voice_send,
+                        protection_sender,
+                        mic_number,
                     );
                 }
                 tracing::info!("Starting fake mic tracking for device '{}' with source '{}'", fake.id, fake.path);
@@ -1300,6 +1326,8 @@ pub fn start_mic_stream_full(
                     live_status_arc,
                     pitch_sender,
                     voice_send,
+                    protection_sender,
+                    mic_number,
                 );
             } else {
                 return Err(anyhow::anyhow!("Fake input device '{}' not found", target_id));
@@ -1322,6 +1350,8 @@ pub fn start_mic_stream_full(
             live_status_arc,
             pitch_sender,
             voice_send,
+            protection_sender,
+            mic_number,
         );
     }
 
@@ -1339,6 +1369,8 @@ pub fn start_mic_stream_full(
                 live_status_arc,
                 pitch_sender,
                 voice_send,
+                protection_sender,
+                mic_number,
             );
         }
         tracing::info!("Using default fake mic '{}' ({})", fake.id, fake.path);
@@ -1350,6 +1382,8 @@ pub fn start_mic_stream_full(
             live_status_arc,
             pitch_sender,
             voice_send,
+            protection_sender,
+            mic_number,
         );
     }
 
@@ -1366,6 +1400,8 @@ pub fn start_mic_stream_full(
         live_status_arc,
         pitch_sender,
         voice_send,
+        protection_sender,
+        mic_number,
     )
 }
 
@@ -1488,10 +1524,10 @@ mod sim_room_mic_tests {
     #[test]
     fn coupling_minus_100_is_bit_identical_to_no_room() {
         use_test_ring();
-        let mut audible: Option<FakeRoom> = Some(SimRoom::new(&RoomConfig { coupling_db: -6.0, delay_ms: 40.0, ir_path: None }, 48_000).expect("room"));
+        let mut audible: Option<FakeRoom> = Some(SimRoom::new(&RoomConfig { coupling_db: -6.0, delay_ms: 40.0, tail_ms: 150.0, drift_ppm: 0.0, ir_path: None }, 48_000).expect("room"));
         let voice: Vec<f32> = (0..24_000).map(|i| 0.3 * (2.0 * std::f32::consts::PI * 220.0 * i as f32 / 48_000.0).sin()).collect();
         let mut no_room: Option<FakeRoom> = None;
-        let mut silent: Option<FakeRoom> = RoomConfig::from_settings(Some("-100"), Some("40"), None)
+        let mut silent: Option<FakeRoom> = RoomConfig::from_settings(Some("-100"), Some("40"), None, None, None)
             .map(|c| SimRoom::new(&c, 48_000).expect("room"));
         assert!(silent.is_none(), "-100 dB must not build a room");
 
@@ -1515,7 +1551,7 @@ mod sim_room_mic_tests {
         // Engine pushes 10 ms of song, then the fake mic processes 10 ms of (silent) voice, repeatedly.
         // The song is a 1 kHz tone at 0.5 amplitude. Voice is silent, so anything out is the room.
         let sr_out = 48_000u32;
-        let mut room: Option<FakeRoom> = Some(SimRoom::new(&RoomConfig { coupling_db: -6.0, delay_ms: 40.0, ir_path: None }, 44_100).expect("room"));
+        let mut room: Option<FakeRoom> = Some(SimRoom::new(&RoomConfig { coupling_db: -6.0, delay_ms: 40.0, tail_ms: 150.0, drift_ppm: 0.0, ir_path: None }, 44_100).expect("room"));
         let mut voice_out = Vec::new();
         let mut t = 0usize;
         let store = Arc::new(parking_lot::Mutex::new(Vec::<f32>::new()));
