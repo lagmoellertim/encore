@@ -74,6 +74,7 @@ fn song_ring() -> Option<&'static parking_lot::Mutex<SongRing>> {
 /// Called from the engine's render path with interleaved output at `rate`. Never waits for the lock:
 /// if a reader holds it, this buffer is skipped.
 pub fn push_song_output(interleaved: &[f32], channels: usize, rate: u32) {
+    crate::voice::ring::current_reference_ring().push_stereo(interleaved, rate);
     let Some(ring_lock) = song_ring() else { return };
     let Some(mut ring) = ring_lock.try_lock() else { return };
     ring.rate = rate;
@@ -110,8 +111,8 @@ impl SongReader {
         };
         let drift_factor = 1.0 + (drift_ppm * 1e-6);
         Self {
-            next: written as f64 + 1.0,
-            step: (rate as f64 / out_rate as f64) * drift_factor,
+            next: (written as f64 - 64.0).max(1.0),
+            step: (rate as f64 / out_rate as f64) / drift_factor,
         }
     }
 

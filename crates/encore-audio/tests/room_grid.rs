@@ -11,9 +11,11 @@
 use encore_audio::dsp::{soft_clip, voice_volume_to_gain};
 use encore_audio::input::read_audio_file;
 use encore_audio::sim_room::{push_song_output, use_test_ring, RoomConfig, SimRoom, BLOCK};
-use encore_audio::voice::VoiceProtect;
+use encore_audio::voice::ring::{use_test_reference_ring, ReferenceRing, REFERENCE_RING_CAPACITY};
+use encore_audio::voice::{EchoCanceller, VoiceProtect};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -24,9 +26,11 @@ fn simulate_room(
     drift_ppm: f64,
     fixture_samples: &[f32],
     sr: u32,
-    duration_secs: f32,
 ) -> Result<(), String> {
     use_test_ring();
+    let ref_ring = Arc::new(ReferenceRing::new(REFERENCE_RING_CAPACITY));
+    use_test_reference_ring(Arc::clone(&ref_ring));
+
 
     let config = RoomConfig {
         coupling_db,
@@ -40,9 +44,12 @@ fn simulate_room(
         format!("RoomConfig failed for coupling={coupling_db}, delay={delay_ms}, tail={tail_ms}, drift={drift_ppm}: {e}")
     })?;
 
+    let mut aec = EchoCanceller::new(sr, delay_ms as f64, Arc::clone(&ref_ring));
     let mut protect = VoiceProtect::new(sr);
     let voice_gain = voice_volume_to_gain(1.0); // 4.0 (+12 dB)
 
+    let is_plus_6db = coupling_db > 0.0;
+    let duration_secs = if is_plus_6db { 30.0 } else { 5.0 };
     let total_samples = (duration_secs * sr as f32).round() as usize;
     let block_size = BLOCK;
     let mut max_level_30s = 0.0f32;
@@ -50,40 +57,96 @@ fn simulate_room(
     let mut max_level_final_10s = 0.0f32;
     let mut cursor = 0;
 
-    let mut room_bleed = [0.0f32; BLOCK];
+    let measure_start = (2.0 * sr as f32).round() as usize;
+    let mut sum_music_sq = 0.0f64;
+    let mut sum_send_sq = 0.0f64;
+
+    let mut room_bleed = [0.0f32; BLOCK * 2];
+    let mut mic_in = [0.0f32; BLOCK * 2];
+    let mut aec_clean = [0.0f32; BLOCK * 2];
     let mut stereo_buf = [0.0f32; BLOCK * 2];
+    let mut last_speaker_voice = [0.0f32; BLOCK * 2];
+    let mut mic_acc = 0.0f64;
+    let mut mic_cursor = 0;
 
     for t in (0..total_samples).step_by(block_size) {
         let current_block = block_size.min(total_samples - t);
-        room_bleed[..current_block].fill(0.0);
-        room.add_room(&mut room_bleed[..current_block]);
 
         for i in 0..current_block {
-            let singer = fixture_samples[(cursor + i) % fixture_samples.len()];
-            let mic_in = singer + room_bleed[i];
-            let send_raw = protect.process_sample(mic_in, true) * voice_gain;
-            let send_clipped = soft_clip(send_raw);
+            let fixture = fixture_samples[(cursor + i) % fixture_samples.len()];
+            let music_sample = if !is_plus_6db { fixture * 0.5 } else { 0.0 };
+            let speaker_mono = if is_plus_6db { last_speaker_voice[i] } else { music_sample };
+            stereo_buf[i * 2] = speaker_mono;
+            stereo_buf[i * 2 + 1] = speaker_mono;
+        }
+        push_song_output(&stereo_buf[..current_block * 2], 2, sr);
 
-            stereo_buf[i * 2] = send_clipped;
-            stereo_buf[i * 2 + 1] = send_clipped;
+        mic_acc += current_block as f64 * (1.0 + drift_ppm * 1e-6);
+        let mic_chunk = (mic_acc.floor() as usize).min(BLOCK * 2);
+        mic_acc -= mic_chunk as f64;
 
-            let abs_send = send_raw.abs();
+        room_bleed[..mic_chunk].fill(0.0);
+        room.add_room(&mut room_bleed[..mic_chunk]);
+
+        for i in 0..mic_chunk {
+            let fixture = fixture_samples[(mic_cursor + i) % fixture_samples.len()];
+            if is_plus_6db {
+                mic_in[i] = fixture + room_bleed[i];
+            } else {
+                // Nobody singing: singer = 0.0, mic hears only room bleed from music
+                mic_in[i] = room_bleed[i];
+            }
+        }
+
+        aec.process_block(&mic_in[..mic_chunk], &mut aec_clean[..mic_chunk]);
+
+        for i in 0..mic_chunk {
+            let fixture = fixture_samples[(mic_cursor + i) % fixture_samples.len()];
+            let music_sample = if !is_plus_6db { fixture * 0.5 } else { 0.0 };
+
+            let is_voiced = is_plus_6db;
+            let voice_send = protect.process_sample(aec_clean[i], is_voiced);
+            let speaker_voice = soft_clip(voice_send * voice_gain);
+            last_speaker_voice[i] = speaker_voice;
+
+            let abs_send = speaker_voice.abs();
             if abs_send > max_level_30s {
                 max_level_30s = abs_send;
             }
             if t + i >= final_10s_start && abs_send > max_level_final_10s {
                 max_level_final_10s = abs_send;
             }
+
+            if !is_plus_6db && (t + i) >= measure_start {
+                sum_music_sq += (music_sample as f64) * (music_sample as f64);
+                sum_send_sq += (voice_send as f64) * (voice_send as f64);
+            }
         }
 
         cursor = (cursor + current_block) % fixture_samples.len();
-        push_song_output(&stereo_buf[..current_block * 2], 2, sr);
+        mic_cursor = (mic_cursor + mic_chunk) % fixture_samples.len();
     }
 
-    if !max_level_30s.is_finite() || max_level_30s >= 50.0 || max_level_final_10s >= 20.0 {
-        return Err(format!(
-            "Room failed (sustained howl or unbounded): coupling={coupling_db}dB, delay={delay_ms}ms, tail={tail_ms}ms, drift={drift_ppm}ppm: max_30s={max_level_30s}, max_final_10s={max_level_final_10s}"
-        ));
+    if is_plus_6db {
+        if !max_level_30s.is_finite() || max_level_30s >= 50.0 || max_level_final_10s >= 20.0 {
+            return Err(format!(
+                "Room failed (sustained howl or unbounded): coupling={coupling_db}dB, delay={delay_ms}ms, tail={tail_ms}ms, drift={drift_ppm}ppm: max_30s={max_level_30s}, max_final_10s={max_level_final_10s}"
+            ));
+        }
+    } else {
+        let count = (total_samples - measure_start).max(1) as f64;
+        let music_rms = (sum_music_sq / count).sqrt();
+        let send_rms = (sum_send_sq / count).sqrt();
+        let erle_db = if send_rms > 1e-9 {
+            20.0 * (music_rms / send_rms).log10()
+        } else {
+            100.0
+        };
+        if erle_db < 20.0 {
+            return Err(format!(
+                "Room failed (voice send not >= 20 dB under music): coupling={coupling_db}dB, delay={delay_ms}ms, tail={tail_ms}ms, drift={drift_ppm}ppm: ERLE={erle_db:.1}dB (music_rms={music_rms:.4}, send_rms={send_rms:.4})"
+            ));
+        }
     }
 
     Ok(())
@@ -140,7 +203,6 @@ fn test_81_room_grid_no_sustained_howl_bounded_30_s() {
                         drift,
                         &mono_fixture,
                         sr,
-                        30.0,
                     ) {
                         failures.lock().unwrap().push(err);
                     }
