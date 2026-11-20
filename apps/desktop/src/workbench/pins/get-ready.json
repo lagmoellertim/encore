@@ -108,5 +108,16 @@
       "seconds": 15,
       "minutes": 3
     }
+  },
+  {
+    "id": "gr-vocal-splitting-almost",
+    "label": "Vocals: almost ready, estimate ran out",
+    "scenario": "solo-2",
+    "idea": "vocal-splitting",
+    "knobs": {
+      "state": "Almost ready",
+      "seconds": 15,
+      "minutes": 3
+    }
   }
 ]

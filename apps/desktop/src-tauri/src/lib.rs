@@ -294,6 +294,7 @@ pub fn run() {
             let mut stems_events_rx = stems_service_setup.subscribe();
             let stems_handle = handle.clone();
             let stems_ctrl = Arc::clone(&stems_controller_setup);
+            stems_ctrl.attach_app(app.handle().clone());
             tauri::async_runtime::spawn(async move {
                 let mut ticker = tokio::time::interval(std::time::Duration::from_millis(250));
                 ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);

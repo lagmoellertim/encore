@@ -160,7 +160,8 @@ fn segments_written_out_of_order_join_with_equal_power_crossfade() {
 
 #[test]
 fn engine_switches_stems_to_mix_on_a_gap_and_back_once_covered() {
-    let engine = AudioEngine::new(None).expect("engine");
+    // Offline: renders without opening the output device, so the test is silent (bd-p2.33).
+    let engine = AudioEngine::new_offline(SR, None);
     let total = SR as usize * 8;
     let live = LiveStems::new(total, SR, full_mix(total, 1000.0));
 
@@ -187,7 +188,8 @@ fn engine_switches_stems_to_mix_on_a_gap_and_back_once_covered() {
 
 #[test]
 fn engine_seek_into_a_gap_plays_mix_at_once_and_stems_return_when_covered() {
-    let engine = AudioEngine::new(None).expect("engine");
+    // Offline: renders without opening the output device, so the test is silent (bd-p2.33).
+    let engine = AudioEngine::new_offline(SR, None);
     let total = SR as usize * 8;
     let live = LiveStems::new(total, SR, full_mix(total, 1000.0));
     let first = sine_planar(440.0, 0.5, 0, SR as usize, SR);

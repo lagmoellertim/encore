@@ -998,7 +998,7 @@ export function VocalSplittingView({
           <SuggestionDialog
             title={`Split ${generated.songs} songs again?`}
             lines={[
-              `They were split with ${generated.by}. Splitting them again with ${resplitTo.name} takes ${resplitTo.speed ? duration(generated.songs * minutesPerSong(resplitTo.speed)) : 'a while'}, in the background.`,
+              `Splitting them again with ${resplitTo.name} takes ${resplitTo.speed ? duration(generated.songs * minutesPerSong(resplitTo.speed)) : 'a while'}, in the background.`,
               'Kept songs work as they are. New songs are split with the new model either way.',
             ]}
             primaryLabel="Split again"

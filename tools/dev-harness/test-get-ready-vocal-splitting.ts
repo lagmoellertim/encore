@@ -155,8 +155,9 @@ async function run() {
     // Setup model: Download and use Fake model, pause_on_battery: false
     // -------------------------------------------------------------
     console.log('\n[Step 3] Setting up Fake model...');
+    // Choose the model: Rust downloads it, then speed-tests it, and makes it the model in use.
     await tools.evalJs(`
-      await window.__TAURI_INTERNALS__.invoke('stems_download_model', { id: 'fake' });
+      await window.__TAURI_INTERNALS__.invoke('stems_choose_model', { id: 'fake' });
     `);
     await waitForCondition(async () => {
       const ov = (await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('stems_overview');`)) as any;

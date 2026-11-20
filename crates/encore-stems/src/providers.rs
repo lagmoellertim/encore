@@ -223,6 +223,15 @@ pub fn options_for_with_available(model: &ModelEntry, available: &[RunOn]) -> Ve
         .collect()
 }
 
+/// Returns the concrete providers the speed test measures for `model`: every option in
+/// `available` that `model`'s `runs_on` allows, in order, without [`RunOn::Best`].
+pub fn speed_test_providers(model: &ModelEntry, available: &[RunOn]) -> Vec<Provider> {
+    options_for_with_available(model, available)
+        .into_iter()
+        .filter_map(|opt| opt.to_provider())
+        .collect()
+}
+
 /// Resolves a saved `requested` [`RunOn`] choice for `model` given the host's `available` options
 /// and the provider that was fastest in `model`'s speed test (if tested).
 ///

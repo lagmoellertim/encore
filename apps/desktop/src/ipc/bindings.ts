@@ -99,6 +99,8 @@ export const commands = {
 	stemsRemoveModel: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("stems_remove_model", { id })),
 	stemsUseModel: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("stems_use_model", { id })),
 	stemsTestSpeed: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("stems_test_speed", { id })),
+	/**  Choose a model: download it if needed, then speed-test it (decision 5). Runs in the background. */
+	stemsChooseModel: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("stems_choose_model", { id })),
 	stemsSplitSong: (songId: string) => typedError<SongStemsState, AppError>(__TAURI_INVOKE("stems_split_song", { songId })),
 	stemsSongState: (songId: string) => typedError<SongStemsState, AppError>(__TAURI_INVOKE("stems_song_state", { songId })),
 	stemsResplit: () => typedError<number, AppError>(__TAURI_INVOKE("stems_resplit")),
@@ -780,6 +782,10 @@ export type SongRecord = {
 	stems_by?: string | null,
 	stems_skipped?: boolean,
 	stems_bytes?: number,
+	/**  File name of the vocal stem the app wrote (`None` when the app did not write it). */
+	stems_vocals_file?: string | null,
+	/**  File name of the instrumental the app wrote (`None` when the song's own instrumental is kept). */
+	stems_instrumental_file?: string | null,
 };
 
 export type SongStatus = "ok" | "missing" | "duplicate";

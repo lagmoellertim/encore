@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FullSettings, SettingsPatch, StemsMode, StemsRunOn, StemsSpeed } from '../../hooks/useSettings';
 import type { StemsOverview } from '../../ipc';
 import {
   stemsOverview,
-  stemsDownloadModel,
+  stemsChooseModel,
   stemsCancelModel,
   stemsRemoveModel,
   stemsUseModel,
@@ -147,7 +147,6 @@ export function useVocalSplitting({
   onNotify,
 }: UseVocalSplittingOptions): SettingsVocalSplittingProps {
   const [overview, setOverview] = useState<StemsOverview | null>(null);
-  const pendingTestModelRef = useRef<string | null>(null);
 
   // Load initial overview and subscribe to stems_changed
   useEffect(() => {
@@ -182,27 +181,6 @@ export function useVocalSplitting({
     };
   }, []);
 
-  // Coordinate download -> speed test sequence (doc-37 decision 4)
-  useEffect(() => {
-    const pendingId = pendingTestModelRef.current;
-    if (!pendingId || !overview) return;
-
-    // Check if currently downloading this model
-    const isDownloading = overview.busy?.id === pendingId && overview.busy.step === 'download';
-    if (isDownloading) return;
-
-    const model = overview.models.find((m) => m.id === pendingId);
-    if (model?.downloaded) {
-      pendingTestModelRef.current = null;
-      stemsTestSpeed(pendingId).catch((err) => {
-        console.warn('Failed to start speed test after download:', err);
-      });
-    } else if (model?.error || !overview.busy) {
-      // Failed or cancelled
-      pendingTestModelRef.current = null;
-    }
-  }, [overview]);
-
   // Merge overview settings with useSettings to keep latest store/patch values synced
   const effectiveSettings: VocalSplittingSettings = useMemo(() => {
     if (!overview) {
@@ -229,14 +207,14 @@ export function useVocalSplitting({
     };
   }, [overview, settings]);
 
+  // Downloads then speed-tests in Rust (decision 5): this call returns at once and the sequence
+  // keeps running when the person leaves the page.
   const onChooseModel = useCallback(
     async (id: string) => {
-      pendingTestModelRef.current = id;
       try {
-        await stemsDownloadModel(id);
+        await stemsChooseModel(id);
       } catch (err) {
-        pendingTestModelRef.current = null;
-        console.warn('Failed to download model:', err);
+        console.warn('Failed to choose model:', err);
         onNotify?.("Couldn't start downloading the model.", 'warning');
       }
     },
@@ -244,9 +222,6 @@ export function useVocalSplitting({
   );
 
   const onCancelModel = useCallback(async (id: string) => {
-    if (pendingTestModelRef.current === id) {
-      pendingTestModelRef.current = null;
-    }
     try {
       await stemsCancelModel(id);
     } catch (err) {
@@ -282,17 +257,15 @@ export function useVocalSplitting({
     [onChange, onNotify]
   );
 
-  const onTestModel = useCallback(
-    async (id: string) => {
-      try {
-        await stemsTestSpeed(id);
-      } catch (err) {
-        console.warn('Failed to run speed test:', err);
-        onNotify?.("Couldn't run the speed test.", 'warning');
-      }
-    },
-    [onNotify]
-  );
+  // A refused or failed test shows as the model's notice on its row (the host sets it), so it is
+  // not repeated as a toast here.
+  const onTestModel = useCallback(async (id: string) => {
+    try {
+      await stemsTestSpeed(id);
+    } catch (err) {
+      console.warn('Failed to run speed test:', err);
+    }
+  }, []);
 
   const onChangeMode = useCallback(
     async (mode: SplitMode) => {

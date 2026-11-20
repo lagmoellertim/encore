@@ -137,6 +137,17 @@ impl CoverageMap {
             .all(|b| self.blocks[b].load(Ordering::Acquire))
     }
 
+    /// Frames covered without a gap from `frame` on (0 when `frame` itself is not covered).
+    pub fn covered_run_from(&self, frame: usize) -> usize {
+        if frame >= self.total_frames {
+            return 0;
+        }
+        match self.first_uncovered_from(frame) {
+            Some(gap) => gap.saturating_sub(frame),
+            None => self.total_frames - frame,
+        }
+    }
+
     /// Start frame (block aligned) of the first uncovered block at or after `frame`'s block.
     pub fn first_uncovered_from(&self, frame: usize) -> Option<usize> {
         let first = frame.min(self.total_frames.saturating_sub(1)) / COVERAGE_BLOCK_FRAMES;

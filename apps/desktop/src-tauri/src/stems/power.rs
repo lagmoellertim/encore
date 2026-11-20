@@ -6,8 +6,9 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// How often the stems worker polls battery status when idle or between chunks.
-pub const BATTERY_POLL_INTERVAL: Duration = Duration::from_secs(30);
+/// How often the stems worker polls battery status when idle or between chunks. Short enough that
+/// plugging in or out shows on the Vocal splitting page within a few seconds.
+pub const BATTERY_POLL_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Snapshot of the machine's battery / AC power state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]

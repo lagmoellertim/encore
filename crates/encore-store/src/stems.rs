@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -13,6 +13,10 @@ pub struct StemModelRecord {
     pub downloaded: bool,
     pub speed: Option<f64>,
     pub tested_on: Option<String>,
+    /// Speed (x real time) measured for each run on option, keyed by provider name (`cpu`,
+    /// `webgpu`, `coreml`). Empty when the model was never tested per option.
+    #[serde(default)]
+    pub provider_speeds: BTreeMap<String, f64>,
     pub bytes: u64,
 }
 
@@ -33,6 +37,10 @@ pub struct SplitSongRecord {
     pub artist: String,
     pub stems_by: String,
     pub stems_bytes: u64,
+    /// Vocal file the app wrote; `None` for songs split before migration 0009.
+    pub stems_vocals_file: Option<String>,
+    /// Instrumental file the app wrote; `None` when the app did not write one (own `#INSTRUMENTAL` kept).
+    pub stems_instrumental_file: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -77,7 +85,7 @@ impl Store {
         let id = id.to_string();
         self.with_conn(move |conn| {
             let mut stmt = conn.prepare(
-                "SELECT id, downloaded, speed, tested_on, bytes FROM stem_models WHERE id = ?1;",
+                "SELECT id, downloaded, speed, tested_on, bytes, provider_speeds FROM stem_models WHERE id = ?1;",
             )?;
             let mut rows = stmt.query(params![id])?;
             if let Some(row) = rows.next()? {
@@ -91,7 +99,7 @@ impl Store {
     pub fn list_stem_models(&self) -> Result<Vec<StemModelRecord>, StoreError> {
         self.with_conn(|conn| {
             let mut stmt = conn.prepare(
-                "SELECT id, downloaded, speed, tested_on, bytes FROM stem_models ORDER BY id ASC;",
+                "SELECT id, downloaded, speed, tested_on, bytes, provider_speeds FROM stem_models ORDER BY id ASC;",
             )?;
             let rows = stmt.query_map([], row_to_stem_model)?;
             let mut models = Vec::new();
@@ -106,19 +114,21 @@ impl Store {
         let record = record.clone();
         self.with_conn(move |conn| {
             conn.execute(
-                "INSERT INTO stem_models (id, downloaded, speed, tested_on, bytes)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
+                "INSERT INTO stem_models (id, downloaded, speed, tested_on, bytes, provider_speeds)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                  ON CONFLICT(id) DO UPDATE SET
                      downloaded = excluded.downloaded,
                      speed = excluded.speed,
                      tested_on = excluded.tested_on,
-                     bytes = excluded.bytes;",
+                     bytes = excluded.bytes,
+                     provider_speeds = excluded.provider_speeds;",
                 params![
                     record.id,
                     if record.downloaded { 1i64 } else { 0i64 },
                     record.speed,
                     record.tested_on,
                     record.bytes as i64,
+                    provider_speeds_json(&record.provider_speeds),
                 ],
             )?;
             Ok(())
@@ -140,6 +150,32 @@ impl Store {
                      downloaded = excluded.downloaded,
                      bytes = excluded.bytes;",
                 params![id, if downloaded { 1i64 } else { 0i64 }, bytes as i64],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Stores the speed of every run on option tested for a model. `speed` and `tested_on` are
+    /// set to the `fastest` provider, which must be a key of `provider_speeds`.
+    pub fn set_stem_model_speeds(
+        &self,
+        id: &str,
+        provider_speeds: &BTreeMap<String, f64>,
+        fastest: &str,
+    ) -> Result<(), StoreError> {
+        let speed = provider_speeds.get(fastest).copied();
+        let id = id.to_string();
+        let tested_on = fastest.to_string();
+        let json = provider_speeds_json(provider_speeds);
+        self.with_conn(move |conn| {
+            conn.execute(
+                "INSERT INTO stem_models (id, downloaded, speed, tested_on, bytes, provider_speeds)
+                 VALUES (?1, 1, ?2, ?3, 0, ?4)
+                 ON CONFLICT(id) DO UPDATE SET
+                     speed = excluded.speed,
+                     tested_on = excluded.tested_on,
+                     provider_speeds = excluded.provider_speeds;",
+                params![id, speed, tested_on, json],
             )?;
             Ok(())
         })
@@ -179,25 +215,39 @@ impl Store {
     // -------------------------------------------------------------------------
 
     /// Record that the app generated stems for a song using `model_id` (`stems_bytes` on disk).
+    /// `vocals_file` and `instrumental_file` are the files the app wrote (`None` when the app left
+    /// the song's own `#INSTRUMENTAL` in place).
     /// Refuses to mark a song whose `#VOCALS` did not come from the app (`has_vocals_stem = 1` with `stems_by IS NULL`).
     pub fn set_song_stems(
         &self,
         song_id: &str,
         model_id: &str,
         stems_bytes: u64,
+        vocals_file: &str,
+        instrumental_file: Option<&str>,
     ) -> Result<bool, StoreError> {
         let song_id = song_id.to_string();
         let model_id = model_id.to_string();
+        let vocals_file = vocals_file.to_string();
+        let instrumental_file = instrumental_file.map(str::to_string);
         self.with_conn(move |conn| {
             let count = conn.execute(
                 "UPDATE songs
                  SET stems_by = ?2,
                      stems_bytes = ?3,
                      stems_skipped = 0,
-                     has_vocals_stem = 1
+                     has_vocals_stem = 1,
+                     stems_vocals_file = ?4,
+                     stems_instrumental_file = ?5
                  WHERE id = ?1
                    AND (has_vocals_stem = 0 OR stems_by IS NOT NULL);",
-                params![song_id, model_id, stems_bytes as i64],
+                params![
+                    song_id,
+                    model_id,
+                    stems_bytes as i64,
+                    vocals_file,
+                    instrumental_file
+                ],
             )?;
             Ok(count > 0)
         })
@@ -212,7 +262,9 @@ impl Store {
                 "UPDATE songs
                  SET stems_by = NULL,
                      stems_bytes = 0,
-                     has_vocals_stem = 0
+                     has_vocals_stem = 0,
+                     stems_vocals_file = NULL,
+                     stems_instrumental_file = NULL
                  WHERE id = ?1
                    AND stems_by IS NOT NULL;",
                 params![song_id],
@@ -288,7 +340,7 @@ impl Store {
                         s.cover_path, s.audio_path, s.video_path, s.txt_mtime, s.added_at,
                         s.broken_reason, s.status, s.missing_since, s.duplicate_of,
                         s.creator, s.p1_name, s.p2_name, s.screen_color, s.sort_title, s.sort_artist,
-                        s.stems_by, s.stems_skipped, s.stems_bytes
+                        s.stems_by, s.stems_skipped, s.stems_bytes, s.stems_vocals_file, s.stems_instrumental_file
                     FROM song_sources ss
                     INNER JOIN songs s ON s.id = ss.song_id
                     WHERE s.status = 'ok'
@@ -323,7 +375,7 @@ impl Store {
                         cover_path, audio_path, video_path, txt_mtime, added_at,
                         broken_reason, status, missing_since, duplicate_of,
                         creator, p1_name, p2_name, screen_color, sort_title, sort_artist,
-                        stems_by, stems_skipped, stems_bytes
+                        stems_by, stems_skipped, stems_bytes, stems_vocals_file, stems_instrumental_file
                     FROM songs
                     WHERE status = 'ok'
                       AND duplicate_of IS NULL
@@ -453,7 +505,7 @@ impl Store {
         let model_id = model_id.to_string();
         self.with_conn(move |conn| {
             let mut stmt = conn.prepare_cached(
-                "SELECT id, folder, txt_path, title, artist, stems_by, stems_bytes
+                "SELECT id, folder, txt_path, title, artist, stems_by, stems_bytes, stems_vocals_file, stems_instrumental_file
                  FROM songs
                  WHERE stems_by = ?1
                    AND status = 'ok'
@@ -473,7 +525,7 @@ impl Store {
     pub fn songs_split_by_app(&self) -> Result<Vec<SplitSongRecord>, StoreError> {
         self.with_conn(|conn| {
             let mut stmt = conn.prepare_cached(
-                "SELECT id, folder, txt_path, title, artist, stems_by, stems_bytes
+                "SELECT id, folder, txt_path, title, artist, stems_by, stems_bytes, stems_vocals_file, stems_instrumental_file
                  FROM songs
                  WHERE stems_by IS NOT NULL
                    AND status = 'ok'
@@ -497,7 +549,7 @@ impl Store {
         let model_id = model_id.to_string();
         self.with_conn(move |conn| {
             let mut stmt = conn.prepare_cached(
-                "SELECT id, folder, txt_path, title, artist, stems_by, stems_bytes
+                "SELECT id, folder, txt_path, title, artist, stems_by, stems_bytes, stems_vocals_file, stems_instrumental_file
                  FROM songs
                  WHERE stems_by IS NOT NULL
                    AND stems_by != ?1
@@ -518,13 +570,26 @@ impl Store {
 fn row_to_stem_model(row: &rusqlite::Row) -> rusqlite::Result<StemModelRecord> {
     let downloaded_int: i64 = row.get(1)?;
     let bytes_int: i64 = row.get(4)?;
+    let provider_speeds_text: Option<String> = row.get(5)?;
     Ok(StemModelRecord {
         id: row.get(0)?,
         downloaded: downloaded_int != 0,
         speed: row.get(2)?,
         tested_on: row.get(3)?,
+        provider_speeds: provider_speeds_text
+            .as_deref()
+            .and_then(|text| serde_json::from_str(text).ok())
+            .unwrap_or_default(),
         bytes: bytes_int.max(0) as u64,
     })
+}
+
+fn provider_speeds_json(speeds: &BTreeMap<String, f64>) -> Option<String> {
+    if speeds.is_empty() {
+        None
+    } else {
+        serde_json::to_string(speeds).ok()
+    }
 }
 
 fn row_to_split_song(row: &rusqlite::Row) -> rusqlite::Result<SplitSongRecord> {
@@ -537,6 +602,8 @@ fn row_to_split_song(row: &rusqlite::Row) -> rusqlite::Result<SplitSongRecord> {
         artist: row.get(4)?,
         stems_by: row.get(5)?,
         stems_bytes: bytes_int.max(0) as u64,
+        stems_vocals_file: row.get(7)?,
+        stems_instrumental_file: row.get(8)?,
     })
 }
 
@@ -591,6 +658,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         }
     }
 
@@ -846,12 +915,43 @@ mod tests {
     }
 
     #[test]
+    fn test_stem_file_names_round_trip_through_store() {
+        let store = Store::open_in_memory().unwrap();
+        store.insert_song(&make_song("both", 100)).unwrap();
+        store.insert_song(&make_song("own-inst", 200)).unwrap();
+
+        assert!(store
+            .set_song_stems("both", "scnet", 1_000, "vocals.ogg", Some("instrumental.ogg"))
+            .unwrap());
+        assert!(store
+            .set_song_stems("own-inst", "scnet", 500, "vocals.ogg", None)
+            .unwrap());
+
+        let both = store.get_song("both").unwrap().unwrap();
+        assert_eq!(both.stems_vocals_file.as_deref(), Some("vocals.ogg"));
+        assert_eq!(both.stems_instrumental_file.as_deref(), Some("instrumental.ogg"));
+        let own_inst = store.get_song("own-inst").unwrap().unwrap();
+        assert_eq!(own_inst.stems_vocals_file.as_deref(), Some("vocals.ogg"));
+        assert_eq!(own_inst.stems_instrumental_file, None);
+
+        let split = store.songs_split_by_model("scnet").unwrap();
+        let split_own = split.iter().find(|s| s.id == "own-inst").unwrap();
+        assert_eq!(split_own.stems_instrumental_file, None);
+        assert_eq!(split_own.stems_vocals_file.as_deref(), Some("vocals.ogg"));
+
+        assert!(store.clear_song_stems("both").unwrap());
+        let cleared = store.get_song("both").unwrap().unwrap();
+        assert_eq!(cleared.stems_vocals_file, None);
+        assert_eq!(cleared.stems_instrumental_file, None);
+    }
+
+    #[test]
     fn test_ac4_rescan_keeps_stems_by_and_own_vocals_never_gets_stems_by() {
         let store = Store::open_in_memory().unwrap();
 
         let split_song = make_song("split-1", 100);
         store.insert_song(&split_song).unwrap();
-        assert!(store.set_song_stems("split-1", "duality-karaoke", 8_500_000).unwrap());
+        assert!(store.set_song_stems("split-1", "duality-karaoke", 8_500_000, "vocals.ogg", Some("instrumental.ogg")).unwrap());
 
         let mut skipped_song = make_song("skipped-1", 200);
         skipped_song.folder = "/ro/skipped-1".to_string();
@@ -935,7 +1035,7 @@ mod tests {
         let fetched_own = store.get_song_by_path("/songs/own/notes.txt").unwrap().unwrap();
         assert!(fetched_own.has_vocals_stem);
         assert_eq!(fetched_own.stems_by, None);
-        assert!(!store.set_song_stems(&fetched_own.id, "scnet", 1_000_000).unwrap());
+        assert!(!store.set_song_stems(&fetched_own.id, "scnet", 1_000_000, "vocals.ogg", Some("instrumental.ogg")).unwrap());
         let fetched_own_after = store.get_song(&fetched_own.id).unwrap().unwrap();
         assert_eq!(fetched_own_after.stems_by, None);
     }
@@ -951,6 +1051,7 @@ mod tests {
             downloaded: true,
             speed: Some(2.4),
             tested_on: Some("processor".to_string()),
+            provider_speeds: BTreeMap::from([("cpu".to_string(), 2.4)]),
             bytes: 13_400_000,
         };
         store.upsert_stem_model(&scnet).unwrap();
@@ -981,8 +1082,8 @@ mod tests {
         store.insert_song(&s2).unwrap();
         store.insert_song(&s3).unwrap();
 
-        assert!(store.set_song_stems("s1", "scnet", 5_100_000).unwrap());
-        assert!(store.set_song_stems("s2", "duality-karaoke", 6_200_000).unwrap());
+        assert!(store.set_song_stems("s1", "scnet", 5_100_000, "vocals.ogg", Some("instrumental.ogg")).unwrap());
+        assert!(store.set_song_stems("s2", "duality-karaoke", 6_200_000, "vocals.ogg", Some("instrumental.ogg")).unwrap());
 
         let by_scnet = store.songs_split_by_model("scnet").unwrap();
         assert_eq!(by_scnet.len(), 1);
@@ -1075,5 +1176,29 @@ mod tests {
         let settings = store.get_settings().unwrap();
         store.set_settings(&settings).unwrap();
         assert_eq!(store.stems_new_since().unwrap(), Some(first));
+    }
+
+    #[test]
+    fn test_provider_speeds_round_trip_and_fastest_is_the_headline_speed() {
+        let store = Store::open_in_memory().unwrap();
+        let speeds = BTreeMap::from([
+            ("cpu".to_string(), 1.0),
+            ("webgpu".to_string(), 2.5),
+        ]);
+        store.set_stem_model_speeds("scnet", &speeds, "webgpu").unwrap();
+
+        let rec = store.get_stem_model("scnet").unwrap().unwrap();
+        assert_eq!(rec.provider_speeds, speeds);
+        assert_eq!(rec.speed, Some(2.5));
+        assert_eq!(rec.tested_on.as_deref(), Some("webgpu"));
+        assert_eq!(store.list_stem_models().unwrap()[0].provider_speeds, speeds);
+
+        // A later upsert keeps the map; an empty map is stored as NULL and reads back empty.
+        let mut updated = rec.clone();
+        updated.provider_speeds.insert("coreml".to_string(), 3.0);
+        store.upsert_stem_model(&updated).unwrap();
+        assert_eq!(store.get_stem_model("scnet").unwrap().unwrap().provider_speeds.len(), 3);
+        store.set_stem_model_downloaded("plain", true, 1).unwrap();
+        assert!(store.get_stem_model("plain").unwrap().unwrap().provider_speeds.is_empty());
     }
 }

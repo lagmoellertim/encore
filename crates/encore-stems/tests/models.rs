@@ -1,6 +1,6 @@
 use encore_stems::catalog::{Catalog, Family, FileEntry, LicenseStatus, ModelEntry, Needs, Quality};
 use encore_stems::models::{DownloadProgress, ModelStore, SpeedTest};
-use encore_stems::providers::{Provider, RunOn, Speed};
+use encore_stems::providers::{Provider, Speed};
 use encore_stems::separate::SAMPLE_RATE;
 use encore_stems::Error;
 use sha2::{Digest, Sha256};
@@ -531,10 +531,10 @@ fn fake_model_speed_test_returns_positive_speed_under_5s_and_supports_cancel() {
     let model = ModelEntry::fake();
 
     let started = Instant::now();
-    let result = SpeedTest::run(
+    let result = SpeedTest::run_all(
         &model,
         tmp.path(),
-        RunOn::Processor,
+        &[Provider::Cpu],
         Speed::Balanced,
         Arc::new(AtomicBool::new(false)),
     )
@@ -552,21 +552,22 @@ fn fake_model_speed_test_returns_positive_speed_under_5s_and_supports_cancel() {
         result.speed_x
     );
     assert_eq!(result.provider, Provider::Cpu);
+    assert_eq!(result.provider_speeds, vec![(Provider::Cpu, result.speed_x)]);
 
     // Pre-cancelled flag stops immediately with Error::Cancelled.
     let cancelled = Arc::new(AtomicBool::new(true));
-    let err = SpeedTest::run(&model, tmp.path(), RunOn::Best, Speed::Balanced, cancelled)
+    let err = SpeedTest::run_all(&model, tmp.path(), &[Provider::Cpu], Speed::Balanced, cancelled)
         .unwrap_err();
     assert!(
         matches!(err, Error::Cancelled),
         "expected Error::Cancelled, got {err:?}"
     );
 
-    // Unsupported provider for this model fails cleanly with ProviderUnavailable.
-    let err = SpeedTest::run(
+    // No provider to test (none works with this model) fails cleanly with ProviderUnavailable.
+    let err = SpeedTest::run_all(
         &model,
         tmp.path(),
-        RunOn::AiAccelerator,
+        &[],
         Speed::Balanced,
         Arc::new(AtomicBool::new(false)),
     )
@@ -633,10 +634,10 @@ fn scnet_cpu_speed_test_returns_realistic_speed() {
         .expect("SCNet file must match catalog SHA-256");
 
     let started = Instant::now();
-    let result = SpeedTest::run(
+    let result = SpeedTest::run_all(
         scnet,
         &model_dir,
-        RunOn::Processor,
+        &[Provider::Cpu],
         Speed::Balanced,
         Arc::new(AtomicBool::new(false)),
     )

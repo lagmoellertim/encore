@@ -441,6 +441,8 @@ where
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
 
         batch.inserts.push((new_song.clone(), parsed.lyrics));
@@ -595,6 +597,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
         store.insert_song(&s).unwrap();
 
@@ -657,6 +661,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
         store.insert_song(&s).unwrap();
 
@@ -719,6 +725,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
         store.insert_song(&s).unwrap();
 
@@ -782,6 +790,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
         store.insert_song(&s).unwrap();
 
@@ -846,6 +856,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
         let s2 = SongRecord {
             id: "song-2".to_string(),
@@ -884,6 +896,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
         store.insert_song(&s1).unwrap();
         store.insert_song(&s2).unwrap();
@@ -984,6 +998,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
         store.insert_song(&s).unwrap();
 

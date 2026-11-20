@@ -2,6 +2,7 @@
 //! (doc-37 decisions 7, 8, 9, 11, 13, 15).
 
 pub mod live;
+mod partial;
 pub mod power;
 pub mod queue;
 pub mod write;

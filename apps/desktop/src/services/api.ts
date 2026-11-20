@@ -1190,6 +1190,13 @@ export async function stemsDownloadModel(id: string): Promise<void> {
   }
 }
 
+/** Choose a model: Rust downloads it if needed, then speed-tests it, so leaving the page does not stop it. */
+export async function stemsChooseModel(id: string): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.stemsChooseModel(id));
+  }
+}
+
 export async function stemsCancelModel(id: string): Promise<boolean> {
   if (isTauri()) {
     return await unwrap(commands.stemsCancelModel(id));

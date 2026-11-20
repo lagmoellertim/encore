@@ -216,6 +216,25 @@ pub async fn start_media_playback(
         .await;
     }
 
+    // The song's live split may be paused (another song's split took its place). Bring it back
+    // first and give it a moment to come up, so the song plays with the guide vocal that Get Ready
+    // showed as ready.
+    if !state.stems_service.live_ready_for_path(&backing_path)
+        && state.stems_service.prepare_live_playback(&backing_path)
+    {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while !state.stems_service.live_ready_for_path(&backing_path)
+            && std::time::Instant::now() < deadline
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        tracing::info!(
+            song = %backing_path,
+            ready = state.stems_service.live_ready_for_path(&backing_path),
+            "playback waited for its paused live split"
+        );
+    }
+
     // If split files are not on disk yet, play the live stems, but only when the split can stay
     // ahead to the end of the song (`live_ready_for_path`, the rule Get Ready uses too).
     if let Some(live) = state
@@ -224,11 +243,7 @@ pub async fn start_media_playback(
         .filter(|_| state.stems_service.live_ready_for_path(&backing_path))
     {
         {
-            let split_frames = live
-                .instrumental
-                .decoded_frames
-                .load(std::sync::atomic::Ordering::Acquire)
-                .min(live.vocals.decoded_frames.load(std::sync::atomic::Ordering::Acquire));
+            let split_frames = live.coverage.covered_frames();
             tracing::info!(
                 song = %backing_path,
                 split_frames,
@@ -311,6 +326,15 @@ pub async fn start_media_playback(
             });
         }
     }
+
+    // No stem files and no usable live split: the full mix plays. Say why, so a song that should
+    // have had a guide vocal can be traced.
+    tracing::info!(
+        song = %backing_path,
+        live_split_registered = state.stems_service.get_live_stems(&backing_path).is_some(),
+        live_split_ready = state.stems_service.live_ready_for_path(&backing_path),
+        "playback starts with the full mix (no stem files, no live split ready)"
+    );
 
     start_media_playback_inner(
         &app,
