@@ -407,6 +407,16 @@ export function GetReadyScreen({
     [updateSettings]
   );
 
+  const singersPct = Math.round((settings.voice_volume ?? 0) * 100);
+
+  const handleSingersChange = useCallback(
+    (nextPct: number) => {
+      const vol = Math.max(0, Math.min(1, nextPct / 100));
+      updateSettings({ voice_volume: vol }).catch(console.warn);
+    },
+    [updateSettings]
+  );
+
   // 7. Audio preview hook
   const audioPath = summary?.mp3 || (song as any)?.audio_path || song?.header?.mp3;
   // The song's own stem names, as Sing passes them: the library summary's `vocals` is the full mix.
@@ -666,6 +676,7 @@ export function GetReadyScreen({
       currentKey={currentKey}
       lastKey={lastKey}
       guideVocalPct={guideVocalPct}
+      singersPct={singersPct}
       hasVocalTrack={effectiveHasVocalTrack}
       vocalSplit={effectiveVocalSplit}
       previewPlaying={effectivePreviewPlaying}
@@ -677,6 +688,7 @@ export function GetReadyScreen({
       onKeyChange={setCurrentKey}
       onGuideVocalChange={handleGuideVocalChange}
       onSplitVocals={handleSplitVocals}
+      onSingersChange={handleSingersChange}
       onTogglePreview={togglePreview}
       onStopPreview={stopPreview}
       onSlotsPreview={setSlots}

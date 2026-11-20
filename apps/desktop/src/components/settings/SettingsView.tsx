@@ -86,8 +86,8 @@ export interface SettingsViewProps extends PluginsSectionProps {
   /** Removes a folder. Returns the number of folders left, or null when it could not be removed. */
   onRemoveFolder: (path: string) => Promise<number | null>;
   onRescan: () => void;
-  /** Adds the Singers row to Audio when given (prototype idea "Singers", bd-p2.36.2). */
-  singers?: SingersControl;
+  /** How loud the mics play through the speakers (doc-34). */
+  singers: SingersControl;
   /** Adds the Vocal splitting row to Audio and opens VocalSplittingView when chosen (doc-37). */
   vocalSplitting?: SettingsVocalSplittingProps;
 }
@@ -170,6 +170,7 @@ export function SettingsView({
     activeMicNumber,
     setActiveMicNumber,
     adjustingRow,
+    beginEditRow,
     openMicColor,
     closeMicColor,
     hints,
@@ -216,7 +217,7 @@ export function SettingsView({
     },
   });
 
-  const vocalSplittingRowIndex = singers ? 3 : 2;
+  const vocalSplittingRowIndex = 3;
 
   const handleOpenVocalSplitting = useCallback(() => {
     if (!vocalSplitting) return;
@@ -468,6 +469,7 @@ export function SettingsView({
                     focusedRow={effectiveFocusedRow}
                     adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
                     onFocusRow={handleFocusRow}
+                    onEditRow={beginEditRow}
                     onSave={onChange}
                   />
                 )}

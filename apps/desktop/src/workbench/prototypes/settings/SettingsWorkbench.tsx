@@ -119,6 +119,13 @@ function SettingsWorkbenchState({
       inputLevels={inputLevelsSource}
       start={start}
       overlay={overlay}
+      singers={{
+        volume: settings.voice_volume,
+        onChange: (v) => {
+          log('singers volume', v);
+          setState((s) => patchSettings(s, { voice_volume: v }));
+        },
+      }}
       onBack={() => log('back to Library')}
       onNotify={notify}
       onChange={async (patch) => {

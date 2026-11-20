@@ -1,5 +1,5 @@
 //! Feedback protection on a mic's voice send (doc-35, component 5):
-//! 100 Hz high-pass and a level/voiced gate (−20 dB closed, 5 ms attack, 150 ms release).
+//! 100 Hz high-pass and a gentle level/voiced gate (−10 dB closed, 5 ms attack, 300 ms release).
 //!
 //! Runs in the input callback on the cleaned mono signal before mic gain; never allocates.
 
@@ -7,14 +7,17 @@ use crate::dsp::Biquad;
 
 /// High-pass cutoff frequency on the voice send (doc-35, component 5).
 pub const VOICE_HIGH_PASS_HZ: f32 = 100.0;
-/// Closed-gate attenuation in dB (doc-35, component 5).
-pub const GATE_CLOSED_DB: f32 = -20.0;
-/// Linear gain corresponding to `GATE_CLOSED_DB` (−20 dB = 0.1).
-pub const GATE_CLOSED_GAIN: f32 = 0.1;
-/// Gate attack time from closed (−20 dB) to open (0 dB), in ms.
+/// Closed-gate attenuation in dB (doc-35, component 5). A gentle −10 dB, not a hard gate: with the
+/// song coming back through the mic, quiet singing often sits near the tracked floor, and a −20 dB
+/// gate cut it out (product owner's listening test, 2026-11-20).
+pub const GATE_CLOSED_DB: f32 = -10.0;
+/// Linear gain corresponding to `GATE_CLOSED_DB` (−10 dB ≈ 0.316).
+pub const GATE_CLOSED_GAIN: f32 = 0.316_227_77;
+/// Gate attack time from closed (−10 dB) to open (0 dB), in ms.
 pub const GATE_ATTACK_MS: f32 = 5.0;
-/// Gate release time from open (0 dB) to closed (−20 dB), in ms.
-pub const GATE_RELEASE_MS: f32 = 150.0;
+/// Gate release time from open (0 dB) to closed (−10 dB), in ms; long enough to ride over the
+/// quiet ends of words.
+pub const GATE_RELEASE_MS: f32 = 300.0;
 
 /// Fast RMS follower time constants (applied to squared sample `x * x`).
 /// `tau_down = 1.5 ms` on `x^2` gives a 3 ms amplitude decay: little ripple at 100 Hz while
@@ -29,25 +32,190 @@ const FLOOR_UP_SECS: f64 = 5.0;
 const FLOOR_MIN: f64 = 0.001; // -60 dBFS
 const FLOOR_MAX: f64 = 0.05; // -26 dBFS
 
-/// Hysteresis relative to the tracked room floor (+10 dB to open, +5 dB to stay open), with
+/// Hysteresis relative to the tracked room floor (+6 dB to open, +3 dB to stay open), with
 /// absolute minimums so digital silence stays closed and quiet singing still opens.
-const OPEN_RATIO: f64 = 3.16227766; // +10 dB
-const CLOSE_RATIO: f64 = 1.77827941; // +5 dB
+const OPEN_RATIO: f64 = 1.99526231; // +6 dB
+const CLOSE_RATIO: f64 = 1.41253754; // +3 dB
 const MIN_OPEN_THRESH: f64 = 0.005; // -46 dBFS
 const MIN_CLOSE_THRESH: f64 = 0.0025; // -52 dBFS
 
-/// Voice send gate/expander (doc-35, component 5).
+/// Margin in dB above the tracked room floor that a pitch hop must reach to count for scoring
+/// (doc-35, component 4). Bleed from the speakers sits at or below the floor; a singer holding the
+/// mic is far louder at the mic.
+pub const NEAR_VOICE_MARGIN_DB: f64 = 10.0;
+
+/// Tracked room floor (doc-35, components 4 and 5), shared by the voice gate and the near-voice
+/// check so both judge a level against the same background.
 ///
-/// Tracks a fast level against a slow room floor, stays open while the pitch detector reports
-/// voiced, drops to −20 dB when closed, opens in 5 ms and releases over 150 ms (linear in dB).
+/// A fast level follower (1–1.5 ms) feeds a floor that drops quickly to any quieter level and
+/// rises slowly, and only while `voiced` is false, so singing does not pull it up.
 #[derive(Debug, Clone)]
-pub struct VoiceGate {
+pub struct RoomFloor {
     env_sq: f64,
     floor: f64,
     fast_attack_alpha: f64,
     fast_release_alpha: f64,
     floor_down_alpha: f64,
     floor_up_alpha: f64,
+}
+
+impl RoomFloor {
+    pub fn new(sample_rate: u32) -> Self {
+        let sr = (sample_rate as f64).max(1.0);
+        let one_pole = |tau_secs: f64| 1.0 - (-1.0 / (tau_secs * sr)).exp();
+        Self {
+            env_sq: 0.0,
+            floor: FLOOR_MIN,
+            fast_attack_alpha: one_pole(FAST_ATTACK_SECS),
+            fast_release_alpha: one_pole(FAST_RELEASE_SECS),
+            floor_down_alpha: one_pole(FLOOR_DOWN_SECS),
+            floor_up_alpha: one_pole(FLOOR_UP_SECS),
+        }
+    }
+
+    /// Advances by one sample and returns the fast level (linear).
+    #[inline]
+    pub fn process(&mut self, x: f64, voiced: bool) -> f64 {
+        let x_sq = x * x;
+        let alpha = if x_sq > self.env_sq {
+            self.fast_attack_alpha
+        } else {
+            self.fast_release_alpha
+        };
+        self.env_sq += alpha * (x_sq - self.env_sq);
+        let fast_level = self.env_sq.sqrt();
+
+        // Never pulled upward while voiced.
+        if fast_level < self.floor {
+            self.floor += self.floor_down_alpha * (fast_level - self.floor);
+        } else if !voiced {
+            self.floor += self.floor_up_alpha * (fast_level - self.floor);
+        }
+        self.floor = self.floor.clamp(FLOOR_MIN, FLOOR_MAX);
+        fast_level
+    }
+
+    /// Current tracked floor (linear).
+    #[inline]
+    pub fn floor(&self) -> f64 {
+        self.floor
+    }
+}
+
+/// Mean-square-to-RMS helper for a block of samples. Non-finite samples count as silence.
+/// Used for the engine's published output level and the near-voice check. Does not allocate.
+pub fn block_rms(samples: &[f32]) -> f32 {
+    if samples.is_empty() {
+        return 0.0;
+    }
+    let sum: f64 = samples
+        .iter()
+        .map(|&x| {
+            let x = if x.is_finite() { x as f64 } else { 0.0 };
+            x * x
+        })
+        .sum();
+    (sum / samples.len() as f64).sqrt() as f32
+}
+
+/// Publishes a block of the engine's output as its RMS, one lock-free value per block.
+pub fn publish_output_level(level: &std::sync::atomic::AtomicU32, interleaved: &[f32]) {
+    level.store(block_rms(interleaved).to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Output level below which nothing is considered to be playing (about -54 dBFS RMS).
+pub const MUSIC_MIN_LEVEL: f64 = 0.002;
+/// Time the output level's peak hold takes to fall. It covers the room delay and the reverb tail, which
+/// keeps the bleed going after the output drops (doc-35, component 4).
+pub const OUTPUT_HOLD_SECS: f64 = 0.25;
+/// The coupling before anything is learned: +20 dB, so the bleed is blocked until the first real
+/// ratio pulls it down (it falls at once).
+pub const NEAR_VOICE_START_COUPLING: f64 = 10.0;
+/// How fast the learned coupling rises again (it falls at once), in dB per second.
+pub const COUPLING_RISE_DB_PER_S: f64 = 1.0;
+
+/// Near-voice check (doc-35, component 4). Expected bleed is the output's recent level times the
+/// speaker-to-mic coupling. The coupling is the lowest mic-to-output level ratio seen while music
+/// plays: a singer only adds level at the mic, so the minimum is the bleed. Nothing else adapts,
+/// so it cannot diverge. While nothing plays, every hop counts.
+#[derive(Debug, Clone)]
+pub struct NearVoice {
+    sample_rate: f64,
+    mic_sq: f64,
+    out_hold: f64,
+    /// How long the output has been playing, so learning waits for the mic to catch up (the room delay).
+    playing_secs: f64,
+    coupling: f64,
+}
+
+impl NearVoice {
+    pub fn new(sample_rate: u32) -> Self {
+        Self {
+            sample_rate: (sample_rate as f64).max(1.0),
+            mic_sq: 0.0,
+            out_hold: 0.0,
+            playing_secs: 0.0,
+            coupling: NEAR_VOICE_START_COUPLING,
+        }
+    }
+
+    /// Advances by one mic chunk: `raw` is the pre-gain mono chunk and `output_level` the engine's
+    /// latest published output RMS. Does not allocate.
+    pub fn update(&mut self, raw: &[f32], output_level: f32) {
+        if raw.is_empty() {
+            return;
+        }
+        let dt = raw.len() as f64 / self.sample_rate;
+        // The mic side is smoothed over the same 100 ms, so single loud peaks of the reverb do not
+        // pull the lowest ratio down.
+        let chunk_rms = block_rms(raw) as f64;
+        let smooth = 1.0 - (-dt / OUTPUT_HOLD_SECS).exp();
+        self.mic_sq += smooth * (chunk_rms * chunk_rms - self.mic_sq);
+
+        let level = if output_level.is_finite() { output_level.max(0.0) as f64 } else { 0.0 };
+        self.out_hold = (self.out_hold * (-dt / OUTPUT_HOLD_SECS).exp()).max(level);
+
+        if self.out_hold < MUSIC_MIN_LEVEL {
+            self.playing_secs = 0.0;
+            return;
+        }
+        self.playing_secs += dt;
+        if self.playing_secs >= 3.0 * OUTPUT_HOLD_SECS {
+            let ratio = self.mic_sq.sqrt() / self.out_hold;
+            if ratio < self.coupling {
+                self.coupling = ratio;
+            } else if ratio < self.coupling * 10f64.powf(NEAR_VOICE_MARGIN_DB / 20.0) {
+                // Rises only while the mic is still within the margin: a singer far above the
+                // bleed must not pull the expected bleed up (it would then block the singer).
+                let rise = 10f64.powf(COUPLING_RISE_DB_PER_S * dt / 20.0);
+                self.coupling = (self.coupling * rise).min(ratio);
+            }
+        }
+    }
+
+
+    /// Learned speaker-to-mic coupling (linear, mic RMS over output RMS).
+    pub fn coupling(&self) -> f32 {
+        self.coupling as f32
+    }
+
+    /// Mic level (post mic gain) a hop must reach to count for scoring. Zero while nothing plays.
+    pub fn threshold(&self, mic_gain: f32) -> f32 {
+        if self.out_hold < MUSIC_MIN_LEVEL {
+            return 0.0;
+        }
+        let margin = 10f64.powf(NEAR_VOICE_MARGIN_DB / 20.0);
+        (self.coupling * self.out_hold * mic_gain.max(0.0) as f64 * margin) as f32
+    }
+}
+
+/// Voice send gate/expander (doc-35, component 5).
+///
+/// Tracks a fast level against a slow room floor, stays open while the pitch detector reports
+/// voiced, drops to −10 dB when closed, opens in 5 ms and releases over 300 ms (linear in dB).
+#[derive(Debug, Clone)]
+pub struct VoiceGate {
+    room: RoomFloor,
     attack_mul: f64,
     release_mul: f64,
     gain: f64,
@@ -57,8 +225,6 @@ pub struct VoiceGate {
 impl VoiceGate {
     pub fn new(sample_rate: u32) -> Self {
         let sr = (sample_rate as f64).max(1.0);
-        let one_pole = |tau_secs: f64| 1.0 - (-1.0 / (tau_secs * sr)).exp();
-
         let attack_frames = ((GATE_ATTACK_MS as f64 / 1000.0) * sr).max(1.0);
         let release_frames = ((GATE_RELEASE_MS as f64 / 1000.0) * sr).max(1.0);
         let closed = GATE_CLOSED_GAIN as f64;
@@ -66,12 +232,7 @@ impl VoiceGate {
         let release_mul = closed.powf(1.0 / release_frames);
 
         Self {
-            env_sq: 0.0,
-            floor: FLOOR_MIN,
-            fast_attack_alpha: one_pole(FAST_ATTACK_SECS),
-            fast_release_alpha: one_pole(FAST_RELEASE_SECS),
-            floor_down_alpha: one_pole(FLOOR_DOWN_SECS),
-            floor_up_alpha: one_pole(FLOOR_UP_SECS),
+            room: RoomFloor::new(sample_rate),
             attack_mul,
             release_mul,
             gain: closed,
@@ -94,33 +255,18 @@ impl VoiceGate {
     /// Current tracked room floor (linear RMS).
     #[inline]
     pub fn room_floor(&self) -> f32 {
-        self.floor as f32
+        self.room.floor() as f32
     }
 
     /// Advances the gate by one sample on the cleaned (post-HPF) signal and returns the gated sample.
     #[inline]
     pub fn process_sample(&mut self, x: f32, voiced: bool) -> f32 {
         let x64 = x as f64;
-        let x_sq = x64 * x64;
+        let fast_level = self.room.process(x64, voiced);
+        let floor = self.room.floor();
 
-        let alpha = if x_sq > self.env_sq {
-            self.fast_attack_alpha
-        } else {
-            self.fast_release_alpha
-        };
-        self.env_sq += alpha * (x_sq - self.env_sq);
-        let fast_level = self.env_sq.sqrt();
-
-        // Update tracked room floor (never pulled upward while voiced).
-        if fast_level < self.floor {
-            self.floor += self.floor_down_alpha * (fast_level - self.floor);
-        } else if !voiced {
-            self.floor += self.floor_up_alpha * (fast_level - self.floor);
-        }
-        self.floor = self.floor.clamp(FLOOR_MIN, FLOOR_MAX);
-
-        let open_thresh = (self.floor * OPEN_RATIO).max(MIN_OPEN_THRESH);
-        let close_thresh = (self.floor * CLOSE_RATIO).max(MIN_CLOSE_THRESH);
+        let open_thresh = (floor * OPEN_RATIO).max(MIN_OPEN_THRESH);
+        let close_thresh = (floor * CLOSE_RATIO).max(MIN_CLOSE_THRESH);
 
         self.is_open = if voiced {
             true
@@ -140,8 +286,8 @@ impl VoiceGate {
     }
 }
 
-/// Per-mic voice send protection stage: 100 Hz high-pass followed by `VoiceGate`.
-/// Howl suppression notches and emergency duck (bd-p2.36.8) slot in after the gate.
+/// Per-mic voice send stage: 100 Hz high-pass followed by `VoiceGate` (doc-35, component 5). There
+/// is no howl detection: it was removed 2026-11-20 because it fired on real singing.
 #[derive(Debug, Clone)]
 pub struct VoiceProtect {
     high_pass: Biquad,
@@ -150,6 +296,10 @@ pub struct VoiceProtect {
 
 impl VoiceProtect {
     pub fn new(sample_rate: u32) -> Self {
+        Self::with_mic(sample_rate, 1)
+    }
+
+    pub fn with_mic(sample_rate: u32, _mic_number: u32) -> Self {
         Self {
             high_pass: Biquad::high_pass(
                 sample_rate as f32,
@@ -166,7 +316,7 @@ impl VoiceProtect {
         self.gate.gain()
     }
 
-    /// Processes a single mono sample through the high-pass and gate. Never allocates.
+    /// Processes a single mono sample through the high-pass and the gate. Never allocates.
     #[inline]
     pub fn process_sample(&mut self, x: f32, voiced: bool) -> f32 {
         let hp = self.high_pass.process(x);
@@ -223,10 +373,10 @@ mod tests {
     }
 
     #[test]
-    fn gate_drops_closed_mic_by_20_db_with_5_ms_attack_and_150_ms_release() {
+    fn gate_drops_closed_mic_by_10_db_with_5_ms_attack_and_300_ms_release() {
         let mut gate = VoiceGate::new(SR);
 
-        // 1. Closed mic on low room noise: attenuation is -20 dB (0.1).
+        // 1. Closed mic on low room noise: attenuation is -10 dB.
         let mut in_sq = 0.0f64;
         let mut out_sq = 0.0f64;
         for i in 0..ms_to_samples(100.0) {
@@ -237,11 +387,11 @@ mod tests {
         }
         let closed_db = 20.0 * (out_sq / in_sq).sqrt().log10();
         assert!(
-            (closed_db - -20.0).abs() < 0.2,
-            "closed gate attenuation was {closed_db:.2} dB, expected -20 dB"
+            (closed_db - -10.0).abs() < 0.2,
+            "closed gate attenuation was {closed_db:.2} dB, expected -10 dB"
         );
 
-        // 2. Attack: signal jumps to singing level (0.25). Gate opens from -20 dB to 0 dB in 5 ms.
+        // 2. Attack: signal jumps to singing level (0.25). Gate opens from -10 dB to 0 dB in 5 ms.
         let mut trigger_sample = None;
         let mut full_open_sample = None;
         for i in 0..ms_to_samples(30.0) {
@@ -263,10 +413,10 @@ mod tests {
             "gate attack took {attack_ms:.2} ms (expected 5 ms)"
         );
 
-        // 3. Release: signal drops to silence. Gate closes from 0 dB to -20 dB over 150 ms.
+        // 3. Release: signal drops to silence. Gate closes from 0 dB to -10 dB over 300 ms.
         let mut release_start = None;
         let mut full_closed = None;
-        for i in 0..ms_to_samples(300.0) {
+        for i in 0..ms_to_samples(600.0) {
             let _ = gate.process_sample(0.0, false);
             if release_start.is_none() && !gate.is_open() {
                 release_start = Some(i);
@@ -277,11 +427,11 @@ mod tests {
             }
         }
         let rel_start = release_start.expect("gate must start releasing on silence");
-        let rel_end = full_closed.expect("gate must reach -20 dB closed gain");
+        let rel_end = full_closed.expect("gate must reach -10 dB closed gain");
         let release_ms = (rel_end - rel_start) as f32 / SR as f32 * 1000.0;
         assert!(
-            (release_ms - 150.0).abs() <= 1.0,
-            "gate release took {release_ms:.2} ms (expected 150 ms)"
+            (release_ms - 300.0).abs() <= 1.0,
+            "gate release took {release_ms:.2} ms (expected 300 ms)"
         );
     }
 
@@ -310,15 +460,15 @@ mod tests {
             }
         }
 
-        // Gate must stay well above closed (-20 dB = 0.1); over a 40 ms gap of a 150 ms release it stays > -5 dB (> 0.56).
+        // Gate must stay well above closed (-10 dB); over a 40 ms gap of a 300 ms release it stays > -2 dB.
         let min_db = 20.0 * min_gain_during_phrase.log10();
         assert!(
-            min_gain_during_phrase > 0.5,
+            min_gain_during_phrase > 0.79,
             "gate closed too far during 40 ms consonant gaps: min gain {min_gain_during_phrase:.3} ({min_db:.1} dB)"
         );
 
-        // After the phrase ends (250 ms of silence), the gate closes cleanly to -20 dB.
-        for _ in 0..ms_to_samples(250.0) {
+        // After the phrase ends (400 ms of silence), the gate closes cleanly to -10 dB.
+        for _ in 0..ms_to_samples(400.0) {
             protect.process_sample(0.0, false);
         }
         assert!(

@@ -144,29 +144,15 @@ function EncoreNotes({ notes }: { notes: Note[] }) {
   );
 }
 
-/** The Settings View with Audio's Singers (doc-34) and Vocal splitting (doc-37) rows, their state held here as the
- * container would. */
-function SettingsWithAudioControls(props: SettingsViewProps) {
-  const [volume, setVolume] = useState(0.5);
+/** The Settings View with Audio's Vocal splitting row (doc-37), its state held here as the container would. */
+function SettingsWithVocalSplitting(props: SettingsViewProps) {
   const vocalSplitting = useVocalSplittingMock();
-  return (
-    <SettingsView
-      {...props}
-      singers={{
-        volume,
-        onChange: (v) => {
-          log('singers', v);
-          setVolume(v);
-        },
-      }}
-      vocalSplitting={props.vocalSplitting ?? vocalSplitting}
-    />
-  );
+  return <SettingsView {...props} vocalSplitting={props.vocalSplitting ?? vocalSplitting} />;
 }
 
 /** The Settings View with the app's toasts drawn, as the shell draws them. */
 function SettingsApproved(props: SettingsScenarioProps) {
-  return <SettingsWorkbench {...props} View={SettingsWithAudioControls} Notes={EncoreNotes} />;
+  return <SettingsWorkbench {...props} View={SettingsWithVocalSplitting} Notes={EncoreNotes} />;
 }
 
 /* Settings (bd-p2.30.5): the View and its container-side state, shown as the Approved entry with mock data. */

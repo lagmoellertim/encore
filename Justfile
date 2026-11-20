@@ -83,6 +83,11 @@ bundle *args:
     pnpm --filter encore-desktop tauri build {{args}}
 
 
+# Build the macOS app and pack it into the branded DMG at target/Encore.dmg (needs `pip install dmgbuild`)
+dmg:
+    pnpm --filter encore-desktop tauri build --bundles app
+    packaging/macos/make-dmg.sh target/release/bundle/macos/Encore.app target/Encore.dmg
+
 # Build the frontend bundle with TypeScript checking
 build-frontend:
     pnpm --filter encore-desktop build

@@ -60,6 +60,7 @@ import {
   ProcessedPitchFrame,
   LibraryFolderInfo,
   DeviceCalibrationResult,
+  LatencyCalibrationClickPlayedEvent,
   LatencyCalibrationClickEvent,
   LatencyCalibrationResultEvent,
   GetReadyPart,
@@ -959,6 +960,15 @@ export async function latencyCalibrateCancel(): Promise<void> {
   if (isTauri()) {
     await unwrap(commands.latencyCalibrateCancel());
   }
+}
+
+export function listenLatencyCalibrationClickPlayed(
+  handler: (event: LatencyCalibrationClickPlayedEvent) => void
+): Promise<() => void> {
+  if (isTauri()) {
+    return events.latencyCalibrationClickPlayed.listen((e) => handler(e.payload));
+  }
+  return Promise.resolve(() => {});
 }
 
 export function listenLatencyCalibrationClick(

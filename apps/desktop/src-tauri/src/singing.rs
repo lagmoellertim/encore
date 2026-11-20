@@ -128,15 +128,14 @@ impl SingSession {
         let mut slots = HashMap::new();
 
         for config in slot_configs {
-            let latency_ms = registry
+            let base_latency = registry
                 .get_mic_latency(config.mic_number)
                 .map(|lat| lat as f64)
                 .unwrap_or(45.0);
-
             let pipeline_config = PipelineConfig::for_difficulty(
                 config.difficulty,
                 config.part_index,
-                latency_ms,
+                base_latency,
             );
 
             let part = transposed_song

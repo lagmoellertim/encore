@@ -94,6 +94,17 @@ pub const LIMITER_CEILING: f32 = 0.891; // -1 dBFS
 pub const LIMITER_RELEASE_SECS: f32 = 0.080;
 pub const MAX_LOOKAHEAD_FRAMES: usize = 288; // 1.5 ms at 192 kHz
 
+/// Replaces a non-finite sample with silence. Used before the limiter and the voice path so that
+/// NaN or infinity never reaches the device or the limiter's gain state (bd-p2.36.12).
+#[inline]
+pub fn finite_or_zero(x: f32) -> f32 {
+    if x.is_finite() {
+        x
+    } else {
+        0.0
+    }
+}
+
 /// Lookahead peak limiter with bit-exact passthrough below -1 dBFS (0.891).
 /// Lookahead is 1.5 ms, delay line is preallocated for up to 192 kHz without callback allocations.
 /// Target gain is the minimum over the lookahead window of ceiling / max(|l|, |r|).
@@ -160,6 +171,9 @@ impl Limiter {
 
     #[inline]
     pub fn process_frame(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
+        // A non-finite input would sit in the delay line and poison the gain: treat it as silence.
+        let in_l = finite_or_zero(in_l);
+        let in_r = finite_or_zero(in_r);
         let l = self.lookahead_frames;
         if l == 0 {
             return (safety_clip(in_l), safety_clip(in_r));
@@ -301,6 +315,21 @@ pub fn volume_to_gain(volume: f32) -> f32 {
     volume.clamp(0.0, 1.0).powi(3)
 }
 
+/// Maximum linear voice bus gain: 0 dB, the voice at the song's level (doc-34 decision 6).
+/// Was +12 dB; capped 2026-11-20 when the howl protection was removed (bd-p2.36.14 rebuilds it and
+/// may raise this again).
+pub const VOICE_MAX_GAIN: f32 = 1.0;
+
+/// Maps a voice volume slider setting (0..=1) to linear voice bus gain (doc-34 decision 6).
+///
+/// The voice gain is `VOICE_MAX_GAIN * voice_volume^3`, the same taper as the music volume.
+/// 100% (1.0) is 0 dB (gain 1.0), 50% (0.5) is −18 dB (gain 0.125), and 0% is silent (0.0).
+#[inline]
+pub fn voice_volume_to_gain(volume: f32) -> f32 {
+    let v = volume.clamp(0.0, 1.0);
+    VOICE_MAX_GAIN * v.powi(3)
+}
+
 /// Second-order IIR biquad filter (Transposed Direct Form II, `f64` coefficients and state).
 /// Real-time safe: zero allocations, constant-time per sample. Used for the voice send high-pass
 /// and howl suppression notches (doc-35, component 5).
@@ -382,6 +411,36 @@ impl Biquad {
         }
     }
 
+    /// 2nd-order peaking EQ / parametric notch filter (RBJ Audio EQ Cookbook).
+    /// `gain_db` is the gain at `center_hz` (e.g. −12.0 dB).
+    pub fn peaking_eq(sample_rate: f32, center_hz: f32, q: f32, gain_db: f32) -> Self {
+        let sr = (sample_rate as f64).max(1.0);
+        let fc = (center_hz as f64).clamp(1.0, sr * 0.49);
+        let q = (q as f64).max(1e-4);
+        let a = 10.0f64.powf(gain_db as f64 / 40.0);
+        let w0 = std::f64::consts::TAU * fc / sr;
+        let cos_w0 = w0.cos();
+        let sin_w0 = w0.sin();
+        let alpha = sin_w0 / (2.0 * q);
+
+        let a0 = 1.0 + alpha / a;
+        let b0 = (1.0 + alpha * a) / a0;
+        let b1 = (-2.0 * cos_w0) / a0;
+        let b2 = (1.0 - alpha * a) / a0;
+        let a1 = (-2.0 * cos_w0) / a0;
+        let a2 = (1.0 - alpha / a) / a0;
+
+        Self {
+            b0,
+            b1,
+            b2,
+            a1,
+            a2,
+            z1: 0.0,
+            z2: 0.0,
+        }
+    }
+
     /// Clears internal filter state without changing coefficients.
     pub fn reset(&mut self) {
         self.z1 = 0.0;
@@ -404,6 +463,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn limiter_recovers_after_non_finite_input() {
+        let sr = 48_000u32;
+        let mut limiter = Limiter::new(sr);
+        for _ in 0..500 {
+            let (l, r) = limiter.process_frame(f32::NAN, f32::INFINITY);
+            assert!(l.is_finite() && r.is_finite(), "non-finite output from non-finite input");
+        }
+        let mut peak = 0.0f32;
+        for i in 0..sr as usize {
+            let s = 0.5 * (i as f32 * 2.0 * std::f32::consts::PI * 440.0 / sr as f32).sin();
+            let (l, r) = limiter.process_frame(s, s);
+            assert!(l.is_finite() && r.is_finite(), "limiter stayed poisoned after non-finite input");
+            peak = peak.max(l.abs()).max(r.abs());
+        }
+        assert!(peak > 0.45, "limiter did not recover: peak {peak}");
+    }
+
+    #[test]
     fn volume_to_gain_is_a_monotonic_perceptual_taper() {
         assert_eq!(volume_to_gain(0.0), 0.0);
         assert_eq!(volume_to_gain(1.0), 1.0);
@@ -416,6 +493,71 @@ mod tests {
             let (a, b) = (step as f32 / 10.0, (step + 1) as f32 / 10.0);
             assert!(db(b) - db(a) > 2.5, "{a} -> {b}");
         }
+    }
+
+    #[test]
+    fn voice_volume_to_gain_tops_out_at_0_db_with_cubic_taper() {
+        assert_eq!(voice_volume_to_gain(0.0), 0.0);
+        assert_eq!(voice_volume_to_gain(-0.5), 0.0);
+        assert_eq!(voice_volume_to_gain(1.5), VOICE_MAX_GAIN);
+
+        // 100% is 0 dB (gain 1.0)
+        assert_eq!(voice_volume_to_gain(1.0), 1.0);
+
+        // 50% is -18 dB (gain 0.125)
+        let g50 = voice_volume_to_gain(0.5);
+        assert_eq!(g50, 0.125);
+        let db50 = 20.0 * g50.log10();
+        assert!((db50 - -18.06).abs() < 0.01, "expected -18.06 dB, got {db50:.3} dB");
+
+        // 0% is silent
+        assert_eq!(voice_volume_to_gain(0.0), 0.0);
+    }
+
+    #[test]
+    fn peaking_eq_attenuates_center_frequency_by_specified_gain_db() {
+        let sr = 48_000.0f32;
+        let center = 1000.0f32;
+        let mut filter = Biquad::peaking_eq(sr, center, 30.0, -12.0);
+
+        // Measure response at center frequency (1000 Hz)
+        let total = 48_000;
+        let settle = total / 2;
+        let mut in_sq = 0.0f64;
+        let mut out_sq = 0.0f64;
+        for i in 0..total {
+            let t = i as f64 / sr as f64;
+            let s = (t * center as f64 * std::f64::consts::TAU).sin() as f32;
+            let y = filter.process(s);
+            if i >= settle {
+                in_sq += (s as f64) * (s as f64);
+                out_sq += (y as f64) * (y as f64);
+            }
+        }
+        let db_center = 20.0 * (out_sq / in_sq).sqrt().log10();
+        assert!(
+            (db_center - -12.0).abs() < 0.1,
+            "center frequency response was {db_center:.2} dB, expected -12 dB"
+        );
+
+        // Far away from center frequency (e.g. 200 Hz and 5000 Hz), gain should be ~0 dB
+        let measure_db = |freq: f32| -> f64 {
+            let mut f = Biquad::peaking_eq(sr, center, 30.0, -12.0);
+            let mut i_sq = 0.0f64;
+            let mut o_sq = 0.0f64;
+            for i in 0..total {
+                let t = i as f64 / sr as f64;
+                let s = (t * freq as f64 * std::f64::consts::TAU).sin() as f32;
+                let y = f.process(s);
+                if i >= settle {
+                    i_sq += (s as f64) * (s as f64);
+                    o_sq += (y as f64) * (y as f64);
+                }
+            }
+            20.0 * (o_sq / i_sq).sqrt().log10()
+        };
+        assert!(measure_db(200.0).abs() < 0.1, "passband should be 0 dB");
+        assert!(measure_db(5000.0).abs() < 0.1, "passband should be 0 dB");
     }
 
     #[test]

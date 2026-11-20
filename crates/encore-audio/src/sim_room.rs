@@ -22,6 +22,9 @@ pub const SILENT_COUPLING_DB: f32 = -100.0;
 
 const SONG_RING_LEN: usize = 1 << 17;
 
+/// Song samples a reader starts behind the newest, so its first interpolation points exist.
+const SONG_READER_CUSHION: usize = 48;
+
 /// Mono copy of the engine's master output, filled by the engine's render path. `written` counts
 /// every sample ever pushed, so readers can follow it at their own rate.
 struct SongRing {
@@ -40,7 +43,7 @@ static SONG_RING: parking_lot::Mutex<SongRing> = parking_lot::Mutex::new(SongRin
     rate: 48_000,
 });
 
-#[cfg(test)]
+#[cfg(any(debug_assertions, test))]
 thread_local! {
     /// A song ring private to the test thread, so tests cannot see the engine or each other.
     static TEST_RING: std::cell::RefCell<Option<&'static parking_lot::Mutex<SongRing>>> =
@@ -48,7 +51,7 @@ thread_local! {
 }
 
 /// Gives the calling test its own song ring. Call first in a test that uses the song.
-#[cfg(test)]
+#[cfg(any(debug_assertions, test))]
 pub fn use_test_ring() {
     let ring: &'static parking_lot::Mutex<SongRing> = Box::leak(Box::new(parking_lot::Mutex::new(SongRing {
         buf: [0.0; SONG_RING_LEN],
@@ -60,7 +63,7 @@ pub fn use_test_ring() {
 
 /// The ring the calling thread reads and writes: its test ring, or the global one once a room is on.
 fn song_ring() -> Option<&'static parking_lot::Mutex<SongRing>> {
-    #[cfg(test)]
+    #[cfg(any(debug_assertions, test))]
     if let Some(ring) = TEST_RING.with(|c| *c.borrow()) {
         return Some(ring);
     }
@@ -97,8 +100,9 @@ pub struct SongReader {
 }
 
 impl SongReader {
-    /// Starts at the current end of the song, for a mic at `out_rate`. Called at setup, not per chunk.
-    pub fn new(out_rate: u32) -> Self {
+    /// Starts at the current end of the song, for a mic at `out_rate` with clock drift `drift_ppm`.
+    /// Called at setup, not per chunk.
+    pub fn new(out_rate: u32, drift_ppm: f64) -> Self {
         // One sample ahead, so the first interpolation point is never before the song starts.
         let (written, rate) = match song_ring() {
             Some(ring_lock) => {
@@ -107,9 +111,10 @@ impl SongReader {
             }
             None => (0, 48_000),
         };
+        let drift_factor = 1.0 + (drift_ppm * 1e-6);
         Self {
-            next: written as f64 + 1.0,
-            step: rate as f64 / out_rate as f64,
+            next: (written as f64 - SONG_READER_CUSHION as f64).max(1.0),
+            step: (rate as f64 / out_rate as f64) / drift_factor,
         }
     }
 
@@ -153,6 +158,8 @@ impl SongReader {
 pub struct RoomConfig {
     pub coupling_db: f32,
     pub delay_ms: f32,
+    pub tail_ms: f32,
+    pub drift_ppm: f64,
     pub ir_path: Option<String>,
 }
 
@@ -162,40 +169,53 @@ impl RoomConfig {
         Self::from_settings(
             std::env::var("ENCORE_SIM_ROOM_COUPLING_DB").ok().as_deref(),
             std::env::var("ENCORE_SIM_ROOM_DELAY_MS").ok().as_deref(),
+            std::env::var("ENCORE_SIM_ROOM_TAIL_MS").ok().as_deref(),
+            std::env::var("ENCORE_SIM_ROOM_DRIFT_PPM").ok().as_deref(),
             std::env::var("ENCORE_SIM_ROOM_IR").ok().as_deref(),
         )
     }
 
     /// Builds the room from raw settings (as the environment gives them). None when all are unset,
     /// or when the coupling is at or below `SILENT_COUPLING_DB`.
-    pub fn from_settings(coupling: Option<&str>, delay: Option<&str>, ir: Option<&str>) -> Option<Self> {
+    pub fn from_settings(
+        coupling: Option<&str>,
+        delay: Option<&str>,
+        tail: Option<&str>,
+        drift: Option<&str>,
+        ir: Option<&str>,
+    ) -> Option<Self> {
         let ir = ir.filter(|s| !s.is_empty());
-        if coupling.is_none() && delay.is_none() && ir.is_none() {
+        if coupling.is_none() && delay.is_none() && tail.is_none() && drift.is_none() && ir.is_none() {
             return None;
         }
         let coupling_db: f32 = coupling.and_then(|s| s.parse().ok()).unwrap_or(-20.0);
         let delay_ms: f32 = delay.and_then(|s| s.parse().ok()).unwrap_or(40.0);
+        let tail_ms: f32 = tail.and_then(|s| s.parse().ok()).unwrap_or(150.0);
+        let drift_ppm: f64 = drift.and_then(|s| s.parse().ok()).unwrap_or(0.0);
         if coupling_db <= SILENT_COUPLING_DB {
             return None;
         }
         Some(Self {
             coupling_db,
             delay_ms: delay_ms.max(0.0),
+            tail_ms: tail_ms.max(1.0),
+            drift_ppm,
             ir_path: ir.map(str::to_string),
         })
     }
 }
 
-/// Synthetic 150 ms decaying room: a direct tap of 1.0 at 0 and smaller decaying reflections.
-pub fn synthetic_ir(sample_rate: u32) -> Vec<f32> {
-    let len = (0.150 * sample_rate as f32).round() as usize;
+/// Synthetic decaying room: a direct tap of 1.0 at 0 and smaller decaying reflections over `tail_ms`.
+pub fn synthetic_ir(sample_rate: u32, tail_ms: f32) -> Vec<f32> {
+    let len = ((tail_ms / 1000.0) * sample_rate as f32).round() as usize;
     let mut seed: u32 = 0x1234_5678;
     let mut ir = vec![0.0f32; len.max(1)];
+    let scale = (20.0 / len.max(1) as f32).sqrt().min(0.3);
     for (n, tap) in ir.iter_mut().enumerate().skip(1) {
         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         let noise = (seed >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0;
         let t = n as f32 / len as f32;
-        *tap = 0.3 * noise * (-6.9 * t).exp();
+        *tap = scale * noise * (-6.9 * t).exp();
     }
     ir[0] = 1.0;
     ir
@@ -226,6 +246,7 @@ pub fn load_ir(path: &str, sample_rate: u32) -> anyhow::Result<Vec<f32>> {
 /// Works at the fake mic's sample rate; the song is read in at that rate by `SongReader`.
 pub struct SimRoom {
     gain: f32,
+    delay_ms: f32,
     reader: SongReader,
     delay: Vec<f32>,
     delay_pos: usize,
@@ -241,11 +262,15 @@ pub struct SimRoom {
 }
 
 impl SimRoom {
+    pub fn delay_ms(&self) -> f32 {
+        self.delay_ms
+    }
+
     /// Builds the room for a fake mic at `sample_rate`. Allocates here, never while processing.
     pub fn new(config: &RoomConfig, sample_rate: u32) -> anyhow::Result<Self> {
         let ir = match &config.ir_path {
             Some(path) => load_ir(path, sample_rate)?,
-            None => synthetic_ir(sample_rate),
+            None => synthetic_ir(sample_rate, config.tail_ms),
         };
         let fft_len = (BLOCK + ir.len() - 1).next_power_of_two();
         let hist_len = fft_len - BLOCK;
@@ -264,7 +289,8 @@ impl SimRoom {
         let delay_len = (config.delay_ms as f64 * sample_rate as f64 / 1000.0).round() as usize;
         Ok(Self {
             gain: 10f32.powf(config.coupling_db / 20.0),
-            reader: SongReader::new(sample_rate),
+            delay_ms: config.delay_ms,
+            reader: SongReader::new(sample_rate, config.drift_ppm),
             delay: vec![0.0; delay_len],
             delay_pos: 0,
             fft_len,
@@ -387,7 +413,7 @@ mod tests {
     fn click_arrives_at_delay_and_coupling_level() {
         let sr = 48_000;
         for (delay_ms, coupling_db) in [(40.0f32, -6.0f32), (12.5, -20.0), (80.0, 0.0)] {
-            let config = RoomConfig { coupling_db, delay_ms, ir_path: None };
+            let config = RoomConfig { coupling_db, delay_ms, tail_ms: 150.0, drift_ppm: 0.0, ir_path: None };
             let (idx, peak) = run_click(&config, sr, 0.4);
             let at_ms = idx as f32 * 1000.0 / sr as f32;
             assert!((at_ms - delay_ms).abs() <= 1.0, "click at {at_ms} ms, expected {delay_ms} ms");
@@ -399,7 +425,7 @@ mod tests {
     #[test]
     fn click_at_48k_arrives_at_delay_in_44k_mic() {
         use_test_ring();
-        let config = RoomConfig { coupling_db: 0.0, delay_ms: 40.0, ir_path: None };
+        let config = RoomConfig { coupling_db: 0.0, delay_ms: 40.0, tail_ms: 150.0, drift_ppm: 0.0, ir_path: None };
         let mut room = SimRoom::new(&config, 44_100).expect("room");
         // 10 ms of silence, then a click at 48 kHz: it should be heard at 10 ms + 40 ms = 50 ms.
         push_song_output(&vec![0.0f32; 2 * 480], 2, 48_000);
@@ -422,9 +448,9 @@ mod tests {
     #[test]
     fn convolution_matches_direct_form() {
         let sr = 48_000;
-        let config = RoomConfig { coupling_db: 0.0, delay_ms: 0.0, ir_path: None };
+        let config = RoomConfig { coupling_db: 0.0, delay_ms: 0.0, tail_ms: 150.0, drift_ppm: 0.0, ir_path: None };
         let mut room = SimRoom::new(&config, sr).expect("room");
-        let ir = synthetic_ir(sr);
+        let ir = synthetic_ir(sr, 150.0);
         let song: Vec<f32> = (0..2000).map(|i| ((i * 37 % 101) as f32 / 50.0) - 1.0).collect();
         let mut voice = vec![0.0f32; song.len()];
         for start in (0..song.len()).step_by(BLOCK) {
@@ -439,10 +465,12 @@ mod tests {
 
     #[test]
     fn silent_coupling_means_no_room() {
-        assert!(RoomConfig::from_settings(None, None, None).is_none());
-        assert!(RoomConfig::from_settings(Some("-100"), Some("40"), None).is_none());
-        assert!(RoomConfig::from_settings(Some("-120"), None, None).is_none());
-        let audible = RoomConfig::from_settings(Some("-99.5"), Some("40"), None).expect("audible room");
+        assert!(RoomConfig::from_settings(None, None, None, None, None).is_none());
+        assert!(RoomConfig::from_settings(Some("-100"), Some("40"), None, None, None).is_none());
+        assert!(RoomConfig::from_settings(Some("-120"), None, None, None, None).is_none());
+        let audible = RoomConfig::from_settings(Some("-99.5"), Some("40"), None, None, None).expect("audible room");
         assert_eq!(audible.delay_ms, 40.0);
+        assert_eq!(audible.tail_ms, 150.0);
+        assert_eq!(audible.drift_ppm, 0.0);
     }
 }

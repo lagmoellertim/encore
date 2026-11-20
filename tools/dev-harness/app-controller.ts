@@ -395,6 +395,8 @@ export class AppController {
         const room = mergedOptions.room;
         if (room.coupling_db !== undefined) env.ENCORE_SIM_ROOM_COUPLING_DB = String(room.coupling_db);
         if (room.delay_ms !== undefined) env.ENCORE_SIM_ROOM_DELAY_MS = String(room.delay_ms);
+        if (room.tail_ms !== undefined) env.ENCORE_SIM_ROOM_TAIL_MS = String(room.tail_ms);
+        if (room.drift_ppm !== undefined) env.ENCORE_SIM_ROOM_DRIFT_PPM = String(room.drift_ppm);
         if (room.ir) env.ENCORE_SIM_ROOM_IR = path.resolve(room.ir);
       }
 

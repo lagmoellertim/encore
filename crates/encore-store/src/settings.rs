@@ -115,7 +115,7 @@ impl Default for Settings {
             line_ratings: true,
             music_volume: 1.0,
             guide_vocal_volume: 0.5,
-            voice_volume: 0.0,
+            voice_volume: 0.5,
             lane_mode: LaneMode::Part,
             window_mode: WindowMode::Windowed,
             stems_model: None,

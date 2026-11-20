@@ -1,3 +1,4 @@
+import { ECHO_LIKELY_MS } from './MicPageView';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Overlay,
@@ -268,9 +269,17 @@ export function CalibrateLatencyView({
                 {step === 'results' && (
                   <>
                     {devResult?.good ? (
-                      <div className="ml-auto flex items-center gap-2.5 text-[#2fbf8f] font-extrabold text-[23px]">
-                        <Icon name="check" size={26} strokeWidth={2.6} />
-                        <span>{devResult.median_ms} ms · Looks good</span>
+                      <div className="ml-auto flex flex-col items-end gap-1">
+                        <div className="flex items-center gap-2.5 text-[#2fbf8f] font-extrabold text-[23px]">
+                          <Icon name="check" size={26} strokeWidth={2.6} />
+                          <span>{devResult.median_ms} ms · Looks good</span>
+                        </div>
+                        {/* The measurement is fine, but singers on this interface will hear themselves late. */}
+                        {(devResult.median_ms ?? 0) > ECHO_LIKELY_MS && (
+                          <span className="text-[19px] font-medium text-[var(--enc-text-3)]">
+                            Echo likely through the speakers
+                          </span>
+                        )}
                       </div>
                     ) : (
                       <div className="ml-auto text-[#ffc23d] font-bold text-[19px] max-w-[420px] text-right leading-tight">

@@ -105,6 +105,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::mics::MicPitchEvent,
             crate::mics::MicLevelsEvent,
             crate::mics::MicsChangedEvent,
+            crate::calibration::LatencyCalibrationClickPlayedEvent,
             crate::calibration::LatencyCalibrationClickEvent,
             crate::calibration::LatencyCalibrationResultEvent,
             crate::singing::SingFrameEvent,

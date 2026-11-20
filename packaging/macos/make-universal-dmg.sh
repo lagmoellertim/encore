@@ -4,10 +4,11 @@
 # This is what `tauri build --target universal-apple-darwin` does, without
 # compiling both architectures a third time: every Mach-O file in the bundle
 # (the app binary and the ffmpeg sidecar) is merged with lipo, the app is
-# re-signed, and the result is packed into a DMG with an Applications link.
+# re-signed, and the result is packed into a DMG (background + Applications link).
 #
 # Usage: make-universal-dmg.sh <arm64 Encore.app> <x64 Encore.app> <out.dmg>
-# Env:   SIGN_IDENTITY  codesign identity (default "-", ad-hoc, as tauri.conf.json)
+# Env:   DMGBUILD       dmgbuild command, see make-dmg.sh
+#        SIGN_IDENTITY  codesign identity (default "-", ad-hoc, as tauri.conf.json)
 set -euo pipefail
 
 if [[ $# -ne 3 ]]; then
@@ -61,8 +62,4 @@ for rel in "${merged[@]}"; do
   echo "universal: $rel ($(lipo -archs "$APP/$rel"))"
 done
 
-ln -s /Applications "$ROOT/Applications"
-volname=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$APP/Contents/Info.plist")
-rm -f "$OUT_DMG"
-hdiutil create -quiet -volname "$volname" -srcfolder "$ROOT" -fs HFS+ -format UDZO "$OUT_DMG"
-echo "wrote $OUT_DMG"
+"$(dirname "$0")/make-dmg.sh" "$APP" "$OUT_DMG"

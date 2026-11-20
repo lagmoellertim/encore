@@ -9,6 +9,14 @@ use std::time::{Duration, Instant};
 use tauri::AppHandle;
 use tauri_specta::Event;
 
+/// Sent the moment a click goes out to the speakers, so the beat indicator moves with the sound.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[tauri_specta(event_name = "latency_calibration_click_played")]
+pub struct LatencyCalibrationClickPlayedEvent {
+    pub click_index: u32,
+}
+
+/// Sent after a click's 600 ms listening window: which interfaces heard it.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "latency_calibration_click")]
 pub struct LatencyCalibrationClickEvent {
@@ -269,6 +277,10 @@ impl CalibrationManager {
                 // Volume is music_volume, and at least 50%
                 let vol = audio_engine.music_gain().max(0.5);
                 let out_time = audio_engine.play_calibration_click(click_idx, vol);
+                let _ = (LatencyCalibrationClickPlayedEvent {
+                    click_index: click_idx as u32,
+                })
+                .emit(&app);
 
                 // Update trackers with current click
                 for tracker in trackers.values() {

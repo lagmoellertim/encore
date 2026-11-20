@@ -999,6 +999,11 @@ impl MicRegistry {
                     None
                 },
                 voice_active,
+                self.audio_engine
+                    .read()
+                    .as_ref()
+                    .map(|e| e.output_level())
+                    .unwrap_or_else(|| std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0))),
             );
 
             match stream_res {

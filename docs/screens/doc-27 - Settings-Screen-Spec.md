@@ -106,7 +106,7 @@ There is no primary (lime) action on this screen: every change applies at once a
 | Input | Opening row: "Scarlett 18i20 · Input 3" on the right | Opens the input chooser as "Change input", on this mic's interface and input | `mic_set_input` |
 | Color | `MicColorGrid` | 12 mic colors in a small grid; colors other mics use are darkened and can't be picked | `mic_set_color` |
 | Input level | `Slider` | 10 %–200 %, steps of 10, 100 % = unchanged | `mic_set_gain` (gain 0.1–2.0). Also sets how loud this mic is through the speakers (doc-34) |
-| Latency | `Stepper`, with "Calibrated" or "Not calibrated" in `--ink-muted` left of it | 0–300 ms, steps of 5 | `device_set_latency`. Set by Calibrate latency; the stepper is for fine-tuning. Help: "Set by Calibrate latency. Change it only if your singing still shows up early or late. Shared by every mic on USB Audio Device (2)." |
+| Latency | `Stepper`, with "Calibrated" or "Not calibrated" in `--ink-muted` left of it. When the calibrated latency is above 40 ms (`ECHO_LIKELY_MS`), it reads "Calibrated · Echo likely" in the brighter `--enc-text-2` instead (product owner, 2026-11-20): the singer would hear themselves late through the speakers. The mic is still heard and still scores; it is only a hint | 0–300 ms, steps of 5 | `device_set_latency`. Set by Calibrate latency; the stepper is for fine-tuning. Help: "Set by Calibrate latency. Change it only if your singing still shows up early or late. Shared by every mic on USB Audio Device (2)." With "Echo likely", the help starts with: "At 65 ms you'll hear yourself late through the speakers, like an echo. A wired mic or a faster output is quicker; turning Singers down helps too." |
 | Remove mic | Action row | — | Confirm dialog, then `mic_remove` |
 
 While the page is open its mic's level is live; the mic page and the Mics list are the only places in Settings that listen (shell rule: mics open only on listening screens).
@@ -145,9 +145,9 @@ With no free inputs anywhere: "No free inputs. Plug in a mic, then try again." a
 **Calibrate latency** (`Overlay`, 1120 px wide). Measures every interface's delay in one go, so singing lines up with what people hear. Every connected mic takes part; mics on the same interface share one result, because latency is per device.
 
 1. **Prepare.** Title "Calibrate latency". Line: "Hold every mic close to a speaker. The app plays 8 clicks, which takes about 10 seconds." One row per interface in use: its name, its mics' `MicTag`s, and a live `MicLevel` of its loudest mic, so people can see the mics hear the room. Primary `Button` **Start**, focused. B closes.
-2. **Measuring.** The app plays 8 clicks, 0.6 s apart, at the music volume (at least 50 %). A beat indicator shows the 8 clicks; each interface row fills a dot for every click its mics heard. B cancels and nothing changes.
+2. **Measuring.** The app plays 8 clicks, 0.6 s apart, at the music volume (at least 50 %). A beat indicator shows the 8 clicks: its dot fills and pulses the moment each click plays (event `latency_calibration_click_played`); each interface row fills a dot for every click its mics heard, 600 ms later (`latency_calibration_click`). B cancels and nothing changes.
 3. **Results.** One row per interface:
-   - Heard 6 or more clicks, spread up to 15 ms: "42 ms" and "Looks good", with a `success` check.
+   - Heard 6 or more clicks, spread up to 15 ms: "42 ms" and "Looks good", with a `success` check. Above 40 ms (`ECHO_LIKELY_MS`), a second, quieter line in `--enc-text-3` under it says "Echo likely through the speakers" (product owner, 2026-11-20): the measurement is fine, but singers on that interface will hear themselves late. Same rule as the mic page's Latency row.
    - Heard fewer than 6, or spread more: "Didn't hear the clicks clearly. Move the mic closer to the speaker." in `--warn`, and the old value stays.
    Buttons: **Save** (primary, focused when anything was measured; saves every good result with `device_set_latency` and marks it calibrated) and **Try again**. B closes without saving.
 
@@ -241,7 +241,7 @@ New components needed:
 
 | Change | Why |
 | --- | --- |
-| Latency calibration: `latency_calibrate_start` plays 8 clicks on the output and listens on every connected mic; events `latency_calibration_click` (click index, devices that heard it) and `latency_calibration_result` (per device: median ms, clicks heard, spread); `latency_calibrate_cancel` | Calibrate latency. Measured in Rust from the output timestamps of the clicks, not in the frontend |
+| Latency calibration: `latency_calibrate_start` plays 8 clicks on the output and listens on every connected mic; events `latency_calibration_click_played` (click index, the moment it plays), `latency_calibration_click` (click index, devices that heard it) and `latency_calibration_result` (per device: median ms, clicks heard, spread); `latency_calibrate_cancel` | Calibrate latency. Measured in Rust from the output timestamps of the clicks, not in the frontend |
 | A per-device `calibrated` flag, set when a calibration result is saved, and returned with `mics_list` | "Calibrated" / "Not calibrated" on the mic page |
 | `add_library_folder` refuses a folder that's already in the list | Add folder |
 | `mic_set_input(number, device_id, channel)`: moves a mic to another input, keeping its number, color and gain; refuses an input another mic uses | Change input. Today only remove-and-add can do it, which loses the number and color |

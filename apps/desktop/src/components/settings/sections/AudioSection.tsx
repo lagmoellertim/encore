@@ -5,14 +5,15 @@ import type { SingersControl } from '../useSettingsFocus';
 
 export interface AudioSectionProps {
   settings: FullSettings;
-  /** Adds the Singers row between Music volume and UI sounds when given (prototype idea "Singers", bd-p2.36.2). */
-  singers?: SingersControl;
+  /** How loud the mics play through the speakers (doc-34). */
+  singers: SingersControl;
   /** Adds the Vocal splitting row after UI sounds when given (doc-37). */
   vocalSplittingSubtitle?: string;
   onOpenVocalSplitting?: () => void;
   focusedRow: number;
   adjustingRow?: number;
   onFocusRow: (index: number) => void;
+  onEditRow?: (index: number) => void;
   onSave: (patch: { music_volume?: number; ui_sfx_volume?: number }) => Promise<void>;
 }
 
@@ -24,12 +25,13 @@ export function AudioSection({
   focusedRow,
   adjustingRow = -1,
   onFocusRow,
+  onEditRow,
   onSave,
 }: AudioSectionProps) {
   const musicVal = Math.round(settings.music_volume * 100);
   const uiVal = Math.round(settings.ui_sfx_volume * 100);
-  const singersRow = singers ? 1 : -1;
-  const uiRow = singers ? 2 : 1;
+  const singersRow = 1;
+  const uiRow = 2;
   const vocalSplittingRow = vocalSplittingSubtitle !== undefined ? uiRow + 1 : -1;
 
   const handleMusicChange = (val: number) => {
@@ -47,6 +49,7 @@ export function AudioSection({
         focused={focusedRow === 0}
         adjusting={adjustingRow === 0}
         onFocus={() => onFocusRow(0)}
+        onClick={() => onEditRow?.(0)}
       >
         <Slider
           value={musicVal}
@@ -61,32 +64,32 @@ export function AudioSection({
         />
       </SettingRow>
 
-      {singers ? (
-        <SettingRow
+      <SettingRow
+        label="Singers"
+        focused={focusedRow === singersRow}
+        adjusting={adjustingRow === singersRow}
+        onFocus={() => onFocusRow(singersRow)}
+        onClick={() => onEditRow?.(singersRow)}
+      >
+        <Slider
+          value={Math.round(singers.volume * 100)}
+          min={0}
+          max={100}
+          step={10}
           label="Singers"
           focused={focusedRow === singersRow}
           adjusting={adjustingRow === singersRow}
-          onFocus={() => onFocusRow(singersRow)}
-        >
-          <Slider
-            value={Math.round(singers.volume * 100)}
-            min={0}
-            max={100}
-            step={10}
-            label="Singers"
-            focused={focusedRow === singersRow}
-            adjusting={adjustingRow === singersRow}
-            format={(v) => (v === 0 ? 'Off' : `${v}%`)}
-            onChange={(v) => singers.onChange(v / 100)}
-          />
-        </SettingRow>
-      ) : null}
+          format={(v) => (v === 0 ? 'Off' : `${v}%`)}
+          onChange={(v) => singers.onChange(v / 100)}
+        />
+      </SettingRow>
 
       <SettingRow
         label="UI sounds"
         focused={focusedRow === uiRow}
         adjusting={adjustingRow === uiRow}
         onFocus={() => onFocusRow(uiRow)}
+        onClick={() => onEditRow?.(uiRow)}
       >
         <Slider
           value={uiVal}

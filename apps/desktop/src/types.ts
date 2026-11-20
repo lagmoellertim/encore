@@ -64,6 +64,7 @@ export type {
   WindowMode,
   DeviceCalibrationResult,
   LatencyCalibrationClickEvent,
+  LatencyCalibrationClickPlayedEvent,
   LatencyCalibrationResultEvent,
   GetReadyPart,
   GetReadySetup,

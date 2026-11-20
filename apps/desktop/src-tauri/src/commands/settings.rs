@@ -37,7 +37,7 @@ pub async fn settings_update(
         state.audio_engine.set_music_gain(encore_audio::volume_to_gain(vol));
     }
     if let Some(vol) = patch.voice_volume {
-        state.audio_engine.set_voice_gain(encore_audio::volume_to_gain(vol));
+        state.audio_engine.set_voice_gain(encore_audio::voice_volume_to_gain(vol));
     }
     if let Some(mode) = patch.window_mode {
         crate::window::apply_window_mode(&app, mode);
