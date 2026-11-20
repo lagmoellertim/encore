@@ -1518,16 +1518,30 @@ pub struct OutgoingSource {
     pub session: Option<Arc<SongSession>>,
     pub ramp: crate::dsp::Ramp,
     pub is_equal_power: bool,
+    /// The source is the same audio as the one fading in (a live split moving between the full mix
+    /// and the stems): it fades out as `1 - sin`, the complement of the incoming `sin`, so the two
+    /// add up to one level all the way. (Equal power would bump by 3 dB.) Needs `is_equal_power`.
+    pub complement: bool,
     pub initial_gain: f32,
     pub position: OutgoingPosition,
     pub vocal_gain: f32,
+}
+
+#[inline]
+fn outgoing_weight(t: f32, complement: bool) -> f32 {
+    let x = t * std::f32::consts::FRAC_PI_2;
+    if complement {
+        1.0 - x.sin()
+    } else {
+        x.cos()
+    }
 }
 
 impl OutgoingSource {
     pub fn current_gain(&self) -> f32 {
         if self.is_equal_power {
             let t = self.ramp.value();
-            self.initial_gain * (t * std::f32::consts::FRAC_PI_2).cos()
+            self.initial_gain * outgoing_weight(t, self.complement)
         } else {
             self.ramp.value()
         }
@@ -1536,7 +1550,7 @@ impl OutgoingSource {
     pub fn next_gain(&mut self) -> f32 {
         if self.is_equal_power {
             let t = self.ramp.next();
-            self.initial_gain * (t * std::f32::consts::FRAC_PI_2).cos()
+            self.initial_gain * outgoing_weight(t, self.complement)
         } else {
             self.ramp.next()
         }
@@ -2140,6 +2154,7 @@ impl EngineInner {
                             session: Some(Arc::clone(outgoing)),
                             ramp: outgoing_ramp,
                             is_equal_power: false,
+                            complement: false,
                             initial_gain: actual_gain,
                             position: OutgoingPosition::Independent(cur_pos),
                             vocal_gain,
@@ -2220,6 +2235,7 @@ impl EngineInner {
                                     session: Some(Arc::clone(outgoing)),
                                     ramp,
                                     is_equal_power,
+                                    complement: false,
                                     initial_gain: actual_gain,
                                     position: OutgoingPosition::FollowsPlayhead,
                                     vocal_gain,
@@ -2282,6 +2298,7 @@ impl EngineInner {
                                 session: Some(Arc::clone(outgoing)),
                                 ramp: outgoing_ramp,
                                 is_equal_power: false,
+                                complement: false,
                                 initial_gain: actual_gain,
                                 position: OutgoingPosition::Independent(old_pos),
                                 vocal_gain,
@@ -2474,13 +2491,15 @@ impl EngineInner {
                 } else {
                     // 50 ms equal-power crossfade at the playhead.
                     let fade_frames = ms_to_frames(50.0, out_sample_rate);
-                    let mut outgoing_ramp = crate::dsp::Ramp::new(1.0);
-                    outgoing_ramp.set_target(0.0, fade_frames);
+                    // The fade's progress runs 0 to 1, as for a key change (the weight is derived from it).
+                    let mut outgoing_ramp = crate::dsp::Ramp::new(0.0);
+                    outgoing_ramp.set_target(1.0, fade_frames);
                     let v_gain = f32::from_bits(s.vocal_gain.load(Ordering::Relaxed));
                     let outgoing = OutgoingSource {
                         session: Some(Arc::clone(&s)),
                         ramp: outgoing_ramp,
                         is_equal_power: true,
+                        complement: true,
                         initial_gain: 1.0,
                         position: OutgoingPosition::FollowsPlayhead,
                         vocal_gain: v_gain,
