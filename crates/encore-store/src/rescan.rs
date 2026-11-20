@@ -45,6 +45,22 @@ pub struct ParsedSongData {
     pub sort_artist: String,
 }
 
+/// How long before the first note a fallback preview starts, so it opens on the singing, not only the intro.
+const PREVIEW_LEAD_IN_MS: f64 = 3000.0;
+
+/// Where the library preview starts: the song's #PREVIEW (seconds) if it has one, else a short lead-in before the
+/// first note.
+fn preview_start_ms(song: &Song) -> Option<f64> {
+    if let Some(sec) = song.header.preview {
+        return Some((sec * 1000.0).max(0.0));
+    }
+    song.lines()
+        .flat_map(|l| l.notes.iter())
+        .map(|n| n.start_ms)
+        .fold(None, |min: Option<f64>, t| Some(min.map_or(t, |m| m.min(t))))
+        .map(|t| (t - PREVIEW_LEAD_IN_MS).max(0.0))
+}
+
 impl ParsedSongData {
     pub fn from_core_song(
         song: &Song,
@@ -103,7 +119,7 @@ impl ParsedSongData {
             has_video: video_path.is_some() || song.header.video.is_some(),
             has_golden,
             has_vocals_stem: song.header.vocals.is_some(),
-            preview_start_ms: song.header.start,
+            preview_start_ms: preview_start_ms(song),
             cover_path,
             audio_path,
             video_path,
@@ -219,7 +235,11 @@ where
     // 3. Process files matching existing paths
     for sf in scanned_files {
         if let Some(existing) = existing_by_path.remove(&sf.path) {
-            if existing.txt_mtime == sf.mtime && existing.status != SongStatus::Missing {
+            // A song with no stored preview start is parsed again, so one scanned before the lead-in fallback gets one.
+            if existing.txt_mtime == sf.mtime
+                && existing.status != SongStatus::Missing
+                && existing.preview_start_ms.is_some()
+            {
                 // Rule 1: Unchanged
                 result.unchanged += 1;
                 result.actions.push(RescanAction::Unchanged {
@@ -578,7 +598,7 @@ mod tests {
             has_video: false,
             has_golden: false,
             has_vocals_stem: false,
-            preview_start_ms: None,
+            preview_start_ms: Some(0.0),
             cover_path: None,
             audio_path: "/f/a.mp3".to_string(),
             video_path: None,

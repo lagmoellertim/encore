@@ -998,11 +998,12 @@ pub fn open_preview_stream<P: AsRef<Path>>(
         .make(&track.codec_params, &DecoderOptions::default())
         .with_context(|| "Failed to create audio decoder")?;
 
-    // A coarse seek lands at or before the start: decode and drop the frames in between.
+    // An accurate seek: a coarse one on an mp3 lands up to a second off (its Xing table is approximate), which puts
+    // the preview out of step with the notes. It lands at or before the start: decode and drop the frames in between.
     let (start_frame, mut frames_to_skip) = if start_ms > 0.0 {
         let seeked = format
             .seek(
-                SeekMode::Coarse,
+                SeekMode::Accurate,
                 SeekTo::Time {
                     time: Time::from(start_ms / 1000.0),
                     track_id: Some(track_id),
