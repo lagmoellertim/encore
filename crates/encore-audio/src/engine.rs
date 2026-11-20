@@ -2687,7 +2687,10 @@ impl EngineInner {
                 }
             }
 
-            let (out_l, out_r) = mixer.limiter.process_frame(mix_l, mix_r);
+            // Non-finite samples become silence before the limiter (bd-p2.36.12).
+            let (out_l, out_r) = mixer
+                .limiter
+                .process_frame(crate::dsp::finite_or_zero(mix_l), crate::dsp::finite_or_zero(mix_r));
             data[i * 2] = out_l;
             data[i * 2 + 1] = out_r;
         }
