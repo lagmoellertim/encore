@@ -71,8 +71,13 @@
   color: var(--ink-sung); -webkit-text-stroke: 0.05em rgba(20, 17, 15, 0.5); paint-order: stroke fill; text-shadow: none;
 }
 .encs-next {
-  margin: 0; white-space: pre; max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: center;
-  font-weight: 600; line-height: 1.25; color: var(--enc-text-4); filter: drop-shadow(0 1px 10px rgba(20, 17, 15, 0.8));
+  /* overflow:hidden (for the ellipsis) clips anything painted outside the box, so the shadow gets padding to live in
+     (cancelled by the negative margin) and is a text-shadow, not a filter, which would be cut at the box edge. */
+  box-sizing: content-box; margin: -0.5em -0.75em; padding: 0.5em 0.75em; white-space: pre; max-width: 100%; overflow: hidden;
+  text-overflow: ellipsis; text-align: center;
+  font-weight: 600; line-height: 1.25; color: var(--enc-text-2);
+  -webkit-text-stroke: 0.04em rgba(20, 17, 15, 0.5); paint-order: stroke fill;
+  text-shadow: 0 0.04em 0.1em rgba(20, 17, 15, 0.7), 0 0.06em 0.45em rgba(20, 17, 15, 0.6);
 }
 /* Lead-in: three dots before a line after a rest, going out one per second */
 .encs-leadin { display: inline-flex; gap: 0.18em; margin-right: 0.4em; align-self: center; }
