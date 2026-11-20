@@ -10,7 +10,7 @@
 //! while a step or a cut of the same signal is two orders of magnitude larger. Smooth fades of a
 //! few milliseconds stay far below the limit.
 
-const MUSIC_HEADROOM: f32 = 0.75; // encore_audio::dsp::MUSIC_HEADROOM
+const MUSIC_HEADROOM: f32 = 0.85; // encore_audio::dsp::MUSIC_HEADROOM
 use encore_audio::{
     open_audio_streams_from_raw, AudioEngine, RawSongAudio, SongSession, StreamingAudio, UiSoundKind,
 };

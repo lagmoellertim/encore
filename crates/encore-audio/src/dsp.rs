@@ -94,9 +94,10 @@ pub const LIMITER_CEILING: f32 = 0.891; // -1 dBFS
 /// Fixed trim on every song and preview before the master. Modern masters decode to peaks of 1.5
 /// to 1.8 and sit at about -9 to -10 LUFS (measured on three Chainsmokers songs). Untrimmed, a third
 /// of all 10 ms blocks were over the ceiling by up to 5 dB, which kept the 1.5 ms limiter pumping the
-/// whole song. At 0.75 (-2.5 dB) the songs play at about -12 LUFS, louder than a streaming service's
-/// default of -14, and the limiter touches 5% of the blocks, by 0.4 dB on average, as a safety net.
-pub const MUSIC_HEADROOM: f32 = 0.75;
+/// whole song. At 0.85 (-1.4 dB) the songs play at about -11 LUFS, the level of a streaming
+/// service's "loud" setting, and the limiter touches about 16% of the blocks, by about 1 dB on
+/// average (3.6 dB at worst), as a safety net. Lower it for less limiting, raise it for more level.
+pub const MUSIC_HEADROOM: f32 = 0.85;
 pub const LIMITER_RELEASE_SECS: f32 = 0.080;
 pub const MAX_LOOKAHEAD_FRAMES: usize = 288; // 1.5 ms at 192 kHz
 

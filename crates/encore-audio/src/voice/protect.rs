@@ -286,10 +286,10 @@ impl VoiceGate {
     }
 }
 
-/// Target level of a singing voice after the leveler: −18 dBFS RMS.
-pub const LEVELER_TARGET_RMS: f64 = 0.125_89;
-/// Most the leveler boosts a quiet singer: +12 dB.
-pub const LEVELER_MAX_GAIN: f64 = 4.0;
+/// Target level of a singing voice after the leveler: −15 dBFS RMS (a few dB under a song at −11 LUFS).
+pub const LEVELER_TARGET_RMS: f64 = 0.177_83;
+/// Most the leveler boosts a quiet singer: +14 dB.
+pub const LEVELER_MAX_GAIN: f64 = 5.0;
 /// Most it turns a loud singer down: −6 dB.
 pub const LEVELER_MIN_GAIN: f64 = 0.5;
 /// Level follower while singing, time constant in seconds (about a word).
@@ -439,14 +439,14 @@ mod leveler_tests {
     #[test]
     fn a_quiet_singer_comes_up_to_the_target() {
         let mut l = VoiceLeveler::new(SR);
-        // 0.08 peak is 0.057 RMS, about -25 dBFS: needs +7 dB.
+        // 0.08 peak is 0.057 RMS, about -25 dBFS: needs +10 dB.
         let out = rms_of(&mut l, 0.08, true, 8);
         let err = db(out, LEVELER_TARGET_RMS as f32);
         assert!(err.abs() < 1.5, "quiet singer ends {err:+.1} dB from the target");
     }
 
     #[test]
-    fn a_very_quiet_singer_is_boosted_at_most_12_db() {
+    fn a_very_quiet_singer_is_boosted_at_most_14_db() {
         let mut l = VoiceLeveler::new(SR);
         rms_of(&mut l, 0.01, true, 10);
         assert!(l.gain() as f64 <= LEVELER_MAX_GAIN + 1e-6, "gain {}", l.gain());
@@ -479,7 +479,8 @@ mod leveler_tests {
             worst = worst.max((l.gain() - prev).abs());
             prev = l.gain();
         }
-        assert!(worst < 1e-3, "gain stepped by {worst} in one sample");
+        // The fastest it can move is the 50 ms downward slew over the whole range: about 2e-3 a sample.
+        assert!(worst < 5e-3, "gain stepped by {worst} in one sample");
     }
 }
 
