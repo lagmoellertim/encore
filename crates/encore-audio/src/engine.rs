@@ -1874,6 +1874,8 @@ pub struct EngineInner {
     pub output_state_listener: parking_lot::Mutex<Option<Box<dyn Fn(AudioOutputStatus) + Send + Sync + 'static>>>,
     pub worker_wake: parking_lot::Condvar,
     pub worker_wake_mutex: parking_lot::Mutex<()>,
+    /// RMS of the latest output block after the limiter, read by the mics' near-voice check (doc-35).
+    pub output_level: Arc<AtomicU32>,
 }
 
 impl EngineInner {
@@ -2699,6 +2701,8 @@ impl EngineInner {
             crate::sim_room::push_song_output(&room_tap[..room_tap_len], 2, out_sample_rate);
         }
 
+        crate::voice::protect::publish_output_level(&self.output_level, &data[..num_frames * 2]);
+
         // Release this buffer's own references first: otherwise, after `clean_finished_transitions`
         // hands a session to rt_drop, the last reference (and the song's audio) could be freed here.
         drop(outgoing_locks);
@@ -2847,6 +2851,7 @@ impl AudioEngine {
             output_state_listener: parking_lot::Mutex::new(None),
             worker_wake: parking_lot::Condvar::new(),
             worker_wake_mutex: parking_lot::Mutex::new(()),
+            output_level: Arc::new(AtomicU32::new(0)),
         });
 
         Arc::new(Self {
@@ -2915,6 +2920,7 @@ impl AudioEngine {
             output_state_listener: parking_lot::Mutex::new(None),
             worker_wake: parking_lot::Condvar::new(),
             worker_wake_mutex: parking_lot::Mutex::new(()),
+            output_level: Arc::new(AtomicU32::new(0)),
         });
 
         let inner_worker = Arc::clone(&inner);
@@ -3114,6 +3120,11 @@ impl AudioEngine {
 
     pub fn is_voice_paused(&self) -> bool {
         self.inner.voice_paused.load(Ordering::Relaxed)
+    }
+
+    /// The published output level (RMS per block), for the mics' near-voice check.
+    pub fn output_level(&self) -> Arc<AtomicU32> {
+        Arc::clone(&self.inner.output_level)
     }
 
     /// Reported output latency (backend latency + limiter lookahead) in ms.

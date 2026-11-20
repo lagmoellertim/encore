@@ -75,8 +75,11 @@ The design choices behind this:
    - Output buffer changes keep `HeardAnchor` exact, because that value comes from the reported latency.
    - The budget, mic to speaker: input buffer + ring target + output buffer + limiter, under ~25 ms.
    - If the reported output latency is above 60 ms (Bluetooth, a TV), voices are muted and an event explains why. TV processing delay isn't visible to cpal, so a TV that adds delay on top of what it reports isn't caught.
-4. **Near-voice check** on the pitch path (replaces the echo canceller, 2026-11-20):
-   - A hop counts for scoring only while the mic is clearly above its tracked room floor, by default 10 dB (`NEAR_VOICE_MARGIN_DB` in `voice/protect.rs`). The floor is the gate's (component 5), which follows the room's background including speaker bleed.
+4. **Near-voice check** on the pitch path (replaces the echo canceller, 2026-11-20, rule revised 2026-11-20):
+   - A hop counts for scoring only while the mic is at least `NEAR_VOICE_MARGIN_DB` (10 dB, `voice/protect.rs`) above the **expected bleed**.
+   - Expected bleed = the output's recent level × the speaker-to-mic coupling. The engine publishes its output level as one lock-free value per block (an RMS, not samples, so clock drift doesn't matter). The mic side holds the loudest output level of the last 0.25 s (`OUTPUT_HOLD_SECS`; the spec's ~100 ms did not cover the room's reverb tail: bleed stayed about 230 ms after the output dropped) and smooths its own level over the same time.
+   - The coupling is learned per mic as the lowest mic-to-output level ratio seen while music plays: a singer only adds level at the mic, so the minimum is the bleed. It falls at once, and rises about 1 dB/s only while the mic is still within the margin, so a singer far above the bleed can't pull it up. Learning starts after the output has played for 0.75 s. Before anything is learned the coupling is +20 dB, so bleed is blocked until the first real ratio.
+   - While the output is silent, every hop counts. Nothing else adapts. A moved mic that gets louder than the margin is not re-learned (see the ticket notes).
    - A singer holding the mic is far louder at the mic than the speaker, so real singing is unaffected; with nobody singing, the guide vocal from the speakers doesn't score.
    - The live level meter and the voiced flag keep their current behaviour; only what reaches scoring is filtered.
    - Why no echo canceller: an adaptive filter in a closed loop with the monitor send has to stay stable while its own output comes back as input, with clock drift and moving singers. The one built in bd-p2.36.9 diverged and reset many times a second in a real room. A proven canceller (for example a port of WebRTC's) could be reconsidered later if the bleed through the speakers bothers users.
@@ -87,6 +90,7 @@ The design choices behind this:
    - Emergency duck: if the send still rises 300 ms after notching, that mic drops by 12 dB and recovers over 5 s. The engine emits `voice_protection` (mic number, kind).
    - Range: Singers may be louder than the song (product owner, 2026-11-19). The voice gain is `VOICE_MAX_GAIN × voice_volume³`, with `VOICE_MAX_GAIN` = 4 (+12 dB): 100 % is +12 dB, the default 50 % is −6 dB, 0 is off. The limiter keeps the sum from clipping.
    - Learned ceiling instead of a fixed cap: there is no setup-specific cap. Each emergency duck lowers that mic's ceiling by 3 dB, down to −30 dB, until the lease ends, so a room that can't take the level settles below the point where it howls (−12 dB was too high at +6 dB coupling and Singers 100 %).
+   - While the send keeps growing after a duck, duck again every 300 ms (`DUCK_REPEAT_SECS`), in 3 dB ceiling steps, until it stops (`DUCK_GROWTH_RATIO` = +2 dB per 300 ms).
 6. **Simulated room for tests** (debug builds only, extends the fake mics in `input.rs`):
    - A fake mic whose signal is a voice file plus the engine's own output, passed through a room impulse response, a coupling gain and a delay.
    - With it, feedback, bleed and scoring pollution can be reproduced headless in the harness. This is what makes the whole feature testable without a room.

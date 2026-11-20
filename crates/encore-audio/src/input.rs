@@ -285,11 +285,10 @@ pub struct MicProcessor {
     pitch_enabled: Arc<AtomicBool>,
     live_status: Arc<MicLiveStatus>,
     sample_tap: Arc<parking_lot::RwLock<Option<SampleTapCallback>>>,
-    /// Room floor of the pitch path (post-gain, the same domain as the hop level). Feeds the
-    /// near-voice check (doc-35, component 4).
-    pitch_floor: crate::voice::RoomFloor,
-    /// Whether the last chunk had a voiced pitch hop, to hold the floor while singing.
-    last_pitch_voiced: bool,
+    /// Near-voice check of the pitch path (doc-35, component 4).
+    near_voice: crate::voice::protect::NearVoice,
+    /// The engine's latest published output level (RMS, one value per output block).
+    output_level: Arc<AtomicU32>,
     voice_send: Option<VoiceSend>,
     hop_counter: usize,
     timestamp_enabled: bool,
@@ -392,8 +391,8 @@ impl MicProcessor {
             pitch_enabled,
             live_status,
             sample_tap,
-            pitch_floor: crate::voice::RoomFloor::new(sample_rate),
-            last_pitch_voiced: false,
+            near_voice: crate::voice::protect::NearVoice::new(sample_rate),
+            output_level: Arc::new(AtomicU32::new(0)),
             voice_send,
             hop_counter: 0,
             timestamp_enabled: false,
@@ -439,6 +438,11 @@ impl MicProcessor {
 
     pub fn mic_gain(&self) -> f32 {
         f32::from_bits(self.mic_gain.load(Ordering::Relaxed))
+    }
+
+    /// Reads the engine's published output level for the near-voice check.
+    pub fn set_output_level(&mut self, level: Arc<AtomicU32>) {
+        self.output_level = level;
     }
 
     pub fn set_mic_gain(&self, gain: f32) {
@@ -527,13 +531,11 @@ impl MicProcessor {
         let mut chunk_voiced = false;
         let mut pitch_voiced = false;
 
-        // Room floor of the pitch path, learned on the post-gain signal and held while the
-        // previous chunk was voiced (doc-35, component 4).
-        for &s in &mono_chunk {
-            self.pitch_floor.process(s as f64, self.last_pitch_voiced);
-        }
-        let near_voice_ratio = 10f32.powf(crate::voice::protect::NEAR_VOICE_MARGIN_DB as f32 / 20.0);
-        let near_voice_floor = self.pitch_floor.floor() as f32 * near_voice_ratio;
+        // Near-voice check (doc-35, component 4): learn the coupling from this chunk and the
+        // engine's output level, then take the threshold for this chunk's post-gain hops.
+        let output_level = f32::from_bits(self.output_level.load(Ordering::Relaxed));
+        self.near_voice.update(&raw_mono, output_level);
+        let near_voice_threshold = self.near_voice.threshold(mic_gain);
 
         let do_pitch = self.pitch_enabled.load(Ordering::Relaxed);
         self.hop_results.clear();
@@ -557,7 +559,7 @@ impl MicProcessor {
                 }
                 // Near-voice check: only a hop clearly above the room floor goes to scoring. Bleed
                 // from the speakers sits at the floor, so it cannot earn points (doc-35, component 4).
-                let near_voice = window_rms >= near_voice_floor;
+                let near_voice = window_rms >= near_voice_threshold;
                 let scored = if near_voice { result } else { None };
                 if let Some(ref res) = scored {
                     if let Some(ref sender) = self.pitch_sender {
@@ -572,7 +574,6 @@ impl MicProcessor {
             self.sample_accumulator.clear();
             chunk_voiced = chunk_rms >= 0.02;
         }
-        self.last_pitch_voiced = pitch_voiced;
 
         // Voice send path (doc-35): raw mono -> 100 Hz high-pass -> gate -> mic gain -> lock-free ring.
         // Never allocates; runs only when a Get Ready or Sing lease attached a voice ring.
@@ -881,6 +882,7 @@ fn start_fake_mic_stream_internal(
     voice_send: bool,
     protection_sender: Option<Sender<crate::voice::VoiceProtectionEvent>>,
     mic_number: Option<u32>,
+    output_level: Arc<AtomicU32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let p = std::path::Path::new(path);
     let resolved = if p.is_absolute() || p.exists() {
@@ -930,6 +932,7 @@ fn start_fake_mic_stream_internal(
         voice_ring.clone(),
     );
     processor.set_voice_protection(protection_sender, mic_number.unwrap_or(1));
+    processor.set_output_level(Arc::clone(&output_level));
 
     let running = Arc::new(AtomicBool::new(true));
     let running_clone = running.clone();
@@ -1047,6 +1050,7 @@ fn start_fake_replay_stream_internal(
     voice_send: bool,
     protection_sender: Option<Sender<crate::voice::VoiceProtectionEvent>>,
     mic_number: Option<u32>,
+    output_level: Arc<AtomicU32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let spec = path.strip_prefix("replay:").unwrap_or(path);
     let mut parts = spec.split(':');
@@ -1077,6 +1081,7 @@ fn start_fake_replay_stream_internal(
         voice_ring.clone(),
     );
     processor.set_voice_protection(protection_sender, mic_number.unwrap_or(1));
+    processor.set_output_level(Arc::clone(&output_level));
 
     let running = Arc::new(AtomicBool::new(true));
     let running_clone = running.clone();
@@ -1157,6 +1162,7 @@ fn start_cpal_input_stream_internal(
     voice_send: bool,
     protection_sender: Option<Sender<crate::voice::VoiceProtectionEvent>>,
     mic_number: Option<u32>,
+    output_level: Arc<AtomicU32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let default_config = device.default_input_config().or_else(|_| {
         device
@@ -1188,6 +1194,7 @@ fn start_cpal_input_stream_internal(
     let input_latency_ms = Arc::new(AtomicU64::new(0f64.to_bits()));
     let input_latency_clone = Arc::clone(&input_latency_ms);
 
+    let output_level_clone = Arc::clone(&output_level);
     let thread = std::thread::spawn(move || {
         let protection_sender_clone = protection_sender.clone();
         // A refused buffer size consumes the callback it was built with, so each attempt gets a fresh processor.
@@ -1204,6 +1211,7 @@ fn start_cpal_input_stream_internal(
                 voice_ring_clone.clone(),
             );
             proc.set_voice_protection(protection_sender_clone.clone(), mic_number.unwrap_or(1));
+            proc.set_output_level(Arc::clone(&output_level_clone));
             proc
         };
 
@@ -1308,7 +1316,7 @@ pub fn start_mic_stream_with_options(
     pitch_enabled: bool,
     pitch_sender: Option<Sender<PitchResult>>,
 ) -> Result<MicPitchStream, anyhow::Error> {
-    start_mic_stream_full(device_id, channel, gain, pitch_enabled, pitch_sender, false, None, None)
+    start_mic_stream_full(device_id, channel, gain, pitch_enabled, pitch_sender, false, None, None, Arc::new(AtomicU32::new(0)))
 }
 
 pub fn start_mic_stream_full(
@@ -1320,6 +1328,7 @@ pub fn start_mic_stream_full(
     voice_send: bool,
     protection_sender: Option<Sender<crate::voice::VoiceProtectionEvent>>,
     mic_number: Option<u32>,
+    output_level: Arc<AtomicU32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let fake_mics = get_fake_mic_specs();
     let pitch_enabled_arc = Arc::new(AtomicBool::new(pitch_enabled));
@@ -1340,6 +1349,7 @@ pub fn start_mic_stream_full(
                         voice_send,
                         protection_sender,
                         mic_number,
+                        Arc::clone(&output_level),
                     );
                 }
                 tracing::info!("Starting fake mic tracking for device '{}' with source '{}'", fake.id, fake.path);
@@ -1353,6 +1363,7 @@ pub fn start_mic_stream_full(
                     voice_send,
                     protection_sender,
                     mic_number,
+                    Arc::clone(&output_level),
                 );
             } else {
                 return Err(anyhow::anyhow!("Fake input device '{}' not found", target_id));
@@ -1377,6 +1388,7 @@ pub fn start_mic_stream_full(
             voice_send,
             protection_sender,
             mic_number,
+            Arc::clone(&output_level),
         );
     }
 
@@ -1396,6 +1408,7 @@ pub fn start_mic_stream_full(
                 voice_send,
                 protection_sender,
                 mic_number,
+                Arc::clone(&output_level),
             );
         }
         tracing::info!("Using default fake mic '{}' ({})", fake.id, fake.path);
@@ -1409,6 +1422,7 @@ pub fn start_mic_stream_full(
             voice_send,
             protection_sender,
             mic_number,
+            Arc::clone(&output_level),
         );
     }
 
@@ -1427,6 +1441,7 @@ pub fn start_mic_stream_full(
         voice_send,
         protection_sender,
         mic_number,
+        Arc::clone(&output_level),
     )
 }
 

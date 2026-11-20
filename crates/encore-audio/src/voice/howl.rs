@@ -23,6 +23,10 @@ pub const EMERGENCY_DUCK_DB: f32 = -12.0;
 pub const DUCK_RECOVERY_SECS: f64 = 5.0;
 pub const CEILING_STEP_DB: f32 = -3.0;
 pub const CEILING_MIN_DB: f32 = -30.0;
+/// Gap between duck checks while the send keeps growing after a duck (doc-35, component 5).
+pub const DUCK_REPEAT_SECS: f64 = 0.3;
+/// The send counts as still growing when it is this much louder than at the last duck (about +2 dB).
+pub const DUCK_GROWTH_RATIO: f32 = 1.26;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -93,6 +97,9 @@ pub struct HowlSuppressor {
     duck_gain: f64,
     duck_recovery_step: f64,
     recent_rms: f32,
+    /// Send level at the last duck, and when it happened, for the repeat duck while it keeps growing.
+    duck_ref_rms: f32,
+    last_duck_secs: Option<f64>,
     sum_sq: f64,
     sample_count: usize,
     elapsed_secs: f64,
@@ -119,6 +126,8 @@ impl Clone for HowlSuppressor {
             duck_gain: self.duck_gain,
             duck_recovery_step: self.duck_recovery_step,
             recent_rms: self.recent_rms,
+            duck_ref_rms: self.duck_ref_rms,
+            last_duck_secs: self.last_duck_secs,
             sum_sq: self.sum_sq,
             sample_count: self.sample_count,
             elapsed_secs: self.elapsed_secs,
@@ -175,6 +184,8 @@ impl HowlSuppressor {
             duck_gain: 1.0,
             duck_recovery_step,
             recent_rms: 0.0,
+            duck_ref_rms: 0.0,
+            last_duck_secs: None,
             sum_sq: 0.0,
             sample_count: 0,
             elapsed_secs: 0.0,
@@ -283,8 +294,21 @@ impl HowlSuppressor {
                 }
             }
         }
+        // While the send keeps growing after a duck, duck again every 300 ms, in 3 dB ceiling
+        // steps down to -30 dB, until it stops (doc-35, component 5).
+        if let Some(last) = self.last_duck_secs {
+            if self.elapsed_secs - last >= DUCK_REPEAT_SECS {
+                if self.recent_rms > self.duck_ref_rms * DUCK_GROWTH_RATIO {
+                    should_duck = true;
+                } else {
+                    self.last_duck_secs = None;
+                }
+            }
+        }
         if should_duck {
             self.trigger_emergency_duck();
+            self.duck_ref_rms = self.recent_rms;
+            self.last_duck_secs = Some(self.elapsed_secs);
         }
 
         // Window and compute 1024-point FFT

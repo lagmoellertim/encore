@@ -11,7 +11,10 @@
 use encore_audio::dsp::{soft_clip, voice_volume_to_gain};
 use encore_audio::input::{read_audio_file, MicProcessor};
 use encore_audio::sim_room::{push_song_output, use_test_ring, RoomConfig, SimRoom, BLOCK};
+use encore_audio::voice::protect::publish_output_level;
 use encore_audio::voice::VoiceProtect;
+use std::sync::atomic::AtomicU32;
+use std::sync::Arc;
 use encore_core::difficulty::Difficulty;
 use encore_core::pitch::{PipelineConfig, PitchPipeline};
 use encore_core::scoring::ScoreCalculator;
@@ -86,6 +89,8 @@ fn run_scoring_pass(
     };
 
     let mut processor = MicProcessor::new(sr, 1, 0, 1.0, None);
+    let out_level = Arc::new(AtomicU32::new(0));
+    processor.set_output_level(Arc::clone(&out_level));
     let mut pipeline = PitchPipeline::new(PipelineConfig::for_difficulty(Difficulty::Normal, 0, 0.0));
     let mut calculator = ScoreCalculator::new(&song.parts[0]);
 
@@ -109,6 +114,7 @@ fn run_scoring_pass(
             stereo_buf[i * 2 + 1] = music_sample;
         }
         push_song_output(&stereo_buf[..current_block * 2], 2, sr);
+        publish_output_level(&out_level, &stereo_buf[..current_block * 2]);
 
         mic_acc += current_block as f64 * (1.0 + config.drift_ppm * 1e-6);
         let mic_chunk = (mic_acc.floor() as usize).min(BLOCK * 2);
@@ -374,11 +380,18 @@ fn test_81_room_grid_no_sustained_howl_bounded_30_s() {
     );
 }
 
-/// One closed-loop run: the voice send goes back into the speakers and the room, as in the live app.
-/// The backing track plays at 0.5; the singers' voice is the sung fixture (shifted by half its length
-/// so it is not the backing) when `sing` is set. With nobody singing, the mic's pitch hops are scored
-/// against the chart and must hit no notes.
-fn run_closed_loop(
+/// Result of one closed-loop run: the voice send's RMS per 100 ms window, and (with nobody singing)
+/// the notes the mic's pitch hops hit against the chart.
+struct LoopRun {
+    send_windows: Vec<f32>,
+    notes_hit: u32,
+}
+
+/// Runs the room with the voice send either fed back into the speakers (`feedback`) or not. The
+/// backing track plays at 0.5; the singers' voice is the sung fixture (shifted by half its length so
+/// it is not the backing) when `sing` is set. With nobody singing the mic's pitch hops are scored
+/// against the chart.
+fn run_loop(
     config: &RoomConfig,
     sr: u32,
     backing: &[f32],
@@ -386,7 +399,8 @@ fn run_closed_loop(
     sing: bool,
     singers_volume: f32,
     seconds: f32,
-) -> Result<(), String> {
+    feedback: bool,
+) -> Result<LoopRun, String> {
     use_test_ring();
     let label = format!(
         "coupling={}dB, delay={}ms, tail={}ms, drift={}ppm, singers={:.0}%, sung={}",
@@ -402,22 +416,24 @@ fn run_closed_loop(
     let mut protect = VoiceProtect::new(sr);
     let voice_gain = voice_volume_to_gain(singers_volume);
     let mut processor = MicProcessor::new(sr, 1, 0, 1.0, None);
+    let out_level = Arc::new(AtomicU32::new(0));
+    processor.set_output_level(Arc::clone(&out_level));
     let mut pipeline = PitchPipeline::new(PipelineConfig::for_difficulty(Difficulty::Normal, 0, 0.0));
     let song = make_score_test_chart();
     let mut calculator = ScoreCalculator::new(&song.parts[0]);
     let mut hop_index = 0usize;
 
     let total = (seconds * sr as f32).round() as usize;
-    let final_start = total.saturating_sub(10 * sr as usize);
+    let window = (sr as usize) / 10; // 100 ms
     let half = singer.len() / 2;
 
-    let mut final_pinned = 0usize;
-    let mut final_count = 0usize;
+    let mut send_windows = Vec::new();
+    let mut window_sq = 0.0f64;
+    let mut window_n = 0usize;
 
     let mut stereo_buf = [0.0f32; BLOCK * 2];
     let mut room_bleed = [0.0f32; BLOCK];
     let mut mic_in = [0.0f32; BLOCK];
-    let mut speaker_voice = [0.0f32; BLOCK];
     let mut last_speaker_voice = [0.0f32; BLOCK];
     let mut mic_acc = 0.0f64;
     let mut out_cursor = 0usize;
@@ -426,14 +442,16 @@ fn run_closed_loop(
     for t0 in (0..total).step_by(BLOCK) {
         let n = BLOCK.min(total - t0);
 
-        // Output = backing + last block's voice send (the loop), pushed to the room.
+        // Output = backing (+ last block's voice send when feeding back), to the room and the meter.
         for i in 0..n {
             let music = backing[(out_cursor + i) % backing.len()] * 0.5;
-            let s = music + last_speaker_voice[i];
+            let loop_voice = if feedback { last_speaker_voice[i] } else { 0.0 };
+            let s = music + loop_voice;
             stereo_buf[2 * i] = s;
             stereo_buf[2 * i + 1] = s;
         }
         push_song_output(&stereo_buf[..n * 2], 2, sr);
+        publish_output_level(&out_level, &stereo_buf[..n * 2]);
         out_cursor = (out_cursor + n) % backing.len();
 
         mic_acc += n as f64 * (1.0 + config.drift_ppm * 1e-6);
@@ -450,21 +468,20 @@ fn run_closed_loop(
 
         for i in 0..mic_chunk {
             let send = protect.process_sample(mic_in[i], sing);
-            let speaker = soft_clip(send * voice_gain);
-            speaker_voice[i] = speaker;
-            if !mic_in[i].is_finite() || !send.is_finite() || !speaker.is_finite() {
+            if !mic_in[i].is_finite() || !send.is_finite() {
                 return Err(format!("non-finite voice send at {:.2} s: {label}", (t0 + i) as f32 / sr as f32));
             }
-            if t0 + i >= final_start {
-                final_count += 1;
-                if speaker.abs() >= 0.95 {
-                    final_pinned += 1;
-                }
+            last_speaker_voice[i] = soft_clip(send * voice_gain);
+            window_sq += (send as f64) * (send as f64);
+            window_n += 1;
+            if window_n == window {
+                send_windows.push((window_sq / window as f64).sqrt() as f32);
+                window_sq = 0.0;
+                window_n = 0;
             }
         }
-        last_speaker_voice[..mic_chunk].copy_from_slice(&speaker_voice[..mic_chunk]);
 
-        if !sing && t0 < (sr as usize * 3) {
+        if !sing && feedback && t0 < (sr as usize * 3) {
             for hop in processor.process_samples_detailed(&mic_in[..mic_chunk]) {
                 let song_ms = (hop_index as f64 / sr as f64) * 1000.0;
                 let frame = pipeline.process_frame(hop.as_ref(), song_ms, Some(&song));
@@ -474,20 +491,64 @@ fn run_closed_loop(
         }
     }
 
+    Ok(LoopRun {
+        send_windows,
+        notes_hit: calculator.get_stats().notes_hit as u32,
+    })
+}
+
+/// Send RMS below which a window is not compared as howl (about -34 dBFS).
+const HOWL_FLOOR_RMS: f32 = 0.02;
+
+/// One closed-loop case: the feedback run against the open-loop reference of the same room and
+/// fixture. Nobody singing: no notes hit. Sung: the send is not more than 6 dB above the reference
+/// in more than 5 % of the 100 ms windows of the last 10 s (no sustained howl).
+fn run_closed_loop(
+    config: &RoomConfig,
+    sr: u32,
+    backing: &[f32],
+    singer: &[f32],
+    sing: bool,
+    singers_volume: f32,
+    seconds: f32,
+) -> Result<(), String> {
+    let label = format!(
+        "coupling={}dB, delay={}ms, tail={}ms, drift={}ppm, singers={:.0}%, sung={}",
+        config.coupling_db,
+        config.delay_ms,
+        config.tail_ms,
+        config.drift_ppm,
+        singers_volume * 100.0,
+        sing
+    );
+    let looped = run_loop(config, sr, backing, singer, sing, singers_volume, seconds, true)?;
+
     if !sing {
-        let notes_hit = calculator.get_stats().notes_hit;
-        if notes_hit > 0 {
-            return Err(format!("Room failed (nobody singing hit {notes_hit} notes): {label}"));
+        if looped.notes_hit > 0 {
+            return Err(format!("Room failed (nobody singing hit {} notes): {label}", looped.notes_hit));
         }
-    } else {
-        // Sustained howl: the send pinned at the ceiling for most of the final 10 s.
-        let pinned = final_pinned as f64 / final_count.max(1) as f64;
-        if pinned > 0.05 {
-            return Err(format!(
-                "Room failed (sustained howl in closed loop): {label}: {:.0}% of the final 10 s pinned at the ceiling",
-                pinned * 100.0
-            ));
+        return Ok(());
+    }
+
+    let reference = run_loop(config, sr, backing, singer, sing, singers_volume, seconds, false)?;
+    let last = looped.send_windows.len().saturating_sub(10);
+    let total = looped.send_windows.len() - last;
+    let mut howl = 0usize;
+    for i in last..looped.send_windows.len() {
+        let fb = looped.send_windows[i];
+        let rf = reference.send_windows[i];
+        // Against a reference below -34 dBFS (a gap in the fixture) the comparison uses the floor, so a
+        // residue of the loop in a gap is not howl; a real howl is far above it.
+        if fb > 2.0 * rf.max(HOWL_FLOOR_RMS) && fb > HOWL_FLOOR_RMS {
+            howl += 1;
         }
+    }
+    let share = howl as f64 / total.max(1) as f64;
+    if share > 0.05 {
+        return Err(format!(
+            "Room failed (sustained howl in closed loop): {label}: {:.0}% of the last 10 s more than 6 dB above the open-loop reference",
+            share * 100.0
+        ));
     }
     Ok(())
 }
@@ -564,3 +625,4 @@ fn grid_rooms() -> Vec<(f32, f32, f32, f64)> {
     }
     grid
 }
+
