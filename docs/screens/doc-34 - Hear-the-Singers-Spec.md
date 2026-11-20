@@ -39,8 +39,8 @@ Let the party hear the singers over the song, and turn that down or off from whe
 2. **There is no separate level per mic for the speakers.** A mic's **Input level** (mic page, 10–200 %) sets both how loud it is for scoring and how loud it is through the speakers.
 3. **Singers can be changed in three places:** Settings › Audio, the Get Ready song card, and Sing's pause menu. All three change the same saved setting, the same way Guide vocal does on Get Ready and in the pause menu.
 4. **Mics are heard only while music plays:** on Get Ready while the Preview plays, and on Sing while the song plays (product owner, 2026-11-20; was: all the time on Get Ready). Get Ready with no Preview is silent, so nobody is surprised by an open mic.
-5. **Feedback protection works silently.** Nothing on screen shows a howl being caught or a mic being turned down.
-6. **On by default at 50 %** (decision bd-yrh). **Singers can be louder than the song** (product owner, 2026-11-19): 100 % is +12 dB over the mic's own level, 50 % is −6 dB (doc-35, component 5). The default and the range are tuned after the listening test on the party setup.
+5. **No automatic feedback protection for now** (product owner, 2026-11-20). The howl detector misfired on real singing, so it was removed. If a mic howls, the party turns Singers or that mic's Input level down. Nothing on screen changes. bd-p2.36.14 rebuilds it.
+6. **On by default at 50 %** (decision bd-yrh). 100 % is the voice at the song's level, 50 % is −18 dB (same taper as Music volume; doc-35, component 5). It was +12 dB at 100 % ("singers can be louder than the song", 2026-11-19) and was capped on 2026-11-20 when the feedback protection was removed; it may go up again once bd-p2.36.14 is in.
 7. **Muted while Sing is paused.** The music stops, so talk in the pause would stand out. A Singers change made in the pause menu is heard on resume, the same as a key change.
 8. **Nothing is shown when the output is too slow** (Bluetooth or a TV adding more than 60 ms, doc-35). The voices just stay silent on that output.
 9. **Heard while Get Ready's Preview plays**, with no special case, so the party can try the level against the music.
@@ -68,9 +68,8 @@ New components: none.
 | What | Where | New work |
 | --- | --- | --- |
 | `voice_volume` (0–1, 0 is off, default 0.5) in `Settings` and `SettingsPatch`, saved like `music_volume` | Settings, Get Ready and Sing containers read and save it | Yes: `crates/encore-store/src/settings.rs`, bindings |
-| The engine plays the mics at `VOICE_MAX_GAIN × voice_volume³` × each mic's `gain` | Rust only | Yes: doc-35, bd-p2.36.6–8 |
+| The engine plays the mics at `VOICE_MAX_GAIN × voice_volume³` × each mic's `gain` (`VOICE_MAX_GAIN` = 1, 0 dB) | Rust only | Yes: doc-35, bd-p2.36.6–8, 13 |
 | Mics are heard while Get Ready or Sing holds a listen lease | Rust only | Yes: Get Ready's lease must also feed the voice bus (doc-35 "Lifecycle") |
-| Feedback protection and the `voice_protection` event | Rust only; the UI shows nothing (decision 5) | Event stays for logs and the harness |
 
 The Views get the value and a callback; they never call IPC (`test-view-purity`).
 
