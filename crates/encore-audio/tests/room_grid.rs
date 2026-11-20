@@ -420,3 +420,203 @@ fn test_81_room_grid_no_sustained_howl_bounded_30_s() {
         elapsed
     );
 }
+
+/// One closed-loop run (bd-p2.36.12): the voice send goes back into the speakers, the reference
+/// and the room, as in the live app. The backing track plays at 0.5; the singers' voice is the
+/// sung fixture (shifted by half its length so it is not the backing) when `sing` is set.
+fn run_closed_loop(
+    config: &RoomConfig,
+    sr: u32,
+    backing: &[f32],
+    singer: &[f32],
+    sing: bool,
+    singers_volume: f32,
+    seconds: f32,
+) -> Result<(), String> {
+    use_test_ring();
+    let ref_ring = Arc::new(ReferenceRing::new(REFERENCE_RING_CAPACITY));
+    use_test_reference_ring(Arc::clone(&ref_ring));
+    let label = format!(
+        "coupling={}dB, delay={}ms, tail={}ms, drift={}ppm, singers={:.0}%, sung={}",
+        config.coupling_db,
+        config.delay_ms,
+        config.tail_ms,
+        config.drift_ppm,
+        singers_volume * 100.0,
+        sing
+    );
+
+    let mut room = SimRoom::new(config, sr).map_err(|e| format!("RoomConfig failed ({label}): {e}"))?;
+    let mut aec = EchoCanceller::new(sr, config.delay_ms as f64, Arc::clone(&ref_ring));
+    let mut protect = VoiceProtect::new(sr);
+    let voice_gain = voice_volume_to_gain(singers_volume);
+
+    let total = (seconds * sr as f32).round() as usize;
+    let measure_start = (2.0 * sr as f32).round() as usize;
+    let final_start = total.saturating_sub(10 * sr as usize);
+    let half = singer.len() / 2;
+
+    let mut sum_music_sq = 0.0f64;
+    let mut sum_send_sq = 0.0f64;
+    let mut measured = 0usize;
+    let mut final_pinned = 0usize;
+    let mut final_count = 0usize;
+
+    let mut stereo_buf = [0.0f32; BLOCK * 2];
+    let mut room_bleed = [0.0f32; BLOCK * 2];
+    let mut mic_in = [0.0f32; BLOCK * 2];
+    let mut aec_clean = [0.0f32; BLOCK * 2];
+    let mut speaker_voice = [0.0f32; BLOCK * 2];
+    let mut last_speaker_voice = [0.0f32; BLOCK * 2];
+    let mut mic_acc = 0.0f64;
+    let mut out_cursor = 0usize;
+    let mut mic_cursor = 0usize;
+
+    for t0 in (0..total).step_by(BLOCK) {
+        let n = BLOCK.min(total - t0);
+
+        // Output = backing + last block's voice send (the loop), pushed to the reference and the room.
+        for i in 0..n {
+            let music = backing[(out_cursor + i) % backing.len()] * 0.5;
+            let s = music + last_speaker_voice[i];
+            stereo_buf[2 * i] = s;
+            stereo_buf[2 * i + 1] = s;
+        }
+        push_song_output(&stereo_buf[..n * 2], 2, sr);
+        out_cursor = (out_cursor + n) % backing.len();
+
+        mic_acc += n as f64 * (1.0 + config.drift_ppm * 1e-6);
+        let mic_chunk = (mic_acc.floor() as usize).min(BLOCK);
+        mic_acc -= mic_chunk as f64;
+
+        room_bleed[..mic_chunk].fill(0.0);
+        room.add_room(&mut room_bleed[..mic_chunk]);
+        for i in 0..mic_chunk {
+            let sung = if sing { singer[(mic_cursor + i + half) % singer.len()] } else { 0.0 };
+            mic_in[i] = room_bleed[i] + sung;
+        }
+        mic_cursor = (mic_cursor + mic_chunk) % singer.len();
+
+        aec.process_block(&mic_in[..mic_chunk], &mut aec_clean[..mic_chunk]);
+
+        for i in 0..mic_chunk {
+            let send = protect.process_sample(aec_clean[i], sing);
+            let speaker = soft_clip(send * voice_gain);
+            speaker_voice[i] = speaker;
+            if !aec_clean[i].is_finite() || !send.is_finite() || !speaker.is_finite() {
+                return Err(format!("non-finite voice send at {:.2} s: {label}", (t0 + i) as f32 / sr as f32));
+            }
+            let frame = t0 + i;
+            if frame >= measure_start && !sing {
+                let music = backing[(out_cursor + i) % backing.len()] as f64 * 0.5;
+                sum_music_sq += music * music;
+                sum_send_sq += (send as f64) * (send as f64);
+                measured += 1;
+            }
+            if frame >= final_start {
+                final_count += 1;
+                if speaker.abs() >= 0.95 {
+                    final_pinned += 1;
+                }
+            }
+        }
+        last_speaker_voice[..mic_chunk].copy_from_slice(&speaker_voice[..mic_chunk]);
+    }
+
+    // Nobody singing: the voice send stays at least 20 dB under the backing track.
+    if !sing {
+        let count = measured.max(1) as f64;
+        let music_rms = (sum_music_sq / count).sqrt();
+        let send_rms = (sum_send_sq / count).sqrt();
+        let erle_db = if send_rms > 1e-9 { 20.0 * (music_rms / send_rms).log10() } else { 100.0 };
+        if erle_db < 20.0 {
+            return Err(format!(
+                "Room failed (voice send not >= 20 dB under music in closed loop): {label}: ERLE={erle_db:.1}dB"
+            ));
+        }
+    } else {
+        // Sustained howl: the send pinned at the ceiling for most of the final 10 s.
+        let pinned = final_pinned as f64 / final_count.max(1) as f64;
+        if pinned > 0.5 {
+            return Err(format!(
+                "Room failed (sustained howl in closed loop): {label}: {:.0}% of the final 10 s pinned at the ceiling",
+                pinned * 100.0
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "bd-p2.36.12 open: +6 dB coupling at Singers 100% is unstable in the closed loop (see ticket notes)"]
+fn test_81_room_grid_closed_loop_30_s() {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let fixture_path = manifest_dir.join("tests/fixtures/score_offline_fixture.wav");
+    let (samples, sr, channels) = read_audio_file(fixture_path.to_str().unwrap()).expect("read fixture");
+    let ch = channels.max(1);
+    let mono_fixture: Vec<f32> = samples.chunks_exact(ch).map(|f| f[0]).collect();
+
+    let mut cases = Vec::new();
+    for room in grid_rooms() {
+        for &singers in &[0.5f32, 1.0f32] {
+            for &sing in &[false, true] {
+                cases.push((room, singers, sing));
+            }
+        }
+    }
+    assert_eq!(cases.len(), 81 * 4, "closed loop runs every room at two singer levels, with and without a sung fixture");
+
+    let num_threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(8)
+        .min(16);
+    let next_idx = AtomicUsize::new(0);
+    let failures = Mutex::new(Vec::new());
+
+    std::thread::scope(|s| {
+        for _ in 0..num_threads {
+            s.spawn(|| loop {
+                let idx = next_idx.fetch_add(1, Ordering::Relaxed);
+                if idx >= cases.len() {
+                    break;
+                }
+                let ((coupling, delay, tail, drift), singers, sing) = cases[idx];
+                let config = RoomConfig {
+                    coupling_db: coupling,
+                    delay_ms: delay,
+                    tail_ms: tail,
+                    drift_ppm: drift,
+                    ir_path: None,
+                };
+                if let Err(err) = run_closed_loop(&config, sr, &mono_fixture, &mono_fixture, sing, singers, 30.0) {
+                    failures.lock().unwrap().push(err);
+                }
+            });
+        }
+    });
+
+    let failed_list = failures.into_inner().unwrap();
+    if !failed_list.is_empty() {
+        panic!(
+            "{} closed-loop runs out of {} failed:\n{}",
+            failed_list.len(),
+            cases.len(),
+            failed_list.join("\n")
+        );
+    }
+}
+
+/// The 81 grid rooms: coupling, delay, tail and drift.
+fn grid_rooms() -> Vec<(f32, f32, f32, f64)> {
+    let mut grid = Vec::new();
+    for &coupling in &[-20.0f32, -6.0f32, 6.0f32] {
+        for &delay in &[5.0f32, 15.0f32, 40.0f32] {
+            for &tail in &[50.0f32, 150.0f32, 400.0f32] {
+                for &drift in &[0.0f64, -300.0f64, 300.0f64] {
+                    grid.push((coupling, delay, tail, drift));
+                }
+            }
+        }
+    }
+    grid
+}

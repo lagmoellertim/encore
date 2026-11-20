@@ -94,6 +94,17 @@ pub const LIMITER_CEILING: f32 = 0.891; // -1 dBFS
 pub const LIMITER_RELEASE_SECS: f32 = 0.080;
 pub const MAX_LOOKAHEAD_FRAMES: usize = 288; // 1.5 ms at 192 kHz
 
+/// Replaces a non-finite sample with silence. Used before the limiter and the voice path so that
+/// NaN or infinity never reaches the device or the limiter's gain state (bd-p2.36.12).
+#[inline]
+pub fn finite_or_zero(x: f32) -> f32 {
+    if x.is_finite() {
+        x
+    } else {
+        0.0
+    }
+}
+
 /// Lookahead peak limiter with bit-exact passthrough below -1 dBFS (0.891).
 /// Lookahead is 1.5 ms, delay line is preallocated for up to 192 kHz without callback allocations.
 /// Target gain is the minimum over the lookahead window of ceiling / max(|l|, |r|).
@@ -160,6 +171,9 @@ impl Limiter {
 
     #[inline]
     pub fn process_frame(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
+        // A non-finite input would sit in the delay line and poison the gain: treat it as silence.
+        let in_l = finite_or_zero(in_l);
+        let in_r = finite_or_zero(in_r);
         let l = self.lookahead_frames;
         if l == 0 {
             return (safety_clip(in_l), safety_clip(in_r));
@@ -445,6 +459,24 @@ impl Biquad {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn limiter_recovers_after_non_finite_input() {
+        let sr = 48_000u32;
+        let mut limiter = Limiter::new(sr);
+        for _ in 0..500 {
+            let (l, r) = limiter.process_frame(f32::NAN, f32::INFINITY);
+            assert!(l.is_finite() && r.is_finite(), "non-finite output from non-finite input");
+        }
+        let mut peak = 0.0f32;
+        for i in 0..sr as usize {
+            let s = 0.5 * (i as f32 * 2.0 * std::f32::consts::PI * 440.0 / sr as f32).sin();
+            let (l, r) = limiter.process_frame(s, s);
+            assert!(l.is_finite() && r.is_finite(), "limiter stayed poisoned after non-finite input");
+            peak = peak.max(l.abs()).max(r.abs());
+        }
+        assert!(peak > 0.45, "limiter did not recover: peak {peak}");
+    }
 
     #[test]
     fn volume_to_gain_is_a_monotonic_perceptual_taper() {

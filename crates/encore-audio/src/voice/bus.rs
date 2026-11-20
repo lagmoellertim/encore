@@ -195,8 +195,9 @@ impl VoiceBus {
         let mut sum_sq = 0.0f64;
         for i in 0..frames {
             let g = self.gain.next();
-            let l = mix[2 * i] * g;
-            let r = mix[2 * i + 1] * g;
+            // Non-finite samples become silence before the limiter (bd-p2.36.12).
+            let l = crate::dsp::finite_or_zero(mix[2 * i] * g);
+            let r = crate::dsp::finite_or_zero(mix[2 * i + 1] * g);
             mix[2 * i] = l;
             mix[2 * i + 1] = r;
             sum_sq += (l as f64) * (l as f64) + (r as f64) * (r as f64);
@@ -214,5 +215,23 @@ impl VoiceBus {
             self.level_rms = (sum_sq / count.max(1) as f64).sqrt() as f32;
             self.prev_block_energy = (sum_sq, count);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_finite_voice_samples_never_reach_the_bus_output() {
+        let ring = Arc::new(VoiceRing::new(4096));
+        ring.push(&vec![f32::NAN; 512]);
+        let mut bus = VoiceBus::new(48_000);
+        bus.attach(Arc::clone(&ring), 48_000, 48, 48_000).expect("a free slot");
+        for _ in 0..2 {
+            bus.render_block(48_000, 480, 1.0);
+            assert!(bus.mix[..960].iter().all(|x| x.is_finite()), "bus output non-finite");
+        }
+        assert!(bus.level_rms().is_finite());
     }
 }

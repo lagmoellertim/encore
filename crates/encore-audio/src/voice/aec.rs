@@ -12,6 +12,7 @@
 use crate::voice::ring::{MonoDriftResampler, ReferenceReader, ReferenceRing};
 use rustfft::num_complex::Complex;
 use rustfft::{Fft, FftPlanner};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 /// Tail length covered by the adaptive filter in milliseconds.
@@ -37,6 +38,20 @@ const ENV_MIC_LEN: usize = 60;
 
 /// Target fill frames for the reference drift resampler.
 pub const AEC_RESAMPLER_TARGET_FILL: usize = 48;
+
+/// The error power counts as diverged when it is this many times the mic power (6 dB), bd-p2.36.12.
+const DIVERGENCE_MARGIN: f32 = 4.0;
+/// Divergence must last this long before the filter resets, bd-p2.36.12.
+const DIVERGENCE_HOLD_MS: f64 = 100.0;
+
+/// Filter resets since the last `take_divergence_resets`. The callback only increments it; the
+/// control side logs it, so a reset never allocates or logs on the audio thread.
+static DIVERGENCE_RESETS: AtomicU64 = AtomicU64::new(0);
+
+/// Returns how many echo cancellers reset their filter since the last call, and clears the count.
+pub fn take_divergence_resets() -> u64 {
+    DIVERGENCE_RESETS.swap(0, Ordering::Relaxed)
+}
 
 /// Echo Canceller operating on mono microphone audio and post-limiter engine reference audio.
 pub struct EchoCanceller {
@@ -78,9 +93,13 @@ pub struct EchoCanceller {
     x_freq_history: Vec<Vec<Complex<f32>>>,
     x_head: usize,
     weights: Vec<Vec<Complex<f32>>>,
-    power_norm: Vec<f32>,
     constraint_k: usize,
     block_count: usize,
+    /// Blocks the error must stay far above the mic before a reset, and how many so far.
+    divergence_hold_blocks: usize,
+    divergence_hot_blocks: usize,
+    /// Filter resets on this canceller (divergence or non-finite state).
+    resets: u64,
 
     // Double talk detection
     is_double_talk: bool,
@@ -170,9 +189,13 @@ impl EchoCanceller {
             x_freq_history,
             x_head: 0,
             weights,
-            power_norm: vec![1e-2f32; AEC_FFT_SIZE],
             constraint_k: 0,
             block_count: 0,
+            divergence_hold_blocks: ((DIVERGENCE_HOLD_MS / 1000.0 * sample_rate as f64) / AEC_BLOCK_SIZE as f64)
+                .ceil()
+                .max(1.0) as usize,
+            divergence_hot_blocks: 0,
+            resets: 0,
 
             is_double_talk: false,
             dt_hangover: 0,
@@ -226,6 +249,29 @@ impl EchoCanceller {
         self.is_double_talk
     }
 
+    /// Filter resets on this canceller so far (divergence or non-finite state).
+    pub fn resets(&self) -> u64 {
+        self.resets
+    }
+
+    /// Clears the adaptive filter and its double-talk state (bd-p2.36.12). Only zeroes buffers the
+    /// canceller already owns, so it never allocates.
+    fn reset_filter(&mut self) {
+        for partition in self.weights.iter_mut() {
+            partition.fill(Complex::new(0.0, 0.0));
+        }
+        self.tail_power.fill(0.0);
+        self.smooth_power_y = self.smooth_power_d;
+        self.smooth_power_e = self.smooth_power_d;
+        self.tracked_coupling = 1.0;
+        self.is_double_talk = false;
+        self.dt_hangover = 0;
+        self.dt_counter = 0;
+        self.divergence_hot_blocks = 0;
+        self.resets += 1;
+        DIVERGENCE_RESETS.fetch_add(1, Ordering::Relaxed);
+    }
+
     /// Pulls reference audio from the internal reference ring and cleans `mic_in` into `out_clean`.
     /// Never allocates.
     pub fn process_block(&mut self, mic_in: &[f32], out_clean: &mut [f32]) {
@@ -271,8 +317,13 @@ impl EchoCanceller {
             if self.mic_accum.len() == AEC_BLOCK_SIZE {
                 let mut mic_64 = [0.0f32; AEC_BLOCK_SIZE];
                 let mut ref_64 = [0.0f32; AEC_BLOCK_SIZE];
-                mic_64.copy_from_slice(&self.mic_accum[..AEC_BLOCK_SIZE]);
-                ref_64.copy_from_slice(&self.ref_accum[..AEC_BLOCK_SIZE]);
+                // Non-finite input becomes silence before it can reach the filter (bd-p2.36.12).
+                for (dst, &src) in mic_64.iter_mut().zip(&self.mic_accum[..AEC_BLOCK_SIZE]) {
+                    *dst = crate::dsp::finite_or_zero(src);
+                }
+                for (dst, &src) in ref_64.iter_mut().zip(&self.ref_accum[..AEC_BLOCK_SIZE]) {
+                    *dst = crate::dsp::finite_or_zero(src);
+                }
                 self.mic_accum.clear();
                 self.ref_accum.clear();
 
@@ -298,7 +349,7 @@ impl EchoCanceller {
                 self.clean_buf.drain(..take);
                 out_idx += take;
             } else {
-                out_clean[out_idx] = mic_in[out_idx];
+                out_clean[out_idx] = crate::dsp::finite_or_zero(mic_in[out_idx]);
                 out_idx += 1;
             }
         }
@@ -373,6 +424,8 @@ impl EchoCanceller {
             self.y_hat_freq[m] = Complex::new(0.0, 0.0);
         }
         let mut hist_idx = (self.x_head + self.partitions - 1) % self.partitions;
+        // Reference power per bin, summed over all partitions: the NLMS normaliser (bd-p2.36.12).
+        let mut sum_px = [0.0f32; AEC_BLOCK_SIZE + 1];
         let y_hat_slice = &mut self.y_hat_freq[..=AEC_BLOCK_SIZE];
         for k in 0..self.partitions {
             let x_k = &self.x_freq_history[hist_idx][..=AEC_BLOCK_SIZE];
@@ -382,6 +435,7 @@ impl EchoCanceller {
                 let xm = x_k[m];
                 y_hat_slice[m].re += wm.re * xm.re - wm.im * xm.im;
                 y_hat_slice[m].im += wm.re * xm.im + wm.im * xm.re;
+                sum_px[m] += xm.norm_sqr();
             }
             if hist_idx == 0 {
                 hist_idx = self.partitions - 1;
@@ -431,6 +485,17 @@ impl EchoCanceller {
             self.active_ref_blocks = self.active_ref_blocks.saturating_add(1);
         } else {
             self.active_ref_blocks = 0;
+        }
+
+        // Divergence guard (bd-p2.36.12): an error far above the mic for the hold time means the
+        // filter is adding echo, not removing it. Reset it and let it learn again.
+        if self.smooth_power_e > DIVERGENCE_MARGIN * self.smooth_power_d {
+            self.divergence_hot_blocks += 1;
+            if self.divergence_hot_blocks >= self.divergence_hold_blocks {
+                self.reset_filter();
+            }
+        } else {
+            self.divergence_hot_blocks = 0;
         }
 
         let ref_has_signal = p_x > 1e-4;
@@ -486,20 +551,18 @@ impl EchoCanceller {
         }
         self.fft.process_with_scratch(&mut self.scratch_complex_1, &mut self.fft_scratch); // E[m]
 
-        // Reference power per bin for normalization: tracked from current block power
-        let curr_x = &self.x_freq_history[(self.x_head + self.partitions - 1) % self.partitions];
+        // Per-bin NLMS (bd-p2.36.12): each bin's step is mu over the reference power summed over all
+        // partitions, so one update changes the echo estimate by at most mu times the error and the
+        // filter stays stable at any level, including when the reference holds the voice send.
         let mut mean_px = 0.0f32;
         for m in 0..=AEC_BLOCK_SIZE {
-            mean_px += curr_x[m].norm_sqr();
+            mean_px += sum_px[m];
         }
         mean_px /= (AEC_BLOCK_SIZE + 1) as f32;
 
         let mut mu_over_norm = [0.0f32; AEC_FFT_SIZE];
-        let k_factor = self.partitions as f32;
         for m in 0..=AEC_BLOCK_SIZE {
-            self.power_norm[m] = 0.90 * self.power_norm[m] + 0.10 * curr_x[m].norm_sqr();
-            let norm = (self.power_norm[m] + 0.05 * mean_px + 0.01).max(0.05);
-            mu_over_norm[m] = (mu / (k_factor * norm)).min(0.01);
+            mu_over_norm[m] = mu / (sum_px[m] + 0.05 * mean_px + 0.01);
         }
 
         if mu > 0.0 {
@@ -589,6 +652,13 @@ impl EchoCanceller {
                     out_clean_64[n] = clean.signum() * mic_64[n].abs();
                 }
             }
+        }
+
+        // 12. Never output non-finite (bd-p2.36.12): NaN compares false above, so it would pass.
+        // A non-finite output means the filter state is corrupt: reset it and pass the mic through.
+        if out_clean_64.iter().any(|x| !x.is_finite()) {
+            self.reset_filter();
+            out_clean_64.copy_from_slice(mic_64);
         }
     }
 
@@ -925,5 +995,50 @@ mod tests {
                 time_per_10ms
             );
         }
+    }
+
+    #[test]
+    fn non_finite_input_and_poisoned_filter_never_output_non_finite() {
+        let ref_ring = Arc::new(ReferenceRing::new(REFERENCE_RING_CAPACITY));
+        let mut aec = EchoCanceller::new(SR, 15.0, Arc::clone(&ref_ring));
+
+        // NaN and infinite mic and reference: silence through, never NaN out.
+        let mic = vec![f32::NAN; 4096];
+        let reference = vec![f32::INFINITY; 4096];
+        let mut out = vec![0.0f32; 4096];
+        aec.process_samples_with_reference(&mic, &reference, &mut out);
+        assert!(out.iter().all(|x| x.is_finite()), "non-finite output from non-finite input");
+
+        // A NaN filter state (what a diverged update leaves behind) resets, and the mic passes.
+        for partition in aec.weights.iter_mut() {
+            for w in partition.iter_mut() {
+                *w = Complex::new(f32::NAN, f32::NAN);
+            }
+        }
+        let mic2: Vec<f32> = (0..4096).map(|i| 0.1 * (i as f32 * 0.05).sin()).collect();
+        aec.process_samples_with_reference(&mic2, &mic2, &mut out);
+        assert!(out.iter().all(|x| x.is_finite()), "NaN weights leaked into the output");
+        assert!(aec.resets() >= 1, "poisoned filter was not reset");
+        assert!(aec.weights.iter().all(|p| p.iter().all(|w| w.re.is_finite() && w.im.is_finite())));
+    }
+
+    #[test]
+    fn forced_divergence_resets_the_filter() {
+        let music = make_music(1.0);
+        let ref_ring = Arc::new(ReferenceRing::new(REFERENCE_RING_CAPACITY));
+        let mut aec = EchoCanceller::new(SR, 15.0, Arc::clone(&ref_ring));
+
+        // Finite but huge weights: the echo estimate swamps the mic, so the error runs far above it.
+        for partition in aec.weights.iter_mut() {
+            for w in partition.iter_mut() {
+                *w = Complex::new(50.0, -50.0);
+            }
+        }
+        let mic = vec![0.0f32; music.len()];
+        let mut out = vec![0.0f32; music.len()];
+        aec.process_samples_with_reference(&mic, &music, &mut out);
+
+        assert!(aec.resets() >= 1, "diverged filter was not reset within the hold time");
+        assert!(out.iter().all(|x| x.is_finite()));
     }
 }

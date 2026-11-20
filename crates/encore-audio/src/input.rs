@@ -619,7 +619,7 @@ impl MicProcessor {
         if let Some(ref mut send) = self.voice_send {
             send.stereo_scratch.clear();
             for &s_clean in cleaned_slice {
-                let s = send.protect.process_sample(s_clean, pitch_voiced) * mic_gain;
+                let s = crate::dsp::finite_or_zero(send.protect.process_sample(s_clean, pitch_voiced) * mic_gain);
                 send.stereo_scratch.push(s);
                 send.stereo_scratch.push(s);
             }
@@ -836,6 +836,11 @@ impl MicPitchStream {
     }
 
     pub fn get_live_level(&self) -> (f32, bool) {
+        // Control side: this is where echo canceller resets (counted on the audio thread) get logged.
+        let resets = crate::voice::aec::take_divergence_resets();
+        if resets > 0 {
+            tracing::warn!("Echo canceller reset its filter {resets} time(s): error diverged or state was non-finite");
+        }
         self.live_status.get()
     }
 
