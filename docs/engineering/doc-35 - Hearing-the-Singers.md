@@ -101,7 +101,7 @@ The design choices behind this:
    - No separate voice level per mic: the voice send uses the mic's existing `gain` (Input level, `mic_set_gain`), the same value the pitch path uses (doc-34 decision 2).
    - Typed commands and events through tauri-specta. Regenerate the bindings; never edit them by hand.
 8. **Lifecycle:**
-   - Voice slots attach while Get Ready or Sing holds a listen lease, and detach when it closes, with 20 ms fades (doc-34 decision 4). Get Ready's Preview gets no special case.
+   - Voice slots attach while Get Ready or Sing holds a listen lease, and detach when it closes, with 20 ms fades. The bus is muted unless a song or Get Ready's Preview is playing (doc-34 decision 4, changed 2026-11-20): the app mutes it at startup, on `stop_media_playback`, `pause_media_playback` and `preview_stop`, and unmutes it on `start_media_playback`, `resume_media_playback` and `preview_play`.
    - Pause mutes the voice bus until Resume (doc-34 decision 7).
    - A muted output (latency above 60 ms) and protection events show nothing in the UI (doc-34 decisions 5 and 8). `voice_protection` stays for logs and the harness.
    - Calibration and the debug capture stay on `sample_tap`, which is untouched. The voice send is its own path.

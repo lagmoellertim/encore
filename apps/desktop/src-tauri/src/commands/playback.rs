@@ -227,7 +227,7 @@ pub async fn seek_media_playback(state: State<'_, AppState>, position_ms: f64) -
 #[tauri::command]
 #[specta::specta]
 pub async fn stop_media_playback(state: State<'_, AppState>) -> Result<(), AppError> {
-    state.audio_engine.set_voice_paused(false);
+    state.audio_engine.set_voice_paused(true);
     let mut lock = state.media_player.lock().await;
     if let Some(mut player) = lock.take() {
         player.stop().await;
@@ -274,7 +274,10 @@ pub fn preview_play(
     state
         .audio_engine
         .preview_play(backing, vocals, start_ms, key_shift, vocal_volume)
-        .map_err(|e| AppError::internal(e.to_string()))
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    // The mics are heard while the Preview plays (doc-34 decision 4).
+    state.audio_engine.set_voice_paused(false);
+    Ok(())
 }
 
 /// True when the song has split stems (a vocal stem and an instrumental), so its guide vocal level
@@ -330,6 +333,7 @@ pub fn preview_position(state: State<'_, AppState>) -> Option<f64> {
 #[tauri::command]
 #[specta::specta]
 pub fn preview_stop(state: State<'_, AppState>) -> Result<(), AppError> {
+    state.audio_engine.set_voice_paused(true);
     state.audio_engine.preview_stop();
     Ok(())
 }

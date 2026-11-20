@@ -3113,7 +3113,8 @@ impl AudioEngine {
         f32::from_bits(self.inner.voice_gain.load(Ordering::Relaxed))
     }
 
-    /// Mutes or unmutes the voice bus for Sing pause/resume (fades over 20 ms).
+    /// Mutes or unmutes the voice bus (fades over 20 ms). The app mutes it whenever no song or Preview
+    /// is playing, including while Sing is paused (doc-34 decisions 4 and 7).
     pub fn set_voice_paused(&self, paused: bool) {
         self.inner.voice_paused.store(paused, Ordering::Relaxed);
     }
