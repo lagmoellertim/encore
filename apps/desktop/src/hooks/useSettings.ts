@@ -24,7 +24,7 @@ export const DEFAULT_SETTINGS: FullSettings = {
   ui_sfx_volume: 0.8,
   line_ratings: true,
   music_volume: 1.0,
-  voice_volume: 0.0,
+  voice_volume: 0.5,
   guide_vocal_volume: 0.5,
   lane_mode: 'part',
   window_mode: 'windowed',

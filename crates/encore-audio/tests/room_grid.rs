@@ -9,15 +9,192 @@
 //! bounded over 30 s, failures name the room, runtime < 60 s.
 
 use encore_audio::dsp::{soft_clip, voice_volume_to_gain};
-use encore_audio::input::read_audio_file;
+use encore_audio::input::{read_audio_file, MicProcessor};
 use encore_audio::sim_room::{push_song_output, use_test_ring, RoomConfig, SimRoom, BLOCK};
 use encore_audio::voice::ring::{use_test_reference_ring, ReferenceRing, REFERENCE_RING_CAPACITY};
 use encore_audio::voice::{EchoCanceller, VoiceProtect};
+use encore_core::difficulty::Difficulty;
+use encore_core::pitch::{PipelineConfig, PitchPipeline};
+use encore_core::scoring::ScoreCalculator;
+use encore_core::ultrastar::{Line, Note, NoteType, Song, SongHeader, SongPart};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Instant;
+
+fn make_score_test_chart() -> Song {
+    let note1 = Note {
+        note_type: NoteType::Regular,
+        start_beat: 4,
+        duration_beats: 4,
+        pitch: 21,
+        lyric: "PureA".to_string(),
+        start_ms: 1000.0,
+        duration_ms: 500.0,
+        end_ms: 1500.0,
+    };
+    let note2 = Note {
+        note_type: NoteType::Regular,
+        start_beat: 8,
+        duration_beats: 8,
+        pitch: 12,
+        lyric: "PureC".to_string(),
+        start_ms: 1500.0,
+        duration_ms: 1000.0,
+        end_ms: 2500.0,
+    };
+
+    let line = Line {
+        notes: vec![note1, note2],
+        start_beat: 4,
+        end_beat: 16,
+        start_ms: 1000.0,
+        end_ms: 2500.0,
+    };
+
+    Song {
+        header: SongHeader::default(),
+        parts: vec![SongPart {
+            name: "Lead".to_string(),
+            is_name_from_file: false,
+            lines: vec![line],
+        }],
+        total_duration_ms: 3000.0,
+        min_pitch: 10,
+        max_pitch: 25,
+        is_duet: false,
+        warnings: Vec::new(),
+    }
+}
+
+fn run_scoring_pass(
+    config: &RoomConfig,
+    sr: u32,
+    fixture_samples: &[f32],
+    is_nobody_singing: bool,
+    has_room: bool,
+) -> Result<encore_core::scoring::ScoreStats, String> {
+    use_test_ring();
+    let ref_ring = Arc::new(ReferenceRing::new(REFERENCE_RING_CAPACITY));
+    use_test_reference_ring(Arc::clone(&ref_ring));
+
+    let song = make_score_test_chart();
+    let block_delay_ms = EchoCanceller::block_delay_ms_for_rate(sr);
+    let block_size = BLOCK;
+    let total_samples = fixture_samples.len();
+
+    let mut room = if has_room {
+        Some(SimRoom::new(config, sr).map_err(|e| format!("RoomConfig failed: {e}"))?)
+    } else {
+        None
+    };
+
+    let mut aec = EchoCanceller::new(sr, config.delay_ms as f64, Arc::clone(&ref_ring));
+    let mut processor = MicProcessor::new(sr, 1, 0, 1.0, None);
+    let mut pipeline = PitchPipeline::new(PipelineConfig::for_difficulty(Difficulty::Normal, 0, block_delay_ms));
+    let mut calculator = ScoreCalculator::new(&song.parts[0]);
+
+    let mut mic_acc = 0.0f64;
+    let mut mic_cursor = 0;
+    let mut current_sample = 0;
+
+    let mut stereo_buf = [0.0f32; BLOCK * 2];
+    let mut room_bleed = [0.0f32; BLOCK * 2];
+    let mut mic_in = [0.0f32; BLOCK * 2];
+    let mut aec_clean = [0.0f32; BLOCK * 2];
+
+    for t in (0..total_samples).step_by(block_size) {
+        let current_block = block_size.min(total_samples - t);
+        for i in 0..current_block {
+            let music_sample = if is_nobody_singing {
+                fixture_samples[t + i] * 0.5
+            } else {
+                0.0
+            };
+            stereo_buf[i * 2] = music_sample;
+            stereo_buf[i * 2 + 1] = music_sample;
+        }
+        push_song_output(&stereo_buf[..current_block * 2], 2, sr);
+
+        mic_acc += current_block as f64 * (1.0 + config.drift_ppm * 1e-6);
+        let mic_chunk = (mic_acc.floor() as usize).min(BLOCK * 2);
+        mic_acc -= mic_chunk as f64;
+
+        room_bleed[..mic_chunk].fill(0.0);
+        if let Some(r) = &mut room {
+            r.add_room(&mut room_bleed[..mic_chunk]);
+        }
+
+        for i in 0..mic_chunk {
+            let fixture = if is_nobody_singing {
+                0.0
+            } else {
+                fixture_samples[(mic_cursor + i) % fixture_samples.len()]
+            };
+            mic_in[i] = fixture + room_bleed[i];
+        }
+        mic_cursor = (mic_cursor + mic_chunk) % fixture_samples.len();
+
+        aec.process_block(&mic_in[..mic_chunk], &mut aec_clean[..mic_chunk]);
+
+        let detailed = processor.process_samples_detailed(&aec_clean[..mic_chunk]);
+        for hop in detailed {
+            let song_ms = (current_sample as f64 / sr as f64) * 1000.0;
+            let frame = pipeline.process_frame(hop.as_ref(), song_ms, Some(&song));
+            calculator.process_frame(&frame);
+            current_sample += MicProcessor::HOP_SIZE;
+        }
+    }
+
+    Ok(calculator.get_stats().clone())
+}
+
+fn simulate_room_scoring(
+    coupling_db: f32,
+    delay_ms: f32,
+    tail_ms: f32,
+    drift_ppm: f64,
+    fixture_samples: &[f32],
+    sr: u32,
+) -> Result<(), String> {
+    let config = RoomConfig {
+        coupling_db,
+        delay_ms,
+        tail_ms,
+        drift_ppm,
+        ir_path: None,
+    };
+
+    // 1. Nobody singing a song with a guide vocal at 0.5: hits no notes
+    let nobody_stats = run_scoring_pass(&config, sr, fixture_samples, true, true)?;
+    if nobody_stats.notes_hit > 0 {
+        return Err(format!(
+            "Room failed (nobody singing hit {} notes): coupling={}dB, delay={}ms, tail={}ms, drift={}ppm",
+            nobody_stats.notes_hit, coupling_db, delay_ms, tail_ms, drift_ppm
+        ));
+    }
+
+    // 2. Sung fixture: scores within 2% of the same fixture without a room
+    let dry_stats = run_scoring_pass(&config, sr, fixture_samples, false, false)?;
+    let room_stats = run_scoring_pass(&config, sr, fixture_samples, false, true)?;
+
+    let dry_score = dry_stats.score;
+    let room_score = room_stats.score;
+
+    if dry_score > 0 {
+        let diff = (room_score as i64 - dry_score as i64).abs();
+        let pct = diff as f64 / dry_score as f64;
+        if pct > 0.02 {
+            return Err(format!(
+                "Room failed (sung fixture score {room_score} diverged from dry score {dry_score} by {:.2}% > 2%): coupling={}dB, delay={}ms, tail={}ms, drift={}ppm",
+                pct * 100.0, coupling_db, delay_ms, tail_ms, drift_ppm
+            ));
+        }
+    }
+
+    Ok(())
+}
 
 fn simulate_room(
     coupling_db: f32,
@@ -162,6 +339,11 @@ fn test_81_room_grid_no_sustained_howl_bounded_30_s() {
     let ch = channels.max(1);
     let mono_fixture: Vec<f32> = samples.chunks_exact(ch).map(|f| f[0]).collect();
 
+    let synth_path = manifest_dir.join("tests/fixtures/synthesized_test.wav");
+    let (synth_samples, synth_sr, synth_channels) = read_audio_file(synth_path.to_str().unwrap()).expect("read synth fixture");
+    let synth_ch = synth_channels.max(1);
+    let synth_fixture: Vec<f32> = synth_samples.chunks_exact(synth_ch).map(|f| f[0]).take((3.0 * synth_sr as f32) as usize).collect();
+
     let couplings = [-20.0f32, -6.0f32, 6.0f32];
     let delays = [5.0f32, 15.0f32, 40.0f32];
     let tails = [50.0f32, 150.0f32, 400.0f32];
@@ -203,6 +385,16 @@ fn test_81_room_grid_no_sustained_howl_bounded_30_s() {
                         drift,
                         &mono_fixture,
                         sr,
+                    ) {
+                        failures.lock().unwrap().push(err);
+                    }
+                    if let Err(err) = simulate_room_scoring(
+                        coupling,
+                        delay,
+                        tail,
+                        drift,
+                        &synth_fixture,
+                        synth_sr,
                     ) {
                         failures.lock().unwrap().push(err);
                     }

@@ -111,7 +111,7 @@ impl SongReader {
         };
         let drift_factor = 1.0 + (drift_ppm * 1e-6);
         Self {
-            next: (written as f64 - 64.0).max(1.0),
+            next: (written as f64 - crate::voice::aec::AEC_RESAMPLER_TARGET_FILL as f64).max(1.0),
             step: (rate as f64 / out_rate as f64) / drift_factor,
         }
     }
@@ -244,6 +244,7 @@ pub fn load_ir(path: &str, sample_rate: u32) -> anyhow::Result<Vec<f32>> {
 /// Works at the fake mic's sample rate; the song is read in at that rate by `SongReader`.
 pub struct SimRoom {
     gain: f32,
+    delay_ms: f32,
     reader: SongReader,
     delay: Vec<f32>,
     delay_pos: usize,
@@ -259,6 +260,10 @@ pub struct SimRoom {
 }
 
 impl SimRoom {
+    pub fn delay_ms(&self) -> f32 {
+        self.delay_ms
+    }
+
     /// Builds the room for a fake mic at `sample_rate`. Allocates here, never while processing.
     pub fn new(config: &RoomConfig, sample_rate: u32) -> anyhow::Result<Self> {
         let ir = match &config.ir_path {
@@ -282,6 +287,7 @@ impl SimRoom {
         let delay_len = (config.delay_ms as f64 * sample_rate as f64 / 1000.0).round() as usize;
         Ok(Self {
             gain: 10f32.powf(config.coupling_db / 20.0),
+            delay_ms: config.delay_ms,
             reader: SongReader::new(sample_rate, config.drift_ppm),
             delay: vec![0.0; delay_len],
             delay_pos: 0,

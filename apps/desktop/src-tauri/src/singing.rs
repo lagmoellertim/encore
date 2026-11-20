@@ -128,10 +128,12 @@ impl SingSession {
         let mut slots = HashMap::new();
 
         for config in slot_configs {
-            let latency_ms = registry
+            let base_latency = registry
                 .get_mic_latency(config.mic_number)
                 .map(|lat| lat as f64)
                 .unwrap_or(45.0);
+            let canceller_delay = registry.get_canceller_delay_ms(config.mic_number);
+            let latency_ms = base_latency + canceller_delay;
 
             let pipeline_config = PipelineConfig::for_difficulty(
                 config.difficulty,
