@@ -4815,17 +4815,26 @@ mod voice_latency_tests {
     fn voice_bus_mutes_above_60_ms_output_latency_and_says_why() {
         let engine = AudioEngine::new_offline(SR, None);
         let ring = Arc::new(VoiceRing::new(65_536));
-        let tone: Vec<f32> = (0..48_000)
-            .flat_map(|i| {
-                let v = (i as f32 * 1000.0 * std::f32::consts::TAU / SR as f32).sin() * 0.5;
-                [v, v]
-            })
-            .collect();
-        ring.push(&tone);
+        // The mic feeds the ring as the output reads it, 256 frames per block.
+        let mut next = 0usize;
+        let mut feed = |ring: &VoiceRing| {
+            let block: Vec<f32> = (next..next + 256)
+                .flat_map(|i| {
+                    let v = (i as f32 * 1000.0 * std::f32::consts::TAU / SR as f32).sin() * 0.5;
+                    [v, v]
+                })
+                .collect();
+            next += 256;
+            ring.push(&block);
+        };
+        for _ in 0..4 {
+            feed(&ring);
+        }
         engine.attach_voice(Arc::clone(&ring), SR, 1024).expect("a free slot");
 
         let mut buf = vec![0.0f32; 512];
         for _ in 0..40 {
+            feed(&ring);
             engine.inner.render_at(&mut buf, Some(std::time::Duration::from_millis(10)));
         }
         let heard = buf.iter().fold(0f32, |m, s| m.max(s.abs()));
@@ -4833,6 +4842,7 @@ mod voice_latency_tests {
         assert!(engine.debug_state().voice_bus.muted_reason.is_none());
 
         for _ in 0..40 {
+            feed(&ring);
             engine.inner.render_at(&mut buf, Some(std::time::Duration::from_millis(80)));
         }
         let state = engine.debug_state();
