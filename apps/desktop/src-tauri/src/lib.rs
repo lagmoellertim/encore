@@ -407,15 +407,55 @@ pub fn run() {
     window::configure_app(&mut app, is_headless);
     let quit_host = Arc::clone(&plugin_host);
     let quit_stems = Arc::clone(&stems_service);
-    app.run(move |_app_handle, event| {
-        if let tauri::RunEvent::Exit = event {
-            tracing::info!("App exit detected, stopping stems worker and plugins");
-            quit_stems.shutdown();
-            let host = Arc::clone(&quit_host);
-            tauri::async_runtime::block_on(async move {
-                host.stop_all().await;
+    // Quitting must feel instant: hide the windows and silence playback first, then clean up
+    // (stems worker, plugin processes) and end the process without running slow destructors.
+    // Cmd/Ctrl+Q reaches us as `ExitRequested` or, on some paths, straight as `Exit`.
+    let cleanup_started = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let quiet_and_hide = |app_handle: &tauri::AppHandle| {
+        for window in app_handle.webview_windows().values() {
+            let _ = window.hide();
+        }
+        let state = app_handle.state::<state::AppState>().inner().clone();
+        std::thread::spawn(move || {
+            if let Some(player) = state.media_player.blocking_lock().as_ref() {
+                player.pause();
+            }
+        });
+    };
+    let cleanup: Arc<dyn Fn(&std::sync::atomic::AtomicBool) + Send + Sync> = Arc::new(move |started: &std::sync::atomic::AtomicBool| {
+        if started.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        let t = std::time::Instant::now();
+        tracing::info!("App quit: stopping stems worker and plugins");
+        quit_stems.shutdown();
+        let host = Arc::clone(&quit_host);
+        tauri::async_runtime::block_on(async move {
+            host.stop_all().await;
+        });
+        tracing::info!(elapsed_ms = t.elapsed().as_millis() as u64, "App quit: cleanup done");
+    });
+    app.run(move |app_handle, event| match event {
+        tauri::RunEvent::ExitRequested { api, .. } => {
+            api.prevent_exit();
+            if cleanup_started.load(std::sync::atomic::Ordering::SeqCst) {
+                return;
+            }
+            quiet_and_hide(app_handle);
+            let started = Arc::clone(&cleanup_started);
+            let cleanup = Arc::clone(&cleanup);
+            std::thread::spawn(move || {
+                cleanup(&started);
+                std::process::exit(0);
             });
         }
+        tauri::RunEvent::Exit => {
+            quiet_and_hide(app_handle);
+            cleanup(&cleanup_started);
+            // Skip the audio/engine destructors; they only delay the end of the process.
+            std::process::exit(0);
+        }
+        _ => {}
     });
 }
 

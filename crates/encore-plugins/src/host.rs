@@ -500,8 +500,13 @@ impl PluginHost {
             let mut map = self.processes.lock();
             map.drain().map(|(_, p)| p).collect()
         };
-        for p in procs {
-            let _ = p.stop().await;
+        // Each stop waits out its own shutdown grace period, so run them side by side.
+        let stops: Vec<_> = procs
+            .into_iter()
+            .map(|p| tokio::spawn(async move { let _ = p.stop().await; }))
+            .collect();
+        for s in stops {
+            let _ = s.await;
         }
     }
 

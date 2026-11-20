@@ -355,11 +355,12 @@ impl PluginProcess {
             h.close_stdin();
 
             let grace_period = self.inner.lock().unwrap().config.timeouts.shutdown_grace_period;
-            tokio::time::sleep(grace_period).await;
-
+            // Wait for the plugin to exit on its own, up to the grace period, then kill it.
             let mut k = h.child_killer.lock().await;
             if let Some(mut child) = k.take() {
-                kill_child(&mut child).await;
+                if tokio::time::timeout(grace_period, child.wait()).await.is_err() {
+                    kill_child(&mut child).await;
+                }
             }
 
             let mut inner = self.inner.lock().unwrap();
