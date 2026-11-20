@@ -321,7 +321,7 @@ impl VoiceSendStage {
                 } else {
                     frame[0]
                 };
-                let s = crate::dsp::finite_or_zero(self.protect.process_sample(raw, voiced) * gain);
+                let s = crate::dsp::finite_or_zero(self.protect.process_voice(raw, voiced) * gain);
                 self.stereo_scratch.push(s);
                 self.stereo_scratch.push(s);
             }
@@ -657,7 +657,7 @@ impl MicProcessor {
         if let Some(ref mut send) = self.voice_send {
             send.stereo_scratch.clear();
             for &s_raw in &raw_mono {
-                let s = crate::dsp::finite_or_zero(send.protect.process_sample(s_raw, pitch_voiced) * mic_gain);
+                let s = crate::dsp::finite_or_zero(send.protect.process_voice(s_raw, pitch_voiced) * mic_gain);
                 send.stereo_scratch.push(s);
                 send.stereo_scratch.push(s);
             }

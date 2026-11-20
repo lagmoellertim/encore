@@ -286,12 +286,83 @@ impl VoiceGate {
     }
 }
 
+/// Target level of a singing voice after the leveler: −18 dBFS RMS.
+pub const LEVELER_TARGET_RMS: f64 = 0.125_89;
+/// Most the leveler boosts a quiet singer: +12 dB.
+pub const LEVELER_MAX_GAIN: f64 = 4.0;
+/// Most it turns a loud singer down: −6 dB.
+pub const LEVELER_MIN_GAIN: f64 = 0.5;
+/// Level follower while singing, time constant in seconds (about a word).
+const LEVELER_ENV_SECS: f64 = 0.15;
+/// Gain moves down quickly (a loud note) and up slowly (a quiet passage), time constants in seconds.
+const LEVELER_DOWN_SECS: f64 = 0.05;
+const LEVELER_UP_SECS: f64 = 1.0;
+/// Between phrases the gain eases back to 1.0, so a pause (or a howl that is not sung) never sits
+/// on a big boost.
+const LEVELER_REST_SECS: f64 = 3.0;
+/// A sung level below this (−60 dBFS) is not used to raise the gain.
+const LEVELER_MIN_LEVEL: f64 = 0.001;
+
+/// Slow automatic gain on a mic's voice send: brings a quiet or uneven singer to a similar level.
+/// It follows the level only while the singer is singing (`voiced`), holds the level between
+/// phrases and eases back to unity, so noise and feedback are never boosted. Never allocates.
+#[derive(Debug, Clone)]
+pub struct VoiceLeveler {
+    env_sq: f64,
+    gain: f64,
+    env_a: f64,
+    down_a: f64,
+    up_a: f64,
+    rest_a: f64,
+}
+
+impl VoiceLeveler {
+    pub fn new(sample_rate: u32) -> Self {
+        let sr = (sample_rate as f64).max(1.0);
+        let a = |secs: f64| 1.0 - (-1.0 / (secs * sr)).exp();
+        Self {
+            env_sq: 0.0,
+            gain: 1.0,
+            env_a: a(LEVELER_ENV_SECS),
+            down_a: a(LEVELER_DOWN_SECS),
+            up_a: a(LEVELER_UP_SECS),
+            rest_a: a(LEVELER_REST_SECS),
+        }
+    }
+
+    /// Current linear gain.
+    #[inline]
+    pub fn gain(&self) -> f32 {
+        self.gain as f32
+    }
+
+    /// Levels one sample. `voiced` says the singer is singing now.
+    #[inline]
+    pub fn process_sample(&mut self, x: f32, voiced: bool) -> f32 {
+        let xf = x as f64;
+        if voiced {
+            // The level the listener hears: the input at the current gain.
+            self.env_sq += self.env_a * (xf * xf - self.env_sq);
+            let level = self.env_sq.sqrt();
+            if level > LEVELER_MIN_LEVEL {
+                let want = (LEVELER_TARGET_RMS / level).clamp(LEVELER_MIN_GAIN, LEVELER_MAX_GAIN);
+                let a = if want < self.gain { self.down_a } else { self.up_a };
+                self.gain += a * (want - self.gain);
+            }
+        } else {
+            self.gain += self.rest_a * (1.0 - self.gain);
+        }
+        (xf * self.gain) as f32
+    }
+}
+
 /// Per-mic voice send stage: 100 Hz high-pass followed by `VoiceGate` (doc-35, component 5). There
 /// is no howl detection: it was removed 2026-11-20 because it fired on real singing.
 #[derive(Debug, Clone)]
 pub struct VoiceProtect {
     high_pass: Biquad,
     gate: VoiceGate,
+    leveler: VoiceLeveler,
 }
 
 impl VoiceProtect {
@@ -307,7 +378,21 @@ impl VoiceProtect {
                 std::f32::consts::FRAC_1_SQRT_2,
             ),
             gate: VoiceGate::new(sample_rate),
+            leveler: VoiceLeveler::new(sample_rate),
         }
+    }
+
+    /// Current leveler gain (1.0 when it does nothing).
+    #[inline]
+    pub fn leveler_gain(&self) -> f32 {
+        self.leveler.gain()
+    }
+
+    /// The voice send's full stage: high-pass, gate, then the leveler. Never allocates.
+    #[inline]
+    pub fn process_voice(&mut self, x: f32, voiced: bool) -> f32 {
+        let gated = self.process_sample(x, voiced);
+        self.leveler.process_sample(gated, voiced)
     }
 
     /// Current linear gate gain.
@@ -321,6 +406,80 @@ impl VoiceProtect {
     pub fn process_sample(&mut self, x: f32, voiced: bool) -> f32 {
         let hp = self.high_pass.process(x);
         self.gate.process_sample(hp, voiced)
+    }
+}
+
+#[cfg(test)]
+mod leveler_tests {
+    use super::*;
+
+    const SR: u32 = 48_000;
+
+    fn sine(i: usize, amp: f32) -> f32 {
+        (i as f64 * 220.0 * std::f64::consts::TAU / SR as f64).sin() as f32 * amp
+    }
+
+    fn rms_of(l: &mut VoiceLeveler, amp: f32, voiced: bool, secs: usize) -> f32 {
+        let n = SR as usize * secs;
+        let mut sq = 0.0f64;
+        let tail = SR as usize / 2;
+        for i in 0..n {
+            let y = l.process_sample(sine(i, amp), voiced) as f64;
+            if i >= n - tail {
+                sq += y * y;
+            }
+        }
+        (sq / tail as f64).sqrt() as f32
+    }
+
+    fn db(a: f32, b: f32) -> f32 {
+        20.0 * (a / b).log10()
+    }
+
+    #[test]
+    fn a_quiet_singer_comes_up_to_the_target() {
+        let mut l = VoiceLeveler::new(SR);
+        // 0.08 peak is 0.057 RMS, about -25 dBFS: needs +7 dB.
+        let out = rms_of(&mut l, 0.08, true, 8);
+        let err = db(out, LEVELER_TARGET_RMS as f32);
+        assert!(err.abs() < 1.5, "quiet singer ends {err:+.1} dB from the target");
+    }
+
+    #[test]
+    fn a_very_quiet_singer_is_boosted_at_most_12_db() {
+        let mut l = VoiceLeveler::new(SR);
+        rms_of(&mut l, 0.01, true, 10);
+        assert!(l.gain() as f64 <= LEVELER_MAX_GAIN + 1e-6, "gain {}", l.gain());
+    }
+
+    #[test]
+    fn a_loud_singer_is_turned_down_but_not_below_6_db() {
+        let mut l = VoiceLeveler::new(SR);
+        rms_of(&mut l, 0.9, true, 5);
+        assert!((l.gain() as f64 - LEVELER_MIN_GAIN).abs() < 0.02, "gain {}", l.gain());
+    }
+
+    #[test]
+    fn nothing_is_boosted_when_nobody_sings() {
+        let mut l = VoiceLeveler::new(SR);
+        rms_of(&mut l, 0.08, true, 8);
+        assert!(l.gain() > 1.5);
+        // A pause, and a steady tone that is not sung (feedback, noise): the gain eases back to unity.
+        rms_of(&mut l, 0.08, false, 15);
+        assert!((l.gain() - 1.0).abs() < 0.05, "gain {} after 15 s of not singing", l.gain());
+    }
+
+    #[test]
+    fn the_gain_moves_without_steps() {
+        let mut l = VoiceLeveler::new(SR);
+        let mut prev = l.gain();
+        let mut worst = 0.0f32;
+        for i in 0..SR as usize * 4 {
+            l.process_sample(sine(i, if i < SR as usize * 2 { 0.05 } else { 0.8 }), true);
+            worst = worst.max((l.gain() - prev).abs());
+            prev = l.gain();
+        }
+        assert!(worst < 1e-3, "gain stepped by {worst} in one sample");
     }
 }
 

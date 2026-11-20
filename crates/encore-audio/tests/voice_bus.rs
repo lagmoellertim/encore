@@ -23,6 +23,37 @@ fn render_block(engine: &AudioEngine) -> Vec<f32> {
     buf
 }
 
+/// A mic that feeds its ring as the output reads it (a steady mic, not a one-second backlog: a
+/// backlog is skipped, see `DriftResampler::pull`).
+struct Mic {
+    next: usize,
+    freq: f32,
+    amp: f32,
+}
+
+impl Mic {
+    fn new(freq: f32, amp: f32) -> Self {
+        Self { next: 0, freq, amp }
+    }
+
+    fn feed(&mut self, ring: &VoiceRing, frames: usize) {
+        let block: Vec<f32> = (self.next..self.next + frames)
+            .flat_map(|i| {
+                let v = (i as f32 * self.freq * std::f32::consts::TAU / SR as f32).sin() * self.amp;
+                [v, v]
+            })
+            .collect();
+        self.next += frames;
+        ring.push(&block);
+    }
+}
+
+/// Feeds one block from the mic, then renders one block.
+fn fed_block(engine: &AudioEngine, ring: &VoiceRing, mic: &mut Mic) -> Vec<f32> {
+    mic.feed(ring, BLOCK);
+    render_block(engine)
+}
+
 fn left(samples: &[f32]) -> Vec<f32> {
     samples.chunks_exact(2).map(|f| f[0]).collect()
 }
@@ -31,13 +62,14 @@ fn left(samples: &[f32]) -> Vec<f32> {
 fn slot_sine_reaches_output_at_bus_gain() {
     let engine = AudioEngine::new_offline(SR, None);
     let ring = Arc::new(VoiceRing::new(65_536));
-    ring.push(&tone(1000.0, 0.5, 48_000));
+    let mut mic = Mic::new(1000.0, 0.5);
+    mic.feed(&ring, 1024);
     engine.attach_voice(Arc::clone(&ring), SR, 1024).expect("a free slot");
     engine.set_voice_gain(0.5);
 
     let mut out = Vec::new();
     for _ in 0..40 {
-        out.extend(render_block(&engine));
+        out.extend(fed_block(&engine, &ring, &mut mic));
     }
     // Past the 20 ms fade-in and the limiter's lookahead, the sine's peak is its amplitude times the bus gain.
     let settled = &left(&out)[6_000..];
@@ -49,7 +81,8 @@ fn slot_sine_reaches_output_at_bus_gain() {
 fn attach_and_detach_fade_without_clicks() {
     let engine = AudioEngine::new_offline(SR, None);
     let ring = Arc::new(VoiceRing::new(65_536));
-    ring.push(&tone(1000.0, 0.5, 48_000));
+    let mut mic = Mic::new(1000.0, 0.5);
+    mic.feed(&ring, 1024);
 
     let mut out = Vec::new();
     for _ in 0..4 {
@@ -57,11 +90,11 @@ fn attach_and_detach_fade_without_clicks() {
     }
     let slot = engine.attach_voice(Arc::clone(&ring), SR, 1024).expect("a free slot");
     for _ in 0..20 {
-        out.extend(render_block(&engine));
+        out.extend(fed_block(&engine, &ring, &mut mic));
     }
     engine.detach_voice(slot);
     for _ in 0..20 {
-        out.extend(render_block(&engine));
+        out.extend(fed_block(&engine, &ring, &mut mic));
     }
 
     let samples = left(&out);
@@ -89,13 +122,14 @@ fn the_bus_holds_eight_slots_and_no_more() {
 fn pause_mutes_voice_bus_within_20_ms_and_resume_restores_it() {
     let engine = AudioEngine::new_offline(SR, None);
     let ring = Arc::new(VoiceRing::new(65_536));
-    ring.push(&tone(440.0, 0.5, 48_000));
+    let mut mic = Mic::new(440.0, 0.5);
+    mic.feed(&ring, 1024);
     engine.attach_voice(Arc::clone(&ring), SR, 1024).expect("a free slot");
     engine.set_voice_gain(encore_audio::volume_to_gain(0.5));
 
     // Settle past attach fade-in
     for _ in 0..20 {
-        let _ = render_block(&engine);
+        let _ = fed_block(&engine, &ring, &mut mic);
     }
     let playing = engine.debug_state().voice_bus;
     assert!(playing.level_dbfs > -40.0, "expected audible voice bus, got {:.1} dBFS", playing.level_dbfs);
@@ -104,8 +138,9 @@ fn pause_mutes_voice_bus_within_20_ms_and_resume_restores_it() {
     // Pause: must reach silence within 20 ms fade (960 frames at 48 kHz) plus the limiter lookahead (240 frames = 5 ms).
     engine.set_voice_paused(true);
     let mut fade_buf = vec![0.0f32; (960 + 240) * 2];
+    mic.feed(&ring, 1200);
     engine.render_samples(&mut fade_buf);
-    let after_pause = render_block(&engine);
+    let after_pause = fed_block(&engine, &ring, &mut mic);
     assert!(
         after_pause.iter().all(|&s| s == 0.0),
         "voice bus must be silent after 20 ms pause fade"
@@ -117,7 +152,7 @@ fn pause_mutes_voice_bus_within_20_ms_and_resume_restores_it() {
     // Resume: voice returns smoothly
     engine.set_voice_paused(false);
     for _ in 0..20 {
-        let _ = render_block(&engine);
+        let _ = fed_block(&engine, &ring, &mut mic);
     }
     let resumed = engine.debug_state().voice_bus;
     assert!(resumed.muted_reason.is_none());
@@ -153,11 +188,10 @@ fn mic_gain_scales_voice_send_4x_between_200_and_50_percent() {
         let mono: Vec<f32> = (0..24_000)
             .map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / SR as f32).sin() * 0.25)
             .collect();
-        for chunk in mono.chunks(256) {
-            proc.process_block(chunk);
-        }
         engine.attach_voice(Arc::clone(&ring), SR, 512).expect("slot");
-        for _ in 0..40 {
+        // The mic and the output run together, a block each, as they do live.
+        for chunk in mono.chunks(256).take(94) {
+            proc.process_block(chunk);
             let _ = render_block(&engine);
         }
         engine.debug_state().voice_bus.level_rms
