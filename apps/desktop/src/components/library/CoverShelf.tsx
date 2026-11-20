@@ -200,6 +200,11 @@ export function CoverShelf({
       ) : (
         <span key={`empty-${k}`} data-tile-index={k} className={cx('encl-tile is-loading', k === index && 'is-on')} aria-hidden="true">
           <span className="encl-art" />
+          {/* Blank text lines keep a placeholder as tall as a loaded tile, so the measured row pitch is right */}
+          <span className="encl-tile-text">
+            <span className="encl-tile-title">&nbsp;</span>
+            <span className="encl-tile-artist">&nbsp;</span>
+          </span>
         </span>
       )
     );
