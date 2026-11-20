@@ -14,6 +14,32 @@ function querySqlite(dbPath: string, sql: string): string {
   }
 }
 
+function createSilentWav(filePath: string, durationSec: number = 10) {
+  const sampleRate = 48000;
+  const numChannels = 1;
+  const bitsPerSample = 16;
+  const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+  const blockAlign = numChannels * (bitsPerSample / 8);
+  const dataSize = sampleRate * durationSec * blockAlign;
+  const buffer = Buffer.alloc(44 + dataSize);
+
+  buffer.write('RIFF', 0);
+  buffer.writeUInt32LE(36 + dataSize, 4);
+  buffer.write('WAVE', 8);
+  buffer.write('fmt ', 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20); // PCM
+  buffer.writeUInt16LE(numChannels, 22);
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(byteRate, 28);
+  buffer.writeUInt16LE(blockAlign, 32);
+  buffer.writeUInt16LE(bitsPerSample, 34);
+  buffer.write('data', 36);
+  buffer.writeUInt32LE(dataSize, 40);
+
+  fs.writeFileSync(filePath, buffer);
+}
+
 async function runScoreTest() {
   console.log('===> [Score E2E Test] Starting fake-mic scoring e2e test...');
 
@@ -194,7 +220,131 @@ E
     console.log(`[Score Test] Confirmed SQLite persistence: play_count=${playCount}, last_played_at=${lastPlayedAt}`);
 
     await tools.appStop();
-    console.log('===> [Score E2E Test] PASSED cleanly!');
+
+    // =========================================================================
+    // Phase 2: Simulated room and nobody singing a song with a guide vocal at 0.5
+    // Acceptance criterion 3: no notes are hit (baseline without AEC was 2 notes hit, score 9640, Superstar).
+    // =========================================================================
+    console.log('\n[Score Test Phase 2] Testing simulated room with nobody singing (guide vocal at 0.5)...');
+    const testDataDirRoom = path.resolve('target/dev-harness/data-dirs/score-test-room');
+    fs.rmSync(testDataDirRoom, { recursive: true, force: true });
+    fs.mkdirSync(testDataDirRoom, { recursive: true });
+
+    const silentAudio = path.join(testSongsDir, 'silent_mic.wav');
+    createSilentWav(silentAudio, 12);
+
+    await tools.appStart({
+      headless: true,
+      muted: true,
+      data_dir: testDataDirRoom,
+      library_dir: testSongsDir,
+      fake_mics: [silentAudio],
+      room: {},
+      rebuild: false,
+    });
+
+    // Check Settings default on fresh data dir (AC 5: voice_volume is 0.5, and Settings › Audio shows Singers at 50%)
+    const settings = await tools.evalJs(`
+      return await window.__TAURI_INTERNALS__.invoke('settings_get');
+    `);
+    console.log(`[Score Test Phase 2] Fresh data dir settings.voice_volume: ${settings.voice_volume}`);
+    if (Math.abs(settings.voice_volume - 0.5) > 1e-4) {
+      throw new Error(`Expected fresh data dir voice_volume to be 0.5, got ${settings.voice_volume}`);
+    }
+
+    await tools.evalJs('window.__shell.openTab("settings");');
+    await tools.waitFor('settings screen', async () => (await tools.readScreen(false)).current_screen === 'settings');
+
+    // Switch to Audio section in Settings
+    await tools.evalJs(`
+      const btn = Array.from(document.querySelectorAll('button.enck-nav-item')).find(b => b.textContent?.includes('Audio'));
+      btn?.click();
+    `);
+    await tools.settle();
+
+    const settingsScreenText = (await tools.readScreen(true)).visible_text || '';
+    console.log(`[Score Test Phase 2] Settings Audio screen contains Singers and 50%: ${settingsScreenText.includes('Singers') && settingsScreenText.includes('50%')}`);
+    if (!settingsScreenText.includes('Singers') || !settingsScreenText.includes('50%')) {
+      throw new Error(`Expected Settings › Audio to show Singers at 50%, got: ${settingsScreenText}`);
+    }
+
+    // Return to library
+    await tools.evalJs('window.__shell.openTab("library");');
+    await tools.waitFor('library screen', async () => (await tools.readScreen(false)).current_screen === 'library');
+
+    const devices2 = await tools.audioDevices();
+    const fakeDev2 = devices2.find((d: any) => d.id.startsWith('fake:') || d.name.includes('Fake mic'));
+    if (!fakeDev2) {
+      throw new Error(`Expected fake mic device in Phase 2, got: ${JSON.stringify(devices2)}`);
+    }
+    console.log(`[Score Test Phase 2] Registering mic 1 on device ${fakeDev2.id}...`);
+
+    await tools.evalJs(`
+      const internals = window.__TAURI_INTERNALS__;
+      await internals.invoke('mic_add', { deviceId: '${fakeDev2.id}', channel: 1, color: 'cyan' });
+    `);
+
+    console.log('[Score Test Phase 2] Waiting for song library scan...');
+    await tools.waitFor('library song loaded (phase 2)', async () => {
+      const state = await tools.appState();
+      return state.library_song_count > 0;
+    });
+
+    await tools.waitFor('Score Test Song on screen (phase 2)', async () => {
+      const screen = await tools.readScreen(true);
+      return screen.visible_text?.toLowerCase().includes('score test');
+    });
+
+    console.log('[Score Test Phase 2] Entering lobby...');
+    await tools.pressPad({ button: 'south', delay_ms: 100 });
+    await tools.waitFor('get-ready screen (phase 2)', async () => (await tools.readScreen(false)).current_screen === 'get-ready');
+
+    console.log('[Score Test Phase 2] Starting song from lobby...');
+    await tools.pressPad({ button: 'menu', delay_ms: 0 });
+    await tools.waitFor('sing screen with mic 1 open (phase 2)', async () => {
+      if ((await tools.readScreen(false)).current_screen !== 'sing') return false;
+      const mics: string[] = (await tools.appState()).active_mics ?? [];
+      return mics.includes('1') || mics.includes('mic-1');
+    });
+
+    console.log('[Score Test Phase 2] Singing in progress with simulated room and nobody singing...');
+    await tools.waitFor(
+      'results screen transition (phase 2)',
+      async () => {
+        const screen = await tools.readScreen(false);
+        return screen.current_screen === 'results';
+      },
+      25000,
+      250
+    );
+    console.log('[Score Test Phase 2] Successfully arrived at results screen!');
+
+    const resultId2 = await tools.waitFor('resultId attribute (phase 2)', async () => {
+      const id = await tools.evalJs("return document.querySelector('[data-result-id]')?.getAttribute('data-result-id');");
+      return id || false;
+    });
+
+    const result2 = await tools.evalJs(`
+      return await window.__TAURI_INTERNALS__.invoke('result_get', { id: '${resultId2}' });
+    `);
+    console.log('[Score Test Phase 2] Result payload from Rust result_get:', JSON.stringify(result2, null, 2));
+
+    if (!result2 || !result2.slots || result2.slots.length === 0) {
+      throw new Error(`Expected non-empty slots in result_get for Phase 2, got ${JSON.stringify(result2)}`);
+    }
+
+    const slot0_phase2 = result2.slots[0];
+    const notesHit = slot0_phase2.stats.notes_hit;
+    const roomScore = slot0_phase2.stats.score;
+    console.log(`[Score Test Phase 2] Simulated room nobody singing: notes_hit=${notesHit}, score=${roomScore}`);
+    console.log(`[Score Test Phase 2] Measurement: baseline without AEC was 2 notes hit, score 9640 (Superstar); current is ${notesHit} notes hit, score ${roomScore}.`);
+
+    if (notesHit > 0) {
+      throw new Error(`Expected notes_hit === 0 when nobody singing in simulated room, got ${notesHit} (score ${roomScore})`);
+    }
+
+    await tools.appStop();
+    console.log('===> [Score E2E Test] Both Phase 1 (sung fixture) and Phase 2 (simulated room nobody singing) PASSED cleanly!');
   } catch (err: any) {
     console.error('===> [Score E2E Test] FAILED:', err);
     try {

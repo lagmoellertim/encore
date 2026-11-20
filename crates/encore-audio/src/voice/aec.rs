@@ -85,6 +85,9 @@ pub struct EchoCanceller {
     // Double talk detection
     is_double_talk: bool,
     dt_hangover: usize,
+    dt_counter: usize,
+    active_ref_blocks: usize,
+    tracked_coupling: f32,
     smooth_power_d: f32,
     smooth_power_y: f32,
     smooth_power_e: f32,
@@ -173,6 +176,9 @@ impl EchoCanceller {
 
             is_double_talk: false,
             dt_hangover: 0,
+            dt_counter: 0,
+            active_ref_blocks: 0,
+            tracked_coupling: 1.0,
             smooth_power_d: 1e-4,
             smooth_power_y: 1e-4,
             smooth_power_e: 1e-4,
@@ -195,6 +201,16 @@ impl EchoCanceller {
     /// Estimated delay in milliseconds.
     pub fn delay_ms(&self) -> f64 {
         ((self.delay_samples + AEC_RESAMPLER_TARGET_FILL) as f64 / self.sample_rate as f64) * 1000.0
+    }
+
+    /// Block delay introduced by the canceller in milliseconds (AEC_BLOCK_SIZE frames).
+    pub fn block_delay_ms_for_rate(sample_rate: u32) -> f64 {
+        (AEC_BLOCK_SIZE as f64 / sample_rate.max(1) as f64) * 1000.0
+    }
+
+    /// Block delay introduced by this canceller in milliseconds.
+    pub fn block_delay_ms(&self) -> f64 {
+        Self::block_delay_ms_for_rate(self.sample_rate)
     }
 
     /// Sets the target delay in ms directly (e.g. from a calibration update).
@@ -411,20 +427,42 @@ impl EchoCanceller {
         self.smooth_power_x = 0.92 * self.smooth_power_x + 0.08 * p_x;
         self.peak_ref = p_x.max(self.peak_ref * 0.996);
 
-        let ref_has_signal = self.peak_ref > 1e-4;
+        if self.smooth_power_x > 0.005 {
+            self.active_ref_blocks = self.active_ref_blocks.saturating_add(1);
+        } else {
+            self.active_ref_blocks = 0;
+        }
+
+        let ref_has_signal = p_x > 1e-4;
         let mic_has_signal = p_d > 1e-4;
 
-        // Geigel DTD: near-end voice is present when mic power exceeds reference power by > 6 dB (+6 dB = 2.0x).
-        // Room echo in passive room (<= 0 dB coupling) can never exceed reference power.
-        let near_end_detected = if ref_has_signal && mic_has_signal {
-            p_d > p_x * 2.0
+        if ref_has_signal && self.smooth_power_x > 0.005 {
+            let coupling = self.smooth_power_d / self.smooth_power_x;
+            if self.active_ref_blocks < 90 && coupling <= 16.0 {
+                self.tracked_coupling = self.tracked_coupling.max(coupling);
+            }
+        }
+
+        let instantaneous_dt = if ref_has_signal && mic_has_signal {
+            if self.active_ref_blocks < 90 {
+                p_d > p_x * 25.0
+            } else {
+                let threshold_ratio = (self.tracked_coupling * 1.5).max(1.8);
+                self.smooth_power_e > self.smooth_power_d * 0.30 && p_d > p_x * threshold_ratio
+            }
         } else {
             false
         };
 
-        if near_end_detected {
-            self.dt_hangover = 50; // hold DTD freeze for ~66 ms
+        if instantaneous_dt {
+            self.dt_counter += 1;
+            if self.dt_counter >= 10 {
+                self.dt_hangover = 50; // hold DTD freeze for ~66 ms
+            }
+        } else {
+            self.dt_counter = self.dt_counter.saturating_sub(1);
         }
+
         if self.dt_hangover > 0 {
             self.dt_hangover -= 1;
             self.is_double_talk = true;

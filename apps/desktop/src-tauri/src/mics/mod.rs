@@ -471,6 +471,18 @@ impl MicRegistry {
             })
     }
 
+    pub fn get_canceller_delay_ms(&self, mic_number: u32) -> f64 {
+        let inner = self.inner.lock();
+        inner
+            .streams
+            .values()
+            .find(|s| s.mic_number == Some(mic_number))
+            .map(|s| s.stream.canceller_block_delay_ms())
+            .unwrap_or_else(|| {
+                encore_audio::voice::EchoCanceller::block_delay_ms_for_rate(48_000)
+            })
+    }
+
     pub fn set_app_handle(&self, handle: AppHandle) {
         *self.app_handle.write() = Some(handle);
     }
@@ -1024,7 +1036,9 @@ impl MicRegistry {
             let delay_seed = self.store.get_device_latency(&device_id).ok().flatten()
                 .map(|lat| lat as f64)
                 .or_else(|| self.audio_engine.read().as_ref().map(|e| e.output_latency_ms()));
-            let ref_ring = self.audio_engine.read().as_ref().map(|e| e.reference_ring());
+            let ref_ring = (voice_active || mode == MicListenMode::Pitch)
+                .then(|| self.audio_engine.read().as_ref().map(|e| e.reference_ring()))
+                .flatten();
 
             let stream_res = encore_audio::start_mic_stream_full_with_seed(
                 Some(&device_id),

@@ -2713,7 +2713,7 @@ mod tests {
         assert!((settings.ui_sfx_volume - 0.8).abs() < 1e-4);
         assert!(settings.line_ratings);
         assert!((settings.music_volume - 1.0).abs() < 1e-4);
-        assert!((settings.voice_volume - 0.0).abs() < 1e-4);
+        assert!((settings.voice_volume - 0.5).abs() < 1e-4);
         assert!((settings.guide_vocal_volume - 0.5).abs() < 1e-4);
         assert_eq!(settings.lane_mode, crate::settings::LaneMode::Part);
         assert_eq!(settings.window_mode, crate::settings::WindowMode::Windowed);
