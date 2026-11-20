@@ -92,6 +92,11 @@ export const SETTINGS_SCENARIOS: Scenario<SettingsScenarioProps>[] = [
   scenario('sec-plugins', 'Plugins section, 5 plugins', { ...base(mics2), start: { section: 5 }, pluginData: PLUGIN_MOCK }),
   scenario('sec-about', 'About section', { ...base(mics2), start: { section: 6 } }),
   scenario('mic-page', 'Mic page, Mic 1', { ...base(mics3), start: { section: 0, micNumber: 1 } }),
+  // A wireless mic measured at 65 ms: the latency row says an echo is likely (doc-27, Mic page).
+  scenario('mic-page-echo', 'Mic page, slow mic (65 ms)', {
+    ...base(mics3.map((m) => (m.number === 1 ? { ...m, latency_ms: 65, calibrated: true } : m))),
+    start: { section: 0, micNumber: 1 },
+  }),
   scenario('chooser', 'Input chooser, 4 interfaces', { ...base(mics2), start: { section: 0 }, overlay: 'chooser' }),
   scenario('calibrate-start', 'Calibrate latency, start', { ...base(mics6), start: { section: 0 }, overlay: 'calibrate' }),
   scenario('calibrate-measuring', 'Calibrate latency, measuring', {

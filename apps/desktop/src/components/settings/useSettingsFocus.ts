@@ -1,3 +1,4 @@
+import { echoLikely } from './MicPageView';
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useAction } from '../../input';
 import {
@@ -241,7 +242,11 @@ export function useSettingsFocus({
         },
         {
           label: 'Latency',
-          help: `Set by Calibrate latency. Change it only if your singing still shows up early or late. Shared by every mic on ${dName}.`,
+          help:
+            (m && echoLikely(m)
+              ? `At ${m.latency_ms} ms you'll hear yourself late through the speakers, like an echo. A wired mic or a faster output is quicker; turning Singers down helps too. `
+              : '') +
+            `Set by Calibrate latency. Change it only if your singing still shows up early or late. Shared by every mic on ${dName}.`,
           kind: 'picker',
         },
         {
