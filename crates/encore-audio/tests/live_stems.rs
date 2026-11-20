@@ -306,3 +306,27 @@ fn segment_written_in_parts_matches_one_write_and_marks_only_full_blocks() {
     assert_eq!(vw, vs, "vocals written in parts match one write");
     assert_eq!(iw, is, "instrumental written in parts matches one write");
 }
+
+/// The end of a song must end the song, even while the split is still filling parts the playhead
+/// skipped: the results screen waited for the whole split ("decoder underrun held for 94928 ms").
+#[test]
+fn a_song_ends_at_its_end_while_the_split_is_still_incomplete() {
+    let engine = AudioEngine::new_offline(SR, None);
+    let total = SR as usize * 4;
+    let live = LiveStems::new(total, SR, full_mix(total, 1000.0));
+    // Only the last two seconds are split (the earlier parts, skipped over, come later).
+    let from = COVERAGE_BLOCK_FRAMES * 22; // about 2.04 s
+    let tail = sine_planar(440.0, 0.5, from, total - from, SR);
+    live.write_segment(from, [&tail[0], &tail[1]], [&tail[0], &tail[1]], from..total);
+
+    let session = live.create_session(1.0, 2500.0);
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let rendered = render(&engine, SR as usize / 2);
+    assert!(is_stems_tone(crossings_at(&rendered, SR as usize / 10)), "on the stems at 2.5 s");
+
+    // Play on to the end: the song finishes, with no wait for the rest of the split.
+    let _ = render(&engine, SR as usize * 2);
+    assert!(!live.is_finished.load(Ordering::Acquire), "the split is not complete");
+    assert!(session.state(1.0).finished, "the song finished at its end");
+}

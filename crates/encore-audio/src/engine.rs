@@ -1389,13 +1389,22 @@ impl SongSession {
         self.is_playing.load(Ordering::Relaxed)
     }
 
+    /// The backing stream gets no more frames. A live session's streams are full length from the
+    /// start (the split fills them in place and `decoded_frames` is the whole song), so for it the
+    /// end of the audio is the end of the song. Waiting for the split to finish (it may still be
+    /// filling parts the playhead skipped) held the end of the song for minutes, and the results
+    /// screen with it.
+    pub fn backing_done(&self) -> bool {
+        self.live.is_some() || self.backing.is_finished.load(Ordering::Relaxed)
+    }
+
     pub fn is_finished(&self) -> bool {
         if self.is_finished.load(Ordering::Relaxed) {
             return true;
         }
         let idx = self.current_frame.load(Ordering::Relaxed);
         let b_frames = self.backing.decoded_frames.load(Ordering::Relaxed);
-        let b_finished = self.backing.is_finished.load(Ordering::Relaxed);
+        let b_finished = self.backing_done();
         if idx >= b_frames && b_finished {
             self.is_finished.store(true, Ordering::SeqCst);
             return true;
@@ -2700,11 +2709,11 @@ impl EngineInner {
                 let starve_threshold = (fade_frames_song + 64) as f64;
                 let resume_threshold = ms_to_frames(100.0, song_sr) as f64;
 
-                let b_finished = s.backing.is_finished.load(Ordering::Relaxed);
+                let b_finished = s.backing_done();
                 let b_decoded = s.backing.decoded_frames.load(Ordering::Relaxed) as f64;
 
                 let (v_finished, v_decoded) = match s.vocals {
-                    Some(ref v) => (v.is_finished.load(Ordering::Relaxed), v.decoded_frames.load(Ordering::Relaxed) as f64),
+                    Some(ref v) => (s.live.is_some() || v.is_finished.load(Ordering::Relaxed), v.decoded_frames.load(Ordering::Relaxed) as f64),
                     None => (true, f64::MAX),
                 };
 
@@ -2789,7 +2798,7 @@ impl EngineInner {
                 if !is_held {
                     if idx0 < b_frames {
                         mixer.music.pos += step;
-                    } else if cur_session_arc.as_ref().is_some_and(|s| s.backing.is_finished.load(Ordering::Relaxed)) {
+                    } else if cur_session_arc.as_ref().is_some_and(|s| s.backing_done()) {
                         mixer.music.pos = mixer.music.pos.min(b_frames as f64);
                         if let Some(ref s) = cur_session_arc {
                             s.is_finished.store(true, Ordering::SeqCst);
@@ -2939,7 +2948,7 @@ impl EngineInner {
         // Write back updated music position
         if let Some(ref session) = cur_session_arc {
             let b_frames = session.backing.decoded_frames.load(Ordering::Relaxed);
-            let b_finished = session.backing.is_finished.load(Ordering::Relaxed);
+            let b_finished = session.backing_done();
             if b_finished && mixer.music.pos >= b_frames as f64 {
                 mixer.music.pos = b_frames as f64;
                 session.is_finished.store(true, Ordering::SeqCst);
