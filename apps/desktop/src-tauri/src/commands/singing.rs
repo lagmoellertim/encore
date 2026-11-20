@@ -25,15 +25,13 @@ pub async fn sing_session_start(
 
     let first_mic = slots.first().map(|s| s.mic_number).unwrap_or(1);
     let mic_latency = state.mic_registry.get_stream_input_latency(first_mic).unwrap_or(0.0);
-    let canceller_delay = state.mic_registry.get_canceller_delay_ms(first_mic);
     let output_latency = state.audio_engine.output_latency_ms();
-    let total_latency = mic_latency + canceller_delay + output_latency;
+    let total_latency = mic_latency + output_latency;
     let output_device = state.audio_engine.output_device_name();
     tracing::info!(
-        "Sing start latency: mic to speaker is {:.1} ms (mic {:.1} ms, aec {:.1} ms, output {:.1} ms on '{:?}')",
+        "Sing start latency: mic to speaker is {:.1} ms (mic {:.1} ms, output {:.1} ms on '{:?}')",
         total_latency,
         mic_latency,
-        canceller_delay,
         output_latency,
         output_device
     );

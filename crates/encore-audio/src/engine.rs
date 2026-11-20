@@ -1874,7 +1874,8 @@ pub struct EngineInner {
     pub output_state_listener: parking_lot::Mutex<Option<Box<dyn Fn(AudioOutputStatus) + Send + Sync + 'static>>>,
     pub worker_wake: parking_lot::Condvar,
     pub worker_wake_mutex: parking_lot::Mutex<()>,
-    pub reference_ring: Arc<crate::voice::ring::ReferenceRing>,
+    /// RMS of the latest output block after the limiter, read by the mics' near-voice check (doc-35).
+    pub output_level: Arc<AtomicU32>,
 }
 
 impl EngineInner {
@@ -2700,7 +2701,7 @@ impl EngineInner {
             crate::sim_room::push_song_output(&room_tap[..room_tap_len], 2, out_sample_rate);
         }
 
-        self.reference_ring.push_stereo(&data[..num_frames * 2], out_sample_rate);
+        crate::voice::protect::publish_output_level(&self.output_level, &data[..num_frames * 2]);
 
         // Release this buffer's own references first: otherwise, after `clean_finished_transitions`
         // hands a session to rt_drop, the last reference (and the song's audio) could be freed here.
@@ -2850,7 +2851,7 @@ impl AudioEngine {
             output_state_listener: parking_lot::Mutex::new(None),
             worker_wake: parking_lot::Condvar::new(),
             worker_wake_mutex: parking_lot::Mutex::new(()),
-            reference_ring: crate::voice::ring::current_reference_ring(),
+            output_level: Arc::new(AtomicU32::new(0)),
         });
 
         Arc::new(Self {
@@ -2919,7 +2920,7 @@ impl AudioEngine {
             output_state_listener: parking_lot::Mutex::new(None),
             worker_wake: parking_lot::Condvar::new(),
             worker_wake_mutex: parking_lot::Mutex::new(()),
-            reference_ring: crate::voice::ring::current_reference_ring(),
+            output_level: Arc::new(AtomicU32::new(0)),
         });
 
         let inner_worker = Arc::clone(&inner);
@@ -3121,14 +3122,14 @@ impl AudioEngine {
         self.inner.voice_paused.load(Ordering::Relaxed)
     }
 
+    /// The published output level (RMS per block), for the mics' near-voice check.
+    pub fn output_level(&self) -> Arc<AtomicU32> {
+        Arc::clone(&self.inner.output_level)
+    }
+
     /// Reported output latency (backend latency + limiter lookahead) in ms.
     pub fn output_latency_ms(&self) -> f64 {
         f64::from_bits(self.inner.output_latency_ms.load(Ordering::Relaxed))
-    }
-
-    /// Post-limiter reference ring read by echo cancellers.
-    pub fn reference_ring(&self) -> Arc<crate::voice::ring::ReferenceRing> {
-        Arc::clone(&self.inner.reference_ring)
     }
 
     /// Name of the active output device, if any.

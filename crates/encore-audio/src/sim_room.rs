@@ -22,6 +22,9 @@ pub const SILENT_COUPLING_DB: f32 = -100.0;
 
 const SONG_RING_LEN: usize = 1 << 17;
 
+/// Song samples a reader starts behind the newest, so its first interpolation points exist.
+const SONG_READER_CUSHION: usize = 48;
+
 /// Mono copy of the engine's master output, filled by the engine's render path. `written` counts
 /// every sample ever pushed, so readers can follow it at their own rate.
 struct SongRing {
@@ -74,7 +77,6 @@ fn song_ring() -> Option<&'static parking_lot::Mutex<SongRing>> {
 /// Called from the engine's render path with interleaved output at `rate`. Never waits for the lock:
 /// if a reader holds it, this buffer is skipped.
 pub fn push_song_output(interleaved: &[f32], channels: usize, rate: u32) {
-    crate::voice::ring::current_reference_ring().push_stereo(interleaved, rate);
     let Some(ring_lock) = song_ring() else { return };
     let Some(mut ring) = ring_lock.try_lock() else { return };
     ring.rate = rate;
@@ -111,7 +113,7 @@ impl SongReader {
         };
         let drift_factor = 1.0 + (drift_ppm * 1e-6);
         Self {
-            next: (written as f64 - crate::voice::aec::AEC_RESAMPLER_TARGET_FILL as f64).max(1.0),
+            next: (written as f64 - SONG_READER_CUSHION as f64).max(1.0),
             step: (rate as f64 / out_rate as f64) / drift_factor,
         }
     }

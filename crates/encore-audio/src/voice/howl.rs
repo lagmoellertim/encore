@@ -22,7 +22,15 @@ pub const HOP_MS: f32 = 10.0;
 pub const EMERGENCY_DUCK_DB: f32 = -12.0;
 pub const DUCK_RECOVERY_SECS: f64 = 5.0;
 pub const CEILING_STEP_DB: f32 = -3.0;
-pub const CEILING_MIN_DB: f32 = -12.0;
+pub const CEILING_MIN_DB: f32 = -30.0;
+/// A howl the notch can't hold: if a notched frequency still stands as a narrow peak this long
+/// after its notch, the mic ducks again, at most once per this interval, until the peak is gone.
+/// Catches a howl that settles at a steady level, which the growth check never sees.
+pub const SUSTAINED_HOWL_SECS: f64 = 1.0;
+/// Gap between duck checks while the send keeps growing after a duck (doc-35, component 5).
+pub const DUCK_REPEAT_SECS: f64 = 0.3;
+/// The send counts as still growing when it is this much louder than at the last duck (about +2 dB).
+pub const DUCK_GROWTH_RATIO: f32 = 1.26;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -57,6 +65,8 @@ pub struct NotchSlot {
     placed_secs: f64,
     notch_level_rms: f32,
     checked_post_notch_duck: bool,
+    /// Last hop where a narrow peak (not just energy) stood at this notch's frequency.
+    last_peak_secs: f64,
 }
 
 impl NotchSlot {
@@ -70,6 +80,7 @@ impl NotchSlot {
             placed_secs: 0.0,
             notch_level_rms: 0.0,
             checked_post_notch_duck: true,
+            last_peak_secs: 0.0,
         }
     }
 }
@@ -93,6 +104,11 @@ pub struct HowlSuppressor {
     duck_gain: f64,
     duck_recovery_step: f64,
     recent_rms: f32,
+    /// Send level at the last duck, and when it happened, for the repeat duck while it keeps growing.
+    duck_ref_rms: f32,
+    last_duck_secs: Option<f64>,
+    /// When the last duck for a sustained howl happened.
+    last_sustain_duck_secs: f64,
     sum_sq: f64,
     sample_count: usize,
     elapsed_secs: f64,
@@ -119,6 +135,9 @@ impl Clone for HowlSuppressor {
             duck_gain: self.duck_gain,
             duck_recovery_step: self.duck_recovery_step,
             recent_rms: self.recent_rms,
+            duck_ref_rms: self.duck_ref_rms,
+            last_duck_secs: self.last_duck_secs,
+            last_sustain_duck_secs: self.last_sustain_duck_secs,
             sum_sq: self.sum_sq,
             sample_count: self.sample_count,
             elapsed_secs: self.elapsed_secs,
@@ -175,6 +194,9 @@ impl HowlSuppressor {
             duck_gain: 1.0,
             duck_recovery_step,
             recent_rms: 0.0,
+            duck_ref_rms: 0.0,
+            last_duck_secs: None,
+            last_sustain_duck_secs: f64::NEG_INFINITY,
             sum_sq: 0.0,
             sample_count: 0,
             elapsed_secs: 0.0,
@@ -283,8 +305,36 @@ impl HowlSuppressor {
                 }
             }
         }
+        // While the send keeps growing after a duck, duck again every 300 ms, in 3 dB ceiling
+        // steps down to -30 dB, until it stops (doc-35, component 5).
+        if let Some(last) = self.last_duck_secs {
+            if self.elapsed_secs - last >= DUCK_REPEAT_SECS {
+                if self.recent_rms > self.duck_ref_rms * DUCK_GROWTH_RATIO {
+                    should_duck = true;
+                } else {
+                    self.last_duck_secs = None;
+                }
+            }
+        }
+        // A howl that settled at a steady level: its notched frequency still stands as a narrow peak
+        // a while after the notch, so duck again (doc-35, component 5).
+        if self.elapsed_secs - self.last_sustain_duck_secs >= SUSTAINED_HOWL_SECS {
+            let elapsed = self.elapsed_secs;
+            let sustained = self.notches.iter().any(|n| {
+                n.active
+                    && n.checked_post_notch_duck
+                    && elapsed - n.placed_secs >= SUSTAINED_HOWL_SECS
+                    && elapsed - n.last_peak_secs <= 0.05
+            });
+            if sustained {
+                should_duck = true;
+                self.last_sustain_duck_secs = elapsed;
+            }
+        }
         if should_duck {
             self.trigger_emergency_duck();
+            self.duck_ref_rms = self.recent_rms;
+            self.last_duck_secs = Some(self.elapsed_secs);
         }
 
         // Window and compute 1024-point FFT
@@ -351,6 +401,9 @@ impl HowlSuppressor {
                     .any(|&(_, f)| (f - notch.center_hz).abs() <= bin_hz * 1.5);
                 if matched_candidate || mag >= 0.002 {
                     notch.last_seen_secs = self.elapsed_secs;
+                }
+                if matched_candidate {
+                    notch.last_peak_secs = self.elapsed_secs;
                 }
             }
         }
@@ -430,6 +483,7 @@ impl HowlSuppressor {
                     notch.notch_level_rms = self.recent_rms;
                     notch.checked_post_notch_duck = false;
                 }
+                notch.last_peak_secs = self.elapsed_secs;
                 return;
             }
         }
@@ -464,6 +518,7 @@ impl HowlSuppressor {
             notch.placed_secs = self.elapsed_secs;
             notch.notch_level_rms = self.recent_rms;
             notch.checked_post_notch_duck = false;
+            notch.last_peak_secs = self.elapsed_secs;
 
             if let Some(ref tx) = self.event_sender {
                 let _ = tx.try_send(VoiceProtectionEvent {

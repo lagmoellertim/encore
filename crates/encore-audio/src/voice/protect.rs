@@ -37,18 +37,183 @@ const CLOSE_RATIO: f64 = 1.77827941; // +5 dB
 const MIN_OPEN_THRESH: f64 = 0.005; // -46 dBFS
 const MIN_CLOSE_THRESH: f64 = 0.0025; // -52 dBFS
 
-/// Voice send gate/expander (doc-35, component 5).
+/// Margin in dB above the tracked room floor that a pitch hop must reach to count for scoring
+/// (doc-35, component 4). Bleed from the speakers sits at or below the floor; a singer holding the
+/// mic is far louder at the mic.
+pub const NEAR_VOICE_MARGIN_DB: f64 = 10.0;
+
+/// Tracked room floor (doc-35, components 4 and 5), shared by the voice gate and the near-voice
+/// check so both judge a level against the same background.
 ///
-/// Tracks a fast level against a slow room floor, stays open while the pitch detector reports
-/// voiced, drops to −20 dB when closed, opens in 5 ms and releases over 150 ms (linear in dB).
+/// A fast level follower (1–1.5 ms) feeds a floor that drops quickly to any quieter level and
+/// rises slowly, and only while `voiced` is false, so singing does not pull it up.
 #[derive(Debug, Clone)]
-pub struct VoiceGate {
+pub struct RoomFloor {
     env_sq: f64,
     floor: f64,
     fast_attack_alpha: f64,
     fast_release_alpha: f64,
     floor_down_alpha: f64,
     floor_up_alpha: f64,
+}
+
+impl RoomFloor {
+    pub fn new(sample_rate: u32) -> Self {
+        let sr = (sample_rate as f64).max(1.0);
+        let one_pole = |tau_secs: f64| 1.0 - (-1.0 / (tau_secs * sr)).exp();
+        Self {
+            env_sq: 0.0,
+            floor: FLOOR_MIN,
+            fast_attack_alpha: one_pole(FAST_ATTACK_SECS),
+            fast_release_alpha: one_pole(FAST_RELEASE_SECS),
+            floor_down_alpha: one_pole(FLOOR_DOWN_SECS),
+            floor_up_alpha: one_pole(FLOOR_UP_SECS),
+        }
+    }
+
+    /// Advances by one sample and returns the fast level (linear).
+    #[inline]
+    pub fn process(&mut self, x: f64, voiced: bool) -> f64 {
+        let x_sq = x * x;
+        let alpha = if x_sq > self.env_sq {
+            self.fast_attack_alpha
+        } else {
+            self.fast_release_alpha
+        };
+        self.env_sq += alpha * (x_sq - self.env_sq);
+        let fast_level = self.env_sq.sqrt();
+
+        // Never pulled upward while voiced.
+        if fast_level < self.floor {
+            self.floor += self.floor_down_alpha * (fast_level - self.floor);
+        } else if !voiced {
+            self.floor += self.floor_up_alpha * (fast_level - self.floor);
+        }
+        self.floor = self.floor.clamp(FLOOR_MIN, FLOOR_MAX);
+        fast_level
+    }
+
+    /// Current tracked floor (linear).
+    #[inline]
+    pub fn floor(&self) -> f64 {
+        self.floor
+    }
+}
+
+/// Mean-square-to-RMS helper for a block of samples. Non-finite samples count as silence.
+/// Used for the engine's published output level and the near-voice check. Does not allocate.
+pub fn block_rms(samples: &[f32]) -> f32 {
+    if samples.is_empty() {
+        return 0.0;
+    }
+    let sum: f64 = samples
+        .iter()
+        .map(|&x| {
+            let x = if x.is_finite() { x as f64 } else { 0.0 };
+            x * x
+        })
+        .sum();
+    (sum / samples.len() as f64).sqrt() as f32
+}
+
+/// Publishes a block of the engine's output as its RMS, one lock-free value per block.
+pub fn publish_output_level(level: &std::sync::atomic::AtomicU32, interleaved: &[f32]) {
+    level.store(block_rms(interleaved).to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Output level below which nothing is considered to be playing (about -54 dBFS RMS).
+pub const MUSIC_MIN_LEVEL: f64 = 0.002;
+/// Time the output level's peak hold takes to fall. It covers the room delay and the reverb tail, which
+/// keeps the bleed going after the output drops (doc-35, component 4).
+pub const OUTPUT_HOLD_SECS: f64 = 0.25;
+/// The coupling before anything is learned: +20 dB, so the bleed is blocked until the first real
+/// ratio pulls it down (it falls at once).
+pub const NEAR_VOICE_START_COUPLING: f64 = 10.0;
+/// How fast the learned coupling rises again (it falls at once), in dB per second.
+pub const COUPLING_RISE_DB_PER_S: f64 = 1.0;
+
+/// Near-voice check (doc-35, component 4). Expected bleed is the output's recent level times the
+/// speaker-to-mic coupling. The coupling is the lowest mic-to-output level ratio seen while music
+/// plays: a singer only adds level at the mic, so the minimum is the bleed. Nothing else adapts,
+/// so it cannot diverge. While nothing plays, every hop counts.
+#[derive(Debug, Clone)]
+pub struct NearVoice {
+    sample_rate: f64,
+    mic_sq: f64,
+    out_hold: f64,
+    /// How long the output has been playing, so learning waits for the mic to catch up (the room delay).
+    playing_secs: f64,
+    coupling: f64,
+}
+
+impl NearVoice {
+    pub fn new(sample_rate: u32) -> Self {
+        Self {
+            sample_rate: (sample_rate as f64).max(1.0),
+            mic_sq: 0.0,
+            out_hold: 0.0,
+            playing_secs: 0.0,
+            coupling: NEAR_VOICE_START_COUPLING,
+        }
+    }
+
+    /// Advances by one mic chunk: `raw` is the pre-gain mono chunk and `output_level` the engine's
+    /// latest published output RMS. Does not allocate.
+    pub fn update(&mut self, raw: &[f32], output_level: f32) {
+        if raw.is_empty() {
+            return;
+        }
+        let dt = raw.len() as f64 / self.sample_rate;
+        // The mic side is smoothed over the same 100 ms, so single loud peaks of the reverb do not
+        // pull the lowest ratio down.
+        let chunk_rms = block_rms(raw) as f64;
+        let smooth = 1.0 - (-dt / OUTPUT_HOLD_SECS).exp();
+        self.mic_sq += smooth * (chunk_rms * chunk_rms - self.mic_sq);
+
+        let level = if output_level.is_finite() { output_level.max(0.0) as f64 } else { 0.0 };
+        self.out_hold = (self.out_hold * (-dt / OUTPUT_HOLD_SECS).exp()).max(level);
+
+        if self.out_hold < MUSIC_MIN_LEVEL {
+            self.playing_secs = 0.0;
+            return;
+        }
+        self.playing_secs += dt;
+        if self.playing_secs >= 3.0 * OUTPUT_HOLD_SECS {
+            let ratio = self.mic_sq.sqrt() / self.out_hold;
+            if ratio < self.coupling {
+                self.coupling = ratio;
+            } else if ratio < self.coupling * 10f64.powf(NEAR_VOICE_MARGIN_DB / 20.0) {
+                // Rises only while the mic is still within the margin: a singer far above the
+                // bleed must not pull the expected bleed up (it would then block the singer).
+                let rise = 10f64.powf(COUPLING_RISE_DB_PER_S * dt / 20.0);
+                self.coupling = (self.coupling * rise).min(ratio);
+            }
+        }
+    }
+
+
+    /// Learned speaker-to-mic coupling (linear, mic RMS over output RMS).
+    pub fn coupling(&self) -> f32 {
+        self.coupling as f32
+    }
+
+    /// Mic level (post mic gain) a hop must reach to count for scoring. Zero while nothing plays.
+    pub fn threshold(&self, mic_gain: f32) -> f32 {
+        if self.out_hold < MUSIC_MIN_LEVEL {
+            return 0.0;
+        }
+        let margin = 10f64.powf(NEAR_VOICE_MARGIN_DB / 20.0);
+        (self.coupling * self.out_hold * mic_gain.max(0.0) as f64 * margin) as f32
+    }
+}
+
+/// Voice send gate/expander (doc-35, component 5).
+///
+/// Tracks a fast level against a slow room floor, stays open while the pitch detector reports
+/// voiced, drops to −20 dB when closed, opens in 5 ms and releases over 150 ms (linear in dB).
+#[derive(Debug, Clone)]
+pub struct VoiceGate {
+    room: RoomFloor,
     attack_mul: f64,
     release_mul: f64,
     gain: f64,
@@ -58,8 +223,6 @@ pub struct VoiceGate {
 impl VoiceGate {
     pub fn new(sample_rate: u32) -> Self {
         let sr = (sample_rate as f64).max(1.0);
-        let one_pole = |tau_secs: f64| 1.0 - (-1.0 / (tau_secs * sr)).exp();
-
         let attack_frames = ((GATE_ATTACK_MS as f64 / 1000.0) * sr).max(1.0);
         let release_frames = ((GATE_RELEASE_MS as f64 / 1000.0) * sr).max(1.0);
         let closed = GATE_CLOSED_GAIN as f64;
@@ -67,12 +230,7 @@ impl VoiceGate {
         let release_mul = closed.powf(1.0 / release_frames);
 
         Self {
-            env_sq: 0.0,
-            floor: FLOOR_MIN,
-            fast_attack_alpha: one_pole(FAST_ATTACK_SECS),
-            fast_release_alpha: one_pole(FAST_RELEASE_SECS),
-            floor_down_alpha: one_pole(FLOOR_DOWN_SECS),
-            floor_up_alpha: one_pole(FLOOR_UP_SECS),
+            room: RoomFloor::new(sample_rate),
             attack_mul,
             release_mul,
             gain: closed,
@@ -95,33 +253,18 @@ impl VoiceGate {
     /// Current tracked room floor (linear RMS).
     #[inline]
     pub fn room_floor(&self) -> f32 {
-        self.floor as f32
+        self.room.floor() as f32
     }
 
     /// Advances the gate by one sample on the cleaned (post-HPF) signal and returns the gated sample.
     #[inline]
     pub fn process_sample(&mut self, x: f32, voiced: bool) -> f32 {
         let x64 = x as f64;
-        let x_sq = x64 * x64;
+        let fast_level = self.room.process(x64, voiced);
+        let floor = self.room.floor();
 
-        let alpha = if x_sq > self.env_sq {
-            self.fast_attack_alpha
-        } else {
-            self.fast_release_alpha
-        };
-        self.env_sq += alpha * (x_sq - self.env_sq);
-        let fast_level = self.env_sq.sqrt();
-
-        // Update tracked room floor (never pulled upward while voiced).
-        if fast_level < self.floor {
-            self.floor += self.floor_down_alpha * (fast_level - self.floor);
-        } else if !voiced {
-            self.floor += self.floor_up_alpha * (fast_level - self.floor);
-        }
-        self.floor = self.floor.clamp(FLOOR_MIN, FLOOR_MAX);
-
-        let open_thresh = (self.floor * OPEN_RATIO).max(MIN_OPEN_THRESH);
-        let close_thresh = (self.floor * CLOSE_RATIO).max(MIN_CLOSE_THRESH);
+        let open_thresh = (floor * OPEN_RATIO).max(MIN_OPEN_THRESH);
+        let close_thresh = (floor * CLOSE_RATIO).max(MIN_CLOSE_THRESH);
 
         self.is_open = if voiced {
             true
@@ -544,33 +687,26 @@ mod tests {
     }
 
     #[test]
-    fn learned_ceiling_lowers_by_3_db_down_to_minus_12_db_until_lease_ends() {
+    fn learned_ceiling_lowers_by_3_db_down_to_minus_30_db_until_lease_ends() {
         let mut protect = VoiceProtect::new(SR);
         assert_eq!(protect.ceiling_db(), 0.0);
 
-        // First duck: ceiling lowers by 3 dB to -3 dB
-        protect.howl_mut().trigger_emergency_duck();
-        assert!((protect.ceiling_db() - -3.0).abs() < 1e-4);
+        // Each emergency duck lowers the ceiling by 3 dB: 0 -> -3 -> ... -> -30 dB.
+        for step in 1..=10 {
+            protect.howl_mut().trigger_emergency_duck();
+            let expected = -3.0 * step as f32;
+            assert!(
+                (protect.ceiling_db() - expected).abs() < 1e-4,
+                "after duck {step} the ceiling is {} dB, expected {expected} dB",
+                protect.ceiling_db()
+            );
+        }
 
-        // Second duck: ceiling lowers by 3 dB to -6 dB
-        protect.howl_mut().trigger_emergency_duck();
-        assert!((protect.ceiling_db() - -6.0).abs() < 1e-4);
-
-        // Third duck: ceiling lowers by 3 dB to -9 dB
-        protect.howl_mut().trigger_emergency_duck();
-        assert!((protect.ceiling_db() - -9.0).abs() < 1e-4);
-
-        // Fourth duck: ceiling lowers by 3 dB to -12 dB
-        protect.howl_mut().trigger_emergency_duck();
-        assert!((protect.ceiling_db() - -12.0).abs() < 1e-4);
-
-        // Fifth duck: ceiling never goes below -12 dB
-        protect.howl_mut().trigger_emergency_duck();
-        assert!((protect.ceiling_db() - -12.0).abs() < 1e-4);
-
-        // Sixth duck: stays at -12 dB
-        protect.howl_mut().trigger_emergency_duck();
-        assert!((protect.ceiling_db() - -12.0).abs() < 1e-4);
+        // The ceiling never goes below -30 dB.
+        for _ in 0..3 {
+            protect.howl_mut().trigger_emergency_duck();
+            assert!((protect.ceiling_db() - -30.0).abs() < 1e-4, "ceiling {} dB below -30 dB", protect.ceiling_db());
+        }
 
         // When mic lease ends, ceiling resets back to 0 dB
         protect.reset_ceiling();
