@@ -187,7 +187,7 @@ fn engine_switches_stems_to_mix_on_a_gap_and_back_once_covered() {
 }
 
 #[test]
-fn engine_seek_into_a_gap_plays_mix_at_once_and_stems_return_when_covered() {
+fn engine_seek_into_a_gap_waits_for_the_split_then_plays_the_stems() {
     // Offline: renders without opening the output device, so the test is silent (bd-p2.33).
     let engine = AudioEngine::new_offline(SR, None);
     let total = SR as usize * 8;
@@ -200,18 +200,61 @@ fn engine_seek_into_a_gap_plays_mix_at_once_and_stems_return_when_covered() {
     engine.attach_song(Arc::clone(&session));
     let _ = render(&engine, SR as usize / 10);
 
-    // Seek into the uncovered part (3.0 s): the mix at once.
+    // Seek into the uncovered part (3.0 s): playback waits there, silent, and the playhead stays.
     session.seek(3000.0);
-    let rendered = render(&engine, SR as usize / 5);
-    assert!(is_mix_tone(crossings_at(&rendered, SR as usize / 10)), "the mix right after the seek");
+    let _ = render(&engine, SR as usize / 10);
+    let waiting = render(&engine, SR as usize * 2);
+    assert!(waiting.iter().all(|s| s.abs() < 1e-4), "silent while the split has not reached the seek point");
+    let held_at = session.current_frame.load(Ordering::SeqCst);
+    assert!(
+        (held_at as i64 - (SR as i64 * 3)).abs() < SR as i64 / 20,
+        "the playhead holds at the seek point: frame {held_at}"
+    );
+    assert!(live.waiting.load(Ordering::Acquire), "the separator is told a seek is waiting");
+    assert_eq!(
+        live.playhead_frame.load(Ordering::Acquire) / (SR as usize / 10),
+        30,
+        "the separator is told where the playhead waits"
+    );
 
-    // Cover from block 33 (3.07 s) to the end. The playhead is at 3.2 s: covered 5 s ahead, so
-    // the stems come back within the next render.
-    let from = COVERAGE_BLOCK_FRAMES * 33;
+    // The separator starts at the block holding the playhead (3.0 s is in block 32) and covers the next
+    // 5 s. Playback goes on with the stems, from where it waited (never the full mix).
+    let from = COVERAGE_BLOCK_FRAMES * 32;
     let rest = sine_planar(440.0, 0.5, from, total - from, SR);
     live.write_segment(from, [&rest[0], &rest[1]], [&rest[0], &rest[1]], from..total);
     let rendered = render(&engine, SR as usize / 2);
     assert!(is_stems_tone(crossings_at(&rendered, SR as usize * 4 / 10)), "stems once the seek point is covered");
+    assert!(
+        !(0..rendered.len() / 2 - 441).step_by(441).any(|f| is_mix_tone(crossings_at(&rendered, f))),
+        "the full mix is not heard after the wait"
+    );
+    let resumed_at = session.current_frame.load(Ordering::SeqCst);
+    assert!(resumed_at > held_at, "playback moves on after the wait");
+    assert!(!live.waiting.load(Ordering::Acquire), "the wait is over");
+}
+
+#[test]
+fn engine_seek_waits_at_most_30_seconds_for_a_split_that_never_comes() {
+    let engine = AudioEngine::new_offline(SR, None);
+    let total = SR as usize * 60;
+    let live = LiveStems::new(total, SR, full_mix(total, 1000.0));
+    let first = sine_planar(440.0, 0.5, 0, SR as usize, SR);
+    live.write_segment(0, [&first[0], &first[1]], [&first[0], &first[1]], 0..SR as usize);
+
+    let session = live.create_session(1.0, 0.0);
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let _ = render(&engine, SR as usize / 10);
+    session.seek(30_000.0);
+    let _ = render(&engine, SR as usize / 10);
+
+    let waiting = render(&engine, SR as usize * 29);
+    assert!(waiting.iter().all(|s| s.abs() < 1e-4), "still waiting at 29 s");
+    assert!(live.waiting.load(Ordering::Acquire), "the separator is told a seek is waiting");
+    // Past 30 s the song plays on from the full mix.
+    let _ = render(&engine, SR as usize * 2);
+    let after = render(&engine, SR as usize / 2);
+    assert!(is_mix_tone(crossings_at(&after, SR as usize / 4)), "the full mix plays once the wait times out");
 }
 
 #[test]

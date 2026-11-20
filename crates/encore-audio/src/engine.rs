@@ -1231,6 +1231,22 @@ pub fn live_should_play_mix(on_mix: bool, pos: usize, coverage: &CoverageMap, sa
     }
 }
 
+/// After a seek into a part the live split has not reached, playback waits for the stems this long
+/// ahead of the playhead (the same distance that moves the engine back from the mix to the stems).
+pub const LIVE_WAIT_AHEAD_S: usize = 5;
+/// The longest a seek waits for the split: its first chunk takes about 7 s on the development
+/// machine, and the segment being split when the seek lands has to stop first. If it has not caught
+/// up by then (it may be paused or too slow), the song plays on from the full mix, as it does when the split falls behind.
+pub const LIVE_WAIT_TIMEOUT_S: f64 = 30.0;
+
+/// Whether a seek to `target` on a live session must wait for the split: the stems do not cover the
+/// next [`LIVE_WAIT_AHEAD_S`] seconds there.
+pub fn live_seek_must_wait(session: &SongSession, target: usize) -> bool {
+    session.live.as_ref().is_some_and(|link| {
+        !link.stems.coverage.range_covered(target, target + session.sample_rate as usize * LIVE_WAIT_AHEAD_S)
+    })
+}
+
 pub struct SongSession {
     pub backing: StreamingAudio,
     pub vocals: Option<StreamingAudio>,
@@ -1603,6 +1619,11 @@ pub struct MusicMixerState {
     pub transitions: Vec<OutgoingSource>,
     /// Set by a seek; the live source is then chosen at once, without a crossfade.
     pub live_seeked: bool,
+    /// A seek landed where the live split has not reached: playback is held there, silent, until
+    /// the stems cover the next [`LIVE_WAIT_AHEAD_S`] seconds (or [`LIVE_WAIT_TIMEOUT_S`] pass).
+    pub live_wait: bool,
+    /// The last hold was a wait for the split, not a decoder stall (keeps the stall warning honest).
+    pub just_waited: bool,
 }
 
 impl MusicMixerState {
@@ -1620,6 +1641,8 @@ impl MusicMixerState {
             incoming_key_ramp: None,
             transitions: Vec::with_capacity(MAX_OUTGOING),
             live_seeked: false,
+            live_wait: false,
+            just_waited: false,
         }
     }
 
@@ -1634,6 +1657,25 @@ impl MusicMixerState {
             _ => self.starve_ramp.value(),
         };
         t * seek * starve
+    }
+
+    /// Called when a seek lands at `target_frame`. If the live split has not reached there, playback
+    /// holds silently at that spot until it does (see [`Self::live_wait`]).
+    pub fn start_live_wait(&mut self, target_frame: usize) {
+        let must_wait = self.current_session.as_ref().is_some_and(|s| live_seek_must_wait(s, target_frame));
+        self.live_wait = must_wait;
+        if let Some(link) = self.current_session.as_ref().and_then(|s| s.live.as_ref()) {
+            link.stems.waiting.store(must_wait, Ordering::Release);
+        }
+        if must_wait {
+            self.starve_state = StarveState::Held { held_pos: target_frame as f64, held_frames: 0 };
+            self.starve_ramp = crate::dsp::Ramp::new(0.0);
+            let sr = self.current_session.as_ref().map_or(1.0, |s| s.sample_rate as f64);
+            tracing::info!(
+                "Live stems: seek to {:.1} ms is not split yet; waiting for the split",
+                target_frame as f64 / sr * 1000.0
+            );
+        }
     }
 
     pub fn is_silent(&self) -> bool {
@@ -2389,6 +2431,7 @@ impl EngineInner {
                 }
                 mixer.music.seek_state = SeekState::Idle;
                 mixer.music.seek_ramp = crate::dsp::Ramp::new(1.0);
+                mixer.music.start_live_wait(target_frame);
             } else {
                 match mixer.music.seek_state {
                     SeekState::Idle => {
@@ -2449,6 +2492,46 @@ impl EngineInner {
 
         // Live stems follow the playhead. Where the stems are not covered the full mix plays, and
         // back on the stems once the next 5 s is covered (see `live_should_play_mix`).
+        // A seek into an unsplit part is waiting: it ends when the stems cover the next few seconds
+        // there, or after the timeout (then the full mix plays on, below).
+        if mixer.music.live_wait {
+            let waited_frames = match mixer.music.starve_state {
+                StarveState::Held { held_frames, .. } => held_frames,
+                _ => 0,
+            };
+            let end = mixer.music.current_session.as_ref().and_then(|s| {
+                let link = s.live.as_ref()?;
+                let pos = mixer.music.pos.max(0.0) as usize;
+                let covered = link.stems.coverage.range_covered(pos, pos + s.sample_rate as usize * LIVE_WAIT_AHEAD_S);
+                let timed_out = waited_frames as f64 >= LIVE_WAIT_TIMEOUT_S * out_sample_rate as f64;
+                if covered {
+                    Some((pos, waited_frames, false))
+                } else if timed_out {
+                    Some((pos, waited_frames, true))
+                } else {
+                    None
+                }
+            });
+            // No live link any more (the session was replaced): nothing to wait for.
+            let orphaned = mixer.music.current_session.as_ref().is_none_or(|s| s.live.is_none());
+            if orphaned {
+                mixer.music.live_wait = false;
+            } else if let Some((pos, waited, timed_out)) = end {
+                mixer.music.live_wait = false;
+                mixer.music.just_waited = true;
+                if let Some(link) = mixer.music.current_session.as_ref().and_then(|s| s.live.as_ref()) {
+                    link.stems.waiting.store(false, Ordering::Release);
+                }
+                let pos_ms = pos as f64 / mixer.music.current_session.as_ref().map_or(1.0, |s| s.sample_rate as f64) * 1000.0;
+                let waited_ms = waited as f64 / out_sample_rate as f64 * 1000.0;
+                if timed_out {
+                    tracing::warn!("Live stems: the split did not reach {pos_ms:.1} ms in {waited_ms:.0} ms; playing the full mix");
+                } else {
+                    tracing::info!("Live stems: the split reached {pos_ms:.1} ms after {waited_ms:.0} ms; playback goes on");
+                }
+            }
+        }
+
         let live_switch = mixer.music.current_session.as_ref().and_then(|s| {
             let link = s.live.as_ref()?;
             if !s.is_playing.load(Ordering::Relaxed) {
@@ -2458,7 +2541,7 @@ impl EngineInner {
             let pos = mixer.music.pos.max(0.0) as usize;
             link.stems.playhead_frame.store(pos, Ordering::Release);
             let want_mix = live_should_play_mix(link.on_mix, pos, &link.stems.coverage, s.sample_rate);
-            (want_mix != link.on_mix).then(|| (Arc::clone(s), want_mix, pos))
+            (want_mix != link.on_mix && !mixer.music.live_wait).then(|| (Arc::clone(s), want_mix, pos))
         });
 
         if let Some((s, want_mix, pos)) = live_switch {
@@ -2585,12 +2668,13 @@ impl EngineInner {
                         mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
 
                         mixer.music.pos = target_frame as f64;
-                mixer.music.live_seeked = true;
+                        mixer.music.live_seeked = true;
                         if let Some(ref s) = mixer.music.current_session {
                             s.pending_seek.store(-1, Ordering::Release);
                         }
                         mixer.music.seek_ramp.set_target(1.0, ms_to_frames(10.0, out_sample_rate));
                         mixer.music.seek_state = SeekState::FadingIn;
+                        mixer.music.start_live_wait(target_frame);
                     }
                     g
                 }
@@ -2621,7 +2705,8 @@ impl EngineInner {
                     || (!v_finished && (mixer.music.pos + starve_threshold >= v_decoded));
 
                 let can_resume = (b_finished || b_decoded >= mixer.music.pos + resume_threshold)
-                    && (v_finished || v_decoded >= mixer.music.pos + resume_threshold);
+                    && (v_finished || v_decoded >= mixer.music.pos + resume_threshold)
+                    && !mixer.music.live_wait;
 
                 match mixer.music.starve_state {
                     StarveState::Idle => {
@@ -2651,11 +2736,13 @@ impl EngineInner {
                         if can_resume {
                             let held_ms = (*held_frames as f64 / out_sample_rate as f64) * 1000.0;
                             let pos_ms = held_pos / song_sr as f64 * 1000.0;
-                            tracing::warn!(
-                                "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
-                                pos_ms,
-                                held_ms
-                            );
+                            if !std::mem::take(&mut mixer.music.just_waited) {
+                                tracing::warn!(
+                                    "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
+                                    pos_ms,
+                                    held_ms
+                                );
+                            }
                             mixer.music.starve_ramp.set_target(1.0, ms_to_frames(10.0, out_sample_rate));
                             mixer.music.starve_state = StarveState::FadingIn;
                             mixer.music.starve_ramp.next()

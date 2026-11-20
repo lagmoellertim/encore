@@ -176,6 +176,9 @@ pub struct LiveStems {
     pub playhead_frame: Arc<AtomicUsize>,
     /// True while the playback plays the full mix rather than the stems (set by the engine).
     pub playing_mix: Arc<AtomicBool>,
+    /// True while a seek waits for the split at the playhead (set by the engine): the separator then
+    /// starts right at the playhead, not ahead of it.
+    pub waiting: Arc<AtomicBool>,
     pub is_finished: Arc<AtomicBool>,
 }
 
@@ -198,6 +201,7 @@ impl LiveStems {
             coverage: Arc::new(CoverageMap::new(total_frames)),
             playhead_frame: Arc::new(AtomicUsize::new(PLAYHEAD_NOT_PLAYING)),
             playing_mix: Arc::new(AtomicBool::new(false)),
+            waiting: Arc::new(AtomicBool::new(false)),
             is_finished: Arc::new(AtomicBool::new(false)),
         }
     }

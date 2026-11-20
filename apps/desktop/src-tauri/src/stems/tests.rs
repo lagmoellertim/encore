@@ -1343,14 +1343,14 @@ fn live_segments_follow_the_playhead_with_a_lead_and_restart_on_a_seek() {
 
     // Not playing yet: the split starts at the intro's landing point (12.5 s).
     let landing = 551_250usize;
-    let (start, _) = queue::next_live_segment(&cov, landing, false).expect("a segment to split");
+    let (start, _) = queue::next_live_segment(&cov, landing, false, false).expect("a segment to split");
     assert_eq!(start % COVERAGE_BLOCK_FRAMES, 0, "segments start on a coverage block");
     assert!(start <= landing && landing - start < COVERAGE_BLOCK_FRAMES);
 
     // A seek to 150 s with the playhead uncovered: the segment starts 12 s ahead, at 162 s
     // (rounded down to its coverage block, 93 ms at most).
     let seek = 150 * sr;
-    let (seek_start, seek_end) = queue::next_live_segment(&cov, seek, true).expect("a segment");
+    let (seek_start, seek_end) = queue::next_live_segment(&cov, seek, true, false).expect("a segment");
     let lead = 162 * sr;
     assert_eq!(seek_start % COVERAGE_BLOCK_FRAMES, 0);
     assert!(seek_start <= lead && lead - seek_start < COVERAGE_BLOCK_FRAMES, "lead start {seek_start}");
@@ -1365,7 +1365,7 @@ fn live_segments_follow_the_playhead_with_a_lead_and_restart_on_a_seek() {
     // ahead of the playhead.
     let overtaken = seek_start + sr;
     assert!(queue::playhead_left_segment(overtaken, seek, seek_start, seek_end, false));
-    let (re_start, _) = queue::next_live_segment(&cov, overtaken, true).expect("a restart");
+    let (re_start, _) = queue::next_live_segment(&cov, overtaken, true, false).expect("a restart");
     let re_lead = overtaken + 12 * sr;
     assert!(re_start.abs_diff(re_lead) < COVERAGE_BLOCK_FRAMES, "restart 12 s ahead: {re_start}");
 
@@ -1377,17 +1377,22 @@ fn live_segments_follow_the_playhead_with_a_lead_and_restart_on_a_seek() {
     // block after it.
     let connected = CoverageMap::new(total);
     connected.mark_range(seek_start, seek_end);
-    let (next, _) = queue::next_live_segment(&connected, 170 * sr, true).expect("the next segment");
+    let (next, _) = queue::next_live_segment(&connected, 170 * sr, true, false).expect("the next segment");
     assert!(next.abs_diff(seek_end / COVERAGE_BLOCK_FRAMES * COVERAGE_BLOCK_FRAMES) < COVERAGE_BLOCK_FRAMES);
 
     // Everything from the seek on covered: the fill starts from the beginning of the song.
     let tail = CoverageMap::new(total);
     tail.mark_range(seek_start, total);
-    let (fill, _) = queue::next_live_segment(&tail, seek, true).expect("the intro is left");
+    let (fill, _) = queue::next_live_segment(&tail, seek, true, false).expect("the intro is left");
     assert_eq!(fill, 0, "after the main part, the intro is filled from the start");
 
     tail.mark_range(0, total);
-    assert!(queue::next_live_segment(&tail, seek, true).is_none(), "nothing left once covered");
+    assert!(queue::next_live_segment(&tail, seek, true, false).is_none(), "nothing left once covered");
+
+    // A seek that waits for the split (playback is held at the playhead): the segment starts at the
+    // playhead's own block, not 12 s ahead, so the wait point gets covered first.
+    let (wait_start, _) = queue::next_live_segment(&cov, seek, true, true).expect("a segment");
+    assert!(wait_start <= seek && seek - wait_start < COVERAGE_BLOCK_FRAMES, "starts at the playhead: {wait_start}");
 }
 
 /// Two fake models (`fake` and `fake-b`), both downloaded and tested, for model-change tests.

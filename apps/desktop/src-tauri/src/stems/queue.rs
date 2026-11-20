@@ -2773,16 +2773,18 @@ fn report_split_progress(
 
 /// The next live segment `(start, end)` to separate. While the song plays and the playhead is
 /// not covered (a seek, or the split fell behind), it starts [`LIVE_LEAD_FRAMES`] ahead of the
-/// playhead. Otherwise it starts at the first uncovered block at or after `target`. When
+/// playhead, because the full mix plays meanwhile. While a seek waits for the split (`waiting`),
+/// nothing plays until the playhead is covered, so it starts right at the playhead. Otherwise it starts at the first uncovered block at or after `target`. When
 /// everything from there is covered, the fill starts at the beginning of the song. Starts are
 /// block aligned, and a segment is about 30 s long.
 pub(crate) fn next_live_segment(
     coverage: &encore_audio::CoverageMap,
     target: usize,
     playing: bool,
+    waiting: bool,
 ) -> Option<(usize, usize)> {
     let total = coverage.total_frames();
-    let from = if playing && !coverage.is_covered(target) {
+    let from = if playing && !waiting && !coverage.is_covered(target) {
         (target + LIVE_LEAD_FRAMES).min(total.saturating_sub(1))
     } else {
         target
@@ -2854,7 +2856,7 @@ fn run_live_split(
         }
         let target = target_now();
         let playing = playhead.load(Ordering::Acquire) != encore_audio::PLAYHEAD_NOT_PLAYING;
-        let Some((start, end)) = next_live_segment(coverage, target, playing) else {
+        let Some((start, end)) = next_live_segment(coverage, target, playing, live.waiting.load(Ordering::Acquire)) else {
             break;
         };
         let ext_start = start.saturating_sub(LIVE_SEGMENT_CONTEXT_FRAMES);
