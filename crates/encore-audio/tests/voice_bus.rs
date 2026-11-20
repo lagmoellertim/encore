@@ -7,16 +7,6 @@ use std::sync::Arc;
 const SR: u32 = 48_000;
 const BLOCK: usize = 256;
 
-/// Interleaved stereo sine at `freq` Hz.
-fn tone(freq: f32, amp: f32, frames: usize) -> Vec<f32> {
-    (0..frames)
-        .flat_map(|i| {
-            let v = (i as f32 * freq * std::f32::consts::TAU / SR as f32).sin() * amp;
-            [v, v]
-        })
-        .collect()
-}
-
 fn render_block(engine: &AudioEngine) -> Vec<f32> {
     let mut buf = vec![0.0f32; BLOCK * 2];
     engine.render_samples(&mut buf);
