@@ -212,6 +212,14 @@ fn engine_seek_into_a_gap_waits_for_the_split_then_plays_the_stems() {
     );
     assert!(live.waiting.load(Ordering::Acquire), "the separator is told a seek is waiting");
     assert!(session.state(1.0).waiting_for_split, "the screen is told, so it stops its clock and shows a spinner");
+    // The reported position does not move at all while waiting, whatever the time since the last
+    // audio block (it did, by a few ms, and the notes wiggled).
+    let first = session.state(1.0).position_ms;
+    for _ in 0..8 {
+        let _ = render(&engine, 100);
+        std::thread::sleep(std::time::Duration::from_millis(3));
+        assert_eq!(session.state(1.0).position_ms, first, "the position holds exactly while waiting");
+    }
     assert_eq!(
         live.playhead_frame.load(Ordering::Acquire) / (SR as usize / 10),
         30,

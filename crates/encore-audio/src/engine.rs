@@ -1366,6 +1366,12 @@ impl SongSession {
             return written;
         }
         let anchor = *self.heard.lock();
+        // A seek waiting for the live split holds the playhead: report that spot exactly. Counting
+        // the time since the last audio block (as below) would move it by a few ms between blocks,
+        // and the notes would wiggle.
+        if self.live.as_ref().is_some_and(|l| l.stems.waiting.load(Ordering::Acquire)) {
+            return (written - anchor.latency_ms).max(0.0);
+        }
         let Some(at) = anchor.at else { return written };
         let heard = anchor.start_ms + at.elapsed().as_secs_f64() * 1000.0 - anchor.latency_ms;
         // An anchor from before a seek is far off: fall back to the written position less latency.
@@ -4958,3 +4964,41 @@ mod voice_latency_tests {
         assert!(buf.iter().all(|&s| s == 0.0), "voice bus silent at 80 ms of latency");
     }
 }
+
+#[cfg(test)]
+mod live_wait_position_tests {
+    use super::*;
+    use crate::playback::LiveStems;
+
+    const SR: u32 = 44_100;
+
+    /// While a seek waits for the live split, the reported position is one exact value. Counting the
+    /// time since the last audio block moved it by a few ms between blocks, and the notes wiggled.
+    #[test]
+    fn a_waiting_seek_reports_one_exact_position_at_any_output_latency() {
+        let engine = AudioEngine::new_offline(SR, None);
+        let total = SR as usize * 8;
+        let mix = [vec![0.1f32; total], vec![0.1f32; total]];
+        let live = LiveStems::from_planar_mix(&mix, SR);
+        let session = live.create_session(1.0, 0.0);
+        session.play();
+        engine.attach_song(Arc::clone(&session));
+        let latency = Some(std::time::Duration::from_millis(40));
+        let mut buf = vec![0.0f32; 512];
+        for _ in 0..4 {
+            engine.inner.render_at(&mut buf, latency);
+        }
+        session.seek(3000.0);
+        for _ in 0..8 {
+            engine.inner.render_at(&mut buf, latency);
+        }
+        assert!(session.state(1.0).waiting_for_split, "the seek waits: nothing is split there");
+        let first = session.state(1.0).position_ms;
+        for _ in 0..10 {
+            engine.inner.render_at(&mut buf, latency);
+            std::thread::sleep(std::time::Duration::from_millis(3));
+            assert_eq!(session.state(1.0).position_ms, first, "the position holds exactly while waiting");
+        }
+    }
+}
+

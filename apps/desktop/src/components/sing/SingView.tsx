@@ -238,7 +238,10 @@ export function SingView(props: SingViewProps) {
 
         {waitingForSplit && !overlayOpen ? (
           <div className="encs-wait" role="status" aria-label="Waiting for the vocal split">
-            <div className="encs-wait-spin" />
+            <div className="encs-wait-box">
+              <div className="encs-wait-spin" />
+              <div className="encs-wait-label">Separating vocals…</div>
+            </div>
           </div>
         ) : null}
 
