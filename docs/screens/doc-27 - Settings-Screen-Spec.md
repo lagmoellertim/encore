@@ -147,7 +147,7 @@ With no free inputs anywhere: "No free inputs. Plug in a mic, then try again." a
 1. **Prepare.** Title "Calibrate latency". Line: "Hold every mic close to a speaker. The app plays 8 clicks, which takes about 10 seconds." One row per interface in use: its name, its mics' `MicTag`s, and a live `MicLevel` of its loudest mic, so people can see the mics hear the room. Primary `Button` **Start**, focused. B closes.
 2. **Measuring.** The app plays 8 clicks, 0.6 s apart, at the music volume (at least 50 %). A beat indicator shows the 8 clicks; each interface row fills a dot for every click its mics heard. B cancels and nothing changes.
 3. **Results.** One row per interface:
-   - Heard 6 or more clicks, spread up to 15 ms: "42 ms" and "Looks good", with a `success` check.
+   - Heard 6 or more clicks, spread up to 15 ms: "42 ms" and "Looks good", with a `success` check. Above 40 ms (`ECHO_LIKELY_MS`), a second, quieter line in `--enc-text-3` under it says "Echo likely through the speakers" (product owner, 2026-11-20): the measurement is fine, but singers on that interface will hear themselves late. Same rule as the mic page's Latency row.
    - Heard fewer than 6, or spread more: "Didn't hear the clicks clearly. Move the mic closer to the speaker." in `--warn`, and the old value stays.
    Buttons: **Save** (primary, focused when anything was measured; saves every good result with `device_set_latency` and marks it calibrated) and **Try again**. B closes without saving.
 
