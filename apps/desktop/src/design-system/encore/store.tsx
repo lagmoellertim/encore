@@ -622,6 +622,16 @@ export interface JobRowProps {
   };
 }
 
+/** "Step: message" on one line, without the step twice when the message already starts with it. */
+export function failureText(step: string | undefined, message: string | undefined): string {
+  const one = (message ?? 'failed').replace(/\s+/g, ' ').trim();
+  if (!step) return one;
+  const stepLower = step.toLowerCase();
+  let rest = one;
+  while (rest.toLowerCase().startsWith(`${stepLower}: `)) rest = rest.slice(step.length + 2);
+  return `${step}: ${rest}`;
+}
+
 /** One 80 px row in the Downloads queue with step, progress bar, or finished/failed status. */
 export function JobRow(props: JobRowProps) {
   const title = props.title ?? props.song?.title ?? '';
@@ -663,9 +673,9 @@ export function JobRow(props: JobRowProps) {
         ) : state === 'waiting' ? (
           <span className="enck-job-step gs-job-step">Waiting for a free slot</span>
         ) : state === 'failed' ? (
-          <span className="enck-job-step gs-job-step is-failed">
+          <span className="enck-job-step gs-job-step is-failed" title={failureText(step, message)}>
             <Icon name="warning" size={18} />
-            {step ? `${step}: ` : ''}{message ?? 'failed'}
+            <span className="enck-job-msg">{failureText(step, message)}</span>
           </span>
         ) : (
           <span className="enck-job-step gs-job-step is-done">

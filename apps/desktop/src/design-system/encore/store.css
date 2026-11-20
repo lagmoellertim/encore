@@ -247,6 +247,9 @@
 }
 
 .enck-card-error {
+  max-height: 96px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   font-size: 16px;
   font-weight: 600;
   padding: 10px 14px;
@@ -321,6 +324,7 @@
 
 .enck-job-state {
   width: 420px;
+  min-width: 0;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -335,6 +339,18 @@
   font-size: 16px;
   font-weight: 600;
   color: var(--enc-text-2);
+}
+
+.enck-job-step.is-failed {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.enck-job-msg {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .enck-job-step b {

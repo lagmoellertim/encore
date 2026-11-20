@@ -6,6 +6,7 @@ import {
   Hint,
   Icon,
   JobRow,
+  failureText,
   OnScreenKeyboard,
   Overlay,
   RowCover,
@@ -158,7 +159,7 @@ export function GetSongsView(props: GetSongsViewProps) {
     const j = jobOf(r);
     if (j?.state === 'running') return { kind: 'running', step: j.step, fraction: j.fraction ?? 0 };
     if (j?.state === 'waiting') return { kind: 'waiting' };
-    if (j?.state === 'failed') return { kind: 'retry', message: `${j.step}: ${j.message ?? 'failed'}` };
+    if (j?.state === 'failed') return { kind: 'retry', message: failureText(j.step, j.message) };
     if (r.inLibrary != null || j?.state === 'done') return { kind: 'sing' };
     return { kind: 'get' };
   };
