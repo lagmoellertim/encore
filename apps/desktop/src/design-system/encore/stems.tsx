@@ -220,13 +220,23 @@ function SuggestionDialogInner({
 }
 
 export interface TimePillProps {
-  time: ReactNode;
+  /** The time left. Leave it out with `pending`. */
+  time?: ReactNode;
+  /** The estimate ran out but the song isn't ready yet: a turning ring instead of the hourglass and time. */
+  pending?: boolean;
   ariaLabel?: string;
   className?: string;
 }
 
 /** Hourglass and remaining time pill (Get Ready Vocals row while a song is waiting or being split). */
-export function TimePill({ time, ariaLabel, className }: TimePillProps) {
+export function TimePill({ time, pending, ariaLabel, className }: TimePillProps) {
+  if (pending) {
+    return (
+      <span className={cx('enck-time-pill', 'is-pending', className)} role="status" aria-label={ariaLabel ?? 'Almost ready'}>
+        <span className="enck-time-pill-spin" aria-hidden="true" />
+      </span>
+    );
+  }
   return (
     <span className={cx('enck-time-pill', className)} role="timer" aria-label={ariaLabel ?? (typeof time === 'string' ? time : undefined)}>
       <Icon name="hourglass" size={20} />

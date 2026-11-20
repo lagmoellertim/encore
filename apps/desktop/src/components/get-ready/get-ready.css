@@ -151,7 +151,8 @@
 .encg-chip { display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: var(--enc-r-pill); background: var(--enc-raised); font-size: 15px; font-weight: 600; }
 .encg-new { height: 36px; padding: 0 14px; border-radius: var(--enc-r-pill); border: 2px dashed var(--enc-line) !important; color: var(--enc-text-2); font-size: 15px; font-weight: 600; }
 .encg-mic-status { flex: none; font-size: 15px; color: var(--enc-text-4); }
-.encg-start-note { flex: none; font-size: 20px; font-weight: 600; color: var(--enc-text-2); margin-right: 16px; white-space: nowrap; }
+/* Like the mic status next to it (doc-37: "in the style of All mics in use"). */
+.encg-start-note { flex: none; font-size: 15px; color: var(--enc-text-4); white-space: nowrap; }
 
 /* Start: at the end of the Up next row, so the hint bar stays one slim row */
 .encg-start { flex: none; height: 52px; padding: 0 24px 0 8px; border-radius: var(--enc-r-pill); display: inline-flex; align-items: center; gap: 12px; font-family: var(--enc-display); font-size: 22px; font-weight: 800; letter-spacing: -0.02em; background: var(--enc-ivory); color: var(--enc-ink); outline: 4px solid transparent; outline-offset: 4px; }

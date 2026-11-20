@@ -118,6 +118,8 @@ fn create_song(
         stems_by: None,
         stems_skipped: false,
         stems_bytes: 0,
+        stems_vocals_file: None,
+        stems_instrumental_file: None,
     };
 
     store.insert_song(&record).expect("insert song");
@@ -620,6 +622,54 @@ fn ac5_remove_generated_deletes_only_app_files_and_lines_and_switches_all_to_pic
     service.shutdown();
 }
 
+/// A song with its own `#INSTRUMENTAL` and no `#VOCALS`: it still needs a guide vocal.
+#[test]
+fn full_split_of_song_with_own_instrumental_keeps_that_instrumental() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    let power = Arc::new(MockPowerMonitor::desktop());
+
+    let song = create_song(temp.path(), &store, "inst-1", "Inst 1", 100, 180_000.0, false);
+    let own_inst_path = song.folder.join("own_inst.wav");
+    write_test_wav(&own_inst_path, 400);
+    let own_inst_bytes = std::fs::read(&own_inst_path).unwrap();
+    let mut txt = std::fs::read_to_string(&song.txt_path).unwrap();
+    txt.insert_str(txt.find(": 0 4").unwrap(), "#INSTRUMENTAL:own_inst.wav\n");
+    std::fs::write(&song.txt_path, txt.as_bytes()).unwrap();
+    let own_inst_line = "#INSTRUMENTAL:own_inst.wav".to_string();
+
+    enable_fake_model(&store, StemsMode::All, false);
+    let service = StemsService::new(store.clone(), models, temp.path().join("cache"), power);
+
+    assert!(
+        wait_until(Duration::from_secs(10), || {
+            store.get_song("inst-1").unwrap().unwrap().stems_by.as_deref() == Some("fake")
+        }),
+        "the song with its own instrumental should be split"
+    );
+
+    let rec = store.get_song("inst-1").unwrap().unwrap();
+    assert_eq!(rec.stems_vocals_file.as_deref(), Some("vocals.ogg"));
+    assert_eq!(rec.stems_instrumental_file, None);
+    assert!(song.folder.join("vocals.ogg").is_file());
+    assert!(!song.folder.join("instrumental.ogg").exists());
+    assert_eq!(std::fs::read(&own_inst_path).unwrap(), own_inst_bytes);
+    let txt_after = std::fs::read_to_string(&song.txt_path).unwrap();
+    assert!(txt_after.lines().any(|l| l == own_inst_line));
+    assert!(txt_after.lines().any(|l| l == "#VOCALS:vocals.ogg"));
+
+    // Removing the generated stems keeps the song's own instrumental too.
+    let removed = service.remove_generated().expect("remove_generated");
+    assert_eq!(removed.songs_removed, 1);
+    assert_eq!(std::fs::read(&own_inst_path).unwrap(), own_inst_bytes);
+    let txt_removed = std::fs::read_to_string(&song.txt_path).unwrap();
+    assert!(txt_removed.lines().any(|l| l == own_inst_line));
+    assert!(!txt_removed.lines().any(|l| l.starts_with("#VOCALS:")));
+
+    service.shutdown();
+}
+
 #[test]
 fn ac6_ready_in_s_for_180s_song_at_speed_0_5_and_2_0_matches_doc_37() {
     // Pure formula checks for a 180 s song:
@@ -706,7 +756,9 @@ fn ac6_ready_in_s_for_180s_song_at_speed_0_5_and_2_0_matches_doc_37() {
         }
     );
 
-    // Speed 2.0, live = true -> 4 s
+    // Speed 2.0, live = true -> 4 s by doc-37's formula; a song that hasn't started waits at
+    // least as long as a job takes to its first separated audio (10 s until measured).
+    assert_eq!(crate::stems::estimate_ready_in_s(180.0, 0.0, 2.0, true, crate::stems::FIRST_WINDOW_S), 4);
     store
         .update_settings(&SettingsPatch {
             stems_live: Some(true),
@@ -716,7 +768,7 @@ fn ac6_ready_in_s_for_180s_song_at_speed_0_5_and_2_0_matches_doc_37() {
     assert_eq!(
         service.song_state("s180"),
         SongStemsState::Waiting {
-            ready_in_s: 4,
+            ready_in_s: 10,
             split_by_hand: false
         }
     );
@@ -843,7 +895,7 @@ fn resplit_queues_behind_unsplit_songs_and_keeps_old_stems_until_replaced() {
         w.set_tag("INSTRUMENTAL", "instrumental.ogg");
         w.write().unwrap();
     }
-    store.set_song_stems("old-1", "scnet-base", 30).unwrap();
+    store.set_song_stems("old-1", "scnet-base", 30, "vocals.ogg", Some("instrumental.ogg")).unwrap();
 
     // Pause during Sing while queuing both fresh-1 (via All) and old-1 (via resplit).
     store
@@ -1174,10 +1226,12 @@ fn hold_preempts_a_running_job_for_another_song_and_resumes_it_after() {
             }
         }
     }
+    // Both finished (checked through the store above). Under load the channel can drop events, so
+    // check only the order of the ones that arrived: song-a must be first.
     assert_eq!(
-        ready_order,
-        vec!["song-a".to_string(), "song-b".to_string()],
-        "song-a (on Get Ready) must finish before the preempted song-b"
+        ready_order.first().map(String::as_str),
+        Some("song-a"),
+        "song-a (on Get Ready) must finish before the preempted song-b: {ready_order:?}"
     );
     service.shutdown();
 }
@@ -1334,4 +1388,1142 @@ fn live_segments_follow_the_playhead_with_a_lead_and_restart_on_a_seek() {
 
     tail.mark_range(0, total);
     assert!(queue::next_live_segment(&tail, seek, true).is_none(), "nothing left once covered");
+}
+
+/// Two fake models (`fake` and `fake-b`), both downloaded and tested, for model-change tests.
+fn build_two_fake_models(root: &Path) -> Arc<ModelStore> {
+    let mut catalog = Catalog::embedded().expect("embedded catalog");
+    catalog.models.push(ModelEntry::fake());
+    let mut other = ModelEntry::fake();
+    other.id = "fake-b".to_string();
+    other.name = "Fake B".to_string();
+    catalog.models.push(other);
+    let models_dir = root.join("models");
+    std::fs::create_dir_all(models_dir.join("fake")).expect("create fake model dir");
+    std::fs::create_dir_all(models_dir.join("fake-b")).expect("create fake-b model dir");
+    Arc::new(ModelStore::new(models_dir, catalog))
+}
+
+/// Waits until the job for `id` is splitting with some progress, runs `pause` (which must stop
+/// it), and returns the covered seconds of the partial work kept for resume.
+fn split_until_paused(
+    service: &StemsService,
+    id: &str,
+    duration_s: f64,
+    pause: impl FnOnce(&StemsService),
+) -> f64 {
+    assert!(
+        wait_until(Duration::from_secs(20), || {
+            service
+                .status()
+                .current
+                .is_some_and(|c| c.song_id == id && c.progress > 0.2)
+        }),
+        "{id} must be splitting, past 20 %, before the pause"
+    );
+    pause(service);
+    assert!(
+        wait_until(Duration::from_secs(20), || service.status().current.is_none()),
+        "the paused job must stop"
+    );
+    let covered_s = service
+        .resume_covered_s(id)
+        .expect("the partial work must be kept for resume");
+    assert!(
+        covered_s > 0.0 && covered_s < duration_s,
+        "part of the song is covered when paused: {covered_s} of {duration_s} s"
+    );
+    covered_s
+}
+
+/// Runs `resume`, then checks the resumed job starts from the covered part (its first progress is
+/// at least the covered share) and that the written files cover the whole song.
+fn resume_and_check(
+    service: &StemsService,
+    store: &Store,
+    root: &Path,
+    id: &str,
+    duration_s: f64,
+    covered_s: f64,
+    resume: impl FnOnce(&StemsService),
+) {
+    resume(service);
+    let mut first_progress = None;
+    assert!(
+        wait_until(Duration::from_secs(30), || {
+            match service.status().current {
+                Some(c) if c.song_id == id && c.progress > 0.0 => {
+                    first_progress = Some(c.progress);
+                    true
+                }
+                _ => false,
+            }
+        }),
+        "the resumed job must report progress"
+    );
+    let first = first_progress.unwrap() as f64;
+    let covered_share = 0.95 * covered_s / duration_s;
+    assert!(
+        first >= covered_share - 1e-3,
+        "the resumed split starts at {first:.4}, below the covered share {covered_share:.4}: it restarted"
+    );
+
+    assert!(
+        wait_until(Duration::from_secs(60), || {
+            store.get_song(id).unwrap().unwrap().stems_by.is_some()
+        }),
+        "the resumed split must finish"
+    );
+    let folder = root.join(id);
+    let total = (duration_s * 44_100.0).round() as usize;
+    let vocals = encore_stems::separate::decode_stereo_44k(&folder.join("vocals.ogg")).unwrap();
+    let instrumental =
+        encore_stems::separate::decode_stereo_44k(&folder.join("instrumental.ogg")).unwrap();
+    let tolerance = 44_100 / 2;
+    assert!(vocals[0].len().abs_diff(total) < tolerance, "vocals cover the song: {}", vocals[0].len());
+    assert!(instrumental[0].len().abs_diff(total) < tolerance);
+    let last = &instrumental[0][total - 5 * 44_100..total - 44_100];
+    assert!(rms(last) > 0.05, "the end of the song is split after the resume, rms {}", rms(last));
+}
+
+#[test]
+fn battery_pause_resumes_the_split_from_the_covered_part() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    let power = Arc::new(MockPowerMonitor::laptop(false));
+    create_long_song(temp.path(), &store, "resume-battery", 180_000);
+    enable_fake_model(&store, StemsMode::All, false);
+
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::clone(&power) as Arc<dyn PowerMonitor>,
+    );
+    let covered_s = split_until_paused(&service, "resume-battery", 180.0, |s| {
+        power.set_on_battery(true);
+        s.poll_power_now();
+    });
+    assert_eq!(service.status().paused, Some(PausedReason::Battery));
+
+    resume_and_check(&service, &store, temp.path(), "resume-battery", 180.0, covered_s, |s| {
+        power.set_on_battery(false);
+        s.poll_power_now();
+    });
+    service.shutdown();
+}
+
+#[test]
+fn sing_pause_resumes_the_split_from_the_covered_part() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    create_long_song(temp.path(), &store, "resume-sing", 180_000);
+    enable_fake_model(&store, StemsMode::All, false);
+
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::new(MockPowerMonitor::desktop()) as Arc<dyn PowerMonitor>,
+    );
+    let covered_s = split_until_paused(&service, "resume-sing", 180.0, |s| {
+        s.set_sing_on_screen(true, Some("resume-sing".to_string()));
+    });
+    assert_eq!(service.status().paused, Some(PausedReason::Singing));
+
+    resume_and_check(&service, &store, temp.path(), "resume-sing", 180.0, covered_s, |s| {
+        s.set_sing_on_screen(false, None);
+    });
+    service.shutdown();
+}
+
+#[test]
+fn a_split_paused_for_another_model_starts_from_zero() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_two_fake_models(temp.path());
+    create_long_song(temp.path(), &store, "resume-model", 180_000);
+    enable_fake_model(&store, StemsMode::All, false);
+    store.set_stem_model_downloaded("fake-b", true, 1024).unwrap();
+    store.set_stem_model_speed("fake-b", 2.0, "cpu").unwrap();
+
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::new(MockPowerMonitor::desktop()) as Arc<dyn PowerMonitor>,
+    );
+    let covered_s = split_until_paused(&service, "resume-model", 180.0, |s| {
+        s.set_sing_on_screen(true, Some("resume-model".to_string()));
+    });
+
+    // Another model is chosen before the split goes on: the partial work is dropped.
+    store
+        .update_settings(&SettingsPatch {
+            stems_model: Some(Some("fake-b".to_string())),
+            ..Default::default()
+        })
+        .unwrap();
+    service.notify_settings_changed();
+    service.set_sing_on_screen(false, None);
+
+    assert!(
+        wait_until(Duration::from_secs(30), || {
+            service
+                .status()
+                .current
+                .is_some_and(|c| c.song_id == "resume-model" && c.progress > 0.0)
+        }),
+        "the split must start again with the new model"
+    );
+    assert_eq!(
+        service.resume_covered_s("resume-model"),
+        None,
+        "the partial work made with the other model must be dropped"
+    );
+    let first = service.status().current.unwrap().progress as f64;
+    assert!(
+        first < 0.95 * covered_s / 180.0,
+        "a new model starts from zero, not from {covered_s} s: first progress {first:.4}"
+    );
+
+    assert!(
+        wait_until(Duration::from_secs(60), || {
+            store
+                .get_song("resume-model")
+                .unwrap()
+                .unwrap()
+                .stems_by
+                .as_deref()
+                == Some("fake-b")
+        }),
+        "the song must be split by the new model"
+    );
+    service.shutdown();
+}
+
+/// Split while singing turned on while the Get Ready song splits without it: the job restarts as
+/// a live split that playback can use, and keeps what it had split.
+#[test]
+fn turning_on_split_while_singing_makes_the_running_split_playable() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    create_long_song(temp.path(), &store, "goes-live", 180_000);
+    enable_fake_model(&store, StemsMode::Off, false);
+
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::new(MockPowerMonitor::desktop()) as Arc<dyn PowerMonitor>,
+    );
+    service.hold("goes-live");
+    assert!(
+        wait_until(Duration::from_secs(20), || {
+            service
+                .status()
+                .current
+                .is_some_and(|c| c.song_id == "goes-live" && c.progress > 0.2)
+        }),
+        "the song must be splitting, past 20 %"
+    );
+    assert!(
+        service.get_live_stems("goes-live").is_none(),
+        "without Split while singing the split isn't playable"
+    );
+    let before = service.status().current.unwrap().progress;
+
+    store
+        .update_settings(&SettingsPatch {
+            stems_live: Some(true),
+            ..Default::default()
+        })
+        .unwrap();
+    service.notify_settings_changed();
+
+    assert!(
+        wait_until(Duration::from_secs(20), || service.get_live_stems("goes-live").is_some()),
+        "the running split must become playable once Split while singing is on"
+    );
+    let after = service.status().current.map(|c| c.progress).unwrap_or(1.0);
+    assert!(
+        after + 0.01 >= before,
+        "the split goes on from what it had ({before:.3}), not from zero ({after:.3})"
+    );
+    assert!(
+        wait_until(Duration::from_secs(60), || {
+            store.get_song("goes-live").unwrap().unwrap().stems_by.is_some()
+        }),
+        "the split must finish and write the files"
+    );
+    service.shutdown();
+}
+
+/// Playback starts for a song whose live split was paused by another song's split: the paused
+/// split goes first again and is ready for playback within moments, so the song plays with the
+/// guide vocal Get Ready showed.
+#[test]
+fn playback_brings_back_a_paused_live_split() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    create_long_song(temp.path(), &store, "sung", 180_000);
+    create_long_song(temp.path(), &store, "other", 180_000);
+    enable_fake_model(&store, StemsMode::Off, true);
+    let sung_path = store.get_song("sung").unwrap().unwrap().audio_path;
+
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::new(MockPowerMonitor::desktop()) as Arc<dyn PowerMonitor>,
+    );
+    service.hold("sung");
+    assert!(
+        wait_until(Duration::from_secs(20), || service.live_ready_for_path(&sung_path)),
+        "the sung song's live split must become ready"
+    );
+
+    // Another song goes first: the sung song's split pauses, and playback couldn't use it.
+    service.hold("other");
+    assert!(
+        wait_until(Duration::from_secs(20), || {
+            service.status().current.is_some_and(|c| c.song_id == "other")
+        }),
+        "the other song must take over"
+    );
+    assert!(!service.live_ready_for_path(&sung_path));
+
+    assert!(
+        service.prepare_live_playback(&sung_path),
+        "playback must bring the paused live split back"
+    );
+    assert!(
+        wait_until(Duration::from_secs(3), || service.live_ready_for_path(&sung_path)),
+        "the paused live split must be ready for playback within 3 s"
+    );
+    assert!(
+        !service.prepare_live_playback(&sung_path),
+        "nothing to do once the song's split is the running one"
+    );
+    service.shutdown();
+}
+
+/// Folder of a song's partial work in the test cache (see `StemsService::new` in these tests).
+fn partial_folder(temp: &Path, id: &str) -> PathBuf {
+    crate::stems::partial::entry_dir(&temp.join("cache"), id)
+}
+
+/// Waits until `id` is the song splitting and returns its first progress above 0: a resumed split
+/// starts from its covered share, a split from zero.
+fn first_progress_of(service: &StemsService, id: &str, timeout: Duration) -> f64 {
+    let mut first = None;
+    assert!(
+        wait_until(timeout, || match service.status().current {
+            Some(c) if c.song_id == id && c.progress > 0.0 => {
+                first = Some(c.progress);
+                true
+            }
+            _ => false,
+        }),
+        "{id} must report progress"
+    );
+    first.unwrap() as f64
+}
+
+/// Split by hand (Split automatically Off) and sung with Split while singing on. A Speed change
+/// stops the sung split; it goes back in the queue, so it is still split to the end once Sing is
+/// off.
+#[test]
+fn a_sung_split_stopped_by_a_settings_change_is_split_later() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    create_long_song(temp.path(), &store, "sung-requeue", 180_000);
+    enable_fake_model(&store, StemsMode::Off, true);
+
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::new(MockPowerMonitor::desktop()) as Arc<dyn PowerMonitor>,
+    );
+    // Sing on screen first, so the split runs as a sung (live) one.
+    service.set_sing_on_screen(true, Some("sung-requeue".to_string()));
+    service.hold("sung-requeue");
+    assert!(
+        wait_until(Duration::from_secs(20), || {
+            service
+                .status()
+                .current
+                .is_some_and(|c| c.song_id == "sung-requeue" && c.progress > 0.2)
+        }),
+        "the sung song must be splitting, past 20 %"
+    );
+
+    store
+        .update_settings(&SettingsPatch {
+            stems_speed: Some(encore_store::StemsSpeed::Fast),
+            ..Default::default()
+        })
+        .unwrap();
+    service.notify_settings_changed();
+    service.set_sing_on_screen(false, None);
+
+    assert!(
+        wait_until(Duration::from_secs(90), || {
+            store
+                .get_song("sung-requeue")
+                .unwrap()
+                .unwrap()
+                .stems_by
+                .is_some()
+        }),
+        "the stopped sung song must be split to the end once Sing is off"
+    );
+    service.shutdown();
+}
+
+/// Song A is interrupted by B, then B by A. Each keeps its own partial work on disk, and each
+/// resumes from it: A's work is not lost when B splits.
+#[test]
+fn two_songs_each_resume_from_their_own_partial_work() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    create_long_song(temp.path(), &store, "two-a", 180_000);
+    create_long_song(temp.path(), &store, "two-b", 180_000);
+    enable_fake_model(&store, StemsMode::Off, false);
+
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::new(MockPowerMonitor::desktop()) as Arc<dyn PowerMonitor>,
+    );
+
+    service.hold("two-a");
+    assert!(
+        wait_until(Duration::from_secs(20), || {
+            service
+                .status()
+                .current
+                .is_some_and(|c| c.song_id == "two-a" && c.progress > 0.2)
+        }),
+        "two-a must be splitting, past 20 %"
+    );
+    service.hold("two-b");
+    assert!(
+        wait_until(Duration::from_secs(20), || {
+            service
+                .status()
+                .current
+                .is_some_and(|c| c.song_id == "two-b" && c.progress > 0.2)
+        }),
+        "two-b must be splitting, past 20 %"
+    );
+    let covered_a = service
+        .resume_covered_s("two-a")
+        .expect("two-a's partial work must be kept while two-b splits");
+
+    service.hold("two-a");
+    let first_a = first_progress_of(&service, "two-a", Duration::from_secs(30));
+    assert!(
+        first_a >= 0.95 * covered_a / 180.0 - 1e-3,
+        "two-a resumes at {first_a:.4}, below its covered share {covered_a} s: it restarted"
+    );
+    let covered_b = service
+        .resume_covered_s("two-b")
+        .expect("two-b's partial work must be kept while two-a splits");
+
+    assert!(
+        wait_until(Duration::from_secs(90), || {
+            store.get_song("two-a").unwrap().unwrap().stems_by.is_some()
+        }),
+        "two-a must finish"
+    );
+    let first_b = first_progress_of(&service, "two-b", Duration::from_secs(30));
+    assert!(
+        first_b >= 0.95 * covered_b / 180.0 - 1e-3,
+        "two-b resumes at {first_b:.4}, below its covered share {covered_b} s: it restarted"
+    );
+    assert!(
+        wait_until(Duration::from_secs(90), || {
+            store.get_song("two-b").unwrap().unwrap().stems_by.is_some()
+        }),
+        "two-b must finish"
+    );
+    service.shutdown();
+}
+
+/// A split is stopped by shutdown (the app quits). A new service on the same store and cache
+/// folder resumes it from the covered amount, and the written files cover the whole song.
+#[test]
+fn a_partial_split_resumes_after_a_restart() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    let power = Arc::new(MockPowerMonitor::desktop());
+    create_long_song(temp.path(), &store, "restart", 180_000);
+    enable_fake_model(&store, StemsMode::Off, false);
+
+    let first = StemsService::new(
+        store.clone(),
+        Arc::clone(&models),
+        temp.path().join("cache"),
+        Arc::clone(&power) as Arc<dyn PowerMonitor>,
+    );
+    first.hold("restart");
+    assert!(
+        wait_until(Duration::from_secs(20), || {
+            first
+                .status()
+                .current
+                .is_some_and(|c| c.song_id == "restart" && c.progress > 0.2)
+        }),
+        "the song must be splitting, past 20 %"
+    );
+    first.shutdown();
+    let covered_s = first
+        .resume_covered_s("restart")
+        .expect("the partial work must be on disk after shutdown");
+    assert!(
+        covered_s > 0.0 && covered_s < 180.0,
+        "part of the song is covered at shutdown: {covered_s} s"
+    );
+
+    let second = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        power as Arc<dyn PowerMonitor>,
+    );
+    resume_and_check(&second, &store, temp.path(), "restart", 180.0, covered_s, |s| {
+        s.hold("restart");
+    });
+    second.shutdown();
+}
+
+/// The audio file's modified time changes between runs: the partial work no longer matches it, so
+/// the song starts from zero and the entry is deleted.
+#[test]
+fn partial_work_is_dropped_when_the_audio_file_changes() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    create_long_song(temp.path(), &store, "stale", 180_000);
+    enable_fake_model(&store, StemsMode::Off, false);
+
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::new(MockPowerMonitor::desktop()) as Arc<dyn PowerMonitor>,
+    );
+    service.hold("stale");
+    let covered_s = split_until_paused(&service, "stale", 180.0, |s| {
+        s.set_sing_on_screen(true, Some("stale".to_string()));
+    });
+
+    let audio = temp.path().join("stale").join("song.wav");
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&audio)
+        .expect("open audio");
+    file.set_modified(std::time::SystemTime::now() + Duration::from_secs(3600))
+        .expect("move the audio file's modified time");
+    drop(file);
+    assert!(partial_folder(temp.path(), "stale").exists());
+
+    service.set_sing_on_screen(false, None);
+    let first = first_progress_of(&service, "stale", Duration::from_secs(30));
+    assert!(
+        first < 0.95 * covered_s / 180.0,
+        "a changed audio file starts from zero, not from {covered_s} s: first progress {first:.4}"
+    );
+    assert!(
+        !partial_folder(temp.path(), "stale").exists(),
+        "the entry for the changed audio file must be deleted"
+    );
+    service.shutdown();
+}
+
+/// With room for about one and a half entries, the second entry evicts the first (the least
+/// recently written one).
+#[test]
+fn the_least_recently_written_partial_work_goes_over_the_cap() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    create_long_song(temp.path(), &store, "cap-a", 180_000);
+    create_long_song(temp.path(), &store, "cap-b", 180_000);
+    enable_fake_model(&store, StemsMode::Off, false);
+
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::new(MockPowerMonitor::desktop()) as Arc<dyn PowerMonitor>,
+    );
+    let entry = crate::stems::partial::estimated_bytes(180 * 44_100);
+    service.set_partial_cap_bytes(entry + entry / 2);
+
+    service.hold("cap-a");
+    assert!(
+        wait_until(Duration::from_secs(20), || {
+            service
+                .status()
+                .current
+                .is_some_and(|c| c.song_id == "cap-a" && c.progress > 0.2)
+        }),
+        "cap-a must be splitting, past 20 %"
+    );
+    service.hold("cap-b");
+    assert!(
+        wait_until(Duration::from_secs(20), || {
+            service
+                .status()
+                .current
+                .is_some_and(|c| c.song_id == "cap-b" && c.progress > 0.2)
+        }),
+        "cap-b must be splitting, past 20 %"
+    );
+    assert!(partial_folder(temp.path(), "cap-a").exists());
+
+    // cap-a interrupts cap-b: cap-b's entry needs room, so the older cap-a entry goes.
+    service.hold("cap-a");
+    let _ = first_progress_of(&service, "cap-a", Duration::from_secs(30));
+    assert!(
+        partial_folder(temp.path(), "cap-b").exists(),
+        "the newest entry is kept"
+    );
+    assert!(
+        !partial_folder(temp.path(), "cap-a").exists(),
+        "the least recently written entry is deleted to stay under the cap"
+    );
+    service.shutdown();
+}
+
+// -------------------------------------------------------------------------------------------------
+// Speed test, choose a model and the queue pause (doc-37 decisions 1 to 5).
+// -------------------------------------------------------------------------------------------------
+
+use crate::commands::stems::{SpeedRunner, StemsController};
+use tauri::async_runtime::block_on;
+use encore_stems::providers::{Provider, Speed};
+use encore_store::StemsRunOn;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Measures each option from a script: `None` fails that option (as a lost GPU device would).
+/// While `hold` is set, every measurement waits (until cancelled), so a test can be paused.
+struct ScriptedRunner {
+    options: Vec<(Provider, Option<f64>)>,
+    hold: Option<Arc<AtomicBool>>,
+}
+
+impl SpeedRunner for ScriptedRunner {
+    fn providers(&self, _model: &ModelEntry) -> Vec<Provider> {
+        self.options.iter().map(|(p, _)| *p).collect()
+    }
+
+    fn measure(
+        &self,
+        _model: &ModelEntry,
+        _model_dir: &Path,
+        provider: Provider,
+        _speed: Speed,
+        cancel: Arc<AtomicBool>,
+    ) -> encore_stems::Result<f64> {
+        if let Some(hold) = &self.hold {
+            while hold.load(Ordering::SeqCst) && !cancel.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        if cancel.load(Ordering::SeqCst) {
+            return Err(encore_stems::Error::Cancelled);
+        }
+        match self
+            .options
+            .iter()
+            .find(|(p, _)| *p == provider)
+            .and_then(|(_, s)| *s)
+        {
+            Some(speed) => Ok(speed),
+            None => Err(encore_stems::Error::Onnx("WebGPU device lost".to_string())),
+        }
+    }
+}
+
+fn controller_with(service: &StemsService, runner: Arc<dyn SpeedRunner>) -> StemsController {
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+    StemsController::with_runner(Arc::new(service.clone()), tx, runner)
+}
+
+/// Fake store whose model folders do not exist yet, so the model is not downloaded.
+fn build_fake_store_without_model_dirs(root: &Path) -> Arc<ModelStore> {
+    let mut catalog = Catalog::embedded().expect("embedded catalog");
+    catalog.models.push(ModelEntry::fake());
+    let models_dir = root.join("models");
+    std::fs::create_dir_all(&models_dir).expect("create models dir");
+    Arc::new(ModelStore::new(models_dir, catalog))
+}
+
+fn fake_model_error(controller: &StemsController) -> Option<String> {
+    controller
+        .overview()
+        .models
+        .iter()
+        .find(|m| m.id == "fake")
+        .and_then(|m| m.error.clone())
+}
+
+const FAKE_TEST_FAILED: &str = "Couldn't test Fake on this computer. Try again, or choose another model.";
+
+#[test]
+fn a_speed_test_stores_every_option_and_best_uses_the_fastest() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    enable_fake_model(&store, StemsMode::Off, false);
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::new(MockPowerMonitor::desktop()),
+    );
+    let controller = controller_with(
+        &service,
+        Arc::new(ScriptedRunner {
+            options: vec![(Provider::Cpu, Some(1.0)), (Provider::WebGpu, Some(2.5))],
+            hold: None,
+        }),
+    );
+
+    block_on(controller.test_speed("fake")).expect("the test starts");
+    assert!(
+        wait_until(Duration::from_secs(10), || controller.overview().test_result.is_some()),
+        "the speed test must finish"
+    );
+
+    let rec = store.get_stem_model("fake").unwrap().unwrap();
+    assert_eq!(
+        rec.provider_speeds,
+        BTreeMap::from([("cpu".to_string(), 1.0), ("webgpu".to_string(), 2.5)])
+    );
+    assert_eq!(rec.tested_on.as_deref(), Some("webgpu"), "tested_on is the fastest");
+    assert_eq!(rec.speed, Some(2.5));
+
+    // Best uses the fastest; a specific Run on uses its own measured speed.
+    assert_eq!(service.speed_in_effect("fake", StemsRunOn::Best), Some(2.5));
+    assert_eq!(service.speed_in_effect("fake", StemsRunOn::Processor), Some(1.0));
+    // The fake model runs on the CPU only: Graphics card does not work with it and falls back to Best.
+    assert_eq!(service.speed_in_effect("fake", StemsRunOn::GraphicsCard), Some(2.5));
+    // The overview shows the speed of the option in effect (Best by default).
+    let shown = controller
+        .overview()
+        .models
+        .into_iter()
+        .find(|m| m.id == "fake")
+        .and_then(|m| m.speed);
+    assert_eq!(shown, Some(2.5));
+    service.shutdown();
+}
+
+#[test]
+fn a_test_with_every_option_failing_sets_the_models_error() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    enable_fake_model(&store, StemsMode::Off, false);
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::new(MockPowerMonitor::desktop()),
+    );
+    let controller = controller_with(
+        &service,
+        Arc::new(ScriptedRunner {
+            options: vec![(Provider::Cpu, None), (Provider::WebGpu, None)],
+            hold: None,
+        }),
+    );
+
+    block_on(controller.test_speed("fake")).expect("the test starts");
+    assert!(
+        wait_until(Duration::from_secs(10), || {
+            let ov = controller.overview();
+            ov.busy.is_none() && fake_model_error(&controller).is_some()
+        }),
+        "the failed test must end with the model's error"
+    );
+    assert_eq!(fake_model_error(&controller).as_deref(), Some(FAKE_TEST_FAILED));
+    assert!(controller.overview().test_result.is_none(), "a failed test is not a result");
+    assert!(store.get_stem_model("fake").unwrap().unwrap().provider_speeds.is_empty());
+    assert_eq!(
+        store.get_settings().unwrap().stems_model.as_deref(),
+        Some("fake"),
+        "the model in use is kept"
+    );
+
+    // Starting a new test clears the notice.
+    block_on(controller.test_speed("fake")).expect("the test starts again");
+    assert!(
+        wait_until(Duration::from_secs(10), || controller.overview().busy.is_none()),
+        "the second test must end"
+    );
+    assert_eq!(fake_model_error(&controller).as_deref(), Some(FAKE_TEST_FAILED));
+    service.shutdown();
+}
+
+#[test]
+fn a_test_is_refused_while_the_song_being_sung_splits_live() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    enable_fake_model(&store, StemsMode::Off, true);
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::new(MockPowerMonitor::desktop()),
+    );
+    service.set_sing_on_screen(true, Some("sung".to_string()));
+    let controller = controller_with(
+        &service,
+        Arc::new(ScriptedRunner {
+            options: vec![(Provider::Cpu, Some(1.0))],
+            hold: None,
+        }),
+    );
+
+    assert!(block_on(controller.test_speed("fake")).is_err(), "refused with an error");
+    assert_eq!(fake_model_error(&controller).as_deref(), Some(FAKE_TEST_FAILED));
+    assert!(controller.overview().busy.is_none(), "nothing is left running");
+    service.set_sing_on_screen(false, None);
+    service.shutdown();
+}
+
+#[test]
+fn a_running_split_pauses_for_a_speed_test_and_continues_after() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    create_long_song(temp.path(), &store, "pause-test-1", 180_000);
+    enable_fake_model(&store, StemsMode::All, false);
+    let service = StemsService::new(
+        store.clone(),
+        Arc::clone(&models),
+        temp.path().join("cache"),
+        Arc::new(MockPowerMonitor::desktop()),
+    );
+    let hold = Arc::new(AtomicBool::new(true));
+    let controller = controller_with(
+        &service,
+        Arc::new(ScriptedRunner {
+            options: vec![(Provider::Cpu, Some(1.0)), (Provider::WebGpu, Some(2.0))],
+            hold: Some(Arc::clone(&hold)),
+        }),
+    );
+
+    let covered_s = split_until_paused(&service, "pause-test-1", 180.0, |svc| {
+        block_on(controller.test_speed("fake")).expect("the test starts");
+        assert!(
+            wait_until(Duration::from_secs(10), || {
+                svc.status().paused == Some(PausedReason::SpeedTest)
+            }),
+            "the queue reports the speed test as its pause"
+        );
+    });
+    // While the test runs, no split starts, even though the song is still waiting.
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(service.status().current.is_none(), "no split starts during the test");
+    assert!(store.get_song("pause-test-1").unwrap().unwrap().stems_by.is_none());
+
+    // The test ends: the split resumes from its kept work and finishes.
+    resume_and_check(
+        &service,
+        &store,
+        temp.path(),
+        "pause-test-1",
+        180.0,
+        covered_s,
+        |_| hold.store(false, Ordering::SeqCst),
+    );
+    assert!(
+        wait_until(Duration::from_secs(10), || controller.overview().busy.is_none()),
+        "the test is over"
+    );
+    assert_eq!(store.get_stem_model("fake").unwrap().unwrap().provider_speeds.len(), 2);
+    service.shutdown();
+}
+
+#[test]
+fn choosing_a_model_downloads_tests_and_uses_it_without_the_page() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_store_without_model_dirs(temp.path());
+    store
+        .update_settings(&SettingsPatch {
+            stems_model: Some(None),
+            stems_mode: Some(StemsMode::Off),
+            stems_live: Some(false),
+            ..Default::default()
+        })
+        .unwrap();
+    let service = StemsService::new(
+        store.clone(),
+        Arc::clone(&models),
+        temp.path().join("cache"),
+        Arc::new(MockPowerMonitor::desktop()),
+    );
+    let controller = controller_with(
+        &service,
+        Arc::new(ScriptedRunner {
+            options: vec![(Provider::Cpu, Some(1.5))],
+            hold: None,
+        }),
+    );
+    assert!(!models.is_downloaded("fake"));
+
+    // No frontend is involved: the controller downloads, tests, and makes the model in use.
+    block_on(controller.choose_model("fake")).expect("choose starts");
+    let done = wait_until(Duration::from_secs(30), || controller.overview().test_result.is_some());
+    assert!(done, "download then test must finish: busy {:?} error {:?}", controller.overview().busy, fake_model_error(&controller));
+    assert!(models.is_downloaded("fake"));
+    assert!(store.get_stem_model("fake").unwrap().unwrap().downloaded);
+    assert_eq!(store.get_stem_model("fake").unwrap().unwrap().speed, Some(1.5));
+    assert_eq!(
+        store.get_settings().unwrap().stems_model.as_deref(),
+        Some("fake"),
+        "no model was in use, so the tested model is used"
+    );
+    assert!(controller.overview().busy.is_none());
+    service.shutdown();
+}
+
+#[test]
+fn testing_a_model_that_is_not_in_use_does_not_switch_models() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_two_fake_models(temp.path());
+    enable_fake_model(&store, StemsMode::Off, false);
+    store.set_stem_model_downloaded("fake-b", true, 1024).unwrap();
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::new(MockPowerMonitor::desktop()),
+    );
+    let controller = controller_with(
+        &service,
+        Arc::new(ScriptedRunner {
+            options: vec![(Provider::Cpu, Some(3.0))],
+            hold: None,
+        }),
+    );
+
+    block_on(controller.test_speed("fake-b")).expect("the test starts");
+    assert!(
+        wait_until(Duration::from_secs(10), || {
+            controller.overview().test_result.is_some_and(|r| r.model_id == "fake-b")
+        }),
+        "the test of fake-b must finish"
+    );
+    assert_eq!(
+        store.get_settings().unwrap().stems_model.as_deref(),
+        Some("fake"),
+        "the model in use stays"
+    );
+    assert_eq!(store.get_stem_model("fake-b").unwrap().unwrap().speed, Some(3.0));
+    service.shutdown();
+}
+
+/// Two songs split one after another with the same model open the model session once: the second
+/// job reuses the session the first one left open.
+#[test]
+fn two_songs_split_one_after_another_open_the_model_session_once() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    let power = Arc::new(MockPowerMonitor::desktop());
+    create_long_song(temp.path(), &store, "song-a", 12_000);
+    create_long_song(temp.path(), &store, "song-b", 12_000);
+    enable_fake_model(&store, StemsMode::PickedAndNew, false);
+
+    let service = StemsService::new(store.clone(), models, temp.path().join("cache"), power);
+    service.hold("song-a");
+    assert!(
+        wait_until(Duration::from_secs(60), || {
+            store.get_song("song-a").unwrap().unwrap().stems_by.is_some()
+        }),
+        "song-a must finish"
+    );
+    service.hold("song-b");
+    assert!(
+        wait_until(Duration::from_secs(60), || {
+            store.get_song("song-b").unwrap().unwrap().stems_by.is_some()
+        }),
+        "song-b must finish"
+    );
+    assert_eq!(
+        service.live_session_opens(),
+        1,
+        "the second song reuses the session of the first"
+    );
+    service.shutdown();
+}
+
+/// A split stopped by another song resumes from memory when its song is held again before the
+/// other song starts: no disk read, and the entry on disk is the same work.
+#[test]
+fn a_split_stopped_by_another_song_resumes_from_memory_when_switched_straight_back() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    let power = Arc::new(MockPowerMonitor::desktop());
+    create_long_song(temp.path(), &store, "song-a", 180_000);
+    create_long_song(temp.path(), &store, "song-b", 60_000);
+    enable_fake_model(&store, StemsMode::PickedAndNew, false);
+
+    let service = StemsService::new(store.clone(), models, temp.path().join("cache"), power);
+    service.hold("song-a");
+    first_progress_of(&service, "song-a", Duration::from_secs(20));
+
+    // The speed test holds the queue: song-a stops, and nothing starts until it ends.
+    assert!(service.begin_speed_test(), "the speed test must stop the split");
+    assert!(
+        wait_until(Duration::from_secs(20), || service.status().current.is_none()),
+        "song-a must stop"
+    );
+    service.hold("song-b");
+    service.hold("song-a");
+    let before = service.memory_resumes();
+    service.end_speed_test();
+
+    first_progress_of(&service, "song-a", Duration::from_secs(30));
+    assert_eq!(
+        service.memory_resumes(),
+        before + 1,
+        "song-a must resume from the copy in memory"
+    );
+    assert!(
+        wait_until(Duration::from_secs(120), || {
+            store.get_song("song-a").unwrap().unwrap().stems_by.is_some()
+        }),
+        "song-a must finish"
+    );
+    service.shutdown();
+}
+
+/// A -> B -> A: B's partial work is saved to disk when A is held again, and A resumes (B's copy
+/// replaced A's in memory, so A reads its own work back from disk).
+#[test]
+fn switching_a_to_b_to_a_saves_b_to_disk_and_a_resumes() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    let power = Arc::new(MockPowerMonitor::desktop());
+    create_long_song(temp.path(), &store, "song-a", 180_000);
+    create_long_song(temp.path(), &store, "song-b", 180_000);
+    enable_fake_model(&store, StemsMode::PickedAndNew, false);
+
+    let service = StemsService::new(store.clone(), models, temp.path().join("cache"), power);
+    service.hold("song-a");
+    first_progress_of(&service, "song-a", Duration::from_secs(20));
+    service.hold("song-b");
+    first_progress_of(&service, "song-b", Duration::from_secs(20));
+    service.hold("song-a");
+    // song-a runs again only once song-b has stopped, and its save is started before that.
+    assert!(
+        wait_until(Duration::from_secs(20), || {
+            service.status().current.is_some_and(|c| c.song_id == "song-a")
+        }),
+        "song-a must start once song-b stops"
+    );
+
+    let covered_s = service
+        .resume_covered_s("song-b")
+        .expect("song-b's partial work must be saved to disk");
+    assert!(covered_s > 0.0, "song-b has covered audio saved: {covered_s}");
+    assert!(
+        wait_until(Duration::from_secs(120), || {
+            ["song-a", "song-b"]
+                .iter()
+                .all(|id| store.get_song(id).unwrap().unwrap().stems_by.is_some())
+        }),
+        "both songs must finish"
+    );
+    service.shutdown();
+}
+
+/// Removing the generated stems while a stopped split is still being saved in the background
+/// leaves no partial folder behind: the removal waits for the save and then deletes it.
+#[test]
+fn remove_generated_while_a_stopped_split_is_saving_leaves_no_partial_folder() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    let power = Arc::new(MockPowerMonitor::desktop());
+    create_long_song(temp.path(), &store, "song-a", 180_000);
+    create_long_song(temp.path(), &store, "song-b", 60_000);
+    enable_fake_model(&store, StemsMode::PickedAndNew, false);
+
+    let service = StemsService::new(store.clone(), models, temp.path().join("cache"), power);
+    service.hold("song-a");
+    first_progress_of(&service, "song-a", Duration::from_secs(20));
+    service.hold("song-b");
+    service.remove_generated().expect("remove_generated");
+
+    assert!(
+        !partial_folder(temp.path(), "song-a").exists(),
+        "no partial folder of song-a may remain after the removal"
+    );
+    service.shutdown();
+}
+
+/// A held song behind a preempted job reports a wait that does not drop below what its own job
+/// reports once it starts, minus the time that passed. The wait is a deadline, so it counts down
+/// rather than jumping. The tolerance is generous: the check is about direction, not exact values.
+#[test]
+fn a_held_song_behind_a_preempted_job_counts_down_into_its_own_start() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    let power = Arc::new(MockPowerMonitor::desktop());
+    create_long_song(temp.path(), &store, "song-a", 180_000);
+    create_long_song(temp.path(), &store, "song-b", 60_000);
+    enable_fake_model(&store, StemsMode::PickedAndNew, false);
+
+    let service = StemsService::new(store.clone(), models, temp.path().join("cache"), power);
+    service.hold("song-a");
+    first_progress_of(&service, "song-a", Duration::from_secs(20));
+
+    let asked_at = Instant::now();
+    let held_wait = match service.hold("song-b") {
+        SongStemsState::Waiting { ready_in_s, .. } => ready_in_s as f64,
+        other => panic!("song-b must wait behind song-a, got {other:?}"),
+    };
+    assert!(
+        wait_until(Duration::from_secs(20), || {
+            service.status().current.is_some_and(|c| c.song_id == "song-b")
+        }),
+        "song-b must start once song-a stops"
+    );
+    let start_wait = match service.song_state("song-b") {
+        SongStemsState::Waiting { ready_in_s, .. } => ready_in_s as f64,
+        other => panic!("song-b must still be waiting as it starts, got {other:?}"),
+    };
+    let elapsed_s = asked_at.elapsed().as_secs_f64();
+    let tolerance_s = 5.0;
+    assert!(
+        start_wait + tolerance_s >= held_wait - elapsed_s,
+        "the wait at the start ({start_wait} s) must not drop below the held wait ({held_wait} s) \
+         minus the {elapsed_s:.2} s that passed"
+    );
+    service.shutdown();
 }

@@ -274,7 +274,9 @@ export function GetReadyCard({
               onMouseEnter={() => onHoverVocals?.()}
             >
               <span className="encg-setting-label">Vocals</span>
-              {vocalSplit.state === 'waiting' && splitTime ? (
+              {vocalSplit.state === 'waiting' && vocalSplit.readyInS <= 0 ? (
+                <TimePill pending ariaLabel="Vocals almost ready" />
+              ) : vocalSplit.state === 'waiting' && splitTime ? (
                 <TimePill time={splitTime} ariaLabel={`Vocals ready in ${splitTime}`} />
               ) : (
                 <ActionPill

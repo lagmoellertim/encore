@@ -75,6 +75,12 @@ pub struct SongRecord {
     pub stems_skipped: bool,
     #[serde(default)]
     pub stems_bytes: u64,
+    /// File name of the vocal stem the app wrote (`None` when the app did not write it).
+    #[serde(default)]
+    pub stems_vocals_file: Option<String>,
+    /// File name of the instrumental the app wrote (`None` when the song's own instrumental is kept).
+    #[serde(default)]
+    pub stems_instrumental_file: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

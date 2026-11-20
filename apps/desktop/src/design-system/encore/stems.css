@@ -39,4 +39,9 @@
 
 /* Get Ready Vocals row pills (on the song card, drawn in currentColor). */
 .enck-time-pill { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 3px 14px 3px 10px; white-space: nowrap; border-radius: var(--enc-r-pill); box-shadow: inset 0 0 0 2px currentColor; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.enck-time-pill.is-pending { padding: 3px 12px; }
+.enck-time-pill-spin { width: 20px; height: 20px; margin: 3px 0; flex: none; border-radius: 50%; border: 3px solid currentColor; border-right-color: transparent; animation: enck-time-spin 0.9s linear infinite; }
+@keyframes enck-time-spin { to { transform: rotate(360deg); } }
+.enc-reduce-motion .enck-time-pill-spin { animation: none; }
+@media (prefers-reduced-motion: reduce) { .enck-time-pill-spin { animation: none; } }
 .enck-action-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px; white-space: nowrap; border-radius: var(--enc-r-pill); box-shadow: inset 0 0 0 2px currentColor; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; color: inherit; }

@@ -116,7 +116,7 @@ registerPrototype<GetReadyData>({
       label: 'Vocal splitting',
       component: VocalSplittingIdea,
       knobs: [
-        { id: 'state', label: 'Vocals', kind: 'select', options: ['Ready soon', 'Original singer', 'Split vocals', 'Ready', 'Off'], default: 'Ready soon' },
+        { id: 'state', label: 'Vocals', kind: 'select', options: ['Ready soon', 'Almost ready', 'Original singer', 'Split vocals', 'Ready', 'Off'], default: 'Ready soon' },
         { id: 'seconds', label: 'Ready in (s)', kind: 'number', min: 1, max: 30, step: 1, default: 15 },
         { id: 'minutes', label: 'Split in (min)', kind: 'number', min: 1, max: 30, step: 1, default: 3 },
       ],

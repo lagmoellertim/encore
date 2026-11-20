@@ -96,6 +96,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::stems::stems_remove_model,
             commands::stems::stems_use_model,
             commands::stems::stems_test_speed,
+            commands::stems::stems_choose_model,
             commands::stems::stems_split_song,
             commands::stems::stems_song_state,
             commands::stems::stems_resplit,

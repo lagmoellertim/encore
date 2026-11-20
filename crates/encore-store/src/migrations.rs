@@ -10,6 +10,8 @@ pub const MIGRATIONS: &[(i32, &str)] = &[
     (6, include_str!("../migrations/0006_plugins.sql")),
     (7, include_str!("../migrations/0007_song_sources.sql")),
     (8, include_str!("../migrations/0008_stems.sql")),
+    (9, include_str!("../migrations/0009_stems_files.sql")),
+    (10, include_str!("../migrations/0010_stem_provider_speeds.sql")),
 ];
 
 /// Get current database user_version.
@@ -51,7 +53,7 @@ mod tests {
 
         // Run migrations
         run_migrations(&mut conn).expect("run migrations");
-        assert_eq!(get_user_version(&conn).unwrap(), 8);
+        assert_eq!(get_user_version(&conn).unwrap(), 10);
 
         // Verify tables exist
         let count: i32 = conn
@@ -75,6 +77,58 @@ mod tests {
 
         // Running again is idempotent
         run_migrations(&mut conn).expect("run migrations again");
+        assert_eq!(get_user_version(&conn).unwrap(), 10);
+    }
+
+    #[test]
+    fn test_migration_0009_upgrades_existing_0008_database() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory db");
+        for &(version, sql) in MIGRATIONS.iter().filter(|(v, _)| *v <= 8) {
+            let tx = conn.transaction().unwrap();
+            tx.execute_batch(sql).unwrap();
+            tx.commit().unwrap();
+            conn.execute(&format!("PRAGMA user_version = {version};"), []).unwrap();
+        }
         assert_eq!(get_user_version(&conn).unwrap(), 8);
+
+        // A song split by an older build: stems_by is set, the new file columns do not exist yet.
+        conn.execute(
+            "INSERT INTO songs (id, notes_fingerprint, meta_key, folder, txt_path, title, artist,
+                duration_ms, audio_path, txt_mtime, added_at, stems_by, stems_bytes)
+             VALUES ('legacy', 'fp', 'mk', '/songs/legacy', '/songs/legacy/notes.txt', 't', 'a',
+                1000.0, '/songs/legacy/song.mp3', 0, 0, 'scnet', 42);",
+            [],
+        )
+        .unwrap();
+
+        run_migrations(&mut conn).expect("run migrations 0009 and 0010");
+        assert_eq!(get_user_version(&conn).unwrap(), 10);
+
+        // Migration 0010 adds the per-provider speed column; existing rows keep NULL.
+        let columns: Vec<String> = conn
+            .prepare("PRAGMA table_info(stem_models);")
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(1))
+            .unwrap()
+            .map(|c| c.unwrap())
+            .collect();
+        assert!(columns.iter().any(|c| c == "provider_speeds"), "columns: {columns:?}");
+
+        let (by, bytes, vocals, inst): (Option<String>, i64, Option<String>, Option<String>) = conn
+            .query_row(
+                "SELECT stems_by, stems_bytes, stems_vocals_file, stems_instrumental_file
+                 FROM songs WHERE id = 'legacy';",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(by.as_deref(), Some("scnet"));
+        assert_eq!(bytes, 42);
+        assert_eq!(vocals, None);
+        assert_eq!(inst, None);
+
+        // Running again is idempotent.
+        run_migrations(&mut conn).expect("run migrations again");
+        assert_eq!(get_user_version(&conn).unwrap(), 10);
     }
 }

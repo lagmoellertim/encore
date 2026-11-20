@@ -125,26 +125,35 @@ export function GetReadyScreen({
   const [vocalSplit, setVocalSplit] = useState<VocalSplitState | undefined>(undefined);
   const [vocalSplitOverride, setVocalSplitOverride] = useState<VocalSplitState | null | undefined>(undefined);
   // Rust re-estimates the wait only when a chunk is split (every few seconds), so the pill counts
-  // down from the latest estimate in between. It stops at 1 s until the song is ready.
-  const splitReadyAt = useMemo(
-    () => (vocalSplit?.state === 'waiting' ? Date.now() + vocalSplit.readyInS * 1000 : 0),
-    [vocalSplit],
-  );
+  // down to a ready time in between. A later estimate moves that time; a small move later is
+  // ignored so the pill doesn't jump back up. Once the time is up and the song still isn't
+  // ready, the pill turns into a spinner (readyInS 0) until it is.
+  const splitReadyAtRef = useRef(0);
+  const splitReadyAt = useMemo(() => {
+    if (vocalSplit?.state !== 'waiting') {
+      splitReadyAtRef.current = 0;
+      return 0;
+    }
+    const proposed = Date.now() + vocalSplit.readyInS * 1000;
+    const current = splitReadyAtRef.current;
+    // The pill only counts down. A later estimate that is sooner moves the time; one that is
+    // later is ignored unless it's a big change (at least 15 s and at least half the new wait,
+    // e.g. the song now waits behind another split). Running out first shows the spinner.
+    const later = proposed - current;
+    const keep = current > 0 && later > 0 && (later < 15000 || later < (proposed - Date.now()) / 2);
+    splitReadyAtRef.current = keep ? current : proposed;
+    return splitReadyAtRef.current;
+  }, [vocalSplit]);
   const [splitNow, setSplitNow] = useState(() => Date.now());
   useEffect(() => {
     if (!splitReadyAt) return;
+    setSplitNow(Date.now());
     const id = window.setInterval(() => setSplitNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [splitReadyAt]);
   const countedVocalSplit: VocalSplitState | undefined =
     vocalSplit?.state === 'waiting'
-      ? {
-          state: 'waiting',
-          readyInS: Math.min(
-            vocalSplit.readyInS,
-            Math.max(1, Math.ceil((splitReadyAt - Math.max(splitNow, splitReadyAt - vocalSplit.readyInS * 1000)) / 1000)),
-          ),
-        }
+      ? { state: 'waiting', readyInS: Math.max(0, Math.ceil((splitReadyAt - Math.max(splitNow, Date.now() - 1000)) / 1000)) }
       : vocalSplit;
   const effectiveVocalSplit = vocalSplitOverride !== undefined ? (vocalSplitOverride ?? undefined) : countedVocalSplit;
 
@@ -219,7 +228,10 @@ export function GetReadyScreen({
     let active = true;
 
     if (stemsMode === 'off') {
+      // Split automatically is Off: opening a song doesn't queue it. A song already queued by hand
+      // (Split vocals) goes first, though, as the song on Get Ready (doc-37 Data from Rust: Queue).
       stemsSongState(songId)
+        .then((state) => (state.state === 'waiting' ? stemsSplitSong(songId) : state))
         .then((state) => {
           if (!active) return;
           if (state.state === 'ready') {

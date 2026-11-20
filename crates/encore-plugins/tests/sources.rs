@@ -223,6 +223,8 @@ async fn test_in_library_matching() {
         stems_by: None,
         stems_skipped: false,
         stems_bytes: 0,
+        stems_vocals_file: None,
+        stems_instrumental_file: None,
     };
     store.insert_song(&lib_song).expect("insert library song");
 

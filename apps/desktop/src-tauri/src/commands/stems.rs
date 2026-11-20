@@ -1,21 +1,25 @@
 //! Tauri commands and events for vocal splitting (doc-37 "Data from Rust").
 //!
-//! Provides `stems_overview`, `stems_download_model`, `stems_cancel_model`,
+//! Provides `stems_overview`, `stems_choose_model`, `stems_download_model`, `stems_cancel_model`,
 //! `stems_remove_model`, `stems_use_model`, `stems_test_speed`, `stems_split_song`,
 //! `stems_song_state`, `stems_resplit`, `stems_remove_generated`, and rate-limited
 //! `stems_changed` and `stems_song_changed` events.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
+use tauri_specta::Event;
 
 use crate::error::AppError;
 use crate::state::AppState;
 use crate::stems::{PausedReason, RemoveGeneratedResult, SongStemsState, StemsService};
+use encore_stems::providers::{available_options, speed_test_providers, Provider, Speed};
+use encore_stems::{ModelEntry, SpeedTest};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub enum ModelQuality {
@@ -177,15 +181,73 @@ pub struct StemsSongChangedEvent {
     pub state: SongStemsState,
 }
 
+/// Measurement seam of the speed test: which providers to test for a model on this computer, and
+/// the speed of one provider. The app runs ONNX Runtime; tests inject their own.
+pub trait SpeedRunner: Send + Sync {
+    /// Providers to test for `model`, in order.
+    fn providers(&self, model: &ModelEntry) -> Vec<Provider>;
+
+    /// Speed (x real time) of `model` on `provider`.
+    fn measure(
+        &self,
+        model: &ModelEntry,
+        model_dir: &Path,
+        provider: Provider,
+        speed: Speed,
+        cancel: Arc<AtomicBool>,
+    ) -> encore_stems::Result<f64>;
+}
+
+/// The real speed test: every option this computer has that works with the model.
+struct OnnxSpeedRunner;
+
+impl SpeedRunner for OnnxSpeedRunner {
+    fn providers(&self, model: &ModelEntry) -> Vec<Provider> {
+        speed_test_providers(model, &available_options())
+    }
+
+    fn measure(
+        &self,
+        model: &ModelEntry,
+        model_dir: &Path,
+        provider: Provider,
+        speed: Speed,
+        cancel: Arc<AtomicBool>,
+    ) -> encore_stems::Result<f64> {
+        SpeedTest::measure(model, model_dir, provider, speed, cancel)
+    }
+}
+
+/// Notice shown on a model's row when its speed test could not measure it.
+fn test_failed_notice(model_name: &str) -> String {
+    format!("Couldn't test {model_name} on this computer. Try again, or choose another model.")
+}
+
+fn speed_setting(speed: encore_store::StemsSpeed) -> Speed {
+    match speed {
+        encore_store::StemsSpeed::Slow => Speed::Slow,
+        encore_store::StemsSpeed::Balanced => Speed::Balanced,
+        encore_store::StemsSpeed::Fast => Speed::Fast,
+    }
+}
+
 /// Controller coordinating downloads, speed tests, overview generation, and event notifications.
+///
+/// Choosing a model runs download, then speed test, then (when no model is in use, or the model is
+/// the one in use) makes it the model in use, all here in Rust, so leaving the page does not stop it.
+#[derive(Clone)]
 pub struct StemsController {
     stems_service: Arc<StemsService>,
+    runner: Arc<dyn SpeedRunner>,
     busy: Arc<Mutex<Option<VocalSplittingBusy>>>,
     test_result: Arc<Mutex<Option<VocalSplittingTestResult>>>,
-    test_seq: AtomicU32,
+    test_seq: Arc<AtomicU32>,
     test_cancel: Arc<Mutex<Option<Arc<AtomicBool>>>>,
     model_errors: Arc<Mutex<HashMap<String, String>>>,
     notify_tx: tokio::sync::mpsc::UnboundedSender<()>,
+    /// Set once the app runs, so an automatic switch of the model in use reaches the frontend as a
+    /// `settingsChanged` event (tests have none).
+    app: Arc<std::sync::OnceLock<AppHandle>>,
 }
 
 impl StemsController {
@@ -193,15 +255,31 @@ impl StemsController {
         stems_service: Arc<StemsService>,
         notify_tx: tokio::sync::mpsc::UnboundedSender<()>,
     ) -> Self {
+        Self::with_runner(stems_service, notify_tx, Arc::new(OnnxSpeedRunner))
+    }
+
+    /// Controller with an injected speed test runner (tests).
+    pub(crate) fn with_runner(
+        stems_service: Arc<StemsService>,
+        notify_tx: tokio::sync::mpsc::UnboundedSender<()>,
+        runner: Arc<dyn SpeedRunner>,
+    ) -> Self {
         Self {
             stems_service,
+            runner,
             busy: Arc::new(Mutex::new(None)),
             test_result: Arc::new(Mutex::new(None)),
-            test_seq: AtomicU32::new(0),
+            test_seq: Arc::new(AtomicU32::new(0)),
             test_cancel: Arc::new(Mutex::new(None)),
             model_errors: Arc::new(Mutex::new(HashMap::new())),
             notify_tx,
+            app: Arc::new(std::sync::OnceLock::new()),
         }
+    }
+
+    /// Gives the controller the app handle for events; called once during setup.
+    pub fn attach_app(&self, app: AppHandle) {
+        let _ = self.app.set(app);
     }
 
     pub fn notify_changed(&self) {
@@ -229,7 +307,9 @@ impl StemsController {
                     .flatten()
                     .map(|r| r.downloaded)
                     .unwrap_or(false);
-            let speed = store.get_stem_model(&m.id).ok().flatten().and_then(|r| r.speed);
+            let speed = self
+                .stems_service
+                .speed_in_effect(&m.id, settings_rec.stems_run_on);
             let quality = match m.quality {
                 encore_stems::catalog::Quality::Good => ModelQuality::GoodQuality,
                 encore_stems::catalog::Quality::VeryGood => ModelQuality::VeryGoodQuality,
@@ -376,11 +456,27 @@ impl StemsController {
         }
     }
 
-    pub async fn download_model(&self, _app: &AppHandle, id: &str) -> Result<(), AppError> {
+    fn model_name(&self, id: &str) -> String {
+        self.stems_service
+            .models()
+            .catalog()
+            .get(id)
+            .map(|m| m.name.clone())
+            .unwrap_or_else(|| id.to_string())
+    }
+
+    fn clear_busy(&self, id: &str, step: VocalSplittingStep) {
+        let mut b = self.busy.lock();
+        if b.as_ref().is_some_and(|x| x.id == id && x.step == step) {
+            *b = None;
+        }
+    }
+
+    /// Claims the busy slot for a download of `id`.
+    fn start_download(&self, id: &str) -> Result<(), AppError> {
         if self.stems_service.models().catalog().get(id).is_none() {
             return Err(AppError::not_found(format!("model `{id}` not in catalog")));
         }
-
         {
             let mut b = self.busy.lock();
             if b.is_some() {
@@ -396,113 +492,276 @@ impl StemsController {
         }
         self.model_errors.lock().remove(id);
         self.notify_changed();
-
-        let store = self.stems_service.store().clone();
-        let models = self.stems_service.models().clone();
-        let busy = Arc::clone(&self.busy);
-        let errors = Arc::clone(&self.model_errors);
-        let notify_tx = self.notify_tx.clone();
-        let model_id = id.to_string();
-
-        tauri::async_runtime::spawn(async move {
-            let on_prog_busy = Arc::clone(&busy);
-            let on_prog_tx = notify_tx.clone();
-            let on_prog_id = model_id.clone();
-            let res = models
-                .download(&model_id, move |p| {
-                    let mut b = on_prog_busy.lock();
-                    if let Some(ref mut cur) = *b {
-                        if cur.id == on_prog_id && cur.step == VocalSplittingStep::Download {
-                            cur.pct = p.fraction;
-                        }
-                    }
-                    let _ = on_prog_tx.send(());
-                })
-                .await;
-
-            match res {
-                Ok(_) => {
-                    eprintln!("[stems] download finished successfully for {model_id}");
-                    let total_bytes = models
-                        .catalog()
-                        .get(&model_id)
-                        .map(|m| m.total_bytes())
-                        .unwrap_or(0);
-                    let _ = store.set_stem_model_downloaded(&model_id, true, total_bytes);
-                    let mut b = busy.lock();
-                    if b.as_ref()
-                        .map(|x| x.id == model_id && x.step == VocalSplittingStep::Download)
-                        .unwrap_or(false)
-                    {
-                        *b = None;
-                    }
-                    errors.lock().remove(&model_id);
-                }
-                Err(encore_stems::Error::Cancelled) => {
-                    eprintln!("[stems] download cancelled for {model_id}");
-                    let mut b = busy.lock();
-                    if b.as_ref()
-                        .map(|x| x.id == model_id && x.step == VocalSplittingStep::Download)
-                        .unwrap_or(false)
-                    {
-                        *b = None;
-                    }
-                }
-                Err(err) => {
-                    eprintln!("[stems] download ERROR for {model_id}: {err:?}");
-                    let mut b = busy.lock();
-                    if b.as_ref()
-                        .map(|x| x.id == model_id && x.step == VocalSplittingStep::Download)
-                        .unwrap_or(false)
-                    {
-                        *b = None;
-                    }
-                    let model_name = models
-                        .catalog()
-                        .get(&model_id)
-                        .map(|m| m.name.clone())
-                        .unwrap_or_else(|| model_id.clone());
-                    errors.lock().insert(
-                        model_id.clone(),
-                        format!("Couldn't download {model_name}. Check the connection and try again."),
-                    );
-                    tracing::warn!(model = %model_id, error = %err, "failed to download stem model");
-                }
-            }
-            let _ = notify_tx.send(());
-        });
-
         Ok(())
     }
 
-    pub fn cancel_model(&self, _app: &AppHandle, id: &str) -> bool {
-        let mut cancelled = false;
-        let b = self.busy.lock().clone();
-        if let Some(busy) = b {
-            if busy.id == id {
-                match busy.step {
-                    VocalSplittingStep::Download => {
-                        cancelled = self.stems_service.models().cancel(id);
+    /// Runs the download claimed by [`Self::start_download`]. Returns true when it finished; the
+    /// caller then releases or hands over the busy slot.
+    async fn run_download(&self, id: &str) -> bool {
+        let store = self.stems_service.store().clone();
+        let models = self.stems_service.models().clone();
+        let busy = Arc::clone(&self.busy);
+        let on_prog_tx = self.notify_tx.clone();
+        let on_prog_id = id.to_string();
+        let res = models
+            .download(id, move |p| {
+                let mut b = busy.lock();
+                if let Some(ref mut cur) = *b {
+                    if cur.id == on_prog_id && cur.step == VocalSplittingStep::Download {
+                        cur.pct = p.fraction;
                     }
-                    VocalSplittingStep::Test => {
-                        if let Some(cancel) = self.test_cancel.lock().take() {
-                            cancel.store(true, Ordering::Relaxed);
-                            cancelled = true;
+                }
+                let _ = on_prog_tx.send(());
+            })
+            .await;
+
+        let finished = match res {
+            Ok(_) => {
+                eprintln!("[stems] download finished successfully for {id}");
+                let total_bytes = models
+                    .catalog()
+                    .get(id)
+                    .map(|m| m.total_bytes())
+                    .unwrap_or(0);
+                let _ = store.set_stem_model_downloaded(id, true, total_bytes);
+                self.model_errors.lock().remove(id);
+                true
+            }
+            Err(encore_stems::Error::Cancelled) => {
+                eprintln!("[stems] download cancelled for {id}");
+                false
+            }
+            Err(err) => {
+                eprintln!("[stems] download ERROR for {id}: {err:?}");
+                self.model_errors.lock().insert(
+                    id.to_string(),
+                    format!(
+                        "Couldn't download {}. Check the connection and try again.",
+                        self.model_name(id)
+                    ),
+                );
+                tracing::warn!(model = %id, error = %err, "failed to download stem model");
+                false
+            }
+        };
+        // On success the busy slot stays claimed: the speed test that follows takes it over
+        // (see `start_test`), so a Cancel in between still stops the chain.
+        if !finished {
+            self.clear_busy(id, VocalSplittingStep::Download);
+        }
+        self.notify_changed();
+        finished
+    }
+
+    /// Claims the busy slot for a speed test of `id` and pauses splitting (decision 4).
+    ///
+    /// With `from_download`, the test follows this model's own download and takes over its busy
+    /// slot. Refused (with the notice on the model's row) while Sing is on screen with Split while
+    /// singing, or a live split of the song being sung runs.
+    fn start_test(&self, id: &str, from_download: bool) -> Result<Arc<AtomicBool>, AppError> {
+        let cancel = Arc::new(AtomicBool::new(false));
+        {
+            let mut b = self.busy.lock();
+            let free = match b.as_ref() {
+                None => !from_download,
+                Some(x) => from_download && x.id == id && x.step == VocalSplittingStep::Download,
+            };
+            if !free {
+                return Err(AppError::invalid_argument(
+                    "another model operation is in progress",
+                ));
+            }
+            *b = Some(VocalSplittingBusy {
+                id: id.to_string(),
+                pct: 0.0,
+                step: VocalSplittingStep::Test,
+            });
+            *self.test_cancel.lock() = Some(Arc::clone(&cancel));
+        }
+
+        if !self.stems_service.begin_speed_test() {
+            *self.test_cancel.lock() = None;
+            self.clear_busy(id, VocalSplittingStep::Test);
+            let notice = test_failed_notice(&self.model_name(id));
+            self.model_errors
+                .lock()
+                .insert(id.to_string(), notice.clone());
+            self.notify_changed();
+            return Err(AppError::invalid_argument(notice));
+        }
+
+        self.model_errors.lock().remove(id);
+        self.notify_changed();
+        Ok(cancel)
+    }
+
+    /// Runs the speed test claimed by [`Self::start_test`] on a blocking thread and stores the
+    /// result: every measured speed, and the model in use when no model was in use. A failed test
+    /// sets the model's notice; a cancelled one sets nothing.
+    async fn run_test(&self, id: &str, cancel: Arc<AtomicBool>) {
+        let outcome = match self.stems_service.models().catalog().get(id).cloned() {
+            None => Err(encore_stems::Error::ProviderUnavailable(format!(
+                "model `{id}` not in catalog"
+            ))),
+            Some(entry) => {
+                let model_dir = self.stems_service.models().model_dir(id);
+                let speed = speed_setting(
+                    self.stems_service
+                        .store()
+                        .get_settings()
+                        .unwrap_or_default()
+                        .stems_speed,
+                );
+                let runner = Arc::clone(&self.runner);
+                let blocking_cancel = Arc::clone(&cancel);
+                tauri::async_runtime::spawn_blocking(move || {
+                    let providers = runner.providers(&entry);
+                    SpeedTest::run_all_with(&providers, &blocking_cancel, |provider| {
+                        runner.measure(
+                            &entry,
+                            &model_dir,
+                            provider,
+                            speed,
+                            Arc::clone(&blocking_cancel),
+                        )
+                    })
+                })
+                .await
+                .unwrap_or_else(|err| {
+                    Err(encore_stems::Error::Onnx(format!("speed test thread: {err}")))
+                })
+            }
+        };
+
+        match &outcome {
+            Ok(res) => {
+                let store = self.stems_service.store();
+                let speeds: BTreeMap<String, f64> = res
+                    .provider_speeds
+                    .iter()
+                    .map(|(provider, speed)| (provider.as_str().to_string(), *speed))
+                    .collect();
+                if let Err(err) =
+                    store.set_stem_model_speeds(id, &speeds, res.provider.as_str())
+                {
+                    tracing::warn!(model = %id, error = %err, "failed to store speed test");
+                }
+                self.model_errors.lock().remove(id);
+
+                // Decision 5: no model in use -> this one becomes the model in use. A model that
+                // is already in use stays so (Test speed again); another model is never switched to.
+                let current = store.get_settings().unwrap_or_default().stems_model;
+                if current.is_none() {
+                    match store.update_settings(&encore_store::SettingsPatch {
+                        stems_model: Some(Some(id.to_string())),
+                        ..Default::default()
+                    }) {
+                        Ok(updated) => {
+                            if let Some(app) = self.app.get() {
+                                let _ = updated.emit(app);
+                            }
+                        }
+                        Err(err) => {
+                            tracing::warn!(model = %id, error = %err, "failed to use tested model");
                         }
                     }
                 }
-                *self.busy.lock() = None;
-                self.notify_changed();
+                self.stems_service.notify_settings_changed();
+            }
+            Err(encore_stems::Error::Cancelled) => {}
+            Err(err) => {
+                tracing::warn!(model = %id, error = %err, "failed to run model speed test");
+                self.model_errors
+                    .lock()
+                    .insert(id.to_string(), test_failed_notice(&self.model_name(id)));
             }
         }
+
+        self.stems_service.end_speed_test();
+        *self.test_cancel.lock() = None;
+        self.clear_busy(id, VocalSplittingStep::Test);
+        if outcome.is_ok() {
+            *self.test_result.lock() = Some(VocalSplittingTestResult {
+                model_id: id.to_string(),
+                seq: self.test_seq.fetch_add(1, Ordering::Relaxed) + 1,
+            });
+        }
+        self.notify_changed();
+    }
+
+    fn spawn_test(&self, id: &str, cancel: Arc<AtomicBool>) {
+        let this = self.clone();
+        let id = id.to_string();
+        tauri::async_runtime::spawn(async move {
+            this.run_test(&id, cancel).await;
+        });
+    }
+
+    /// Downloads `id` in the background (no speed test).
+    pub async fn download_model(&self, id: &str) -> Result<(), AppError> {
+        self.start_download(id)?;
+        let this = self.clone();
+        let id = id.to_string();
+        tauri::async_runtime::spawn(async move {
+            if this.run_download(&id).await {
+                this.clear_busy(&id, VocalSplittingStep::Download);
+                this.notify_changed();
+            }
+        });
+        Ok(())
+    }
+
+    /// Choose a model (decision 5): downloads it when needed, then speed-tests it, all in the
+    /// background so leaving the page does not stop it.
+    pub async fn choose_model(&self, id: &str) -> Result<(), AppError> {
+        let models = self.stems_service.models();
+        if models.catalog().get(id).is_none() {
+            return Err(AppError::not_found(format!("model `{id}` not in catalog")));
+        }
+        if models.is_downloaded(id) {
+            let cancel = self.start_test(id, false)?;
+            self.spawn_test(id, cancel);
+            return Ok(());
+        }
+
+        self.start_download(id)?;
+        let this = self.clone();
+        let model_id = id.to_string();
+        tauri::async_runtime::spawn(async move {
+            if this.run_download(&model_id).await {
+                if let Ok(cancel) = this.start_test(&model_id, true) {
+                    this.run_test(&model_id, cancel).await;
+                }
+            }
+        });
+        Ok(())
+    }
+
+    pub fn cancel_model(&self, id: &str) -> bool {
+        let Some(busy) = self.busy.lock().clone().filter(|b| b.id == id) else {
+            return false;
+        };
+        let cancelled = match busy.step {
+            VocalSplittingStep::Download => self.stems_service.models().cancel(id),
+            VocalSplittingStep::Test => match self.test_cancel.lock().take() {
+                Some(cancel) => {
+                    cancel.store(true, Ordering::Relaxed);
+                    true
+                }
+                None => false,
+            },
+        };
+        *self.busy.lock() = None;
+        self.notify_changed();
         cancelled
     }
 
-    pub async fn remove_model(&self, _app: &AppHandle, id: &str) -> Result<(), AppError> {
+    pub async fn remove_model(&self, id: &str) -> Result<(), AppError> {
         self.stems_service
             .models()
             .remove(id)
             .map_err(|e| AppError::internal(e.to_string()))?;
+        self.stems_service.drop_resume_for_model(id);
         let _ = self
             .stems_service
             .store()
@@ -534,7 +793,7 @@ impl StemsController {
         Ok(())
     }
 
-    pub fn use_model(&self, _app: &AppHandle, id: &str) -> Result<(), AppError> {
+    pub fn use_model(&self, id: &str) -> Result<(), AppError> {
         if self.stems_service.models().catalog().get(id).is_none() {
             return Err(AppError::not_found(format!(
                 "model `{id}` not found in catalog"
@@ -558,7 +817,8 @@ impl StemsController {
         Ok(())
     }
 
-    pub async fn test_speed(&self, _app: &AppHandle, id: &str) -> Result<(), AppError> {
+    /// Speed test of a downloaded model (*Test speed*).
+    pub async fn test_speed(&self, id: &str) -> Result<(), AppError> {
         let models = self.stems_service.models();
         if models.catalog().get(id).is_none() {
             return Err(AppError::not_found(format!("model `{id}` not in catalog")));
@@ -568,116 +828,8 @@ impl StemsController {
                 "model `{id}` must be downloaded before running speed test"
             )));
         }
-
-        let cancel = Arc::new(AtomicBool::new(false));
-        {
-            let mut b = self.busy.lock();
-            if b.is_some() {
-                return Err(AppError::invalid_argument(
-                    "another model operation is in progress",
-                ));
-            }
-            *b = Some(VocalSplittingBusy {
-                id: id.to_string(),
-                pct: 0.0,
-                step: VocalSplittingStep::Test,
-            });
-            *self.test_cancel.lock() = Some(Arc::clone(&cancel));
-        }
-        self.notify_changed();
-
-        let store = self.stems_service.store().clone();
-        let models = self.stems_service.models().clone();
-        let stems_svc = self.stems_service.clone();
-        let busy = Arc::clone(&self.busy);
-        let test_result = Arc::clone(&self.test_result);
-        let test_cancel_slot = Arc::clone(&self.test_cancel);
-        let notify_tx = self.notify_tx.clone();
-        let model_id = id.to_string();
-        let seq = self.test_seq.fetch_add(1, Ordering::Relaxed) + 1;
-
-        std::thread::Builder::new()
-            .name("encore-stems-speed-test".to_string())
-            .spawn(move || {
-                let model_entry = match models.catalog().get(&model_id) {
-                    Some(m) => m.clone(),
-                    None => return,
-                };
-                let model_dir = models.model_dir(&model_id);
-                let settings = store.get_settings().unwrap_or_default();
-                let run_on = match settings.stems_run_on {
-                    encore_store::StemsRunOn::Best => encore_stems::providers::RunOn::Best,
-                    encore_store::StemsRunOn::Processor => {
-                        encore_stems::providers::RunOn::Processor
-                    }
-                    encore_store::StemsRunOn::GraphicsCard => {
-                        encore_stems::providers::RunOn::GraphicsCard
-                    }
-                    encore_store::StemsRunOn::AiAccelerator => {
-                        encore_stems::providers::RunOn::AiAccelerator
-                    }
-                };
-                let speed = match settings.stems_speed {
-                    encore_store::StemsSpeed::Slow => encore_stems::providers::Speed::Slow,
-                    encore_store::StemsSpeed::Balanced => {
-                        encore_stems::providers::Speed::Balanced
-                    }
-                    encore_store::StemsSpeed::Fast => encore_stems::providers::Speed::Fast,
-                };
-
-                let outcome = encore_stems::SpeedTest::run(
-                    &model_entry,
-                    &model_dir,
-                    run_on,
-                    speed,
-                    cancel,
-                );
-                *test_cancel_slot.lock() = None;
-
-                match outcome {
-                    Ok(res) => {
-                        let _ = store.set_stem_model_speed(
-                            &model_id,
-                            res.speed_x,
-                            res.provider.as_str(),
-                        );
-                        stems_svc.notify_settings_changed();
-                        let mut b = busy.lock();
-                        if b.as_ref()
-                            .map(|x| x.id == model_id && x.step == VocalSplittingStep::Test)
-                            .unwrap_or(false)
-                        {
-                            *b = None;
-                        }
-                        *test_result.lock() = Some(VocalSplittingTestResult {
-                            model_id: model_id.clone(),
-                            seq,
-                        });
-                    }
-                    Err(encore_stems::Error::Cancelled) => {
-                        let mut b = busy.lock();
-                        if b.as_ref()
-                            .map(|x| x.id == model_id && x.step == VocalSplittingStep::Test)
-                            .unwrap_or(false)
-                        {
-                            *b = None;
-                        }
-                    }
-                    Err(err) => {
-                        let mut b = busy.lock();
-                        if b.as_ref()
-                            .map(|x| x.id == model_id && x.step == VocalSplittingStep::Test)
-                            .unwrap_or(false)
-                        {
-                            *b = None;
-                        }
-                        tracing::warn!(model = %model_id, error = %err, "failed to run model speed test");
-                    }
-                }
-                let _ = notify_tx.send(());
-            })
-            .expect("spawn stems speed test thread");
-
+        let cancel = self.start_test(id, false)?;
+        self.spawn_test(id, cancel);
         Ok(())
     }
 }
@@ -691,51 +843,41 @@ pub fn stems_overview(state: State<'_, AppState>) -> Result<StemsOverview, AppEr
 #[tauri::command]
 #[specta::specta]
 pub async fn stems_download_model(
-    app: AppHandle,
     id: String,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
-    state.stems_controller.download_model(&app, &id).await
+    state.stems_controller.download_model(&id).await
+}
+
+/// Choose a model: download it if needed, then speed-test it (decision 5). Runs in the background.
+#[tauri::command]
+#[specta::specta]
+pub async fn stems_choose_model(id: String, state: State<'_, AppState>) -> Result<(), AppError> {
+    state.stems_controller.choose_model(&id).await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn stems_cancel_model(
-    app: AppHandle,
-    id: String,
-    state: State<'_, AppState>,
-) -> Result<bool, AppError> {
-    Ok(state.stems_controller.cancel_model(&app, &id))
+pub fn stems_cancel_model(id: String, state: State<'_, AppState>) -> Result<bool, AppError> {
+    Ok(state.stems_controller.cancel_model(&id))
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn stems_remove_model(
-    app: AppHandle,
-    id: String,
-    state: State<'_, AppState>,
-) -> Result<(), AppError> {
-    state.stems_controller.remove_model(&app, &id).await
+pub async fn stems_remove_model(id: String, state: State<'_, AppState>) -> Result<(), AppError> {
+    state.stems_controller.remove_model(&id).await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn stems_use_model(
-    app: AppHandle,
-    id: String,
-    state: State<'_, AppState>,
-) -> Result<(), AppError> {
-    state.stems_controller.use_model(&app, &id)
+pub fn stems_use_model(id: String, state: State<'_, AppState>) -> Result<(), AppError> {
+    state.stems_controller.use_model(&id)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn stems_test_speed(
-    app: AppHandle,
-    id: String,
-    state: State<'_, AppState>,
-) -> Result<(), AppError> {
-    state.stems_controller.test_speed(&app, &id).await
+pub async fn stems_test_speed(id: String, state: State<'_, AppState>) -> Result<(), AppError> {
+    state.stems_controller.test_speed(&id).await
 }
 
 #[tauri::command]

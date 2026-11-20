@@ -154,6 +154,8 @@ E
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
         store.insert_song(&song_record).unwrap();
 

@@ -465,7 +465,7 @@ impl Store {
                     cover_path, audio_path, video_path, txt_mtime, added_at,
                     broken_reason, status, missing_since, duplicate_of,
                     creator, p1_name, p2_name, screen_color, sort_title, sort_artist,
-                    stems_by, stems_skipped, stems_bytes
+                    stems_by, stems_skipped, stems_bytes, stems_vocals_file, stems_instrumental_file
                 ) VALUES (
                     ?1, ?2, ?3, ?4, ?5, ?6, ?7,
                     ?8, ?9, ?10, ?11, ?12, ?13, ?14,
@@ -473,7 +473,7 @@ impl Store {
                     ?19, ?20, ?21, ?22, ?23,
                     ?24, ?25, ?26, ?27,
                     ?28, ?29, ?30, ?31, ?32, ?33,
-                    ?34, ?35, ?36
+                    ?34, ?35, ?36, ?37, ?38
                 );",
                 params![
                     song.id,
@@ -512,6 +512,8 @@ impl Store {
                     song.stems_by,
                     song.stems_skipped as i32,
                     song.stems_bytes as i64,
+                    song.stems_vocals_file.clone(),
+                    song.stems_instrumental_file.clone(),
                 ],
             )?;
             Ok(())
@@ -532,7 +534,7 @@ impl Store {
                             cover_path, audio_path, video_path, txt_mtime, added_at,
                             broken_reason, status, missing_since, duplicate_of,
                             creator, p1_name, p2_name, screen_color, sort_title, sort_artist,
-                            stems_by, stems_skipped, stems_bytes
+                            stems_by, stems_skipped, stems_bytes, stems_vocals_file, stems_instrumental_file
                         ) VALUES (
                             ?1, ?2, ?3, ?4, ?5, ?6, ?7,
                             ?8, ?9, ?10, ?11, ?12, ?13, ?14,
@@ -540,7 +542,7 @@ impl Store {
                             ?19, ?20, ?21, ?22, ?23,
                             ?24, ?25, ?26, ?27,
                             ?28, ?29, ?30, ?31, ?32, ?33,
-                            ?34, ?35, ?36
+                            ?34, ?35, ?36, ?37, ?38
                         );"
                     )?;
                     let mut fts_stmt = conn.prepare_cached(
@@ -585,6 +587,8 @@ impl Store {
                             song.stems_by,
                             song.stems_skipped as i32,
                             song.stems_bytes as i64,
+                            song.stems_vocals_file.clone(),
+                            song.stems_instrumental_file.clone(),
                         ])?;
                         fts_stmt.execute(params![song.id, song.title, song.artist, lyrics])?;
                     }
@@ -729,7 +733,9 @@ impl Store {
                     sort_artist = ?32,
                     stems_by = ?33,
                     stems_skipped = ?34,
-                    stems_bytes = ?35
+                    stems_bytes = ?35,
+                    stems_vocals_file = ?36,
+                    stems_instrumental_file = ?37
                 WHERE id = ?1;",
                 params![
                     song.id,
@@ -767,6 +773,8 @@ impl Store {
                     song.stems_by,
                     song.stems_skipped as i32,
                     song.stems_bytes as i64,
+                    song.stems_vocals_file.clone(),
+                    song.stems_instrumental_file.clone(),
                 ],
             )?;
             Ok(())
@@ -784,7 +792,7 @@ impl Store {
                     cover_path, audio_path, video_path, txt_mtime, added_at,
                     broken_reason, status, missing_since, duplicate_of,
                     creator, p1_name, p2_name, screen_color, sort_title, sort_artist,
-                    stems_by, stems_skipped, stems_bytes
+                    stems_by, stems_skipped, stems_bytes, stems_vocals_file, stems_instrumental_file
                 FROM songs WHERE id = ?1;",
             )?;
             let mut rows = stmt.query(params![id])?;
@@ -807,7 +815,7 @@ impl Store {
                     cover_path, audio_path, video_path, txt_mtime, added_at,
                     broken_reason, status, missing_since, duplicate_of,
                     creator, p1_name, p2_name, screen_color, sort_title, sort_artist,
-                    stems_by, stems_skipped, stems_bytes
+                    stems_by, stems_skipped, stems_bytes, stems_vocals_file, stems_instrumental_file
                 FROM songs WHERE txt_path = ?1;",
             )?;
             let mut rows = stmt.query(params![txt_path])?;
@@ -829,7 +837,7 @@ impl Store {
                     cover_path, audio_path, video_path, txt_mtime, added_at,
                     broken_reason, status, missing_since, duplicate_of,
                     creator, p1_name, p2_name, screen_color, sort_title, sort_artist,
-                    stems_by, stems_skipped, stems_bytes
+                    stems_by, stems_skipped, stems_bytes, stems_vocals_file, stems_instrumental_file
                 FROM songs ORDER BY sort_title ASC, sort_artist ASC;",
             )?;
             let rows = stmt.query_map([], Self::row_to_song_record)?;
@@ -907,6 +915,8 @@ impl Store {
             stems_by: row.get(33)?,
             stems_skipped: stems_skipped_int != 0,
             stems_bytes: stems_bytes_int.max(0) as u64,
+            stems_vocals_file: row.get(36)?,
+            stems_instrumental_file: row.get(37)?,
         })
     }
 
@@ -2399,7 +2409,7 @@ impl Store {
                         cover_path, audio_path, video_path, txt_mtime, added_at,
                         broken_reason, status, missing_since, duplicate_of,
                         creator, p1_name, p2_name, screen_color, sort_title, sort_artist,
-                        stems_by, stems_skipped, stems_bytes
+                        stems_by, stems_skipped, stems_bytes, stems_vocals_file, stems_instrumental_file
                     FROM songs WHERE id = ?1;",
                 )?;
                 let mut rows = stmt.query(params![id])?;
@@ -2551,6 +2561,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
 
         store.insert_song(&song).unwrap();
@@ -2729,6 +2741,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
 
         store.insert_song(&s1).unwrap();
@@ -2921,6 +2935,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
         let mut s2 = s1.clone();
         s2.id = "s2".to_string();
@@ -2977,6 +2993,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
 
         let s2 = SongRecord {
@@ -3016,6 +3034,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
 
         let s3 = SongRecord {
@@ -3055,6 +3075,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
 
         store.insert_song(&s1).unwrap();
@@ -3368,6 +3390,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         };
         store.insert_song(&song_rec).unwrap();
 
@@ -3489,6 +3513,8 @@ mod tests {
             stems_by: None,
             stems_skipped: false,
             stems_bytes: 0,
+            stems_vocals_file: None,
+            stems_instrumental_file: None,
         }
     }
 
