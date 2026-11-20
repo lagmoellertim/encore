@@ -8,10 +8,20 @@ use std::sync::Arc;
 
 /// Lowers the calling thread's OS scheduling priority so background separation
 /// does not compete with real-time audio callback or pitch tracking threads.
-#[cfg(unix)]
+///
+/// On macOS `setpriority(PRIO_PROCESS, 0, ..)` changes the whole process, not the thread, which
+/// would also slow the mic, pitch and output threads. There the thread's QoS class is lowered.
+#[cfg(target_os = "macos")]
 pub fn set_low_thread_priority() {
     unsafe {
-        // Set nice value to a lower priority (10 out of -20..=19).
+        libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_UTILITY, 0);
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn set_low_thread_priority() {
+    unsafe {
+        // On Linux the nice value is per thread (10 out of -20..=19).
         libc::setpriority(libc::PRIO_PROCESS, 0, 10);
     }
 }
