@@ -233,3 +233,52 @@ fn mic_callback_with_pitch_and_voice_send_never_allocates() {
         );
     }
 }
+
+/// The cpal callback runs only the voice send stage and hands each chunk to the pitch thread
+/// through a pool of buffers allocated up front (doc-35; pitch detection moved off the callback).
+#[test]
+fn voice_send_stage_and_pitch_handoff_never_allocate() {
+    use encore_audio::input::{VoiceSendStage, VOICE_RING_CAPACITY};
+    use encore_audio::VoiceRing;
+    use std::sync::atomic::AtomicU32;
+
+    for &(channels, target) in &[(1usize, 0u32), (2, 1), (3, 0)] {
+        let mono = sine(220.0, 1.0);
+        let samples: Vec<f32> = mono.chunks_exact(2).flat_map(|f| std::iter::repeat(f[0]).take(channels)).collect();
+        let ring = Arc::new(VoiceRing::new(VOICE_RING_CAPACITY));
+        let mut stage = VoiceSendStage::new(
+            SR,
+            channels,
+            target,
+            Arc::new(AtomicU32::new(1.0f32.to_bits())),
+            Arc::clone(&ring),
+            Arc::new(AtomicBool::new(true)),
+        );
+        let (free_tx, free_rx) = crossbeam_channel::bounded::<Vec<f32>>(4);
+        let (work_tx, work_rx) = crossbeam_channel::bounded::<(Vec<f32>, std::time::Instant)>(4);
+        for _ in 0..4 {
+            free_tx.try_send(Vec::with_capacity(8192)).unwrap();
+        }
+
+        ALLOCS.with(|a| a.set(0));
+        for chunk in samples.chunks(128 * channels) {
+            RENDERING.with(|r| r.set(true));
+            stage.process(chunk);
+            let captured = std::time::Instant::now();
+            if let Ok(mut buf) = free_rx.try_recv() {
+                buf.clear();
+                buf.extend_from_slice(chunk);
+                if let Err(e) = work_tx.try_send((buf, captured)) {
+                    let _ = free_tx.try_send(e.into_inner().0);
+                }
+            }
+            RENDERING.with(|r| r.set(false));
+            // The pitch thread's side: take the chunk and give the buffer back.
+            while let Ok((buf, _)) = work_rx.try_recv() {
+                let _ = free_tx.try_send(buf);
+            }
+            while ring.pop().is_some() {}
+        }
+        assert_eq!(ALLOCS.with(|a| a.get()), 0, "{channels} channels: voice send stage + hand-off allocated");
+    }
+}

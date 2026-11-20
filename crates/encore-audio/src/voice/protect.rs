@@ -1,5 +1,5 @@
 //! Feedback protection on a mic's voice send (doc-35, component 5):
-//! 100 Hz high-pass and a level/voiced gate (−20 dB closed, 5 ms attack, 150 ms release).
+//! 100 Hz high-pass and a gentle level/voiced gate (−10 dB closed, 5 ms attack, 300 ms release).
 //!
 //! Runs in the input callback on the cleaned mono signal before mic gain; never allocates.
 
@@ -7,14 +7,17 @@ use crate::dsp::Biquad;
 
 /// High-pass cutoff frequency on the voice send (doc-35, component 5).
 pub const VOICE_HIGH_PASS_HZ: f32 = 100.0;
-/// Closed-gate attenuation in dB (doc-35, component 5).
-pub const GATE_CLOSED_DB: f32 = -20.0;
-/// Linear gain corresponding to `GATE_CLOSED_DB` (−20 dB = 0.1).
-pub const GATE_CLOSED_GAIN: f32 = 0.1;
-/// Gate attack time from closed (−20 dB) to open (0 dB), in ms.
+/// Closed-gate attenuation in dB (doc-35, component 5). A gentle −10 dB, not a hard gate: with the
+/// song coming back through the mic, quiet singing often sits near the tracked floor, and a −20 dB
+/// gate cut it out (product owner's listening test, 2026-11-20).
+pub const GATE_CLOSED_DB: f32 = -10.0;
+/// Linear gain corresponding to `GATE_CLOSED_DB` (−10 dB ≈ 0.316).
+pub const GATE_CLOSED_GAIN: f32 = 0.316_227_77;
+/// Gate attack time from closed (−10 dB) to open (0 dB), in ms.
 pub const GATE_ATTACK_MS: f32 = 5.0;
-/// Gate release time from open (0 dB) to closed (−20 dB), in ms.
-pub const GATE_RELEASE_MS: f32 = 150.0;
+/// Gate release time from open (0 dB) to closed (−10 dB), in ms; long enough to ride over the
+/// quiet ends of words.
+pub const GATE_RELEASE_MS: f32 = 300.0;
 
 /// Fast RMS follower time constants (applied to squared sample `x * x`).
 /// `tau_down = 1.5 ms` on `x^2` gives a 3 ms amplitude decay: little ripple at 100 Hz while
@@ -29,10 +32,10 @@ const FLOOR_UP_SECS: f64 = 5.0;
 const FLOOR_MIN: f64 = 0.001; // -60 dBFS
 const FLOOR_MAX: f64 = 0.05; // -26 dBFS
 
-/// Hysteresis relative to the tracked room floor (+10 dB to open, +5 dB to stay open), with
+/// Hysteresis relative to the tracked room floor (+6 dB to open, +3 dB to stay open), with
 /// absolute minimums so digital silence stays closed and quiet singing still opens.
-const OPEN_RATIO: f64 = 3.16227766; // +10 dB
-const CLOSE_RATIO: f64 = 1.77827941; // +5 dB
+const OPEN_RATIO: f64 = 1.99526231; // +6 dB
+const CLOSE_RATIO: f64 = 1.41253754; // +3 dB
 const MIN_OPEN_THRESH: f64 = 0.005; // -46 dBFS
 const MIN_CLOSE_THRESH: f64 = 0.0025; // -52 dBFS
 
@@ -209,7 +212,7 @@ impl NearVoice {
 /// Voice send gate/expander (doc-35, component 5).
 ///
 /// Tracks a fast level against a slow room floor, stays open while the pitch detector reports
-/// voiced, drops to −20 dB when closed, opens in 5 ms and releases over 150 ms (linear in dB).
+/// voiced, drops to −10 dB when closed, opens in 5 ms and releases over 300 ms (linear in dB).
 #[derive(Debug, Clone)]
 pub struct VoiceGate {
     room: RoomFloor,
@@ -370,10 +373,10 @@ mod tests {
     }
 
     #[test]
-    fn gate_drops_closed_mic_by_20_db_with_5_ms_attack_and_150_ms_release() {
+    fn gate_drops_closed_mic_by_10_db_with_5_ms_attack_and_300_ms_release() {
         let mut gate = VoiceGate::new(SR);
 
-        // 1. Closed mic on low room noise: attenuation is -20 dB (0.1).
+        // 1. Closed mic on low room noise: attenuation is -10 dB.
         let mut in_sq = 0.0f64;
         let mut out_sq = 0.0f64;
         for i in 0..ms_to_samples(100.0) {
@@ -384,11 +387,11 @@ mod tests {
         }
         let closed_db = 20.0 * (out_sq / in_sq).sqrt().log10();
         assert!(
-            (closed_db - -20.0).abs() < 0.2,
-            "closed gate attenuation was {closed_db:.2} dB, expected -20 dB"
+            (closed_db - -10.0).abs() < 0.2,
+            "closed gate attenuation was {closed_db:.2} dB, expected -10 dB"
         );
 
-        // 2. Attack: signal jumps to singing level (0.25). Gate opens from -20 dB to 0 dB in 5 ms.
+        // 2. Attack: signal jumps to singing level (0.25). Gate opens from -10 dB to 0 dB in 5 ms.
         let mut trigger_sample = None;
         let mut full_open_sample = None;
         for i in 0..ms_to_samples(30.0) {
@@ -410,10 +413,10 @@ mod tests {
             "gate attack took {attack_ms:.2} ms (expected 5 ms)"
         );
 
-        // 3. Release: signal drops to silence. Gate closes from 0 dB to -20 dB over 150 ms.
+        // 3. Release: signal drops to silence. Gate closes from 0 dB to -10 dB over 300 ms.
         let mut release_start = None;
         let mut full_closed = None;
-        for i in 0..ms_to_samples(300.0) {
+        for i in 0..ms_to_samples(600.0) {
             let _ = gate.process_sample(0.0, false);
             if release_start.is_none() && !gate.is_open() {
                 release_start = Some(i);
@@ -424,11 +427,11 @@ mod tests {
             }
         }
         let rel_start = release_start.expect("gate must start releasing on silence");
-        let rel_end = full_closed.expect("gate must reach -20 dB closed gain");
+        let rel_end = full_closed.expect("gate must reach -10 dB closed gain");
         let release_ms = (rel_end - rel_start) as f32 / SR as f32 * 1000.0;
         assert!(
-            (release_ms - 150.0).abs() <= 1.0,
-            "gate release took {release_ms:.2} ms (expected 150 ms)"
+            (release_ms - 300.0).abs() <= 1.0,
+            "gate release took {release_ms:.2} ms (expected 300 ms)"
         );
     }
 
@@ -457,15 +460,15 @@ mod tests {
             }
         }
 
-        // Gate must stay well above closed (-20 dB = 0.1); over a 40 ms gap of a 150 ms release it stays > -5 dB (> 0.56).
+        // Gate must stay well above closed (-10 dB); over a 40 ms gap of a 300 ms release it stays > -2 dB.
         let min_db = 20.0 * min_gain_during_phrase.log10();
         assert!(
-            min_gain_during_phrase > 0.5,
+            min_gain_during_phrase > 0.79,
             "gate closed too far during 40 ms consonant gaps: min gain {min_gain_during_phrase:.3} ({min_db:.1} dB)"
         );
 
-        // After the phrase ends (250 ms of silence), the gate closes cleanly to -20 dB.
-        for _ in 0..ms_to_samples(250.0) {
+        // After the phrase ends (400 ms of silence), the gate closes cleanly to -10 dB.
+        for _ in 0..ms_to_samples(400.0) {
             protect.process_sample(0.0, false);
         }
         assert!(
