@@ -1406,6 +1406,7 @@ impl SongSession {
             vocal_volume: self.vocal_volume(),
             master_volume,
             output_latency_ms: self.heard.lock().latency_ms,
+            waiting_for_split: self.live.as_ref().is_some_and(|l| l.stems.waiting.load(Ordering::Acquire)),
         }
     }
 }

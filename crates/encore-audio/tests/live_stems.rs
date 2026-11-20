@@ -211,6 +211,7 @@ fn engine_seek_into_a_gap_waits_for_the_split_then_plays_the_stems() {
         "the playhead holds at the seek point: frame {held_at}"
     );
     assert!(live.waiting.load(Ordering::Acquire), "the separator is told a seek is waiting");
+    assert!(session.state(1.0).waiting_for_split, "the screen is told, so it stops its clock and shows a spinner");
     assert_eq!(
         live.playhead_frame.load(Ordering::Acquire) / (SR as usize / 10),
         30,
@@ -231,6 +232,7 @@ fn engine_seek_into_a_gap_waits_for_the_split_then_plays_the_stems() {
     let resumed_at = session.current_frame.load(Ordering::SeqCst);
     assert!(resumed_at > held_at, "playback moves on after the wait");
     assert!(!live.waiting.load(Ordering::Acquire), "the wait is over");
+    assert!(!session.state(1.0).waiting_for_split, "the screen is told the wait is over");
 }
 
 #[test]

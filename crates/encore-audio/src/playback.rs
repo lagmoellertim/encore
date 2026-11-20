@@ -26,6 +26,10 @@ pub struct PlaybackState {
     /// it. `position_ms` already accounts for it.
     #[serde(default)]
     pub output_latency_ms: f64,
+    /// A seek landed where the live split has not reached: the position holds, silent, until it
+    /// does (the screen stops its clock and shows a spinner).
+    #[serde(default)]
+    pub waiting_for_split: bool,
 }
 
 fn default_one() -> f32 {

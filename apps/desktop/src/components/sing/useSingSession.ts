@@ -44,6 +44,8 @@ export interface SingSessionState {
   positionMs: number;
   durationMs: number;
   isPlaying: boolean;
+  /** A seek is waiting for the live split: the song holds at the seek point. */
+  waitingForSplit: boolean;
   finished: boolean;
   vocalVolume: number;
   scores: Record<number, { score: number; combo: number }>;
@@ -79,6 +81,7 @@ export function useSingSession(setup: SingSetup) {
   const { finishSinging, exitSinging } = useShell();
 
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [waitingForSplit, setWaitingForSplit] = useState<boolean>(false);
   const [finished, setFinished] = useState<boolean>(false);
   const [vocalVolume, setVocalVolume] = useState<number>(
     settings.guide_vocal_volume !== undefined ? settings.guide_vocal_volume : 0.5
@@ -433,7 +436,10 @@ export function useSingSession(setup: SingSetup) {
 
     listenPlaybackTick((tick) => {
       if (!active) return;
-      clock.sync(tick.position_ms, tick.is_playing);
+      // While a seek waits for the live split the position holds: the clock must not run on without it.
+      const waiting = tick.waiting_for_split === true;
+      clock.sync(tick.position_ms, tick.is_playing && !waiting);
+      setWaitingForSplit(waiting);
       // React state only for what changes slowly (time, overview, count-in, prompts): ten
       // renders a second, not one per tick. Smooth drawing reads the clock.
       setPositionMs(Math.floor(tick.position_ms / 100) * 100);
@@ -442,6 +448,7 @@ export function useSingSession(setup: SingSetup) {
       // point, which is past the count-in's end, and would cancel it before it shows.
       if (
         tick.is_playing &&
+        !waiting &&
         countUntilMsRef.current != null &&
         tick.position_ms >= countUntilMsRef.current
       ) {
@@ -631,6 +638,7 @@ export function useSingSession(setup: SingSetup) {
     positionMs,
     durationMs,
     isPlaying,
+    waitingForSplit,
     finished,
     vocalVolume,
     clock,

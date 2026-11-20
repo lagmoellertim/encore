@@ -99,6 +99,7 @@ export function SingScreen({ setup }: SingScreenProps) {
       showRatings={settings.line_ratings !== false}
       keyShift={session.keyShift}
       isPaused={session.isPaused}
+      waitingForSplit={session.waitingForSplit}
       autoPauseState={session.autoPauseState}
       countUntilMs={session.countUntilMs}
       hasVocals={session.guideVocal}

@@ -128,6 +128,11 @@ export type PlaybackState = {
 	 *  it. `position_ms` already accounts for it.
 	 */
 	output_latency_ms?: number,
+	/**
+	 *  A seek landed where the live split has not reached: the position holds, silent, until it
+	 *  does (the screen stops its clock and shows a spinner).
+	 */
+	waiting_for_split?: boolean,
 };
 
 export type PluginInfo = {
