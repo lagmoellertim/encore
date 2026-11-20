@@ -6,6 +6,7 @@ import {
   latencyCalibrateCancel,
   latencyCalibrateStart,
   listenLatencyCalibrationClick,
+  listenLatencyCalibrationClickPlayed,
   listenLatencyCalibrationResult,
 } from '../../services/api';
 import { activeInterfaces, INITIAL_CALIBRATION, type CalibrationProgress } from './calibrationModel';
@@ -41,18 +42,27 @@ export function useLatencyCalibration(
   useEffect(() => {
     if (step !== 'measuring') return;
 
+    let unlistenPlayed: (() => void) | null = null;
     let unlistenClick: (() => void) | null = null;
     let unlistenResult: (() => void) | null = null;
 
+    // The beat moves when a click goes out, so the dot fills with the sound.
+    listenLatencyCalibrationClickPlayed((evt) => {
+      update({ clickCount: evt.click_index + 1, isPulsing: true });
+      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
+      pulseTimerRef.current = setTimeout(() => update({ isPulsing: false }), 150);
+    }).then((un) => {
+      unlistenPlayed = un;
+    });
+
+    // 600 ms later: which interfaces heard that click.
     listenLatencyCalibrationClick((evt) => {
       const cur = progress.get();
       const heardClicks = { ...cur.heardClicks };
       for (const dev of activeInterfaces(micsRef.current)) {
         heardClicks[dev.id] = [...(heardClicks[dev.id] || []), evt.devices.includes(dev.id)];
       }
-      update({ clickCount: evt.click_index + 1, isPulsing: true, heardClicks });
-      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
-      pulseTimerRef.current = setTimeout(() => update({ isPulsing: false }), 150);
+      update({ heardClicks });
     }).then((un) => {
       unlistenClick = un;
     });
@@ -62,18 +72,21 @@ export function useLatencyCalibration(
       for (const res of evt.results) {
         results[res.device_id] = res;
       }
-      update({ results, step: 'results' });
+      update({ results, step: 'results', isPulsing: false });
     }).then((un) => {
       unlistenResult = un;
     });
 
     return () => {
+      if (unlistenPlayed) unlistenPlayed();
       if (unlistenClick) unlistenClick();
       if (unlistenResult) unlistenResult();
       if (pulseTimerRef.current) {
         clearTimeout(pulseTimerRef.current);
         pulseTimerRef.current = null;
       }
+      // A pulse cut short by the step change would leave the last dot enlarged.
+      if (progress.get().isPulsing) update({ isPulsing: false });
     };
     // update reads only the source and the ref, so it is the same across renders
     // eslint-disable-next-line react-hooks/exhaustive-deps
