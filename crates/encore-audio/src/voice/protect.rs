@@ -37,18 +37,76 @@ const CLOSE_RATIO: f64 = 1.77827941; // +5 dB
 const MIN_OPEN_THRESH: f64 = 0.005; // -46 dBFS
 const MIN_CLOSE_THRESH: f64 = 0.0025; // -52 dBFS
 
-/// Voice send gate/expander (doc-35, component 5).
+/// Margin in dB above the tracked room floor that a pitch hop must reach to count for scoring
+/// (doc-35, component 4). Bleed from the speakers sits at or below the floor; a singer holding the
+/// mic is far louder at the mic.
+pub const NEAR_VOICE_MARGIN_DB: f64 = 10.0;
+
+/// Tracked room floor (doc-35, components 4 and 5), shared by the voice gate and the near-voice
+/// check so both judge a level against the same background.
 ///
-/// Tracks a fast level against a slow room floor, stays open while the pitch detector reports
-/// voiced, drops to −20 dB when closed, opens in 5 ms and releases over 150 ms (linear in dB).
+/// A fast level follower (1–1.5 ms) feeds a floor that drops quickly to any quieter level and
+/// rises slowly, and only while `voiced` is false, so singing does not pull it up.
 #[derive(Debug, Clone)]
-pub struct VoiceGate {
+pub struct RoomFloor {
     env_sq: f64,
     floor: f64,
     fast_attack_alpha: f64,
     fast_release_alpha: f64,
     floor_down_alpha: f64,
     floor_up_alpha: f64,
+}
+
+impl RoomFloor {
+    pub fn new(sample_rate: u32) -> Self {
+        let sr = (sample_rate as f64).max(1.0);
+        let one_pole = |tau_secs: f64| 1.0 - (-1.0 / (tau_secs * sr)).exp();
+        Self {
+            env_sq: 0.0,
+            floor: FLOOR_MIN,
+            fast_attack_alpha: one_pole(FAST_ATTACK_SECS),
+            fast_release_alpha: one_pole(FAST_RELEASE_SECS),
+            floor_down_alpha: one_pole(FLOOR_DOWN_SECS),
+            floor_up_alpha: one_pole(FLOOR_UP_SECS),
+        }
+    }
+
+    /// Advances by one sample and returns the fast level (linear).
+    #[inline]
+    pub fn process(&mut self, x: f64, voiced: bool) -> f64 {
+        let x_sq = x * x;
+        let alpha = if x_sq > self.env_sq {
+            self.fast_attack_alpha
+        } else {
+            self.fast_release_alpha
+        };
+        self.env_sq += alpha * (x_sq - self.env_sq);
+        let fast_level = self.env_sq.sqrt();
+
+        // Never pulled upward while voiced.
+        if fast_level < self.floor {
+            self.floor += self.floor_down_alpha * (fast_level - self.floor);
+        } else if !voiced {
+            self.floor += self.floor_up_alpha * (fast_level - self.floor);
+        }
+        self.floor = self.floor.clamp(FLOOR_MIN, FLOOR_MAX);
+        fast_level
+    }
+
+    /// Current tracked floor (linear).
+    #[inline]
+    pub fn floor(&self) -> f64 {
+        self.floor
+    }
+}
+
+/// Voice send gate/expander (doc-35, component 5).
+///
+/// Tracks a fast level against a slow room floor, stays open while the pitch detector reports
+/// voiced, drops to −20 dB when closed, opens in 5 ms and releases over 150 ms (linear in dB).
+#[derive(Debug, Clone)]
+pub struct VoiceGate {
+    room: RoomFloor,
     attack_mul: f64,
     release_mul: f64,
     gain: f64,
@@ -58,8 +116,6 @@ pub struct VoiceGate {
 impl VoiceGate {
     pub fn new(sample_rate: u32) -> Self {
         let sr = (sample_rate as f64).max(1.0);
-        let one_pole = |tau_secs: f64| 1.0 - (-1.0 / (tau_secs * sr)).exp();
-
         let attack_frames = ((GATE_ATTACK_MS as f64 / 1000.0) * sr).max(1.0);
         let release_frames = ((GATE_RELEASE_MS as f64 / 1000.0) * sr).max(1.0);
         let closed = GATE_CLOSED_GAIN as f64;
@@ -67,12 +123,7 @@ impl VoiceGate {
         let release_mul = closed.powf(1.0 / release_frames);
 
         Self {
-            env_sq: 0.0,
-            floor: FLOOR_MIN,
-            fast_attack_alpha: one_pole(FAST_ATTACK_SECS),
-            fast_release_alpha: one_pole(FAST_RELEASE_SECS),
-            floor_down_alpha: one_pole(FLOOR_DOWN_SECS),
-            floor_up_alpha: one_pole(FLOOR_UP_SECS),
+            room: RoomFloor::new(sample_rate),
             attack_mul,
             release_mul,
             gain: closed,
@@ -95,33 +146,18 @@ impl VoiceGate {
     /// Current tracked room floor (linear RMS).
     #[inline]
     pub fn room_floor(&self) -> f32 {
-        self.floor as f32
+        self.room.floor() as f32
     }
 
     /// Advances the gate by one sample on the cleaned (post-HPF) signal and returns the gated sample.
     #[inline]
     pub fn process_sample(&mut self, x: f32, voiced: bool) -> f32 {
         let x64 = x as f64;
-        let x_sq = x64 * x64;
+        let fast_level = self.room.process(x64, voiced);
+        let floor = self.room.floor();
 
-        let alpha = if x_sq > self.env_sq {
-            self.fast_attack_alpha
-        } else {
-            self.fast_release_alpha
-        };
-        self.env_sq += alpha * (x_sq - self.env_sq);
-        let fast_level = self.env_sq.sqrt();
-
-        // Update tracked room floor (never pulled upward while voiced).
-        if fast_level < self.floor {
-            self.floor += self.floor_down_alpha * (fast_level - self.floor);
-        } else if !voiced {
-            self.floor += self.floor_up_alpha * (fast_level - self.floor);
-        }
-        self.floor = self.floor.clamp(FLOOR_MIN, FLOOR_MAX);
-
-        let open_thresh = (self.floor * OPEN_RATIO).max(MIN_OPEN_THRESH);
-        let close_thresh = (self.floor * CLOSE_RATIO).max(MIN_CLOSE_THRESH);
+        let open_thresh = (floor * OPEN_RATIO).max(MIN_OPEN_THRESH);
+        let close_thresh = (floor * CLOSE_RATIO).max(MIN_CLOSE_THRESH);
 
         self.is_open = if voiced {
             true
@@ -544,33 +580,26 @@ mod tests {
     }
 
     #[test]
-    fn learned_ceiling_lowers_by_3_db_down_to_minus_12_db_until_lease_ends() {
+    fn learned_ceiling_lowers_by_3_db_down_to_minus_30_db_until_lease_ends() {
         let mut protect = VoiceProtect::new(SR);
         assert_eq!(protect.ceiling_db(), 0.0);
 
-        // First duck: ceiling lowers by 3 dB to -3 dB
-        protect.howl_mut().trigger_emergency_duck();
-        assert!((protect.ceiling_db() - -3.0).abs() < 1e-4);
+        // Each emergency duck lowers the ceiling by 3 dB: 0 -> -3 -> ... -> -30 dB.
+        for step in 1..=10 {
+            protect.howl_mut().trigger_emergency_duck();
+            let expected = -3.0 * step as f32;
+            assert!(
+                (protect.ceiling_db() - expected).abs() < 1e-4,
+                "after duck {step} the ceiling is {} dB, expected {expected} dB",
+                protect.ceiling_db()
+            );
+        }
 
-        // Second duck: ceiling lowers by 3 dB to -6 dB
-        protect.howl_mut().trigger_emergency_duck();
-        assert!((protect.ceiling_db() - -6.0).abs() < 1e-4);
-
-        // Third duck: ceiling lowers by 3 dB to -9 dB
-        protect.howl_mut().trigger_emergency_duck();
-        assert!((protect.ceiling_db() - -9.0).abs() < 1e-4);
-
-        // Fourth duck: ceiling lowers by 3 dB to -12 dB
-        protect.howl_mut().trigger_emergency_duck();
-        assert!((protect.ceiling_db() - -12.0).abs() < 1e-4);
-
-        // Fifth duck: ceiling never goes below -12 dB
-        protect.howl_mut().trigger_emergency_duck();
-        assert!((protect.ceiling_db() - -12.0).abs() < 1e-4);
-
-        // Sixth duck: stays at -12 dB
-        protect.howl_mut().trigger_emergency_duck();
-        assert!((protect.ceiling_db() - -12.0).abs() < 1e-4);
+        // The ceiling never goes below -30 dB.
+        for _ in 0..3 {
+            protect.howl_mut().trigger_emergency_duck();
+            assert!((protect.ceiling_db() - -30.0).abs() < 1e-4, "ceiling {} dB below -30 dB", protect.ceiling_db());
+        }
 
         // When mic lease ends, ceiling resets back to 0 dB
         protect.reset_ceiling();

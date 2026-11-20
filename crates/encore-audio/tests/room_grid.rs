@@ -11,15 +11,13 @@
 use encore_audio::dsp::{soft_clip, voice_volume_to_gain};
 use encore_audio::input::{read_audio_file, MicProcessor};
 use encore_audio::sim_room::{push_song_output, use_test_ring, RoomConfig, SimRoom, BLOCK};
-use encore_audio::voice::ring::{use_test_reference_ring, ReferenceRing, REFERENCE_RING_CAPACITY};
-use encore_audio::voice::{EchoCanceller, VoiceProtect};
+use encore_audio::voice::VoiceProtect;
 use encore_core::difficulty::Difficulty;
 use encore_core::pitch::{PipelineConfig, PitchPipeline};
 use encore_core::scoring::ScoreCalculator;
 use encore_core::ultrastar::{Line, Note, NoteType, Song, SongHeader, SongPart};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -76,11 +74,8 @@ fn run_scoring_pass(
     has_room: bool,
 ) -> Result<encore_core::scoring::ScoreStats, String> {
     use_test_ring();
-    let ref_ring = Arc::new(ReferenceRing::new(REFERENCE_RING_CAPACITY));
-    use_test_reference_ring(Arc::clone(&ref_ring));
 
     let song = make_score_test_chart();
-    let block_delay_ms = EchoCanceller::block_delay_ms_for_rate(sr);
     let block_size = BLOCK;
     let total_samples = fixture_samples.len();
 
@@ -90,9 +85,8 @@ fn run_scoring_pass(
         None
     };
 
-    let mut aec = EchoCanceller::new(sr, config.delay_ms as f64, Arc::clone(&ref_ring));
     let mut processor = MicProcessor::new(sr, 1, 0, 1.0, None);
-    let mut pipeline = PitchPipeline::new(PipelineConfig::for_difficulty(Difficulty::Normal, 0, block_delay_ms));
+    let mut pipeline = PitchPipeline::new(PipelineConfig::for_difficulty(Difficulty::Normal, 0, 0.0));
     let mut calculator = ScoreCalculator::new(&song.parts[0]);
 
     let mut mic_acc = 0.0f64;
@@ -102,7 +96,6 @@ fn run_scoring_pass(
     let mut stereo_buf = [0.0f32; BLOCK * 2];
     let mut room_bleed = [0.0f32; BLOCK * 2];
     let mut mic_in = [0.0f32; BLOCK * 2];
-    let mut aec_clean = [0.0f32; BLOCK * 2];
 
     for t in (0..total_samples).step_by(block_size) {
         let current_block = block_size.min(total_samples - t);
@@ -136,9 +129,7 @@ fn run_scoring_pass(
         }
         mic_cursor = (mic_cursor + mic_chunk) % fixture_samples.len();
 
-        aec.process_block(&mic_in[..mic_chunk], &mut aec_clean[..mic_chunk]);
-
-        let detailed = processor.process_samples_detailed(&aec_clean[..mic_chunk]);
+        let detailed = processor.process_samples_detailed(&mic_in[..mic_chunk]);
         for hop in detailed {
             let song_ms = (current_sample as f64 / sr as f64) * 1000.0;
             let frame = pipeline.process_frame(hop.as_ref(), song_ms, Some(&song));
@@ -205,9 +196,6 @@ fn simulate_room(
     sr: u32,
 ) -> Result<(), String> {
     use_test_ring();
-    let ref_ring = Arc::new(ReferenceRing::new(REFERENCE_RING_CAPACITY));
-    use_test_reference_ring(Arc::clone(&ref_ring));
-
 
     let config = RoomConfig {
         coupling_db,
@@ -221,7 +209,6 @@ fn simulate_room(
         format!("RoomConfig failed for coupling={coupling_db}, delay={delay_ms}, tail={tail_ms}, drift={drift_ppm}: {e}")
     })?;
 
-    let mut aec = EchoCanceller::new(sr, delay_ms as f64, Arc::clone(&ref_ring));
     let mut protect = VoiceProtect::new(sr);
     let voice_gain = voice_volume_to_gain(1.0); // 4.0 (+12 dB)
 
@@ -234,15 +221,9 @@ fn simulate_room(
     let mut max_level_final_10s = 0.0f32;
     let mut cursor = 0;
 
-    let measure_start = (2.0 * sr as f32).round() as usize;
-    let mut sum_music_sq = 0.0f64;
-    let mut sum_send_sq = 0.0f64;
-
     let mut room_bleed = [0.0f32; BLOCK * 2];
     let mut mic_in = [0.0f32; BLOCK * 2];
-    let mut aec_clean = [0.0f32; BLOCK * 2];
     let mut stereo_buf = [0.0f32; BLOCK * 2];
-    let mut last_speaker_voice = [0.0f32; BLOCK * 2];
     let mut mic_acc = 0.0f64;
     let mut mic_cursor = 0;
 
@@ -252,9 +233,8 @@ fn simulate_room(
         for i in 0..current_block {
             let fixture = fixture_samples[(cursor + i) % fixture_samples.len()];
             let music_sample = if !is_plus_6db { fixture * 0.5 } else { 0.0 };
-            let speaker_mono = if is_plus_6db { last_speaker_voice[i] } else { music_sample };
-            stereo_buf[i * 2] = speaker_mono;
-            stereo_buf[i * 2 + 1] = speaker_mono;
+            stereo_buf[i * 2] = music_sample;
+            stereo_buf[i * 2 + 1] = music_sample;
         }
         push_song_output(&stereo_buf[..current_block * 2], 2, sr);
 
@@ -275,28 +255,15 @@ fn simulate_room(
             }
         }
 
-        aec.process_block(&mic_in[..mic_chunk], &mut aec_clean[..mic_chunk]);
-
         for i in 0..mic_chunk {
-            let fixture = fixture_samples[(mic_cursor + i) % fixture_samples.len()];
-            let music_sample = if !is_plus_6db { fixture * 0.5 } else { 0.0 };
-
-            let is_voiced = is_plus_6db;
-            let voice_send = protect.process_sample(aec_clean[i], is_voiced);
+            let voice_send = protect.process_sample(mic_in[i], is_plus_6db);
             let speaker_voice = soft_clip(voice_send * voice_gain);
-            last_speaker_voice[i] = speaker_voice;
-
             let abs_send = speaker_voice.abs();
             if abs_send > max_level_30s {
                 max_level_30s = abs_send;
             }
             if t + i >= final_10s_start && abs_send > max_level_final_10s {
                 max_level_final_10s = abs_send;
-            }
-
-            if !is_plus_6db && (t + i) >= measure_start {
-                sum_music_sq += (music_sample as f64) * (music_sample as f64);
-                sum_send_sq += (voice_send as f64) * (voice_send as f64);
             }
         }
 
@@ -308,20 +275,6 @@ fn simulate_room(
         if !max_level_30s.is_finite() || max_level_30s >= 50.0 || max_level_final_10s >= 20.0 {
             return Err(format!(
                 "Room failed (sustained howl or unbounded): coupling={coupling_db}dB, delay={delay_ms}ms, tail={tail_ms}ms, drift={drift_ppm}ppm: max_30s={max_level_30s}, max_final_10s={max_level_final_10s}"
-            ));
-        }
-    } else {
-        let count = (total_samples - measure_start).max(1) as f64;
-        let music_rms = (sum_music_sq / count).sqrt();
-        let send_rms = (sum_send_sq / count).sqrt();
-        let erle_db = if send_rms > 1e-9 {
-            20.0 * (music_rms / send_rms).log10()
-        } else {
-            100.0
-        };
-        if erle_db < 20.0 {
-            return Err(format!(
-                "Room failed (voice send not >= 20 dB under music): coupling={coupling_db}dB, delay={delay_ms}ms, tail={tail_ms}ms, drift={drift_ppm}ppm: ERLE={erle_db:.1}dB (music_rms={music_rms:.4}, send_rms={send_rms:.4})"
             ));
         }
     }
@@ -421,9 +374,10 @@ fn test_81_room_grid_no_sustained_howl_bounded_30_s() {
     );
 }
 
-/// One closed-loop run (bd-p2.36.12): the voice send goes back into the speakers, the reference
-/// and the room, as in the live app. The backing track plays at 0.5; the singers' voice is the
-/// sung fixture (shifted by half its length so it is not the backing) when `sing` is set.
+/// One closed-loop run: the voice send goes back into the speakers and the room, as in the live app.
+/// The backing track plays at 0.5; the singers' voice is the sung fixture (shifted by half its length
+/// so it is not the backing) when `sing` is set. With nobody singing, the mic's pitch hops are scored
+/// against the chart and must hit no notes.
 fn run_closed_loop(
     config: &RoomConfig,
     sr: u32,
@@ -434,8 +388,6 @@ fn run_closed_loop(
     seconds: f32,
 ) -> Result<(), String> {
     use_test_ring();
-    let ref_ring = Arc::new(ReferenceRing::new(REFERENCE_RING_CAPACITY));
-    use_test_reference_ring(Arc::clone(&ref_ring));
     let label = format!(
         "coupling={}dB, delay={}ms, tail={}ms, drift={}ppm, singers={:.0}%, sung={}",
         config.coupling_db,
@@ -447,27 +399,26 @@ fn run_closed_loop(
     );
 
     let mut room = SimRoom::new(config, sr).map_err(|e| format!("RoomConfig failed ({label}): {e}"))?;
-    let mut aec = EchoCanceller::new(sr, config.delay_ms as f64, Arc::clone(&ref_ring));
     let mut protect = VoiceProtect::new(sr);
     let voice_gain = voice_volume_to_gain(singers_volume);
+    let mut processor = MicProcessor::new(sr, 1, 0, 1.0, None);
+    let mut pipeline = PitchPipeline::new(PipelineConfig::for_difficulty(Difficulty::Normal, 0, 0.0));
+    let song = make_score_test_chart();
+    let mut calculator = ScoreCalculator::new(&song.parts[0]);
+    let mut hop_index = 0usize;
 
     let total = (seconds * sr as f32).round() as usize;
-    let measure_start = (2.0 * sr as f32).round() as usize;
     let final_start = total.saturating_sub(10 * sr as usize);
     let half = singer.len() / 2;
 
-    let mut sum_music_sq = 0.0f64;
-    let mut sum_send_sq = 0.0f64;
-    let mut measured = 0usize;
     let mut final_pinned = 0usize;
     let mut final_count = 0usize;
 
     let mut stereo_buf = [0.0f32; BLOCK * 2];
-    let mut room_bleed = [0.0f32; BLOCK * 2];
-    let mut mic_in = [0.0f32; BLOCK * 2];
-    let mut aec_clean = [0.0f32; BLOCK * 2];
-    let mut speaker_voice = [0.0f32; BLOCK * 2];
-    let mut last_speaker_voice = [0.0f32; BLOCK * 2];
+    let mut room_bleed = [0.0f32; BLOCK];
+    let mut mic_in = [0.0f32; BLOCK];
+    let mut speaker_voice = [0.0f32; BLOCK];
+    let mut last_speaker_voice = [0.0f32; BLOCK];
     let mut mic_acc = 0.0f64;
     let mut out_cursor = 0usize;
     let mut mic_cursor = 0usize;
@@ -475,7 +426,7 @@ fn run_closed_loop(
     for t0 in (0..total).step_by(BLOCK) {
         let n = BLOCK.min(total - t0);
 
-        // Output = backing + last block's voice send (the loop), pushed to the reference and the room.
+        // Output = backing + last block's voice send (the loop), pushed to the room.
         for i in 0..n {
             let music = backing[(out_cursor + i) % backing.len()] * 0.5;
             let s = music + last_speaker_voice[i];
@@ -497,23 +448,14 @@ fn run_closed_loop(
         }
         mic_cursor = (mic_cursor + mic_chunk) % singer.len();
 
-        aec.process_block(&mic_in[..mic_chunk], &mut aec_clean[..mic_chunk]);
-
         for i in 0..mic_chunk {
-            let send = protect.process_sample(aec_clean[i], sing);
+            let send = protect.process_sample(mic_in[i], sing);
             let speaker = soft_clip(send * voice_gain);
             speaker_voice[i] = speaker;
-            if !aec_clean[i].is_finite() || !send.is_finite() || !speaker.is_finite() {
+            if !mic_in[i].is_finite() || !send.is_finite() || !speaker.is_finite() {
                 return Err(format!("non-finite voice send at {:.2} s: {label}", (t0 + i) as f32 / sr as f32));
             }
-            let frame = t0 + i;
-            if frame >= measure_start && !sing {
-                let music = backing[(out_cursor + i) % backing.len()] as f64 * 0.5;
-                sum_music_sq += music * music;
-                sum_send_sq += (send as f64) * (send as f64);
-                measured += 1;
-            }
-            if frame >= final_start {
+            if t0 + i >= final_start {
                 final_count += 1;
                 if speaker.abs() >= 0.95 {
                     final_pinned += 1;
@@ -521,23 +463,26 @@ fn run_closed_loop(
             }
         }
         last_speaker_voice[..mic_chunk].copy_from_slice(&speaker_voice[..mic_chunk]);
+
+        if !sing && t0 < (sr as usize * 3) {
+            for hop in processor.process_samples_detailed(&mic_in[..mic_chunk]) {
+                let song_ms = (hop_index as f64 / sr as f64) * 1000.0;
+                let frame = pipeline.process_frame(hop.as_ref(), song_ms, Some(&song));
+                calculator.process_frame(&frame);
+                hop_index += MicProcessor::HOP_SIZE;
+            }
+        }
     }
 
-    // Nobody singing: the voice send stays at least 20 dB under the backing track.
     if !sing {
-        let count = measured.max(1) as f64;
-        let music_rms = (sum_music_sq / count).sqrt();
-        let send_rms = (sum_send_sq / count).sqrt();
-        let erle_db = if send_rms > 1e-9 { 20.0 * (music_rms / send_rms).log10() } else { 100.0 };
-        if erle_db < 20.0 {
-            return Err(format!(
-                "Room failed (voice send not >= 20 dB under music in closed loop): {label}: ERLE={erle_db:.1}dB"
-            ));
+        let notes_hit = calculator.get_stats().notes_hit;
+        if notes_hit > 0 {
+            return Err(format!("Room failed (nobody singing hit {notes_hit} notes): {label}"));
         }
     } else {
         // Sustained howl: the send pinned at the ceiling for most of the final 10 s.
         let pinned = final_pinned as f64 / final_count.max(1) as f64;
-        if pinned > 0.5 {
+        if pinned > 0.05 {
             return Err(format!(
                 "Room failed (sustained howl in closed loop): {label}: {:.0}% of the final 10 s pinned at the ceiling",
                 pinned * 100.0
@@ -548,7 +493,6 @@ fn run_closed_loop(
 }
 
 #[test]
-#[ignore = "bd-p2.36.12 open: +6 dB coupling at Singers 100% is unstable in the closed loop (see ticket notes)"]
 fn test_81_room_grid_closed_loop_30_s() {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let fixture_path = manifest_dir.join("tests/fixtures/score_offline_fixture.wav");

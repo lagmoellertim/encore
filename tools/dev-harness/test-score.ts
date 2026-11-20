@@ -223,7 +223,7 @@ E
 
     // =========================================================================
     // Phase 2: Simulated room and nobody singing a song with a guide vocal at 0.5
-    // Acceptance criterion 3: no notes are hit (baseline without AEC was 2 notes hit, score 9640, Superstar).
+    // Acceptance criterion 3: no notes are hit (baseline with no cleanup was 2 notes hit, score 9640, Superstar).
     // =========================================================================
     console.log('\n[Score Test Phase 2] Testing simulated room with nobody singing (guide vocal at 0.5)...');
     const testDataDirRoom = path.resolve('target/dev-harness/data-dirs/score-test-room');
@@ -337,7 +337,7 @@ E
     const notesHit = slot0_phase2.stats.notes_hit;
     const roomScore = slot0_phase2.stats.score;
     console.log(`[Score Test Phase 2] Simulated room nobody singing: notes_hit=${notesHit}, score=${roomScore}`);
-    console.log(`[Score Test Phase 2] Measurement: baseline without AEC was 2 notes hit, score 9640 (Superstar); current is ${notesHit} notes hit, score ${roomScore}.`);
+    console.log(`[Score Test Phase 2] Measurement: baseline with no cleanup was 2 notes hit, score 9640 (Superstar); current is ${notesHit} notes hit, score ${roomScore}.`);
 
     if (notesHit > 0) {
       throw new Error(`Expected notes_hit === 0 when nobody singing in simulated room, got ${notesHit} (score ${roomScore})`);

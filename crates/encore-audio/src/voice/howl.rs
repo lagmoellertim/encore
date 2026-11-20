@@ -22,7 +22,7 @@ pub const HOP_MS: f32 = 10.0;
 pub const EMERGENCY_DUCK_DB: f32 = -12.0;
 pub const DUCK_RECOVERY_SECS: f64 = 5.0;
 pub const CEILING_STEP_DB: f32 = -3.0;
-pub const CEILING_MIN_DB: f32 = -12.0;
+pub const CEILING_MIN_DB: f32 = -30.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
