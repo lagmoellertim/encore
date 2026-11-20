@@ -1874,6 +1874,8 @@ pub struct EngineInner {
     pub output_state_listener: parking_lot::Mutex<Option<Box<dyn Fn(AudioOutputStatus) + Send + Sync + 'static>>>,
     pub worker_wake: parking_lot::Condvar,
     pub worker_wake_mutex: parking_lot::Mutex<()>,
+    /// RMS of the latest output block after the limiter, read by the mics' near-voice check (doc-35).
+    pub output_level: Arc<AtomicU32>,
 }
 
 impl EngineInner {
@@ -2675,8 +2677,8 @@ impl EngineInner {
 
             #[cfg(debug_assertions)]
             {
-                let pre_l = (music_l + prev_l + sfx_l + cal_l).clamp(-1.0, 1.0);
-                let pre_r = (music_r + prev_r + sfx_r + cal_r).clamp(-1.0, 1.0);
+                let pre_l = (music_l + prev_l + sfx_l + cal_l + voice_l).clamp(-1.0, 1.0);
+                let pre_r = (music_r + prev_r + sfx_r + cal_r + voice_r).clamp(-1.0, 1.0);
                 room_tap[room_tap_len] = pre_l;
                 room_tap[room_tap_len + 1] = pre_r;
                 room_tap_len += 2;
@@ -2686,7 +2688,10 @@ impl EngineInner {
                 }
             }
 
-            let (out_l, out_r) = mixer.limiter.process_frame(mix_l, mix_r);
+            // Non-finite samples become silence before the limiter (bd-p2.36.12).
+            let (out_l, out_r) = mixer
+                .limiter
+                .process_frame(crate::dsp::finite_or_zero(mix_l), crate::dsp::finite_or_zero(mix_r));
             data[i * 2] = out_l;
             data[i * 2 + 1] = out_r;
         }
@@ -2695,6 +2700,8 @@ impl EngineInner {
         if room_tap_len > 0 {
             crate::sim_room::push_song_output(&room_tap[..room_tap_len], 2, out_sample_rate);
         }
+
+        crate::voice::protect::publish_output_level(&self.output_level, &data[..num_frames * 2]);
 
         // Release this buffer's own references first: otherwise, after `clean_finished_transitions`
         // hands a session to rt_drop, the last reference (and the song's audio) could be freed here.
@@ -2844,6 +2851,7 @@ impl AudioEngine {
             output_state_listener: parking_lot::Mutex::new(None),
             worker_wake: parking_lot::Condvar::new(),
             worker_wake_mutex: parking_lot::Mutex::new(()),
+            output_level: Arc::new(AtomicU32::new(0)),
         });
 
         Arc::new(Self {
@@ -2912,6 +2920,7 @@ impl AudioEngine {
             output_state_listener: parking_lot::Mutex::new(None),
             worker_wake: parking_lot::Condvar::new(),
             worker_wake_mutex: parking_lot::Mutex::new(()),
+            output_level: Arc::new(AtomicU32::new(0)),
         });
 
         let inner_worker = Arc::clone(&inner);
@@ -3104,13 +3113,19 @@ impl AudioEngine {
         f32::from_bits(self.inner.voice_gain.load(Ordering::Relaxed))
     }
 
-    /// Mutes or unmutes the voice bus for Sing pause/resume (fades over 20 ms).
+    /// Mutes or unmutes the voice bus (fades over 20 ms). The app mutes it whenever no song or Preview
+    /// is playing, including while Sing is paused (doc-34 decisions 4 and 7).
     pub fn set_voice_paused(&self, paused: bool) {
         self.inner.voice_paused.store(paused, Ordering::Relaxed);
     }
 
     pub fn is_voice_paused(&self) -> bool {
         self.inner.voice_paused.load(Ordering::Relaxed)
+    }
+
+    /// The published output level (RMS per block), for the mics' near-voice check.
+    pub fn output_level(&self) -> Arc<AtomicU32> {
+        Arc::clone(&self.inner.output_level)
     }
 
     /// Reported output latency (backend latency + limiter lookahead) in ms.

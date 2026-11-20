@@ -39,12 +39,18 @@ async function runCalibrationTest() {
     // Attach listeners for calibration events
     await tools.evalJs(`
       window.__calibClicks = [];
+      window.__calibOrder = [];
       window.__calibResult = null;
+      if (window.__calibPlayedUnlisten) window.__calibPlayedUnlisten();
+      window.__calibPlayedUnlisten = await window.__events.latencyCalibrationClickPlayed.listen((e) => {
+        window.__calibOrder.push('played:' + e.payload.click_index);
+      });
       if (window.__calibClickUnlisten) window.__calibClickUnlisten();
       if (window.__calibResultUnlisten) window.__calibResultUnlisten();
 
       window.__calibClickUnlisten = await window.__events.latencyCalibrationClick.listen((e) => {
         window.__calibClicks.push(e.payload);
+        window.__calibOrder.push('heard:' + e.payload.click_index);
       });
       window.__calibResultUnlisten = await window.__events.latencyCalibrationResult.listen((e) => {
         window.__calibResult = e.payload;
@@ -78,6 +84,17 @@ async function runCalibrationTest() {
     if (clicks.length !== 8) {
       throw new Error(`Expected 8 click events, got ${clicks.length}`);
     }
+
+    // The beat indicator follows the played event: each click is announced when it goes out,
+    // before its listening window reports what heard it.
+    const order: string[] = await tools.evalJs(`return window.__calibOrder;`);
+    for (let i = 0; i < 8; i++) {
+      const played = order.indexOf(`played:${i}`);
+      const heard = order.indexOf(`heard:${i}`);
+      if (played < 0) throw new Error(`No played event for click ${i}: ${order.join(', ')}`);
+      if (heard >= 0 && played > heard) throw new Error(`Click ${i} was announced after it was heard: ${order.join(', ')}`);
+    }
+    console.log('[Calibration Test] Played events come first for all 8 clicks');
 
     // Verify results for fake:1 (40ms) and fake:2 (80ms)
     const res1 = resultPayload.results.find((r: any) => r.device_id === fakeDevs[0].id);

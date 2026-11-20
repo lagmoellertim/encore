@@ -95,6 +95,7 @@ function SingFromSetup({
 }) {
   const [paused, setPaused] = useState(false);
   const [guideVol, setGuideVol] = useState(setup.vocals / 100);
+  const [singersVol, setSingersVol] = useState(0.5);
 
   const summary: SingSongSummary = {
     title: data.summary?.title ?? 'Unknown song',
@@ -151,6 +152,7 @@ function SingFromSetup({
       countUntilMs={playing ? 3000 : null}
       hasVocals={data.hasVocalTrack}
       guideVocalVolume={guideVol}
+      singersVolume={singersVol}
       onPause={() => setPaused(true)}
       onResume={() => setPaused(false)}
       onSeek={(ms) => source.seek(ms)}
@@ -161,6 +163,7 @@ function SingFromSetup({
       }}
       onQuit={onQuit}
       onGuideVocalChange={setGuideVol}
+      onSingersVolumeChange={setSingersVol}
     />
   );
 }

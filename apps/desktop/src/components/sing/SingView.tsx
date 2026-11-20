@@ -68,10 +68,10 @@ export interface SingViewProps {
   /** Quit to library without saving. */
   onQuit: () => void;
   onGuideVocalChange: (vol: number) => void;
-  /** How loud the mics play through the speakers, 0 to 1; 0 is off. */
-  singersVolume?: number;
-  /** Shows Singers in the pause menu when given (prototype idea "Singers", bd-p2.36.2). */
-  onSingersVolumeChange?: (vol: number) => void;
+  /** How loud the mics play through the speakers, 0 to 1; 0 is off (doc-34). */
+  singersVolume: number;
+  /** Changes how loud the mics play through the speakers (doc-34). */
+  onSingersVolumeChange: (vol: number) => void;
   /** What is behind the lanes: the song's video (its blurred cover when there is none) or Encore's plain stage. */
   backdrop?: EncoreSingBackdrop;
   /** Hold every motion (a canvas frame). */

@@ -872,6 +872,20 @@ const screens: Record<string, Screen> = {
         },
       },
       {
+        name: 'audio-singers-adjusting',
+        act: async () => {
+          await tools.press({ keys: ['ArrowDown', 'Enter'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'audio-singers-after-b',
+        act: async () => {
+          await tools.pressPad({ button: 'b' });
+          await tools.settle();
+        },
+      },
+      {
         name: 'gameplay-section',
         act: async () => {
           await tools.press({ keys: ['PageDown'] });
@@ -1322,6 +1336,23 @@ E
         act: async () => {
           // Enter finishes adjustment
           await tools.press({ keys: ['Enter'], delay_ms: 80 });
+          await sleep(500);
+        },
+      },
+      {
+        name: 'sing-pause-adjust-singers',
+        act: async () => {
+          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          await tools.press({ keys: ['Enter'], delay_ms: 80 });
+          await tools.press({ keys: ['ArrowRight'], delay_ms: 80 });
+          await sleep(500);
+        },
+      },
+      {
+        name: 'sing-pause-singers-adjusted',
+        act: async () => {
+          await tools.press({ keys: ['Enter'], delay_ms: 80 });
+          await tools.press({ keys: ['ArrowUp'], delay_ms: 80 });
           await sleep(500);
         },
       },
@@ -1781,6 +1812,18 @@ E
             window.__getReady?.closeOverlays();
             window.__getReady?.setHasVocalTrack?.(true);
             window.__getReady?.setFocus?.('guide');
+          `);
+          await tools.settle();
+          await tools.press({ keys: ['Enter'] });
+          await tools.settle();
+        },
+      },
+      {
+        name: 'sound-card-singers-adjusting',
+        act: async () => {
+          await tools.evalJs(`
+            window.__getReady?.closeOverlays();
+            window.__getReady?.setFocus?.('singers');
           `);
           await tools.settle();
           await tools.press({ keys: ['Enter'] });

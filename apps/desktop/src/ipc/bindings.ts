@@ -100,6 +100,7 @@ export const events = {
 	audioOutputState: makeEvent<AudioOutputStateEvent, AudioOutputStateEvent>("audio_output_state"),
 	downloadsChanged: makeEvent<DownloadsChangedEvent, DownloadsChangedEvent>("downloads_changed"),
 	latencyCalibrationClick: makeEvent<LatencyCalibrationClickEvent, LatencyCalibrationClickEvent>("latency_calibration_click"),
+	latencyCalibrationClickPlayed: makeEvent<LatencyCalibrationClickPlayedEvent, LatencyCalibrationClickPlayedEvent>("latency_calibration_click_played"),
 	latencyCalibrationResult: makeEvent<LatencyCalibrationResultEvent, LatencyCalibrationResultEvent>("latency_calibration_result"),
 	libraryScanProgress: makeEvent<LibraryScanProgressEvent, LibraryScanProgressEvent>("library_scan_progress"),
 	micLevels: makeEvent<MicLevelsEvent, MicLevelsEvent>("mic_levels"),
@@ -259,9 +260,15 @@ export type InspectZipResult = {
 
 export type LaneMode = "part" | "mic";
 
+/**  Sent after a click's 600 ms listening window: which interfaces heard it. */
 export type LatencyCalibrationClickEvent = {
 	click_index: number,
 	devices: string[],
+};
+
+/**  Sent the moment a click goes out to the speakers, so the beat indicator moves with the sound. */
+export type LatencyCalibrationClickPlayedEvent = {
+	click_index: number,
 };
 
 export type LatencyCalibrationResultEvent = {

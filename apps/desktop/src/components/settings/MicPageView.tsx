@@ -11,6 +11,17 @@ import {
 } from '../../design-system/encore';
 import type { Mic } from '../viewTypes';
 
+/**
+ * Above this calibrated latency, the singer hears themselves noticeably late through the speakers
+ * (an echo). The mic page says so; the mic is still heard and still scores (doc-27, Mic page).
+ */
+export const ECHO_LIKELY_MS = 40;
+
+/** True when this mic's measured delay is long enough to hear as an echo through the speakers. */
+export function echoLikely(mic: Pick<Mic, 'latency_ms' | 'calibrated'>): boolean {
+  return mic.calibrated && mic.latency_ms > ECHO_LIKELY_MS;
+}
+
 export interface MicPageViewProps {
   mic: Mic;
   allMics: Mic[];
@@ -148,9 +159,15 @@ export function MicPageView({
         onFocus={() => onFocusRow(3)}
       >
         <div className="flex items-center gap-4">
-          <span className="text-[21px] text-[var(--enc-text-4)] font-medium whitespace-nowrap">
-            {mic.calibrated ? 'Calibrated' : 'Not calibrated'}
-          </span>
+          {echoLikely(mic) ? (
+            <span className="text-[21px] text-[var(--enc-text-2)] font-medium whitespace-nowrap">
+              Calibrated · Echo likely
+            </span>
+          ) : (
+            <span className="text-[21px] text-[var(--enc-text-4)] font-medium whitespace-nowrap">
+              {mic.calibrated ? 'Calibrated' : 'Not calibrated'}
+            </span>
+          )}
           <Stepper
             value={mic.latency_ms}
             min={0}

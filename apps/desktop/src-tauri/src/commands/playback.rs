@@ -3,9 +3,31 @@ use crate::state::AppState;
 use encore_audio::{MediaPlaybackManager, PlaybackState, UiSoundKind};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, State};
 use tauri_specta::Event;
+
+/// Mics are heard only while a song or Get Ready's Preview plays (doc-34 decision 4). The two are
+/// kept apart, so a late `preview_stop` (Get Ready's cleanup can arrive after Sing has started its
+/// song) can't mute a song that is playing.
+static SONG_PLAYING: AtomicBool = AtomicBool::new(false);
+static PREVIEW_PLAYING: AtomicBool = AtomicBool::new(false);
+
+fn update_voice_mute(engine: &encore_audio::AudioEngine) {
+    let playing = SONG_PLAYING.load(Ordering::SeqCst) || PREVIEW_PLAYING.load(Ordering::SeqCst);
+    engine.set_voice_paused(!playing);
+}
+
+fn set_song_playing(engine: &encore_audio::AudioEngine, playing: bool) {
+    SONG_PLAYING.store(playing, Ordering::SeqCst);
+    update_voice_mute(engine);
+}
+
+fn set_preview_playing(engine: &encore_audio::AudioEngine, playing: bool) {
+    PREVIEW_PLAYING.store(playing, Ordering::SeqCst);
+    update_voice_mute(engine);
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct MediaSessionInfo {
@@ -82,7 +104,7 @@ pub async fn start_media_playback_inner(
     if let Some(mut old) = player_lock.take() {
         old.stop().await;
     }
-    state.audio_engine.set_voice_paused(false);
+    set_song_playing(&state.audio_engine, true);
 
     let resolved_video_path = video_path_or_url.map(|v| {
         let is_stream = v.starts_with("rtsp://")
@@ -195,7 +217,7 @@ pub async fn start_media_playback(
 #[tauri::command]
 #[specta::specta]
 pub async fn pause_media_playback(state: State<'_, AppState>) -> Result<(), AppError> {
-    state.audio_engine.set_voice_paused(true);
+    set_song_playing(&state.audio_engine, false);
     let lock = state.media_player.lock().await;
     if let Some(player) = lock.as_ref() {
         player.pause();
@@ -206,7 +228,7 @@ pub async fn pause_media_playback(state: State<'_, AppState>) -> Result<(), AppE
 #[tauri::command]
 #[specta::specta]
 pub async fn resume_media_playback(state: State<'_, AppState>) -> Result<(), AppError> {
-    state.audio_engine.set_voice_paused(false);
+    set_song_playing(&state.audio_engine, true);
     let lock = state.media_player.lock().await;
     if let Some(player) = lock.as_ref() {
         player.play();
@@ -227,7 +249,7 @@ pub async fn seek_media_playback(state: State<'_, AppState>, position_ms: f64) -
 #[tauri::command]
 #[specta::specta]
 pub async fn stop_media_playback(state: State<'_, AppState>) -> Result<(), AppError> {
-    state.audio_engine.set_voice_paused(false);
+    set_song_playing(&state.audio_engine, false);
     let mut lock = state.media_player.lock().await;
     if let Some(mut player) = lock.take() {
         player.stop().await;
@@ -274,7 +296,10 @@ pub fn preview_play(
     state
         .audio_engine
         .preview_play(backing, vocals, start_ms, key_shift, vocal_volume)
-        .map_err(|e| AppError::internal(e.to_string()))
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    // The mics are heard while the Preview plays (doc-34 decision 4).
+    set_preview_playing(&state.audio_engine, true);
+    Ok(())
 }
 
 /// True when the song has split stems (a vocal stem and an instrumental), so its guide vocal level
@@ -330,6 +355,7 @@ pub fn preview_position(state: State<'_, AppState>) -> Option<f64> {
 #[tauri::command]
 #[specta::specta]
 pub fn preview_stop(state: State<'_, AppState>) -> Result<(), AppError> {
+    set_preview_playing(&state.audio_engine, false);
     state.audio_engine.preview_stop();
     Ok(())
 }
@@ -373,6 +399,26 @@ pub async fn get_media_playback_state(state: State<'_, AppState>) -> Result<Opti
 mod tests {
     use super::resolve_song_stems;
     use std::path::PathBuf;
+
+    #[test]
+    fn a_late_preview_stop_does_not_mute_a_playing_song() {
+        let engine = encore_audio::AudioEngine::new_offline(48_000, None);
+        engine.set_voice_paused(true);
+        // Get Ready: Preview on, voices heard.
+        super::set_preview_playing(&engine, true);
+        assert!(!engine.is_voice_paused());
+        // Sing starts its song, then Get Ready's cleanup stops the Preview late.
+        super::set_song_playing(&engine, true);
+        super::set_preview_playing(&engine, false);
+        assert!(!engine.is_voice_paused(), "the song is playing, so voices stay on");
+        // Pause mutes; resume unmutes; stop mutes.
+        super::set_song_playing(&engine, false);
+        assert!(engine.is_voice_paused());
+        super::set_song_playing(&engine, true);
+        assert!(!engine.is_voice_paused());
+        super::set_song_playing(&engine, false);
+        assert!(engine.is_voice_paused(), "nothing playing, voices muted");
+    }
 
     fn song_dir(name: &str, files: &[&str]) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("encore-stems-{}-{}", name, std::process::id()));

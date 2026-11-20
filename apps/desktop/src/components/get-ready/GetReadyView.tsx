@@ -67,10 +67,10 @@ export interface GetReadyViewProps extends GetReadyData, Partial<Pick<GetReadyCa
   active?: boolean;
   /** Draw into the song stage's frame instead of a screen of its own. */
   frame?: ScreenSlots;
-  /** How loud the mics play through the speakers, 0 to 100; 0 is off. */
-  singersPct?: number;
-  /** Shows the Singers row on the card when given (prototype idea "Singers", bd-p2.36.2). */
-  onSingersChange?: (pct: number) => void;
+  /** How loud the mics play through the speakers, 0 to 100; 0 is off (doc-34). */
+  singersPct: number;
+  /** Changes how loud the mics play through the speakers (doc-34). */
+  onSingersChange: (pct: number) => void;
 }
 
 /** Imperative handle the container uses for its test and capture helpers. */
@@ -167,9 +167,9 @@ export function GetReadyCard({
   onTogglePreview: () => void;
   onFocusKey?: () => void;
   onFocusVocals?: () => void;
-  /** How loud the mics play through the speakers, 0 to 100. The row shows when onSingersChange is given. */
-  singersPct?: number;
-  onSingersChange?: (pct: number) => void;
+  /** How loud the mics play through the speakers, 0 to 100. */
+  singersPct: number;
+  onSingersChange: (pct: number) => void;
   onFocusSingers?: () => void;
 }) {
   const vocals = Math.round(guideVocalPct);
@@ -233,25 +233,23 @@ export function GetReadyCard({
               />
             </div>
           ) : null}
-          {onSingersChange ? (
-            <div
-              className={cx('encg-setting', focused === 'singers' && !adjustingSingers && 'is-focus', adjustingSingers && 'is-adjusting')}
-              {...(focused === 'singers' && !adjustingSingers ? { 'data-focus': '' } : {})}
-              onClick={() => onFocusSingers?.()}
-            >
-              <span className="encg-setting-label">Singers</span>
-              <Slider
-                label="Singers"
-                value={Math.round(singersPct ?? 0)}
-                min={0}
-                max={100}
-                step={VOCAL_STEP}
-                format={(v) => (v === 0 ? 'Off' : `${v}%`)}
-                adjusting={adjustingSingers}
-                onChange={onSingersChange}
-              />
-            </div>
-          ) : null}
+          <div
+            className={cx('encg-setting', focused === 'singers' && !adjustingSingers && 'is-focus', adjustingSingers && 'is-adjusting')}
+            {...(focused === 'singers' && !adjustingSingers ? { 'data-focus': '' } : {})}
+            onClick={() => onFocusSingers?.()}
+          >
+            <span className="encg-setting-label">Singers</span>
+            <Slider
+              label="Singers"
+              value={Math.round(singersPct)}
+              min={0}
+              max={100}
+              step={VOCAL_STEP}
+              format={(v) => (v === 0 ? 'Off' : `${v}%`)}
+              adjusting={adjustingSingers}
+              onChange={onSingersChange}
+            />
+          </div>
         </div>
         <button type="button" className={cx('enc-btn encg-preview', previewPlaying && 'is-on')} aria-pressed={previewPlaying} onClick={onTogglePreview}>
           <Glyph action="options" />
@@ -292,7 +290,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   // Focus order: the card's Key and Vocals first (above the singers), then each part's rows and its Add button, then Start.
   const order: Focus[] = [{ kind: 'key' }];
   if (props.hasVocalTrack) order.push({ kind: 'vocals' });
-  if (props.onSingersChange) order.push({ kind: 'singers' });
+  order.push({ kind: 'singers' });
   parts.forEach((_, p) => {
     slots.filter((s) => s.part_index === p).forEach((s) => order.push({ kind: 'slot', mic: s.mic_number }));
     order.push({ kind: 'add', part: p });
@@ -558,7 +556,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     if (props.hasVocalTrack) props.onGuideVocalChange(Math.max(0, Math.min(100, Math.round(pct))));
   };
   const setSingers = (pct: number) => {
-    props.onSingersChange?.(Math.max(0, Math.min(100, Math.round(pct))));
+    props.onSingersChange(Math.max(0, Math.min(100, Math.round(pct))));
   };
   const setKey = (k: number) => {
     // Clamp rather than reject, so a saved key outside the range still steps back into it.
@@ -619,7 +617,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     const soundCardColumn: Focus[] = [
       { kind: 'key' },
       ...(props.hasVocalTrack ? [{ kind: 'vocals' as const }] : []),
-      ...(props.onSingersChange ? [{ kind: 'singers' as const }] : []),
+      { kind: 'singers' as const },
       { kind: 'start' },
     ];
 
@@ -839,21 +837,27 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
       adjustingVocals={adjusting?.id === 'vocals'}
       adjustingSingers={adjusting?.id === 'singers'}
       singersPct={props.singersPct}
-      onSingersChange={props.onSingersChange ? setSingers : undefined}
+      onSingersChange={setSingers}
       onFocusSingers={() => {
-        finish();
-        setFocus({ kind: 'singers' });
+        if (adjusting?.id !== 'singers') {
+          setFocus({ kind: 'singers' });
+          begin('singers', props.singersPct ?? 0);
+        }
       }}
       onKeyChange={setKey}
       onGuideVocalChange={setVocals}
       onTogglePreview={props.onTogglePreview}
       onFocusKey={() => {
-        finish();
-        setFocus({ kind: 'key' });
+        if (adjusting?.id !== 'key') {
+          setFocus({ kind: 'key' });
+          begin('key', currentKey);
+        }
       }}
       onFocusVocals={() => {
-        finish();
-        setFocus({ kind: 'vocals' });
+        if (adjusting?.id !== 'vocals') {
+          setFocus({ kind: 'vocals' });
+          begin('vocals', props.guideVocalPct);
+        }
       }}
     />
   );
