@@ -886,6 +886,50 @@ const screens: Record<string, Screen> = {
         },
       },
       {
+        name: 'vocal-splitting-page',
+        act: async () => {
+          await tools.evalJs(`
+            if (window.__settingsOpenVocalSplitting) {
+              window.__settingsOpenVocalSplitting(true);
+            }
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'vocal-splitting-choose-model',
+        act: async () => {
+          await tools.evalJs(`
+            const rows = [...document.querySelectorAll('.vsp .enck-row')];
+            const mRow = rows.find((r) => r.querySelector('.enck-row-title')?.textContent.trim() === 'Model');
+            if (mRow) mRow.click();
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'vocal-splitting-performance',
+        act: async () => {
+          await tools.press({ keys: ['Escape'] });
+          await tools.settle();
+          await tools.evalJs(`
+            const rows = [...document.querySelectorAll('.vsp .enck-row')];
+            const pRow = rows.find((r) => r.querySelector('.enck-row-title')?.textContent.trim() === 'Performance');
+            if (pRow) pRow.click();
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'vocal-splitting-return-to-audio',
+        act: async () => {
+          await tools.press({ keys: ['Escape'] });
+          await tools.settle();
+          await tools.press({ keys: ['Escape'] });
+          await tools.settle();
+        },
+      },
+      {
         name: 'gameplay-section',
         act: async () => {
           await tools.press({ keys: ['PageDown'] });
@@ -1819,6 +1863,42 @@ E
         },
       },
       {
+        name: 'vocal-split-waiting',
+        act: async () => {
+          await tools.evalJs(`
+            window.__getReady?.closeOverlays();
+            window.__getReady?.setHasVocalTrack?.(false);
+            window.__getReady?.setVocalSplit?.({ state: 'waiting', readyInS: 180 });
+            window.__getReady?.setFocus?.('vocals');
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'vocal-split-not-queued',
+        act: async () => {
+          await tools.evalJs(`
+            window.__getReady?.closeOverlays();
+            window.__getReady?.setHasVocalTrack?.(false);
+            window.__getReady?.setVocalSplit?.({ state: 'not-queued' });
+            window.__getReady?.setFocus?.('vocals');
+          `);
+          await tools.settle();
+        },
+      },
+      {
+        name: 'vocal-split-ready',
+        act: async () => {
+          await tools.evalJs(`
+            window.__getReady?.closeOverlays();
+            window.__getReady?.setVocalSplit?.(null);
+            window.__getReady?.setHasVocalTrack?.(true);
+            window.__getReady?.setFocus?.('vocals');
+          `);
+          await tools.settle();
+        },
+      },
+      {
         name: 'sound-card-singers-adjusting',
         act: async () => {
           await tools.evalJs(`
@@ -1834,6 +1914,7 @@ E
         name: 'solo-1920x1080',
         act: async () => {
           await tools.evalJs(`
+            window.__getReady?.setVocalSplit?.(null);
             window.__getReady?.setHasVocalTrack?.(null);
             window.__getReady?.setPreviewPlaying?.(null);
             window.__getReady?.closeOverlays();

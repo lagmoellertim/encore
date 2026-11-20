@@ -35,12 +35,22 @@ const ICONS = {
   folder: 'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
   trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13',
   plug: 'M9 2v5 M15 2v5 M6 7h12v4a6 6 0 0 1-12 0z M12 17v5',
+  split: 'M3 7.5c1.5-2.5 3-2.5 4.5 0s3 2.5 4.5 0 3-2.5 4.5 0 3 2.5 4.5 0 M3 16.5c1.5-2.5 3-2.5 4.5 0s3 2.5 4.5 0 3-2.5 4.5 0 3 2.5 4.5 0',
+  gauge: 'M3.5 17.5a8.5 8.5 0 1 1 17 0 M12 17.5 16.5 10',
+  hourglass: 'M6 3h12 M6 21h12 M7 3c0 4.5 5 6 5 9s-5 4.5-5 9 M17 3c0 4.5-5 6-5 9s5 4.5 5 9',
 } as const;
 
 export type IconName = keyof typeof ICONS;
 export const iconNames = Object.keys(ICONS) as IconName[];
 
 const FILLED: Partial<Record<IconName, true>> = { pause: true, play: true };
+/** Extra filled details inside stroke icons: hub (with inherited stroke) or flat fill (no stroke). */
+const FILLED_STROKED: Partial<Record<IconName, string>> = {
+  gauge: 'M13.6 17.5a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0z',
+};
+const FILLED_FLAT: Partial<Record<IconName, string>> = {
+  hourglass: 'M9.2 7h5.6L12 10z M12 17.2l3.6 2.3H8.4z',
+};
 
 export interface IconProps {
   /** A name from the set, or a raw 24×24 path for one-offs (prefer adding it to the set). */
@@ -57,6 +67,8 @@ export interface IconProps {
 /** 24px stroke icon, 2.2px round stroke, drawn in currentColor. */
 export function Icon({ name, size = 24, filled, strokeWidth, label, className, style }: IconProps) {
   const isFilled = filled ?? !!FILLED[name as IconName];
+  const strokedAccent = !isFilled ? FILLED_STROKED[name as IconName] : undefined;
+  const flatAccent = !isFilled ? FILLED_FLAT[name as IconName] : undefined;
   return (
     <svg
       className={cx('enc-icon', className)}
@@ -74,6 +86,8 @@ export function Icon({ name, size = 24, filled, strokeWidth, label, className, s
       aria-label={label}
     >
       <path d={(ICONS as Record<string, string>)[name] || name} />
+      {strokedAccent ? <path d={strokedAccent} fill="currentColor" /> : null}
+      {flatAccent ? <path d={flatAccent} fill="currentColor" stroke="none" /> : null}
     </svg>
   );
 }

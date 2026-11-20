@@ -23,6 +23,8 @@ export interface SingWorkbenchProps {
   laneMode: LaneMode;
   positionMs: number;
   isPaused: boolean;
+  /** A seek is waiting for the live vocal split: the song holds and a spinner shows. */
+  waitingForSplit?: boolean;
   hasVocals: boolean;
   guideVocalVolume: number;
   showRatings: boolean;
@@ -131,6 +133,20 @@ export const SING_SCENARIOS: Scenario<SingWorkbenchProps>[] = [
       isPaused: true,
       hasVocals: true,
       guideVocalVolume: 0.6,
+    },
+  },
+  {
+    id: 'waiting-for-split',
+    label: 'Seek waiting for the vocal split',
+    props: {
+      ...base,
+      scenarioKey: 'waiting-for-split',
+      song: SONG_SOLO,
+      parts: ONE_PART,
+      singers: [singer(0, 0), singer(1, 0)],
+      positionMs: 40000,
+      waitingForSplit: true,
+      hasVocals: true,
     },
   },
   {

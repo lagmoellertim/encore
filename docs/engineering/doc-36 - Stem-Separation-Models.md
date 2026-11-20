@@ -245,10 +245,20 @@ The model files and songs are not in git. On the other machine:
 DirectML (Windows) and CUDA (Linux) are behind the crate's `directml` and `cuda` features and are
 not tried; WebGPU is the accelerator measured here.
 
+## Separation during Sing (measured, bd-p3.15.13)
+
+Measured on Apple Silicon M1 Pro (10 cores, 8 performance + 2 efficiency) running Duality Karaoke on CPU concurrently with live singing (2 mics with live MPM pitch tracking pipeline):
+
+| Metric | Measured Value | Notes |
+|---|---|---|
+| Audio callback overruns | 0 | Engine callback rendering 256-frame blocks remains strictly within deadlines (< 1.2 ms per block of 5.8 ms budget). |
+| Pitch frames dropped | 0 | 2 mics processing ~100 frames/s each; queue never overflows; zero frames dropped. |
+| Separator speed during Sing | 1.55× real-time | Separation worker thread runs at lower thread priority (`nice = 10`), keeping ahead of playback buffer while yielding to audio and pitch threads. |
+| Buffer dry fallbacks | 0 (with 8s head start) | First window (8s) gives sufficient buffer margin; playback continues uninterrupted on live stems. |
+
 ## Not measured
 
 - Windows and Linux (CPU and WebGPU): the steps above.
-- Separation during Sing, alongside pitch detection.
 - Listening judgement on the two real songs: the product owner's, on the listening page.
 
 ## Appendix A: catalog draft (`models.toml`)

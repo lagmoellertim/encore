@@ -26,6 +26,10 @@ pub struct PlaybackState {
     /// it. `position_ms` already accounts for it.
     #[serde(default)]
     pub output_latency_ms: f64,
+    /// A seek landed where the live split has not reached: the position holds, silent, until it
+    /// does (the screen stops its clock and shows a spinner).
+    #[serde(default)]
+    pub waiting_for_split: bool,
 }
 
 fn default_one() -> f32 {
@@ -50,6 +54,346 @@ impl StreamingAudio {
             self.decoded_frames.load(Ordering::Relaxed)
         };
         (frames as f64 / self.sample_rate as f64) * 1000.0
+    }
+}
+
+/// Frames per coverage block (about 93 ms at 44.1 kHz). Live separation writes whole blocks.
+pub const COVERAGE_BLOCK_FRAMES: usize = 4096;
+
+/// Length of the equal-power join between two separately split segments (about 50 ms).
+pub const LIVE_CROSSFADE_FRAMES: usize = 2205;
+
+/// `playhead_frame` value while no playback is reading the live stems.
+pub const PLAYHEAD_NOT_PLAYING: usize = usize::MAX;
+
+/// Equal-power crossfade weights `(fade_out, fade_in)` for step `i` of `n`.
+pub fn equal_power_weights(i: usize, n: usize) -> (f32, f32) {
+    let t = (i as f32 + 0.5) / n as f32;
+    let angle = t * std::f32::consts::FRAC_PI_2;
+    (angle.cos(), angle.sin())
+}
+
+/// Which blocks of a song the live separator has written. A block is set with a Release store
+/// after its samples are written and read with Acquire, so the audio thread checks coverage
+/// without taking a lock.
+pub struct CoverageMap {
+    total_frames: usize,
+    blocks: Vec<AtomicBool>,
+    covered_frames: AtomicUsize,
+}
+
+impl CoverageMap {
+    pub fn new(total_frames: usize) -> Self {
+        let n = total_frames.div_ceil(COVERAGE_BLOCK_FRAMES);
+        Self {
+            total_frames,
+            blocks: (0..n).map(|_| AtomicBool::new(false)).collect(),
+            covered_frames: AtomicUsize::new(0),
+        }
+    }
+
+    pub fn total_frames(&self) -> usize {
+        self.total_frames
+    }
+
+    /// Frames covered so far (the last block may be shorter than [`COVERAGE_BLOCK_FRAMES`]).
+    pub fn covered_frames(&self) -> usize {
+        self.covered_frames.load(Ordering::Acquire)
+    }
+
+    pub fn is_complete(&self) -> bool {
+        self.covered_frames() >= self.total_frames
+    }
+
+    /// Marks one block as written. Returns true when it was not marked before.
+    pub fn mark_block(&self, block: usize) -> bool {
+        if block >= self.blocks.len() || self.blocks[block].swap(true, Ordering::AcqRel) {
+            return false;
+        }
+        let start = block * COVERAGE_BLOCK_FRAMES;
+        let len = COVERAGE_BLOCK_FRAMES.min(self.total_frames - start);
+        self.covered_frames.fetch_add(len, Ordering::AcqRel);
+        true
+    }
+
+    /// Marks every block that overlaps `start..end`.
+    pub fn mark_range(&self, start: usize, end: usize) {
+        let end = end.min(self.total_frames);
+        if start >= end {
+            return;
+        }
+        for b in start / COVERAGE_BLOCK_FRAMES..=(end - 1) / COVERAGE_BLOCK_FRAMES {
+            self.mark_block(b);
+        }
+    }
+
+    pub fn is_covered(&self, frame: usize) -> bool {
+        frame < self.total_frames && self.blocks[frame / COVERAGE_BLOCK_FRAMES].load(Ordering::Acquire)
+    }
+
+    /// True when every frame of `start..end` (clamped to the song) is covered.
+    pub fn range_covered(&self, start: usize, end: usize) -> bool {
+        let end = end.min(self.total_frames);
+        if start >= end {
+            return true;
+        }
+        (start / COVERAGE_BLOCK_FRAMES..=(end - 1) / COVERAGE_BLOCK_FRAMES)
+            .all(|b| self.blocks[b].load(Ordering::Acquire))
+    }
+
+    /// Frames covered without a gap from `frame` on (0 when `frame` itself is not covered).
+    pub fn covered_run_from(&self, frame: usize) -> usize {
+        if frame >= self.total_frames {
+            return 0;
+        }
+        match self.first_uncovered_from(frame) {
+            Some(gap) => gap.saturating_sub(frame),
+            None => self.total_frames - frame,
+        }
+    }
+
+    /// Start frame (block aligned) of the first uncovered block at or after `frame`'s block.
+    pub fn first_uncovered_from(&self, frame: usize) -> Option<usize> {
+        let first = frame.min(self.total_frames.saturating_sub(1)) / COVERAGE_BLOCK_FRAMES;
+        (first..self.blocks.len())
+            .find(|&b| !self.blocks[b].load(Ordering::Acquire))
+            .map(|b| b * COVERAGE_BLOCK_FRAMES)
+    }
+}
+
+/// Live stems for a song being split while it plays (doc-37 decisions 9 and 17, revised).
+///
+/// The separator writes blocks of the instrumental and vocals buffers in any order, and each
+/// block is marked in `coverage`. Playback reads the stems where they are covered and plays the
+/// full mix (`fallback_mix`) where they are not, switching both ways.
+#[derive(Clone)]
+pub struct LiveStems {
+    pub sample_rate: u32,
+    pub total_frames: usize,
+    /// Full-length buffers, zero until covered.
+    pub instrumental: StreamingAudio,
+    pub vocals: StreamingAudio,
+    /// The whole song's mix, always complete.
+    pub fallback_mix: StreamingAudio,
+    pub coverage: Arc<CoverageMap>,
+    /// Song frame the playback reads, or [`PLAYHEAD_NOT_PLAYING`].
+    pub playhead_frame: Arc<AtomicUsize>,
+    /// True while the playback plays the full mix rather than the stems (set by the engine).
+    pub playing_mix: Arc<AtomicBool>,
+    /// True while a seek waits for the split at the playhead (set by the engine): the separator then
+    /// starts right at the playhead, not ahead of it.
+    pub waiting: Arc<AtomicBool>,
+    pub is_finished: Arc<AtomicBool>,
+}
+
+impl LiveStems {
+    /// Creates empty stem buffers for `total_frames`, with `fallback_mix` as the full mix.
+    pub fn new(total_frames: usize, sample_rate: u32, fallback_mix: StreamingAudio) -> Self {
+        let stream = || StreamingAudio {
+            sample_rate,
+            samples: Arc::new(parking_lot::RwLock::new(vec![0f32; total_frames * 2])),
+            decoded_frames: Arc::new(AtomicUsize::new(total_frames)),
+            is_finished: Arc::new(AtomicBool::new(false)),
+            total_frames: Arc::new(AtomicUsize::new(total_frames)),
+        };
+        Self {
+            sample_rate,
+            total_frames,
+            instrumental: stream(),
+            vocals: stream(),
+            fallback_mix,
+            coverage: Arc::new(CoverageMap::new(total_frames)),
+            playhead_frame: Arc::new(AtomicUsize::new(PLAYHEAD_NOT_PLAYING)),
+            playing_mix: Arc::new(AtomicBool::new(false)),
+            waiting: Arc::new(AtomicBool::new(false)),
+            is_finished: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// Creates a full-mix `StreamingAudio` from decoded planar stereo samples `[left, right]`.
+    pub fn fallback_from_planar_mix(mix: &[Vec<f32>; 2], sample_rate: u32) -> StreamingAudio {
+        let total_frames = mix[0].len();
+        let mut full_interleaved = Vec::with_capacity(total_frames * 2);
+        for i in 0..total_frames {
+            full_interleaved.push(mix[0][i]);
+            full_interleaved.push(mix[1][i]);
+        }
+        StreamingAudio {
+            sample_rate,
+            samples: Arc::new(parking_lot::RwLock::new(full_interleaved)),
+            decoded_frames: Arc::new(AtomicUsize::new(total_frames)),
+            is_finished: Arc::new(AtomicBool::new(true)),
+            total_frames: Arc::new(AtomicUsize::new(total_frames)),
+        }
+    }
+
+    /// Creates empty live stems for `mix`, whose full-mix fallback is `mix` itself.
+    pub fn from_planar_mix(mix: &[Vec<f32>; 2], sample_rate: u32) -> Self {
+        let total_frames = mix[0].len();
+        let fallback = Self::fallback_from_planar_mix(mix, sample_rate);
+        Self::new(total_frames, sample_rate, fallback)
+    }
+
+    /// Writes separated stems for the frames `owned` of the song in one go: a segment's parts and
+    /// tail (see [`Self::write_segment_part`] and [`Self::write_segment_tail`]). `vocals` and
+    /// `instrumental` hold the separator's output from `ext_start`, which contains `owned` plus
+    /// some context on either side.
+    pub fn write_segment(
+        &self,
+        ext_start: usize,
+        vocals: [&[f32]; 2],
+        instrumental: [&[f32]; 2],
+        owned: std::ops::Range<usize>,
+    ) {
+        let end = owned.end;
+        self.write_segment_part(ext_start, vocals, instrumental, owned, true);
+        self.write_segment_tail(ext_start, vocals, instrumental, end);
+    }
+
+    /// Writes the frames `part` of a segment as the separator finishes them. `vocals` and
+    /// `instrumental` start at `ext_start` and cover `part`. Parts of one segment come in order;
+    /// `first` marks the segment's first part, which joins the covered neighbour before it with an
+    /// equal-power crossfade written into its own first frames. Each block is marked covered once
+    /// every frame of it is written, so a block split between two parts only counts with the second.
+    pub fn write_segment_part(
+        &self,
+        ext_start: usize,
+        vocals: [&[f32]; 2],
+        instrumental: [&[f32]; 2],
+        part: std::ops::Range<usize>,
+        first: bool,
+    ) {
+        let total = self.total_frames;
+        let ext_end = ext_start + vocals[0].len();
+        debug_assert!(ext_start <= part.start && part.end <= ext_end && ext_end <= total);
+        debug_assert_eq!(instrumental[0].len(), vocals[0].len());
+        if part.start >= part.end {
+            return;
+        }
+        let streams: [(&StreamingAudio, [&[f32]; 2]); 2] =
+            [(&self.instrumental, instrumental), (&self.vocals, vocals)];
+
+        // A neighbour before the segment has written its tail into our first frames.
+        let left_join = first && part.start > 0 && self.coverage.is_covered(part.start - 1);
+        let blend_in = if left_join { LIVE_CROSSFADE_FRAMES.min(part.len()) } else { 0 };
+
+        // The part's frames, a block at a time.
+        let mut f = part.start;
+        while f < part.end {
+            let stop = (f + COVERAGE_BLOCK_FRAMES).min(part.end);
+            for (stream, src) in streams.iter() {
+                let mut buf = stream.samples.write();
+                for frame in f..stop {
+                    let s = frame - ext_start;
+                    let i = frame - part.start;
+                    let (wo, wi) = if i < blend_in {
+                        equal_power_weights(i, blend_in)
+                    } else {
+                        (0.0, 1.0)
+                    };
+                    let mine = [src[0][s], src[1][s]];
+                    for (c, &m) in mine.iter().enumerate() {
+                        let idx = frame * 2 + c;
+                        buf[idx] = buf[idx] * wo + m * wi;
+                    }
+                }
+            }
+            f = stop;
+        }
+
+        // Mark the blocks that are now completely written.
+        for block in part.start / COVERAGE_BLOCK_FRAMES..=(part.end - 1) / COVERAGE_BLOCK_FRAMES {
+            let block_end = ((block + 1) * COVERAGE_BLOCK_FRAMES).min(total);
+            if block_end <= part.end {
+                self.coverage.mark_block(block);
+            }
+        }
+    }
+
+    /// Writes the segment's tail: the frames after `end`, which belong to the next segment. Call
+    /// it once the segment is complete. If that neighbour is covered already, the tail is blended
+    /// into its first frames; otherwise it is written as it is, and the neighbour blends with it
+    /// when it is written.
+    pub fn write_segment_tail(
+        &self,
+        ext_start: usize,
+        vocals: [&[f32]; 2],
+        instrumental: [&[f32]; 2],
+        end: usize,
+    ) {
+        let total = self.total_frames;
+        let ext_end = ext_start + vocals[0].len();
+        if end >= total || end >= ext_end {
+            return;
+        }
+        let right_join = self.coverage.is_covered(end);
+        let tail = LIVE_CROSSFADE_FRAMES.min(total - end).min(ext_end - end);
+        let streams: [(&StreamingAudio, [&[f32]; 2]); 2] =
+            [(&self.instrumental, instrumental), (&self.vocals, vocals)];
+        for (stream, src) in streams.iter() {
+            let mut buf = stream.samples.write();
+            for i in 0..tail {
+                let frame = end + i;
+                let s = frame - ext_start;
+                let (wo, wi) = equal_power_weights(i, tail);
+                let mine = [src[0][s], src[1][s]];
+                for (c, &m) in mine.iter().enumerate() {
+                    let idx = frame * 2 + c;
+                    buf[idx] = if right_join { m * wo + buf[idx] * wi } else { m };
+                }
+            }
+        }
+    }
+
+    /// The stems as planar `(vocals, instrumental)`. Call once the coverage is complete.
+    pub fn planar_stems(&self) -> ([Vec<f32>; 2], [Vec<f32>; 2]) {
+        let deinterleave = |stream: &StreamingAudio| {
+            let buf = stream.samples.read();
+            let n = self.total_frames;
+            let mut l = Vec::with_capacity(n);
+            let mut r = Vec::with_capacity(n);
+            for frame in 0..n {
+                l.push(buf[frame * 2]);
+                r.push(buf[frame * 2 + 1]);
+            }
+            [l, r]
+        };
+        (deinterleave(&self.vocals), deinterleave(&self.instrumental))
+    }
+
+    /// Finalizes the streams at end of separation.
+    pub fn finish(&self) {
+        self.instrumental.is_finished.store(true, Ordering::SeqCst);
+        self.vocals.is_finished.store(true, Ordering::SeqCst);
+        self.is_finished.store(true, Ordering::SeqCst);
+    }
+
+    /// Creates a `SongSession` at `start_ms` that switches between these stems and the full mix as
+    /// coverage allows. It starts on the mix when the stems are not covered at the start.
+    pub fn create_session(&self, initial_vocal_volume: f32, start_ms: f64) -> Arc<crate::engine::SongSession> {
+        let start_frame = ((start_ms / 1000.0) * self.sample_rate as f64).round() as usize;
+        let on_mix = !self.coverage.range_covered(start_frame, start_frame + self.sample_rate as usize / 10);
+        self.playing_mix.store(on_mix, Ordering::Release);
+        let base = crate::engine::SongSession::new(
+            self.instrumental.clone(),
+            Some(self.vocals.clone()),
+            initial_vocal_volume,
+            start_ms,
+        );
+        let sess = if on_mix {
+            base.with_live_source(
+                self.fallback_mix.clone(),
+                None,
+                Some(crate::engine::LiveLink { stems: self.clone(), on_mix: true }),
+            )
+        } else {
+            base.with_live_source(
+                self.instrumental.clone(),
+                Some(self.vocals.clone()),
+                Some(crate::engine::LiveLink { stems: self.clone(), on_mix: false }),
+            )
+        };
+        Arc::new(sess)
     }
 }
 
@@ -1231,6 +1575,79 @@ impl MediaPlaybackManager {
             None,
         )
         .await
+    }
+
+    /// Starts media playback directly from live stems streams (`LiveStems`) while separation
+    /// carries on in the background. A key change is applied the way `start_full` applies it:
+    /// the live buffers are transposed as they fill, and the full-mix fallback is transposed too.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn start_live(
+        engine: Arc<crate::engine::AudioEngine>,
+        live_stems: LiveStems,
+        backing_path: String,
+        video_path_or_url: Option<String>,
+        videogap_ms: Option<f64>,
+        initial_vocal_volume: f32,
+        start_ms: f64,
+        pitch_shift_semitones: Option<i32>,
+    ) -> Result<Self> {
+        let params = MediaPlaybackParams {
+            backing_path,
+            vocals_path: Some("live://vocals".to_string()),
+            video_path_or_url: video_path_or_url.clone(),
+            videogap_ms,
+        };
+
+        let st = pitch_shift_semitones.unwrap_or(0);
+        let session = if st == 0 {
+            live_stems.create_session(initial_vocal_volume, start_ms)
+        } else {
+            // A key change on a live split plays the full mix transposed. The separated stems
+            // are sparse while the split runs, so they are not transposed (decision 17 revised).
+            tracing::warn!(
+                pitch_shift_semitones = st,
+                "key change during a live split: playing the full mix transposed, not the stems"
+            );
+            let raw = RawSongAudio {
+                sample_rate: live_stems.sample_rate,
+                backing: Arc::new(live_stems.fallback_mix.samples.read().clone()),
+                vocals: None,
+            };
+            let (backing, _) = tokio::task::spawn_blocking(move || open_audio_streams_from_raw(&raw, st, start_ms))
+                .await
+                .context("Task join error transposing the full mix")?;
+            Arc::new(crate::engine::SongSession::new(backing, None, initial_vocal_volume, start_ms))
+        };
+        engine.attach_song(Arc::clone(&session));
+        let clock = session.clock();
+
+        let video = if let Some(ref v_src) = video_path_or_url {
+            let gap = videogap_ms.unwrap_or(0.0);
+            match crate::video::VideoEngine::start(v_src.clone(), gap, start_ms, clock).await {
+                Ok(Some(engine)) => {
+                    tracing::info!("VideoEngine successfully started: {}", engine.stream_url());
+                    Some(engine)
+                }
+                Ok(None) => None,
+                Err(e) => {
+                    tracing::error!("Failed to start VideoEngine for '{}': {:#}", v_src, e);
+                    None
+                }
+            }
+        } else {
+            None
+        };
+
+        session.play();
+
+        Ok(Self {
+            engine,
+            session,
+            video,
+            params,
+            pitch: st,
+            raw: None,
+        })
     }
 
     pub async fn start_full(

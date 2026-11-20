@@ -91,6 +91,13 @@ pub fn resample_hermite(input: &[f32], in_rate: u32, out_rate: u32) -> Vec<f32> 
 
 pub const LIMITER_LOOKAHEAD_SECS: f64 = 0.0015;
 pub const LIMITER_CEILING: f32 = 0.891; // -1 dBFS
+/// Fixed trim on every song and preview before the master. Modern masters decode to peaks of 1.5
+/// to 1.8 and sit at about -9 to -10 LUFS (measured on three Chainsmokers songs). Untrimmed, a third
+/// of all 10 ms blocks were over the ceiling by up to 5 dB, which kept the 1.5 ms limiter pumping the
+/// whole song. At 0.85 (-1.4 dB) the songs play at about -11 LUFS, the level of a streaming
+/// service's "loud" setting, and the limiter touches about 16% of the blocks, by about 1 dB on
+/// average (3.6 dB at worst), as a safety net. Lower it for less limiting, raise it for more level.
+pub const MUSIC_HEADROOM: f32 = 0.85;
 pub const LIMITER_RELEASE_SECS: f32 = 0.080;
 pub const MAX_LOOKAHEAD_FRAMES: usize = 288; // 1.5 ms at 192 kHz
 
@@ -315,15 +322,16 @@ pub fn volume_to_gain(volume: f32) -> f32 {
     volume.clamp(0.0, 1.0).powi(3)
 }
 
-/// Maximum linear voice bus gain: 0 dB, the voice at the song's level (doc-34 decision 6).
-/// Was +12 dB; capped 2026-11-20 when the howl protection was removed (bd-p2.36.14 rebuilds it and
-/// may raise this again).
-pub const VOICE_MAX_GAIN: f32 = 1.0;
+/// Maximum linear voice bus gain: +6 dB. It was 0 dB (the voice at the song's level), but real
+/// masters are much louder than a mic, so a quiet singer could not be heard even at 100%. Raised
+/// 2026-11-20 together with the voice leveler and 5 dB of music headroom (bd-p3.15); the leveler
+/// only boosts while the singer sings, so the extra gain is not spent on noise or feedback.
+pub const VOICE_MAX_GAIN: f32 = 2.0;
 
 /// Maps a voice volume slider setting (0..=1) to linear voice bus gain (doc-34 decision 6).
 ///
 /// The voice gain is `VOICE_MAX_GAIN * voice_volume^3`, the same taper as the music volume.
-/// 100% (1.0) is 0 dB (gain 1.0), 50% (0.5) is −18 dB (gain 0.125), and 0% is silent (0.0).
+/// 100% (1.0) is +6 dB (gain 2.0), 50% (0.5) is −12 dB (gain 0.25), and 0% is silent (0.0).
 #[inline]
 pub fn voice_volume_to_gain(volume: f32) -> f32 {
     let v = volume.clamp(0.0, 1.0);
@@ -496,19 +504,19 @@ mod tests {
     }
 
     #[test]
-    fn voice_volume_to_gain_tops_out_at_0_db_with_cubic_taper() {
+    fn voice_volume_to_gain_tops_out_at_6_db_with_cubic_taper() {
         assert_eq!(voice_volume_to_gain(0.0), 0.0);
         assert_eq!(voice_volume_to_gain(-0.5), 0.0);
         assert_eq!(voice_volume_to_gain(1.5), VOICE_MAX_GAIN);
 
-        // 100% is 0 dB (gain 1.0)
-        assert_eq!(voice_volume_to_gain(1.0), 1.0);
+        // 100% is +6 dB (gain 2.0)
+        assert_eq!(voice_volume_to_gain(1.0), 2.0);
 
-        // 50% is -18 dB (gain 0.125)
+        // 50% is -12 dB (gain 0.25)
         let g50 = voice_volume_to_gain(0.5);
-        assert_eq!(g50, 0.125);
+        assert_eq!(g50, 0.25);
         let db50 = 20.0 * g50.log10();
-        assert!((db50 - -18.06).abs() < 0.01, "expected -18.06 dB, got {db50:.3} dB");
+        assert!((db50 - -12.04).abs() < 0.01, "expected -12.04 dB, got {db50:.3} dB");
 
         // 0% is silent
         assert_eq!(voice_volume_to_gain(0.0), 0.0);

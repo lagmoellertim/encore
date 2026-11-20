@@ -66,6 +66,7 @@ export function SingApproved(props: SingWorkbenchProps) {
         showRatings={showRatings}
         keyShift={0}
         isPaused={paused}
+        waitingForSplit={props.waitingForSplit}
         autoPauseState={null}
         countUntilMs={null}
         hasVocals={hasVocals}

@@ -48,6 +48,17 @@ pub async fn settings_update(
         .update_settings(&patch)
         .map_err(|e| AppError::internal(e.to_string()))?;
 
+    if patch.stems_model.is_some()
+        || patch.stems_mode.is_some()
+        || patch.stems_live.is_some()
+        || patch.stems_pause_on_battery.is_some()
+        || patch.stems_run_on.is_some()
+        || patch.stems_speed.is_some()
+    {
+        state.stems_service.notify_settings_changed();
+        state.stems_controller.notify_changed();
+    }
+
     let _ = updated.emit(&app);
 
     Ok(updated)

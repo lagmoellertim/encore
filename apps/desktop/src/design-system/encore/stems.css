@@ -1,0 +1,47 @@
+/* Encore's parts for vocal splitting (stems.tsx, doc-37). Px at 1920×1080, Encore tokens only. */
+
+/* FitMeter: four-step level meter and a word for how well a model runs on this computer. */
+.enck-fit { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600; white-space: nowrap; color: var(--enc-text-2); }
+.enck-fit.is-fast, .enck-fit.is-ok { color: var(--enc-text); }
+.enck-fit-bars { display: inline-flex; align-items: center; gap: 3px; }
+.enck-fit-bars i { display: block; width: 10px; height: 8px; border-radius: 2px; background: currentColor; opacity: 0.25; }
+.enck-fit-bars i.is-on { opacity: 1; }
+
+/* ModelChip: subtitle-sized chip with a 16 px icon (quality, computer needs). */
+.enck-model-chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: var(--enc-r-pill); background: var(--enc-raised-2); font-size: inherit; font-weight: 600; color: var(--enc-text-2); white-space: nowrap; }
+.enck-model-chip svg { flex: none; color: var(--enc-text); }
+
+/* SplitStatus: what vocal splitting is doing right now, progress bar + percentage, and library count. */
+.enck-split-status { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 0 0 16px; padding: 16px 20px; border-radius: var(--enc-r-m); background: var(--enc-raised); font-size: 20px; color: var(--enc-text-2); }
+.enck-split-status b { color: var(--enc-text); font-weight: 700; }
+.enck-split-status-icon { display: inline-flex; color: var(--enc-text-3); }
+.enck-split-status.is-running .enck-split-status-icon { color: var(--enc-text); }
+.enck-split-status-main { flex: none; }
+.enck-split-bar { flex: 1; max-width: 280px; height: 8px; border-radius: 4px; background: var(--enc-raised-2); overflow: hidden; }
+.enck-split-bar i { display: block; height: 100%; border-radius: 4px; background: var(--enc-ivory); }
+.enck-split-pct { font-family: var(--enc-display); font-size: 22px; font-variant-numeric: tabular-nums; min-width: 56px; text-align: right; }
+.enck-split-library { margin-left: auto; color: var(--enc-text-3); }
+
+/* SuggestionDialog: speed-test suggestion or two-way question with optional rating, changes list and notice. */
+.enck-dialog.enck-suggestion { width: 820px; gap: 24px; }
+.enck-suggestion-title { margin: 0; font-family: var(--enc-display); font-size: 34px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.enck-suggestion-rating { display: flex; align-items: center; gap: 16px; margin-top: -12px; padding: 14px 20px; border-radius: var(--enc-r-m); background: var(--enc-raised-2); font-size: 21px; color: var(--enc-text-2); }
+.enck-suggestion-rating .enck-fit { font-size: 22px; font-weight: 700; }
+.enck-suggestion .enck-suggestion-line { font-family: var(--enc-body); font-size: 22px; font-weight: 500; line-height: 1.45; color: var(--enc-text); letter-spacing: 0; }
+.enck-suggestion-changes { margin: -8px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.enck-suggestion-changes > div { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding: 14px 20px; border-radius: var(--enc-r-m); background: var(--enc-raised-2); font-size: 22px; }
+.enck-suggestion-changes dt { display: flex; flex-direction: column; gap: 4px; color: var(--enc-text-2); }
+.enck-suggestion-changes dd { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-weight: 700; white-space: nowrap; }
+.enck-suggestion-why { font-size: 20px; line-height: 1.35; color: var(--enc-text-3); }
+.enck-suggestion-from { color: var(--enc-text-3); font-weight: 600; }
+.enck-suggestion .enck-suggestion-notice { margin: 4px 0 12px; font-size: 20px; line-height: 1.4; }
+.enck-suggestion .enck-suggestion-notice * { font-size: 20px; line-height: 1.4; }
+
+/* Get Ready Vocals row pills (on the song card, drawn in currentColor). */
+.enck-time-pill { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 3px 14px 3px 10px; white-space: nowrap; border-radius: var(--enc-r-pill); box-shadow: inset 0 0 0 2px currentColor; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.enck-time-pill.is-pending { padding: 3px 12px; }
+.enck-time-pill-spin { width: 20px; height: 20px; margin: 3px 0; flex: none; border-radius: 50%; border: 3px solid currentColor; border-right-color: transparent; animation: enck-time-spin 0.9s linear infinite; }
+@keyframes enck-time-spin { to { transform: rotate(360deg); } }
+.enc-reduce-motion .enck-time-pill-spin { animation: none; }
+@media (prefers-reduced-motion: reduce) { .enck-time-pill-spin { animation: none; } }
+.enck-action-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px; white-space: nowrap; border-radius: var(--enc-r-pill); box-shadow: inset 0 0 0 2px currentColor; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; color: inherit; }

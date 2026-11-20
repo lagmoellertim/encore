@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useLayoutEffect, useMemo } from 'react';
 import { useShell } from '../../shell/ShellContext';
 import type { Song, SongSummary, ActiveSinger, SingSlotConfig } from '../../types';
 import {
@@ -13,6 +13,9 @@ import {
   namesAdd,
   getMediaUrlSync,
   songHasGuideVocal,
+  stemsSplitSong,
+  stemsSongState,
+  listenStemsSongChanged,
 } from '../../services/api';
 import {
   events,
@@ -20,14 +23,25 @@ import {
   type GetReadySlot,
   type Difficulty,
   type Mic,
+  type SongStemsState,
 } from '../../ipc/bindings';
 import { useSettings } from '../../hooks/useSettings';
 import { createSource } from '../../lib/source';
 import { getPartLabel } from './partLabel';
 import { useGetReadyPreview } from './useGetReadyPreview';
-import { GetReadyView, type GetReadyViewHandle } from './GetReadyView';
+import { GetReadyView, type GetReadyViewHandle, type VocalSplitState } from './GetReadyView';
 import type { ScreenSlots } from '../../design-system/encore';
 import { gameSound } from '../../audio/gameAudio';
+
+function toVocalSplit(state: SongStemsState): VocalSplitState | undefined {
+  if (state.state === 'waiting') {
+    return { state: 'waiting', readyInS: state.ready_in_s };
+  }
+  if (state.state === 'not_queued') {
+    return { state: 'not-queued' };
+  }
+  return undefined;
+}
 
 
 /** Used when the name list is empty or cannot be read. */
@@ -98,56 +112,182 @@ export function GetReadyScreen({
     setSlots([]);
   }, [songId, propSummary, propSong]);
 
-  // 2. Load song details if needed
+  // Settings for guide vocal volume and stems mode
+  const { settings, updateSettings } = useSettings();
+  const guideVocalVolume = settings.guide_vocal_volume ?? 0.5;
+  const guideVocalPct = Math.round(guideVocalVolume * 100);
+
+  const [hasVocalTrackOverride, setHasVocalTrackOverride] = useState<boolean | null>(null);
+  const [baseHasVocalTrack, setBaseHasVocalTrack] = useState(false);
+  const effectiveHasVocalTrack = hasVocalTrackOverride ?? baseHasVocalTrack;
+
+  // Vocal splitting state for the Vocals row while a song has no guide vocal yet (doc-37)
+  const [vocalSplit, setVocalSplit] = useState<VocalSplitState | undefined>(undefined);
+  const [vocalSplitOverride, setVocalSplitOverride] = useState<VocalSplitState | null | undefined>(undefined);
+  // Rust re-estimates the wait only when a chunk is split (every few seconds), so the pill counts
+  // down to a ready time in between. A later estimate moves that time; a small move later is
+  // ignored so the pill doesn't jump back up. Once the time is up and the song still isn't
+  // ready, the pill turns into a spinner (readyInS 0) until it is.
+  const splitReadyAtRef = useRef(0);
+  const splitReadyAt = useMemo(() => {
+    if (vocalSplit?.state !== 'waiting') {
+      splitReadyAtRef.current = 0;
+      return 0;
+    }
+    const proposed = Date.now() + vocalSplit.readyInS * 1000;
+    const current = splitReadyAtRef.current;
+    // The pill only counts down. A later estimate that is sooner moves the time; one that is
+    // later is ignored unless it's a big change (at least 15 s and at least half the new wait,
+    // e.g. the song now waits behind another split). Running out first shows the spinner.
+    const later = proposed - current;
+    const keep = current > 0 && later > 0 && (later < 15000 || later < (proposed - Date.now()) / 2);
+    splitReadyAtRef.current = keep ? current : proposed;
+    return splitReadyAtRef.current;
+  }, [vocalSplit]);
+  const [splitNow, setSplitNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!splitReadyAt) return;
+    setSplitNow(Date.now());
+    const id = window.setInterval(() => setSplitNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [splitReadyAt]);
+  const countedVocalSplit: VocalSplitState | undefined =
+    vocalSplit?.state === 'waiting'
+      ? { state: 'waiting', readyInS: Math.max(0, Math.ceil((splitReadyAt - Math.max(splitNow, Date.now() - 1000)) / 1000)) }
+      : vocalSplit;
+  const effectiveVocalSplit = vocalSplitOverride !== undefined ? (vocalSplitOverride ?? undefined) : countedVocalSplit;
+
+  // 2. Load song details helper
+  const reloadSong = useCallback(async (targetSongId: string = songId) => {
+    try {
+      const detail = await getLibrarySong(targetSongId);
+      if (!detail) return;
+      const s = detail.song;
+      const sum: SongSummary = {
+        id: s.id,
+        path: s.txt_path,
+        title: s.title,
+        artist: s.artist,
+        bpm: 120,
+        duration_ms: s.duration_ms,
+        cover: s.cover_path,
+        video: s.video_path,
+        mp3: s.audio_path,
+        vocals: null,
+        preview_mp3: null,
+        preview_start_ms: s.preview_start_ms,
+        genre: s.genre,
+        year: s.year,
+        language: s.language,
+        edition: s.edition,
+        has_video: s.has_video,
+        note_count: 0,
+        has_golden_notes: s.has_golden,
+        is_duet: s.is_duet,
+        p1_name: s.p1_name,
+        p2_name: s.p2_name,
+        is_favorite: detail.is_favorite,
+        broken_reason: s.broken_reason,
+        screen_color: s.screen_color,
+      };
+      setSummary(sum);
+      if (s.stems_by) {
+        setBaseHasVocalTrack(true);
+      }
+      const fullSong = await loadSongDetails(s.txt_path).catch(() => null);
+      if (fullSong) {
+        setSong(fullSong);
+        if (fullSong.header?.vocals) {
+          setSummary((prev) => (prev ? { ...prev, vocals: fullSong.header.vocals } : prev));
+        }
+        if (fullSong.header?.vocals && fullSong.header?.instrumental) {
+          const has = await songHasGuideVocal(s.audio_path, fullSong.header.vocals, fullSong.header.instrumental);
+          setBaseHasVocalTrack(has);
+        } else if (s.stems_by) {
+          setBaseHasVocalTrack(true);
+        }
+      }
+    } catch (err) {
+      console.warn('reloadSong error:', err);
+    }
+  }, [songId]);
+
   useEffect(() => {
     let active = true;
     if (!song || !summary || summary.id !== songId) {
-      getLibrarySong(songId)
-        .then(async (detail) => {
-          if (!active || !detail) return;
-          const s = detail.song;
-          const sum: SongSummary = {
-            id: s.id,
-            path: s.txt_path,
-            title: s.title,
-            artist: s.artist,
-            bpm: 120,
-            duration_ms: s.duration_ms,
-            cover: s.cover_path,
-            video: s.video_path,
-            mp3: s.audio_path,
-            vocals: null,
-            preview_mp3: null,
-            preview_start_ms: s.preview_start_ms,
-            genre: s.genre,
-            year: s.year,
-            language: s.language,
-            edition: s.edition,
-            has_video: s.has_video,
-            note_count: 0,
-            has_golden_notes: s.has_golden,
-            is_duet: s.is_duet,
-            p1_name: s.p1_name,
-            p2_name: s.p2_name,
-            is_favorite: detail.is_favorite,
-            broken_reason: s.broken_reason,
-            screen_color: s.screen_color,
-          };
-          setSummary(sum);
-          const fullSong = await loadSongDetails(s.txt_path).catch(() => null);
-          if (active && fullSong) {
-            setSong(fullSong);
-            if (fullSong.header?.vocals) {
-              setSummary((prev) => (prev ? { ...prev, vocals: fullSong.header.vocals } : prev));
-            }
-          }
-        })
-        .catch(console.warn);
+      reloadSong(songId);
     }
     return () => {
       active = false;
     };
-  }, [songId]);
+  }, [songId, reloadSong]);
+
+  // Vocal splitting state & queue integration (doc-37)
+  const stemsMode = settings.stems_mode ?? 'picked_and_new';
+  useEffect(() => {
+    let active = true;
+
+    if (stemsMode === 'off') {
+      // Split automatically is Off: opening a song doesn't queue it. A song already queued by hand
+      // (Split vocals) goes first, though, as the song on Get Ready (doc-37 Data from Rust: Queue).
+      stemsSongState(songId)
+        .then((state) => (state.state === 'waiting' ? stemsSplitSong(songId) : state))
+        .then((state) => {
+          if (!active) return;
+          if (state.state === 'ready') {
+            setBaseHasVocalTrack(true);
+            setVocalSplit(undefined);
+            reloadSong(songId);
+          } else {
+            setVocalSplit(toVocalSplit(state));
+          }
+        })
+        .catch(console.warn);
+    } else {
+      stemsSplitSong(songId)
+        .then((state) => {
+          if (!active) return;
+          if (state.state === 'ready') {
+            setBaseHasVocalTrack(true);
+            setVocalSplit(undefined);
+            reloadSong(songId);
+          } else {
+            setVocalSplit(toVocalSplit(state));
+          }
+        })
+        .catch(console.warn);
+    }
+
+    const unlistenPromise = listenStemsSongChanged((ev) => {
+      if (!active || ev.songId !== songId) return;
+      if (ev.state.state === 'ready') {
+        setBaseHasVocalTrack(true);
+        setVocalSplit(undefined);
+        reloadSong(songId);
+      } else {
+        setVocalSplit(toVocalSplit(ev.state));
+      }
+    });
+
+    return () => {
+      active = false;
+      unlistenPromise.then((fn) => fn()).catch(console.warn);
+    };
+  }, [songId, stemsMode, reloadSong]);
+
+  const handleSplitVocals = useCallback(() => {
+    stemsSplitSong(songId)
+      .then((state) => {
+        if (state.state === 'ready') {
+          setBaseHasVocalTrack(true);
+          setVocalSplit(undefined);
+          reloadSong(songId);
+        } else {
+          setVocalSplit(toVocalSplit(state));
+        }
+      })
+      .catch(console.warn);
+  }, [songId, reloadSong]);
 
   const isCustomizedRef = useRef(false);
 
@@ -271,11 +411,6 @@ export function GetReadyScreen({
     setupSave(newSlots).catch(console.warn);
   }, []);
 
-  // 6. Settings for guide vocal and singers volume
-  const { settings, updateSettings } = useSettings();
-  const guideVocalVolume = settings.guide_vocal_volume ?? 0.5;
-  const guideVocalPct = Math.round(guideVocalVolume * 100);
-
   const handleGuideVocalChange = useCallback(
     (nextPct: number) => {
       const vol = Math.max(0, Math.min(1, nextPct / 100));
@@ -302,10 +437,12 @@ export function GetReadyScreen({
 
   // The Vocals setting shows only for a song with split stems (a vocal stem and an instrumental):
   // with the full mix alone the guide vocal can't change. Rust decides, by the same rule as Sing.
-  const [hasVocalTrackOverride, setHasVocalTrackOverride] = useState<boolean | null>(null);
-  const [baseHasVocalTrack, setBaseHasVocalTrack] = useState(false);
   useEffect(() => {
     setBaseHasVocalTrack(false);
+    setVocalSplit(undefined);
+  }, [songId]);
+
+  useEffect(() => {
     if (!audioPath || !vocalsPath) return;
     let active = true;
     songHasGuideVocal(audioPath, vocalsPath, instrumentalPath)
@@ -317,7 +454,6 @@ export function GetReadyScreen({
       active = false;
     };
   }, [audioPath, vocalsPath, instrumentalPath]);
-  const effectiveHasVocalTrack = hasVocalTrackOverride ?? baseHasVocalTrack;
   const previewStartMs = summary?.preview_start_ms ?? song?.header?.preview;
   const durationMs = summary?.duration_ms || song?.total_duration_ms;
 
@@ -521,6 +657,9 @@ export function GetReadyScreen({
       setHasVocalTrack: (val: boolean | null) => {
         setHasVocalTrackOverride(val);
       },
+      setVocalSplit: (val: VocalSplitState | null | undefined) => {
+        setVocalSplitOverride(val);
+      },
       setFocus: (id: string) => view()?.setFocus(id),
       setParts: (p: any) => {
         setParts(p);
@@ -551,6 +690,7 @@ export function GetReadyScreen({
       guideVocalPct={guideVocalPct}
       singersPct={singersPct}
       hasVocalTrack={effectiveHasVocalTrack}
+      vocalSplit={effectiveVocalSplit}
       previewPlaying={effectivePreviewPlaying}
       reduceMotion={settings.reduce_motion}
       levels={levelsSource}
@@ -559,6 +699,7 @@ export function GetReadyScreen({
       onStart={handleStart}
       onKeyChange={setCurrentKey}
       onGuideVocalChange={handleGuideVocalChange}
+      onSplitVocals={handleSplitVocals}
       onSingersChange={handleSingersChange}
       onTogglePreview={togglePreview}
       onStopPreview={stopPreview}

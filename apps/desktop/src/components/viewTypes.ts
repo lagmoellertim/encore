@@ -128,6 +128,12 @@ export type PadDeviceInfo = {
 
 export type PadFamily = "xbox" | "playstation" | "nintendo" | "steam" | "generic";
 
+export type StemsMode = "off" | "picked_and_new" | "all";
+
+export type StemsRunOn = "best" | "processor" | "graphics_card" | "ai_accelerator";
+
+export type StemsSpeed = "slow" | "balanced" | "fast";
+
 export type SettingsPatch = {
 	video_default: boolean | null,
 	reduce_motion: boolean | null,
@@ -139,6 +145,12 @@ export type SettingsPatch = {
 	guide_vocal_volume: number | null,
 	lane_mode: LaneMode | null,
 	window_mode: WindowMode | null,
+	stems_model: string | null,
+	stems_mode: StemsMode | null,
+	stems_live: boolean | null,
+	stems_pause_on_battery: boolean | null,
+	stems_run_on: StemsRunOn | null,
+	stems_speed: StemsSpeed | null,
 };
 
 export type SingSlotConfig = {
@@ -238,6 +250,9 @@ export type SongRecord = {
 	screen_color: string | null,
 	sort_title: string | null,
 	sort_artist: string | null,
+	stems_by?: string | null,
+	stems_skipped?: boolean,
+	stems_bytes?: number,
 };
 
 export type SongStatus = "ok" | "missing" | "duplicate";
@@ -287,6 +302,12 @@ export type FullSettings = {
   guide_vocal_volume: number;
   lane_mode: LaneMode;
   window_mode: WindowMode;
+  stems_model: string | null;
+  stems_mode: StemsMode;
+  stems_live: boolean;
+  stems_pause_on_battery: boolean;
+  stems_run_on: StemsRunOn;
+  stems_speed: StemsSpeed;
 };
 
 // Results (doc-28)

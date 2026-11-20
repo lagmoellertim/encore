@@ -38,13 +38,17 @@ function fresh(data: GetReadyData): Live {
   };
 }
 
-function GetReadyApproved(data: GetReadyData) {
+function sameScenario(a: GetReadyData, b: GetReadyData): boolean {
+  return a.summary === b.summary && a.slots === b.slots && a.mics === b.mics;
+}
+
+function GetReadyApproved(data: GetReadyData & { onSplitVocals?: () => void }) {
   const [live, setLive] = useState<Live | null>(null);
   // The card's Singers row (doc-34), held here as the container would; the setting's default is 50 %.
   const [singersPct, setSingersPct] = useState(50);
   // A new scenario starts from its own data, so the state of the last one does not carry over.
-  const state = live && live.base === data ? live : fresh(data);
-  const current = (prev: Live | null) => (prev && prev.base === data ? prev : fresh(data));
+  const state = live && sameScenario(live.base, data) ? live : fresh(data);
+  const current = (prev: Live | null) => (prev && sameScenario(prev.base, data) ? prev : fresh(data));
 
   // Meters: scripted, held still so the frames stay the same on every shot.
   const levelsNow = useMockLevel(data.mics, true);
@@ -84,6 +88,10 @@ function GetReadyApproved(data: GetReadyData) {
         log('singers', pct);
         setSingersPct(pct);
       }}
+      onSplitVocals={() => {
+        log('split vocals');
+        data.onSplitVocals?.();
+      }}
     />
   );
 }
@@ -108,7 +116,7 @@ registerPrototype<GetReadyData>({
       label: 'Vocal splitting',
       component: VocalSplittingIdea,
       knobs: [
-        { id: 'state', label: 'Vocals', kind: 'select', options: ['Ready soon', 'Original singer', 'Split vocals', 'Ready', 'Off'], default: 'Ready soon' },
+        { id: 'state', label: 'Vocals', kind: 'select', options: ['Ready soon', 'Almost ready', 'Original singer', 'Split vocals', 'Ready', 'Off'], default: 'Ready soon' },
         { id: 'seconds', label: 'Ready in (s)', kind: 'number', min: 1, max: 30, step: 1, default: 15 },
         { id: 'minutes', label: 'Split in (min)', kind: 'number', min: 1, max: 30, step: 1, default: 3 },
       ],

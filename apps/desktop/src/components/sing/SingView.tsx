@@ -51,6 +51,8 @@ export interface SingViewProps {
   showRatings: boolean;
   keyShift: number;
   isPaused: boolean;
+  /** A seek is waiting for the live split (doc-37 decision 17): the song and the video hold at the seek point, a spinner shows. */
+  waitingForSplit?: boolean;
   autoPauseState: AutoPauseState;
   /** Where the count-in ends, in song time, or null when no count-in runs. */
   countUntilMs: number | null;
@@ -119,6 +121,7 @@ export function SingView(props: SingViewProps) {
     showRatings,
     keyShift,
     isPaused,
+    waitingForSplit = false,
     autoPauseState,
     countUntilMs,
     hasVocals,
@@ -167,7 +170,7 @@ export function SingView(props: SingViewProps) {
   const showTitle = positionMs < 4000 && (firstLineMs === null || firstLineMs - positionMs > 1000);
 
   const overlayOpen = isPaused || autoPauseState != null;
-  const canSkip = !overlayOpen && Boolean(activeGap);
+  const canSkip = !overlayOpen && !waitingForSplit && Boolean(activeGap);
 
   useAction('pause', () => onPause(), { scope: 'sing' });
   useAction('menu', () => onPause(), { scope: 'sing' });
@@ -206,7 +209,7 @@ export function SingView(props: SingViewProps) {
             <VideoBackdrop
               summary={summary}
               videoStreamUrl={backdrop === 'video' ? videoStreamUrl : null}
-              isPlaying={!isPaused}
+              isPlaying={!isPaused && !waitingForSplit}
               clock={source.clock}
               videoEnabled={videoEnabled && backdrop === 'video'}
               videoPending={backdrop === 'video' && !!videoPending}
@@ -230,6 +233,15 @@ export function SingView(props: SingViewProps) {
             aria-live="polite"
           >
             {countRemaining}
+          </div>
+        ) : null}
+
+        {waitingForSplit && !overlayOpen ? (
+          <div className="encs-wait" role="status" aria-label="Waiting for the vocal split">
+            <div className="encs-wait-box">
+              <div className="encs-wait-spin" />
+              <div className="encs-wait-label">Separating vocals…</div>
+            </div>
           </div>
         ) : null}
 

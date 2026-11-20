@@ -1,6 +1,9 @@
 pub use crate::dsp::{hermite_interpolate, resample_hermite, Limiter};
 use crate::input::AudioDeviceInfo;
-use crate::playback::{decode_all_interleaved, open_preview_stream, AudioClock, PlaybackState, StreamingAudio};
+use crate::playback::{
+    decode_all_interleaved, open_preview_stream, AudioClock, CoverageMap, LiveStems, PlaybackState, StreamingAudio,
+    PLAYHEAD_NOT_PLAYING,
+};
 use crate::voice::bus::VoiceBus;
 use crate::voice::VoiceRing;
 use anyhow::{Context, Result};
@@ -1210,9 +1213,44 @@ pub struct HeardAnchor {
     pub latency_ms: f64,
 }
 
+/// Links a session to live stems: which source it plays now (`on_mix`: the full mix).
+#[derive(Clone)]
+pub struct LiveLink {
+    pub stems: LiveStems,
+    pub on_mix: bool,
+}
+
+/// Whether a live session at `pos` (song frames) should play the full mix rather than its stems.
+/// On the stems it changes to the mix when the next 100 ms is not covered. On the mix it changes
+/// back once the next 5 s is covered. The two thresholds keep it from flapping.
+pub fn live_should_play_mix(on_mix: bool, pos: usize, coverage: &CoverageMap, sample_rate: u32) -> bool {
+    if on_mix {
+        !coverage.range_covered(pos, pos + sample_rate as usize * 5)
+    } else {
+        !coverage.range_covered(pos, pos + sample_rate as usize / 10)
+    }
+}
+
+/// After a seek into a part the live split has not reached, playback waits for the stems this long
+/// ahead of the playhead (the same distance that moves the engine back from the mix to the stems).
+pub const LIVE_WAIT_AHEAD_S: usize = 5;
+/// The longest a seek waits for the split: its first chunk takes about 7 s on the development
+/// machine, and the segment being split when the seek lands has to stop first. If it has not caught
+/// up by then (it may be paused or too slow), the song plays on from the full mix, as it does when the split falls behind.
+pub const LIVE_WAIT_TIMEOUT_S: f64 = 30.0;
+
+/// Whether a seek to `target` on a live session must wait for the split: the stems do not cover the
+/// next [`LIVE_WAIT_AHEAD_S`] seconds there.
+pub fn live_seek_must_wait(session: &SongSession, target: usize) -> bool {
+    session.live.as_ref().is_some_and(|link| {
+        !link.stems.coverage.range_covered(target, target + session.sample_rate as usize * LIVE_WAIT_AHEAD_S)
+    })
+}
+
 pub struct SongSession {
     pub backing: StreamingAudio,
     pub vocals: Option<StreamingAudio>,
+    pub live: Option<LiveLink>,
     pub vocal_gain: Arc<AtomicU32>,
     pub current_frame: Arc<AtomicUsize>,
     pub read_pos: Arc<parking_lot::Mutex<f64>>,
@@ -1237,6 +1275,7 @@ impl SongSession {
             sample_rate,
             backing,
             vocals,
+            live: None,
             vocal_gain: Arc::new(AtomicU32::new(initial_vocal_volume.clamp(0.0, 1.0).to_bits())),
             current_frame: Arc::new(AtomicUsize::new(initial_frame)),
             read_pos: Arc::new(parking_lot::Mutex::new(initial_frame as f64)),
@@ -1250,10 +1289,22 @@ impl SongSession {
     /// The same session playing other audio: same playhead, play state and vocal level, so the
     /// clock the video follows doesn't change. Used for a key change.
     pub fn with_audio(&self, backing: StreamingAudio, vocals: Option<StreamingAudio>) -> Self {
+        self.with_live_source(backing, vocals, None)
+    }
+
+    /// The same session playing `backing` and `vocals` as its live source (`live`), see
+    /// [`Self::with_audio`].
+    pub fn with_live_source(
+        &self,
+        backing: StreamingAudio,
+        vocals: Option<StreamingAudio>,
+        live: Option<LiveLink>,
+    ) -> Self {
         Self {
             sample_rate: self.sample_rate,
             backing,
             vocals,
+            live,
             vocal_gain: Arc::clone(&self.vocal_gain),
             current_frame: Arc::clone(&self.current_frame),
             read_pos: Arc::clone(&self.read_pos),
@@ -1315,6 +1366,12 @@ impl SongSession {
             return written;
         }
         let anchor = *self.heard.lock();
+        // A seek waiting for the live split holds the playhead: report that spot exactly. Counting
+        // the time since the last audio block (as below) would move it by a few ms between blocks,
+        // and the notes would wiggle.
+        if self.live.as_ref().is_some_and(|l| l.stems.waiting.load(Ordering::Acquire)) {
+            return (written - anchor.latency_ms).max(0.0);
+        }
         let Some(at) = anchor.at else { return written };
         let heard = anchor.start_ms + at.elapsed().as_secs_f64() * 1000.0 - anchor.latency_ms;
         // An anchor from before a seek is far off: fall back to the written position less latency.
@@ -1332,13 +1389,22 @@ impl SongSession {
         self.is_playing.load(Ordering::Relaxed)
     }
 
+    /// The backing stream gets no more frames. A live session's streams are full length from the
+    /// start (the split fills them in place and `decoded_frames` is the whole song), so for it the
+    /// end of the audio is the end of the song. Waiting for the split to finish (it may still be
+    /// filling parts the playhead skipped) held the end of the song for minutes, and the results
+    /// screen with it.
+    pub fn backing_done(&self) -> bool {
+        self.live.is_some() || self.backing.is_finished.load(Ordering::Relaxed)
+    }
+
     pub fn is_finished(&self) -> bool {
         if self.is_finished.load(Ordering::Relaxed) {
             return true;
         }
         let idx = self.current_frame.load(Ordering::Relaxed);
         let b_frames = self.backing.decoded_frames.load(Ordering::Relaxed);
-        let b_finished = self.backing.is_finished.load(Ordering::Relaxed);
+        let b_finished = self.backing_done();
         if idx >= b_frames && b_finished {
             self.is_finished.store(true, Ordering::SeqCst);
             return true;
@@ -1355,6 +1421,7 @@ impl SongSession {
             vocal_volume: self.vocal_volume(),
             master_volume,
             output_latency_ms: self.heard.lock().latency_ms,
+            waiting_for_split: self.live.as_ref().is_some_and(|l| l.stems.waiting.load(Ordering::Acquire)),
         }
     }
 }
@@ -1483,16 +1550,30 @@ pub struct OutgoingSource {
     pub session: Option<Arc<SongSession>>,
     pub ramp: crate::dsp::Ramp,
     pub is_equal_power: bool,
+    /// The source is the same audio as the one fading in (a live split moving between the full mix
+    /// and the stems): it fades out as `1 - sin`, the complement of the incoming `sin`, so the two
+    /// add up to one level all the way. (Equal power would bump by 3 dB.) Needs `is_equal_power`.
+    pub complement: bool,
     pub initial_gain: f32,
     pub position: OutgoingPosition,
     pub vocal_gain: f32,
+}
+
+#[inline]
+fn outgoing_weight(t: f32, complement: bool) -> f32 {
+    let x = t * std::f32::consts::FRAC_PI_2;
+    if complement {
+        1.0 - x.sin()
+    } else {
+        x.cos()
+    }
 }
 
 impl OutgoingSource {
     pub fn current_gain(&self) -> f32 {
         if self.is_equal_power {
             let t = self.ramp.value();
-            self.initial_gain * (t * std::f32::consts::FRAC_PI_2).cos()
+            self.initial_gain * outgoing_weight(t, self.complement)
         } else {
             self.ramp.value()
         }
@@ -1501,7 +1582,7 @@ impl OutgoingSource {
     pub fn next_gain(&mut self) -> f32 {
         if self.is_equal_power {
             let t = self.ramp.next();
-            self.initial_gain * (t * std::f32::consts::FRAC_PI_2).cos()
+            self.initial_gain * outgoing_weight(t, self.complement)
         } else {
             self.ramp.next()
         }
@@ -1552,6 +1633,13 @@ pub struct MusicMixerState {
     pub vocal_ramp: Option<crate::dsp::Ramp>,
     pub incoming_key_ramp: Option<crate::dsp::Ramp>,
     pub transitions: Vec<OutgoingSource>,
+    /// Set by a seek; the live source is then chosen at once, without a crossfade.
+    pub live_seeked: bool,
+    /// A seek landed where the live split has not reached: playback is held there, silent, until
+    /// the stems cover the next [`LIVE_WAIT_AHEAD_S`] seconds (or [`LIVE_WAIT_TIMEOUT_S`] pass).
+    pub live_wait: bool,
+    /// The last hold was a wait for the split, not a decoder stall (keeps the stall warning honest).
+    pub just_waited: bool,
 }
 
 impl MusicMixerState {
@@ -1568,6 +1656,9 @@ impl MusicMixerState {
             vocal_ramp: None,
             incoming_key_ramp: None,
             transitions: Vec::with_capacity(MAX_OUTGOING),
+            live_seeked: false,
+            live_wait: false,
+            just_waited: false,
         }
     }
 
@@ -1582,6 +1673,25 @@ impl MusicMixerState {
             _ => self.starve_ramp.value(),
         };
         t * seek * starve
+    }
+
+    /// Called when a seek lands at `target_frame`. If the live split has not reached there, playback
+    /// holds silently at that spot until it does (see [`Self::live_wait`]).
+    pub fn start_live_wait(&mut self, target_frame: usize) {
+        let must_wait = self.current_session.as_ref().is_some_and(|s| live_seek_must_wait(s, target_frame));
+        self.live_wait = must_wait;
+        if let Some(link) = self.current_session.as_ref().and_then(|s| s.live.as_ref()) {
+            link.stems.waiting.store(must_wait, Ordering::Release);
+        }
+        if must_wait {
+            self.starve_state = StarveState::Held { held_pos: target_frame as f64, held_frames: 0 };
+            self.starve_ramp = crate::dsp::Ramp::new(0.0);
+            let sr = self.current_session.as_ref().map_or(1.0, |s| s.sample_rate as f64);
+            tracing::info!(
+                "Live stems: seek to {:.1} ms is not split yet; waiting for the split",
+                target_frame as f64 / sr * 1000.0
+            );
+        }
     }
 
     pub fn is_silent(&self) -> bool {
@@ -1702,7 +1812,10 @@ fn sample_stream_locked(
         let b_interp_l = hermite_interpolate(b_l_prev, b_l, b_l1, b_l2, frac);
         let b_interp_r = hermite_interpolate(b_r_prev, b_r, b_r1, b_r2, frac);
 
-        let b_gain = 1.0 - (vocal_gain * 0.3);
+        // The instrumental is not ducked under the guide vocal: instrumental + vocals at full level
+        // is the song's own mix, so the song keeps its loudness when it moves between the stems and
+        // the full mix (measured: a 30% duck made the stems 2 to 2.5 dB quieter than the mix).
+        let b_gain = 1.0f32;
 
         let (v_interp_l, v_interp_r) = if let Some((v_lock, v_frames)) = v_guard {
             if idx0 < v_frames {
@@ -2099,6 +2212,7 @@ impl EngineInner {
                             session: Some(Arc::clone(outgoing)),
                             ramp: outgoing_ramp,
                             is_equal_power: false,
+                            complement: false,
                             initial_gain: actual_gain,
                             position: OutgoingPosition::Independent(cur_pos),
                             vocal_gain,
@@ -2179,6 +2293,7 @@ impl EngineInner {
                                     session: Some(Arc::clone(outgoing)),
                                     ramp,
                                     is_equal_power,
+                                    complement: false,
                                     initial_gain: actual_gain,
                                     position: OutgoingPosition::FollowsPlayhead,
                                     vocal_gain,
@@ -2241,6 +2356,7 @@ impl EngineInner {
                                 session: Some(Arc::clone(outgoing)),
                                 ramp: outgoing_ramp,
                                 is_equal_power: false,
+                                complement: false,
                                 initial_gain: actual_gain,
                                 position: OutgoingPosition::Independent(old_pos),
                                 vocal_gain,
@@ -2325,11 +2441,13 @@ impl EngineInner {
                 mixer.music.starve_state = StarveState::Idle;
                 mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
                 mixer.music.pos = target_frame as f64;
+                mixer.music.live_seeked = true;
                 if let Some(ref s) = mixer.music.current_session {
                     s.pending_seek.store(-1, Ordering::Release);
                 }
                 mixer.music.seek_state = SeekState::Idle;
                 mixer.music.seek_ramp = crate::dsp::Ramp::new(1.0);
+                mixer.music.start_live_wait(target_frame);
             } else {
                 match mixer.music.seek_state {
                     SeekState::Idle => {
@@ -2386,6 +2504,113 @@ impl EngineInner {
                 current_frame: 0,
                 timestamp_sender: Some(req.timestamp_sender),
             });
+        }
+
+        // Live stems follow the playhead. Where the stems are not covered the full mix plays, and
+        // back on the stems once the next 5 s is covered (see `live_should_play_mix`).
+        // A seek into an unsplit part is waiting: it ends when the stems cover the next few seconds
+        // there, or after the timeout (then the full mix plays on, below).
+        if mixer.music.live_wait {
+            let waited_frames = match mixer.music.starve_state {
+                StarveState::Held { held_frames, .. } => held_frames,
+                _ => 0,
+            };
+            let end = mixer.music.current_session.as_ref().and_then(|s| {
+                let link = s.live.as_ref()?;
+                let pos = mixer.music.pos.max(0.0) as usize;
+                let covered = link.stems.coverage.range_covered(pos, pos + s.sample_rate as usize * LIVE_WAIT_AHEAD_S);
+                let timed_out = waited_frames as f64 >= LIVE_WAIT_TIMEOUT_S * out_sample_rate as f64;
+                if covered {
+                    Some((pos, waited_frames, false))
+                } else if timed_out {
+                    Some((pos, waited_frames, true))
+                } else {
+                    None
+                }
+            });
+            // No live link any more (the session was replaced): nothing to wait for.
+            let orphaned = mixer.music.current_session.as_ref().is_none_or(|s| s.live.is_none());
+            if orphaned {
+                mixer.music.live_wait = false;
+            } else if let Some((pos, waited, timed_out)) = end {
+                mixer.music.live_wait = false;
+                mixer.music.just_waited = true;
+                if let Some(link) = mixer.music.current_session.as_ref().and_then(|s| s.live.as_ref()) {
+                    link.stems.waiting.store(false, Ordering::Release);
+                }
+                let pos_ms = pos as f64 / mixer.music.current_session.as_ref().map_or(1.0, |s| s.sample_rate as f64) * 1000.0;
+                let waited_ms = waited as f64 / out_sample_rate as f64 * 1000.0;
+                if timed_out {
+                    tracing::warn!("Live stems: the split did not reach {pos_ms:.1} ms in {waited_ms:.0} ms; playing the full mix");
+                } else {
+                    tracing::info!("Live stems: the split reached {pos_ms:.1} ms after {waited_ms:.0} ms; playback goes on");
+                }
+            }
+        }
+
+        let live_switch = mixer.music.current_session.as_ref().and_then(|s| {
+            let link = s.live.as_ref()?;
+            if !s.is_playing.load(Ordering::Relaxed) {
+                link.stems.playhead_frame.store(PLAYHEAD_NOT_PLAYING, Ordering::Release);
+                return None;
+            }
+            let pos = mixer.music.pos.max(0.0) as usize;
+            link.stems.playhead_frame.store(pos, Ordering::Release);
+            let want_mix = live_should_play_mix(link.on_mix, pos, &link.stems.coverage, s.sample_rate);
+            (want_mix != link.on_mix && !mixer.music.live_wait).then(|| (Arc::clone(s), want_mix, pos))
+        });
+
+        if let Some((s, want_mix, pos)) = live_switch {
+            if let Some(stems) = s.live.as_ref().map(|l| l.stems.clone()) {
+                let (backing, vocals) = if want_mix {
+                    (stems.fallback_mix.clone(), None)
+                } else {
+                    (stems.instrumental.clone(), Some(stems.vocals.clone()))
+                };
+                stems.playing_mix.store(want_mix, Ordering::Release);
+                let next = Arc::new(s.with_live_source(
+                    backing,
+                    vocals,
+                    Some(LiveLink { stems, on_mix: want_mix }),
+                ));
+                let pos_ms = (pos as f64 / s.sample_rate as f64) * 1000.0;
+                tracing::info!(
+                    "Live stems: now playing the {} at {:.1} ms",
+                    if want_mix { "full mix (stems not split there yet)" } else { "stems" },
+                    pos_ms
+                );
+                let seeked = std::mem::take(&mut mixer.music.live_seeked);
+                if seeked {
+                    // A seek has already faded the playhead; switch now, with a short fade-in only.
+                    mixer.music.current_session = Some(Arc::clone(&next));
+                    *self.song_session.lock() = Some(Arc::clone(&next));
+                    let mut ramp = crate::dsp::Ramp::new(0.0);
+                    ramp.set_target(1.0, ms_to_frames(15.0, out_sample_rate));
+                    mixer.music.incoming_key_ramp = Some(ramp);
+                } else {
+                    // 50 ms equal-power crossfade at the playhead.
+                    let fade_frames = ms_to_frames(50.0, out_sample_rate);
+                    // The fade's progress runs 0 to 1, as for a key change (the weight is derived from it).
+                    let mut outgoing_ramp = crate::dsp::Ramp::new(0.0);
+                    outgoing_ramp.set_target(1.0, fade_frames);
+                    let v_gain = f32::from_bits(s.vocal_gain.load(Ordering::Relaxed));
+                    let outgoing = OutgoingSource {
+                        session: Some(Arc::clone(&s)),
+                        ramp: outgoing_ramp,
+                        is_equal_power: true,
+                        complement: true,
+                        initial_gain: 1.0,
+                        position: OutgoingPosition::FollowsPlayhead,
+                        vocal_gain: v_gain,
+                    };
+                    mixer.push_music_transition(outgoing, out_sample_rate);
+                    mixer.music.current_session = Some(Arc::clone(&next));
+                    *self.song_session.lock() = Some(Arc::clone(&next));
+                    let mut ramp = crate::dsp::Ramp::new(0.0);
+                    ramp.set_target(1.0, fade_frames);
+                    mixer.music.incoming_key_ramp = Some(ramp);
+                }
+            }
         }
 
         // Take stream locks ONCE per buffer for active music session
@@ -2459,11 +2684,13 @@ impl EngineInner {
                         mixer.music.starve_ramp = crate::dsp::Ramp::new(1.0);
 
                         mixer.music.pos = target_frame as f64;
+                        mixer.music.live_seeked = true;
                         if let Some(ref s) = mixer.music.current_session {
                             s.pending_seek.store(-1, Ordering::Release);
                         }
                         mixer.music.seek_ramp.set_target(1.0, ms_to_frames(10.0, out_sample_rate));
                         mixer.music.seek_state = SeekState::FadingIn;
+                        mixer.music.start_live_wait(target_frame);
                     }
                     g
                 }
@@ -2482,11 +2709,11 @@ impl EngineInner {
                 let starve_threshold = (fade_frames_song + 64) as f64;
                 let resume_threshold = ms_to_frames(100.0, song_sr) as f64;
 
-                let b_finished = s.backing.is_finished.load(Ordering::Relaxed);
+                let b_finished = s.backing_done();
                 let b_decoded = s.backing.decoded_frames.load(Ordering::Relaxed) as f64;
 
                 let (v_finished, v_decoded) = match s.vocals {
-                    Some(ref v) => (v.is_finished.load(Ordering::Relaxed), v.decoded_frames.load(Ordering::Relaxed) as f64),
+                    Some(ref v) => (s.live.is_some() || v.is_finished.load(Ordering::Relaxed), v.decoded_frames.load(Ordering::Relaxed) as f64),
                     None => (true, f64::MAX),
                 };
 
@@ -2494,7 +2721,8 @@ impl EngineInner {
                     || (!v_finished && (mixer.music.pos + starve_threshold >= v_decoded));
 
                 let can_resume = (b_finished || b_decoded >= mixer.music.pos + resume_threshold)
-                    && (v_finished || v_decoded >= mixer.music.pos + resume_threshold);
+                    && (v_finished || v_decoded >= mixer.music.pos + resume_threshold)
+                    && !mixer.music.live_wait;
 
                 match mixer.music.starve_state {
                     StarveState::Idle => {
@@ -2524,11 +2752,13 @@ impl EngineInner {
                         if can_resume {
                             let held_ms = (*held_frames as f64 / out_sample_rate as f64) * 1000.0;
                             let pos_ms = held_pos / song_sr as f64 * 1000.0;
-                            tracing::warn!(
-                                "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
-                                pos_ms,
-                                held_ms
-                            );
+                            if !std::mem::take(&mut mixer.music.just_waited) {
+                                tracing::warn!(
+                                    "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
+                                    pos_ms,
+                                    held_ms
+                                );
+                            }
                             mixer.music.starve_ramp.set_target(1.0, ms_to_frames(10.0, out_sample_rate));
                             mixer.music.starve_state = StarveState::FadingIn;
                             mixer.music.starve_ramp.next()
@@ -2568,7 +2798,7 @@ impl EngineInner {
                 if !is_held {
                     if idx0 < b_frames {
                         mixer.music.pos += step;
-                    } else if cur_session_arc.as_ref().is_some_and(|s| s.backing.is_finished.load(Ordering::Relaxed)) {
+                    } else if cur_session_arc.as_ref().is_some_and(|s| s.backing_done()) {
                         mixer.music.pos = mixer.music.pos.min(b_frames as f64);
                         if let Some(ref s) = cur_session_arc {
                             s.is_finished.store(true, Ordering::SeqCst);
@@ -2625,14 +2855,14 @@ impl EngineInner {
                 }
             }
 
-            let music_l = (cur_bus_l + trans_l) * cur_music_gain;
-            let music_r = (cur_bus_r + trans_r) * cur_music_gain;
+            let music_l = (cur_bus_l + trans_l) * cur_music_gain * crate::dsp::MUSIC_HEADROOM;
+            let music_r = (cur_bus_r + trans_r) * cur_music_gain * crate::dsp::MUSIC_HEADROOM;
 
             // --- B. Preview Bus ---
             let cur_preview_gain = mixer.preview_ramp.as_mut().unwrap().next();
             // Previews are music too: the music volume turns them down along with songs.
-            let prev_l = mixer.preview_buf[i * 2] * cur_preview_gain * cur_music_gain;
-            let prev_r = mixer.preview_buf[i * 2 + 1] * cur_preview_gain * cur_music_gain;
+            let prev_l = mixer.preview_buf[i * 2] * cur_preview_gain * cur_music_gain * crate::dsp::MUSIC_HEADROOM;
+            let prev_r = mixer.preview_buf[i * 2 + 1] * cur_preview_gain * cur_music_gain * crate::dsp::MUSIC_HEADROOM;
 
             // --- C. SFX Bus ---
             let cur_sfx_gain = mixer.sfx_ramp.as_mut().unwrap().next();
@@ -2718,7 +2948,7 @@ impl EngineInner {
         // Write back updated music position
         if let Some(ref session) = cur_session_arc {
             let b_frames = session.backing.decoded_frames.load(Ordering::Relaxed);
-            let b_finished = session.backing.is_finished.load(Ordering::Relaxed);
+            let b_finished = session.backing_done();
             if b_finished && mixer.music.pos >= b_frames as f64 {
                 mixer.music.pos = b_frames as f64;
                 session.is_finished.store(true, Ordering::SeqCst);
@@ -4256,7 +4486,7 @@ mod tests {
     #[test]
     fn test_output_open_fades_in_master() {
         let engine = AudioEngine::new_offline(48000, None);
-        let backing_samples = Arc::new(parking_lot::RwLock::new(vec![0.8f32; 48000 * 2]));
+        let backing_samples = Arc::new(parking_lot::RwLock::new(vec![1.0f32; 48000 * 2]));
         let backing = StreamingAudio {
             sample_rate: 48000,
             samples: backing_samples,
@@ -4706,17 +4936,26 @@ mod voice_latency_tests {
     fn voice_bus_mutes_above_60_ms_output_latency_and_says_why() {
         let engine = AudioEngine::new_offline(SR, None);
         let ring = Arc::new(VoiceRing::new(65_536));
-        let tone: Vec<f32> = (0..48_000)
-            .flat_map(|i| {
-                let v = (i as f32 * 1000.0 * std::f32::consts::TAU / SR as f32).sin() * 0.5;
-                [v, v]
-            })
-            .collect();
-        ring.push(&tone);
+        // The mic feeds the ring as the output reads it, 256 frames per block.
+        let mut next = 0usize;
+        let mut feed = |ring: &VoiceRing| {
+            let block: Vec<f32> = (next..next + 256)
+                .flat_map(|i| {
+                    let v = (i as f32 * 1000.0 * std::f32::consts::TAU / SR as f32).sin() * 0.5;
+                    [v, v]
+                })
+                .collect();
+            next += 256;
+            ring.push(&block);
+        };
+        for _ in 0..4 {
+            feed(&ring);
+        }
         engine.attach_voice(Arc::clone(&ring), SR, 1024).expect("a free slot");
 
         let mut buf = vec![0.0f32; 512];
         for _ in 0..40 {
+            feed(&ring);
             engine.inner.render_at(&mut buf, Some(std::time::Duration::from_millis(10)));
         }
         let heard = buf.iter().fold(0f32, |m, s| m.max(s.abs()));
@@ -4724,6 +4963,7 @@ mod voice_latency_tests {
         assert!(engine.debug_state().voice_bus.muted_reason.is_none());
 
         for _ in 0..40 {
+            feed(&ring);
             engine.inner.render_at(&mut buf, Some(std::time::Duration::from_millis(80)));
         }
         let state = engine.debug_state();
@@ -4733,3 +4973,41 @@ mod voice_latency_tests {
         assert!(buf.iter().all(|&s| s == 0.0), "voice bus silent at 80 ms of latency");
     }
 }
+
+#[cfg(test)]
+mod live_wait_position_tests {
+    use super::*;
+    use crate::playback::LiveStems;
+
+    const SR: u32 = 44_100;
+
+    /// While a seek waits for the live split, the reported position is one exact value. Counting the
+    /// time since the last audio block moved it by a few ms between blocks, and the notes wiggled.
+    #[test]
+    fn a_waiting_seek_reports_one_exact_position_at_any_output_latency() {
+        let engine = AudioEngine::new_offline(SR, None);
+        let total = SR as usize * 8;
+        let mix = [vec![0.1f32; total], vec![0.1f32; total]];
+        let live = LiveStems::from_planar_mix(&mix, SR);
+        let session = live.create_session(1.0, 0.0);
+        session.play();
+        engine.attach_song(Arc::clone(&session));
+        let latency = Some(std::time::Duration::from_millis(40));
+        let mut buf = vec![0.0f32; 512];
+        for _ in 0..4 {
+            engine.inner.render_at(&mut buf, latency);
+        }
+        session.seek(3000.0);
+        for _ in 0..8 {
+            engine.inner.render_at(&mut buf, latency);
+        }
+        assert!(session.state(1.0).waiting_for_split, "the seek waits: nothing is split there");
+        let first = session.state(1.0).position_ms;
+        for _ in 0..10 {
+            engine.inner.render_at(&mut buf, latency);
+            std::thread::sleep(std::time::Duration::from_millis(3));
+            assert_eq!(session.state(1.0).position_ms, first, "the position holds exactly while waiting");
+        }
+    }
+}
+

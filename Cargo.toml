@@ -5,6 +5,7 @@ members = [
     "crates/encore-store",
     "crates/encore-stretch",
     "crates/encore-plugins",
+    "crates/encore-stems",
     "crates/encore-bindings",
     "plugins/echo",
     "plugins/fake-source",
@@ -46,6 +47,15 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.encore-store]
+opt-level = 3
+
+[profile.dev.package.encore-stems]
+opt-level = 3
+
+[profile.dev.package.realfft]
+opt-level = 3
+
+[profile.dev.package.rustfft]
 opt-level = 3
 
 [profile.dev.package.libsqlite3-sys]

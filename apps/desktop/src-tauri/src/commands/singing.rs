@@ -23,6 +23,10 @@ pub async fn sing_session_start(
         .save_song_key(&song_id, key_shift)
         .map_err(|e| AppError::internal(e.to_string()))?;
 
+    state
+        .stems_service
+        .set_sing_on_screen(true, Some(song_id.clone()));
+
     let first_mic = slots.first().map(|s| s.mic_number).unwrap_or(1);
     let mic_latency = state.mic_registry.get_stream_input_latency(first_mic).unwrap_or(0.0);
     let output_latency = state.audio_engine.output_latency_ms();
@@ -124,6 +128,7 @@ pub async fn sing_session_finish(
     state: State<'_, AppState>,
 ) -> Result<String, AppError> {
     state.mic_registry.set_pitch_callback(None);
+    state.stems_service.set_sing_on_screen(false, None);
     let mut session_guard = state.sing_session.lock();
     if let Some(ref mut session) = *session_guard {
         session.finish(&state.store, &state.session_results)
@@ -138,6 +143,7 @@ pub async fn sing_session_stop(
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
     state.mic_registry.set_pitch_callback(None);
+    state.stems_service.set_sing_on_screen(false, None);
     *state.sing_session.lock() = None;
     Ok(())
 }

@@ -306,7 +306,7 @@ export class AppController {
           buildLogs.push('Frontend up-to-date');
         }
 
-        this.addLog('info', 'build', 'Running incremental cargo build --bin encore --bin encore-fake-source-plugin...');
+        this.addLog('info', 'build', 'Running incremental cargo build --bin encore --bin encore-fake-source-plugin --features fake-model...');
         try {
           const cargoEnv = { ...process.env };
           if (cargoEnv.RUSTC_WRAPPER === undefined) {
@@ -319,13 +319,31 @@ export class AppController {
               cargoEnv.RUSTC_WRAPPER = '';
             }
           }
-          const out = execSync('cargo build --bin encore --bin encore-fake-source-plugin', {
+          const out = execSync('cargo build --bin encore --bin encore-fake-source-plugin --features fake-model', {
             encoding: 'utf8',
             env: cargoEnv,
             stdio: ['ignore', 'pipe', 'pipe'],
           });
           buildLogs.push('Rust binary compiled successfully');
           this.addLog('info', 'build', out);
+
+          // Ensure any shared dylibs (e.g. Dawn for WebGPU) from cargo build-dir are present in target/debug
+          try {
+            const homeDir = process.env.HOME || process.env.USERPROFILE || '';
+            const sharedBuildDir = path.join(homeDir, '.cargo/encore-build/debug');
+            const targetDebugDir = path.resolve('target/debug');
+            if (fs.existsSync(sharedBuildDir)) {
+              for (const file of fs.readdirSync(sharedBuildDir)) {
+                if (file.endsWith('.dylib') || file.endsWith('.so') || file.endsWith('.dll')) {
+                  const src = path.join(sharedBuildDir, file);
+                  const dest = path.join(targetDebugDir, file);
+                  if (!fs.existsSync(dest)) {
+                    fs.copyFileSync(src, dest);
+                  }
+                }
+              }
+            }
+          } catch {}
         } catch (e: any) {
           const errStr = e.stderr || e.stdout || e.message;
           this.addLog('error', 'build', `Cargo build failed: ${errStr}`);

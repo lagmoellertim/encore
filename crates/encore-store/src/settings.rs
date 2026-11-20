@@ -40,6 +40,49 @@ impl Default for WindowMode {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum StemsMode {
+    Off,
+    PickedAndNew,
+    All,
+}
+
+impl Default for StemsMode {
+    fn default() -> Self {
+        Self::PickedAndNew
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum StemsRunOn {
+    Best,
+    Processor,
+    GraphicsCard,
+    AiAccelerator,
+}
+
+impl Default for StemsRunOn {
+    fn default() -> Self {
+        Self::Best
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum StemsSpeed {
+    Slow,
+    Balanced,
+    Fast,
+}
+
+impl Default for StemsSpeed {
+    fn default() -> Self {
+        Self::Balanced
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "settings_changed")]
 #[serde(default)]
@@ -54,6 +97,12 @@ pub struct Settings {
     pub voice_volume: f32,
     pub lane_mode: LaneMode,
     pub window_mode: WindowMode,
+    pub stems_model: Option<String>,
+    pub stems_mode: StemsMode,
+    pub stems_live: bool,
+    pub stems_pause_on_battery: bool,
+    pub stems_run_on: StemsRunOn,
+    pub stems_speed: StemsSpeed,
 }
 
 impl Default for Settings {
@@ -69,6 +118,12 @@ impl Default for Settings {
             voice_volume: 0.5,
             lane_mode: LaneMode::Part,
             window_mode: WindowMode::Windowed,
+            stems_model: None,
+            stems_mode: StemsMode::PickedAndNew,
+            stems_live: false,
+            stems_pause_on_battery: true,
+            stems_run_on: StemsRunOn::Best,
+            stems_speed: StemsSpeed::Balanced,
         }
     }
 }
@@ -105,6 +160,24 @@ impl Settings {
         if let Some(v) = patch.window_mode {
             self.window_mode = v;
         }
+        if let Some(v) = patch.stems_model {
+            self.stems_model = v;
+        }
+        if let Some(v) = patch.stems_mode {
+            self.stems_mode = v;
+        }
+        if let Some(v) = patch.stems_live {
+            self.stems_live = v;
+        }
+        if let Some(v) = patch.stems_pause_on_battery {
+            self.stems_pause_on_battery = v;
+        }
+        if let Some(v) = patch.stems_run_on {
+            self.stems_run_on = v;
+        }
+        if let Some(v) = patch.stems_speed {
+            self.stems_speed = v;
+        }
     }
 }
 
@@ -120,6 +193,13 @@ pub struct SettingsPatch {
     pub voice_volume: Option<f32>,
     pub lane_mode: Option<LaneMode>,
     pub window_mode: Option<WindowMode>,
+    /// `None` leaves `stems_model` unchanged; `Some(None)` clears it; `Some(Some(id))` sets it.
+    pub stems_model: Option<Option<String>>,
+    pub stems_mode: Option<StemsMode>,
+    pub stems_live: Option<bool>,
+    pub stems_pause_on_battery: Option<bool>,
+    pub stems_run_on: Option<StemsRunOn>,
+    pub stems_speed: Option<StemsSpeed>,
 }
 
 impl SettingsPatch {
@@ -137,6 +217,11 @@ impl SettingsPatch {
         if let Some(vol) = self.guide_vocal_volume {
             if !(0.0..=1.0).contains(&vol) || vol.is_nan() {
                 return Err(format!("guide_vocal_volume out of range (0.0..=1.0): {vol}"));
+            }
+        }
+        if let Some(Some(ref model_id)) = self.stems_model {
+            if model_id.trim().is_empty() {
+                return Err("stems_model must not be empty".to_string());
             }
         }
         if let Some(vol) = self.voice_volume {

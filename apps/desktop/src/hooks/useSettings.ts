@@ -1,8 +1,31 @@
 import { useSyncExternalStore } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
-import { commands, events, unwrap, Settings, SettingsPatch, Difficulty, ConfirmButton, LaneMode, WindowMode } from '../ipc';
+import {
+  commands,
+  events,
+  unwrap,
+  Settings,
+  SettingsPatch,
+  Difficulty,
+  ConfirmButton,
+  LaneMode,
+  WindowMode,
+  StemsMode,
+  StemsRunOn,
+  StemsSpeed,
+} from '../ipc';
 
-export type { Settings, SettingsPatch, Difficulty, ConfirmButton, LaneMode, WindowMode };
+export type {
+  Settings,
+  SettingsPatch,
+  Difficulty,
+  ConfirmButton,
+  LaneMode,
+  WindowMode,
+  StemsMode,
+  StemsRunOn,
+  StemsSpeed,
+};
 
 export type FullSettings = {
   video_default: boolean;
@@ -15,6 +38,12 @@ export type FullSettings = {
   guide_vocal_volume: number;
   lane_mode: LaneMode;
   window_mode: WindowMode;
+  stems_model: string | null;
+  stems_mode: StemsMode;
+  stems_live: boolean;
+  stems_pause_on_battery: boolean;
+  stems_run_on: StemsRunOn;
+  stems_speed: StemsSpeed;
 };
 
 export const DEFAULT_SETTINGS: FullSettings = {
@@ -28,6 +57,12 @@ export const DEFAULT_SETTINGS: FullSettings = {
   guide_vocal_volume: 0.5,
   lane_mode: 'part',
   window_mode: 'windowed',
+  stems_model: null,
+  stems_mode: 'picked_and_new',
+  stems_live: false,
+  stems_pause_on_battery: true,
+  stems_run_on: 'best',
+  stems_speed: 'balanced',
 };
 
 let currentSettings: FullSettings = { ...DEFAULT_SETTINGS };
@@ -41,7 +76,10 @@ function notify() {
   }
 }
 
-function mergeSettings(raw: Partial<Settings> | Partial<SettingsPatch>): FullSettings {
+function mergeSettings(
+  raw: Partial<Settings> | Partial<SettingsPatch>,
+  allowNullModel = false,
+): FullSettings {
   return {
     video_default: (raw.video_default !== null && raw.video_default !== undefined)
       ? raw.video_default
@@ -73,6 +111,26 @@ function mergeSettings(raw: Partial<Settings> | Partial<SettingsPatch>): FullSet
     window_mode: (raw.window_mode !== null && raw.window_mode !== undefined)
       ? raw.window_mode
       : currentSettings.window_mode,
+    stems_model: allowNullModel
+      ? (raw.stems_model !== undefined ? raw.stems_model : currentSettings.stems_model)
+      : (raw.stems_model !== null && raw.stems_model !== undefined
+          ? raw.stems_model
+          : currentSettings.stems_model),
+    stems_mode: (raw.stems_mode !== null && raw.stems_mode !== undefined)
+      ? raw.stems_mode
+      : currentSettings.stems_mode,
+    stems_live: (raw.stems_live !== null && raw.stems_live !== undefined)
+      ? raw.stems_live
+      : currentSettings.stems_live,
+    stems_pause_on_battery: (raw.stems_pause_on_battery !== null && raw.stems_pause_on_battery !== undefined)
+      ? raw.stems_pause_on_battery
+      : currentSettings.stems_pause_on_battery,
+    stems_run_on: (raw.stems_run_on !== null && raw.stems_run_on !== undefined)
+      ? raw.stems_run_on
+      : currentSettings.stems_run_on,
+    stems_speed: (raw.stems_speed !== null && raw.stems_speed !== undefined)
+      ? raw.stems_speed
+      : currentSettings.stems_speed,
   };
 }
 
@@ -84,12 +142,12 @@ export async function initSettings(): Promise<FullSettings> {
     if (isTauri()) {
       try {
         await events.settingsChanged.listen((e) => {
-          currentSettings = mergeSettings(e.payload);
+          currentSettings = mergeSettings(e.payload, true);
           notify();
         });
 
         const fetched = await unwrap(commands.settingsGet());
-        currentSettings = mergeSettings(fetched);
+        currentSettings = mergeSettings(fetched, true);
         hasInitialized = true;
         notify();
       } catch (err) {
@@ -123,6 +181,12 @@ export async function updateSettings(patch: Partial<SettingsPatch>): Promise<Ful
     guide_vocal_volume: patch.guide_vocal_volume !== undefined ? patch.guide_vocal_volume : null,
     lane_mode: patch.lane_mode !== undefined ? patch.lane_mode : null,
     window_mode: patch.window_mode !== undefined ? patch.window_mode : null,
+    stems_model: patch.stems_model !== undefined ? patch.stems_model : null,
+    stems_mode: patch.stems_mode !== undefined ? patch.stems_mode : null,
+    stems_live: patch.stems_live !== undefined ? patch.stems_live : null,
+    stems_pause_on_battery: patch.stems_pause_on_battery !== undefined ? patch.stems_pause_on_battery : null,
+    stems_run_on: patch.stems_run_on !== undefined ? patch.stems_run_on : null,
+    stems_speed: patch.stems_speed !== undefined ? patch.stems_speed : null,
   };
 
   currentSettings = mergeSettings(patch);
@@ -131,7 +195,7 @@ export async function updateSettings(patch: Partial<SettingsPatch>): Promise<Ful
   if (isTauri()) {
     try {
       const updated = await unwrap(commands.settingsUpdate(formattedPatch));
-      currentSettings = mergeSettings(updated);
+      currentSettings = mergeSettings(updated, true);
       notify();
     } catch (err) {
       console.error('Failed to persist settings patch:', err);

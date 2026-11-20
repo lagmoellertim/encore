@@ -33,6 +33,8 @@ The look of Encore: a warm black stage with a soft film grain, ivory type, the s
 | `valueEdit.ts` | `useValueEdit` (adjust/finish/cancel state for value controls) and `adjustHints`. |
 | `plugins.css` | Styles for Settings › Plugins (`PluginTile`, `StateChip`, `ChipGroup`, `ValueText`). |
 | `plugins.tsx` | Settings › Plugins components and dialogs. |
+| `stems.css` | Styles for vocal splitting (`FitMeter`, `ModelChip`, `SplitStatus`, `SuggestionDialog`, `TimePill`, `ActionPill`). |
+| `stems.tsx` | Vocal splitting components for Settings › Audio › Vocal splitting and Get Ready (doc-37). |
 | `store.css` | Styles for Get Songs (`enck-` prefix): `StoreTile`, `StoreShelf`, `StoreCard`, `JobRow`, `Stars`. |
 | `store.tsx` | `StoreTile`, `StoreShelf`, `SeeAllTile`, `StoreCard`, `JobRow`, `Stars`, `StateBadge`, `NoCover`. |
 | `index.ts` | Public entry; also loads the bundled faces (`@fontsource-variable/inter`, `@fontsource-variable/bricolage-grotesque`). |
@@ -123,5 +125,6 @@ Highlights; the source is the reference.
 - **`Overlay`**: a warm veil with blur over the screen, its own input scope; B and Esc close it. Cards on it use `--enc-panel`.
 - **`NamePicker`**: names in three columns, Guest, Type a name, Remove from song; typing uses the field on a keyboard and `OnScreenKeyboard` on a pad (Space on Y, Delete on X, Done on Menu).
 - **Settings › Plugins** ([Plugins Settings](../screens/doc-32%20-%20Plugins-Settings-Spec.md)) adds `PluginTile` (a plugin's icon or first letter), `StateChip` (On, Off, Unavailable, Error), `ChipGroup` (multiselect chips), `ValueText` (a row's text value with an empty state), `TextEntryCard` (one keyboard-only text field on a card) and `ChoiceDialog` (`ConfirmDialog`'s shape with an ivory first button). Built from the workbench prototype `prototypes/plugins/`.
+- **Vocal splitting** ([Stem Splitting Spec](../screens/doc-37%20-%20Stem-Splitting-Spec.md)) adds `FitMeter` (and `stemFit`, four-step level meter and word for measured speed), `ModelChip` (subtitle-sized chip with a 16 px icon), `SplitStatus` (icon, status text, progress bar, percentage and library count), `SuggestionDialog` (title, optional rating line, body lines, "Suggested change" list, optional notice and two buttons), `TimePill` (hourglass and time left) and `ActionPill` (outlined icon + label pill), plus the `split`, `gauge` and `hourglass` icons.
 - **Get Songs** ([Get Songs Spec](../screens/doc-33%20-%20Get-Songs-Spec.md)) adds `StoreTile` (cover, state pill, progress foot, letter tile without a cover, placeholder while loading), `StoreShelf` (heading line, a sideways row ending in a See all tile, the focused row's scroll), `StoreCard` (built from the fields a song has, the primary button with progress, the Previewing chip, Versions), `JobRow` (downloads queue row with step, progress bar, error or finished status) and `Stars` (0–5 stars from 0–1 rating).
 - **`Toast`**: a dark pill with an icon, lower right inside the safe area (lower left on Get Ready), never focused, 4 s.

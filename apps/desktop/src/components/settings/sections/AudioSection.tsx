@@ -7,6 +7,9 @@ export interface AudioSectionProps {
   settings: FullSettings;
   /** How loud the mics play through the speakers (doc-34). */
   singers: SingersControl;
+  /** Adds the Vocal splitting row after UI sounds when given (doc-37). */
+  vocalSplittingSubtitle?: string;
+  onOpenVocalSplitting?: () => void;
   focusedRow: number;
   adjustingRow?: number;
   onFocusRow: (index: number) => void;
@@ -17,6 +20,8 @@ export interface AudioSectionProps {
 export function AudioSection({
   settings,
   singers,
+  vocalSplittingSubtitle,
+  onOpenVocalSplitting,
   focusedRow,
   adjustingRow = -1,
   onFocusRow,
@@ -27,6 +32,7 @@ export function AudioSection({
   const uiVal = Math.round(settings.ui_sfx_volume * 100);
   const singersRow = 1;
   const uiRow = 2;
+  const vocalSplittingRow = vocalSplittingSubtitle !== undefined ? uiRow + 1 : -1;
 
   const handleMusicChange = (val: number) => {
     onSave({ music_volume: val / 100 });
@@ -97,6 +103,17 @@ export function AudioSection({
           onChange={handleUiChange}
         />
       </SettingRow>
+
+      {vocalSplittingSubtitle !== undefined ? (
+        <SettingRow
+          label="Vocal splitting"
+          sub={vocalSplittingSubtitle}
+          opens
+          focused={focusedRow === vocalSplittingRow}
+          onFocus={() => onFocusRow(vocalSplittingRow)}
+          onClick={onOpenVocalSplitting}
+        />
+      ) : null}
     </>
   );
 }

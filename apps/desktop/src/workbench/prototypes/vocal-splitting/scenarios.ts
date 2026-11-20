@@ -1,50 +1,36 @@
 import type { Scenario } from '../../registry';
+import {
+  SPLIT_MODES,
+  type SplitMode,
+  type SplitRunOn,
+  type SplitSpeed,
+  type VocalSplittingBusy,
+  type VocalSplittingGenerated,
+  type VocalSplittingLibrary,
+  type VocalSplittingModel,
+  type VocalSplittingNow,
+} from '../../../components/settings/VocalSplittingView';
 
 /*
- * Vocal splitting (exploration, 2026-11-17, third pass): mock data for Settings › Audio › Vocal splitting. The models
- * are the suitable ones from doc-36 (bd-p3.13), with the size, quality and licence measured there. `speed` is what
- * the speed test measured on this computer (1 = a song is split as fast as it plays); the UI turns it into words and
- * times, and only Performance names hardware.
+ * Vocal splitting (doc-37): mock data for Settings › Audio › Vocal splitting scenarios. The models are the
+ * clean-licence ones from doc-36 / doc-37. `speed` is what the speed test measured on this computer
+ * (1 = a song is split as fast as it plays); the View turns it into words and times, and only Performance names hardware.
  */
 
-export interface VsModel {
-  id: string;
-  name: string;
-  /** Vocal SDR from doc-36: shown as a word, never as a number. */
-  sdr?: number;
-  mb: number;
-  /** Keeps the backing singers in the music (lead and backing apart). */
-  karaoke?: boolean;
-  licence: string;
-  /** Set when the weights' licence is unclear or disputed. */
-  licenceNote?: string;
-  /** What computer it needs, from the spike's measurements (doc-36): a keyword people can choose by before any test. */
-  needs: 'Any computer' | 'Fast computer' | 'Very fast computer';
-  downloaded: boolean;
-  /** Measured on this computer after the download. */
-  speed?: number;
-}
-
+export type VsModel = VocalSplittingModel;
 export type Stage = 'audio' | 'page' | 'models' | 'recommend' | 'performance';
 
-/** Split automatically: which songs join the queue on their own. Splitting a song by hand always works. */
-export const MODES = ['Off', 'Picked and new songs', 'All songs'] as const;
-export type Mode = (typeof MODES)[number];
+export const MODES = SPLIT_MODES;
+export type Mode = SplitMode;
+export type RunOn = SplitRunOn;
+export type Speed = SplitSpeed;
 
-/** Vocal splitting › Performance: the only place that names the processor or the graphics card. */
-export type RunOn = 'Best' | 'Processor' | 'Graphics card' | 'AI accelerator';
-export type Speed = 'Slow' | 'Balanced' | 'Fast';
 export interface Performance {
-  /** Split while singing: during a song the separator splits the song being sung first (it only starts with the
-   * guide vocal when the split can stay ahead to the end), then the others waiting. Off: nothing during a song. */
   live: boolean;
-  /** Laptops only: a desktop has no Pause on battery row. */
   battery: boolean;
   pauseOnBattery: boolean;
-  /** The options this computer has, Best first. */
   options: RunOn[];
   runOn: RunOn;
-  /** Options that don't work with the model in use: not listed, and a saved one falls back to Best. */
   notWithModel: RunOn[];
   speed: Speed;
 }
@@ -57,17 +43,17 @@ export interface VsScenarioProps {
   mode: Mode;
   performance: Performance;
   /** Songs with a guide vocal (their own or split) out of all songs. */
-  library: { ready: number; total: number };
+  library: VocalSplittingLibrary;
   /** What is being split right now, and how many songs wait after it. */
-  now?: { title: string; pct: number };
+  now?: VocalSplittingNow;
   waiting: number;
   /** Why work waits, if it does. */
   paused?: string;
   /** Songs whose vocals the app split, by which model, and their size. */
-  generated: { songs: number; mb: number; by?: string };
+  generated: VocalSplittingGenerated;
   stage: Stage;
   /** A download or speed test in progress (0–1), or the model just tested (recommend). */
-  busy?: { id: string; pct: number; step: 'download' | 'test' };
+  busy?: VocalSplittingBusy;
 }
 
 // The list people choose from, sorted by what the computer needs, then by quality: the clean-licence models of doc-37.

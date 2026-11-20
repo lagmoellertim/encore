@@ -14,6 +14,9 @@ const FADE_MS: usize = 2;
 /// A crossfade starts this many frames before the first post-gap frame is fetched, because the
 /// Hermite window looks two frames ahead of the output.
 const SEAM_LOOKAHEAD: usize = 3;
+/// When the ring holds more than this much above its target fill, the backlog is skipped (see
+/// `DriftResampler::pull`). Normal drift never gets near it; a stalled output does.
+const CATCH_UP_EXCESS_MS: usize = 40;
 /// Natural frequency of the fill loop, in rad/s (a settling time of a few seconds).
 const LOOP_OMEGA: f64 = 0.2;
 
@@ -182,6 +185,22 @@ impl DriftResampler {
     /// Fills `out` (interleaved stereo at the output rate) from `ring`. Never allocates.
     pub fn pull(&mut self, ring: &VoiceRing, out: &mut [f32]) {
         let frames = out.len() / 2;
+        // After the output stalls (a held lock, a busy machine) the ring is full of stale audio and
+        // new frames are dropped. The rate loop clamps at 500 ppm, so it would take minutes to
+        // drain that: the singer would hear themselves late until then. Skip the backlog instead,
+        // down to the target fill, and bridge the jump with a short crossfade.
+        let fill = ring.fill();
+        let frames_per_ms = self.fade_frames / FADE_MS;
+        if fill as f64 > self.target_fill + (CATCH_UP_EXCESS_MS * frames_per_ms) as f64 {
+            for _ in 0..fill - self.target_fill as usize {
+                if ring.pop().is_some() {
+                    self.popped += 1;
+                }
+            }
+            self.integral = 0.0;
+            self.crossfade = Ramp::new(0.0);
+            self.crossfade.set_target(1.0, self.fade_frames);
+        }
         let error = ring.fill() as f64 - self.target_fill;
         self.integral =
             (self.integral + error * frames as f64).clamp(-self.integral_limit, self.integral_limit);
@@ -440,5 +459,41 @@ mod tests {
         // the largest step is the sine's own plus a fraction of the crossfade.
         let worst = left[256..].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
         assert!(worst < 0.1, "seam step {worst} is a click");
+    }
+}
+
+#[cfg(test)]
+mod catch_up_tests {
+    use super::*;
+
+    const SR: u32 = 48_000;
+
+    /// A stalled output leaves the ring full of old audio. The next pulls must skip it, not play it
+    /// out over minutes: the fill goes back to the target at once.
+    #[test]
+    fn a_stalled_output_does_not_leave_the_voice_late() {
+        let ring = VoiceRing::new(8192);
+        let target = 512;
+        let mut rs = DriftResampler::new(SR, SR, target);
+        let mut out = vec![0.0f32; 512];
+        let block = |n: usize| -> Vec<f32> { (0..n).flat_map(|i| [(i as f32 * 0.01).sin() * 0.5; 2]).collect() };
+
+        // Normal running, centred on the target.
+        for _ in 0..40 {
+            ring.push(&block(256));
+            rs.pull(&ring, &mut out);
+        }
+        // The output stalls for 200 ms while the mic keeps writing: the ring fills up.
+        for _ in 0..40 {
+            ring.push(&block(256));
+        }
+        assert!(ring.fill() > 4000, "the ring backed up: {}", ring.fill());
+        ring.push(&block(256));
+        rs.pull(&ring, &mut out);
+        assert!(
+            ring.fill() <= target + 256,
+            "backlog skipped: fill {} should be near the target {target}",
+            ring.fill()
+        );
     }
 }

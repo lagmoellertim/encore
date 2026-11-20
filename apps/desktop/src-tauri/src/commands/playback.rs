@@ -198,13 +198,151 @@ pub async fn start_media_playback(
             _ => v,
         }
     });
-    let (backing_path, vocals_path) =
-        resolve_song_stems(backing_path, vocals_path.as_deref(), instrumental_path.as_deref());
+    let (resolved_backing, resolved_vocals) =
+        resolve_song_stems(backing_path.clone(), vocals_path.as_deref(), instrumental_path.as_deref());
+
+    if resolved_vocals.is_some() {
+        return start_media_playback_inner(
+            &app,
+            &state,
+            resolved_backing,
+            resolved_vocals,
+            video_path_or_url,
+            videogap_ms,
+            initial_vocal_volume,
+            start_ms,
+            pitch_shift_semitones,
+        )
+        .await;
+    }
+
+    // The song's live split may be paused (another song's split took its place). Bring it back
+    // first and give it a moment to come up, so the song plays with the guide vocal that Get Ready
+    // showed as ready.
+    if !state.stems_service.live_ready_for_path(&backing_path)
+        && state.stems_service.prepare_live_playback(&backing_path)
+    {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while !state.stems_service.live_ready_for_path(&backing_path)
+            && std::time::Instant::now() < deadline
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        tracing::info!(
+            song = %backing_path,
+            ready = state.stems_service.live_ready_for_path(&backing_path),
+            "playback waited for its paused live split"
+        );
+    }
+
+    // If split files are not on disk yet, play the live stems, but only when the split can stay
+    // ahead to the end of the song (`live_ready_for_path`, the rule Get Ready uses too).
+    if let Some(live) = state
+        .stems_service
+        .get_live_stems(&backing_path)
+        .filter(|_| state.stems_service.live_ready_for_path(&backing_path))
+    {
+        {
+            let split_frames = live.coverage.covered_frames();
+            tracing::info!(
+                song = %backing_path,
+                split_frames,
+                total_frames = live.total_frames,
+                split_s = split_frames as f64 / live.sample_rate as f64,
+                total_s = live.total_frames as f64 / live.sample_rate as f64,
+                pitch_shift_semitones = pitch_shift_semitones.unwrap_or(0),
+                "playback starts from live stems (split still running)"
+            );
+            let mut player_lock = state.media_player.lock().await;
+            if let Some(mut old) = player_lock.take() {
+                old.stop().await;
+            }
+            // The mics are heard while the song plays, as on the other start path (doc-34).
+            set_song_playing(&state.audio_engine, true);
+
+            let resolved_video_path = video_path_or_url.map(|v| {
+                let is_stream = v.starts_with("rtsp://")
+                    || v.starts_with("rtmp://")
+                    || v.starts_with("srt://")
+                    || v.starts_with("http://")
+                    || v.starts_with("https://");
+                if !is_stream && !v.starts_with('/') {
+                    if let Some(parent) = Path::new(&backing_path).parent() {
+                        let candidate = parent.join(&v);
+                        if candidate.is_file() {
+                            return candidate.to_string_lossy().to_string();
+                        }
+                    }
+                }
+                v
+            });
+
+            let is_muted = std::env::var("ENCORE_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
+                || std::env::args().any(|a| a == "--no-audio" || a == "--mute");
+
+            let manager = MediaPlaybackManager::start_live(
+                Arc::clone(&state.audio_engine),
+                (*live).clone(),
+                backing_path,
+                resolved_video_path,
+                videogap_ms,
+                initial_vocal_volume.unwrap_or(if is_muted { 0.0 } else { 0.5 }),
+                start_ms.unwrap_or(0.0),
+                pitch_shift_semitones,
+            )
+            .await
+            .map_err(|e| AppError::internal(format!("Failed to start live media playback: {:#}", e)))?;
+
+            let guide_vocal = true;
+            let video_stream_url = manager.video_stream_url();
+            let state_init = manager.state();
+            let duration_ms = state_init.duration_ms;
+
+            *player_lock = Some(manager);
+            drop(player_lock);
+
+            let player_arc = Arc::clone(&state.media_player);
+            let app_handle = app.clone();
+
+            tokio::spawn(async move {
+                let mut interval = tokio::time::interval(tokio::time::Duration::from_millis(40));
+                loop {
+                    interval.tick().await;
+                    let lock = player_arc.lock().await;
+                    if let Some(player) = lock.as_ref() {
+                        let s = player.state();
+                        let _ = s.emit(&app_handle);
+                        if s.finished {
+                            break;
+                        }
+                    } else {
+                        break;
+                    }
+                }
+            });
+
+            return Ok(MediaSessionInfo {
+                video_stream_url,
+                duration_ms,
+                guide_vocal,
+            });
+        }
+    }
+
+    // No stem files and no usable live split: the full mix plays. Say why, so a song that should
+    // have had a guide vocal can be traced.
+    tracing::info!(
+        song = %backing_path,
+        live_split_registered = state.stems_service.get_live_stems(&backing_path).is_some(),
+        live_split_ready = state.stems_service.live_ready_for_path(&backing_path),
+        "playback starts with the full mix (no stem files, no live split ready)"
+    );
+
     start_media_playback_inner(
         &app,
         &state,
-        backing_path,
-        vocals_path,
+        resolved_backing,
+        resolved_vocals,
         video_path_or_url,
         videogap_ms,
         initial_vocal_volume,
@@ -307,13 +445,18 @@ pub fn preview_play(
 #[tauri::command]
 #[specta::specta]
 pub fn song_has_guide_vocal(
+    state: State<'_, AppState>,
     audio_path: String,
     vocals_path: Option<String>,
     instrumental_path: Option<String>,
 ) -> bool {
-    resolve_song_stems(audio_path, vocals_path.as_deref(), instrumental_path.as_deref())
+    if resolve_song_stems(audio_path.clone(), vocals_path.as_deref(), instrumental_path.as_deref())
         .1
         .is_some()
+    {
+        return true;
+    }
+    state.stems_service.live_ready_for_path(&audio_path)
 }
 
 // `async` for the same reason as `preview_play`.
