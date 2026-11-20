@@ -389,8 +389,8 @@ struct LoopRun {
 
 /// Runs the room with the voice send either fed back into the speakers (`feedback`) or not. The
 /// backing track plays at 0.5; the singers' voice is the sung fixture (shifted by half its length so
-/// it is not the backing) when `sing` is set. With nobody singing the mic's pitch hops are scored
-/// against the chart.
+/// it is not the backing) when `sing` is set, until `SINGER_STOPS_S`. With nobody singing the mic's
+/// pitch hops are scored against the chart.
 fn run_loop(
     config: &RoomConfig,
     sr: u32,
@@ -461,13 +461,15 @@ fn run_loop(
         room_bleed[..mic_chunk].fill(0.0);
         room.add_room(&mut room_bleed[..mic_chunk]);
         for i in 0..mic_chunk {
-            let sung = if sing { singer[(mic_cursor + i + half) % singer.len()] } else { 0.0 };
+            let singing_now = sing && ((t0 + i) as f32) < SINGER_STOPS_S * sr as f32;
+            let sung = if singing_now { singer[(mic_cursor + i + half) % singer.len()] } else { 0.0 };
             mic_in[i] = room_bleed[i] + sung;
         }
         mic_cursor = (mic_cursor + mic_chunk) % singer.len();
 
         for i in 0..mic_chunk {
-            let send = protect.process_sample(mic_in[i], sing);
+            let singing_now = sing && ((t0 + i) as f32) < SINGER_STOPS_S * sr as f32;
+            let send = protect.process_sample(mic_in[i], singing_now);
             if !mic_in[i].is_finite() || !send.is_finite() {
                 return Err(format!("non-finite voice send at {:.2} s: {label}", (t0 + i) as f32 / sr as f32));
             }
@@ -499,10 +501,16 @@ fn run_loop(
 
 /// Send RMS below which a window is not compared as howl (about -34 dBFS).
 const HOWL_FLOOR_RMS: f32 = 0.02;
+/// When the singer stops in a sung run. The loop keeps running, so a howl shows as a send that
+/// doesn't die away afterwards; a stable echo (loop gain under 1) dies away within a few hundred ms.
+const SINGER_STOPS_S: f32 = 20.0;
+/// How long after the singer stops the send may still ring before it counts as howl.
+const HOWL_GRACE_S: f32 = 0.5;
 
 /// One closed-loop case: the feedback run against the open-loop reference of the same room and
-/// fixture. Nobody singing: no notes hit. Sung: the send is not more than 6 dB above the reference
-/// in more than 5 % of the 100 ms windows of the last 10 s (no sustained howl).
+/// fixture. Nobody singing: no notes hit. Sung: from `HOWL_GRACE_S` after the singer stops to the
+/// end, the send is not more than 6 dB above the reference in more than 5 % of the 100 ms windows
+/// (no sustained howl). A stable echo while singing is allowed: it isn't howl.
 fn run_closed_loop(
     config: &RoomConfig,
     sr: u32,
@@ -531,7 +539,7 @@ fn run_closed_loop(
     }
 
     let reference = run_loop(config, sr, backing, singer, sing, singers_volume, seconds, false)?;
-    let last = looped.send_windows.len().saturating_sub(10);
+    let last = (((SINGER_STOPS_S + HOWL_GRACE_S) * 10.0) as usize).min(looped.send_windows.len());
     let total = looped.send_windows.len() - last;
     let mut howl = 0usize;
     for i in last..looped.send_windows.len() {
@@ -546,7 +554,7 @@ fn run_closed_loop(
     let share = howl as f64 / total.max(1) as f64;
     if share > 0.05 {
         return Err(format!(
-            "Room failed (sustained howl in closed loop): {label}: {:.0}% of the last 10 s more than 6 dB above the open-loop reference",
+            "Room failed (sustained howl in closed loop): {label}: {:.0}% of the windows after the singer stopped more than 6 dB above the open-loop reference",
             share * 100.0
         ));
     }

@@ -87,7 +87,7 @@ The design choices behind this:
    - High-pass at 100 Hz (biquad).
    - Gate/expander: the key is a fast level follower on the cleaned signal against a tracked room floor, held open while the pitch detector says voiced. Closed: −20 dB, 5 ms attack, 150 ms release.
    - Howl detector: a 1024-point FFT on the send every 10 ms. It flags a narrow peak (about 15 dB over its neighbours) that holds or grows for 150 ms, and places a notch (Q 30, −12 dB, deepening if needed). Up to 8 notches per mic, each released after 10 s without a peak.
-   - Emergency duck: if the send still rises 300 ms after notching, that mic drops by 12 dB and recovers over 5 s. The engine emits `voice_protection` (mic number, kind).
+   - Emergency duck: if the send still rises 300 ms after notching, that mic drops by 12 dB and recovers over 5 s. A howl that settles at a steady level is caught too: if a notched frequency still stands as a narrow peak 1 s after its notch, the mic ducks again, at most once a second, until the peak is gone (`SUSTAINED_HOWL_SECS`). The engine emits `voice_protection` (mic number, kind).
    - Range: Singers may be louder than the song (product owner, 2026-11-19). The voice gain is `VOICE_MAX_GAIN × voice_volume³`, with `VOICE_MAX_GAIN` = 4 (+12 dB): 100 % is +12 dB, the default 50 % is −6 dB, 0 is off. The limiter keeps the sum from clipping.
    - Learned ceiling instead of a fixed cap: there is no setup-specific cap. Each emergency duck lowers that mic's ceiling by 3 dB, down to −30 dB, until the lease ends, so a room that can't take the level settles below the point where it howls (−12 dB was too high at +6 dB coupling and Singers 100 %).
    - While the send keeps growing after a duck, duck again every 300 ms (`DUCK_REPEAT_SECS`), in 3 dB ceiling steps, until it stops (`DUCK_GROWTH_RATIO` = +2 dB per 300 ms).
@@ -147,7 +147,7 @@ Step 1's three parts are independent of each other. After that, 2 → 3 → 4 ru
   - room tail: 50, 150 and 400 ms;
   - clock drift: 0 and ±300 ppm.
 
-  Checks in every room, with the voice send routed back into the output (closed loop): every sample finite; no sustained howl at Singers 50 % and 100 %; with nobody singing, the guide vocal scores nothing; a sung fixture scores within 2 % of the dry one. Failures name the room.
+  Checks in every room, with the voice send routed back into the output (closed loop): every sample finite; no sustained howl at Singers 50 % and 100 % (the singer stops at 20 s and the loop keeps running; from 0.5 s later the send must be back within 6 dB of the same run without feedback in at least 95 % of 100 ms windows; a stable echo while singing is allowed); with nobody singing, the guide vocal scores nothing; a sung fixture scores within 2 % of the dry one. Failures name the room.
 - **Harness with the simulated room** (a few corners of the grid in the running app):
   - Coupling at +6 dB over unity: no sustained howl, and `voice_protection` fires.
   - The guide vocal through the room doesn't score (new scoring test).
