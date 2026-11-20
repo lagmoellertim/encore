@@ -135,6 +135,10 @@ fn mic_gain_scales_voice_send_4x_between_200_and_50_percent() {
     use std::sync::atomic::{AtomicBool, AtomicU32};
 
     let measure_rms = |gain: f32| -> f32 {
+        let ref_ring = Arc::new(encore_audio::voice::ring::ReferenceRing::new(
+            encore_audio::voice::ring::REFERENCE_RING_CAPACITY,
+        ));
+        encore_audio::voice::ring::use_test_reference_ring(Arc::clone(&ref_ring));
         let engine = AudioEngine::new_offline(SR, None);
         engine.set_voice_gain(encore_audio::volume_to_gain(0.5));
         let ring = Arc::new(VoiceRing::new(65_536));
