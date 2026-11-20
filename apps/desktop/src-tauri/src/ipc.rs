@@ -145,6 +145,7 @@ pub fn create_debug_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::debug::debug_rewind_fake_mics,
             commands::debug::debug_simulate_output_loss,
             commands::debug::debug_plugin_request,
+            commands::debug::debug_live_stems_levels,
         ])
 }
 

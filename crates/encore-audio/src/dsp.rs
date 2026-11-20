@@ -301,6 +301,104 @@ pub fn volume_to_gain(volume: f32) -> f32 {
     volume.clamp(0.0, 1.0).powi(3)
 }
 
+/// Second-order IIR biquad filter (Transposed Direct Form II, `f64` coefficients and state).
+/// Real-time safe: zero allocations, constant-time per sample. Used for the voice send high-pass
+/// and howl suppression notches (doc-35, component 5).
+#[derive(Debug, Clone, Copy)]
+pub struct Biquad {
+    b0: f64,
+    b1: f64,
+    b2: f64,
+    a1: f64,
+    a2: f64,
+    z1: f64,
+    z2: f64,
+}
+
+impl Biquad {
+    /// Unity passthrough filter.
+    pub fn bypass() -> Self {
+        Self {
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            z1: 0.0,
+            z2: 0.0,
+        }
+    }
+
+    /// 2nd-order high-pass filter (RBJ Audio EQ Cookbook).
+    /// With `q = std::f32::consts::FRAC_1_SQRT_2`, this is a Butterworth filter with −3.01 dB at `cutoff_hz`.
+    pub fn high_pass(sample_rate: f32, cutoff_hz: f32, q: f32) -> Self {
+        let sr = (sample_rate as f64).max(1.0);
+        let fc = (cutoff_hz as f64).clamp(1.0, sr * 0.49);
+        let q = (q as f64).max(1e-4);
+        let w0 = std::f64::consts::TAU * fc / sr;
+        let cos_w0 = w0.cos();
+        let sin_w0 = w0.sin();
+        let alpha = sin_w0 / (2.0 * q);
+        let a0 = 1.0 + alpha;
+        let b0 = ((1.0 + cos_w0) * 0.5) / a0;
+        let b1 = -(1.0 + cos_w0) / a0;
+        let b2 = b0;
+        let a1 = (-2.0 * cos_w0) / a0;
+        let a2 = (1.0 - alpha) / a0;
+        Self {
+            b0,
+            b1,
+            b2,
+            a1,
+            a2,
+            z1: 0.0,
+            z2: 0.0,
+        }
+    }
+
+    /// 2nd-order notch filter (RBJ Audio EQ Cookbook).
+    pub fn notch(sample_rate: f32, center_hz: f32, q: f32) -> Self {
+        let sr = (sample_rate as f64).max(1.0);
+        let fc = (center_hz as f64).clamp(1.0, sr * 0.49);
+        let q = (q as f64).max(1e-4);
+        let w0 = std::f64::consts::TAU * fc / sr;
+        let cos_w0 = w0.cos();
+        let sin_w0 = w0.sin();
+        let alpha = sin_w0 / (2.0 * q);
+        let a0 = 1.0 + alpha;
+        let b0 = 1.0 / a0;
+        let b1 = (-2.0 * cos_w0) / a0;
+        let b2 = b0;
+        let a1 = b1;
+        let a2 = (1.0 - alpha) / a0;
+        Self {
+            b0,
+            b1,
+            b2,
+            a1,
+            a2,
+            z1: 0.0,
+            z2: 0.0,
+        }
+    }
+
+    /// Clears internal filter state without changing coefficients.
+    pub fn reset(&mut self) {
+        self.z1 = 0.0;
+        self.z2 = 0.0;
+    }
+
+    /// Processes a single mono sample.
+    #[inline]
+    pub fn process(&mut self, x: f32) -> f32 {
+        let x = x as f64;
+        let y = self.b0 * x + self.z1;
+        self.z1 = self.b1 * x - self.a1 * y + self.z2;
+        self.z2 = self.b2 * x - self.a2 * y;
+        y as f32
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -493,6 +591,45 @@ mod tests {
                 out_sample.to_bits(),
                 "Frame {i}: input {in_sample} != output {out_sample} (bit-exact mismatch)"
             );
+        }
+    }
+
+    fn measure_biquad_gain_db(mut filter: Biquad, sample_rate: u32, freq_hz: f32) -> f32 {
+        let total = sample_rate as usize; // 1 s: plenty of settling time even at 30 Hz
+        let settle = total / 2;
+        let mut in_sq = 0.0f64;
+        let mut out_sq = 0.0f64;
+        for i in 0..total {
+            let s = (i as f64 * freq_hz as f64 * std::f64::consts::TAU / sample_rate as f64).sin() as f32;
+            let y = filter.process(s);
+            if i >= settle {
+                in_sq += (s as f64) * (s as f64);
+                out_sq += (y as f64) * (y as f64);
+            }
+        }
+        let ratio = (out_sq / in_sq.max(1e-30)).sqrt();
+        (20.0 * ratio.max(1e-12).log10()) as f32
+    }
+
+    #[test]
+    fn high_pass_biquad_is_minus_3_db_at_100_hz() {
+        for sr in [44_100u32, 48_000] {
+            let hp = || Biquad::high_pass(sr as f32, 100.0, std::f32::consts::FRAC_1_SQRT_2);
+            let gain_95 = measure_biquad_gain_db(hp(), sr, 95.0);
+            let gain_100 = measure_biquad_gain_db(hp(), sr, 100.0);
+            let gain_105 = measure_biquad_gain_db(hp(), sr, 105.0);
+            let gain_1k = measure_biquad_gain_db(hp(), sr, 1_000.0);
+            let gain_30 = measure_biquad_gain_db(hp(), sr, 30.0);
+
+            // -3 dB point lies within 100 Hz ±5 Hz (below -3 dB at 95 Hz, above -3 dB at 105 Hz, ~-3.01 dB at 100 Hz)
+            assert!(
+                (gain_100 - -3.01).abs() < 0.2,
+                "sr {sr}: gain at 100 Hz was {gain_100:.2} dB, expected ~-3.01 dB"
+            );
+            assert!(gain_95 < -3.0, "sr {sr}: gain at 95 Hz was {gain_95:.2} dB, expected < -3 dB");
+            assert!(gain_105 > -3.0, "sr {sr}: gain at 105 Hz was {gain_105:.2} dB, expected > -3 dB");
+            assert!(gain_1k.abs() < 0.1, "sr {sr}: passband at 1 kHz was {gain_1k:.2} dB");
+            assert!(gain_30 < -18.0, "sr {sr}: stopband at 30 Hz was {gain_30:.2} dB");
         }
     }
 }

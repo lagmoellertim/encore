@@ -173,7 +173,7 @@ Preserve these when touching architecture, pitch detection, audio or the highway
 ### 6.3 Persistence, store and `localStorage` allow-list
 
 All persistent application data (settings, volumes, latencies, profiles, scores, library folders, plugin state and plugin options including their passwords) lives in SQLite (`<app_data_dir>/encore.db`) managed by `encore-store`. Passwords never reach the frontend ([Plugin Host](docs/screens/doc-31%20-%20Plugin-Host-Spec.md)).
-- **Data directory resolver:** `paths.rs` (`resolve_app_data_dir()`) resolves `<OS data dir>/com.encore.app`. In debug builds, the `ENCORE_DATA_DIR` environment variable overrides it (used by the dev harness to isolate test data in `target/dev-harness/data-dirs/`). A debug run that sets `ENCORE_LIBRARY_DIR` without `ENCORE_DATA_DIR` gets a throwaway folder in the system temp dir, so test songs never reach the real library database.
+- **Data directory resolver:** `paths.rs` (`resolve_app_data_dir()`) resolves `<OS data dir>/de.lagmoellertim.encore`. In debug builds, the `ENCORE_DATA_DIR` environment variable overrides it (used by the dev harness to isolate test data in `target/dev-harness/data-dirs/`). A debug run that sets `ENCORE_LIBRARY_DIR` without `ENCORE_DATA_DIR` gets a throwaway folder in the system temp dir, so test songs never reach the real library database.
 - `localStorage` is strictly restricted to per-screen UI conveniences only. No cross-screen or permanent application data may be stored in `localStorage`. Never add new keys to `localStorage`.
 
 ### 6.4 Mic registry & listen leases
@@ -254,7 +254,7 @@ All UI work follows the **[UI/UX Guidelines](docs/design/doc-5%20-%20UI-UX-Guide
 
 The in-game telemetry HUD (D) and F9 key were removed with `GameplayView` (see `docs/screens/doc-26 - Sing-Screen-Spec.md`). The dev harness tool `record_voice_sample` and the Rust command `record_voice_debug_sample` remain available for automated testing. Glitch detection stays in `pipeline.rs` (invariant §6.2.6).
 
-`<app_data_dir>` is one folder for everything the app writes (debug captures, `ui-sounds/` overrides, `library_folders.json`): `<OS data dir>/com.encore.app`, the same as Tauri's `app_data_dir()`. Debug builds: `ENCORE_DATA_DIR` overrides it.
+`<app_data_dir>` is one folder for everything the app writes (debug captures, `ui-sounds/` overrides, `library_folders.json`): `<OS data dir>/de.lagmoellertim.encore`, the same as Tauri's `app_data_dir()`. Debug builds: `ENCORE_DATA_DIR` overrides it.
 
 ---
 

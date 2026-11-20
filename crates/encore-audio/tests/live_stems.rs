@@ -1,209 +1,253 @@
-//! Live stems tests (bd-p3.15.13, doc-37 decisions 9 and 17).
+//! Live stems tests (bd-p3.15.13, doc-37 decisions 9 and 17, revised).
 //!
 //! Verifies:
-//! 1. A live buffer read back while written gives the same samples as the finished files,
-//!    from any start position.
-//! 2. A buffer that runs dry switches to the full mix once and stays on it to the end.
+//! 1. The coverage map marks and reads blocks, in any order.
+//! 2. Separately written segments join with an equal-power crossfade, whatever the write order.
+//! 3. The engine plays the stems where they are covered and the full mix where they are not,
+//!    switching back and forth, and after a seek.
 
-use encore_audio::{AudioEngine, LiveStems, StreamingAudio};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use encore_audio::{
+    AudioEngine, CoverageMap, LiveStems, StreamingAudio, COVERAGE_BLOCK_FRAMES, LIVE_CROSSFADE_FRAMES,
+};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 const SR: u32 = 44_100;
 
-fn sine_interleaved(freq: f32, amp: f32, frames: usize, sr: u32) -> Vec<f32> {
+fn sine_planar(freq: f32, amp: f32, start: usize, frames: usize, sr: u32) -> [Vec<f32>; 2] {
+    let v: Vec<f32> = (0..frames)
+        .map(|i| ((start + i) as f32 * freq * std::f32::consts::TAU / sr as f32).sin() * amp)
+        .collect();
+    [v.clone(), v]
+}
+
+fn constant_planar(value: f32, frames: usize) -> [Vec<f32>; 2] {
+    [vec![value; frames], vec![value; frames]]
+}
+
+fn full_mix(total_frames: usize, freq: f32) -> StreamingAudio {
+    let planar = sine_planar(freq, 0.5, 0, total_frames, SR);
+    LiveStems::fallback_from_planar_mix(&planar, SR)
+}
+
+/// Zero crossings in a 10 ms window at `frame` of a mono rendering: about 9 for 440 Hz, 20 for 1 kHz.
+fn crossings_at(rendered: &[f32], frame: usize) -> usize {
+    let left = |i: usize| rendered[(frame + i) * 2];
+    (0..440)
+        .filter(|&i| {
+            let (a, b) = (left(i), left(i + 1));
+            (a <= 0.0 && b > 0.0) || (a >= 0.0 && b < 0.0)
+        })
+        .count()
+}
+
+fn is_stems_tone(c: usize) -> bool {
+    (7..=11).contains(&c)
+}
+
+fn is_mix_tone(c: usize) -> bool {
+    (18..=22).contains(&c)
+}
+
+fn render(engine: &AudioEngine, frames: usize) -> Vec<f32> {
+    let block = 256usize;
     let mut out = Vec::with_capacity(frames * 2);
-    for i in 0..frames {
-        let v = (i as f32 * freq * std::f32::consts::TAU / sr as f32).sin() * amp;
-        out.push(v);
-        out.push(v);
+    let mut buf = vec![0.0f32; block * 2];
+    let mut done = 0;
+    while done < frames {
+        let n = block.min(frames - done);
+        engine.render_samples(&mut buf[..n * 2]);
+        out.extend_from_slice(&buf[..n * 2]);
+        done += n;
     }
     out
 }
 
 #[test]
-fn test_live_buffer_read_back_matches_finished_from_any_start_position() {
-    let total_frames = SR as usize * 3; // 3 seconds of audio
-    let inst_ref = sine_interleaved(330.0, 0.4, total_frames, SR);
-    let voc_ref = sine_interleaved(440.0, 0.6, total_frames, SR);
+fn coverage_map_marks_and_reads_blocks_in_any_order() {
+    let total = COVERAGE_BLOCK_FRAMES * 3 + 100; // last block is short
+    let map = CoverageMap::new(total);
+    assert_eq!(map.covered_frames(), 0);
+    assert!(!map.is_covered(0));
 
-    // Verify reading from various start positions concurrently while writing chunks
-    let start_positions = [0usize, 1000, 5000, 22050, 44100];
-    let chunk_size = 2048usize;
+    // Out of order: the last (short) block first.
+    assert!(map.mark_block(3));
+    assert_eq!(map.covered_frames(), 100, "a short last block counts its own frames");
+    assert!(!map.mark_block(3), "marking twice does not count twice");
+    assert!(map.mark_block(1));
+    assert!(map.is_covered(COVERAGE_BLOCK_FRAMES + 5));
+    assert!(!map.is_covered(0));
+    assert!(!map.is_covered(COVERAGE_BLOCK_FRAMES * 2));
 
-    for &start_pos in &start_positions {
-        let live_test = LiveStems::new(
-            total_frames,
-            SR,
-            StreamingAudio {
-                sample_rate: SR,
-                samples: Arc::new(parking_lot::RwLock::new(vec![0.0; total_frames * 2])),
-                decoded_frames: Arc::new(AtomicUsize::new(total_frames)),
-                is_finished: Arc::new(AtomicBool::new(true)),
-                total_frames: Arc::new(AtomicUsize::new(total_frames)),
-            },
-        );
+    assert!(map.range_covered(COVERAGE_BLOCK_FRAMES, COVERAGE_BLOCK_FRAMES * 2));
+    assert!(!map.range_covered(0, COVERAGE_BLOCK_FRAMES + 1), "a range touching block 0 is not covered");
+    assert_eq!(map.first_uncovered_from(COVERAGE_BLOCK_FRAMES), Some(COVERAGE_BLOCK_FRAMES * 2));
+    assert_eq!(map.first_uncovered_from(0), Some(0));
 
-        let live_writer = live_test.clone();
-        let inst_clone = inst_ref.clone();
-        let voc_clone = voc_ref.clone();
-
-        let writer_handle = std::thread::spawn(move || {
-            let mut offset = 0;
-            while offset < total_frames {
-                let n = (total_frames - offset).min(chunk_size);
-                let inst_chunk = &inst_clone[offset * 2..(offset + n) * 2];
-                let voc_chunk = &voc_clone[offset * 2..(offset + n) * 2];
-                live_writer.append_chunk(voc_chunk, inst_chunk);
-                offset += n;
-                std::thread::yield_now();
-            }
-            live_writer.finish();
-        });
-
-        // Reader starts from `start_pos`
-        let mut read_frame = start_pos;
-        let mut read_inst = Vec::with_capacity((total_frames - start_pos) * 2);
-        let mut read_voc = Vec::with_capacity((total_frames - start_pos) * 2);
-
-        while read_frame < total_frames {
-            let available = live_test.instrumental.decoded_frames.load(Ordering::Acquire);
-            if available > read_frame {
-                let count = available - read_frame;
-                {
-                    let lock_i = live_test.instrumental.samples.read();
-                    read_inst.extend_from_slice(&lock_i[read_frame * 2..(read_frame + count) * 2]);
-                }
-                {
-                    let lock_v = live_test.vocals.samples.read();
-                    read_voc.extend_from_slice(&lock_v[read_frame * 2..(read_frame + count) * 2]);
-                }
-                read_frame += count;
-            } else if live_test.is_finished.load(Ordering::Acquire) {
-                break;
-            } else {
-                std::thread::yield_now();
-            }
-        }
-
-        writer_handle.join().expect("writer finished");
-
-        assert_eq!(read_frame, total_frames);
-        let expected_inst = &inst_ref[start_pos * 2..];
-        let expected_voc = &voc_ref[start_pos * 2..];
-        assert_eq!(
-            read_inst, expected_inst,
-            "instrumental samples from start_pos {} must match finished reference",
-            start_pos
-        );
-        assert_eq!(
-            read_voc, expected_voc,
-            "vocal samples from start_pos {} must match finished reference",
-            start_pos
-        );
-    }
+    map.mark_range(0, total);
+    assert!(map.is_complete());
+    assert_eq!(map.covered_frames(), total);
+    assert_eq!(map.first_uncovered_from(0), None);
 }
 
 #[test]
-fn test_buffer_runs_dry_switches_to_full_mix_once_and_stays_to_end() {
-    let engine = AudioEngine::new(None).expect("engine");
+fn segments_written_out_of_order_join_with_equal_power_crossfade() {
+    let total = COVERAGE_BLOCK_FRAMES * 8;
+    let split = COVERAGE_BLOCK_FRAMES * 4;
+    let ctx = 3000usize;
+    let left_value = 1.0f32;
+    let right_value = 0.0f32;
 
-    let total_frames = SR as usize * 2; // 2 seconds
-    let full_mix_freq = 1000.0f32;
-    let stems_freq = 440.0f32;
+    // Left segment [0, split) with context to the right; right segment [split, total) with context.
+    let left_ext = 0..(split + ctx);
+    let right_ext = (split - ctx)..total;
+    let left_out = constant_planar(left_value, left_ext.len());
+    let right_out = constant_planar(right_value, right_ext.len());
 
-    let full_mix_samples = sine_interleaved(full_mix_freq, 0.5, total_frames, SR);
-    let full_mix = StreamingAudio {
-        sample_rate: SR,
-        samples: Arc::new(parking_lot::RwLock::new(full_mix_samples.clone())),
-        decoded_frames: Arc::new(AtomicUsize::new(total_frames)),
-        is_finished: Arc::new(AtomicBool::new(true)),
-        total_frames: Arc::new(AtomicUsize::new(total_frames)),
+    let write = |order_left_first: bool| {
+        let live = LiveStems::from_planar_mix(&constant_planar(0.5, total), SR);
+        let write_left = |live: &LiveStems| {
+            live.write_segment(
+                left_ext.start,
+                [&left_out[0], &left_out[1]],
+                [&left_out[0], &left_out[1]],
+                0..split,
+            )
+        };
+        let write_right = |live: &LiveStems| {
+            live.write_segment(
+                right_ext.start,
+                [&right_out[0], &right_out[1]],
+                [&right_out[0], &right_out[1]],
+                split..total,
+            )
+        };
+        if order_left_first {
+            write_left(&live);
+            write_right(&live);
+        } else {
+            write_right(&live);
+            write_left(&live);
+        }
+        assert!(live.coverage.is_complete());
+        live.planar_stems()
     };
 
-    let live = LiveStems::new(total_frames, SR, full_mix);
+    let (vocals_a, inst_a) = write(true);
+    let (vocals_b, _) = write(false);
 
-    // Write only 100 ms of stems audio (4410 frames) and leave is_finished = false
-    let initial_frames = (0.10 * SR as f64) as usize;
-    let stems_inst = sine_interleaved(stems_freq, 0.5, initial_frames, SR);
-    let stems_voc = sine_interleaved(stems_freq, 0.5, initial_frames, SR);
-    live.append_chunk(&stems_voc, &stems_inst);
+    assert_eq!(vocals_a[0].len(), total, "joined stems cover the whole song");
+    assert_eq!(inst_a[1].len(), total);
+    assert_eq!(vocals_a, vocals_b, "the join does not depend on which segment was written first");
 
-    // Initial state: not fallen back, ready for playback
-    assert!(!live.has_fallen_back.load(Ordering::Relaxed));
-    assert!(live.is_ready_for_playback(initial_frames));
+    // Well inside each segment: the segment's own values.
+    assert_eq!(vocals_a[0][10], left_value);
+    assert_eq!(vocals_a[0][total - 10], right_value);
+    // Across the join the value falls from the left to the right, staying in range.
+    let join = &vocals_a[0][split..split + LIVE_CROSSFADE_FRAMES];
+    assert!((join[0] - 1.0).abs() < 0.01, "the crossfade starts on the left segment: {}", join[0]);
+    assert!(join.last().unwrap().abs() < 0.01, "the crossfade ends on the right segment");
+    assert!(join.windows(2).all(|w| w[1] <= w[0] + 1e-6), "the fade is monotonic");
+    // Equal power: the squares of the two weights add up to 1 (here a = cos, b = sin of the same angle).
+    let mid = split + LIVE_CROSSFADE_FRAMES / 2;
+    let mid_value = vocals_a[0][mid];
+    assert!((mid_value - std::f32::consts::FRAC_1_SQRT_2).abs() < 0.01, "mid-fade is about 0.707: {mid_value}");
+    // The right side of the join is exact after the fade.
+    assert_eq!(vocals_a[0][split + LIVE_CROSSFADE_FRAMES + 1], right_value);
+    // Instrumental and vocals are joined the same way.
+    assert_eq!(inst_a[0][split + LIVE_CROSSFADE_FRAMES], right_value);
+}
 
-    // Create session and attach
-    let session = live.create_session(0.0, 0.0);
+#[test]
+fn engine_switches_stems_to_mix_on_a_gap_and_back_once_covered() {
+    let engine = AudioEngine::new(None).expect("engine");
+    let total = SR as usize * 8;
+    let live = LiveStems::new(total, SR, full_mix(total, 1000.0));
+
+    // Stems exist for the first second only (440 Hz). Everything else is the mix (1 kHz).
+    let first = sine_planar(440.0, 0.5, 0, SR as usize, SR);
+    live.write_segment(0, [&first[0], &first[1]], [&first[0], &first[1]], 0..SR as usize);
+
+    let session = live.create_session(1.0, 0.0);
     session.play();
     engine.attach_song(Arc::clone(&session));
 
-    // Render audio in blocks of 256 frames
-    let block_size = 256usize;
-    let mut rendered = Vec::new();
-    let mut buf = vec![0.0f32; block_size * 2];
+    // Play past the gap: the stems run out at 1 s, the mix plays from about 0.9 s.
+    let rendered = render(&engine, (SR as usize * 12) / 10);
+    assert!(is_stems_tone(crossings_at(&rendered, SR as usize / 4)), "stems at 0.25 s");
+    assert!(is_mix_tone(crossings_at(&rendered, SR as usize * 11 / 10)), "mix in the gap at 1.1 s");
+    assert!(live.playhead_frame.load(Ordering::Acquire) > SR as usize, "the playhead is reported to the separator");
 
-    // Render 500 ms (around 22,050 frames)
-    let render_frames = (0.50 * SR as f64) as usize;
-    let mut done = 0;
-    while done < render_frames {
-        let n = block_size.min(render_frames - done);
-        engine.render_samples(&mut buf[..n * 2]);
-        rendered.extend_from_slice(&buf[..n * 2]);
-        done += n;
+    // The separator catches up: 1 s to 8 s covered. Within the next 5 s it switches back.
+    let rest = sine_planar(440.0, 0.5, SR as usize, total - SR as usize, SR);
+    live.write_segment(SR as usize, [&rest[0], &rest[1]], [&rest[0], &rest[1]], SR as usize..total);
+    let rendered = render(&engine, SR as usize / 2);
+    assert!(is_stems_tone(crossings_at(&rendered, SR as usize * 3 / 10)), "stems once 5 s ahead is covered");
+}
+
+#[test]
+fn engine_seek_into_a_gap_plays_mix_at_once_and_stems_return_when_covered() {
+    let engine = AudioEngine::new(None).expect("engine");
+    let total = SR as usize * 8;
+    let live = LiveStems::new(total, SR, full_mix(total, 1000.0));
+    let first = sine_planar(440.0, 0.5, 0, SR as usize, SR);
+    live.write_segment(0, [&first[0], &first[1]], [&first[0], &first[1]], 0..SR as usize);
+
+    let session = live.create_session(1.0, 0.0);
+    session.play();
+    engine.attach_song(Arc::clone(&session));
+    let _ = render(&engine, SR as usize / 10);
+
+    // Seek into the uncovered part (3.0 s): the mix at once.
+    session.seek(3000.0);
+    let rendered = render(&engine, SR as usize / 5);
+    assert!(is_mix_tone(crossings_at(&rendered, SR as usize / 10)), "the mix right after the seek");
+
+    // Cover from block 33 (3.07 s) to the end. The playhead is at 3.2 s: covered 5 s ahead, so
+    // the stems come back within the next render.
+    let from = COVERAGE_BLOCK_FRAMES * 33;
+    let rest = sine_planar(440.0, 0.5, from, total - from, SR);
+    live.write_segment(from, [&rest[0], &rest[1]], [&rest[0], &rest[1]], from..total);
+    let rendered = render(&engine, SR as usize / 2);
+    assert!(is_stems_tone(crossings_at(&rendered, SR as usize * 4 / 10)), "stems once the seek point is covered");
+}
+
+#[test]
+fn segment_written_in_parts_matches_one_write_and_marks_only_full_blocks() {
+    let total = COVERAGE_BLOCK_FRAMES * 6;
+    let mix = sine_planar(330.0, 0.4, 0, total, SR);
+    let segment_end = COVERAGE_BLOCK_FRAMES * 4;
+    let ext_start = 0usize;
+    let ext_len = segment_end + 1000;
+    let src = sine_planar(440.0, 0.5, 0, ext_len, SR);
+    let src_v = [&src[0][..], &src[1][..]];
+    let src_i = [&mix[0][..ext_len], &mix[1][..ext_len]];
+
+    // One write for the whole segment.
+    let whole = LiveStems::from_planar_mix(&mix, SR);
+    whole.write_segment(ext_start, src_v, src_i, 0..segment_end);
+    whole.write_segment_tail(ext_start, src_v, src_i, segment_end);
+
+    // The same segment in three parts, the cuts in the middle of blocks, as the separator emits.
+    let parts = [0..5_000, 5_000..(COVERAGE_BLOCK_FRAMES * 2 + 77), (COVERAGE_BLOCK_FRAMES * 2 + 77)..segment_end];
+    let split = LiveStems::from_planar_mix(&mix, SR);
+    for (k, part) in parts.iter().enumerate() {
+        let chunk = [&src[0][part.start..part.end], &src[1][part.start..part.end]];
+        let chunk_i = [&mix[0][part.start..part.end], &mix[1][part.start..part.end]];
+        split.write_segment_part(part.start, chunk, chunk_i, part.clone(), k == 0);
+        if k == 0 {
+            // Block 0 is complete after the first part; block 2 is only started.
+            assert!(split.coverage.is_covered(0));
+            assert!(!split.coverage.is_covered(COVERAGE_BLOCK_FRAMES * 2));
+        }
     }
+    split.write_segment_tail(ext_start, src_v, src_i, segment_end);
 
-    // 1. Buffer ran dry: session and live stream must report has_fallen_back = true
-    assert!(
-        live.has_fallen_back.load(Ordering::Relaxed),
-        "live stream must have fallen back to full mix when dry"
-    );
-
-    // 2. Frequency check:
-    // Before 80 ms (~3500 frames), the signal is 440 Hz (live stems).
-    // After 200 ms (~8820 frames), the crossfade is complete and the signal is 1000 Hz (full mix).
-    // Check zero-crossing rate or cycle length around 300 ms to confirm 1000 Hz
-    // 1000 Hz at 44.1 kHz has period ~44.1 samples
-    let sample_at_300ms = (0.30 * SR as f64) as usize;
-    let window = &rendered[sample_at_300ms * 2..(sample_at_300ms + 441) * 2];
-    let zero_crossings = window
-        .chunks_exact(2)
-        .zip(window.chunks_exact(2).skip(1))
-        .filter(|(a, b)| (a[0] <= 0.0 && b[0] > 0.0) || (a[0] >= 0.0 && b[0] < 0.0))
-        .count();
-    // In 441 samples (10 ms) of 1000 Hz, there should be ~20 zero crossings
-    assert!(
-        (18..=22).contains(&zero_crossings),
-        "audio after fallback should have ~20 zero crossings in 10 ms (1000 Hz), got {}",
-        zero_crossings
-    );
-
-    // 3. Now append more stems in the background to simulate split catching up later
-    let extra_stems = sine_interleaved(stems_freq, 0.5, total_frames - initial_frames, SR);
-    live.append_chunk(&extra_stems, &extra_stems);
-    live.finish();
-
-    // Render another 300 ms (up to 800 ms)
-    let extra_frames = (0.30 * SR as f64) as usize;
-    let mut done_extra = 0;
-    let mut after_extra = Vec::new();
-    while done_extra < extra_frames {
-        let n = block_size.min(extra_frames - done_extra);
-        engine.render_samples(&mut buf[..n * 2]);
-        after_extra.extend_from_slice(&buf[..n * 2]);
-        done_extra += n;
-    }
-
-    // It MUST STAY on full mix (1000 Hz) to the end: never switch back!
-    let window_later = &after_extra[..441 * 2];
-    let zero_crossings_later = window_later
-        .chunks_exact(2)
-        .zip(window_later.chunks_exact(2).skip(1))
-        .filter(|(a, b)| (a[0] <= 0.0 && b[0] > 0.0) || (a[0] >= 0.0 && b[0] < 0.0))
-        .count();
-    assert!(
-        (18..=22).contains(&zero_crossings_later),
-        "audio after background finish must stay on full mix (1000 Hz), got {}",
-        zero_crossings_later
-    );
+    assert_eq!(split.coverage.covered_frames(), whole.coverage.covered_frames());
+    assert!(split.coverage.range_covered(0, segment_end));
+    assert!(!split.coverage.is_covered(segment_end));
+    let (vw, iw) = whole.planar_stems();
+    let (vs, is) = split.planar_stems();
+    assert_eq!(vw, vs, "vocals written in parts match one write");
+    assert_eq!(iw, is, "instrumental written in parts matches one write");
 }

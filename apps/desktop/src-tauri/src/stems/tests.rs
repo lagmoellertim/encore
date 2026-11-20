@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::commands::playback::resolve_song_stems;
+use crate::stems::queue;
 use encore_core::ultrastar::writer::SongWriter;
 use encore_stems::{Catalog, ModelEntry, ModelStore};
 use encore_store::{SettingsPatch, SongRecord, SongStatus, StemsMode, Store};
@@ -192,9 +193,8 @@ fn ac1_picked_and_new_holding_song_3_splits_it_first_and_writes_stems() {
             false,
         ));
     }
-    // Songs 1 and 2 came from Get Songs; songs 3, 4, 5 are ordinary library songs.
-    mark_added_by_get_songs(&store, "song-1", 1000);
-    mark_added_by_get_songs(&store, "song-2", 2000);
+    // Songs 3, 4, 5 are ordinary library songs. Songs 1 and 2 came from Get Songs; they are
+    // marked after the model is chosen below, since only downloads after that count as new.
 
     // Configure PickedAndNew without an active model yet so we can enqueue hold("song-3")
     // deterministically before work starts.
@@ -218,6 +218,9 @@ fn ac1_picked_and_new_holding_song_3_splits_it_first_and_writes_stems() {
     service.set_sing_on_screen(true, None);
     enable_fake_model(&store, StemsMode::PickedAndNew, false);
     service.notify_settings_changed();
+    let added_at = encore_store::stems::now_unix_seconds();
+    mark_added_by_get_songs(&store, "song-1", added_at);
+    mark_added_by_get_songs(&store, "song-2", added_at);
 
     let held_state = service.hold("song-3");
     assert!(matches!(
@@ -243,7 +246,13 @@ fn ac1_picked_and_new_holding_song_3_splits_it_first_and_writes_stems() {
 
     // Verify completion order from broadcast SongChanged(Ready) events.
     let mut ready_order = Vec::new();
-    while let Ok(ev) = rx.try_recv() {
+    loop {
+        // A long split sends more events than the channel keeps; skip past what was dropped.
+        let ev = match rx.try_recv() {
+            Ok(ev) => ev,
+            Err(tokio::sync::broadcast::error::TryRecvError::Lagged(_)) => continue,
+            Err(_) => break,
+        };
         if let StemsEvent::SongChanged {
             song_id,
             state: SongStemsState::Ready,
@@ -1065,9 +1074,10 @@ fn test_live_stems_registered_and_ready_during_sing() {
     );
 
     let live = service.get_live_stems("live-song-1").expect("live stems");
-    assert!(
-        service.is_live_ready("live-song-1") || live.is_ready_for_playback(0),
-        "live stems must be ready for playback"
+    assert_eq!(
+        live.instrumental.samples.read().len(),
+        live.total_frames * 2,
+        "live buffers cover the whole song from the start"
     );
 
     // Wait until finished
@@ -1083,4 +1093,245 @@ fn test_live_stems_registered_and_ready_during_sing() {
     assert!(folder.join("instrumental.ogg").is_file());
 
     service.shutdown();
+}
+
+/// Writes a stereo WAV of `duration_ms` and returns nothing; used for a song long enough that its
+/// split is still running when the test needs it to be.
+fn create_long_song(root: &Path, store: &Store, id: &str, duration_ms: u32) {
+    let fixture = create_song(root, store, id, "Long Song", 100, duration_ms as f64, false);
+    write_test_wav(&fixture.audio_path, duration_ms);
+}
+
+/// doc-37 "the song on Get Ready, then ...": a job running for song B does not keep song A (held
+/// on Get Ready) waiting. B is stopped, A splits first, and B splits afterwards from the start.
+#[test]
+fn hold_preempts_a_running_job_for_another_song_and_resumes_it_after() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    let power = Arc::new(MockPowerMonitor::desktop());
+
+    // B is long enough that its split is still running when A is held.
+    create_long_song(temp.path(), &store, "song-b", 180_000);
+    create_song(temp.path(), &store, "song-a", "Song A", 200, 400.0, false);
+    enable_fake_model(&store, StemsMode::PickedAndNew, false);
+
+    let service = StemsService::new(store.clone(), models, temp.path().join("cache"), power);
+    let mut rx = service.subscribe();
+
+    assert!(matches!(
+        service.hold("song-b"),
+        SongStemsState::Waiting { .. }
+    ));
+    assert!(
+        wait_until(Duration::from_secs(20), || {
+            service
+                .status()
+                .current
+                .is_some_and(|c| c.song_id == "song-b" && c.progress > 0.0)
+        }),
+        "song-b must be splitting before song-a is held"
+    );
+    assert!(
+        store.get_song("song-b").unwrap().unwrap().stems_by.is_none(),
+        "song-b must still be running when song-a is held"
+    );
+
+    // The wait shown on Get Ready must not include what was left of song-b, which is stopped.
+    match service.hold("song-a") {
+        SongStemsState::Waiting { ready_in_s, .. } => assert!(
+            ready_in_s <= 5,
+            "song-a's wait must not include the stopped song-b, got {ready_in_s} s"
+        ),
+        SongStemsState::Ready => {}
+        other => panic!("unexpected state for song-a: {other:?}"),
+    }
+
+    assert!(
+        wait_until(Duration::from_secs(90), || {
+            ["song-a", "song-b"].iter().all(|id| {
+                store.get_song(id).unwrap().unwrap().stems_by.is_some()
+            })
+        }),
+        "both songs must finish splitting"
+    );
+
+    let mut ready_order = Vec::new();
+    loop {
+        // A long split sends more events than the channel keeps; skip past what was dropped.
+        let ev = match rx.try_recv() {
+            Ok(ev) => ev,
+            Err(tokio::sync::broadcast::error::TryRecvError::Lagged(_)) => continue,
+            Err(_) => break,
+        };
+        if let StemsEvent::SongChanged {
+            song_id,
+            state: SongStemsState::Ready,
+        } = ev
+        {
+            if !ready_order.contains(&song_id) {
+                ready_order.push(song_id);
+            }
+        }
+    }
+    assert_eq!(
+        ready_order,
+        vec!["song-a".to_string(), "song-b".to_string()],
+        "song-a (on Get Ready) must finish before the preempted song-b"
+    );
+    service.shutdown();
+}
+
+
+/// A song whose first sung line starts at beat 100 (12.5 s at 120 BPM), so its intro is over 10 s
+/// and the timeline has a landing point. The audio is `duration_ms` long.
+fn create_intro_song(root: &Path, store: &Store, id: &str, duration_ms: u32) -> TestSongFixture {
+    let fixture = create_song(root, store, id, "Intro Song", 100, duration_ms as f64, false);
+    write_test_wav(&fixture.audio_path, duration_ms);
+    let txt = "#TITLE:Intro Song\n#ARTIST:Test Artist\n#MP3:song.wav\n#BPM:120\n#GAP:0\n\
+               : 100 8 60 La-\n: 108 8 62 la\n- 120\n: 200 8 60 La-\n: 208 8 62 la\nE\n";
+    std::fs::write(&fixture.txt_path, txt).expect("write intro song txt");
+    fixture
+}
+
+fn rms(samples: &[f32]) -> f32 {
+    if samples.is_empty() {
+        return 0.0;
+    }
+    (samples.iter().map(|v| v * v).sum::<f32>() / samples.len() as f32).sqrt()
+}
+
+#[test]
+fn live_split_starts_at_the_first_sung_line_and_writes_the_whole_song() {
+    use encore_core::{compute_timeline, GapKind};
+
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    let fixture = create_intro_song(temp.path(), &store, "intro-song", 40_000);
+    enable_fake_model(&store, StemsMode::PickedAndNew, true);
+
+    // The landing point the timeline gives this song: the live split must start there.
+    let (song, _) = encore_core::ultrastar::import(&fixture.txt_path).unwrap();
+    let landing_ms = compute_timeline(&song)
+        .gaps
+        .iter()
+        .find(|gap| gap.kind == GapKind::Intro)
+        .and_then(|gap| gap.landing_ms)
+        .expect("an intro gap with a landing point");
+    let expected = (landing_ms / 1000.0 * 44_100.0).round() as usize;
+    let total = 40 * 44_100;
+    assert!(expected > 0 && expected < total, "landing at {landing_ms} ms is inside the song");
+    assert_eq!(
+        queue::live_start_frame_for("intro-song", &fixture.txt_path, total),
+        expected,
+        "the live split starts at the timeline's landing point"
+    );
+
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::new(MockPowerMonitor::desktop()) as Arc<dyn PowerMonitor>,
+    );
+    service.hold("intro-song");
+    assert!(
+        wait_until(Duration::from_secs(10), || {
+            service.get_live_stems("intro-song").is_some()
+        }),
+        "live stems must be registered while the song is split"
+    );
+    assert!(
+        wait_until(Duration::from_secs(60), || {
+            store.get_song("intro-song").unwrap().unwrap().stems_by.is_some()
+        }),
+        "the song must finish splitting"
+    );
+
+    // Every frame of the written files comes from the separator, including the intro.
+    let vocals = encore_stems::separate::decode_stereo_44k(&fixture.folder.join("vocals.ogg")).unwrap();
+    let instrumental =
+        encore_stems::separate::decode_stereo_44k(&fixture.folder.join("instrumental.ogg")).unwrap();
+    let tolerance = 44_100 / 2;
+    assert!(
+        vocals[0].len().abs_diff(total) < tolerance,
+        "vocals cover the song: {} of {total} frames",
+        vocals[0].len()
+    );
+    assert!(instrumental[0].len().abs_diff(total) < tolerance);
+    let intro = &instrumental[0][..expected / 2];
+    assert!(rms(intro) > 0.05, "the intro is split too (fake model: instrumental = 0.5 * mix), rms {}", rms(intro));
+    let last = &instrumental[0][total - 5 * 44_100..total - 44_100];
+    assert!(rms(last) > 0.05, "the end of the song is split, rms {}", rms(last));
+
+    assert_eq!(service.live_session_opens(), 1, "one model session for the whole job");
+    service.shutdown();
+}
+
+#[test]
+fn live_start_is_zero_for_a_song_without_a_long_intro() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let fixture = create_song(temp.path(), &store, "no-intro", "No Intro", 100, 400.0, false);
+    assert_eq!(
+        queue::live_start_frame_for("no-intro", &fixture.txt_path, 400 * 44),
+        0
+    );
+}
+
+#[test]
+fn live_segments_follow_the_playhead_with_a_lead_and_restart_on_a_seek() {
+    use encore_audio::{CoverageMap, COVERAGE_BLOCK_FRAMES};
+
+    let sr = 44_100usize;
+    let total = 300 * sr;
+    let cov = CoverageMap::new(total);
+
+    // Not playing yet: the split starts at the intro's landing point (12.5 s).
+    let landing = 551_250usize;
+    let (start, _) = queue::next_live_segment(&cov, landing, false).expect("a segment to split");
+    assert_eq!(start % COVERAGE_BLOCK_FRAMES, 0, "segments start on a coverage block");
+    assert!(start <= landing && landing - start < COVERAGE_BLOCK_FRAMES);
+
+    // A seek to 150 s with the playhead uncovered: the segment starts 12 s ahead, at 162 s
+    // (rounded down to its coverage block, 93 ms at most).
+    let seek = 150 * sr;
+    let (seek_start, seek_end) = queue::next_live_segment(&cov, seek, true).expect("a segment");
+    let lead = 162 * sr;
+    assert_eq!(seek_start % COVERAGE_BLOCK_FRAMES, 0);
+    assert!(seek_start <= lead && lead - seek_start < COVERAGE_BLOCK_FRAMES, "lead start {seek_start}");
+    assert!(seek_end > seek_start);
+
+    // Normal playback approaching the segment (playhead 158 s, not yet covered there): no restart.
+    assert!(!queue::playhead_left_segment(158 * sr, seek, seek_start, seek_end, false));
+    // The playhead inside the segment, on frames already written: no restart.
+    assert!(!queue::playhead_left_segment(170 * sr, seek, seek_start, seek_end, true));
+
+    // The playhead overtakes the segment start before its frames are written: restart 12 s
+    // ahead of the playhead.
+    let overtaken = seek_start + sr;
+    assert!(queue::playhead_left_segment(overtaken, seek, seek_start, seek_end, false));
+    let (re_start, _) = queue::next_live_segment(&cov, overtaken, true).expect("a restart");
+    let re_lead = overtaken + 12 * sr;
+    assert!(re_start.abs_diff(re_lead) < COVERAGE_BLOCK_FRAMES, "restart 12 s ahead: {re_start}");
+
+    // A seek back before the segment's span restarts it. A playhead past its end does too.
+    assert!(queue::playhead_left_segment(44_100, seek, seek_start, seek_end, false));
+    assert!(queue::playhead_left_segment(200 * sr, seek, seek_start, seek_end, true));
+
+    // Once the playhead is covered, the normal rule applies: continue from the first uncovered
+    // block after it.
+    let connected = CoverageMap::new(total);
+    connected.mark_range(seek_start, seek_end);
+    let (next, _) = queue::next_live_segment(&connected, 170 * sr, true).expect("the next segment");
+    assert!(next.abs_diff(seek_end / COVERAGE_BLOCK_FRAMES * COVERAGE_BLOCK_FRAMES) < COVERAGE_BLOCK_FRAMES);
+
+    // Everything from the seek on covered: the fill starts from the beginning of the song.
+    let tail = CoverageMap::new(total);
+    tail.mark_range(seek_start, total);
+    let (fill, _) = queue::next_live_segment(&tail, seek, true).expect("the intro is left");
+    assert_eq!(fill, 0, "after the main part, the intro is filled from the start");
+
+    tail.mark_range(0, total);
+    assert!(queue::next_live_segment(&tail, seek, true).is_none(), "nothing left once covered");
 }

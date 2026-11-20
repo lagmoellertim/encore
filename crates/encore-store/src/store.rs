@@ -244,6 +244,10 @@ impl Store {
             }
             let mut current: Settings = serde_json::from_value(serde_json::Value::Object(map))
                 .unwrap_or_default();
+            // Choosing a model when none was in use starts the "new songs" window of
+            // `PickedAndNew` (doc-37 decision 7): only songs added from now on count as new.
+            let model_chosen_now =
+                current.stems_model.is_none() && matches!(patch.stems_model, Some(Some(_)));
             current.apply_patch(patch);
 
             let tx = conn.unchecked_transaction()?;
@@ -257,6 +261,12 @@ impl Store {
                         let json_str = serde_json::to_string(&v).unwrap_or_default();
                         upsert.execute(params![k, json_str])?;
                     }
+                }
+                if model_chosen_now {
+                    upsert.execute(params![
+                        crate::stems::STEMS_NEW_SINCE_KEY,
+                        crate::stems::now_unix_seconds().to_string()
+                    ])?;
                 }
             }
             tx.commit()?;
@@ -2744,6 +2754,7 @@ mod tests {
         assert!((settings.ui_sfx_volume - 0.8).abs() < 1e-4);
         assert!(settings.line_ratings);
         assert!((settings.music_volume - 1.0).abs() < 1e-4);
+        assert!((settings.voice_volume - 0.0).abs() < 1e-4);
         assert!((settings.guide_vocal_volume - 0.5).abs() < 1e-4);
         assert_eq!(settings.lane_mode, crate::settings::LaneMode::Part);
         assert_eq!(settings.window_mode, crate::settings::WindowMode::Windowed);
@@ -2824,6 +2835,7 @@ mod tests {
         let valid_patch = SettingsPatch {
             ui_sfx_volume: Some(0.5),
             music_volume: Some(0.0),
+            voice_volume: Some(0.5),
             guide_vocal_volume: Some(1.0),
             window_mode: Some(crate::settings::WindowMode::Fullscreen),
             ..Default::default()
@@ -2831,7 +2843,7 @@ mod tests {
         assert!(valid_patch.validate().is_ok());
 
         let invalid_vol_high = SettingsPatch {
-            ui_sfx_volume: Some(1.5),
+            voice_volume: Some(1.5),
             ..Default::default()
         };
         assert!(invalid_vol_high.validate().is_err());

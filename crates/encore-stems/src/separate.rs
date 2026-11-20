@@ -412,6 +412,56 @@ pub fn open_model_session(
     Ok((session, config))
 }
 
+/// A model opened once and reused for many separations (a live split runs one per segment).
+/// The fake family has no session and separates without one.
+pub struct OpenedModel {
+    session: Option<Session>,
+    duty_cycle: Option<f32>,
+}
+
+impl OpenedModel {
+    /// Opens the model's session (none for the fake family).
+    pub fn open(model: &ModelEntry, options: &SeparateOptions) -> Result<Self> {
+        #[cfg(feature = "fake-model")]
+        if matches!(model.family, Family::Fake) {
+            return Ok(Self {
+                session: None,
+                duty_cycle: None,
+            });
+        }
+        let (session, config) = open_model_session(model, options)?;
+        Ok(Self {
+            session: Some(session),
+            duty_cycle: config.duty_cycle,
+        })
+    }
+
+    /// Separates `mix` on the opened session. `options.cancel` is checked between chunks, as
+    /// in [`separate_samples`].
+    pub fn separate<F>(
+        &mut self,
+        mix: &[Vec<f32>; 2],
+        model: &ModelEntry,
+        options: &SeparateOptions,
+        on_chunk: F,
+    ) -> Result<Separation>
+    where
+        F: FnMut(usize, [&[f32]; 2], [&[f32]; 2]),
+    {
+        match self.session.as_mut() {
+            Some(session) => separate_samples_with_session(
+                session,
+                mix,
+                model,
+                self.duty_cycle,
+                &options.cancel,
+                on_chunk,
+            ),
+            None => separate_samples(mix, model, options, on_chunk),
+        }
+    }
+}
+
 fn chunk_count(total: usize, segment: usize, stride: usize) -> usize {
     if total == 0 {
         0

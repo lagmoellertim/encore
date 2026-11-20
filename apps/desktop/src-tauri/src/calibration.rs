@@ -231,6 +231,7 @@ impl CalibrationManager {
         let lease_id = state.mic_registry.listen(MicListenRequest {
             mics: MicListenTarget::Numbers(mic_numbers),
             mode: MicListenMode::Level,
+            voice: false,
         })?;
 
         *self.active_lease_id.lock() = Some(lease_id.clone());

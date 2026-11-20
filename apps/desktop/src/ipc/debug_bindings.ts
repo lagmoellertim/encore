@@ -14,6 +14,7 @@ export const debugCommands = {
 	debugRewindFakeMics: () => typedError<null, AppError>(__TAURI_INVOKE("debug_rewind_fake_mics")),
 	debugSimulateOutputLoss: (lost: boolean) => typedError<null, AppError>(__TAURI_INVOKE("debug_simulate_output_loss", { lost })),
 	debugPluginRequest: (id: string, method: string, params: Value | null) => typedError<Value, AppError>(__TAURI_INVOKE("debug_plugin_request", { id, method, params })),
+	debugLiveStemsLevels: (audioPath: string) => __TAURI_INVOKE<LiveStemsLevels | null>("debug_live_stems_levels", { audioPath }),
 };
 
 /* Types */
@@ -27,6 +28,7 @@ export type AudioEngineState = {
 	bus_gains: BusGains,
 	master_gain: number,
 	output_device: string | null,
+	voice_bus: VoiceBusState,
 };
 
 export type BusGains = {
@@ -72,6 +74,32 @@ export type DownloadJob = {
 };
 
 export type DownloadState = "waiting" | "running" | "done" | "failed";
+
+/**
+ *  Live stems of a song being split, as Sing hears them, for the live-stems repro: how much is
+ *  split, and the levels of the split part against the full mix it was made from.
+ */
+export type LiveStemsLevels = {
+	sampleRate: number,
+	totalFrames: number,
+	/**  Frames the separator has written so far (both stems, any position in the song). */
+	splitFrames: number,
+	finished: boolean,
+	/**  Song frame the playback is reading, or `null` when nothing plays the stems. */
+	playheadFrame: number | null,
+	/**  True while the playback plays the full mix instead of the stems. */
+	playingMix: boolean,
+	/**  Seconds covered from the playhead on (capped at the end of the song). */
+	coveredAheadS: number,
+	/**  RMS over the split part (all channels, interleaved). */
+	vocalsRms: number,
+	instrumentalRms: number,
+	mixRms: number,
+	/**  RMS of (vocals + instrumental - mix): 0 when the two stems add up to the mix. */
+	sumMinusMixRms: number,
+	/**  RMS of (vocals - mix): far from 0 means the vocals are not just a copy of the mix. */
+	vocalsMinusMixRms: number,
+};
 
 export type OptionSpec = {
 	key: string,
@@ -168,6 +196,19 @@ export type StoreVersion = {
 };
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
+
+export type VoiceBusState = {
+	/**  Voice slots summed into the bus, including ones still fading out. */
+	live_slots: number,
+	/**  The voice gain the bus is set to, before any latency or pause mute. */
+	gain: number,
+	/**  Post-gain linear RMS level of the voice bus (0.0 when silent). */
+	level_rms: number,
+	/**  Post-gain level of the voice bus in dBFS (clamped to −120.0 when silent). */
+	level_dbfs: number,
+	/**  Why the bus is silent although its gain is set, if it is. */
+	muted_reason: string | null,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

@@ -211,13 +211,13 @@ A plugin declares its settings in the manifest, so Settings can draw the form wi
   ```
 
 - `<app_data_dir>` is the app's one data folder (`apps/desktop/src-tauri/src/paths.rs`); `<app_cache_dir>` is `dirs::cache_dir()` plus the app identifier, a new helper next to `app_data_dir()`. Both follow `ENCORE_DATA_DIR` in debug builds (the cache as `<ENCORE_DATA_DIR>/cache`).
-- `<plugins_root>` is `<app_data_dir>/plugins` on macOS and Linux. On Windows it's `%LOCALAPPDATA%\com.encore.app\plugins`, because `<app_data_dir>` is in the Roaming profile, which some networks copy between computers at sign-in, and plugin programs are per computer and can be large.
+- `<plugins_root>` is `<app_data_dir>/plugins` on macOS and Linux. On Windows it's `%LOCALAPPDATA%\de.lagmoellertim.encore\plugins`, because `<app_data_dir>` is in the Roaming profile, which some networks copy between computers at sign-in, and plugin programs are per computer and can be large.
 
   | OS | `<plugins_root>` | `<app_data_dir>` | `<app_cache_dir>` |
   | --- | --- | --- | --- |
-  | macOS | `~/Library/Application Support/com.encore.app/plugins` | `~/Library/Application Support/com.encore.app` | `~/Library/Caches/com.encore.app` |
-  | Windows | `%LOCALAPPDATA%\com.encore.app\plugins` | `%APPDATA%\com.encore.app` | `%LOCALAPPDATA%\com.encore.app\cache` |
-  | Linux | `~/.local/share/com.encore.app/plugins` | `~/.local/share/com.encore.app` | `~/.cache/com.encore.app` |
+  | macOS | `~/Library/Application Support/de.lagmoellertim.encore/plugins` | `~/Library/Application Support/de.lagmoellertim.encore` | `~/Library/Caches/de.lagmoellertim.encore` |
+  | Windows | `%LOCALAPPDATA%\de.lagmoellertim.encore\plugins` | `%APPDATA%\de.lagmoellertim.encore` | `%LOCALAPPDATA%\de.lagmoellertim.encore\cache` |
+  | Linux | `~/.local/share/de.lagmoellertim.encore/plugins` | `~/.local/share/de.lagmoellertim.encore` | `~/.cache/de.lagmoellertim.encore` |
 
   On Windows `dirs::cache_dir()` is `%LOCALAPPDATA%` itself, so the cache gets its own `cache` subfolder there.
 - The host scans the folder at start and on `plugins_rescan`. A folder without a valid manifest is listed as *error* with the reason. Two folders with one `id`: both *error*, "Two plugins use the id <id>". Folders starting with `.` are skipped.

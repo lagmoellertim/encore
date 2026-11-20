@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>de.lagmoellertim.encore</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>Encore</name>
+  <summary>Party karaoke for your TV</summary>
+  <description>
+    <p>
+      Encore is party karaoke for a TV: a group on the couch passing microphones around and singing UltraStar songs.
+      Driven by game controller or keyboard, with the mouse as a convenience, designed for 1080p TV viewing from about 3 meters away.
+    </p>
+  </description>
+  <launchable type="desktop-id">de.lagmoellertim.encore.desktop</launchable>
+  <provides>
+    <binary>encore</binary>
+  </provides>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Game</category>
+  </categories>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.0" date="2026-11-17">
+      <description>
+        <p>Encore initial release.</p>
+      </description>
+    </release>
+  </releases>
+</component>

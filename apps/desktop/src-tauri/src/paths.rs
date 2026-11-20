@@ -36,7 +36,7 @@ pub fn init_app_data_dir(identifier: &str) -> &'static Path {
 }
 
 pub fn app_data_dir() -> &'static Path {
-    APP_DATA_DIR.get_or_init(|| resolve_app_data_dir("com.encore.app"))
+    APP_DATA_DIR.get_or_init(|| resolve_app_data_dir("de.lagmoellertim.encore"))
 }
 
 /// The cache folder for the app (`dirs::cache_dir()` plus identifier; on Windows its cache subfolder).
@@ -70,10 +70,10 @@ pub fn init_app_cache_dir(identifier: &str) -> &'static Path {
 }
 
 pub fn app_cache_dir() -> &'static Path {
-    APP_CACHE_DIR.get_or_init(|| resolve_app_cache_dir("com.aurakaraoke.app"))
+    APP_CACHE_DIR.get_or_init(|| resolve_app_cache_dir("de.lagmoellertim.encore"))
 }
 
-/// The plugins root folder (<app_data_dir>/plugins, on Windows %LOCALAPPDATA%\com.aurakaraoke.app\plugins).
+/// The plugins root folder (<app_data_dir>/plugins, on Windows %LOCALAPPDATA%\de.lagmoellertim.encore\plugins).
 /// In debug builds, follows `ENCORE_DATA_DIR` as `<ENCORE_DATA_DIR>/plugins`.
 pub fn resolve_plugins_root(identifier: &str) -> PathBuf {
     #[cfg(debug_assertions)]
@@ -102,7 +102,7 @@ pub fn init_plugins_root(identifier: &str) -> &'static Path {
 }
 
 pub fn plugins_root() -> &'static Path {
-    PLUGINS_ROOT.get_or_init(|| resolve_plugins_root("com.aurakaraoke.app"))
+    PLUGINS_ROOT.get_or_init(|| resolve_plugins_root("de.lagmoellertim.encore"))
 }
 
 pub fn get_default_user_library_dir() -> PathBuf {
