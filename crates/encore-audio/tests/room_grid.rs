@@ -5,8 +5,9 @@
 //! - Delay: 5 ms, 15 ms, 40 ms
 //! - Tail: 50 ms, 150 ms, 400 ms
 //! - Drift: 0 ppm, -300 ppm, +300 ppm
-//! At Singers 100% (+12 dB) with sung fixture, ensuring no sustained howl,
-//! bounded over 30 s, failures name the room, runtime < 60 s.
+//! Checks the scoring (bleed doesn't score, singing does) and, with the voice send fed back, that
+//! every sample stays finite. Failures name the room. No howl checks since the howl protection was
+//! removed (2026-11-20); bd-p2.36.14 brings them back.
 
 use encore_audio::dsp::{soft_clip, voice_volume_to_gain};
 use encore_audio::input::{read_audio_file, MicProcessor};
@@ -380,10 +381,9 @@ fn test_81_room_grid_no_sustained_howl_bounded_30_s() {
     );
 }
 
-/// Result of one closed-loop run: the voice send's RMS per 100 ms window, and (with nobody singing)
-/// the notes the mic's pitch hops hit against the chart.
+/// Result of one closed-loop run: (with nobody singing) the notes the mic's pitch hops hit against
+/// the chart.
 struct LoopRun {
-    send_windows: Vec<f32>,
     notes_hit: u32,
 }
 
@@ -424,12 +424,7 @@ fn run_loop(
     let mut hop_index = 0usize;
 
     let total = (seconds * sr as f32).round() as usize;
-    let window = (sr as usize) / 10; // 100 ms
     let half = singer.len() / 2;
-
-    let mut send_windows = Vec::new();
-    let mut window_sq = 0.0f64;
-    let mut window_n = 0usize;
 
     let mut stereo_buf = [0.0f32; BLOCK * 2];
     let mut room_bleed = [0.0f32; BLOCK];
@@ -474,13 +469,6 @@ fn run_loop(
                 return Err(format!("non-finite voice send at {:.2} s: {label}", (t0 + i) as f32 / sr as f32));
             }
             last_speaker_voice[i] = soft_clip(send * voice_gain);
-            window_sq += (send as f64) * (send as f64);
-            window_n += 1;
-            if window_n == window {
-                send_windows.push((window_sq / window as f64).sqrt() as f32);
-                window_sq = 0.0;
-                window_n = 0;
-            }
         }
 
         if !sing && feedback && t0 < (sr as usize * 3) {
@@ -494,23 +482,17 @@ fn run_loop(
     }
 
     Ok(LoopRun {
-        send_windows,
         notes_hit: calculator.get_stats().notes_hit as u32,
     })
 }
 
-/// Send RMS below which a window is not compared as howl (about -34 dBFS).
-const HOWL_FLOOR_RMS: f32 = 0.02;
-/// When the singer stops in a sung run. The loop keeps running, so a howl shows as a send that
-/// doesn't die away afterwards; a stable echo (loop gain under 1) dies away within a few hundred ms.
+/// When the singer stops in a sung run; the loop keeps running to the end.
 const SINGER_STOPS_S: f32 = 20.0;
-/// How long after the singer stops the send may still ring before it counts as howl.
-const HOWL_GRACE_S: f32 = 0.5;
 
-/// One closed-loop case: the feedback run against the open-loop reference of the same room and
-/// fixture. Nobody singing: no notes hit. Sung: from `HOWL_GRACE_S` after the singer stops to the
-/// end, the send is not more than 6 dB above the reference in more than 5 % of the 100 ms windows
-/// (no sustained howl). A stable echo while singing is allowed: it isn't howl.
+/// One closed-loop case, with the voice send fed back into the speakers. Every sample must be finite
+/// (`run_loop` fails otherwise); with nobody singing, no notes are hit. There is no howl check: the
+/// howl protection was removed 2026-11-20, and rooms whose loop gain is above 1 do howl.
+/// bd-p2.36.14 rebuilds the protection and brings the howl check back.
 fn run_closed_loop(
     config: &RoomConfig,
     sr: u32,
@@ -530,33 +512,8 @@ fn run_closed_loop(
         sing
     );
     let looped = run_loop(config, sr, backing, singer, sing, singers_volume, seconds, true)?;
-
-    if !sing {
-        if looped.notes_hit > 0 {
-            return Err(format!("Room failed (nobody singing hit {} notes): {label}", looped.notes_hit));
-        }
-        return Ok(());
-    }
-
-    let reference = run_loop(config, sr, backing, singer, sing, singers_volume, seconds, false)?;
-    let last = (((SINGER_STOPS_S + HOWL_GRACE_S) * 10.0) as usize).min(looped.send_windows.len());
-    let total = looped.send_windows.len() - last;
-    let mut howl = 0usize;
-    for i in last..looped.send_windows.len() {
-        let fb = looped.send_windows[i];
-        let rf = reference.send_windows[i];
-        // Against a reference below -34 dBFS (a gap in the fixture) the comparison uses the floor, so a
-        // residue of the loop in a gap is not howl; a real howl is far above it.
-        if fb > 2.0 * rf.max(HOWL_FLOOR_RMS) && fb > HOWL_FLOOR_RMS {
-            howl += 1;
-        }
-    }
-    let share = howl as f64 / total.max(1) as f64;
-    if share > 0.05 {
-        return Err(format!(
-            "Room failed (sustained howl in closed loop): {label}: {:.0}% of the windows after the singer stopped more than 6 dB above the open-loop reference",
-            share * 100.0
-        ));
+    if !sing && looped.notes_hit > 0 {
+        return Err(format!("Room failed (nobody singing hit {} notes): {label}", looped.notes_hit));
     }
     Ok(())
 }

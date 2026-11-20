@@ -132,38 +132,6 @@ pub struct MicsChangedEvent {
     pub mics: Vec<Mic>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "snake_case")]
-pub enum VoiceProtectionKind {
-    Notch,
-    Duck,
-}
-
-impl From<encore_audio::VoiceProtectionKind> for VoiceProtectionKind {
-    fn from(kind: encore_audio::VoiceProtectionKind) -> Self {
-        match kind {
-            encore_audio::VoiceProtectionKind::Notch => Self::Notch,
-            encore_audio::VoiceProtectionKind::Duck => Self::Duck,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
-#[tauri_specta(event_name = "voice_protection")]
-pub struct VoiceProtectionEvent {
-    pub mic_number: u32,
-    pub kind: VoiceProtectionKind,
-}
-
-impl From<encore_audio::VoiceProtectionEvent> for VoiceProtectionEvent {
-    fn from(e: encore_audio::VoiceProtectionEvent) -> Self {
-        Self {
-            mic_number: e.mic_number,
-            kind: e.kind.into(),
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 pub struct FreeInputTarget {
     pub device_id: String,
@@ -1020,7 +988,6 @@ impl MicRegistry {
         // Apply stream starts
         for ((device_id, channel), mic_num_opt, gain, mode, voice_active) in to_start {
             let (tx, rx) = crossbeam_channel::unbounded::<PitchResult>();
-            let (prot_tx, prot_rx) = crossbeam_channel::unbounded::<encore_audio::VoiceProtectionEvent>();
             let stream_res = encore_audio::start_mic_stream_full(
                 Some(&device_id),
                 Some(channel),
@@ -1032,8 +999,6 @@ impl MicRegistry {
                     None
                 },
                 voice_active,
-                Some(prot_tx),
-                mic_num_opt,
                 self.audio_engine
                     .read()
                     .as_ref()
@@ -1043,16 +1008,6 @@ impl MicRegistry {
 
             match stream_res {
                 Ok(stream) => {
-                    let app_opt_prot = self.app_handle.read().clone();
-                    std::thread::spawn(move || {
-                        while let Ok(prot_ev) = prot_rx.recv() {
-                            if let Some(ref app) = app_opt_prot {
-                                let event: VoiceProtectionEvent = prot_ev.into();
-                                let _ = event.emit(app);
-                            }
-                        }
-                    });
-
                     let mut voice_slot = None;
                     if voice_active {
                         if let Some((ring, target_fill)) = stream.voice_ring() {

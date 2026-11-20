@@ -116,7 +116,6 @@ export const events = {
 	songAdded: makeEvent<SongAddedEvent, SongAddedEvent>("song_added"),
 	storeCovers: makeEvent<StoreCoversEvent, StoreCoversEvent>("store_covers"),
 	storeSourcesChanged: makeEvent<StoreSourcesChangedEvent, StoreSourcesChangedEvent>("store_sources_changed"),
-	voiceProtection: makeEvent<VoiceProtectionEvent, VoiceProtectionEvent>("voice_protection"),
 };
 
 /* Types */
@@ -853,13 +852,6 @@ export type UiSoundKind = "navigate" | "confirm" | "cancel" | "tab" | "toggle" |
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
 
 export type VoiceLabel = "higher" | "lower" | "highest" | "middle" | "lowest";
-
-export type VoiceProtectionEvent = {
-	mic_number: number,
-	kind: VoiceProtectionKind,
-};
-
-export type VoiceProtectionKind = "notch" | "duck";
 
 export type WindowMode = "windowed" | "fullscreen";
 

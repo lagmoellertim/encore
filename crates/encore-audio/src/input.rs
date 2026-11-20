@@ -425,17 +425,6 @@ impl MicProcessor {
         self.target_channel
     }
 
-    pub fn set_voice_protection(
-        &mut self,
-        sender: Option<crossbeam_channel::Sender<crate::voice::VoiceProtectionEvent>>,
-        mic_number: u32,
-    ) {
-        if let Some(ref mut vs) = self.voice_send {
-            vs.protect.set_mic_number(mic_number);
-            vs.protect.set_event_sender(sender);
-        }
-    }
-
     pub fn mic_gain(&self) -> f32 {
         f32::from_bits(self.mic_gain.load(Ordering::Relaxed))
     }
@@ -880,8 +869,6 @@ fn start_fake_mic_stream_internal(
     live_status: Arc<MicLiveStatus>,
     pitch_sender: Option<Sender<PitchResult>>,
     voice_send: bool,
-    protection_sender: Option<Sender<crate::voice::VoiceProtectionEvent>>,
-    mic_number: Option<u32>,
     output_level: Arc<AtomicU32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let p = std::path::Path::new(path);
@@ -931,7 +918,6 @@ fn start_fake_mic_stream_internal(
         sample_tap.clone(),
         voice_ring.clone(),
     );
-    processor.set_voice_protection(protection_sender, mic_number.unwrap_or(1));
     processor.set_output_level(Arc::clone(&output_level));
 
     let running = Arc::new(AtomicBool::new(true));
@@ -1048,8 +1034,6 @@ fn start_fake_replay_stream_internal(
     live_status: Arc<MicLiveStatus>,
     pitch_sender: Option<Sender<PitchResult>>,
     voice_send: bool,
-    protection_sender: Option<Sender<crate::voice::VoiceProtectionEvent>>,
-    mic_number: Option<u32>,
     output_level: Arc<AtomicU32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let spec = path.strip_prefix("replay:").unwrap_or(path);
@@ -1080,7 +1064,6 @@ fn start_fake_replay_stream_internal(
         sample_tap.clone(),
         voice_ring.clone(),
     );
-    processor.set_voice_protection(protection_sender, mic_number.unwrap_or(1));
     processor.set_output_level(Arc::clone(&output_level));
 
     let running = Arc::new(AtomicBool::new(true));
@@ -1160,8 +1143,6 @@ fn start_cpal_input_stream_internal(
     live_status: Arc<MicLiveStatus>,
     pitch_sender: Option<Sender<PitchResult>>,
     voice_send: bool,
-    protection_sender: Option<Sender<crate::voice::VoiceProtectionEvent>>,
-    mic_number: Option<u32>,
     output_level: Arc<AtomicU32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let default_config = device.default_input_config().or_else(|_| {
@@ -1196,7 +1177,6 @@ fn start_cpal_input_stream_internal(
 
     let output_level_clone = Arc::clone(&output_level);
     let thread = std::thread::spawn(move || {
-        let protection_sender_clone = protection_sender.clone();
         // A refused buffer size consumes the callback it was built with, so each attempt gets a fresh processor.
         let make_processor = move || {
             let mut proc = MicProcessor::with_voice_send(
@@ -1210,7 +1190,6 @@ fn start_cpal_input_stream_internal(
                 sample_tap_clone.clone(),
                 voice_ring_clone.clone(),
             );
-            proc.set_voice_protection(protection_sender_clone.clone(), mic_number.unwrap_or(1));
             proc.set_output_level(Arc::clone(&output_level_clone));
             proc
         };
@@ -1316,7 +1295,7 @@ pub fn start_mic_stream_with_options(
     pitch_enabled: bool,
     pitch_sender: Option<Sender<PitchResult>>,
 ) -> Result<MicPitchStream, anyhow::Error> {
-    start_mic_stream_full(device_id, channel, gain, pitch_enabled, pitch_sender, false, None, None, Arc::new(AtomicU32::new(0)))
+    start_mic_stream_full(device_id, channel, gain, pitch_enabled, pitch_sender, false, Arc::new(AtomicU32::new(0)))
 }
 
 pub fn start_mic_stream_full(
@@ -1326,8 +1305,6 @@ pub fn start_mic_stream_full(
     pitch_enabled: bool,
     pitch_sender: Option<Sender<PitchResult>>,
     voice_send: bool,
-    protection_sender: Option<Sender<crate::voice::VoiceProtectionEvent>>,
-    mic_number: Option<u32>,
     output_level: Arc<AtomicU32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     let fake_mics = get_fake_mic_specs();
@@ -1347,8 +1324,6 @@ pub fn start_mic_stream_full(
                         live_status_arc,
                         pitch_sender,
                         voice_send,
-                        protection_sender,
-                        mic_number,
                         Arc::clone(&output_level),
                     );
                 }
@@ -1361,8 +1336,6 @@ pub fn start_mic_stream_full(
                     live_status_arc,
                     pitch_sender,
                     voice_send,
-                    protection_sender,
-                    mic_number,
                     Arc::clone(&output_level),
                 );
             } else {
@@ -1386,8 +1359,6 @@ pub fn start_mic_stream_full(
             live_status_arc,
             pitch_sender,
             voice_send,
-            protection_sender,
-            mic_number,
             Arc::clone(&output_level),
         );
     }
@@ -1406,8 +1377,6 @@ pub fn start_mic_stream_full(
                 live_status_arc,
                 pitch_sender,
                 voice_send,
-                protection_sender,
-                mic_number,
                 Arc::clone(&output_level),
             );
         }
@@ -1420,8 +1389,6 @@ pub fn start_mic_stream_full(
             live_status_arc,
             pitch_sender,
             voice_send,
-            protection_sender,
-            mic_number,
             Arc::clone(&output_level),
         );
     }
@@ -1439,8 +1406,6 @@ pub fn start_mic_stream_full(
         live_status_arc,
         pitch_sender,
         voice_send,
-        protection_sender,
-        mic_number,
         Arc::clone(&output_level),
     )
 }
