@@ -52,17 +52,23 @@
 .encs-ov-marker { position: absolute; top: 50%; width: 6px; height: 26px; translate: -50% -50%; border-radius: 3px; background: var(--enc-ivory); box-shadow: 0 0 0 3px var(--enc-stage); }
 
 /* Lyrics: the line in Bricolage, wiping from dim into the sung colour syllable by syllable */
-.encs-lyrics { position: absolute; inset: 0; z-index: 2; pointer-events: none; --ink-sung: var(--enc-ivory); --ink-coming: var(--enc-text-3); }
+.encs-lyrics { position: absolute; inset: 0; z-index: 2; pointer-events: none; --ink-sung: #ff4a26; --ink-coming: var(--enc-ivory); }
 .encs-lyric { position: absolute; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; transition: opacity 0.3s ease; }
 .encs-lyric.is-dim { opacity: 0.5; }
 .encs-line {
   margin: 0; display: flex; align-items: baseline; justify-content: center; white-space: pre; max-width: 100%;
   font-family: var(--enc-display); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15;
-  filter: drop-shadow(0 2px 16px rgba(20, 17, 15, 0.75));
 }
+/* Two stacked layers per syllable: ivory underneath carries a crisp shadow and a hairline outline, the logo orange
+   is the same text clipped to the wiped width. (A drop-shadow filter over background-clip text rasterised blocky.) */
 .encs-syl {
-  background: linear-gradient(90deg, var(--ink-sung) var(--wipe), var(--ink-coming) var(--wipe));
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+  position: relative; color: var(--ink-coming);
+  -webkit-text-stroke: 0.05em rgba(20, 17, 15, 0.5); paint-order: stroke fill;
+  text-shadow: 0 0.02em 0.06em rgba(20, 17, 15, 0.55), 0 0.04em 0.4em rgba(20, 17, 15, 0.4);
+}
+.encs-syl::after {
+  content: attr(data-t); position: absolute; left: 0; top: 0; width: var(--wipe); overflow: hidden; white-space: pre;
+  color: var(--ink-sung); -webkit-text-stroke: 0.05em rgba(20, 17, 15, 0.5); paint-order: stroke fill; text-shadow: none;
 }
 .encs-next {
   margin: 0; white-space: pre; max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: center;

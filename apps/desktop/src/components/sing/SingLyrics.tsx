@@ -8,7 +8,7 @@ import { cx } from '../../design-system/encore';
 
 /*
  * Sing's lyrics in Encore's language (2026-11-14). When each line shows, the lead-in dots and the gaps follow the
- * earlier lyrics exactly: the line in Bricolage, the sung part wiping from the dim text into ivory,
+ * earlier lyrics exactly: the line in Bricolage, the sung part wiping from ivory into the logo orange,
  * the next line small in Inter under it.
  */
 
@@ -90,7 +90,7 @@ export function SingLyrics({
                 </span>
               ) : null}
               {syllables.map((s, i) => (
-                <span key={i} className="encs-syl" style={{ '--wipe': `${s.wipe * 100}%` } as CSSProperties}>
+                <span key={i} className="encs-syl" data-t={s.text} style={{ '--wipe': `${s.wipe * 100}%` } as CSSProperties}>
                   {s.text}
                 </span>
               ))}
