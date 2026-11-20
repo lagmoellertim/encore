@@ -257,6 +257,8 @@ pub async fn start_media_playback(
             if let Some(mut old) = player_lock.take() {
                 old.stop().await;
             }
+            // The mics are heard while the song plays, as on the other start path (doc-34).
+            set_song_playing(&state.audio_engine, true);
 
             let resolved_video_path = video_path_or_url.map(|v| {
                 let is_stream = v.starts_with("rtsp://")
