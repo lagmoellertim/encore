@@ -91,6 +91,11 @@ pub fn resample_hermite(input: &[f32], in_rate: u32, out_rate: u32) -> Vec<f32> 
 
 pub const LIMITER_LOOKAHEAD_SECS: f64 = 0.0015;
 pub const LIMITER_CEILING: f32 = 0.891; // -1 dBFS
+/// Fixed trim on every song and preview before the master. Modern masters decode to peaks of 1.5
+/// to 1.8 (measured on three Chainsmokers songs: a third of all 10 ms blocks over the ceiling, up
+/// to 5 dB), which kept the 1.5 ms limiter pumping the whole song and the mics under it. About
+/// -5 dB brings those peaks to the ceiling, leaves the mics room, and the limiter back to a safety net.
+pub const MUSIC_HEADROOM: f32 = 0.55;
 pub const LIMITER_RELEASE_SECS: f32 = 0.080;
 pub const MAX_LOOKAHEAD_FRAMES: usize = 288; // 1.5 ms at 192 kHz
 

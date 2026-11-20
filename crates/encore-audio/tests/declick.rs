@@ -10,6 +10,7 @@
 //! while a step or a cut of the same signal is two orders of magnitude larger. Smooth fades of a
 //! few milliseconds stay far below the limit.
 
+const MUSIC_HEADROOM: f32 = 0.55; // encore_audio::dsp::MUSIC_HEADROOM
 use encore_audio::{
     open_audio_streams_from_raw, AudioEngine, RawSongAudio, SongSession, StreamingAudio, UiSoundKind,
 };
@@ -123,7 +124,7 @@ fn song_starts_mid_waveform_without_a_pop() {
     engine.attach_song(Arc::clone(&session));
     tape.render_ms(200.0);
     tape.assert_click_free("start");
-    assert!(tape.level_of_last_ms(50.0) > 0.2, "song is audible after its fade-in");
+    assert!(tape.level_of_last_ms(50.0) > 0.1, "song is audible after its fade-in");
 }
 
 #[test]
@@ -145,7 +146,7 @@ fn pause_and_resume_without_a_pop() {
     session.play();
     tape.render_ms(200.0);
     tape.assert_click_free("pause/resume");
-    assert!(tape.level_of_last_ms(50.0) > 0.2);
+    assert!(tape.level_of_last_ms(50.0) > 0.1);
 }
 
 #[test]
@@ -213,7 +214,7 @@ fn key_change_while_playing_crossfades_without_a_pop() {
     engine.attach_song(Arc::new(session.with_audio(b, v)));
     tape.render_ms(400.0);
     tape.assert_click_free("key change while playing");
-    assert!(tape.level_of_last_ms(50.0) > 0.2, "transposed song is audible");
+    assert!(tape.level_of_last_ms(50.0) > 0.1, "transposed song is audible");
 }
 
 #[test]
@@ -362,7 +363,7 @@ fn decoder_underrun_fades_instead_of_cracking() {
     finished.store(true, Ordering::Release);
     tape.render_ms(300.0);
     tape.assert_click_free("underrun");
-    assert!(tape.level_of_last_ms(50.0) > 0.2, "playback resumes after the stall");
+    assert!(tape.level_of_last_ms(50.0) > 0.1, "playback resumes after the stall");
 }
 
 #[test]
@@ -536,9 +537,11 @@ fn quiet_songs_pass_the_master_untouched() {
     engine.attach_song(Arc::clone(&session));
     let mut tape = Tape::new(Arc::clone(&engine));
     tape.render_ms(500.0);
-    // A 0.85 sine is below the -1 dBFS ceiling and must come out at its own level, unshaped.
+    // A 0.85 sine is below the -1 dBFS ceiling and must come out at its own level (less the fixed
+    // music headroom), unshaped.
     let peak = tape.out[tape.out.len() - 4_800..].iter().fold(0.0f32, |a, v| a.max(v.abs()));
-    assert!((peak - 0.85).abs() < 0.002, "0.85 sine came out at {peak}");
+    let expected = 0.85 * MUSIC_HEADROOM;
+    assert!((peak - expected).abs() < 0.002, "0.85 sine came out at {peak}, expected {expected}");
 }
 
 #[test]

@@ -1740,11 +1740,10 @@ fn sample_stream_locked(
         let b_interp_l = hermite_interpolate(b_l_prev, b_l, b_l1, b_l2, frac);
         let b_interp_r = hermite_interpolate(b_r_prev, b_r, b_r1, b_r2, frac);
 
-        let b_gain = if v_guard.is_some() {
-            1.0 - (vocal_gain * 0.3)
-        } else {
-            1.0
-        };
+        // The instrumental is not ducked under the guide vocal: instrumental + vocals at full level
+        // is the song's own mix, so the song keeps its loudness when it moves between the stems and
+        // the full mix (measured: a 30% duck made the stems 2 to 2.5 dB quieter than the mix).
+        let b_gain = 1.0f32;
 
         let (v_interp_l, v_interp_r) = if let Some((v_lock, v_frames)) = v_guard {
             if idx0 < v_frames {
@@ -2734,14 +2733,14 @@ impl EngineInner {
                 }
             }
 
-            let music_l = (cur_bus_l + trans_l) * cur_music_gain;
-            let music_r = (cur_bus_r + trans_r) * cur_music_gain;
+            let music_l = (cur_bus_l + trans_l) * cur_music_gain * crate::dsp::MUSIC_HEADROOM;
+            let music_r = (cur_bus_r + trans_r) * cur_music_gain * crate::dsp::MUSIC_HEADROOM;
 
             // --- B. Preview Bus ---
             let cur_preview_gain = mixer.preview_ramp.as_mut().unwrap().next();
             // Previews are music too: the music volume turns them down along with songs.
-            let prev_l = mixer.preview_buf[i * 2] * cur_preview_gain * cur_music_gain;
-            let prev_r = mixer.preview_buf[i * 2 + 1] * cur_preview_gain * cur_music_gain;
+            let prev_l = mixer.preview_buf[i * 2] * cur_preview_gain * cur_music_gain * crate::dsp::MUSIC_HEADROOM;
+            let prev_r = mixer.preview_buf[i * 2 + 1] * cur_preview_gain * cur_music_gain * crate::dsp::MUSIC_HEADROOM;
 
             // --- C. SFX Bus ---
             let cur_sfx_gain = mixer.sfx_ramp.as_mut().unwrap().next();
@@ -4365,7 +4364,7 @@ mod tests {
     #[test]
     fn test_output_open_fades_in_master() {
         let engine = AudioEngine::new_offline(48000, None);
-        let backing_samples = Arc::new(parking_lot::RwLock::new(vec![0.8f32; 48000 * 2]));
+        let backing_samples = Arc::new(parking_lot::RwLock::new(vec![1.0f32; 48000 * 2]));
         let backing = StreamingAudio {
             sample_rate: 48000,
             samples: backing_samples,
