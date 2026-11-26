@@ -1736,8 +1736,6 @@ impl MediaPlaybackManager {
         videogap_ms: Option<f64>,
         initial_vocal_volume: f32,
         start_ms: f64,
-        #[allow(clippy::too_many_arguments)]
-        // Combines audio, video, seek, and pitch-shift parameters.
         pitch_shift_semitones: Option<i32>,
     ) -> Result<Self> {
         let params = MediaPlaybackParams {
