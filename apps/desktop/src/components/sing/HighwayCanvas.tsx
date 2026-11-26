@@ -278,9 +278,6 @@ export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0,
   const windows = useMemo(() => songWindows(song, keyShift), [song, keyShift]);
   const particlesRef = useRef<Particle[]>([]);
 
-  // Performance telemetry (measured for acceptance criteria)
-  const perfSamplesRef = useRef<number[]>([]);
-
   const yOf = (pitch: number, win: PitchWindow, laneY: number, laneH: number) => {
     const pad = laneH * 0.09 + 8;
     const y = laneY + laneH - pad - ((pitch - (win.center - win.span / 2)) / win.span) * (laneH - pad * 2);
@@ -289,7 +286,6 @@ export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0,
 
   const draw = useCallback(
     (dt: number) => {
-      const t0 = performance.now();
       const cv = canvasRef.current;
       if (!cv) return;
       const ctx = cv.getContext('2d');
@@ -633,18 +629,6 @@ export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0,
       }
 
       ctx.restore();
-
-      const elapsed = performance.now() - t0;
-      perfSamplesRef.current.push(elapsed);
-      if (perfSamplesRef.current.length > 120) {
-        perfSamplesRef.current.shift();
-      }
-      // Draw times for the harness (test-highway-perf).
-      if (typeof window !== 'undefined') {
-        window.__highwayLastDrawMs = elapsed;
-        window.__highwayDraws = (window.__highwayDraws ?? 0) + 1;
-        window.__highwaySamples = perfSamplesRef.current;
-      }
     },
     // Position and pitch frames are read inside, so the loop below is started once and never
     // torn down by playback updates (which used to add extra draws outside the display's frames).

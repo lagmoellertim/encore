@@ -13,9 +13,6 @@ declare global {
     __disabledRouterProbe?: { events: string[]; device: string };
     __videoBackdropPerf?: unknown;
     __videoFramesShown?: Array<[number, number]>;
-    __highwayLastDrawMs?: number;
-    __highwayDraws?: number;
-    __highwaySamples?: unknown;
     __getSongs?: unknown;
     __getReady?: unknown;
     __libraryState?: unknown;
