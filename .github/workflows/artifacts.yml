@@ -25,8 +25,7 @@ env:
   # Written to apps/desktop/; `pnpm --filter encore-desktop` runs tauri from there,
   # so the build commands pass it as `--config tauri-build.json`.
   TAURI_BUILD_CONFIG: '{"bundle": {"externalBin": ["binaries/ffmpeg"]}}'
-  # .cargo/config.toml puts intermediate build output in ~/.cargo/encore-build (shared
-  # between local worktrees). Swatinem/rust-cache only caches target/, so point it back.
+  # Ensure intermediate build output stays in target/ so Swatinem/rust-cache caches it.
   CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/target
 
 jobs:

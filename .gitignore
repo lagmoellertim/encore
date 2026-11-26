@@ -40,25 +40,12 @@ pnpm-debug.log*
 !crates/encore-audio/assets/ui-sounds/*.wav
 !plugins/fake-source/*.wav
 
-# Playwright MCP artifacts
-.playwright-mcp/
-
 # Debug and local artifacts
 debug_pitch_trace.json
 debug_singing.wav
 library_folders.json
 /target/dev-harness/
 /songs/
-
-# Local git worktrees
-/.worktrees/
-
-# Personal Claude Code permissions
-/.claude/settings.local.json
-
-# beads lock file, next to .beads/, and the server-mode database
-.beads.gate.lock
-.beads/doltdb/
 
 # Flatpak build staging artifacts
 packaging/flatpak/encore

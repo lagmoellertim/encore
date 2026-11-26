@@ -119,15 +119,3 @@ prune:
 # Force-prune dev build artifacts immediately
 prune-force:
     node scripts/prune-target.ts --force
-
-# ==============================================================================
-# Task Tracking (beads)
-# ==============================================================================
-
-# Show tasks ready to be worked on
-ready:
-    bd ready
-
-# List active tickets
-tickets:
-    bd list
