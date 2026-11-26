@@ -4,7 +4,7 @@ import type { InspectZipResult, OptionSpec, OptionsError, PluginInfo, PluginValu
 import type { RowInfo } from './useSettingsFocus';
 
 /*
- * Settings › Plugins (doc-32): the section's own state and keys. useSettingsFocus hands the Plugins section to the
+ * Settings › Plugins: the section's own state and keys. useSettingsFocus hands the Plugins section to the
  * controller this returns (rows, moving, confirming, Back, hints), the way it keeps the mic page; SettingsView
  * draws the list or a plugin's page from the rest, and the questions and the typing card from `overlays`.
  */
@@ -55,7 +55,7 @@ export type PageRow =
   | { kind: 'remove' };
 
 export const isOn = (p: PluginInfo) => p.state === 'ready' || p.state === 'running';
-/** The host decides (doc-33 decision 25); the UI doesn't match on message text. */
+/** The host decides availability; the UI doesn't match on message text. */
 export const canTurnOn = (p: PluginInfo) => p.can_turn_on;
 
 /** The value an option shows: the stored one, else its default, else the type's empty value. */

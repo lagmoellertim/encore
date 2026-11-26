@@ -8,7 +8,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, State};
 use tauri_specta::Event;
 
-/// Mics are heard only while a song or Get Ready's Preview plays (doc-34 decision 4). The two are
+/// Mics are heard only while a song or Get Ready's Preview plays. The two are
 /// kept apart, so a late `preview_stop` (Get Ready's cleanup can arrive after Sing has started its
 /// song) can't mute a song that is playing.
 static SONG_PLAYING: AtomicBool = AtomicBool::new(false);
@@ -257,7 +257,7 @@ pub async fn start_media_playback(
             if let Some(mut old) = player_lock.take() {
                 old.stop().await;
             }
-            // The mics are heard while the song plays, as on the other start path (doc-34).
+            // The mics are heard while the song plays, as on the other start path.
             set_song_playing(&state.audio_engine, true);
 
             let resolved_video_path = video_path_or_url.map(|v| {
@@ -435,7 +435,7 @@ pub fn preview_play(
         .audio_engine
         .preview_play(backing, vocals, start_ms, key_shift, vocal_volume)
         .map_err(|e| AppError::internal(e.to_string()))?;
-    // The mics are heard while the Preview plays (doc-34 decision 4).
+    // The mics are heard while the Preview plays.
     set_preview_playing(&state.audio_engine, true);
     Ok(())
 }

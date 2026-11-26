@@ -1,4 +1,4 @@
-//! Clock-drift converter for one mic's voice send (doc-35, component 1).
+//! Clock-drift converter for one mic's voice send.
 //!
 //! A mic's frames land in a `VoiceRing`, written from the mic's clock. A `DriftResampler` reads them
 //! on the output clock and steers its rate from the ring's fill, so a mic whose clock runs fast or

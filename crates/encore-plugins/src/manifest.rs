@@ -167,7 +167,7 @@ struct RawChoiceSpec {
 }
 
 impl Manifest {
-    /// Parse a `plugin.toml` string and validate all fields against doc-31 rules.
+    /// Parse a `plugin.toml` string and validate all fields.
     pub fn parse(toml_str: &str) -> Result<Self, ManifestError> {
         let raw: RawManifest = toml::from_str(toml_str)
             .map_err(|e| ManifestError::TomlError(e.to_string()))?;
@@ -703,7 +703,7 @@ fn extract_svg_attr(svg: &str, attr: &str) -> Option<f64> {
     num_str.parse().ok()
 }
 
-/// Resolves a command string according to doc-31:
+/// Resolves a command string:
 /// - If `command` contains `/`, it is treated as a relative path inside `plugin_dir`.
 ///   On Windows, `.exe` is appended if missing.
 /// - If `command` has no `/`, it is looked up on `PATH` with `which`.

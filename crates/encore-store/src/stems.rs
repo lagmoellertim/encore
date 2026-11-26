@@ -51,7 +51,7 @@ pub struct PendingStemsSummary {
 
 /// Settings key (value: Unix seconds, JSON number) for when vocal splitting was set up: a model
 /// was chosen while none was in use. `PickedAndNew` counts only songs `song_sources`-added from
-/// then on (doc-37 decision 7). Absent means no filter (no model has been chosen).
+/// then on. Absent means no filter (no model has been chosen).
 pub const STEMS_NEW_SINCE_KEY: &str = "stems_new_since";
 
 /// Current time in Unix seconds, the unit of `song_sources.added_at`.
@@ -303,7 +303,7 @@ impl Store {
     // Queue & library overview queries
     // -------------------------------------------------------------------------
 
-    /// Next songs to split for `mode`, in doc-37's order without the Get Ready song (held by the queue):
+    /// Next songs to split for `mode`, in priority order without the Get Ready song (held by the queue):
     /// - `Off`: none
     /// - `PickedAndNew`: songs added by Get Songs (`song_sources`), newest first
     /// - `All`: songs added by Get Songs first, then the rest of the library, newest first
@@ -401,7 +401,7 @@ impl Store {
     }
 
     /// True when `song_id` came from Get Songs at or after the `PickedAndNew` window started
-    /// (`stems_new_since`). Older Get Songs downloads are not "new" (doc-37 decision 7).
+    /// (`stems_new_since`). Older Get Songs downloads are not "new".
     pub fn is_new_get_songs_song(&self, song_id: &str) -> Result<bool, StoreError> {
         let song_id = song_id.to_string();
         self.with_conn(move |conn| {
@@ -1111,7 +1111,7 @@ mod tests {
         assert!(!s1_after.has_vocals_stem);
     }
 
-    /// doc-37 decision 7: `PickedAndNew` counts only Get Songs songs added after vocal splitting
+    /// `PickedAndNew` counts only Get Songs songs added after vocal splitting
     /// was set up (`stems_new_since`); `All` keeps every Get Songs song.
     #[test]
     fn test_picked_and_new_skips_get_songs_downloads_from_before_vocal_splitting() {

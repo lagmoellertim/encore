@@ -1,5 +1,5 @@
 /*
- * The soft blur (Sing spec doc-26): a picture drawn small (160x90), blurred and dimmed in JS, then scaled up to
+ * The soft blur: a picture drawn small (160x90), blurred and dimmed in JS, then scaled up to
  * cover the screen. The Sing backdrop draws song video frames with it; a screen's ground can draw a cover with it,
  * so every blurred picture in the game has the same look.
  */

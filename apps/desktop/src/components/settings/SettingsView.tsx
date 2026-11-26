@@ -84,9 +84,9 @@ export interface SettingsViewProps extends PluginsSectionProps {
   /** Removes a folder. Returns the number of folders left, or null when it could not be removed. */
   onRemoveFolder: (path: string) => Promise<number | null>;
   onRescan: () => void;
-  /** How loud the mics play through the speakers (doc-34). */
+  /** How loud the mics play through the speakers. */
   singers: SingersControl;
-  /** Adds the Vocal splitting row to Audio and opens VocalSplittingView when chosen (doc-37). */
+  /** Adds the Vocal splitting row to Audio and opens VocalSplittingView when chosen. */
   vocalSplitting?: SettingsVocalSplittingProps;
 }
 

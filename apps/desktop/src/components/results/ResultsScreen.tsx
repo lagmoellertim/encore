@@ -12,7 +12,7 @@ import { rankSlots, type ResultSlot, type ResultsViewProps } from './resultsMode
  * The Results container (Encore, 2026-11-15): loads the session result the song saved, adds each mic's colour and the
  * ranks, and renders the View. Back to library goes back; Sing again sings the same song with the same singers (or
  * opens Get Ready when the setup isn't known); a name given to an anonymous singer joins the name list.
- * Records and personal bests have no IPC yet (doc-28), so none show.
+ * Records and personal bests have no IPC yet, so none show.
  */
 
 export function ResultsScreen({ resultId, data }: { resultId: string; data: ResultsData }) {

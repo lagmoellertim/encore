@@ -1,4 +1,4 @@
-//! The voice bus (doc-35, component 2): up to eight voice slots, each reading one mic's `VoiceRing`
+//! The voice bus: up to eight voice slots, each reading one mic's `VoiceRing`
 //! through a `DriftResampler`, summed into one stereo bus with its own gain.
 //!
 //! The bus lives in `MixerState`, so it is only touched under the mixer lock the callback already
@@ -11,9 +11,9 @@ use std::sync::Arc;
 
 /// Voice slots the bus can hold at once.
 pub const MAX_VOICE_SLOTS: usize = 8;
-/// Attach, detach and bus-gain changes take this long, so nothing clicks (doc-35 component 2).
+/// Attach, detach and bus-gain changes take this long, so nothing clicks.
 pub const VOICE_FADE_MS: f64 = 20.0;
-/// Above this reported output latency the bus is muted (doc-35 component 3).
+/// Above this reported output latency the bus is muted.
 pub const VOICE_LATENCY_LIMIT_MS: f64 = 60.0;
 /// Frames the scratch buffers hold before they have to grow.
 const SCRATCH_FRAMES: usize = 4096;
@@ -48,7 +48,7 @@ impl VoiceSlot {
 }
 
 /// Pre-built voice slot constructed outside `mixer_state`'s lock so the audio callback is never
-/// stalled while building a `DriftResampler` (bd-p2.36.7).
+/// stalled while building a `DriftResampler`.
 pub struct PreparedVoiceSlot {
     ring: Arc<VoiceRing>,
     resampler: DriftResampler,
@@ -195,7 +195,7 @@ impl VoiceBus {
         let mut sum_sq = 0.0f64;
         for i in 0..frames {
             let g = self.gain.next();
-            // Non-finite samples become silence before the limiter (bd-p2.36.12).
+            // Non-finite samples become silence before the limiter.
             let l = crate::dsp::finite_or_zero(mix[2 * i] * g);
             let r = crate::dsp::finite_or_zero(mix[2 * i + 1] * g);
             mix[2 * i] = l;

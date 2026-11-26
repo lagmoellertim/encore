@@ -1,5 +1,5 @@
 //! Stem splitting queue, song-folder stem writing/removal, and battery power monitoring
-//! (doc-37 decisions 7, 8, 9, 11, 13, 15).
+//! Background queue, live-split tracking, power state, and on-disk cache.
 
 pub mod live;
 mod partial;

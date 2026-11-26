@@ -1,6 +1,6 @@
 //! Plugin child process management, lifecycle, and communication.
 //!
-//! Implements doc-31 process model:
+//! Implements the plugin process model:
 //! - Spawns on first request
 //! - Sends `initialize` with api 1, app info, platform, directories, options
 //! - Validates api response (stops & sets Unavailable if mismatch, or if timeout)
@@ -59,7 +59,7 @@ pub struct Notification {
 }
 
 /// Passed as a request's timeout to wait with no timeout at all. Only the caller's own watchdog, a cancel
-/// or a crash ends such a request (doc-31 "Timeouts": download has no overall timeout).
+/// or a crash ends such a request (download has no overall timeout).
 pub const NO_TIMEOUT: Duration = Duration::MAX;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,7 +114,7 @@ pub struct ProcessConfig {
     /// Gets this plugin's id whenever its process state changes (started, crashed, stopped), so the app can
     /// tell the frontend (`plugins_changed`). None in tests that don't listen.
     pub state_changed: Option<broadcast::Sender<String>>,
-    /// The plugin's log file (doc-31 "Logs"). None in tests that don't keep one.
+    /// The plugin's log file. None in tests that don't keep one.
     pub log: Option<Arc<PluginLog>>,
 }
 

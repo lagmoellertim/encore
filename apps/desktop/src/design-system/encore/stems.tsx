@@ -7,7 +7,7 @@ import { Button, Notice, Overlay } from './kit';
 import './stems.css';
 
 /*
- * Encore's parts for vocal splitting (doc-37): FitMeter, ModelChip,
+ * Encore's parts for vocal splitting: FitMeter, ModelChip,
  * SplitStatus, SuggestionDialog, TimePill and ActionPill.
  */
 
@@ -17,13 +17,13 @@ export interface FitInfo {
   level: FitLevel;
   /** Number of lit steps out of 4 (4, 3, 2, 1). */
   steps: 1 | 2 | 3 | 4;
-  /** User-facing word for how well a model runs on this computer (doc-37 decision 6). */
+  /** User-facing word for how well a model runs on this computer. */
   word: string;
   /** Lowercase explanation fragment for dialogs and help text. */
   meaning: string;
 }
 
-/** How a measured speed (× real time) maps to a word and four-step meter (doc-37 decision 6). */
+/** How a measured speed (× real time) maps to a word and four-step meter. */
 export function stemFit(speed: number): FitInfo {
   if (speed >= 1.3) return { level: 'fast', steps: 4, word: 'Runs great', meaning: 'keeps up while you sing, with room to spare' };
   if (speed >= 1.0) return { level: 'ok', steps: 3, word: 'Runs well', meaning: 'usually keeps up while you sing' };

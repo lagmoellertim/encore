@@ -46,7 +46,7 @@ async function runShellTests() {
       throw new Error(`Expected screen 'settings', got '${settingsScreen.current_screen}'`);
     }
 
-    console.log('[Shell Test] Testing Back from settings -> main menu (rows -> sections -> main menu per doc-27)...');
+    console.log('[Shell Test] Testing Back from settings -> main menu (rows -> sections -> main menu)...');
     await tools.press({ keys: ['Escape'] }); // rows -> sections
     await new Promise((r) => setTimeout(r, 200));
     await tools.press({ keys: ['Escape'] }); // sections -> main menu

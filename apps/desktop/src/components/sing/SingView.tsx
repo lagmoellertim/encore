@@ -14,7 +14,7 @@ import { SingPause } from './SingPause';
 import './sing.css';
 
 /*
- * The Sing screen as a View (doc-4), in Encore's language (2026-11-14). It draws from props and a SingSource and
+ * The Sing screen as a View, in Encore's language. It draws from props and a SingSource and
  * reports each player action through a callback; it reaches no IPC, services, shell state or settings. It keeps
  * singLayout, the timing and the input: pause on
  * Menu, B or Space, ◀ ▶ seek 5 s, A skips an intro, break or outro. What changes is the drawing: Encore's
@@ -50,7 +50,7 @@ export interface SingViewProps {
   showRatings: boolean;
   keyShift: number;
   isPaused: boolean;
-  /** A seek is waiting for the live split (doc-37 decision 17): the song and the video hold at the seek point, a spinner shows. */
+  /** A seek is waiting for the live split: the song and the video hold at the seek point, a spinner shows. */
   waitingForSplit?: boolean;
   autoPauseState: AutoPauseState;
   /** Where the count-in ends, in song time, or null when no count-in runs. */
@@ -69,9 +69,9 @@ export interface SingViewProps {
   /** Quit to library without saving. */
   onQuit: () => void;
   onGuideVocalChange: (vol: number) => void;
-  /** How loud the mics play through the speakers, 0 to 1; 0 is off (doc-34). */
+  /** How loud the mics play through the speakers, 0 to 1; 0 is off. */
   singersVolume: number;
-  /** Changes how loud the mics play through the speakers (doc-34). */
+  /** Changes how loud the mics play through the speakers. */
   onSingersVolumeChange: (vol: number) => void;
   /** What is behind the lanes: the song's video (its blurred cover when there is none) or Encore's plain stage. */
   backdrop?: EncoreSingBackdrop;

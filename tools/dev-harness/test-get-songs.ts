@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Dev harness test suite for Store and download commands, events and harness (bd-p3.12.7).
+ * Dev harness test suite for Store and download commands, events and harness.
  * Exercises:
  * 1. fake_sources: true on app_start lists the fake source with ready state
  * 2. store_shelf("newest") returns 30 songs before covers, followed by store_covers event with covers for the page
@@ -271,7 +271,7 @@ async function runGetSongsTest() {
       throw new Error("downloads_cancel returned false");
     }
 
-    // A cancelled job leaves the list (doc-33)
+    // A cancelled job leaves the list
     await waitForCondition(async () => {
       const list = (await tools.evalJs(`
         const internals = window.__TAURI_INTERNALS__;
@@ -279,7 +279,7 @@ async function runGetSongsTest() {
       `)) as any[];
       return !list.some((x: any) => x.id === hangJobId);
     }, `cancelled job ${hangJobId} to leave the downloads list`);
-    console.log("  ✓ Job cancelled and left list cleanly (per doc-33)");
+    console.log("  ✓ Job cancelled and left list cleanly");
 
     console.log("[Get Songs Harness] 7b. Testing downloads_retry on failing job...");
     const failJobId = (await tools.evalJs(`

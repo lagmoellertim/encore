@@ -12,7 +12,7 @@ import { PreviewLane, type LaneNote } from './PreviewLane';
 import './library.css';
 
 /*
- * The Library View (doc-24), in Encore's language (2026-11-14). It draws from props and reports through callbacks;
+ * The Library View, in Encore's language. It draws from props and reports through callbacks;
  * it never loads data, calls IPC, opens a tab or plays audio. The shelves of covers on the left, the focused song's
  * card on the right in its colour, search built in (it replaced the Search overlay), and Get songs on Menu.
  *

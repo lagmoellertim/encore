@@ -646,7 +646,7 @@ where
 
 /// Runs SCNet (`scnet`): 11 s chunks stepped by a quarter chunk with a 10% linear fade at each
 /// end, rectangular-window STFT (`n_fft = 4096`, `hop = 1024`), whole-track mean/std
-/// normalization. Extracts source 3 (vocals) and derives `instrumental = mix - vocals` (doc-36).
+/// normalization. Extracts source 3 (vocals) and derives `instrumental = mix - vocals`.
 fn separate_scnet<F>(
     sess: &mut Session,
     mix: &[Vec<f32>; 2],

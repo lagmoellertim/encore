@@ -91,9 +91,4 @@ pnpm harness:smokewalk
 
 ## Documentation
 
-- **Beads (`bd`)**: Tickets, phases and decisions. Run `bd bootstrap` once after cloning, then `bd ready` or `bd list --status open`. See `AGENTS.md` §11.
-- **[UX Concept](docs/product/doc-1%20-%20UX-Concept.md)**: Target UX architecture, 1080p TV layout, and domain model (party vs. mics, song parts, scoring).
-- **[Roadmap](docs/product/doc-2%20-%20Roadmap.md)**: Phased transition roadmap from legacy code to the Encore design system.
-- **[Platforms](docs/engineering/doc-9%20-%20Platforms.md)**: Platform architecture, supported OS versions, subsystem matrix, and cross-platform review checklist.
-- **[AGENTS.md](AGENTS.md)**: Fast onboarding guide, architecture map, core invariants, dev harness commands, and verification protocols.
-- **[Architecture and Learnings](docs/engineering/doc-10%20-%20Architecture-and-Learnings.md)**: Deep technical manual covering McLeod Pitch Method (MPM) DSP mathematics, human vocal tract physiology, latency compensation, and engineering post-mortems.
+See the crate and app READMEs and inline documentation for architecture and usage details.

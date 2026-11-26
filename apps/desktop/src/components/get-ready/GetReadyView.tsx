@@ -17,12 +17,12 @@ import './get-ready.css';
 
 export type NotifyOptions = { type?: 'info' | 'error' | 'success' };
 
-/** Vocal splitting state for the Vocals row while a song has no guide vocal yet (doc-37 decision 14). */
+/** Vocal splitting state for the Vocals row while a song has no guide vocal yet. */
 export type VocalSplitState =
   | { state: 'waiting'; readyInS: number }
   | { state: 'not-queued' };
 
-/** Formats remaining split time: "13 s" under a minute, else "N min" rounded up (doc-37). */
+/** Formats remaining split time: "13 s" under a minute, else "N min" rounded up. */
 export function formatVocalSplitTime(readyInS: number): string {
   const secs = Math.max(0, Math.ceil(readyInS));
   return secs < 60 ? `${secs} s` : `${Math.ceil(secs / 60)} min`;
@@ -45,7 +45,7 @@ export interface GetReadyData {
   lastKey: number | null;
   guideVocalPct: number;
   hasVocalTrack: boolean;
-  /** Vocal splitting state while the song has no guide vocal yet (doc-37). */
+  /** Vocal splitting state while the song has no guide vocal yet. */
   vocalSplit?: VocalSplitState;
   previewPlaying: boolean;
   reduceMotion?: boolean;
@@ -80,11 +80,11 @@ export interface GetReadyViewProps extends GetReadyData, Partial<Pick<GetReadyCa
   active?: boolean;
   /** Draw into the song stage's frame instead of a screen of its own. */
   frame?: ScreenSlots;
-  /** How loud the mics play through the speakers, 0 to 100; 0 is off (doc-34). */
+  /** How loud the mics play through the speakers, 0 to 100; 0 is off. */
   singersPct: number;
-  /** Changes how loud the mics play through the speakers (doc-34). */
+  /** Changes how loud the mics play through the speakers. */
   onSingersChange: (pct: number) => void;
-  /** Called when the player chooses "Split vocals" on a not-queued song (doc-37). */
+  /** Called when the player chooses "Split vocals" on a not-queued song. */
   onSplitVocals?: () => void;
 }
 
@@ -110,7 +110,7 @@ const LEVELS: { id: Difficulty; label: string }[] = [
   { id: 'hard', label: 'Hard' },
 ];
 const levelOf = (d: Difficulty) => (d === 'easy' ? 0 : d === 'hard' || d === 'strict' ? 2 : 1);
-/** Key steps −6 … +6 (doc-29, doc-1 §"Key range"); the engine accepts the same range. */
+/** Key steps −6 … +6; the engine accepts the same range. */
 const KEY_RANGE = 6;
 /** The guide vocal moves in steps of 10%. */
 const VOCAL_STEP = 10;
@@ -176,7 +176,7 @@ export function GetReadyCard({
   guideVocalPct: number;
   /** Whether the song has a vocal track to play under the singers. */
   hasVocalTrack: boolean;
-  /** Vocal splitting state while the song has no guide vocal yet (doc-37). */
+  /** Vocal splitting state while the song has no guide vocal yet. */
   vocalSplit?: VocalSplitState;
   previewPlaying: boolean;
   /** The control the pad's focus is on, if any. */

@@ -1,4 +1,4 @@
-//! Level checks for live stems (bd-p3.15): the song must not change loudness when the engine
+//! Level checks for live stems: the song must not change loudness when the engine
 //! moves between the full mix and the stems, or across a segment seam.
 
 use encore_audio::{AudioEngine, LiveStems};

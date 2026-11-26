@@ -26,7 +26,7 @@ pub struct PluginHost {
     registry: PluginRegistry,
     processes: Arc<Mutex<HashMap<String, PluginProcess>>>,
     setup_states: Arc<Mutex<HashMap<String, SetupStatus>>>,
-    /// The last folder scan. doc-31: the host scans at start and on rescan; install, enable and remove refresh it.
+    /// The last folder scan: the host scans at start and on rescan; install, enable and remove refresh it.
     /// Scanning reads every manifest and hashes every plugin program, so requests never trigger it.
     scanned: Arc<Mutex<Option<Vec<PluginInfo>>>>,
     /// A plugin's id whenever its process state changes, for `plugins_changed`.
@@ -105,7 +105,7 @@ impl PluginHost {
                         plugin.state = PluginStatus::Error;
                         plugin.message = Some(err.clone());
                         plugin.readiness = None;
-                        // Turning it on again runs setup again (doc-33 decision 25).
+                        // Turning it on again runs setup again.
                         plugin.can_turn_on = true;
                     }
                 }
@@ -119,7 +119,7 @@ impl PluginHost {
                         plugin.state = PluginStatus::Error;
                         plugin.message = Some(err);
                         plugin.readiness = None;
-                        // Turning it on again starts it afresh (doc-33 decision 25).
+                        // Turning it on again starts it afresh.
                         plugin.can_turn_on = true;
                     }
                     ProcessState::Unavailable(err) => {
@@ -140,7 +140,7 @@ impl PluginHost {
     /// Rescan plugins folder and clean up any stopped processes that no longer exist.
     pub async fn rescan(&self) -> Result<(), RegistryError> {
         self.refresh();
-        // A plugin that is no longer ready (changed by hand, its folder gone, now invalid) stops: doc-31, "Trust".
+        // A plugin that is no longer ready (changed by hand, its folder gone, now invalid) stops.
         let ready: std::collections::HashSet<String> = self
             .scanned()
             .into_iter()
@@ -229,7 +229,7 @@ impl PluginHost {
         }
 
         // On turning on: a crashed process is forgotten, with its crash count, and a failed setup is run again.
-        // `retry` starts the plugin at once even without a [source] table (doc-33 decision 25).
+        // `retry` starts the plugin at once even without a [source] table.
         let stale = self.processes.lock().remove(id);
         let stale_error = stale.as_ref().is_some_and(|p| matches!(p.state(), ProcessState::Error(_)));
         let setup_failed = matches!(self.setup_states.lock().get(id), Some(SetupStatus::Failed(_)));
@@ -258,7 +258,7 @@ impl PluginHost {
                 }
             };
 
-            // The setup step's output goes to the plugin's log file as it arrives (doc-31 "Logs").
+            // The setup step's output goes to the plugin's log file as it arrives.
             let log = Arc::new(PluginLog::new(&self.registry.paths().logs_root, id));
             let password_keys: Vec<String> = manifest
                 .options

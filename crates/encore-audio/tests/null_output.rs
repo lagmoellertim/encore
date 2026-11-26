@@ -1,4 +1,4 @@
-//! Muted runs (tests, the harness, `--mute`) open no output device at all (bd-p2.33): opening and
+//! Muted runs (tests, the harness, `--mute`) open no output device at all: opening and
 //! closing one is audible on many devices even when it plays silence. Its own test binary, because
 //! it sets `ENCORE_MUTE` for the whole process.
 

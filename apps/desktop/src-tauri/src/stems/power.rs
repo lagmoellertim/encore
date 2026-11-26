@@ -1,5 +1,5 @@
 //! Cross-platform battery / power detection for pausing background stem splitting on battery
-//! (doc-37 decision 10). Desktops have no battery and report `has_battery = false, on_battery = false`.
+//! Battery/AC detection. Desktops have no battery and report `has_battery = false, on_battery = false`.
 
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};

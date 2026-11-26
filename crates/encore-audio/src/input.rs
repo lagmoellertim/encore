@@ -265,7 +265,7 @@ struct VoiceSend {
     stereo_scratch: Vec<f32>,
 }
 
-/// The voice send on its own, for the cpal input callback (doc-35): channel select -> 100 Hz
+/// The voice send on its own, for the cpal input callback: channel select -> 100 Hz
 /// high-pass -> gate -> mic gain -> lock-free ring. Pitch detection runs on the stream's own
 /// thread instead, so its 2048-sample analysis (up to about 2 ms) never delays the callback.
 /// Never allocates.
@@ -355,7 +355,7 @@ pub struct MicProcessor {
     pitch_enabled: Arc<AtomicBool>,
     live_status: Arc<MicLiveStatus>,
     sample_tap: Arc<parking_lot::RwLock<Option<SampleTapCallback>>>,
-    /// Near-voice check of the pitch path (doc-35, component 4).
+    /// Near-voice check of the pitch path.
     near_voice: crate::voice::protect::NearVoice,
     /// The engine's latest published output level (RMS, one value per output block).
     output_level: Arc<AtomicU32>,
@@ -606,7 +606,7 @@ impl MicProcessor {
         let mut chunk_voiced = false;
         let mut pitch_voiced = false;
 
-        // Near-voice check (doc-35, component 4): learn the coupling from this chunk and the
+        // Near-voice check: learn the coupling from this chunk and the
         // engine's output level, then take the threshold for this chunk's post-gain hops.
         let output_level = f32::from_bits(self.output_level.load(Ordering::Relaxed));
         self.near_voice.update(&raw_mono, output_level);
@@ -634,7 +634,7 @@ impl MicProcessor {
                     }
                 }
                 // Near-voice check: only a hop clearly above the room floor goes to scoring. Bleed
-                // from the speakers sits at the floor, so it cannot earn points (doc-35, component 4).
+                // from the speakers sits at the floor, so it cannot earn points.
                 let near_voice = window_rms >= near_voice_threshold;
                 let scored = if near_voice { result } else { None };
                 if let Some(ref res) = scored {
@@ -652,7 +652,7 @@ impl MicProcessor {
             chunk_voiced = chunk_rms >= 0.02;
         }
 
-        // Voice send path (doc-35): raw mono -> 100 Hz high-pass -> gate -> mic gain -> lock-free ring.
+        // Voice send path: raw mono -> 100 Hz high-pass -> gate -> mic gain -> lock-free ring.
         // Never allocates; runs only when a Get Ready or Sing lease attached a voice ring.
         if let Some(ref mut send) = self.voice_send {
             send.stereo_scratch.clear();

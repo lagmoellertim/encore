@@ -1,4 +1,4 @@
-//! Click and pop regression tests (bd-p2.33). Each scenario is ignored until the subtask that
+//! Click and pop regression tests. Each scenario is ignored until the subtask that
 //! fixes it lands; that subtask removes its `#[ignore]`. Run them all with `--include-ignored`.
 //!
 //! Each scenario renders the offline engine in callback-sized buffers, changes something between

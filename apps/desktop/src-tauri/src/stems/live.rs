@@ -1,4 +1,4 @@
-//! Live stems tracking for Sing with `stems_live` enabled (doc-37 decisions 9 and 17).
+//! Live stems tracking for Sing with `stems_live` enabled.
 
 use encore_audio::LiveStems;
 use parking_lot::Mutex;

@@ -542,7 +542,7 @@ export function MicColorPicker({
 const colorName = (c: MicColor) => c.charAt(0).toUpperCase() + c.slice(1);
 
 /**
- * A mic's colour (doc-27, replaces MicColorPicker on the mic page): a chip with the colour's dot and name, and while
+ * A mic's colour (replaces MicColorPicker on the mic page): a chip with the colour's dot and name, and while
  * `open` a small panel under it with every colour in a 6 × 2 grid. Colours other mics use are darkened and can't be
  * picked. The screen owns the keys (moveColorGrid) and applies a colour as the cursor moves, so the cursor is the
  * mic's colour. Mouse: the chip opens and closes the panel, a dot picks and closes, a click outside closes.

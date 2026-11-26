@@ -1,5 +1,5 @@
 /*
- * Moving through the mic color grid (MicColorGrid, doc-27): cells by index, `columns` to a row. A step goes one cell
+ * Moving through the mic color grid (MicColorGrid): cells by index, `columns` to a row. A step goes one cell
  * in the direction, skipping cells that can't be picked (colors other mics use), and stops at the grid's edge: it
  * never wraps. No imports, so its test runs on plain node.
  */

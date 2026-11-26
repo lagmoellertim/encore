@@ -67,7 +67,7 @@ export const SECTIONS: SectionDef[] = [
   },
 ];
 
-/** Plugins and About (doc-32 puts Plugins between Library and About). */
+/** Plugins and About (Plugins sits between Library and About). */
 export const PLUGINS_SECTION = 5;
 export const ABOUT_SECTION = 6;
 
@@ -126,9 +126,9 @@ export interface UseSettingsFocusOptions {
   onPromptRemoveFolder: (folder: LibraryFolderInfo) => void;
   /** The Plugins section keeps its own rows, page and keys (usePluginsSection). */
   plugins?: SectionController;
-  /** How loud the mics play through the speakers, and how to change it (doc-34). */
+  /** How loud the mics play through the speakers, and how to change it. */
   singers: SingersControl;
-  /** Adds the Vocal splitting row to Audio when given (doc-37). */
+  /** Adds the Vocal splitting row to Audio when given. */
   hasVocalSplitting?: boolean;
   onOpenVocalSplitting?: () => void;
 }

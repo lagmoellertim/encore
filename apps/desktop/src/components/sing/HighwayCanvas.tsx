@@ -169,7 +169,7 @@ function drawLaneBadge(
   isByMic: boolean,
   isMultiPart: boolean
 ) {
-  // Per doc-26 §Lanes:
+  // Lanes:
   // "Label: top left inside the lane. With more than one part, 'Part A' and the mic chips.
   // In Per mic, the chip and the singer's name. With one part and Per part, no label."
   if (!isMultiPart && !isByMic) return;
@@ -674,7 +674,7 @@ export function HighwayCanvas({
           });
         }
 
-        // Draw lane label & singer chips (doc-26 §Lanes)
+        // Draw lane label & singer chips
         drawLaneBadge(ctx, lane, isByMic, isMultiPart);
 
         ctx.restore();

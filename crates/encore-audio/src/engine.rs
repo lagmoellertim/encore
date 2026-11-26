@@ -1456,7 +1456,7 @@ pub struct AudioEngineState {
     pub voice_bus: VoiceBusState,
 }
 
-/// The buffer sizes a stream asks for, in order (doc-35 component 3): 128 frames, then 256, then the
+/// The buffer sizes a stream asks for, in order: 128 frames, then 256, then the
 /// device default. A size outside the device's stated range is skipped.
 pub(crate) fn buffer_size_candidates(range: &cpal::SupportedBufferSize) -> Vec<cpal::BufferSize> {
     let mut sizes = Vec::with_capacity(3);
@@ -1974,7 +1974,7 @@ pub struct EngineInner {
     pub voice_gain: AtomicU32,
     /// True while the output latency is above `VOICE_LATENCY_LIMIT_MS`, as the last callback saw it.
     voice_muted: AtomicBool,
-    /// True while Sing is paused, muting the voice bus until resume (doc-34 decision 7).
+    /// True while Sing is paused, muting the voice bus until resume.
     voice_paused: AtomicBool,
     pub sfx_state: parking_lot::Mutex<SfxState>,
     pub calibration_click_state: parking_lot::Mutex<CalibrationClickState>,
@@ -1987,7 +1987,7 @@ pub struct EngineInner {
     pub output_state_listener: parking_lot::Mutex<Option<Box<dyn Fn(AudioOutputStatus) + Send + Sync + 'static>>>,
     pub worker_wake: parking_lot::Condvar,
     pub worker_wake_mutex: parking_lot::Mutex<()>,
-    /// RMS of the latest output block after the limiter, read by the mics' near-voice check (doc-35).
+    /// RMS of the latest output block after the limiter, read by the mics' near-voice check.
     pub output_level: Arc<AtomicU32>,
 }
 
@@ -2918,7 +2918,7 @@ impl EngineInner {
                 }
             }
 
-            // Non-finite samples become silence before the limiter (bd-p2.36.12).
+            // Non-finite samples become silence before the limiter.
             let (out_l, out_r) = mixer
                 .limiter
                 .process_frame(crate::dsp::finite_or_zero(mix_l), crate::dsp::finite_or_zero(mix_r));
@@ -3344,7 +3344,7 @@ impl AudioEngine {
     }
 
     /// Mutes or unmutes the voice bus (fades over 20 ms). The app mutes it whenever no song or Preview
-    /// is playing, including while Sing is paused (doc-34 decisions 4 and 7).
+    /// is playing, including while Sing is paused.
     pub fn set_voice_paused(&self, paused: bool) {
         self.inner.voice_paused.store(paused, Ordering::Relaxed);
     }
@@ -3623,7 +3623,7 @@ impl AudioEngine {
 
     pub fn debug_state(&self) -> AudioEngineState {
         // Take mixer_state first and on its own: the audio callback locks it before any other engine lock,
-        // so holding preview/sfx while waiting for it would deadlock against the callback (bd-p2.36.6).
+        // so holding preview/sfx while waiting for it would deadlock against the callback.
         let (live_slots, level_rms, level_dbfs) = {
             let mixer = self.inner.mixer_state.lock();
             (mixer.voice.live_slots(), mixer.voice.level_rms(), mixer.voice.level_dbfs())
@@ -4770,7 +4770,7 @@ mod tests {
     }
 
     /// `debug_state` and the audio callback both take `preview_state`, `sfx_state` and `mixer_state`.
-    /// Running them against each other must not deadlock (bd-p2.36.6: ABBA between them).
+    /// Running them against each other must not deadlock (ABBA lock order between them).
     #[test]
     fn test_debug_state_and_render_do_not_deadlock() {
         let engine = AudioEngine::new_offline(44100, None);
@@ -4931,7 +4931,7 @@ mod voice_latency_tests {
 
     const SR: u32 = 48_000;
 
-    /// Above 60 ms of output latency the voice bus is silent and the state says why (doc-35 component 3).
+    /// Above 60 ms of output latency the voice bus is silent and the state says why.
     #[test]
     fn voice_bus_mutes_above_60_ms_output_latency_and_says_why() {
         let engine = AudioEngine::new_offline(SR, None);

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Source } from '../../lib/source';
 
 /*
- * The song card's preview lane (doc-24, Encore, 2026-11-15): the song's notes for the preview, scrolling right to
+ * The song card's preview lane: the song's notes for the preview, scrolling right to
  * left past a fixed playhead in time with the preview audio. Notes left of the playhead are ink and the ones ahead
  * faint, so a note fills in as it crosses (two copies of the notes, each clipped to its side of the playhead).
  *

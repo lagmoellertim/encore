@@ -222,7 +222,7 @@ pub fn plugins_open_folder(_app: AppHandle) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Install plugin: the system file dialog, filtered to zips (doc-32). None when cancelled.
+/// Install plugin: the system file dialog, filtered to zips. None when cancelled.
 #[tauri::command]
 #[specta::specta]
 pub async fn plugins_pick_zip(app: AppHandle) -> Result<Option<String>, AppError> {

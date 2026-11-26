@@ -3,7 +3,7 @@ import { measureProblems } from './measure.ts';
 import * as tools from './tools.ts';
 
 /**
- * Rules every screen has to keep, whatever its ticket says (doc-5):
+ * Rules every screen has to keep:
  *
  * 1. Focus: while walking the screen in every direction, at two window sizes, the focus ring stays
  *    whole, there is one, and nothing runs off the window.
@@ -279,7 +279,7 @@ async function checkGlyphs(screen: Screen) {
   if (keysAfterMouse.length !== keys.length) fail(screen.name, rule, `${keys.length} key glyphs became ${keysAfterMouse.length}`);
   if (padsAfterMouse.length !== pads.length) fail(screen.name, rule, `${pads.length} pad glyphs became ${padsAfterMouse.length}`);
 
-  // A screen uses the glyph system as it is (doc-6, "Input glyphs"): Encore's glyph heights, and no inline styling.
+  // A screen uses the glyph system as it is: Encore's glyph heights, and no inline styling.
   const glyphHeights = new Set([28, 30, 32, 34, 42]);
   for (const g of [...keys, ...pads]) {
     if (g.inlineStyle) fail(screen.name, 'glyph system', `"${g.text}" is styled by the screen: ${g.inlineStyle}`);

@@ -34,7 +34,7 @@ impl From<StoreError> for OptionsError {
     }
 }
 
-/// Compute default value for an option according to doc-31 rules.
+/// Compute default value for an option.
 pub fn default_value_for_spec(spec: &OptionSpec) -> Value {
     if let Some(ref def) = spec.default {
         return def.clone();
@@ -106,7 +106,7 @@ pub fn load_options_for_plugin(
 }
 
 /// Validate and prepare options to be persisted in SQLite:
-/// - A save may carry only some keys (Settings saves each change on its own, doc-32): a missing key keeps its
+/// - A save may carry only some keys (Settings saves each change on its own): a missing key keeps its
 ///   stored value, or its default when none is stored. `required` only refuses an empty value that is given,
 ///   so two required options can be filled in one after the other.
 /// - Validates types, required fields, choices against manifest

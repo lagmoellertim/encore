@@ -1,4 +1,4 @@
-//! Automated tests are silent (bd-p2.33): a test renders with `AudioEngine::new_offline`, which
+//! Automated tests are silent: a test renders with `AudioEngine::new_offline`, which
 //! opens no output device. `AudioEngine::new` opens the speakers unless the process is muted, so a
 //! test may only call it where that is known: `null_output.rs` (sets `ENCORE_MUTE`) and the
 //! real-device tests in `engine.rs`, which run only with `ENCORE_AUDIO_DEVICE_TESTS=1`.

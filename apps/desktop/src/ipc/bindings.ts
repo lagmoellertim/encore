@@ -81,7 +81,7 @@ export const commands = {
 	pluginsOptionsGet: (id: string) => typedError<{ [key in string]: Value }, AppError>(__TAURI_INVOKE("plugins_options_get", { id })),
 	pluginsOptionsSet: (id: string, values: { [key in string]: Value }) => typedError<OptionsError | null, AppError>(__TAURI_INVOKE("plugins_options_set", { id, values })),
 	pluginsOpenFolder: () => typedError<null, AppError>(__TAURI_INVOKE("plugins_open_folder")),
-	/**  Install plugin: the system file dialog, filtered to zips (doc-32). None when cancelled. */
+	/**  Install plugin: the system file dialog, filtered to zips. None when cancelled. */
 	pluginsPickZip: () => typedError<string | null, AppError>(__TAURI_INVOKE("plugins_pick_zip")),
 	storeSources: () => typedError<SourceInfo[], AppError>(__TAURI_INVOKE("store_sources")),
 	storeShelf: (sort: string, cursor: string | null) => typedError<StoreShelfData, AppError>(__TAURI_INVOKE("store_shelf", { sort, cursor })),
@@ -99,7 +99,7 @@ export const commands = {
 	stemsRemoveModel: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("stems_remove_model", { id })),
 	stemsUseModel: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("stems_use_model", { id })),
 	stemsTestSpeed: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("stems_test_speed", { id })),
-	/**  Choose a model: download it if needed, then speed-test it (decision 5). Runs in the background. */
+	/**  Choose a model: download it if needed, then speed-test it. Runs in the background. */
 	stemsChooseModel: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("stems_choose_model", { id })),
 	stemsSplitSong: (songId: string) => typedError<SongStemsState, AppError>(__TAURI_INVOKE("stems_split_song", { songId })),
 	stemsSongState: (songId: string) => typedError<SongStemsState, AppError>(__TAURI_INVOKE("stems_song_state", { songId })),
@@ -795,7 +795,7 @@ export type SongRecord = {
 
 export type SongStatus = "ok" | "missing" | "duplicate";
 
-/**  Per-song stems state for Get Ready (doc-37 "Data from Rust"). */
+/**  Per-song stems state for Get Ready. */
 export type SongStemsState = 
 /**  No model chosen, song folder is read-only (`stems_skipped`), or song has its own `#VOCALS`. */
 { state: "none" } | 

@@ -1,4 +1,4 @@
-//! On-disk cache of interrupted vocal splits (doc-37 vocal splitting: a paused split resumes).
+//! On-disk cache of interrupted vocal splits (a paused split resumes).
 //!
 //! Each song keeps its partial work in `<cache>/partial/<song_id>/`:
 //! - `meta.json`: what the work was made with and the audio file it belongs to,

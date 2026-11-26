@@ -8,11 +8,11 @@ import * as tools from './tools.ts';
 
 /**
  * Walks a screen through its states with no model involved, so checking how it looks takes a few
- * images instead of many agent steps:
+ * images instead of many manual steps:
  *
  *   pnpm capture <screen> [--visible]
  *
- * Saves to target/evidence/<worktree>/capture-<screen>/, with report.md listing what to look at.
+ * Saves to target/evidence/<checkout>/capture-<screen>/, with report.md listing what to look at.
  * A shot with a reference is stacked under it in one image. The window stays hidden, so it never
  * disturbs anyone. A hidden window doesn't run transitions, so motion is switched off and each shot
  * shows the final state. --visible is only for a person who wants to watch.
@@ -100,7 +100,7 @@ const screens: Record<string, Screen> = {
           await tools.press({ keys: ['Escape'], delay_ms: 300 });
         },
       },
-      // Search is built in (doc-24): the card shows only the focused result, and picking one opens Get Ready.
+      // Search is built in: the card shows only the focused result, and picking one opens Get Ready.
       {
         name: 'search-open-no-focus',
         act: async () => {
@@ -707,7 +707,7 @@ const screens: Record<string, Screen> = {
         },
       },
       {
-        // The color grid open on the mic page, the cursor moved up a row (bd-p2.35).
+        // The color grid open on the mic page, the cursor moved up a row.
         name: 'mic-color-grid',
         act: async () => {
           await tools.press({ keys: ['ArrowDown', 'Enter', 'ArrowUp'], delay_ms: 100 });

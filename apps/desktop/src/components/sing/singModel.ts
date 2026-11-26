@@ -1,5 +1,5 @@
 /**
- * The song data the Sing View reads, as local structural types (doc-4, bd-p2.30.7). The View folder
+ * The song data the Sing View reads, as local structural types. The View folder
  * imports nothing from ipc/ or types.ts, which re-exports ipc: the generated types are structurally
  * compatible, so the container passes its IPC data straight in.
  * Only the fields the View reads are listed.

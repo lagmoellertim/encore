@@ -22,7 +22,7 @@
 .enck-h2 { margin: 0; font-family: var(--enc-display); font-size: 44px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; color: var(--enc-ivory); }
 .enck-button.is-listening { background: var(--enc-ivory); color: var(--enc-ink); }
 
-/* Plugins (doc-32): the list's gap before its actions, and a plugin's page */
+/* Plugins: the list's gap before its actions, and a plugin's page */
 .enck-plugin-gap { height: 10px; flex: none; }
 .enck-plugin-head { display: flex; align-items: center; gap: 24px; padding: 6px 0 10px; }
 .enck-plugin-head-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -33,7 +33,7 @@
 .enck-plugin-required { color: var(--enc-text-3); font-weight: 500; }
 .enck-plugin-remove { margin-top: 18px; }
 
-/* Readiness on the plugin page (doc-33 part 1) */
+/* Readiness on the plugin page */
 .enck-plugin-readiness { display: flex; flex-direction: column; gap: 12px; padding: 2px 0 6px; }
 .enck-plugin-progress { display: flex; align-items: center; gap: 16px; max-width: 560px; }
 .enck-plugin-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--enc-raised-2); overflow: hidden; }

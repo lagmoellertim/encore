@@ -1,4 +1,4 @@
-//! The audio callback must not allocate or free audio buffers (bd-p2.33, doc-10 rule 8).
+//! The audio callback must not allocate or free audio buffers.
 //!
 //! A counting allocator records heap allocations, and frees of more than 1 MB, made on the test
 //! thread while it renders, as the audio callback would.
@@ -169,7 +169,7 @@ fn mic_callback_with_pitch_never_allocates() {
     }
 }
 
-/// Eight voice slots summed into the bus allocate nothing while rendering, including after a detach (doc-35).
+/// Eight voice slots summed into the bus allocate nothing while rendering, including after a detach.
 #[test]
 fn voice_bus_with_eight_slots_never_allocates() {
     use encore_audio::VoiceRing;
@@ -235,7 +235,7 @@ fn mic_callback_with_pitch_and_voice_send_never_allocates() {
 }
 
 /// The cpal callback runs only the voice send stage and hands each chunk to the pitch thread
-/// through a pool of buffers allocated up front (doc-35; pitch detection moved off the callback).
+/// through a pool of buffers allocated up front (pitch detection runs off the callback).
 #[test]
 fn voice_send_stage_and_pitch_handoff_never_allocate() {
     use encore_audio::input::{VoiceSendStage, VOICE_RING_CAPACITY};

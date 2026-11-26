@@ -1,5 +1,5 @@
 //! Local models folder (`<app_data_dir>/models/<id>/`), verified downloads, removal, and the
-//! 10-second speed test (doc-37 decisions 2, 4, 12).
+//! 10-second speed test.
 
 #[path = "speed_test.rs"]
 mod speed_test;

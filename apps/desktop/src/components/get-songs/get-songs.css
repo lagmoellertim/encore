@@ -40,7 +40,7 @@
 .gs-cat-grid > div { min-width: 0; display: flex; }
 .gs-cat-grid > div > .gs-tile { flex: 1; }
 
-/* The card: the Library's, with its square 392 px cover (doc-33, square like the Library card's) */
+/* The card: the Library's, with its square 392 px cover */
 .gs-card .gs-cover, .gs-card .gs-cover img, .gs-card .encl-cover-none { width: 392px; height: 392px; }
 .gs-card .gs-cover img { object-fit: cover; }
 .gs-source-tag { position: absolute; left: 14px; top: 14px; height: 32px; padding: 0 14px; border-radius: var(--enc-r-pill); background: var(--enc-ink); color: var(--enc-ivory); display: inline-flex; align-items: center; font-size: 14px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }

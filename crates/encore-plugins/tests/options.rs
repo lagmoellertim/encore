@@ -173,7 +173,7 @@ fn test_password_frontend_masking_and_updating() {
 }
 
 /// Settings saves each change on its own: a save with one key keeps the others, and two required options can be
-/// filled one after the other (doc-32).
+/// filled one after the other.
 #[test]
 fn test_options_save_one_key_at_a_time() {
     let manifest = Manifest::parse(OPTIONS_MANIFEST_TOML).expect("parse manifest");

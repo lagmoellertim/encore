@@ -7,7 +7,7 @@ import type { LayoutPart, LayoutSinger } from './singLayout';
 import { SingView } from './SingView';
 
 /**
- * The Sing container (doc-4, bd-p2.30.7): runs the session, reads the settings, maps the setup into
+ * The Sing container: runs the session, reads the settings, maps the setup into
  * the View's props, and saves what the pause menu changes. The View draws and reports actions.
  */
 

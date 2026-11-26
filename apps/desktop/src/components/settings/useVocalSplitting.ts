@@ -139,7 +139,7 @@ export interface UseVocalSplittingOptions {
 
 /**
  * Loads stems_overview, follows stems_changed, coordinates model downloads and speed tests,
- * and maps actions to Tauri commands and settings saves (doc-37).
+ * and maps actions to Tauri commands and settings saves.
  */
 export function useVocalSplitting({
   settings,
@@ -207,7 +207,7 @@ export function useVocalSplitting({
     };
   }, [overview, settings]);
 
-  // Downloads then speed-tests in Rust (decision 5): this call returns at once and the sequence
+  // Downloads then speed-tests in Rust: this call returns at once and the sequence
   // keeps running when the person leaves the page.
   const onChooseModel = useCallback(
     async (id: string) => {

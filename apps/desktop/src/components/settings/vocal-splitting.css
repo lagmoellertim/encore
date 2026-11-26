@@ -1,4 +1,4 @@
-/* Vocal splitting (doc-37): only what Encore's rows, notices and stems components don't draw already. */
+/* Vocal splitting: only what Encore's rows, notices and stems components don't draw already. */
 
 .vsp .vsp-warn { margin: 4px 0 12px; }
 .vsp .vsp-group { margin-top: 20px; }

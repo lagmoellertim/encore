@@ -43,7 +43,7 @@ pub struct ModelEntry {
     pub license: String,
     /// License audit status.
     pub license_status: LicenseStatus,
-    /// Execution providers supported by this model (measured in doc-36).
+    /// Execution providers supported by this model.
     #[serde(default)]
     pub runs_on: Vec<Provider>,
     /// Reference vocal SDR in dB (informational).
@@ -63,7 +63,7 @@ pub struct FileEntry {
     pub size: u64,
 }
 
-/// Separation quality tier (doc-37: Good / Very good / Best).
+/// Separation quality tier (Good / Very good / Best).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Quality {
@@ -72,7 +72,7 @@ pub enum Quality {
     Best,
 }
 
-/// Computer capability tier (doc-37: Any computer / Fast computer / Very fast computer).
+/// Computer capability tier (Any computer / Fast computer / Very fast computer).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Needs {

@@ -4,7 +4,7 @@ import type { SingPitchFrame, SingSong } from './singModel';
 import { PlaybackClock } from './playbackClock.ts';
 
 /**
- * Live Sing data as sources (doc-4, bd-p2.30). The highway, HUD, lyrics and overview read a
+ * Live Sing data as sources. The highway, HUD, lyrics and overview read a
  * SingSource; the container (useSingSession) fills it from IPC events.
  * Nothing in this file imports IPC, services or the shell.
  */

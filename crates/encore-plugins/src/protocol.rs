@@ -1,6 +1,6 @@
 //! Plugin protocol message types and OpenRPC document generation.
 //!
-//! Implements doc-33 part 7 message types and part 8 OpenRPC document publishing.
+//! Implements plugin JSON-RPC message types and OpenRPC document publishing.
 //! Every message between Encore and plugins has a strong Rust type with schemars JsonSchema derivation.
 
 use std::collections::BTreeMap;
@@ -273,7 +273,7 @@ pub fn generate_openrpc_document() -> Value {
         "info": {
             "title": "Encore Plugin Protocol",
             "version": SUPPORTED_API_VERSION.to_string(),
-            "description": "JSON-RPC 2.0 protocol for Encore plugins and song sources (Encore doc-33)."
+            "description": "JSON-RPC 2.0 protocol for Encore plugins and song sources."
         },
         "methods": [
             {

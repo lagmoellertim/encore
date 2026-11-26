@@ -1,4 +1,4 @@
-//! The voice bus (doc-35, component 2): a slot's signal reaches the output at the bus gain, attach
+//! The voice bus: a slot's signal reaches the output at the bus gain, attach
 //! and detach fade without clicks, and the bus holds eight slots.
 
 use encore_audio::{AudioEngine, VoiceRing};

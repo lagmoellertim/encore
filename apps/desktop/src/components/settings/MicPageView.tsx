@@ -13,7 +13,7 @@ import type { Mic } from '../viewTypes';
 
 /**
  * Above this calibrated latency, the singer hears themselves noticeably late through the speakers
- * (an echo). The mic page says so; the mic is still heard and still scores (doc-27, Mic page).
+ * (an echo). The mic page says so; the mic is still heard and still scores.
  */
 export const ECHO_LIKELY_MS = 40;
 

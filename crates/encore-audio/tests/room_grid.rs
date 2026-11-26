@@ -1,4 +1,4 @@
-//! 81-room grid offline simulation (doc-35, component 5).
+//! 81-room grid offline simulation.
 //!
 //! Runs the voice path with simulated room offline on 81 rooms:
 //! - Coupling: -20 dB, -6 dB, +6 dB
@@ -7,7 +7,7 @@
 //! - Drift: 0 ppm, -300 ppm, +300 ppm
 //! Checks the scoring (bleed doesn't score, singing does) and, with the voice send fed back, that
 //! every sample stays finite. Failures name the room. No howl checks since the howl protection was
-//! removed (2026-11-20); bd-p2.36.14 brings them back.
+//! Howl-detection assertions are currently removed; future work will bring them back.
 
 use encore_audio::dsp::{soft_clip, voice_volume_to_gain};
 use encore_audio::input::{read_audio_file, MicProcessor};
@@ -492,7 +492,7 @@ const SINGER_STOPS_S: f32 = 20.0;
 /// One closed-loop case, with the voice send fed back into the speakers. Every sample must be finite
 /// (`run_loop` fails otherwise); with nobody singing, no notes are hit. There is no howl check: the
 /// howl protection was removed 2026-11-20, and rooms whose loop gain is above 1 do howl.
-/// bd-p2.36.14 rebuilds the protection and brings the howl check back.
+/// Placeholder for future howl-check assertions.
 fn run_closed_loop(
     config: &RoomConfig,
     sr: u32,

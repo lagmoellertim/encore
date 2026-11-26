@@ -1,4 +1,4 @@
-/* Main menu (doc-38): the brand as the statement, a few buttons, a wall of the library's covers behind. One ivory ring on the
+/* Main menu: the brand as the statement, a few buttons, a wall of the library's covers behind. One ivory ring on the
    focused button; text 20 px and up at 1080p. */
 
 .enm { position: absolute; inset: 0; overflow: hidden; }
@@ -45,7 +45,7 @@
 /* The hint bar stays above the stage's background, for the keyboard and the pad. */
 .enm .enc-hints { position: relative; z-index: 3; }
 
-/* ---- Moves (doc-38). Out: the wall zooms in, the logo lifts away and the buttons sink, all fading. In: the same, backwards. ---- */
+/* ---- Moves. Out: the wall zooms in, the logo lifts away and the buttons sink, all fading. In: the same, backwards. ---- */
 .enm-tilt { --enm-scale: 1.45; transform: perspective(1500px) rotateX(30deg) rotateZ(-10deg) scale(var(--enm-scale)); }
 @keyframes enm-wall-out { to { transform: perspective(1500px) rotateX(30deg) rotateZ(-10deg) scale(2.3); opacity: 0.2; } }
 @keyframes enm-wall-in { from { transform: perspective(1500px) rotateX(30deg) rotateZ(-10deg) scale(2.3); opacity: 0.2; } }

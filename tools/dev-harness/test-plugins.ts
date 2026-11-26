@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Dev harness test suite for Plugin Host facade & Tauri commands (bd-p3.9.4).
+ * Dev harness test suite for Plugin Host facade & Tauri commands.
  * Exercises:
  * 1. fake_plugins: true lists the echo plugin with ready state
  * 2. installs a zip built from echo plugin into a temp data folder (starts off)

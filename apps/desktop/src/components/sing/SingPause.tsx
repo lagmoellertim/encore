@@ -13,7 +13,7 @@ import {
 } from '../../design-system/encore';
 
 /*
- * The pause menu in Encore's language (doc-26).
+ * The pause menu in Encore's language.
  * The items, confirmations, auto-pause dialogs and input are:
  * Resume, Restart song, Key, Guide vocal (with a vocal track), Singers (when offered), End song, Quit to library.
  * Key, Guide vocal and Singers use the kit's Stepper and Slider with edit mode.
@@ -37,9 +37,9 @@ export interface SingPauseProps {
   onEndSong: () => void;
   onQuit: () => void;
   onGuideVocalChange: (vol: number) => void;
-  /** How loud the mics play through the speakers, 0 to 1; 0 is off (doc-34). */
+  /** How loud the mics play through the speakers, 0 to 1; 0 is off. */
   initialSingersVolume: number;
-  /** Changes how loud the mics play through the speakers (doc-34). */
+  /** Changes how loud the mics play through the speakers. */
   onSingersVolumeChange: (vol: number) => void;
 }
 

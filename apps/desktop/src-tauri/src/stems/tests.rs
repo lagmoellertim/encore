@@ -1,5 +1,5 @@
 //! Integration and unit tests for the stems queue, song-folder writer, power monitor, and
-//! `ready_in_s` calculation (bd-p3.15.9 acceptance criteria).
+//! `ready_in_s` calculation.
 
 use super::*;
 use crate::commands::playback::resolve_song_stems;
@@ -756,7 +756,7 @@ fn ac6_ready_in_s_for_180s_song_at_speed_0_5_and_2_0_matches_doc_37() {
         }
     );
 
-    // Speed 2.0, live = true -> 4 s by doc-37's formula; a song that hasn't started waits at
+    // Speed 2.0, live = true -> 4 s; a song that hasn't started waits at
     // least as long as a job takes to its first separated audio (10 s until measured).
     assert_eq!(crate::stems::estimate_ready_in_s(180.0, 0.0, 2.0, true, crate::stems::FIRST_WINDOW_S), 4);
     store
@@ -1154,7 +1154,7 @@ fn create_long_song(root: &Path, store: &Store, id: &str, duration_ms: u32) {
     write_test_wav(&fixture.audio_path, duration_ms);
 }
 
-/// doc-37 "the song on Get Ready, then ...": a job running for song B does not keep song A (held
+/// Prioritization: a job running for song B does not keep song A (held
 /// on Get Ready) waiting. B is stopped, A splits first, and B splits afterwards from the start.
 #[test]
 fn hold_preempts_a_running_job_for_another_song_and_resumes_it_after() {
@@ -2013,7 +2013,7 @@ fn the_least_recently_written_partial_work_goes_over_the_cap() {
 }
 
 // -------------------------------------------------------------------------------------------------
-// Speed test, choose a model and the queue pause (doc-37 decisions 1 to 5).
+// Speed test, choose a model and the queue pause.
 // -------------------------------------------------------------------------------------------------
 
 use crate::commands::stems::{SpeedRunner, StemsController};

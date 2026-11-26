@@ -48,7 +48,7 @@ pub struct PluginPaths {
     pub plugins_root: PathBuf,
     pub data_root: PathBuf,
     pub cache_root: PathBuf,
-    /// The app's logs folder (`<app data>/logs`): `encore.log` and `plugins/<id>.log` (doc-31 "Logs").
+    /// The app's logs folder (`<app data>/logs`): `encore.log` and `plugins/<id>.log`.
     pub logs_root: PathBuf,
 }
 

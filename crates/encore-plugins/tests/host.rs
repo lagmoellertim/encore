@@ -392,7 +392,7 @@ command = "bin/echo"
     let enable_res = enable_task.await.expect("task join").expect("setup retry must succeed");
     assert_eq!(enable_res.state, PluginStatus::Ready);
 
-    // Turning on again runs setup and starts the plugin at once (doc-33 decision 25).
+    // Turning on again runs setup and starts the plugin at once.
     let list_success = host.list();
     let plugin_success = list_success.iter().find(|p| p.id == "test-setup-plugin").expect("found");
     assert_eq!(plugin_success.state, PluginStatus::Running);
@@ -425,7 +425,7 @@ fn info(host: &PluginHost, id: &str) -> encore_plugins::PluginInfo {
     host.list().into_iter().find(|p| p.id == id).expect("plugin listed")
 }
 
-/// doc-33 decision 25: a song source that's turned on starts at once, and stops when it's turned off.
+/// A song source that's turned on starts at once, and stops when it's turned off.
 #[tokio::test]
 async fn test_source_starts_when_turned_on_and_stops_when_off() {
     let temp = tempdir().unwrap();
@@ -458,7 +458,7 @@ command = "bin/echo"
     host.stop_all().await;
 }
 
-/// doc-33 decision 25: a plugin without a [source] table isn't started by turning it on, only by its first request.
+/// A plugin without a [source] table isn't started by turning it on, only by its first request.
 #[tokio::test]
 async fn test_plugin_without_source_starts_on_first_request() {
     let temp = tempdir().unwrap();
@@ -488,7 +488,7 @@ command = "bin/echo"
     host.stop_all().await;
 }
 
-/// doc-33 decision 25: after "Stopped working" the plugin can be turned on again, which forgets the crashes and starts it.
+/// After "Stopped working" the plugin can be turned on again, which forgets the crashes and starts it.
 #[tokio::test]
 async fn test_stopped_working_can_be_turned_on_again() {
     let temp = tempdir().unwrap();

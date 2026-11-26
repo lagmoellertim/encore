@@ -1,15 +1,15 @@
-//! Feedback protection on a mic's voice send (doc-35, component 5):
+//! Feedback protection on a mic's voice send:
 //! 100 Hz high-pass and a gentle level/voiced gate (−10 dB closed, 5 ms attack, 300 ms release).
 //!
 //! Runs in the input callback on the cleaned mono signal before mic gain; never allocates.
 
 use crate::dsp::Biquad;
 
-/// High-pass cutoff frequency on the voice send (doc-35, component 5).
+/// High-pass cutoff frequency on the voice send.
 pub const VOICE_HIGH_PASS_HZ: f32 = 100.0;
-/// Closed-gate attenuation in dB (doc-35, component 5). A gentle −10 dB, not a hard gate: with the
+/// Closed-gate attenuation in dB. A gentle −10 dB, not a hard gate: with the
 /// song coming back through the mic, quiet singing often sits near the tracked floor, and a −20 dB
-/// gate cut it out (product owner's listening test, 2026-11-20).
+/// gate cut it out in listening tests.
 pub const GATE_CLOSED_DB: f32 = -10.0;
 /// Linear gain corresponding to `GATE_CLOSED_DB` (−10 dB ≈ 0.316).
 pub const GATE_CLOSED_GAIN: f32 = 0.316_227_77;
@@ -40,11 +40,11 @@ const MIN_OPEN_THRESH: f64 = 0.005; // -46 dBFS
 const MIN_CLOSE_THRESH: f64 = 0.0025; // -52 dBFS
 
 /// Margin in dB above the tracked room floor that a pitch hop must reach to count for scoring
-/// (doc-35, component 4). Bleed from the speakers sits at or below the floor; a singer holding the
+/// Bleed from the speakers sits at or below the floor; a singer holding the
 /// mic is far louder at the mic.
 pub const NEAR_VOICE_MARGIN_DB: f64 = 10.0;
 
-/// Tracked room floor (doc-35, components 4 and 5), shared by the voice gate and the near-voice
+/// Tracked room floor, shared by the voice gate and the near-voice
 /// check so both judge a level against the same background.
 ///
 /// A fast level follower (1–1.5 ms) feeds a floor that drops quickly to any quieter level and
@@ -126,7 +126,7 @@ pub fn publish_output_level(level: &std::sync::atomic::AtomicU32, interleaved: &
 /// Output level below which nothing is considered to be playing (about -54 dBFS RMS).
 pub const MUSIC_MIN_LEVEL: f64 = 0.002;
 /// Time the output level's peak hold takes to fall. It covers the room delay and the reverb tail, which
-/// keeps the bleed going after the output drops (doc-35, component 4).
+/// keeps the bleed going after the output drops.
 pub const OUTPUT_HOLD_SECS: f64 = 0.25;
 /// The coupling before anything is learned: +20 dB, so the bleed is blocked until the first real
 /// ratio pulls it down (it falls at once).
@@ -134,7 +134,7 @@ pub const NEAR_VOICE_START_COUPLING: f64 = 10.0;
 /// How fast the learned coupling rises again (it falls at once), in dB per second.
 pub const COUPLING_RISE_DB_PER_S: f64 = 1.0;
 
-/// Near-voice check (doc-35, component 4). Expected bleed is the output's recent level times the
+/// Near-voice check. Expected bleed is the output's recent level times the
 /// speaker-to-mic coupling. The coupling is the lowest mic-to-output level ratio seen while music
 /// plays: a singer only adds level at the mic, so the minimum is the bleed. Nothing else adapts,
 /// so it cannot diverge. While nothing plays, every hop counts.
@@ -209,7 +209,7 @@ impl NearVoice {
     }
 }
 
-/// Voice send gate/expander (doc-35, component 5).
+/// Voice send gate/expander.
 ///
 /// Tracks a fast level against a slow room floor, stays open while the pitch detector reports
 /// voiced, drops to −10 dB when closed, opens in 5 ms and releases over 300 ms (linear in dB).
@@ -356,7 +356,7 @@ impl VoiceLeveler {
     }
 }
 
-/// Per-mic voice send stage: 100 Hz high-pass followed by `VoiceGate` (doc-35, component 5). There
+/// Per-mic voice send stage: 100 Hz high-pass followed by `VoiceGate`. There
 /// is no howl detection: it was removed 2026-11-20 because it fired on real singing.
 #[derive(Debug, Clone)]
 pub struct VoiceProtect {

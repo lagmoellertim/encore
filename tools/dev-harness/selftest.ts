@@ -107,7 +107,7 @@ async function runSelfTest() {
       throw new Error(`Expected traceRes containing /debug/debug_pitch_trace_, got: ${traceRes}`);
     }
 
-    // 5c. preview_play with key shift & preview_set_key (bd-p2.2)
+    // 5c. preview_play with key shift & preview_set_key
     console.log('[Dev Harness] Testing preview_play with key_shift and preview_set_key...');
     const invalidPlayRes = (await tools.evalJs(`
       return await window.__TAURI_INTERNALS__.invoke('preview_play', {
@@ -169,7 +169,7 @@ async function runSelfTest() {
       throw new Error(`Expected ok for preview_set_key to -2, got: ${retuneRes}`);
     }
 
-    // Change vocal volume mid-stream via preview_set_vocal_volume (bd-p2.28.3)
+    // Change vocal volume mid-stream via preview_set_vocal_volume
     const volRes = (await tools.evalJs(`
       return await window.__TAURI_INTERNALS__.invoke('preview_set_vocal_volume', {
         volume: 0.5

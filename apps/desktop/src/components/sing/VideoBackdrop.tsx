@@ -164,7 +164,7 @@ export function VideoBackdrop({
     return () => ro.disconnect();
   }, []);
 
-  // The cover gets the soft blur once, the same way a video frame does (spec: "blurred the same way and still").
+  // The cover gets the soft blur once, the same way a video frame does (blurred and still).
   useEffect(() => {
     setCoverBlur('loading');
     if (!coverUrl || typeof Image === 'undefined') return;
@@ -371,7 +371,7 @@ export function VideoBackdrop({
             frameDeltasRef.current.shift();
           }
 
-          // No fallback to the still cover when frames run slow: the spec's blur is the video
+          // No fallback to the still cover when frames run slow: the blur is the video
           // itself. A page that dipped under 55 fps once (any debug build does) used to show a
           // still cover, matching nothing behind the video, for the rest of the song.
         }

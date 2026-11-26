@@ -7,7 +7,7 @@ use std::num::{NonZeroU32, NonZeroU8};
 use std::path::Path;
 use vorbis_rs::{VorbisBitrateManagementStrategy, VorbisEncoderBuilder};
 
-/// Default Vorbis VBR quality level for written stems (doc-36 "Ogg encoding").
+/// Default Vorbis VBR quality level for written stems.
 pub const OGG_QUALITY: f32 = 0.5;
 
 /// Number of frames submitted per `encode_audio_block` call (within libvorbis's sweet spot).

@@ -1,4 +1,4 @@
-//! Previews decode whatever the decoder reads, whatever the file's name says (doc-33 decision 27):
+//! Previews decode whatever the decoder reads, whatever the file's name says:
 //! USDB serves AAC in an MP4 container under a `.mp3` name. Its own test binary, because it installs
 //! a `log` logger to count what symphonia writes for a file it can't read.
 

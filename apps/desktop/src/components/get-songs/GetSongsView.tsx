@@ -35,7 +35,7 @@ import '../library/library.css';
 import './get-songs.css';
 
 /*
- * Get Songs View (doc-33 part 4).
+ * Get Songs View.
  * A pure View drawn from props with its own spatial navigation, input handling, and focus memory.
  * No IPC or services reachable (test-view-purity).
  */
@@ -287,7 +287,7 @@ export function GetSongsView(props: GetSongsViewProps) {
       return;
     }
     const j = jobOf(r);
-    // doc-33 decision 26: while the song waits or comes in, the primary button is Cancel
+    // While the song waits or comes in, the primary button is Cancel
     if (!versionId && (j?.state === 'running' || j?.state === 'waiting')) {
       onCancel(j.id);
       return;

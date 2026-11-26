@@ -5,7 +5,7 @@ import { duetScore, type ResultSlot, type ResultsViewProps } from './resultsMode
 import './results.css';
 
 /*
- * The Results View (doc-28), in Encore's language (2026-11-15). It draws from props and reports through callbacks.
+ * The Results View, in Encore's language. It draws from props and reports through callbacks.
  * The song stage again: the song card on the left in the song's colour (the cover is
  * back, so its colour means something again), each part's standings on the right, and the bench under them with
  * Back to library (the one ivory button) and Sing again. Results is a big moment: the rows rise in one after the

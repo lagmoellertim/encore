@@ -5,9 +5,9 @@ import type { SingersControl } from '../useSettingsFocus';
 
 export interface AudioSectionProps {
   settings: FullSettings;
-  /** How loud the mics play through the speakers (doc-34). */
+  /** How loud the mics play through the speakers. */
   singers: SingersControl;
-  /** Adds the Vocal splitting row after UI sounds when given (doc-37). */
+  /** Adds the Vocal splitting row after UI sounds when given. */
   vocalSplittingSubtitle?: string;
   onOpenVocalSplitting?: () => void;
   focusedRow: number;

@@ -76,7 +76,7 @@ struct Cluster {
     count: usize,
 }
 
-/// Compute the screen color from an image cover according to doc-24 spec.
+/// Compute the screen color from an image cover.
 pub fn extract_screen_color_from_file(cover_path: &Path) -> Option<String> {
     let img = image::open(cover_path).ok()?;
     let resized = img.resize_exact(32, 32, image::imageops::FilterType::Triangle);

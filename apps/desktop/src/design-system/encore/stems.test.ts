@@ -6,7 +6,7 @@ import { Icon } from './icons.tsx';
 import { ActionPill, FitMeter, ModelChip, SplitStatus, SuggestionDialog, TimePill, stemFit } from './stems.tsx';
 
 // -----------------------------------------------------------------------------
-// FitMeter thresholds (doc-37 decision 6):
+// FitMeter thresholds:
 // 2.3 -> Runs great (4 steps)
 // 1.1 -> Runs well (3 steps)
 // 0.7 -> Ahead of time only (2 steps)

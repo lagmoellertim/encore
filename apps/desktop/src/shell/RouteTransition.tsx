@@ -3,7 +3,7 @@ import { InputRouterContext, type InputRouterContextValue } from '../input/conte
 import type { ScreenRoute } from './types';
 
 /*
- * The move between the main menu and the screens it opens (doc-38). Going in, the menu plays out on top (the cover wall zooms
+ * The move between the main menu and the screens it opens. Going in, the menu plays out on top (the cover wall zooms
  * in, the logo and buttons lift away and fade) while the screen arrives underneath, so the two overlap and nothing cuts to
  * black. Coming back, the screen being left fades and shrinks away on top while the menu zooms back out underneath.
  * The screen being left is drawn once more for the length of the move, inert: it takes no input and registers nothing.

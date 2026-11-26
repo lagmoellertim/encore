@@ -24,7 +24,7 @@ import type { ScreenSlots } from '../../design-system/encore';
 import { SORT_STOPS } from './libraryGrid';
 
 /*
- * The Library container (doc-24). It loads the shelves, sections and songs, listens to scan events,
+ * The Library container. It loads the shelves, sections and songs, listens to scan events,
  * plays previews, opens Get Ready, Get songs and Search, goes Back to the main menu, and renders LibraryView with what it has.
  * The View owns focus, scroll and input; this file owns everything that touches data and the app.
  */

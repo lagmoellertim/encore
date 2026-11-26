@@ -1,4 +1,4 @@
-//! Singers heard through the speakers (doc-35): the per-mic building blocks of the voice bus.
+//! Singers heard through the speakers: the per-mic building blocks of the voice bus.
 
 pub mod bus;
 pub mod protect;

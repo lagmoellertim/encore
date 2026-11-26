@@ -1,5 +1,5 @@
 //! Execution providers (`Run on`) and compute budgets (`Speed`) for stem separation
-//! (doc-37 decision 10, "Performance").
+//! Hardware execution-provider detection and selection.
 //!
 //! Hardware detection, option filtering/resolution, CPU thread / accelerator duty-cycle budgets,
 //! and multi-provider ONNX Runtime session construction live here so both `separate` and
@@ -58,7 +58,7 @@ impl Provider {
     }
 }
 
-/// User-facing *Run on* setting (doc-37 decision 10).
+/// User-facing *Run on* setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum RunOn {
@@ -96,7 +96,7 @@ impl RunOn {
 }
 
 /// User-facing *Speed* setting controlling CPU thread count or accelerator duty cycle
-/// (doc-37 decision 10).
+/// Maps the *Run on* setting to an ONNX Runtime execution provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Speed {
@@ -119,7 +119,7 @@ pub struct ResolvedRunOn {
     /// The concrete execution provider selected for ONNX Runtime.
     pub provider: Provider,
     /// True when `requested` is not supported by the model or this computer and fell back to Best
-    /// (drives the Performance notice in doc-37).
+    /// (drives the Performance notice).
     pub fell_back: bool,
 }
 

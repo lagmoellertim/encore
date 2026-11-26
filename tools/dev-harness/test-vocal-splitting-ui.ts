@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Settings › Audio › Vocal splitting UI integration tests (doc-37, bd-p3.15.11).
+ * Settings › Audio › Vocal splitting UI integration tests.
  * Verifies all 4 acceptance criteria in the real app with the fake model:
  * 1. Settings › Audio › Vocal splitting › Choose a model: A on fake model downloads it
  *    with a moving progress bar, tests it, and returns to the page with it in use.

@@ -1,4 +1,4 @@
-//! Plugin log files (doc-31 "Logs", doc-33 decision 24): setup output, stderr, log messages and host lines.
+//! Plugin log files: setup output, stderr, log messages and host lines.
 
 use std::fs;
 use std::io::Write;

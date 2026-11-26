@@ -2,7 +2,7 @@ import type { BestLineInfo, Difficulty, MicColor, ScoreStats, Singer } from '../
 
 /*
  * What the Results screen shows. Each field names the IPC type it comes from. Fields marked
- * "no IPC type yet" are the spec's proposed Rust additions (doc-28, "Rust changes this spec needs"),
+ * "no IPC type yet" are proposed Rust additions,
  * so the prototype carries them as plain props until the bindings have them.
  */
 

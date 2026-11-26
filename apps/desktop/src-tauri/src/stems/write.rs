@@ -1,6 +1,6 @@
 //! Writing separated stems into a song folder, updating `#VOCALS` / `#INSTRUMENTAL` via
 //! `SongWriter`, and removing app-generated stems without touching a song's own vocal tracks
-//! (doc-37 decisions 11, 13, 15).
+//! Writes separated stem files to disk atomically.
 
 use encore_core::ultrastar::writer::SongWriter;
 use encore_stems::{encode_ogg, Separation};

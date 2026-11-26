@@ -255,7 +255,7 @@ async function runMicRegistryTest() {
       }
     `);
 
-    // Wait for Mic 1's color chip (MicColorGrid, bd-p2.35)
+    // Wait for Mic 1's color chip (MicColorGrid)
     const chipColor = await tools.waitFor('mic 1 MicColorGrid chip renders', async () => {
       return await tools.evalJs(`
         const chip = document.querySelector('.enck-colorchip');

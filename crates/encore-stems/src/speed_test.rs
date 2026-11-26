@@ -1,4 +1,4 @@
-//! Deterministic model speed test (doc-37 decision 4).
+//! Deterministic model speed test.
 //!
 //! Runs a downloaded separation model on generated stereo 44.1 kHz audio (fixed-seed mix of tones
 //! and noise) once per execution provider this computer can use with the model, and reports each
@@ -31,7 +31,7 @@ pub struct SpeedTestResult {
 }
 
 /// Benchmarks a downloaded model on deterministic generated stereo audio, once per provider, and
-/// returns real-time speed factors excluding session load time (doc-37 decision 4).
+/// returns real-time speed factors excluding session load time.
 pub struct SpeedTest;
 
 impl SpeedTest {

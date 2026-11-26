@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use tauri::Manager;
 use tauri_specta::Event;
 
-/// The app's log file (`<app data>/logs/encore.log`, doc-31 "Logs"): written with the same filter as stderr.
+/// The app's log file (`<app data>/logs/encore.log`): written with the same filter as stderr.
 /// Each start renames the last run's file to `encore.log.1`, so two runs are kept.
 #[derive(Clone)]
 struct AppLogFile(Arc<Mutex<std::fs::File>>);
@@ -143,7 +143,7 @@ pub fn run() {
         .expect("error initializing AudioEngine");
     audio_engine.set_ui_sound_config(Some(encore_audio::volume_to_gain(initial_settings.ui_sfx_volume)));
     audio_engine.set_music_gain(encore_audio::volume_to_gain(initial_settings.music_volume));
-    // Mics are heard only while a song or Get Ready's Preview plays (doc-34 decision 4).
+    // Mics are heard only while a song or Get Ready's Preview plays.
     audio_engine.set_voice_paused(true);
     audio_engine.set_voice_gain(encore_audio::voice_volume_to_gain(initial_settings.voice_volume));
 
@@ -352,7 +352,7 @@ pub fn run() {
                 }
             });
 
-            // Song added event forwarding & stems queue handoff (doc-37 decision 16)
+            // Song added event forwarding & stems queue handoff
             let sa_handle = handle.clone();
             tauri::async_runtime::spawn(async move {
                 while let Ok(event) = song_added_rx.recv().await {

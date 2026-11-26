@@ -157,7 +157,7 @@ pub fn compute_voice_labels(parts: &[SongPart]) -> Vec<Option<VoiceLabel>> {
     labels
 }
 
-/// Pure computation of GetReadySetup according to the spec rules:
+/// Pure computation of GetReadySetup:
 /// 1. Mics, names and difficulties come from the machine-wide last setup.
 /// 2. A mic no longer configured is left out, a missing one kept.
 /// 3. Parts: when the song has the same number of parts as the last setup, each mic keeps its part.

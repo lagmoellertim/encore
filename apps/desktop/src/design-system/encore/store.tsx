@@ -5,7 +5,7 @@ import { cardColor, minutes } from './song';
 import './store.css';
 
 /*
- * Encore's parts for Get Songs (doc-33), moved from the prototype into the design system:
+ * Encore's parts for Get Songs:
  * StoreTile, StoreShelf, SeeAllTile, StoreCard, JobRow, Stars, StateBadge, NoCover.
  */
 
@@ -562,7 +562,7 @@ export function StoreCard(props: StoreCardProps) {
           ) : (
             <Glyph action="confirm" className="encl-sing-badge" />
           )}
-          {/* doc-33 decision 26: while the song waits or comes in, the button cancels; the step beside it says where it is */}
+          {/* While the song waits or comes in, the button cancels; the step beside it says where it is */}
           <span className="enck-primary-label gs-primary-label">
             {isRunning || isWaiting ? 'Cancel' : PRIMARY_LABEL[primaryKind] ?? 'Get'}
           </span>

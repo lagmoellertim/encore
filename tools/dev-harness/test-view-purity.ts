@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { repoRoot } from './commands.ts';
 
 /**
- * A screen is a View plus a container (doc-4). A View draws from props and reports through callbacks,
+ * A screen is a View plus a container. A View draws from props and reports through callbacks,
  * so a View and the files it imports from its own folder may not reach the app's data, state or devices.
  * This check walks every *View.tsx under components/, and the files it imports from its own folder, and
  * fails when any of them imports:
@@ -25,7 +25,7 @@ const DESIGN_SYSTEM = path.join(SRC, 'design-system');
 const EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx'];
 
 /**
- * Legacy Views that still use the old look and are not split yet (AGENTS.md §7). Each is removed from
+ * Legacy Views that still use the old look and are not split yet. Each is removed from
  * this list when its screen is rebuilt on the Stage and split, so the list only shrinks.
  */
 const LEGACY_VIEWS = new Set<string>();

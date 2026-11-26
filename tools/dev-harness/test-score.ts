@@ -147,7 +147,7 @@ E
       return mics.includes('1') || mics.includes('mic-1');
     });
 
-    // 6. Fake mic audio is automatically synchronized with song playback from 0ms (bd-p2.21)
+    // 6. Fake mic audio is automatically synchronized with song playback from 0ms
     console.log('[Score Test] 6. Fake mic locked to song clock, singing in progress...');
 
     // 7. Let the song sing to completion (~7.5s audio duration) and transition to results

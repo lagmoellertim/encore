@@ -16,7 +16,7 @@ const LINE_PX = 40;
 /**
  * The shelf as covers, seven to a row, gliding to a pixel scroll position (Encore, 2026-11-14). Moving focus with
  * the pad or keys brings the focused row to second from the top. The wheel and trackpad scroll freely without moving
- * focus (doc-24), and a clicked song is selected where it stands, scrolling only as far as needed to show it whole.
+ * focus, and a clicked song is selected where it stands, scrolling only as far as needed to show it whole.
  *
  * The songs are paged: `total` tiles, of which `songs` holds the ones loaded so far. Only the rows near the view are
  * drawn, and which indices those are is reported (`onVisible`) so the container loads them; a tile not loaded yet is
@@ -42,7 +42,7 @@ export function CoverShelf({
   sections: LibrarySection[];
   still?: boolean;
   onPick: (index: number) => void;
-  /** The pointer moved onto a cover: focus follows it, without scrolling (doc-5: hover sets focus, never scrolls). */
+  /** The pointer moved onto a cover: focus follows it, without scrolling (hover sets focus, never scrolls). */
   onHover?: (index: number) => void;
   /** False while another screen has the input: the focused cover isn't marked as the focus. */
   active?: boolean;

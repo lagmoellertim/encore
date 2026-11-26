@@ -1,5 +1,5 @@
 //! Single-worker background stem splitting queue (`StemsService`), pause rules, `ready_in_s`
-//! estimation, and broadcast change notifications (doc-37 decisions 7, 8, 9, 11, 13, 15).
+//! estimation, and broadcast change notifications.
 
 use crate::stems::live::LiveStemsRegistry;
 use crate::stems::partial::{self, PartialMeta};
@@ -29,7 +29,7 @@ use tokio::sync::broadcast;
 /// Number of unsplit songs fetched from the store per page (never loads the entire library).
 const STORE_PAGE_SIZE: u32 = 50;
 
-/// Duration of the first finalized audio window in seconds (doc-36 "First 8 s", doc-37).
+/// Duration of the first finalized audio window in seconds.
 pub const FIRST_WINDOW_S: f64 = 8.0;
 
 /// Expected seconds from a job's start to its first separated audio before it has been measured.
@@ -70,7 +70,7 @@ pub enum PausedReason {
     Singing,
     /// Running on battery and `stems_pause_on_battery` is `true`.
     Battery,
-    /// A model speed test is running (doc-37 decision 4). The split it stopped keeps its work and
+    /// A model speed test is running. The split it stopped keeps its work and
     /// continues when the test ends.
     SpeedTest,
 }
@@ -106,7 +106,7 @@ pub struct StemsQueueStatus {
     pub power: PowerStatus,
 }
 
-/// Per-song stems state for Get Ready (doc-37 "Data from Rust").
+/// Per-song stems state for Get Ready.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum SongStemsState {
@@ -155,7 +155,7 @@ pub enum StemsEvent {
 }
 
 /// Computes how many seconds of song audio must be separated before the song can start with a
-/// guide vocal, following doc-37 ("Data from Rust"):
+/// guide vocal:
 /// - `live == false`: the full song (`duration_s`).
 /// - `live == true` and `speed >= 1.1`: the first window (`first_window_s.min(duration_s)`).
 /// - `live == true` and `speed < 1.1`: `duration_s * (1.0 - speed) + 0.10 * duration_s`,
@@ -427,7 +427,7 @@ impl StemsService {
         });
 
         // A model chosen before the `stems_new_since` window existed gets its window started now,
-        // so older Get Songs downloads are not split by `PickedAndNew` (doc-37 decision 7).
+        // so older Get Songs downloads are not split by `PickedAndNew`.
         if let Ok(settings) = inner.store.get_settings() {
             if settings.stems_model.is_some()
                 && inner.store.stems_new_since().ok().flatten().is_none()
@@ -527,7 +527,7 @@ impl StemsService {
 
     /// True when live stems for the song at `audio_path` can start playback now: the split has
     /// finished, or the song is being split and its state is `Ready` (the split can stay ahead to
-    /// the end of the song, decision 9). This is the one rule for Sing and Get Ready.
+    /// the end of the song). This is the one rule for Sing and Get Ready.
     pub fn live_ready_for_path(&self, audio_path: &str) -> bool {
         let path = Path::new(audio_path);
         let song_id = {
@@ -590,7 +590,7 @@ impl StemsService {
                 });
                 // The queue changed: every wait on Get Ready is counted again from here.
                 self.inner.forget_all_deadlines();
-                // The song on Get Ready goes first (doc-37 "the song on Get Ready, then ..."):
+                // The song on Get Ready goes first:
                 // another song's running job stops and waits behind it. A job that is singing
                 // (`SingingLive`) is never stopped.
                 if let Some(active) = st.active.as_mut() {
@@ -684,7 +684,7 @@ impl StemsService {
         self.inner.speed_in_effect(model_id, run_on)
     }
 
-    /// Starts a model speed test (doc-37 decision 4): stops the running split (its work is kept)
+    /// Starts a model speed test: stops the running split (its work is kept)
     /// and starts no new one until [`Self::end_speed_test`]. Returns `false`, starting nothing,
     /// when Sing is on screen with Split while singing, or the song being sung is splitting live:
     /// a live split is never stopped.
@@ -798,7 +798,7 @@ impl StemsService {
     }
 
     /// Queues every song split by a model other than the active model behind the rest of the
-    /// queue. Existing stems remain on disk until each song is replaced (doc-37 decision 11).
+    /// queue. Existing stems remain on disk until each song is replaced.
     ///
     /// Returns the number of songs added to the resplit queue.
     pub fn resplit(&self) -> usize {
@@ -844,7 +844,7 @@ impl StemsService {
 
     /// Deletes the app's generated stem files and `#VOCALS` / `#INSTRUMENTAL` header lines for
     /// every song with `stems_by` set, clears `stems_by`, and if `stems_mode == All` sets it to
-    /// `PickedAndNew` (doc-37 decision 13).
+    /// `PickedAndNew`.
     ///
     /// Vocal tracks that came with a song (`stems_by IS NULL`) are never touched.
     pub fn remove_generated(&self) -> Result<RemoveGeneratedResult, String> {
@@ -1298,7 +1298,7 @@ impl StemsServiceInner {
 
         let duration_s = (song.duration_ms / 1000.0).max(0.0);
         let speed = self.measured_speed(&settings);
-        // A live split starts at the intro's landing point (doc-37, revised): its own wait counts
+        // A live split starts at the intro's landing point: its own wait counts
         // from there, not from 0.
         let own_duration_s = if settings.stems_live {
             (duration_s - self.live_start_s(&song)).max(0.0)
@@ -1343,7 +1343,7 @@ impl StemsServiceInner {
                 } else {
                     duration_s
                 };
-                // A live split is estimated from its starting point, the first sung line (doc-37),
+                // A live split is estimated from its starting point, the first sung line,
                 // counting only what is split without a gap from there.
                 let (live_start_s, started_at, last_progress_at, chunk_audio_s, chunk_wall_s, will_be_live) = {
                     let st = self.state.lock();
@@ -2677,7 +2677,7 @@ fn run_single_job(
     }
 }
 
-/// Frame where a live split starts: the landing point of the song's intro gap (doc-37, revised),
+/// Frame where a live split starts: the landing point of the song's intro gap,
 /// or 0 when the song has no intro over 10 s. Clamped to the song length.
 pub(crate) fn live_start_frame_for(song_id: &str, txt_path: &Path, total_frames: usize) -> usize {
     let song = match encore_core::ultrastar::import(txt_path) {
@@ -2820,7 +2820,7 @@ fn playing_now(playhead: &std::sync::atomic::AtomicUsize) -> bool {
 }
 
 /// Splits a song in segments that fill `live` (every job; a live job's segments follow the
-/// playhead, doc-37, revised). A job that resumes skips the blocks already covered. While the song
+/// playhead). A job that resumes skips the blocks already covered. While the song
 /// plays, the next segment starts at the first uncovered block at or after the playhead; before
 /// it plays, at the first uncovered block after the landing point. When everything from there
 /// is covered, the rest (the intro included) is filled from the start. A segment is restarted when

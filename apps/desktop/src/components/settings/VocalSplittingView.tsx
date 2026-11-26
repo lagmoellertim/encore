@@ -26,7 +26,7 @@ import './settings.css';
 import './vocal-splitting.css';
 
 /*
- * Settings › Audio › Vocal splitting View (doc-37): Vocal splitting, Choose a model, Performance and their
+ * Settings › Audio › Vocal splitting View: Vocal splitting, Choose a model, Performance and their
  * four dialogs (Suggestion, Split again, Remove guide vocals, Remove model). Drawn strictly from props and
  * reports every user action through callbacks; no IPC, services, shell, audio or timers (test-view-purity).
  */
@@ -202,7 +202,7 @@ const inSentence = (o: SplitRunOn) => (o === 'AI accelerator' ? o : o.toLowerCas
 const lighterThan = (m: VocalSplittingModel, models: VocalSplittingModel[]) =>
   models.filter((o) => o.id !== m.id && o.mb < m.mb).sort((a, b) => a.mb - b.mb)[0];
 
-/** Subtitle for the "Vocal splitting" row in Settings › Audio (doc-37 Layout). */
+/** Subtitle for the "Vocal splitting" row in Settings › Audio. */
 export function vocalSplittingSubtitle(models: VocalSplittingModel[], activeModelId: string | null, mode: SplitMode): string {
   const active = activeModelId ? models.find((m) => m.id === activeModelId) ?? null : null;
   return active ? `${active.name} · Split automatically: ${mode}` : 'Gives every song a guide vocal you can turn down';
@@ -219,7 +219,7 @@ interface Advice {
 
 /**
  * What the speed test suggests: only settings that depend on this computer's speed (Split automatically is the
- * person's own choice and never suggested), each with its reason, and only where it differs from now (doc-37 decision 5).
+ * person's own choice and never suggested), each with its reason, and only where it differs from now.
  */
 export function adviseVocalSplitting(
   m: VocalSplittingModel,
@@ -323,7 +323,7 @@ export function VocalSplittingView({
   const rowsInnerRef = useRef<HTMLDivElement>(null);
   const [scrollOffset, setScrollOffset] = useState(0);
 
-  // Track previous row keys per stage so if the focused row disappears, focus moves to the row above (doc-37 Focus).
+  // Track previous row keys per stage so if the focused row disappears, focus moves to the row above.
   const prevRowKeysRef = useRef<{ stage: VocalSplittingStage; keys: string[] }>({ stage, keys: [] });
 
   // Track cancelled downloads/tests and handled test results so we never mis-fire post-test suggestions.
@@ -362,7 +362,7 @@ export function VocalSplittingView({
     (modelId: string) => {
       const m = models.find((o) => o.id === modelId);
       if (!m || m.speed === undefined) return;
-      // Doc-37 decision 4: a finished test only takes over when no model was in use, or when it was already in use.
+      // A finished test only takes over when no model was in use, or when it was already in use.
       if (settings.model !== null && m.id !== settings.model) return;
       const a = adviseVocalSplitting(m, models, left, settings.live, settings.mode);
       if (a.changes.length > 0) {
@@ -517,7 +517,7 @@ export function VocalSplittingView({
   const modelRows: RowDef[] = models.map((m) => ({ key: m.id, act: () => pickModel(m) }));
   const rows = stage === 'page' ? pageRows : stage === 'performance' ? perfRows : modelRows;
 
-  // Reconcile focus: if the focused row disappeared on this stage, move focus to the row above (doc-37 Focus).
+  // Reconcile focus: if the focused row disappeared on this stage, move focus to the row above.
   let row = rows.findIndex((r) => r.key === focusedKeyState);
   if (row === -1 && rows.length > 0) {
     const prev = prevRowKeysRef.current;

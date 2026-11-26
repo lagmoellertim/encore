@@ -1,4 +1,4 @@
-//! The voice ring and drift resampler never allocate in push or pull (doc-35 component 1, doc-10 rule 8).
+//! The voice ring and drift resampler never allocate in push or pull.
 //!
 //! A counting allocator records heap allocations made on the test thread between the markers.
 

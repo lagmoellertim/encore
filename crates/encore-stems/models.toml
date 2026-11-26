@@ -1,4 +1,4 @@
-# Shipped stem separation model catalog (doc-37 decision 2, doc-36 appendix A).
+# Shipped stem separation model catalog.
 # Loaded and validated by `encore_stems::catalog::Catalog::embedded`.
 #
 # Sorted by what computer the model needs, then quality.

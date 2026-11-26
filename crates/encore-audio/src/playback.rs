@@ -161,7 +161,7 @@ impl CoverageMap {
     }
 }
 
-/// Live stems for a song being split while it plays (doc-37 decisions 9 and 17, revised).
+/// Live stems for a song being split while it plays.
 ///
 /// The separator writes blocks of the instrumental and vocals buffers in any order, and each
 /// block is marked in `coverage`. Playback reads the stems where they are covered and plays the
@@ -862,7 +862,7 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
 }
 
 /// Probes a file's format from its content first, with no hint, so a file that carries the wrong
-/// extension (USDB serves AAC in MP4 under a `.mp3` name, doc-33 decision 27) is read as what it is.
+/// extension (some sources serve AAC in MP4 under a `.mp3` name) is read as what it is.
 /// Only when the content doesn't settle it is the extension tried, as before, which keeps every file
 /// that played before playing: an MP3 with junk before its first frame is one of those.
 fn probe_audio<F>(path: &Path, open: F) -> Result<symphonia::core::probe::ProbeResult>
@@ -1604,7 +1604,7 @@ impl MediaPlaybackManager {
             live_stems.create_session(initial_vocal_volume, start_ms)
         } else {
             // A key change on a live split plays the full mix transposed. The separated stems
-            // are sparse while the split runs, so they are not transposed (decision 17 revised).
+            // are sparse while the split runs, so they are not transposed.
             tracing::warn!(
                 pitch_shift_semitones = st,
                 "key change during a live split: playing the full mix transposed, not the stems"

@@ -164,7 +164,7 @@ async function main() {
   checkAudioEngineGuard();
   checkFrontendBundleLeak();
   checkReleaseBinaryLeak();
-  // Views draw from props and never reach IPC, services, shell or audio (doc-4), and sources work.
+  // Views draw from props and never reach IPC, services, shell or audio, and sources work.
   execSync('node tools/dev-harness/test-view-purity.ts', { stdio: 'inherit', env });
   execSync('node tools/dev-harness/test-source.ts', { stdio: 'inherit', env });
 

@@ -1,4 +1,4 @@
-//! Per-plugin log files (doc-31 "Logs", doc-33 decision 24).
+//! Per-plugin log files.
 //!
 //! `<logs root>/plugins/<id>.log` holds everything about one plugin, whatever the app log's level: setup output,
 //! stderr, `log` messages and the host's own lines. Each line starts with the local time and its kind.

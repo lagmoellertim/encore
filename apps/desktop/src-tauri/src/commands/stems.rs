@@ -1,4 +1,4 @@
-//! Tauri commands and events for vocal splitting (doc-37 "Data from Rust").
+//! Tauri commands and events for vocal splitting.
 //!
 //! Provides `stems_overview`, `stems_choose_model`, `stems_download_model`, `stems_cancel_model`,
 //! `stems_remove_model`, `stems_use_model`, `stems_test_speed`, `stems_split_song`,
@@ -553,7 +553,7 @@ impl StemsController {
         finished
     }
 
-    /// Claims the busy slot for a speed test of `id` and pauses splitting (decision 4).
+    /// Claims the busy slot for a speed test of `id` and pauses splitting.
     ///
     /// With `from_download`, the test follows this model's own download and takes over its busy
     /// slot. Refused (with the notice on the model's row) while Sing is on screen with Split while
@@ -648,7 +648,7 @@ impl StemsController {
                 }
                 self.model_errors.lock().remove(id);
 
-                // Decision 5: no model in use -> this one becomes the model in use. A model that
+                // If no model is in use yet, this one becomes the model in use. A model that
                 // is already in use stays so (Test speed again); another model is never switched to.
                 let current = store.get_settings().unwrap_or_default().stems_model;
                 if current.is_none() {
@@ -711,7 +711,7 @@ impl StemsController {
         Ok(())
     }
 
-    /// Choose a model (decision 5): downloads it when needed, then speed-tests it, all in the
+    /// Choose a model: downloads it when needed, then speed-tests it, all in the
     /// background so leaving the page does not stop it.
     pub async fn choose_model(&self, id: &str) -> Result<(), AppError> {
         let models = self.stems_service.models();
@@ -849,7 +849,7 @@ pub async fn stems_download_model(
     state.stems_controller.download_model(&id).await
 }
 
-/// Choose a model: download it if needed, then speed-test it (decision 5). Runs in the background.
+/// Choose a model: download it if needed, then speed-test it. Runs in the background.
 #[tauri::command]
 #[specta::specta]
 pub async fn stems_choose_model(id: String, state: State<'_, AppState>) -> Result<(), AppError> {

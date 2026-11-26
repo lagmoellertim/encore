@@ -5,7 +5,7 @@ import { ScopeProvider, useAction } from '../../input';
 import './main-menu.css';
 
 /*
- * The main menu: the screen the app opens on, and the root of the app (doc-38). The brand is the statement and the choices
+ * The main menu: the screen the app opens on, and the root of the app. The brand is the statement and the choices
  * are few: Sing opens the Library, Settings opens Settings, Quit closes the app.
  * The background is a wall of the library's own covers, tilted as one in perspective and drifting slowly. Without covers
  * (an empty library) it is the plain stage with the spotlight.
@@ -31,7 +31,7 @@ export interface MainMenuViewProps {
   initialFocus?: MainMenuEntry;
   /** Holds the wall still (Reduce motion). */
   still?: boolean;
-  /** Where the menu is in a move to or from another screen: `out` while it is being left, `in` while it arrives (doc-38). */
+  /** Where the menu is in a move to or from another screen: `out` while it is being left, `in` while it arrives. */
   phase?: 'in' | 'out';
   onFocusChange?: (entry: MainMenuEntry) => void;
   onSing: () => void;

@@ -3,7 +3,7 @@ import { Notice, PluginTile, SettingRow, StateChip } from '../../../design-syste
 import type { PluginInfo } from '../../viewTypes';
 import { isOn } from '../usePluginsSection';
 
-/* Settings › Plugins, the list (doc-32): every installed plugin with its state, then Install plugin, Check again and
+/* Settings › Plugins, the list: every installed plugin with its state, then Install plugin, Check again and
  * Open plugins folder. */
 
 export function pluginRowSub(p: PluginInfo): string {

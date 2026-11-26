@@ -245,7 +245,7 @@ impl Store {
             let mut current: Settings = serde_json::from_value(serde_json::Value::Object(map))
                 .unwrap_or_default();
             // Choosing a model when none was in use starts the "new songs" window of
-            // `PickedAndNew` (doc-37 decision 7): only songs added from now on count as new.
+            // `PickedAndNew`: only songs added from now on count as new.
             let model_chosen_now =
                 current.stems_model.is_none() && matches!(patch.stems_model, Some(Some(_)));
             current.apply_patch(patch);

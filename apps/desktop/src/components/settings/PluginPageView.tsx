@@ -3,7 +3,7 @@ import { ChipGroup, Notice, Picker, PluginTile, SettingRow, Toggle, ValueText } 
 import type { OptionSpec, PluginInfo, PluginReadiness, PluginValue } from '../viewTypes';
 import { canTurnOn, isOn, optionValue, passwordIsSet, type PageRow } from './usePluginsSection';
 
-/* Settings › Plugins, one plugin's page (doc-32): its head, its message, Turned on, its options and Remove plugin.
+/* Settings › Plugins, one plugin's page: its head, its message, Turned on, its options and Remove plugin.
  * Drawn from props; usePluginsSection keeps the state and the keys. */
 
 export interface PluginPageViewProps {

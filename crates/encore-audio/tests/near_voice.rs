@@ -1,4 +1,4 @@
-//! Near-voice check on the pitch path (doc-35, component 4): bleed from the speakers must not reach
+//! Near-voice check on the pitch path: bleed from the speakers must not reach
 //! scoring, while a singer over that bleed keeps their voiced hops.
 
 use encore_audio::input::{read_audio_file, MicProcessor};

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Dev harness test suite for Vocal Splitting commands, events and fake model (bd-p3.15.10).
+ * Dev harness test suite for Vocal Splitting commands, events and fake model.
  * Exercises:
  * 1. Fake model is listed in stems_overview when fake-model feature is enabled
  * 2. download -> test -> use -> hold a song gives stems_changed events with progress

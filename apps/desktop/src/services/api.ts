@@ -1026,7 +1026,7 @@ export async function namesImport(names: string[]): Promise<void> {
 
 export { getSettings, updateSettings, useSettings } from '../hooks/useSettings';
 
-// --- Plugins (doc-31, doc-32) ---
+// --- Plugins ---
 
 
 export async function pluginsList(): Promise<PluginInfo[]> {
@@ -1153,7 +1153,7 @@ export async function listenSongAdded(callback: (event: SongAddedEvent) => void)
   return () => {};
 }
 
-// --- Vocal splitting (doc-37) ---
+// --- Vocal splitting ---
 
 export async function stemsOverview(): Promise<StemsOverview> {
   if (!isTauri()) {

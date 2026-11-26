@@ -1,4 +1,4 @@
-/* Encore's parts for Settings › Plugins (plugins.tsx, doc-32). Px at 1920×1080, Encore tokens only. */
+/* Encore's parts for Settings › Plugins (plugins.tsx). Px at 1920×1080, Encore tokens only. */
 
 .enck-plugin-tile { width: 52px; height: 52px; flex: none; border-radius: var(--enc-r-m); background: var(--enc-ivory); color: var(--enc-ink); display: flex; align-items: center; justify-content: center; font-family: var(--enc-display); font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
 .enck-plugin-tile.is-quiet { background: var(--enc-raised-2); color: var(--enc-text-2); }

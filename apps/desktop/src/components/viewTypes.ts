@@ -310,7 +310,7 @@ export type FullSettings = {
   stems_speed: StemsSpeed;
 };
 
-// Results (doc-28)
+// Results
 export type ScoreStats = {
 	score: number,
 	combo: number,
@@ -331,7 +331,7 @@ export type BestLineInfo = {
 };
 export type RatingGrade = "ToneDeaf" | "Amateur" | "Wannabe" | "Hopeful" | "RisingStar" | "LeadSinger" | "Superstar";
 
-// Plugins (doc-31, doc-32): structurally the generated types in ipc/bindings.ts.
+// Plugins: structurally the generated types in ipc/bindings.ts.
 
 export type PluginValue = null | boolean | number | string | PluginValue[] | { [key in string]: PluginValue };
 
@@ -376,7 +376,7 @@ export type PluginInfo = {
 	icon?: string | null,
 	state: PluginStatus,
 	message?: string | null,
-	/** The host decides: false when unavailable or two plugins share the id (doc-33 decision 25). */
+	/** The host decides: false when unavailable or two plugins share the id. */
 	can_turn_on: boolean,
 	readiness?: PluginReadiness | null,
 	target?: string | null,
@@ -393,7 +393,7 @@ export type InspectZipResult = {
 	options: OptionSpec[],
 };
 
-// Get Songs (doc-33)
+// Get Songs
 export type StoreSort = 'newest' | 'views' | 'rating';
 
 export type StoreSource = {

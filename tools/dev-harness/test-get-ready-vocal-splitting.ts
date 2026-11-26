@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Get Ready vocal splitting integration test (doc-37, bd-p3.15.12).
+ * Get Ready vocal splitting integration test.
  * Verifies all acceptance criteria in the real running app:
  * AC 1: App with fake model and PickedAndNew: opening a song without stems shows the
  *       hourglass pill and "Starts with the original singer"; when it's done, the

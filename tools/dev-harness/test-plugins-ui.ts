@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Settings › Plugins in the real app (doc-32, bd-p3.11): with fake_plugins the echo plugin is listed with an On chip;
+ * Settings › Plugins in the real app: with fake_plugins the echo plugin is listed with an On chip;
  * its page opens with the keyboard; a checkbox, a select and a multiselect are changed with the keys, saved at once,
  * and read back from the plugin host with plugins_options_get.
  */

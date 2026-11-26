@@ -102,7 +102,7 @@ pub const LIMITER_RELEASE_SECS: f32 = 0.080;
 pub const MAX_LOOKAHEAD_FRAMES: usize = 288; // 1.5 ms at 192 kHz
 
 /// Replaces a non-finite sample with silence. Used before the limiter and the voice path so that
-/// NaN or infinity never reaches the device or the limiter's gain state (bd-p2.36.12).
+/// NaN or infinity never reaches the device or the limiter's gain state.
 #[inline]
 pub fn finite_or_zero(x: f32) -> f32 {
     if x.is_finite() {
@@ -324,11 +324,11 @@ pub fn volume_to_gain(volume: f32) -> f32 {
 
 /// Maximum linear voice bus gain: +6 dB. It was 0 dB (the voice at the song's level), but real
 /// masters are much louder than a mic, so a quiet singer could not be heard even at 100%. Raised
-/// 2026-11-20 together with the voice leveler and 5 dB of music headroom (bd-p3.15); the leveler
+/// Added together with the voice leveler and 5 dB of music headroom; the leveler
 /// only boosts while the singer sings, so the extra gain is not spent on noise or feedback.
 pub const VOICE_MAX_GAIN: f32 = 2.0;
 
-/// Maps a voice volume slider setting (0..=1) to linear voice bus gain (doc-34 decision 6).
+/// Maps a voice volume slider setting (0..=1) to linear voice bus gain.
 ///
 /// The voice gain is `VOICE_MAX_GAIN * voice_volume^3`, the same taper as the music volume.
 /// 100% (1.0) is +6 dB (gain 2.0), 50% (0.5) is −12 dB (gain 0.25), and 0% is silent (0.0).
@@ -340,7 +340,7 @@ pub fn voice_volume_to_gain(volume: f32) -> f32 {
 
 /// Second-order IIR biquad filter (Transposed Direct Form II, `f64` coefficients and state).
 /// Real-time safe: zero allocations, constant-time per sample. Used for the voice send high-pass
-/// and howl suppression notches (doc-35, component 5).
+/// and howl suppression notches.
 #[derive(Debug, Clone, Copy)]
 pub struct Biquad {
     b0: f64,

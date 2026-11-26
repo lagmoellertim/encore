@@ -78,7 +78,7 @@ default = false
 
 #[test]
 fn test_parse_doc_31_example() {
-    let manifest = Manifest::parse(DOC_31_EXAMPLE).expect("valid doc-31 example");
+    let manifest = Manifest::parse(DOC_31_EXAMPLE).expect("valid plugin.toml example");
     assert_eq!(manifest.api, 1);
     assert_eq!(manifest.plugin.id, "usdb");
     assert_eq!(manifest.plugin.name, "USDB");

@@ -1,4 +1,4 @@
-/* Encore's parts for vocal splitting (stems.tsx, doc-37). Px at 1920×1080, Encore tokens only. */
+/* Encore's parts for vocal splitting (stems.tsx). Px at 1920×1080, Encore tokens only. */
 
 /* FitMeter: four-step level meter and a word for how well a model runs on this computer. */
 .enck-fit { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600; white-space: nowrap; color: var(--enc-text-2); }

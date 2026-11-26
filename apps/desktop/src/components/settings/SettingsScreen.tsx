@@ -202,7 +202,7 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
     [addToast]
   );
 
-  // Plugins (doc-32): the list, kept current by plugins_changed (commands and process state changes)
+  // Plugins: the list, kept current by plugins_changed (commands and process state changes)
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
   useEffect(() => {
     pluginsList().then(setPlugins).catch(console.warn);

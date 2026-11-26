@@ -1,5 +1,5 @@
 import { MIC_COLORS as ENCORE_MIC_COLORS } from './encore/mics';
-// Shared helpers and types for the design system (Encore, doc-6): input glyph tables, mic colours, small helpers.
+// Shared helpers and types for the Encore design system: input glyph tables, mic colours, small helpers.
 // The glyph tables follow each controller family's own button names.
 
 /** Which input the player last used. Drives every glyph in the UI. */
@@ -10,7 +10,7 @@ import type { PadFamily, MicColor } from '../ipc/bindings';
 /** Controller family of the last-used pad, as the Rust gamepad service reports it. */
 export type { PadFamily, MicColor };
 
-/** Families with their own pad labels. Steam pads show Xbox labels in v1 (UI/UX Guidelines, doc-5, §4). */
+/** Families with their own pad labels. Steam pads show Xbox labels. */
 type LabelFamily = Exclude<PadFamily, 'steam'>;
 
 /** Device or pad family identifier for glyph lookup. */

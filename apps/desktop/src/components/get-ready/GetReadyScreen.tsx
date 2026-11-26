@@ -121,7 +121,7 @@ export function GetReadyScreen({
   const [baseHasVocalTrack, setBaseHasVocalTrack] = useState(false);
   const effectiveHasVocalTrack = hasVocalTrackOverride ?? baseHasVocalTrack;
 
-  // Vocal splitting state for the Vocals row while a song has no guide vocal yet (doc-37)
+  // Vocal splitting state for the Vocals row while a song has no guide vocal yet
   const [vocalSplit, setVocalSplit] = useState<VocalSplitState | undefined>(undefined);
   const [vocalSplitOverride, setVocalSplitOverride] = useState<VocalSplitState | null | undefined>(undefined);
   // Rust re-estimates the wait only when a chunk is split (every few seconds), so the pill counts
@@ -222,14 +222,14 @@ export function GetReadyScreen({
     };
   }, [songId, reloadSong]);
 
-  // Vocal splitting state & queue integration (doc-37)
+  // Vocal splitting state & queue integration
   const stemsMode = settings.stems_mode ?? 'picked_and_new';
   useEffect(() => {
     let active = true;
 
     if (stemsMode === 'off') {
       // Split automatically is Off: opening a song doesn't queue it. A song already queued by hand
-      // (Split vocals) goes first, though, as the song on Get Ready (doc-37 Data from Rust: Queue).
+      // (Split vocals) goes first, though, as the song on Get Ready.
       stemsSongState(songId)
         .then((state) => (state.state === 'waiting' ? stemsSplitSong(songId) : state))
         .then((state) => {

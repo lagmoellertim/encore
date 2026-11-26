@@ -402,7 +402,7 @@ async fn run_download_job(manager: Arc<DownloadManagerInner>, job_id: String) {
     let progress_timeout = *manager.progress_timeout.lock();
     let mut last_progress = tokio::time::Instant::now();
 
-    // A download has no overall timeout: the progress watchdog below, a cancel or a crash end it (doc-33 part 7).
+    // A download has no overall timeout: the progress watchdog below, a cancel or a crash end it.
     let request_fut = manager
         .host
         .request_with_id(&song.source_id, req_id.clone(), "download", params_val, Some(NO_TIMEOUT));

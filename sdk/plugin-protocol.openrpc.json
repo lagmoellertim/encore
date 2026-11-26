@@ -363,7 +363,7 @@
     }
   },
   "info": {
-    "description": "JSON-RPC 2.0 protocol for Encore plugins and song sources (Encore doc-33).",
+    "description": "JSON-RPC 2.0 protocol for Encore plugins and song sources.",
     "title": "Encore Plugin Protocol",
     "version": "1"
   },
