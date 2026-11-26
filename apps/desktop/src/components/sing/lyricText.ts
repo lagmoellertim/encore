@@ -13,7 +13,7 @@ export function displaySyllable(lyric: string): string {
  * The shown text of a line's notes, one entry per note (a held note shows as empty text, so the
  * syllable before it stays lit while it is sung).
  *
- * Song files often forget the space after a held word (`Gier` `~` `~` `Ey`). A capital letter
+ * Song files often forget the space after a held word (`Lum` `~` `~` `Po`). A capital letter
  * right after a run of held notes, with a letter before it, starts a new word, so it gets one.
  */
 export function displayLine(lyrics: string[]): string[] {
