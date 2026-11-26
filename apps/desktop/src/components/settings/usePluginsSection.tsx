@@ -97,14 +97,12 @@ export function usePluginsSection(
     onRescanPlugins,
     onOpenPluginsFolder,
   }: PluginsSectionProps,
-  onNotify: (message: string, type?: 'warning') => void,
-  /** A plugin's page to start on (workbench scenarios). */
-  startPluginId?: string | null
+  onNotify: (message: string, type?: 'warning') => void
 ) {
   const { device } = useInputDevice();
   const onPad = device === 'pad';
 
-  const [pageId, setPageId] = useState<string | null>(startPluginId ?? null);
+  const [pageId, setPageId] = useState<string | null>(null);
   const [listRow, setListRow] = useState(0);
   const [pageRow, setPageRow] = useState(0);
   const [chip, setChip] = useState(0);
@@ -114,12 +112,6 @@ export function usePluginsSection(
   const focusAfterInstall = useRef<string | null>(null);
 
   const plugin = pageId ? plugins.find((p) => p.id === pageId) ?? null : null;
-
-  // Starting on a page loads its options, as opening it does.
-  useEffect(() => {
-    if (startPluginId) onLoadPluginOptions(startPluginId).then(setValues).catch(() => setValues({}));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // A page whose plugin was removed elsewhere returns to the list.
   useEffect(() => {

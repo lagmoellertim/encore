@@ -55,6 +55,8 @@ async function runSmokeWalk() {
       return state.library_song_count > 0 && state;
     });
     console.log(`[Smoke Walk] Library songs loaded: ${loaded.library_song_count}`);
+    await tools.evalJs('window.__shell.openTab("library");');
+    await tools.waitFor('library screen', async () => (await tools.readScreen(false)).current_screen === 'library');
     const [firstSong] = await tools.library(undefined, 1);
     await tools.waitFor(`"${firstSong.title}" on screen`, async () => (await tools.readScreen(true)).visible_text?.toLowerCase().includes(firstSong.title.toLowerCase()));
 

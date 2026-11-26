@@ -7,7 +7,7 @@ import { Button, Notice, Overlay } from './kit';
 import './stems.css';
 
 /*
- * Encore's parts for vocal splitting (doc-37), promoted from the workbench prototypes: FitMeter, ModelChip,
+ * Encore's parts for vocal splitting (doc-37): FitMeter, ModelChip,
  * SplitStatus, SuggestionDialog, TimePill and ActionPill.
  */
 

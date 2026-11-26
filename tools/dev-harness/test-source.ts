@@ -3,7 +3,7 @@ import { createSource } from '../../apps/desktop/src/lib/source.ts';
 /**
  * Unit check for lib/source.ts: a source notifies its listeners only when set to a new value, and
  * unsubscribed listeners are not called. useSource re-renders on those notifications (it is
- * useSyncExternalStore), and the Views that read sources check that in the workbench.
+ * useSyncExternalStore).
  *
  *   node tools/dev-harness/test-source.ts
  */

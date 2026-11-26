@@ -28,7 +28,7 @@ export function formatVocalSplitTime(readyInS: number): string {
   return secs < 60 ? `${secs} s` : `${Math.ceil(secs / 60)} min`;
 }
 
-/** What the screen shows. A scenario in the workbench is this, with no sources or callbacks. */
+/** What the screen shows, with no sources or callbacks. */
 export interface GetReadyData {
   /** The song's screen color, or the default. */
   screenColor: string;

@@ -6,7 +6,7 @@ import { Icon } from './icons';
 import './plugins.css';
 
 /*
- * Encore's parts for Settings › Plugins (doc-32), taken from the workbench prototype: a plugin's tile, its state
+ * Encore's parts for Settings › Plugins (doc-32): a plugin's tile, its state
  * chip, multiselect chips, a row's text value, the keyboard-only typing card and a question with an ivory answer.
  */
 

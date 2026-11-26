@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 /**
  * A source is live data that changes many times a second (mic levels, a playback clock, pitch frames).
  * A View reads it through useSource and re-renders only when the source is set. The container builds
- * it from IPC events; the workbench feeds it scripted values. Views never import IPC themselves.
+ * it from IPC events. Views never import IPC themselves.
  */
 export interface Source<T> {
   get(): T;

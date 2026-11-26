@@ -156,30 +156,6 @@ class RootErrorBoundary extends Component<Props, State> {
   }
 }
 
-// `?workbench` shows the prototype workbench. So does any address in a plain browser (no Tauri backend,
-// so the app itself can't run), unless it asks for the gallery. Dev builds only: the dynamic import sits
-// behind import.meta.env.DEV, so the release bundle has no workbench module (scripts/check-release.ts checks).
-const showWorkbench = (() => {
-  if (!import.meta.env.DEV) return false;
-  const params = new URLSearchParams(window.location.search);
-  if (params.has('workbench')) return true;
-  const inTauri = '__TAURI_INTERNALS__' in window;
-  return !inTauri && !params.has('focus-test');
-})();
-
-const LazyWorkbench = import.meta.env.DEV ? React.lazy(() => import('./workbench/Workbench')) : null;
-
-function Root() {
-  if (showWorkbench && LazyWorkbench) {
-    return (
-      <React.Suspense fallback={null}>
-        <LazyWorkbench />
-      </React.Suspense>
-    );
-  }
-  return <AppRoot />;
-}
-
 function AppRoot() {
   // The focus contract test page (dev harness: `?focus-test`, or window.__setShowGallery(true) as the tests call it).
   const [testPage, setTestPage] = useState(() => new URLSearchParams(window.location.search).has('focus-test'));
@@ -198,7 +174,7 @@ function AppRoot() {
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <RootErrorBoundary>
-      <Root />
+      <AppRoot />
     </RootErrorBoundary>
   </React.StrictMode>
 );

@@ -43,19 +43,6 @@ export interface InputRouterProps {
    * so a frame that is shown but not played can't steal input. Default true.
    */
   enabled?: boolean;
-  /**
-   * Workbench only: shows this device's glyphs whatever input arrives. Input still works, and the
-   * app passes nothing, so it behaves as before.
-   */
-  forceGlyphDevice?: GlyphDevice;
-  /** Workbench only: shows this pad family's glyphs whatever pad arrives. See forceGlyphDevice. */
-  forcePadFamily?: PadFamily;
-  /**
-   * Workbench only: reports the device as this one for everything, layout and glyphs, whatever arrives, so a
-   * screen lays itself out as with a controller (the simulated pad). Input still works, keys included, and a real
-   * pad still acts. The app passes nothing.
-   */
-  forceDevice?: 'pad';
 }
 
 function playUiSound(kind: 'navigate' | 'confirm' | 'cancel' | 'tab') {
@@ -83,14 +70,10 @@ export function InputRouter({
   children,
   confirmButtonSetting = 'auto',
   enabled = true,
-  forceGlyphDevice,
-  forcePadFamily,
-  forceDevice,
 }: InputRouterProps) {
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
-  const [realDevice, setDevice] = useState<Device>('key');
-  const device: Device = forceDevice ?? realDevice;
+  const [device, setDevice] = useState<Device>('key');
   const glyphDeviceRef = useRef<GlyphDevice>('key');
   if (device !== 'mouse') glyphDeviceRef.current = device;
   const [padFamily, setPadFamily] = useState<PadFamily>('generic');
@@ -439,7 +422,7 @@ export function InputRouter({
         console.warn('Failed to listen to pad_input event:', err);
       });
 
-    // Dev only: a browser has no Rust pad events, so the workbench (and tests) send them as a window event.
+    // Dev only: a browser has no Rust pad events, so tests send them as a window event.
     const onWindowPad = (e: Event) => onPadInput((e as CustomEvent<PadInputPayload>).detail);
     if (import.meta.env.DEV) window.addEventListener(DEV_PAD_EVENT, onWindowPad);
 
@@ -677,8 +660,8 @@ export function InputRouter({
   const contextValue = {
     enabled,
     device,
-    glyphDevice: forceGlyphDevice ?? forceDevice ?? glyphDeviceRef.current,
-    padFamily: forcePadFamily ?? padFamily,
+    glyphDevice: glyphDeviceRef.current,
+    padFamily,
     gamepadConnected,
     scopeStack,
     pushScope,

@@ -21,7 +21,7 @@ build-and-run: build-frontend
 
 alias run-all := build-and-run
 
-# Run Vite dev server for the prototype workbench at http://localhost:5173
+# Run Vite dev server at http://localhost:5173
 dev-frontend:
     pnpm --filter encore-desktop dev
 
@@ -107,10 +107,6 @@ tokens:
 # Capture layout and screenshot evidence for a screen (e.g. `just capture sing`)
 capture screen="":
     node tools/dev-harness/capture.ts {{screen}}
-
-# Capture pinned workbench frames (e.g. `just capture-workbench sing`)
-capture-workbench screen="":
-    node tools/dev-harness/capture.ts --workbench {{screen}}
 
 # ==============================================================================
 # Maintenance & Cache Cleanup

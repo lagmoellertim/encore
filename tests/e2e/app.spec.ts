@@ -10,8 +10,14 @@ describe('Encore Native Desktop Application', () => {
     const winSize = await browser.getWindowSize();
     console.log('[DEBUG] Living Room TV Viewport:', winSize);
 
-    // 2. Allow real library scan to populate
+    // 2. Allow real library scan to populate, then open Library from the Main Menu
     await browser.pause(2000);
+    const singBtn = await $('button*=Sing');
+    await singBtn.click();
+    await browser.waitUntil(async () => (await $('body').getText()).includes('All songs'), {
+      timeout: 5000,
+      timeoutMsg: 'Expected Library ("All songs") after clicking Sing on Main Menu',
+    });
 
     // 3. Verify that the sample library is loaded via native Tauri IPC
     const body = await $('body');

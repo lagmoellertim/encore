@@ -9,6 +9,8 @@ async function runInputRouterTests() {
       muted: true,
     });
     console.log('[Input Router Test] App started.');
+    await tools.evalJs('window.__shell.openTab("library");');
+    await tools.waitFor('library screen', async () => (await tools.readScreen(false)).current_screen === 'library');
 
     // 1. Test keyboard navigation and actions in LibraryScreen
     console.log('[Input Router Test] 1. Testing keyboard navigation...');

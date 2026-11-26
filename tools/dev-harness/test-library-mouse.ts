@@ -38,6 +38,7 @@ async function main() {
   console.log('===> [Library Mouse Test] Starting...');
   try {
     await tools.appStart({ ...withLibrarySize({ library_size: 60 }), headless: true, muted: true });
+    await tools.evalJs('window.__shell.openTab("library");');
     await tools.waitFor(
       'library songs',
       async () => {

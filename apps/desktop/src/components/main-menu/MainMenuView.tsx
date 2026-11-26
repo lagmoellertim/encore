@@ -29,7 +29,7 @@ export interface MainMenuViewProps {
   emptyLibrary?: boolean;
   /** The button focus starts on (kept by the container across screens). Overrides the empty-library start. */
   initialFocus?: MainMenuEntry;
-  /** Holds the wall still (Reduce motion, or a frozen workbench frame). */
+  /** Holds the wall still (Reduce motion). */
   still?: boolean;
   /** Where the menu is in a move to or from another screen: `out` while it is being left, `in` while it arrives (doc-38). */
   phase?: 'in' | 'out';

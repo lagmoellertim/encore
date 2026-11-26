@@ -25,7 +25,7 @@ import './library.css';
  * search is a text field to type in; on a pad an on-screen letter grid.
  */
 
-/** What the View shows. Plain data, so the workbench can build it from scenarios. */
+/** What the View shows as plain data. */
 export interface LibraryViewData {
   /** The app's reduce-motion setting, from the container. */
   reduceMotion?: boolean;
@@ -61,8 +61,6 @@ export interface LibraryViewData {
   recentSearches?: string[];
   /** Songs in the whole library, for "in all N songs" while searching. */
   librarySize?: number;
-  /** Opens with search showing and this query (workbench). */
-  startInSearch?: string | null;
 }
 
 /** What the View reports or asks the container to do. */
@@ -111,9 +109,9 @@ export function LibraryView(props: LibraryViewProps) {
   // On the keyboard, search is a text field to type in; on a controller, an on-screen letter grid.
   const typing = useInputDevice().glyphDevice === 'key';
 
-  const [mode, setMode] = useState<Mode>(props.startInSearch != null ? 'search' : 'shelf');
+  const [mode, setMode] = useState<Mode>('shelf');
   const [index, setIndex] = useState(() => Math.max(0, props.initialFocus.index));
-  const [query, setQuery] = useState(props.startInSearch ?? '');
+  const [query, setQuery] = useState('');
   const [searchFocus, setSearchFocus] = useState<SearchFocus>({ zone: 'keys', key: 0 });
 
   // The container moves focus after a load or a search pick; each token applies once.

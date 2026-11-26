@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { captureWorkbench } from './capture-workbench.ts';
 import { repoRoot, withLibrarySize } from './commands.ts';
 import { measureProblems } from './measure.ts';
 import { shrinkPng, stackPngs } from './png.ts';
@@ -2045,8 +2044,6 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  // `pnpm capture --workbench [screen]` shoots the pinned workbench frames in a headless browser.
-  if (args.includes('--workbench')) process.exit(await captureWorkbench(args));
   const name = args.find((a) => !a.startsWith('--'));
   const screen = name ? screens[name] : undefined;
   if (!screen) {

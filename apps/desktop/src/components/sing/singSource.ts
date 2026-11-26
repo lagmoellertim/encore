@@ -5,8 +5,8 @@ import { PlaybackClock } from './playbackClock.ts';
 
 /**
  * Live Sing data as sources (doc-4, bd-p2.30). The highway, HUD, lyrics and overview read a
- * SingSource; the container (useSingSession) fills it from IPC events, and the workbench uses
- * createScriptedSingSource. Nothing in this file imports IPC, services or the shell.
+ * SingSource; the container (useSingSession) fills it from IPC events.
+ * Nothing in this file imports IPC, services or the shell.
  */
 
 /** The song position on the clock every display frame reads. PlaybackClock implements it. */
@@ -118,7 +118,7 @@ type ScriptedNote = {
 
 /** Frames are made at this song-time step, about the rate Rust sends them. */
 const SAMPLE_MS = 1000 / 60;
-/** After a long gap (a hidden window, a pause in the workbench) skip ahead rather than catch up. */
+/** After a long gap (a hidden window or pause) skip ahead rather than catch up. */
 const MAX_CATCH_UP_MS = 500;
 /** Ratings from the scripted source stay up this long, as the live session's do. */
 const RATING_MS = 1600;

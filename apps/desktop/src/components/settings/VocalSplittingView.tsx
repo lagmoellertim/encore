@@ -166,13 +166,9 @@ export interface VocalSplittingViewProps {
   /** Return from the Vocal splitting page to Settings › Audio. */
   onBack: () => void;
 
-  /** Starting sub-page (default 'page'; used by workbench scenarios). */
-  initialStage?: VocalSplittingStage;
-  /** Open the suggestion dialog immediately for this model id (workbench scenarios). */
-  initialSuggestionModelId?: string | null;
   /** Clicking another Settings section in SideNav (when hosted in SettingsView). */
   onSelectSection?: (sectionIndex: number) => void;
-  /** Disable scroll transitions (e.g. workbench canvas stills). */
+  /** Disable scroll transitions (e.g. when Reduce motion is on). */
   still?: boolean;
 }
 
@@ -289,8 +285,6 @@ export function VocalSplittingView({
   onSplitAgain,
   onRemoveGuideVocals,
   onBack,
-  initialStage = 'page',
-  initialSuggestionModelId = null,
   onSelectSection,
   still,
 }: VocalSplittingViewProps) {
@@ -303,23 +297,17 @@ export function VocalSplittingView({
   const fellBack = !available.includes(settings.runOn) ? settings.runOn : null;
   const displayedRunOn: SplitRunOn = fellBack ? 'Best' : settings.runOn;
 
-  const [stage, setStage] = useState<VocalSplittingStage>(initialStage);
-  const [overlay, setOverlay] = useState<DialogKind>(initialSuggestionModelId ? 'recommend' : null);
-  const [testedId, setTestedId] = useState<string | null>(initialSuggestionModelId);
+  const [stage, setStage] = useState<VocalSplittingStage>('page');
+  const [overlay, setOverlay] = useState<DialogKind>(null);
+  const [testedId, setTestedId] = useState<string | null>(null);
   /** A speed test whose result changed nothing: shown as a note on the page instead of a dialog. */
   const [justTested, setJustTested] = useState<VocalSplittingModel | null>(null);
   const [removing, setRemoving] = useState<VocalSplittingModel | null>(null);
   const [resplitTo, setResplitTo] = useState<VocalSplittingModel | null>(null);
 
-  const [focusedKeyState, setFocusedKeyState] = useState<string>(() => {
-    if (initialStage === 'models') {
-      const target = initialSuggestionModelId ?? busy?.id ?? settings.model;
-      if (target && models.some((m) => m.id === target)) return target;
-      return models[0]?.id ?? '';
-    }
-    if (initialStage === 'performance') return 'live';
-    return paused && settings.model ? 'status' : 'model';
-  });
+  const [focusedKeyState, setFocusedKeyState] = useState<string>(() =>
+    paused && settings.model ? 'status' : 'model'
+  );
 
   const { adjusting, begin: beginEdit, finish: finishEdit, cancel: cancelEdit } = useValueEdit<string>();
 
