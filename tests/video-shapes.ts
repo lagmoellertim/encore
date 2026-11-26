@@ -5,7 +5,7 @@ import path from 'node:path';
 import {
   computeFittedVideoGeometry,
   drawSoftBlurFrame,
-} from '../../apps/desktop/src/components/sing/videoBackdropUtils.ts';
+} from '../apps/desktop/src/components/sing/videoBackdropUtils.ts';
 
 const TEST_DIR = path.resolve('target/test-clips');
 

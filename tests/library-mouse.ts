@@ -1,5 +1,5 @@
-import * as tools from './tools.ts';
-import { withLibrarySize } from './commands.ts';
+import * as tools from '../tools/dev-harness/tools.ts';
+import { withLibrarySize } from '../tools/dev-harness/commands.ts';
 
 const scrollY = async () =>
   (await tools.evalJs(

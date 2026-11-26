@@ -1,11 +1,9 @@
-import { createSource } from '../../apps/desktop/src/lib/source.ts';
+import { createSource } from './source.ts';
 
 /**
  * Unit check for lib/source.ts: a source notifies its listeners only when set to a new value, and
  * unsubscribed listeners are not called. useSource re-renders on those notifications (it is
  * useSyncExternalStore).
- *
- *   node tools/dev-harness/test-source.ts
  */
 
 function check(name: string, ok: boolean, problems: string[]): void {
@@ -30,7 +28,5 @@ source.set(3);
 check('unsubscribed listeners are not called', calls === 2 && source.get() === 3, problems);
 
 if (problems.length > 0) {
-  console.error(`Source check failed: ${problems.join('; ')}`);
-  process.exit(1);
+  throw new Error(`Source check failed: ${problems.join('; ')}`);
 }
-console.log('Source check passed: set notifies only on change; unsubscribed listeners are not called.');

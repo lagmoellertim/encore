@@ -28,7 +28,7 @@ import './vocal-splitting.css';
 /*
  * Settings › Audio › Vocal splitting View: Vocal splitting, Choose a model, Performance and their
  * four dialogs (Suggestion, Split again, Remove guide vocals, Remove model). Drawn strictly from props and
- * reports every user action through callbacks; no IPC, services, shell, audio or timers (test-view-purity).
+ * reports every user action through callbacks; no IPC, services, shell, audio or timers (check-view-purity).
  */
 
 export type VocalSplittingStage = 'page' | 'models' | 'performance';

@@ -1,6 +1,6 @@
-import { withLibrarySize } from './commands.ts';
-import { measureProblems } from './measure.ts';
-import * as tools from './tools.ts';
+import { withLibrarySize } from '../tools/dev-harness/commands.ts';
+import { measureProblems } from '../tools/dev-harness/measure.ts';
+import * as tools from '../tools/dev-harness/tools.ts';
 
 /**
  * Rules every screen has to keep:

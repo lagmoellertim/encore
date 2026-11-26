@@ -7,8 +7,8 @@
  * 1. Rust workspace tests (including pitch golden test)
  * 2. Frontend desktop app build & production bundle leak check
  * 3. Dev harness self-test
- * 4. Dev harness suites (input router, focus, shell, mic registry, screen rules, smoke walk) and the native
- *    WebDriver UI test, in parallel
+ * 4. The app test suites in tests/ (input router, focus, shell, mic registry, screen rules, smoke walk, ...),
+ *    in parallel
  */
 
 import { execSync, spawn } from 'node:child_process';
@@ -170,38 +170,37 @@ async function main() {
   checkAudioEngineGuard();
   checkFrontendBundleLeak();
   checkReleaseBinaryLeak();
-  // Views draw from props and never reach IPC, services, shell or audio, and sources work.
-  execSync('node tools/dev-harness/test-view-purity.ts', { stdio: 'inherit', env });
-  execSync('node tools/dev-harness/test-source.ts', { stdio: 'inherit', env });
+  // Views draw from props and never reach IPC, services, shell or audio.
+  execSync('node scripts/check-view-purity.ts', { stdio: 'inherit', env });
 
   // The self-test runs alone first: its app_start does the incremental build the other runs reuse.
   console.log('===> [3/4] Running Dev Harness Self-Test...');
-  execSync('node tools/dev-harness/selftest.ts', { stdio: 'inherit', env });
+  execSync('node tests/selftest.ts', { stdio: 'inherit', env });
 
-  // Every suite and the native e2e launch their own headless app on a free port with their own
+  // Every suite launches their own headless app on a free port with their own
   // data dir, so they run in parallel. Output is shown for failures (or with VERIFY_VERBOSE=1).
   // Nothing may build here: every cargo build, even with nothing to compile, deletes and recreates
   // target/debug/encore, so a concurrent spawn can fail with ENOENT.
-  console.log('===> [4/4] Running Dev Harness suites and native WebDriver test in parallel...');
+  console.log('===> [4/4] Running the app test suites in parallel...');
   const stageEnv: NodeJS.ProcessEnv = { ...env, ENCORE_SKIP_BUILD: '1' };
   const runs = [
     ...[
-      'test-input-router',
-      'test-focus-manager',
-      'test-shell',
-      'test-mic-registry',
-      'test-library-mouse',
-      'test-screen-rules',
+      'input-router',
+      'focus-manager',
+      'shell',
+      'mic-registry',
+      'library-mouse',
+      'screen-rules',
       'smokewalk',
-      'test-score',
-      'test-plugins',
-      'test-plugins-ui',
-      'test-get-songs',
-      'test-stems',
-    ].map((suite) =>
-      runBuffered(suite, [`tools/dev-harness/${suite}.ts`], { ...stageEnv, ENCORE_HARNESS_INSTANCE: suite })
-    ),
-    runBuffered('native e2e', ['scripts/test-tauri-ui.ts'], stageEnv),
+      'score',
+      'plugins',
+      'plugins-ui',
+      'get-songs',
+      'stems',
+      'calibration',
+      'vocal-splitting-ui',
+      'video-shapes',
+    ].map((suite) => runBuffered(suite, [`tests/${suite}.ts`], { ...stageEnv, ENCORE_HARNESS_INSTANCE: suite })),
   ];
   const failed = (await Promise.all(runs)).filter((r) => !r.ok);
   if (failed.length > 0) {

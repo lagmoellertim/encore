@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import * as tools from './tools.ts';
+import * as tools from '../tools/dev-harness/tools.ts';
 
 async function runShellTests() {
   console.log('===> [Shell & Navigation Test] Starting verification...');

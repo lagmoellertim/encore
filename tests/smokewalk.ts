@@ -1,4 +1,4 @@
-import * as tools from './tools.ts';
+import * as tools from '../tools/dev-harness/tools.ts';
 
 async function runSmokeWalk() {
   console.log('===> [Smoke Walk] Starting smoke walk with fake mic...');

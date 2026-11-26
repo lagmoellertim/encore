@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { execSync } from 'node:child_process';
-import * as tools from './tools.ts';
+import * as tools from '../tools/dev-harness/tools.ts';
 
 function querySqlite(dbPath: string, sql: string): string {
   try {

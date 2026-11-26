@@ -345,7 +345,7 @@ E
   return targetDir;
 }
 
-if (process.argv[1] && process.argv[1].endsWith('test-library.ts')) {
+if (process.argv[1] && process.argv[1].endsWith('song-library.ts')) {
   const target = process.argv[2] || 'target/test-songs';
   const size = process.argv[3] ? parseInt(process.argv[3], 10) : undefined;
   const created = ensureTestLibrary(target, size);

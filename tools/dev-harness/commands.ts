@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { shrinkPng } from './png.ts';
-import { ensureTestLibrary } from './test-library.ts';
+import { ensureTestLibrary } from './song-library.ts';
 import * as tools from './tools.ts';
 
 /** The checkout this harness belongs to. Paths such as target/ are relative to it. */

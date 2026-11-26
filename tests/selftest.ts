@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import * as tools from './tools.ts';
+import * as tools from '../tools/dev-harness/tools.ts';
 
 async function runSelfTest() {
   console.log('===> [Dev Harness Self-Test] Starting test sequence...');

@@ -98,13 +98,9 @@ test-pkg crate:
 test-unit:
     node apps/desktop/scripts/test-unit.ts
 
-# Run the full verification suite: tests, bindings, builds, harness and end-to-end tests
+# Run the full verification suite: all tests, bindings freshness, builds and the app test suites
 verify:
     node scripts/verify.ts
-
-# Run the native WebdriverIO end-to-end test
-test-e2e:
-    node scripts/test-tauri-ui.ts
 
 # Check the release build strips every debug command and tool
 check-release:
@@ -116,19 +112,23 @@ check-release:
 
 # Run the harness self-test (app lifecycle, screenshots and IPC)
 selftest:
-    node tools/dev-harness/selftest.ts
+    node tests/selftest.ts
 
 # Run the smoke walk with two fake mics and live pitch tracking
 smokewalk:
-    node tools/dev-harness/smokewalk.ts
+    node tests/smokewalk.ts
 
 # Check screens keep the shared TV rules (e.g. `just screen-rules library`)
 screen-rules screen="":
-    node tools/dev-harness/test-screen-rules.ts {{ screen }}
+    node tests/screen-rules.ts {{ screen }}
 
-# Run one harness suite from tools/dev-harness/test-<suite>.ts (e.g. `just harness plugins`)
+# Run one app test suite from tests/<suite>.ts (e.g. `just harness plugins`)
 harness suite *args:
-    node tools/dev-harness/test-{{ suite }}.ts {{ args }}
+    node tests/{{ suite }}.ts {{ args }}
+
+# Check that Views never import IPC, services, shell or audio code
+check-view-purity:
+    node scripts/check-view-purity.ts
 
 # Capture layout and screenshots of a screen (e.g. `just capture sing`)
 capture *args:

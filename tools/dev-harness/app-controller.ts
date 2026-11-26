@@ -3,7 +3,7 @@ import * as net from 'node:net';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { remote } from 'webdriverio';
-import { ensureTestLibrary, isGeneratedLibraryDir } from './test-library.ts';
+import { ensureTestLibrary, isGeneratedLibraryDir } from './song-library.ts';
 import type { AppStartOptions, AppStartResult, AppStatusResult, LogEntry, LogsOptions, LogsResult } from './types.ts';
 
 export function getAppBinaryPath(): string {

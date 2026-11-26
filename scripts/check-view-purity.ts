@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { repoRoot } from './commands.ts';
+
+const repoRoot = path.resolve(import.meta.dirname, '..');
 
 /**
  * A screen is a View plus a container. A View draws from props and reports through callbacks,
@@ -16,7 +17,7 @@ import { repoRoot } from './commands.ts';
  * Views type their props with their own structural types, and containers map IPC data into them.
  * Each problem is printed with the import chain from the View that reaches it. Runs in just verify.
  *
- *   node tools/dev-harness/test-view-purity.ts
+ *   node scripts/check-view-purity.ts
  */
 
 const SRC = path.join(repoRoot, 'apps/desktop/src');

@@ -132,8 +132,8 @@ encore/
 ├── packaging/           # macOS, Flatpak and Arch packaging
 ├── protocol/            # OpenRPC specification of the plugin protocol
 ├── scripts/             # Build, verification and release-check scripts
-├── tests/               # WebdriverIO end-to-end tests
-└── tools/               # WebDriver test harness and the UI sound generator
+├── tests/               # App test suites that drive the real app through the harness
+└── tools/               # WebDriver test harness, screen capture and the UI sound generator
 ```
 
 ### Plugins

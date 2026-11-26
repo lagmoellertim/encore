@@ -35,7 +35,7 @@ import './get-songs.css';
 /*
  * Get Songs View.
  * A pure View drawn from props with its own spatial navigation, input handling, and focus memory.
- * No IPC or services reachable (test-view-purity).
+ * No IPC or services reachable (check-view-purity).
  */
 
 type Tab = 'discover' | 'downloads';

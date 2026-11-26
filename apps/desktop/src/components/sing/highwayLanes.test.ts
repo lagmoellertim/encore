@@ -1,10 +1,7 @@
 import assert from 'node:assert';
-import { computeSingLayout } from '../../apps/desktop/src/components/sing/singLayout.ts';
-
-console.log('===> [Highway Canvas Invariants Test]');
+import { computeSingLayout } from './singLayout.ts';
 
 // 1. Test Lane Dimensions and Scroll Rates
-console.log('  Testing scroll rates and now line geometry...');
 {
   const layout = computeSingLayout({
     parts: 1,
@@ -34,11 +31,9 @@ console.log('  Testing scroll rates and now line geometry...');
   const halfLane = layoutHalf.lanes[0];
   assert.strictEqual(halfLane.pps, 220, 'Half-width lane must scroll at 220 px/s');
   assert.strictEqual(halfLane.nowX - halfLane.x, 130, 'Half-width now line must be 130 px from left edge');
-  console.log('  ✓ Full-width (300 px/s, 360 px now line) and half-width (220 px/s, 130 px now line) verified.');
 }
 
 // 2. Test Multi-mic Fanning Clamping with 8 Mics in a Half-width Lane
-console.log('  Testing 8-mic fanning clamping in half-width lane...');
 {
   const laneX = 96;
   const laneNowX = laneX + 130;
@@ -60,11 +55,9 @@ console.log('  Testing 8-mic fanning clamping in half-width lane...');
   const maxOffset = -(laneNowX - laneX - R * 2);
   assert.strictEqual(maxOffset, -104);
   assert.strictEqual(xOffsets[7], maxOffset, '8th mic must be clamped to the left margin');
-  console.log('  ✓ 8 mics at same pitch fan out to left and stay strictly clamped inside lane boundaries.');
 }
 
 // 3. Test Multi-band Hit Partitioning
-console.log('  Testing multi-band hit partitioning...');
 {
   const nh = 36;
   // 1 mic: lone mic fills whole note
@@ -80,11 +73,9 @@ console.log('  Testing multi-band hit partitioning...');
     assert.strictEqual(bandBottom - bandTop, 9);
   }
   assert.strictEqual(4 * bandH4, nh);
-  console.log('  ✓ Lone mic fills whole note; 4 mics partition height into 4 distinct horizontal bands.');
 }
 
 // 4. Test Height Window Movement: Only Moves Between Lines
-console.log('  Testing height window moves only between lines...');
 {
   const lines = [
     { start_ms: 1000, end_ms: 4000, notes: [{ pitch: 60, start_ms: 1000, end_ms: 3900 }] },
@@ -121,7 +112,4 @@ console.log('  Testing height window moves only between lines...');
     update(t, 0.1);
   }
   assert(win > 60 && win <= 72, `Window glides towards next line (target 72), got ${String(win)}`);
-  console.log('  ✓ Window holds completely still during singing, and glides only between lines.');
 }
-
-console.log('===> All Highway Canvas Invariant Tests Passed!');

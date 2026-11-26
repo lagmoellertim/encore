@@ -33,7 +33,8 @@ just ci
 
 `just format` fixes the formatting, and `just lint-fix` fixes what ESLint can.
 
-You can also run the full local verification suite (including end-to-end WebDriver tests):
+You can also run the full local verification suite, which also runs the app test suites in `tests/` against the real
+app (headless and muted):
 
 ```sh
 just verify

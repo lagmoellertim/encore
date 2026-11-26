@@ -4,7 +4,7 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node", "mocha"],
+    "types": ["node"],
     "strict": true,
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
@@ -16,7 +16,6 @@
     "scripts/**/*.ts",
     "tools/**/*.ts",
     "tests/**/*.ts",
-    "wdio.conf.ts",
     "apps/desktop/vite.config.ts",
     "apps/desktop/scripts/**/*.ts"
   ]

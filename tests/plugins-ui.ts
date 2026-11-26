@@ -9,7 +9,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import * as tools from './tools.ts';
+import * as tools from '../tools/dev-harness/tools.ts';
 
 const text = (sel: string) =>
   `return [...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => e.textContent.trim());`;

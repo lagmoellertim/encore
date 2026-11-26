@@ -46,7 +46,6 @@ export default tseslint.config(
       'scripts/**/*.ts',
       'tools/**/*.ts',
       'tests/**/*.ts',
-      'wdio.conf.ts',
       'apps/desktop/vite.config.ts',
       'apps/desktop/scripts/**/*.ts',
     ],
@@ -67,7 +66,7 @@ export default tseslint.config(
   },
   {
     // Dev-harness scripts evaluate arbitrary JS in the Tauri webview via WebDriver.
-    files: ['tools/dev-harness/**/*.ts'],
+    files: ['tools/dev-harness/**/*.ts', 'tests/**/*.ts'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unsafe-assignment': 'off',

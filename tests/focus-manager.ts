@@ -1,4 +1,4 @@
-import * as tools from './tools.ts';
+import * as tools from '../tools/dev-harness/tools.ts';
 
 async function runFocusManagerTests() {
   console.log('===> [Focus Manager Test] Starting test sequence...');

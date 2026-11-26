@@ -1,5 +1,5 @@
 /**
- * The data shapes the Views draw from, written out so that no View imports ipc/ (test-view-purity).
+ * The data shapes the Views draw from, written out so that no View imports ipc/ (check-view-purity).
  * Each is structurally the generated type of the same name in ipc/bindings.ts (FullSettings is the
  * app's settings shape from hooks/useSettings). Containers pass the generated values in, and their
  * types must stay assignable, so a change on the Rust side breaks the container's compile instead of drifting.

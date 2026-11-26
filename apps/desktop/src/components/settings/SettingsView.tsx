@@ -36,7 +36,7 @@ export type SettingsVocalSplittingProps = Omit<VocalSplittingViewProps, 'onBack'
 /*
  * Settings, drawn from props. The container (SettingsScreen) loads the data, talks to the app and plays
  * the sounds; this View draws it, moves focus and reports what the player does through the callbacks.
- * It imports no IPC, services, shell, audio or Tauri module (test-view-purity).
+ * It imports no IPC, services, shell, audio or Tauri module (check-view-purity).
  */
 
 export interface SettingsViewProps extends PluginsSectionProps {
