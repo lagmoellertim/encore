@@ -107,6 +107,22 @@
 .enc-track-pill .enc-tab { color: var(--enc-ink); }
 .enc-track-pill.is-ready { transition: clip-path 0.32s var(--enc-ease-out), opacity 0.18s ease; }
 /* Content that arrives from the side the user moved toward */
+/* A screen arriving: it fades in and settles from slightly larger. The app wraps each route group in this. */
+.enc-screen-in { position: absolute; inset: 0; animation: enc-screen-in 0.34s var(--enc-ease-out) both; }
+@keyframes enc-screen-in { from { opacity: 0; transform: scale(1.02); } }
+/* Coming out of the main menu the screen rises from slightly smaller, under the menu zooming away (RouteTransition). */
+.enc-screen-in.is-forward { animation: enc-screen-forward 0.44s var(--enc-ease-out) both; }
+@keyframes enc-screen-forward { from { opacity: 0; transform: scale(0.94); } }
+/* The main menu animates its own parts while it arrives, so its wrapper does not fade it. */
+.enc-screen-in.is-quiet { animation: none; }
+/* The screen being left, drawn once more for the length of the move: on top, fading and shrinking away, taking no input. */
+.enc-leaving { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.enc-leaving.is-back { animation: enc-leave-back 0.44s cubic-bezier(0.55, 0, 0.8, 0.3) both; }
+@keyframes enc-leave-back { to { opacity: 0; transform: scale(0.94); } }
+/* The menu being left plays out its own parts while the whole layer crossfades into the screen arriving beneath. */
+.enc-leaving.is-forward { animation: enc-leave-forward 0.44s cubic-bezier(0.4, 0, 0.7, 1) both; }
+@keyframes enc-leave-forward { from { opacity: 1; } to { opacity: 0; } }
+.enc-reduce-motion .enc-screen-in, .enc-reduce-motion .enc-leaving { animation: none; }
 @keyframes enc-in-right { from { opacity: 0; transform: translateX(56px); } }
 @keyframes enc-in-left { from { opacity: 0; transform: translateX(-56px); } }
 .enc-enter-right { animation: enc-in-right 0.34s var(--enc-ease-out) both; }

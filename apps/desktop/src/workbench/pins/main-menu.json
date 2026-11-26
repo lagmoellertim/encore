@@ -1,0 +1,5 @@
+[
+  { "id": "mm-ready", "label": "40 songs", "scenario": "ready", "idea": "approved", "knobs": {} },
+  { "id": "mm-few-covers", "label": "3 songs, covers repeat", "scenario": "few-covers", "idea": "approved", "knobs": {} },
+  { "id": "mm-first-run", "label": "First launch, no songs", "scenario": "first-run", "idea": "approved", "knobs": {} }
+]

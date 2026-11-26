@@ -20,7 +20,11 @@ const data = { resultId: 'r1', songId: 'song-0', results: { resultId: 'r1' }, su
 const run = (state: ShellState, action: ShellAction) => shellReducer(state, action);
 const navigate = (transition: Extract<ShellAction, { type: 'NAVIGATE' }>['transition']): ShellAction => ({ type: 'NAVIGATE', transition });
 
-let state: ShellState = INITIAL_SHELL_STATE;
+// The app opens on the main menu; an evening starts on the Library, one step on.
+const LIBRARY = run(INITIAL_SHELL_STATE, navigate({ type: 'SWITCH_TAB', tab: 'library' }));
+check('the app opens on the main menu', INITIAL_SHELL_STATE.route.screen === 'main-menu', problems);
+
+let state: ShellState = LIBRARY;
 const routes: string[] = [state.route.screen];
 const step = (action: ShellAction) => {
   state = run(state, action);
@@ -37,7 +41,7 @@ check(
   problems
 );
 
-state = INITIAL_SHELL_STATE;
+state = LIBRARY;
 step({ type: 'PUSH_OVERLAY', overlay: 'search' });
 step(navigate({ type: 'OPEN_GET_READY', songId: 'song-0', summary, from: 'search' }));
 step({ type: 'BACK' });
@@ -46,11 +50,14 @@ check('Back from Get Ready opened from search returns to Library with search ope
 state = INITIAL_SHELL_STATE;
 step(navigate({ type: 'SWITCH_TAB', tab: 'settings' }));
 step({ type: 'BACK' });
-check('Back from Settings goes to Library', state.route.screen === 'library', problems);
+check('Back from Settings goes to the main menu', state.route.screen === 'main-menu', problems);
+step(navigate({ type: 'SWITCH_TAB', tab: 'library' }));
 step({ type: 'BACK' });
-check('Back on Library does nothing', state.route.screen === 'library' && state.overlays.length === 0, problems);
+check('Back on Library goes to the main menu', state.route.screen === 'main-menu', problems);
+step({ type: 'BACK' });
+check('Back on the main menu does nothing', state.route.screen === 'main-menu' && state.overlays.length === 0, problems);
 
-state = INITIAL_SHELL_STATE;
+state = LIBRARY;
 step(navigate({ type: 'START_SINGING', setup }));
 check('START_SINGING from Library is refused', state.route.screen === 'library', problems);
 

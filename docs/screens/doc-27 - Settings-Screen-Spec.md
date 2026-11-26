@@ -18,7 +18,7 @@ Settings is built in Encore. Its reference is the workbench frame **Encore Setti
 
 - The same sections, rows, pages and behaviour, drawn with Encore's components: the section list as rounded pills (the current one filled), rows as warm rounded panels, controls in the − value + shape of the Get Ready card (sliders with an ivory fill, pickers with dots, the colour picker with a swatch), toggles as pills that turn ivory when on, the help panel on the right.
 - The input chooser and Calibrate latency are dark cards on a blurred warm veil, with Encore buttons (ivory for the action, warm grey for the alternative).
-- Settings opens from the Library with Menu (M) or the Settings pill; Back returns there.
+- Settings opens from the main menu ([Main Menu spec](doc-38%20-%20Main-Menu-Screen-Spec.md), since 2026-11-21; before that from the Library); Back returns there.
 
 **Status:** approved 2026-11-07 · planned (bd-p2.26) · **Reference:** the workbench at [`/?workbench=settings`](/?workbench=settings) (the After Hours HTML prototype was deleted on 2026-11-15).
 

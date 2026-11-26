@@ -123,6 +123,10 @@ E
       return state.library_song_count > 0;
     });
 
+    // The app opens on the main menu: go to the Library first.
+    await tools.evalJs('window.__shell.openTab("library");');
+    await tools.waitFor('library screen', async () => (await tools.readScreen(false)).current_screen === 'library');
+
     await tools.waitFor('Score Test Song on screen', async () => {
       const screen = await tools.readScreen(true);
       return screen.visible_text?.toLowerCase().includes('score test');

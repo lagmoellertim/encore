@@ -93,8 +93,8 @@ function FlowLibrary({ world, nav, searchOpen }: { world: World; nav: FlowNav; s
         nav.updateWorld((w) => setSearch(w, { query: '', returnSongId: null }));
         nav.openOverlay('search');
       }}
-      onOpenSettings={() => nav.go({ type: 'SWITCH_TAB', tab: 'settings' })}
       onOpenGetSongs={() => nav.go({ type: 'SWITCH_TAB', tab: 'get-songs' })}
+      onBack={() => nav.go({ type: 'SWITCH_TAB', tab: 'main-menu' })}
     />
   );
 }

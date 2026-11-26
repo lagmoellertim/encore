@@ -25,7 +25,7 @@ import { SORT_STOPS } from './libraryGrid';
 
 /*
  * The Library container (doc-24). It loads the shelves, sections and songs, listens to scan events,
- * plays previews, opens Get Ready, Settings and Search, and renders LibraryView with what it has.
+ * plays previews, opens Get Ready, Get songs and Search, goes Back to the main menu, and renders LibraryView with what it has.
  * The View owns focus, scroll and input; this file owns everything that touches data and the app.
  */
 
@@ -577,7 +577,6 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       .catch(() => {});
   }, [totalSongs]);
 
-  const openSettings = useCallback(() => openTab('settings'), [openTab]);
 
   const handleFocusChange = useCallback((index: number, col: number, scrollOffset: number) => {
     setFocus({ index, col, scrollOffset });
@@ -611,8 +610,8 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       onSing={handleSingSong}
       onToggleFavorite={toggleFavorite}
       onRandom={pickRandom}
-      onOpenSettings={openSettings}
       onOpenGetSongs={() => openTab('get-songs')}
+      onBack={() => openTab('main-menu')}
       searchResults={searchResults}
       recentSearches={recentSearches}
       librarySize={librarySize}

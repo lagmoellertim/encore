@@ -4,6 +4,7 @@ import { MenuOption, MenuSection, Segmented, TopMenu, noFocus } from '../TopMenu
 
 /** The screens Go to can reach, in the order of the flow. */
 export const GO_TO: { id: FlowScreenKey; label: string }[] = [
+  { id: 'main-menu', label: 'Main menu' },
   { id: 'library', label: 'Library' },
   { id: 'get-ready', label: 'Get Ready' },
   { id: 'sing', label: 'Sing' },

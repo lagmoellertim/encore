@@ -1,7 +1,8 @@
 import type { ShellState, ShellAction } from './types';
 
 export const INITIAL_SHELL_STATE: ShellState = {
-  route: { screen: 'library' },
+  // The app opens on the main menu.
+  route: { screen: 'main-menu' },
   overlays: [],
   toasts: [],
 };
@@ -15,11 +16,15 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
       switch (transition.type) {
         case 'SWITCH_TAB': {
           if (
+            currentScreen === 'main-menu' ||
             currentScreen === 'library' ||
             currentScreen === 'settings' ||
             currentScreen === 'get-songs' ||
             currentScreen === 'get-ready'
           ) {
+            if (transition.tab === 'main-menu') {
+              return { ...state, route: { screen: 'main-menu' }, overlays: [] };
+            }
             if (transition.tab === 'get-songs') {
               return {
                 ...state,
@@ -170,9 +175,14 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
         };
       }
 
-      // 2. Back on a tab other than Library -> Library; on Library -> nothing (concept §9)
+      // 2. Back on Settings or Library -> the main menu; on the main menu -> nothing (it is the root);
+      //    on Get songs and Results -> Library
       switch (state.route.screen) {
         case 'settings':
+          return {
+            ...state,
+            route: { screen: 'main-menu' },
+          };
         case 'results':
         case 'get-songs':
           return {
@@ -196,7 +206,12 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
           // Handled inside gameplay
           return state;
         case 'library':
-          // On Library -> nothing
+          return {
+            ...state,
+            route: { screen: 'main-menu' },
+          };
+        case 'main-menu':
+          // The root: nothing. Quitting is the menu's Quit button or the window's close button.
           return state;
         default:
           return state;

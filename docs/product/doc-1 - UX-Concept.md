@@ -428,7 +428,7 @@ The only keyboard combo is Cmd/Ctrl+F. Details from the review of the map: [Inpu
 
 - **Any connected controller** drives the app; controllers don't belong to anyone (mics do).
 - **Text fields:** a physical keyboard types straight into a focused field. With a pad, focusing a field opens the on-screen keyboard (§5.2). Letters never open search on their own.
-- Back from a top-level tab goes to Library; Back from Library does nothing (no accidental exit). Quitting is the window's close button; there's no Quit in the app.
+- The app opens on the main menu ([Main Menu spec](../screens/doc-38%20-%20Main-Menu-Screen-Spec.md)). Back from Settings or the Library goes to the main menu; Back from the main menu does nothing (no accidental exit). Quitting is the main menu's Quit button or the window's close button.
 
 ---
 

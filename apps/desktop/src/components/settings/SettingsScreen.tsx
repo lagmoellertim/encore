@@ -291,7 +291,7 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
           onChange({ voice_volume: vol });
         },
       }}
-      onBack={() => openTab('library')}
+      onBack={() => openTab('main-menu')}
       onNotify={onNotify}
       onChange={onChange}
       onMicColor={(number, color: MicColor) => {

@@ -28,13 +28,13 @@ async function runShellTests() {
     console.log('[Shell Test] Verifying initial screen state...');
     const initialScreen = await tools.readScreen();
     console.log(`  Initial screen: ${initialScreen.current_screen}, overlay: ${initialScreen.current_overlay}`);
-    if (initialScreen.current_screen !== 'library') {
-      throw new Error(`Expected initial screen 'library', got '${initialScreen.current_screen}'`);
+    if (initialScreen.current_screen !== 'main-menu') {
+      throw new Error(`Expected initial screen 'main-menu', got '${initialScreen.current_screen}'`);
     }
     if (initialScreen.current_overlay !== null && initialScreen.current_overlay !== undefined) {
       throw new Error(`Expected no overlay on startup, got '${initialScreen.current_overlay}'`);
     }
-    console.log('  ✓ Initial screen is library without overlays');
+    console.log('  ✓ Initial screen is the main menu without overlays');
 
     // 4. Tab navigation & Back
     console.log('[Shell Test] Testing tab navigation to settings...');
@@ -46,26 +46,42 @@ async function runShellTests() {
       throw new Error(`Expected screen 'settings', got '${settingsScreen.current_screen}'`);
     }
 
-    console.log('[Shell Test] Testing Back from settings -> library (rows -> sections -> library per doc-27)...');
+    console.log('[Shell Test] Testing Back from settings -> main menu (rows -> sections -> main menu per doc-27)...');
     await tools.press({ keys: ['Escape'] }); // rows -> sections
     await new Promise((r) => setTimeout(r, 200));
-    await tools.press({ keys: ['Escape'] }); // sections -> library
+    await tools.press({ keys: ['Escape'] }); // sections -> main menu
     await new Promise((r) => setTimeout(r, 300));
     const backScreen = await tools.readScreen();
     console.log(`  Screen after Back: ${backScreen.current_screen}`);
-    if (backScreen.current_screen !== 'library') {
-      throw new Error(`Expected screen 'library', got '${backScreen.current_screen}'`);
+    if (backScreen.current_screen !== 'main-menu') {
+      throw new Error(`Expected screen 'main-menu', got '${backScreen.current_screen}'`);
     }
-    console.log('  ✓ Back on settings returns to library');
+    console.log('  ✓ Back on settings returns to the main menu');
 
-    console.log('[Shell Test] Testing Back on library does nothing...');
+    console.log('[Shell Test] Testing Back on the main menu does nothing...');
     await tools.press({ keys: ['Escape'] });
     await new Promise((r) => setTimeout(r, 200));
-    const libraryScreenAfterBack = await tools.readScreen();
-    if (libraryScreenAfterBack.current_screen !== 'library') {
-      throw new Error(`Back on library should stay on library, got '${libraryScreenAfterBack.current_screen}'`);
+    const menuAfterBack = await tools.readScreen();
+    if (menuAfterBack.current_screen !== 'main-menu') {
+      throw new Error(`Back on the main menu should stay on it, got '${menuAfterBack.current_screen}'`);
     }
-    console.log('  ✓ Back on library does nothing (concept §9)');
+    console.log('  ✓ Back on the main menu does nothing (it is the root)');
+
+    console.log('[Shell Test] Testing Sing opens the Library and Back returns to the main menu...');
+    await tools.press({ keys: ['Enter'] });
+    // The menu plays a short leaving transition (about 340 ms) before the app moves on.
+    await new Promise((r) => setTimeout(r, 1000));
+    if ((await tools.readScreen()).current_screen !== 'library') {
+      throw new Error('Enter on the main menu (Sing) should open the library');
+    }
+    await tools.press({ keys: ['Escape'] });
+    await new Promise((r) => setTimeout(r, 400));
+    if ((await tools.readScreen()).current_screen !== 'main-menu') {
+      throw new Error('Back on the library should return to the main menu');
+    }
+    await tools.evalJs('window.__shell.openTab("library");');
+    await new Promise((r) => setTimeout(r, 400));
+    console.log('  ✓ Main menu → Library → Back works');
 
     // 5. Overlay stack navigation
     console.log('[Shell Test] Testing overlay stack push and pop...');

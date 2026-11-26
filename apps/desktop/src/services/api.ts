@@ -1263,3 +1263,13 @@ export async function listenStemsSongChanged(callback: (event: StemsSongChangedE
   }
   return () => {};
 }
+
+/** Quits the app: closes the main window, which Rust turns into its orderly shutdown (stems worker, plugins). */
+export async function quitApp(): Promise<void> {
+  if (isTauri()) {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().close();
+    return;
+  }
+  window.close();
+}

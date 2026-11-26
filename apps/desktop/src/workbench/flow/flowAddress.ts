@@ -12,17 +12,17 @@ export interface FlowAddress {
   songId?: string;
 }
 
-const SCREENS: FlowScreenKey[] = ['library', 'settings', 'get-ready', 'sing', 'results'];
+const SCREENS: FlowScreenKey[] = ['main-menu', 'library', 'settings', 'get-ready', 'sing', 'results'];
 
 /** `?workbench=flow` is the flow. */
 export function isFlowAddress(search: string): boolean {
   return new URLSearchParams(search).get('workbench') === 'flow';
 }
 
-/** Reads the flow's address. Unknown values fall back to Library. */
+/** Reads the flow's address. Unknown values fall back to the main menu, where the app starts. */
 export function parseFlowAddress(search: string): FlowAddress {
   const params = new URLSearchParams(search);
-  const screen = SCREENS.find((s) => s === params.get('screen')) ?? 'library';
+  const screen = SCREENS.find((s) => s === params.get('screen')) ?? 'main-menu';
   const songId = params.get('song') ?? undefined;
   return { screen, songId };
 }

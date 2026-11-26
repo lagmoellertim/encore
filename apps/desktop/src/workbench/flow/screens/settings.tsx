@@ -33,7 +33,7 @@ import type { World } from '../world';
 /*
  * Settings in the flow (bd-p2.31.7): the real SettingsView over the world. Its logic is mock/settings.ts, shared with the
  * workbench's Settings prototype. Changes are kept in the world, so the other screens of the flow show them: a mic's colour
- * on Get Ready and Sing, Reduce motion, the Lanes setting and the confirm button. Back returns to Library.
+ * on Get Ready and Sing, Reduce motion, the Lanes setting and the confirm button. Back returns to the main menu.
  */
 
 /** How often a scripted calibration plays its next click, in real milliseconds. */
@@ -85,7 +85,7 @@ function FlowSettings({ world, nav }: { world: World; nav: FlowNav }) {
         volume: world.settings.settings.voice_volume,
         onChange: (vol) => commit(patchSettings(current, { voice_volume: vol })),
       }}
-      onBack={() => nav.go({ type: 'SWITCH_TAB', tab: 'library' })}
+      onBack={() => nav.go({ type: 'SWITCH_TAB', tab: 'main-menu' })}
       // The flow has no toast surface yet, so a notice is logged as the other flow screens log theirs.
       onNotify={(message) => console.info('[flow settings]', message)}
       onChange={async (patch) => commit(patchSettings(current, patch))}

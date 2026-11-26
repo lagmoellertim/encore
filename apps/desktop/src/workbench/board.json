@@ -108,6 +108,19 @@
           "stillId": "pl-list",
           "x": 2072,
           "y": 1408
+        },
+        {
+          "key": "main-menu/mm-ready",
+          "screen": "main-menu",
+          "spec": {
+            "scenario": "ready",
+            "idea": "approved",
+            "knobs": {}
+          },
+          "name": "Encore Main menu",
+          "stillId": "mm-ready",
+          "x": 96,
+          "y": 2720
         }
       ]
     },

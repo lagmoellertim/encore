@@ -1,0 +1,72 @@
+/* Main menu (doc-38): the brand as the statement, a few buttons, a wall of the library's covers behind. One ivory ring on the
+   focused button; text 20 px and up at 1080p. */
+
+.enm { position: absolute; inset: 0; overflow: hidden; }
+.enm .enck-body { position: static; overflow: visible; }
+.enm img { display: block; }
+
+.enm .enm-stage { position: static; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 72px; }
+.enm .enm-stage > :not(.enm-wall):not(.enm-veil):not(.enm-grain):not(.enm-beam) { position: relative; z-index: 1; }
+
+/* ---- Cover wall: one tilt for the whole wall, so every column shares the same perspective and skew. ---- */
+.enm-wall { position: absolute; inset: 0; overflow: hidden; }
+.enm-tilt { position: absolute; inset: 0; display: flex; transform-origin: 50% 50%; }
+.enm-tilt > .enm-col { flex: 1 1 0; min-width: 0; align-self: flex-start; display: flex; flex-direction: column; will-change: transform; backface-visibility: hidden; animation: 120s linear infinite; }
+.enm-tilt > .enm-col.is-up { animation-name: enm-up; }
+.enm-tilt > .enm-col.is-down { animation-name: enm-down; }
+.enm-wall img { width: 100%; aspect-ratio: 1; object-fit: cover; flex: none; }
+.enm-wall.is-still .enm-col { animation-play-state: paused; }
+/* Three copies per column: it moves by one copy (a third) between the first and second, so tiles are always there above and below. */
+@keyframes enm-up { from { transform: translate3d(0, -33.3333%, 0); } to { transform: translate3d(0, -66.6667%, 0); } }
+@keyframes enm-down { from { transform: translate3d(0, -66.6667%, 0); } to { transform: translate3d(0, -33.3333%, 0); } }
+@media (prefers-reduced-motion: reduce) { .enm-tilt > .enm-col { animation: none; } }
+
+/* A veil keeps the covers a backdrop: darkest behind the logo, clearest in a ring around it, fading to black at the edges. */
+.enm-veil { position: absolute; inset: 0; background: radial-gradient(ellipse 66% 72% at 50% 48%, rgba(20, 17, 15, 0.88) 0%, rgba(20, 17, 15, 0.68) 40%, rgba(20, 17, 15, 0.72) 62%, var(--enc-stage) 98%); pointer-events: none; }
+.enm-grain { position: absolute; inset: 0; background-image: var(--enc-grain); mix-blend-mode: overlay; opacity: 0.9; pointer-events: none; }
+.enm-beam { position: absolute; inset: 0; background: radial-gradient(ellipse 40% 62% at 50% 22%, rgba(244, 239, 230, 0.16), transparent 70%); pointer-events: none; }
+
+/* ---- Logo ---- */
+.enm-logo { display: flex; flex-direction: column; align-items: center; gap: 0; }
+/* A dark halo under the logo, so the symbol reads against the covers. */
+.enm-logo::before { content: ''; position: absolute; left: 50%; top: -30px; width: 900px; height: 700px; translate: -50% 0; background: radial-gradient(ellipse 50% 50% at 50% 42%, rgba(20, 17, 15, 0.92) 0%, rgba(20, 17, 15, 0.7) 45%, transparent 100%); pointer-events: none; }
+.enm-logo > * { position: relative; }
+.enm-logo img { width: 280px; height: 280px; margin-bottom: -36px; filter: drop-shadow(0 0 60px rgba(255, 64, 30, 0.35)); }
+.enm-word { margin: 0; font-family: var(--enc-display); font-size: 230px; font-weight: 800; letter-spacing: -0.015em; line-height: 0.9; color: var(--enc-ivory); }
+
+/* ---- Buttons ---- */
+.enm-row { display: flex; align-items: center; justify-content: center; gap: 24px; margin-bottom: 28px; }
+.enm .enm-btn { display: inline-flex; align-items: center; gap: 16px; border-radius: var(--enc-r-pill); font-family: var(--enc-display); font-weight: 800; letter-spacing: 0.005em; outline: 0 solid transparent; outline-offset: 8px; transition: outline-color 0.15s ease, transform 0.2s var(--enc-ease-out), background-color 0.15s ease; }
+.enm .enm-btn.is-focus { outline: 5px solid var(--enc-ivory); }
+[data-input-device='mouse'] .enm .enm-btn.is-focus:not(:focus-visible) { outline-color: transparent; }
+.enm .enm-btn.is-main { height: 108px; padding: 0 56px 0 44px; font-size: 52px; background: var(--enc-ivory); color: var(--enc-ink); }
+.enm .enm-btn.is-side { height: 84px; padding: 0 36px 0 30px; font-size: 32px; background: var(--enc-raised-2); color: var(--enc-ivory); }
+
+/* The hint bar stays above the stage's background, for the keyboard and the pad. */
+.enm .enc-hints { position: relative; z-index: 3; }
+
+/* ---- Moves (doc-38). Out: the wall zooms in, the logo lifts away and the buttons sink, all fading. In: the same, backwards. ---- */
+.enm-tilt { --enm-scale: 1.45; transform: perspective(1500px) rotateX(30deg) rotateZ(-10deg) scale(var(--enm-scale)); }
+@keyframes enm-wall-out { to { transform: perspective(1500px) rotateX(30deg) rotateZ(-10deg) scale(2.3); opacity: 0.2; } }
+@keyframes enm-wall-in { from { transform: perspective(1500px) rotateX(30deg) rotateZ(-10deg) scale(2.3); opacity: 0.2; } }
+@keyframes enm-logo-out { to { opacity: 0; transform: translateY(-48px) scale(1.06); } }
+@keyframes enm-logo-in { from { opacity: 0; transform: translateY(-48px) scale(1.06); } }
+@keyframes enm-row-out { to { opacity: 0; transform: translateY(40px); } }
+@keyframes enm-row-in { from { opacity: 0; transform: translateY(40px); } }
+@keyframes enm-veil-out { to { opacity: 0; } }
+@keyframes enm-veil-in { from { opacity: 0; } }
+.enm.is-out .enm-tilt { animation: enm-wall-out 0.44s cubic-bezier(0.55, 0, 0.8, 0.3) both; }
+.enm.is-out .enm-logo { animation: enm-logo-out 0.34s cubic-bezier(0.55, 0, 0.8, 0.3) both; }
+.enm.is-out .enm-row { animation: enm-row-out 0.3s cubic-bezier(0.55, 0, 0.8, 0.3) both; }
+.enm.is-in .enm-tilt { animation: enm-wall-in 0.44s var(--enc-ease-out) both; }
+.enm.is-in .enm-logo { animation: enm-logo-in 0.4s var(--enc-ease-out) 0.08s both; }
+.enm.is-in .enm-row { animation: enm-row-in 0.4s var(--enc-ease-out) 0.14s both; }
+.enm.is-in .enm-veil, .enm.is-in .enm-grain, .enm.is-in .enm-beam { animation: enm-veil-in 0.3s ease-out both; }
+
+/* Quit has no next screen: the wall zooms in and the stage goes dark. */
+.enm.is-quitting .enm-tilt { animation: enm-wall-out 0.32s cubic-bezier(0.55, 0, 0.8, 0.3) both; }
+.enm.is-quitting .enm-logo { animation: enm-logo-out 0.26s ease-in both; }
+.enm.is-quitting .enm-row { animation: enm-row-out 0.26s ease-in both; }
+.enm::after { content: ''; position: absolute; inset: 0; z-index: 4; background: var(--enc-stage); opacity: 0; pointer-events: none; }
+.enm.is-quitting::after { opacity: 1; transition: opacity 0.32s ease-in; }
+@media (prefers-reduced-motion: reduce) { .enm .enm-tilt, .enm .enm-logo, .enm .enm-row { animation: none !important; } }

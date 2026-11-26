@@ -156,8 +156,8 @@ export function LibraryApproved({
         const current = currentSongId ? ordered.findIndex((s) => s.id === currentSongId) : null;
         return randomIndex(ordered.length, current === -1 ? null : current);
       }}
-      onOpenSettings={() => log('open settings')}
       onOpenGetSongs={() => (onMenu ? onMenu() : log('open get songs'))}
+      onBack={() => log('back to the main menu')}
       onSearch={setQuery}
       still={still}
       active={active}

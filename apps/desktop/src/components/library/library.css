@@ -7,7 +7,6 @@
 .encl-top-right { position: absolute; right: 0; top: 50%; translate: 0 -50%; display: flex; align-items: center; gap: 12px; }
 .encl-getsongs { padding-right: 10px; }
 .encl-getsongs .enc-glyph.is-small-box { height: 30px; }
-.encl-settings { padding-right: 22px; }
 .encl-top nav { display: flex; align-items: center; gap: 14px; }
 
 .encl-main { display: flex; gap: 56px; flex: 1; min-height: 0; }

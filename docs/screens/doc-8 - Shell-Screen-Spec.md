@@ -20,7 +20,7 @@ The shell renders every route inside the Encore `Stage` (doc-6). Where the text 
 - **Routes and Back are unchanged:** the state machine, the routes and the Back contract stay as below; the stage only reads the route.
 - **Results** renders inside the Stage like every other screen; there is no legacy router.
 - **Search** is part of the Library (doc-24); the Library no longer opens the search overlay.
-- **Settings** opens from the Library with Menu (M) or its Settings pill.
+- **The main menu** ([Main Menu spec](doc-38%20-%20Main-Menu-Screen-Spec.md)) is where the app opens. **Library** and **Settings** open from it; **Get songs** opens from the Library with Menu (M) or its pill. Settings is no longer in the Library's top line.
 - **Toasts** are Encore toasts inside the Stage, lower right in the safe area (lower left on Get Ready), at most three, 4 s.
 
 **Status:** approved 2026-11-02 · planned (`apps/desktop/src/shell/`, bd-p1.11 + bd-p2.3) · **Design:** not designed — built from guidelines
@@ -130,7 +130,7 @@ Rules:
 
 - **The header is not in the focus graph**, except the Library's top line, which its spec defines. Up from the top row of content does nothing. Tabs switch only with LB/RB · Q/E · click; the mic strip opens only with Menu · M · click.
 - **Tabs don't wrap.** LB on the first tab and RB on the last do nothing.
-- **Back** pops the top overlay first. With no overlay: on Get songs or Settings → Library; on Library → nothing; on Get Ready → where it was opened from: the Library, or search with its query; on Results → Library (same as *Back to library*). No exit by Back; quitting is the window's close button. In Settings, Back goes from a row to the sections first ([Settings spec](doc-27%20-%20Settings-Screen-Spec.md)).
+- **Back** pops the top overlay first. With no overlay: on Settings or Library → the main menu; on Get songs → Library; on the main menu → nothing (it is the root); on Get Ready → where it was opened from: the Library, or search with its query; on Results → Library (same as *Back to library*). No exit by Back; quitting is the main menu's Quit button or the window's close button. In Settings, Back goes from a row to the sections first ([Settings spec](doc-27%20-%20Settings-Screen-Spec.md)).
 - While an overlay is open, LB/RB/Q/E and the screen's shortcuts go to the overlay, never to the screen underneath.
 
 **Hint bar per route** (the screen specs refine their own rows; this is the frame's default):
@@ -196,7 +196,7 @@ The header shows mics, never people. 1, 2 and 4 mics: full-size dots. 8 mics: 8 
 
 1. **LB/RB in Settings** always switch top-level tabs. Settings sections are a list in the left column, reached with Left; `SideNav` no longer takes LB/RB (its note in [Design System](../design/doc-6%20-%20Design-System.md) changes in bd-p2.3).
 2. **Menu in Mic check closes it**, so Menu toggles the overlay.
-3. **The Library has no tabs:** LB/RB switch its shelves, and Settings is reached from its gear (decided in its spec, 2026-11-04). LB/RB in Settings still switch to the Library.
+3. **The Library has no tabs:** LB/RB switch its shelves, and Settings is reached from the main menu (since 2026-11-21; before that from the Library's gear). LB/RB in Settings still switch to the Library.
 4. **Players and the Downloads tray with the pad:** Players opens from Settings › Players and from the singer picker; the tray from the Get songs tab. The Phase 3 and 5 specs confirm the details.
 
 ## Open questions

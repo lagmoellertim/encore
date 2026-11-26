@@ -207,10 +207,10 @@ Mics are physical input channels numbered 1, 2, ... and owned by Rust (`apps/des
 ### 6.7 Shell state machine & navigation
 
 - **State machine (`apps/desktop/src/shell/`):**
-  - Routes: Tabs (`library`, `get-songs` [hidden until Phase 3], `settings`), `get-ready(songId)`, `sing(setup)`, and `results(resultId)`.
+  - Routes: `main-menu` (the launch screen), Tabs (`library`, `get-songs` [hidden until Phase 3], `settings`), `get-ready(songId)`, `sing(setup)`, and `results(resultId)`.
   - Overlays: LIFO stack (`search`, `mic-check`, `players`, `downloads`), plus auto-dismissing floating toasts.
   - Invalid transitions are impossible by type (`ValidTransition<From>`).
-  - Back navigation contract: Back on a tab other than Library -> Library; Back on Library -> does nothing; Back on `get-ready` -> where it was opened from (Library, or search with its query); Back on `results` -> Library; Back always pops the top overlay first.
+  - Back navigation contract: Back on Settings or Library -> `main-menu`; Back on Get songs -> Library; Back on `main-menu` -> does nothing (it is the root; Quit is its button); Back on `get-ready` -> where it was opened from (Library, or search with its query); Back on `results` -> Library; Back always pops the top overlay first.
 - **Stage and the song stage:**
   - Every route renders inside the Encore `<Stage>` (`shell/NewStageRouter.tsx`), the toasts too.
   - `library`, `get-ready` and `sing` render on one song stage (`components/song-stage/SongStageScreen.tsx`): the card glides between Library and Get Ready, and Start flies it into Sing. The stage only reads the route; transitions and Back are the state machine's.

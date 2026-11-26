@@ -73,7 +73,7 @@ What sets it apart from the players it replaces:
 - Same behaviour on all three operating systems. Only platform conventions differ (Cmd vs Ctrl, the controller's own labels).
 - Nothing is reachable by mouse only. Every action has exactly one pad button; no holds, combos or stick clicks.
 - No fixed "Player 1 / Player 2" in code, copy or layout. Colour belongs to the mic, the name to the player, and a mic's number is shown with its colour.
-- No in-app Quit: the window's close button quits. Back from the Library does nothing.
+- The app opens on the main menu, which has a Quit button; the window's close button quits too. Back from the main menu does nothing; Back from the Library goes to the main menu.
 - Every screen remembers focus, scroll position and filters.
 - A silent or weak singer is never shamed: no penalty messages, no word for a weak line.
 

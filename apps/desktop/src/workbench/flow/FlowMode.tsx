@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom';
 import { INITIAL_SHELL_STATE, shellReducer } from '../../shell/stateMachine';
 import type { AnyTransition, ShellAction, ShellState } from '../../shell/types';
+import { RouteTransition } from '../../shell/RouteTransition';
 import { Frame } from '../Frame';
 import { frameSize, type GlobalOptions } from '../globalOptions';
 import type { ConfirmButtonSetting } from '../../input/types';
@@ -42,6 +43,8 @@ function initialShell(address: FlowAddress, world: World): ShellState {
   switch (address.screen) {
     case 'search':
       return { ...INITIAL_SHELL_STATE, overlays: ['search'] };
+    case 'library':
+      return { ...INITIAL_SHELL_STATE, route: { screen: 'library' } };
     case 'settings':
       return { ...INITIAL_SHELL_STATE, route: { screen: 'settings' } };
     case 'get-ready': {
@@ -60,6 +63,7 @@ function initialShell(address: FlowAddress, world: World): ShellState {
  */
 export function stepsTo(target: FlowScreenKey, world: World): ShellAction[] | null {
   const navigate = (transition: AnyTransition): ShellAction => ({ type: 'NAVIGATE', transition });
+  if (target === 'main-menu') return [navigate({ type: 'SWITCH_TAB', tab: 'main-menu' })];
   if (target === 'library') return [];
   if (target === 'settings') return [navigate({ type: 'SWITCH_TAB', tab: 'settings' })];
   if (target === 'search') return [{ type: 'PUSH_OVERLAY', overlay: 'search' }];
@@ -131,15 +135,20 @@ export function FlowMode({ address, globals, barMiddle, onRestart, onConfirmButt
   }, [shell, globals]);
 
   const size = frameSize(globals.window);
-  const routeScreen = FLOW_SCREENS[shell.route.screen];
   const overlay = shell.overlays[shell.overlays.length - 1];
   // Only Search is a flow overlay so far; other overlays of the app come with their screens.
 
-  // The route's screen and the overlay are separate children, so the route stays mounted while an overlay is open.
-  const routeNode: ReactNode = routeScreen ? (
-    routeScreen.render(world, nav, shell)
-  ) : (
-    <Unconnected name={LABEL[shell.route.screen]} onBack={() => nav.back()} />
+  // The route's screen and the overlay are separate children, so the route stays mounted while an overlay is open. The move
+  // between the main menu and a screen is the app's own (RouteTransition).
+  const routeNode: ReactNode = (
+    <RouteTransition
+      route={shell.route}
+      reduceMotion={reduceMotion}
+      render={(r) => {
+        const screen = FLOW_SCREENS[r.screen];
+        return screen ? screen.render(world, nav, { ...shell, route: r }) : <Unconnected name={LABEL[r.screen]} onBack={() => nav.back()} />;
+      }}
+    />
   );
   let overlayNode: ReactNode = null;
   if (overlay) {

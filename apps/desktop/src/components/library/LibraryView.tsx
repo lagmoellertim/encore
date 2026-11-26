@@ -14,14 +14,14 @@ import './library.css';
 /*
  * The Library View (doc-24), in Encore's language (2026-11-14). It draws from props and reports through callbacks;
  * it never loads data, calls IPC, opens a tab or plays audio. The shelves of covers on the left, the focused song's
- * card on the right in its colour, search built in (it replaced the Search overlay), and Settings on Menu.
+ * card on the right in its colour, search built in (it replaced the Search overlay), and Get songs on Menu.
  *
  * The songs are paged: `totalSongs` tiles, `songMap` holds the ones loaded so far, and the shelf reports which
  * indices it draws (`onVisibleChange`) so the container loads them. Focus is an index; the container moves it with
  * `focusRequest` (after a load or a search pick) and keeps it with `onFocusChange`.
  *
  * Input: the app's actions. A sings, X favorites, Y searches, B leaves search, LB RB change shelf, View cycles the
- * sort, LT RT jump a letter on the A–Z sorts, the random button picks a song, Menu opens Settings. On the keyboard
+ * sort, LT RT jump a letter on the A–Z sorts, the random button picks a song, Menu opens Get songs. On the keyboard
  * search is a text field to type in; on a pad an on-screen letter grid.
  */
 
@@ -79,8 +79,9 @@ export interface LibraryViewCallbacks {
   onRandom: (currentSongId: string | null) => Promise<number | null>;
   /** Kept for the earlier overlay; search opens inside the View. */
   onOpenSearch?: () => void;
-  onOpenSettings: () => void;
   onOpenGetSongs?: () => void;
+  /** Back on the shelves: to the main menu. Closing the search comes first. */
+  onBack?: () => void;
   /** The search query changed: the container answers with `searchResults`. */
   onSearch?: (query: string) => void;
   /** The song the card shows (the focused search result, or the grid's song), or null for an empty card. The container previews and loads its lane and difficulty. */
@@ -262,7 +263,7 @@ export function LibraryView(props: LibraryViewProps) {
     },
     input
   );
-  useAction('back', () => mode !== 'shelf' && setMode('shelf'), input);
+  useAction('back', () => (mode !== 'shelf' ? setMode('shelf') : props.onBack?.()), input);
   useAction(
     'secondary',
     () => {
@@ -309,7 +310,7 @@ export function LibraryView(props: LibraryViewProps) {
     },
     input
   );
-  useAction('menu', () => (props.onOpenGetSongs ? props.onOpenGetSongs() : props.onOpenSettings()), input);
+  useAction('menu', () => (props.onOpenGetSongs?.()), input);
   useAction('jumpPrev', () => mode === 'shelf' && jumpLetter(-1), input);
   useAction('jumpNext', () => mode === 'shelf' && jumpLetter(1), input);
 
@@ -357,10 +358,6 @@ export function LibraryView(props: LibraryViewProps) {
           <Icon name="download" size={22} />
           Get songs
           <Glyph action="menu" kind="small-box" />
-        </button>
-        <button type="button" className="enc-btn enc-pill-btn encl-settings" aria-label="Settings" onClick={props.onOpenSettings}>
-          <Icon name="gear" size={22} />
-          Settings
         </button>
       </div>
     </header>
@@ -463,6 +460,7 @@ export function LibraryView(props: LibraryViewProps) {
         {singTarget ? <Hint action="confirm" label="Sing" main /> : null}
         {favoriteTarget ? <Hint action="secondary" label="Favorite" /> : null}
         {mode === 'shelf' ? <Hint action="search" label="Search" /> : <Hint action="back" label="Close search" />}
+        {mode === 'shelf' && props.onBack ? <Hint action="back" label="Main menu" /> : null}
       </div>
       <div>
         <Hint action={['prev', 'next']} label="Shelves" />
