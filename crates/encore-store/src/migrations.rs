@@ -4,15 +4,27 @@ use rusqlite::Connection;
 pub const MIGRATIONS: &[(i32, &str)] = &[
     (1, include_str!("../migrations/0001_init.sql")),
     (2, include_str!("../migrations/0002_device_latencies.sql")),
-    (3, include_str!("../migrations/0003_library_screen_fields.sql")),
-    (4, include_str!("../migrations/0004_device_latencies_calibrated.sql")),
+    (
+        3,
+        include_str!("../migrations/0003_library_screen_fields.sql"),
+    ),
+    (
+        4,
+        include_str!("../migrations/0004_device_latencies_calibrated.sql"),
+    ),
     (5, include_str!("../migrations/0005_get_ready_data.sql")),
     (6, include_str!("../migrations/0006_plugins.sql")),
     (7, include_str!("../migrations/0007_song_sources.sql")),
     (8, include_str!("../migrations/0008_stems.sql")),
     (9, include_str!("../migrations/0009_stems_files.sql")),
-    (10, include_str!("../migrations/0010_stem_provider_speeds.sql")),
-    (11, include_str!("../migrations/0011_preview_start_recompute.sql")),
+    (
+        10,
+        include_str!("../migrations/0010_stem_provider_speeds.sql"),
+    ),
+    (
+        11,
+        include_str!("../migrations/0011_preview_start_recompute.sql"),
+    ),
 ];
 
 /// Get current database user_version.
@@ -88,7 +100,8 @@ mod tests {
             let tx = conn.transaction().unwrap();
             tx.execute_batch(sql).unwrap();
             tx.commit().unwrap();
-            conn.execute(&format!("PRAGMA user_version = {version};"), []).unwrap();
+            conn.execute(&format!("PRAGMA user_version = {version};"), [])
+                .unwrap();
         }
         assert_eq!(get_user_version(&conn).unwrap(), 8);
 
@@ -113,7 +126,10 @@ mod tests {
             .unwrap()
             .map(|c| c.unwrap())
             .collect();
-        assert!(columns.iter().any(|c| c == "provider_speeds"), "columns: {columns:?}");
+        assert!(
+            columns.iter().any(|c| c == "provider_speeds"),
+            "columns: {columns:?}"
+        );
 
         let (by, bytes, vocals, inst): (Option<String>, i64, Option<String>, Option<String>) = conn
             .query_row(

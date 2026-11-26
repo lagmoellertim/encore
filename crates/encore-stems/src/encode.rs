@@ -50,9 +50,7 @@ pub fn encode_ogg<S: AsRef<[f32]>>(samples: &[S; 2], rate: u32, path: &Path) -> 
         offset = end;
     }
 
-    let mut writer = encoder
-        .finish()
-        .map_err(|e| Error::Encode(e.to_string()))?;
+    let mut writer = encoder.finish().map_err(|e| Error::Encode(e.to_string()))?;
     writer.flush()?;
     Ok(())
 }
@@ -77,7 +75,11 @@ mod tests {
         encode_ogg(&[left, right], rate, &path).unwrap();
 
         let bytes = std::fs::read(&path).unwrap();
-        assert!(bytes.len() > 1024, "encoded Ogg unexpectedly small: {}", bytes.len());
+        assert!(
+            bytes.len() > 1024,
+            "encoded Ogg unexpectedly small: {}",
+            bytes.len()
+        );
         assert_eq!(&bytes[..4], b"OggS");
     }
 }

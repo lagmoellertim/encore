@@ -1,6 +1,4 @@
-use encore_store::{
-    LibraryQueryArgs, SongPrefsRecord, SongRecord, SongStatus, Store,
-};
+use encore_store::{LibraryQueryArgs, SongPrefsRecord, SongRecord, SongStatus, Store};
 
 fn slice_utf16(s: &str, start: usize, end: usize) -> String {
     let utf16: Vec<u16> = s.encode_utf16().collect();
@@ -65,39 +63,104 @@ fn test_search_all_acceptance_criteria() {
     // s1: Dancing Queen by ABBA
     let s1 = make_song("s1", "Dancing Queen", "ABBA", SongStatus::Ok, None, None);
     store.insert_song(&s1).unwrap();
-    store.index_song_fts(&s1.id, &s1.title, &s1.artist, "Friday night and the lights are low").unwrap();
+    store
+        .index_song_fts(
+            &s1.id,
+            &s1.title,
+            &s1.artist,
+            "Friday night and the lights are low",
+        )
+        .unwrap();
 
     // s2: Déjà Vu by Beyoncé
     let s2 = make_song("s2", "Déjà Vu", "Beyoncé", SongStatus::Ok, None, None);
     store.insert_song(&s2).unwrap();
-    store.index_song_fts(&s2.id, &s2.title, &s2.artist, "Bass high hat 808").unwrap();
+    store
+        .index_song_fts(&s2.id, &s2.title, &s2.artist, "Bass high hat 808")
+        .unwrap();
 
     // s3: Don't Stop Me Now by Queen
-    let s3 = make_song("s3", "Don't Stop Me Now", "Queen", SongStatus::Ok, None, None);
+    let s3 = make_song(
+        "s3",
+        "Don't Stop Me Now",
+        "Queen",
+        SongStatus::Ok,
+        None,
+        None,
+    );
     store.insert_song(&s3).unwrap();
-    store.index_song_fts(&s3.id, &s3.title, &s3.artist, "Tonight I'm gonna have myself a real good time").unwrap();
+    store
+        .index_song_fts(
+            &s3.id,
+            &s3.title,
+            &s3.artist,
+            "Tonight I'm gonna have myself a real good time",
+        )
+        .unwrap();
 
     // s4: Bohemian Rhapsody by Queen
-    let s4 = make_song("s4", "Bohemian Rhapsody", "Queen", SongStatus::Ok, None, None);
+    let s4 = make_song(
+        "s4",
+        "Bohemian Rhapsody",
+        "Queen",
+        SongStatus::Ok,
+        None,
+        None,
+    );
     store.insert_song(&s4).unwrap();
-    store.index_song_fts(&s4.id, &s4.title, &s4.artist, "Scaramouche Scaramouche will you do the Fandango").unwrap();
+    store
+        .index_song_fts(
+            &s4.id,
+            &s4.title,
+            &s4.artist,
+            "Scaramouche Scaramouche will you do the Fandango",
+        )
+        .unwrap();
 
     // s5: Broken Track by Queen (broken song with broken_reason)
-    let s5 = make_song("s5", "Broken Track", "Queen", SongStatus::Ok, Some("Audio file unreadable"), None);
+    let s5 = make_song(
+        "s5",
+        "Broken Track",
+        "Queen",
+        SongStatus::Ok,
+        Some("Audio file unreadable"),
+        None,
+    );
     store.insert_song(&s5).unwrap();
 
     // s6: Dancing Queen (Duplicate) by ABBA (duplicate of s1)
-    let s6 = make_song("s6", "Dancing Queen (Dupe)", "ABBA", SongStatus::Duplicate, None, Some("s1"));
+    let s6 = make_song(
+        "s6",
+        "Dancing Queen (Dupe)",
+        "ABBA",
+        SongStatus::Duplicate,
+        None,
+        Some("s1"),
+    );
     store.insert_song(&s6).unwrap();
 
     // s7: Missing Track by ABBA
-    let s7 = make_song("s7", "Missing Song", "ABBA", SongStatus::Missing, None, None);
+    let s7 = make_song(
+        "s7",
+        "Missing Song",
+        "ABBA",
+        SongStatus::Missing,
+        None,
+        None,
+    );
     store.insert_song(&s7).unwrap();
 
     // s8: Waterloo by ABBA (more plays than s1)
     let s8 = make_song("s8", "Waterloo", "ABBA", SongStatus::Ok, None, None);
     store.insert_song(&s8).unwrap();
-    store.index_song_fts(&s8.id, &s8.title, &s8.artist, "My my at Waterloo Napoleon did surrender").unwrap();
+    store
+        .index_song_fts(
+            &s8.id,
+            &s8.title,
+            &s8.artist,
+            "My my at Waterloo Napoleon did surrender",
+        )
+        .unwrap();
 
     store
         .upsert_song_prefs(&SongPrefsRecord {
@@ -134,7 +197,10 @@ fn test_search_all_acceptance_criteria() {
     assert_eq!(q_bey.songs[0].id, "s2");
     assert!(!q_bey.songs[0].artist_matches.is_empty());
     let r_bey = q_bey.songs[0].artist_matches[0];
-    assert_eq!(slice_utf16(&q_bey.songs[0].artist, r_bey.0, r_bey.1), "Beyoncé");
+    assert_eq!(
+        slice_utf16(&q_bey.songs[0].artist, r_bey.0, r_bey.1),
+        "Beyoncé"
+    );
 
     let q_eja = store
         .library_query(&LibraryQueryArgs {
@@ -163,7 +229,10 @@ fn test_search_all_acceptance_criteria() {
     assert_eq!(q_dont.total, 1);
     assert_eq!(q_dont.songs[0].id, "s3");
     let r_dont = q_dont.songs[0].title_matches[0];
-    assert_eq!(slice_utf16(&q_dont.songs[0].title, r_dont.0, r_dont.1), "Don't");
+    assert_eq!(
+        slice_utf16(&q_dont.songs[0].title, r_dont.0, r_dont.1),
+        "Don't"
+    );
 
     // --- Criterion 3: typos allowed per query word are 0 under 4 letters, 1 for 4 to 7, 2 for 8 or more,
     // neighbor swap counts as one; 'abbba' finds ABBA and 'bohemain' finds Bohemian Rhapsody, while 'qen' finds no typo match for Queen

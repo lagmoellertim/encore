@@ -43,9 +43,14 @@ pub struct VoiceRing {
 impl VoiceRing {
     /// Creates a ring holding `capacity_frames` stereo frames. All storage is allocated here.
     pub fn new(capacity_frames: usize) -> Self {
-        assert!(capacity_frames > 0, "a voice ring needs room for at least one frame");
+        assert!(
+            capacity_frames > 0,
+            "a voice ring needs room for at least one frame"
+        );
         Self {
-            samples: (0..capacity_frames * 2).map(|_| AtomicU32::new(0)).collect(),
+            samples: (0..capacity_frames * 2)
+                .map(|_| AtomicU32::new(0))
+                .collect(),
             capacity: capacity_frames,
             written: AtomicUsize::new(0),
             read: AtomicUsize::new(0),
@@ -202,8 +207,8 @@ impl DriftResampler {
             self.crossfade.set_target(1.0, self.fade_frames);
         }
         let error = ring.fill() as f64 - self.target_fill;
-        self.integral =
-            (self.integral + error * frames as f64).clamp(-self.integral_limit, self.integral_limit);
+        self.integral = (self.integral + error * frames as f64)
+            .clamp(-self.integral_limit, self.integral_limit);
         self.correction = (self.kp * error + self.ki * self.integral)
             .clamp(-MAX_DRIFT_CORRECTION, MAX_DRIFT_CORRECTION);
 
@@ -273,7 +278,8 @@ impl DriftResampler {
     fn set_gate(&mut self, open: bool) {
         if open != self.gate_open {
             self.gate_open = open;
-            self.gate.set_target(if open { 1.0 } else { 0.0 }, self.fade_frames);
+            self.gate
+                .set_target(if open { 1.0 } else { 0.0 }, self.fade_frames);
         }
     }
 }
@@ -303,7 +309,11 @@ mod tests {
 
     impl Mic {
         fn new(drift: f64) -> Self {
-            Self { next: 0, acc: 0.0, drift }
+            Self {
+                next: 0,
+                acc: 0.0,
+                drift,
+            }
         }
 
         /// Pushes the frames the mic makes while the output makes `block` frames.
@@ -336,7 +346,10 @@ mod tests {
             }
         }
         // One block, plus the one frame a whole-frame mic feed can add between two measurements.
-        assert!(worst <= BLOCK as f64 + 1.0, "drift {drift}: fill strayed {worst} frames from target");
+        assert!(
+            worst <= BLOCK as f64 + 1.0,
+            "drift {drift}: fill strayed {worst} frames from target"
+        );
         assert!(
             (rs.ratio() - 1.0 - drift).abs() < 2e-6,
             "drift {drift}: ratio {} does not track the mic",
@@ -366,7 +379,11 @@ mod tests {
             mic.feed(&ring, BLOCK);
             rs.pull(&ring, &mut out);
         }
-        assert!((rs.ratio() - 1.0).abs() < 1e-6, "ratio {} after settling", rs.ratio());
+        assert!(
+            (rs.ratio() - 1.0).abs() < 1e-6,
+            "ratio {} after settling",
+            rs.ratio()
+        );
     }
 
     fn click_check(drift: f64) {
@@ -385,8 +402,14 @@ mod tests {
         // full range allowed on top of the mic's drift.
         let ideal = TAU * 1000.0 * 0.5 / SR as f64 * (1.0 + MAX_DRIFT_CORRECTION);
         let steps = &left[SR as usize / 2..];
-        let worst = steps.windows(2).map(|w| (w[1] - w[0]).abs() as f64).fold(0.0, f64::max);
-        assert!(worst <= 1.05 * ideal, "drift {drift}: step {worst} exceeds the sine's own {ideal}");
+        let worst = steps
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs() as f64)
+            .fold(0.0, f64::max);
+        assert!(
+            worst <= 1.05 * ideal,
+            "drift {drift}: step {worst} exceeds the sine's own {ideal}"
+        );
     }
 
     #[test]
@@ -412,7 +435,10 @@ mod tests {
         // The ring is dry: the output fades out, and is exactly silent after 2 ms (96 frames) plus
         // the frames the Hermite window still holds.
         rs.pull(&ring, &mut out);
-        assert!(out[2 * 98..].iter().all(|&s| s == 0.0), "output not silent 2 ms into underrun");
+        assert!(
+            out[2 * 98..].iter().all(|&s| s == 0.0),
+            "output not silent 2 ms into underrun"
+        );
 
         ring.push(&dc(4096));
         rs.pull(&ring, &mut out);
@@ -445,7 +471,11 @@ mod tests {
         assert_eq!(ring.dropped_frames(), 0);
         let mut drop_next = dropped_from;
         let _ = push_tone(&ring, 1024, &mut drop_next);
-        assert_eq!(ring.dropped_frames(), 1024, "overflow should drop the excess");
+        assert_eq!(
+            ring.dropped_frames(),
+            1024,
+            "overflow should drop the excess"
+        );
 
         // Output resumes after the gap, pulling and pushing in blocks so the ring stays full.
         let mut out = vec![0f32; 2 * BLOCK];
@@ -457,7 +487,10 @@ mod tests {
         }
         // Without the crossfade the seam is a jump of about 0.9 (tone(1023) to tone(2048)). With it,
         // the largest step is the sine's own plus a fraction of the crossfade.
-        let worst = left[256..].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        let worst = left[256..]
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0f32, f32::max);
         assert!(worst < 0.1, "seam step {worst} is a click");
     }
 }
@@ -476,7 +509,11 @@ mod catch_up_tests {
         let target = 512;
         let mut rs = DriftResampler::new(SR, SR, target);
         let mut out = vec![0.0f32; 512];
-        let block = |n: usize| -> Vec<f32> { (0..n).flat_map(|i| [(i as f32 * 0.01).sin() * 0.5; 2]).collect() };
+        let block = |n: usize| -> Vec<f32> {
+            (0..n)
+                .flat_map(|i| [(i as f32 * 0.01).sin() * 0.5; 2])
+                .collect()
+        };
 
         // Normal running, centred on the target.
         for _ in 0..40 {

@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tempfile::tempdir;
 
-use encore_store::{SongRecord, SongStatus, Store};
 use encore_plugins::{PluginHost, PluginPaths, SourceManager, StoreCover};
+use encore_store::{SongRecord, SongStatus, Store};
 
 fn create_test_zip(zip_path: &Path, entries: &[(&str, &[u8])]) {
     let file = fs::File::create(zip_path).expect("create zip file");
@@ -15,7 +15,8 @@ fn create_test_zip(zip_path: &Path, entries: &[(&str, &[u8])]) {
         .compression_method(zip::CompressionMethod::Deflated);
 
     for (name, content) in entries {
-        zip.start_file(*name, options).expect("start zip file entry");
+        zip.start_file(*name, options)
+            .expect("start zip file entry");
         zip.write_all(content).expect("write zip file entry");
     }
     zip.finish().expect("finish zip file");
@@ -95,38 +96,72 @@ async fn test_fake_source_newest_pagination_query_and_versions() {
     // Install and enable fake-source plugin
     let zip_path = temp.path().join("fake_source.zip");
     package_fake_source(&zip_path, "fake-source", "Fake Source", 0, "ready");
-    host.install_zip(&zip_path).await.expect("install fake-source");
-    host.set_enabled("fake-source", true).await.expect("enable fake-source");
+    host.install_zip(&zip_path)
+        .await
+        .expect("install fake-source");
+    host.set_enabled("fake-source", true)
+        .await
+        .expect("enable fake-source");
 
     // Acceptance criterion 1:
     // With the fake source ready, search(sort: newest) returns its newest 30 with a next cursor;
     // the next page continues without repeats.
     let page1 = source_mgr
-        .search(None, Some("newest"), None, Some(30), None::<fn(Vec<StoreCover>)>)
+        .search(
+            None,
+            Some("newest"),
+            None,
+            Some(30),
+            None::<fn(Vec<StoreCover>)>,
+        )
         .await
         .expect("search page 1");
 
     assert_eq!(page1.songs.len(), 30, "first page must return 30 songs");
     assert!(page1.more, "first page must indicate more items available");
-    assert!(page1.next_cursor.is_some(), "first page must have a next cursor");
+    assert!(
+        page1.next_cursor.is_some(),
+        "first page must have a next cursor"
+    );
 
     let cursor = page1.next_cursor.as_deref().unwrap();
     let page2 = source_mgr
-        .search(None, Some("newest"), Some(cursor), Some(30), None::<fn(Vec<StoreCover>)>)
+        .search(
+            None,
+            Some("newest"),
+            Some(cursor),
+            Some(30),
+            None::<fn(Vec<StoreCover>)>,
+        )
         .await
         .expect("search page 2");
 
-    assert_eq!(page2.songs.len(), 9, "second page returns remaining songs (39 grouped songs out of 40 uploads)");
+    assert_eq!(
+        page2.songs.len(),
+        9,
+        "second page returns remaining songs (39 grouped songs out of 40 uploads)"
+    );
     assert!(!page2.more, "second page must indicate no more items");
-    assert!(page2.next_cursor.is_none(), "second page must have no next cursor");
+    assert!(
+        page2.next_cursor.is_none(),
+        "second page must have no next cursor"
+    );
 
     // Check no repeats across page 1 and page 2
     let mut seen_keys = std::collections::HashSet::new();
     for s in &page1.songs {
-        assert!(seen_keys.insert(s.key.clone()), "duplicate song key in page 1: {}", s.key);
+        assert!(
+            seen_keys.insert(s.key.clone()),
+            "duplicate song key in page 1: {}",
+            s.key
+        );
     }
     for s in &page2.songs {
-        assert!(seen_keys.insert(s.key.clone()), "repeat song key in page 2: {}", s.key);
+        assert!(
+            seen_keys.insert(s.key.clone()),
+            "repeat song key in page 2: {}",
+            s.key
+        );
     }
 
     // Acceptance criterion 2:
@@ -138,13 +173,20 @@ async fn test_fake_source_newest_pagination_query_and_versions() {
         .expect("search queen");
 
     assert!(!queen_res.songs.is_empty(), "must find queen songs");
-    let bohemian = queen_res.songs.iter().find(|s| s.title == "Bohemian Rhapsody" && s.artist == "Queen");
+    let bohemian = queen_res
+        .songs
+        .iter()
+        .find(|s| s.title == "Bohemian Rhapsody" && s.artist == "Queen");
     assert!(bohemian.is_some(), "must find Bohemian Rhapsody by Queen");
 
     // Acceptance criterion 3:
     // Two uploads of one song on one source come back as one row with two versions, best-rated first.
     let bohemian_song = bohemian.unwrap();
-    assert_eq!(bohemian_song.versions.len(), 2, "must group two uploads into one row with two versions");
+    assert_eq!(
+        bohemian_song.versions.len(),
+        2,
+        "must group two uploads into one row with two versions"
+    );
     assert_eq!(bohemian_song.versions[0].result_id, "fake-queen-1");
     assert_eq!(bohemian_song.versions[0].rating, Some(0.95));
     assert_eq!(bohemian_song.versions[1].result_id, "fake-queen-2");
@@ -157,12 +199,29 @@ async fn test_fake_source_newest_pagination_query_and_versions() {
     // Verify not-ready source is never asked
     // Install a second source that reports not ready
     let unready_zip = temp.path().join("unready.zip");
-    package_fake_source(&unready_zip, "unready-source", "Unready Source", 0, "not_ready");
-    host.install_zip(&unready_zip).await.expect("install unready");
-    host.set_enabled("unready-source", true).await.expect("enable unready");
+    package_fake_source(
+        &unready_zip,
+        "unready-source",
+        "Unready Source",
+        0,
+        "not_ready",
+    );
+    host.install_zip(&unready_zip)
+        .await
+        .expect("install unready");
+    host.set_enabled("unready-source", true)
+        .await
+        .expect("enable unready");
 
     // Trigger process start so readiness is loaded from initialize response
-    let _ = host.request("unready-source", "search", serde_json::json!({"limit": 1}), None).await;
+    let _ = host
+        .request(
+            "unready-source",
+            "search",
+            serde_json::json!({"limit": 1}),
+            None,
+        )
+        .await;
 
     let ready_list = source_mgr.ready_sources();
     assert!(
@@ -243,7 +302,11 @@ async fn test_in_library_matching() {
         .await
         .expect("search queen");
 
-    let bohemian = search_res.songs.iter().find(|s| s.title == "Bohemian Rhapsody").expect("found bohemian");
+    let bohemian = search_res
+        .songs
+        .iter()
+        .find(|s| s.title == "Bohemian Rhapsody")
+        .expect("found bohemian");
     assert_eq!(
         bohemian.in_library,
         Some("lib-queen-song-123".to_string()),
@@ -252,13 +315,22 @@ async fn test_in_library_matching() {
 
     // Another song not in library
     let other_search = source_mgr
-        .search(Some("dancing"), None, None, None, None::<fn(Vec<StoreCover>)>)
+        .search(
+            Some("dancing"),
+            None,
+            None,
+            None,
+            None::<fn(Vec<StoreCover>)>,
+        )
         .await
         .expect("search abba");
-    let dancing_queen = other_search.songs.iter().find(|s| s.title == "Dancing Queen").expect("found dancing queen");
+    let dancing_queen = other_search
+        .songs
+        .iter()
+        .find(|s| s.title == "Dancing Queen")
+        .expect("found dancing queen");
     assert_eq!(
-        dancing_queen.in_library,
-        None,
+        dancing_queen.in_library, None,
         "song not in library must have inLibrary as None"
     );
 }
@@ -308,18 +380,30 @@ async fn test_cover_caching_and_color_callback() {
 
     // Wait for async cover processing
     let start_wait = Instant::now();
-    while delivered_covers.lock().unwrap().is_empty() && start_wait.elapsed() < Duration::from_secs(5) {
+    while delivered_covers.lock().unwrap().is_empty()
+        && start_wait.elapsed() < Duration::from_secs(5)
+    {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 
     let first_covers = delivered_covers.lock().unwrap().clone();
-    assert!(!first_covers.is_empty(), "covers must arrive through the callback");
+    assert!(
+        !first_covers.is_empty(),
+        "covers must arrive through the callback"
+    );
     for c in &first_covers {
-        assert!(c.color.starts_with('#'), "cover color must be hex format, got {}", c.color);
+        assert!(
+            c.color.starts_with('#'),
+            "cover color must be hex format, got {}",
+            c.color
+        );
     }
 
     let initial_fetch_count = source_mgr.covers().fetch_count();
-    assert!(initial_fetch_count > 0, "covers must have been fetched on first request");
+    assert!(
+        initial_fetch_count > 0,
+        "covers must have been fetched on first request"
+    );
 
     // Second request for the same page
     let delivered_second: Arc<Mutex<Vec<StoreCover>>> = Arc::new(Mutex::new(Vec::new()));
@@ -339,7 +423,9 @@ async fn test_cover_caching_and_color_callback() {
         .expect("search page 1 second time");
 
     let start_wait2 = Instant::now();
-    while delivered_second.lock().unwrap().is_empty() && start_wait2.elapsed() < Duration::from_secs(5) {
+    while delivered_second.lock().unwrap().is_empty()
+        && start_wait2.elapsed() < Duration::from_secs(5)
+    {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 
@@ -374,20 +460,30 @@ async fn test_slow_source_left_out_at_15s_timeout() {
     let zip1 = temp.path().join("fast.zip");
     package_fake_source(&zip1, "fake-fast", "Fast Source", 0, "ready");
     host.install_zip(&zip1).await.expect("install fast");
-    host.set_enabled("fake-fast", true).await.expect("enable fast");
+    host.set_enabled("fake-fast", true)
+        .await
+        .expect("enable fast");
 
     // Source 2: slow source (answers after 20 s delay)
     let zip2 = temp.path().join("slow.zip");
     package_fake_source(&zip2, "fake-slow", "Slow Source", 20000, "ready");
     host.install_zip(&zip2).await.expect("install slow");
-    host.set_enabled("fake-slow", true).await.expect("enable slow");
+    host.set_enabled("fake-slow", true)
+        .await
+        .expect("enable slow");
 
     // Acceptance criterion 5:
     // A second fake source that answers after 20 s is left out of that search,
     // and the first source's results still arrive at 15 s.
     let start = Instant::now();
     let res = source_mgr
-        .search(None, Some("newest"), None, Some(30), None::<fn(Vec<StoreCover>)>)
+        .search(
+            None,
+            Some("newest"),
+            None,
+            Some(30),
+            None::<fn(Vec<StoreCover>)>,
+        )
         .await
         .expect("search with slow source");
     let elapsed = start.elapsed();

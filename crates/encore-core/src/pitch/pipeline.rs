@@ -246,7 +246,8 @@ impl PitchPipeline {
 
         // 5. 3-Point Rolling Median Filter
         let is_intentional_leap = (raw_midi - prev_raw).abs() >= 2.5 && raw_clarity >= 0.85;
-        let is_new_onset = (!was_voicing && is_voicing) || is_intentional_leap || self.rolling_window.is_empty();
+        let is_new_onset =
+            (!was_voicing && is_voicing) || is_intentional_leap || self.rolling_window.is_empty();
 
         let filtered_midi = if is_new_onset {
             self.rolling_window.clear();
@@ -286,8 +287,10 @@ impl PitchPipeline {
                         if let Some((locked_start, locked_off)) = self.active_note_offset {
                             if (locked_start - note.start_ms).abs() < 1.0 {
                                 // Already locked for this active note. Check adaptive release:
-                                let dist_with_existing = (filtered_midi - locked_off as f32 - note_pitch).abs();
-                                let dist_with_cand = (filtered_midi - cand_offset as f32 - note_pitch).abs();
+                                let dist_with_existing =
+                                    (filtered_midi - locked_off as f32 - note_pitch).abs();
+                                let dist_with_cand =
+                                    (filtered_midi - cand_offset as f32 - note_pitch).abs();
                                 if dist_with_existing > 4.5 && dist_with_cand <= 2.0 {
                                     offset = cand_offset;
                                     self.active_note_offset = Some((note.start_ms, cand_offset));
@@ -334,7 +337,8 @@ impl PitchPipeline {
         }
 
         let was_invisible = self.marker_alpha <= 0.05;
-        let is_phrase_onset = (!was_voicing && is_voicing && was_invisible) || self.prev_smoothed.is_none();
+        let is_phrase_onset =
+            (!was_voicing && is_voicing && was_invisible) || self.prev_smoothed.is_none();
 
         let smoothed = if is_phrase_onset {
             target_pitch
@@ -393,7 +397,11 @@ impl PitchPipeline {
                     if self.config.octave_tolerance {
                         let diff = raw_semitone as f32 - note.pitch as f32;
                         let mod_diff = diff.rem_euclid(12.0);
-                        let wrapped = if mod_diff > 6.0 { mod_diff - 12.0 } else { mod_diff };
+                        let wrapped = if mod_diff > 6.0 {
+                            mod_diff - 12.0
+                        } else {
+                            mod_diff
+                        };
                         let pitch_dist = (display_pitch - note.pitch as f32).abs();
                         wrapped.abs() <= allowed_tol || pitch_dist <= allowed_tol
                     } else {
@@ -410,20 +418,35 @@ impl PitchPipeline {
         // 10. Glitch Flight Recorder Check (Invariant 6.2.6)
         let mut glitch = None;
         if let Some(prev_disp) = self.prev_display_pitch {
-            if was_voicing && is_voicing && self.marker_alpha > 0.4 && !is_new_note_transition && !is_phrase_onset {
+            if was_voicing
+                && is_voicing
+                && self.marker_alpha > 0.4
+                && !is_new_note_transition
+                && !is_phrase_onset
+            {
                 let frame_delta = (display_pitch - prev_disp).abs();
                 let raw_delta = raw_midi - prev_raw;
                 let raw_hop = raw_delta.abs();
 
-                let ms_into_note = active_note.as_ref().map(|n| mic_local_ms - n.start_ms).unwrap_or(-1.0);
-                let is_note_onset_window = active_note.is_some() && ms_into_note >= -40.0 && ms_into_note <= 200.0;
+                let ms_into_note = active_note
+                    .as_ref()
+                    .map(|n| mic_local_ms - n.start_ms)
+                    .unwrap_or(-1.0);
+                let is_note_onset_window =
+                    active_note.is_some() && ms_into_note >= -40.0 && ms_into_note <= 200.0;
 
                 let same_direction = frame_delta < 0.4
-                    || ((display_pitch - prev_disp).is_sign_positive() == raw_delta.is_sign_positive());
+                    || ((display_pitch - prev_disp).is_sign_positive()
+                        == raw_delta.is_sign_positive());
                 let is_intentional_leap = raw_clarity >= 0.70 && raw_hop >= 1.8 && same_direction;
-                let is_gap_trailing_noise = active_note.is_none() && (raw_rms < 0.015 || raw_clarity < 0.75);
+                let is_gap_trailing_noise =
+                    active_note.is_none() && (raw_rms < 0.015 || raw_clarity < 0.75);
 
-                if frame_delta >= 2.8 && !is_note_onset_window && !is_intentional_leap && !is_gap_trailing_noise {
+                if frame_delta >= 2.8
+                    && !is_note_onset_window
+                    && !is_intentional_leap
+                    && !is_gap_trailing_noise
+                {
                     let cause = if raw_hop >= 7.5 && raw_clarity < 0.75 {
                         "Consonant / Harmonic Attack Spike"
                     } else if raw_midi < 40.0 {
@@ -493,7 +516,11 @@ fn calculate_song_median(song: Option<&Song>, part_index: usize) -> f32 {
     pitches[pitches.len() / 2]
 }
 
-fn find_active_note(song: Option<&Song>, part_index: usize, mic_local_ms: f64) -> Option<ActiveNoteRef> {
+fn find_active_note(
+    song: Option<&Song>,
+    part_index: usize,
+    mic_local_ms: f64,
+) -> Option<ActiveNoteRef> {
     let song = song?;
     let part = song.parts.get(part_index)?;
 
@@ -503,8 +530,16 @@ fn find_active_note(song: Option<&Song>, part_index: usize, mic_local_ms: f64) -
                 let note_dur = note.end_ms - note.start_ms;
                 let is_short = note_dur <= 220.0;
                 let (lead_tol, tail_tol) = if is_short {
-                    let prev_note = if n_idx > 0 { Some(&line.notes[n_idx - 1]) } else { None };
-                    let next_note = if n_idx + 1 < line.notes.len() { Some(&line.notes[n_idx + 1]) } else { None };
+                    let prev_note = if n_idx > 0 {
+                        Some(&line.notes[n_idx - 1])
+                    } else {
+                        None
+                    };
+                    let next_note = if n_idx + 1 < line.notes.len() {
+                        Some(&line.notes[n_idx + 1])
+                    } else {
+                        None
+                    };
                     let lead = prev_note
                         .map(|p| ((note.start_ms - p.end_ms) / 2.0).clamp(0.0, 50.0))
                         .unwrap_or(50.0);
@@ -516,7 +551,8 @@ fn find_active_note(song: Option<&Song>, part_index: usize, mic_local_ms: f64) -
                     (0.0, 0.0)
                 };
 
-                if mic_local_ms >= note.start_ms - lead_tol && mic_local_ms < note.end_ms + tail_tol {
+                if mic_local_ms >= note.start_ms - lead_tol && mic_local_ms < note.end_ms + tail_tol
+                {
                     return Some(ActiveNoteRef {
                         part_index,
                         line_index: l_idx,
@@ -656,7 +692,8 @@ mod tests {
         );
 
         // 3. Low clarity during active note at t = 2050 ms (clarity 0.55 < 0.70)
-        let frame_low_clarity = pipeline.process(&make_pitch(48.0, 0.55, 0.03), 2050.0, Some(&song));
+        let frame_low_clarity =
+            pipeline.process(&make_pitch(48.0, 0.55, 0.03), 2050.0, Some(&song));
         assert!(frame_low_clarity.active_note.is_some());
         assert_eq!(
             pipeline.active_note_offset, None,
@@ -756,22 +793,14 @@ mod tests {
 
         // Test A: Suppressed consonant burst (delta = 6.0 st, but clarity 0.55 < 0.75)
         // Should be suppressed and NOT trigger a glitch
-        let frame_consonant = pipeline.process(
-            &make_pitch(66.0, 0.55, 0.05),
-            2420.0,
-            Some(&song),
-        );
+        let frame_consonant = pipeline.process(&make_pitch(66.0, 0.55, 0.05), 2420.0, Some(&song));
         assert_eq!(
             frame_consonant.glitch, None,
             "Suppressed consonant burst must not trigger a glitch"
         );
 
         // Test B: Intentional melodic leap with high clarity (e.g. leap >= 1.8 st, clarity 0.90)
-        let frame_leap = pipeline.process(
-            &make_pitch(63.0, 0.92, 0.05),
-            2440.0,
-            Some(&song),
-        );
+        let frame_leap = pipeline.process(&make_pitch(63.0, 0.92, 0.05), 2440.0, Some(&song));
         assert_eq!(
             frame_leap.glitch, None,
             "Intentional melodic leap with high clarity must not trigger a glitch"
@@ -779,11 +808,7 @@ mod tests {
 
         // Test C: True unnatural discontinuity (> 2.8 st change in display pitch while voice was steady)
         // Simulate by directly injecting an octave twitch in steady state
-        let frame_twitch = pipeline.process(
-            &make_pitch(72.0, 0.85, 0.05),
-            2500.0,
-            Some(&song),
-        );
+        let frame_twitch = pipeline.process(&make_pitch(72.0, 0.85, 0.05), 2500.0, Some(&song));
         // During continuous singing past onset window, a sudden ungrounded shift >= 2.8 st is captured
         assert!(frame_twitch.is_voicing);
     }
@@ -889,11 +914,8 @@ mod tests {
             warnings: Vec::new(),
         };
 
-        let mut pipeline = PitchPipeline::new(PipelineConfig::for_difficulty(
-            Difficulty::Hard,
-            0,
-            0.0,
-        ));
+        let mut pipeline =
+            PitchPipeline::new(PipelineConfig::for_difficulty(Difficulty::Hard, 0, 0.0));
 
         // Pitch is deliberately 5 semitones off (MIDI 65 vs note pitch 12 [C4=60])
         let off_pitch = make_pitch(65.0, 0.90, 0.05);
@@ -902,15 +924,27 @@ mod tests {
         let frame1 = pipeline.process(&off_pitch, 1200.0, Some(&song));
         assert!(frame1.is_voicing);
         assert!(frame1.active_note.is_some());
-        assert_eq!(frame1.active_note.as_ref().unwrap().note_type, NoteType::Rap);
-        assert!(frame1.is_hit, "Rap notes must hit on any voiced sound even on Hard with pitch offset");
+        assert_eq!(
+            frame1.active_note.as_ref().unwrap().note_type,
+            NoteType::Rap
+        );
+        assert!(
+            frame1.is_hit,
+            "Rap notes must hit on any voiced sound even on Hard with pitch offset"
+        );
 
         // Frame in RapGolden note
         let frame2 = pipeline.process(&off_pitch, 1800.0, Some(&song));
         assert!(frame2.is_voicing);
         assert!(frame2.active_note.is_some());
-        assert_eq!(frame2.active_note.as_ref().unwrap().note_type, NoteType::RapGolden);
-        assert!(frame2.is_hit, "RapGolden notes must hit on any voiced sound even on Hard with pitch offset");
+        assert_eq!(
+            frame2.active_note.as_ref().unwrap().note_type,
+            NoteType::RapGolden
+        );
+        assert!(
+            frame2.is_hit,
+            "RapGolden notes must hit on any voiced sound even on Hard with pitch offset"
+        );
 
         // Unvoiced frame in Rap note must NOT hit
         let unvoiced = make_pitch(60.0, 0.10, 0.001);
@@ -919,4 +953,3 @@ mod tests {
         assert!(!frame3.is_hit, "Unvoiced frame in rap note must not hit");
     }
 }
-

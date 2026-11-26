@@ -105,7 +105,10 @@ fn make_score_test_chart() -> Song {
     }
 }
 
-fn run_pipeline_for_difficulty(wav_path: &PathBuf, difficulty: Difficulty) -> (u32, encore_core::scoring::ScoreStats) {
+fn run_pipeline_for_difficulty(
+    wav_path: &PathBuf,
+    difficulty: Difficulty,
+) -> (u32, encore_core::scoring::ScoreStats) {
     let (samples, sample_rate, _channels) =
         read_audio_file(wav_path).expect("Failed to read score offline fixture WAV");
 

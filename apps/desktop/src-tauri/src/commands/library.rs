@@ -71,8 +71,13 @@ pub fn execute_library_scan(
     .emit(app);
 
     let now = chrono::Utc::now().timestamp();
-    let rescan_res = execute_rescan(&state.store, &scanned_files, now, parse_song_file_for_rescan)
-        .map_err(|e| AppError::internal(e.to_string()))?;
+    let rescan_res = execute_rescan(
+        &state.store,
+        &scanned_files,
+        now,
+        parse_song_file_for_rescan,
+    )
+    .map_err(|e| AppError::internal(e.to_string()))?;
 
     let found = (rescan_res.unchanged + rescan_res.edited_in_place + rescan_res.new_songs) as u32;
     let _ = (LibraryScanProgressEvent {
@@ -189,11 +194,7 @@ pub fn library_song(
 
 #[tauri::command]
 #[specta::specta]
-pub fn favorite_set(
-    state: State<'_, AppState>,
-    song_id: String,
-    on: bool,
-) -> Result<(), AppError> {
+pub fn favorite_set(state: State<'_, AppState>, song_id: String, on: bool) -> Result<(), AppError> {
     state
         .store
         .favorite_set(&song_id, on)
@@ -210,9 +211,7 @@ pub async fn open_folder_dialog(app: tauri::AppHandle) -> Result<Option<String>,
     app.dialog().file().pick_folder(move |p| {
         let _ = tx.send(p);
     });
-    let folder = rx
-        .await
-        .map_err(|e| AppError::internal(e.to_string()))?;
+    let folder = rx.await.map_err(|e| AppError::internal(e.to_string()))?;
     Ok(folder.map(|p| p.to_string()))
 }
 
@@ -281,7 +280,8 @@ pub fn add_library_folder(
     let canon_path = std::fs::canonicalize(&path).ok();
     let is_duplicate = existing_folders.iter().any(|f| {
         let f_norm = f.path.trim_end_matches(['/', '\\']);
-        f_norm == norm_path || (canon_path.is_some() && std::fs::canonicalize(&f.path).ok() == canon_path)
+        f_norm == norm_path
+            || (canon_path.is_some() && std::fs::canonicalize(&f.path).ok() == canon_path)
     });
 
     if is_duplicate {
@@ -358,8 +358,8 @@ pub fn scan_library(
 #[tauri::command(async)]
 #[specta::specta]
 pub fn load_song_file(file_path: String) -> Result<Song, AppError> {
-    let (song, _) = encore_core::ultrastar::import(&file_path)
-        .map_err(|e| AppError::parse(e.to_string()))?;
+    let (song, _) =
+        encore_core::ultrastar::import(&file_path).map_err(|e| AppError::parse(e.to_string()))?;
     Ok(song)
 }
 
@@ -368,8 +368,8 @@ pub fn load_song_file(file_path: String) -> Result<Song, AppError> {
 #[tauri::command(async)]
 #[specta::specta]
 pub fn song_difficulty(file_path: String) -> Result<u8, AppError> {
-    let (song, _) = encore_core::ultrastar::import(&file_path)
-        .map_err(|e| AppError::parse(e.to_string()))?;
+    let (song, _) =
+        encore_core::ultrastar::import(&file_path).map_err(|e| AppError::parse(e.to_string()))?;
     Ok(encore_core::song_difficulty(&song))
 }
 

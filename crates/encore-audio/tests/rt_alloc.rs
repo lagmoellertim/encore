@@ -3,7 +3,9 @@
 //! A counting allocator records heap allocations, and frees of more than 1 MB, made on the test
 //! thread while it renders, as the audio callback would.
 
-use encore_audio::{open_audio_streams_from_raw, AudioEngine, RawSongAudio, SongSession, StreamingAudio};
+use encore_audio::{
+    open_audio_streams_from_raw, AudioEngine, RawSongAudio, SongSession, StreamingAudio,
+};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -90,13 +92,21 @@ fn callback_never_allocates_or_frees_audio() {
         // Warm-up buffer: first-use setup (ramps, scratch space) may allocate once.
         render(&engine, 10.0);
 
-        let raw = RawSongAudio { sample_rate: SR, backing: Arc::new(sine(440.0, 6.0)), vocals: None };
+        let raw = RawSongAudio {
+            sample_rate: SR,
+            backing: Arc::new(sine(440.0, 6.0)),
+            vocals: None,
+        };
         let (b, v) = open_audio_streams_from_raw(&raw, 0, 0.0);
         let first = Arc::new(SongSession::new(b, v, 0.5, 0.0));
         wait_finished(&first);
         first.play();
         engine.attach_song(Arc::clone(&first));
-        assert_eq!(render(&engine, 300.0), (0, 0), "round {round}: steady playback");
+        assert_eq!(
+            render(&engine, 300.0),
+            (0, 0),
+            "round {round}: steady playback"
+        );
 
         // Key change: the mixer ends up holding the only reference to the old key's audio.
         let (b, v) = open_audio_streams_from_raw(&raw, 3, first.get_position_ms());
@@ -104,7 +114,11 @@ fn callback_never_allocates_or_frees_audio() {
         wait_finished(&retuned);
         drop(first);
         engine.attach_song(Arc::clone(&retuned));
-        assert_eq!(render(&engine, 300.0), (0, 0), "round {round}: key-change crossfade");
+        assert_eq!(
+            render(&engine, 300.0),
+            (0, 0),
+            "round {round}: key-change crossfade"
+        );
 
         // Song switch, then stop.
         let other = Arc::new(SongSession::new(stream(sine(330.0, 3.0)), None, 0.5, 0.0));
@@ -150,7 +164,11 @@ fn mic_allocations(channels: usize, chunk_frames: usize, target_channel: u32) ->
     ALLOCS.with(|a| a.set(0));
     for chunk in interleaved[chunk_len..].chunks(chunk_len) {
         RENDERING.with(|r| r.set(true));
-        voiced += processor.process_block(chunk).iter().filter(|h| h.is_some()).count();
+        voiced += processor
+            .process_block(chunk)
+            .iter()
+            .filter(|h| h.is_some())
+            .count();
         RENDERING.with(|r| r.set(false));
         // The pitch sender is drained on the test thread between callbacks, outside the counted region.
         while pitch_rx.try_recv().is_ok() {}
@@ -163,8 +181,14 @@ fn mic_callback_with_pitch_never_allocates() {
     for &chunk_frames in &[128usize, 256, 512] {
         for &(channels, target) in &[(1usize, 0u32), (4, 0), (4, 2)] {
             let (allocs, voiced) = mic_allocations(channels, chunk_frames, target);
-            assert!(voiced > 0, "{channels}ch target {target}, {chunk_frames} frames: no voiced pitch results");
-            assert_eq!(allocs, 0, "{channels}ch target {target}, {chunk_frames} frames, pitch on");
+            assert!(
+                voiced > 0,
+                "{channels}ch target {target}, {chunk_frames} frames: no voiced pitch results"
+            );
+            assert_eq!(
+                allocs, 0,
+                "{channels}ch target {target}, {chunk_frames} frames, pitch on"
+            );
         }
     }
 }
@@ -181,10 +205,17 @@ fn voice_bus_with_eight_slots_never_allocates() {
     for _ in 0..8 {
         let ring = Arc::new(VoiceRing::new(16_384));
         ring.push(&sine(440.0, 0.25));
-        assert!(engine.attach_voice(Arc::clone(&ring), SR, 1024).is_some(), "slot");
+        assert!(
+            engine.attach_voice(Arc::clone(&ring), SR, 1024).is_some(),
+            "slot"
+        );
         rings.push(ring);
     }
-    assert_eq!(render(&engine, 100.0), (0, 0), "eight voice slots rendering");
+    assert_eq!(
+        render(&engine, 100.0),
+        (0, 0),
+        "eight voice slots rendering"
+    );
     for slot in 0..4 {
         engine.detach_voice(slot);
     }
@@ -244,7 +275,10 @@ fn voice_send_stage_and_pitch_handoff_never_allocate() {
 
     for &(channels, target) in &[(1usize, 0u32), (2, 1), (3, 0)] {
         let mono = sine(220.0, 1.0);
-        let samples: Vec<f32> = mono.chunks_exact(2).flat_map(|f| std::iter::repeat(f[0]).take(channels)).collect();
+        let samples: Vec<f32> = mono
+            .chunks_exact(2)
+            .flat_map(|f| std::iter::repeat(f[0]).take(channels))
+            .collect();
         let ring = Arc::new(VoiceRing::new(VOICE_RING_CAPACITY));
         let mut stage = VoiceSendStage::new(
             SR,
@@ -279,6 +313,10 @@ fn voice_send_stage_and_pitch_handoff_never_allocate() {
             }
             while ring.pop().is_some() {}
         }
-        assert_eq!(ALLOCS.with(|a| a.get()), 0, "{channels} channels: voice send stage + hand-off allocated");
+        assert_eq!(
+            ALLOCS.with(|a| a.get()),
+            0,
+            "{channels} channels: voice send stage + hand-off allocated"
+        );
     }
 }

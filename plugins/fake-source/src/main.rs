@@ -1,8 +1,8 @@
+use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
-use serde_json::{json, Value};
 
 const COVER_PNG: &[u8] = include_bytes!("../cover.png");
 
@@ -84,47 +84,270 @@ fn build_catalog(plugin_dir: &Option<PathBuf>) -> Vec<SongData> {
     let mut songs = Vec::with_capacity(42);
 
     let artists_and_titles = [
-        ("ABBA", "Dancing Queen", Some("Pop"), Some(1976), Some(0.92), Some(48000)),
-        ("ABBA", "Waterloo", Some("Pop"), Some(1974), Some(0.88), Some(32000)),
-        ("Michael Jackson", "Billie Jean", Some("Pop"), Some(1982), Some(0.96), Some(75000)),
-        ("Michael Jackson", "Beat It", Some("Rock"), Some(1982), Some(0.90), Some(51000)),
-        ("The Beatles", "Hey Jude", Some("Rock"), Some(1968), Some(0.94), Some(62000)),
-        ("The Beatles", "Let It Be", Some("Rock"), Some(1970), Some(0.91), Some(44000)),
-        ("Elton John", "Rocket Man", Some("Rock"), Some(1972), Some(0.89), Some(38000)),
-        ("Elton John", "Your Song", Some("Pop"), Some(1970), Some(0.87), Some(31000)),
-        ("David Bowie", "Heroes", Some("Rock"), Some(1977), Some(0.93), Some(49000)),
-        ("David Bowie", "Starman", Some("Rock"), Some(1972), Some(0.86), Some(29000)),
-        ("Madonna", "Like a Prayer", Some("Pop"), Some(1989), Some(0.85), Some(35000)),
-        ("Madonna", "Material Girl", Some("Pop"), Some(1984), Some(0.82), Some(27000)),
-        ("Prince", "Purple Rain", Some("Rock"), Some(1984), Some(0.95), Some(58000)),
-        ("Prince", "1999", Some("Pop"), Some(1982), Some(0.84), Some(26000)),
-        ("Fleetwood Mac", "Dreams", Some("Rock"), Some(1977), Some(0.91), Some(47000)),
-        ("Fleetwood Mac", "Go Your Own Way", Some("Rock"), Some(1977), Some(0.89), Some(41000)),
-        ("Stevie Wonder", "Superstition", Some("Funk"), Some(1972), Some(0.93), Some(52000)),
-        ("Stevie Wonder", "Sir Duke", Some("Funk"), Some(1976), Some(0.88), Some(33000)),
-        ("A-ha", "Take On Me", Some("Synthpop"), Some(1985), Some(0.94), Some(67000)),
-        ("Bon Jovi", "Livin' on a Prayer", Some("Rock"), Some(1986), Some(0.92), Some(61000)),
-        ("Toto", "Africa", Some("Rock"), Some(1982), Some(0.93), Some(59000)),
-        ("Cyndi Lauper", "Girls Just Want to Have Fun", Some("Pop"), Some(1983), Some(0.88), Some(39000)),
-        ("Whitney Houston", "I Wanna Dance with Somebody", Some("Pop"), Some(1987), Some(0.92), Some(54000)),
-        ("Wham!", "Wake Me Up Before You Go-Go", Some("Pop"), Some(1984), Some(0.87), Some(36000)),
-        ("Rick Astley", "Never Gonna Give You Up", Some("Pop"), Some(1987), Some(0.95), Some(88000)),
-        ("The Police", "Every Breath You Take", Some("Rock"), Some(1983), Some(0.90), Some(49000)),
-        ("U2", "With or Without You", Some("Rock"), Some(1987), Some(0.89), Some(43000)),
-        ("Guns N' Roses", "Sweet Child O' Mine", Some("Rock"), Some(1987), Some(0.93), Some(65000)),
-        ("Nirvana", "Smells Like Teen Spirit", Some("Grunge"), Some(1991), Some(0.96), Some(78000)),
-        ("Oasis", "Wonderwall", Some("Britpop"), Some(1995), Some(0.91), Some(53000)),
+        (
+            "ABBA",
+            "Dancing Queen",
+            Some("Pop"),
+            Some(1976),
+            Some(0.92),
+            Some(48000),
+        ),
+        (
+            "ABBA",
+            "Waterloo",
+            Some("Pop"),
+            Some(1974),
+            Some(0.88),
+            Some(32000),
+        ),
+        (
+            "Michael Jackson",
+            "Billie Jean",
+            Some("Pop"),
+            Some(1982),
+            Some(0.96),
+            Some(75000),
+        ),
+        (
+            "Michael Jackson",
+            "Beat It",
+            Some("Rock"),
+            Some(1982),
+            Some(0.90),
+            Some(51000),
+        ),
+        (
+            "The Beatles",
+            "Hey Jude",
+            Some("Rock"),
+            Some(1968),
+            Some(0.94),
+            Some(62000),
+        ),
+        (
+            "The Beatles",
+            "Let It Be",
+            Some("Rock"),
+            Some(1970),
+            Some(0.91),
+            Some(44000),
+        ),
+        (
+            "Elton John",
+            "Rocket Man",
+            Some("Rock"),
+            Some(1972),
+            Some(0.89),
+            Some(38000),
+        ),
+        (
+            "Elton John",
+            "Your Song",
+            Some("Pop"),
+            Some(1970),
+            Some(0.87),
+            Some(31000),
+        ),
+        (
+            "David Bowie",
+            "Heroes",
+            Some("Rock"),
+            Some(1977),
+            Some(0.93),
+            Some(49000),
+        ),
+        (
+            "David Bowie",
+            "Starman",
+            Some("Rock"),
+            Some(1972),
+            Some(0.86),
+            Some(29000),
+        ),
+        (
+            "Madonna",
+            "Like a Prayer",
+            Some("Pop"),
+            Some(1989),
+            Some(0.85),
+            Some(35000),
+        ),
+        (
+            "Madonna",
+            "Material Girl",
+            Some("Pop"),
+            Some(1984),
+            Some(0.82),
+            Some(27000),
+        ),
+        (
+            "Prince",
+            "Purple Rain",
+            Some("Rock"),
+            Some(1984),
+            Some(0.95),
+            Some(58000),
+        ),
+        (
+            "Prince",
+            "1999",
+            Some("Pop"),
+            Some(1982),
+            Some(0.84),
+            Some(26000),
+        ),
+        (
+            "Fleetwood Mac",
+            "Dreams",
+            Some("Rock"),
+            Some(1977),
+            Some(0.91),
+            Some(47000),
+        ),
+        (
+            "Fleetwood Mac",
+            "Go Your Own Way",
+            Some("Rock"),
+            Some(1977),
+            Some(0.89),
+            Some(41000),
+        ),
+        (
+            "Stevie Wonder",
+            "Superstition",
+            Some("Funk"),
+            Some(1972),
+            Some(0.93),
+            Some(52000),
+        ),
+        (
+            "Stevie Wonder",
+            "Sir Duke",
+            Some("Funk"),
+            Some(1976),
+            Some(0.88),
+            Some(33000),
+        ),
+        (
+            "A-ha",
+            "Take On Me",
+            Some("Synthpop"),
+            Some(1985),
+            Some(0.94),
+            Some(67000),
+        ),
+        (
+            "Bon Jovi",
+            "Livin' on a Prayer",
+            Some("Rock"),
+            Some(1986),
+            Some(0.92),
+            Some(61000),
+        ),
+        (
+            "Toto",
+            "Africa",
+            Some("Rock"),
+            Some(1982),
+            Some(0.93),
+            Some(59000),
+        ),
+        (
+            "Cyndi Lauper",
+            "Girls Just Want to Have Fun",
+            Some("Pop"),
+            Some(1983),
+            Some(0.88),
+            Some(39000),
+        ),
+        (
+            "Whitney Houston",
+            "I Wanna Dance with Somebody",
+            Some("Pop"),
+            Some(1987),
+            Some(0.92),
+            Some(54000),
+        ),
+        (
+            "Wham!",
+            "Wake Me Up Before You Go-Go",
+            Some("Pop"),
+            Some(1984),
+            Some(0.87),
+            Some(36000),
+        ),
+        (
+            "Rick Astley",
+            "Never Gonna Give You Up",
+            Some("Pop"),
+            Some(1987),
+            Some(0.95),
+            Some(88000),
+        ),
+        (
+            "The Police",
+            "Every Breath You Take",
+            Some("Rock"),
+            Some(1983),
+            Some(0.90),
+            Some(49000),
+        ),
+        (
+            "U2",
+            "With or Without You",
+            Some("Rock"),
+            Some(1987),
+            Some(0.89),
+            Some(43000),
+        ),
+        (
+            "Guns N' Roses",
+            "Sweet Child O' Mine",
+            Some("Rock"),
+            Some(1987),
+            Some(0.93),
+            Some(65000),
+        ),
+        (
+            "Nirvana",
+            "Smells Like Teen Spirit",
+            Some("Grunge"),
+            Some(1991),
+            Some(0.96),
+            Some(78000),
+        ),
+        (
+            "Oasis",
+            "Wonderwall",
+            Some("Britpop"),
+            Some(1995),
+            Some(0.91),
+            Some(53000),
+        ),
     ];
 
-    for (idx, (artist, title, genre, year, rating, views)) in artists_and_titles.iter().enumerate() {
+    for (idx, (artist, title, genre, year, rating, views)) in artists_and_titles.iter().enumerate()
+    {
         let i = idx + 1;
         let day = 45 - idx;
-        let day_str = if day < 10 { format!("0{day}") } else { format!("{day}") };
+        let day_str = if day < 10 {
+            format!("0{day}")
+        } else {
+            format!("{day}")
+        };
         let has_cover = i % 4 != 0;
         let has_preview = i % 3 != 0;
         let has_golden = if i % 2 == 0 { Some(true) } else { None };
-        let edition = if i % 5 == 0 { Some(format!("SingStar Vol {i}")) } else { None };
-        let creator = if i % 3 == 0 { Some(format!("Creator{i}")) } else { None };
+        let edition = if i % 5 == 0 {
+            Some(format!("SingStar Vol {i}"))
+        } else {
+            None
+        };
+        let creator = if i % 3 == 0 {
+            Some(format!("Creator{i}"))
+        } else {
+            None
+        };
 
         songs.push(SongData {
             id: format!("fake-{i}"),
@@ -139,7 +362,11 @@ fn build_catalog(plugin_dir: &Option<PathBuf>) -> Vec<SongData> {
             creator,
             rating: *rating,
             views: *views,
-            preview: if has_preview { sample_url.clone() } else { None },
+            preview: if has_preview {
+                sample_url.clone()
+            } else {
+                None
+            },
             duet: if i % 7 == 0 { Some(true) } else { None },
             duration_ms: Some(210000 + (i as u64 * 3000)),
             has_video: Some(i % 2 != 0),
@@ -189,25 +416,93 @@ fn build_catalog(plugin_dir: &Option<PathBuf>) -> Vec<SongData> {
     });
 
     let extra_songs = [
-        ("R.E.M.", "Losing My Religion", Some("Rock"), Some(1991), Some(0.89), Some(42000)),
-        ("Red Hot Chili Peppers", "Under the Bridge", Some("Rock"), Some(1991), Some(0.90), Some(46000)),
-        ("Radiohead", "Creep", Some("Alternative"), Some(1992), Some(0.92), Some(57000)),
-        ("The Cranberries", "Zombie", Some("Rock"), Some(1994), Some(0.93), Some(63000)),
-        ("No Doubt", "Don't Speak", Some("Pop Rock"), Some(1995), Some(0.88), Some(38000)),
-        ("Alanis Morissette", "Ironic", Some("Alternative"), Some(1995), Some(0.87), Some(34000)),
-        ("Green Day", "Basket Case", Some("Punk Rock"), Some(1994), Some(0.90), Some(47000)),
-        ("Blink-182", "All the Small Things", Some("Pop Punk"), Some(1999), Some(0.89), Some(45000)),
+        (
+            "R.E.M.",
+            "Losing My Religion",
+            Some("Rock"),
+            Some(1991),
+            Some(0.89),
+            Some(42000),
+        ),
+        (
+            "Red Hot Chili Peppers",
+            "Under the Bridge",
+            Some("Rock"),
+            Some(1991),
+            Some(0.90),
+            Some(46000),
+        ),
+        (
+            "Radiohead",
+            "Creep",
+            Some("Alternative"),
+            Some(1992),
+            Some(0.92),
+            Some(57000),
+        ),
+        (
+            "The Cranberries",
+            "Zombie",
+            Some("Rock"),
+            Some(1994),
+            Some(0.93),
+            Some(63000),
+        ),
+        (
+            "No Doubt",
+            "Don't Speak",
+            Some("Pop Rock"),
+            Some(1995),
+            Some(0.88),
+            Some(38000),
+        ),
+        (
+            "Alanis Morissette",
+            "Ironic",
+            Some("Alternative"),
+            Some(1995),
+            Some(0.87),
+            Some(34000),
+        ),
+        (
+            "Green Day",
+            "Basket Case",
+            Some("Punk Rock"),
+            Some(1994),
+            Some(0.90),
+            Some(47000),
+        ),
+        (
+            "Blink-182",
+            "All the Small Things",
+            Some("Pop Punk"),
+            Some(1999),
+            Some(0.89),
+            Some(45000),
+        ),
     ];
 
     for (idx, (artist, title, genre, year, rating, views)) in extra_songs.iter().enumerate() {
         let i = idx + 33;
         let day = 10 - idx;
-        let day_str = if day < 10 { format!("0{day}") } else { format!("{day}") };
+        let day_str = if day < 10 {
+            format!("0{day}")
+        } else {
+            format!("{day}")
+        };
         let has_cover = i % 4 != 0;
         let has_preview = i % 3 != 0;
         let has_golden = if i % 2 == 0 { Some(true) } else { None };
-        let edition = if i % 5 == 0 { Some(format!("SingStar Vol {i}")) } else { None };
-        let creator = if i % 3 == 0 { Some(format!("Creator{i}")) } else { None };
+        let edition = if i % 5 == 0 {
+            Some(format!("SingStar Vol {i}"))
+        } else {
+            None
+        };
+        let creator = if i % 3 == 0 {
+            Some(format!("Creator{i}"))
+        } else {
+            None
+        };
 
         songs.push(SongData {
             id: format!("fake-{i}"),
@@ -222,7 +517,11 @@ fn build_catalog(plugin_dir: &Option<PathBuf>) -> Vec<SongData> {
             creator,
             rating: *rating,
             views: *views,
-            preview: if has_preview { sample_url.clone() } else { None },
+            preview: if has_preview {
+                sample_url.clone()
+            } else {
+                None
+            },
             duet: if i % 7 == 0 { Some(true) } else { None },
             duration_ms: Some(210000 + (i as u64 * 3000)),
             has_video: Some(i % 2 != 0),
@@ -239,20 +538,48 @@ fn song_to_json(s: &SongData) -> Value {
         "title": s.title,
         "artist": s.artist,
     });
-    if let Some(c) = &s.cover { obj["cover"] = json!(c); }
-    if let Some(g) = &s.genre { obj["genre"] = json!(g); }
-    if let Some(y) = s.year { obj["year"] = json!(y); }
-    if let Some(e) = &s.edition { obj["edition"] = json!(e); }
-    if let Some(gn) = s.golden_notes { obj["goldenNotes"] = json!(gn); }
-    if let Some(l) = &s.languages { obj["languages"] = json!(l); }
-    if let Some(cr) = &s.creator { obj["creator"] = json!(cr); }
-    if let Some(r) = s.rating { obj["rating"] = json!(r); }
-    if let Some(v) = s.views { obj["views"] = json!(v); }
-    if let Some(p) = &s.preview { obj["preview"] = json!(p); }
-    if let Some(d) = s.duet { obj["duet"] = json!(d); }
-    if let Some(dur) = s.duration_ms { obj["durationMs"] = json!(dur); }
-    if let Some(hv) = s.has_video { obj["hasVideo"] = json!(hv); }
-    if let Some(at) = &s.added_at { obj["addedAt"] = json!(at); }
+    if let Some(c) = &s.cover {
+        obj["cover"] = json!(c);
+    }
+    if let Some(g) = &s.genre {
+        obj["genre"] = json!(g);
+    }
+    if let Some(y) = s.year {
+        obj["year"] = json!(y);
+    }
+    if let Some(e) = &s.edition {
+        obj["edition"] = json!(e);
+    }
+    if let Some(gn) = s.golden_notes {
+        obj["goldenNotes"] = json!(gn);
+    }
+    if let Some(l) = &s.languages {
+        obj["languages"] = json!(l);
+    }
+    if let Some(cr) = &s.creator {
+        obj["creator"] = json!(cr);
+    }
+    if let Some(r) = s.rating {
+        obj["rating"] = json!(r);
+    }
+    if let Some(v) = s.views {
+        obj["views"] = json!(v);
+    }
+    if let Some(p) = &s.preview {
+        obj["preview"] = json!(p);
+    }
+    if let Some(d) = s.duet {
+        obj["duet"] = json!(d);
+    }
+    if let Some(dur) = s.duration_ms {
+        obj["durationMs"] = json!(dur);
+    }
+    if let Some(hv) = s.has_video {
+        obj["hasVideo"] = json!(hv);
+    }
+    if let Some(at) = &s.added_at {
+        obj["addedAt"] = json!(at);
+    }
     obj
 }
 
@@ -315,7 +642,10 @@ fn main() {
                     stored_options = opts.clone();
                 }
 
-                let sim = stored_options.get("simulate_readiness").and_then(|v| v.as_str()).unwrap_or("ready");
+                let sim = stored_options
+                    .get("simulate_readiness")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("ready");
                 let readiness = if sim == "not_ready" {
                     Some(json!({
                         "ready": false,
@@ -399,16 +729,20 @@ fn main() {
                 send_json(&stdout, &notif2);
 
                 if let Some(id) = id {
-                    send_json(&stdout, &json!({
-                        "jsonrpc": "2.0",
-                        "id": id,
-                        "result": null
-                    }));
+                    send_json(
+                        &stdout,
+                        &json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": null
+                        }),
+                    );
                 }
             }
             "search" => {
                 // Check delay_search_ms option
-                let delay_ms = stored_options.get("delay_search_ms")
+                let delay_ms = stored_options
+                    .get("delay_search_ms")
                     .and_then(|v| {
                         if let Some(n) = v.as_u64() {
                             Some(n)
@@ -444,9 +778,13 @@ fn main() {
                 // Filter by query if present
                 let mut filtered: Vec<SongData> = if let Some(q) = query {
                     let q_lower = q.to_lowercase();
-                    all_songs.into_iter().filter(|s| {
-                        s.title.to_lowercase().contains(&q_lower) || s.artist.to_lowercase().contains(&q_lower)
-                    }).collect()
+                    all_songs
+                        .into_iter()
+                        .filter(|s| {
+                            s.title.to_lowercase().contains(&q_lower)
+                                || s.artist.to_lowercase().contains(&q_lower)
+                        })
+                        .collect()
                 } else {
                     all_songs
                 };
@@ -478,7 +816,9 @@ fn main() {
                 }
 
                 let total = filtered.len();
-                let start = cursor_str.and_then(|c| c.parse::<usize>().ok()).unwrap_or(0);
+                let start = cursor_str
+                    .and_then(|c| c.parse::<usize>().ok())
+                    .unwrap_or(0);
 
                 let slice: Vec<Value> = if start < total {
                     let end = (start + limit).min(total);
@@ -501,11 +841,14 @@ fn main() {
                     if let Some(nc) = next_cursor {
                         res_obj["nextCursor"] = json!(nc);
                     }
-                    send_json(&stdout, &json!({
-                        "jsonrpc": "2.0",
-                        "id": id,
-                        "result": res_obj
-                    }));
+                    send_json(
+                        &stdout,
+                        &json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": res_obj
+                        }),
+                    );
                 }
             }
             "download" => {
@@ -528,19 +871,25 @@ fn main() {
 
                     if result_id.contains("fail:notes") {
                         if let Some(req_id) = &id {
-                            send_json(&stdout, &json!({
-                                "jsonrpc": "2.0",
-                                "method": "download/progress",
-                                "params": {
-                                    "requestId": req_id,
-                                    "step": { "id": "notes", "name": "Notes" }
-                                }
-                            }));
-                            send_json(&stdout, &json!({
-                                "jsonrpc": "2.0",
-                                "id": req_id,
-                                "error": { "code": 1, "message": "Failed to download notes" }
-                            }));
+                            send_json(
+                                &stdout,
+                                &json!({
+                                    "jsonrpc": "2.0",
+                                    "method": "download/progress",
+                                    "params": {
+                                        "requestId": req_id,
+                                        "step": { "id": "notes", "name": "Notes" }
+                                    }
+                                }),
+                            );
+                            send_json(
+                                &stdout,
+                                &json!({
+                                    "jsonrpc": "2.0",
+                                    "id": req_id,
+                                    "error": { "code": 1, "message": "Failed to download notes" }
+                                }),
+                            );
                         }
                         return;
                     }
@@ -558,30 +907,64 @@ fn main() {
                         // Opt-in: progress every 0.5 s for 3 s, then the normal finish. Outlives a short request timeout.
                         if let Some(req_id) = &id {
                             for _ in 0..6 {
-                                send_json(&stdout, &json!({
-                                    "jsonrpc": "2.0",
-                                    "method": "download/progress",
-                                    "params": {
-                                        "requestId": req_id,
-                                        "step": { "id": "video", "name": "Video" },
-                                        "fraction": 0.5
-                                    }
-                                }));
+                                send_json(
+                                    &stdout,
+                                    &json!({
+                                        "jsonrpc": "2.0",
+                                        "method": "download/progress",
+                                        "params": {
+                                            "requestId": req_id,
+                                            "step": { "id": "video", "name": "Video" },
+                                            "fraction": 0.5
+                                        }
+                                    }),
+                                );
                                 std::thread::sleep(Duration::from_millis(500));
                             }
                         }
                     } else if result_id.contains("slow") {
                         if let Some(req_id) = &id {
-                            send_json(&stdout, &json!({
+                            send_json(
+                                &stdout,
+                                &json!({
+                                    "jsonrpc": "2.0",
+                                    "method": "download/progress",
+                                    "params": {
+                                        "requestId": req_id,
+                                        "step": { "id": "notes", "name": "Notes" }
+                                    }
+                                }),
+                            );
+                            std::thread::sleep(Duration::from_millis(50));
+                            send_json(
+                                &stdout,
+                                &json!({
+                                    "jsonrpc": "2.0",
+                                    "method": "download/progress",
+                                    "params": {
+                                        "requestId": req_id,
+                                        "step": { "id": "audio", "name": "Audio" },
+                                        "fraction": 0.5
+                                    }
+                                }),
+                            );
+                            std::thread::sleep(Duration::from_millis(50));
+                        }
+                    } else if let Some(req_id) = &id {
+                        send_json(
+                            &stdout,
+                            &json!({
                                 "jsonrpc": "2.0",
                                 "method": "download/progress",
                                 "params": {
                                     "requestId": req_id,
                                     "step": { "id": "notes", "name": "Notes" }
                                 }
-                            }));
-                            std::thread::sleep(Duration::from_millis(50));
-                            send_json(&stdout, &json!({
+                            }),
+                        );
+                        send_json(
+                            &stdout,
+                            &json!({
                                 "jsonrpc": "2.0",
                                 "method": "download/progress",
                                 "params": {
@@ -589,36 +972,20 @@ fn main() {
                                     "step": { "id": "audio", "name": "Audio" },
                                     "fraction": 0.5
                                 }
-                            }));
-                            std::thread::sleep(Duration::from_millis(50));
-                        }
-                    } else if let Some(req_id) = &id {
-                        send_json(&stdout, &json!({
-                            "jsonrpc": "2.0",
-                            "method": "download/progress",
-                            "params": {
-                                "requestId": req_id,
-                                "step": { "id": "notes", "name": "Notes" }
-                            }
-                        }));
-                        send_json(&stdout, &json!({
-                            "jsonrpc": "2.0",
-                            "method": "download/progress",
-                            "params": {
-                                "requestId": req_id,
-                                "step": { "id": "audio", "name": "Audio" },
-                                "fraction": 0.5
-                            }
-                        }));
-                        send_json(&stdout, &json!({
-                            "jsonrpc": "2.0",
-                            "method": "download/progress",
-                            "params": {
-                                "requestId": req_id,
-                                "step": { "id": "video", "name": "Video" },
-                                "fraction": 1.0
-                            }
-                        }));
+                            }),
+                        );
+                        send_json(
+                            &stdout,
+                            &json!({
+                                "jsonrpc": "2.0",
+                                "method": "download/progress",
+                                "params": {
+                                    "requestId": req_id,
+                                    "step": { "id": "video", "name": "Video" },
+                                    "fraction": 1.0
+                                }
+                            }),
+                        );
                     }
 
                     let staging_path = PathBuf::from(staging_dir);
@@ -628,14 +995,20 @@ fn main() {
                     let cover_bytes = COVER_PNG;
 
                     let notes_filename = if result_id.contains("m4a") {
-                        let _ = std::fs::write(staging_path.join("audio.m4a"), b"dummy m4a content");
+                        let _ =
+                            std::fs::write(staging_path.join("audio.m4a"), b"dummy m4a content");
                         let txt = "#TITLE:M4A Song\n#ARTIST:Test Artist\n#AUDIO:audio.m4a\n#BPM:120\n: 0 4 60 Hello\nE\n";
                         let fname = "M4A Song.txt";
                         let _ = std::fs::write(staging_path.join(fname), txt);
                         fname.to_string()
-                    } else if result_id.contains("broken-video") || result_id.contains("broken_video") {
+                    } else if result_id.contains("broken-video")
+                        || result_id.contains("broken_video")
+                    {
                         let _ = std::fs::write(staging_path.join("audio.wav"), &wav_bytes);
-                        let _ = std::fs::write(staging_path.join("video.mp4"), b"not a valid video file");
+                        let _ = std::fs::write(
+                            staging_path.join("video.mp4"),
+                            b"not a valid video file",
+                        );
                         let _ = std::fs::write(staging_path.join("cover.png"), cover_bytes);
                         let txt = "#TITLE:Broken Video Song\n#ARTIST:Test Artist\n#AUDIO:audio.wav\n#VIDEO:video.mp4\n#COVER:cover.png\n#BPM:120\n: 0 4 60 Hello\nE\n";
                         let fname = "Broken Video Song.txt";
@@ -663,25 +1036,29 @@ fn main() {
                         fname.to_string()
                     } else {
                         let all_songs = build_catalog(&plugin_dir);
-                        let song = all_songs.into_iter().find(|s| s.id == result_id).unwrap_or(SongData {
-                            id: result_id.to_string(),
-                            title: "Dancing Queen".to_string(),
-                            artist: "ABBA".to_string(),
-                            cover: None,
-                            genre: None,
-                            year: Some(1976),
-                            edition: None,
-                            golden_notes: None,
-                            languages: None,
-                            creator: None,
-                            rating: Some(0.9),
-                            views: Some(1000),
-                            preview: None,
-                            duet: None,
-                            duration_ms: Some(180000),
-                            has_video: None,
-                            added_at: None,
-                        });
+                        let song =
+                            all_songs
+                                .into_iter()
+                                .find(|s| s.id == result_id)
+                                .unwrap_or(SongData {
+                                    id: result_id.to_string(),
+                                    title: "Dancing Queen".to_string(),
+                                    artist: "ABBA".to_string(),
+                                    cover: None,
+                                    genre: None,
+                                    year: Some(1976),
+                                    edition: None,
+                                    golden_notes: None,
+                                    languages: None,
+                                    creator: None,
+                                    rating: Some(0.9),
+                                    views: Some(1000),
+                                    preview: None,
+                                    duet: None,
+                                    duration_ms: Some(180000),
+                                    has_video: None,
+                                    added_at: None,
+                                });
 
                         let _ = std::fs::write(staging_path.join("audio.wav"), &wav_bytes);
                         let _ = std::fs::write(staging_path.join("cover.png"), cover_bytes);
@@ -695,11 +1072,14 @@ fn main() {
                     };
 
                     if let Some(id) = id {
-                        send_json(&stdout, &json!({
-                            "jsonrpc": "2.0",
-                            "id": id,
-                            "result": { "notes": notes_filename }
-                        }));
+                        send_json(
+                            &stdout,
+                            &json!({
+                                "jsonrpc": "2.0",
+                                "id": id,
+                                "result": { "notes": notes_filename }
+                            }),
+                        );
                     }
                 });
             }
@@ -708,46 +1088,58 @@ fn main() {
                     stored_options = opts.clone();
                 }
                 if let Some(id) = id {
-                    send_json(&stdout, &json!({
-                        "jsonrpc": "2.0",
-                        "id": id,
-                        "result": null
-                    }));
+                    send_json(
+                        &stdout,
+                        &json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": null
+                        }),
+                    );
                 }
             }
             "$/cancel" => {
                 let cancel_id = params.get("id").cloned();
                 if let Some(target_id) = cancel_id {
-                    send_json(&stdout, &json!({
-                        "jsonrpc": "2.0",
-                        "id": target_id,
-                        "error": {
-                            "code": -32800,
-                            "message": "Cancelled"
-                        }
-                    }));
+                    send_json(
+                        &stdout,
+                        &json!({
+                            "jsonrpc": "2.0",
+                            "id": target_id,
+                            "error": {
+                                "code": -32800,
+                                "message": "Cancelled"
+                            }
+                        }),
+                    );
                 }
             }
             "shutdown" => {
                 if let Some(id) = id {
-                    send_json(&stdout, &json!({
-                        "jsonrpc": "2.0",
-                        "id": id,
-                        "result": null
-                    }));
+                    send_json(
+                        &stdout,
+                        &json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": null
+                        }),
+                    );
                 }
                 break;
             }
             _ => {
                 if let Some(id) = id {
-                    send_json(&stdout, &json!({
-                        "jsonrpc": "2.0",
-                        "id": id,
-                        "error": {
-                            "code": -32601,
-                            "message": format!("Method not found: {method}")
-                        }
-                    }));
+                    send_json(
+                        &stdout,
+                        &json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "error": {
+                                "code": -32601,
+                                "message": format!("Method not found: {method}")
+                            }
+                        }),
+                    );
                 }
             }
         }

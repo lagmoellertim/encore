@@ -4,7 +4,9 @@ use tauri_specta::Event;
 
 use crate::error::AppError;
 use crate::state::AppState;
-use encore_plugins::{DownloadJob, SourceInfo, StoreCover, StoreSearchResult, StoreShelfData, StoreSong};
+use encore_plugins::{
+    DownloadJob, SourceInfo, StoreCover, StoreSearchResult, StoreShelfData, StoreSong,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "store_sources_changed")]
@@ -24,7 +26,9 @@ pub struct DownloadsChangedEvent {
     pub jobs: Vec<DownloadJob>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, tauri_specta::Event,
+)]
 #[serde(rename_all = "camelCase")]
 #[tauri_specta(event_name = "song_added")]
 pub struct SongAddedEvent {
@@ -229,44 +233,31 @@ pub async fn downloads_start(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn downloads_cancel(
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<bool, AppError> {
+pub async fn downloads_cancel(state: State<'_, AppState>, id: String) -> Result<bool, AppError> {
     Ok(state.download_manager.cancel(&id).await)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn downloads_retry(
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<bool, AppError> {
+pub async fn downloads_retry(state: State<'_, AppState>, id: String) -> Result<bool, AppError> {
     Ok(state.download_manager.retry(&id))
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn downloads_remove(
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<bool, AppError> {
+pub async fn downloads_remove(state: State<'_, AppState>, id: String) -> Result<bool, AppError> {
     Ok(state.download_manager.remove(&id))
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn downloads_clear_finished(
-    state: State<'_, AppState>,
-) -> Result<(), AppError> {
+pub async fn downloads_clear_finished(state: State<'_, AppState>) -> Result<(), AppError> {
     state.download_manager.clear_finished();
     Ok(())
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn downloads_list(
-    state: State<'_, AppState>,
-) -> Result<Vec<DownloadJob>, AppError> {
+pub async fn downloads_list(state: State<'_, AppState>) -> Result<Vec<DownloadJob>, AppError> {
     Ok(state.download_manager.list())
 }

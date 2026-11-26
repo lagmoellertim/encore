@@ -20,9 +20,7 @@ pub async fn settings_update(
     state: State<'_, AppState>,
     patch: SettingsPatch,
 ) -> Result<Settings, AppError> {
-    patch
-        .validate()
-        .map_err(AppError::invalid_argument)?;
+    patch.validate().map_err(AppError::invalid_argument)?;
 
     // Apply audio engine bus adjustments
     // Volumes are slider positions; the engine takes linear gains (see `volume_to_gain`).
@@ -34,10 +32,14 @@ pub async fn settings_update(
     if let Some(vol) = patch.music_volume {
         // The music bus only (songs and previews). Setting the master as well squared the music
         // level during a song, turned UI sounds down with it, and undid a muted run (ENCORE_MUTE).
-        state.audio_engine.set_music_gain(encore_audio::volume_to_gain(vol));
+        state
+            .audio_engine
+            .set_music_gain(encore_audio::volume_to_gain(vol));
     }
     if let Some(vol) = patch.voice_volume {
-        state.audio_engine.set_voice_gain(encore_audio::voice_volume_to_gain(vol));
+        state
+            .audio_engine
+            .set_voice_gain(encore_audio::voice_volume_to_gain(vol));
     }
     if let Some(mode) = patch.window_mode {
         crate::window::apply_window_mode(&app, mode);

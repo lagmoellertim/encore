@@ -350,15 +350,25 @@ impl PluginProcess {
 
         if let Some(h) = handle {
             h.shutdown_flag.store(true, Ordering::SeqCst);
-            let shutdown_msg = encode_request(Id::Number(999_998), "shutdown", None).unwrap_or_default();
+            let shutdown_msg =
+                encode_request(Id::Number(999_998), "shutdown", None).unwrap_or_default();
             let _ = h.send_line(shutdown_msg).await;
             h.close_stdin();
 
-            let grace_period = self.inner.lock().unwrap().config.timeouts.shutdown_grace_period;
+            let grace_period = self
+                .inner
+                .lock()
+                .unwrap()
+                .config
+                .timeouts
+                .shutdown_grace_period;
             // Wait for the plugin to exit on its own, up to the grace period, then kill it.
             let mut k = h.child_killer.lock().await;
             if let Some(mut child) = k.take() {
-                if tokio::time::timeout(grace_period, child.wait()).await.is_err() {
+                if tokio::time::timeout(grace_period, child.wait())
+                    .await
+                    .is_err()
+                {
                     kill_child(&mut child).await;
                 }
             }
@@ -408,7 +418,12 @@ impl PluginProcess {
         let handle = self.ensure_active().await?;
 
         let effective_timeout = timeout.unwrap_or_else(|| {
-            self.inner.lock().unwrap().config.timeouts.default_request_timeout
+            self.inner
+                .lock()
+                .unwrap()
+                .config
+                .timeouts
+                .default_request_timeout
         });
 
         let rx = handle.matcher.register(id.clone());
@@ -487,7 +502,9 @@ impl PluginProcess {
                 return Ok(Arc::clone(active));
             }
             match &inner.state {
-                ProcessState::Unavailable(msg) => return Err(PluginError::Unavailable(msg.clone())),
+                ProcessState::Unavailable(msg) => {
+                    return Err(PluginError::Unavailable(msg.clone()))
+                }
                 ProcessState::Error(msg) => return Err(PluginError::Unavailable(msg.clone())),
                 _ => {}
             }
@@ -501,17 +518,24 @@ impl PluginProcess {
                 return Ok(Arc::clone(active));
             }
             match &inner.state {
-                ProcessState::Unavailable(msg) => return Err(PluginError::Unavailable(msg.clone())),
+                ProcessState::Unavailable(msg) => {
+                    return Err(PluginError::Unavailable(msg.clone()))
+                }
                 ProcessState::Error(msg) => return Err(PluginError::Unavailable(msg.clone())),
                 _ => {}
             }
 
             let now = Instant::now();
             let crash_window = inner.config.timeouts.crash_window;
-            inner.crash_history.retain(|ts| now.duration_since(*ts) <= crash_window);
+            inner
+                .crash_history
+                .retain(|ts| now.duration_since(*ts) <= crash_window);
             if inner.crash_history.len() >= inner.config.timeouts.crash_limit {
                 log_line(inner.config.log.as_ref(), "host", "Stopped working");
-                set_state(&mut inner, ProcessState::Error("Stopped working".to_string()));
+                set_state(
+                    &mut inner,
+                    ProcessState::Error("Stopped working".to_string()),
+                );
                 return Err(PluginError::Unavailable("Stopped working".to_string()));
             }
 
@@ -535,7 +559,10 @@ impl PluginProcess {
                 tracing::error!("Failed to spawn plugin '{}': {e}", config.plugin_id);
                 log_line(config.log.as_ref(), "host", &format!("Didn't start: {e}"));
                 let mut inner = self.inner.lock().unwrap();
-                set_state(&mut inner, ProcessState::Unavailable("Didn't start".to_string()));
+                set_state(
+                    &mut inner,
+                    ProcessState::Unavailable("Didn't start".to_string()),
+                );
                 return Err(PluginError::Unavailable("Didn't start".to_string()));
             }
         };
@@ -593,11 +620,15 @@ impl PluginProcess {
                         HandledMessage::Response(_) => {}
                         HandledMessage::Notification(notif) => {
                             if notif.method == "log" {
-                                let level = notif.params.as_ref()
+                                let level = notif
+                                    .params
+                                    .as_ref()
                                     .and_then(|p| p.get("level"))
                                     .and_then(|l| l.as_str())
                                     .unwrap_or("info");
-                                let message = notif.params.as_ref()
+                                let message = notif
+                                    .params
+                                    .as_ref()
                                     .and_then(|p| p.get("message"))
                                     .and_then(|m| m.as_str())
                                     .unwrap_or("");
@@ -609,19 +640,32 @@ impl PluginProcess {
                                 };
                                 log_line(log_stdout.as_ref(), kind, &sanitized);
                                 match level {
-                                    "error" => tracing::error!(plugin_id = %plugin_id_stdout, "{sanitized}"),
-                                    "warn" => tracing::warn!(plugin_id = %plugin_id_stdout, "{sanitized}"),
-                                    _ => tracing::info!(plugin_id = %plugin_id_stdout, "{sanitized}"),
+                                    "error" => {
+                                        tracing::error!(plugin_id = %plugin_id_stdout, "{sanitized}")
+                                    }
+                                    "warn" => {
+                                        tracing::warn!(plugin_id = %plugin_id_stdout, "{sanitized}")
+                                    }
+                                    _ => {
+                                        tracing::info!(plugin_id = %plugin_id_stdout, "{sanitized}")
+                                    }
                                 }
                             } else {
                                 if notif.method == "readiness/changed" {
                                     if let Some(params) = notif.params.as_ref() {
-                                        if let Ok(r) = serde_json::from_value::<crate::protocol::PluginReadiness>(params.clone()) {
+                                        if let Ok(r) = serde_json::from_value::<
+                                            crate::protocol::PluginReadiness,
+                                        >(
+                                            params.clone()
+                                        ) {
                                             if let Some(inner_arc) = inner_weak.upgrade() {
                                                 let (notify, pid) = {
                                                     let mut inner = inner_arc.lock().unwrap();
                                                     inner.readiness = Some(r);
-                                                    (inner.config.state_changed.clone(), inner.config.plugin_id.clone())
+                                                    (
+                                                        inner.config.state_changed.clone(),
+                                                        inner.config.plugin_id.clone(),
+                                                    )
                                                 };
                                                 if let Some(tx) = notify {
                                                     let _ = tx.send(pid);
@@ -661,7 +705,11 @@ impl PluginProcess {
                     }
                 };
                 match exit.map(|status| status.code()) {
-                    Some(Some(code)) => log_line(log_stdout.as_ref(), "host", &format!("exited with code {code}")),
+                    Some(Some(code)) => log_line(
+                        log_stdout.as_ref(),
+                        "host",
+                        &format!("exited with code {code}"),
+                    ),
                     Some(None) => log_line(log_stdout.as_ref(), "host", "exited"),
                     None => {}
                 }
@@ -673,11 +721,16 @@ impl PluginProcess {
                     inner.readiness = None;
                     let now = Instant::now();
                     let crash_window = inner.config.timeouts.crash_window;
-                    inner.crash_history.retain(|ts| now.duration_since(*ts) <= crash_window);
+                    inner
+                        .crash_history
+                        .retain(|ts| now.duration_since(*ts) <= crash_window);
                     inner.crash_history.push(now);
 
                     if inner.crash_history.len() >= inner.config.timeouts.crash_limit {
-                        set_state(&mut inner, ProcessState::Error("Stopped working".to_string()));
+                        set_state(
+                            &mut inner,
+                            ProcessState::Error("Stopped working".to_string()),
+                        );
                         true
                     } else {
                         set_state(&mut inner, ProcessState::Ready);
@@ -716,8 +769,8 @@ impl PluginProcess {
             options: config.options.clone(),
         };
 
-        let init_params_value = serde_json::to_value(&init_params)
-            .map_err(|e| PluginError::Internal(e.to_string()))?;
+        let init_params_value =
+            serde_json::to_value(&init_params).map_err(|e| PluginError::Internal(e.to_string()))?;
 
         let init_id = Id::Number(0);
         let init_rx = matcher.register(init_id.clone());
@@ -726,29 +779,40 @@ impl PluginProcess {
 
         if stdin_tx.send(init_msg).await.is_err() {
             let mut inner = self.inner.lock().unwrap();
-            set_state(&mut inner, ProcessState::Unavailable("Didn't start".to_string()));
+            set_state(
+                &mut inner,
+                ProcessState::Unavailable("Didn't start".to_string()),
+            );
             return Err(PluginError::Unavailable("Didn't start".to_string()));
         }
 
         match tokio::time::timeout(config.timeouts.init_timeout, init_rx).await {
             Ok(Ok(Ok(val))) => {
-                let init_res: Result<crate::protocol::InitializeResult, _> = serde_json::from_value(val);
+                let init_res: Result<crate::protocol::InitializeResult, _> =
+                    serde_json::from_value(val);
                 match init_res {
                     Ok(res) if res.api == crate::manifest::SUPPORTED_API_VERSION => {
                         // Successfully initialized
-                        let r = res.readiness.unwrap_or_else(|| crate::protocol::PluginReadiness {
-                            ready: true,
-                            message: None,
-                            progress: None,
-                            action: None,
-                        });
+                        let r = res
+                            .readiness
+                            .unwrap_or_else(|| crate::protocol::PluginReadiness {
+                                ready: true,
+                                message: None,
+                                progress: None,
+                                action: None,
+                            });
                         let mut inner = self.inner.lock().unwrap();
                         inner.readiness = Some(r);
                         drop(inner);
                         log_line(
                             config.log.as_ref(),
                             "host",
-                            &format!("started: {} ({} {})", config.command.display(), config.platform_os, config.platform_arch),
+                            &format!(
+                                "started: {} ({} {})",
+                                config.command.display(),
+                                config.platform_os,
+                                config.platform_arch
+                            ),
                         );
                     }
                     _ => {
@@ -758,8 +822,15 @@ impl PluginProcess {
                             kill_child(&mut c).await;
                         }
                         let mut inner = self.inner.lock().unwrap();
-                        set_state(&mut inner, ProcessState::Unavailable("Made for a different version of the app".to_string()));
-                        return Err(PluginError::Unavailable("Made for a different version of the app".to_string()));
+                        set_state(
+                            &mut inner,
+                            ProcessState::Unavailable(
+                                "Made for a different version of the app".to_string(),
+                            ),
+                        );
+                        return Err(PluginError::Unavailable(
+                            "Made for a different version of the app".to_string(),
+                        ));
                     }
                 }
             }
@@ -770,12 +841,18 @@ impl PluginProcess {
                     kill_child(&mut c).await;
                 }
                 let mut inner = self.inner.lock().unwrap();
-                set_state(&mut inner, ProcessState::Unavailable("Didn't start".to_string()));
+                set_state(
+                    &mut inner,
+                    ProcessState::Unavailable("Didn't start".to_string()),
+                );
                 return Err(PluginError::Unavailable("Didn't start".to_string()));
             }
             Ok(Err(_oneshot_closed)) => {
                 let mut inner = self.inner.lock().unwrap();
-                set_state(&mut inner, ProcessState::Unavailable("Didn't start".to_string()));
+                set_state(
+                    &mut inner,
+                    ProcessState::Unavailable("Didn't start".to_string()),
+                );
                 return Err(PluginError::Unavailable("Didn't start".to_string()));
             }
             Err(_timeout) => {
@@ -785,7 +862,10 @@ impl PluginProcess {
                     kill_child(&mut c).await;
                 }
                 let mut inner = self.inner.lock().unwrap();
-                set_state(&mut inner, ProcessState::Unavailable("Didn't start".to_string()));
+                set_state(
+                    &mut inner,
+                    ProcessState::Unavailable("Didn't start".to_string()),
+                );
                 return Err(PluginError::Unavailable("Didn't start".to_string()));
             }
         }
@@ -826,7 +906,8 @@ impl PluginProcess {
                     if elapsed >= idle_timeout {
                         idle_shutdown_flag.store(true, Ordering::SeqCst);
 
-                        let shutdown_msg = encode_request(Id::Number(999_999), "shutdown", None).unwrap_or_default();
+                        let shutdown_msg = encode_request(Id::Number(999_999), "shutdown", None)
+                            .unwrap_or_default();
                         let _ = idle_stdin_tx.send(shutdown_msg).await;
                         drop(idle_stdin_tx);
 
@@ -854,4 +935,3 @@ impl PluginProcess {
         Ok(handle)
     }
 }
-

@@ -74,7 +74,10 @@ fn test_pitch_pipeline_golden_run() {
     let synth_wav = fixtures_dir.join("synthesized_test.wav");
     let golden_json = fixtures_dir.join("pipeline_golden.json");
 
-    assert!(synth_wav.exists(), "synthesized_test.wav fixture must exist");
+    assert!(
+        synth_wav.exists(),
+        "synthesized_test.wav fixture must exist"
+    );
 
     let (samples, sample_rate, _channels) =
         read_audio_file(&synth_wav).expect("Failed to read synthesized fixture");
@@ -99,7 +102,8 @@ fn test_pitch_pipeline_golden_run() {
         let detailed = processor.process_samples_detailed(chunk);
         for hop in detailed {
             let song_ms = (current_sample as f64 / sample_rate as f64) * 1000.0;
-            let frame: ProcessedPitchFrame = pipeline.process_frame(hop.as_ref(), song_ms, Some(&song));
+            let frame: ProcessedPitchFrame =
+                pipeline.process_frame(hop.as_ref(), song_ms, Some(&song));
 
             trace.push(PipelineGoldenTracePoint {
                 frame: frame_idx,
@@ -120,12 +124,18 @@ fn test_pitch_pipeline_golden_run() {
 
     let update_golden = std::env::var("UPDATE_GOLDEN").is_ok() || !golden_json.exists();
     if update_golden {
-        let json = serde_json::to_string_pretty(&trace).expect("Failed to serialize pipeline golden json");
+        let json =
+            serde_json::to_string_pretty(&trace).expect("Failed to serialize pipeline golden json");
         std::fs::write(&golden_json, json).expect("Failed to write pipeline golden json");
-        println!("Wrote pipeline golden trace to {:?} ({} points)", golden_json, trace.len());
+        println!(
+            "Wrote pipeline golden trace to {:?} ({} points)",
+            golden_json,
+            trace.len()
+        );
     }
 
-    let baseline_str = std::fs::read_to_string(&golden_json).expect("Failed to read pipeline golden baseline");
+    let baseline_str =
+        std::fs::read_to_string(&golden_json).expect("Failed to read pipeline golden baseline");
     let baseline: Vec<PipelineGoldenTracePoint> =
         serde_json::from_str(&baseline_str).expect("Failed to parse pipeline golden json");
 
@@ -134,22 +144,23 @@ fn test_pitch_pipeline_golden_run() {
     for (i, (actual, expected)) in trace.iter().zip(baseline.iter()).enumerate() {
         assert_eq!(
             actual.is_voicing, expected.is_voicing,
-            "Frame {} voicing mismatch", i
+            "Frame {} voicing mismatch",
+            i
         );
-        assert_eq!(
-            actual.is_hit, expected.is_hit,
-            "Frame {} hit mismatch", i
-        );
+        assert_eq!(actual.is_hit, expected.is_hit, "Frame {} hit mismatch", i);
         assert_eq!(
             actual.active_note_pitch, expected.active_note_pitch,
-            "Frame {} active note mismatch", i
+            "Frame {} active note mismatch",
+            i
         );
         if actual.is_voicing {
             let diff = (actual.display_pitch - expected.display_pitch).abs();
             assert!(
                 diff <= 0.05,
                 "Frame {} display pitch mismatch: actual {}, expected {}",
-                i, actual.display_pitch, expected.display_pitch
+                i,
+                actual.display_pitch,
+                expected.display_pitch
             );
         }
     }

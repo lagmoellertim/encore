@@ -1,9 +1,7 @@
 use crate::error::AppError;
 use crate::mics::MicRegistry;
 use crate::state::AppState;
-use encore_core::{
-    compute_get_ready_setup, GetReadySetup, GetReadySlot,
-};
+use encore_core::{compute_get_ready_setup, GetReadySetup, GetReadySlot};
 use encore_store::Store;
 use tauri::State;
 
@@ -55,10 +53,7 @@ pub fn get_ready_setup(
 
 #[tauri::command]
 #[specta::specta]
-pub fn setup_save(
-    state: State<'_, AppState>,
-    slots: Vec<GetReadySlot>,
-) -> Result<(), AppError> {
+pub fn setup_save(state: State<'_, AppState>, slots: Vec<GetReadySlot>) -> Result<(), AppError> {
     state
         .store
         .save_last_setup(&slots)

@@ -114,8 +114,7 @@ impl Catalog {
     /// Loads and validates a catalog from a TOML file on disk.
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)?;
-        Self::parse(&text)
-            .map_err(|e| Error::Catalog(format!("in {}: {e}", path.display())))
+        Self::parse(&text).map_err(|e| Error::Catalog(format!("in {}: {e}", path.display())))
     }
 
     /// Parses and validates a catalog from TOML text.
@@ -373,7 +372,9 @@ mod tests {
 
         // Duplicate id
         let one = valid_entry("");
-        let err = Catalog::parse(&format!("{one}\n{one}")).unwrap_err().to_string();
+        let err = Catalog::parse(&format!("{one}\n{one}"))
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("duplicate"), "unexpected error: {err}");
 
         // Path traversal in file name

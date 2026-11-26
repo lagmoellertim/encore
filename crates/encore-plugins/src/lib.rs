@@ -27,6 +27,7 @@ pub use codec::{
     HandledMessage, Id, IncomingMessage, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse,
     RequestMatcher, RpcError,
 };
+pub use host::PluginHost;
 pub use install::{
     compute_file_sha256, compute_sha256, inspect_zip, install_zip, remove_plugin, InstallError,
     ZipInfo,
@@ -43,7 +44,6 @@ pub use process::{
     extract_passwords, redact_passwords, Notification, PluginError, PluginProcess, ProcessConfig,
     ProcessState, ProcessTimeouts,
 };
-pub use host::PluginHost;
 pub use registry::{PluginInfo, PluginPaths, PluginRegistry, PluginStatus, RegistryError};
 
 /// The echo plugin's manifest TOML, embedded so the registry can load it in debug builds.
@@ -52,4 +52,5 @@ pub const ECHO_MANIFEST_TOML: &str = include_str!("../../../plugins/echo/plugin.
 
 /// The fake source plugin's manifest TOML, embedded so the registry can load it in debug builds.
 #[cfg(debug_assertions)]
-pub const FAKE_SOURCE_MANIFEST_TOML: &str = include_str!("../../../plugins/fake-source/plugin.toml");
+pub const FAKE_SOURCE_MANIFEST_TOML: &str =
+    include_str!("../../../plugins/fake-source/plugin.toml");

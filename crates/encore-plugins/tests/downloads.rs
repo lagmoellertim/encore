@@ -7,8 +7,8 @@ use std::time::Duration;
 use tempfile::tempdir;
 
 use encore_plugins::{
-    DownloadManager, DownloadState, PluginHost, PluginPaths, SongAddedEvent,
-    StoreSong, StoreVersion,
+    DownloadManager, DownloadState, PluginHost, PluginPaths, SongAddedEvent, StoreSong,
+    StoreVersion,
 };
 use encore_store::Store;
 
@@ -19,7 +19,8 @@ fn create_test_zip(zip_path: &Path, entries: &[(&str, &[u8])]) {
         .compression_method(zip::CompressionMethod::Deflated);
 
     for (name, content) in entries {
-        zip.start_file(*name, options).expect("start zip file entry");
+        zip.start_file(*name, options)
+            .expect("start zip file entry");
         zip.write_all(content).expect("write zip file entry");
     }
     zip.finish().expect("finish zip file");
@@ -73,7 +74,13 @@ default = "ready"
     );
 }
 
-fn make_store_song(source_id: &str, source_name: &str, result_id: &str, title: &str, artist: &str) -> StoreSong {
+fn make_store_song(
+    source_id: &str,
+    source_name: &str,
+    result_id: &str,
+    title: &str,
+    artist: &str,
+) -> StoreSong {
     StoreSong {
         key: format!("{source_id}:{artist}:{title}"),
         source_id: source_id.to_string(),
@@ -107,14 +114,22 @@ fn make_store_song(source_id: &str, source_name: &str, result_id: &str, title: &
     }
 }
 
-async fn setup_env() -> (tempfile::TempDir, Store, PluginHost, DownloadManager, PathBuf) {
+async fn setup_env() -> (
+    tempfile::TempDir,
+    Store,
+    PluginHost,
+    DownloadManager,
+    PathBuf,
+) {
     let temp = tempdir().unwrap();
     let db_path = temp.path().join("encore.db");
     let store = Store::open(&db_path).unwrap();
 
     let lib_dir = temp.path().join("library");
     fs::create_dir_all(&lib_dir).unwrap();
-    store.add_library_folder(&lib_dir.to_string_lossy(), 1000).unwrap();
+    store
+        .add_library_folder(&lib_dir.to_string_lossy(), 1000)
+        .unwrap();
 
     let paths = PluginPaths {
         plugins_root: temp.path().join("plugins"),
@@ -129,8 +144,12 @@ async fn setup_env() -> (tempfile::TempDir, Store, PluginHost, DownloadManager, 
 
     let zip_path = temp.path().join("fake_source.zip");
     package_fake_source(&zip_path, "fake-source", "Fake Source");
-    host.install_zip(&zip_path).await.expect("install fake-source");
-    host.set_enabled("fake-source", true).await.expect("enable fake-source");
+    host.install_zip(&zip_path)
+        .await
+        .expect("install fake-source");
+    host.set_enabled("fake-source", true)
+        .await
+        .expect("enable fake-source");
 
     let manager = DownloadManager::new(host.clone(), store.clone(), paths.cache_root.clone());
     (temp, store, host, manager, lib_dir)
@@ -141,7 +160,8 @@ async fn test_ac1_five_fake_songs_queue_concurrency_and_steps() {
     let (_temp, _store, host, manager, _lib) = setup_env().await;
 
     // Track steps seen per job
-    let observed_steps: Arc<Mutex<HashMap<String, Vec<String>>>> = Arc::new(Mutex::new(HashMap::new()));
+    let observed_steps: Arc<Mutex<HashMap<String, Vec<String>>>> =
+        Arc::new(Mutex::new(HashMap::new()));
     let obs_clone = Arc::clone(&observed_steps);
     manager.on_downloads_changed(move |jobs| {
         let mut map = obs_clone.lock().unwrap();
@@ -168,9 +188,18 @@ async fn test_ac1_five_fake_songs_queue_concurrency_and_steps() {
 
     // Immediately verify: at most 3 are running, other 2 are waiting
     let snapshot = manager.list();
-    let running_count = snapshot.iter().filter(|j| j.state == DownloadState::Running).count();
-    let waiting_count = snapshot.iter().filter(|j| j.state == DownloadState::Waiting).count();
-    assert_eq!(running_count, 3, "Expected exactly 3 jobs running simultaneously");
+    let running_count = snapshot
+        .iter()
+        .filter(|j| j.state == DownloadState::Running)
+        .count();
+    let waiting_count = snapshot
+        .iter()
+        .filter(|j| j.state == DownloadState::Waiting)
+        .count();
+    assert_eq!(
+        running_count, 3,
+        "Expected exactly 3 jobs running simultaneously"
+    );
     assert_eq!(waiting_count, 2, "Expected exactly 2 jobs waiting");
 
     // Wait until all 5 jobs finish
@@ -182,7 +211,10 @@ async fn test_ac1_five_fake_songs_queue_concurrency_and_steps() {
             break;
         }
         if start.elapsed() > Duration::from_secs(15) {
-            panic!("Timed out waiting for 5 downloads to complete: {:?}", current);
+            panic!(
+                "Timed out waiting for 5 downloads to complete: {:?}",
+                current
+            );
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
@@ -192,9 +224,18 @@ async fn test_ac1_five_fake_songs_queue_concurrency_and_steps() {
     let steps_map = observed_steps.lock().unwrap();
     for id in &job_ids {
         let steps = steps_map.get(id).expect("job must have recorded steps");
-        assert!(steps.contains(&"Waiting".to_string()), "Must have had Waiting step: {steps:?}");
-        assert!(steps.contains(&"Checking".to_string()), "Must have had Checking step: {steps:?}");
-        assert!(steps.contains(&"Adding to library".to_string()), "Must have had Adding to library step: {steps:?}");
+        assert!(
+            steps.contains(&"Waiting".to_string()),
+            "Must have had Waiting step: {steps:?}"
+        );
+        assert!(
+            steps.contains(&"Checking".to_string()),
+            "Must have had Checking step: {steps:?}"
+        );
+        assert!(
+            steps.contains(&"Adding to library".to_string()),
+            "Must have had Adding to library step: {steps:?}"
+        );
     }
 
     let _ = host.stop_all().await;
@@ -210,7 +251,13 @@ async fn test_ac2_finished_song_in_library_unique_name_and_song_sources() {
         ae_clone.lock().unwrap().push(evt);
     });
 
-    let song = make_store_song("fake-source", "Fake Source", "fake-1", "Dancing Queen", "ABBA");
+    let song = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-1",
+        "Dancing Queen",
+        "ABBA",
+    );
 
     // 1. Download first time
     let id1 = manager.start(song.clone(), None);
@@ -229,16 +276,27 @@ async fn test_ac2_finished_song_in_library_unique_name_and_song_sources() {
 
     // Verify first folder exists as "Artist - Title"
     let folder1 = lib_dir.join("ABBA - Dancing Queen");
-    assert!(folder1.is_dir(), "First download must be at ABBA - Dancing Queen");
+    assert!(
+        folder1.is_dir(),
+        "First download must be at ABBA - Dancing Queen"
+    );
 
     // Verify found by library search
     let search_res = store.search_songs_fts("dancing").unwrap();
-    assert_eq!(search_res.len(), 1, "Must find Dancing Queen in library search");
+    assert_eq!(
+        search_res.len(),
+        1,
+        "Must find Dancing Queen in library search"
+    );
     let song_id1 = &search_res[0];
 
     // Verify song_sources row
     let src_row = store.get_song_source("fake-source", "fake-1").unwrap();
-    assert_eq!(src_row.as_deref(), Some(song_id1.as_str()), "song_sources row must match song_id");
+    assert_eq!(
+        src_row.as_deref(),
+        Some(song_id1.as_str()),
+        "song_sources row must match song_id"
+    );
 
     // Verify song_added event was emitted
     {
@@ -264,10 +322,17 @@ async fn test_ac2_finished_song_in_library_unique_name_and_song_sources() {
     }
 
     let folder2 = lib_dir.join("ABBA - Dancing Queen (2)");
-    assert!(folder2.is_dir(), "Second download must be at ABBA - Dancing Queen (2)");
+    assert!(
+        folder2.is_dir(),
+        "Second download must be at ABBA - Dancing Queen (2)"
+    );
 
     let search_res2 = store.search_songs_fts("dancing").unwrap();
-    assert_eq!(search_res2.len(), 2, "Must find both copies in library search");
+    assert_eq!(
+        search_res2.len(),
+        2,
+        "Must find both copies in library search"
+    );
 
     let _ = host.stop_all().await;
 }
@@ -276,14 +341,24 @@ async fn test_ac2_finished_song_in_library_unique_name_and_song_sources() {
 async fn test_ac3_m4a_song_fails_audio_cant_be_played_and_staging_deleted() {
     let (_temp, _store, host, manager, _lib) = setup_env().await;
 
-    let song = make_store_song("fake-source", "Fake Source", "fake-m4a", "M4A Song", "Test Artist");
+    let song = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-m4a",
+        "M4A Song",
+        "Test Artist",
+    );
     let job_id = manager.start(song, None);
 
     let start = std::time::Instant::now();
     loop {
         let j = manager.get(&job_id).unwrap();
         if j.state == DownloadState::Failed {
-            assert_eq!(j.message.as_deref(), Some("Audio: can't be played"), "Must fail with 'Audio: can't be played'");
+            assert_eq!(
+                j.message.as_deref(),
+                Some("Audio: can't be played"),
+                "Must fail with 'Audio: can't be played'"
+            );
             break;
         }
         if start.elapsed() > Duration::from_secs(10) {
@@ -294,7 +369,10 @@ async fn test_ac3_m4a_song_fails_audio_cant_be_played_and_staging_deleted() {
 
     // Verify staging directory is gone
     let staging_dir = manager.cache_root().join("staging").join(&job_id);
-    assert!(!staging_dir.exists(), "Staging folder must be deleted after failure");
+    assert!(
+        !staging_dir.exists(),
+        "Staging folder must be deleted after failure"
+    );
 
     let _ = host.stop_all().await;
 }
@@ -303,14 +381,24 @@ async fn test_ac3_m4a_song_fails_audio_cant_be_played_and_staging_deleted() {
 async fn test_ac4_broken_video_song_added_without_video_line() {
     let (_temp, _store, host, manager, lib_dir) = setup_env().await;
 
-    let song = make_store_song("fake-source", "Fake Source", "fake-broken-video", "Broken Video Song", "Test Artist");
+    let song = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-broken-video",
+        "Broken Video Song",
+        "Test Artist",
+    );
     let job_id = manager.start(song, None);
 
     let start = std::time::Instant::now();
     loop {
         let j = manager.get(&job_id).unwrap();
         if j.state == DownloadState::Done {
-            assert!(j.warnings.contains(&"Added without video".to_string()), "Must have warning 'Added without video': {:?}", j.warnings);
+            assert!(
+                j.warnings.contains(&"Added without video".to_string()),
+                "Must have warning 'Added without video': {:?}",
+                j.warnings
+            );
             break;
         }
         if j.state == DownloadState::Failed {
@@ -328,10 +416,22 @@ async fn test_ac4_broken_video_song_added_without_video_line() {
     assert!(txt_path.is_file(), "Song txt must exist in destination");
 
     let txt_content = fs::read_to_string(&txt_path).unwrap();
-    assert!(!txt_content.contains("#VIDEO"), "#VIDEO tag must have been removed: {txt_content}");
-    assert!(txt_content.contains("#TITLE:Broken Video Song"), "TITLE must be intact");
-    assert!(txt_content.contains("#AUDIO:audio.wav"), "AUDIO must be intact");
-    assert!(txt_content.contains(": 0 4 60 Hello"), "Notes must be intact");
+    assert!(
+        !txt_content.contains("#VIDEO"),
+        "#VIDEO tag must have been removed: {txt_content}"
+    );
+    assert!(
+        txt_content.contains("#TITLE:Broken Video Song"),
+        "TITLE must be intact"
+    );
+    assert!(
+        txt_content.contains("#AUDIO:audio.wav"),
+        "AUDIO must be intact"
+    );
+    assert!(
+        txt_content.contains(": 0 4 60 Hello"),
+        "Notes must be intact"
+    );
 
     let _ = host.stop_all().await;
 }
@@ -340,7 +440,13 @@ async fn test_ac4_broken_video_song_added_without_video_line() {
 async fn test_ac5_vocals_and_instrumental_song_plays_guide_vocal() {
     let (_temp, store, host, manager, lib_dir) = setup_env().await;
 
-    let song = make_store_song("fake-source", "Fake Source", "fake-vocals", "Vocals Song", "Test Artist");
+    let song = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-vocals",
+        "Vocals Song",
+        "Test Artist",
+    );
     let job_id = manager.start(song, None);
 
     let start = std::time::Instant::now();
@@ -356,13 +462,25 @@ async fn test_ac5_vocals_and_instrumental_song_plays_guide_vocal() {
     }
 
     let song_folder = lib_dir.join("Test Artist - Vocals Song");
-    assert!(song_folder.join("vocals.wav").is_file(), "vocals.wav must exist");
-    assert!(song_folder.join("instrumental.wav").is_file(), "instrumental.wav must exist");
+    assert!(
+        song_folder.join("vocals.wav").is_file(),
+        "vocals.wav must exist"
+    );
+    assert!(
+        song_folder.join("instrumental.wav").is_file(),
+        "instrumental.wav must exist"
+    );
 
     let job = manager.get(&job_id).unwrap();
     let song_id = job.song_id.unwrap();
-    let record = store.get_song(&song_id).unwrap().expect("song must exist in db");
-    assert!(record.has_vocals_stem, "has_vocals_stem must be true for guide vocal on Get Ready");
+    let record = store
+        .get_song(&song_id)
+        .unwrap()
+        .expect("song must exist in db");
+    assert!(
+        record.has_vocals_stem,
+        "has_vocals_stem must be true for guide vocal on Get Ready"
+    );
 
     let _ = host.stop_all().await;
 }
@@ -372,7 +490,13 @@ async fn test_ac6_cancel_and_retry() {
     let (_temp, _store, host, manager, _lib) = setup_env().await;
 
     // 1. Cancel running job
-    let song_hang = make_store_song("fake-source", "Fake Source", "fake-hang", "Hanging Song", "Test Artist");
+    let song_hang = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-hang",
+        "Hanging Song",
+        "Test Artist",
+    );
     let job_id1 = manager.start(song_hang, None);
 
     // Wait until it is Running
@@ -390,15 +514,30 @@ async fn test_ac6_cancel_and_retry() {
     }
 
     let staging_dir = manager.cache_root().join("staging").join(&job_id1);
-    assert!(staging_dir.exists(), "Staging dir should exist while running");
+    assert!(
+        staging_dir.exists(),
+        "Staging dir should exist while running"
+    );
 
     let cancelled = manager.cancel(&job_id1).await;
     assert!(cancelled, "cancel() must return true for running job");
-    assert!(manager.get(&job_id1).is_none(), "Job must be removed from list");
-    assert!(!staging_dir.exists(), "Staging dir must be deleted on cancel");
+    assert!(
+        manager.get(&job_id1).is_none(),
+        "Job must be removed from list"
+    );
+    assert!(
+        !staging_dir.exists(),
+        "Staging dir must be deleted on cancel"
+    );
 
     // 2. Retry failed job from start
-    let song_fail = make_store_song("fake-source", "Fake Source", "fake-m4a", "M4A Fail", "Test Artist");
+    let song_fail = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-m4a",
+        "M4A Fail",
+        "Test Artist",
+    );
     let job_id2 = manager.start(song_fail, None);
 
     let start = std::time::Instant::now();
@@ -418,8 +557,14 @@ async fn test_ac6_cancel_and_retry() {
     assert!(retried, "retry() must return true for failed job");
 
     let job_retried = manager.get(&job_id2).unwrap();
-    assert!(job_retried.state == DownloadState::Waiting || job_retried.state == DownloadState::Running, "Job must reset to Waiting or Running");
-    assert_eq!(job_retried.message, None, "Failed message must be cleared on retry");
+    assert!(
+        job_retried.state == DownloadState::Waiting || job_retried.state == DownloadState::Running,
+        "Job must reset to Waiting or Running"
+    );
+    assert_eq!(
+        job_retried.message, None,
+        "Failed message must be cleared on retry"
+    );
 
     let _ = host.stop_all().await;
 }
@@ -429,7 +574,13 @@ async fn test_ac7_fail_notes_slow_hang_crash_messages() {
     let (_temp, _store, host, manager, _lib) = setup_env().await;
 
     // A. slow -> succeeds
-    let song_slow = make_store_song("fake-source", "Fake Source", "fake-slow", "Slow Song", "Artist");
+    let song_slow = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-slow",
+        "Slow Song",
+        "Artist",
+    );
     let id_slow = manager.start(song_slow, None);
 
     let start = std::time::Instant::now();
@@ -448,14 +599,23 @@ async fn test_ac7_fail_notes_slow_hang_crash_messages() {
     }
 
     // B. fail:notes -> "Notes: Failed to download notes"
-    let song_notes = make_store_song("fake-source", "Fake Source", "fake-fail:notes", "Fail Notes", "Artist");
+    let song_notes = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-fail:notes",
+        "Fail Notes",
+        "Artist",
+    );
     let id_notes = manager.start(song_notes, None);
 
     let start = std::time::Instant::now();
     loop {
         let j = manager.get(&id_notes).unwrap();
         if j.state == DownloadState::Failed {
-            assert_eq!(j.message.as_deref(), Some("Notes: Failed to download notes"));
+            assert_eq!(
+                j.message.as_deref(),
+                Some("Notes: Failed to download notes")
+            );
             break;
         }
         if start.elapsed() > Duration::from_secs(5) {
@@ -467,7 +627,13 @@ async fn test_ac7_fail_notes_slow_hang_crash_messages() {
     // C. hang -> watchdog timeout "<source> stopped responding"
     // Use short timeout for test
     manager.set_progress_timeout(Duration::from_millis(200));
-    let song_hang = make_store_song("fake-source", "Fake Source", "fake-hang", "Hang Song", "Artist");
+    let song_hang = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-hang",
+        "Hang Song",
+        "Artist",
+    );
     let id_hang = manager.start(song_hang, None);
 
     let start = std::time::Instant::now();
@@ -484,7 +650,13 @@ async fn test_ac7_fail_notes_slow_hang_crash_messages() {
     }
 
     // D. crash -> "<source> stopped responding"
-    let song_crash = make_store_song("fake-source", "Fake Source", "fake-crash", "Crash Song", "Artist");
+    let song_crash = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-crash",
+        "Crash Song",
+        "Artist",
+    );
     let id_crash = manager.start(song_crash, None);
 
     let start = std::time::Instant::now();
@@ -508,7 +680,13 @@ async fn test_remove_and_clear_finished() {
     let (_temp, _store, host, manager, _lib) = setup_env().await;
 
     let s1 = make_store_song("fake-source", "Fake Source", "fake-1", "Song 1", "Artist");
-    let s2 = make_store_song("fake-source", "Fake Source", "fake-m4a", "M4A Fail", "Artist");
+    let s2 = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-m4a",
+        "M4A Fail",
+        "Artist",
+    );
 
     let id1 = manager.start(s1, None);
     let id2 = manager.start(s2, None);
@@ -544,7 +722,13 @@ async fn test_download_outlives_default_request_timeout() {
     // Other requests keep their default, so this shows the download alone escapes it: the source takes ~3 s.
     host.set_default_request_timeout(Duration::from_secs(1));
 
-    let song = make_store_song("fake-source", "Fake Source", "fake-long-download", "Long Download", "Artist");
+    let song = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-long-download",
+        "Long Download",
+        "Artist",
+    );
     let job_id = manager.start(song, None);
 
     let start = std::time::Instant::now();
@@ -554,14 +738,20 @@ async fn test_download_outlives_default_request_timeout() {
             break;
         }
         if j.state == DownloadState::Failed {
-            panic!("Download must outlive the default request timeout, but failed: {:?}", j.message);
+            panic!(
+                "Download must outlive the default request timeout, but failed: {:?}",
+                j.message
+            );
         }
         if start.elapsed() > Duration::from_secs(15) {
             panic!("Timed out waiting for long download");
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert!(start.elapsed() > Duration::from_secs(1), "The download must run past the 1 s default");
+    assert!(
+        start.elapsed() > Duration::from_secs(1),
+        "The download must run past the 1 s default"
+    );
 
     let _ = host.stop_all().await;
 }
@@ -572,7 +762,13 @@ async fn test_silent_download_still_ends_on_progress_watchdog() {
     host.set_default_request_timeout(Duration::from_secs(1));
     manager.set_progress_timeout(Duration::from_millis(300));
 
-    let song = make_store_song("fake-source", "Fake Source", "fake-hang", "Hang Song", "Artist");
+    let song = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-hang",
+        "Hang Song",
+        "Artist",
+    );
     let job_id = manager.start(song, None);
 
     let start = std::time::Instant::now();
@@ -598,7 +794,12 @@ async fn test_other_requests_still_time_out_at_default() {
 
     // The fake source answers "slow" searches after 2 s, past the 1 s default.
     let res = host
-        .request("fake-source", "search", serde_json::json!({ "query": "slow" }), None)
+        .request(
+            "fake-source",
+            "search",
+            serde_json::json!({ "query": "slow" }),
+            None,
+        )
         .await;
     assert_eq!(res, Err(encore_plugins::PluginError::Timeout));
 

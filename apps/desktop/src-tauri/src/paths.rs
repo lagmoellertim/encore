@@ -23,7 +23,10 @@ pub fn resolve_app_data_dir(identifier: &str) -> PathBuf {
 }
 
 #[cfg(debug_assertions)]
-fn debug_data_dir_override(data_dir: Option<String>, library_dir: Option<String>) -> Option<PathBuf> {
+fn debug_data_dir_override(
+    data_dir: Option<String>,
+    library_dir: Option<String>,
+) -> Option<PathBuf> {
     let set = |value: Option<String>| value.filter(|v| !v.trim().is_empty());
     if let Some(custom) = set(data_dir) {
         return Some(PathBuf::from(custom.trim()));
@@ -137,7 +140,10 @@ mod tests {
         assert_eq!(explicit, Some(PathBuf::from("/tmp/custom")));
 
         assert_eq!(debug_data_dir_override(None, None), None);
-        assert_eq!(debug_data_dir_override(Some(" ".into()), Some(" ".into())), None);
+        assert_eq!(
+            debug_data_dir_override(Some(" ".into()), Some(" ".into())),
+            None
+        );
     }
 
     #[test]

@@ -64,9 +64,15 @@ fn stems_play_as_loud_as_the_mix_at_every_guide_vocal_level() {
     write_all(&live, total);
     for v in [0.0f32, 0.5, 1.0] {
         let stems = level_of(&live, v, SR as usize * 2);
-        eprintln!("guide vocal {v}: stems {:+.2} dB against the mix", db(stems, on_mix));
+        eprintln!(
+            "guide vocal {v}: stems {:+.2} dB against the mix",
+            db(stems, on_mix)
+        );
         if v == 1.0 {
-            assert!(db(stems, on_mix).abs() < 1.0, "stems at full guide vocal match the mix");
+            assert!(
+                db(stems, on_mix).abs() < 1.0,
+                "stems at full guide vocal match the mix"
+            );
         }
     }
 }
@@ -81,14 +87,29 @@ fn a_segment_seam_does_not_bump_the_level() {
     let live = song(total);
     let inst_l = tone(0.28, 0, split + ctx);
     let voc_l = tone(0.12, 0, split + ctx);
-    live.write_segment(0, [&voc_l[0], &voc_l[1]], [&inst_l[0], &inst_l[1]], 0..split);
+    live.write_segment(
+        0,
+        [&voc_l[0], &voc_l[1]],
+        [&inst_l[0], &inst_l[1]],
+        0..split,
+    );
     let inst_r = tone(0.28, split - ctx, total - (split - ctx));
     let voc_r = tone(0.12, split - ctx, total - (split - ctx));
-    live.write_segment(split - ctx, [&voc_r[0], &voc_r[1]], [&inst_r[0], &inst_r[1]], split..total);
+    live.write_segment(
+        split - ctx,
+        [&voc_r[0], &voc_r[1]],
+        [&inst_r[0], &inst_r[1]],
+        split..total,
+    );
     let (voc, inst) = live.planar_stems();
     let sum: Vec<f32> = (0..total).map(|i| voc[0][i] + inst[0][i]).collect();
     let win = 441usize; // 10 ms
-    let steady = (sum[SR as usize..SR as usize + win].iter().map(|x| x * x).sum::<f32>() / win as f32).sqrt();
+    let steady = (sum[SR as usize..SR as usize + win]
+        .iter()
+        .map(|x| x * x)
+        .sum::<f32>()
+        / win as f32)
+        .sqrt();
     let mut worst = 0.0f32;
     for start in (split - 2000..split + 4000).step_by(100) {
         let r = (sum[start..start + win].iter().map(|x| x * x).sum::<f32>() / win as f32).sqrt();
@@ -138,10 +159,21 @@ fn switching_between_mix_and_stems_does_not_change_the_level() {
     }
     for k in 0..24 {
         let st = SR as usize * 2 - 2205 + k * 4410;
-        eprintln!("  t={:.3}s rms {:+.2} dB", st as f32 / SR as f32, db(rms(&out, st, 2205), steady));
+        eprintln!(
+            "  t={:.3}s rms {:+.2} dB",
+            st as f32 / SR as f32,
+            db(rms(&out, st, 2205), steady)
+        );
     }
-    eprintln!("worst 5 ms level deviation around the switch: {worst:.2} dB at {:.3} s", at as f32 / SR as f32);
-    assert!(worst < 0.5, "the switch changes the level by {worst:.2} dB at {:.3} s", at as f32 / SR as f32);
+    eprintln!(
+        "worst 5 ms level deviation around the switch: {worst:.2} dB at {:.3} s",
+        at as f32 / SR as f32
+    );
+    assert!(
+        worst < 0.5,
+        "the switch changes the level by {worst:.2} dB at {:.3} s",
+        at as f32 / SR as f32
+    );
 }
 
 /// A split that keeps falling behind and catching up moves the engine between the mix and the stems
@@ -165,7 +197,7 @@ fn repeated_switches_never_build_up_level() {
     };
 
     let mut out = render(&engine, SR as usize); // on the mix
-    // Stems for 1..4 s, then a gap, then 8..12 s: the playhead goes stems, mix, stems, mix.
+                                                // Stems for 1..4 s, then a gap, then 8..12 s: the playhead goes stems, mix, stems, mix.
     seg(SR as usize, SR as usize * 4);
     out.extend(render(&engine, SR as usize * 4));
     seg(SR as usize * 8, SR as usize * 12);
@@ -185,6 +217,13 @@ fn repeated_switches_never_build_up_level() {
             at = start;
         }
     }
-    eprintln!("worst 10 ms deviation over repeated switches: {worst:.2} dB at {:.2} s", at as f32 / SR as f32);
-    assert!(worst < 0.5, "level moves by {worst:.2} dB at {:.2} s", at as f32 / SR as f32);
+    eprintln!(
+        "worst 10 ms deviation over repeated switches: {worst:.2} dB at {:.2} s",
+        at as f32 / SR as f32
+    );
+    assert!(
+        worst < 0.5,
+        "level moves by {worst:.2} dB at {:.2} s",
+        at as f32 / SR as f32
+    );
 }

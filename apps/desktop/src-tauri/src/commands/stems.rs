@@ -173,7 +173,9 @@ pub struct StemsOverview {
     pub test_result: Option<VocalSplittingTestResult>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, tauri_specta::Event,
+)]
 #[serde(rename_all = "camelCase")]
 #[tauri_specta(event_name = "stems_song_changed")]
 pub struct StemsSongChangedEvent {
@@ -628,7 +630,9 @@ impl StemsController {
                 })
                 .await
                 .unwrap_or_else(|err| {
-                    Err(encore_stems::Error::Onnx(format!("speed test thread: {err}")))
+                    Err(encore_stems::Error::Onnx(format!(
+                        "speed test thread: {err}"
+                    )))
                 })
             }
         };
@@ -641,9 +645,7 @@ impl StemsController {
                     .iter()
                     .map(|(provider, speed)| (provider.as_str().to_string(), *speed))
                     .collect();
-                if let Err(err) =
-                    store.set_stem_model_speeds(id, &speeds, res.provider.as_str())
-                {
+                if let Err(err) = store.set_stem_model_speeds(id, &speeds, res.provider.as_str()) {
                     tracing::warn!(model = %id, error = %err, "failed to store speed test");
                 }
                 self.model_errors.lock().remove(id);
@@ -842,10 +844,7 @@ pub fn stems_overview(state: State<'_, AppState>) -> Result<StemsOverview, AppEr
 
 #[tauri::command]
 #[specta::specta]
-pub async fn stems_download_model(
-    id: String,
-    state: State<'_, AppState>,
-) -> Result<(), AppError> {
+pub async fn stems_download_model(id: String, state: State<'_, AppState>) -> Result<(), AppError> {
     state.stems_controller.download_model(&id).await
 }
 

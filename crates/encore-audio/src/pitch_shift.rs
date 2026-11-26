@@ -165,9 +165,18 @@ pub struct Synchronized4ChPitchShifter {
 impl Synchronized4ChPitchShifter {
     pub fn new(sample_rate: u32, semitones: i32) -> Self {
         let semitones = semitones.clamp(-MAX_SEMITONES, MAX_SEMITONES);
-        let stems = (semitones != 0)
-            .then(|| (AlignedStretch::new(2, sample_rate, semitones), AlignedStretch::new(2, sample_rate, semitones)));
-        Self { semitones, stems, vocals_in: Vec::new(), vocals_out: Vec::new() }
+        let stems = (semitones != 0).then(|| {
+            (
+                AlignedStretch::new(2, sample_rate, semitones),
+                AlignedStretch::new(2, sample_rate, semitones),
+            )
+        });
+        Self {
+            semitones,
+            stems,
+            vocals_in: Vec::new(),
+            vocals_out: Vec::new(),
+        }
     }
 
     pub fn semitones(&self) -> i32 {
@@ -194,7 +203,8 @@ impl Synchronized4ChPitchShifter {
         let backing_in = &backing_in[..backing_in.len() & !1];
         self.vocals_in.clear();
         if let Some(vin) = vocals_in {
-            self.vocals_in.extend_from_slice(&vin[..vin.len().min(backing_in.len())]);
+            self.vocals_in
+                .extend_from_slice(&vin[..vin.len().min(backing_in.len())]);
         }
         self.vocals_in.resize(backing_in.len(), 0.0);
 
@@ -207,7 +217,11 @@ impl Synchronized4ChPitchShifter {
     }
 
     /// Emits the remaining output of both stems at end of stream.
-    pub fn flush_interleaved_4ch(&mut self, backing_out: &mut Vec<f32>, vocals_out: &mut Option<Vec<f32>>) {
+    pub fn flush_interleaved_4ch(
+        &mut self,
+        backing_out: &mut Vec<f32>,
+        vocals_out: &mut Option<Vec<f32>>,
+    ) {
         let Some((backing, vocals)) = &mut self.stems else {
             return;
         };
@@ -240,7 +254,9 @@ mod tests {
         let mut m = vec![0.0f32; frames];
         for &on in onsets {
             for i in 0..2000.min(frames - on) {
-                m[on + i] += (2.0 * PI * 1000.0 * i as f32 / SR as f32).sin() * (-(i as f32) / 300.0).exp() * 0.5;
+                m[on + i] += (2.0 * PI * 1000.0 * i as f32 / SR as f32).sin()
+                    * (-(i as f32) / 300.0).exp()
+                    * 0.5;
             }
         }
         m
@@ -248,8 +264,13 @@ mod tests {
 
     /// First frame after `from` whose level reaches a quarter of the burst peak.
     fn onset(x: &[f32], from: usize) -> usize {
-        let peak = x[from..from + 4000].iter().fold(0.0f32, |a, v| a.max(v.abs()));
-        from + x[from..].iter().position(|v| v.abs() >= peak * 0.25).unwrap()
+        let peak = x[from..from + 4000]
+            .iter()
+            .fold(0.0f32, |a, v| a.max(v.abs()));
+        from + x[from..]
+            .iter()
+            .position(|v| v.abs() >= peak * 0.25)
+            .unwrap()
     }
 
     #[test]
@@ -261,7 +282,11 @@ mod tests {
 
     #[test]
     fn test_pitch_shift_keeps_length_and_energy() {
-        let input = stereo(&(0..SR as usize).map(|i| (2.0 * PI * 440.0 * i as f32 / SR as f32).sin() * 0.5).collect::<Vec<_>>());
+        let input = stereo(
+            &(0..SR as usize)
+                .map(|i| (2.0 * PI * 440.0 * i as f32 / SR as f32).sin() * 0.5)
+                .collect::<Vec<_>>(),
+        );
         for st in [-6, 6] {
             let shifted = pitch_shift_stereo(&input, SR, st);
             assert_eq!(shifted.len(), input.len());
@@ -273,14 +298,21 @@ mod tests {
     #[test]
     fn test_pitch_shift_lands_on_target_frequency() {
         let n = SR as usize * 2;
-        let input = stereo(&(0..n).map(|i| (2.0 * PI * 440.0 * i as f32 / SR as f32).sin() * 0.5).collect::<Vec<_>>());
+        let input = stereo(
+            &(0..n)
+                .map(|i| (2.0 * PI * 440.0 * i as f32 / SR as f32).sin() * 0.5)
+                .collect::<Vec<_>>(),
+        );
         for st in [-5, 3] {
             let out = left(&pitch_shift_stereo(&input, SR, st));
             let mid = &out[n / 4..3 * n / 4];
             let crossings = mid.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
             let hz = crossings as f32 / (mid.len() as f32 / SR as f32);
             let expected = 440.0 * 2f32.powf(st as f32 / 12.0);
-            assert!((hz - expected).abs() < 3.0, "{st:+}: expected ~{expected} Hz, got {hz} Hz");
+            assert!(
+                (hz - expected).abs() < 3.0,
+                "{st:+}: expected ~{expected} Hz, got {hz} Hz"
+            );
         }
     }
 
@@ -293,7 +325,10 @@ mod tests {
             for &on in &onsets {
                 let (want, got) = (onset(&input, on - 1000), onset(&out, on - 1000));
                 let err_ms = (got as f32 - want as f32) * 1000.0 / SR as f32;
-                assert!(err_ms.abs() < 3.0, "{st:+}: burst at {on} moved by {err_ms:.1} ms");
+                assert!(
+                    err_ms.abs() < 3.0,
+                    "{st:+}: burst at {on} moved by {err_ms:.1} ms"
+                );
             }
         }
     }
@@ -312,14 +347,26 @@ mod tests {
     #[test]
     fn test_chunking_does_not_change_output() {
         // Never digitally silent, so the library never takes its silence shortcut.
-        let bed: Vec<f32> = (0..40_000).map(|i| (2.0 * PI * 220.0 * i as f32 / SR as f32).sin() * 0.05).collect();
-        let input: Vec<f32> = bursts(40_000, &[5_000, 25_000]).iter().zip(&bed).map(|(a, b)| a + b).collect();
+        let bed: Vec<f32> = (0..40_000)
+            .map(|i| (2.0 * PI * 220.0 * i as f32 / SR as f32).sin() * 0.05)
+            .collect();
+        let input: Vec<f32> = bursts(40_000, &[5_000, 25_000])
+            .iter()
+            .zip(&bed)
+            .map(|(a, b)| a + b)
+            .collect();
         let input = stereo(&input);
         let whole = pitch_shift_stereo(&input, SR, 4);
         for chunk_frames in [777, 4096, 16_384] {
             let chunked = shift_in_chunks(&input, 4, chunk_frames);
-            let max_diff = whole.iter().zip(&chunked).fold(0.0f32, |a, (x, y)| a.max((x - y).abs()));
-            assert!(max_diff < 1e-4, "{chunk_frames}-frame chunks differ by {max_diff}");
+            let max_diff = whole
+                .iter()
+                .zip(&chunked)
+                .fold(0.0f32, |a, (x, y)| a.max((x - y).abs()));
+            assert!(
+                max_diff < 1e-4,
+                "{chunk_frames}-frame chunks differ by {max_diff}"
+            );
         }
     }
 
@@ -331,7 +378,10 @@ mod tests {
         for chunk_frames in [777, 4096, 16_384] {
             let out = left(&shift_in_chunks(&stereo(&input), -3, chunk_frames));
             let err = onset(&out, 44_000) as i64 - onset(&input, 44_000) as i64;
-            assert!(err.abs() <= 44, "{chunk_frames}-frame chunks: burst after silence moved {err} frames");
+            assert!(
+                err.abs() <= 44,
+                "{chunk_frames}-frame chunks: burst after silence moved {err} frames"
+            );
         }
     }
 
@@ -346,16 +396,29 @@ mod tests {
         let mut backing_out = Vec::new();
         let mut vocals_out = Some(Vec::new());
         for (b_chunk, v_chunk) in backing.chunks(4096).zip(vocals.chunks(4096)) {
-            sync_shifter.process_interleaved_4ch(b_chunk, Some(v_chunk), &mut backing_out, &mut vocals_out);
+            sync_shifter.process_interleaved_4ch(
+                b_chunk,
+                Some(v_chunk),
+                &mut backing_out,
+                &mut vocals_out,
+            );
         }
         sync_shifter.flush_interleaved_4ch(&mut backing_out, &mut vocals_out);
 
         let v_res = vocals_out.unwrap();
-        assert_eq!(backing_out.len(), v_res.len(), "backing and vocals must have identical length");
+        assert_eq!(
+            backing_out.len(),
+            v_res.len(),
+            "backing and vocals must have identical length"
+        );
         assert!(backing_out.len() >= backing.len());
         let (b, v) = (left(&backing_out), left(&v_res));
         for &on in &onsets {
-            assert_eq!(onset(&b, on - 1000), onset(&v, on - 1000), "stems drifted apart at {on}");
+            assert_eq!(
+                onset(&b, on - 1000),
+                onset(&v, on - 1000),
+                "stems drifted apart at {on}"
+            );
         }
     }
 }

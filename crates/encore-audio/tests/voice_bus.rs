@@ -54,7 +54,9 @@ fn slot_sine_reaches_output_at_bus_gain() {
     let ring = Arc::new(VoiceRing::new(65_536));
     let mut mic = Mic::new(1000.0, 0.5);
     mic.feed(&ring, 1024);
-    engine.attach_voice(Arc::clone(&ring), SR, 1024).expect("a free slot");
+    engine
+        .attach_voice(Arc::clone(&ring), SR, 1024)
+        .expect("a free slot");
     engine.set_voice_gain(0.5);
 
     let mut out = Vec::new();
@@ -64,7 +66,10 @@ fn slot_sine_reaches_output_at_bus_gain() {
     // Past the 20 ms fade-in and the limiter's lookahead, the sine's peak is its amplitude times the bus gain.
     let settled = &left(&out)[6_000..];
     let peak = settled.iter().fold(0f32, |m, s| m.max(s.abs()));
-    assert!((peak - 0.25).abs() < 0.01, "peak {peak}, expected 0.25 (0.5 sine at bus gain 0.5)");
+    assert!(
+        (peak - 0.25).abs() < 0.01,
+        "peak {peak}, expected 0.25 (0.5 sine at bus gain 0.5)"
+    );
 }
 
 #[test]
@@ -78,7 +83,9 @@ fn attach_and_detach_fade_without_clicks() {
     for _ in 0..4 {
         out.extend(render_block(&engine));
     }
-    let slot = engine.attach_voice(Arc::clone(&ring), SR, 1024).expect("a free slot");
+    let slot = engine
+        .attach_voice(Arc::clone(&ring), SR, 1024)
+        .expect("a free slot");
     for _ in 0..20 {
         out.extend(fed_block(&engine, &ring, &mut mic));
     }
@@ -89,10 +96,20 @@ fn attach_and_detach_fade_without_clicks() {
 
     let samples = left(&out);
     // A 1 kHz, 0.5 sine's largest second difference is about 0.009; a click is far larger.
-    let worst = samples.windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0f32, f32::max);
+    let worst = samples
+        .windows(3)
+        .map(|w| (w[2] - 2.0 * w[1] + w[0]).abs())
+        .fold(0f32, f32::max);
     assert!(worst < 0.02, "second difference {worst} is a click");
-    assert!(samples[samples.len() - BLOCK..].iter().all(|&s| s == 0.0), "output not silent after the detach fade");
-    assert_eq!(engine.debug_state().voice_bus.live_slots, 0, "detached slot is freed after its fade");
+    assert!(
+        samples[samples.len() - BLOCK..].iter().all(|&s| s == 0.0),
+        "output not silent after the detach fade"
+    );
+    assert_eq!(
+        engine.debug_state().voice_bus.live_slots,
+        0,
+        "detached slot is freed after its fade"
+    );
 }
 
 #[test]
@@ -104,7 +121,12 @@ fn the_bus_holds_eight_slots_and_no_more() {
         slots.push(engine.attach_voice(ring, SR, 1024));
     }
     assert!(slots.iter().all(|s| s.is_some()), "eight slots attach");
-    assert!(engine.attach_voice(Arc::new(VoiceRing::new(4_096)), SR, 1024).is_none(), "a ninth slot is refused");
+    assert!(
+        engine
+            .attach_voice(Arc::new(VoiceRing::new(4_096)), SR, 1024)
+            .is_none(),
+        "a ninth slot is refused"
+    );
     assert_eq!(engine.debug_state().voice_bus.live_slots, 8);
 }
 
@@ -114,7 +136,9 @@ fn pause_mutes_voice_bus_within_20_ms_and_resume_restores_it() {
     let ring = Arc::new(VoiceRing::new(65_536));
     let mut mic = Mic::new(440.0, 0.5);
     mic.feed(&ring, 1024);
-    engine.attach_voice(Arc::clone(&ring), SR, 1024).expect("a free slot");
+    engine
+        .attach_voice(Arc::clone(&ring), SR, 1024)
+        .expect("a free slot");
     engine.set_voice_gain(encore_audio::volume_to_gain(0.5));
 
     // Settle past attach fade-in
@@ -122,7 +146,11 @@ fn pause_mutes_voice_bus_within_20_ms_and_resume_restores_it() {
         let _ = fed_block(&engine, &ring, &mut mic);
     }
     let playing = engine.debug_state().voice_bus;
-    assert!(playing.level_dbfs > -40.0, "expected audible voice bus, got {:.1} dBFS", playing.level_dbfs);
+    assert!(
+        playing.level_dbfs > -40.0,
+        "expected audible voice bus, got {:.1} dBFS",
+        playing.level_dbfs
+    );
     assert!(playing.muted_reason.is_none());
 
     // Pause: must reach silence within 20 ms fade (960 frames at 48 kHz) plus the limiter lookahead (240 frames = 5 ms).
@@ -137,7 +165,11 @@ fn pause_mutes_voice_bus_within_20_ms_and_resume_restores_it() {
     );
     let paused_state = engine.debug_state().voice_bus;
     assert_eq!(paused_state.muted_reason.as_deref(), Some("paused"));
-    assert!(paused_state.level_dbfs <= -119.0, "expected silent level_dbfs, got {}", paused_state.level_dbfs);
+    assert!(
+        paused_state.level_dbfs <= -119.0,
+        "expected silent level_dbfs, got {}",
+        paused_state.level_dbfs
+    );
 
     // Resume: voice returns smoothly
     engine.set_voice_paused(false);
@@ -178,7 +210,9 @@ fn mic_gain_scales_voice_send_4x_between_200_and_50_percent() {
         let mono: Vec<f32> = (0..24_000)
             .map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / SR as f32).sin() * 0.25)
             .collect();
-        engine.attach_voice(Arc::clone(&ring), SR, 512).expect("slot");
+        engine
+            .attach_voice(Arc::clone(&ring), SR, 512)
+            .expect("slot");
         // The mic and the output run together, a block each, as they do live.
         for chunk in mono.chunks(256).take(94) {
             proc.process_block(chunk);
@@ -190,7 +224,10 @@ fn mic_gain_scales_voice_send_4x_between_200_and_50_percent() {
     let rms_200 = measure_rms(2.0);
     let rms_50 = measure_rms(0.5);
     let ratio = rms_200 / rms_50.max(1e-9);
-    assert!(rms_50 > 0.001, "50% mic should be audible on bus, got rms {rms_50}");
+    assert!(
+        rms_50 > 0.001,
+        "50% mic should be audible on bus, got rms {rms_50}"
+    );
     assert!(
         (ratio - 4.0).abs() < 0.1,
         "200% vs 50% mic gain ratio was {ratio:.3}x (rms_200={rms_200:.5}, rms_50={rms_50:.5}), expected 4.0x"

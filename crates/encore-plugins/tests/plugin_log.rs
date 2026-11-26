@@ -5,7 +5,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use encore_plugins::plugin_log::{plugin_log_path, remove_logs, rolled_path, PluginLog, MAX_LOG_BYTES};
+use encore_plugins::plugin_log::{
+    plugin_log_path, remove_logs, rolled_path, PluginLog, MAX_LOG_BYTES,
+};
 use encore_plugins::{PluginHost, PluginPaths, PluginStatus};
 use encore_store::Store;
 use serde_json::{json, Value};
@@ -20,7 +22,8 @@ fn create_test_zip(zip_path: &Path, entries: &[(&str, &[u8])]) {
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
     for (name, content) in entries {
-        zip.start_file(*name, options).expect("start zip file entry");
+        zip.start_file(*name, options)
+            .expect("start zip file entry");
         zip.write_all(content).expect("write zip file entry");
     }
     zip.finish().expect("finish zip file");
@@ -86,7 +89,10 @@ command = "bin/echo"
 fn echo_zip(temp: &Path, id: &str, manifest: &str) -> PathBuf {
     let bin = fs::read(echo_plugin_path()).expect("read echo binary");
     let zip = temp.join(format!("{id}.zip"));
-    create_test_zip(&zip, &[("plugin.toml", manifest.as_bytes()), ("bin/echo", &bin)]);
+    create_test_zip(
+        &zip,
+        &[("plugin.toml", manifest.as_bytes()), ("bin/echo", &bin)],
+    );
     zip
 }
 
@@ -115,9 +121,16 @@ fn full_file_rolls_to_rolled_name_and_restarts() {
     for _ in 0..1100 {
         log.write("stderr", &line);
     }
-    let current = fs::metadata(plugin_log_path(&logs, "roller")).unwrap().len();
-    let rolled = fs::metadata(rolled_path(&plugin_log_path(&logs, "roller"))).unwrap().len();
-    assert!(rolled >= MAX_LOG_BYTES, "rolled file holds the first megabyte, got {rolled}");
+    let current = fs::metadata(plugin_log_path(&logs, "roller"))
+        .unwrap()
+        .len();
+    let rolled = fs::metadata(rolled_path(&plugin_log_path(&logs, "roller")))
+        .unwrap()
+        .len();
+    assert!(
+        rolled >= MAX_LOG_BYTES,
+        "rolled file holds the first megabyte, got {rolled}"
+    );
     assert!(current < MAX_LOG_BYTES, "a new file started, got {current}");
 
     // A second roll replaces the older .1 file.
@@ -164,7 +177,11 @@ async fn setup_output_and_failure_are_in_the_log() {
     let failing = b"#!/bin/sh\necho 'setup out line'\necho 'setup err line' >&2\nexit 1\n";
     create_test_zip(
         &zip,
-        &[("plugin.toml", manifest.as_bytes()), ("bin/setup.sh", failing), ("bin/echo", &bin)],
+        &[
+            ("plugin.toml", manifest.as_bytes()),
+            ("bin/setup.sh", failing),
+            ("bin/echo", &bin),
+        ],
     );
     host.install_zip(&zip).await.expect("install");
 
@@ -175,8 +192,16 @@ async fn setup_output_and_failure_are_in_the_log() {
     assert_eq!(kinds_of(&text, "setup out line"), vec!["setup"], "{text}");
     assert_eq!(kinds_of(&text, "setup err line"), vec!["setup"], "{text}");
     assert_eq!(kinds_of(&text, "Setup failed"), vec!["host"], "{text}");
-    assert_eq!(kinds_of(&text, "exited with code 1"), vec!["host"], "{text}");
-    let info = host.list().into_iter().find(|p| p.id == "setup-log").unwrap();
+    assert_eq!(
+        kinds_of(&text, "exited with code 1"),
+        vec!["host"],
+        "{text}"
+    );
+    let info = host
+        .list()
+        .into_iter()
+        .find(|p| p.id == "setup-log")
+        .unwrap();
     assert_eq!(info.state, PluginStatus::Error);
 }
 
@@ -184,12 +209,23 @@ async fn setup_output_and_failure_are_in_the_log() {
 async fn stderr_and_log_levels_all_land_in_the_log() {
     let temp = tempdir().unwrap();
     let host = host_in(temp.path());
-    host.install_zip(&echo_zip(temp.path(), "levels", &echo_manifest("levels", "")))
-        .await
-        .unwrap();
+    host.install_zip(&echo_zip(
+        temp.path(),
+        "levels",
+        &echo_manifest("levels", ""),
+    ))
+    .await
+    .unwrap();
     host.set_enabled("levels", true).await.unwrap();
 
-    host.request("levels", "stderr", json!({ "text": "plain stderr line" }), None).await.unwrap();
+    host.request(
+        "levels",
+        "stderr",
+        json!({ "text": "plain stderr line" }),
+        None,
+    )
+    .await
+    .unwrap();
     for level in ["info", "warn", "error"] {
         host.request(
             "levels",
@@ -201,7 +237,11 @@ async fn stderr_and_log_levels_all_land_in_the_log() {
         .unwrap();
     }
     let text = wait_for_log(temp.path(), "levels", "plain stderr line").await;
-    assert_eq!(kinds_of(&text, "plain stderr line"), vec!["stderr"], "{text}");
+    assert_eq!(
+        kinds_of(&text, "plain stderr line"),
+        vec!["stderr"],
+        "{text}"
+    );
     assert_eq!(kinds_of(&text, "info message"), vec!["info"], "{text}");
     assert_eq!(kinds_of(&text, "warn message"), vec!["warn"], "{text}");
     assert_eq!(kinds_of(&text, "error message"), vec!["error"], "{text}");
@@ -217,7 +257,9 @@ async fn passwords_are_redacted_in_the_log() {
         "{}\n[[options]]\nkey = \"password\"\ntype = \"password\"\nlabel = \"Password\"\n",
         echo_manifest("secret", "")
     );
-    host.install_zip(&echo_zip(temp.path(), "secret", &manifest)).await.unwrap();
+    host.install_zip(&echo_zip(temp.path(), "secret", &manifest))
+        .await
+        .unwrap();
     host.set_enabled("secret", true).await.unwrap();
 
     let mut values = std::collections::HashMap::new();
@@ -232,7 +274,14 @@ async fn passwords_are_redacted_in_the_log() {
     )
     .await
     .unwrap();
-    host.request("secret", "stderr", json!({ "text": "stderr has hunter2-pw too" }), None).await.unwrap();
+    host.request(
+        "secret",
+        "stderr",
+        json!({ "text": "stderr has hunter2-pw too" }),
+        None,
+    )
+    .await
+    .unwrap();
     let text = wait_for_log(temp.path(), "secret", "stderr has").await;
     assert!(text.contains("password is ***"), "{text}");
     assert!(text.contains("stderr has *** too"), "{text}");
@@ -244,16 +293,24 @@ async fn passwords_are_redacted_in_the_log() {
 async fn crashes_leave_host_lines_until_stopped_working() {
     let temp = tempdir().unwrap();
     let host = host_in(temp.path());
-    host.install_zip(&echo_zip(temp.path(), "crashy", &echo_manifest("crashy", "")))
-        .await
-        .unwrap();
+    host.install_zip(&echo_zip(
+        temp.path(),
+        "crashy",
+        &echo_manifest("crashy", ""),
+    ))
+    .await
+    .unwrap();
     host.set_enabled("crashy", true).await.unwrap();
 
     // Each crash exits the process; the next request starts it again, until the third crash.
     for _ in 0..10 {
         let _ = host.request("crashy", "crash", json!({}), None).await;
         tokio::time::sleep(Duration::from_millis(200)).await;
-        if host.list().iter().any(|p| p.id == "crashy" && p.state == PluginStatus::Error) {
+        if host
+            .list()
+            .iter()
+            .any(|p| p.id == "crashy" && p.state == PluginStatus::Error)
+        {
             break;
         }
     }
@@ -272,15 +329,24 @@ async fn update_keeps_the_log_and_remove_deletes_it() {
     let zip = echo_zip(temp.path(), "keeper", &echo_manifest("keeper", ""));
     host.install_zip(&zip).await.unwrap();
     host.set_enabled("keeper", true).await.unwrap();
-    host.request("keeper", "echo", json!({ "a": 1 }), None).await.unwrap();
+    host.request("keeper", "echo", json!({ "a": 1 }), None)
+        .await
+        .unwrap();
     let before = read_log(temp.path(), "keeper");
     assert!(before.contains("started:"), "{before}");
 
     host.install_zip(&zip).await.unwrap();
-    assert_eq!(read_log(temp.path(), "keeper"), before, "an update keeps the log");
+    assert_eq!(
+        read_log(temp.path(), "keeper"),
+        before,
+        "an update keeps the log"
+    );
 
     host.remove("keeper").await.unwrap();
-    assert!(!log_file(temp.path(), "keeper").exists(), "remove deletes the log");
+    assert!(
+        !log_file(temp.path(), "keeper").exists(),
+        "remove deletes the log"
+    );
 }
 
 #[tokio::test]
@@ -297,12 +363,19 @@ async fn an_unwritable_logs_folder_does_not_stop_the_plugin() {
     };
     fs::create_dir_all(&paths.plugins_root).unwrap();
     let host = PluginHost::new(paths, store);
-    host.install_zip(&echo_zip(temp.path(), "blocked", &echo_manifest("blocked", "")))
-        .await
-        .unwrap();
+    host.install_zip(&echo_zip(
+        temp.path(),
+        "blocked",
+        &echo_manifest("blocked", ""),
+    ))
+    .await
+    .unwrap();
     host.set_enabled("blocked", true).await.unwrap();
 
-    let got: Value = host.request("blocked", "echo", json!({ "hi": "there" }), None).await.unwrap();
+    let got: Value = host
+        .request("blocked", "echo", json!({ "hi": "there" }), None)
+        .await
+        .unwrap();
     assert_eq!(got.get("hi"), Some(&json!("there")));
     host.stop_all().await;
 }

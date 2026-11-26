@@ -1,7 +1,7 @@
-use std::collections::HashMap;
+use crate::{Store, StoreError};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use crate::{Store, StoreError};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginStateRecord {
@@ -36,7 +36,7 @@ impl Store {
     pub fn get_all_plugin_states(&self) -> Result<HashMap<String, PluginStateRecord>, StoreError> {
         self.with_conn(|conn| {
             let mut stmt = conn.prepare(
-                "SELECT id, enabled, manifest_sha256, command_sha256 FROM plugin_state;"
+                "SELECT id, enabled, manifest_sha256, command_sha256 FROM plugin_state;",
             )?;
             let mut rows = stmt.query([])?;
             let mut states = HashMap::new();
@@ -86,12 +86,14 @@ impl Store {
         })
     }
 
-    pub fn get_plugin_options(&self, plugin_id: &str) -> Result<HashMap<String, serde_json::Value>, StoreError> {
+    pub fn get_plugin_options(
+        &self,
+        plugin_id: &str,
+    ) -> Result<HashMap<String, serde_json::Value>, StoreError> {
         let plugin_id = plugin_id.to_string();
         self.with_conn(move |conn| {
-            let mut stmt = conn.prepare(
-                "SELECT key, value FROM plugin_options WHERE plugin_id = ?1;"
-            )?;
+            let mut stmt =
+                conn.prepare("SELECT key, value FROM plugin_options WHERE plugin_id = ?1;")?;
             let mut rows = stmt.query(params![plugin_id])?;
             let mut options = HashMap::new();
             while let Some(row) = rows.next()? {
@@ -105,7 +107,12 @@ impl Store {
         })
     }
 
-    pub fn set_plugin_option(&self, plugin_id: &str, key: &str, value: &serde_json::Value) -> Result<(), StoreError> {
+    pub fn set_plugin_option(
+        &self,
+        plugin_id: &str,
+        key: &str,
+        value: &serde_json::Value,
+    ) -> Result<(), StoreError> {
         let plugin_id = plugin_id.to_string();
         let key = key.to_string();
         let val_str = serde_json::to_string(value)?;
@@ -148,7 +155,10 @@ impl Store {
     pub fn delete_plugin_options(&self, plugin_id: &str) -> Result<bool, StoreError> {
         let plugin_id = plugin_id.to_string();
         self.with_conn(move |conn| {
-            let count = conn.execute("DELETE FROM plugin_options WHERE plugin_id = ?1;", params![plugin_id])?;
+            let count = conn.execute(
+                "DELETE FROM plugin_options WHERE plugin_id = ?1;",
+                params![plugin_id],
+            )?;
             Ok(count > 0)
         })
     }
@@ -158,7 +168,10 @@ impl Store {
         self.with_conn(move |conn| {
             let tx = conn.unchecked_transaction()?;
             tx.execute("DELETE FROM plugin_state WHERE id = ?1;", params![id])?;
-            tx.execute("DELETE FROM plugin_options WHERE plugin_id = ?1;", params![id])?;
+            tx.execute(
+                "DELETE FROM plugin_options WHERE plugin_id = ?1;",
+                params![id],
+            )?;
             tx.commit()?;
             Ok(())
         })

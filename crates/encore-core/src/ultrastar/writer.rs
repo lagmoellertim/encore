@@ -507,7 +507,10 @@ mod tests {
         assert_eq!(result, expected);
 
         // Verify byte-for-byte prefix and suffix
-        let video_pos = original.windows(b"#VIDEO:clip.mp4\n".len()).position(|w| w == b"#VIDEO:clip.mp4\n").unwrap();
+        let video_pos = original
+            .windows(b"#VIDEO:clip.mp4\n".len())
+            .position(|w| w == b"#VIDEO:clip.mp4\n")
+            .unwrap();
         let prefix = &original[..video_pos];
         let suffix = &original[video_pos + b"#VIDEO:clip.mp4\n".len()..];
         assert_eq!(&result[..prefix.len()], prefix);
@@ -517,7 +520,8 @@ mod tests {
     #[test]
     fn test_remove_video_crlf_leaves_other_bytes_unchanged() {
         let original = b"#TITLE:Song Title\r\n#ARTIST:Artist Name\r\n#VIDEO:clip.mp4\r\n#BPM:120.0\r\n: 0 4 60 La\r\nE\r\n";
-        let expected = b"#TITLE:Song Title\r\n#ARTIST:Artist Name\r\n#BPM:120.0\r\n: 0 4 60 La\r\nE\r\n";
+        let expected =
+            b"#TITLE:Song Title\r\n#ARTIST:Artist Name\r\n#BPM:120.0\r\n: 0 4 60 La\r\nE\r\n";
 
         let mut writer = SongWriter::from_bytes(original);
         assert!(writer.has_tag("VIDEO"));
@@ -529,7 +533,9 @@ mod tests {
         assert_eq!(result, expected);
 
         // Check CRLF is intact on all remaining lines
-        assert!(result.windows(2).all(|w| w != b"\n" || original.contains(&b'\r')));
+        assert!(result
+            .windows(2)
+            .all(|w| w != b"\n" || original.contains(&b'\r')));
     }
 
     #[test]
@@ -537,7 +543,9 @@ mod tests {
         let bom = &[0xEF, 0xBB, 0xBF];
         let mut original = Vec::new();
         original.extend_from_slice(bom);
-        original.extend_from_slice(b"#TITLE:Song Title\n#VIDEO:clip.mp4\n#ARTIST:Artist Name\n: 0 4 60 La\nE\n");
+        original.extend_from_slice(
+            b"#TITLE:Song Title\n#VIDEO:clip.mp4\n#ARTIST:Artist Name\n: 0 4 60 La\nE\n",
+        );
 
         let mut expected = Vec::new();
         expected.extend_from_slice(bom);
@@ -559,7 +567,9 @@ mod tests {
         let bom = &[0xEF, 0xBB, 0xBF];
         let mut original = Vec::new();
         original.extend_from_slice(bom);
-        original.extend_from_slice(b"#VIDEO:clip.mp4\n#TITLE:Song Title\n#ARTIST:Artist Name\n: 0 4 60 La\nE\n");
+        original.extend_from_slice(
+            b"#VIDEO:clip.mp4\n#TITLE:Song Title\n#ARTIST:Artist Name\n: 0 4 60 La\nE\n",
+        );
 
         let mut expected = Vec::new();
         expected.extend_from_slice(bom);
@@ -645,8 +655,10 @@ mod tests {
 
     #[test]
     fn test_set_cover_case_insensitive_replace() {
-        let original = b"#TITLE:Song Title\n#cover: old_cover.png\n#ARTIST:Artist Name\n: 0 4 60 La\nE\n";
-        let expected = b"#TITLE:Song Title\n#COVER:new_cover.jpg\n#ARTIST:Artist Name\n: 0 4 60 La\nE\n";
+        let original =
+            b"#TITLE:Song Title\n#cover: old_cover.png\n#ARTIST:Artist Name\n: 0 4 60 La\nE\n";
+        let expected =
+            b"#TITLE:Song Title\n#COVER:new_cover.jpg\n#ARTIST:Artist Name\n: 0 4 60 La\nE\n";
 
         let mut writer = SongWriter::from_bytes(original);
         writer.set_tag("#cover", "new_cover.jpg");
@@ -671,7 +683,8 @@ mod tests {
 
     #[test]
     fn test_set_cover_adds_after_last_header_crlf() {
-        let original = b"#TITLE:Song Title\r\n#ARTIST:Artist Name\r\n#BPM:120\r\n: 0 4 60 La\r\nE\r\n";
+        let original =
+            b"#TITLE:Song Title\r\n#ARTIST:Artist Name\r\n#BPM:120\r\n: 0 4 60 La\r\nE\r\n";
         let expected = b"#TITLE:Song Title\r\n#ARTIST:Artist Name\r\n#BPM:120\r\n#COVER:cover.jpg\r\n: 0 4 60 La\r\nE\r\n";
 
         let mut writer = SongWriter::from_bytes(original);
@@ -700,8 +713,14 @@ mod tests {
         assert_eq!(result, expected);
 
         // Ensure exactly one AUDIO/MP3 line exists
-        let audio_count = result.windows(b"#AUDIO:".len()).filter(|w| *w == b"#AUDIO:").count();
-        let mp3_count = result.windows(b"#MP3:".len()).filter(|w| *w == b"#MP3:").count();
+        let audio_count = result
+            .windows(b"#AUDIO:".len())
+            .filter(|w| *w == b"#AUDIO:")
+            .count();
+        let mp3_count = result
+            .windows(b"#MP3:".len())
+            .filter(|w| *w == b"#MP3:")
+            .count();
         assert_eq!(audio_count, 1);
         assert_eq!(mp3_count, 0);
     }
@@ -737,7 +756,8 @@ mod tests {
         let _ = std::fs::create_dir_all(&temp_dir);
         let file_path = temp_dir.join("test_song.txt");
 
-        let original_bytes = b"#TITLE:Original Song\n#VIDEO:video.mp4\n#ARTIST:Artist\n: 0 4 60 La\nE\n";
+        let original_bytes =
+            b"#TITLE:Original Song\n#VIDEO:video.mp4\n#ARTIST:Artist\n: 0 4 60 La\nE\n";
         std::fs::write(&file_path, original_bytes).expect("Failed to write test file");
 
         let mut writer = SongWriter::open(&file_path).expect("Failed to open test file");
@@ -753,7 +773,10 @@ mod tests {
         };
 
         let err = writer.write_to_with_fault(&file_path, &fault);
-        assert!(err.is_err(), "Write should have failed due to fault injection");
+        assert!(
+            err.is_err(),
+            "Write should have failed due to fault injection"
+        );
 
         // Verify the original file is 100% untouched
         let on_disk_bytes = std::fs::read(&file_path).expect("Original file should still exist");
@@ -766,9 +789,16 @@ mod tests {
         let entries: Vec<_> = std::fs::read_dir(&temp_dir)
             .unwrap()
             .filter_map(|e| e.ok())
-            .filter(|e| e.file_name().to_string_lossy().starts_with(".test_song.txt.tmp"))
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with(".test_song.txt.tmp")
+            })
             .collect();
-        assert!(entries.is_empty(), "Temp files must be cleaned up on failure");
+        assert!(
+            entries.is_empty(),
+            "Temp files must be cleaned up on failure"
+        );
 
         // Clean up test dir
         let _ = std::fs::remove_dir_all(&temp_dir);
@@ -776,7 +806,8 @@ mod tests {
 
     #[test]
     fn test_atomic_write_success() {
-        let temp_dir = std::env::temp_dir().join(format!("encore_test_success_{}", std::process::id()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("encore_test_success_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&temp_dir);
         let file_path = temp_dir.join("song.txt");
 
@@ -797,7 +828,8 @@ mod tests {
 
     #[test]
     fn test_convenience_helpers() {
-        let temp_dir = std::env::temp_dir().join(format!("encore_test_conv_{}", std::process::id()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("encore_test_conv_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&temp_dir);
         let file_path = temp_dir.join("song.txt");
 
@@ -811,7 +843,10 @@ mod tests {
 
         SongWriter::set_tag_in_file(&file_path, "COVER", "art.jpg").unwrap();
         let bytes_after_set = std::fs::read(&file_path).unwrap();
-        assert_eq!(bytes_after_set, b"#TITLE:Original\n#ARTIST:Singer\n#COVER:art.jpg\n");
+        assert_eq!(
+            bytes_after_set,
+            b"#TITLE:Original\n#ARTIST:Singer\n#COVER:art.jpg\n"
+        );
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }

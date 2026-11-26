@@ -1,11 +1,9 @@
+use encore_plugins::codec::{HandledMessage, Id, RequestMatcher};
+use encore_plugins::manifest::{resolve_command, CommandResolutionError, Manifest, OptionType};
+use encore_plugins::ECHO_MANIFEST_TOML;
 use std::fs;
 use std::io::Write;
 use std::process::{Command, Stdio};
-use encore_plugins::codec::{HandledMessage, Id, RequestMatcher};
-use encore_plugins::manifest::{
-    resolve_command, CommandResolutionError, Manifest, OptionType,
-};
-use encore_plugins::ECHO_MANIFEST_TOML;
 use tempfile::tempdir;
 
 const DOC_31_EXAMPLE: &str = r#"
@@ -83,8 +81,14 @@ fn test_parse_doc_31_example() {
     assert_eq!(manifest.plugin.id, "usdb");
     assert_eq!(manifest.plugin.name, "USDB");
     assert_eq!(manifest.plugin.version.to_string(), "1.0.0");
-    assert_eq!(manifest.plugin.description.as_deref(), Some("The UltraStar community song database"));
-    assert_eq!(manifest.plugin.homepage.as_deref(), Some("https://usdb.animux.de"));
+    assert_eq!(
+        manifest.plugin.description.as_deref(),
+        Some("The UltraStar community song database")
+    );
+    assert_eq!(
+        manifest.plugin.homepage.as_deref(),
+        Some("https://usdb.animux.de")
+    );
     assert_eq!(manifest.plugin.icon.as_deref(), Some("icon.png"));
 
     assert!(manifest.run.contains_key("macos"));
@@ -118,23 +122,35 @@ fn test_validation_plugin_id() {
     // Too short (1 char)
     let toml = DOC_31_EXAMPLE.replace("id          = \"usdb\"", "id = \"u\"");
     let err = Manifest::parse(&toml).expect_err("id too short");
-    assert!(err.to_string().contains("plugin.id"), "error must name plugin.id: {err}");
+    assert!(
+        err.to_string().contains("plugin.id"),
+        "error must name plugin.id: {err}"
+    );
 
     // Uppercase
     let toml = DOC_31_EXAMPLE.replace("id          = \"usdb\"", "id = \"Usdb\"");
     let err = Manifest::parse(&toml).expect_err("id uppercase");
-    assert!(err.to_string().contains("plugin.id"), "error must name plugin.id: {err}");
+    assert!(
+        err.to_string().contains("plugin.id"),
+        "error must name plugin.id: {err}"
+    );
 
     // Starts with number
     let toml = DOC_31_EXAMPLE.replace("id          = \"usdb\"", "id = \"1usdb\"");
     let err = Manifest::parse(&toml).expect_err("id starting with digit");
-    assert!(err.to_string().contains("plugin.id"), "error must name plugin.id: {err}");
+    assert!(
+        err.to_string().contains("plugin.id"),
+        "error must name plugin.id: {err}"
+    );
 
     // More than 32 chars
     let long_id = "a".repeat(33);
     let toml = DOC_31_EXAMPLE.replace("id          = \"usdb\"", &format!("id = \"{long_id}\""));
     let err = Manifest::parse(&toml).expect_err("id too long");
-    assert!(err.to_string().contains("plugin.id"), "error must name plugin.id: {err}");
+    assert!(
+        err.to_string().contains("plugin.id"),
+        "error must name plugin.id: {err}"
+    );
 }
 
 #[test]
@@ -142,52 +158,85 @@ fn test_validation_plugin_name() {
     // Empty name
     let toml = DOC_31_EXAMPLE.replace("name        = \"USDB\"", "name = \"\"");
     let err = Manifest::parse(&toml).expect_err("empty name");
-    assert!(err.to_string().contains("plugin.name"), "error must name plugin.name: {err}");
+    assert!(
+        err.to_string().contains("plugin.name"),
+        "error must name plugin.name: {err}"
+    );
 
     // Too long (> 40 chars)
     let long_name = "N".repeat(41);
     let toml = DOC_31_EXAMPLE.replace("name        = \"USDB\"", &format!("name = \"{long_name}\""));
     let err = Manifest::parse(&toml).expect_err("name too long");
-    assert!(err.to_string().contains("plugin.name"), "error must name plugin.name: {err}");
+    assert!(
+        err.to_string().contains("plugin.name"),
+        "error must name plugin.name: {err}"
+    );
 }
 
 #[test]
 fn test_validation_plugin_version() {
     let toml = DOC_31_EXAMPLE.replace("version     = \"1.0.0\"", "version = \"not-semver\"");
     let err = Manifest::parse(&toml).expect_err("invalid semver");
-    assert!(err.to_string().contains("plugin.version"), "error must name plugin.version: {err}");
+    assert!(
+        err.to_string().contains("plugin.version"),
+        "error must name plugin.version: {err}"
+    );
 }
 
 #[test]
 fn test_validation_run_key() {
     let toml = DOC_31_EXAMPLE.replace("[run.macos]", "[run.invalid_os]");
     let err = Manifest::parse(&toml).expect_err("invalid run key");
-    assert!(err.to_string().contains("run.invalid_os"), "error must name run key: {err}");
+    assert!(
+        err.to_string().contains("run.invalid_os"),
+        "error must name run key: {err}"
+    );
 }
 
 #[test]
 fn test_validation_command_path_leaving_folder() {
     // Parent traversal
-    let toml = DOC_31_EXAMPLE.replace("command = \"bin/usdb-macos\"", "command = \"../bin/usdb-macos\"");
+    let toml = DOC_31_EXAMPLE.replace(
+        "command = \"bin/usdb-macos\"",
+        "command = \"../bin/usdb-macos\"",
+    );
     let err = Manifest::parse(&toml).expect_err("path with ..");
-    assert!(err.to_string().contains("run.macos.command"), "error must name run command: {err}");
+    assert!(
+        err.to_string().contains("run.macos.command"),
+        "error must name run command: {err}"
+    );
 
     // Absolute Unix path
-    let toml_abs = DOC_31_EXAMPLE.replace("command = \"bin/usdb-macos\"", "command = \"/usr/bin/usdb-macos\"");
+    let toml_abs = DOC_31_EXAMPLE.replace(
+        "command = \"bin/usdb-macos\"",
+        "command = \"/usr/bin/usdb-macos\"",
+    );
     let err_abs = Manifest::parse(&toml_abs).expect_err("absolute path");
-    assert!(err_abs.to_string().contains("run.macos.command"), "error must name run command: {err_abs}");
+    assert!(
+        err_abs.to_string().contains("run.macos.command"),
+        "error must name run command: {err_abs}"
+    );
 
     // Windows drive prefix
-    let toml_win = DOC_31_EXAMPLE.replace("command = \"bin/usdb-macos\"", "command = \"C:/bin/usdb-macos\"");
+    let toml_win = DOC_31_EXAMPLE.replace(
+        "command = \"bin/usdb-macos\"",
+        "command = \"C:/bin/usdb-macos\"",
+    );
     let err_win = Manifest::parse(&toml_win).expect_err("drive letter path");
-    assert!(err_win.to_string().contains("run.macos.command"), "error must name run command: {err_win}");
+    assert!(
+        err_win.to_string().contains("run.macos.command"),
+        "error must name run command: {err_win}"
+    );
 }
 
 #[test]
 fn test_validation_unknown_option_type() {
     let toml = DOC_31_EXAMPLE.replace("type     = \"text\"", "type = \"slider\"");
     let err = Manifest::parse(&toml).expect_err("unknown option type");
-    assert!(err.to_string().contains("options.username.type"), "error must name options.username.type: {err}");
+    assert!(
+        err.to_string().contains("options.username.type"),
+        "error must name options.username.type: {err}"
+    );
 }
 
 #[test]
@@ -195,17 +244,29 @@ fn test_validation_option_default_wrong_type_or_outside_choices() {
     // Checkbox with string default
     let toml_bool = DOC_31_EXAMPLE.replace("default = false", "default = \"not-a-bool\"");
     let err_bool = Manifest::parse(&toml_bool).expect_err("checkbox default wrong type");
-    assert!(err_bool.to_string().contains("options.duetsOnly.default"), "error must name default: {err_bool}");
+    assert!(
+        err_bool.to_string().contains("options.duetsOnly.default"),
+        "error must name default: {err_bool}"
+    );
 
     // Select with choice not in choices
     let toml_choice = DOC_31_EXAMPLE.replace("default = \"1080\"", "default = \"4k\"");
     let err_choice = Manifest::parse(&toml_choice).expect_err("select default outside choices");
-    assert!(err_choice.to_string().contains("options.videoQuality.default"), "error must name default: {err_choice}");
+    assert!(
+        err_choice
+            .to_string()
+            .contains("options.videoQuality.default"),
+        "error must name default: {err_choice}"
+    );
 
     // Multiselect with choice not in choices
-    let toml_multi = DOC_31_EXAMPLE.replace("default = [\"en\", \"de\"]", "default = [\"en\", \"es\"]");
+    let toml_multi =
+        DOC_31_EXAMPLE.replace("default = [\"en\", \"de\"]", "default = [\"en\", \"es\"]");
     let err_multi = Manifest::parse(&toml_multi).expect_err("multiselect default outside choices");
-    assert!(err_multi.to_string().contains("options.languages.default"), "error must name default: {err_multi}");
+    assert!(
+        err_multi.to_string().contains("options.languages.default"),
+        "error must name default: {err_multi}"
+    );
 }
 
 #[test]
@@ -215,7 +276,10 @@ fn test_validation_select_without_choices() {
         "choices = []",
     );
     let err = Manifest::parse(&toml).expect_err("select without choices");
-    assert!(err.to_string().contains("options.videoQuality.choices"), "error must name choices: {err}");
+    assert!(
+        err.to_string().contains("options.videoQuality.choices"),
+        "error must name choices: {err}"
+    );
 }
 
 #[test]
@@ -225,7 +289,10 @@ fn test_validation_duplicate_option_keys() {
         DOC_31_EXAMPLE
     );
     let err = Manifest::parse(&toml).expect_err("duplicate option key");
-    assert!(err.to_string().contains("options.username"), "error must name duplicate key: {err}");
+    assert!(
+        err.to_string().contains("options.username"),
+        "error must name duplicate key: {err}"
+    );
 }
 
 #[test]
@@ -260,11 +327,15 @@ args = ["main.py"]
     let manifest = Manifest::parse(toml).expect("valid manifest");
 
     // 1. Picks macos-aarch64 first
-    let entry = manifest.run_for("macos", "aarch64").expect("match macos-aarch64");
+    let entry = manifest
+        .run_for("macos", "aarch64")
+        .expect("match macos-aarch64");
     assert_eq!(entry.command, "bin/mac-arm");
 
     // 2. Picks macos when arch doesn't match
-    let entry = manifest.run_for("macos", "x86_64").expect("match macos fallback");
+    let entry = manifest
+        .run_for("macos", "x86_64")
+        .expect("match macos fallback");
     assert_eq!(entry.command, "bin/mac-universal");
 
     // 3. Picks default when OS doesn't match
@@ -309,15 +380,26 @@ command = "uv"
 args = ["sync", "--frozen"]
 "#;
     let manifest = Manifest::parse(toml).expect("valid manifest with setup");
-    let (run_key, _) = manifest.run_for_target("macos", "aarch64").expect("run target");
-    let (setup_key, setup_entry) = manifest.setup_for_target("macos", "aarch64").expect("setup target");
-    assert_eq!(setup_key, run_key, "setup must pick the same key run would on this computer");
+    let (run_key, _) = manifest
+        .run_for_target("macos", "aarch64")
+        .expect("run target");
+    let (setup_key, setup_entry) = manifest
+        .setup_for_target("macos", "aarch64")
+        .expect("setup target");
+    assert_eq!(
+        setup_key, run_key,
+        "setup must pick the same key run would on this computer"
+    );
     assert_eq!(setup_key, "macos");
     assert_eq!(setup_entry.command, "bin/setup-mac");
 
     // On linux, both pick default
-    let (run_key_linux, _) = manifest.run_for_target("linux", "x86_64").expect("run target");
-    let (setup_key_linux, setup_entry_linux) = manifest.setup_for_target("linux", "x86_64").expect("setup target");
+    let (run_key_linux, _) = manifest
+        .run_for_target("linux", "x86_64")
+        .expect("run target");
+    let (setup_key_linux, setup_entry_linux) = manifest
+        .setup_for_target("linux", "x86_64")
+        .expect("setup target");
     assert_eq!(setup_key_linux, run_key_linux);
     assert_eq!(setup_key_linux, "default");
     assert_eq!(setup_entry_linux.command, "uv");
@@ -337,7 +419,10 @@ command = "python3"
 command = "bin/setup-solaris"
 "#;
     let err = Manifest::parse(toml_invalid_setup_key).expect_err("invalid setup key must fail");
-    assert!(err.to_string().contains("setup.solaris"), "error must name invalid setup key: {err}");
+    assert!(
+        err.to_string().contains("setup.solaris"),
+        "error must name invalid setup key: {err}"
+    );
 }
 
 #[test]
@@ -353,7 +438,8 @@ fn test_command_resolution() {
     fs::write(&bin_exe, b"windows-binary").expect("write test-bin.exe");
 
     // 1. Path with / inside folder (Unix)
-    let res = resolve_command("bin/test-bin", dir.path(), false).expect("resolved relative command");
+    let res =
+        resolve_command("bin/test-bin", dir.path(), false).expect("resolved relative command");
     assert_eq!(res, bin_file);
 
     // 2. Path with / on Windows: adds .exe when missing
@@ -361,8 +447,12 @@ fn test_command_resolution() {
     assert_eq!(res_win, bin_exe);
 
     // 3. Path with / not found: gives "Needs <command>"
-    let err = resolve_command("bin/nonexistent", dir.path(), false).expect_err("nonexistent command");
-    assert_eq!(err, CommandResolutionError::NotFound("bin/nonexistent".to_string()));
+    let err =
+        resolve_command("bin/nonexistent", dir.path(), false).expect_err("nonexistent command");
+    assert_eq!(
+        err,
+        CommandResolutionError::NotFound("bin/nonexistent".to_string())
+    );
     assert_eq!(err.to_string(), "Needs bin/nonexistent");
 
     // 4. Bare name looked up on PATH (e.g. sh, ls, or cargo which exists)
@@ -370,9 +460,16 @@ fn test_command_resolution() {
     assert!(res_path.is_ok(), "cargo should be found on PATH");
 
     // 5. Bare name not found on PATH: gives "Needs <command>"
-    let err_bare = resolve_command("definitely_not_a_binary_on_path_xyz123", dir.path(), false).expect_err("bare name not found");
-    assert_eq!(err_bare, CommandResolutionError::NotFound("definitely_not_a_binary_on_path_xyz123".to_string()));
-    assert_eq!(err_bare.to_string(), "Needs definitely_not_a_binary_on_path_xyz123");
+    let err_bare = resolve_command("definitely_not_a_binary_on_path_xyz123", dir.path(), false)
+        .expect_err("bare name not found");
+    assert_eq!(
+        err_bare,
+        CommandResolutionError::NotFound("definitely_not_a_binary_on_path_xyz123".to_string())
+    );
+    assert_eq!(
+        err_bare.to_string(),
+        "Needs definitely_not_a_binary_on_path_xyz123"
+    );
 }
 
 #[test]
@@ -388,22 +485,33 @@ fn test_bad_icon_is_no_manifest_error() {
     assert_eq!(manifest.plugin.icon.as_deref(), Some("missing.png"));
     let icon_path = manifest.validate_icon(dir.path());
     assert!(icon_path.is_none());
-    assert!(manifest.plugin.icon.is_none(), "icon is cleared when missing");
+    assert!(
+        manifest.plugin.icon.is_none(),
+        "icon is cleared when missing"
+    );
 
     // 2. Icon over 1 MB (> 1,048,576 bytes)
     let large_icon = dir.path().join("large.png");
     let large_data = vec![0u8; 1_048_577];
     fs::write(&large_icon, &large_data).expect("write large file");
-    let mut manifest_large = Manifest::parse(&toml.replace("missing.png", "large.png")).expect("parse");
+    let mut manifest_large =
+        Manifest::parse(&toml.replace("missing.png", "large.png")).expect("parse");
     assert!(manifest_large.validate_icon(dir.path()).is_none());
-    assert!(manifest_large.plugin.icon.is_none(), "icon is cleared when > 1MB");
+    assert!(
+        manifest_large.plugin.icon.is_none(),
+        "icon is cleared when > 1MB"
+    );
 
     // 3. Icon not PNG or SVG (e.g. .jpg)
     let jpg_icon = dir.path().join("icon.jpg");
     fs::write(&jpg_icon, b"fake jpg").expect("write jpg");
-    let mut manifest_jpg = Manifest::parse(&toml.replace("missing.png", "icon.jpg")).expect("parse");
+    let mut manifest_jpg =
+        Manifest::parse(&toml.replace("missing.png", "icon.jpg")).expect("parse");
     assert!(manifest_jpg.validate_icon(dir.path()).is_none());
-    assert!(manifest_jpg.plugin.icon.is_none(), "icon is cleared when not png/svg");
+    assert!(
+        manifest_jpg.plugin.icon.is_none(),
+        "icon is cleared when not png/svg"
+    );
 
     // 4. Valid PNG icon (square >= 256x256)
     let valid_png = dir.path().join("valid.png");
@@ -414,7 +522,8 @@ fn test_bad_icon_is_no_manifest_error() {
     png_bytes.extend_from_slice(&256u32.to_be_bytes()); // height 256
     png_bytes.extend_from_slice(&[8, 6, 0, 0, 0]); // bit depth, color type etc.
     fs::write(&valid_png, &png_bytes).expect("write valid png");
-    let mut manifest_valid = Manifest::parse(&toml.replace("missing.png", "valid.png")).expect("parse");
+    let mut manifest_valid =
+        Manifest::parse(&toml.replace("missing.png", "valid.png")).expect("parse");
     let validated = manifest_valid.validate_icon(dir.path());
     assert!(validated.is_some(), "valid png is kept");
     assert_eq!(manifest_valid.plugin.icon.as_deref(), Some("valid.png"));
@@ -436,8 +545,11 @@ async fn test_codec_reading_writing_matching_and_skipping() {
     assert_eq!(matcher.pending_count(), 1); // request still waiting
 
     // 3. Feed notification line: passed through
-    let notif_line = r#"{"jsonrpc":"2.0","method":"log","params":{"level":"info","message":"hello"}}"#;
-    let handled_notif = matcher.handle_line(notif_line).expect("notification handled");
+    let notif_line =
+        r#"{"jsonrpc":"2.0","method":"log","params":{"level":"info","message":"hello"}}"#;
+    let handled_notif = matcher
+        .handle_line(notif_line)
+        .expect("notification handled");
     match handled_notif {
         HandledMessage::Notification(n) => {
             assert_eq!(n.method, "log");
@@ -493,7 +605,9 @@ fn test_encore_echo_plugin_execution() {
     writeln!(stdin, "{init_req}").expect("write initialize");
 
     let mut line = String::new();
-    reader.read_line(&mut line).expect("read initialize response");
+    reader
+        .read_line(&mut line)
+        .expect("read initialize response");
     let resp: serde_json::Value = serde_json::from_str(line.trim()).expect("parse init resp");
     assert_eq!(resp["id"], 1);
     assert_eq!(resp["result"]["api"], 1);
@@ -523,7 +637,9 @@ fn test_encore_echo_plugin_execution() {
     writeln!(stdin, "{apply_wrong}").expect("write options/apply wrong");
 
     line.clear();
-    reader.read_line(&mut line).expect("read options/apply error");
+    reader
+        .read_line(&mut line)
+        .expect("read options/apply error");
     let resp: serde_json::Value = serde_json::from_str(line.trim()).expect("parse apply resp");
     assert_eq!(resp["id"], 4);
     assert_eq!(resp["error"]["message"], "Wrong password");

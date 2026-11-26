@@ -246,7 +246,8 @@ pub fn compute_get_ready_setup(
                 }
             } else {
                 // Otherwise mics are split across parts in mic order (Mic 1 -> A, Mic 2 -> B, Mic 3 -> A …)
-                let mut mic_order: Vec<u32> = surviving_slots.iter().map(|s| s.mic_number).collect();
+                let mut mic_order: Vec<u32> =
+                    surviving_slots.iter().map(|s| s.mic_number).collect();
                 mic_order.sort();
 
                 let mic_to_part: HashMap<u32, usize> = mic_order
@@ -423,7 +424,8 @@ E
         }];
         // Configured now has mic 1 and newly added mic 4
         let configured_with_added = vec![(1, true), (4, true)];
-        let setup_with_added = compute_get_ready_setup(&song, Some(&stored), &configured_with_added, None);
+        let setup_with_added =
+            compute_get_ready_setup(&song, Some(&stored), &configured_with_added, None);
         assert_eq!(setup_with_added.slots.len(), 1);
         assert_eq!(setup_with_added.slots[0].mic_number, 1);
         assert!(setup_with_added.slots.iter().all(|s| s.mic_number != 4));
@@ -457,7 +459,10 @@ E
         // Parts with median pitches 67 and 59 get higher/lower labels
         let parts_67_59 = vec![make_part_with_pitch(67), make_part_with_pitch(59)];
         let labels = compute_voice_labels(&parts_67_59);
-        assert_eq!(labels, vec![Some(VoiceLabel::Higher), Some(VoiceLabel::Lower)]);
+        assert_eq!(
+            labels,
+            vec![Some(VoiceLabel::Higher), Some(VoiceLabel::Lower)]
+        );
 
         // 62 and 60 get none (diff is 2, which is < 3)
         let parts_62_60 = vec![make_part_with_pitch(62), make_part_with_pitch(60)];

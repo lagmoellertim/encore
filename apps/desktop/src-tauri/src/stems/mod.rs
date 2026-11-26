@@ -11,7 +11,9 @@ pub mod write;
 mod tests;
 
 pub use live::{set_low_thread_priority, LiveStemsRegistry};
-pub use power::{MockPowerMonitor, PowerMonitor, PowerStatus, SystemPowerMonitor, BATTERY_POLL_INTERVAL};
+pub use power::{
+    MockPowerMonitor, PowerMonitor, PowerStatus, SystemPowerMonitor, BATTERY_POLL_INTERVAL,
+};
 pub use queue::{
     estimate_ready_in_s, estimate_ready_in_s_f64, target_done_s, CurrentSplitJob,
     GeneratedStemsSummary, PausedReason, RemoveGeneratedResult, SongStemsState, StemsEvent,

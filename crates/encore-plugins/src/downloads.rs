@@ -1,11 +1,11 @@
+use parking_lot::Mutex;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use parking_lot::Mutex;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 
 use crate::host::PluginHost;
@@ -97,9 +97,15 @@ impl DownloadManagerInner {
                 }
 
                 if running_count < 3 {
-                    if let Some(waiting) = jobs.iter_mut().find(|j| j.state == DownloadState::Waiting) {
+                    if let Some(waiting) =
+                        jobs.iter_mut().find(|j| j.state == DownloadState::Waiting)
+                    {
                         waiting.state = DownloadState::Running;
-                        to_start = Some((waiting.id.clone(), waiting.song.clone(), waiting.result_id.clone()));
+                        to_start = Some((
+                            waiting.id.clone(),
+                            waiting.song.clone(),
+                            waiting.result_id.clone(),
+                        ));
                     }
                 }
             }
@@ -119,7 +125,10 @@ impl DownloadManagerInner {
                 } else {
                     let (tx, rx) = tokio::sync::oneshot::channel();
                     std::thread::spawn(move || {
-                        if let Ok(rt) = tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+                        if let Ok(rt) = tokio::runtime::Builder::new_multi_thread()
+                            .enable_all()
+                            .build()
+                        {
                             rt.block_on(async {
                                 let task = tokio::spawn(async move {
                                     run_download_job(worker_inner, worker_job_id).await;
@@ -315,7 +324,9 @@ impl DownloadManager {
 
         let removed = {
             let mut jobs = self.inner.jobs.lock();
-            if let Some(pos) = jobs.iter().position(|j| j.id == id && (j.state == DownloadState::Done || j.state == DownloadState::Failed)) {
+            if let Some(pos) = jobs.iter().position(|j| {
+                j.id == id && (j.state == DownloadState::Done || j.state == DownloadState::Failed)
+            }) {
                 jobs.remove(pos);
                 true
             } else {
@@ -370,7 +381,13 @@ async fn run_download_job(manager: Arc<DownloadManagerInner>, job_id: String) {
 
     let staging_dir = manager.cache_root.join("staging").join(&job_id);
     if let Err(e) = tokio::fs::create_dir_all(&staging_dir).await {
-        fail_job(&manager, &job_id, format!("Failed to create staging dir: {e}"), &staging_dir).await;
+        fail_job(
+            &manager,
+            &job_id,
+            format!("Failed to create staging dir: {e}"),
+            &staging_dir,
+        )
+        .await;
         return;
     }
 
@@ -403,16 +420,23 @@ async fn run_download_job(manager: Arc<DownloadManagerInner>, job_id: String) {
     let mut last_progress = tokio::time::Instant::now();
 
     // A download has no overall timeout: the progress watchdog below, a cancel or a crash end it.
-    let request_fut = manager
-        .host
-        .request_with_id(&song.source_id, req_id.clone(), "download", params_val, Some(NO_TIMEOUT));
+    let request_fut = manager.host.request_with_id(
+        &song.source_id,
+        req_id.clone(),
+        "download",
+        params_val,
+        Some(NO_TIMEOUT),
+    );
     tokio::pin!(request_fut);
 
     let download_result: Result<DownloadResult, String> = loop {
         let now = tokio::time::Instant::now();
         let remaining = progress_timeout.saturating_sub(now.duration_since(last_progress));
         if remaining.is_zero() {
-            let _ = manager.host.cancel_request(&song.source_id, req_id.clone()).await;
+            let _ = manager
+                .host
+                .cancel_request(&song.source_id, req_id.clone())
+                .await;
             break Err(format!("{} stopped responding", song.source_name));
         }
 
@@ -512,7 +536,13 @@ async fn run_download_job(manager: Arc<DownloadManagerInner>, job_id: String) {
             return;
         }
         Err(e) => {
-            fail_job(&manager, &job_id, format!("Checking failed: {e}"), &staging_dir).await;
+            fail_job(
+                &manager,
+                &job_id,
+                format!("Checking failed: {e}"),
+                &staging_dir,
+            )
+            .await;
             return;
         }
     };
@@ -535,7 +565,17 @@ async fn run_download_job(manager: Arc<DownloadManagerInner>, job_id: String) {
         let title = check_outcome.title;
         let source_id = song.source_id.clone();
         let result_id = result_id.clone();
-        move || add_to_library(&store, &staging_dir, &notes_file, &artist, &title, &source_id, &result_id)
+        move || {
+            add_to_library(
+                &store,
+                &staging_dir,
+                &notes_file,
+                &artist,
+                &title,
+                &source_id,
+                &result_id,
+            )
+        }
     })
     .await;
 
@@ -561,7 +601,13 @@ async fn run_download_job(manager: Arc<DownloadManagerInner>, job_id: String) {
             return;
         }
         Err(e) => {
-            fail_job(&manager, &job_id, format!("Library import failed: {e}"), &staging_dir).await;
+            fail_job(
+                &manager,
+                &job_id,
+                format!("Library import failed: {e}"),
+                &staging_dir,
+            )
+            .await;
             return;
         }
     }
@@ -570,7 +616,12 @@ async fn run_download_job(manager: Arc<DownloadManagerInner>, job_id: String) {
     manager.pump();
 }
 
-async fn fail_job(manager: &Arc<DownloadManagerInner>, job_id: &str, err_msg: String, staging_dir: &Path) {
+async fn fail_job(
+    manager: &Arc<DownloadManagerInner>,
+    job_id: &str,
+    err_msg: String,
+    staging_dir: &Path,
+) {
     let _ = tokio::fs::remove_dir_all(staging_dir).await;
     manager.active_requests.lock().remove(job_id);
     manager.active_tasks.lock().remove(job_id);
@@ -600,8 +651,8 @@ fn check_song_folder(staging_dir: &Path, notes_rel_path: &str) -> Result<CheckOu
         return Err(format!("Missing notes file: {notes_rel_path}"));
     }
 
-    let (song, _) = encore_core::ultrastar::import(&txt_path)
-        .map_err(|e| format!("Invalid song file: {e}"))?;
+    let (song, _) =
+        encore_core::ultrastar::import(&txt_path).map_err(|e| format!("Invalid song file: {e}"))?;
 
     let total_notes: usize = song
         .parts
@@ -726,7 +777,9 @@ fn check_song_folder(staging_dir: &Path, notes_rel_path: &str) -> Result<CheckOu
 
     // Vocals checking: audio decodes or remove #VOCALS
     if let Some(ref vocals_name) = song.header.vocals {
-        let vocals_ok = if let Some(vocals_full) = folder_entries.resolve_vocal_file(staging_dir, Some(vocals_name)) {
+        let vocals_ok = if let Some(vocals_full) =
+            folder_entries.resolve_vocal_file(staging_dir, Some(vocals_name))
+        {
             encore_audio::input::read_audio_file(&vocals_full).is_ok()
         } else {
             false
@@ -740,7 +793,9 @@ fn check_song_folder(staging_dir: &Path, notes_rel_path: &str) -> Result<CheckOu
 
     // Instrumental checking: audio decodes or remove #INSTRUMENTAL
     if let Some(ref inst_name) = song.header.instrumental {
-        let inst_ok = if let Some(inst_full) = folder_entries.resolve_backing_file(staging_dir, Some(inst_name), true) {
+        let inst_ok = if let Some(inst_full) =
+            folder_entries.resolve_backing_file(staging_dir, Some(inst_name), true)
+        {
             encore_audio::input::read_audio_file(&inst_full).is_ok()
         } else {
             false

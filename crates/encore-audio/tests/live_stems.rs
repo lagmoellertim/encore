@@ -7,7 +7,8 @@
 //!    switching back and forth, and after a seek.
 
 use encore_audio::{
-    AudioEngine, CoverageMap, LiveStems, StreamingAudio, COVERAGE_BLOCK_FRAMES, LIVE_CROSSFADE_FRAMES,
+    AudioEngine, CoverageMap, LiveStems, StreamingAudio, COVERAGE_BLOCK_FRAMES,
+    LIVE_CROSSFADE_FRAMES,
 };
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -72,7 +73,11 @@ fn coverage_map_marks_and_reads_blocks_in_any_order() {
 
     // Out of order: the last (short) block first.
     assert!(map.mark_block(3));
-    assert_eq!(map.covered_frames(), 100, "a short last block counts its own frames");
+    assert_eq!(
+        map.covered_frames(),
+        100,
+        "a short last block counts its own frames"
+    );
     assert!(!map.mark_block(3), "marking twice does not count twice");
     assert!(map.mark_block(1));
     assert!(map.is_covered(COVERAGE_BLOCK_FRAMES + 5));
@@ -80,8 +85,14 @@ fn coverage_map_marks_and_reads_blocks_in_any_order() {
     assert!(!map.is_covered(COVERAGE_BLOCK_FRAMES * 2));
 
     assert!(map.range_covered(COVERAGE_BLOCK_FRAMES, COVERAGE_BLOCK_FRAMES * 2));
-    assert!(!map.range_covered(0, COVERAGE_BLOCK_FRAMES + 1), "a range touching block 0 is not covered");
-    assert_eq!(map.first_uncovered_from(COVERAGE_BLOCK_FRAMES), Some(COVERAGE_BLOCK_FRAMES * 2));
+    assert!(
+        !map.range_covered(0, COVERAGE_BLOCK_FRAMES + 1),
+        "a range touching block 0 is not covered"
+    );
+    assert_eq!(
+        map.first_uncovered_from(COVERAGE_BLOCK_FRAMES),
+        Some(COVERAGE_BLOCK_FRAMES * 2)
+    );
     assert_eq!(map.first_uncovered_from(0), Some(0));
 
     map.mark_range(0, total);
@@ -136,22 +147,42 @@ fn segments_written_out_of_order_join_with_equal_power_crossfade() {
     let (vocals_a, inst_a) = write(true);
     let (vocals_b, _) = write(false);
 
-    assert_eq!(vocals_a[0].len(), total, "joined stems cover the whole song");
+    assert_eq!(
+        vocals_a[0].len(),
+        total,
+        "joined stems cover the whole song"
+    );
     assert_eq!(inst_a[1].len(), total);
-    assert_eq!(vocals_a, vocals_b, "the join does not depend on which segment was written first");
+    assert_eq!(
+        vocals_a, vocals_b,
+        "the join does not depend on which segment was written first"
+    );
 
     // Well inside each segment: the segment's own values.
     assert_eq!(vocals_a[0][10], left_value);
     assert_eq!(vocals_a[0][total - 10], right_value);
     // Across the join the value falls from the left to the right, staying in range.
     let join = &vocals_a[0][split..split + LIVE_CROSSFADE_FRAMES];
-    assert!((join[0] - 1.0).abs() < 0.01, "the crossfade starts on the left segment: {}", join[0]);
-    assert!(join.last().unwrap().abs() < 0.01, "the crossfade ends on the right segment");
-    assert!(join.windows(2).all(|w| w[1] <= w[0] + 1e-6), "the fade is monotonic");
+    assert!(
+        (join[0] - 1.0).abs() < 0.01,
+        "the crossfade starts on the left segment: {}",
+        join[0]
+    );
+    assert!(
+        join.last().unwrap().abs() < 0.01,
+        "the crossfade ends on the right segment"
+    );
+    assert!(
+        join.windows(2).all(|w| w[1] <= w[0] + 1e-6),
+        "the fade is monotonic"
+    );
     // Equal power: the squares of the two weights add up to 1 (here a = cos, b = sin of the same angle).
     let mid = split + LIVE_CROSSFADE_FRAMES / 2;
     let mid_value = vocals_a[0][mid];
-    assert!((mid_value - std::f32::consts::FRAC_1_SQRT_2).abs() < 0.01, "mid-fade is about 0.707: {mid_value}");
+    assert!(
+        (mid_value - std::f32::consts::FRAC_1_SQRT_2).abs() < 0.01,
+        "mid-fade is about 0.707: {mid_value}"
+    );
     // The right side of the join is exact after the fade.
     assert_eq!(vocals_a[0][split + LIVE_CROSSFADE_FRAMES + 1], right_value);
     // Instrumental and vocals are joined the same way.
@@ -167,7 +198,12 @@ fn engine_switches_stems_to_mix_on_a_gap_and_back_once_covered() {
 
     // Stems exist for the first second only (440 Hz). Everything else is the mix (1 kHz).
     let first = sine_planar(440.0, 0.5, 0, SR as usize, SR);
-    live.write_segment(0, [&first[0], &first[1]], [&first[0], &first[1]], 0..SR as usize);
+    live.write_segment(
+        0,
+        [&first[0], &first[1]],
+        [&first[0], &first[1]],
+        0..SR as usize,
+    );
 
     let session = live.create_session(1.0, 0.0);
     session.play();
@@ -175,15 +211,32 @@ fn engine_switches_stems_to_mix_on_a_gap_and_back_once_covered() {
 
     // Play past the gap: the stems run out at 1 s, the mix plays from about 0.9 s.
     let rendered = render(&engine, (SR as usize * 12) / 10);
-    assert!(is_stems_tone(crossings_at(&rendered, SR as usize / 4)), "stems at 0.25 s");
-    assert!(is_mix_tone(crossings_at(&rendered, SR as usize * 11 / 10)), "mix in the gap at 1.1 s");
-    assert!(live.playhead_frame.load(Ordering::Acquire) > SR as usize, "the playhead is reported to the separator");
+    assert!(
+        is_stems_tone(crossings_at(&rendered, SR as usize / 4)),
+        "stems at 0.25 s"
+    );
+    assert!(
+        is_mix_tone(crossings_at(&rendered, SR as usize * 11 / 10)),
+        "mix in the gap at 1.1 s"
+    );
+    assert!(
+        live.playhead_frame.load(Ordering::Acquire) > SR as usize,
+        "the playhead is reported to the separator"
+    );
 
     // The separator catches up: 1 s to 8 s covered. Within the next 5 s it switches back.
     let rest = sine_planar(440.0, 0.5, SR as usize, total - SR as usize, SR);
-    live.write_segment(SR as usize, [&rest[0], &rest[1]], [&rest[0], &rest[1]], SR as usize..total);
+    live.write_segment(
+        SR as usize,
+        [&rest[0], &rest[1]],
+        [&rest[0], &rest[1]],
+        SR as usize..total,
+    );
     let rendered = render(&engine, SR as usize / 2);
-    assert!(is_stems_tone(crossings_at(&rendered, SR as usize * 3 / 10)), "stems once 5 s ahead is covered");
+    assert!(
+        is_stems_tone(crossings_at(&rendered, SR as usize * 3 / 10)),
+        "stems once 5 s ahead is covered"
+    );
 }
 
 #[test]
@@ -193,7 +246,12 @@ fn engine_seek_into_a_gap_waits_for_the_split_then_plays_the_stems() {
     let total = SR as usize * 8;
     let live = LiveStems::new(total, SR, full_mix(total, 1000.0));
     let first = sine_planar(440.0, 0.5, 0, SR as usize, SR);
-    live.write_segment(0, [&first[0], &first[1]], [&first[0], &first[1]], 0..SR as usize);
+    live.write_segment(
+        0,
+        [&first[0], &first[1]],
+        [&first[0], &first[1]],
+        0..SR as usize,
+    );
 
     let session = live.create_session(1.0, 0.0);
     session.play();
@@ -204,21 +262,34 @@ fn engine_seek_into_a_gap_waits_for_the_split_then_plays_the_stems() {
     session.seek(3000.0);
     let _ = render(&engine, SR as usize / 10);
     let waiting = render(&engine, SR as usize * 2);
-    assert!(waiting.iter().all(|s| s.abs() < 1e-4), "silent while the split has not reached the seek point");
+    assert!(
+        waiting.iter().all(|s| s.abs() < 1e-4),
+        "silent while the split has not reached the seek point"
+    );
     let held_at = session.current_frame.load(Ordering::SeqCst);
     assert!(
         (held_at as i64 - (SR as i64 * 3)).abs() < SR as i64 / 20,
         "the playhead holds at the seek point: frame {held_at}"
     );
-    assert!(live.waiting.load(Ordering::Acquire), "the separator is told a seek is waiting");
-    assert!(session.state(1.0).waiting_for_split, "the screen is told, so it stops its clock and shows a spinner");
+    assert!(
+        live.waiting.load(Ordering::Acquire),
+        "the separator is told a seek is waiting"
+    );
+    assert!(
+        session.state(1.0).waiting_for_split,
+        "the screen is told, so it stops its clock and shows a spinner"
+    );
     // The reported position does not move at all while waiting, whatever the time since the last
     // audio block (it did, by a few ms, and the notes wiggled).
     let first = session.state(1.0).position_ms;
     for _ in 0..8 {
         let _ = render(&engine, 100);
         std::thread::sleep(std::time::Duration::from_millis(3));
-        assert_eq!(session.state(1.0).position_ms, first, "the position holds exactly while waiting");
+        assert_eq!(
+            session.state(1.0).position_ms,
+            first,
+            "the position holds exactly while waiting"
+        );
     }
     assert_eq!(
         live.playhead_frame.load(Ordering::Acquire) / (SR as usize / 10),
@@ -230,17 +301,30 @@ fn engine_seek_into_a_gap_waits_for_the_split_then_plays_the_stems() {
     // 5 s. Playback goes on with the stems, from where it waited (never the full mix).
     let from = COVERAGE_BLOCK_FRAMES * 32;
     let rest = sine_planar(440.0, 0.5, from, total - from, SR);
-    live.write_segment(from, [&rest[0], &rest[1]], [&rest[0], &rest[1]], from..total);
+    live.write_segment(
+        from,
+        [&rest[0], &rest[1]],
+        [&rest[0], &rest[1]],
+        from..total,
+    );
     let rendered = render(&engine, SR as usize / 2);
-    assert!(is_stems_tone(crossings_at(&rendered, SR as usize * 4 / 10)), "stems once the seek point is covered");
     assert!(
-        !(0..rendered.len() / 2 - 441).step_by(441).any(|f| is_mix_tone(crossings_at(&rendered, f))),
+        is_stems_tone(crossings_at(&rendered, SR as usize * 4 / 10)),
+        "stems once the seek point is covered"
+    );
+    assert!(
+        !(0..rendered.len() / 2 - 441)
+            .step_by(441)
+            .any(|f| is_mix_tone(crossings_at(&rendered, f))),
         "the full mix is not heard after the wait"
     );
     let resumed_at = session.current_frame.load(Ordering::SeqCst);
     assert!(resumed_at > held_at, "playback moves on after the wait");
     assert!(!live.waiting.load(Ordering::Acquire), "the wait is over");
-    assert!(!session.state(1.0).waiting_for_split, "the screen is told the wait is over");
+    assert!(
+        !session.state(1.0).waiting_for_split,
+        "the screen is told the wait is over"
+    );
 }
 
 #[test]
@@ -249,7 +333,12 @@ fn engine_seek_waits_at_most_30_seconds_for_a_split_that_never_comes() {
     let total = SR as usize * 60;
     let live = LiveStems::new(total, SR, full_mix(total, 1000.0));
     let first = sine_planar(440.0, 0.5, 0, SR as usize, SR);
-    live.write_segment(0, [&first[0], &first[1]], [&first[0], &first[1]], 0..SR as usize);
+    live.write_segment(
+        0,
+        [&first[0], &first[1]],
+        [&first[0], &first[1]],
+        0..SR as usize,
+    );
 
     let session = live.create_session(1.0, 0.0);
     session.play();
@@ -259,12 +348,21 @@ fn engine_seek_waits_at_most_30_seconds_for_a_split_that_never_comes() {
     let _ = render(&engine, SR as usize / 10);
 
     let waiting = render(&engine, SR as usize * 29);
-    assert!(waiting.iter().all(|s| s.abs() < 1e-4), "still waiting at 29 s");
-    assert!(live.waiting.load(Ordering::Acquire), "the separator is told a seek is waiting");
+    assert!(
+        waiting.iter().all(|s| s.abs() < 1e-4),
+        "still waiting at 29 s"
+    );
+    assert!(
+        live.waiting.load(Ordering::Acquire),
+        "the separator is told a seek is waiting"
+    );
     // Past 30 s the song plays on from the full mix.
     let _ = render(&engine, SR as usize * 2);
     let after = render(&engine, SR as usize / 2);
-    assert!(is_mix_tone(crossings_at(&after, SR as usize / 4)), "the full mix plays once the wait times out");
+    assert!(
+        is_mix_tone(crossings_at(&after, SR as usize / 4)),
+        "the full mix plays once the wait times out"
+    );
 }
 
 #[test]
@@ -284,7 +382,11 @@ fn segment_written_in_parts_matches_one_write_and_marks_only_full_blocks() {
     whole.write_segment_tail(ext_start, src_v, src_i, segment_end);
 
     // The same segment in three parts, the cuts in the middle of blocks, as the separator emits.
-    let parts = [0..5_000, 5_000..(COVERAGE_BLOCK_FRAMES * 2 + 77), (COVERAGE_BLOCK_FRAMES * 2 + 77)..segment_end];
+    let parts = [
+        0..5_000,
+        5_000..(COVERAGE_BLOCK_FRAMES * 2 + 77),
+        (COVERAGE_BLOCK_FRAMES * 2 + 77)..segment_end,
+    ];
     let split = LiveStems::from_planar_mix(&mix, SR);
     for (k, part) in parts.iter().enumerate() {
         let chunk = [&src[0][part.start..part.end], &src[1][part.start..part.end]];
@@ -298,7 +400,10 @@ fn segment_written_in_parts_matches_one_write_and_marks_only_full_blocks() {
     }
     split.write_segment_tail(ext_start, src_v, src_i, segment_end);
 
-    assert_eq!(split.coverage.covered_frames(), whole.coverage.covered_frames());
+    assert_eq!(
+        split.coverage.covered_frames(),
+        whole.coverage.covered_frames()
+    );
     assert!(split.coverage.range_covered(0, segment_end));
     assert!(!split.coverage.is_covered(segment_end));
     let (vw, iw) = whole.planar_stems();
@@ -317,16 +422,27 @@ fn a_song_ends_at_its_end_while_the_split_is_still_incomplete() {
     // Only the last two seconds are split (the earlier parts, skipped over, come later).
     let from = COVERAGE_BLOCK_FRAMES * 22; // about 2.04 s
     let tail = sine_planar(440.0, 0.5, from, total - from, SR);
-    live.write_segment(from, [&tail[0], &tail[1]], [&tail[0], &tail[1]], from..total);
+    live.write_segment(
+        from,
+        [&tail[0], &tail[1]],
+        [&tail[0], &tail[1]],
+        from..total,
+    );
 
     let session = live.create_session(1.0, 2500.0);
     session.play();
     engine.attach_song(Arc::clone(&session));
     let rendered = render(&engine, SR as usize / 2);
-    assert!(is_stems_tone(crossings_at(&rendered, SR as usize / 10)), "on the stems at 2.5 s");
+    assert!(
+        is_stems_tone(crossings_at(&rendered, SR as usize / 10)),
+        "on the stems at 2.5 s"
+    );
 
     // Play on to the end: the song finishes, with no wait for the rest of the split.
     let _ = render(&engine, SR as usize * 2);
-    assert!(!live.is_finished.load(Ordering::Acquire), "the split is not complete");
+    assert!(
+        !live.is_finished.load(Ordering::Acquire),
+        "the split is not complete"
+    );
     assert!(session.state(1.0).finished, "the song finished at its end");
 }

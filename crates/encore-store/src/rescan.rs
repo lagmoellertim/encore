@@ -57,7 +57,9 @@ fn preview_start_ms(song: &Song) -> Option<f64> {
     song.lines()
         .flat_map(|l| l.notes.iter())
         .map(|n| n.start_ms)
-        .fold(None, |min: Option<f64>, t| Some(min.map_or(t, |m| m.min(t))))
+        .fold(None, |min: Option<f64>, t| {
+            Some(min.map_or(t, |m| m.min(t)))
+        })
         .map(|t| (t - PREVIEW_LEAD_IN_MS).max(0.0))
 }
 
@@ -137,14 +139,36 @@ impl ParsedSongData {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RescanAction {
-    Unchanged { id: String },
-    EditedInPlace { id: String },
-    Moved { id: String, old_path: String, new_path: String },
-    Relinked { id: String, old_path: String, new_path: String },
-    New { id: String, path: String },
-    MarkedMissing { id: String },
-    PrunedMissing { id: String },
-    DuplicateFlagged { id: String, duplicate_of: String },
+    Unchanged {
+        id: String,
+    },
+    EditedInPlace {
+        id: String,
+    },
+    Moved {
+        id: String,
+        old_path: String,
+        new_path: String,
+    },
+    Relinked {
+        id: String,
+        old_path: String,
+        new_path: String,
+    },
+    New {
+        id: String,
+        path: String,
+    },
+    MarkedMissing {
+        id: String,
+    },
+    PrunedMissing {
+        id: String,
+    },
+    DuplicateFlagged {
+        id: String,
+        duplicate_of: String,
+    },
 }
 
 #[derive(Debug, Default, Clone)]
@@ -479,7 +503,10 @@ where
     // Group active records by notes_fingerprint
     let mut groups: HashMap<String, Vec<SongRecord>> = HashMap::new();
     for rec in active_records {
-        groups.entry(rec.notes_fingerprint.clone()).or_default().push(rec);
+        groups
+            .entry(rec.notes_fingerprint.clone())
+            .or_default()
+            .push(rec);
     }
 
     for (_fp, mut group) in groups {
@@ -499,8 +526,12 @@ where
             }
 
             for dup in &group[1..] {
-                if dup.status != SongStatus::Duplicate || dup.duplicate_of.as_deref() != Some(&canonical.id) {
-                    batch.duplicate_flags.push((dup.id.clone(), Some(canonical.id.clone())));
+                if dup.status != SongStatus::Duplicate
+                    || dup.duplicate_of.as_deref() != Some(&canonical.id)
+                {
+                    batch
+                        .duplicate_flags
+                        .push((dup.id.clone(), Some(canonical.id.clone())));
 
                     result.duplicates += 1;
                     result.actions.push(RescanAction::DuplicateFlagged {
@@ -526,7 +557,9 @@ where
             }
         } else {
             // Mark missing
-            batch.missing_updates.push((vanished.id.clone(), now_timestamp));
+            batch
+                .missing_updates
+                .push((vanished.id.clone(), now_timestamp));
             result.missing += 1;
             result.actions.push(RescanAction::MarkedMissing {
                 id: vanished.id.clone(),
@@ -823,7 +856,11 @@ mod tests {
         }];
 
         let res = execute_rescan(&store, &scanned, 1000, |_| {
-            Ok(dummy_parsed("Bohemian Rhapsody", "Queen", "fp_new_different"))
+            Ok(dummy_parsed(
+                "Bohemian Rhapsody",
+                "Queen",
+                "fp_new_different",
+            ))
         })
         .unwrap();
 
@@ -970,10 +1007,16 @@ mod tests {
         assert_eq!(all.len(), 2);
 
         let canonical = all.iter().find(|s| s.status == SongStatus::Ok).unwrap();
-        let dup = all.iter().find(|s| s.status == SongStatus::Duplicate).unwrap();
+        let dup = all
+            .iter()
+            .find(|s| s.status == SongStatus::Duplicate)
+            .unwrap();
 
         assert_eq!(canonical.txt_path, "/songs/short/song.txt");
-        assert_eq!(dup.txt_path, "/songs/much_longer_path/another_copy/song.txt");
+        assert_eq!(
+            dup.txt_path,
+            "/songs/much_longer_path/another_copy/song.txt"
+        );
         assert_eq!(dup.duplicate_of.as_deref(), Some(canonical.id.as_str()));
     }
 
@@ -1081,6 +1124,9 @@ mod tests {
         execute_rescan(&store, &[sf2], 2000, |_| Ok(p2.clone())).unwrap();
         let song_updated = store.get_all_songs().unwrap().into_iter().next().unwrap();
         assert_eq!(song_updated.screen_color, Some("#0000ff".to_string()));
-        assert_eq!(song_updated.cover_path, Some("/music/cover2.png".to_string()));
+        assert_eq!(
+            song_updated.cover_path,
+            Some("/music/cover2.png".to_string())
+        );
     }
 }

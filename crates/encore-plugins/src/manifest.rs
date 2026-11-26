@@ -1,8 +1,8 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 pub const SUPPORTED_API_VERSION: u32 = 1;
 pub const MAX_ICON_SIZE_BYTES: u64 = 1_048_576; // 1 MB
@@ -169,52 +169,72 @@ struct RawChoiceSpec {
 impl Manifest {
     /// Parse a `plugin.toml` string and validate all fields.
     pub fn parse(toml_str: &str) -> Result<Self, ManifestError> {
-        let raw: RawManifest = toml::from_str(toml_str)
-            .map_err(|e| ManifestError::TomlError(e.to_string()))?;
+        let raw: RawManifest =
+            toml::from_str(toml_str).map_err(|e| ManifestError::TomlError(e.to_string()))?;
 
         // 1. API validation
         let api = match raw.api {
             Some(v) if v == SUPPORTED_API_VERSION as i64 => SUPPORTED_API_VERSION,
             Some(v) => return Err(ManifestError::UnsupportedApi(v as u32)),
-            None => return Err(ManifestError::ValidationError("api: missing api field".to_string())),
+            None => {
+                return Err(ManifestError::ValidationError(
+                    "api: missing api field".to_string(),
+                ))
+            }
         };
 
         // 2. Plugin metadata validation
-        let raw_plugin = raw.plugin
-            .ok_or_else(|| ManifestError::ValidationError("plugin: missing [plugin] table".to_string()))?;
+        let raw_plugin = raw.plugin.ok_or_else(|| {
+            ManifestError::ValidationError("plugin: missing [plugin] table".to_string())
+        })?;
 
-        let id = raw_plugin.id
-            .ok_or_else(|| ManifestError::ValidationError("plugin.id: missing id field".to_string()))?;
+        let id = raw_plugin.id.ok_or_else(|| {
+            ManifestError::ValidationError("plugin.id: missing id field".to_string())
+        })?;
         validate_plugin_id(&id)?;
 
-        let name = raw_plugin.name
-            .ok_or_else(|| ManifestError::ValidationError("plugin.name: missing name field".to_string()))?;
+        let name = raw_plugin.name.ok_or_else(|| {
+            ManifestError::ValidationError("plugin.name: missing name field".to_string())
+        })?;
         validate_plugin_name(&name)?;
 
-        let version_str = raw_plugin.version
-            .ok_or_else(|| ManifestError::ValidationError("plugin.version: missing version field".to_string()))?;
-        let version = semver::Version::parse(&version_str)
-            .map_err(|e| ManifestError::ValidationError(format!("plugin.version: invalid semver '{version_str}': {e}")))?;
+        let version_str = raw_plugin.version.ok_or_else(|| {
+            ManifestError::ValidationError("plugin.version: missing version field".to_string())
+        })?;
+        let version = semver::Version::parse(&version_str).map_err(|e| {
+            ManifestError::ValidationError(format!(
+                "plugin.version: invalid semver '{version_str}': {e}"
+            ))
+        })?;
 
         // 3. Run table validation
-        let raw_run = raw.run
-            .ok_or_else(|| ManifestError::ValidationError("run: at least one run entry is required".to_string()))?;
+        let raw_run = raw.run.ok_or_else(|| {
+            ManifestError::ValidationError("run: at least one run entry is required".to_string())
+        })?;
         if raw_run.is_empty() {
-            return Err(ManifestError::ValidationError("run: at least one run entry is required".to_string()));
+            return Err(ManifestError::ValidationError(
+                "run: at least one run entry is required".to_string(),
+            ));
         }
 
         let mut validated_run = HashMap::new();
         for (run_key, raw_entry) in raw_run {
             validate_run_key(&run_key)?;
-            let command = raw_entry.command
-                .ok_or_else(|| ManifestError::ValidationError(format!("run.{run_key}.command: missing command field")))?;
+            let command = raw_entry.command.ok_or_else(|| {
+                ManifestError::ValidationError(format!(
+                    "run.{run_key}.command: missing command field"
+                ))
+            })?;
             validate_command_path(&run_key, &command)?;
 
-            validated_run.insert(run_key, RunEntry {
-                command,
-                args: raw_entry.args.unwrap_or_default(),
-                env: raw_entry.env.unwrap_or_default(),
-            });
+            validated_run.insert(
+                run_key,
+                RunEntry {
+                    command,
+                    args: raw_entry.args.unwrap_or_default(),
+                    env: raw_entry.env.unwrap_or_default(),
+                },
+            );
         }
 
         // 3b. Setup table validation (optional)
@@ -222,15 +242,21 @@ impl Manifest {
             let mut map = HashMap::new();
             for (setup_key, raw_entry) in raw_setup {
                 validate_setup_key(&setup_key)?;
-                let command = raw_entry.command
-                    .ok_or_else(|| ManifestError::ValidationError(format!("setup.{setup_key}.command: missing command field")))?;
+                let command = raw_entry.command.ok_or_else(|| {
+                    ManifestError::ValidationError(format!(
+                        "setup.{setup_key}.command: missing command field"
+                    ))
+                })?;
                 validate_command_path(&setup_key, &command)?;
 
-                map.insert(setup_key, RunEntry {
-                    command,
-                    args: raw_entry.args.unwrap_or_default(),
-                    env: raw_entry.env.unwrap_or_default(),
-                });
+                map.insert(
+                    setup_key,
+                    RunEntry {
+                        command,
+                        args: raw_entry.args.unwrap_or_default(),
+                        env: raw_entry.env.unwrap_or_default(),
+                    },
+                );
             }
             Some(map)
         } else {
@@ -258,25 +284,40 @@ impl Manifest {
 
         if let Some(raw_options) = raw.options {
             for raw_opt in raw_options {
-                let opt_key = raw_opt.key
-                    .ok_or_else(|| ManifestError::ValidationError("options: missing key field".to_string()))?;
+                let opt_key = raw_opt.key.ok_or_else(|| {
+                    ManifestError::ValidationError("options: missing key field".to_string())
+                })?;
                 validate_option_key(&opt_key)?;
 
                 if !seen_keys.insert(opt_key.clone()) {
-                    return Err(ManifestError::ValidationError(format!("options.{opt_key}: duplicate option key")));
+                    return Err(ManifestError::ValidationError(format!(
+                        "options.{opt_key}: duplicate option key"
+                    )));
                 }
 
-                let type_str = raw_opt.r#type
-                    .ok_or_else(|| ManifestError::ValidationError(format!("options.{opt_key}.type: missing type field")))?;
+                let type_str = raw_opt.r#type.ok_or_else(|| {
+                    ManifestError::ValidationError(format!(
+                        "options.{opt_key}.type: missing type field"
+                    ))
+                })?;
                 let opt_type = match type_str.parse::<OptionType>() {
                     Ok(t) => t,
-                    Err(_) => return Err(ManifestError::ValidationError(format!("options.{opt_key}.type: unknown option type '{type_str}'"))),
+                    Err(_) => {
+                        return Err(ManifestError::ValidationError(format!(
+                            "options.{opt_key}.type: unknown option type '{type_str}'"
+                        )))
+                    }
                 };
 
-                let label = raw_opt.label
-                    .ok_or_else(|| ManifestError::ValidationError(format!("options.{opt_key}.label: missing label field")))?;
+                let label = raw_opt.label.ok_or_else(|| {
+                    ManifestError::ValidationError(format!(
+                        "options.{opt_key}.label: missing label field"
+                    ))
+                })?;
                 if label.is_empty() || label.chars().count() > 40 {
-                    return Err(ManifestError::ValidationError(format!("options.{opt_key}.label: must be 1-40 characters")));
+                    return Err(ManifestError::ValidationError(format!(
+                        "options.{opt_key}.label: must be 1-40 characters"
+                    )));
                 }
 
                 // Validate choices for select and multiselect
@@ -292,14 +333,25 @@ impl Manifest {
                         let mut valid_choices = Vec::new();
 
                         for c in raw_choices {
-                            let val = c.value
-                                .ok_or_else(|| ManifestError::ValidationError(format!("options.{opt_key}.choices: choice missing value field")))?;
-                            let lbl = c.label
-                                .ok_or_else(|| ManifestError::ValidationError(format!("options.{opt_key}.choices: choice missing label field")))?;
+                            let val = c.value.ok_or_else(|| {
+                                ManifestError::ValidationError(format!(
+                                    "options.{opt_key}.choices: choice missing value field"
+                                ))
+                            })?;
+                            let lbl = c.label.ok_or_else(|| {
+                                ManifestError::ValidationError(format!(
+                                    "options.{opt_key}.choices: choice missing label field"
+                                ))
+                            })?;
                             if !seen_choice_values.insert(val.clone()) {
-                                return Err(ManifestError::ValidationError(format!("options.{opt_key}.choices: duplicate choice value '{val}'")));
+                                return Err(ManifestError::ValidationError(format!(
+                                    "options.{opt_key}.choices: duplicate choice value '{val}'"
+                                )));
                             }
-                            valid_choices.push(ChoiceSpec { value: val, label: lbl });
+                            valid_choices.push(ChoiceSpec {
+                                value: val,
+                                label: lbl,
+                            });
                         }
                         Some(valid_choices)
                     }
@@ -345,8 +397,9 @@ impl Manifest {
     /// If the icon is invalid or missing, it logs a warning and loads with `icon = None`.
     pub fn load_from_dir(dir: &Path) -> Result<Self, ManifestError> {
         let manifest_path = dir.join("plugin.toml");
-        let content = fs::read_to_string(&manifest_path)
-            .map_err(|e| ManifestError::IoError(format!("Could not read {}: {e}", manifest_path.display())))?;
+        let content = fs::read_to_string(&manifest_path).map_err(|e| {
+            ManifestError::IoError(format!("Could not read {}: {e}", manifest_path.display()))
+        })?;
         let mut manifest = Self::parse(&content)?;
         manifest.validate_icon(dir);
         Ok(manifest)
@@ -361,7 +414,10 @@ impl Manifest {
         };
 
         // Check if icon path leaves folder
-        if icon_path_str.contains("..") || icon_path_str.starts_with('/') || icon_path_str.starts_with('\\') {
+        if icon_path_str.contains("..")
+            || icon_path_str.starts_with('/')
+            || icon_path_str.starts_with('\\')
+        {
             tracing::warn!("Plugin icon '{}' leaves the plugin folder", icon_path_str);
             self.plugin.icon = None;
             return None;
@@ -369,7 +425,11 @@ impl Manifest {
 
         let full_path = plugin_dir.join(&icon_path_str);
         if !full_path.is_file() {
-            tracing::warn!("Plugin icon '{}' does not exist at '{}'", icon_path_str, full_path.display());
+            tracing::warn!(
+                "Plugin icon '{}' does not exist at '{}'",
+                icon_path_str,
+                full_path.display()
+            );
             self.plugin.icon = None;
             return None;
         }
@@ -384,12 +444,17 @@ impl Manifest {
         };
 
         if metadata.len() > MAX_ICON_SIZE_BYTES {
-            tracing::warn!("Plugin icon '{}' exceeds 1 MB limit (size: {} bytes)", icon_path_str, metadata.len());
+            tracing::warn!(
+                "Plugin icon '{}' exceeds 1 MB limit (size: {} bytes)",
+                icon_path_str,
+                metadata.len()
+            );
             self.plugin.icon = None;
             return None;
         }
 
-        let ext = full_path.extension()
+        let ext = full_path
+            .extension()
             .and_then(|e| e.to_str())
             .unwrap_or("")
             .to_lowercase();
@@ -411,7 +476,12 @@ impl Manifest {
             let width = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
             let height = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
             if width != height || width < 256 {
-                tracing::warn!("Plugin icon '{}' PNG must be square and at least 256x256, found {}x{}", icon_path_str, width, height);
+                tracing::warn!(
+                    "Plugin icon '{}' PNG must be square and at least 256x256, found {}x{}",
+                    icon_path_str,
+                    width,
+                    height
+                );
                 self.plugin.icon = None;
                 return None;
             }
@@ -425,12 +495,19 @@ impl Manifest {
                 }
             };
             if !svg_has_square_aspect(&text) {
-                tracing::warn!("Plugin icon '{}' SVG does not have square dimensions or viewBox", icon_path_str);
+                tracing::warn!(
+                    "Plugin icon '{}' SVG does not have square dimensions or viewBox",
+                    icon_path_str
+                );
                 self.plugin.icon = None;
                 return None;
             }
         } else {
-            tracing::warn!("Plugin icon '{}' has unsupported extension '{}' (must be png or svg)", icon_path_str, ext);
+            tracing::warn!(
+                "Plugin icon '{}' has unsupported extension '{}' (must be png or svg)",
+                icon_path_str,
+                ext
+            );
             self.plugin.icon = None;
             return None;
         }
@@ -508,7 +585,7 @@ fn validate_plugin_name(name: &str) -> Result<(), ManifestError> {
     let char_count = name.chars().count();
     if char_count < 1 || char_count > 40 {
         return Err(ManifestError::ValidationError(
-            "plugin.name: must be 1-40 characters".to_string()
+            "plugin.name: must be 1-40 characters".to_string(),
         ));
     }
     Ok(())
@@ -531,9 +608,9 @@ fn validate_run_key(key: &str) -> Result<(), ManifestError> {
         }
     }
 
-    Err(ManifestError::ValidationError(
-        format!("run.{key}: invalid run target key (must be <os>-<arch>, <os>, or default)")
-    ))
+    Err(ManifestError::ValidationError(format!(
+        "run.{key}: invalid run target key (must be <os>-<arch>, <os>, or default)"
+    )))
 }
 
 fn validate_setup_key(key: &str) -> Result<(), ManifestError> {
@@ -553,31 +630,31 @@ fn validate_setup_key(key: &str) -> Result<(), ManifestError> {
         }
     }
 
-    Err(ManifestError::ValidationError(
-        format!("setup.{key}: invalid setup target key (must be <os>-<arch>, <os>, or default)")
-    ))
+    Err(ManifestError::ValidationError(format!(
+        "setup.{key}: invalid setup target key (must be <os>-<arch>, <os>, or default)"
+    )))
 }
 
 fn validate_command_path(run_key: &str, command: &str) -> Result<(), ManifestError> {
     if command.contains('/') || command.contains('\\') {
         // Path inside plugin folder
         if command.starts_with('/') || command.starts_with('\\') {
-            return Err(ManifestError::ValidationError(
-                format!("run.{run_key}.command: command path must stay inside the plugin folder")
-            ));
+            return Err(ManifestError::ValidationError(format!(
+                "run.{run_key}.command: command path must stay inside the plugin folder"
+            )));
         }
         // Check Windows drive prefix
         if command.len() >= 2 && command.chars().nth(1) == Some(':') {
-            return Err(ManifestError::ValidationError(
-                format!("run.{run_key}.command: command path must stay inside the plugin folder")
-            ));
+            return Err(ManifestError::ValidationError(format!(
+                "run.{run_key}.command: command path must stay inside the plugin folder"
+            )));
         }
         // Check for .. segments
         for seg in command.split(['/', '\\']) {
             if seg == ".." {
-                return Err(ManifestError::ValidationError(
-                    format!("run.{run_key}.command: command path must stay inside the plugin folder")
-                ));
+                return Err(ManifestError::ValidationError(format!(
+                    "run.{run_key}.command: command path must stay inside the plugin folder"
+                )));
             }
         }
     }
@@ -586,7 +663,9 @@ fn validate_command_path(run_key: &str, command: &str) -> Result<(), ManifestErr
 
 fn validate_option_key(key: &str) -> Result<(), ManifestError> {
     if key.is_empty() {
-        return Err(ManifestError::ValidationError("options: key cannot be empty".to_string()));
+        return Err(ManifestError::ValidationError(
+            "options: key cannot be empty".to_string(),
+        ));
     }
     let first = key.chars().next().unwrap();
     if !first.is_ascii_alphabetic() {
@@ -613,39 +692,46 @@ fn validate_option_default(
     match opt_type {
         OptionType::Checkbox => {
             if !val.is_boolean() {
-                return Err(ManifestError::ValidationError(
-                    format!("options.{key}.default: expected boolean")
-                ));
+                return Err(ManifestError::ValidationError(format!(
+                    "options.{key}.default: expected boolean"
+                )));
             }
         }
         OptionType::Text | OptionType::Password => {
             if !val.is_string() {
-                return Err(ManifestError::ValidationError(
-                    format!("options.{key}.default: expected string")
-                ));
+                return Err(ManifestError::ValidationError(format!(
+                    "options.{key}.default: expected string"
+                )));
             }
         }
         OptionType::Select => {
-            let s = val.as_str()
-                .ok_or_else(|| ManifestError::ValidationError(format!("options.{key}.default: expected string")))?;
+            let s = val.as_str().ok_or_else(|| {
+                ManifestError::ValidationError(format!("options.{key}.default: expected string"))
+            })?;
             let valid = choices.map_or(false, |cs| cs.iter().any(|c| c.value == s));
             if !valid {
-                return Err(ManifestError::ValidationError(
-                    format!("options.{key}.default: default value '{s}' is not in choices")
-                ));
+                return Err(ManifestError::ValidationError(format!(
+                    "options.{key}.default: default value '{s}' is not in choices"
+                )));
             }
         }
         OptionType::Multiselect => {
-            let arr = val.as_array()
-                .ok_or_else(|| ManifestError::ValidationError(format!("options.{key}.default: expected array of strings")))?;
+            let arr = val.as_array().ok_or_else(|| {
+                ManifestError::ValidationError(format!(
+                    "options.{key}.default: expected array of strings"
+                ))
+            })?;
             for item in arr {
-                let s = item.as_str()
-                    .ok_or_else(|| ManifestError::ValidationError(format!("options.{key}.default: expected array of strings")))?;
+                let s = item.as_str().ok_or_else(|| {
+                    ManifestError::ValidationError(format!(
+                        "options.{key}.default: expected array of strings"
+                    ))
+                })?;
                 let valid = choices.map_or(false, |cs| cs.iter().any(|c| c.value == s));
                 if !valid {
-                    return Err(ManifestError::ValidationError(
-                        format!("options.{key}.default: default value '{s}' is not in choices")
-                    ));
+                    return Err(ManifestError::ValidationError(format!(
+                        "options.{key}.default: default value '{s}' is not in choices"
+                    )));
                 }
             }
         }
@@ -770,7 +856,6 @@ pub fn resolve_command(
                 }
             }
         }
-        which::which(command)
-            .map_err(|_| CommandResolutionError::NotFound(command.to_string()))
+        which::which(command).map_err(|_| CommandResolutionError::NotFound(command.to_string()))
     }
 }

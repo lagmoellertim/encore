@@ -8,9 +8,7 @@ use crate::stems::write::{
     probe_folder_writable, remove_generated_stems_for_song, txt_has_vocals_tag,
     write_stems_to_song_folder, WriteStemsError,
 };
-use encore_stems::providers::{
-    available_options, resolve_run_on, Provider, RunOn, Speed,
-};
+use encore_stems::providers::{available_options, resolve_run_on, Provider, RunOn, Speed};
 use encore_stems::{ModelEntry, ModelStore, SeparateOptions, SAMPLE_RATE};
 use encore_store::{
     Settings, SettingsPatch, SongRecord, SongStatus, StemLibraryCounts, StemsMode, StemsRunOn,
@@ -578,10 +576,7 @@ impl StemsService {
             let mut st = self.inner.state.lock();
             st.failed_songs.remove(song_id);
 
-            let already_active = st
-                .active
-                .as_ref()
-                .is_some_and(|a| a.song_id == song_id);
+            let already_active = st.active.as_ref().is_some_and(|a| a.song_id == song_id);
             if !already_active {
                 st.held_queue.retain(|e| e.song_id != song_id);
                 st.held_queue.push_front(HeldEntry {
@@ -633,10 +628,7 @@ impl StemsService {
         {
             let mut st = self.inner.state.lock();
             st.failed_songs.remove(song_id);
-            let already_active = st
-                .active
-                .as_ref()
-                .is_some_and(|a| a.song_id == song_id);
+            let already_active = st.active.as_ref().is_some_and(|a| a.song_id == song_id);
             let already_held = st.held_queue.iter().any(|e| e.song_id == song_id);
             let already_new = st.new_songs.iter().any(|id| id == song_id);
             if !already_active && !already_held && !already_new {
@@ -756,7 +748,10 @@ impl StemsService {
                 // part already split is kept (resume cache).
                 let became_live = settings.stems_live
                     && !active.playable_live
-                    && matches!(active.origin, JobOrigin::Held { .. } | JobOrigin::SingingLive);
+                    && matches!(
+                        active.origin,
+                        JobOrigin::Held { .. } | JobOrigin::SingingLive
+                    );
                 if became_live {
                     tracing::info!(
                         song_id = %active.song_id,
@@ -865,7 +860,8 @@ impl StemsService {
         // A save of a stopped split still in progress finishes first, so nothing is written back.
         self.inner.wait_all_saves();
         *self.inner.memory_partial.lock() = None;
-        self.inner.drop_partial_where(|_| false, "generated stems were removed");
+        self.inner
+            .drop_partial_where(|_| false, "generated stems were removed");
 
         let outcome = (|| -> Result<(RemoveGeneratedResult, Vec<String>), String> {
             let split_songs = self
@@ -1204,7 +1200,8 @@ impl StemsServiceInner {
             if let Ok(Some(song)) = self.store.get_song(fid) {
                 if self.song_covered_by_store_pending(&song, settings.stems_mode) {
                     waiting_count = waiting_count.saturating_sub(1);
-                    waiting_audio_s = (waiting_audio_s - (song.duration_ms / 1000.0).max(0.0)).max(0.0);
+                    waiting_audio_s =
+                        (waiting_audio_s - (song.duration_ms / 1000.0).max(0.0)).max(0.0);
                 }
             }
         }
@@ -1314,7 +1311,12 @@ impl StemsServiceInner {
                     a.song_id.clone(),
                     a.duration_s,
                     a.done_s,
-                    matches!(a.origin, JobOrigin::Held { split_by_hand: true }),
+                    matches!(
+                        a.origin,
+                        JobOrigin::Held {
+                            split_by_hand: true
+                        }
+                    ),
                 )
             });
             let active_stop_s = st
@@ -1332,7 +1334,14 @@ impl StemsServiceInner {
                 ahead.push(entry.song_id.clone());
             }
             let in_new = st.new_songs.iter().any(|id| id == song_id);
-            (active_snap, active_preempted, active_stop_s, ahead, found_held, in_new)
+            (
+                active_snap,
+                active_preempted,
+                active_stop_s,
+                ahead,
+                found_held,
+                in_new,
+            )
         };
 
         // Case 1: Song is actively being split right now.
@@ -1345,7 +1354,14 @@ impl StemsServiceInner {
                 };
                 // A live split is estimated from its starting point, the first sung line,
                 // counting only what is split without a gap from there.
-                let (live_start_s, started_at, last_progress_at, chunk_audio_s, chunk_wall_s, will_be_live) = {
+                let (
+                    live_start_s,
+                    started_at,
+                    last_progress_at,
+                    chunk_audio_s,
+                    chunk_wall_s,
+                    will_be_live,
+                ) = {
                     let st = self.state.lock();
                     let a = st.active.as_ref();
                     (
@@ -1438,7 +1454,8 @@ impl StemsServiceInner {
                         ahead_wall_s += ((s.duration_ms / 1000.0).max(0.0)) / speed;
                     }
                 }
-                ahead_wall_s + self.own_start_wait_s(song_id, &model_id, &settings, own_duration_s, speed)
+                ahead_wall_s
+                    + self.own_start_wait_s(song_id, &model_id, &settings, own_duration_s, speed)
             });
             return SongStemsState::Waiting {
                 ready_in_s: ready_in_s.ceil().max(0.0) as u32,
@@ -1503,7 +1520,11 @@ impl StemsServiceInner {
             .lock()
             .as_ref()
             .is_some_and(|c| c.key.0 == model_id);
-        let session = if session_cached { 0.0 } else { times.session_open_s };
+        let session = if session_cached {
+            0.0
+        } else {
+            times.session_open_s
+        };
         (load_or_decode + session, times.first_chunk_s)
     }
 
@@ -1518,7 +1539,11 @@ impl StemsServiceInner {
         speed: f64,
     ) -> f64 {
         let (pre_s, first_s) = self.expected_start_s(song_id, model_id);
-        let first_s = if first_s > 0.0 { first_s } else { DEFAULT_FIRST_CHUNK_S };
+        let first_s = if first_s > 0.0 {
+            first_s
+        } else {
+            DEFAULT_FIRST_CHUNK_S
+        };
         let formula_s = estimate_ready_in_s_f64(
             own_duration_s,
             0.0,
@@ -1533,7 +1558,13 @@ impl StemsServiceInner {
     /// and Split while singing. Without one, `fresh` gives the wait now and the deadline is stored,
     /// so later reads count down from it. The map lock is never held while `fresh` runs (it reads
     /// the queue).
-    fn deadline_wait_s(&self, song_id: &str, speed: f64, live: bool, fresh: impl FnOnce() -> f64) -> f64 {
+    fn deadline_wait_s(
+        &self,
+        song_id: &str,
+        speed: f64,
+        live: bool,
+        fresh: impl FnOnce() -> f64,
+    ) -> f64 {
         let now = Instant::now();
         if let Some(deadline) = self.ready_deadlines.lock().get(song_id).copied() {
             if deadline.speed == speed && deadline.live == live {
@@ -1619,7 +1650,8 @@ impl StemsServiceInner {
 
     /// Waits for every background save of a stopped split.
     fn wait_all_saves(&self) {
-        let handles: Vec<JoinHandle<()>> = self.pending_saves.lock().drain().map(|(_, h)| h).collect();
+        let handles: Vec<JoinHandle<()>> =
+            self.pending_saves.lock().drain().map(|(_, h)| h).collect();
         for handle in handles {
             let _ = handle.join();
         }
@@ -1704,7 +1736,9 @@ impl StemsServiceInner {
             .spawn(move || inner.keep_partial(&song, &model, run_on, speed, &live, &audio));
         match spawned {
             Ok(handle) => {
-                self.pending_saves.lock().insert(song_id.to_string(), handle);
+                self.pending_saves
+                    .lock()
+                    .insert(song_id.to_string(), handle);
             }
             Err(err) => {
                 tracing::warn!(song_id = %song_id, error = %err, "partial work save could not start");
@@ -1752,7 +1786,11 @@ impl StemsServiceInner {
     fn drop_partial_where(&self, keep: impl Fn(&PartialMeta) -> bool, reason: &str) {
         let _io = self.partial_io.lock();
         for (dir, meta) in partial::list(&self.cache_dir) {
-            let folder_id = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
+            let folder_id = dir
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
             match meta {
                 Ok(m) if keep(&m) => {}
                 Ok(m) => self.remove_partial_locked(&dir, &m.song_id, reason),
@@ -1770,7 +1808,11 @@ impl StemsServiceInner {
         let _io = self.partial_io.lock();
         let now = partial::now_ms();
         for (dir, meta) in partial::list(&self.cache_dir) {
-            let folder_id = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
+            let folder_id = dir
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
             match meta {
                 Err(err) => {
                     let why = format!("unreadable: {err}");
@@ -1780,7 +1822,11 @@ impl StemsServiceInner {
                     self.remove_partial_locked(&dir, &m.song_id, "older than 30 days");
                 }
                 Ok(m) if !self.models.is_downloaded(&m.model_id) => {
-                    self.remove_partial_locked(&dir, &m.song_id, "its model is no longer downloaded");
+                    self.remove_partial_locked(
+                        &dir,
+                        &m.song_id,
+                        "its model is no longer downloaded",
+                    );
                 }
                 Ok(_) => {}
             }
@@ -1887,7 +1933,11 @@ impl StemsServiceInner {
                     Ok(m) => (dir, m.song_id, m.saved_at_ms, bytes),
                     // Unreadable entries count as the oldest, so they go first.
                     Err(_) => {
-                        let id = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
+                        let id = dir
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .to_string();
                         (dir, id, i64::MIN, bytes)
                     }
                 }
@@ -2095,7 +2145,10 @@ fn pick_next_job(
 
         // 3. Store-backed Get Songs + All songs, fetched in small pages.
         let page_limit = STORE_PAGE_SIZE.saturating_add(st.failed_songs.len() as u32);
-        if let Ok(page) = inner.store.next_songs_to_split(settings.stems_mode, page_limit) {
+        if let Ok(page) = inner
+            .store
+            .next_songs_to_split(settings.stems_mode, page_limit)
+        {
             for song in page {
                 if !st.failed_songs.contains(&song.id) {
                     return Some((song, JobOrigin::StoreAuto));
@@ -2265,7 +2318,15 @@ fn worker_loop(inner: Arc<StemsServiceInner>) {
         inner.emit_song_changed(&song.id, initial_song_state);
         inner.emit_queue_changed();
 
-        run_single_job(&inner, &song, origin, &model_entry, &settings, &cancel, is_resplit);
+        run_single_job(
+            &inner,
+            &song,
+            origin,
+            &model_entry,
+            &settings,
+            &cancel,
+            is_resplit,
+        );
 
         // Clear active job and wake any remove_generated() waiter.
         let was_cancelled = cancel.load(Ordering::Relaxed);
@@ -2405,7 +2466,9 @@ fn run_single_job(
             Some((live, mix)) => {
                 if had_partial {
                     let took = load_started.elapsed().as_secs_f64();
-                    inner.record_startup(|t| t.partial_load_s = StartupTimes::ema(t.partial_load_s, took));
+                    inner.record_startup(|t| {
+                        t.partial_load_s = StartupTimes::ema(t.partial_load_s, took)
+                    });
                 }
                 tracing::info!(
                     song_id = %song.id,
@@ -2458,8 +2521,8 @@ fn run_single_job(
     // Every job splits in segments that fill `live`. Only a live job (Get Ready or Sing with
     // stems_live) is registered for playback; the others keep their buffers private until the
     // files are written.
-    let live_eligible = settings.stems_live
-        && matches!(origin, JobOrigin::Held { .. } | JobOrigin::SingingLive);
+    let live_eligible =
+        settings.stems_live && matches!(origin, JobOrigin::Held { .. } | JobOrigin::SingingLive);
     let live_start_frame = if live_eligible {
         live_start_frame_for(&song.id, txt_path, total_frames)
     } else {
@@ -2524,7 +2587,11 @@ fn run_single_job(
     let song_id = song.id.clone();
     let pause_on_battery = settings.stems_pause_on_battery;
     // A session kept from the last job runs on for the same model, provider and Speed.
-    let session_key: SessionKey = (model_entry.id.clone(), resolved.provider, settings.stems_speed);
+    let session_key: SessionKey = (
+        model_entry.id.clone(),
+        resolved.provider,
+        settings.stems_speed,
+    );
     let opened = match inner.take_session(&session_key) {
         Some(opened) => {
             tracing::info!(song_id = %song_id, "split: reusing the open model session");
@@ -2536,7 +2603,9 @@ fn run_single_job(
             encore_stems::separate::OpenedModel::open(model_entry, &sep_options).inspect(|_| {
                 inner.live_session_opens.fetch_add(1, Ordering::Relaxed);
                 let took = open_started.elapsed().as_secs_f64();
-                inner.record_startup(|t| t.session_open_s = StartupTimes::ema(t.session_open_s, took));
+                inner.record_startup(|t| {
+                    t.session_open_s = StartupTimes::ema(t.session_open_s, took)
+                });
                 tracing::info!(song_id = %song_id, "split: model session opened once for the job");
             })
         }
@@ -2630,17 +2699,13 @@ fn run_single_job(
     inner.drop_partial(&song.id, "the song is split");
     match write_result {
         Ok(written) => {
-            if let Err(err) =
-                inner
-                    .store
-                    .set_song_stems(
-                        &song.id,
-                        &model_entry.id,
-                        written.total_bytes,
-                        &written.vocals_file,
-                        written.instrumental_file.as_deref(),
-                    )
-            {
+            if let Err(err) = inner.store.set_song_stems(
+                &song.id,
+                &model_entry.id,
+                written.total_bytes,
+                &written.vocals_file,
+                written.instrumental_file.as_deref(),
+            ) {
                 tracing::warn!(
                     song_id = %song.id,
                     error = %err,
@@ -2856,15 +2921,18 @@ fn run_live_split(
         }
         let target = target_now();
         let playing = playhead.load(Ordering::Acquire) != encore_audio::PLAYHEAD_NOT_PLAYING;
-        let Some((start, end)) = next_live_segment(coverage, target, playing, live.waiting.load(Ordering::Acquire)) else {
+        let Some((start, end)) = next_live_segment(
+            coverage,
+            target,
+            playing,
+            live.waiting.load(Ordering::Acquire),
+        ) else {
             break;
         };
         let ext_start = start.saturating_sub(LIVE_SEGMENT_CONTEXT_FRAMES);
         let ext_end = (end + LIVE_SEGMENT_CONTEXT_FRAMES).min(total);
         let seg_cancel = Arc::new(AtomicBool::new(false));
-        let options = sep_options
-            .clone()
-            .with_cancel(Arc::clone(&seg_cancel));
+        let options = sep_options.clone().with_cancel(Arc::clone(&seg_cancel));
         let segment_mix = [
             mix[0][ext_start..ext_end].to_vec(),
             mix[1][ext_start..ext_end].to_vec(),

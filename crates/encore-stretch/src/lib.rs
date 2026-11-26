@@ -13,9 +13,19 @@ extern "C" {
     fn encore_stretch_destroy(s: *mut RawStretch);
     fn encore_stretch_input_latency(s: *const RawStretch) -> usize;
     fn encore_stretch_output_latency(s: *const RawStretch) -> usize;
-    fn encore_stretch_set_transpose_semitones(s: *mut RawStretch, semitones: f32, tonality_limit: f32);
+    fn encore_stretch_set_transpose_semitones(
+        s: *mut RawStretch,
+        semitones: f32,
+        tonality_limit: f32,
+    );
     fn encore_stretch_seek(s: *mut RawStretch, input: *mut f32, frames: usize, playback_rate: f64);
-    fn encore_stretch_process(s: *mut RawStretch, input: *mut f32, in_frames: usize, output: *mut f32, out_frames: usize);
+    fn encore_stretch_process(
+        s: *mut RawStretch,
+        input: *mut f32,
+        in_frames: usize,
+        output: *mut f32,
+        out_frames: usize,
+    );
     fn encore_stretch_flush(s: *mut RawStretch, output: *mut f32, frames: usize);
 }
 
@@ -67,7 +77,15 @@ impl Stretch {
     /// Consumes `input` and fills all of `output`; equal lengths keep the tempo.
     pub fn process(&mut self, input: &[f32], output: &mut [f32]) {
         let (inf, outf) = (self.frames(input.len()), self.frames(output.len()));
-        unsafe { encore_stretch_process(self.raw, input.as_ptr() as *mut f32, inf, output.as_mut_ptr(), outf) }
+        unsafe {
+            encore_stretch_process(
+                self.raw,
+                input.as_ptr() as *mut f32,
+                inf,
+                output.as_mut_ptr(),
+                outf,
+            )
+        }
     }
 
     /// Writes the remaining output (ideally `output_latency()` frames) and resets the stream.
@@ -77,7 +95,12 @@ impl Stretch {
     }
 
     fn frames(&self, samples: usize) -> usize {
-        assert_eq!(samples % self.channels, 0, "buffer is not whole frames of {} channels", self.channels);
+        assert_eq!(
+            samples % self.channels,
+            0,
+            "buffer is not whole frames of {} channels",
+            self.channels
+        );
         samples / self.channels
     }
 }
@@ -108,9 +131,15 @@ mod tests {
         s.process(&input, &mut out);
         // Count rising zero crossings of the left channel over the second half.
         let left: Vec<f32> = out.chunks(2).map(|c| c[0]).skip(n / 2).collect();
-        let crossings = left.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
+        let crossings = left
+            .windows(2)
+            .filter(|w| w[0] <= 0.0 && w[1] > 0.0)
+            .count();
         let hz = crossings as f32 / 0.5;
         let expected = 440.0 * 2f32.powf(3.0 / 12.0);
-        assert!((hz - expected).abs() < 4.0, "expected ~{expected} Hz, got {hz} Hz");
+        assert!(
+            (hz - expected).abs() < 4.0,
+            "expected ~{expected} Hz, got {hz} Hz"
+        );
     }
 }

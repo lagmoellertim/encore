@@ -1,10 +1,10 @@
+use crate::manifest::{Manifest, ManifestError, MAX_ICON_SIZE_BYTES};
+use crate::registry::{PluginInfo, PluginStatus};
+use encore_store::{PluginStateRecord, Store, StoreError};
+use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use sha2::{Digest, Sha256};
-use encore_store::{PluginStateRecord, Store, StoreError};
-use crate::manifest::{Manifest, ManifestError, MAX_ICON_SIZE_BYTES};
-use crate::registry::{PluginInfo, PluginStatus};
 
 #[derive(Debug, thiserror::Error)]
 pub enum InstallError {
@@ -83,7 +83,12 @@ pub fn inspect_zip(zip_path: &Path, cache_root: &Path) -> Result<ZipInfo, Instal
                     if is_valid {
                         let zips_dir = cache_root.join("plugins").join(".zips");
                         let _ = fs::create_dir_all(&zips_dir);
-                        let file_name = format!("{}-{}.{}", manifest.plugin.id, compute_sha256(&bytes)[..8].to_string(), ext);
+                        let file_name = format!(
+                            "{}-{}.{}",
+                            manifest.plugin.id,
+                            compute_sha256(&bytes)[..8].to_string(),
+                            ext
+                        );
                         let dest = zips_dir.join(file_name);
                         if fs::write(&dest, &bytes).is_ok() {
                             icon_path = Some(dest);
@@ -98,7 +103,10 @@ pub fn inspect_zip(zip_path: &Path, cache_root: &Path) -> Result<ZipInfo, Instal
         }
     }
 
-    Ok(ZipInfo { manifest, icon_path })
+    Ok(ZipInfo {
+        manifest,
+        icon_path,
+    })
 }
 
 /// Install or update a plugin from a zip file:
@@ -148,18 +156,26 @@ pub fn install_zip(
 
         // Check for absolute or traversal
         if rel_path.starts_with('/') || rel_path.starts_with('\\') {
-            return Err(InstallError::InsecurePath(format!("Absolute path: {rel_path}")));
+            return Err(InstallError::InsecurePath(format!(
+                "Absolute path: {rel_path}"
+            )));
         }
         if rel_path.len() >= 2 && rel_path.as_bytes()[1] == b':' {
-            return Err(InstallError::InsecurePath(format!("Drive letter: {rel_path}")));
+            return Err(InstallError::InsecurePath(format!(
+                "Drive letter: {rel_path}"
+            )));
         }
         for seg in rel_path.split(['/', '\\']) {
             if seg == ".." {
-                return Err(InstallError::InsecurePath(format!("Traversal segment: {rel_path}")));
+                return Err(InstallError::InsecurePath(format!(
+                    "Traversal segment: {rel_path}"
+                )));
             }
         }
         if Path::new(rel_path).is_absolute() {
-            return Err(InstallError::InsecurePath(format!("Absolute path: {rel_path}")));
+            return Err(InstallError::InsecurePath(format!(
+                "Absolute path: {rel_path}"
+            )));
         }
     }
 
@@ -178,7 +194,9 @@ pub fn install_zip(
         if is_metadata_entry(&raw_name) {
             continue;
         }
-        if !root_prefix.is_empty() && (raw_name == root_prefix || raw_name == root_prefix.trim_end_matches('/')) {
+        if !root_prefix.is_empty()
+            && (raw_name == root_prefix || raw_name == root_prefix.trim_end_matches('/'))
+        {
             continue;
         }
 

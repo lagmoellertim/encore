@@ -144,7 +144,8 @@ fn pitch_golden() {
     let update_golden = std::env::var("UPDATE_GOLDEN").is_ok() || !synth_golden.exists();
 
     if update_golden {
-        let json = serde_json::to_string_pretty(&run_frames).expect("Failed to serialize golden json");
+        let json =
+            serde_json::to_string_pretty(&run_frames).expect("Failed to serialize golden json");
         std::fs::write(&synth_golden, json).expect("Failed to write golden json");
         println!(
             "Wrote updated golden baseline to {:?} ({} frames)",
@@ -154,7 +155,8 @@ fn pitch_golden() {
     }
 
     // Load baseline and compare
-    let baseline_str = std::fs::read_to_string(&synth_golden).expect("Failed to read golden baseline");
+    let baseline_str =
+        std::fs::read_to_string(&synth_golden).expect("Failed to read golden baseline");
     let baseline_frames: Vec<GoldenFrame> =
         serde_json::from_str(&baseline_str).expect("Failed to parse golden baseline json");
 

@@ -128,7 +128,10 @@ fn fake_model_separates_30s_wav_streams_in_order_and_sums_to_mix() {
     })
     .unwrap();
 
-    assert!(chunk_count > 1, "expected multiple streamed chunks for 30 s");
+    assert!(
+        chunk_count > 1,
+        "expected multiple streamed chunks for 30 s"
+    );
     assert_eq!(expected_start, frames, "on_chunk must cover the full track");
     assert_eq!(sep.sample_rate, SAMPLE_RATE);
     assert_eq!(sep.vocals, streamed_vocals);
@@ -164,7 +167,10 @@ fn fake_model_separates_30s_wav_streams_in_order_and_sums_to_mix() {
         cancel_in_cb.store(true, Ordering::Relaxed);
     })
     .unwrap_err();
-    assert!(matches!(err, Error::Cancelled), "expected Cancelled, got {err:?}");
+    assert!(
+        matches!(err, Error::Cancelled),
+        "expected Cancelled, got {err:?}"
+    );
     assert_eq!(chunks_before_cancel, 1);
 
     // Encode both stems to Ogg and verify the app's Symphonia decoder plays them.
@@ -236,7 +242,9 @@ fn separate_10s_with_scnet_and_encode_playable_ogg() {
             )
         });
 
-    scnet.verify(&model_dir).expect("SCNet file must match catalog SHA-256");
+    scnet
+        .verify(&model_dir)
+        .expect("SCNet file must match catalog SHA-256");
 
     let dir = tempfile::tempdir().unwrap();
     let wav_path = dir.path().join("clip_10s.wav");

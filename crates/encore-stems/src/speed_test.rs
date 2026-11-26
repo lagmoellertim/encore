@@ -97,7 +97,11 @@ impl SpeedTest {
 
     /// The per-option loop behind [`Self::run_all`], with the measurement injected so the loop
     /// can be tested without a model. `measure` returns the speed factor of one provider.
-    pub fn run_all_with<F>(providers: &[Provider], cancel: &AtomicBool, mut measure: F) -> Result<SpeedTestResult>
+    pub fn run_all_with<F>(
+        providers: &[Provider],
+        cancel: &AtomicBool,
+        mut measure: F,
+    ) -> Result<SpeedTestResult>
     where
         F: FnMut(Provider) -> Result<f64>,
     {
@@ -278,12 +282,20 @@ mod tests {
         })
         .expect("all options measured");
 
-        assert_eq!(asked, providers.to_vec(), "every option is tested, in order");
+        assert_eq!(
+            asked,
+            providers.to_vec(),
+            "every option is tested, in order"
+        );
         assert_eq!(result.provider, Provider::WebGpu);
         assert_eq!(result.speed_x, 2.5);
         assert_eq!(
             result.provider_speeds,
-            vec![(Provider::Cpu, 1.0), (Provider::WebGpu, 2.5), (Provider::CoreMl, 1.8)]
+            vec![
+                (Provider::Cpu, 1.0),
+                (Provider::WebGpu, 2.5),
+                (Provider::CoreMl, 1.8)
+            ]
         );
     }
 
@@ -332,10 +344,9 @@ mod tests {
 
     #[test]
     fn no_options_at_all_errors_without_measuring() {
-        let err = SpeedTest::run_all_with(&[], &cancel_flag(false), |_| {
-            panic!("nothing to measure")
-        })
-        .unwrap_err();
+        let err =
+            SpeedTest::run_all_with(&[], &cancel_flag(false), |_| panic!("nothing to measure"))
+                .unwrap_err();
         assert!(matches!(err, Error::ProviderUnavailable(_)), "got {err:?}");
     }
 
@@ -343,18 +354,18 @@ mod tests {
     fn cancel_stops_the_loop_and_is_not_a_skipped_option() {
         let cancel = cancel_flag(false);
         let mut asked = Vec::new();
-        let err = SpeedTest::run_all_with(
-            &[Provider::Cpu, Provider::WebGpu],
-            &cancel,
-            |p| {
-                asked.push(p);
-                cancel.store(true, Ordering::Relaxed);
-                Err(Error::Cancelled)
-            },
-        )
+        let err = SpeedTest::run_all_with(&[Provider::Cpu, Provider::WebGpu], &cancel, |p| {
+            asked.push(p);
+            cancel.store(true, Ordering::Relaxed);
+            Err(Error::Cancelled)
+        })
         .unwrap_err();
         assert!(matches!(err, Error::Cancelled), "got {err:?}");
-        assert_eq!(asked, vec![Provider::Cpu], "no option after the cancel is measured");
+        assert_eq!(
+            asked,
+            vec![Provider::Cpu],
+            "no option after the cancel is measured"
+        );
     }
 
     fn model_with(runs_on: Vec<Provider>, family: Family) -> ModelEntry {
@@ -376,7 +387,12 @@ mod tests {
     #[test]
     fn test_providers_are_the_host_options_the_model_runs_on() {
         let model = model_with(vec![Provider::Cpu, Provider::WebGpu], Family::Scnet);
-        let available = [RunOn::Best, RunOn::Processor, RunOn::GraphicsCard, RunOn::AiAccelerator];
+        let available = [
+            RunOn::Best,
+            RunOn::Processor,
+            RunOn::GraphicsCard,
+            RunOn::AiAccelerator,
+        ];
         assert_eq!(
             crate::providers::speed_test_providers(&model, &available),
             vec![Provider::Cpu, Provider::WebGpu],

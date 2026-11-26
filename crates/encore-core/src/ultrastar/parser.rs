@@ -150,15 +150,18 @@ pub fn parse_from_str(content: &str) -> Result<(Song, Vec<String>), ParseError> 
                     "BPM" => {
                         let parts: Vec<&str> = val.split_whitespace().collect();
                         if parts.len() == 2 {
-                            let beat: i64 = parts[0].parse().map_err(|e| ParseError::InvalidInt {
-                                line: line_num,
-                                raw: parts[0].to_string(),
-                                source: e,
-                            })?;
-                            let bpm = parse_float_tolerant(parts[1]).map_err(|e| ParseError::InvalidNumber {
-                                line: line_num,
-                                raw: parts[1].to_string(),
-                                source: e,
+                            let beat: i64 =
+                                parts[0].parse().map_err(|e| ParseError::InvalidInt {
+                                    line: line_num,
+                                    raw: parts[0].to_string(),
+                                    source: e,
+                                })?;
+                            let bpm = parse_float_tolerant(parts[1]).map_err(|e| {
+                                ParseError::InvalidNumber {
+                                    line: line_num,
+                                    raw: parts[1].to_string(),
+                                    source: e,
+                                }
                             })?;
                             bpm_changes.push(BpmChange { beat, bpm });
                         } else if let Ok(bpm) = parse_float_tolerant(val) {
@@ -197,7 +200,10 @@ pub fn parse_from_str(content: &str) -> Result<(Song, Vec<String>), ParseError> 
                             || val.eq_ignore_ascii_case("TRUE");
                     }
                     _ => {
-                        warnings.push(format!("Unknown header tag '#{}' at line {}", tag, line_num));
+                        warnings.push(format!(
+                            "Unknown header tag '#{}' at line {}",
+                            tag, line_num
+                        ));
                     }
                 }
             }
@@ -239,13 +245,14 @@ pub fn parse_from_str(content: &str) -> Result<(Song, Vec<String>), ParseError> 
                 let note_type = NoteType::from_char(first_char).unwrap();
                 let remainder = &line[first_char.len_utf8()..];
 
-                let (start_str, len_str, pitch_str, lyric_str) = match parse_note_line_parts(remainder) {
-                    Some(parts) => parts,
-                    None => {
-                        warnings.push(format!("Malformed note at line {}: {}", line_num, line));
-                        continue;
-                    }
-                };
+                let (start_str, len_str, pitch_str, lyric_str) =
+                    match parse_note_line_parts(remainder) {
+                        Some(parts) => parts,
+                        None => {
+                            warnings.push(format!("Malformed note at line {}: {}", line_num, line));
+                            continue;
+                        }
+                    };
                 let lyric = lyric_str.to_string();
 
                 let start_beat: i64 = match start_str.parse() {
@@ -299,13 +306,18 @@ pub fn parse_from_str(content: &str) -> Result<(Song, Vec<String>), ParseError> 
                 }
                 if header.relative {
                     // "- a b": the next line starts b beats on (or a, when b is missing).
-                    let mut nums = line[1..].split_whitespace().filter_map(|t| t.parse::<i64>().ok());
+                    let mut nums = line[1..]
+                        .split_whitespace()
+                        .filter_map(|t| t.parse::<i64>().ok());
                     let first = nums.next();
                     let second = nums.next();
                     if let Some(shift) = second.or(first) {
                         relative_offset[current_part_idx.min(1)] += shift;
                     } else {
-                        warnings.push(format!("Relative line break without beats at line {}: {}", line_num, line));
+                        warnings.push(format!(
+                            "Relative line break without beats at line {}: {}",
+                            line_num, line
+                        ));
                     }
                 }
             }
@@ -344,7 +356,11 @@ pub fn parse_from_str(content: &str) -> Result<(Song, Vec<String>), ParseError> 
 
     // Determine how many parts exist
     let max_part_idx = raw_lines.iter().map(|(p, _)| *p).max().unwrap_or(0);
-    let part_count = if has_duet_markers { (max_part_idx + 1).max(2) } else { 1 };
+    let part_count = if has_duet_markers {
+        (max_part_idx + 1).max(2)
+    } else {
+        1
+    };
 
     let mut part_lines: Vec<Vec<Line>> = vec![Vec::new(); part_count];
     let mut total_duration_ms = 0.0;
@@ -361,12 +377,8 @@ pub fn parse_from_str(content: &str) -> Result<(Song, Vec<String>), ParseError> 
             .unwrap_or(0);
 
         for note in &mut line_notes {
-            note.start_ms = calculate_beat_to_ms(
-                note.start_beat,
-                header.bpm,
-                header.gap,
-                &header.bpm_changes,
-            );
+            note.start_ms =
+                calculate_beat_to_ms(note.start_beat, header.bpm, header.gap, &header.bpm_changes);
             let end_ms = calculate_beat_to_ms(
                 note.start_beat + note.duration_beats as i64,
                 header.bpm,
@@ -401,12 +413,20 @@ pub fn parse_from_str(content: &str) -> Result<(Song, Vec<String>), ParseError> 
 
     let mut parts = Vec::new();
     for (i, mut lines) in part_lines.into_iter().enumerate() {
-        lines.sort_by(|a, b| a.start_ms.partial_cmp(&b.start_ms).unwrap_or(std::cmp::Ordering::Equal));
+        lines.sort_by(|a, b| {
+            a.start_ms
+                .partial_cmp(&b.start_ms)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         let (name, is_name_from_file) = match i {
             0 => match header.p1_name.clone() {
                 Some(n) => (n, true),
                 None => (
-                    if part_count > 1 { "Part 1".to_string() } else { "Lead".to_string() },
+                    if part_count > 1 {
+                        "Part 1".to_string()
+                    } else {
+                        "Lead".to_string()
+                    },
                     false,
                 ),
             },
@@ -420,7 +440,11 @@ pub fn parse_from_str(content: &str) -> Result<(Song, Vec<String>), ParseError> 
             },
             n => (format!("Part {}", n + 1), false),
         };
-        parts.push(SongPart { name, is_name_from_file, lines });
+        parts.push(SongPart {
+            name,
+            is_name_from_file,
+            lines,
+        });
     }
 
     let is_duet = parts.len() > 1;

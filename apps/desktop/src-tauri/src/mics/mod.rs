@@ -167,9 +167,9 @@ impl MicListenTarget {
         match self {
             Self::All(s) if s == "all" => mic_number.is_some(),
             Self::Numbers(nums) => mic_number.map_or(false, |n| nums.contains(&n)),
-            Self::FreeInputs(inputs) => {
-                inputs.iter().any(|inp| inp.device_id == device_id && inp.channel == channel)
-            }
+            Self::FreeInputs(inputs) => inputs
+                .iter()
+                .any(|inp| inp.device_id == device_id && inp.channel == channel),
             _ => false,
         }
     }
@@ -411,7 +411,10 @@ impl MicRegistry {
         *self.audio_engine.write() = Some(engine);
     }
 
-    pub fn set_pitch_callback(&self, callback: Option<Arc<dyn Fn(u32, &PitchResult) + Send + Sync>>) {
+    pub fn set_pitch_callback(
+        &self,
+        callback: Option<Arc<dyn Fn(u32, &PitchResult) + Send + Sync>>,
+    ) {
         *self.pitch_callback.write() = callback;
     }
 
@@ -435,7 +438,11 @@ impl MicRegistry {
             .find(|s| s.mic_number == Some(mic_number))
             .map(|s| s.stream.input_latency_ms())
             .or_else(|| {
-                inner.streams.values().next().map(|s| s.stream.input_latency_ms())
+                inner
+                    .streams
+                    .values()
+                    .next()
+                    .map(|s| s.stream.input_latency_ms())
             })
     }
 
@@ -443,12 +450,7 @@ impl MicRegistry {
         *self.app_handle.write() = Some(handle);
     }
 
-    pub fn set_sample_tap(
-        &self,
-        device_id: &str,
-        channel: u32,
-        tap: Option<SampleTapCallback>,
-    ) {
+    pub fn set_sample_tap(&self, device_id: &str, channel: u32, tap: Option<SampleTapCallback>) {
         let inner = self.inner.lock();
         if let Some(active) = inner.streams.get(&(device_id.to_string(), channel)) {
             active.stream.set_sample_tap(tap);
@@ -497,7 +499,12 @@ impl MicRegistry {
         self.refresh_matching()
     }
 
-    pub fn add_mic(&self, device_id: String, channel: u32, color: Option<MicColor>) -> Result<u32, AppError> {
+    pub fn add_mic(
+        &self,
+        device_id: String,
+        channel: u32,
+        color: Option<MicColor>,
+    ) -> Result<u32, AppError> {
         let devs = {
             let inner_devs = self.inner.lock().devices.clone();
             if inner_devs.iter().any(|d| d.id == device_id) {
@@ -514,7 +521,11 @@ impl MicRegistry {
         let (number, mic_color) = {
             let inner = self.inner.lock();
             // Invariant: Two configured mics never bind to the same device + channel
-            if inner.configured.iter().any(|m| m.device_id == device_id && m.channel == channel) {
+            if inner
+                .configured
+                .iter()
+                .any(|m| m.device_id == device_id && m.channel == channel)
+            {
                 return Err(AppError::device(format!(
                     "Device '{}' input channel {} is already assigned to a mic",
                     device_id, channel
@@ -552,7 +563,9 @@ impl MicRegistry {
             color: Some(mic_color.as_str().to_string()),
         };
 
-        self.store.upsert_mic(&record).map_err(|e| AppError::internal(e.to_string()))?;
+        self.store
+            .upsert_mic(&record)
+            .map_err(|e| AppError::internal(e.to_string()))?;
 
         {
             let mut inner = self.inner.lock();
@@ -565,7 +578,9 @@ impl MicRegistry {
     }
 
     pub fn remove_mic(&self, number: u32) -> Result<(), AppError> {
-        self.store.delete_mic(number).map_err(|e| AppError::internal(e.to_string()))?;
+        self.store
+            .delete_mic(number)
+            .map_err(|e| AppError::internal(e.to_string()))?;
 
         {
             let mut inner = self.inner.lock();
@@ -632,7 +647,9 @@ impl MicRegistry {
                 "Gain out of range ({min}..={max}): {gain}"
             )));
         }
-        self.store.update_mic_gain(number, gain).map_err(|e| AppError::internal(e.to_string()))?;
+        self.store
+            .update_mic_gain(number, gain)
+            .map_err(|e| AppError::internal(e.to_string()))?;
 
         {
             let mut inner = self.inner.lock();
@@ -658,7 +675,8 @@ impl MicRegistry {
                 return Err(AppError::device(format!("Mic {} not found", number)));
             }
             if inner.configured.iter().any(|m| {
-                m.number != number && m.color.as_deref().and_then(MicColor::from_str_opt) == Some(color)
+                m.number != number
+                    && m.color.as_deref().and_then(MicColor::from_str_opt) == Some(color)
             }) {
                 return Err(AppError::invalid_argument(format!(
                     "Color '{}' is already in use by another mic",
@@ -666,7 +684,9 @@ impl MicRegistry {
                 )));
             }
         }
-        self.store.update_mic_color(number, color.as_str()).map_err(|e| AppError::internal(e.to_string()))?;
+        self.store
+            .update_mic_color(number, color.as_str())
+            .map_err(|e| AppError::internal(e.to_string()))?;
 
         {
             let mut inner = self.inner.lock();
@@ -679,19 +699,31 @@ impl MicRegistry {
         Ok(())
     }
 
-    pub fn set_device_latency(&self, device_id: String, ms: i64, calibrated: Option<bool>) -> Result<(), AppError> {
-        self.store.set_device_latency(&device_id, ms, calibrated).map_err(|e| AppError::internal(e.to_string()))?;
+    pub fn set_device_latency(
+        &self,
+        device_id: String,
+        ms: i64,
+        calibrated: Option<bool>,
+    ) -> Result<(), AppError> {
+        self.store
+            .set_device_latency(&device_id, ms, calibrated)
+            .map_err(|e| AppError::internal(e.to_string()))?;
         let _ = self.refresh_matching()?;
         Ok(())
     }
 
     pub fn get_device_latency(&self, device_id: &str) -> Result<i64, AppError> {
-        let lat = self.store.get_device_latency(device_id).map_err(|e| AppError::internal(e.to_string()))?;
+        let lat = self
+            .store
+            .get_device_latency(device_id)
+            .map_err(|e| AppError::internal(e.to_string()))?;
         Ok(lat.unwrap_or(50))
     }
 
     pub fn swap_mics(&self, a: u32, b: u32) -> Result<(), AppError> {
-        self.store.swap_mics(a, b).map_err(|e| AppError::internal(e.to_string()))?;
+        self.store
+            .swap_mics(a, b)
+            .map_err(|e| AppError::internal(e.to_string()))?;
 
         let updated = self.store.list_mics().unwrap_or_default();
         {
@@ -756,14 +788,13 @@ impl MicRegistry {
         timeout_ms: u64,
         exclude: &[u32],
     ) -> Result<FirstVoiceResult, AppError> {
-        let lease = {
-            let inner = self.inner.lock();
-            inner
-                .leases
-                .get(lease_id)
-                .cloned()
-                .ok_or_else(|| AppError::device(format!("Lease '{}' is not active", lease_id)))?
-        };
+        let lease =
+            {
+                let inner = self.inner.lock();
+                inner.leases.get(lease_id).cloned().ok_or_else(|| {
+                    AppError::device(format!("Lease '{}' is not active", lease_id))
+                })?
+            };
 
         let start = std::time::Instant::now();
         let max_duration = std::time::Duration::from_millis(timeout_ms.max(500));
@@ -778,14 +809,18 @@ impl MicRegistry {
                 let inner = self.inner.lock();
                 // The chooser released its lease (closed, or stopped listening): stop waiting.
                 if !inner.leases.contains_key(lease_id) {
-                    return Err(AppError::not_found(format!("Lease '{}' was released", lease_id)));
+                    return Err(AppError::not_found(format!(
+                        "Lease '{}' was released",
+                        lease_id
+                    )));
                 }
                 let mut res = Vec::new();
                 for active in inner.streams.values() {
-                    if !lease
-                        .target
-                        .covers_input(&active.device_id, active.channel, active.mic_number)
-                    {
+                    if !lease.target.covers_input(
+                        &active.device_id,
+                        active.channel,
+                        active.mic_number,
+                    ) {
                         continue;
                     }
                     if let Some(num) = active.mic_number {
@@ -823,7 +858,9 @@ impl MicRegistry {
             }
         }
 
-        Err(AppError::not_found("No voiced singing detected within timeout"))
+        Err(AppError::not_found(
+            "No voiced singing detected within timeout",
+        ))
     }
 
     fn refresh_matching(&self) -> Result<Vec<Mic>, AppError> {
@@ -857,10 +894,17 @@ impl MicRegistry {
         for rb in rebinds {
             tracing::info!(
                 "Rebound mic {} from '{}' to new device '{}' ('{}')",
-                rb.number, rb.old_device_id, rb.new_device_id, rb.new_device_name
+                rb.number,
+                rb.old_device_id,
+                rb.new_device_id,
+                rb.new_device_name
             );
-            let _ = self.store.rebind_mic(rb.number, &rb.new_device_id, &rb.new_device_name);
-            let _ = self.store.rebind_device_latency(&rb.old_device_id, &rb.new_device_id);
+            let _ = self
+                .store
+                .rebind_mic(rb.number, &rb.new_device_id, &rb.new_device_name);
+            let _ = self
+                .store
+                .rebind_device_latency(&rb.old_device_id, &rb.new_device_id);
 
             let mut inner = self.inner.lock();
             if let Some(m) = inner.configured.iter_mut().find(|m| m.number == rb.number) {
@@ -884,7 +928,8 @@ impl MicRegistry {
 
         // Determine all inputs desired by active leases
         // Map from (device_id, channel) -> (Option<mic_number>, gain, effective_mode, voice_active)
-        let mut desired: HashMap<(String, u32), (Option<u32>, f32, MicListenMode, bool)> = HashMap::new();
+        let mut desired: HashMap<(String, u32), (Option<u32>, f32, MicListenMode, bool)> =
+            HashMap::new();
 
         for lease in &leases {
             match &lease.target {
@@ -892,9 +937,12 @@ impl MicRegistry {
                     for rm in &mics {
                         if rm.status == MicStatus::Connected {
                             let key = (rm.device_id.clone(), rm.channel);
-                            let entry = desired
-                                .entry(key)
-                                .or_insert((Some(rm.number), rm.gain as f32, lease.mode, lease.voice));
+                            let entry = desired.entry(key).or_insert((
+                                Some(rm.number),
+                                rm.gain as f32,
+                                lease.mode,
+                                lease.voice,
+                            ));
                             if lease.mode == MicListenMode::Pitch {
                                 entry.2 = MicListenMode::Pitch;
                             }
@@ -908,9 +956,12 @@ impl MicRegistry {
                     for rm in &mics {
                         if rm.status == MicStatus::Connected && nums.contains(&rm.number) {
                             let key = (rm.device_id.clone(), rm.channel);
-                            let entry = desired
-                                .entry(key)
-                                .or_insert((Some(rm.number), rm.gain as f32, lease.mode, lease.voice));
+                            let entry = desired.entry(key).or_insert((
+                                Some(rm.number),
+                                rm.gain as f32,
+                                lease.mode,
+                                lease.voice,
+                            ));
                             if lease.mode == MicListenMode::Pitch {
                                 entry.2 = MicListenMode::Pitch;
                             }
@@ -930,7 +981,10 @@ impl MicRegistry {
                         });
                         let mic_num = mic_info.map(|m| m.number);
                         let gain = mic_info.map_or(1.0f32, |m| m.gain as f32);
-                        let entry = desired.entry(key).or_insert((mic_num, gain, lease.mode, lease.voice));
+                        let entry =
+                            desired
+                                .entry(key)
+                                .or_insert((mic_num, gain, lease.mode, lease.voice));
                         if lease.mode == MicListenMode::Pitch {
                             entry.2 = MicListenMode::Pitch;
                         }
@@ -1012,9 +1066,12 @@ impl MicRegistry {
                     if voice_active {
                         if let Some((ring, target_fill)) = stream.voice_ring() {
                             if let Some(ref engine) = *self.audio_engine.read() {
-                                voice_slot = engine.attach_voice(ring, stream.sample_rate(), target_fill);
+                                voice_slot =
+                                    engine.attach_voice(ring, stream.sample_rate(), target_fill);
                                 if voice_slot.is_none() {
-                                    tracing::warn!("Failed to attach voice to audio engine (no free slots)");
+                                    tracing::warn!(
+                                        "Failed to attach voice to audio engine (no free slots)"
+                                    );
                                 }
                             }
                         }
@@ -1057,7 +1114,12 @@ impl MicRegistry {
                     );
                 }
                 Err(e) => {
-                    tracing::warn!("Failed to open mic stream for {}:{}: {}", device_id, channel, e);
+                    tracing::warn!(
+                        "Failed to open mic stream for {}:{}: {}",
+                        device_id,
+                        channel,
+                        e
+                    );
                 }
             }
         }
@@ -1602,19 +1664,25 @@ mod tests {
         assert!(!mics[0].calibrated);
 
         // Calibrated: Some(true)
-        registry.set_device_latency("dev-1".to_string(), 30, Some(true)).unwrap();
+        registry
+            .set_device_latency("dev-1".to_string(), 30, Some(true))
+            .unwrap();
         let mics = registry.list_mics().unwrap();
         assert_eq!(mics[0].latency_ms, 30);
         assert!(mics[0].calibrated);
 
         // Calibrated: None preserves existing calibrated flag
-        registry.set_device_latency("dev-1".to_string(), 45, None).unwrap();
+        registry
+            .set_device_latency("dev-1".to_string(), 45, None)
+            .unwrap();
         let mics = registry.list_mics().unwrap();
         assert_eq!(mics[0].latency_ms, 45);
         assert!(mics[0].calibrated);
 
         // Calibrated: Some(false)
-        registry.set_device_latency("dev-1".to_string(), 20, Some(false)).unwrap();
+        registry
+            .set_device_latency("dev-1".to_string(), 20, Some(false))
+            .unwrap();
         let mics = registry.list_mics().unwrap();
         assert_eq!(mics[0].latency_ms, 20);
         assert!(!mics[0].calibrated);

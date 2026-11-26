@@ -1,4 +1,6 @@
-use encore_stems::catalog::{Catalog, Family, FileEntry, LicenseStatus, ModelEntry, Needs, Quality};
+use encore_stems::catalog::{
+    Catalog, Family, FileEntry, LicenseStatus, ModelEntry, Needs, Quality,
+};
 use encore_stems::models::{DownloadProgress, ModelStore, SpeedTest};
 use encore_stems::providers::{Provider, Speed};
 use encore_stems::separate::SAMPLE_RATE;
@@ -30,7 +32,9 @@ struct Route {
     pause_after_first: Option<(Arc<Notify>, Arc<Notify>)>,
 }
 
-async fn spawn_http_server(routes: HashMap<String, Route>) -> (String, tokio::task::JoinHandle<()>) {
+async fn spawn_http_server(
+    routes: HashMap<String, Route>,
+) -> (String, tokio::task::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind local test HTTP server");
@@ -325,10 +329,7 @@ async fn cancelling_halfway_leaves_nothing_and_retry_succeeds() {
         Route {
             body: payload.clone(),
             chunk_size: 32_768,
-            pause_after_first: Some((
-                Arc::clone(&first_chunk_sent),
-                Arc::clone(&release_server),
-            )),
+            pause_after_first: Some((Arc::clone(&first_chunk_sent), Arc::clone(&release_server))),
         },
     );
 
@@ -422,10 +423,7 @@ async fn second_concurrent_download_is_refused() {
         Route {
             body: payload.clone(),
             chunk_size: 16_384,
-            pause_after_first: Some((
-                Arc::clone(&first_chunk_sent),
-                Arc::clone(&release_server),
-            )),
+            pause_after_first: Some((Arc::clone(&first_chunk_sent), Arc::clone(&release_server))),
         },
     );
     routes.insert(
@@ -495,7 +493,10 @@ async fn second_concurrent_download_is_refused() {
 
     // Release the first download and verify it completes cleanly, then model-two can download.
     release_server.notify_waiters();
-    first_handle.await.unwrap().expect("first download should finish");
+    first_handle
+        .await
+        .unwrap()
+        .expect("first download should finish");
     assert!(store.is_downloaded("model-one"));
 
     store
@@ -511,16 +512,22 @@ async fn second_concurrent_download_is_refused() {
 fn generated_speed_test_audio_is_deterministic_stereo_and_non_silent() {
     let a = SpeedTest::generate_test_audio(SpeedTest::CLIP_SECONDS);
     let b = SpeedTest::generate_test_audio(SpeedTest::CLIP_SECONDS);
-    assert_eq!(a, b, "generated test audio must use a fixed deterministic seed");
+    assert_eq!(
+        a, b,
+        "generated test audio must use a fixed deterministic seed"
+    );
     assert_eq!(a[0].len(), SpeedTest::CLIP_SECONDS * SAMPLE_RATE as usize);
     assert_eq!(a[1].len(), SpeedTest::CLIP_SECONDS * SAMPLE_RATE as usize);
     assert_ne!(a[0], a[1], "stereo channels should differ");
 
     for ch in &a {
         assert!(ch.iter().all(|s| s.is_finite() && *s >= -1.0 && *s <= 1.0));
-        let rms = (ch.iter().map(|s| (*s as f64) * (*s as f64)).sum::<f64>() / ch.len() as f64)
-            .sqrt();
-        assert!(rms > 0.1, "generated audio should have audible energy, rms={rms}");
+        let rms =
+            (ch.iter().map(|s| (*s as f64) * (*s as f64)).sum::<f64>() / ch.len() as f64).sqrt();
+        assert!(
+            rms > 0.1,
+            "generated audio should have audible energy, rms={rms}"
+        );
     }
 }
 
@@ -552,12 +559,21 @@ fn fake_model_speed_test_returns_positive_speed_under_5s_and_supports_cancel() {
         result.speed_x
     );
     assert_eq!(result.provider, Provider::Cpu);
-    assert_eq!(result.provider_speeds, vec![(Provider::Cpu, result.speed_x)]);
+    assert_eq!(
+        result.provider_speeds,
+        vec![(Provider::Cpu, result.speed_x)]
+    );
 
     // Pre-cancelled flag stops immediately with Error::Cancelled.
     let cancelled = Arc::new(AtomicBool::new(true));
-    let err = SpeedTest::run_all(&model, tmp.path(), &[Provider::Cpu], Speed::Balanced, cancelled)
-        .unwrap_err();
+    let err = SpeedTest::run_all(
+        &model,
+        tmp.path(),
+        &[Provider::Cpu],
+        Speed::Balanced,
+        cancelled,
+    )
+    .unwrap_err();
     assert!(
         matches!(err, Error::Cancelled),
         "expected Error::Cancelled, got {err:?}"

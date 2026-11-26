@@ -251,9 +251,13 @@ impl VideoEngine {
         // unit by size turned a 20 ms gap into 20 seconds.
         let videogap_ms = videogap;
         let is_file = !source.contains("://") && !source.ends_with(".m3u8");
-        let fps = if is_file { probe_frame_rate(&ffmpeg_bin, &source).await } else { None }
-            .unwrap_or(30.0)
-            .clamp(10.0, 60.0);
+        let fps = if is_file {
+            probe_frame_rate(&ffmpeg_bin, &source).await
+        } else {
+            None
+        }
+        .unwrap_or(30.0)
+        .clamp(10.0, 60.0);
 
         let engine = Self {
             port,
@@ -296,8 +300,13 @@ impl VideoEngine {
             initial_hwaccel,
         );
 
-        let mut child = cmd.spawn().context("Failed to spawn FFmpeg video process")?;
-        let stdout = child.stdout.take().context("Failed to open FFmpeg stdout")?;
+        let mut child = cmd
+            .spawn()
+            .context("Failed to spawn FFmpeg video process")?;
+        let stdout = child
+            .stdout
+            .take()
+            .context("Failed to open FFmpeg stdout")?;
         let stderr = child.stderr.take();
 
         if let Some(err_stream) = stderr {
@@ -343,11 +352,17 @@ impl VideoEngine {
             let mut hwaccel_active = initial_hwaccel.is_some();
 
             while running.load(Ordering::Relaxed) && generation.load(Ordering::Relaxed) == gen {
-                let frame_bytes = match read_next_jpeg_frame(&mut reader, &mut buffer, &mut chunk).await {
+                let frame_bytes = match read_next_jpeg_frame(&mut reader, &mut buffer, &mut chunk)
+                    .await
+                {
                     Some(fb) => fb,
                     None => {
                         // If hwaccel failed on the very first frame, fall back to software decoding
-                        if frame_idx == 0 && hwaccel_active && running.load(Ordering::Relaxed) && generation.load(Ordering::Relaxed) == gen {
+                        if frame_idx == 0
+                            && hwaccel_active
+                            && running.load(Ordering::Relaxed)
+                            && generation.load(Ordering::Relaxed) == gen
+                        {
                             tracing::warn!(
                                 "Hardware-accelerated decoding failed for '{}'. Falling back to software decoding.",
                                 source
@@ -369,7 +384,8 @@ impl VideoEngine {
                                     }
                                     *k = Some(sw_child);
                                     drop(k);
-                                    reader = tokio::io::BufReader::with_capacity(128 * 1024, sw_stdout);
+                                    reader =
+                                        tokio::io::BufReader::with_capacity(128 * 1024, sw_stdout);
                                     buffer.clear();
                                     continue;
                                 }
@@ -384,7 +400,8 @@ impl VideoEngine {
                 // Send each frame FRAME_LEAD_MS before its time, paused or playing: the screen
                 // queues it and shows it on time by the clock of what is heard.
                 loop {
-                    if !running.load(Ordering::Relaxed) || generation.load(Ordering::Relaxed) != gen {
+                    if !running.load(Ordering::Relaxed) || generation.load(Ordering::Relaxed) != gen
+                    {
                         return;
                     }
 

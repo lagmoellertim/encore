@@ -2,7 +2,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use encore_plugins::{Id as RpcId, PluginError, PluginProcess, PluginTools, ProcessConfig, ProcessState};
+use encore_plugins::{
+    Id as RpcId, PluginError, PluginProcess, PluginTools, ProcessConfig, ProcessState,
+};
 use serde_json::json;
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Metadata, Subscriber};
@@ -60,7 +62,10 @@ impl Subscriber for CaptureSubscriber {
         }
         let mut visitor = MessageVisitor(String::new());
         event.record(&mut visitor);
-        self.logs.lock().unwrap().push((*event.metadata().level(), visitor.0));
+        self.logs
+            .lock()
+            .unwrap()
+            .push((*event.metadata().level(), visitor.0));
     }
     fn enter(&self, _span: &Id) {}
     fn exit(&self, _span: &Id) {}
@@ -77,7 +82,10 @@ async fn test_starts_on_first_request_and_initializes() {
     assert_eq!(process.state(), ProcessState::Ready);
 
     // On first request, starts and initializes
-    let res = process.request("options", json!(null), None).await.expect("options request ok");
+    let res = process
+        .request("options", json!(null), None)
+        .await
+        .expect("options request ok");
     assert_eq!(res["greeting"], "Hello");
     assert_eq!(res["password"], "super_secret_xyz123");
 
@@ -120,10 +128,7 @@ async fn test_init_timeout_did_not_start() {
     let process = PluginProcess::new(config);
 
     let err = process.request("echo", json!({}), None).await.unwrap_err();
-    assert_eq!(
-        err,
-        PluginError::Unavailable("Didn't start".to_string())
-    );
+    assert_eq!(err, PluginError::Unavailable("Didn't start".to_string()));
     assert!(!process.is_running());
     assert_eq!(
         process.state(),
@@ -164,7 +169,11 @@ async fn test_request_timeout_fails_with_timeout_and_process_keeps_running() {
 
     // 1. Caller passes custom timeout that expires
     let err = process
-        .request("sleep", json!({ "ms": 100 }), Some(Duration::from_millis(30)))
+        .request(
+            "sleep",
+            json!({ "ms": 100 }),
+            Some(Duration::from_millis(30)),
+        )
         .await
         .unwrap_err();
     assert_eq!(err, PluginError::Timeout);
@@ -187,7 +196,11 @@ async fn test_request_timeout_fails_with_timeout_and_process_keeps_running() {
 
     // Subsequent normal request succeeds immediately
     let res = process
-        .request("echo", json!({ "ping": "pong" }), Some(Duration::from_secs(2)))
+        .request(
+            "echo",
+            json!({ "ping": "pong" }),
+            Some(Duration::from_secs(2)),
+        )
         .await
         .expect("normal request after timeout");
     assert_eq!(res["ping"], "pong");
@@ -208,29 +221,50 @@ async fn test_crash_recovery_and_limit() {
     assert_eq!(res, "ready");
 
     // Crash #1: request fails with Crashed
-    let err1 = process.request("crash", json!(null), None).await.unwrap_err();
+    let err1 = process
+        .request("crash", json!(null), None)
+        .await
+        .unwrap_err();
     assert_eq!(err1, PluginError::Crashed);
     assert!(!process.is_running());
     assert_eq!(process.state(), ProcessState::Ready);
 
     // Next request starts it again
-    let res2 = process.request("echo", json!("after crash 1"), None).await.unwrap();
+    let res2 = process
+        .request("echo", json!("after crash 1"), None)
+        .await
+        .unwrap();
     assert_eq!(res2, "after crash 1");
     assert!(process.is_running());
 
     // Crash #2
-    let err2 = process.request("crash", json!(null), None).await.unwrap_err();
+    let err2 = process
+        .request("crash", json!(null), None)
+        .await
+        .unwrap_err();
     assert_eq!(err2, PluginError::Crashed);
-    let res3 = process.request("echo", json!("after crash 2"), None).await.unwrap();
+    let res3 = process
+        .request("echo", json!("after crash 2"), None)
+        .await
+        .unwrap();
     assert_eq!(res3, "after crash 2");
 
     // Crash #3: third crash within 5 min sets error "Stopped working"
-    let err3 = process.request("crash", json!(null), None).await.unwrap_err();
+    let err3 = process
+        .request("crash", json!(null), None)
+        .await
+        .unwrap_err();
     assert_eq!(err3, PluginError::Crashed);
-    assert_eq!(process.state(), ProcessState::Error("Stopped working".to_string()));
+    assert_eq!(
+        process.state(),
+        ProcessState::Error("Stopped working".to_string())
+    );
 
     // Next request fails without starting
-    let err_after = process.request("echo", json!("should fail"), None).await.unwrap_err();
+    let err_after = process
+        .request("echo", json!("should fail"), None)
+        .await
+        .unwrap_err();
     assert_eq!(
         err_after,
         PluginError::Unavailable("Stopped working".to_string())
@@ -242,7 +276,10 @@ async fn test_crash_recovery_and_limit() {
     assert_eq!(process.state(), ProcessState::Ready);
 
     // After reset, plugin starts again on next request
-    let res4 = process.request("echo", json!("revived"), None).await.unwrap();
+    let res4 = process
+        .request("echo", json!("revived"), None)
+        .await
+        .unwrap();
     assert_eq!(res4, "revived");
 
     process.stop().await.unwrap();
@@ -269,7 +306,10 @@ async fn test_idle_stop_and_stop_shutdown() {
     assert_eq!(process.state(), ProcessState::Ready);
 
     // Next request starts it again
-    let res2 = process.request("echo", json!("resumed"), None).await.unwrap();
+    let res2 = process
+        .request("echo", json!("resumed"), None)
+        .await
+        .unwrap();
     assert_eq!(res2, "resumed");
     assert!(process.is_running());
 
@@ -358,28 +398,44 @@ async fn test_stderr_lines_and_log_notifications_and_password_redaction() {
             && msg.contains("plugin_id=echo")
             && msg.contains("Error occurred with password *** in stderr")
     });
-    assert!(has_debug_stderr, "stderr lines must be logged at DEBUG with plugin id: {:?}", captured);
+    assert!(
+        has_debug_stderr,
+        "stderr lines must be logged at DEBUG with plugin id: {:?}",
+        captured
+    );
 
     let has_warn_log = captured.iter().any(|(lvl, msg)| {
         *lvl == tracing::Level::WARN
             && msg.contains("plugin_id=echo")
             && msg.contains("Warning notice with ***")
     });
-    assert!(has_warn_log, "log notification at WARN must be captured: {:?}", captured);
+    assert!(
+        has_warn_log,
+        "log notification at WARN must be captured: {:?}",
+        captured
+    );
 
     let has_error_log = captured.iter().any(|(lvl, msg)| {
         *lvl == tracing::Level::ERROR
             && msg.contains("plugin_id=echo")
             && msg.contains("Critical failure with ***")
     });
-    assert!(has_error_log, "log notification at ERROR must be captured: {:?}", captured);
+    assert!(
+        has_error_log,
+        "log notification at ERROR must be captured: {:?}",
+        captured
+    );
 
     let has_info_log = captured.iter().any(|(lvl, msg)| {
         *lvl == tracing::Level::INFO
             && msg.contains("plugin_id=echo")
             && msg.contains("Info note with ***")
     });
-    assert!(has_info_log, "log notification at INFO must be captured: {:?}", captured);
+    assert!(
+        has_info_log,
+        "log notification at INFO must be captured: {:?}",
+        captured
+    );
 
     // CRITICAL TEST REQUIREMENT:
     // "a test shows a password option value never appears in a log line"
@@ -425,12 +481,20 @@ async fn test_other_notifications_and_remote_errors() {
 
     // 2. JSON-RPC errors from plugin become Remote { code, message, data }
     let err = process
-        .request("options/apply", json!({ "options": { "password": "wrong" } }), None)
+        .request(
+            "options/apply",
+            json!({ "options": { "password": "wrong" } }),
+            None,
+        )
         .await
         .unwrap_err();
 
     match err {
-        PluginError::Remote { code, message, data: _ } => {
+        PluginError::Remote {
+            code,
+            message,
+            data: _,
+        } => {
             assert_eq!(code, -32000);
             assert_eq!(message, "Wrong password");
         }
@@ -474,7 +538,10 @@ async fn test_cancel_request_fails_at_once_with_cancelled_and_ignores_late_answe
     tokio::time::sleep(Duration::from_millis(50)).await;
 
     // Cancel request 42
-    process.cancel_request(RpcId::Number(42)).await.expect("cancel_request succeeds");
+    process
+        .cancel_request(RpcId::Number(42))
+        .await
+        .expect("cancel_request succeeds");
 
     // Must fail at once with Cancelled
     let result = req_handle.await.expect("join handle");
@@ -490,7 +557,10 @@ async fn test_cancel_request_fails_at_once_with_cancelled_and_ignores_late_answe
     tokio::time::sleep(Duration::from_millis(500)).await;
 
     // Next request on same process works normally
-    let echo_res = process.request("echo", json!({ "test": "ok" }), None).await.unwrap();
+    let echo_res = process
+        .request("echo", json!({ "test": "ok" }), None)
+        .await
+        .unwrap();
     assert_eq!(echo_res["test"], "ok");
 
     process.stop().await.unwrap();
@@ -509,19 +579,17 @@ async fn test_initialize_carries_tools_ffmpeg_and_omits_when_none() {
     std::fs::create_dir_all(&d1).unwrap();
     std::fs::create_dir_all(&c1).unwrap();
 
-    let mut config_with_tool = ProcessConfig::new(
-        "test-tool-present",
-        echo_bin.clone(),
-        p1,
-        d1,
-        c1,
-    );
+    let mut config_with_tool =
+        ProcessConfig::new("test-tool-present", echo_bin.clone(), p1, d1, c1);
     let dummy_ffmpeg = temp.path().join("dummy_ffmpeg");
     config_with_tool.tools = Some(PluginTools {
         ffmpeg: Some(dummy_ffmpeg.clone()),
     });
     let process_with_tool = PluginProcess::new(config_with_tool);
-    let init_params = process_with_tool.request("init_params", json!({}), None).await.unwrap();
+    let init_params = process_with_tool
+        .request("init_params", json!({}), None)
+        .await
+        .unwrap();
     assert_eq!(
         init_params["tools"]["ffmpeg"].as_str(),
         Some(dummy_ffmpeg.to_str().unwrap())
@@ -536,16 +604,13 @@ async fn test_initialize_carries_tools_ffmpeg_and_omits_when_none() {
     std::fs::create_dir_all(&d2).unwrap();
     std::fs::create_dir_all(&c2).unwrap();
 
-    let mut config_without_tool = ProcessConfig::new(
-        "test-tool-absent",
-        echo_bin,
-        p2,
-        d2,
-        c2,
-    );
+    let mut config_without_tool = ProcessConfig::new("test-tool-absent", echo_bin, p2, d2, c2);
     config_without_tool.tools = None;
     let process_without_tool = PluginProcess::new(config_without_tool);
-    let init_params_none = process_without_tool.request("init_params", json!({}), None).await.unwrap();
+    let init_params_none = process_without_tool
+        .request("init_params", json!({}), None)
+        .await
+        .unwrap();
     assert!(
         init_params_none.get("tools").is_none() || init_params_none["tools"].is_null(),
         "tools must be omitted when none: {init_params_none:?}"

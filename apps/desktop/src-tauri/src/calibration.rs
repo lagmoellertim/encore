@@ -126,7 +126,8 @@ pub fn detect_click_onset(
                 .position(|&s| s.abs() >= effective_noise * 1.8)
                 .unwrap_or(0);
             let frame_offset = sub_idx * window_size + local_idx;
-            let onset_time = chunk_start + Duration::from_secs_f64(frame_offset as f64 / sample_rate as f64);
+            let onset_time =
+                chunk_start + Duration::from_secs_f64(frame_offset as f64 / sample_rate as f64);
 
             if onset_time >= click_out && onset_time <= click_out + max_delay {
                 found = Some((onset_time, peak));
@@ -152,12 +153,7 @@ impl MicTracker {
         }
     }
 
-    fn process_chunk(
-        &mut self,
-        samples: &[f32],
-        sample_rate: u32,
-        chunk_start: Instant,
-    ) {
+    fn process_chunk(&mut self, samples: &[f32], sample_rate: u32, chunk_start: Instant) {
         let sum_sq: f32 = samples.iter().map(|&s| s * s).sum();
         let chunk_rms = (sum_sq / samples.len().max(1) as f32).sqrt();
 
@@ -190,7 +186,8 @@ pub struct CalibrationManager {
     active_worker: Arc<parking_lot::Mutex<Option<std::thread::JoinHandle<()>>>>,
 }
 
-static INSTANCE: parking_lot::RwLock<Option<Arc<CalibrationManager>>> = parking_lot::RwLock::new(None);
+static INSTANCE: parking_lot::RwLock<Option<Arc<CalibrationManager>>> =
+    parking_lot::RwLock::new(None);
 
 pub fn manager() -> Arc<CalibrationManager> {
     let read = INSTANCE.read();
@@ -232,7 +229,9 @@ impl CalibrationManager {
             .collect();
 
         if target_mics.is_empty() {
-            return Err(AppError::device("No connected microphones found on specified devices"));
+            return Err(AppError::device(
+                "No connected microphones found on specified devices",
+            ));
         }
 
         let mic_numbers: Vec<u32> = target_mics.iter().map(|m| m.number).collect();
@@ -245,7 +244,8 @@ impl CalibrationManager {
         *self.active_lease_id.lock() = Some(lease_id.clone());
 
         // Setup trackers: Map (device_id, channel) -> Arc<Mutex<MicTracker>>
-        let mut trackers: HashMap<(String, u32), Arc<parking_lot::Mutex<MicTracker>>> = HashMap::new();
+        let mut trackers: HashMap<(String, u32), Arc<parking_lot::Mutex<MicTracker>>> =
+            HashMap::new();
         for m in &target_mics {
             let key = (m.device_id.clone(), m.channel);
             let tracker = Arc::new(parking_lot::Mutex::new(MicTracker::new()));
@@ -255,9 +255,13 @@ impl CalibrationManager {
             state.mic_registry.set_sample_tap(
                 &m.device_id,
                 m.channel,
-                Some(Arc::new(move |samples: &[f32], sample_rate: u32, chunk_start: Instant| {
-                    tracker_clone.lock().process_chunk(samples, sample_rate, chunk_start);
-                })),
+                Some(Arc::new(
+                    move |samples: &[f32], sample_rate: u32, chunk_start: Instant| {
+                        tracker_clone
+                            .lock()
+                            .process_chunk(samples, sample_rate, chunk_start);
+                    },
+                )),
             );
         }
 
@@ -369,7 +373,10 @@ impl CalibrationManager {
                 let reason = if is_good {
                     None
                 } else {
-                    Some("Didn't hear the clicks clearly. Move the mic closer to the speaker.".to_string())
+                    Some(
+                        "Didn't hear the clicks clearly. Move the mic closer to the speaker."
+                            .to_string(),
+                    )
                 };
 
                 results.push(DeviceCalibrationResult {
@@ -420,7 +427,10 @@ mod tests {
         assert!((med - 41.0).abs() < 0.1, "Median must be 41.0, got {}", med);
 
         // The first 6 elements [39.5 .. 42.0] have spread 2.5ms <= 15ms
-        assert!(good, "Must be considered good since 6 clicks are within 15ms");
+        assert!(
+            good,
+            "Must be considered good since 6 clicks are within 15ms"
+        );
         assert!(spread.is_some());
         assert!(spread.unwrap() <= 15.0);
     }
@@ -450,7 +460,8 @@ mod tests {
         let click_out = now;
         let noise_floor = 0.005;
 
-        let detected = detect_click_onset(&buffer, sample_rate, chunk_start, click_out, noise_floor);
+        let detected =
+            detect_click_onset(&buffer, sample_rate, chunk_start, click_out, noise_floor);
         assert!(detected.is_some(), "Must detect click onset");
 
         let (onset_time, peak) = detected.unwrap();

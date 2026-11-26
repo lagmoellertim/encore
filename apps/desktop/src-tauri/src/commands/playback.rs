@@ -123,7 +123,9 @@ pub async fn start_media_playback_inner(
         v
     });
 
-    let is_muted = std::env::var("ENCORE_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
+    let is_muted = std::env::var("ENCORE_MUTE")
+        .map(|v| v == "1" || v == "true")
+        .unwrap_or(false)
         || std::env::args().any(|a| a == "--no-audio" || a == "--mute");
 
     let manager = MediaPlaybackManager::start_full(
@@ -190,16 +192,22 @@ pub async fn start_media_playback(
 ) -> Result<MediaSessionInfo, AppError> {
     // A relative video name belongs to the song folder, which is the full mix's folder, not
     // necessarily the instrumental's (e.g. `#INSTRUMENTAL:stems/inst.ogg`).
-    let video_path_or_url = video_path_or_url.map(|v| {
-        match Path::new(&backing_path).parent().map(|p| p.join(&v)) {
-            Some(candidate) if !v.contains("://") && !v.starts_with('/') && candidate.is_file() => {
-                candidate.to_string_lossy().to_string()
-            }
-            _ => v,
-        }
-    });
-    let (resolved_backing, resolved_vocals) =
-        resolve_song_stems(backing_path.clone(), vocals_path.as_deref(), instrumental_path.as_deref());
+    let video_path_or_url =
+        video_path_or_url.map(
+            |v| match Path::new(&backing_path).parent().map(|p| p.join(&v)) {
+                Some(candidate)
+                    if !v.contains("://") && !v.starts_with('/') && candidate.is_file() =>
+                {
+                    candidate.to_string_lossy().to_string()
+                }
+                _ => v,
+            },
+        );
+    let (resolved_backing, resolved_vocals) = resolve_song_stems(
+        backing_path.clone(),
+        vocals_path.as_deref(),
+        instrumental_path.as_deref(),
+    );
 
     if resolved_vocals.is_some() {
         return start_media_playback_inner(
@@ -277,7 +285,9 @@ pub async fn start_media_playback(
                 v
             });
 
-            let is_muted = std::env::var("ENCORE_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
+            let is_muted = std::env::var("ENCORE_MUTE")
+                .map(|v| v == "1" || v == "true")
+                .unwrap_or(false)
                 || std::env::args().any(|a| a == "--no-audio" || a == "--mute");
 
             let manager = MediaPlaybackManager::start_live(
@@ -291,7 +301,9 @@ pub async fn start_media_playback(
                 pitch_shift_semitones,
             )
             .await
-            .map_err(|e| AppError::internal(format!("Failed to start live media playback: {:#}", e)))?;
+            .map_err(|e| {
+                AppError::internal(format!("Failed to start live media playback: {:#}", e))
+            })?;
 
             let guide_vocal = true;
             let video_stream_url = manager.video_stream_url();
@@ -376,10 +388,16 @@ pub async fn resume_media_playback(state: State<'_, AppState>) -> Result<(), App
 
 #[tauri::command]
 #[specta::specta]
-pub async fn seek_media_playback(state: State<'_, AppState>, position_ms: f64) -> Result<(), AppError> {
+pub async fn seek_media_playback(
+    state: State<'_, AppState>,
+    position_ms: f64,
+) -> Result<(), AppError> {
     let lock = state.media_player.lock().await;
     if let Some(player) = lock.as_ref() {
-        player.seek(position_ms).await.map_err(|e| AppError::internal(e.to_string()))?;
+        player
+            .seek(position_ms)
+            .await
+            .map_err(|e| AppError::internal(e.to_string()))?;
     }
     Ok(())
 }
@@ -400,7 +418,9 @@ pub async fn stop_media_playback(state: State<'_, AppState>) -> Result<(), AppEr
 pub fn get_runtime_flags() -> RuntimeFlags {
     let is_headless = crate::window::is_headless();
     let is_muted = std::env::args().any(|a| a == "--no-audio" || a == "--mute")
-        || std::env::var("ENCORE_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false);
+        || std::env::var("ENCORE_MUTE")
+            .map(|v| v == "1" || v == "true")
+            .unwrap_or(false);
 
     RuntimeFlags {
         headless: is_headless,
@@ -429,8 +449,11 @@ pub fn preview_play(
     }
     // The same tracks Sing plays: instrumental plus the vocal stem when both exist (so the guide
     // vocal level is heard), otherwise the full mix alone.
-    let (backing, vocals) =
-        resolve_song_stems(audio_path, vocals_path.as_deref(), instrumental_path.as_deref());
+    let (backing, vocals) = resolve_song_stems(
+        audio_path,
+        vocals_path.as_deref(),
+        instrumental_path.as_deref(),
+    );
     state
         .audio_engine
         .preview_play(backing, vocals, start_ms, key_shift, vocal_volume)
@@ -450,9 +473,13 @@ pub fn song_has_guide_vocal(
     vocals_path: Option<String>,
     instrumental_path: Option<String>,
 ) -> bool {
-    if resolve_song_stems(audio_path.clone(), vocals_path.as_deref(), instrumental_path.as_deref())
-        .1
-        .is_some()
+    if resolve_song_stems(
+        audio_path.clone(),
+        vocals_path.as_deref(),
+        instrumental_path.as_deref(),
+    )
+    .1
+    .is_some()
     {
         return true;
     }
@@ -462,10 +489,7 @@ pub fn song_has_guide_vocal(
 // `async` for the same reason as `preview_play`.
 #[tauri::command(async)]
 #[specta::specta]
-pub fn preview_set_key(
-    state: State<'_, AppState>,
-    key_shift: i32,
-) -> Result<(), AppError> {
+pub fn preview_set_key(state: State<'_, AppState>, key_shift: i32) -> Result<(), AppError> {
     if !(-6..=6).contains(&key_shift) {
         return Err(AppError::invalid_argument(format!(
             "key_shift must be between -6 and +6 semitones, got {}",
@@ -480,10 +504,7 @@ pub fn preview_set_key(
 
 #[tauri::command]
 #[specta::specta]
-pub fn preview_set_vocal_volume(
-    state: State<'_, AppState>,
-    volume: f32,
-) -> Result<(), AppError> {
+pub fn preview_set_vocal_volume(state: State<'_, AppState>, volume: f32) -> Result<(), AppError> {
     state.audio_engine.preview_set_vocal_volume(volume);
     Ok(())
 }
@@ -512,7 +533,10 @@ pub fn ui_sound(state: State<'_, AppState>, kind: UiSoundKind) -> Result<(), App
 
 #[tauri::command]
 #[specta::specta]
-pub async fn set_media_master_volume(state: State<'_, AppState>, volume: f32) -> Result<(), AppError> {
+pub async fn set_media_master_volume(
+    state: State<'_, AppState>,
+    volume: f32,
+) -> Result<(), AppError> {
     state.audio_engine.set_master_gain(volume);
     let lock = state.media_player.lock().await;
     if let Some(player) = lock.as_ref() {
@@ -523,7 +547,10 @@ pub async fn set_media_master_volume(state: State<'_, AppState>, volume: f32) ->
 
 #[tauri::command]
 #[specta::specta]
-pub async fn set_media_vocal_volume(state: State<'_, AppState>, volume: f32) -> Result<(), AppError> {
+pub async fn set_media_vocal_volume(
+    state: State<'_, AppState>,
+    volume: f32,
+) -> Result<(), AppError> {
     let lock = state.media_player.lock().await;
     if let Some(player) = lock.as_ref() {
         player.set_vocal_volume(volume);
@@ -533,7 +560,9 @@ pub async fn set_media_vocal_volume(state: State<'_, AppState>, volume: f32) -> 
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_media_playback_state(state: State<'_, AppState>) -> Result<Option<PlaybackState>, AppError> {
+pub async fn get_media_playback_state(
+    state: State<'_, AppState>,
+) -> Result<Option<PlaybackState>, AppError> {
     let lock = state.media_player.lock().await;
     Ok(lock.as_ref().map(|p| p.state()))
 }
@@ -553,7 +582,10 @@ mod tests {
         // Sing starts its song, then Get Ready's cleanup stops the Preview late.
         super::set_song_playing(&engine, true);
         super::set_preview_playing(&engine, false);
-        assert!(!engine.is_voice_paused(), "the song is playing, so voices stay on");
+        assert!(
+            !engine.is_voice_paused(),
+            "the song is playing, so voices stay on"
+        );
         // Pause mutes; resume unmutes; stop mutes.
         super::set_song_playing(&engine, false);
         assert!(engine.is_voice_paused());
@@ -564,7 +596,8 @@ mod tests {
     }
 
     fn song_dir(name: &str, files: &[&str]) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("encore-stems-{}-{}", name, std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("encore-stems-{}-{}", name, std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         for f in files {
             let path = dir.join(f);

@@ -40,7 +40,10 @@ impl PluginLog {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         if let Err(e) = self.append(kind, text) {
             if !self.warned.swap(true, Ordering::SeqCst) {
-                tracing::warn!("Can't write the log of a plugin ({}): {e}", self.path.display());
+                tracing::warn!(
+                    "Can't write the log of a plugin ({}): {e}",
+                    self.path.display()
+                );
             }
         }
     }
@@ -66,7 +69,10 @@ impl PluginLog {
             out.push_str(&format!("{time} {kind} {line}\n"));
         }
 
-        let mut file = OpenOptions::new().create(true).append(true).open(&self.path)?;
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)?;
         file.write_all(out.as_bytes())
     }
 }

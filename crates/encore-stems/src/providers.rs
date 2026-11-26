@@ -341,10 +341,7 @@ pub fn session_config(provider: Provider, speed: Speed) -> SessionConfig {
 /// stays busy for `duty_cycle` of wall time (`busy / (busy + sleep) == duty`).
 ///
 /// Returns `None` when `duty_cycle` is `None`, outside `(0.0, 1.0)`, or `chunk_elapsed` is zero.
-pub fn chunk_sleep_duration(
-    chunk_elapsed: Duration,
-    duty_cycle: Option<f32>,
-) -> Option<Duration> {
+pub fn chunk_sleep_duration(chunk_elapsed: Duration, duty_cycle: Option<f32>) -> Option<Duration> {
     let duty = duty_cycle?;
     if !duty.is_finite() || duty <= 0.0 || duty >= 1.0 || chunk_elapsed.is_zero() {
         return None;
@@ -381,10 +378,7 @@ pub fn pace_chunk(
 
 /// Configures an ONNX Runtime [`SessionBuilder`] according to `config` and `cache_dir` without
 /// yet loading a model file.
-pub fn build_session_builder(
-    config: &SessionConfig,
-    cache_dir: &Path,
-) -> Result<SessionBuilder> {
+pub fn build_session_builder(config: &SessionConfig, cache_dir: &Path) -> Result<SessionBuilder> {
     let env = shared_env()?;
     let mut builder = ort_err(Session::builder(&env))?;
     // ONNX Runtime 1.22+ defaults to automatic device selection; pin it to what we register.

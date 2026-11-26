@@ -70,9 +70,8 @@ fn create_song(
     write_test_wav(&audio_path, 400);
 
     let txt_path = folder.join("notes.txt");
-    let mut txt = format!(
-        "#TITLE:{title}\n#ARTIST:Test Artist\n#MP3:song.wav\n#BPM:120\n#GAP:1000\n"
-    );
+    let mut txt =
+        format!("#TITLE:{title}\n#ARTIST:Test Artist\n#MP3:song.wav\n#BPM:120\n#GAP:1000\n");
     if own_vocals {
         write_test_wav(&folder.join("own_vocals.wav"), 400);
         write_test_wav(&folder.join("own_inst.wav"), 400);
@@ -208,12 +207,7 @@ fn ac1_picked_and_new_holding_song_3_splits_it_first_and_writes_stems() {
         })
         .unwrap();
 
-    let service = StemsService::new(
-        store.clone(),
-        models,
-        temp.path().join("cache"),
-        power,
-    );
+    let service = StemsService::new(store.clone(), models, temp.path().join("cache"), power);
     let mut rx = service.subscribe();
 
     // Pause during Sing while enabling the model and holding song-3 so nothing starts before hold.
@@ -291,7 +285,10 @@ fn ac1_picked_and_new_holding_song_3_splits_it_first_and_writes_stems() {
         writer.get_tag("INSTRUMENTAL"),
     );
     assert_eq!(Path::new(&backing), inst_path.as_path());
-    assert_eq!(vocals.as_deref().map(Path::new), Some(vocals_path.as_path()));
+    assert_eq!(
+        vocals.as_deref().map(Path::new),
+        Some(vocals_path.as_path())
+    );
 
     let rec3 = store.get_song("song-3").unwrap().unwrap();
     assert_eq!(rec3.stems_by.as_deref(), Some("fake"));
@@ -341,12 +338,7 @@ fn ac2_mode_all_splits_all_five_and_never_touches_own_vocals_song() {
 
     enable_fake_model(&store, StemsMode::All, false);
 
-    let service = StemsService::new(
-        store.clone(),
-        models,
-        temp.path().join("cache"),
-        power,
-    );
+    let service = StemsService::new(store.clone(), models, temp.path().join("cache"), power);
 
     assert!(
         wait_until(Duration::from_secs(15), || {
@@ -431,12 +423,7 @@ fn ac3_read_only_song_folder_is_skipped_and_marked_and_next_song_splits() {
 
     enable_fake_model(&store, StemsMode::All, false);
 
-    let service = StemsService::new(
-        store.clone(),
-        models,
-        temp.path().join("cache"),
-        power,
-    );
+    let service = StemsService::new(store.clone(), models, temp.path().join("cache"), power);
 
     let finished = wait_until(Duration::from_secs(10), || {
         let ro = store.get_song("ro-song").unwrap().unwrap();
@@ -502,12 +489,7 @@ fn ac4_pauses_while_sing_on_screen_without_live_and_resumes_after() {
         })
         .unwrap();
 
-    let service = StemsService::new(
-        store.clone(),
-        models,
-        temp.path().join("cache"),
-        power,
-    );
+    let service = StemsService::new(store.clone(), models, temp.path().join("cache"), power);
 
     service.set_sing_on_screen(true, Some("sing-pause-1".to_string()));
     enable_fake_model(&store, StemsMode::All, false);
@@ -562,17 +544,24 @@ fn ac5_remove_generated_deletes_only_app_files_and_lines_and_switches_all_to_pic
 
     enable_fake_model(&store, StemsMode::All, false);
 
-    let service = StemsService::new(
-        store.clone(),
-        models,
-        temp.path().join("cache"),
-        power,
-    );
+    let service = StemsService::new(store.clone(), models, temp.path().join("cache"), power);
 
     assert!(
         wait_until(Duration::from_secs(10), || {
-            store.get_song("app-1").unwrap().unwrap().stems_by.as_deref() == Some("fake")
-                && store.get_song("app-2").unwrap().unwrap().stems_by.as_deref() == Some("fake")
+            store
+                .get_song("app-1")
+                .unwrap()
+                .unwrap()
+                .stems_by
+                .as_deref()
+                == Some("fake")
+                && store
+                    .get_song("app-2")
+                    .unwrap()
+                    .unwrap()
+                    .stems_by
+                    .as_deref()
+                    == Some("fake")
         }),
         "both app songs should be split first"
     );
@@ -630,7 +619,15 @@ fn full_split_of_song_with_own_instrumental_keeps_that_instrumental() {
     let models = build_fake_model_store(temp.path());
     let power = Arc::new(MockPowerMonitor::desktop());
 
-    let song = create_song(temp.path(), &store, "inst-1", "Inst 1", 100, 180_000.0, false);
+    let song = create_song(
+        temp.path(),
+        &store,
+        "inst-1",
+        "Inst 1",
+        100,
+        180_000.0,
+        false,
+    );
     let own_inst_path = song.folder.join("own_inst.wav");
     write_test_wav(&own_inst_path, 400);
     let own_inst_bytes = std::fs::read(&own_inst_path).unwrap();
@@ -644,7 +641,13 @@ fn full_split_of_song_with_own_instrumental_keeps_that_instrumental() {
 
     assert!(
         wait_until(Duration::from_secs(10), || {
-            store.get_song("inst-1").unwrap().unwrap().stems_by.as_deref() == Some("fake")
+            store
+                .get_song("inst-1")
+                .unwrap()
+                .unwrap()
+                .stems_by
+                .as_deref()
+                == Some("fake")
         }),
         "the song with its own instrumental should be split"
     );
@@ -674,28 +677,63 @@ fn full_split_of_song_with_own_instrumental_keeps_that_instrumental() {
 fn ac6_ready_in_s_for_180s_song_at_speed_0_5_and_2_0_matches_doc_37() {
     // Pure formula checks for a 180 s song:
     // Without Split while singing (live = false): until the song is completely done.
-    assert_eq!(estimate_ready_in_s(180.0, 0.0, 0.5, false, FIRST_WINDOW_S), 360);
-    assert_eq!(estimate_ready_in_s(180.0, 0.0, 2.0, false, FIRST_WINDOW_S), 90);
-    assert_eq!(estimate_ready_in_s(180.0, 90.0, 0.5, false, FIRST_WINDOW_S), 180);
+    assert_eq!(
+        estimate_ready_in_s(180.0, 0.0, 0.5, false, FIRST_WINDOW_S),
+        360
+    );
+    assert_eq!(
+        estimate_ready_in_s(180.0, 0.0, 2.0, false, FIRST_WINDOW_S),
+        90
+    );
+    assert_eq!(
+        estimate_ready_in_s(180.0, 90.0, 0.5, false, FIRST_WINDOW_S),
+        180
+    );
 
     // With Split while singing (live = true):
     // - speed = 0.5 (< 1.1): done >= 180 * (1 - 0.5) + 10% of 180 = 90 + 18 = 108 s -> 108 / 0.5 = 216 s.
     assert_eq!(target_done_s(180.0, 0.5, true, FIRST_WINDOW_S), 108.0);
-    assert_eq!(estimate_ready_in_s(180.0, 0.0, 0.5, true, FIRST_WINDOW_S), 216);
-    assert_eq!(estimate_ready_in_s(180.0, 54.0, 0.5, true, FIRST_WINDOW_S), 108);
-    assert_eq!(estimate_ready_in_s(180.0, 108.0, 0.5, true, FIRST_WINDOW_S), 0);
+    assert_eq!(
+        estimate_ready_in_s(180.0, 0.0, 0.5, true, FIRST_WINDOW_S),
+        216
+    );
+    assert_eq!(
+        estimate_ready_in_s(180.0, 54.0, 0.5, true, FIRST_WINDOW_S),
+        108
+    );
+    assert_eq!(
+        estimate_ready_in_s(180.0, 108.0, 0.5, true, FIRST_WINDOW_S),
+        0
+    );
 
     // - speed = 2.0 (>= 1.1): first window (8 s) -> 8 / 2.0 = 4 s.
-    assert_eq!(target_done_s(180.0, 2.0, true, FIRST_WINDOW_S), FIRST_WINDOW_S);
-    assert_eq!(estimate_ready_in_s(180.0, 0.0, 2.0, true, FIRST_WINDOW_S), 4);
-    assert_eq!(estimate_ready_in_s(180.0, FIRST_WINDOW_S, 2.0, true, FIRST_WINDOW_S), 0);
+    assert_eq!(
+        target_done_s(180.0, 2.0, true, FIRST_WINDOW_S),
+        FIRST_WINDOW_S
+    );
+    assert_eq!(
+        estimate_ready_in_s(180.0, 0.0, 2.0, true, FIRST_WINDOW_S),
+        4
+    );
+    assert_eq!(
+        estimate_ready_in_s(180.0, FIRST_WINDOW_S, 2.0, true, FIRST_WINDOW_S),
+        0
+    );
 
     // Also verify end-to-end via StemsService::song_state (paused on battery so it stays queued).
     let temp = tempfile::tempdir().unwrap();
     let store = Store::open_in_memory().unwrap();
     let models = build_fake_model_store(temp.path());
     let power = Arc::new(MockPowerMonitor::laptop(true));
-    create_song(temp.path(), &store, "s180", "Three Minute Song", 100, 180_000.0, false);
+    create_song(
+        temp.path(),
+        &store,
+        "s180",
+        "Three Minute Song",
+        100,
+        180_000.0,
+        false,
+    );
 
     store.set_stem_model_downloaded("fake", true, 1024).unwrap();
     store
@@ -758,7 +796,10 @@ fn ac6_ready_in_s_for_180s_song_at_speed_0_5_and_2_0_matches_doc_37() {
 
     // Speed 2.0, live = true -> 4 s; a song that hasn't started waits at
     // least as long as a job takes to its first separated audio (10 s until measured).
-    assert_eq!(crate::stems::estimate_ready_in_s(180.0, 0.0, 2.0, true, crate::stems::FIRST_WINDOW_S), 4);
+    assert_eq!(
+        crate::stems::estimate_ready_in_s(180.0, 0.0, 2.0, true, crate::stems::FIRST_WINDOW_S),
+        4
+    );
     store
         .update_settings(&SettingsPatch {
             stems_live: Some(true),
@@ -783,7 +824,15 @@ fn battery_pause_stops_work_until_plugged_in() {
     let models = build_fake_model_store(temp.path());
     let power = Arc::new(MockPowerMonitor::laptop(true));
 
-    create_song(temp.path(), &store, "bat-1", "Battery Song", 100, 180_000.0, false);
+    create_song(
+        temp.path(),
+        &store,
+        "bat-1",
+        "Battery Song",
+        100,
+        180_000.0,
+        false,
+    );
     enable_fake_model(&store, StemsMode::All, false);
 
     let service = StemsService::new(
@@ -807,7 +856,13 @@ fn battery_pause_stops_work_until_plugged_in() {
 
     assert!(
         wait_until(Duration::from_secs(10), || {
-            store.get_song("bat-1").unwrap().unwrap().stems_by.as_deref() == Some("fake")
+            store
+                .get_song("bat-1")
+                .unwrap()
+                .unwrap()
+                .stems_by
+                .as_deref()
+                == Some("fake")
         }),
         "work must resume once laptop is plugged in"
     );
@@ -853,7 +908,13 @@ fn mode_off_splits_only_held_songs_and_picks_free_numbered_filename_when_taken()
 
     assert!(
         wait_until(Duration::from_secs(10), || {
-            store.get_song("off-1").unwrap().unwrap().stems_by.as_deref() == Some("fake")
+            store
+                .get_song("off-1")
+                .unwrap()
+                .unwrap()
+                .stems_by
+                .as_deref()
+                == Some("fake")
         }),
         "held song must split in Off mode"
     );
@@ -883,8 +944,24 @@ fn resplit_queues_behind_unsplit_songs_and_keeps_old_stems_until_replaced() {
     let models = build_fake_model_store(temp.path());
     let power = Arc::new(MockPowerMonitor::desktop());
 
-    let old_song = create_song(temp.path(), &store, "old-1", "Old Split", 100, 180_000.0, false);
-    let fresh_song = create_song(temp.path(), &store, "fresh-1", "Fresh Song", 200, 180_000.0, false);
+    let old_song = create_song(
+        temp.path(),
+        &store,
+        "old-1",
+        "Old Split",
+        100,
+        180_000.0,
+        false,
+    );
+    let fresh_song = create_song(
+        temp.path(),
+        &store,
+        "fresh-1",
+        "Fresh Song",
+        200,
+        180_000.0,
+        false,
+    );
 
     // Simulate old-1 already split by an older model.
     std::fs::write(old_song.folder.join("vocals.ogg"), b"old-model-vocals").unwrap();
@@ -895,7 +972,15 @@ fn resplit_queues_behind_unsplit_songs_and_keeps_old_stems_until_replaced() {
         w.set_tag("INSTRUMENTAL", "instrumental.ogg");
         w.write().unwrap();
     }
-    store.set_song_stems("old-1", "scnet-base", 30, "vocals.ogg", Some("instrumental.ogg")).unwrap();
+    store
+        .set_song_stems(
+            "old-1",
+            "scnet-base",
+            30,
+            "vocals.ogg",
+            Some("instrumental.ogg"),
+        )
+        .unwrap();
 
     // Pause during Sing while queuing both fresh-1 (via All) and old-1 (via resplit).
     store
@@ -928,8 +1013,20 @@ fn resplit_queues_behind_unsplit_songs_and_keeps_old_stems_until_replaced() {
 
     assert!(
         wait_until(Duration::from_secs(10), || {
-            store.get_song("fresh-1").unwrap().unwrap().stems_by.as_deref() == Some("fake")
-                && store.get_song("old-1").unwrap().unwrap().stems_by.as_deref() == Some("fake")
+            store
+                .get_song("fresh-1")
+                .unwrap()
+                .unwrap()
+                .stems_by
+                .as_deref()
+                == Some("fake")
+                && store
+                    .get_song("old-1")
+                    .unwrap()
+                    .unwrap()
+                    .stems_by
+                    .as_deref()
+                    == Some("fake")
         }),
         "both fresh-1 and resplit old-1 must complete"
     );
@@ -973,7 +1070,15 @@ fn no_model_pauses_queue_and_returns_none_for_every_song() {
     let models = build_fake_model_store(temp.path());
     let power = Arc::new(MockPowerMonitor::desktop());
 
-    create_song(temp.path(), &store, "nm-1", "No Model Song", 100, 180_000.0, false);
+    create_song(
+        temp.path(),
+        &store,
+        "nm-1",
+        "No Model Song",
+        100,
+        180_000.0,
+        false,
+    );
     store
         .update_settings(&SettingsPatch {
             stems_model: Some(None),
@@ -1050,8 +1155,24 @@ fn sing_on_screen_with_stems_live_prioritizes_sung_song() {
     let store = Store::open_in_memory().unwrap();
     let models = build_fake_model_store(temp.path());
 
-    create_song(temp.path(), &store, "live-1", "Live 1", 100, 180_000.0, false);
-    create_song(temp.path(), &store, "live-2", "Live 2", 300, 180_000.0, false);
+    create_song(
+        temp.path(),
+        &store,
+        "live-1",
+        "Live 1",
+        100,
+        180_000.0,
+        false,
+    );
+    create_song(
+        temp.path(),
+        &store,
+        "live-2",
+        "Live 2",
+        300,
+        180_000.0,
+        false,
+    );
 
     // Start paused on battery so we can set Sing on screen with stems_live = true first.
     let power = Arc::new(MockPowerMonitor::laptop(true));
@@ -1073,8 +1194,20 @@ fn sing_on_screen_with_stems_live_prioritizes_sung_song() {
 
     assert!(
         wait_until(Duration::from_secs(10), || {
-            store.get_song("live-1").unwrap().unwrap().stems_by.as_deref() == Some("fake")
-                && store.get_song("live-2").unwrap().unwrap().stems_by.as_deref() == Some("fake")
+            store
+                .get_song("live-1")
+                .unwrap()
+                .unwrap()
+                .stems_by
+                .as_deref()
+                == Some("fake")
+                && store
+                    .get_song("live-2")
+                    .unwrap()
+                    .unwrap()
+                    .stems_by
+                    .as_deref()
+                    == Some("fake")
         }),
         "both songs must split when stems_live = true during Sing"
     );
@@ -1104,7 +1237,15 @@ fn test_live_stems_registered_and_ready_during_sing() {
     let store = Store::open_in_memory().unwrap();
     let models = build_fake_model_store(temp.path());
 
-    create_song(temp.path(), &store, "live-song-1", "Live Song", 100, 200.0, false);
+    create_song(
+        temp.path(),
+        &store,
+        "live-song-1",
+        "Live Song",
+        100,
+        200.0,
+        false,
+    );
     let power = Arc::new(MockPowerMonitor::laptop(false));
     enable_fake_model(&store, StemsMode::PickedAndNew, true);
 
@@ -1135,7 +1276,13 @@ fn test_live_stems_registered_and_ready_during_sing() {
     // Wait until finished
     assert!(
         wait_until(Duration::from_secs(5), || {
-            store.get_song("live-song-1").unwrap().unwrap().stems_by.as_deref() == Some("fake")
+            store
+                .get_song("live-song-1")
+                .unwrap()
+                .unwrap()
+                .stems_by
+                .as_deref()
+                == Some("fake")
         }),
         "song must finish splitting and save stems"
     );
@@ -1185,7 +1332,12 @@ fn hold_preempts_a_running_job_for_another_song_and_resumes_it_after() {
         "song-b must be splitting before song-a is held"
     );
     assert!(
-        store.get_song("song-b").unwrap().unwrap().stems_by.is_none(),
+        store
+            .get_song("song-b")
+            .unwrap()
+            .unwrap()
+            .stems_by
+            .is_none(),
         "song-b must still be running when song-a is held"
     );
 
@@ -1201,9 +1353,9 @@ fn hold_preempts_a_running_job_for_another_song_and_resumes_it_after() {
 
     assert!(
         wait_until(Duration::from_secs(90), || {
-            ["song-a", "song-b"].iter().all(|id| {
-                store.get_song(id).unwrap().unwrap().stems_by.is_some()
-            })
+            ["song-a", "song-b"]
+                .iter()
+                .all(|id| store.get_song(id).unwrap().unwrap().stems_by.is_some())
         }),
         "both songs must finish splitting"
     );
@@ -1236,11 +1388,18 @@ fn hold_preempts_a_running_job_for_another_song_and_resumes_it_after() {
     service.shutdown();
 }
 
-
 /// A song whose first sung line starts at beat 100 (12.5 s at 120 BPM), so its intro is over 10 s
 /// and the timeline has a landing point. The audio is `duration_ms` long.
 fn create_intro_song(root: &Path, store: &Store, id: &str, duration_ms: u32) -> TestSongFixture {
-    let fixture = create_song(root, store, id, "Intro Song", 100, duration_ms as f64, false);
+    let fixture = create_song(
+        root,
+        store,
+        id,
+        "Intro Song",
+        100,
+        duration_ms as f64,
+        false,
+    );
     write_test_wav(&fixture.audio_path, duration_ms);
     let txt = "#TITLE:Intro Song\n#ARTIST:Test Artist\n#MP3:song.wav\n#BPM:120\n#GAP:0\n\
                : 100 8 60 La-\n: 108 8 62 la\n- 120\n: 200 8 60 La-\n: 208 8 62 la\nE\n";
@@ -1275,7 +1434,10 @@ fn live_split_starts_at_the_first_sung_line_and_writes_the_whole_song() {
         .expect("an intro gap with a landing point");
     let expected = (landing_ms / 1000.0 * 44_100.0).round() as usize;
     let total = 40 * 44_100;
-    assert!(expected > 0 && expected < total, "landing at {landing_ms} ms is inside the song");
+    assert!(
+        expected > 0 && expected < total,
+        "landing at {landing_ms} ms is inside the song"
+    );
     assert_eq!(
         queue::live_start_frame_for("intro-song", &fixture.txt_path, total),
         expected,
@@ -1297,15 +1459,22 @@ fn live_split_starts_at_the_first_sung_line_and_writes_the_whole_song() {
     );
     assert!(
         wait_until(Duration::from_secs(60), || {
-            store.get_song("intro-song").unwrap().unwrap().stems_by.is_some()
+            store
+                .get_song("intro-song")
+                .unwrap()
+                .unwrap()
+                .stems_by
+                .is_some()
         }),
         "the song must finish splitting"
     );
 
     // Every frame of the written files comes from the separator, including the intro.
-    let vocals = encore_stems::separate::decode_stereo_44k(&fixture.folder.join("vocals.ogg")).unwrap();
+    let vocals =
+        encore_stems::separate::decode_stereo_44k(&fixture.folder.join("vocals.ogg")).unwrap();
     let instrumental =
-        encore_stems::separate::decode_stereo_44k(&fixture.folder.join("instrumental.ogg")).unwrap();
+        encore_stems::separate::decode_stereo_44k(&fixture.folder.join("instrumental.ogg"))
+            .unwrap();
     let tolerance = 44_100 / 2;
     assert!(
         vocals[0].len().abs_diff(total) < tolerance,
@@ -1314,11 +1483,23 @@ fn live_split_starts_at_the_first_sung_line_and_writes_the_whole_song() {
     );
     assert!(instrumental[0].len().abs_diff(total) < tolerance);
     let intro = &instrumental[0][..expected / 2];
-    assert!(rms(intro) > 0.05, "the intro is split too (fake model: instrumental = 0.5 * mix), rms {}", rms(intro));
+    assert!(
+        rms(intro) > 0.05,
+        "the intro is split too (fake model: instrumental = 0.5 * mix), rms {}",
+        rms(intro)
+    );
     let last = &instrumental[0][total - 5 * 44_100..total - 44_100];
-    assert!(rms(last) > 0.05, "the end of the song is split, rms {}", rms(last));
+    assert!(
+        rms(last) > 0.05,
+        "the end of the song is split, rms {}",
+        rms(last)
+    );
 
-    assert_eq!(service.live_session_opens(), 1, "one model session for the whole job");
+    assert_eq!(
+        service.live_session_opens(),
+        1,
+        "one model session for the whole job"
+    );
     service.shutdown();
 }
 
@@ -1326,7 +1507,15 @@ fn live_split_starts_at_the_first_sung_line_and_writes_the_whole_song() {
 fn live_start_is_zero_for_a_song_without_a_long_intro() {
     let temp = tempfile::tempdir().unwrap();
     let store = Store::open_in_memory().unwrap();
-    let fixture = create_song(temp.path(), &store, "no-intro", "No Intro", 100, 400.0, false);
+    let fixture = create_song(
+        temp.path(),
+        &store,
+        "no-intro",
+        "No Intro",
+        100,
+        400.0,
+        false,
+    );
     assert_eq!(
         queue::live_start_frame_for("no-intro", &fixture.txt_path, 400 * 44),
         0
@@ -1343,56 +1532,103 @@ fn live_segments_follow_the_playhead_with_a_lead_and_restart_on_a_seek() {
 
     // Not playing yet: the split starts at the intro's landing point (12.5 s).
     let landing = 551_250usize;
-    let (start, _) = queue::next_live_segment(&cov, landing, false, false).expect("a segment to split");
-    assert_eq!(start % COVERAGE_BLOCK_FRAMES, 0, "segments start on a coverage block");
+    let (start, _) =
+        queue::next_live_segment(&cov, landing, false, false).expect("a segment to split");
+    assert_eq!(
+        start % COVERAGE_BLOCK_FRAMES,
+        0,
+        "segments start on a coverage block"
+    );
     assert!(start <= landing && landing - start < COVERAGE_BLOCK_FRAMES);
 
     // A seek to 150 s with the playhead uncovered: the segment starts 12 s ahead, at 162 s
     // (rounded down to its coverage block, 93 ms at most).
     let seek = 150 * sr;
-    let (seek_start, seek_end) = queue::next_live_segment(&cov, seek, true, false).expect("a segment");
+    let (seek_start, seek_end) =
+        queue::next_live_segment(&cov, seek, true, false).expect("a segment");
     let lead = 162 * sr;
     assert_eq!(seek_start % COVERAGE_BLOCK_FRAMES, 0);
-    assert!(seek_start <= lead && lead - seek_start < COVERAGE_BLOCK_FRAMES, "lead start {seek_start}");
+    assert!(
+        seek_start <= lead && lead - seek_start < COVERAGE_BLOCK_FRAMES,
+        "lead start {seek_start}"
+    );
     assert!(seek_end > seek_start);
 
     // Normal playback approaching the segment (playhead 158 s, not yet covered there): no restart.
-    assert!(!queue::playhead_left_segment(158 * sr, seek, seek_start, seek_end, false));
+    assert!(!queue::playhead_left_segment(
+        158 * sr,
+        seek,
+        seek_start,
+        seek_end,
+        false
+    ));
     // The playhead inside the segment, on frames already written: no restart.
-    assert!(!queue::playhead_left_segment(170 * sr, seek, seek_start, seek_end, true));
+    assert!(!queue::playhead_left_segment(
+        170 * sr,
+        seek,
+        seek_start,
+        seek_end,
+        true
+    ));
 
     // The playhead overtakes the segment start before its frames are written: restart 12 s
     // ahead of the playhead.
     let overtaken = seek_start + sr;
-    assert!(queue::playhead_left_segment(overtaken, seek, seek_start, seek_end, false));
+    assert!(queue::playhead_left_segment(
+        overtaken, seek, seek_start, seek_end, false
+    ));
     let (re_start, _) = queue::next_live_segment(&cov, overtaken, true, false).expect("a restart");
     let re_lead = overtaken + 12 * sr;
-    assert!(re_start.abs_diff(re_lead) < COVERAGE_BLOCK_FRAMES, "restart 12 s ahead: {re_start}");
+    assert!(
+        re_start.abs_diff(re_lead) < COVERAGE_BLOCK_FRAMES,
+        "restart 12 s ahead: {re_start}"
+    );
 
     // A seek back before the segment's span restarts it. A playhead past its end does too.
-    assert!(queue::playhead_left_segment(44_100, seek, seek_start, seek_end, false));
-    assert!(queue::playhead_left_segment(200 * sr, seek, seek_start, seek_end, true));
+    assert!(queue::playhead_left_segment(
+        44_100, seek, seek_start, seek_end, false
+    ));
+    assert!(queue::playhead_left_segment(
+        200 * sr,
+        seek,
+        seek_start,
+        seek_end,
+        true
+    ));
 
     // Once the playhead is covered, the normal rule applies: continue from the first uncovered
     // block after it.
     let connected = CoverageMap::new(total);
     connected.mark_range(seek_start, seek_end);
-    let (next, _) = queue::next_live_segment(&connected, 170 * sr, true, false).expect("the next segment");
-    assert!(next.abs_diff(seek_end / COVERAGE_BLOCK_FRAMES * COVERAGE_BLOCK_FRAMES) < COVERAGE_BLOCK_FRAMES);
+    let (next, _) =
+        queue::next_live_segment(&connected, 170 * sr, true, false).expect("the next segment");
+    assert!(
+        next.abs_diff(seek_end / COVERAGE_BLOCK_FRAMES * COVERAGE_BLOCK_FRAMES)
+            < COVERAGE_BLOCK_FRAMES
+    );
 
     // Everything from the seek on covered: the fill starts from the beginning of the song.
     let tail = CoverageMap::new(total);
     tail.mark_range(seek_start, total);
     let (fill, _) = queue::next_live_segment(&tail, seek, true, false).expect("the intro is left");
-    assert_eq!(fill, 0, "after the main part, the intro is filled from the start");
+    assert_eq!(
+        fill, 0,
+        "after the main part, the intro is filled from the start"
+    );
 
     tail.mark_range(0, total);
-    assert!(queue::next_live_segment(&tail, seek, true, false).is_none(), "nothing left once covered");
+    assert!(
+        queue::next_live_segment(&tail, seek, true, false).is_none(),
+        "nothing left once covered"
+    );
 
     // A seek that waits for the split (playback is held at the playhead): the segment starts at the
     // playhead's own block, not 12 s ahead, so the wait point gets covered first.
     let (wait_start, _) = queue::next_live_segment(&cov, seek, true, true).expect("a segment");
-    assert!(wait_start <= seek && seek - wait_start < COVERAGE_BLOCK_FRAMES, "starts at the playhead: {wait_start}");
+    assert!(
+        wait_start <= seek && seek - wait_start < COVERAGE_BLOCK_FRAMES,
+        "starts at the playhead: {wait_start}"
+    );
 }
 
 /// Two fake models (`fake` and `fake-b`), both downloaded and tested, for model-change tests.
@@ -1428,7 +1664,10 @@ fn split_until_paused(
     );
     pause(service);
     assert!(
-        wait_until(Duration::from_secs(20), || service.status().current.is_none()),
+        wait_until(Duration::from_secs(20), || service
+            .status()
+            .current
+            .is_none()),
         "the paused job must stop"
     );
     let covered_s = service
@@ -1485,10 +1724,18 @@ fn resume_and_check(
     let instrumental =
         encore_stems::separate::decode_stereo_44k(&folder.join("instrumental.ogg")).unwrap();
     let tolerance = 44_100 / 2;
-    assert!(vocals[0].len().abs_diff(total) < tolerance, "vocals cover the song: {}", vocals[0].len());
+    assert!(
+        vocals[0].len().abs_diff(total) < tolerance,
+        "vocals cover the song: {}",
+        vocals[0].len()
+    );
     assert!(instrumental[0].len().abs_diff(total) < tolerance);
     let last = &instrumental[0][total - 5 * 44_100..total - 44_100];
-    assert!(rms(last) > 0.05, "the end of the song is split after the resume, rms {}", rms(last));
+    assert!(
+        rms(last) > 0.05,
+        "the end of the song is split after the resume, rms {}",
+        rms(last)
+    );
 }
 
 #[test]
@@ -1512,10 +1759,18 @@ fn battery_pause_resumes_the_split_from_the_covered_part() {
     });
     assert_eq!(service.status().paused, Some(PausedReason::Battery));
 
-    resume_and_check(&service, &store, temp.path(), "resume-battery", 180.0, covered_s, |s| {
-        power.set_on_battery(false);
-        s.poll_power_now();
-    });
+    resume_and_check(
+        &service,
+        &store,
+        temp.path(),
+        "resume-battery",
+        180.0,
+        covered_s,
+        |s| {
+            power.set_on_battery(false);
+            s.poll_power_now();
+        },
+    );
     service.shutdown();
 }
 
@@ -1538,9 +1793,17 @@ fn sing_pause_resumes_the_split_from_the_covered_part() {
     });
     assert_eq!(service.status().paused, Some(PausedReason::Singing));
 
-    resume_and_check(&service, &store, temp.path(), "resume-sing", 180.0, covered_s, |s| {
-        s.set_sing_on_screen(false, None);
-    });
+    resume_and_check(
+        &service,
+        &store,
+        temp.path(),
+        "resume-sing",
+        180.0,
+        covered_s,
+        |s| {
+            s.set_sing_on_screen(false, None);
+        },
+    );
     service.shutdown();
 }
 
@@ -1551,7 +1814,9 @@ fn a_split_paused_for_another_model_starts_from_zero() {
     let models = build_two_fake_models(temp.path());
     create_long_song(temp.path(), &store, "resume-model", 180_000);
     enable_fake_model(&store, StemsMode::All, false);
-    store.set_stem_model_downloaded("fake-b", true, 1024).unwrap();
+    store
+        .set_stem_model_downloaded("fake-b", true, 1024)
+        .unwrap();
     store.set_stem_model_speed("fake-b", 2.0, "cpu").unwrap();
 
     let service = StemsService::new(
@@ -1650,7 +1915,9 @@ fn turning_on_split_while_singing_makes_the_running_split_playable() {
     service.notify_settings_changed();
 
     assert!(
-        wait_until(Duration::from_secs(20), || service.get_live_stems("goes-live").is_some()),
+        wait_until(Duration::from_secs(20), || service
+            .get_live_stems("goes-live")
+            .is_some()),
         "the running split must become playable once Split while singing is on"
     );
     let after = service.status().current.map(|c| c.progress).unwrap_or(1.0);
@@ -1660,7 +1927,12 @@ fn turning_on_split_while_singing_makes_the_running_split_playable() {
     );
     assert!(
         wait_until(Duration::from_secs(60), || {
-            store.get_song("goes-live").unwrap().unwrap().stems_by.is_some()
+            store
+                .get_song("goes-live")
+                .unwrap()
+                .unwrap()
+                .stems_by
+                .is_some()
         }),
         "the split must finish and write the files"
     );
@@ -1688,7 +1960,8 @@ fn playback_brings_back_a_paused_live_split() {
     );
     service.hold("sung");
     assert!(
-        wait_until(Duration::from_secs(20), || service.live_ready_for_path(&sung_path)),
+        wait_until(Duration::from_secs(20), || service
+            .live_ready_for_path(&sung_path)),
         "the sung song's live split must become ready"
     );
 
@@ -1696,7 +1969,10 @@ fn playback_brings_back_a_paused_live_split() {
     service.hold("other");
     assert!(
         wait_until(Duration::from_secs(20), || {
-            service.status().current.is_some_and(|c| c.song_id == "other")
+            service
+                .status()
+                .current
+                .is_some_and(|c| c.song_id == "other")
         }),
         "the other song must take over"
     );
@@ -1707,7 +1983,8 @@ fn playback_brings_back_a_paused_live_split() {
         "playback must bring the paused live split back"
     );
     assert!(
-        wait_until(Duration::from_secs(3), || service.live_ready_for_path(&sung_path)),
+        wait_until(Duration::from_secs(3), || service
+            .live_ready_for_path(&sung_path)),
         "the paused live split must be ready for playback within 3 s"
     );
     assert!(
@@ -1906,9 +2183,17 @@ fn a_partial_split_resumes_after_a_restart() {
         temp.path().join("cache"),
         power as Arc<dyn PowerMonitor>,
     );
-    resume_and_check(&second, &store, temp.path(), "restart", 180.0, covered_s, |s| {
-        s.hold("restart");
-    });
+    resume_and_check(
+        &second,
+        &store,
+        temp.path(),
+        "restart",
+        180.0,
+        covered_s,
+        |s| {
+            s.hold("restart");
+        },
+    );
     second.shutdown();
 }
 
@@ -2017,11 +2302,11 @@ fn the_least_recently_written_partial_work_goes_over_the_cap() {
 // -------------------------------------------------------------------------------------------------
 
 use crate::commands::stems::{SpeedRunner, StemsController};
-use tauri::async_runtime::block_on;
 use encore_stems::providers::{Provider, Speed};
 use encore_store::StemsRunOn;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::async_runtime::block_on;
 
 /// Measures each option from a script: `None` fails that option (as a lost GPU device would).
 /// While `hold` is set, every measurement waits (until cancelled), so a test can be paused.
@@ -2086,7 +2371,8 @@ fn fake_model_error(controller: &StemsController) -> Option<String> {
         .and_then(|m| m.error.clone())
 }
 
-const FAKE_TEST_FAILED: &str = "Couldn't test Fake on this computer. Try again, or choose another model.";
+const FAKE_TEST_FAILED: &str =
+    "Couldn't test Fake on this computer. Try again, or choose another model.";
 
 #[test]
 fn a_speed_test_stores_every_option_and_best_uses_the_fastest() {
@@ -2110,7 +2396,10 @@ fn a_speed_test_stores_every_option_and_best_uses_the_fastest() {
 
     block_on(controller.test_speed("fake")).expect("the test starts");
     assert!(
-        wait_until(Duration::from_secs(10), || controller.overview().test_result.is_some()),
+        wait_until(Duration::from_secs(10), || controller
+            .overview()
+            .test_result
+            .is_some()),
         "the speed test must finish"
     );
 
@@ -2119,14 +2408,24 @@ fn a_speed_test_stores_every_option_and_best_uses_the_fastest() {
         rec.provider_speeds,
         BTreeMap::from([("cpu".to_string(), 1.0), ("webgpu".to_string(), 2.5)])
     );
-    assert_eq!(rec.tested_on.as_deref(), Some("webgpu"), "tested_on is the fastest");
+    assert_eq!(
+        rec.tested_on.as_deref(),
+        Some("webgpu"),
+        "tested_on is the fastest"
+    );
     assert_eq!(rec.speed, Some(2.5));
 
     // Best uses the fastest; a specific Run on uses its own measured speed.
     assert_eq!(service.speed_in_effect("fake", StemsRunOn::Best), Some(2.5));
-    assert_eq!(service.speed_in_effect("fake", StemsRunOn::Processor), Some(1.0));
+    assert_eq!(
+        service.speed_in_effect("fake", StemsRunOn::Processor),
+        Some(1.0)
+    );
     // The fake model runs on the CPU only: Graphics card does not work with it and falls back to Best.
-    assert_eq!(service.speed_in_effect("fake", StemsRunOn::GraphicsCard), Some(2.5));
+    assert_eq!(
+        service.speed_in_effect("fake", StemsRunOn::GraphicsCard),
+        Some(2.5)
+    );
     // The overview shows the speed of the option in effect (Best by default).
     let shown = controller
         .overview()
@@ -2166,9 +2465,20 @@ fn a_test_with_every_option_failing_sets_the_models_error() {
         }),
         "the failed test must end with the model's error"
     );
-    assert_eq!(fake_model_error(&controller).as_deref(), Some(FAKE_TEST_FAILED));
-    assert!(controller.overview().test_result.is_none(), "a failed test is not a result");
-    assert!(store.get_stem_model("fake").unwrap().unwrap().provider_speeds.is_empty());
+    assert_eq!(
+        fake_model_error(&controller).as_deref(),
+        Some(FAKE_TEST_FAILED)
+    );
+    assert!(
+        controller.overview().test_result.is_none(),
+        "a failed test is not a result"
+    );
+    assert!(store
+        .get_stem_model("fake")
+        .unwrap()
+        .unwrap()
+        .provider_speeds
+        .is_empty());
     assert_eq!(
         store.get_settings().unwrap().stems_model.as_deref(),
         Some("fake"),
@@ -2178,10 +2488,16 @@ fn a_test_with_every_option_failing_sets_the_models_error() {
     // Starting a new test clears the notice.
     block_on(controller.test_speed("fake")).expect("the test starts again");
     assert!(
-        wait_until(Duration::from_secs(10), || controller.overview().busy.is_none()),
+        wait_until(Duration::from_secs(10), || controller
+            .overview()
+            .busy
+            .is_none()),
         "the second test must end"
     );
-    assert_eq!(fake_model_error(&controller).as_deref(), Some(FAKE_TEST_FAILED));
+    assert_eq!(
+        fake_model_error(&controller).as_deref(),
+        Some(FAKE_TEST_FAILED)
+    );
     service.shutdown();
 }
 
@@ -2206,9 +2522,18 @@ fn a_test_is_refused_while_the_song_being_sung_splits_live() {
         }),
     );
 
-    assert!(block_on(controller.test_speed("fake")).is_err(), "refused with an error");
-    assert_eq!(fake_model_error(&controller).as_deref(), Some(FAKE_TEST_FAILED));
-    assert!(controller.overview().busy.is_none(), "nothing is left running");
+    assert!(
+        block_on(controller.test_speed("fake")).is_err(),
+        "refused with an error"
+    );
+    assert_eq!(
+        fake_model_error(&controller).as_deref(),
+        Some(FAKE_TEST_FAILED)
+    );
+    assert!(
+        controller.overview().busy.is_none(),
+        "nothing is left running"
+    );
     service.set_sing_on_screen(false, None);
     service.shutdown();
 }
@@ -2246,8 +2571,16 @@ fn a_running_split_pauses_for_a_speed_test_and_continues_after() {
     });
     // While the test runs, no split starts, even though the song is still waiting.
     std::thread::sleep(Duration::from_millis(200));
-    assert!(service.status().current.is_none(), "no split starts during the test");
-    assert!(store.get_song("pause-test-1").unwrap().unwrap().stems_by.is_none());
+    assert!(
+        service.status().current.is_none(),
+        "no split starts during the test"
+    );
+    assert!(store
+        .get_song("pause-test-1")
+        .unwrap()
+        .unwrap()
+        .stems_by
+        .is_none());
 
     // The test ends: the split resumes from its kept work and finishes.
     resume_and_check(
@@ -2260,10 +2593,21 @@ fn a_running_split_pauses_for_a_speed_test_and_continues_after() {
         |_| hold.store(false, Ordering::SeqCst),
     );
     assert!(
-        wait_until(Duration::from_secs(10), || controller.overview().busy.is_none()),
+        wait_until(Duration::from_secs(10), || controller
+            .overview()
+            .busy
+            .is_none()),
         "the test is over"
     );
-    assert_eq!(store.get_stem_model("fake").unwrap().unwrap().provider_speeds.len(), 2);
+    assert_eq!(
+        store
+            .get_stem_model("fake")
+            .unwrap()
+            .unwrap()
+            .provider_speeds
+            .len(),
+        2
+    );
     service.shutdown();
 }
 
@@ -2297,11 +2641,21 @@ fn choosing_a_model_downloads_tests_and_uses_it_without_the_page() {
 
     // No frontend is involved: the controller downloads, tests, and makes the model in use.
     block_on(controller.choose_model("fake")).expect("choose starts");
-    let done = wait_until(Duration::from_secs(30), || controller.overview().test_result.is_some());
-    assert!(done, "download then test must finish: busy {:?} error {:?}", controller.overview().busy, fake_model_error(&controller));
+    let done = wait_until(Duration::from_secs(30), || {
+        controller.overview().test_result.is_some()
+    });
+    assert!(
+        done,
+        "download then test must finish: busy {:?} error {:?}",
+        controller.overview().busy,
+        fake_model_error(&controller)
+    );
     assert!(models.is_downloaded("fake"));
     assert!(store.get_stem_model("fake").unwrap().unwrap().downloaded);
-    assert_eq!(store.get_stem_model("fake").unwrap().unwrap().speed, Some(1.5));
+    assert_eq!(
+        store.get_stem_model("fake").unwrap().unwrap().speed,
+        Some(1.5)
+    );
     assert_eq!(
         store.get_settings().unwrap().stems_model.as_deref(),
         Some("fake"),
@@ -2317,7 +2671,9 @@ fn testing_a_model_that_is_not_in_use_does_not_switch_models() {
     let store = Store::open_in_memory().unwrap();
     let models = build_two_fake_models(temp.path());
     enable_fake_model(&store, StemsMode::Off, false);
-    store.set_stem_model_downloaded("fake-b", true, 1024).unwrap();
+    store
+        .set_stem_model_downloaded("fake-b", true, 1024)
+        .unwrap();
     let service = StemsService::new(
         store.clone(),
         models,
@@ -2335,7 +2691,10 @@ fn testing_a_model_that_is_not_in_use_does_not_switch_models() {
     block_on(controller.test_speed("fake-b")).expect("the test starts");
     assert!(
         wait_until(Duration::from_secs(10), || {
-            controller.overview().test_result.is_some_and(|r| r.model_id == "fake-b")
+            controller
+                .overview()
+                .test_result
+                .is_some_and(|r| r.model_id == "fake-b")
         }),
         "the test of fake-b must finish"
     );
@@ -2344,7 +2703,10 @@ fn testing_a_model_that_is_not_in_use_does_not_switch_models() {
         Some("fake"),
         "the model in use stays"
     );
-    assert_eq!(store.get_stem_model("fake-b").unwrap().unwrap().speed, Some(3.0));
+    assert_eq!(
+        store.get_stem_model("fake-b").unwrap().unwrap().speed,
+        Some(3.0)
+    );
     service.shutdown();
 }
 
@@ -2364,14 +2726,24 @@ fn two_songs_split_one_after_another_open_the_model_session_once() {
     service.hold("song-a");
     assert!(
         wait_until(Duration::from_secs(60), || {
-            store.get_song("song-a").unwrap().unwrap().stems_by.is_some()
+            store
+                .get_song("song-a")
+                .unwrap()
+                .unwrap()
+                .stems_by
+                .is_some()
         }),
         "song-a must finish"
     );
     service.hold("song-b");
     assert!(
         wait_until(Duration::from_secs(60), || {
-            store.get_song("song-b").unwrap().unwrap().stems_by.is_some()
+            store
+                .get_song("song-b")
+                .unwrap()
+                .unwrap()
+                .stems_by
+                .is_some()
         }),
         "song-b must finish"
     );
@@ -2400,9 +2772,15 @@ fn a_split_stopped_by_another_song_resumes_from_memory_when_switched_straight_ba
     first_progress_of(&service, "song-a", Duration::from_secs(20));
 
     // The speed test holds the queue: song-a stops, and nothing starts until it ends.
-    assert!(service.begin_speed_test(), "the speed test must stop the split");
     assert!(
-        wait_until(Duration::from_secs(20), || service.status().current.is_none()),
+        service.begin_speed_test(),
+        "the speed test must stop the split"
+    );
+    assert!(
+        wait_until(Duration::from_secs(20), || service
+            .status()
+            .current
+            .is_none()),
         "song-a must stop"
     );
     service.hold("song-b");
@@ -2418,7 +2796,12 @@ fn a_split_stopped_by_another_song_resumes_from_memory_when_switched_straight_ba
     );
     assert!(
         wait_until(Duration::from_secs(120), || {
-            store.get_song("song-a").unwrap().unwrap().stems_by.is_some()
+            store
+                .get_song("song-a")
+                .unwrap()
+                .unwrap()
+                .stems_by
+                .is_some()
         }),
         "song-a must finish"
     );
@@ -2446,7 +2829,10 @@ fn switching_a_to_b_to_a_saves_b_to_disk_and_a_resumes() {
     // song-a runs again only once song-b has stopped, and its save is started before that.
     assert!(
         wait_until(Duration::from_secs(20), || {
-            service.status().current.is_some_and(|c| c.song_id == "song-a")
+            service
+                .status()
+                .current
+                .is_some_and(|c| c.song_id == "song-a")
         }),
         "song-a must start once song-b stops"
     );
@@ -2454,7 +2840,10 @@ fn switching_a_to_b_to_a_saves_b_to_disk_and_a_resumes() {
     let covered_s = service
         .resume_covered_s("song-b")
         .expect("song-b's partial work must be saved to disk");
-    assert!(covered_s > 0.0, "song-b has covered audio saved: {covered_s}");
+    assert!(
+        covered_s > 0.0,
+        "song-b has covered audio saved: {covered_s}"
+    );
     assert!(
         wait_until(Duration::from_secs(120), || {
             ["song-a", "song-b"]
@@ -2515,7 +2904,10 @@ fn a_held_song_behind_a_preempted_job_counts_down_into_its_own_start() {
     };
     assert!(
         wait_until(Duration::from_secs(20), || {
-            service.status().current.is_some_and(|c| c.song_id == "song-b")
+            service
+                .status()
+                .current
+                .is_some_and(|c| c.song_id == "song-b")
         }),
         "song-b must start once song-a stops"
     );

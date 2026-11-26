@@ -19,10 +19,15 @@ fn fixture() -> Vec<f32> {
 }
 
 fn fixture_named(name: &str) -> Vec<f32> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name);
     let (samples, sr, channels) = read_audio_file(path.to_str().unwrap()).expect("read fixture");
     assert_eq!(sr, SR);
-    samples.chunks_exact(channels.max(1)).map(|f| f[0]).collect()
+    samples
+        .chunks_exact(channels.max(1))
+        .map(|f| f[0])
+        .collect()
 }
 
 /// Runs the speakers (the fixture at 0.5, optionally a sung voice) through a room at -6 dB and
@@ -30,7 +35,13 @@ fn fixture_named(name: &str) -> Vec<f32> {
 /// Timestamps (ms) of the pitch hops that reached scoring.
 fn hops_to_scoring(song: &[f32], sung: Option<&[f32]>, play_song: bool, publish: bool) -> Vec<f64> {
     use_test_ring();
-    let config = RoomConfig { coupling_db: -6.0, delay_ms: 15.0, tail_ms: 50.0, drift_ppm: 0.0, ir_path: None };
+    let config = RoomConfig {
+        coupling_db: -6.0,
+        delay_ms: 15.0,
+        tail_ms: 50.0,
+        drift_ppm: 0.0,
+        ir_path: None,
+    };
     let mut room = SimRoom::new(&config, SR).expect("room");
     let (tx, rx) = crossbeam_channel::unbounded();
     let mut processor = MicProcessor::new(SR, 1, 0, 1.0, Some(tx));
@@ -48,7 +59,11 @@ fn hops_to_scoring(song: &[f32], sung: Option<&[f32]>, play_song: bool, publish:
     while pos < total {
         let n = chunk.min(total - pos);
         for i in 0..n {
-            let s = if play_song { 0.5 * song[(cursor + i) % song.len()] } else { 0.0 };
+            let s = if play_song {
+                0.5 * song[(cursor + i) % song.len()]
+            } else {
+                0.0
+            };
             stereo[2 * i] = s;
             stereo[2 * i + 1] = s;
         }
@@ -85,7 +100,10 @@ fn bleed_alone_sends_no_hop_to_scoring() {
 #[test]
 fn silent_output_lets_every_hop_score() {
     let dry = hops_to_scoring(&fixture(), Some(&fixture()), false, true).len();
-    assert!(dry > 100, "a sung fixture with nothing playing should score every voiced hop, got {dry}");
+    assert!(
+        dry > 100,
+        "a sung fixture with nothing playing should score every voiced hop, got {dry}"
+    );
 }
 
 #[test]
@@ -103,6 +121,9 @@ fn sung_over_bleed_keeps_98_percent_of_voiced_hops() {
     let over_bleed = after(hops_to_scoring(&program, Some(&voice), true, true));
     assert!(voiced > 0);
     let kept = over_bleed as f64 / voiced as f64;
-    assert!(kept >= 0.98, "singer over bleed kept {:.1} % of voiced hops ({over_bleed} of {voiced})", kept * 100.0);
+    assert!(
+        kept >= 0.98,
+        "singer over bleed kept {:.1} % of voiced hops ({over_bleed} of {voiced})",
+        kept * 100.0
+    );
 }
-

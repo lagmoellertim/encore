@@ -1,6 +1,6 @@
+use crate::protocol::SourceResult;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use crate::protocol::SourceResult;
 
 /// Turns a string into normalized folded words separated by space, using encore-store search tokens.
 pub fn normalize_string(s: &str) -> String {
@@ -67,7 +67,11 @@ pub struct StoreSong {
 }
 
 /// Groups versions per source by normalized title and artist. Best-rated version leads.
-pub fn group_versions(source_id: &str, source_name: &str, results: Vec<SourceResult>) -> Vec<StoreSong> {
+pub fn group_versions(
+    source_id: &str,
+    source_name: &str,
+    results: Vec<SourceResult>,
+) -> Vec<StoreSong> {
     // Preserve order of appearance for the first occurrence of each song
     let mut groups: Vec<((String, String), Vec<SourceResult>)> = Vec::new();
 
@@ -101,26 +105,50 @@ pub fn group_versions(source_id: &str, source_name: &str, results: Vec<SourceRes
 
         let leading = &list[0];
 
-        let versions: Vec<StoreVersion> = list.iter().map(|r| StoreVersion {
-            result_id: r.id.clone(),
-            creator: r.creator.clone(),
-            edition: r.edition.clone(),
-            golden_notes: r.golden_notes,
-            rating: r.rating,
-            views: r.views,
-        }).collect();
+        let versions: Vec<StoreVersion> = list
+            .iter()
+            .map(|r| StoreVersion {
+                result_id: r.id.clone(),
+                creator: r.creator.clone(),
+                edition: r.edition.clone(),
+                golden_notes: r.golden_notes,
+                rating: r.rating,
+                views: r.views,
+            })
+            .collect();
 
         let has_preview = list.iter().any(|r| r.preview.is_some());
-        let cover = leading.cover.clone().or_else(|| list.iter().find_map(|r| r.cover.clone()));
-        let genre = leading.genre.clone().or_else(|| list.iter().find_map(|r| r.genre.clone()));
+        let cover = leading
+            .cover
+            .clone()
+            .or_else(|| list.iter().find_map(|r| r.cover.clone()));
+        let genre = leading
+            .genre
+            .clone()
+            .or_else(|| list.iter().find_map(|r| r.genre.clone()));
         let year = leading.year.or_else(|| list.iter().find_map(|r| r.year));
-        let edition = leading.edition.clone().or_else(|| list.iter().find_map(|r| r.edition.clone()));
-        let golden_notes = leading.golden_notes.or_else(|| list.iter().find_map(|r| r.golden_notes));
-        let languages = leading.languages.clone().or_else(|| list.iter().find_map(|r| r.languages.clone()));
+        let edition = leading
+            .edition
+            .clone()
+            .or_else(|| list.iter().find_map(|r| r.edition.clone()));
+        let golden_notes = leading
+            .golden_notes
+            .or_else(|| list.iter().find_map(|r| r.golden_notes));
+        let languages = leading
+            .languages
+            .clone()
+            .or_else(|| list.iter().find_map(|r| r.languages.clone()));
         let duet = leading.duet.or_else(|| list.iter().find_map(|r| r.duet));
-        let duration_ms = leading.duration_ms.or_else(|| list.iter().find_map(|r| r.duration_ms));
-        let has_video = leading.has_video.or_else(|| list.iter().find_map(|r| r.has_video));
-        let added_at = leading.added_at.clone().or_else(|| list.iter().find_map(|r| r.added_at.clone()));
+        let duration_ms = leading
+            .duration_ms
+            .or_else(|| list.iter().find_map(|r| r.duration_ms));
+        let has_video = leading
+            .has_video
+            .or_else(|| list.iter().find_map(|r| r.has_video));
+        let added_at = leading
+            .added_at
+            .clone()
+            .or_else(|| list.iter().find_map(|r| r.added_at.clone()));
 
         songs.push(StoreSong {
             key: format!("{}:{}:{}", source_id, norm_artist, norm_title),
@@ -177,9 +205,9 @@ pub fn every_result_has_added_at(source_raw: &[(String, Vec<SourceResult>)]) -> 
     if source_raw.is_empty() {
         return false;
     }
-    source_raw.iter().all(|(_, results)| {
-        !results.is_empty() && results.iter().all(|r| r.added_at.is_some())
-    })
+    source_raw
+        .iter()
+        .all(|(_, results)| !results.is_empty() && results.iter().all(|r| r.added_at.is_some()))
 }
 
 /// Sorts StoreSong rows by added_at descending.
@@ -202,7 +230,10 @@ pub fn match_in_library(
 ) {
     let mut source_map = std::collections::HashMap::new();
     for src in song_sources {
-        source_map.insert((src.source_id.clone(), src.result_id.clone()), src.song_id.clone());
+        source_map.insert(
+            (src.source_id.clone(), src.result_id.clone()),
+            src.song_id.clone(),
+        );
     }
 
     let mut lib_map = std::collections::HashMap::new();
@@ -222,7 +253,10 @@ pub fn match_in_library(
             }
         }
         if matched.is_none() {
-            let key = (normalize_string(&song.artist), normalize_string(&song.title));
+            let key = (
+                normalize_string(&song.artist),
+                normalize_string(&song.title),
+            );
             if let Some(id) = lib_map.get(&key) {
                 matched = Some(id.clone());
             }

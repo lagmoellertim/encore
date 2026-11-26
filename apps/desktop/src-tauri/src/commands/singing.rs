@@ -28,7 +28,10 @@ pub async fn sing_session_start(
         .set_sing_on_screen(true, Some(song_id.clone()));
 
     let first_mic = slots.first().map(|s| s.mic_number).unwrap_or(1);
-    let mic_latency = state.mic_registry.get_stream_input_latency(first_mic).unwrap_or(0.0);
+    let mic_latency = state
+        .mic_registry
+        .get_stream_input_latency(first_mic)
+        .unwrap_or(0.0);
     let output_latency = state.audio_engine.output_latency_ms();
     let total_latency = mic_latency + output_latency;
     let output_device = state.audio_engine.output_device_name();
@@ -53,11 +56,12 @@ pub async fn sing_session_start(
     *state.sing_session.lock() = Some(session);
 
     let session_arc = Arc::clone(&state.sing_session);
-    let cb: Arc<dyn Fn(u32, &encore_core::PitchResult) + Send + Sync> = Arc::new(move |mic_num, pitch| {
-        if let Some(ref mut session) = *session_arc.lock() {
-            session.process_mic_pitch(mic_num, pitch);
-        }
-    });
+    let cb: Arc<dyn Fn(u32, &encore_core::PitchResult) + Send + Sync> =
+        Arc::new(move |mic_num, pitch| {
+            if let Some(ref mut session) = *session_arc.lock() {
+                session.process_mic_pitch(mic_num, pitch);
+            }
+        });
     state.mic_registry.set_pitch_callback(Some(cb));
 
     Ok(timeline)
@@ -71,7 +75,10 @@ pub async fn sing_session_seek(
 ) -> Result<(), AppError> {
     let player_lock = state.media_player.lock().await;
     if let Some(player) = player_lock.as_ref() {
-        player.seek(position_ms).await.map_err(|e| AppError::internal(e.to_string()))?;
+        player
+            .seek(position_ms)
+            .await
+            .map_err(|e| AppError::internal(e.to_string()))?;
     }
     drop(player_lock);
 
@@ -124,9 +131,7 @@ pub async fn sing_session_set_key(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn sing_session_finish(
-    state: State<'_, AppState>,
-) -> Result<String, AppError> {
+pub async fn sing_session_finish(state: State<'_, AppState>) -> Result<String, AppError> {
     state.mic_registry.set_pitch_callback(None);
     state.stems_service.set_sing_on_screen(false, None);
     let mut session_guard = state.sing_session.lock();
@@ -139,9 +144,7 @@ pub async fn sing_session_finish(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn sing_session_stop(
-    state: State<'_, AppState>,
-) -> Result<(), AppError> {
+pub async fn sing_session_stop(state: State<'_, AppState>) -> Result<(), AppError> {
     state.mic_registry.set_pitch_callback(None);
     state.stems_service.set_sing_on_screen(false, None);
     *state.sing_session.lock() = None;
@@ -150,16 +153,16 @@ pub async fn sing_session_stop(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn sing_session_restart(
-    state: State<'_, AppState>,
-) -> Result<(), AppError> {
+pub async fn sing_session_restart(state: State<'_, AppState>) -> Result<(), AppError> {
     let mut session_guard = state.sing_session.lock();
     if let Some(ref mut session) = *session_guard {
         encore_audio::input::rewind_fake_mics();
         session.restart();
         Ok(())
     } else {
-        Err(AppError::invalid_argument("No active sing session to restart"))
+        Err(AppError::invalid_argument(
+            "No active sing session to restart",
+        ))
     }
 }
 

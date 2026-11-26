@@ -53,11 +53,12 @@ thread_local! {
 /// Gives the calling test its own song ring. Call first in a test that uses the song.
 #[cfg(any(debug_assertions, test))]
 pub fn use_test_ring() {
-    let ring: &'static parking_lot::Mutex<SongRing> = Box::leak(Box::new(parking_lot::Mutex::new(SongRing {
-        buf: [0.0; SONG_RING_LEN],
-        written: 0,
-        rate: 48_000,
-    })));
+    let ring: &'static parking_lot::Mutex<SongRing> =
+        Box::leak(Box::new(parking_lot::Mutex::new(SongRing {
+            buf: [0.0; SONG_RING_LEN],
+            written: 0,
+            rate: 48_000,
+        })));
     TEST_RING.with(|c| *c.borrow_mut() = Some(ring));
 }
 
@@ -78,7 +79,9 @@ fn song_ring() -> Option<&'static parking_lot::Mutex<SongRing>> {
 /// if a reader holds it, this buffer is skipped.
 pub fn push_song_output(interleaved: &[f32], channels: usize, rate: u32) {
     let Some(ring_lock) = song_ring() else { return };
-    let Some(mut ring) = ring_lock.try_lock() else { return };
+    let Some(mut ring) = ring_lock.try_lock() else {
+        return;
+    };
     ring.rate = rate;
     let channels = channels.max(1);
     for frame in interleaved.chunks_exact(channels) {
@@ -185,7 +188,12 @@ impl RoomConfig {
         ir: Option<&str>,
     ) -> Option<Self> {
         let ir = ir.filter(|s| !s.is_empty());
-        if coupling.is_none() && delay.is_none() && tail.is_none() && drift.is_none() && ir.is_none() {
+        if coupling.is_none()
+            && delay.is_none()
+            && tail.is_none()
+            && drift.is_none()
+            && ir.is_none()
+        {
             return None;
         }
         let coupling_db: f32 = coupling.and_then(|s| s.parse().ok()).unwrap_or(-20.0);
@@ -277,7 +285,9 @@ impl SimRoom {
         let mut planner = FftPlanner::<f32>::new();
         let fwd = planner.plan_fft_forward(fft_len);
         let inv = planner.plan_fft_inverse(fft_len);
-        let scratch_len = fwd.get_inplace_scratch_len().max(inv.get_inplace_scratch_len());
+        let scratch_len = fwd
+            .get_inplace_scratch_len()
+            .max(inv.get_inplace_scratch_len());
 
         let mut spectrum = vec![Complex::new(0.0f32, 0.0); fft_len];
         for (s, &h) in spectrum.iter_mut().zip(ir.iter()) {
@@ -369,11 +379,13 @@ impl SimRoom {
         for w in self.work[h + b..].iter_mut() {
             *w = Complex::new(0.0, 0.0);
         }
-        self.fwd.process_with_scratch(&mut self.work, &mut self.scratch);
+        self.fwd
+            .process_with_scratch(&mut self.work, &mut self.scratch);
         for (w, s) in self.work.iter_mut().zip(self.spectrum.iter()) {
             *w *= *s;
         }
-        self.inv.process_with_scratch(&mut self.work, &mut self.scratch);
+        self.inv
+            .process_with_scratch(&mut self.work, &mut self.scratch);
         let scale = 1.0 / self.fft_len as f32;
         for i in 0..b {
             self.conv_out[i] = self.work[h + i].re * scale;
@@ -402,10 +414,13 @@ mod tests {
             let end = (start + BLOCK).min(total);
             room.mix(&song[start..end], &mut voice[start..end]);
         }
-        let (idx, peak) = voice
-            .iter()
-            .enumerate()
-            .fold((0, 0.0f32), |acc, (i, &v)| if v.abs() > acc.1 { (i, v.abs()) } else { acc });
+        let (idx, peak) = voice.iter().enumerate().fold((0, 0.0f32), |acc, (i, &v)| {
+            if v.abs() > acc.1 {
+                (i, v.abs())
+            } else {
+                acc
+            }
+        });
         (idx, peak)
     }
 
@@ -413,19 +428,37 @@ mod tests {
     fn click_arrives_at_delay_and_coupling_level() {
         let sr = 48_000;
         for (delay_ms, coupling_db) in [(40.0f32, -6.0f32), (12.5, -20.0), (80.0, 0.0)] {
-            let config = RoomConfig { coupling_db, delay_ms, tail_ms: 150.0, drift_ppm: 0.0, ir_path: None };
+            let config = RoomConfig {
+                coupling_db,
+                delay_ms,
+                tail_ms: 150.0,
+                drift_ppm: 0.0,
+                ir_path: None,
+            };
             let (idx, peak) = run_click(&config, sr, 0.4);
             let at_ms = idx as f32 * 1000.0 / sr as f32;
-            assert!((at_ms - delay_ms).abs() <= 1.0, "click at {at_ms} ms, expected {delay_ms} ms");
+            assert!(
+                (at_ms - delay_ms).abs() <= 1.0,
+                "click at {at_ms} ms, expected {delay_ms} ms"
+            );
             let level_db = 20.0 * peak.log10();
-            assert!((level_db - coupling_db).abs() <= 0.5, "level {level_db} dB, expected {coupling_db} dB");
+            assert!(
+                (level_db - coupling_db).abs() <= 0.5,
+                "level {level_db} dB, expected {coupling_db} dB"
+            );
         }
     }
 
     #[test]
     fn click_at_48k_arrives_at_delay_in_44k_mic() {
         use_test_ring();
-        let config = RoomConfig { coupling_db: 0.0, delay_ms: 40.0, tail_ms: 150.0, drift_ppm: 0.0, ir_path: None };
+        let config = RoomConfig {
+            coupling_db: 0.0,
+            delay_ms: 40.0,
+            tail_ms: 150.0,
+            drift_ppm: 0.0,
+            ir_path: None,
+        };
         let mut room = SimRoom::new(&config, 44_100).expect("room");
         // 10 ms of silence, then a click at 48 kHz: it should be heard at 10 ms + 40 ms = 50 ms.
         push_song_output(&vec![0.0f32; 2 * 480], 2, 48_000);
@@ -437,21 +470,35 @@ mod tests {
         for chunk in voice.chunks_mut(441) {
             room.add_room(chunk);
         }
-        let (idx, _) = voice
-            .iter()
-            .enumerate()
-            .fold((0, 0.0f32), |acc, (i, &v)| if v.abs() > acc.1 { (i, v.abs()) } else { acc });
+        let (idx, _) = voice.iter().enumerate().fold((0, 0.0f32), |acc, (i, &v)| {
+            if v.abs() > acc.1 {
+                (i, v.abs())
+            } else {
+                acc
+            }
+        });
         let at_ms = idx as f32 * 1000.0 / 44_100.0;
-        assert!((at_ms - 50.0).abs() <= 1.0, "click at {at_ms} ms, expected 50 ms");
+        assert!(
+            (at_ms - 50.0).abs() <= 1.0,
+            "click at {at_ms} ms, expected 50 ms"
+        );
     }
 
     #[test]
     fn convolution_matches_direct_form() {
         let sr = 48_000;
-        let config = RoomConfig { coupling_db: 0.0, delay_ms: 0.0, tail_ms: 150.0, drift_ppm: 0.0, ir_path: None };
+        let config = RoomConfig {
+            coupling_db: 0.0,
+            delay_ms: 0.0,
+            tail_ms: 150.0,
+            drift_ppm: 0.0,
+            ir_path: None,
+        };
         let mut room = SimRoom::new(&config, sr).expect("room");
         let ir = synthetic_ir(sr, 150.0);
-        let song: Vec<f32> = (0..2000).map(|i| ((i * 37 % 101) as f32 / 50.0) - 1.0).collect();
+        let song: Vec<f32> = (0..2000)
+            .map(|i| ((i * 37 % 101) as f32 / 50.0) - 1.0)
+            .collect();
         let mut voice = vec![0.0f32; song.len()];
         for start in (0..song.len()).step_by(BLOCK) {
             let end = (start + BLOCK).min(song.len());
@@ -459,7 +506,11 @@ mod tests {
         }
         for n in (0..song.len()).step_by(137) {
             let direct: f32 = (0..ir.len().min(n + 1)).map(|k| ir[k] * song[n - k]).sum();
-            assert!((direct - voice[n]).abs() < 1e-3, "sample {n}: {} vs {direct}", voice[n]);
+            assert!(
+                (direct - voice[n]).abs() < 1e-3,
+                "sample {n}: {} vs {direct}",
+                voice[n]
+            );
         }
     }
 
@@ -468,7 +519,8 @@ mod tests {
         assert!(RoomConfig::from_settings(None, None, None, None, None).is_none());
         assert!(RoomConfig::from_settings(Some("-100"), Some("40"), None, None, None).is_none());
         assert!(RoomConfig::from_settings(Some("-120"), None, None, None, None).is_none());
-        let audible = RoomConfig::from_settings(Some("-99.5"), Some("40"), None, None, None).expect("audible room");
+        let audible = RoomConfig::from_settings(Some("-99.5"), Some("40"), None, None, None)
+            .expect("audible room");
         assert_eq!(audible.delay_ms, 40.0);
         assert_eq!(audible.tail_ms, 150.0);
         assert_eq!(audible.drift_ppm, 0.0);

@@ -112,7 +112,11 @@ pub fn compute_notes_fingerprint(song: &Song) -> String {
     for (part_idx, part) in song.parts.iter().enumerate() {
         hasher.update(format!("PART:{}\n", part_idx + 1).as_bytes());
         let mut notes: Vec<_> = part.lines.iter().flat_map(|l| &l.notes).collect();
-        notes.sort_by(|a, b| a.start_beat.cmp(&b.start_beat).then_with(|| a.pitch.cmp(&b.pitch)));
+        notes.sort_by(|a, b| {
+            a.start_beat
+                .cmp(&b.start_beat)
+                .then_with(|| a.pitch.cmp(&b.pitch))
+        });
 
         for note in notes {
             // Note type, start beat, duration, pitch, and syllable text
@@ -181,7 +185,10 @@ E
 
         let fp1 = compute_notes_fingerprint(&song1);
         let fp2 = compute_notes_fingerprint(&song2);
-        assert_eq!(fp1, fp2, "Fingerprints must match despite different metadata/paths");
+        assert_eq!(
+            fp1, fp2,
+            "Fingerprints must match despite different metadata/paths"
+        );
     }
 
     #[test]
@@ -194,7 +201,10 @@ E
 
         let fp_lf = compute_notes_fingerprint(&song_lf);
         let fp_crlf = compute_notes_fingerprint(&song_crlf);
-        assert_eq!(fp_lf, fp_crlf, "Line endings (CRLF vs LF) must not change fingerprint");
+        assert_eq!(
+            fp_lf, fp_crlf,
+            "Line endings (CRLF vs LF) must not change fingerprint"
+        );
 
         // Test ISO-8859-1 decoding vs UTF-8
         let txt_umlaut = r#"#TITLE:Test
@@ -220,7 +230,10 @@ E
         let song_latin1 = parse_ultrastar_txt(&decoded_latin1).unwrap();
         let fp_latin1 = compute_notes_fingerprint(&song_latin1);
 
-        assert_eq!(fp_utf8, fp_latin1, "Encoding must not affect fingerprint once decoded");
+        assert_eq!(
+            fp_utf8, fp_latin1,
+            "Encoding must not affect fingerprint once decoded"
+        );
     }
 
     #[test]
@@ -247,7 +260,10 @@ E
 
         let solo_fp = compute_notes_fingerprint(&solo_song);
         let duet_fp = compute_notes_fingerprint(&duet_song);
-        assert_ne!(solo_fp, duet_fp, "Solo vs Duet must yield different fingerprints");
+        assert_ne!(
+            solo_fp, duet_fp,
+            "Solo vs Duet must yield different fingerprints"
+        );
     }
 
     #[test]
@@ -260,7 +276,10 @@ E
         let modified_song = parse_ultrastar_txt(&modified_txt).unwrap();
         let modified_fp = compute_notes_fingerprint(&modified_song);
 
-        assert_ne!(base_fp, modified_fp, "Pitch modification must yield different fingerprint");
+        assert_ne!(
+            base_fp, modified_fp,
+            "Pitch modification must yield different fingerprint"
+        );
     }
 
     #[test]

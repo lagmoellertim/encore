@@ -115,7 +115,14 @@ impl OverlapAdd {
 
     /// Normalizes finalized samples in `start..end` for `plane`, multiplying by `scale`, and
     /// writes them into `dst` (which must have length `end - start`).
-    pub fn finalize_range(&self, plane: usize, start: usize, end: usize, scale: f32, dst: &mut [f32]) {
+    pub fn finalize_range(
+        &self,
+        plane: usize,
+        start: usize,
+        end: usize,
+        scale: f32,
+        dst: &mut [f32],
+    ) {
         let src = &self.acc[plane][start..end];
         let w = &self.weight[start..end];
         for i in 0..dst.len() {

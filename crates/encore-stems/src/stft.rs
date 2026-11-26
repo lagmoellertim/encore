@@ -10,9 +10,7 @@ use std::sync::Arc;
 /// Periodic Hann window of length `n` (matches `torch.hann_window(n, periodic=True)`).
 pub fn hann_periodic(n: usize) -> Vec<f32> {
     (0..n)
-        .map(|i| {
-            0.5 * (1.0 - (2.0 * std::f64::consts::PI * i as f64 / n as f64).cos()) as f32
-        })
+        .map(|i| 0.5 * (1.0 - (2.0 * std::f64::consts::PI * i as f64 / n as f64).cos()) as f32)
         .collect()
 }
 
@@ -104,7 +102,8 @@ impl CenterStft {
         let scale = 1.0 / n as f32; // realfft's inverse is unnormalized
         for t in 0..frames {
             for k in 0..bins {
-                spec[k] = realfft::num_complex::Complex::new(re[k * frames + t], im[k * frames + t]);
+                spec[k] =
+                    realfft::num_complex::Complex::new(re[k * frames + t], im[k * frames + t]);
             }
             spec[0].im = 0.0;
             spec[n / 2].im = 0.0;

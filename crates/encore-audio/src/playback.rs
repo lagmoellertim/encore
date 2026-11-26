@@ -128,7 +128,8 @@ impl CoverageMap {
     }
 
     pub fn is_covered(&self, frame: usize) -> bool {
-        frame < self.total_frames && self.blocks[frame / COVERAGE_BLOCK_FRAMES].load(Ordering::Acquire)
+        frame < self.total_frames
+            && self.blocks[frame / COVERAGE_BLOCK_FRAMES].load(Ordering::Acquire)
     }
 
     /// True when every frame of `start..end` (clamped to the song) is covered.
@@ -275,7 +276,11 @@ impl LiveStems {
 
         // A neighbour before the segment has written its tail into our first frames.
         let left_join = first && part.start > 0 && self.coverage.is_covered(part.start - 1);
-        let blend_in = if left_join { LIVE_CROSSFADE_FRAMES.min(part.len()) } else { 0 };
+        let blend_in = if left_join {
+            LIVE_CROSSFADE_FRAMES.min(part.len())
+        } else {
+            0
+        };
 
         // The part's frames, a block at a time.
         let mut f = part.start;
@@ -339,7 +344,11 @@ impl LiveStems {
                 let mine = [src[0][s], src[1][s]];
                 for (c, &m) in mine.iter().enumerate() {
                     let idx = frame * 2 + c;
-                    buf[idx] = if right_join { m * wo + buf[idx] * wi } else { m };
+                    buf[idx] = if right_join {
+                        m * wo + buf[idx] * wi
+                    } else {
+                        m
+                    };
                 }
             }
         }
@@ -370,9 +379,15 @@ impl LiveStems {
 
     /// Creates a `SongSession` at `start_ms` that switches between these stems and the full mix as
     /// coverage allows. It starts on the mix when the stems are not covered at the start.
-    pub fn create_session(&self, initial_vocal_volume: f32, start_ms: f64) -> Arc<crate::engine::SongSession> {
+    pub fn create_session(
+        &self,
+        initial_vocal_volume: f32,
+        start_ms: f64,
+    ) -> Arc<crate::engine::SongSession> {
         let start_frame = ((start_ms / 1000.0) * self.sample_rate as f64).round() as usize;
-        let on_mix = !self.coverage.range_covered(start_frame, start_frame + self.sample_rate as usize / 10);
+        let on_mix = !self
+            .coverage
+            .range_covered(start_frame, start_frame + self.sample_rate as usize / 10);
         self.playing_mix.store(on_mix, Ordering::Release);
         let base = crate::engine::SongSession::new(
             self.instrumental.clone(),
@@ -384,13 +399,19 @@ impl LiveStems {
             base.with_live_source(
                 self.fallback_mix.clone(),
                 None,
-                Some(crate::engine::LiveLink { stems: self.clone(), on_mix: true }),
+                Some(crate::engine::LiveLink {
+                    stems: self.clone(),
+                    on_mix: true,
+                }),
             )
         } else {
             base.with_live_source(
                 self.instrumental.clone(),
                 Some(self.vocals.clone()),
-                Some(crate::engine::LiveLink { stems: self.clone(), on_mix: false }),
+                Some(crate::engine::LiveLink {
+                    stems: self.clone(),
+                    on_mix: false,
+                }),
             )
         };
         Arc::new(sess)
@@ -414,7 +435,11 @@ type AppendHook = Box<dyn Fn(&parking_lot::RwLock<Vec<f32>>, AppendPhase) + Send
 static APPEND_HOOK: parking_lot::Mutex<Option<AppendHook>> = parking_lot::Mutex::new(None);
 
 #[cfg(test)]
-pub fn set_append_samples_hook<F: Fn(&parking_lot::RwLock<Vec<f32>>, AppendPhase) + Send + Sync + 'static>(hook: F) {
+pub fn set_append_samples_hook<
+    F: Fn(&parking_lot::RwLock<Vec<f32>>, AppendPhase) + Send + Sync + 'static,
+>(
+    hook: F,
+) {
     *APPEND_HOOK.lock() = Some(Box::new(hook));
 }
 
@@ -447,7 +472,11 @@ pub fn append_samples(store: &parking_lot::RwLock<Vec<f32>>, data: &[f32]) -> us
         if lock.capacity().saturating_sub(cur_len) >= data.len() {
             unsafe {
                 lock.set_len(cur_len + data.len());
-                std::ptr::copy_nonoverlapping(data.as_ptr(), lock.as_mut_ptr().add(cur_len), data.len());
+                std::ptr::copy_nonoverlapping(
+                    data.as_ptr(),
+                    lock.as_mut_ptr().add(cur_len),
+                    data.len(),
+                );
             }
             let frames = (cur_len + data.len()) / 2;
             drop(lock);
@@ -487,7 +516,9 @@ pub fn append_samples(store: &parking_lot::RwLock<Vec<f32>>, data: &[f32]) -> us
     let frames = lock.len() / 2;
     drop(lock);
 
-    if let Err(crate::rt_drop::Garbage::Samples(old)) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Samples(new_vec)) {
+    if let Err(crate::rt_drop::Garbage::Samples(old)) =
+        crate::rt_drop::try_drop(crate::rt_drop::Garbage::Samples(new_vec))
+    {
         drop(old);
     }
 
@@ -509,15 +540,32 @@ pub fn try_decode_wav(bytes: &[u8]) -> Option<(u32, Vec<f32>)> {
 
     while cursor + 8 <= bytes.len() {
         let chunk_id = &bytes[cursor..cursor + 4];
-        let chunk_size = u32::from_le_bytes(bytes[cursor + 4..cursor + 8].try_into().ok()?) as usize;
+        let chunk_size =
+            u32::from_le_bytes(bytes[cursor + 4..cursor + 8].try_into().ok()?) as usize;
         let chunk_data_start = cursor + 8;
         let next_chunk = chunk_data_start + chunk_size;
 
         if chunk_id == b"fmt " && chunk_size >= 16 {
-            format_tag = u16::from_le_bytes(bytes[chunk_data_start..chunk_data_start + 2].try_into().ok()?);
-            channels = u16::from_le_bytes(bytes[chunk_data_start + 2..chunk_data_start + 4].try_into().ok()?);
-            sample_rate = u32::from_le_bytes(bytes[chunk_data_start + 4..chunk_data_start + 8].try_into().ok()?);
-            bits_per_sample = u16::from_le_bytes(bytes[chunk_data_start + 14..chunk_data_start + 16].try_into().ok()?);
+            format_tag = u16::from_le_bytes(
+                bytes[chunk_data_start..chunk_data_start + 2]
+                    .try_into()
+                    .ok()?,
+            );
+            channels = u16::from_le_bytes(
+                bytes[chunk_data_start + 2..chunk_data_start + 4]
+                    .try_into()
+                    .ok()?,
+            );
+            sample_rate = u32::from_le_bytes(
+                bytes[chunk_data_start + 4..chunk_data_start + 8]
+                    .try_into()
+                    .ok()?,
+            );
+            bits_per_sample = u16::from_le_bytes(
+                bytes[chunk_data_start + 14..chunk_data_start + 16]
+                    .try_into()
+                    .ok()?,
+            );
         } else if chunk_id == b"data" {
             data_offset = chunk_data_start;
             data_len = chunk_size.min(bytes.len().saturating_sub(chunk_data_start));
@@ -578,9 +626,19 @@ pub fn try_decode_wav(bytes: &[u8]) -> Option<(u32, Vec<f32>)> {
         } else {
             let ch = channels as usize;
             for frame_chunk in raw_data[..count * 4].chunks_exact(ch * 4) {
-                let l = f32::from_le_bytes([frame_chunk[0], frame_chunk[1], frame_chunk[2], frame_chunk[3]]);
+                let l = f32::from_le_bytes([
+                    frame_chunk[0],
+                    frame_chunk[1],
+                    frame_chunk[2],
+                    frame_chunk[3],
+                ]);
                 let r = if ch > 1 {
-                    f32::from_le_bytes([frame_chunk[4], frame_chunk[5], frame_chunk[6], frame_chunk[7]])
+                    f32::from_le_bytes([
+                        frame_chunk[4],
+                        frame_chunk[5],
+                        frame_chunk[6],
+                        frame_chunk[7],
+                    ])
                 } else {
                     l
                 };
@@ -621,7 +679,8 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
         }
 
         // With pitch shift: continuous chunked streaming
-        let mut shifter = crate::pitch_shift::StreamingPitchShifter::new(sample_rate, pitch_shift_semitones);
+        let mut shifter =
+            crate::pitch_shift::StreamingPitchShifter::new(sample_rate, pitch_shift_semitones);
 
         // Prime the stream with the first ~1.5s so CPAL playback begins immediately (< 10ms)
         let initial_chunk_samples = ((sample_rate as usize) * 3).min(decoded.len());
@@ -680,7 +739,10 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
     // For compressed formats (MP3, OGG, FLAC)
     let bytes: Arc<[u8]> = file_bytes.into();
     let probed = probe_audio(path_ref, || {
-        Ok(MediaSourceStream::new(Box::new(std::io::Cursor::new(Arc::clone(&bytes))), Default::default()))
+        Ok(MediaSourceStream::new(
+            Box::new(std::io::Cursor::new(Arc::clone(&bytes))),
+            Default::default(),
+        ))
     })?;
 
     let mut format = probed.format;
@@ -692,8 +754,15 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
 
     let track_id = track.id;
     let sample_rate = track.codec_params.sample_rate.unwrap_or(44100);
-    let mut channels = track.codec_params.channels.map(|c| c.count() as u16).unwrap_or(2);
-    let estimated_frames = track.codec_params.n_frames.unwrap_or(sample_rate as u64 * 300) as usize;
+    let mut channels = track
+        .codec_params
+        .channels
+        .map(|c| c.count() as u16)
+        .unwrap_or(2);
+    let estimated_frames = track
+        .codec_params
+        .n_frames
+        .unwrap_or(sample_rate as u64 * 300) as usize;
 
     let dec_opts = DecoderOptions::default();
     let mut decoder = symphonia::default::get_codecs()
@@ -701,7 +770,10 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
         .with_context(|| "Failed to create audio decoder")?;
 
     let mut shifter = if pitch_shift_semitones != 0 {
-        Some(crate::pitch_shift::StreamingPitchShifter::new(sample_rate, pitch_shift_semitones))
+        Some(crate::pitch_shift::StreamingPitchShifter::new(
+            sample_rate,
+            pitch_shift_semitones,
+        ))
     } else {
         None
     };
@@ -896,7 +968,10 @@ pub fn decode_all_interleaved<P: AsRef<Path>>(path: P) -> Result<(u32, Vec<f32>)
 
     let bytes: Arc<[u8]> = file_bytes.into();
     let probed = probe_audio(path_ref, || {
-        Ok(MediaSourceStream::new(Box::new(std::io::Cursor::new(Arc::clone(&bytes))), Default::default()))
+        Ok(MediaSourceStream::new(
+            Box::new(std::io::Cursor::new(Arc::clone(&bytes))),
+            Default::default(),
+        ))
     })?;
 
     let mut format = probed.format;
@@ -908,7 +983,11 @@ pub fn decode_all_interleaved<P: AsRef<Path>>(path: P) -> Result<(u32, Vec<f32>)
 
     let track_id = track.id;
     let sample_rate = track.codec_params.sample_rate.unwrap_or(44100);
-    let mut channels = track.codec_params.channels.map(|c| c.count() as u16).unwrap_or(2);
+    let mut channels = track
+        .codec_params
+        .channels
+        .map(|c| c.count() as u16)
+        .unwrap_or(2);
 
     let dec_opts = DecoderOptions::default();
     let mut decoder = symphonia::default::get_codecs()
@@ -977,7 +1056,8 @@ pub fn open_preview_stream<P: AsRef<Path>>(
 ) -> Result<(StreamingAudio, usize)> {
     let path_ref = path.as_ref();
     let mut format = probe_audio(path_ref, || {
-        let file = std::fs::File::open(path_ref).with_context(|| format!("Failed to open audio file: {:?}", path_ref))?;
+        let file = std::fs::File::open(path_ref)
+            .with_context(|| format!("Failed to open audio file: {:?}", path_ref))?;
         Ok(MediaSourceStream::new(Box::new(file), Default::default()))
     })?
     .format;
@@ -1038,8 +1118,9 @@ pub fn open_preview_stream<P: AsRef<Path>>(
                     continue;
                 };
                 let channels = decoded.spec().channels.count();
-                let buf = sample_buf
-                    .get_or_insert_with(|| SampleBuffer::new(decoded.capacity() as u64, *decoded.spec()));
+                let buf = sample_buf.get_or_insert_with(|| {
+                    SampleBuffer::new(decoded.capacity() as u64, *decoded.spec())
+                });
                 buf.copy_interleaved_ref(decoded);
 
                 let frames = buf.samples().chunks_exact(channels);
@@ -1108,13 +1189,25 @@ enum Shifter {
 impl Shifter {
     fn new(sample_rate: u32, semitones: i32, with_vocals: bool) -> Self {
         if with_vocals {
-            Shifter::Sync(crate::pitch_shift::Synchronized4ChPitchShifter::new(sample_rate, semitones))
+            Shifter::Sync(crate::pitch_shift::Synchronized4ChPitchShifter::new(
+                sample_rate,
+                semitones,
+            ))
         } else {
-            Shifter::Stereo(crate::pitch_shift::StreamingPitchShifter::new(sample_rate, semitones))
+            Shifter::Stereo(crate::pitch_shift::StreamingPitchShifter::new(
+                sample_rate,
+                semitones,
+            ))
         }
     }
 
-    fn process(&mut self, b_in: &[f32], v_in: &[f32], b_out: &mut Vec<f32>, v_out: &mut Option<Vec<f32>>) {
+    fn process(
+        &mut self,
+        b_in: &[f32],
+        v_in: &[f32],
+        b_out: &mut Vec<f32>,
+        v_out: &mut Option<Vec<f32>>,
+    ) {
         match self {
             Shifter::Stereo(s) => s.process_interleaved(b_in, b_out),
             Shifter::Sync(s) => s.process_interleaved_4ch(b_in, Some(v_in), b_out, v_out),
@@ -1187,7 +1280,14 @@ struct ShiftJob {
 impl ShiftJob {
     const CHUNK: usize = 8 * 1024;
 
-    fn new(sample_rate: u32, semitones: i32, with_vocals: bool, start: usize, end: usize, marks: bool) -> Self {
+    fn new(
+        sample_rate: u32,
+        semitones: i32,
+        with_vocals: bool,
+        start: usize,
+        end: usize,
+        marks: bool,
+    ) -> Self {
         Self {
             shifter: Shifter::new(sample_rate, semitones, with_vocals),
             cursor: start,
@@ -1199,19 +1299,35 @@ impl ShiftJob {
         }
     }
 
-    fn store(&mut self, b_out: &[f32], v_out: &Option<Vec<f32>>, backing: &OffsetTarget, vocals: &OffsetTarget) {
+    fn store(
+        &mut self,
+        b_out: &[f32],
+        v_out: &Option<Vec<f32>>,
+        backing: &OffsetTarget,
+        vocals: &OffsetTarget,
+    ) {
         self.at_b += backing.write(self.at_b, b_out, self.end);
         if let Some(vo) = v_out {
             self.at_v += vocals.write(self.at_v, vo, self.end);
         }
         if self.marks {
-            backing.decoded.store(self.at_b.min(backing.total), Ordering::Release);
-            vocals.decoded.store(self.at_v.min(vocals.total), Ordering::Release);
+            backing
+                .decoded
+                .store(self.at_b.min(backing.total), Ordering::Release);
+            vocals
+                .decoded
+                .store(self.at_v.min(vocals.total), Ordering::Release);
         }
     }
 
     /// Shifts one chunk; false once the input is used up.
-    fn step(&mut self, raw_b: &[f32], raw_v: &[f32], backing: &OffsetTarget, vocals: &OffsetTarget) -> bool {
+    fn step(
+        &mut self,
+        raw_b: &[f32],
+        raw_v: &[f32],
+        backing: &OffsetTarget,
+        vocals: &OffsetTarget,
+    ) -> bool {
         if self.cursor >= self.end {
             return false;
         }
@@ -1219,11 +1335,19 @@ impl ShiftJob {
         let cursor = self.cursor;
         fn cut(raw: &[f32], from: usize, to: usize) -> &[f32] {
             let len = raw.len() / 2;
-            if from >= len { &[] } else { &raw[from * 2..to.min(len) * 2] }
+            if from >= len {
+                &[]
+            } else {
+                &raw[from * 2..to.min(len) * 2]
+            }
         }
         let (b_in, v_in) = (cut(raw_b, cursor, next), cut(raw_v, cursor, next));
         let mut b_out = Vec::with_capacity(b_in.len());
-        let mut v_out = if self.with_vocals { Some(Vec::with_capacity(v_in.len())) } else { None };
+        let mut v_out = if self.with_vocals {
+            Some(Vec::with_capacity(v_in.len()))
+        } else {
+            None
+        };
         self.shifter.process(b_in, v_in, &mut b_out, &mut v_out);
         self.store(&b_out, &v_out, backing, vocals);
         self.cursor = next;
@@ -1232,7 +1356,11 @@ impl ShiftJob {
 
     fn finish(mut self, backing: &OffsetTarget, vocals: &OffsetTarget) {
         let mut b_out = Vec::new();
-        let mut v_out = if self.with_vocals { Some(Vec::new()) } else { None };
+        let mut v_out = if self.with_vocals {
+            Some(Vec::new())
+        } else {
+            None
+        };
         self.shifter.flush(&mut b_out, &mut v_out);
         self.store(&b_out, &v_out, backing, vocals);
         if self.marks {
@@ -1255,8 +1383,15 @@ pub fn open_audio_streams_from<P: AsRef<Path>, Q: AsRef<Path>>(
     pitch_shift_semitones: i32,
     start_ms: f64,
 ) -> Result<(StreamingAudio, Option<StreamingAudio>)> {
-    let raw = RawSongAudio::decode(backing_path.as_ref(), vocals_path.as_ref().map(|v| v.as_ref()))?;
-    Ok(open_audio_streams_from_raw(&raw, pitch_shift_semitones, start_ms))
+    let raw = RawSongAudio::decode(
+        backing_path.as_ref(),
+        vocals_path.as_ref().map(|v| v.as_ref()),
+    )?;
+    Ok(open_audio_streams_from_raw(
+        &raw,
+        pitch_shift_semitones,
+        start_ms,
+    ))
 }
 
 /// A song's decoded, untransposed audio. Kept by the player so a key change only shifts, without
@@ -1277,7 +1412,11 @@ impl RawSongAudio {
         });
         let (sample_rate, backing) = decode_all_interleaved(backing_path)?;
         let vocals = vocals.join().unwrap_or(None);
-        Ok(Self { sample_rate, backing: Arc::new(backing), vocals })
+        Ok(Self {
+            sample_rate,
+            backing: Arc::new(backing),
+            vocals,
+        })
     }
 
     /// The audio a stream already holds, once it is fully decoded and untransposed.
@@ -1311,20 +1450,37 @@ pub fn open_audio_streams_from_raw(
 
     // Half a second of run-up lets the phase vocoder settle before the resume point.
     let start_frame = ((start_ms.max(0.0) / 1000.0) * sample_rate as f64) as usize;
-    let from = start_frame.saturating_sub(sample_rate as usize / 2).min(span);
+    let from = start_frame
+        .saturating_sub(sample_rate as usize / 2)
+        .min(span);
     // Known gap: after a key change, frames before the transposed stream's start (`from`) read as
     // silence until the head job fills them, so seeking back right away plays silence.
-    backing.decoded.store(from.min(backing.total), Ordering::Release);
-    vocals.decoded.store(from.min(vocals.total), Ordering::Release);
+    backing
+        .decoded
+        .store(from.min(backing.total), Ordering::Release);
+    vocals
+        .decoded
+        .store(from.min(vocals.total), Ordering::Release);
 
     // Shift the first 2 s past the resume point before returning, so playback starts on sound.
-    let mut tail = ShiftJob::new(sample_rate, pitch_shift_semitones, with_vocals, from, span, true);
+    let mut tail = ShiftJob::new(
+        sample_rate,
+        pitch_shift_semitones,
+        with_vocals,
+        from,
+        span,
+        true,
+    );
     let primed = start_frame + sample_rate as usize * 2;
     while tail.cursor < primed && tail.step(&raw_b, &raw_v, &backing, &vocals) {}
 
     let streams = (
         backing.stream(sample_rate),
-        if with_vocals { Some(vocals.stream(sample_rate)) } else { None },
+        if with_vocals {
+            Some(vocals.stream(sample_rate))
+        } else {
+            None
+        },
     );
 
     std::thread::spawn(move || {
@@ -1332,7 +1488,14 @@ pub fn open_audio_streams_from_raw(
         while tail.step(raw_b, raw_v, &backing, &vocals) {}
         tail.finish(&backing, &vocals);
 
-        let mut head = ShiftJob::new(sample_rate, pitch_shift_semitones, with_vocals, 0, from, false);
+        let mut head = ShiftJob::new(
+            sample_rate,
+            pitch_shift_semitones,
+            with_vocals,
+            0,
+            from,
+            false,
+        );
         while head.step(raw_b, raw_v, &backing, &vocals) {}
         head.finish(&backing, &vocals);
 
@@ -1352,7 +1515,8 @@ pub fn open_synchronized_audio_streams<P: AsRef<Path>, Q: AsRef<Path>>(
 ) -> Result<(StreamingAudio, Option<StreamingAudio>)> {
     if pitch_shift_semitones == 0 || vocals_path.is_none() {
         let backing = open_audio_stream_with_pitch(backing_path, pitch_shift_semitones)?;
-        let vocals = vocals_path.and_then(|vp| open_audio_stream_with_pitch(vp, pitch_shift_semitones).ok());
+        let vocals =
+            vocals_path.and_then(|vp| open_audio_stream_with_pitch(vp, pitch_shift_semitones).ok());
         return Ok((backing, vocals));
     }
 
@@ -1364,7 +1528,8 @@ pub fn open_synchronized_audio_streams<P: AsRef<Path>, Q: AsRef<Path>>(
     let total_frames_b = raw_b.len() / 2;
     let total_frames_v = raw_v.len() / 2;
 
-    let mut sync_shifter = crate::pitch_shift::Synchronized4ChPitchShifter::new(sample_rate, pitch_shift_semitones);
+    let mut sync_shifter =
+        crate::pitch_shift::Synchronized4ChPitchShifter::new(sample_rate, pitch_shift_semitones);
 
     // Prime the first ~1.5s so CPAL playback begins immediately (< 15ms)
     let initial_prime_samples = ((sample_rate as usize) * 3).min(raw_b.len());
@@ -1445,12 +1610,7 @@ pub fn open_synchronized_audio_streams<P: AsRef<Path>, Q: AsRef<Path>>(
                 vo.clear();
             }
 
-            sync_shifter.process_interleaved_4ch(
-                b_slice,
-                Some(v_slice),
-                &mut b_out,
-                &mut v_out,
-            );
+            sync_shifter.process_interleaved_4ch(b_slice, Some(v_slice), &mut b_out, &mut v_out);
 
             if !b_out.is_empty() {
                 let new_total = append_samples(&b_samples_bg, &b_out);
@@ -1614,10 +1774,17 @@ impl MediaPlaybackManager {
                 backing: Arc::new(live_stems.fallback_mix.samples.read().clone()),
                 vocals: None,
             };
-            let (backing, _) = tokio::task::spawn_blocking(move || open_audio_streams_from_raw(&raw, st, start_ms))
-                .await
-                .context("Task join error transposing the full mix")?;
-            Arc::new(crate::engine::SongSession::new(backing, None, initial_vocal_volume, start_ms))
+            let (backing, _) = tokio::task::spawn_blocking(move || {
+                open_audio_streams_from_raw(&raw, st, start_ms)
+            })
+            .await
+            .context("Task join error transposing the full mix")?;
+            Arc::new(crate::engine::SongSession::new(
+                backing,
+                None,
+                initial_vocal_volume,
+                start_ms,
+            ))
         };
         engine.attach_song(Arc::clone(&session));
         let clock = session.clock();
@@ -1687,9 +1854,12 @@ impl MediaPlaybackManager {
             .await
             .context("Task join error opening synchronized audio streams")??
         } else {
-            let backing_fut = tokio::task::spawn_blocking(move || open_audio_stream_with_pitch(&bp, st));
+            let backing_fut =
+                tokio::task::spawn_blocking(move || open_audio_stream_with_pitch(&bp, st));
             let vocals_fut = tokio::task::spawn_blocking(move || {
-                vp_opt.as_ref().and_then(|vp| open_audio_stream_with_pitch(vp, st).ok())
+                vp_opt
+                    .as_ref()
+                    .and_then(|vp| open_audio_stream_with_pitch(vp, st).ok())
             });
 
             let (backing_res, vocals_res) = tokio::join!(backing_fut, vocals_fut);
@@ -1717,7 +1887,10 @@ impl MediaPlaybackManager {
                     Some(engine)
                 }
                 Ok(None) => {
-                    tracing::info!("Video playback skipped for '{}' (FFmpeg not available)", v_src);
+                    tracing::info!(
+                        "Video playback skipped for '{}' (FFmpeg not available)",
+                        v_src
+                    );
                     None
                 }
                 Err(e) => {
@@ -1750,7 +1923,9 @@ impl MediaPlaybackManager {
         // key, or decoded from the files as a last resort.
         let cached = self.raw.clone().or_else(|| {
             (self.pitch == 0)
-                .then(|| RawSongAudio::from_streams(&self.session.backing, self.session.vocals.as_ref()))
+                .then(|| {
+                    RawSongAudio::from_streams(&self.session.backing, self.session.vocals.as_ref())
+                })
                 .flatten()
         });
         let backing_path = self.params.backing_path.clone();
@@ -1758,7 +1933,10 @@ impl MediaPlaybackManager {
         let (raw, (backing, vocals)) = tokio::task::spawn_blocking(move || -> Result<_> {
             let raw = match cached {
                 Some(raw) => raw,
-                None => RawSongAudio::decode(Path::new(&backing_path), vocals_path.as_deref().map(Path::new))?,
+                None => RawSongAudio::decode(
+                    Path::new(&backing_path),
+                    vocals_path.as_deref().map(Path::new),
+                )?,
             };
             let streams = open_audio_streams_from_raw(&raw, pitch_shift_semitones, position_ms);
             Ok((raw, streams))
@@ -1849,7 +2027,10 @@ mod tests {
         let frames = samples.len() / 2;
         let mut i = 0;
         while i + win < frames {
-            let e: f32 = (i..i + win).map(|f| samples[f * 2] * samples[f * 2]).sum::<f32>() / win as f32;
+            let e: f32 = (i..i + win)
+                .map(|f| samples[f * 2] * samples[f * 2])
+                .sum::<f32>()
+                / win as f32;
             if e > 0.01 {
                 return i;
             }
@@ -1869,12 +2050,17 @@ mod tests {
             raw[f * 2] = v;
             raw[f * 2 + 1] = v;
         }
-        let song = RawSongAudio { sample_rate: sr as u32, backing: Arc::new(raw), vocals: None };
+        let song = RawSongAudio {
+            sample_rate: sr as u32,
+            backing: Arc::new(raw),
+            vocals: None,
+        };
         for semis in [-3, 2, 5] {
             for start_ms in [0.0, 1000.0] {
                 let (s, _) = open_audio_streams_from_raw(&song, semis, start_ms);
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-                while !s.is_finished.load(Ordering::Relaxed) && std::time::Instant::now() < deadline {
+                while !s.is_finished.load(Ordering::Relaxed) && std::time::Instant::now() < deadline
+                {
                     std::thread::sleep(std::time::Duration::from_millis(10));
                 }
                 let onset = onset_frame(&s.samples.read(), sr) as f64 / sr as f64 * 1000.0;
@@ -1897,8 +2083,14 @@ mod tests {
         let sr = stream.sample_rate as f64;
         let start_frame = (start_ms / 1000.0 * sr) as usize;
         let ready = stream.decoded_frames.load(Ordering::Relaxed);
-        assert!(ready > start_frame, "resume point must be playable at once: {ready} <= {start_frame}");
-        assert_eq!(stream.total_frames.load(Ordering::Relaxed), full.total_frames.load(Ordering::Relaxed));
+        assert!(
+            ready > start_frame,
+            "resume point must be playable at once: {ready} <= {start_frame}"
+        );
+        assert_eq!(
+            stream.total_frames.load(Ordering::Relaxed),
+            full.total_frames.load(Ordering::Relaxed)
+        );
 
         // The part before the resume point is filled in afterwards.
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
@@ -1913,9 +2105,13 @@ mod tests {
 
     #[test]
     fn test_continuous_streaming_with_pitch_shift() {
-        let stream = open_audio_stream_with_pitch(FIXTURE, 3).expect("Failed to open fixture with +3 pitch shift");
+        let stream = open_audio_stream_with_pitch(FIXTURE, 3)
+            .expect("Failed to open fixture with +3 pitch shift");
         let init_frames = stream.decoded_frames.load(Ordering::Relaxed);
-        assert!(init_frames > 1000, "Should have initial frames ready immediately");
+        assert!(
+            init_frames > 1000,
+            "Should have initial frames ready immediately"
+        );
 
         // The decoder keeps advancing in the background until the whole file is decoded
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
@@ -2043,7 +2239,11 @@ mod tests {
         );
 
         let final_data = store.read();
-        assert_eq!(final_data.len(), total_samples, "append_samples must keep every sample");
+        assert_eq!(
+            final_data.len(),
+            total_samples,
+            "append_samples must keep every sample"
+        );
         for (idx, &val) in final_data.iter().enumerate().step_by(1024) {
             assert_eq!(val, idx as f32, "sample at index {} corrupted", idx);
         }

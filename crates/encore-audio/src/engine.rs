@@ -1,8 +1,8 @@
 pub use crate::dsp::{hermite_interpolate, resample_hermite, Limiter};
 use crate::input::AudioDeviceInfo;
 use crate::playback::{
-    decode_all_interleaved, open_preview_stream, AudioClock, CoverageMap, LiveStems, PlaybackState, StreamingAudio,
-    PLAYHEAD_NOT_PLAYING,
+    decode_all_interleaved, open_preview_stream, AudioClock, CoverageMap, LiveStems, PlaybackState,
+    StreamingAudio, PLAYHEAD_NOT_PLAYING,
 };
 use crate::voice::bus::VoiceBus;
 use crate::voice::VoiceRing;
@@ -102,7 +102,9 @@ fn apply_ui_sound_fade(samples: &mut [f32], sample_rate: u32) {
     }
 
     // 2 ms fade-in and fade-out (raised cosine)
-    let n_fade = ((0.002 * sample_rate as f64).round() as usize).max(1).min(total_frames / 2);
+    let n_fade = ((0.002 * sample_rate as f64).round() as usize)
+        .max(1)
+        .min(total_frames / 2);
 
     // Fade-in: frames 0 to n_fade - 1
     for i in 0..n_fade {
@@ -144,7 +146,10 @@ impl UiSoundBuffers {
             let buf = Self::load_kind(kind, out_sample_rate, app_data_dir);
             sounds.insert(kind, Arc::new(buf));
         }
-        Self { sample_rate: out_sample_rate, sounds }
+        Self {
+            sample_rate: out_sample_rate,
+            sounds,
+        }
     }
 
     fn load_kind(kind: UiSoundKind, out_sample_rate: u32, app_data_dir: Option<&Path>) -> Vec<f32> {
@@ -168,8 +173,13 @@ impl UiSoundBuffers {
                     if candidate.is_file() {
                         match decode_all_interleaved(&candidate) {
                             Ok((src_rate, samples)) => {
-                                tracing::info!("Loaded custom UI sound override for '{}' from {:?}", stem, candidate);
-                                loaded = Some(resample_hermite(&samples, src_rate, out_sample_rate));
+                                tracing::info!(
+                                    "Loaded custom UI sound override for '{}' from {:?}",
+                                    stem,
+                                    candidate
+                                );
+                                loaded =
+                                    Some(resample_hermite(&samples, src_rate, out_sample_rate));
                                 break;
                             }
                             Err(e) => {
@@ -479,7 +489,8 @@ impl Drop for PreviewSlot {
 #[cfg(test)]
 type PreviewSlotBuildHook = Box<dyn Fn() + Send + Sync + 'static>;
 #[cfg(test)]
-static PREVIEW_SLOT_BUILD_HOOK: parking_lot::Mutex<Option<PreviewSlotBuildHook>> = parking_lot::Mutex::new(None);
+static PREVIEW_SLOT_BUILD_HOOK: parking_lot::Mutex<Option<PreviewSlotBuildHook>> =
+    parking_lot::Mutex::new(None);
 
 #[cfg(test)]
 pub fn set_preview_slot_build_hook<F: Fn() + Send + Sync + 'static>(hook: F) {
@@ -502,7 +513,8 @@ impl PreviewSlot {
         vocal_gain: Arc<AtomicU32>,
     ) -> Self {
         let fade_in_total = (PREVIEW_FADE_IN_MS / 1000.0 * out_sample_rate as f64).round() as usize;
-        let fade_out_total = (PREVIEW_FADE_OUT_MS / 1000.0 * out_sample_rate as f64).round() as usize;
+        let fade_out_total =
+            (PREVIEW_FADE_OUT_MS / 1000.0 * out_sample_rate as f64).round() as usize;
         Self {
             sample_rate: backing.sample_rate,
             backing,
@@ -544,8 +556,10 @@ impl PreviewSlot {
         });
         let rem_b_frames = b_raw.len() / 2;
 
-        let fade_in_total = (fade_in_ms.max(0.0) / 1000.0 * out_sample_rate as f64).round() as usize;
-        let fade_out_total = (fade_out_ms.max(0.0) / 1000.0 * out_sample_rate as f64).round() as usize;
+        let fade_in_total =
+            (fade_in_ms.max(0.0) / 1000.0 * out_sample_rate as f64).round() as usize;
+        let fade_out_total =
+            (fade_out_ms.max(0.0) / 1000.0 * out_sample_rate as f64).round() as usize;
         let cancel_worker = Arc::new(AtomicBool::new(false));
 
         if b_raw.is_empty() {
@@ -631,7 +645,8 @@ impl PreviewSlot {
                 Vec::new()
             };
 
-            let mut sync_shifter = crate::pitch_shift::Synchronized4ChPitchShifter::new(sample_rate, clamped_st);
+            let mut sync_shifter =
+                crate::pitch_shift::Synchronized4ChPitchShifter::new(sample_rate, clamped_st);
             let mut init_b_shifted = Vec::with_capacity(rem_b_frames * 2);
             let mut init_v_shifted = Some(Vec::with_capacity(v_slice.len()));
 
@@ -694,7 +709,12 @@ impl PreviewSlot {
 
                         b_out.clear();
                         v_out = Some(Vec::with_capacity(chunk_size));
-                        sync_shifter.process_interleaved_4ch(b_slice, Some(v_slice), &mut b_out, &mut v_out);
+                        sync_shifter.process_interleaved_4ch(
+                            b_slice,
+                            Some(v_slice),
+                            &mut b_out,
+                            &mut v_out,
+                        );
 
                         if !b_out.is_empty() {
                             let new_b = crate::playback::append_samples(&b_samples_bg, &b_out);
@@ -770,7 +790,8 @@ impl PreviewSlot {
             }
         } else {
             // Backing only
-            let mut shifter = crate::pitch_shift::StreamingPitchShifter::new(sample_rate, clamped_st);
+            let mut shifter =
+                crate::pitch_shift::StreamingPitchShifter::new(sample_rate, clamped_st);
             let mut init_b_shifted = Vec::with_capacity(rem_b_frames * 2);
             shifter.process_interleaved(init_b_slice, &mut init_b_shifted);
 
@@ -909,7 +930,10 @@ impl PreviewSlot {
         let b_lock = self.backing.samples.read();
         let b_frames = self.backing.decoded_frames.load(Ordering::Relaxed);
 
-        let v_guard = self.vocals.as_ref().map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
+        let v_guard = self
+            .vocals
+            .as_ref()
+            .map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
 
         for i in 0..num_frames {
             let pos = self.read_pos;
@@ -1031,7 +1055,13 @@ impl PreviewState {
     ) {
         let gain = vocal_volume.unwrap_or(1.0).clamp(0.0, 1.0);
         self.vocal_gain.store(gain.to_bits(), Ordering::SeqCst);
-        let new_slot = Self::build_slot(&source, start_ms, key_shift, Arc::clone(&self.vocal_gain), out_sample_rate);
+        let new_slot = Self::build_slot(
+            &source,
+            start_ms,
+            key_shift,
+            Arc::clone(&self.vocal_gain),
+            out_sample_rate,
+        );
         self.install(Some(source), None, new_slot, out_sample_rate);
     }
 
@@ -1044,7 +1074,8 @@ impl PreviewState {
         vocal_gain: Arc<AtomicU32>,
         out_sample_rate: u32,
     ) -> PreviewSlot {
-        let start_frame = ((start_ms.max(0.0) / 1000.0) * source.backing.sample_rate as f64).round() as usize;
+        let start_frame =
+            ((start_ms.max(0.0) / 1000.0) * source.backing.sample_rate as f64).round() as usize;
         PreviewSlot::new(
             source,
             start_frame,
@@ -1163,7 +1194,8 @@ impl PreviewState {
             slot.render_block(out_sample_rate, out);
             if slot.fade_out_remaining == Some(0) || slot.is_finished() {
                 let finished = self.crossfade.remove(i);
-                if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Slot(finished)) {
+                if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Slot(finished))
+                {
                     self.pending_garbage.push(item);
                 }
             } else {
@@ -1223,7 +1255,12 @@ pub struct LiveLink {
 /// Whether a live session at `pos` (song frames) should play the full mix rather than its stems.
 /// On the stems it changes to the mix when the next 100 ms is not covered. On the mix it changes
 /// back once the next 5 s is covered. The two thresholds keep it from flapping.
-pub fn live_should_play_mix(on_mix: bool, pos: usize, coverage: &CoverageMap, sample_rate: u32) -> bool {
+pub fn live_should_play_mix(
+    on_mix: bool,
+    pos: usize,
+    coverage: &CoverageMap,
+    sample_rate: u32,
+) -> bool {
     if on_mix {
         !coverage.range_covered(pos, pos + sample_rate as usize * 5)
     } else {
@@ -1243,7 +1280,10 @@ pub const LIVE_WAIT_TIMEOUT_S: f64 = 30.0;
 /// next [`LIVE_WAIT_AHEAD_S`] seconds there.
 pub fn live_seek_must_wait(session: &SongSession, target: usize) -> bool {
     session.live.as_ref().is_some_and(|link| {
-        !link.stems.coverage.range_covered(target, target + session.sample_rate as usize * LIVE_WAIT_AHEAD_S)
+        !link.stems.coverage.range_covered(
+            target,
+            target + session.sample_rate as usize * LIVE_WAIT_AHEAD_S,
+        )
     })
 }
 
@@ -1276,7 +1316,9 @@ impl SongSession {
             backing,
             vocals,
             live: None,
-            vocal_gain: Arc::new(AtomicU32::new(initial_vocal_volume.clamp(0.0, 1.0).to_bits())),
+            vocal_gain: Arc::new(AtomicU32::new(
+                initial_vocal_volume.clamp(0.0, 1.0).to_bits(),
+            )),
             current_frame: Arc::new(AtomicUsize::new(initial_frame)),
             read_pos: Arc::new(parking_lot::Mutex::new(initial_frame as f64)),
             pending_seek: Arc::new(std::sync::atomic::AtomicI64::new(-1)),
@@ -1332,7 +1374,8 @@ impl SongSession {
     }
 
     pub fn seek(&self, position_ms: f64) {
-        let target_frame = ((position_ms.max(0.0) / 1000.0) * self.sample_rate as f64).round() as usize;
+        let target_frame =
+            ((position_ms.max(0.0) / 1000.0) * self.sample_rate as f64).round() as usize;
         let total = self.backing.total_frames.load(Ordering::Relaxed);
         let max_frame = if total > 0 { total } else { usize::MAX };
         let clamped = target_frame.min(max_frame);
@@ -1343,7 +1386,8 @@ impl SongSession {
     }
 
     pub fn set_vocal_volume(&self, volume: f32) {
-        self.vocal_gain.store(volume.clamp(0.0, 1.0).to_bits(), Ordering::SeqCst);
+        self.vocal_gain
+            .store(volume.clamp(0.0, 1.0).to_bits(), Ordering::SeqCst);
     }
 
     pub fn vocal_volume(&self) -> f32 {
@@ -1369,7 +1413,11 @@ impl SongSession {
         // A seek waiting for the live split holds the playhead: report that spot exactly. Counting
         // the time since the last audio block (as below) would move it by a few ms between blocks,
         // and the notes would wiggle.
-        if self.live.as_ref().is_some_and(|l| l.stems.waiting.load(Ordering::Acquire)) {
+        if self
+            .live
+            .as_ref()
+            .is_some_and(|l| l.stems.waiting.load(Ordering::Acquire))
+        {
             return (written - anchor.latency_ms).max(0.0);
         }
         let Some(at) = anchor.at else { return written };
@@ -1421,7 +1469,10 @@ impl SongSession {
             vocal_volume: self.vocal_volume(),
             master_volume,
             output_latency_ms: self.heard.lock().latency_ms,
-            waiting_for_split: self.live.as_ref().is_some_and(|l| l.stems.waiting.load(Ordering::Acquire)),
+            waiting_for_split: self
+                .live
+                .as_ref()
+                .is_some_and(|l| l.stems.waiting.load(Ordering::Acquire)),
         }
     }
 }
@@ -1496,7 +1547,10 @@ fn build_output_stream(
                 inner_cb.render_at(data, Some(ts.playback.duration_since(ts.callback)));
             },
             move |err| {
-                tracing::warn!("CPAL audio output stream error: {:?}; scheduling reopen", err);
+                tracing::warn!(
+                    "CPAL audio output stream error: {:?}; scheduling reopen",
+                    err
+                );
                 inner_err.need_reopen.store(true, Ordering::SeqCst);
                 inner_err.worker_wake.notify_all();
             },
@@ -1678,15 +1732,24 @@ impl MusicMixerState {
     /// Called when a seek lands at `target_frame`. If the live split has not reached there, playback
     /// holds silently at that spot until it does (see [`Self::live_wait`]).
     pub fn start_live_wait(&mut self, target_frame: usize) {
-        let must_wait = self.current_session.as_ref().is_some_and(|s| live_seek_must_wait(s, target_frame));
+        let must_wait = self
+            .current_session
+            .as_ref()
+            .is_some_and(|s| live_seek_must_wait(s, target_frame));
         self.live_wait = must_wait;
         if let Some(link) = self.current_session.as_ref().and_then(|s| s.live.as_ref()) {
             link.stems.waiting.store(must_wait, Ordering::Release);
         }
         if must_wait {
-            self.starve_state = StarveState::Held { held_pos: target_frame as f64, held_frames: 0 };
+            self.starve_state = StarveState::Held {
+                held_pos: target_frame as f64,
+                held_frames: 0,
+            };
             self.starve_ramp = crate::dsp::Ramp::new(0.0);
-            let sr = self.current_session.as_ref().map_or(1.0, |s| s.sample_rate as f64);
+            let sr = self
+                .current_session
+                .as_ref()
+                .map_or(1.0, |s| s.sample_rate as f64);
             tracing::info!(
                 "Live stems: seek to {:.1} ms is not split yet; waiting for the split",
                 target_frame as f64 / sr * 1000.0
@@ -1696,7 +1759,8 @@ impl MusicMixerState {
 
     pub fn is_silent(&self) -> bool {
         (self.transport_ramp.value() == 0.0 && !self.is_fading_out_to_pause)
-            || (self.starve_ramp.value() == 0.0 && matches!(self.starve_state, StarveState::Held { .. }))
+            || (self.starve_ramp.value() == 0.0
+                && matches!(self.starve_state, StarveState::Held { .. }))
     }
 }
 
@@ -1734,7 +1798,9 @@ impl MixerState {
         music.transitions.retain_mut(|trans| {
             if trans.is_finished() {
                 if let Some(sess) = trans.session.take() {
-                    if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(sess)) {
+                    if let Err(item) =
+                        crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(sess))
+                    {
                         pending_garbage.push(item);
                     }
                 }
@@ -1758,7 +1824,8 @@ impl MixerState {
         if music.transitions.len() >= MAX_OUTGOING {
             let mut dropped = music.transitions.remove(0);
             if let Some(sess) = dropped.session.take() {
-                if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(sess)) {
+                if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(sess))
+                {
                     pending_garbage.push(item);
                 }
             }
@@ -1772,7 +1839,9 @@ impl MixerState {
         music.transitions.retain_mut(|trans| {
             if trans.is_finished() {
                 if let Some(sess) = trans.session.take() {
-                    if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(sess)) {
+                    if let Err(item) =
+                        crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(sess))
+                    {
                         pending_garbage.push(item);
                     }
                 }
@@ -1855,7 +1924,10 @@ fn sample_stream_locked(
 pub fn read_session_frame(session: &SongSession, pos: f64) -> (f32, f32) {
     let b_lock = session.backing.samples.read();
     let b_frames = session.backing.decoded_frames.load(Ordering::Relaxed);
-    let v_guard = session.vocals.as_ref().map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
+    let v_guard = session
+        .vocals
+        .as_ref()
+        .map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
     let vocal_gain = f32::from_bits(session.vocal_gain.load(Ordering::Relaxed));
     let v_info = v_guard.as_ref().map(|(l, f)| (&**l as &[f32], *f));
     sample_stream_locked(&b_lock, b_frames, v_info, vocal_gain, pos)
@@ -1896,7 +1968,8 @@ impl OutputRingBuffer {
         }
 
         let first_chunk = (cap - self.write_pos).min(len);
-        self.buffer[self.write_pos..self.write_pos + first_chunk].copy_from_slice(&data[..first_chunk]);
+        self.buffer[self.write_pos..self.write_pos + first_chunk]
+            .copy_from_slice(&data[..first_chunk]);
         let remaining = len - first_chunk;
         if remaining > 0 {
             self.buffer[..remaining].copy_from_slice(&data[first_chunk..]);
@@ -1908,7 +1981,8 @@ impl OutputRingBuffer {
     }
 
     pub fn to_samples(&self, max_duration_secs: f32) -> (Vec<f32>, u32) {
-        let max_samples = ((max_duration_secs * self.sample_rate as f32).round() as usize * 2).max(2);
+        let max_samples =
+            ((max_duration_secs * self.sample_rate as f32).round() as usize * 2).max(2);
         let count = self.count;
         let samples_to_take = count.min(max_samples).min(self.buffer.len());
         let samples_to_take = samples_to_take - (samples_to_take % 2);
@@ -1980,11 +2054,13 @@ pub struct EngineInner {
     pub calibration_click_state: parking_lot::Mutex<CalibrationClickState>,
     pub ui_sounds: parking_lot::RwLock<UiSoundBuffers>,
     pub app_data_dir: Option<PathBuf>,
-    pub input_device_listener: parking_lot::Mutex<Option<Box<dyn Fn(Vec<AudioDeviceInfo>) + Send + Sync + 'static>>>,
+    pub input_device_listener:
+        parking_lot::Mutex<Option<Box<dyn Fn(Vec<AudioDeviceInfo>) + Send + Sync + 'static>>>,
     pub output_loss_simulated: AtomicBool,
     pub output_lost: AtomicBool,
     pub output_needs_fade_in: AtomicBool,
-    pub output_state_listener: parking_lot::Mutex<Option<Box<dyn Fn(AudioOutputStatus) + Send + Sync + 'static>>>,
+    pub output_state_listener:
+        parking_lot::Mutex<Option<Box<dyn Fn(AudioOutputStatus) + Send + Sync + 'static>>>,
     pub worker_wake: parking_lot::Condvar,
     pub worker_wake_mutex: parking_lot::Mutex<()>,
     /// RMS of the latest output block after the limiter, read by the mics' near-voice check.
@@ -2037,7 +2113,9 @@ impl EngineInner {
         }
         let start = std::time::Instant::now();
         *last_scan = start;
-        let Ok(devs) = crate::input::list_input_devices() else { return };
+        let Ok(devs) = crate::input::list_input_devices() else {
+            return;
+        };
         let scan_duration = start.elapsed();
         if scan_duration > *interval {
             tracing::warn!(
@@ -2083,9 +2161,12 @@ impl EngineInner {
         let lookahead_frames = mixer.limiter.lookahead_frames();
         let lookahead_ms = mixer.limiter.lookahead_ms();
         let total_latency_ms = latency.map_or(0.0, |l| l.as_secs_f64() * 1000.0) + lookahead_ms;
-        self.output_latency_ms.store(total_latency_ms.to_bits(), Ordering::Relaxed);
-        self.voice_muted
-            .store(total_latency_ms > crate::voice::bus::VOICE_LATENCY_LIMIT_MS, Ordering::Relaxed);
+        self.output_latency_ms
+            .store(total_latency_ms.to_bits(), Ordering::Relaxed);
+        self.voice_muted.store(
+            total_latency_ms > crate::voice::bus::VOICE_LATENCY_LIMIT_MS,
+            Ordering::Relaxed,
+        );
 
         let output_just_opened = self.output_needs_fade_in.swap(false, Ordering::SeqCst);
         if output_just_opened {
@@ -2162,10 +2243,15 @@ impl EngineInner {
                 None => {
                     // Session was detached
                     mixer.music.vocal_ramp = None;
-                    if let StarveState::Held { held_pos, held_frames } = mixer.music.starve_state {
+                    if let StarveState::Held {
+                        held_pos,
+                        held_frames,
+                    } = mixer.music.starve_state
+                    {
                         if held_frames > 0 {
                             if let Some(ref outgoing) = mixer.music.current_session {
-                                let held_ms = (held_frames as f64 / out_sample_rate as f64) * 1000.0;
+                                let held_ms =
+                                    (held_frames as f64 / out_sample_rate as f64) * 1000.0;
                                 let pos_ms = held_pos / outgoing.sample_rate as f64 * 1000.0;
                                 tracing::warn!(
                                     "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
@@ -2199,13 +2285,16 @@ impl EngineInner {
                     if actual_gain <= 1e-6 {
                         let old_sess = mixer.music.current_session.take();
                         if let Some(s) = old_sess {
-                            if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s)) {
+                            if let Err(item) =
+                                crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s))
+                            {
                                 mixer.pending_garbage.push(item);
                             }
                         }
                     } else {
                         let outgoing = mixer.music.current_session.as_ref().unwrap();
-                        let vocal_gain = f32::from_bits(outgoing.vocal_gain.load(Ordering::Relaxed));
+                        let vocal_gain =
+                            f32::from_bits(outgoing.vocal_gain.load(Ordering::Relaxed));
                         let mut outgoing_ramp = crate::dsp::Ramp::new(actual_gain);
                         outgoing_ramp.set_target(0.0, ms_to_frames(15.0, out_sample_rate));
                         let source = OutgoingSource {
@@ -2220,7 +2309,9 @@ impl EngineInner {
                         mixer.push_music_transition(source, out_sample_rate);
                         let old_sess = mixer.music.current_session.take();
                         if let Some(s) = old_sess {
-                            if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s)) {
+                            if let Err(item) =
+                                crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s))
+                            {
                                 mixer.pending_garbage.push(item);
                             }
                         }
@@ -2243,25 +2334,35 @@ impl EngineInner {
                         mixer.music.is_fading_out_to_pause = false;
                         if incoming.is_playing.load(Ordering::Relaxed) {
                             mixer.music.transport_ramp = crate::dsp::Ramp::new(0.0);
-                            mixer.music.transport_ramp.set_target(1.0, ms_to_frames(15.0, out_sample_rate));
+                            mixer
+                                .music
+                                .transport_ramp
+                                .set_target(1.0, ms_to_frames(15.0, out_sample_rate));
                         } else {
                             mixer.music.transport_ramp = crate::dsp::Ramp::new(0.0);
                         }
                     } else {
                         // Session switched: check if key change or song switch
-                        let is_key_change = mixer.music.current_session.as_ref().map_or(false, |curr| {
-                            Arc::ptr_eq(&curr.read_pos, &incoming.read_pos)
-                        });
+                        let is_key_change =
+                            mixer.music.current_session.as_ref().map_or(false, |curr| {
+                                Arc::ptr_eq(&curr.read_pos, &incoming.read_pos)
+                            });
                         if is_key_change {
-                            let is_paused = mixer.music.current_session.as_ref().map_or(true, |curr| {
-                                !curr.is_playing.load(Ordering::Relaxed)
-                            }) || mixer.music.is_silent();
+                            let is_paused = mixer
+                                .music
+                                .current_session
+                                .as_ref()
+                                .map_or(true, |curr| !curr.is_playing.load(Ordering::Relaxed))
+                                || mixer.music.is_silent();
 
                             if is_paused {
                                 // When paused, swap without a crossfade; the resume fade-in covers it.
-                                let old_sess = mixer.music.current_session.replace(Arc::clone(&incoming));
+                                let old_sess =
+                                    mixer.music.current_session.replace(Arc::clone(&incoming));
                                 if let Some(s) = old_sess {
-                                    if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s)) {
+                                    if let Err(item) = crate::rt_drop::try_drop(
+                                        crate::rt_drop::Garbage::Session(s),
+                                    ) {
                                         mixer.pending_garbage.push(item);
                                     }
                                 }
@@ -2288,7 +2389,8 @@ impl EngineInner {
                                 };
 
                                 let outgoing = mixer.music.current_session.as_ref().unwrap();
-                                let vocal_gain = f32::from_bits(outgoing.vocal_gain.load(Ordering::Relaxed));
+                                let vocal_gain =
+                                    f32::from_bits(outgoing.vocal_gain.load(Ordering::Relaxed));
                                 let source = OutgoingSource {
                                     session: Some(Arc::clone(outgoing)),
                                     ramp,
@@ -2300,25 +2402,35 @@ impl EngineInner {
                                 };
                                 mixer.push_music_transition(source, out_sample_rate);
 
-                                let old_sess = mixer.music.current_session.replace(Arc::clone(&incoming));
+                                let old_sess =
+                                    mixer.music.current_session.replace(Arc::clone(&incoming));
                                 if let Some(s) = old_sess {
-                                    if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s)) {
+                                    if let Err(item) = crate::rt_drop::try_drop(
+                                        crate::rt_drop::Garbage::Session(s),
+                                    ) {
                                         mixer.pending_garbage.push(item);
                                     }
                                 }
 
                                 let mut crossfade_ramp = crate::dsp::Ramp::new(0.0);
-                                crossfade_ramp.set_target(1.0, ms_to_frames(100.0, out_sample_rate));
+                                crossfade_ramp
+                                    .set_target(1.0, ms_to_frames(100.0, out_sample_rate));
                                 mixer.music.incoming_key_ramp = Some(crossfade_ramp);
                             }
                         } else {
                             // Song switch: outgoing fades out over 15 ms, incoming fades in over 15 ms
                             mixer.music.vocal_ramp = None;
-                            if let StarveState::Held { held_pos, held_frames } = mixer.music.starve_state {
+                            if let StarveState::Held {
+                                held_pos,
+                                held_frames,
+                            } = mixer.music.starve_state
+                            {
                                 if held_frames > 0 {
                                     if let Some(ref outgoing) = mixer.music.current_session {
-                                        let held_ms = (held_frames as f64 / out_sample_rate as f64) * 1000.0;
-                                        let pos_ms = held_pos / outgoing.sample_rate as f64 * 1000.0;
+                                        let held_ms =
+                                            (held_frames as f64 / out_sample_rate as f64) * 1000.0;
+                                        let pos_ms =
+                                            held_pos / outgoing.sample_rate as f64 * 1000.0;
                                         tracing::warn!(
                                             "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
                                             pos_ms,
@@ -2349,7 +2461,8 @@ impl EngineInner {
                             let actual_gain = mixer.music.current_gain() * in_factor;
 
                             let outgoing = mixer.music.current_session.as_ref().unwrap();
-                            let vocal_gain = f32::from_bits(outgoing.vocal_gain.load(Ordering::Relaxed));
+                            let vocal_gain =
+                                f32::from_bits(outgoing.vocal_gain.load(Ordering::Relaxed));
                             let mut outgoing_ramp = crate::dsp::Ramp::new(actual_gain);
                             outgoing_ramp.set_target(0.0, ms_to_frames(15.0, out_sample_rate));
                             let source = OutgoingSource {
@@ -2363,9 +2476,12 @@ impl EngineInner {
                             };
                             mixer.push_music_transition(source, out_sample_rate);
 
-                            let old_sess = mixer.music.current_session.replace(Arc::clone(&incoming));
+                            let old_sess =
+                                mixer.music.current_session.replace(Arc::clone(&incoming));
                             if let Some(s) = old_sess {
-                                if let Err(item) = crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s)) {
+                                if let Err(item) =
+                                    crate::rt_drop::try_drop(crate::rt_drop::Garbage::Session(s))
+                                {
                                     mixer.pending_garbage.push(item);
                                 }
                             }
@@ -2377,7 +2493,10 @@ impl EngineInner {
                             mixer.music.incoming_key_ramp = None;
                             mixer.music.transport_ramp = crate::dsp::Ramp::new(0.0);
                             if incoming.is_playing.load(Ordering::Relaxed) {
-                                mixer.music.transport_ramp.set_target(1.0, ms_to_frames(15.0, out_sample_rate));
+                                mixer
+                                    .music
+                                    .transport_ramp
+                                    .set_target(1.0, ms_to_frames(15.0, out_sample_rate));
                             }
                         }
                     }
@@ -2405,14 +2524,27 @@ impl EngineInner {
             if is_playing {
                 if mixer.music.is_fading_out_to_pause {
                     mixer.music.is_fading_out_to_pause = false;
-                    mixer.music.transport_ramp.set_target(1.0, ms_to_frames(15.0, out_sample_rate));
-                } else if mixer.music.transport_ramp.value() < 1.0 && mixer.music.transport_ramp.target() < 1.0 {
-                    mixer.music.transport_ramp.set_target(1.0, ms_to_frames(15.0, out_sample_rate));
+                    mixer
+                        .music
+                        .transport_ramp
+                        .set_target(1.0, ms_to_frames(15.0, out_sample_rate));
+                } else if mixer.music.transport_ramp.value() < 1.0
+                    && mixer.music.transport_ramp.target() < 1.0
+                {
+                    mixer
+                        .music
+                        .transport_ramp
+                        .set_target(1.0, ms_to_frames(15.0, out_sample_rate));
                 }
-            } else if !mixer.music.is_fading_out_to_pause && mixer.music.transport_ramp.value() > 0.0 {
+            } else if !mixer.music.is_fading_out_to_pause
+                && mixer.music.transport_ramp.value() > 0.0
+            {
                 // Pause requested: fade out over 15 ms, still advancing playhead
                 mixer.music.is_fading_out_to_pause = true;
-                mixer.music.transport_ramp.set_target(0.0, ms_to_frames(15.0, out_sample_rate));
+                mixer
+                    .music
+                    .transport_ramp
+                    .set_target(0.0, ms_to_frames(15.0, out_sample_rate));
             }
         }
 
@@ -2426,9 +2558,18 @@ impl EngineInner {
         if pending >= 0 {
             let target_frame = pending as usize;
             if mixer.music.is_silent() {
-                if let StarveState::Held { held_pos, held_frames } = mixer.music.starve_state {
+                if let StarveState::Held {
+                    held_pos,
+                    held_frames,
+                } = mixer.music.starve_state
+                {
                     if held_frames > 0 {
-                        let song_sr = mixer.music.current_session.as_ref().map(|s| s.sample_rate).unwrap_or(out_sample_rate);
+                        let song_sr = mixer
+                            .music
+                            .current_session
+                            .as_ref()
+                            .map(|s| s.sample_rate)
+                            .unwrap_or(out_sample_rate);
                         let held_ms = (held_frames as f64 / out_sample_rate as f64) * 1000.0;
                         let pos_ms = held_pos / song_sr as f64 * 1000.0;
                         tracing::warn!(
@@ -2453,21 +2594,33 @@ impl EngineInner {
                     SeekState::Idle => {
                         mixer.music.seek_state = SeekState::FadingOut { target_frame };
                         mixer.music.seek_ramp = crate::dsp::Ramp::new(1.0);
-                        mixer.music.seek_ramp.set_target(0.0, ms_to_frames(10.0, out_sample_rate));
+                        mixer
+                            .music
+                            .seek_ramp
+                            .set_target(0.0, ms_to_frames(10.0, out_sample_rate));
                     }
-                    SeekState::FadingOut { target_frame: ref mut tf } => {
+                    SeekState::FadingOut {
+                        target_frame: ref mut tf,
+                    } => {
                         *tf = target_frame;
                     }
                     SeekState::FadingIn => {
                         mixer.music.seek_state = SeekState::FadingOut { target_frame };
                         mixer.music.seek_ramp = crate::dsp::Ramp::new(1.0);
-                        mixer.music.seek_ramp.set_target(0.0, ms_to_frames(10.0, out_sample_rate));
+                        mixer
+                            .music
+                            .seek_ramp
+                            .set_target(0.0, ms_to_frames(10.0, out_sample_rate));
                     }
                 }
             }
         }
 
-        let buffer_start_pos = mixer.music.current_session.as_ref().map(|_| mixer.music.pos);
+        let buffer_start_pos = mixer
+            .music
+            .current_session
+            .as_ref()
+            .map(|_| mixer.music.pos);
 
         // 4. Prepare preview state
         {
@@ -2487,7 +2640,9 @@ impl EngineInner {
             } else {
                 f32::from_bits(self.voice_gain.load(Ordering::Relaxed))
             };
-            mixer.voice.render_block(out_sample_rate, num_frames, voice_target);
+            mixer
+                .voice
+                .render_block(out_sample_rate, num_frames, voice_target);
         }
 
         // 5. Prepare SFX state
@@ -2518,8 +2673,12 @@ impl EngineInner {
             let end = mixer.music.current_session.as_ref().and_then(|s| {
                 let link = s.live.as_ref()?;
                 let pos = mixer.music.pos.max(0.0) as usize;
-                let covered = link.stems.coverage.range_covered(pos, pos + s.sample_rate as usize * LIVE_WAIT_AHEAD_S);
-                let timed_out = waited_frames as f64 >= LIVE_WAIT_TIMEOUT_S * out_sample_rate as f64;
+                let covered = link
+                    .stems
+                    .coverage
+                    .range_covered(pos, pos + s.sample_rate as usize * LIVE_WAIT_AHEAD_S);
+                let timed_out =
+                    waited_frames as f64 >= LIVE_WAIT_TIMEOUT_S * out_sample_rate as f64;
                 if covered {
                     Some((pos, waited_frames, false))
                 } else if timed_out {
@@ -2529,16 +2688,31 @@ impl EngineInner {
                 }
             });
             // No live link any more (the session was replaced): nothing to wait for.
-            let orphaned = mixer.music.current_session.as_ref().is_none_or(|s| s.live.is_none());
+            let orphaned = mixer
+                .music
+                .current_session
+                .as_ref()
+                .is_none_or(|s| s.live.is_none());
             if orphaned {
                 mixer.music.live_wait = false;
             } else if let Some((pos, waited, timed_out)) = end {
                 mixer.music.live_wait = false;
                 mixer.music.just_waited = true;
-                if let Some(link) = mixer.music.current_session.as_ref().and_then(|s| s.live.as_ref()) {
+                if let Some(link) = mixer
+                    .music
+                    .current_session
+                    .as_ref()
+                    .and_then(|s| s.live.as_ref())
+                {
                     link.stems.waiting.store(false, Ordering::Release);
                 }
-                let pos_ms = pos as f64 / mixer.music.current_session.as_ref().map_or(1.0, |s| s.sample_rate as f64) * 1000.0;
+                let pos_ms = pos as f64
+                    / mixer
+                        .music
+                        .current_session
+                        .as_ref()
+                        .map_or(1.0, |s| s.sample_rate as f64)
+                    * 1000.0;
                 let waited_ms = waited as f64 / out_sample_rate as f64 * 1000.0;
                 if timed_out {
                     tracing::warn!("Live stems: the split did not reach {pos_ms:.1} ms in {waited_ms:.0} ms; playing the full mix");
@@ -2551,13 +2725,17 @@ impl EngineInner {
         let live_switch = mixer.music.current_session.as_ref().and_then(|s| {
             let link = s.live.as_ref()?;
             if !s.is_playing.load(Ordering::Relaxed) {
-                link.stems.playhead_frame.store(PLAYHEAD_NOT_PLAYING, Ordering::Release);
+                link.stems
+                    .playhead_frame
+                    .store(PLAYHEAD_NOT_PLAYING, Ordering::Release);
                 return None;
             }
             let pos = mixer.music.pos.max(0.0) as usize;
             link.stems.playhead_frame.store(pos, Ordering::Release);
-            let want_mix = live_should_play_mix(link.on_mix, pos, &link.stems.coverage, s.sample_rate);
-            (want_mix != link.on_mix && !mixer.music.live_wait).then(|| (Arc::clone(s), want_mix, pos))
+            let want_mix =
+                live_should_play_mix(link.on_mix, pos, &link.stems.coverage, s.sample_rate);
+            (want_mix != link.on_mix && !mixer.music.live_wait)
+                .then(|| (Arc::clone(s), want_mix, pos))
         });
 
         if let Some((s, want_mix, pos)) = live_switch {
@@ -2571,12 +2749,19 @@ impl EngineInner {
                 let next = Arc::new(s.with_live_source(
                     backing,
                     vocals,
-                    Some(LiveLink { stems, on_mix: want_mix }),
+                    Some(LiveLink {
+                        stems,
+                        on_mix: want_mix,
+                    }),
                 ));
                 let pos_ms = (pos as f64 / s.sample_rate as f64) * 1000.0;
                 tracing::info!(
                     "Live stems: now playing the {} at {:.1} ms",
-                    if want_mix { "full mix (stems not split there yet)" } else { "stems" },
+                    if want_mix {
+                        "full mix (stems not split there yet)"
+                    } else {
+                        "stems"
+                    },
                     pos_ms
                 );
                 let seeked = std::mem::take(&mut mixer.music.live_seeked);
@@ -2629,7 +2814,10 @@ impl EngineInner {
         let cur_locks = cur_session_arc.as_ref().map(|s| {
             let b_lock = s.backing.samples.read();
             let b_frames = s.backing.decoded_frames.load(Ordering::Relaxed);
-            let v_guard = s.vocals.as_ref().map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
+            let v_guard = s
+                .vocals
+                .as_ref()
+                .map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
             let step = s.sample_rate as f64 / out_sample_rate as f64;
             (b_lock, b_frames, v_guard, step)
         });
@@ -2638,13 +2826,22 @@ impl EngineInner {
         // `transitions`: a Vec here allocated on every buffer of a crossfade.
         debug_assert!(mixer.music.transitions.len() <= MAX_OUTGOING);
         let outgoing_sessions: [Option<Arc<SongSession>>; MAX_OUTGOING] =
-            std::array::from_fn(|i| mixer.music.transitions.get(i).and_then(|t| t.session.clone()));
+            std::array::from_fn(|i| {
+                mixer
+                    .music
+                    .transitions
+                    .get(i)
+                    .and_then(|t| t.session.clone())
+            });
 
         let outgoing_locks: [Option<_>; MAX_OUTGOING] = std::array::from_fn(|i| {
             outgoing_sessions[i].as_ref().map(|s| {
                 let b_lock = s.backing.samples.read();
                 let b_frames = s.backing.decoded_frames.load(Ordering::Relaxed);
-                let v_guard = s.vocals.as_ref().map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
+                let v_guard = s
+                    .vocals
+                    .as_ref()
+                    .map(|v| (v.samples.read(), v.decoded_frames.load(Ordering::Relaxed)));
                 let step = s.sample_rate as f64 / out_sample_rate as f64;
                 (b_lock, b_frames, v_guard, step)
             })
@@ -2659,7 +2856,10 @@ impl EngineInner {
         for i in 0..num_frames {
             // --- A. Music Bus ---
             let t_gain = mixer.music.transport_ramp.next();
-            if mixer.music.is_fading_out_to_pause && mixer.music.transport_ramp.is_settled() && t_gain == 0.0 {
+            if mixer.music.is_fading_out_to_pause
+                && mixer.music.transport_ramp.is_settled()
+                && t_gain == 0.0
+            {
                 mixer.music.is_fading_out_to_pause = false;
             }
 
@@ -2668,10 +2868,18 @@ impl EngineInner {
                 SeekState::FadingOut { target_frame } => {
                     let g = mixer.music.seek_ramp.next();
                     if mixer.music.seek_ramp.is_settled() && g == 0.0 {
-                        if let StarveState::Held { held_pos, held_frames } = mixer.music.starve_state {
+                        if let StarveState::Held {
+                            held_pos,
+                            held_frames,
+                        } = mixer.music.starve_state
+                        {
                             if held_frames > 0 {
-                                let song_sr = cur_session_arc.as_ref().map(|s| s.sample_rate).unwrap_or(out_sample_rate);
-                                let held_ms = (held_frames as f64 / out_sample_rate as f64) * 1000.0;
+                                let song_sr = cur_session_arc
+                                    .as_ref()
+                                    .map(|s| s.sample_rate)
+                                    .unwrap_or(out_sample_rate);
+                                let held_ms =
+                                    (held_frames as f64 / out_sample_rate as f64) * 1000.0;
                                 let pos_ms = held_pos / song_sr as f64 * 1000.0;
                                 tracing::warn!(
                                     "Audio playback stall at {:.1} ms: decoder underrun held for {:.1} ms",
@@ -2688,7 +2896,10 @@ impl EngineInner {
                         if let Some(ref s) = mixer.music.current_session {
                             s.pending_seek.store(-1, Ordering::Release);
                         }
-                        mixer.music.seek_ramp.set_target(1.0, ms_to_frames(10.0, out_sample_rate));
+                        mixer
+                            .music
+                            .seek_ramp
+                            .set_target(1.0, ms_to_frames(10.0, out_sample_rate));
                         mixer.music.seek_state = SeekState::FadingIn;
                         mixer.music.start_live_wait(target_frame);
                     }
@@ -2713,7 +2924,10 @@ impl EngineInner {
                 let b_decoded = s.backing.decoded_frames.load(Ordering::Relaxed) as f64;
 
                 let (v_finished, v_decoded) = match s.vocals {
-                    Some(ref v) => (s.live.is_some() || v.is_finished.load(Ordering::Relaxed), v.decoded_frames.load(Ordering::Relaxed) as f64),
+                    Some(ref v) => (
+                        s.live.is_some() || v.is_finished.load(Ordering::Relaxed),
+                        v.decoded_frames.load(Ordering::Relaxed) as f64,
+                    ),
                     None => (true, f64::MAX),
                 };
 
@@ -2726,15 +2940,24 @@ impl EngineInner {
 
                 match mixer.music.starve_state {
                     StarveState::Idle => {
-                        if is_starved && (s.is_playing.load(Ordering::Relaxed) || mixer.music.transport_ramp.value() > 0.0) {
-                            mixer.music.starve_ramp.set_target(0.0, ms_to_frames(10.0, out_sample_rate));
+                        if is_starved
+                            && (s.is_playing.load(Ordering::Relaxed)
+                                || mixer.music.transport_ramp.value() > 0.0)
+                        {
+                            mixer
+                                .music
+                                .starve_ramp
+                                .set_target(0.0, ms_to_frames(10.0, out_sample_rate));
                             mixer.music.starve_state = StarveState::FadingOut;
                         }
                         mixer.music.starve_ramp.next()
                     }
                     StarveState::FadingOut => {
                         if can_resume {
-                            mixer.music.starve_ramp.set_target(1.0, ms_to_frames(10.0, out_sample_rate));
+                            mixer
+                                .music
+                                .starve_ramp
+                                .set_target(1.0, ms_to_frames(10.0, out_sample_rate));
                             mixer.music.starve_state = StarveState::FadingIn;
                             mixer.music.starve_ramp.next()
                         } else {
@@ -2748,7 +2971,10 @@ impl EngineInner {
                             g
                         }
                     }
-                    StarveState::Held { held_pos, ref mut held_frames } => {
+                    StarveState::Held {
+                        held_pos,
+                        ref mut held_frames,
+                    } => {
                         if can_resume {
                             let held_ms = (*held_frames as f64 / out_sample_rate as f64) * 1000.0;
                             let pos_ms = held_pos / song_sr as f64 * 1000.0;
@@ -2759,7 +2985,10 @@ impl EngineInner {
                                     held_ms
                                 );
                             }
-                            mixer.music.starve_ramp.set_target(1.0, ms_to_frames(10.0, out_sample_rate));
+                            mixer
+                                .music
+                                .starve_ramp
+                                .set_target(1.0, ms_to_frames(10.0, out_sample_rate));
                             mixer.music.starve_state = StarveState::FadingIn;
                             mixer.music.starve_ramp.next()
                         } else {
@@ -2770,9 +2999,14 @@ impl EngineInner {
                     }
                     StarveState::FadingIn => {
                         if is_starved {
-                            mixer.music.starve_ramp.set_target(0.0, ms_to_frames(10.0, out_sample_rate));
+                            mixer
+                                .music
+                                .starve_ramp
+                                .set_target(0.0, ms_to_frames(10.0, out_sample_rate));
                             mixer.music.starve_state = StarveState::FadingOut;
-                        } else if mixer.music.starve_ramp.is_settled() && mixer.music.starve_ramp.value() == 1.0 {
+                        } else if mixer.music.starve_ramp.is_settled()
+                            && mixer.music.starve_ramp.value() == 1.0
+                        {
                             mixer.music.starve_state = StarveState::Idle;
                         }
                         mixer.music.starve_ramp.next()
@@ -2783,11 +3017,17 @@ impl EngineInner {
             };
 
             let cur_music_gain = mixer.music_ramp.as_mut().unwrap().next();
-            let cur_vocal_gain = mixer.music.vocal_ramp.as_mut().map(|r| r.next()).unwrap_or(1.0);
+            let cur_vocal_gain = mixer
+                .music
+                .vocal_ramp
+                .as_mut()
+                .map(|r| r.next())
+                .unwrap_or(1.0);
 
             let is_held = matches!(mixer.music.starve_state, StarveState::Held { .. });
             let cur_pos = mixer.music.pos;
-            let (cur_l, cur_r) = if let Some((ref b_lock, b_frames, ref v_guard, step)) = cur_locks {
+            let (cur_l, cur_r) = if let Some((ref b_lock, b_frames, ref v_guard, step)) = cur_locks
+            {
                 let v_info = v_guard.as_ref().map(|(vl, vf)| (&**vl as &[f32], *vf));
                 let idx0 = cur_pos.floor() as usize;
                 let frame = if is_held {
@@ -2842,7 +3082,8 @@ impl EngineInner {
                         OutgoingPosition::FollowsPlayhead => cur_pos,
                         OutgoingPosition::Independent(pos) => pos,
                     };
-                    let (raw_l, raw_r) = sample_stream_locked(b_lock, b_frames, v_info, v_gain, out_pos);
+                    let (raw_l, raw_r) =
+                        sample_stream_locked(b_lock, b_frames, v_info, v_gain, out_pos);
                     if let OutgoingPosition::Independent(ref mut pos) = trans.position {
                         *pos += step;
                     }
@@ -2861,12 +3102,22 @@ impl EngineInner {
             // --- B. Preview Bus ---
             let cur_preview_gain = mixer.preview_ramp.as_mut().unwrap().next();
             // Previews are music too: the music volume turns them down along with songs.
-            let prev_l = mixer.preview_buf[i * 2] * cur_preview_gain * cur_music_gain * crate::dsp::MUSIC_HEADROOM;
-            let prev_r = mixer.preview_buf[i * 2 + 1] * cur_preview_gain * cur_music_gain * crate::dsp::MUSIC_HEADROOM;
+            let prev_l = mixer.preview_buf[i * 2]
+                * cur_preview_gain
+                * cur_music_gain
+                * crate::dsp::MUSIC_HEADROOM;
+            let prev_r = mixer.preview_buf[i * 2 + 1]
+                * cur_preview_gain
+                * cur_music_gain
+                * crate::dsp::MUSIC_HEADROOM;
 
             // --- C. SFX Bus ---
             let cur_sfx_gain = mixer.sfx_ramp.as_mut().unwrap().next();
-            let (sfx_raw_l, sfx_raw_r) = if cur_sfx_gain <= 0.0 { (0.0, 0.0) } else { sfx_guard.render_frame() };
+            let (sfx_raw_l, sfx_raw_r) = if cur_sfx_gain <= 0.0 {
+                (0.0, 0.0)
+            } else {
+                sfx_guard.render_frame()
+            };
             let sfx_l = sfx_raw_l * cur_sfx_gain;
             let sfx_r = sfx_raw_r * cur_sfx_gain;
 
@@ -2919,9 +3170,10 @@ impl EngineInner {
             }
 
             // Non-finite samples become silence before the limiter.
-            let (out_l, out_r) = mixer
-                .limiter
-                .process_frame(crate::dsp::finite_or_zero(mix_l), crate::dsp::finite_or_zero(mix_r));
+            let (out_l, out_r) = mixer.limiter.process_frame(
+                crate::dsp::finite_or_zero(mix_l),
+                crate::dsp::finite_or_zero(mix_r),
+            );
             data[i * 2] = out_l;
             data[i * 2 + 1] = out_r;
         }
@@ -2956,7 +3208,9 @@ impl EngineInner {
             *session.read_pos.lock() = mixer.music.pos;
             let pending = session.pending_seek.load(Ordering::Acquire);
             if pending < 0 && mixer.music.seek_state == SeekState::Idle {
-                session.current_frame.store(mixer.music.pos.round() as usize, Ordering::Relaxed);
+                session
+                    .current_frame
+                    .store(mixer.music.pos.round() as usize, Ordering::Relaxed);
             }
             if let Some(start) = buffer_start_pos {
                 *session.heard.lock() = HeardAnchor {
@@ -2975,7 +3229,9 @@ impl EngineInner {
 
 /// True when the app runs muted: `ENCORE_MUTE=1`, `--mute` or `--no-audio`.
 pub fn muted_by_environment() -> bool {
-    std::env::var("ENCORE_MUTE").map(|v| v == "1" || v == "true").unwrap_or(false)
+    std::env::var("ENCORE_MUTE")
+        .map(|v| v == "1" || v == "true")
+        .unwrap_or(false)
         || std::env::args().any(|a| a == "--no-audio" || a == "--mute")
 }
 
@@ -2993,7 +3249,9 @@ impl NullOutput {
     fn start(inner: Arc<EngineInner>) -> Self {
         let running = Arc::new(AtomicBool::new(true));
         let keep_going = Arc::clone(&running);
-        inner.output_sample_rate.store(NULL_OUTPUT_RATE, Ordering::Relaxed);
+        inner
+            .output_sample_rate
+            .store(NULL_OUTPUT_RATE, Ordering::Relaxed);
         inner.reload_ui_sounds_for_rate(NULL_OUTPUT_RATE);
         let thread = std::thread::Builder::new()
             .name("null-audio-output".to_string())
@@ -3098,12 +3356,19 @@ impl AudioEngine {
         // Muted (tests, the harness, --mute): open no output device at all. Opening and closing one
         // is audible on its own on many devices (Bluetooth, HDMI, USB DACs), even when it is fed
         // silence. A timer thread renders instead, so the playback clock still runs.
-        let default_device = if is_muted { None } else { cpal::default_host().default_output_device() };
+        let default_device = if is_muted {
+            None
+        } else {
+            cpal::default_host().default_output_device()
+        };
         let (initial_device_id, initial_device_name, output_sample_rate) = if is_muted {
             (None, Some(NULL_OUTPUT_NAME.to_string()), NULL_OUTPUT_RATE)
         } else if let Some(ref dev) = default_device {
             let id = dev.id().ok().map(|i| i.to_string());
-            let name = dev.description().map(|d| d.name().to_string()).unwrap_or_else(|_| dev.to_string());
+            let name = dev
+                .description()
+                .map(|d| d.name().to_string())
+                .unwrap_or_else(|_| dev.to_string());
             let rate = dev
                 .default_output_config()
                 .map(|c| c.sample_rate())
@@ -3176,9 +3441,15 @@ impl AudioEngine {
                         }
                         inner_worker.report_output_state(want);
                     }
-                    inner_worker.scan_input_devices(&mut last_input_scan, &mut last_input_sig, &mut input_scan_interval);
+                    inner_worker.scan_input_devices(
+                        &mut last_input_scan,
+                        &mut last_input_sig,
+                        &mut input_scan_interval,
+                    );
                     let mut guard = inner_worker.worker_wake_mutex.lock();
-                    inner_worker.worker_wake.wait_for(&mut guard, std::time::Duration::from_millis(500));
+                    inner_worker
+                        .worker_wake
+                        .wait_for(&mut guard, std::time::Duration::from_millis(500));
                     continue;
                 }
 
@@ -3188,7 +3459,10 @@ impl AudioEngine {
                 } else {
                     host.default_output_device()
                 };
-                let def_dev_id = def_dev_opt.as_ref().and_then(|d| d.id().ok()).map(|i| i.to_string());
+                let def_dev_id = def_dev_opt
+                    .as_ref()
+                    .and_then(|d| d.id().ok())
+                    .map(|i| i.to_string());
 
                 let cur_id = inner_worker.current_device_id.lock().clone();
                 let need_reopen = inner_worker.need_reopen.swap(false, Ordering::SeqCst);
@@ -3202,24 +3476,43 @@ impl AudioEngine {
                     let mut opened = false;
                     if let Some(dev) = def_dev_opt {
                         let dev_id_str = dev.id().ok().map(|i| i.to_string());
-                        let dev_name = dev.description().map(|d| d.name().to_string()).unwrap_or_else(|_| dev.to_string());
+                        let dev_name = dev
+                            .description()
+                            .map(|d| d.name().to_string())
+                            .unwrap_or_else(|_| dev.to_string());
 
                         let config_res = dev.default_output_config();
                         if let Ok(def_cfg) = config_res {
                             let sample_rate = def_cfg.sample_rate();
-                            inner_worker.output_sample_rate.store(sample_rate, Ordering::Relaxed);
+                            inner_worker
+                                .output_sample_rate
+                                .store(sample_rate, Ordering::Relaxed);
                             inner_worker.reload_ui_sounds_for_rate(sample_rate);
 
-                            inner_worker.output_needs_fade_in.store(true, Ordering::SeqCst);
-                            let stream_res =
-                                build_output_stream(&dev, &inner_worker, sample_rate, def_cfg.buffer_size());
+                            inner_worker
+                                .output_needs_fade_in
+                                .store(true, Ordering::SeqCst);
+                            let stream_res = build_output_stream(
+                                &dev,
+                                &inner_worker,
+                                sample_rate,
+                                def_cfg.buffer_size(),
+                            );
 
                             match stream_res {
                                 Ok(stream) => {
                                     if let Err(e) = stream.play() {
-                                        tracing::warn!("Failed to play output stream on {:?}: {}", dev_name, e);
+                                        tracing::warn!(
+                                            "Failed to play output stream on {:?}: {}",
+                                            dev_name,
+                                            e
+                                        );
                                     } else {
-                                        tracing::info!("AudioEngine output stream active on '{}' ({} Hz)", dev_name, sample_rate);
+                                        tracing::info!(
+                                            "AudioEngine output stream active on '{}' ({} Hz)",
+                                            dev_name,
+                                            sample_rate
+                                        );
                                         current_stream = Some(stream);
                                         *inner_worker.current_device_id.lock() = dev_id_str;
                                         *inner_worker.current_device_name.lock() = Some(dev_name);
@@ -3227,7 +3520,11 @@ impl AudioEngine {
                                     }
                                 }
                                 Err(e) => {
-                                    tracing::warn!("Failed to build output stream on {:?}: {}", dev_name, e);
+                                    tracing::warn!(
+                                        "Failed to build output stream on {:?}: {}",
+                                        dev_name,
+                                        e
+                                    );
                                 }
                             }
                         }
@@ -3240,11 +3537,17 @@ impl AudioEngine {
                     inner_worker.report_output_state(opened);
                 }
 
-                inner_worker.scan_input_devices(&mut last_input_scan, &mut last_input_sig, &mut input_scan_interval);
+                inner_worker.scan_input_devices(
+                    &mut last_input_scan,
+                    &mut last_input_sig,
+                    &mut input_scan_interval,
+                );
 
                 {
                     let mut guard = inner_worker.worker_wake_mutex.lock();
-                    inner_worker.worker_wake.wait_for(&mut guard, std::time::Duration::from_millis(500));
+                    inner_worker
+                        .worker_wake
+                        .wait_for(&mut guard, std::time::Duration::from_millis(500));
                 }
             }
             if let Some(n) = null_output.take() {
@@ -3266,7 +3569,9 @@ impl AudioEngine {
     }
 
     pub fn simulate_output_loss(&self, simulated: bool) {
-        self.inner.output_loss_simulated.store(simulated, Ordering::SeqCst);
+        self.inner
+            .output_loss_simulated
+            .store(simulated, Ordering::SeqCst);
         self.inner.need_reopen.store(true, Ordering::SeqCst);
         self.inner.worker_wake.notify_all();
 
@@ -3312,10 +3617,20 @@ impl AudioEngine {
     /// Builds the slot (`DriftResampler`) outside `mixer_state`'s lock and drops any replaced ring
     /// after releasing the lock so the audio callback is never stalled. Returns the slot index, or
     /// `None` when all eight are in use.
-    pub fn attach_voice(&self, ring: Arc<VoiceRing>, mic_sample_rate: u32, target_fill: usize) -> Option<usize> {
+    pub fn attach_voice(
+        &self,
+        ring: Arc<VoiceRing>,
+        mic_sample_rate: u32,
+        target_fill: usize,
+    ) -> Option<usize> {
         let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
         let prepared = VoiceBus::prepare_slot(ring, mic_sample_rate, target_fill, out_rate);
-        let res = self.inner.mixer_state.lock().voice.attach_prepared(prepared);
+        let res = self
+            .inner
+            .mixer_state
+            .lock()
+            .voice
+            .attach_prepared(prepared);
         match res {
             Ok((slot, old_ring)) => {
                 drop(old_ring);
@@ -3336,7 +3651,9 @@ impl AudioEngine {
 
     /// Sets the voice bus gain (the voice volume, already tapered to a gain).
     pub fn set_voice_gain(&self, gain: f32) {
-        self.inner.voice_gain.store(gain.max(0.0).to_bits(), Ordering::Relaxed);
+        self.inner
+            .voice_gain
+            .store(gain.max(0.0).to_bits(), Ordering::Relaxed);
     }
 
     pub fn voice_gain(&self) -> f32 {
@@ -3369,7 +3686,11 @@ impl AudioEngine {
     }
 
     pub fn song_position_ms(&self) -> Option<f64> {
-        self.inner.song_session.lock().as_ref().map(|s| s.get_position_ms())
+        self.inner
+            .song_session
+            .lock()
+            .as_ref()
+            .map(|s| s.get_position_ms())
     }
 
     /// Starts within milliseconds for a preview in the original key with no vocals, which streams
@@ -3407,25 +3728,35 @@ impl AudioEngine {
         // otherwise both are decoded whole, which takes seconds for a long song.
         if existing_source.is_none() && key == 0 {
             let cancel = Arc::new(AtomicBool::new(false));
-            let streams = open_preview_stream(&audio_path, start_ms, Arc::clone(&cancel)).and_then(|(backing, start_frame)| {
-                let vocals = match vocals_path.as_ref() {
-                    None => None,
-                    Some(vp) => {
-                        let (v, v_start) = open_preview_stream(vp, start_ms, Arc::clone(&cancel))?;
-                        if v.sample_rate != backing.sample_rate || v_start != start_frame {
-                            anyhow::bail!("the vocal stem doesn't line up with the backing");
+            let streams = open_preview_stream(&audio_path, start_ms, Arc::clone(&cancel)).and_then(
+                |(backing, start_frame)| {
+                    let vocals = match vocals_path.as_ref() {
+                        None => None,
+                        Some(vp) => {
+                            let (v, v_start) =
+                                open_preview_stream(vp, start_ms, Arc::clone(&cancel))?;
+                            if v.sample_rate != backing.sample_rate || v_start != start_frame {
+                                anyhow::bail!("the vocal stem doesn't line up with the backing");
+                            }
+                            Some(v)
                         }
-                        Some(v)
-                    }
-                };
-                Ok((backing, vocals, start_frame))
-            });
+                    };
+                    Ok((backing, vocals, start_frame))
+                },
+            );
             match streams {
                 Ok((backing, vocals, start_frame)) => {
                     let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
                     let gain = vocal_volume.unwrap_or(1.0).clamp(0.0, 1.0);
                     let vocal_gain = Arc::new(AtomicU32::new(gain.to_bits()));
-                    let slot = PreviewSlot::streaming(backing, vocals, start_frame, cancel, out_rate, Arc::clone(&vocal_gain));
+                    let slot = PreviewSlot::streaming(
+                        backing,
+                        vocals,
+                        start_frame,
+                        cancel,
+                        out_rate,
+                        Arc::clone(&vocal_gain),
+                    );
                     let mut state = self.inner.preview_state.lock();
                     if self.inner.preview_generation.load(Ordering::SeqCst) == generation {
                         state.vocal_gain = vocal_gain;
@@ -3461,7 +3792,13 @@ impl AudioEngine {
         let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
         let gain = vocal_volume.unwrap_or(1.0).clamp(0.0, 1.0);
         let vocal_gain = Arc::new(AtomicU32::new(gain.to_bits()));
-        let slot = PreviewState::build_slot(&source, start_ms, key_shift, Arc::clone(&vocal_gain), out_rate);
+        let slot = PreviewState::build_slot(
+            &source,
+            start_ms,
+            key_shift,
+            Arc::clone(&vocal_gain),
+            out_rate,
+        );
 
         let mut state = self.inner.preview_state.lock();
         if self.inner.preview_generation.load(Ordering::SeqCst) == generation {
@@ -3476,14 +3813,24 @@ impl AudioEngine {
 
     pub fn preview_set_key(&self, key_shift: i32) -> Result<()> {
         if !(-6..=6).contains(&key_shift) {
-            anyhow::bail!("key_shift must be between -6 and +6 semitones, got {}", key_shift);
+            anyhow::bail!(
+                "key_shift must be between -6 and +6 semitones, got {}",
+                key_shift
+            );
         }
 
         // A streaming preview has only decoded from its start, and retuning needs the whole song.
         let stream_path = {
             let state = self.inner.preview_state.lock();
-            let same_key = state.current.as_ref().is_some_and(|c| c.key_shift == key_shift);
-            state.stream_path.clone().filter(|_| !same_key).map(|p| (p, state.stream_vocals_path.clone()))
+            let same_key = state
+                .current
+                .as_ref()
+                .is_some_and(|c| c.key_shift == key_shift);
+            state
+                .stream_path
+                .clone()
+                .filter(|_| !same_key)
+                .map(|p| (p, state.stream_vocals_path.clone()))
         };
         if let Some((path, vocals)) = stream_path {
             let source = Arc::new(decode_preview_source(path.clone(), vocals)?);
@@ -3556,7 +3903,8 @@ impl AudioEngine {
         if slot.sample_rate == 0 {
             return None;
         }
-        let written = (slot.source_start_frame as f64 + slot.read_pos) / slot.sample_rate as f64 * 1000.0;
+        let written =
+            (slot.source_start_frame as f64 + slot.read_pos) / slot.sample_rate as f64 * 1000.0;
         let latency = f64::from_bits(self.inner.output_latency_ms.load(Ordering::Relaxed));
         let start = slot.source_start_frame as f64 / slot.sample_rate as f64 * 1000.0;
         Some((written - latency).max(start))
@@ -3601,12 +3949,16 @@ impl AudioEngine {
 
     pub fn set_ui_sound_config(&self, volume: Option<f32>) {
         if let Some(vol) = volume {
-            self.inner.sfx_gain.store(vol.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+            self.inner
+                .sfx_gain
+                .store(vol.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
         }
     }
 
     pub fn set_master_gain(&self, gain: f32) {
-        self.inner.master_gain.store(gain.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
+        self.inner
+            .master_gain
+            .store(gain.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
     }
 
     pub fn master_gain(&self) -> f32 {
@@ -3614,7 +3966,9 @@ impl AudioEngine {
     }
 
     pub fn set_music_gain(&self, gain: f32) {
-        self.inner.music_gain.store(gain.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+        self.inner
+            .music_gain
+            .store(gain.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
     }
 
     pub fn music_gain(&self) -> f32 {
@@ -3626,7 +3980,11 @@ impl AudioEngine {
         // so holding preview/sfx while waiting for it would deadlock against the callback.
         let (live_slots, level_rms, level_dbfs) = {
             let mixer = self.inner.mixer_state.lock();
-            (mixer.voice.live_slots(), mixer.voice.level_rms(), mixer.voice.level_dbfs())
+            (
+                mixer.voice.live_slots(),
+                mixer.voice.level_rms(),
+                mixer.voice.level_dbfs(),
+            )
         };
         let mut active_sources = Vec::new();
 
@@ -3716,26 +4074,49 @@ mod tests {
             let buf = buffers.get(kind);
             assert!(buf.is_some(), "UI sound {:?} must be loaded", kind);
             let samples = buf.unwrap();
-            assert!(!samples.is_empty(), "UI sound {:?} samples must not be empty", kind);
+            assert!(
+                !samples.is_empty(),
+                "UI sound {:?} samples must not be empty",
+                kind
+            );
         }
     }
 
     #[test]
     fn test_ui_sounds_follow_output_rate_change() {
         let engine = AudioEngine::new_offline(48000, None);
-        let len_48k = engine.inner.ui_sounds.read().get(UiSoundKind::Confirm).unwrap().len();
+        let len_48k = engine
+            .inner
+            .ui_sounds
+            .read()
+            .get(UiSoundKind::Confirm)
+            .unwrap()
+            .len();
 
         engine.inner.reload_ui_sounds_for_rate(44100);
-        let len_44k = engine.inner.ui_sounds.read().get(UiSoundKind::Confirm).unwrap().len();
+        let len_44k = engine
+            .inner
+            .ui_sounds
+            .read()
+            .get(UiSoundKind::Confirm)
+            .unwrap()
+            .len();
 
         // Same duration at the new rate: length scales with 44.1 / 48
         let expected = len_48k as f64 * 44100.0 / 48000.0;
-        assert!((len_44k as f64 - expected).abs() <= 4.0, "48k: {}, 44.1k: {}, expected ~{}", len_48k, len_44k, expected);
+        assert!(
+            (len_44k as f64 - expected).abs() <= 4.0,
+            "48k: {}, 44.1k: {}, expected ~{}",
+            len_48k,
+            len_44k,
+            expected
+        );
     }
 
     #[test]
     fn test_ui_sound_override_and_fallback() {
-        let temp_dir = std::env::temp_dir().join(format!("encore_test_sound_override_{}", std::process::id()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("encore_test_sound_override_{}", std::process::id()));
         let sfx_dir = temp_dir.join("ui-sounds");
         std::fs::create_dir_all(&sfx_dir).unwrap();
 
@@ -3766,7 +4147,11 @@ mod tests {
         // Load with override present
         let buffers = UiSoundBuffers::load(48000, Some(&temp_dir));
         let confirm_buf = buffers.get(UiSoundKind::Confirm).unwrap();
-        assert_eq!(confirm_buf.len(), 200, "Should load custom confirm.wav override (200 samples)");
+        assert_eq!(
+            confirm_buf.len(),
+            200,
+            "Should load custom confirm.wav override (200 samples)"
+        );
 
         // Delete override file
         std::fs::remove_file(&custom_file).unwrap();
@@ -3774,14 +4159,19 @@ mod tests {
         // Reload: should fall back to default embedded sound
         let buffers_fallback = UiSoundBuffers::load(48000, Some(&temp_dir));
         let fallback_buf = buffers_fallback.get(UiSoundKind::Confirm).unwrap();
-        assert_ne!(fallback_buf.len(), 200, "Should fall back to default confirm.wav");
+        assert_ne!(
+            fallback_buf.len(),
+            200,
+            "Should fall back to default confirm.wav"
+        );
 
         let _ = std::fs::remove_dir_all(temp_dir);
     }
 
     #[test]
     fn test_every_ui_sound_buffer_first_and_last_sample_is_zero() {
-        let temp_dir = std::env::temp_dir().join(format!("encore_test_sound_fade_{}", std::process::id()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("encore_test_sound_fade_{}", std::process::id()));
         let sfx_dir = temp_dir.join("ui-sounds");
         std::fs::create_dir_all(&sfx_dir).unwrap();
 
@@ -3825,17 +4215,43 @@ mod tests {
             assert!(!buf.is_empty(), "buffer for {:?} should not be empty", kind);
             assert_eq!(buf[0], 0.0, "embedded {:?} first sample must be 0", kind);
             assert_eq!(buf[1], 0.0, "embedded {:?} second sample must be 0", kind);
-            assert_eq!(buf[buf.len() - 2], 0.0, "embedded {:?} second-to-last sample must be 0", kind);
-            assert_eq!(buf[buf.len() - 1], 0.0, "embedded {:?} last sample must be 0", kind);
+            assert_eq!(
+                buf[buf.len() - 2],
+                0.0,
+                "embedded {:?} second-to-last sample must be 0",
+                kind
+            );
+            assert_eq!(
+                buf[buf.len() - 1],
+                0.0,
+                "embedded {:?} last sample must be 0",
+                kind
+            );
         }
 
         // Check override sound: custom confirm override must have first and last sample equal to 0.0
-        let override_buf = buffers_with_override.get(UiSoundKind::Confirm).expect("override sound loaded");
+        let override_buf = buffers_with_override
+            .get(UiSoundKind::Confirm)
+            .expect("override sound loaded");
         assert_eq!(override_buf.len(), 300);
-        assert_eq!(override_buf[0], 0.0, "override confirm first sample must be 0");
-        assert_eq!(override_buf[1], 0.0, "override confirm second sample must be 0");
-        assert_eq!(override_buf[override_buf.len() - 2], 0.0, "override confirm second-to-last sample must be 0");
-        assert_eq!(override_buf[override_buf.len() - 1], 0.0, "override confirm last sample must be 0");
+        assert_eq!(
+            override_buf[0], 0.0,
+            "override confirm first sample must be 0"
+        );
+        assert_eq!(
+            override_buf[1], 0.0,
+            "override confirm second sample must be 0"
+        );
+        assert_eq!(
+            override_buf[override_buf.len() - 2],
+            0.0,
+            "override confirm second-to-last sample must be 0"
+        );
+        assert_eq!(
+            override_buf[override_buf.len() - 1],
+            0.0,
+            "override confirm last sample must be 0"
+        );
 
         let _ = std::fs::remove_dir_all(temp_dir);
     }
@@ -3857,7 +4273,9 @@ mod tests {
             for ch in 0..2 {
                 let channel_samples: Vec<f32> = buf.iter().skip(ch).step_by(2).copied().collect();
                 for n in 2..channel_samples.len() {
-                    let d = (channel_samples[n] - 2.0 * channel_samples[n - 1] + channel_samples[n - 2]).abs();
+                    let d = (channel_samples[n] - 2.0 * channel_samples[n - 1]
+                        + channel_samples[n - 2])
+                        .abs();
                     assert!(
                         d <= 0.05,
                         "UI sound {:?} channel {} has second difference {d:.4} at frame {} (limit 0.05)",
@@ -3879,7 +4297,11 @@ mod tests {
             sfx.play(Arc::clone(&sample));
         }
 
-        assert_eq!(sfx.sounding_voices(), 4, "SFX sounding voices must be capped at 4");
+        assert_eq!(
+            sfx.sounding_voices(),
+            4,
+            "SFX sounding voices must be capped at 4"
+        );
         assert_eq!(sfx.voices.len(), 8, "SFX total voices must be capped at 8");
     }
 
@@ -3905,20 +4327,34 @@ mod tests {
         engine.render_samples(&mut output_data);
 
         // 1. All output samples must be strictly zero
-        assert!(output_data.iter().all(|&s| s == 0.0), "Muted audio output must contain only zero samples");
+        assert!(
+            output_data.iter().all(|&s| s == 0.0),
+            "Muted audio output must contain only zero samples"
+        );
 
         // 2. Clock position must have advanced by 100 frames
-        assert_eq!(session.current_frame.load(Ordering::Relaxed), 100, "Playback clock position must advance while muted");
+        assert_eq!(
+            session.current_frame.load(Ordering::Relaxed),
+            100,
+            "Playback clock position must advance while muted"
+        );
 
         // Unmute and render next 100 frames (exceeds 72-frame limiter lookahead)
         engine.set_master_gain(1.0);
         engine.render_samples(&mut output_data);
 
         // 1. Output samples must be non-zero
-        assert!(output_data.iter().any(|&s| s != 0.0), "Unmuted output must produce non-zero samples");
+        assert!(
+            output_data.iter().any(|&s| s != 0.0),
+            "Unmuted output must produce non-zero samples"
+        );
 
         // 2. Clock position must advance to 200
-        assert_eq!(session.current_frame.load(Ordering::Relaxed), 200, "Clock must advance to 200 frames");
+        assert_eq!(
+            session.current_frame.load(Ordering::Relaxed),
+            200,
+            "Clock must advance to 200 frames"
+        );
     }
 
     #[test]
@@ -3939,19 +4375,31 @@ mod tests {
         session.play();
         engine.attach_song(Arc::clone(&session));
 
-        assert!(!session.is_finished(), "Session must not be finished at start");
+        assert!(
+            !session.is_finished(),
+            "Session must not be finished at start"
+        );
 
         // Render first 50 frames
         let mut output_data = vec![0.0f32; 100]; // 50 frames
         engine.render_samples(&mut output_data);
         assert_eq!(session.current_frame.load(Ordering::Relaxed), 50);
-        assert!(!session.is_finished(), "Session must not be finished at halfway mark");
+        assert!(
+            !session.is_finished(),
+            "Session must not be finished at halfway mark"
+        );
 
         // Render remaining 50 frames
         engine.render_samples(&mut output_data);
         assert_eq!(session.current_frame.load(Ordering::Relaxed), 100);
-        assert!(session.is_finished(), "Session must be marked finished when reaching end of audio");
-        assert!(session.state(1.0).finished, "PlaybackState.finished must be true");
+        assert!(
+            session.is_finished(),
+            "Session must be marked finished when reaching end of audio"
+        );
+        assert!(
+            session.state(1.0).finished,
+            "PlaybackState.finished must be true"
+        );
 
         // Further renders produce silence and keep position clamped
         engine.render_samples(&mut output_data);
@@ -3960,7 +4408,10 @@ mod tests {
 
         // Seeking backwards clears is_finished
         session.seek(0.0);
-        assert!(!session.is_finished(), "Seeking backwards must reset finished flag");
+        assert!(
+            !session.is_finished(),
+            "Seeking backwards must reset finished flag"
+        );
         assert!(!session.state(1.0).finished);
     }
 
@@ -3996,8 +4447,18 @@ mod tests {
         let sr_usize = sample_rate as usize;
         for i in sr_usize..(sr_usize + 1024) {
             let (l, r) = state.render_frame(sample_rate);
-            assert_eq!(l, sine_samples[i * 2], "Left channel sample {} must be bit-identical", i);
-            assert_eq!(r, sine_samples[i * 2 + 1], "Right channel sample {} must be bit-identical", i);
+            assert_eq!(
+                l,
+                sine_samples[i * 2],
+                "Left channel sample {} must be bit-identical",
+                i
+            );
+            assert_eq!(
+                r,
+                sine_samples[i * 2 + 1],
+                "Right channel sample {} must be bit-identical",
+                i
+            );
         }
     }
 
@@ -4027,7 +4488,14 @@ mod tests {
         state_plus3.play(source_plus3, 0.0, 3, None, sample_rate);
 
         // Allow background streaming worker to complete shifting
-        while !state_plus3.current.as_ref().unwrap().backing.is_finished.load(Ordering::Relaxed) {
+        while !state_plus3
+            .current
+            .as_ref()
+            .unwrap()
+            .backing
+            .is_finished
+            .load(Ordering::Relaxed)
+        {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
 
@@ -4060,7 +4528,14 @@ mod tests {
         let mut state_minus5 = PreviewState::new();
         state_minus5.play(source_minus5, 0.0, -5, None, sample_rate);
 
-        while !state_minus5.current.as_ref().unwrap().backing.is_finished.load(Ordering::Relaxed) {
+        while !state_minus5
+            .current
+            .as_ref()
+            .unwrap()
+            .backing
+            .is_finished
+            .load(Ordering::Relaxed)
+        {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
 
@@ -4112,13 +4587,18 @@ mod tests {
         }
 
         // Retune mid-stream to key +3
-        state.set_key(3, sample_rate).expect("set_key to +3 should succeed");
+        state
+            .set_key(3, sample_rate)
+            .expect("set_key to +3 should succeed");
 
         // Crossfade period (300ms = ~13230 frames): all samples must be smooth and finite (no clicks/NaNs)
         let crossfade_frames = (0.3 * sample_rate as f64) as usize;
         for _ in 0..crossfade_frames {
             let (l, r) = state.render_frame(sample_rate);
-            assert!(l.is_finite() && r.is_finite(), "Crossfade samples must be finite");
+            assert!(
+                l.is_finite() && r.is_finite(),
+                "Crossfade samples must be finite"
+            );
         }
 
         // Post-crossfade: collect 1024 frames and verify frequency is at +3 semitones (72.0 MIDI)
@@ -4176,7 +4656,10 @@ mod tests {
                 has_audio = true;
             }
         }
-        assert!(has_audio, "Synchronized 4-channel preview must produce audio");
+        assert!(
+            has_audio,
+            "Synchronized 4-channel preview must produce audio"
+        );
     }
 
     #[test]
@@ -4241,7 +4724,11 @@ mod tests {
     }
 
     fn fixture_path() -> String {
-        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/synthesized_test.wav").to_string()
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/synthesized_test.wav"
+        )
+        .to_string()
     }
 
     #[test]
@@ -4258,20 +4745,43 @@ mod tests {
         }
         let streamed = stream.samples.read();
         let expected = &full[start_frame * 2..];
-        assert_eq!(streamed.len(), expected.len(), "Streams to the end of the file");
+        assert_eq!(
+            streamed.len(),
+            expected.len(),
+            "Streams to the end of the file"
+        );
         for (a, b) in streamed.iter().zip(expected) {
-            assert!((a - b).abs() < 1e-3, "Streamed {} but the full decode has {}", a, b);
+            assert!(
+                (a - b).abs() < 1e-3,
+                "Streamed {} but the full decode has {}",
+                a,
+                b
+            );
         }
     }
 
     #[test]
     fn test_preview_with_a_vocal_stem_streams() {
         let engine = AudioEngine::new_offline(44100, None);
-        engine.preview_play(fixture_path(), Some(fixture_path()), Some(1000.0), None, None).unwrap();
+        engine
+            .preview_play(
+                fixture_path(),
+                Some(fixture_path()),
+                Some(1000.0),
+                None,
+                None,
+            )
+            .unwrap();
         {
             let state = engine.inner.preview_state.lock();
-            assert!(state.source.is_none(), "Streaming doesn't decode the whole song");
-            assert!(state.current.as_ref().unwrap().vocals.is_some(), "The vocal stem streams beside the backing");
+            assert!(
+                state.source.is_none(),
+                "Streaming doesn't decode the whole song"
+            );
+            assert!(
+                state.current.as_ref().unwrap().vocals.is_some(),
+                "The vocal stem streams beside the backing"
+            );
             assert_eq!(state.stream_vocals_path, Some(fixture_path()));
         }
         // Retuning decodes the whole song, the vocal stem included.
@@ -4283,16 +4793,32 @@ mod tests {
     #[test]
     fn test_preview_position_is_what_is_heard() {
         let engine = AudioEngine::new_offline(44100, None);
-        assert_eq!(engine.preview_position_ms(), None, "No preview, no position");
-        engine.preview_play(fixture_path(), None, Some(1000.0), None, None).unwrap();
-        assert_eq!(engine.preview_position_ms(), Some(1000.0), "Starts at its start, not before");
+        assert_eq!(
+            engine.preview_position_ms(),
+            None,
+            "No preview, no position"
+        );
+        engine
+            .preview_play(fixture_path(), None, Some(1000.0), None, None)
+            .unwrap();
+        assert_eq!(
+            engine.preview_position_ms(),
+            Some(1000.0),
+            "Starts at its start, not before"
+        );
 
         // 100 ms rendered with 50 ms of output latency: heard at 1050 ms, less the limiter's lookahead.
         let mut buf = vec![0.0f32; 4410 * 2];
-        engine.inner.render_at(&mut buf, Some(std::time::Duration::from_millis(50)));
+        engine
+            .inner
+            .render_at(&mut buf, Some(std::time::Duration::from_millis(50)));
         let lookahead = engine.inner.mixer_state.lock().limiter.lookahead_ms();
         let heard = engine.preview_position_ms().unwrap();
-        assert!((heard - (1050.0 - lookahead)).abs() < 1.0, "Heard at {} ms", heard);
+        assert!(
+            (heard - (1050.0 - lookahead)).abs() < 1.0,
+            "Heard at {} ms",
+            heard
+        );
 
         engine.preview_stop();
         assert_eq!(engine.preview_position_ms(), None);
@@ -4301,7 +4827,9 @@ mod tests {
     #[test]
     fn test_preview_follows_the_music_volume() {
         let engine = AudioEngine::new_offline(44100, None);
-        engine.preview_play(fixture_path(), None, Some(1000.0), None, None).unwrap();
+        engine
+            .preview_play(fixture_path(), None, Some(1000.0), None, None)
+            .unwrap();
         let rms = |engine: &AudioEngine| {
             // 200 ms, of which the last 100 ms are measured (past any ramp).
             let mut buf = vec![0.0f32; 8820 * 2];
@@ -4310,11 +4838,18 @@ mod tests {
             (tail.iter().map(|v| v * v).sum::<f32>() / tail.len() as f32).sqrt()
         };
         let full = rms(&engine);
-        assert!(full > 1e-3, "preview is audible at full music volume: {full}");
+        assert!(
+            full > 1e-3,
+            "preview is audible at full music volume: {full}"
+        );
 
         engine.set_music_gain(0.25);
         let quarter = rms(&engine);
-        assert!((quarter / full - 0.25).abs() < 0.08, "music gain 0.25 scales the preview: {}", quarter / full);
+        assert!(
+            (quarter / full - 0.25).abs() < 0.08,
+            "music gain 0.25 scales the preview: {}",
+            quarter / full
+        );
 
         engine.set_music_gain(0.0);
         assert!(rms(&engine) < 1e-6, "music volume 0 silences the preview");
@@ -4323,11 +4858,16 @@ mod tests {
     #[test]
     fn test_preview_plays_a_stream_and_retunes_from_the_whole_song() {
         let engine = AudioEngine::new_offline(44100, None);
-        engine.preview_play(fixture_path(), None, Some(1000.0), None, None).unwrap();
+        engine
+            .preview_play(fixture_path(), None, Some(1000.0), None, None)
+            .unwrap();
         {
             let state = engine.inner.preview_state.lock();
             assert!(state.current.is_some());
-            assert!(state.source.is_none(), "Streaming doesn't decode the whole song");
+            assert!(
+                state.source.is_none(),
+                "Streaming doesn't decode the whole song"
+            );
             assert_eq!(state.stream_path, Some(fixture_path()));
         }
 
@@ -4335,28 +4875,42 @@ mod tests {
         engine.preview_set_key(0).unwrap();
         assert!(engine.inner.preview_state.lock().source.is_none());
 
-        let frame_before = engine.inner.preview_state.lock().current.as_ref().unwrap().source_start_frame;
+        let frame_before = engine
+            .inner
+            .preview_state
+            .lock()
+            .current
+            .as_ref()
+            .unwrap()
+            .source_start_frame;
         engine.preview_set_key(2).unwrap();
         let state = engine.inner.preview_state.lock();
         assert!(state.source.is_some());
         assert!(state.stream_path.is_none());
         let current = state.current.as_ref().unwrap();
         assert_eq!(current.key_shift, 2);
-        assert!(current.source_start_frame >= frame_before, "Retuning keeps the position");
+        assert!(
+            current.source_start_frame >= frame_before,
+            "Retuning keeps the position"
+        );
     }
 
     #[test]
     fn test_preview_falls_back_to_the_full_decode_past_the_end() {
         let engine = AudioEngine::new_offline(44100, None);
         // Seeking past the end has nothing to stream, and must not fail or leave a stream behind.
-        engine.preview_play(fixture_path(), None, Some(1e9), None, None).unwrap();
+        engine
+            .preview_play(fixture_path(), None, Some(1e9), None, None)
+            .unwrap();
         assert!(engine.inner.preview_state.lock().stream_path.is_none());
     }
 
     #[test]
     fn test_preview_of_a_missing_file_is_an_error() {
         let engine = AudioEngine::new_offline(44100, None);
-        assert!(engine.preview_play("/no/such/file.mp3".to_string(), None, None, None, None).is_err());
+        assert!(engine
+            .preview_play("/no/such/file.mp3".to_string(), None, None, None, None)
+            .is_err());
     }
 
     #[test]
@@ -4370,7 +4924,11 @@ mod tests {
             None,
         ));
 
-        let generation = engine.inner.preview_generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let generation = engine
+            .inner
+            .preview_generation
+            .fetch_add(1, Ordering::SeqCst)
+            + 1;
         engine.preview_stop();
         engine.install_preview(source, generation, 0.0, 0, None);
 
@@ -4399,8 +4957,16 @@ mod tests {
         }
         for _ in 0..100 {
             let (l, r) = state_zero.render_frame(sample_rate);
-            assert!((l - 0.4).abs() < 1e-4, "Expected backing only (0.4), got {}", l);
-            assert!((r - 0.4).abs() < 1e-4, "Expected backing only (0.4), got {}", r);
+            assert!(
+                (l - 0.4).abs() < 1e-4,
+                "Expected backing only (0.4), got {}",
+                l
+            );
+            assert!(
+                (r - 0.4).abs() < 1e-4,
+                "Expected backing only (0.4), got {}",
+                r
+            );
         }
 
         // 2. Vocal level 1.0 has full vocal signal (0.4 + 0.3 = 0.7)
@@ -4437,8 +5003,16 @@ mod tests {
         }
         for _ in 0..100 {
             let (l, r) = state_default.render_frame(sample_rate);
-            assert!((l - 0.7).abs() < 1e-4, "Expected default full mix (0.7), got {}", l);
-            assert!((r - 0.7).abs() < 1e-4, "Expected default full mix (0.7), got {}", r);
+            assert!(
+                (l - 0.7).abs() < 1e-4,
+                "Expected default full mix (0.7), got {}",
+                l
+            );
+            assert!(
+                (r - 0.7).abs() < 1e-4,
+                "Expected default full mix (0.7), got {}",
+                r
+            );
         }
     }
 
@@ -4479,8 +5053,17 @@ mod tests {
         let pos_after = state.current.as_ref().unwrap().read_pos;
 
         // 0.4 backing + 0.3 * 0.5 vocals = 0.55
-        assert!((l_after - 0.55).abs() < 1e-4, "Expected 0.55 mix, got {}", l_after);
-        assert!(pos_after > pos_before, "Read position must advance and not restart (pos_before={}, pos_after={})", pos_before, pos_after);
+        assert!(
+            (l_after - 0.55).abs() < 1e-4,
+            "Expected 0.55 mix, got {}",
+            l_after
+        );
+        assert!(
+            pos_after > pos_before,
+            "Read position must advance and not restart (pos_before={}, pos_after={})",
+            pos_before,
+            pos_after
+        );
     }
 
     #[test]
@@ -4504,13 +5087,23 @@ mod tests {
 
         let mut buf = vec![0.0f32; 100]; // 50 frames
         engine.render_samples(&mut buf);
-        assert!(buf[0] > 0.5, "Song is at full volume once transport fade-in completes");
+        assert!(
+            buf[0] > 0.5,
+            "Song is at full volume once transport fade-in completes"
+        );
 
         // Simulate output device reopen setting output_needs_fade_in
-        engine.inner.output_needs_fade_in.store(true, Ordering::SeqCst);
+        engine
+            .inner
+            .output_needs_fade_in
+            .store(true, Ordering::SeqCst);
         let mut buf2 = vec![0.0f32; 256 * 2]; // 256 frames (exceeds 72-frame lookahead)
         engine.render_samples(&mut buf2);
-        assert!(buf2[0] < 0.002, "First sample after output stream build must start near 0.0, got {}", buf2[0]);
+        assert!(
+            buf2[0] < 0.002,
+            "First sample after output stream build must start near 0.0, got {}",
+            buf2[0]
+        );
         let last = buf2.len() - 2;
         assert!(buf2[last] > buf2[0], "Samples must ramp up over time");
     }
@@ -4533,12 +5126,21 @@ mod tests {
         state.play(source, 0.0, 0, Some(0.3), sample_rate);
 
         // Retune to +2 while vocal level is 0.3
-        state.set_key(2, sample_rate).expect("set_key should succeed");
+        state
+            .set_key(2, sample_rate)
+            .expect("set_key should succeed");
         let current = state.current.as_ref().unwrap();
         assert_eq!(current.key_shift, 2);
         let current_gain = f32::from_bits(current.vocal_gain.load(Ordering::Relaxed));
-        assert!((current_gain - 0.3).abs() < 1e-6, "Expected vocal gain 0.3 after retune, got {}", current_gain);
-        assert!(current.vocals.is_some(), "Retuned slot must retain vocal track");
+        assert!(
+            (current_gain - 0.3).abs() < 1e-6,
+            "Expected vocal gain 0.3 after retune, got {}",
+            current_gain
+        );
+        assert!(
+            current.vocals.is_some(),
+            "Retuned slot must retain vocal track"
+        );
     }
 
     #[test]
@@ -4583,7 +5185,10 @@ mod tests {
         // Ending simulation restores
         engine.simulate_output_loss(false);
         assert!(!engine.is_output_lost());
-        assert_eq!(*events.lock(), vec![AudioOutputStatus::Lost, AudioOutputStatus::Restored]);
+        assert_eq!(
+            *events.lock(),
+            vec![AudioOutputStatus::Lost, AudioOutputStatus::Restored]
+        );
     }
 
     /// Tests that open real audio devices run only with `ENCORE_AUDIO_DEVICE_TESTS=1`.
@@ -4614,7 +5219,9 @@ mod tests {
 
         // Wait until initial output stream is active
         let start = std::time::Instant::now();
-        while engine.inner.current_device_id.lock().is_none() && start.elapsed() < std::time::Duration::from_millis(1000) {
+        while engine.inner.current_device_id.lock().is_none()
+            && start.elapsed() < std::time::Duration::from_millis(1000)
+        {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         if engine.inner.current_device_id.lock().is_none() {
@@ -4627,7 +5234,10 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
 
-        assert_eq!(events.lock().first().copied(), Some(AudioOutputStatus::Lost));
+        assert_eq!(
+            events.lock().first().copied(),
+            Some(AudioOutputStatus::Lost)
+        );
 
         // Restore output loss
         engine.simulate_output_loss(false);
@@ -4665,7 +5275,9 @@ mod tests {
 
         // Wait until initial output stream is active
         let start = std::time::Instant::now();
-        while engine.inner.current_device_id.lock().is_none() && start.elapsed() < std::time::Duration::from_millis(1000) {
+        while engine.inner.current_device_id.lock().is_none()
+            && start.elapsed() < std::time::Duration::from_millis(1000)
+        {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         if engine.inner.current_device_id.lock().is_none() {
@@ -4693,7 +5305,10 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(100));
 
         // Reopening an active device emits no loss/restored events
-        assert!(events.lock().is_empty(), "Changing/reopening output device must emit no output state events");
+        assert!(
+            events.lock().is_empty(),
+            "Changing/reopening output device must emit no output state events"
+        );
         // And song continues playing with session attached
         assert!(session.is_playing.load(Ordering::Relaxed));
         assert!(engine.inner.song_session.lock().is_some());
@@ -4799,9 +5414,9 @@ mod tests {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         for _ in 0..2 {
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-            done_rx
-                .recv_timeout(remaining)
-                .expect("render_at and debug_state did not both return within 10 s (lock-order deadlock)");
+            done_rx.recv_timeout(remaining).expect(
+                "render_at and debug_state did not both return within 10 s (lock-order deadlock)",
+            );
         }
         render.join().expect("render thread panicked");
         debug.join().expect("debug thread panicked");
@@ -4847,7 +5462,9 @@ mod tests {
         }
 
         let start = std::time::Instant::now();
-        while dropped_slot_thread.lock().is_none() && start.elapsed() < std::time::Duration::from_millis(1000) {
+        while dropped_slot_thread.lock().is_none()
+            && start.elapsed() < std::time::Duration::from_millis(1000)
+        {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
 
@@ -4900,21 +5517,27 @@ mod tests {
         render_ms(100.0);
 
         for key in 1..=5 {
-            let (b, v) = crate::playback::open_audio_streams_from_raw(&raw, key, session.get_position_ms());
+            let (b, v) =
+                crate::playback::open_audio_streams_from_raw(&raw, key, session.get_position_ms());
             engine.attach_song(Arc::new(session.with_audio(b, v)));
             render_ms(20.0);
         }
         render_ms(300.0);
 
         let start = std::time::Instant::now();
-        while dropped_sessions.lock().is_empty() && start.elapsed() < std::time::Duration::from_millis(1000) {
+        while dropped_sessions.lock().is_empty()
+            && start.elapsed() < std::time::Duration::from_millis(1000)
+        {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
 
         crate::rt_drop::clear_drop_hook();
 
         let tids = dropped_sessions.lock().clone();
-        assert!(!tids.is_empty(), "sessions should have been dropped via rt_drop");
+        assert!(
+            !tids.is_empty(),
+            "sessions should have been dropped via rt_drop"
+        );
         for tid in tids {
             assert_ne!(
                 tid, test_thread_id,
@@ -4951,12 +5574,16 @@ mod voice_latency_tests {
         for _ in 0..4 {
             feed(&ring);
         }
-        engine.attach_voice(Arc::clone(&ring), SR, 1024).expect("a free slot");
+        engine
+            .attach_voice(Arc::clone(&ring), SR, 1024)
+            .expect("a free slot");
 
         let mut buf = vec![0.0f32; 512];
         for _ in 0..40 {
             feed(&ring);
-            engine.inner.render_at(&mut buf, Some(std::time::Duration::from_millis(10)));
+            engine
+                .inner
+                .render_at(&mut buf, Some(std::time::Duration::from_millis(10)));
         }
         let heard = buf.iter().fold(0f32, |m, s| m.max(s.abs()));
         assert!(heard > 0.3, "voice heard at 10 ms of latency: peak {heard}");
@@ -4964,13 +5591,21 @@ mod voice_latency_tests {
 
         for _ in 0..40 {
             feed(&ring);
-            engine.inner.render_at(&mut buf, Some(std::time::Duration::from_millis(80)));
+            engine
+                .inner
+                .render_at(&mut buf, Some(std::time::Duration::from_millis(80)));
         }
         let state = engine.debug_state();
         let reason = state.voice_bus.muted_reason.expect("muted reason at 80 ms");
         // 80 ms of backend latency plus the limiter's lookahead.
-        assert!(reason.starts_with("output latency 8") && reason.ends_with("is above 60 ms"), "reason: {reason}");
-        assert!(buf.iter().all(|&s| s == 0.0), "voice bus silent at 80 ms of latency");
+        assert!(
+            reason.starts_with("output latency 8") && reason.ends_with("is above 60 ms"),
+            "reason: {reason}"
+        );
+        assert!(
+            buf.iter().all(|&s| s == 0.0),
+            "voice bus silent at 80 ms of latency"
+        );
     }
 }
 
@@ -5001,13 +5636,19 @@ mod live_wait_position_tests {
         for _ in 0..8 {
             engine.inner.render_at(&mut buf, latency);
         }
-        assert!(session.state(1.0).waiting_for_split, "the seek waits: nothing is split there");
+        assert!(
+            session.state(1.0).waiting_for_split,
+            "the seek waits: nothing is split there"
+        );
         let first = session.state(1.0).position_ms;
         for _ in 0..10 {
             engine.inner.render_at(&mut buf, latency);
             std::thread::sleep(std::time::Duration::from_millis(3));
-            assert_eq!(session.state(1.0).position_ms, first, "the position holds exactly while waiting");
+            assert_eq!(
+                session.state(1.0).position_ms,
+                first,
+                "the position holds exactly while waiting"
+            );
         }
     }
 }
-

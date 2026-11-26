@@ -19,8 +19,8 @@ pub use pitch::{
     match_pitch, midi_to_frequency, midi_to_note_name, ActiveNoteRef, GlitchInfo, PipelineConfig,
     PitchDetector, PitchPipeline, PitchResult, ProcessedPitchFrame,
 };
-pub use song_difficulty::song_difficulty;
 pub use scoring::{LineEndResult, LineRating, RatingGrade, ScoreCalculator, ScoreStats};
+pub use song_difficulty::song_difficulty;
 pub use timeline::{compute_timeline, GapKind, SingTimeline, TimelineGap};
 pub use ultrastar::{
     calculate_beat_to_ms, decode_song_bytes, import, parse_from_str, parse_ultrastar_txt,
@@ -102,7 +102,11 @@ E
 E
 "#;
         let song = parse_ultrastar_txt(txt).unwrap();
-        let lyrics: String = song.parts[0].lines[0].notes.iter().map(|n| n.lyric.as_str()).collect();
+        let lyrics: String = song.parts[0].lines[0]
+            .notes
+            .iter()
+            .map(|n| n.lyric.as_str())
+            .collect();
         assert_eq!(lyrics, "Try to cool it girl");
     }
 
@@ -115,8 +119,14 @@ E
         assert_eq!(song.header.title, song_reparsed.header.title);
         assert_eq!(song.header.artist, song_reparsed.header.artist);
         assert_eq!(song.parts.len(), song_reparsed.parts.len());
-        assert_eq!(song.parts[0].lines.len(), song_reparsed.parts[0].lines.len());
-        assert_eq!(song.parts[0].lines[0].notes.len(), song_reparsed.parts[0].lines[0].notes.len());
+        assert_eq!(
+            song.parts[0].lines.len(),
+            song_reparsed.parts[0].lines.len()
+        );
+        assert_eq!(
+            song.parts[0].lines[0].notes.len(),
+            song_reparsed.parts[0].lines[0].notes.len()
+        );
     }
 
     #[test]
@@ -154,8 +164,14 @@ E
             })
             .collect();
 
-        let result = detector.detect_pitch(&buffer_a4).expect("Pitch detection should find A4");
-        assert!((result.frequency - 440.0).abs() < 2.0, "Frequency should be close to 440Hz, got {}", result.frequency);
+        let result = detector
+            .detect_pitch(&buffer_a4)
+            .expect("Pitch detection should find A4");
+        assert!(
+            (result.frequency - 440.0).abs() < 2.0,
+            "Frequency should be close to 440Hz, got {}",
+            result.frequency
+        );
         assert_eq!(result.semitone, 69, "A4 is MIDI 69");
         assert_eq!(result.note_name, "A4");
         assert!(result.clarity > 0.85);
@@ -169,8 +185,14 @@ E
             })
             .collect();
 
-        let result_c4 = detector.detect_pitch(&buffer_c4).expect("Pitch detection should find C4");
-        assert!((result_c4.frequency - 261.63).abs() < 2.0, "Frequency should be close to 261.63Hz, got {}", result_c4.frequency);
+        let result_c4 = detector
+            .detect_pitch(&buffer_c4)
+            .expect("Pitch detection should find C4");
+        assert!(
+            (result_c4.frequency - 261.63).abs() < 2.0,
+            "Frequency should be close to 261.63Hz, got {}",
+            result_c4.frequency
+        );
         assert_eq!(result_c4.semitone, 60, "C4 is MIDI 60");
         assert_eq!(result_c4.note_name, "C4");
 
@@ -184,8 +206,14 @@ E
             })
             .collect();
 
-        let result_harm = detector.detect_pitch(&buffer_harmonic).expect("Should detect fundamental A3");
-        assert!((result_harm.frequency - 220.0).abs() < 3.0, "Should detect 220Hz fundamental, not 440Hz harmonic. Got {}", result_harm.frequency);
+        let result_harm = detector
+            .detect_pitch(&buffer_harmonic)
+            .expect("Should detect fundamental A3");
+        assert!(
+            (result_harm.frequency - 220.0).abs() < 3.0,
+            "Should detect 220Hz fundamental, not 440Hz harmonic. Got {}",
+            result_harm.frequency
+        );
         assert_eq!(result_harm.semitone, 57, "A3 is MIDI 57");
         assert_eq!(result_harm.note_name, "A3");
     }
@@ -209,9 +237,15 @@ E
         let (is_match, _) = match_pitch(60, 60, false, 0);
         assert!(is_match, "Exact note should match with tolerance 0");
         let (is_match, _) = match_pitch(61, 60, false, 0);
-        assert!(!is_match, "+1 st should NOT match with tolerance 0 (Hard mode)");
+        assert!(
+            !is_match,
+            "+1 st should NOT match with tolerance 0 (Hard mode)"
+        );
         let (is_match, _) = match_pitch(59, 60, false, 0);
-        assert!(!is_match, "-1 st should NOT match with tolerance 0 (Hard mode)");
+        assert!(
+            !is_match,
+            "-1 st should NOT match with tolerance 0 (Hard mode)"
+        );
 
         // Easy difficulty (tolerance 2 = relaxed matching)
         let (is_match, _) = match_pitch(62, 60, false, 2);
@@ -237,16 +271,25 @@ E
 
         // Octave tolerance with Hard difficulty (tolerance 0)
         let (is_match, diff) = match_pitch(48, 60, true, 0);
-        assert!(is_match, "Octave lower should match exact note with tolerance 0");
+        assert!(
+            is_match,
+            "Octave lower should match exact note with tolerance 0"
+        );
         assert_eq!(diff, 0);
         let (is_match, _) = match_pitch(49, 60, true, 0);
-        assert!(!is_match, "Octave lower + 1st should NOT match with tolerance 0");
+        assert!(
+            !is_match,
+            "Octave lower + 1st should NOT match with tolerance 0"
+        );
 
         // Octave tolerance with Easy difficulty (tolerance 2)
         let (is_match, _) = match_pitch(50, 60, true, 2);
         assert!(is_match, "Octave lower + 2st should match with tolerance 2");
         let (is_match, _) = match_pitch(51, 60, true, 2);
-        assert!(!is_match, "Octave lower + 3st should NOT match with tolerance 2");
+        assert!(
+            !is_match,
+            "Octave lower + 3st should NOT match with tolerance 2"
+        );
     }
 
     #[test]
@@ -346,7 +389,13 @@ E
 : 0 4 60 One\n: 4 4 62 two\n- 10 12\n: 0 4 64 three\n: 4 4 65 four\n- 10 12\n: 0 2 60 five\nE\n";
         let (a, _) = parse_from_str(absolute).expect("absolute");
         let (r, _) = parse_from_str(relative).expect("relative");
-        let starts = |s: &Song| s.parts[0].lines.iter().flat_map(|l| l.notes.iter().map(|n| n.start_ms)).collect::<Vec<_>>();
+        let starts = |s: &Song| {
+            s.parts[0]
+                .lines
+                .iter()
+                .flat_map(|l| l.notes.iter().map(|n| n.start_ms))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(starts(&a), starts(&r));
         assert_eq!(r.parts[0].lines.len(), 3);
         // Line 3 starts at beat 24: 1000 ms + 24 * 50 ms.
@@ -376,7 +425,10 @@ E
         assert_eq!(song.header.preview, Some(15.5));
         assert_eq!(song.header.medley_start_beat, Some(10));
         assert_eq!(song.header.medley_end_beat, Some(50));
-        assert!(warnings.is_empty(), "Official 1.x spec with no unknown tags should produce no warnings");
+        assert!(
+            warnings.is_empty(),
+            "Official 1.x spec with no unknown tags should produce no warnings"
+        );
 
         let legacy_txt = r#"#TITLE:Legacy Song
 #ARTIST:Old Creator
@@ -387,7 +439,9 @@ E
 E
 "#;
         let (legacy_song, legacy_warnings) = parse_from_str(legacy_txt).expect("Parse legacy");
-        assert!(legacy_warnings.iter().any(|w| w.contains("Missing #VERSION tag")));
+        assert!(legacy_warnings
+            .iter()
+            .any(|w| w.contains("Missing #VERSION tag")));
         assert!(legacy_warnings.iter().any(|w| w.contains("UNKNOWNTAG")));
         assert_eq!(legacy_song.parts.len(), 1);
     }

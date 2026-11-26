@@ -256,7 +256,11 @@ mod tests {
         let r = u8::from_str_radix(&red_hex[1..3], 16).unwrap();
         let g = u8::from_str_radix(&red_hex[3..5], 16).unwrap();
         let b = u8::from_str_radix(&red_hex[5..7], 16).unwrap();
-        assert!(r > g && r > b, "Red cover must give reddish hue, got {}", red_hex);
+        assert!(
+            r > g && r > b,
+            "Red cover must give reddish hue, got {}",
+            red_hex
+        );
 
         // 2. Colored cover (vivid blue) gives its own bluish hue
         let blue_path = dir.path().join("blue.png");
@@ -267,7 +271,11 @@ mod tests {
         let r = u8::from_str_radix(&blue_hex[1..3], 16).unwrap();
         let g = u8::from_str_radix(&blue_hex[3..5], 16).unwrap();
         let b = u8::from_str_radix(&blue_hex[5..7], 16).unwrap();
-        assert!(b > r && b > g, "Blue cover must give bluish hue, got {}", blue_hex);
+        assert!(
+            b > r && b > g,
+            "Blue cover must give bluish hue, got {}",
+            blue_hex
+        );
 
         // 3. Black-and-white / grayscale cover gives neutral charcoal
         let bw_path = dir.path().join("bw.png");
@@ -278,7 +286,11 @@ mod tests {
         let r = u8::from_str_radix(&bw_hex[1..3], 16).unwrap() as i32;
         let g = u8::from_str_radix(&bw_hex[3..5], 16).unwrap() as i32;
         let b = u8::from_str_radix(&bw_hex[5..7], 16).unwrap() as i32;
-        assert!((r - g).abs() <= 5 && (g - b).abs() <= 5, "B&W cover must yield neutral charcoal, got {}", bw_hex);
+        assert!(
+            (r - g).abs() <= 5 && (g - b).abs() <= 5,
+            "B&W cover must yield neutral charcoal, got {}",
+            bw_hex
+        );
 
         // 4. Song without a cover gives None
         let missing_path = Path::new("/path/that/does/not/exist/cover.png");

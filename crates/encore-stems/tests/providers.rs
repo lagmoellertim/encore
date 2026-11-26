@@ -23,8 +23,7 @@ fn duality_with_saved_ai_accelerator_falls_back_to_best_and_scnet_processor_stay
 
     // Duality's catalog `runs_on` is ["cpu", "webgpu"], so AI accelerator is unsupported
     // and must fall back to Best (reporting the fallback for the Performance notice).
-    let duality_before_test =
-        resolve_run_on(RunOn::AiAccelerator, duality, &all_available, None);
+    let duality_before_test = resolve_run_on(RunOn::AiAccelerator, duality, &all_available, None);
     assert_eq!(
         duality_before_test,
         ResolvedRunOn {
@@ -97,7 +96,12 @@ fn options_for_filters_by_model_runs_on_and_always_keeps_best() {
         options_for_with_available(duality, &cpu_only),
         vec![RunOn::Best, RunOn::Processor]
     );
-    let resolved = resolve_run_on(RunOn::GraphicsCard, duality, &cpu_only, Some(Provider::WebGpu));
+    let resolved = resolve_run_on(
+        RunOn::GraphicsCard,
+        duality,
+        &cpu_only,
+        Some(Provider::WebGpu),
+    );
     assert_eq!(
         resolved,
         ResolvedRunOn {
@@ -338,8 +342,7 @@ fn scnet_speed_test_processor_and_graphics_card() {
             .with_provider(provider)
             .with_speed(Speed::Fast);
         let t_load = Instant::now();
-        let (mut session, config) =
-            open_model_session(scnet, &opts).expect("open SCNet session");
+        let (mut session, config) = open_model_session(scnet, &opts).expect("open SCNet session");
         let load_s = t_load.elapsed().as_secs_f64();
 
         let t_sep = Instant::now();

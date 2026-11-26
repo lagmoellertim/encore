@@ -1,11 +1,11 @@
+use encore_plugins::{PluginHost, PluginPaths, PluginStatus};
+use encore_store::Store;
+use serde_json::json;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
-use serde_json::json;
 use tempfile::tempdir;
-use encore_store::Store;
-use encore_plugins::{PluginHost, PluginPaths, PluginStatus};
 
 fn create_test_zip(zip_path: &Path, entries: &[(&str, &[u8])]) {
     let file = fs::File::create(zip_path).expect("create zip file");
@@ -14,7 +14,8 @@ fn create_test_zip(zip_path: &Path, entries: &[(&str, &[u8])]) {
         .compression_method(zip::CompressionMethod::Deflated);
 
     for (name, content) in entries {
-        zip.start_file(*name, options).expect("start zip file entry");
+        zip.start_file(*name, options)
+            .expect("start zip file entry");
         zip.write_all(content).expect("write zip file entry");
     }
     zip.finish().expect("finish zip file");
@@ -91,15 +92,23 @@ default = ""
     assert_eq!(list[0].state, PluginStatus::Off);
 
     // Request while Off should fail with PluginError::Off
-    let err = host.request("test-echo", "echo", json!({"msg": "hello"}), None).await;
+    let err = host
+        .request("test-echo", "echo", json!({"msg": "hello"}), None)
+        .await;
     assert_eq!(err, Err(encore_plugins::PluginError::Off));
 
     // 3. Enable plugin
-    let enabled = host.set_enabled("test-echo", true).await.expect("set_enabled");
+    let enabled = host
+        .set_enabled("test-echo", true)
+        .await
+        .expect("set_enabled");
     assert_eq!(enabled.state, PluginStatus::Ready);
 
     // 4. Request starts the process
-    let res = host.request("test-echo", "echo", json!({"msg": "hello"}), None).await.expect("request");
+    let res = host
+        .request("test-echo", "echo", json!({"msg": "hello"}), None)
+        .await
+        .expect("request");
     assert_eq!(res, json!({"msg": "hello"}));
 
     // List now reports Running
@@ -115,7 +124,9 @@ default = ""
     let mut new_opts = HashMap::new();
     new_opts.insert("greeting".to_string(), json!("Howdy"));
     new_opts.insert("password".to_string(), json!("valid_pass"));
-    host.set_options("test-echo", &new_opts).await.expect("set_options success");
+    host.set_options("test-echo", &new_opts)
+        .await
+        .expect("set_options success");
 
     let opts_after = host.options("test-echo").expect("options");
     assert_eq!(opts_after.get("greeting"), Some(&json!("Howdy")));
@@ -124,7 +135,10 @@ default = ""
     // 7. Set options with wrong password -> options/apply fails with "Wrong password"
     let mut wrong_opts = HashMap::new();
     wrong_opts.insert("password".to_string(), json!("wrong"));
-    let opt_err = host.set_options("test-echo", &wrong_opts).await.unwrap_err();
+    let opt_err = host
+        .set_options("test-echo", &wrong_opts)
+        .await
+        .unwrap_err();
     assert_eq!(opt_err.message, "Wrong password");
 
     // 8. Turn off stops process
@@ -133,8 +147,13 @@ default = ""
     assert_eq!(list_off[0].state, PluginStatus::Off);
 
     // 9. Update plugin (re-install zip) keeps it off and stops process if running
-    host.set_enabled("test-echo", true).await.expect("enable again");
-    let _ = host.request("test-echo", "echo", json!({"again": true}), None).await.expect("request again");
+    host.set_enabled("test-echo", true)
+        .await
+        .expect("enable again");
+    let _ = host
+        .request("test-echo", "echo", json!({"again": true}), None)
+        .await
+        .expect("request again");
     assert_eq!(host.list()[0].state, PluginStatus::Running);
 
     let updated = host.install_zip(&zip_path).await.expect("update zip");
@@ -181,7 +200,13 @@ label = "Greeting"
 default = "Hi"
 "#;
     let zip_path = temp.path().join("echo.zip");
-    create_test_zip(&zip_path, &[("plugin.toml", manifest_toml.as_bytes()), ("bin/echo", &echo_bin_bytes)]);
+    create_test_zip(
+        &zip_path,
+        &[
+            ("plugin.toml", manifest_toml.as_bytes()),
+            ("bin/echo", &echo_bin_bytes),
+        ],
+    );
 
     let host = PluginHost::new(paths, store);
     let mut changes = host.subscribe_changes();
@@ -189,9 +214,14 @@ default = "Hi"
     host.set_enabled("test-echo", true).await.expect("enable");
 
     // Starting the process is a state change.
-    host.request("test-echo", "echo", json!({}), None).await.expect("start");
+    host.request("test-echo", "echo", json!({}), None)
+        .await
+        .expect("start");
     let changed = tokio::time::timeout(std::time::Duration::from_secs(5), changes.recv()).await;
-    assert_eq!(changed.expect("a change within 5 s").expect("recv"), "test-echo");
+    assert_eq!(
+        changed.expect("a change within 5 s").expect("recv"),
+        "test-echo"
+    );
 
     // Crash it: the process is down but still known to the host.
     let _ = host.request("test-echo", "crash", json!({}), None).await;
@@ -200,13 +230,24 @@ default = "Hi"
     // Change an option while it's down, then start it again: initialize must carry the new value.
     let mut new_opts = HashMap::new();
     new_opts.insert("greeting".to_string(), json!("Howdy"));
-    host.set_options("test-echo", &new_opts).await.expect("set_options while stopped");
-    let got = host.request("test-echo", "options", json!({}), None).await.expect("options after restart");
-    assert_eq!(got.get("greeting"), Some(&json!("Howdy")), "restarted plugin got {got}");
+    host.set_options("test-echo", &new_opts)
+        .await
+        .expect("set_options while stopped");
+    let got = host
+        .request("test-echo", "options", json!({}), None)
+        .await
+        .expect("options after restart");
+    assert_eq!(
+        got.get("greeting"),
+        Some(&json!("Howdy")),
+        "restarted plugin got {got}"
+    );
 
     // A hand edit of plugin.toml isn't seen until a rescan (no scan per request)...
     let manifest_path = plugins_root.join("test-echo").join("plugin.toml");
-    let edited = fs::read_to_string(&manifest_path).unwrap().replace("Test Echo", "Test Echo Edited");
+    let edited = fs::read_to_string(&manifest_path)
+        .unwrap()
+        .replace("Test Echo", "Test Echo Edited");
     fs::write(&manifest_path, edited).unwrap();
     assert_eq!(host.list()[0].name, "Test Echo");
     // ...and after one, the changed plugin is off again.
@@ -249,7 +290,13 @@ label = "Simulate Readiness"
 default = ""
 "#;
     let zip_path = temp.path().join("readiness.zip");
-    create_test_zip(&zip_path, &[("plugin.toml", manifest_toml.as_bytes()), ("bin/echo", &echo_bin_bytes)]);
+    create_test_zip(
+        &zip_path,
+        &[
+            ("plugin.toml", manifest_toml.as_bytes()),
+            ("bin/echo", &echo_bin_bytes),
+        ],
+    );
 
     let host = PluginHost::new(paths, store);
     let mut changes = host.subscribe_changes();
@@ -258,16 +305,25 @@ default = ""
     // Configure simulate_readiness option before starting so initialize answers with it
     let mut opts = HashMap::new();
     opts.insert("simulate_readiness".to_string(), json!("not_ready"));
-    host.set_options("test-readiness", &opts).await.expect("set simulate_readiness option");
+    host.set_options("test-readiness", &opts)
+        .await
+        .expect("set simulate_readiness option");
 
-    host.set_enabled("test-readiness", true).await.expect("enable");
+    host.set_enabled("test-readiness", true)
+        .await
+        .expect("enable");
 
     // Start plugin with echo request -> initialize triggers
-    host.request("test-readiness", "echo", json!({ "hello": "world" }), None).await.expect("start");
+    host.request("test-readiness", "echo", json!({ "hello": "world" }), None)
+        .await
+        .expect("start");
 
     // Verify plugins_list shows readiness from initialize answer
     let list = host.list();
-    let plugin = list.iter().find(|p| p.id == "test-readiness").expect("found");
+    let plugin = list
+        .iter()
+        .find(|p| p.id == "test-readiness")
+        .expect("found");
     assert_eq!(plugin.state, PluginStatus::Running);
     assert_eq!(
         plugin.readiness,
@@ -283,7 +339,9 @@ default = ""
     while let Ok(_) = changes.try_recv() {}
 
     // Now call the scripted "readiness" method on echo plugin
-    host.request("test-readiness", "readiness", json!({}), None).await.expect("call readiness");
+    host.request("test-readiness", "readiness", json!({}), None)
+        .await
+        .expect("call readiness");
 
     // Changes must fire for readiness updates
     let changed_id = tokio::time::timeout(std::time::Duration::from_secs(5), changes.recv()).await;
@@ -293,7 +351,10 @@ default = ""
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
 
     let list_after = host.list();
-    let plugin_after = list_after.iter().find(|p| p.id == "test-readiness").expect("found");
+    let plugin_after = list_after
+        .iter()
+        .find(|p| p.id == "test-readiness")
+        .expect("found");
     assert_eq!(
         plugin_after.readiness,
         Some(encore_plugins::PluginReadiness {
@@ -350,27 +411,36 @@ command = "bin/echo"
     host.install_zip(&zip_path).await.expect("install_zip");
 
     // 1. Turning on runs setup, which fails
-    let err = host.set_enabled("test-setup-plugin", true).await.unwrap_err();
+    let err = host
+        .set_enabled("test-setup-plugin", true)
+        .await
+        .unwrap_err();
     assert_eq!(err.to_string(), "Cannot enable plugin: Setup failed");
 
     // Verify plugin is left in error state with message "Setup failed"
     let list = host.list();
-    let plugin = list.iter().find(|p| p.id == "test-setup-plugin").expect("found");
+    let plugin = list
+        .iter()
+        .find(|p| p.id == "test-setup-plugin")
+        .expect("found");
     assert_eq!(plugin.state, PluginStatus::Error);
     assert_eq!(plugin.message.as_deref(), Some("Setup failed"));
     assert_eq!(plugin.readiness, None);
     assert!(plugin.can_turn_on, "Setup failed can be turned on again");
 
     // 2. Fix the setup script to sleep slightly and then exit 0
-    let setup_file = paths.plugins_root.join("test-setup-plugin").join("bin").join("setup.sh");
+    let setup_file = paths
+        .plugins_root
+        .join("test-setup-plugin")
+        .join("bin")
+        .join("setup.sh");
     fs::write(&setup_file, b"#!/bin/sh\nsleep 0.1\nexit 0\n").expect("write fixed setup");
 
     // 3. Turning on again retries setup
     let enable_host = host.clone();
     let mut changes = host.subscribe_changes();
-    let enable_task = tokio::spawn(async move {
-        enable_host.set_enabled("test-setup-plugin", true).await
-    });
+    let enable_task =
+        tokio::spawn(async move { enable_host.set_enabled("test-setup-plugin", true).await });
 
     // While setup runs, readiness must say "Installing what it needs"
     let _ = tokio::time::timeout(std::time::Duration::from_secs(2), changes.recv()).await;
@@ -389,12 +459,18 @@ command = "bin/echo"
         }
     }
 
-    let enable_res = enable_task.await.expect("task join").expect("setup retry must succeed");
+    let enable_res = enable_task
+        .await
+        .expect("task join")
+        .expect("setup retry must succeed");
     assert_eq!(enable_res.state, PluginStatus::Ready);
 
     // Turning on again runs setup and starts the plugin at once.
     let list_success = host.list();
-    let plugin_success = list_success.iter().find(|p| p.id == "test-setup-plugin").expect("found");
+    let plugin_success = list_success
+        .iter()
+        .find(|p| p.id == "test-setup-plugin")
+        .expect("found");
     assert_eq!(plugin_success.state, PluginStatus::Running);
     assert_eq!(plugin_success.message, None);
 
@@ -405,7 +481,13 @@ command = "bin/echo"
 fn echo_zip(temp: &Path, name: &str, manifest_toml: &str) -> std::path::PathBuf {
     let echo_bin_bytes = fs::read(echo_plugin_path()).expect("read echo binary");
     let zip_path = temp.join(format!("{name}.zip"));
-    create_test_zip(&zip_path, &[("plugin.toml", manifest_toml.as_bytes()), ("bin/echo", &echo_bin_bytes)]);
+    create_test_zip(
+        &zip_path,
+        &[
+            ("plugin.toml", manifest_toml.as_bytes()),
+            ("bin/echo", &echo_bin_bytes),
+        ],
+    );
     zip_path
 }
 
@@ -422,7 +504,10 @@ fn host_in(temp: &Path) -> PluginHost {
 }
 
 fn info(host: &PluginHost, id: &str) -> encore_plugins::PluginInfo {
-    host.list().into_iter().find(|p| p.id == id).expect("plugin listed")
+    host.list()
+        .into_iter()
+        .find(|p| p.id == id)
+        .expect("plugin listed")
 }
 
 /// A song source that's turned on starts at once, and stops when it's turned off.
@@ -450,10 +535,14 @@ command = "bin/echo"
     );
     host.install_zip(&zip).await.expect("install_zip");
 
-    host.set_enabled("test-source", true).await.expect("set_enabled");
+    host.set_enabled("test-source", true)
+        .await
+        .expect("set_enabled");
     assert_eq!(info(&host, "test-source").state, PluginStatus::Running);
 
-    host.set_enabled("test-source", false).await.expect("set_enabled off");
+    host.set_enabled("test-source", false)
+        .await
+        .expect("set_enabled off");
     assert_eq!(info(&host, "test-source").state, PluginStatus::Off);
     host.stop_all().await;
 }
@@ -480,10 +569,14 @@ command = "bin/echo"
     );
     host.install_zip(&zip).await.expect("install_zip");
 
-    host.set_enabled("test-plain", true).await.expect("set_enabled");
+    host.set_enabled("test-plain", true)
+        .await
+        .expect("set_enabled");
     assert_eq!(info(&host, "test-plain").state, PluginStatus::Ready);
 
-    host.request("test-plain", "echo", json!({}), None).await.expect("first request");
+    host.request("test-plain", "echo", json!({}), None)
+        .await
+        .expect("first request");
     assert_eq!(info(&host, "test-plain").state, PluginStatus::Running);
     host.stop_all().await;
 }
@@ -509,21 +602,32 @@ command = "bin/echo"
 "#,
     );
     host.install_zip(&zip).await.expect("install_zip");
-    host.set_enabled("test-crashy", true).await.expect("set_enabled");
+    host.set_enabled("test-crashy", true)
+        .await
+        .expect("set_enabled");
 
     // Three crashes in a row (each request in between restarts the process), the third one sets "Stopped working".
     let _ = host.request("test-crashy", "crash", json!({}), None).await;
-    host.request("test-crashy", "echo", json!({}), None).await.expect("restart after crash 1");
+    host.request("test-crashy", "echo", json!({}), None)
+        .await
+        .expect("restart after crash 1");
     let _ = host.request("test-crashy", "crash", json!({}), None).await;
-    host.request("test-crashy", "echo", json!({}), None).await.expect("restart after crash 2");
+    host.request("test-crashy", "echo", json!({}), None)
+        .await
+        .expect("restart after crash 2");
     let _ = host.request("test-crashy", "crash", json!({}), None).await;
 
     let stopped = info(&host, "test-crashy");
     assert_eq!(stopped.state, PluginStatus::Error);
     assert_eq!(stopped.message.as_deref(), Some("Stopped working"));
-    assert!(stopped.can_turn_on, "Stopped working can be turned on again");
+    assert!(
+        stopped.can_turn_on,
+        "Stopped working can be turned on again"
+    );
 
-    host.set_enabled("test-crashy", true).await.expect("turn on again");
+    host.set_enabled("test-crashy", true)
+        .await
+        .expect("turn on again");
     assert_eq!(info(&host, "test-crashy").state, PluginStatus::Running);
     host.stop_all().await;
 }
@@ -550,11 +654,18 @@ command = "bin/echo"
         fs::write(dir.join("plugin.toml"), manifest).unwrap();
     }
 
-    let dups: Vec<_> = host.list().into_iter().filter(|p| p.id == "test-dup").collect();
+    let dups: Vec<_> = host
+        .list()
+        .into_iter()
+        .filter(|p| p.id == "test-dup")
+        .collect();
     assert_eq!(dups.len(), 2);
     for p in &dups {
         assert_eq!(p.state, PluginStatus::Error);
-        assert_eq!(p.message.as_deref(), Some("Two plugins use the id test-dup"));
+        assert_eq!(
+            p.message.as_deref(),
+            Some("Two plugins use the id test-dup")
+        );
         assert!(!p.can_turn_on);
     }
 }

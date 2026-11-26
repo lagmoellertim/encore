@@ -7,13 +7,24 @@ use std::path::{Path, PathBuf};
 
 /// Files allowed to call `AudioEngine::new(` in tests, and why.
 const ALLOWED: &[(&str, &str)] = &[
-    ("tests/null_output.rs", "sets ENCORE_MUTE before creating the engine"),
-    ("src/engine.rs", "real-device tests, opt-in through ENCORE_AUDIO_DEVICE_TESTS"),
-    ("tests/silent_tests.rs", "this check, which only names the call"),
+    (
+        "tests/null_output.rs",
+        "sets ENCORE_MUTE before creating the engine",
+    ),
+    (
+        "src/engine.rs",
+        "real-device tests, opt-in through ENCORE_AUDIO_DEVICE_TESTS",
+    ),
+    (
+        "tests/silent_tests.rs",
+        "this check, which only names the call",
+    ),
 ];
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -34,7 +45,11 @@ fn audio_tests_never_open_the_speakers() {
     let needle = ["AudioEngine", "::new("].concat();
     let mut offenders = Vec::new();
     for file in files {
-        let rel = file.strip_prefix(root).unwrap_or(&file).to_string_lossy().replace('\\', "/");
+        let rel = file
+            .strip_prefix(root)
+            .unwrap_or(&file)
+            .to_string_lossy()
+            .replace('\\', "/");
         if ALLOWED.iter().any(|(allowed, _)| *allowed == rel) {
             continue;
         }

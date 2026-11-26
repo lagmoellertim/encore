@@ -216,7 +216,9 @@ impl SettingsPatch {
         }
         if let Some(vol) = self.guide_vocal_volume {
             if !(0.0..=1.0).contains(&vol) || vol.is_nan() {
-                return Err(format!("guide_vocal_volume out of range (0.0..=1.0): {vol}"));
+                return Err(format!(
+                    "guide_vocal_volume out of range (0.0..=1.0): {vol}"
+                ));
             }
         }
         if let Some(Some(ref model_id)) = self.stems_model {

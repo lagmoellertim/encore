@@ -1,11 +1,11 @@
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
 use parking_lot::Mutex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -32,12 +32,16 @@ static CLIENT_WARNED: AtomicBool = AtomicBool::new(false);
 /// on any build error (TLS backend, certificates, system proxy config), so the error is
 /// logged once and remote fetches are disabled instead. Fetch errors are never fatal either:
 /// every request failure turns into `None`.
-fn client_or_warn<E: std::fmt::Display>(result: Result<reqwest::Client, E>) -> Option<reqwest::Client> {
+fn client_or_warn<E: std::fmt::Display>(
+    result: Result<reqwest::Client, E>,
+) -> Option<reqwest::Client> {
     match result {
         Ok(client) => Some(client),
         Err(e) => {
             if !CLIENT_WARNED.swap(true, Ordering::SeqCst) {
-                tracing::warn!("HTTP client unavailable, remote covers and samples are disabled: {e}");
+                tracing::warn!(
+                    "HTTP client unavailable, remote covers and samples are disabled: {e}"
+                );
             }
             None
         }
@@ -97,7 +101,9 @@ impl CoverManager {
             let color = encore_store::color::extract_screen_color_from_file(&cache_file)
                 .unwrap_or_else(|| "#3a3430".to_string());
             let path_str = cache_file.to_string_lossy().to_string();
-            self.memory_cache.lock().insert(url_or_path.to_string(), (path_str.clone(), color.clone()));
+            self.memory_cache
+                .lock()
+                .insert(url_or_path.to_string(), (path_str.clone(), color.clone()));
             return Some(StoreCover {
                 key: key.to_string(),
                 cover: path_str,
@@ -114,7 +120,10 @@ impl CoverManager {
             }
             resp.bytes().await.ok()?.to_vec()
         } else if let Some(stripped) = url_or_path.strip_prefix("file://") {
-            let file_path = if cfg!(windows) && stripped.starts_with('/') && stripped.chars().nth(2) == Some(':') {
+            let file_path = if cfg!(windows)
+                && stripped.starts_with('/')
+                && stripped.chars().nth(2) == Some(':')
+            {
                 &stripped[1..]
             } else {
                 stripped
@@ -129,7 +138,9 @@ impl CoverManager {
         let color = encore_store::color::extract_screen_color_from_file(&cache_file)
             .unwrap_or_else(|| "#3a3430".to_string());
         let path_str = cache_file.to_string_lossy().to_string();
-        self.memory_cache.lock().insert(url_or_path.to_string(), (path_str.clone(), color.clone()));
+        self.memory_cache
+            .lock()
+            .insert(url_or_path.to_string(), (path_str.clone(), color.clone()));
 
         Some(StoreCover {
             key: key.to_string(),
@@ -150,9 +161,7 @@ impl CoverManager {
         let mut set = tokio::task::JoinSet::new();
         for (key, url) in items {
             let this = self.clone();
-            set.spawn(async move {
-                this.get_or_fetch_cover(&key, &url).await
-            });
+            set.spawn(async move { this.get_or_fetch_cover(&key, &url).await });
         }
 
         let mut covers = Vec::new();
@@ -192,7 +201,10 @@ impl CoverManager {
             }
             resp.bytes().await.ok()?.to_vec()
         } else if let Some(stripped) = url_or_path.strip_prefix("file://") {
-            let file_path = if cfg!(windows) && stripped.starts_with('/') && stripped.chars().nth(2) == Some(':') {
+            let file_path = if cfg!(windows)
+                && stripped.starts_with('/')
+                && stripped.chars().nth(2) == Some(':')
+            {
                 &stripped[1..]
             } else {
                 stripped
@@ -227,11 +239,20 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let manager = manager_without_client(root.path());
 
-        assert!(manager.get_or_fetch_cover("k", "https://example.invalid/c.jpg").await.is_none());
-        assert!(manager.fetch_sample("https://example.invalid/s.ogg").await.is_none());
+        assert!(manager
+            .get_or_fetch_cover("k", "https://example.invalid/c.jpg")
+            .await
+            .is_none());
+        assert!(manager
+            .fetch_sample("https://example.invalid/s.ogg")
+            .await
+            .is_none());
 
         let local = root.path().join("sample.ogg");
         std::fs::write(&local, b"ogg").unwrap();
-        assert!(manager.fetch_sample(local.to_str().unwrap()).await.is_some());
+        assert!(manager
+            .fetch_sample(local.to_str().unwrap())
+            .await
+            .is_some());
     }
 }

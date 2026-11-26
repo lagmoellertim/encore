@@ -193,12 +193,13 @@ impl ScoreCalculator {
         // 1000 points distributed across golden notes
         // If a part has no golden notes, regular gets all 10000;
         // If a part has only golden notes, golden gets all 10000.
-        let (pts_per_regular_beat, pts_per_golden_beat) = match (regular_beats > 0, golden_beats > 0) {
-            (true, true) => (9000.0 / regular_beats as f64, 1000.0 / golden_beats as f64),
-            (true, false) => (10000.0 / regular_beats as f64, 0.0),
-            (false, true) => (0.0, 10000.0 / golden_beats as f64),
-            (false, false) => (0.0, 0.0),
-        };
+        let (pts_per_regular_beat, pts_per_golden_beat) =
+            match (regular_beats > 0, golden_beats > 0) {
+                (true, true) => (9000.0 / regular_beats as f64, 1000.0 / golden_beats as f64),
+                (true, false) => (10000.0 / regular_beats as f64, 0.0),
+                (false, true) => (0.0, 10000.0 / golden_beats as f64),
+                (false, false) => (0.0, 0.0),
+            };
 
         Self {
             total_regular_beats: regular_beats,
@@ -306,7 +307,8 @@ impl ScoreCalculator {
                         let credit_ms = effective_dt.min(remaining_ms);
                         if credit_ms > 0.0 && note.duration_ms > 0.0 {
                             note.credited_ms += credit_ms;
-                            let beats_credited = credit_ms * (note.duration_beats as f64 / note.duration_ms);
+                            let beats_credited =
+                                credit_ms * (note.duration_beats as f64 / note.duration_ms);
                             if note.note_type.is_golden() {
                                 self.score_accum += beats_credited * self.pts_per_golden_beat;
                             } else {
@@ -447,7 +449,8 @@ impl ScoreCalculator {
         let mut best: Option<(usize, f32, &str)> = None;
         for line in &self.lines {
             if line.total_beats > 0 {
-                let ratio = ((line.credited_beats / line.total_beats as f64) as f32).clamp(0.0, 1.0);
+                let ratio =
+                    ((line.credited_beats / line.total_beats as f64) as f32).clamp(0.0, 1.0);
                 match best {
                     None => best = Some((line.line_index, ratio, &line.text)),
                     Some((_, best_ratio, _)) => {
@@ -592,7 +595,10 @@ mod tests {
 
         scorer.settle_all();
         let stats = scorer.get_stats();
-        assert_eq!(stats.score, 10000, "Perfect score with golden split must be 10000");
+        assert_eq!(
+            stats.score, 10000,
+            "Perfect score with golden split must be 10000"
+        );
         assert_eq!(stats.combo, 2);
         assert_eq!(stats.max_combo, 2);
         assert_eq!(stats.notes_hit, 2);
@@ -641,7 +647,10 @@ mod tests {
 
         scorer.settle_all();
         let stats = scorer.get_stats();
-        assert_eq!(stats.score, 10000, "Song without golden notes must reach 10,000 points");
+        assert_eq!(
+            stats.score, 10000,
+            "Song without golden notes must reach 10,000 points"
+        );
         assert_eq!(stats.rating, RatingGrade::Superstar);
     }
 
@@ -682,7 +691,10 @@ mod tests {
 
         scorer.settle_all();
         let stats = scorer.get_stats();
-        assert_eq!(stats.score, 10000, "Song with only golden notes must reach 10,000 points");
+        assert_eq!(
+            stats.score, 10000,
+            "Song with only golden notes must reach 10,000 points"
+        );
         assert_eq!(stats.rating, RatingGrade::Superstar);
     }
 
@@ -742,7 +754,10 @@ mod tests {
 
         scorer.settle_all();
         let stats = scorer.get_stats();
-        assert_eq!(stats.score, 10000, "Regular note alone gives all 10000 points");
+        assert_eq!(
+            stats.score, 10000,
+            "Regular note alone gives all 10000 points"
+        );
         assert_eq!(stats.combo, 1, "Freestyle does not increment combo");
         assert_eq!(stats.notes_hit, 1, "Freestyle not counted in notes_hit");
         assert_eq!(stats.notes_total, 1, "Freestyle not counted in notes_total");
@@ -817,7 +832,7 @@ mod tests {
             parts: vec![
                 SongPart {
                     name: "Singer1".to_string(),
-                is_name_from_file: false,
+                    is_name_from_file: false,
                     lines: vec![Line {
                         notes: vec![p1_note.clone()],
                         start_beat: 0,
@@ -828,7 +843,7 @@ mod tests {
                 },
                 SongPart {
                     name: "Singer2".to_string(),
-                is_name_from_file: false,
+                    is_name_from_file: false,
                     lines: vec![Line {
                         notes: vec![p2_note.clone()],
                         start_beat: 0,
@@ -854,7 +869,11 @@ mod tests {
             t += 10.0;
         }
         scorer1.settle_all();
-        assert_eq!(scorer1.get_stats().score, 10000, "Duet singer 1 must reach 10,000 on their own part");
+        assert_eq!(
+            scorer1.get_stats().score,
+            10000,
+            "Duet singer 1 must reach 10,000 on their own part"
+        );
 
         // Scorer for Singer 2 (part 1)
         let mut scorer2 = ScoreCalculator::new(&song.parts[1]);
@@ -865,7 +884,11 @@ mod tests {
             t += 10.0;
         }
         scorer2.settle_all();
-        assert_eq!(scorer2.get_stats().score, 10000, "Duet singer 2 must reach 10,000 on their own part");
+        assert_eq!(
+            scorer2.get_stats().score,
+            10000,
+            "Duet singer 2 must reach 10,000 on their own part"
+        );
     }
 
     #[test]
@@ -937,7 +960,10 @@ mod tests {
         let stats_a = scorer_a.get_stats();
         let stats_b = scorer_b.get_stats();
 
-        assert_eq!(stats_a.score, stats_b.score, "Scores must be identical regardless of BPM");
+        assert_eq!(
+            stats_a.score, stats_b.score,
+            "Scores must be identical regardless of BPM"
+        );
         assert_eq!(stats_a.accuracy, stats_b.accuracy);
         assert_eq!(stats_a.combo, stats_b.combo);
     }
@@ -979,11 +1005,17 @@ mod tests {
         // Backward seek / pause repeat (dt <= 0)
         scorer.process_frame(&make_test_frame(1010.0, true, Some(ref_n.clone()))); // dt == 0
         scorer.process_frame(&make_test_frame(1005.0, true, Some(ref_n.clone()))); // dt < 0
-        assert_eq!(scorer.score_accum, score_after_10ms, "dt <= 0 earns nothing");
+        assert_eq!(
+            scorer.score_accum, score_after_10ms,
+            "dt <= 0 earns nothing"
+        );
 
         // Forward jump / gap > 100 ms (dt == 200 ms)
         scorer.process_frame(&make_test_frame(1205.0, true, Some(ref_n.clone())));
-        assert_eq!(scorer.score_accum, score_after_10ms, "dt > 100 ms earns nothing");
+        assert_eq!(
+            scorer.score_accum, score_after_10ms,
+            "dt > 100 ms earns nothing"
+        );
 
         // Next normal frame (+10 ms) earns normally
         scorer.process_frame(&make_test_frame(1215.0, true, Some(ref_n.clone())));
@@ -1032,7 +1064,11 @@ mod tests {
             t += 10.0;
         }
 
-        assert_eq!(scorer.score_accum.round() as u32, 10000, "Per-note cap prevents exceeding 10000");
+        assert_eq!(
+            scorer.score_accum.round() as u32,
+            10000,
+            "Per-note cap prevents exceeding 10000"
+        );
     }
 
     #[test]
@@ -1098,7 +1134,11 @@ mod tests {
         let mut ended_lines2 = Vec::new();
         t = 2500.0;
         while t <= 3510.0 {
-            let active = if t <= 3500.0 { Some(ref2.clone()) } else { None };
+            let active = if t <= 3500.0 {
+                Some(ref2.clone())
+            } else {
+                None
+            };
             ended_lines2.extend(scorer.process_frame(&make_test_frame(t, t <= 3500.0, active)));
             t += 10.0;
         }
@@ -1172,7 +1212,10 @@ mod tests {
 
         // Seek back 5 s (to 1000 ms)
         scorer.seek(1000.0);
-        assert_eq!(scorer.furthest_ms, 6000.0, "Furthest point must remain at 6000 ms");
+        assert_eq!(
+            scorer.furthest_ms, 6000.0,
+            "Furthest point must remain at 6000 ms"
+        );
 
         // Sing Line 1 again perfectly (1000..6000 ms)
         t = 1000.0;
@@ -1408,7 +1451,10 @@ mod tests {
             t += 10.0;
         }
         assert_eq!(ended.len(), 1);
-        assert!(ended[0].silent, "Line with no voicing must have silent = true");
+        assert!(
+            ended[0].silent,
+            "Line with no voicing must have silent = true"
+        );
         assert_eq!(ended[0].rating, None);
 
         // Case 2: mic voiced during line -> silent: false
@@ -1422,6 +1468,9 @@ mod tests {
             t += 10.0;
         }
         assert_eq!(ended.len(), 1);
-        assert!(!ended[0].silent, "Line with voicing must have silent = false");
+        assert!(
+            !ended[0].silent,
+            "Line with voicing must have silent = false"
+        );
     }
 }

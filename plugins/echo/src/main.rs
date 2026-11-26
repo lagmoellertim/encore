@@ -1,9 +1,9 @@
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
-use serde_json::{json, Value};
 
 fn send_json(stdout: &Arc<Mutex<io::Stdout>>, val: &Value) {
     let lock = stdout.lock().unwrap();
@@ -43,7 +43,8 @@ fn main() {
 
     let mut stored_options = Value::Object(Default::default());
     let mut stored_init_params = Value::Null;
-    let active_sleeps: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>> = Arc::new(Mutex::new(HashMap::new()));
+    let active_sleeps: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>> =
+        Arc::new(Mutex::new(HashMap::new()));
 
     while let Ok(msg) = rx.recv() {
         let id = msg.get("id").cloned();
@@ -56,10 +57,17 @@ fn main() {
                 if let Some(opts) = params.get("options") {
                     stored_options = opts.clone();
                 }
-                if stored_options.get("simulate_init_timeout").and_then(|v| v.as_bool()).unwrap_or(false) {
+                if stored_options
+                    .get("simulate_init_timeout")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
+                {
                     std::thread::sleep(Duration::from_millis(5000));
                 }
-                let api_ver = stored_options.get("simulate_api_version").and_then(|v| v.as_i64()).unwrap_or(1);
+                let api_ver = stored_options
+                    .get("simulate_api_version")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(1);
                 let simulate_readiness = if let Some(r) = stored_options.get("simulate_readiness") {
                     if let Some(s) = r.as_str() {
                         if s == "not_ready" {
@@ -146,7 +154,10 @@ fn main() {
                         other => other.to_string(),
                     };
                     let cancel_flag = Arc::new(AtomicBool::new(false));
-                    active_sleeps.lock().unwrap().insert(id_key.clone(), cancel_flag.clone());
+                    active_sleeps
+                        .lock()
+                        .unwrap()
+                        .insert(id_key.clone(), cancel_flag.clone());
 
                     let stdout_clone = Arc::clone(&stdout);
                     let active_sleeps_clone = Arc::clone(&active_sleeps);
@@ -203,7 +214,10 @@ fn main() {
                 std::process::exit(1);
             }
             "notify" => {
-                let notif_method = params.get("method").and_then(|m| m.as_str()).unwrap_or("notice");
+                let notif_method = params
+                    .get("method")
+                    .and_then(|m| m.as_str())
+                    .unwrap_or("notice");
                 let notif_params = params.get("params").cloned().unwrap_or(Value::Null);
                 let notif = json!({
                     "jsonrpc": "2.0",
@@ -254,7 +268,10 @@ fn main() {
             }
             "options/apply" => {
                 let new_opts = params.get("options").cloned().unwrap_or(Value::Null);
-                let pwd = new_opts.get("password").and_then(|p| p.as_str()).unwrap_or("");
+                let pwd = new_opts
+                    .get("password")
+                    .and_then(|p| p.as_str())
+                    .unwrap_or("");
                 if pwd == "wrong" {
                     if let Some(id) = id {
                         let resp = json!({

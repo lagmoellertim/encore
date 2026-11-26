@@ -267,12 +267,10 @@ impl GamepadService {
 fn collect_connected_devices(gilrs: &gilrs::Gilrs) -> Vec<PadDeviceInfo> {
     gilrs
         .gamepads()
-        .map(|(id, gp)| {
-            PadDeviceInfo {
-                id: id.to_string(),
-                family: pad_family(&gp),
-                name: gp.name().to_string(),
-            }
+        .map(|(id, gp)| PadDeviceInfo {
+            id: id.to_string(),
+            family: pad_family(&gp),
+            name: gp.name().to_string(),
         })
         .collect()
 }
@@ -305,7 +303,10 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
     // Emit initial connected devices
     let initial_devices = collect_connected_devices(&gilrs);
     tracing::info!(devices = ?initial_devices, "gamepads at startup");
-    let _ = (PadDevicesEvent { connected: initial_devices }).emit(&app);
+    let _ = (PadDevicesEvent {
+        connected: initial_devices,
+    })
+    .emit(&app);
 
     let mut pad_states: HashMap<gilrs::GamepadId, PadState> = HashMap::new();
 
@@ -331,11 +332,11 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
                     if let Some(button) = map_gilrs_button(btn) {
                         let pressed = matches!(event.event, gilrs::EventType::ButtonPressed(..));
                         // Track while unfocused too, or a release we missed would swallow the next press.
-                        let changed = pad_states
-                            .entry(pad_id)
-                            .or_default()
-                            .buttons
-                            .update(button, pressed, Instant::now());
+                        let changed = pad_states.entry(pad_id).or_default().buttons.update(
+                            button,
+                            pressed,
+                            Instant::now(),
+                        );
                         if changed && focused {
                             let _ = (PadInputEvent {
                                 button,
@@ -353,18 +354,54 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
                         let state = pad_states.entry(pad_id).or_default();
                         match axis {
                             gilrs::Axis::LeftStickX => {
-                                emit_stick_edge(&app, &mut state.left_x_pos, val, PadButton::Right, family);
-                                emit_stick_edge(&app, &mut state.left_x_neg, -val, PadButton::Left, family);
+                                emit_stick_edge(
+                                    &app,
+                                    &mut state.left_x_pos,
+                                    val,
+                                    PadButton::Right,
+                                    family,
+                                );
+                                emit_stick_edge(
+                                    &app,
+                                    &mut state.left_x_neg,
+                                    -val,
+                                    PadButton::Left,
+                                    family,
+                                );
                             }
                             gilrs::Axis::LeftStickY => {
                                 // In gilrs, positive is Up, negative is Down
-                                emit_stick_edge(&app, &mut state.left_y_pos, val, PadButton::Up, family);
-                                emit_stick_edge(&app, &mut state.left_y_neg, -val, PadButton::Down, family);
+                                emit_stick_edge(
+                                    &app,
+                                    &mut state.left_y_pos,
+                                    val,
+                                    PadButton::Up,
+                                    family,
+                                );
+                                emit_stick_edge(
+                                    &app,
+                                    &mut state.left_y_neg,
+                                    -val,
+                                    PadButton::Down,
+                                    family,
+                                );
                             }
                             gilrs::Axis::RightStickY => {
                                 // Right stick up / down (for fast scrolling)
-                                emit_stick_edge(&app, &mut state.right_y_pos, val, PadButton::RStickUp, family);
-                                emit_stick_edge(&app, &mut state.right_y_neg, -val, PadButton::RStickDown, family);
+                                emit_stick_edge(
+                                    &app,
+                                    &mut state.right_y_pos,
+                                    val,
+                                    PadButton::RStickUp,
+                                    family,
+                                );
+                                emit_stick_edge(
+                                    &app,
+                                    &mut state.right_y_neg,
+                                    -val,
+                                    PadButton::RStickDown,
+                                    family,
+                                );
                             }
                             _ => {}
                         }
@@ -440,20 +477,47 @@ mod tests {
     #[test]
     fn test_detect_pad_family_by_vendor_id() {
         assert_eq!(detect_pad_family(Some(0x045e), "Unknown"), PadFamily::Xbox);
-        assert_eq!(detect_pad_family(Some(0x054c), "Unknown"), PadFamily::Playstation);
-        assert_eq!(detect_pad_family(Some(0x057e), "Unknown"), PadFamily::Nintendo);
+        assert_eq!(
+            detect_pad_family(Some(0x054c), "Unknown"),
+            PadFamily::Playstation
+        );
+        assert_eq!(
+            detect_pad_family(Some(0x057e), "Unknown"),
+            PadFamily::Nintendo
+        );
         assert_eq!(detect_pad_family(Some(0x28de), "Unknown"), PadFamily::Steam);
-        assert_eq!(detect_pad_family(Some(0x1234), "Unknown"), PadFamily::Generic);
+        assert_eq!(
+            detect_pad_family(Some(0x1234), "Unknown"),
+            PadFamily::Generic
+        );
     }
 
     #[test]
     fn test_detect_pad_family_by_name_fallback() {
-        assert_eq!(detect_pad_family(None, "Xbox Wireless Controller"), PadFamily::Xbox);
-        assert_eq!(detect_pad_family(None, "DualSense Wireless Controller"), PadFamily::Playstation);
-        assert_eq!(detect_pad_family(None, "PS4 Controller"), PadFamily::Playstation);
-        assert_eq!(detect_pad_family(None, "Nintendo Switch Pro Controller"), PadFamily::Nintendo);
-        assert_eq!(detect_pad_family(None, "Steam Virtual Controller"), PadFamily::Steam);
-        assert_eq!(detect_pad_family(None, "Generic USB Controller"), PadFamily::Generic);
+        assert_eq!(
+            detect_pad_family(None, "Xbox Wireless Controller"),
+            PadFamily::Xbox
+        );
+        assert_eq!(
+            detect_pad_family(None, "DualSense Wireless Controller"),
+            PadFamily::Playstation
+        );
+        assert_eq!(
+            detect_pad_family(None, "PS4 Controller"),
+            PadFamily::Playstation
+        );
+        assert_eq!(
+            detect_pad_family(None, "Nintendo Switch Pro Controller"),
+            PadFamily::Nintendo
+        );
+        assert_eq!(
+            detect_pad_family(None, "Steam Virtual Controller"),
+            PadFamily::Steam
+        );
+        assert_eq!(
+            detect_pad_family(None, "Generic USB Controller"),
+            PadFamily::Generic
+        );
     }
 
     #[test]

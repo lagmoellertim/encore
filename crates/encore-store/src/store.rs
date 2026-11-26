@@ -1,13 +1,13 @@
 use crate::migrations::run_migrations;
 use crate::rescan::RescanBatch;
-use encore_core::{Difficulty, GetReadySlot};
 use crate::schema::{
     BestScoreInfo, FavoriteRecord, LibraryFolderRecord, LibraryPositionArgs, LibraryQueryArgs,
-    LibraryQueryResult, LibrarySection, LibrarySectionArgs, MicRecord, ScoreRecord,
-    ShelfInfo, SongDetail, SongPrefsRecord, SongRecord, SongSourceRecord, SongStatus, SongSummary,
+    LibraryQueryResult, LibrarySection, LibrarySectionArgs, MicRecord, ScoreRecord, ShelfInfo,
+    SongDetail, SongPrefsRecord, SongRecord, SongSourceRecord, SongStatus, SongSummary,
 };
 use crate::settings::{Settings, SettingsPatch};
 use crate::StoreError;
+use encore_core::{Difficulty, GetReadySlot};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashMap;
 use std::path::Path;
@@ -116,9 +116,9 @@ impl Store {
             })
             .map_err(|e| StoreError::ThreadSpawn(e.to_string()))?;
 
-        init_rx
-            .recv()
-            .map_err(|_| StoreError::ThreadSpawn("Store worker failed to initialize".to_string()))??;
+        init_rx.recv().map_err(|_| {
+            StoreError::ThreadSpawn("Store worker failed to initialize".to_string())
+        })??;
 
         Ok(Self {
             inner: Arc::new(StoreInner {
@@ -223,8 +223,8 @@ impl Store {
                     map.insert(key, parsed);
                 }
             }
-            let settings: Settings = serde_json::from_value(serde_json::Value::Object(map))
-                .unwrap_or_default();
+            let settings: Settings =
+                serde_json::from_value(serde_json::Value::Object(map)).unwrap_or_default();
             Ok(settings)
         })
     }
@@ -242,8 +242,8 @@ impl Store {
                     map.insert(key, parsed);
                 }
             }
-            let mut current: Settings = serde_json::from_value(serde_json::Value::Object(map))
-                .unwrap_or_default();
+            let mut current: Settings =
+                serde_json::from_value(serde_json::Value::Object(map)).unwrap_or_default();
             // Choosing a model when none was in use starts the "new songs" window of
             // `PickedAndNew`: only songs added from now on count as new.
             let model_chosen_now =
@@ -256,7 +256,9 @@ impl Store {
                     "INSERT INTO settings (key, value) VALUES (?1, ?2)
                      ON CONFLICT(key) DO UPDATE SET value = excluded.value;",
                 )?;
-                if let serde_json::Value::Object(obj) = serde_json::to_value(&current).unwrap_or_default() {
+                if let serde_json::Value::Object(obj) =
+                    serde_json::to_value(&current).unwrap_or_default()
+                {
                     for (k, v) in obj {
                         let json_str = serde_json::to_string(&v).unwrap_or_default();
                         upsert.execute(params![k, json_str])?;
@@ -283,7 +285,9 @@ impl Store {
                     "INSERT INTO settings (key, value) VALUES (?1, ?2)
                      ON CONFLICT(key) DO UPDATE SET value = excluded.value;",
                 )?;
-                if let serde_json::Value::Object(obj) = serde_json::to_value(&settings).unwrap_or_default() {
+                if let serde_json::Value::Object(obj) =
+                    serde_json::to_value(&settings).unwrap_or_default()
+                {
                     for (k, v) in obj {
                         let json_str = serde_json::to_string(&v).unwrap_or_default();
                         upsert.execute(params![k, json_str])?;
@@ -314,14 +318,18 @@ impl Store {
     pub fn remove_library_folder(&self, path: &str) -> Result<bool, StoreError> {
         let path = path.to_string();
         self.with_conn(move |conn| {
-            let count = conn.execute("DELETE FROM library_folders WHERE path = ?1;", params![path])?;
+            let count = conn.execute(
+                "DELETE FROM library_folders WHERE path = ?1;",
+                params![path],
+            )?;
             Ok(count > 0)
         })
     }
 
     pub fn get_library_folders(&self) -> Result<Vec<LibraryFolderRecord>, StoreError> {
         self.with_conn(|conn| {
-            let mut stmt = conn.prepare("SELECT path, added_at FROM library_folders ORDER BY added_at ASC;")?;
+            let mut stmt =
+                conn.prepare("SELECT path, added_at FROM library_folders ORDER BY added_at ASC;")?;
             let rows = stmt.query_map([], |row| {
                 Ok(LibraryFolderRecord {
                     path: row.get(0)?,
@@ -364,7 +372,9 @@ impl Store {
         let source_id = source_id.to_string();
         let result_id = result_id.to_string();
         self.with_conn(move |conn| {
-            let mut stmt = conn.prepare("SELECT song_id FROM song_sources WHERE source_id = ?1 AND result_id = ?2;")?;
+            let mut stmt = conn.prepare(
+                "SELECT song_id FROM song_sources WHERE source_id = ?1 AND result_id = ?2;",
+            )?;
             let mut rows = stmt.query(params![source_id, result_id])?;
             if let Some(row) = rows.next()? {
                 Ok(Some(row.get(0)?))
@@ -420,11 +430,7 @@ impl Store {
         })
     }
 
-    pub fn remove_song_source(
-        &self,
-        source_id: &str,
-        result_id: &str,
-    ) -> Result<bool, StoreError> {
+    pub fn remove_song_source(&self, source_id: &str, result_id: &str) -> Result<bool, StoreError> {
         let source_id = source_id.to_string();
         let result_id = result_id.to_string();
         self.with_conn(move |conn| {
@@ -924,7 +930,13 @@ impl Store {
     // Full-Text Search (FTS5 + Trigram)
     // -------------------------------------------------------------------------
 
-    pub fn index_song_fts(&self, song_id: &str, title: &str, artist: &str, lyrics: &str) -> Result<(), StoreError> {
+    pub fn index_song_fts(
+        &self,
+        song_id: &str,
+        title: &str,
+        artist: &str,
+        lyrics: &str,
+    ) -> Result<(), StoreError> {
         let song_id = song_id.to_string();
         let title = title.to_string();
         let artist = artist.to_string();
@@ -932,8 +944,14 @@ impl Store {
 
         self.with_conn(move |conn| {
             // Remove any existing entry for this song
-            conn.execute("DELETE FROM songs_fts WHERE song_id = ?1;", params![song_id])?;
-            conn.execute("DELETE FROM songs_trigram WHERE song_id = ?1;", params![song_id])?;
+            conn.execute(
+                "DELETE FROM songs_fts WHERE song_id = ?1;",
+                params![song_id],
+            )?;
+            conn.execute(
+                "DELETE FROM songs_trigram WHERE song_id = ?1;",
+                params![song_id],
+            )?;
 
             // Insert into FTS5
             conn.execute(
@@ -966,7 +984,8 @@ impl Store {
 
             // 1. Primary FTS5 query
             {
-                let mut stmt = conn.prepare("SELECT DISTINCT song_id FROM songs_fts WHERE songs_fts MATCH ?1;")?;
+                let mut stmt = conn
+                    .prepare("SELECT DISTINCT song_id FROM songs_fts WHERE songs_fts MATCH ?1;")?;
                 let rows = stmt.query_map(params![match_expr], |r| r.get::<_, String>(0))?;
                 for id in rows.flatten() {
                     matched_ids.push(id);
@@ -975,7 +994,9 @@ impl Store {
 
             // 2. Trigram query for substring search
             if clean_query.chars().count() >= 3 {
-                let mut tri_stmt = conn.prepare("SELECT DISTINCT song_id FROM songs_trigram WHERE songs_trigram MATCH ?1;")?;
+                let mut tri_stmt = conn.prepare(
+                    "SELECT DISTINCT song_id FROM songs_trigram WHERE songs_trigram MATCH ?1;",
+                )?;
                 let rows = tri_stmt.query_map(params![clean_query], |r| r.get::<_, String>(0))?;
                 for id in rows.flatten() {
                     if !matched_ids.contains(&id) {
@@ -1092,7 +1113,12 @@ impl Store {
         })
     }
 
-    pub fn rebind_mic(&self, number: u32, new_device_id: &str, new_device_name: &str) -> Result<bool, StoreError> {
+    pub fn rebind_mic(
+        &self,
+        number: u32,
+        new_device_id: &str,
+        new_device_name: &str,
+    ) -> Result<bool, StoreError> {
         let new_device_id = new_device_id.to_string();
         let new_device_name = new_device_name.to_string();
         self.with_conn(move |conn| {
@@ -1141,12 +1167,21 @@ impl Store {
 
             if has_a && has_b {
                 tx.execute("UPDATE mics SET number = -1 WHERE number = ?1;", params![a])?;
-                tx.execute("UPDATE mics SET number = ?1 WHERE number = ?2;", params![a, b])?;
+                tx.execute(
+                    "UPDATE mics SET number = ?1 WHERE number = ?2;",
+                    params![a, b],
+                )?;
                 tx.execute("UPDATE mics SET number = ?1 WHERE number = -1;", params![b])?;
             } else if has_a {
-                tx.execute("UPDATE mics SET number = ?1 WHERE number = ?2;", params![b, a])?;
+                tx.execute(
+                    "UPDATE mics SET number = ?1 WHERE number = ?2;",
+                    params![b, a],
+                )?;
             } else if has_b {
-                tx.execute("UPDATE mics SET number = ?1 WHERE number = ?2;", params![a, b])?;
+                tx.execute(
+                    "UPDATE mics SET number = ?1 WHERE number = ?2;",
+                    params![a, b],
+                )?;
             }
             tx.commit()?;
             Ok(())
@@ -1160,7 +1195,8 @@ impl Store {
     pub fn get_device_latency(&self, device_id: &str) -> Result<Option<i64>, StoreError> {
         let device_id = device_id.to_string();
         self.with_conn(move |conn| {
-            let mut stmt = conn.prepare("SELECT latency_ms FROM device_latencies WHERE device_id = ?1;")?;
+            let mut stmt =
+                conn.prepare("SELECT latency_ms FROM device_latencies WHERE device_id = ?1;")?;
             let mut rows = stmt.query(params![device_id])?;
             if let Some(row) = rows.next()? {
                 Ok(Some(row.get(0)?))
@@ -1170,10 +1206,15 @@ impl Store {
         })
     }
 
-    pub fn get_device_latency_and_calibrated(&self, device_id: &str) -> Result<(i64, bool), StoreError> {
+    pub fn get_device_latency_and_calibrated(
+        &self,
+        device_id: &str,
+    ) -> Result<(i64, bool), StoreError> {
         let device_id = device_id.to_string();
         self.with_conn(move |conn| {
-            let mut stmt = conn.prepare("SELECT latency_ms, calibrated FROM device_latencies WHERE device_id = ?1;")?;
+            let mut stmt = conn.prepare(
+                "SELECT latency_ms, calibrated FROM device_latencies WHERE device_id = ?1;",
+            )?;
             let mut rows = stmt.query(params![device_id])?;
             if let Some(row) = rows.next()? {
                 let ms: i64 = row.get(0)?;
@@ -1206,7 +1247,11 @@ impl Store {
         })
     }
 
-    pub fn rebind_device_latency(&self, old_device_id: &str, new_device_id: &str) -> Result<(), StoreError> {
+    pub fn rebind_device_latency(
+        &self,
+        old_device_id: &str,
+        new_device_id: &str,
+    ) -> Result<(), StoreError> {
         let old = old_device_id.to_string();
         let new = new_device_id.to_string();
         self.with_conn(move |conn| {
@@ -1250,7 +1295,10 @@ impl Store {
     pub fn remove_favorite(&self, song_id: &str) -> Result<bool, StoreError> {
         let song_id = song_id.to_string();
         self.with_conn(move |conn| {
-            let count = conn.execute("DELETE FROM favorites WHERE song_id = ?1;", params![song_id])?;
+            let count = conn.execute(
+                "DELETE FROM favorites WHERE song_id = ?1;",
+                params![song_id],
+            )?;
             Ok(count > 0)
         })
     }
@@ -1266,7 +1314,8 @@ impl Store {
 
     pub fn list_favorites(&self) -> Result<Vec<FavoriteRecord>, StoreError> {
         self.with_conn(|conn| {
-            let mut stmt = conn.prepare("SELECT song_id, added_at FROM favorites ORDER BY added_at DESC;")?;
+            let mut stmt =
+                conn.prepare("SELECT song_id, added_at FROM favorites ORDER BY added_at DESC;")?;
             let rows = stmt.query_map([], |row| {
                 Ok(FavoriteRecord {
                     song_id: row.get(0)?,
@@ -1404,7 +1453,8 @@ impl Store {
 
     pub fn names_list(&self) -> Result<Vec<String>, StoreError> {
         self.with_conn(|conn| {
-            let mut stmt = conn.prepare("SELECT name FROM singer_names ORDER BY last_used_at DESC;")?;
+            let mut stmt =
+                conn.prepare("SELECT name FROM singer_names ORDER BY last_used_at DESC;")?;
             let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
             let mut list = Vec::new();
             for r in rows {
@@ -1663,7 +1713,6 @@ impl Store {
     // -------------------------------------------------------------------------
     // Library Query & Shelf Helpers
     // -------------------------------------------------------------------------
-
 }
 
 fn get_sort_order_sql(sort: &str) -> &'static str {
@@ -1738,10 +1787,7 @@ fn build_library_where(
 }
 
 impl Store {
-    pub fn library_query(
-        &self,
-        args: &LibraryQueryArgs,
-    ) -> Result<LibraryQueryResult, StoreError> {
+    pub fn library_query(&self, args: &LibraryQueryArgs) -> Result<LibraryQueryResult, StoreError> {
         let args = args.clone();
         self.with_conn(move |conn| {
             if let Some(ref text) = args.text {
@@ -1768,8 +1814,12 @@ impl Store {
                     let end = (offset + limit).min(hits.len());
                     let page_hits = &hits[offset..end];
 
-                    let page_ids: Vec<&str> = page_hits.iter().map(|h| h.song_id.as_str()).collect();
-                    let placeholders = (0..page_ids.len()).map(|_| "?").collect::<Vec<_>>().join(",");
+                    let page_ids: Vec<&str> =
+                        page_hits.iter().map(|h| h.song_id.as_str()).collect();
+                    let placeholders = (0..page_ids.len())
+                        .map(|_| "?")
+                        .collect::<Vec<_>>()
+                        .join(",");
                     let sql = format!(
                         "SELECT
                             s.id, s.txt_path, s.title, s.artist, s.duration_ms, s.cover_path,
@@ -1784,47 +1834,88 @@ impl Store {
 
                     let mut stmt = conn.prepare(&sql)?;
                     let mut song_map = HashMap::new();
-                    let rows = stmt.query_map(rusqlite::params_from_iter(page_ids.iter()), |r| {
-                        let id: String = r.get(0)?;
-                        let path: String = r.get(1)?;
-                        let title: String = r.get(2)?;
-                        let artist: String = r.get(3)?;
-                        let duration_ms: f64 = r.get(4)?;
-                        let cover_path: Option<String> = r.get(5)?;
-                        let video_path: Option<String> = r.get(6)?;
-                        let audio_path: String = r.get(7)?;
-                        let has_vocals_int: i32 = r.get(8)?;
-                        let preview_start_ms: Option<f64> = r.get(9)?;
-                        let genre: Option<String> = r.get(10)?;
-                        let year: Option<u32> = r.get(11)?;
-                        let language: Option<String> = r.get(12)?;
-                        let has_golden_int: i32 = r.get(13)?;
-                        let is_duet_int: i32 = r.get(14)?;
-                        let broken_reason: Option<String> = r.get(15)?;
-                        let is_fav_int: i32 = r.get(16)?;
-                        let edition: Option<String> = r.get(17)?;
-                        let has_video_int: i32 = r.get(18)?;
-                        let p1_name: Option<String> = r.get(19)?;
-                        let p2_name: Option<String> = r.get(20)?;
-                        let screen_color: Option<String> = r.get(21)?;
+                    let rows =
+                        stmt.query_map(rusqlite::params_from_iter(page_ids.iter()), |r| {
+                            let id: String = r.get(0)?;
+                            let path: String = r.get(1)?;
+                            let title: String = r.get(2)?;
+                            let artist: String = r.get(3)?;
+                            let duration_ms: f64 = r.get(4)?;
+                            let cover_path: Option<String> = r.get(5)?;
+                            let video_path: Option<String> = r.get(6)?;
+                            let audio_path: String = r.get(7)?;
+                            let has_vocals_int: i32 = r.get(8)?;
+                            let preview_start_ms: Option<f64> = r.get(9)?;
+                            let genre: Option<String> = r.get(10)?;
+                            let year: Option<u32> = r.get(11)?;
+                            let language: Option<String> = r.get(12)?;
+                            let has_golden_int: i32 = r.get(13)?;
+                            let is_duet_int: i32 = r.get(14)?;
+                            let broken_reason: Option<String> = r.get(15)?;
+                            let is_fav_int: i32 = r.get(16)?;
+                            let edition: Option<String> = r.get(17)?;
+                            let has_video_int: i32 = r.get(18)?;
+                            let p1_name: Option<String> = r.get(19)?;
+                            let p2_name: Option<String> = r.get(20)?;
+                            let screen_color: Option<String> = r.get(21)?;
 
-                        Ok((
-                            id, path, title, artist, duration_ms, cover_path, video_path,
-                            audio_path, has_vocals_int != 0, preview_start_ms, genre, year,
-                            language, has_golden_int != 0, is_duet_int != 0, broken_reason,
-                            is_fav_int != 0, edition, has_video_int != 0, p1_name, p2_name, screen_color,
-                        ))
-                    })?;
+                            Ok((
+                                id,
+                                path,
+                                title,
+                                artist,
+                                duration_ms,
+                                cover_path,
+                                video_path,
+                                audio_path,
+                                has_vocals_int != 0,
+                                preview_start_ms,
+                                genre,
+                                year,
+                                language,
+                                has_golden_int != 0,
+                                is_duet_int != 0,
+                                broken_reason,
+                                is_fav_int != 0,
+                                edition,
+                                has_video_int != 0,
+                                p1_name,
+                                p2_name,
+                                screen_color,
+                            ))
+                        })?;
 
                     for item in rows {
                         let (
-                            id, path, title, artist, duration_ms, cover_path, video_path,
-                            audio_path, has_vocals, preview_start_ms, genre, year,
-                            language, has_golden, is_duet, broken_reason, is_fav,
-                            edition, has_video, p1_name, p2_name, screen_color,
+                            id,
+                            path,
+                            title,
+                            artist,
+                            duration_ms,
+                            cover_path,
+                            video_path,
+                            audio_path,
+                            has_vocals,
+                            preview_start_ms,
+                            genre,
+                            year,
+                            language,
+                            has_golden,
+                            is_duet,
+                            broken_reason,
+                            is_fav,
+                            edition,
+                            has_video,
+                            p1_name,
+                            p2_name,
+                            screen_color,
                         ) = item?;
 
-                        let vocals = if has_vocals { Some(audio_path.clone()) } else { None };
+                        let vocals = if has_vocals {
+                            Some(audio_path.clone())
+                        } else {
+                            None
+                        };
                         let preview_mp3 = Some(audio_path.clone());
 
                         let summary = SongSummary {
@@ -1872,8 +1963,7 @@ impl Store {
                 }
             }
 
-            let (where_sql, params) =
-                build_library_where(conn, &args.shelf)?;
+            let (where_sql, params) = build_library_where(conn, &args.shelf)?;
 
             // 1. Count query
             let count_sql = format!("SELECT COUNT(*) FROM songs s {}", where_sql);
@@ -1936,23 +2026,63 @@ impl Store {
                 let screen_color: Option<String> = r.get(21)?;
 
                 Ok((
-                    id, path, title, artist, duration_ms, cover_path, video_path,
-                    audio_path, has_vocals_int != 0, preview_start_ms, genre, year,
-                    language, has_golden_int != 0, is_duet_int != 0, broken_reason,
-                    is_fav_int != 0, edition, has_video_int != 0, p1_name, p2_name, screen_color,
+                    id,
+                    path,
+                    title,
+                    artist,
+                    duration_ms,
+                    cover_path,
+                    video_path,
+                    audio_path,
+                    has_vocals_int != 0,
+                    preview_start_ms,
+                    genre,
+                    year,
+                    language,
+                    has_golden_int != 0,
+                    is_duet_int != 0,
+                    broken_reason,
+                    is_fav_int != 0,
+                    edition,
+                    has_video_int != 0,
+                    p1_name,
+                    p2_name,
+                    screen_color,
                 ))
             })?;
 
             let mut songs = Vec::new();
             for item in rows {
                 let (
-                    id, path, title, artist, duration_ms, cover_path, video_path,
-                    audio_path, has_vocals, preview_start_ms, genre, year,
-                    language, has_golden, is_duet, broken_reason, is_fav,
-                    edition, has_video, p1_name, p2_name, screen_color,
+                    id,
+                    path,
+                    title,
+                    artist,
+                    duration_ms,
+                    cover_path,
+                    video_path,
+                    audio_path,
+                    has_vocals,
+                    preview_start_ms,
+                    genre,
+                    year,
+                    language,
+                    has_golden,
+                    is_duet,
+                    broken_reason,
+                    is_fav,
+                    edition,
+                    has_video,
+                    p1_name,
+                    p2_name,
+                    screen_color,
                 ) = item?;
 
-                let vocals = if has_vocals { Some(audio_path.clone()) } else { None };
+                let vocals = if has_vocals {
+                    Some(audio_path.clone())
+                } else {
+                    None
+                };
                 let preview_mp3 = Some(audio_path.clone());
 
                 songs.push(SongSummary {
@@ -2210,7 +2340,10 @@ impl Store {
                 params.push(cid.clone().into());
             }
 
-            let sql = format!("SELECT s.id FROM songs s {} ORDER BY RANDOM() LIMIT 1;", where_sql);
+            let sql = format!(
+                "SELECT s.id FROM songs s {} ORDER BY RANDOM() LIMIT 1;",
+                where_sql
+            );
             let mut stmt = conn.prepare(&sql)?;
             let mut rows = stmt.query(rusqlite::params_from_iter(params.iter()))?;
             if let Some(row) = rows.next()? {
@@ -2514,10 +2647,21 @@ mod tests {
 
         // 2b. Song sources
         assert_eq!(store.get_all_song_sources().unwrap().len(), 0);
-        store.add_song_source("usdb", "1234", "song-uuid-1", 1000).unwrap();
-        assert_eq!(store.get_song_source("usdb", "1234").unwrap().as_deref(), Some("song-uuid-1"));
+        store
+            .add_song_source("usdb", "1234", "song-uuid-1", 1000)
+            .unwrap();
+        assert_eq!(
+            store.get_song_source("usdb", "1234").unwrap().as_deref(),
+            Some("song-uuid-1")
+        );
         assert_eq!(store.get_song_source("usdb", "9999").unwrap(), None);
-        assert_eq!(store.get_song_sources_for_song("song-uuid-1").unwrap().len(), 1);
+        assert_eq!(
+            store
+                .get_song_sources_for_song("song-uuid-1")
+                .unwrap()
+                .len(),
+            1
+        );
         assert_eq!(store.get_all_song_sources().unwrap().len(), 1);
         assert!(store.remove_song_source("usdb", "1234").unwrap());
         assert_eq!(store.get_song_source("usdb", "1234").unwrap(), None);
@@ -2567,23 +2711,39 @@ mod tests {
 
         store.insert_song(&song).unwrap();
 
-        let fetched = store.get_song("song-uuid-1").unwrap().expect("song must exist");
+        let fetched = store
+            .get_song("song-uuid-1")
+            .unwrap()
+            .expect("song must exist");
         assert_eq!(fetched.title, "Bohemian Rhapsody");
         assert_eq!(fetched.artist, "Queen");
         assert_eq!(fetched.notes_fingerprint, "fp12345");
         assert_eq!(fetched.status, SongStatus::Ok);
 
-        let fetched_by_path = store.get_song_by_path("/songs/queen/song.txt").unwrap().expect("must find by path");
+        let fetched_by_path = store
+            .get_song_by_path("/songs/queen/song.txt")
+            .unwrap()
+            .expect("must find by path");
         assert_eq!(fetched_by_path.id, "song-uuid-1");
 
         // Update song
         let mut updated_song = fetched.clone();
         updated_song.title = "Bohemian Rhapsody (2011 Remaster)".to_string();
         store.update_song(&updated_song).unwrap();
-        assert_eq!(store.get_song("song-uuid-1").unwrap().unwrap().title, "Bohemian Rhapsody (2011 Remaster)");
+        assert_eq!(
+            store.get_song("song-uuid-1").unwrap().unwrap().title,
+            "Bohemian Rhapsody (2011 Remaster)"
+        );
 
         // 4. FTS search
-        store.index_song_fts(&song.id, "Bohemian Rhapsody", "Queen", "Is this the real life? Is this just fantasy?").unwrap();
+        store
+            .index_song_fts(
+                &song.id,
+                "Bohemian Rhapsody",
+                "Queen",
+                "Is this the real life? Is this just fantasy?",
+            )
+            .unwrap();
         let search_rhapsody = store.search_songs_fts("Rhapsody").unwrap();
         assert_eq!(search_rhapsody, vec!["song-uuid-1"]);
         let search_lyrics = store.search_songs_fts("fantasy").unwrap();
@@ -2623,7 +2783,9 @@ mod tests {
         assert_eq!(updated_mic.gain, 2.8);
 
         // Rebind mic 1 to new device
-        store.rebind_mic(1, "usb-mic-999", "USB Audio Device (New)").unwrap();
+        store
+            .rebind_mic(1, "usb-mic-999", "USB Audio Device (New)")
+            .unwrap();
         let rebound = store.get_mic(1).unwrap().unwrap();
         assert_eq!(rebound.device_id, "usb-mic-999");
         assert_eq!(rebound.device_name, "USB Audio Device (New)");
@@ -2641,8 +2803,13 @@ mod tests {
         assert_eq!(store.get_device_latency("unknown").unwrap(), None);
 
         // Rebind device latency
-        store.rebind_device_latency("usb-mic-456", "usb-mic-456-rebound").unwrap();
-        assert_eq!(store.get_device_latency("usb-mic-456-rebound").unwrap(), Some(45));
+        store
+            .rebind_device_latency("usb-mic-456", "usb-mic-456-rebound")
+            .unwrap();
+        assert_eq!(
+            store.get_device_latency("usb-mic-456-rebound").unwrap(),
+            Some(45)
+        );
 
         // 6. Favorites
         assert!(!store.is_favorite("song-uuid-1").unwrap());
@@ -2663,7 +2830,10 @@ mod tests {
             last_played_at: Some(1700000500),
         };
         store.upsert_song_prefs(&prefs).unwrap();
-        let fetched_prefs = store.get_song_prefs("song-uuid-1").unwrap().expect("prefs exist");
+        let fetched_prefs = store
+            .get_song_prefs("song-uuid-1")
+            .unwrap()
+            .expect("prefs exist");
         assert_eq!(fetched_prefs.last_key, 2);
         assert_eq!(fetched_prefs.play_count, 5);
 
@@ -2764,7 +2934,10 @@ mod tests {
         let settings = store.get_settings().unwrap();
         assert!(settings.video_default);
         assert!(!settings.reduce_motion);
-        assert_eq!(settings.confirm_button, crate::settings::ConfirmButton::Auto);
+        assert_eq!(
+            settings.confirm_button,
+            crate::settings::ConfirmButton::Auto
+        );
         assert!((settings.ui_sfx_volume - 0.8).abs() < 1e-4);
         assert!(settings.line_ratings);
         assert!((settings.music_volume - 1.0).abs() < 1e-4);
@@ -2840,8 +3013,14 @@ mod tests {
             ..Default::default()
         };
         store.update_settings(&patch).unwrap();
-        assert_eq!(store.get_setting("default_latency_ms").unwrap(), Some("80".to_string()));
-        assert_eq!(store.get_setting("default_difficulty").unwrap(), Some("\"hard\"".to_string()));
+        assert_eq!(
+            store.get_setting("default_latency_ms").unwrap(),
+            Some("80".to_string())
+        );
+        assert_eq!(
+            store.get_setting("default_difficulty").unwrap(),
+            Some("\"hard\"".to_string())
+        );
     }
 
     #[test]
@@ -2875,24 +3054,39 @@ mod tests {
         // Plain insert without calibration
         store.set_device_latency("dev1", 45, None).unwrap();
         assert_eq!(store.get_device_latency("dev1").unwrap(), Some(45));
-        assert_eq!(store.get_device_latency_and_calibrated("dev1").unwrap(), (45, false));
+        assert_eq!(
+            store.get_device_latency_and_calibrated("dev1").unwrap(),
+            (45, false)
+        );
 
         // Calibrated update
         store.set_device_latency("dev1", 50, Some(true)).unwrap();
-        assert_eq!(store.get_device_latency_and_calibrated("dev1").unwrap(), (50, true));
+        assert_eq!(
+            store.get_device_latency_and_calibrated("dev1").unwrap(),
+            (50, true)
+        );
 
         // Subsequent manual change without calibrated argument keeps calibrated = true
         store.set_device_latency("dev1", 55, None).unwrap();
-        assert_eq!(store.get_device_latency_and_calibrated("dev1").unwrap(), (55, true));
+        assert_eq!(
+            store.get_device_latency_and_calibrated("dev1").unwrap(),
+            (55, true)
+        );
 
         // Explicit uncalibrate
         store.set_device_latency("dev1", 55, Some(false)).unwrap();
-        assert_eq!(store.get_device_latency_and_calibrated("dev1").unwrap(), (55, false));
+        assert_eq!(
+            store.get_device_latency_and_calibrated("dev1").unwrap(),
+            (55, false)
+        );
 
         // Rebinding preserves both latency and calibrated
         store.set_device_latency("dev2", 33, Some(true)).unwrap();
         store.rebind_device_latency("dev2", "dev2_new").unwrap();
-        assert_eq!(store.get_device_latency_and_calibrated("dev2_new").unwrap(), (33, true));
+        assert_eq!(
+            store.get_device_latency_and_calibrated("dev2_new").unwrap(),
+            (33, true)
+        );
     }
 
     #[test]
@@ -3084,13 +3278,28 @@ mod tests {
         store.insert_song(&s3).unwrap();
 
         store
-            .index_song_fts(&s1.id, &s1.title, &s1.artist, "Mama just killed a man put a gun against his head")
+            .index_song_fts(
+                &s1.id,
+                &s1.title,
+                &s1.artist,
+                "Mama just killed a man put a gun against his head",
+            )
             .unwrap();
         store
-            .index_song_fts(&s2.id, &s2.title, &s2.artist, "Don't go breaking my heart I couldn't if I tried")
+            .index_song_fts(
+                &s2.id,
+                &s2.title,
+                &s2.artist,
+                "Don't go breaking my heart I couldn't if I tried",
+            )
             .unwrap();
         store
-            .index_song_fts(&s3.id, &s3.title, &s3.artist, "Talking away I don't know what I'm to say")
+            .index_song_fts(
+                &s3.id,
+                &s3.title,
+                &s3.artist,
+                "Talking away I don't know what I'm to say",
+            )
             .unwrap();
 
         // Favorite song-1
@@ -3289,8 +3498,12 @@ mod tests {
         assert!(shelves.iter().any(|s| s.id == "all" && s.count == 3));
         assert!(shelves.iter().any(|s| s.id == "favorites" && s.count == 1));
         assert!(shelves.iter().any(|s| s.id == "duets" && s.count == 1));
-        assert!(shelves.iter().any(|s| s.id == "decade:1970" && s.count == 2));
-        assert!(shelves.iter().any(|s| s.id == "decade:1980" && s.count == 1));
+        assert!(shelves
+            .iter()
+            .any(|s| s.id == "decade:1970" && s.count == 2));
+        assert!(shelves
+            .iter()
+            .any(|s| s.id == "decade:1980" && s.count == 1));
         assert!(shelves.iter().any(|s| s.id == "genre:Rock" && s.count == 1));
 
         // 14. Test library_letters()
@@ -3300,7 +3513,10 @@ mod tests {
         assert!(letters.contains(&"T".to_string()));
 
         // 15. Test library_song()
-        let detail = store.library_song("song-2").unwrap().expect("song-2 detail");
+        let detail = store
+            .library_song("song-2")
+            .unwrap()
+            .expect("song-2 detail");
         assert_eq!(detail.song.title, "Don't Go Breaking My Heart");
         assert_eq!(detail.play_count, 5);
         assert!(detail.best_score.is_some());
@@ -3314,18 +3530,22 @@ mod tests {
         assert!(!store.is_favorite("song-1").unwrap());
 
         // 17. Test library_sections()
-        let sec_rel = store.library_sections(&LibrarySectionArgs {
-            shelf: "all".to_string(),
-            sort: "relevance".to_string(),
-            text: None,
-        }).unwrap();
+        let sec_rel = store
+            .library_sections(&LibrarySectionArgs {
+                shelf: "all".to_string(),
+                sort: "relevance".to_string(),
+                text: None,
+            })
+            .unwrap();
         assert!(sec_rel.is_empty(), "Relevance must have no sections");
 
-        let sec_title = store.library_sections(&LibrarySectionArgs {
-            shelf: "all".to_string(),
-            sort: "title".to_string(),
-            text: None,
-        }).unwrap();
+        let sec_title = store
+            .library_sections(&LibrarySectionArgs {
+                shelf: "all".to_string(),
+                sort: "title".to_string(),
+                text: None,
+            })
+            .unwrap();
         assert_eq!(sec_title.len(), 3);
         assert_eq!(sec_title[0].label, "B");
         assert_eq!(sec_title[0].offset, 0);
@@ -3335,11 +3555,13 @@ mod tests {
         assert_eq!(sec_title[2].offset, 2);
 
         // 18. Test library_song_position()
-        let pos = store.library_song_position(&LibraryPositionArgs {
-            song_id: "song-2".to_string(),
-            shelf: "all".to_string(),
-            sort: "title".to_string(),
-        }).unwrap();
+        let pos = store
+            .library_song_position(&LibraryPositionArgs {
+                song_id: "song-2".to_string(),
+                shelf: "all".to_string(),
+                sort: "title".to_string(),
+            })
+            .unwrap();
         assert_eq!(pos, Some(1));
 
         // 19. Test library_random_song()
@@ -3396,13 +3618,15 @@ mod tests {
         store.insert_song(&song_rec).unwrap();
 
         // Preset song_prefs with initial play_count and last_setup
-        store.upsert_song_prefs(&SongPrefsRecord {
-            song_id: song_uuid.to_string(),
-            last_key: 0,
-            last_setup: Some("{\"mode\":\"solo\"}".to_string()),
-            play_count: 2,
-            last_played_at: Some(100),
-        }).unwrap();
+        store
+            .upsert_song_prefs(&SongPrefsRecord {
+                song_id: song_uuid.to_string(),
+                last_key: 0,
+                last_setup: Some("{\"mode\":\"solo\"}".to_string()),
+                play_count: 2,
+                last_played_at: Some(100),
+            })
+            .unwrap();
 
         // 1. Finish session with 1 guest score and 1 regular named score
         let score_guest = ScoreRecord {
@@ -3443,14 +3667,15 @@ mod tests {
             rating: "Lead Singer".to_string(),
         };
 
-        store.finish_sing_session(
-            song_uuid,
-            3,
-            &[score_guest, score_named],
-        ).unwrap();
+        store
+            .finish_sing_session(song_uuid, 3, &[score_guest, score_named])
+            .unwrap();
 
         // Check song_prefs was merged: play_count incremented from 2 to 3, last_setup preserved, last_key updated to 3
-        let prefs = store.get_song_prefs(song_uuid).unwrap().expect("Prefs should exist");
+        let prefs = store
+            .get_song_prefs(song_uuid)
+            .unwrap()
+            .expect("Prefs should exist");
         assert_eq!(prefs.play_count, 3);
         assert_eq!(prefs.last_key, 3);
         assert_eq!(prefs.last_setup, Some("{\"mode\":\"solo\"}".to_string()));
@@ -3500,7 +3725,11 @@ mod tests {
             video_path: None,
             txt_mtime: 1000,
             added_at,
-            broken_reason: if broken { Some("Missing audio".to_string()) } else { None },
+            broken_reason: if broken {
+                Some("Missing audio".to_string())
+            } else {
+                None
+            },
             status: SongStatus::Ok,
             missing_since: None,
             duplicate_of: None,
@@ -3525,8 +3754,22 @@ mod tests {
         let songs = vec![
             create_test_song("s_abb", "Abba", "Abba", Some(1975), 100, false),
             create_test_song("s_bea", "Beach Boys", "Beach Boys", Some(1966), 200, false),
-            create_test_song("s_the_bea", "The Beatles", "The Beatles", Some(1969), 300, false),
-            create_test_song("s_a_har", "A Hard Day's Night", "The Beatles", Some(1964), 400, false),
+            create_test_song(
+                "s_the_bea",
+                "The Beatles",
+                "The Beatles",
+                Some(1969),
+                300,
+                false,
+            ),
+            create_test_song(
+                "s_a_har",
+                "A Hard Day's Night",
+                "The Beatles",
+                Some(1964),
+                400,
+                false,
+            ),
             create_test_song("s_edi", "Édith Piaf", "Édith Piaf", Some(1950), 500, false),
             create_test_song("s_unk", "Unknown Track", "Unknown Artist", None, 600, false),
             create_test_song("s_zeb", "Zebra", "Zebra", Some(2020), 700, false),
@@ -3536,44 +3779,206 @@ mod tests {
         }
 
         // Set play count and last_played_at
-        store.upsert_song_prefs(&SongPrefsRecord { song_id: "s_abb".into(), last_key: 0, last_setup: None, play_count: 10, last_played_at: Some(1000) }).unwrap();
-        store.upsert_song_prefs(&SongPrefsRecord { song_id: "s_bea".into(), last_key: 0, last_setup: None, play_count: 5, last_played_at: Some(2000) }).unwrap();
-        store.upsert_song_prefs(&SongPrefsRecord { song_id: "s_the_bea".into(), last_key: 0, last_setup: None, play_count: 8, last_played_at: Some(3000) }).unwrap();
-        store.upsert_song_prefs(&SongPrefsRecord { song_id: "s_a_har".into(), last_key: 0, last_setup: None, play_count: 2, last_played_at: None }).unwrap();
-        store.upsert_song_prefs(&SongPrefsRecord { song_id: "s_zeb".into(), last_key: 0, last_setup: None, play_count: 1, last_played_at: Some(500) }).unwrap();
+        store
+            .upsert_song_prefs(&SongPrefsRecord {
+                song_id: "s_abb".into(),
+                last_key: 0,
+                last_setup: None,
+                play_count: 10,
+                last_played_at: Some(1000),
+            })
+            .unwrap();
+        store
+            .upsert_song_prefs(&SongPrefsRecord {
+                song_id: "s_bea".into(),
+                last_key: 0,
+                last_setup: None,
+                play_count: 5,
+                last_played_at: Some(2000),
+            })
+            .unwrap();
+        store
+            .upsert_song_prefs(&SongPrefsRecord {
+                song_id: "s_the_bea".into(),
+                last_key: 0,
+                last_setup: None,
+                play_count: 8,
+                last_played_at: Some(3000),
+            })
+            .unwrap();
+        store
+            .upsert_song_prefs(&SongPrefsRecord {
+                song_id: "s_a_har".into(),
+                last_key: 0,
+                last_setup: None,
+                play_count: 2,
+                last_played_at: None,
+            })
+            .unwrap();
+        store
+            .upsert_song_prefs(&SongPrefsRecord {
+                song_id: "s_zeb".into(),
+                last_key: 0,
+                last_setup: None,
+                play_count: 1,
+                last_played_at: Some(500),
+            })
+            .unwrap();
 
         // 1. Sort "title": ignores leading The, A; sorts É as E
-        let q_title = store.library_query(&LibraryQueryArgs { shelf: "all".into(), sort: "title".into(), text: None, offset: 0, limit: 10 }).unwrap();
+        let q_title = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "all".into(),
+                sort: "title".into(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
         let ids: Vec<_> = q_title.songs.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, vec!["s_abb", "s_bea", "s_the_bea", "s_edi", "s_a_har", "s_unk", "s_zeb"]);
+        assert_eq!(
+            ids,
+            vec![
+                "s_abb",
+                "s_bea",
+                "s_the_bea",
+                "s_edi",
+                "s_a_har",
+                "s_unk",
+                "s_zeb"
+            ]
+        );
 
         // 2. Sort "artist": ignores leading The, sorts É as E
-        let q_artist = store.library_query(&LibraryQueryArgs { shelf: "all".into(), sort: "artist".into(), text: None, offset: 0, limit: 10 }).unwrap();
+        let q_artist = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "all".into(),
+                sort: "artist".into(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
         let ids: Vec<_> = q_artist.songs.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, vec!["s_abb", "s_bea", "s_the_bea", "s_a_har", "s_edi", "s_unk", "s_zeb"]);
+        assert_eq!(
+            ids,
+            vec![
+                "s_abb",
+                "s_bea",
+                "s_the_bea",
+                "s_a_har",
+                "s_edi",
+                "s_unk",
+                "s_zeb"
+            ]
+        );
 
         // 3. Sort "relevance": play count DESC, then sort_title ASC
-        let q_rel = store.library_query(&LibraryQueryArgs { shelf: "all".into(), sort: "relevance".into(), text: None, offset: 0, limit: 10 }).unwrap();
+        let q_rel = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "all".into(),
+                sort: "relevance".into(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
         let ids: Vec<_> = q_rel.songs.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, vec!["s_abb", "s_the_bea", "s_bea", "s_a_har", "s_zeb", "s_edi", "s_unk"]);
+        assert_eq!(
+            ids,
+            vec![
+                "s_abb",
+                "s_the_bea",
+                "s_bea",
+                "s_a_har",
+                "s_zeb",
+                "s_edi",
+                "s_unk"
+            ]
+        );
 
         // 4. Sort "year_desc": Newest first, NULL year last
-        let q_yd = store.library_query(&LibraryQueryArgs { shelf: "all".into(), sort: "year_desc".into(), text: None, offset: 0, limit: 10 }).unwrap();
+        let q_yd = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "all".into(),
+                sort: "year_desc".into(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
         let ids: Vec<_> = q_yd.songs.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, vec!["s_zeb", "s_abb", "s_the_bea", "s_bea", "s_a_har", "s_edi", "s_unk"]);
+        assert_eq!(
+            ids,
+            vec![
+                "s_zeb",
+                "s_abb",
+                "s_the_bea",
+                "s_bea",
+                "s_a_har",
+                "s_edi",
+                "s_unk"
+            ]
+        );
 
         // 5. Sort "year_asc": Oldest first, NULL year last
-        let q_ya = store.library_query(&LibraryQueryArgs { shelf: "all".into(), sort: "year_asc".into(), text: None, offset: 0, limit: 10 }).unwrap();
+        let q_ya = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "all".into(),
+                sort: "year_asc".into(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
         let ids: Vec<_> = q_ya.songs.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, vec!["s_edi", "s_a_har", "s_bea", "s_the_bea", "s_abb", "s_zeb", "s_unk"]);
+        assert_eq!(
+            ids,
+            vec![
+                "s_edi",
+                "s_a_har",
+                "s_bea",
+                "s_the_bea",
+                "s_abb",
+                "s_zeb",
+                "s_unk"
+            ]
+        );
 
         // 6. Sort "added": added_at DESC
-        let q_added = store.library_query(&LibraryQueryArgs { shelf: "all".into(), sort: "added".into(), text: None, offset: 0, limit: 10 }).unwrap();
+        let q_added = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "all".into(),
+                sort: "added".into(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
         let ids: Vec<_> = q_added.songs.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, vec!["s_zeb", "s_unk", "s_edi", "s_a_har", "s_the_bea", "s_bea", "s_abb"]);
+        assert_eq!(
+            ids,
+            vec![
+                "s_zeb",
+                "s_unk",
+                "s_edi",
+                "s_a_har",
+                "s_the_bea",
+                "s_bea",
+                "s_abb"
+            ]
+        );
 
         // 7. Sort "last_played": last_played_at DESC, NULLs last
-        let q_lp = store.library_query(&LibraryQueryArgs { shelf: "all".into(), sort: "last_played".into(), text: None, offset: 0, limit: 10 }).unwrap();
+        let q_lp = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "all".into(),
+                sort: "last_played".into(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
         let ids: Vec<_> = q_lp.songs.iter().map(|s| s.id.as_str()).collect();
         assert_eq!(&ids[..4], &["s_the_bea", "s_bea", "s_abb", "s_zeb"]);
     }
@@ -3584,27 +3989,87 @@ mod tests {
         let now = chrono::Utc::now().timestamp();
         let songs = vec![
             create_test_song("s_abb", "Abba", "Abba", Some(1975), now - 2 * 86400, false), // this week
-            create_test_song("s_bea", "Beach Boys", "Beach Boys", Some(1966), now - 15 * 86400, false), // this month
-            create_test_song("s_the_bea", "The Beatles", "The Beatles", Some(1969), now - 45 * 86400, false), // earlier
-            create_test_song("s_a_har", "A Hard Day's Night", "The Beatles", Some(1964), now - 50 * 86400, false),
-            create_test_song("s_edi", "Édith Piaf", "Édith Piaf", Some(1950), now - 60 * 86400, false),
-            create_test_song("s_unk", "Unknown Track", "Unknown Artist", None, now - 70 * 86400, false),
-            create_test_song("s_zeb", "Zebra", "Zebra", Some(2020), now - 80 * 86400, false),
+            create_test_song(
+                "s_bea",
+                "Beach Boys",
+                "Beach Boys",
+                Some(1966),
+                now - 15 * 86400,
+                false,
+            ), // this month
+            create_test_song(
+                "s_the_bea",
+                "The Beatles",
+                "The Beatles",
+                Some(1969),
+                now - 45 * 86400,
+                false,
+            ), // earlier
+            create_test_song(
+                "s_a_har",
+                "A Hard Day's Night",
+                "The Beatles",
+                Some(1964),
+                now - 50 * 86400,
+                false,
+            ),
+            create_test_song(
+                "s_edi",
+                "Édith Piaf",
+                "Édith Piaf",
+                Some(1950),
+                now - 60 * 86400,
+                false,
+            ),
+            create_test_song(
+                "s_unk",
+                "Unknown Track",
+                "Unknown Artist",
+                None,
+                now - 70 * 86400,
+                false,
+            ),
+            create_test_song(
+                "s_zeb",
+                "Zebra",
+                "Zebra",
+                Some(2020),
+                now - 80 * 86400,
+                false,
+            ),
         ];
         for s in &songs {
             store.insert_song(s).unwrap();
         }
 
         // 1. Relevance: empty
-        let s_rel = store.library_sections(&LibrarySectionArgs { shelf: "all".into(), sort: "relevance".into(), text: None }).unwrap();
+        let s_rel = store
+            .library_sections(&LibrarySectionArgs {
+                shelf: "all".into(),
+                sort: "relevance".into(),
+                text: None,
+            })
+            .unwrap();
         assert!(s_rel.is_empty());
 
         // 2. Last played: empty
-        let s_lp = store.library_sections(&LibrarySectionArgs { shelf: "all".into(), sort: "last_played".into(), text: None }).unwrap();
+        let s_lp = store
+            .library_sections(&LibrarySectionArgs {
+                shelf: "all".into(),
+                sort: "last_played".into(),
+                text: None,
+            })
+            .unwrap();
         assert!(s_lp.is_empty());
 
         // 3. Title: sections A, B, E, H, U, Z
-        let s_title = store.library_sections(&LibrarySectionArgs { shelf: "all".into(), sort: "title".into(), text: None }).unwrap();
+        let s_title = store
+            .library_sections(&LibrarySectionArgs {
+                shelf: "all".into(),
+                sort: "title".into(),
+                text: None,
+            })
+            .unwrap();
         let labels: Vec<_> = s_title.iter().map(|s| s.label.as_str()).collect();
         assert_eq!(labels, vec!["A", "B", "E", "H", "U", "Z"]);
         assert_eq!(s_title[0].offset, 0);
@@ -3612,24 +4077,54 @@ mod tests {
         assert_eq!(s_title[1].count, 2); // Beach Boys + The Beatles
 
         // 4. Artist: sections A, B, E, U, Z
-        let s_artist = store.library_sections(&LibrarySectionArgs { shelf: "all".into(), sort: "artist".into(), text: None }).unwrap();
+        let s_artist = store
+            .library_sections(&LibrarySectionArgs {
+                shelf: "all".into(),
+                sort: "artist".into(),
+                text: None,
+            })
+            .unwrap();
         let labels: Vec<_> = s_artist.iter().map(|s| s.label.as_str()).collect();
         assert_eq!(labels, vec!["A", "B", "E", "U", "Z"]);
 
         // 5. Year desc: 2020s, 1970s, 1960s, 1950s, and Unknown year LAST
-        let s_yd = store.library_sections(&LibrarySectionArgs { shelf: "all".into(), sort: "year_desc".into(), text: None }).unwrap();
+        let s_yd = store
+            .library_sections(&LibrarySectionArgs {
+                shelf: "all".into(),
+                sort: "year_desc".into(),
+                text: None,
+            })
+            .unwrap();
         let labels: Vec<_> = s_yd.iter().map(|s| s.label.as_str()).collect();
-        assert_eq!(labels, vec!["2020s", "1970s", "1960s", "1950s", "Unknown year"]);
+        assert_eq!(
+            labels,
+            vec!["2020s", "1970s", "1960s", "1950s", "Unknown year"]
+        );
         assert_eq!(labels.last().unwrap(), &"Unknown year");
 
         // 6. Year asc: 1950s, 1960s, 1970s, 2020s, and Unknown year LAST
-        let s_ya = store.library_sections(&LibrarySectionArgs { shelf: "all".into(), sort: "year_asc".into(), text: None }).unwrap();
+        let s_ya = store
+            .library_sections(&LibrarySectionArgs {
+                shelf: "all".into(),
+                sort: "year_asc".into(),
+                text: None,
+            })
+            .unwrap();
         let labels: Vec<_> = s_ya.iter().map(|s| s.label.as_str()).collect();
-        assert_eq!(labels, vec!["1950s", "1960s", "1970s", "2020s", "Unknown year"]);
+        assert_eq!(
+            labels,
+            vec!["1950s", "1960s", "1970s", "2020s", "Unknown year"]
+        );
         assert_eq!(labels.last().unwrap(), &"Unknown year");
 
         // 7. Added: This week, This month, Earlier
-        let s_added = store.library_sections(&LibrarySectionArgs { shelf: "all".into(), sort: "added".into(), text: None }).unwrap();
+        let s_added = store
+            .library_sections(&LibrarySectionArgs {
+                shelf: "all".into(),
+                sort: "added".into(),
+                text: None,
+            })
+            .unwrap();
         let labels: Vec<_> = s_added.iter().map(|s| s.label.as_str()).collect();
         assert_eq!(labels, vec!["This week", "This month", "Earlier"]);
     }
@@ -3646,31 +4141,41 @@ mod tests {
         store.insert_song(&s_broken).unwrap();
 
         // 1. Position in shelf and sort
-        let pos1 = store.library_song_position(&LibraryPositionArgs {
-            song_id: "s1".into(),
-            shelf: "all".into(),
-            sort: "title".into(),
-        }).unwrap();
+        let pos1 = store
+            .library_song_position(&LibraryPositionArgs {
+                song_id: "s1".into(),
+                shelf: "all".into(),
+                sort: "title".into(),
+            })
+            .unwrap();
         assert_eq!(pos1, Some(0));
 
-        let pos2 = store.library_song_position(&LibraryPositionArgs {
-            song_id: "s2".into(),
-            shelf: "all".into(),
-            sort: "title".into(),
-        }).unwrap();
+        let pos2 = store
+            .library_song_position(&LibraryPositionArgs {
+                song_id: "s2".into(),
+                shelf: "all".into(),
+                sort: "title".into(),
+            })
+            .unwrap();
         assert_eq!(pos2, Some(1));
 
-        let pos_nonexistent = store.library_song_position(&LibraryPositionArgs {
-            song_id: "s999".into(),
-            shelf: "all".into(),
-            sort: "title".into(),
-        }).unwrap();
+        let pos_nonexistent = store
+            .library_song_position(&LibraryPositionArgs {
+                song_id: "s999".into(),
+                shelf: "all".into(),
+                sort: "title".into(),
+            })
+            .unwrap();
         assert_eq!(pos_nonexistent, None);
 
         // 2. Random song: excludes broken songs and focused song
         for _ in 0..10 {
             let rand = store.library_random_song("all", Some("s1")).unwrap();
-            assert_eq!(rand, Some("s2".to_string()), "Must pick s2, excluding focused s1 and broken s_broken");
+            assert_eq!(
+                rand,
+                Some("s2".to_string()),
+                "Must pick s2, excluding focused s1 and broken s_broken"
+            );
         }
 
         // When s2 is focused, must pick s1
@@ -3700,29 +4205,36 @@ mod tests {
             );
             store.insert_song(&s).unwrap();
             // Set last_played_at: higher i played more recently
-            store.upsert_song_prefs(&SongPrefsRecord {
-                song_id: format!("song_{:02}", i),
-                last_key: 0,
-                last_setup: None,
-                play_count: 1,
-                last_played_at: Some(i as i64 * 1000),
-            }).unwrap();
+            store
+                .upsert_song_prefs(&SongPrefsRecord {
+                    song_id: format!("song_{:02}", i),
+                    last_key: 0,
+                    last_setup: None,
+                    play_count: 1,
+                    last_played_at: Some(i as i64 * 1000),
+                })
+                .unwrap();
         }
 
         // Verify shelves report 30 in recent
         let shelves = store.library_shelves().unwrap();
-        let recent_shelf = shelves.iter().find(|s| s.id == "recent").expect("recent shelf");
+        let recent_shelf = shelves
+            .iter()
+            .find(|s| s.id == "recent")
+            .expect("recent shelf");
         assert_eq!(recent_shelf.count, 30);
         assert_eq!(recent_shelf.label, "Recently played");
 
         // Verify library_query returns the last 30 played
-        let q_recent = store.library_query(&LibraryQueryArgs {
-            shelf: "recent".into(),
-            sort: "last_played".into(),
-            text: None,
-            offset: 0,
-            limit: 50,
-        }).unwrap();
+        let q_recent = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "recent".into(),
+                sort: "last_played".into(),
+                text: None,
+                offset: 0,
+                limit: 50,
+            })
+            .unwrap();
         assert_eq!(q_recent.total, 30);
         assert_eq!(q_recent.songs.len(), 30);
         // First song should be song_35, last song_06
@@ -3737,20 +4249,29 @@ mod tests {
         store.insert_song(&song).unwrap();
 
         // Check SongDetail has creator, screen_color, and play_count
-        let detail = store.library_song("s_field_test").unwrap().expect("Song detail");
+        let detail = store
+            .library_song("s_field_test")
+            .unwrap()
+            .expect("Song detail");
         assert_eq!(detail.song.creator, Some("Chart Creator".to_string()));
         assert_eq!(detail.song.screen_color, Some("#123456".to_string()));
         assert_eq!(detail.play_count, 0);
 
         // Check SongSummary has edition, has_video, p1_name, p2_name, screen_color
-        let query = store.library_query(&LibraryQueryArgs {
-            shelf: "all".into(),
-            sort: "title".into(),
-            text: None,
-            offset: 0,
-            limit: 10,
-        }).unwrap();
-        let summary = query.songs.iter().find(|s| s.id == "s_field_test").expect("Summary");
+        let query = store
+            .library_query(&LibraryQueryArgs {
+                shelf: "all".into(),
+                sort: "title".into(),
+                text: None,
+                offset: 0,
+                limit: 10,
+            })
+            .unwrap();
+        let summary = query
+            .songs
+            .iter()
+            .find(|s| s.id == "s_field_test")
+            .expect("Summary");
         assert_eq!(summary.edition, Some("Standard".to_string()));
         assert!(summary.has_video);
         assert_eq!(summary.p1_name, Some("Lead".to_string()));
@@ -3810,11 +4331,21 @@ mod tests {
         assert_eq!(loaded, slots);
 
         // Song key save (insert song first for foreign key constraint)
-        let song = create_test_song("s_key_test", "Key Title", "Key Artist", Some(2022), 100, false);
+        let song = create_test_song(
+            "s_key_test",
+            "Key Title",
+            "Key Artist",
+            Some(2022),
+            100,
+            false,
+        );
         store.insert_song(&song).unwrap();
 
         store.save_song_key("s_key_test", -2).unwrap();
-        let prefs = store.get_song_prefs("s_key_test").unwrap().expect("prefs exist");
+        let prefs = store
+            .get_song_prefs("s_key_test")
+            .unwrap()
+            .expect("prefs exist");
         assert_eq!(prefs.last_key, -2);
     }
 }

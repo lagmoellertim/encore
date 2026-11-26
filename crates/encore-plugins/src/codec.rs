@@ -1,7 +1,7 @@
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -86,7 +86,11 @@ pub fn encode_message<T: Serialize>(msg: &T) -> Result<String, serde_json::Error
 }
 
 /// Helper to encode a JSON-RPC 2.0 request.
-pub fn encode_request(id: Id, method: &str, params: Option<Value>) -> Result<String, serde_json::Error> {
+pub fn encode_request(
+    id: Id,
+    method: &str,
+    params: Option<Value>,
+) -> Result<String, serde_json::Error> {
     let req = JsonRpcRequest {
         jsonrpc: "2.0".to_string(),
         id,
@@ -97,7 +101,11 @@ pub fn encode_request(id: Id, method: &str, params: Option<Value>) -> Result<Str
 }
 
 /// Helper to encode a JSON-RPC 2.0 response.
-pub fn encode_response(id: Id, result: Option<Value>, error: Option<RpcError>) -> Result<String, serde_json::Error> {
+pub fn encode_response(
+    id: Id,
+    result: Option<Value>,
+    error: Option<RpcError>,
+) -> Result<String, serde_json::Error> {
     let resp = JsonRpcResponse {
         jsonrpc: "2.0".to_string(),
         id,
@@ -108,7 +116,10 @@ pub fn encode_response(id: Id, result: Option<Value>, error: Option<RpcError>) -
 }
 
 /// Helper to encode a JSON-RPC 2.0 notification.
-pub fn encode_notification(method: &str, params: Option<Value>) -> Result<String, serde_json::Error> {
+pub fn encode_notification(
+    method: &str,
+    params: Option<Value>,
+) -> Result<String, serde_json::Error> {
     let notif = JsonRpcNotification {
         jsonrpc: "2.0".to_string(),
         method: method.to_string(),
@@ -166,7 +177,10 @@ pub fn decode_line(line: &str) -> Option<IncomingMessage> {
             }
         }
     } else {
-        tracing::warn!("JSON line neither request, response, nor notification: '{}'", trimmed);
+        tracing::warn!(
+            "JSON line neither request, response, nor notification: '{}'",
+            trimmed
+        );
         None
     }
 }
@@ -242,12 +256,8 @@ impl RequestMatcher {
                 }
                 Some(HandledMessage::Response(id))
             }
-            IncomingMessage::Notification(notif) => {
-                Some(HandledMessage::Notification(notif))
-            }
-            IncomingMessage::Request(req) => {
-                Some(HandledMessage::Request(req))
-            }
+            IncomingMessage::Notification(notif) => Some(HandledMessage::Notification(notif)),
+            IncomingMessage::Request(req) => Some(HandledMessage::Request(req)),
         }
     }
 }

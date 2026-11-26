@@ -1,18 +1,21 @@
 //! High-level PluginHost API coordinating registry, storage, and processes.
 
+use parking_lot::Mutex;
+use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
-use parking_lot::Mutex;
-use serde_json::Value;
 use tokio::sync::broadcast;
 
 use crate::install::{InstallError, ZipInfo};
 use crate::manifest::{resolve_command, Manifest, OptionType};
 use crate::options::OptionsError;
 use crate::plugin_log::PluginLog;
-use crate::process::{extract_passwords, redact_passwords, Notification, PluginError, PluginProcess, ProcessConfig, ProcessState};
+use crate::process::{
+    extract_passwords, redact_passwords, Notification, PluginError, PluginProcess, ProcessConfig,
+    ProcessState,
+};
 use crate::registry::{PluginInfo, PluginPaths, PluginRegistry, PluginStatus, RegistryError};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -149,8 +152,14 @@ impl PluginHost {
             .collect();
         let stopped: Vec<PluginProcess> = {
             let mut procs = self.processes.lock();
-            let gone: Vec<String> = procs.keys().filter(|id| !ready.contains(*id)).cloned().collect();
-            gone.into_iter().filter_map(|id| procs.remove(&id)).collect()
+            let gone: Vec<String> = procs
+                .keys()
+                .filter(|id| !ready.contains(*id))
+                .cloned()
+                .collect();
+            gone.into_iter()
+                .filter_map(|id| procs.remove(&id))
+                .collect()
         };
         for p in stopped {
             let _ = p.stop().await;
@@ -231,8 +240,13 @@ impl PluginHost {
         // On turning on: a crashed process is forgotten, with its crash count, and a failed setup is run again.
         // `retry` starts the plugin at once even without a [source] table.
         let stale = self.processes.lock().remove(id);
-        let stale_error = stale.as_ref().is_some_and(|p| matches!(p.state(), ProcessState::Error(_)));
-        let setup_failed = matches!(self.setup_states.lock().get(id), Some(SetupStatus::Failed(_)));
+        let stale_error = stale
+            .as_ref()
+            .is_some_and(|p| matches!(p.state(), ProcessState::Error(_)));
+        let setup_failed = matches!(
+            self.setup_states.lock().get(id),
+            Some(SetupStatus::Failed(_))
+        );
         let retry = stale_error || setup_failed;
         if let Some(p) = stale {
             let _ = p.stop().await;
@@ -251,7 +265,8 @@ impl PluginHost {
         if let Some((_, setup_entry)) = setup_info {
             let is_windows = cfg!(target_os = "windows");
             let plugin_dir = self.registry.paths().plugins_root.join(id);
-            let resolved_cmd = match resolve_command(&setup_entry.command, &plugin_dir, is_windows) {
+            let resolved_cmd = match resolve_command(&setup_entry.command, &plugin_dir, is_windows)
+            {
                 Ok(p) => p,
                 Err(e) => {
                     return Err(RegistryError::CannotEnable(e.to_string()));
@@ -266,8 +281,9 @@ impl PluginHost {
                 .filter(|o| o.r#type == OptionType::Password)
                 .map(|o| o.key.clone())
                 .collect();
-            let stored = serde_json::to_value(self.registry.get_options_for_plugin(id).unwrap_or_default())
-                .unwrap_or_default();
+            let stored =
+                serde_json::to_value(self.registry.get_options_for_plugin(id).unwrap_or_default())
+                    .unwrap_or_default();
             let passwords = extract_passwords(&stored, &password_keys);
 
             // Report readiness "Installing what it needs" while setup runs
@@ -296,7 +312,10 @@ impl PluginHost {
                     log.write("host", "Setup failed");
                     {
                         let mut states = self.setup_states.lock();
-                        states.insert(id.to_string(), SetupStatus::Failed("Setup failed".to_string()));
+                        states.insert(
+                            id.to_string(),
+                            SetupStatus::Failed("Setup failed".to_string()),
+                        );
                     }
                     self.refresh();
                     let _ = self.changes.send(id.to_string());
@@ -304,8 +323,14 @@ impl PluginHost {
                 }
             };
             let readers: Vec<_> = [
-                child.stdout.take().map(|out| spawn_setup_reader(out, Arc::clone(&log), passwords.clone())),
-                child.stderr.take().map(|err| spawn_setup_reader(err, Arc::clone(&log), passwords.clone())),
+                child
+                    .stdout
+                    .take()
+                    .map(|out| spawn_setup_reader(out, Arc::clone(&log), passwords.clone())),
+                child
+                    .stderr
+                    .take()
+                    .map(|err| spawn_setup_reader(err, Arc::clone(&log), passwords.clone())),
             ]
             .into_iter()
             .flatten()
@@ -328,7 +353,10 @@ impl PluginHost {
                 tracing::error!(plugin_id = %id, "Setup failed");
                 {
                     let mut states = self.setup_states.lock();
-                    states.insert(id.to_string(), SetupStatus::Failed("Setup failed".to_string()));
+                    states.insert(
+                        id.to_string(),
+                        SetupStatus::Failed("Setup failed".to_string()),
+                    );
                 }
                 self.refresh();
                 let _ = self.changes.send(id.to_string());
@@ -408,18 +436,25 @@ impl PluginHost {
         timeout: Option<Duration>,
     ) -> Result<Value, PluginError> {
         let plugins = self.list();
-        let info = plugins.iter().find(|p| p.id == id).ok_or(PluginError::NotFound)?;
+        let info = plugins
+            .iter()
+            .find(|p| p.id == id)
+            .ok_or(PluginError::NotFound)?;
 
         match info.state {
             PluginStatus::Off => return Err(PluginError::Off),
             PluginStatus::Unavailable => {
                 return Err(PluginError::Unavailable(
-                    info.message.clone().unwrap_or_else(|| "Plugin is unavailable".to_string()),
+                    info.message
+                        .clone()
+                        .unwrap_or_else(|| "Plugin is unavailable".to_string()),
                 ));
             }
             PluginStatus::Error => {
                 return Err(PluginError::Unavailable(
-                    info.message.clone().unwrap_or_else(|| "Plugin is in error state".to_string()),
+                    info.message
+                        .clone()
+                        .unwrap_or_else(|| "Plugin is in error state".to_string()),
                 ));
             }
             PluginStatus::Ready | PluginStatus::Running => {}
@@ -439,18 +474,25 @@ impl PluginHost {
         timeout: Option<Duration>,
     ) -> Result<Value, PluginError> {
         let plugins = self.list();
-        let info = plugins.iter().find(|p| p.id == id).ok_or(PluginError::NotFound)?;
+        let info = plugins
+            .iter()
+            .find(|p| p.id == id)
+            .ok_or(PluginError::NotFound)?;
 
         match info.state {
             PluginStatus::Off => return Err(PluginError::Off),
             PluginStatus::Unavailable => {
                 return Err(PluginError::Unavailable(
-                    info.message.clone().unwrap_or_else(|| "Plugin is unavailable".to_string()),
+                    info.message
+                        .clone()
+                        .unwrap_or_else(|| "Plugin is unavailable".to_string()),
                 ));
             }
             PluginStatus::Error => {
                 return Err(PluginError::Unavailable(
-                    info.message.clone().unwrap_or_else(|| "Plugin is in error state".to_string()),
+                    info.message
+                        .clone()
+                        .unwrap_or_else(|| "Plugin is in error state".to_string()),
                 ));
             }
             PluginStatus::Ready | PluginStatus::Running => {}
@@ -477,7 +519,10 @@ impl PluginHost {
     }
 
     /// Subscribe to notifications from a plugin.
-    pub fn notifications(&self, id: &str) -> Result<broadcast::Receiver<Notification>, PluginError> {
+    pub fn notifications(
+        &self,
+        id: &str,
+    ) -> Result<broadcast::Receiver<Notification>, PluginError> {
         let proc = self.get_or_create_process(id)?;
         Ok(proc.notifications())
     }
@@ -503,7 +548,11 @@ impl PluginHost {
         // Each stop waits out its own shutdown grace period, so run them side by side.
         let stops: Vec<_> = procs
             .into_iter()
-            .map(|p| tokio::spawn(async move { let _ = p.stop().await; }))
+            .map(|p| {
+                tokio::spawn(async move {
+                    let _ = p.stop().await;
+                })
+            })
             .collect();
         for s in stops {
             let _ = s.await;
@@ -517,7 +566,10 @@ impl PluginHost {
         }
 
         let mut config = self.create_process_config(id)?;
-        config.log = Some(Arc::new(PluginLog::new(&self.registry.paths().logs_root, id)));
+        config.log = Some(Arc::new(PluginLog::new(
+            &self.registry.paths().logs_root,
+            id,
+        )));
         if let Some(timeout) = *self.default_request_timeout.lock() {
             config.timeouts.default_request_timeout = timeout;
         }
@@ -601,7 +653,9 @@ impl PluginHost {
 
         let (_, run_entry) = manifest
             .run_for_target(std::env::consts::OS, std::env::consts::ARCH)
-            .ok_or_else(|| PluginError::Unavailable("Not available on this computer".to_string()))?;
+            .ok_or_else(|| {
+                PluginError::Unavailable("Not available on this computer".to_string())
+            })?;
 
         let is_windows = cfg!(target_os = "windows");
         let cmd = resolve_command(&run_entry.command, &plugin_dir, is_windows)
@@ -632,7 +686,11 @@ impl PluginHost {
 }
 
 /// Copies a setup command's output to the plugin's log, line by line, with passwords redacted.
-fn spawn_setup_reader<R>(reader: R, log: Arc<PluginLog>, passwords: Vec<String>) -> tokio::task::JoinHandle<()>
+fn spawn_setup_reader<R>(
+    reader: R,
+    log: Arc<PluginLog>,
+    passwords: Vec<String>,
+) -> tokio::task::JoinHandle<()>
 where
     R: tokio::io::AsyncRead + Unpin + Send + 'static,
 {

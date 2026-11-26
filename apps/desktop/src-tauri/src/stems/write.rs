@@ -85,8 +85,8 @@ pub fn probe_folder_writable(folder: &Path, txt_path: &Path) -> Result<(), Write
         )));
     }
 
-    let txt_meta = std::fs::metadata(txt_path)
-        .map_err(|e| classify_io_err(e, "reading song txt metadata"))?;
+    let txt_meta =
+        std::fs::metadata(txt_path).map_err(|e| classify_io_err(e, "reading song txt metadata"))?;
     if txt_meta.permissions().readonly() {
         return Err(WriteStemsError::NotWritable(format!(
             "{} is marked read-only",
@@ -114,7 +114,11 @@ pub fn probe_folder_writable(folder: &Path, txt_path: &Path) -> Result<(), Write
 /// Picks a free filename in `folder` starting with `<base>.<ext>`, falling back to
 /// `<base>-2.<ext>`, `<base>-3.<ext>`, etc. Matching is case-insensitive so filenames behave
 /// identically across macOS, Windows, and Linux.
-pub fn pick_free_stem_name(folder: &Path, base: &str, ext: &str) -> Result<String, WriteStemsError> {
+pub fn pick_free_stem_name(
+    folder: &Path,
+    base: &str,
+    ext: &str,
+) -> Result<String, WriteStemsError> {
     let mut existing = HashSet::new();
     let entries =
         std::fs::read_dir(folder).map_err(|e| classify_io_err(e, "listing song folder"))?;
@@ -175,7 +179,9 @@ pub fn txt_has_vocals_tag(txt_path: &Path) -> Result<bool, WriteStemsError> {
 
 /// Returns `true` when a `#VOCALS` / `#INSTRUMENTAL` tag value names the file the app recorded.
 fn tag_matches_recorded(tag: &str, recorded: &str) -> bool {
-    tag.trim().trim_matches('"').eq_ignore_ascii_case(recorded.trim())
+    tag.trim()
+        .trim_matches('"')
+        .eq_ignore_ascii_case(recorded.trim())
 }
 
 /// Encodes `separation` to Ogg Vorbis temp files in `song.folder`, atomically moves them into
@@ -543,13 +549,19 @@ mod tests {
         assert_eq!(written.instrumental_file, None);
         assert!(folder.join("vocals.ogg").is_file());
         assert!(!folder.join("instrumental.ogg").exists());
-        assert_eq!(tag_line(&txt, "VOCALS").as_deref(), Some("#VOCALS:vocals.ogg"));
+        assert_eq!(
+            tag_line(&txt, "VOCALS").as_deref(),
+            Some("#VOCALS:vocals.ogg")
+        );
         assert_eq!(tag_line(&txt, "INSTRUMENTAL").unwrap(), original_inst_line);
         assert_eq!(
             std::fs::read(folder.join("own.mp3")).unwrap(),
             b"the song's own backing track"
         );
-        assert_eq!(written.total_bytes, std::fs::metadata(folder.join("vocals.ogg")).unwrap().len());
+        assert_eq!(
+            written.total_bytes,
+            std::fs::metadata(folder.join("vocals.ogg")).unwrap().len()
+        );
     }
 
     #[test]
@@ -563,13 +575,20 @@ mod tests {
         let written =
             write_stems_to_song_folder(&song, &silent_separation(), false).expect("split");
 
-        let freed = remove_generated_stems_for_song(&split_record(&song, &written)).expect("remove");
+        let freed =
+            remove_generated_stems_for_song(&split_record(&song, &written)).expect("remove");
 
         assert!(freed > 0);
         assert!(!folder.join("vocals.ogg").exists());
-        assert_eq!(std::fs::read(folder.join("own.mp3")).unwrap(), b"own backing");
+        assert_eq!(
+            std::fs::read(folder.join("own.mp3")).unwrap(),
+            b"own backing"
+        );
         assert_eq!(tag_line(&txt, "VOCALS"), None);
-        assert_eq!(tag_line(&txt, "INSTRUMENTAL").as_deref(), Some("#INSTRUMENTAL:own.mp3"));
+        assert_eq!(
+            tag_line(&txt, "INSTRUMENTAL").as_deref(),
+            Some("#INSTRUMENTAL:own.mp3")
+        );
     }
 
     #[test]
@@ -584,10 +603,16 @@ mod tests {
             write_stems_to_song_folder(&song, &silent_separation(), false).expect("split");
 
         assert_eq!(written.vocals_file, "vocals.ogg");
-        assert_eq!(written.instrumental_file.as_deref(), Some("instrumental.ogg"));
+        assert_eq!(
+            written.instrumental_file.as_deref(),
+            Some("instrumental.ogg")
+        );
         assert!(folder.join("vocals.ogg").is_file());
         assert!(folder.join("instrumental.ogg").is_file());
-        assert_eq!(tag_line(&txt, "VOCALS").as_deref(), Some("#VOCALS:vocals.ogg"));
+        assert_eq!(
+            tag_line(&txt, "VOCALS").as_deref(),
+            Some("#VOCALS:vocals.ogg")
+        );
         assert_eq!(
             tag_line(&txt, "INSTRUMENTAL").as_deref(),
             Some("#INSTRUMENTAL:instrumental.ogg")
@@ -608,7 +633,10 @@ mod tests {
         std::fs::write(folder.join("song.mp3"), b"mix").unwrap();
         std::fs::write(folder.join("vocals.ogg"), b"v").unwrap();
         std::fs::write(folder.join("instrumental.ogg"), b"i").unwrap();
-        let txt = write_txt(folder, "#VOCALS:vocals.ogg\n#INSTRUMENTAL:instrumental.ogg\n");
+        let txt = write_txt(
+            folder,
+            "#VOCALS:vocals.ogg\n#INSTRUMENTAL:instrumental.ogg\n",
+        );
         let song = song_at(folder, &txt);
         let legacy = SplitSongRecord {
             id: song.id.clone(),
@@ -645,14 +673,20 @@ mod tests {
         resplit_song.stems_by = Some("fake".to_string());
         resplit_song.stems_vocals_file = Some(first.vocals_file.clone());
         resplit_song.stems_instrumental_file = None;
-        let again = write_stems_to_song_folder(&resplit_song, &silent_separation(), true)
-            .expect("resplit");
+        let again =
+            write_stems_to_song_folder(&resplit_song, &silent_separation(), true).expect("resplit");
 
         assert_eq!(again.vocals_file, "vocals.ogg");
         assert_eq!(again.instrumental_file, None);
         assert!(!folder.join("instrumental.ogg").exists());
-        assert_eq!(std::fs::read(folder.join("own.mp3")).unwrap(), b"own backing");
-        assert_eq!(tag_line(&txt, "INSTRUMENTAL").as_deref(), Some("#INSTRUMENTAL:own.mp3"));
+        assert_eq!(
+            std::fs::read(folder.join("own.mp3")).unwrap(),
+            b"own backing"
+        );
+        assert_eq!(
+            tag_line(&txt, "INSTRUMENTAL").as_deref(),
+            Some("#INSTRUMENTAL:own.mp3")
+        );
     }
 
     #[test]
@@ -668,13 +702,16 @@ mod tests {
         resplit_song.stems_by = Some("fake".to_string());
         resplit_song.stems_vocals_file = Some(first.vocals_file.clone());
         resplit_song.stems_instrumental_file = first.instrumental_file.clone();
-        let again = write_stems_to_song_folder(&resplit_song, &silent_separation(), true)
-            .expect("resplit");
+        let again =
+            write_stems_to_song_folder(&resplit_song, &silent_separation(), true).expect("resplit");
 
         assert_eq!(again.vocals_file, "vocals.ogg");
         assert_eq!(again.instrumental_file.as_deref(), Some("instrumental.ogg"));
         assert!(folder.join("vocals.ogg").is_file());
         assert!(folder.join("instrumental.ogg").is_file());
-        assert_eq!(tag_line(&txt, "INSTRUMENTAL").as_deref(), Some("#INSTRUMENTAL:instrumental.ogg"));
+        assert_eq!(
+            tag_line(&txt, "INSTRUMENTAL").as_deref(),
+            Some("#INSTRUMENTAL:instrumental.ogg")
+        );
     }
 }

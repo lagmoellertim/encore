@@ -14,8 +14,6 @@ pub fn latency_calibrate_start(
 
 #[tauri::command]
 #[specta::specta]
-pub fn latency_calibrate_cancel(
-    state: State<'_, AppState>,
-) -> Result<(), AppError> {
+pub fn latency_calibrate_cancel(state: State<'_, AppState>) -> Result<(), AppError> {
     crate::calibration::manager().cancel_calibration(&state)
 }

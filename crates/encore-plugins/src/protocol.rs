@@ -3,11 +3,11 @@
 //! Implements plugin JSON-RPC message types and OpenRPC document publishing.
 //! Every message between Encore and plugins has a strong Rust type with schemars JsonSchema derivation.
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use crate::manifest::SUPPORTED_API_VERSION;
 
@@ -518,18 +518,38 @@ mod tests {
         // Verify notifications have no result
         for notif_name in ["readiness/changed", "log", "$/cancel", "download/progress"] {
             let m = methods.iter().find(|m| m["name"] == notif_name).unwrap();
-            assert!(m.get("result").is_none(), "notification {notif_name} must not have a result");
-            assert!(m.get("x-direction").is_some(), "{notif_name} must have x-direction");
+            assert!(
+                m.get("result").is_none(),
+                "notification {notif_name} must not have a result"
+            );
+            assert!(
+                m.get("x-direction").is_some(),
+                "{notif_name} must have x-direction"
+            );
         }
 
         // Verify request-response methods have result
-        for req_name in ["initialize", "options/apply", "shutdown", "search", "download"] {
+        for req_name in [
+            "initialize",
+            "options/apply",
+            "shutdown",
+            "search",
+            "download",
+        ] {
             let m = methods.iter().find(|m| m["name"] == req_name).unwrap();
-            assert!(m.get("result").is_some(), "request {req_name} must have a result");
-            assert!(m.get("x-direction").is_some(), "{req_name} must have x-direction");
+            assert!(
+                m.get("result").is_some(),
+                "request {req_name} must have a result"
+            );
+            assert!(
+                m.get("x-direction").is_some(),
+                "{req_name} must have x-direction"
+            );
         }
 
-        let schemas = doc["components"]["schemas"].as_object().expect("schemas object");
+        let schemas = doc["components"]["schemas"]
+            .as_object()
+            .expect("schemas object");
         for required_type in [
             "InitializeParams",
             "InitializeResult",
@@ -560,7 +580,10 @@ mod tests {
         });
 
         let parsed: Result<SourceResult, _> = serde_json::from_value(minimal_json.clone());
-        assert!(parsed.is_ok(), "SourceResult with only id, title, artist must deserialize");
+        assert!(
+            parsed.is_ok(),
+            "SourceResult with only id, title, artist must deserialize"
+        );
         let res = parsed.unwrap();
         assert_eq!(res.id, "11873");
         assert_eq!(res.title, "Bohemian Rhapsody");
@@ -571,7 +594,9 @@ mod tests {
         // Validate required fields in schema
         let doc = generate_openrpc_document();
         let source_schema = &doc["components"]["schemas"]["SourceResult"];
-        let required = source_schema["required"].as_array().expect("required array");
+        let required = source_schema["required"]
+            .as_array()
+            .expect("required array");
         let required_keys: Vec<&str> = required.iter().map(|k| k.as_str().unwrap()).collect();
         assert_eq!(required_keys, vec!["artist", "id", "title"]);
     }

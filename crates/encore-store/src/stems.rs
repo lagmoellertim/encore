@@ -274,11 +274,7 @@ impl Store {
     }
 
     /// Mark or unmark a song as skipped because its folder is not writable.
-    pub fn set_song_stems_skipped(
-        &self,
-        song_id: &str,
-        skipped: bool,
-    ) -> Result<bool, StoreError> {
+    pub fn set_song_stems_skipped(&self, song_id: &str, skipped: bool) -> Result<bool, StoreError> {
         let song_id = song_id.to_string();
         self.with_conn(move |conn| {
             let count = conn.execute(
@@ -435,7 +431,10 @@ impl Store {
     }
 
     /// Total count and summed duration of songs eligible for automatic splitting under `mode`.
-    pub fn pending_stems_summary(&self, mode: StemsMode) -> Result<PendingStemsSummary, StoreError> {
+    pub fn pending_stems_summary(
+        &self,
+        mode: StemsMode,
+    ) -> Result<PendingStemsSummary, StoreError> {
         if mode == StemsMode::Off {
             return Ok(PendingStemsSummary {
                 count: 0,
@@ -838,24 +837,17 @@ mod tests {
                             };
 
                         stmt.execute(params![
-                            id,
-                            fp,
-                            mk,
-                            folder,
-                            txt,
-                            title,
-                            "Artist",
-                            has_vocals,
-                            audio,
-                            i as i64,
-                            stems_by,
-                            skipped,
-                            bytes
+                            id, fp, mk, folder, txt, title, "Artist", has_vocals, audio, i as i64,
+                            stems_by, skipped, bytes
                         ])?;
 
                         // Mark 10 eligible songs and 5 ineligible songs as added by Get Songs
                         if (7500..7510).contains(&i) || (0..5).contains(&i) {
-                            src_stmt.execute(params![format!("res-{i}"), id, 100_000 + i as i64])?;
+                            src_stmt.execute(params![
+                                format!("res-{i}"),
+                                id,
+                                100_000 + i as i64
+                            ])?;
                         }
                     }
                 }
@@ -900,7 +892,11 @@ mod tests {
         for s in &next_50 {
             assert!(!s.has_vocals_stem, "returned song with #VOCALS: {}", s.id);
             assert!(!s.stems_skipped, "returned skipped song: {}", s.id);
-            assert!(s.stems_by.is_none(), "returned already-split song: {}", s.id);
+            assert!(
+                s.stems_by.is_none(),
+                "returned already-split song: {}",
+                s.id
+            );
         }
 
         // Verify counts across all 10,000 songs
@@ -910,7 +906,9 @@ mod tests {
 
         let pending_all = store.pending_stems_summary(StemsMode::All).unwrap();
         assert_eq!(pending_all.count, 2_500);
-        let pending_picked = store.pending_stems_summary(StemsMode::PickedAndNew).unwrap();
+        let pending_picked = store
+            .pending_stems_summary(StemsMode::PickedAndNew)
+            .unwrap();
         assert_eq!(pending_picked.count, 10);
     }
 
@@ -921,7 +919,13 @@ mod tests {
         store.insert_song(&make_song("own-inst", 200)).unwrap();
 
         assert!(store
-            .set_song_stems("both", "scnet", 1_000, "vocals.ogg", Some("instrumental.ogg"))
+            .set_song_stems(
+                "both",
+                "scnet",
+                1_000,
+                "vocals.ogg",
+                Some("instrumental.ogg")
+            )
             .unwrap());
         assert!(store
             .set_song_stems("own-inst", "scnet", 500, "vocals.ogg", None)
@@ -929,7 +933,10 @@ mod tests {
 
         let both = store.get_song("both").unwrap().unwrap();
         assert_eq!(both.stems_vocals_file.as_deref(), Some("vocals.ogg"));
-        assert_eq!(both.stems_instrumental_file.as_deref(), Some("instrumental.ogg"));
+        assert_eq!(
+            both.stems_instrumental_file.as_deref(),
+            Some("instrumental.ogg")
+        );
         let own_inst = store.get_song("own-inst").unwrap().unwrap();
         assert_eq!(own_inst.stems_vocals_file.as_deref(), Some("vocals.ogg"));
         assert_eq!(own_inst.stems_instrumental_file, None);
@@ -951,7 +958,15 @@ mod tests {
 
         let split_song = make_song("split-1", 100);
         store.insert_song(&split_song).unwrap();
-        assert!(store.set_song_stems("split-1", "duality-karaoke", 8_500_000, "vocals.ogg", Some("instrumental.ogg")).unwrap());
+        assert!(store
+            .set_song_stems(
+                "split-1",
+                "duality-karaoke",
+                8_500_000,
+                "vocals.ogg",
+                Some("instrumental.ogg")
+            )
+            .unwrap());
 
         let mut skipped_song = make_song("skipped-1", 200);
         skipped_song.folder = "/ro/skipped-1".to_string();
@@ -1032,10 +1047,21 @@ mod tests {
         assert!(fetched_skipped.stems_skipped);
 
         // Song whose #VOCALS the app didn't write never gets stems_by
-        let fetched_own = store.get_song_by_path("/songs/own/notes.txt").unwrap().unwrap();
+        let fetched_own = store
+            .get_song_by_path("/songs/own/notes.txt")
+            .unwrap()
+            .unwrap();
         assert!(fetched_own.has_vocals_stem);
         assert_eq!(fetched_own.stems_by, None);
-        assert!(!store.set_song_stems(&fetched_own.id, "scnet", 1_000_000, "vocals.ogg", Some("instrumental.ogg")).unwrap());
+        assert!(!store
+            .set_song_stems(
+                &fetched_own.id,
+                "scnet",
+                1_000_000,
+                "vocals.ogg",
+                Some("instrumental.ogg")
+            )
+            .unwrap());
         let fetched_own_after = store.get_song(&fetched_own.id).unwrap().unwrap();
         assert_eq!(fetched_own_after.stems_by, None);
     }
@@ -1082,15 +1108,33 @@ mod tests {
         store.insert_song(&s2).unwrap();
         store.insert_song(&s3).unwrap();
 
-        assert!(store.set_song_stems("s1", "scnet", 5_100_000, "vocals.ogg", Some("instrumental.ogg")).unwrap());
-        assert!(store.set_song_stems("s2", "duality-karaoke", 6_200_000, "vocals.ogg", Some("instrumental.ogg")).unwrap());
+        assert!(store
+            .set_song_stems(
+                "s1",
+                "scnet",
+                5_100_000,
+                "vocals.ogg",
+                Some("instrumental.ogg")
+            )
+            .unwrap());
+        assert!(store
+            .set_song_stems(
+                "s2",
+                "duality-karaoke",
+                6_200_000,
+                "vocals.ogg",
+                Some("instrumental.ogg")
+            )
+            .unwrap());
 
         let by_scnet = store.songs_split_by_model("scnet").unwrap();
         assert_eq!(by_scnet.len(), 1);
         assert_eq!(by_scnet[0].id, "s1");
         assert_eq!(by_scnet[0].stems_bytes, 5_100_000);
 
-        let by_other = store.songs_split_by_other_models("duality-karaoke").unwrap();
+        let by_other = store
+            .songs_split_by_other_models("duality-karaoke")
+            .unwrap();
         assert_eq!(by_other.len(), 1);
         assert_eq!(by_other[0].id, "s1");
 
@@ -1120,7 +1164,9 @@ mod tests {
             store.insert_song(&make_song(id, 10)).unwrap();
         }
         // Downloaded long before vocal splitting existed.
-        store.add_song_source("usdb", "old", "old-download", 1_000).unwrap();
+        store
+            .add_song_source("usdb", "old", "old-download", 1_000)
+            .unwrap();
         // Model chosen at t = 5_000 (stamped by the settings update, no model in use before).
         store
             .update_settings(&SettingsPatch {
@@ -1131,15 +1177,25 @@ mod tests {
         let since = store.stems_new_since().unwrap().expect("window started");
         assert!(since > 1_000);
         // Downloaded after the model was chosen.
-        store.add_song_source("usdb", "new", "new-download", since + 60).unwrap();
+        store
+            .add_song_source("usdb", "new", "new-download", since + 60)
+            .unwrap();
 
-        let picked = store.next_songs_to_split(StemsMode::PickedAndNew, 50).unwrap();
+        let picked = store
+            .next_songs_to_split(StemsMode::PickedAndNew, 50)
+            .unwrap();
         let ids: Vec<&str> = picked.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, vec!["new-download"], "old Get Songs download must not be picked");
+        assert_eq!(
+            ids,
+            vec!["new-download"],
+            "old Get Songs download must not be picked"
+        );
         assert!(store.is_new_get_songs_song("new-download").unwrap());
         assert!(!store.is_new_get_songs_song("old-download").unwrap());
 
-        let pending = store.pending_stems_summary(StemsMode::PickedAndNew).unwrap();
+        let pending = store
+            .pending_stems_summary(StemsMode::PickedAndNew)
+            .unwrap();
         assert_eq!(pending.count, 1);
 
         let all = store.next_songs_to_split(StemsMode::All, 50).unwrap();
@@ -1150,7 +1206,10 @@ mod tests {
             vec!["library-song", "new-download", "old-download"],
             "All songs keeps every Get Songs song and the rest of the library"
         );
-        assert_eq!(store.pending_stems_summary(StemsMode::All).unwrap().count, 3);
+        assert_eq!(
+            store.pending_stems_summary(StemsMode::All).unwrap().count,
+            3
+        );
     }
 
     #[test]
@@ -1181,11 +1240,10 @@ mod tests {
     #[test]
     fn test_provider_speeds_round_trip_and_fastest_is_the_headline_speed() {
         let store = Store::open_in_memory().unwrap();
-        let speeds = BTreeMap::from([
-            ("cpu".to_string(), 1.0),
-            ("webgpu".to_string(), 2.5),
-        ]);
-        store.set_stem_model_speeds("scnet", &speeds, "webgpu").unwrap();
+        let speeds = BTreeMap::from([("cpu".to_string(), 1.0), ("webgpu".to_string(), 2.5)]);
+        store
+            .set_stem_model_speeds("scnet", &speeds, "webgpu")
+            .unwrap();
 
         let rec = store.get_stem_model("scnet").unwrap().unwrap();
         assert_eq!(rec.provider_speeds, speeds);
@@ -1197,8 +1255,21 @@ mod tests {
         let mut updated = rec.clone();
         updated.provider_speeds.insert("coreml".to_string(), 3.0);
         store.upsert_stem_model(&updated).unwrap();
-        assert_eq!(store.get_stem_model("scnet").unwrap().unwrap().provider_speeds.len(), 3);
+        assert_eq!(
+            store
+                .get_stem_model("scnet")
+                .unwrap()
+                .unwrap()
+                .provider_speeds
+                .len(),
+            3
+        );
         store.set_stem_model_downloaded("plain", true, 1).unwrap();
-        assert!(store.get_stem_model("plain").unwrap().unwrap().provider_speeds.is_empty());
+        assert!(store
+            .get_stem_model("plain")
+            .unwrap()
+            .unwrap()
+            .provider_speeds
+            .is_empty());
     }
 }

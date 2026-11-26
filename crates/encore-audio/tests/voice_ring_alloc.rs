@@ -53,5 +53,9 @@ fn push_and_pull_never_allocate() {
     }
     COUNTING.with(|c| c.set(false));
 
-    assert_eq!(ALLOCS.with(|a| a.get()), 0, "push or pull allocated on the audio path");
+    assert_eq!(
+        ALLOCS.with(|a| a.get()),
+        0,
+        "push or pull allocated on the audio path"
+    );
 }

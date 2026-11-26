@@ -157,7 +157,12 @@ pub struct Song {
 impl Song {
     /// Convert beat into millisecond offset using GAP and BPM changes
     pub fn beat_to_ms(&self, beat: i64) -> f64 {
-        calculate_beat_to_ms(beat, self.header.bpm, self.header.gap, &self.header.bpm_changes)
+        calculate_beat_to_ms(
+            beat,
+            self.header.bpm,
+            self.header.gap,
+            &self.header.bpm_changes,
+        )
     }
 
     /// Iterate over all lines across all parts
@@ -184,7 +189,12 @@ impl Song {
 
 /// Helper function to convert beat into milliseconds taking tempo changes into account.
 /// UltraStar beat formula: 1 beat = 60000 / (bpm * 4) ms
-pub fn calculate_beat_to_ms(beat: i64, base_bpm: f64, gap_ms: f64, bpm_changes: &[BpmChange]) -> f64 {
+pub fn calculate_beat_to_ms(
+    beat: i64,
+    base_bpm: f64,
+    gap_ms: f64,
+    bpm_changes: &[BpmChange],
+) -> f64 {
     if bpm_changes.is_empty() {
         let ms_per_beat = 15000.0 / base_bpm.max(0.001);
         return gap_ms + (beat as f64) * ms_per_beat;

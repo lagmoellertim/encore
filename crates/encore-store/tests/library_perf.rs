@@ -5,7 +5,8 @@ use std::time::Instant;
 use tempfile::TempDir;
 
 fn generate_synthetic_library(dir: &Path, count: usize) {
-    let dummy_wav = b"RIFF$\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0D\xac\0\0\x88X\x01\0\x02\0\x10\0data\0\0\0\0";
+    let dummy_wav =
+        b"RIFF$\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0D\xac\0\0\x88X\x01\0\x02\0\x10\0data\0\0\0\0";
     let dummy_cover = b"dummy png content";
     for i in 0..count {
         let dir_name = format!("Song_{:05}", i);
@@ -64,8 +65,13 @@ fn test_library_perf_10k_songs() {
     println!("Running incremental rescan with no changes...");
     let inc_start = Instant::now();
     let scanned_files_second = collect_scanned_files(temp_lib.path());
-    let rescan_inc =
-        execute_rescan(&store, &scanned_files_second, now, parse_song_file_for_rescan).unwrap();
+    let rescan_inc = execute_rescan(
+        &store,
+        &scanned_files_second,
+        now,
+        parse_song_file_for_rescan,
+    )
+    .unwrap();
     let inc_duration = inc_start.elapsed();
     println!("Incremental rescan completed in {:?}", inc_duration);
 

@@ -19,11 +19,7 @@ pub struct SearchHit {
 }
 
 pub trait SearchIndex: Send + Sync {
-    fn search(
-        &self,
-        conn: &Connection,
-        query: &str,
-    ) -> Result<Vec<SearchHit>, StoreError>;
+    fn search(&self, conn: &Connection, query: &str) -> Result<Vec<SearchHit>, StoreError>;
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -141,9 +137,17 @@ pub fn distance(a: &str, b: &str, max: usize) -> usize {
     for i in 1..=n {
         cur[0] = i;
         for j in 1..=m {
-            let cost = if a_chars[i - 1] == b_chars[j - 1] { 0 } else { 1 };
+            let cost = if a_chars[i - 1] == b_chars[j - 1] {
+                0
+            } else {
+                1
+            };
             let mut val = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
-            if i > 1 && j > 1 && a_chars[i - 1] == b_chars[j - 2] && a_chars[i - 2] == b_chars[j - 1] {
+            if i > 1
+                && j > 1
+                && a_chars[i - 1] == b_chars[j - 2]
+                && a_chars[i - 2] == b_chars[j - 1]
+            {
                 val = val.min(prev2[j - 2] + 1);
             }
             cur[j] = val;
@@ -338,10 +342,7 @@ pub fn match_song_candidate(
     })
 }
 
-pub fn search_catalog(
-    conn: &Connection,
-    query: &str,
-) -> Result<Vec<SearchHit>, StoreError> {
+pub fn search_catalog(conn: &Connection, query: &str) -> Result<Vec<SearchHit>, StoreError> {
     let words = query_words(query);
     if words.is_empty() {
         return Ok(Vec::new());
@@ -356,7 +357,7 @@ pub fn search_catalog(
          FROM songs s
          WHERE (s.status = 'ok' OR s.broken_reason IS NOT NULL)
            AND s.duplicate_of IS NULL
-           AND s.status != 'missing';"
+           AND s.status != 'missing';",
     )?;
 
     let mut matched: Vec<MatchedSongCandidate> = Vec::new();
@@ -405,11 +406,7 @@ pub fn search_catalog(
 }
 
 impl SearchIndex for SqliteSearchIndex {
-    fn search(
-        &self,
-        conn: &Connection,
-        query: &str,
-    ) -> Result<Vec<SearchHit>, StoreError> {
+    fn search(&self, conn: &Connection, query: &str) -> Result<Vec<SearchHit>, StoreError> {
         search_catalog(conn, query)
     }
 }
@@ -428,18 +425,27 @@ mod tests {
         let t1 = tokens("Beyoncé");
         assert_eq!(t1.len(), 1);
         assert_eq!(t1[0].norm, "beyonce");
-        assert_eq!(slice_utf16("Beyoncé", t1[0].map[0].0, t1[0].map[6].1), "Beyoncé");
+        assert_eq!(
+            slice_utf16("Beyoncé", t1[0].map[0].0, t1[0].map[6].1),
+            "Beyoncé"
+        );
 
         let t2 = tokens("Déjà Vu");
         assert_eq!(t2.len(), 2);
         assert_eq!(t2[0].norm, "deja");
         assert_eq!(t2[1].norm, "vu");
-        assert_eq!(slice_utf16("Déjà Vu", t2[0].map[0].0, t2[0].map[3].1), "Déjà");
+        assert_eq!(
+            slice_utf16("Déjà Vu", t2[0].map[0].0, t2[0].map[3].1),
+            "Déjà"
+        );
         assert_eq!(slice_utf16("Déjà Vu", t2[1].map[0].0, t2[1].map[1].1), "Vu");
 
         let t3 = tokens("Don't Stop Me Now");
         assert_eq!(t3[0].norm, "dont");
-        assert_eq!(slice_utf16("Don't Stop Me Now", t3[0].map[0].0, t3[0].map[3].1), "Don't");
+        assert_eq!(
+            slice_utf16("Don't Stop Me Now", t3[0].map[0].0, t3[0].map[3].1),
+            "Don't"
+        );
     }
 
     #[test]
@@ -469,7 +475,10 @@ mod tests {
         assert!(m_bey.is_some());
         let hit = m_bey.unwrap();
         assert_eq!(hit.tier, 0);
-        assert_eq!(slice_utf16("Beyoncé", hit.title_hits[0].0, hit.title_hits[0].1), "Beyoncé");
+        assert_eq!(
+            slice_utf16("Beyoncé", hit.title_hits[0].0, hit.title_hits[0].1),
+            "Beyoncé"
+        );
 
         // 'eja' finds Déjà Vu as a word part
         let deja = tokens("Déjà Vu");
@@ -477,7 +486,10 @@ mod tests {
         assert!(m_eja.is_some());
         let hit_eja = m_eja.unwrap();
         assert_eq!(hit_eja.tier, 2);
-        assert_eq!(slice_utf16("Déjà Vu", hit_eja.title_hits[0].0, hit_eja.title_hits[0].1), "éjà");
+        assert_eq!(
+            slice_utf16("Déjà Vu", hit_eja.title_hits[0].0, hit_eja.title_hits[0].1),
+            "éjà"
+        );
 
         // 'dont' finds Don't Stop Me Now
         let dont = tokens("Don't Stop Me Now");
@@ -485,7 +497,14 @@ mod tests {
         assert!(m_dont.is_some());
         let hit_dont = m_dont.unwrap();
         assert_eq!(hit_dont.tier, 0);
-        assert_eq!(slice_utf16("Don't Stop Me Now", hit_dont.title_hits[0].0, hit_dont.title_hits[0].1), "Don't");
+        assert_eq!(
+            slice_utf16(
+                "Don't Stop Me Now",
+                hit_dont.title_hits[0].0,
+                hit_dont.title_hits[0].1
+            ),
+            "Don't"
+        );
 
         // 'abbba' finds ABBA
         let abba = tokens("ABBA");
@@ -572,7 +591,7 @@ mod tests {
 
         // Ties in typo tier: closeness (dist asc), then play count desc, then title asc
         let qw_typo = query_words("bohemain"); // length 8
-        // Bohemian: dist 1 (swap), plays 5
+                                               // Bohemian: dist 1 (swap), plays 5
         let typo1 = match_song_candidate("t1", "Bohemian Song", "Artist", 5, &qw_typo).unwrap();
         // Bohemin: dist 1 (extra 'a'), plays 10
         let typo2 = match_song_candidate("t2", "Bohemin Song", "Artist", 10, &qw_typo).unwrap();
@@ -597,4 +616,3 @@ mod tests {
         assert_eq!(typo_list[2].id, "t3"); // dist 2, plays 100
     }
 }
-

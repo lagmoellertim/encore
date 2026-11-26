@@ -30,7 +30,10 @@ fn muted_engine_opens_no_device_but_keeps_time() {
     engine.attach_song(Arc::clone(&session));
     std::thread::sleep(Duration::from_millis(500));
     let pos = session.get_position_ms();
-    assert!((300.0..800.0).contains(&pos), "playback clock runs in real time while muted: {pos} ms after 500 ms");
+    assert!(
+        (300.0..800.0).contains(&pos),
+        "playback clock runs in real time while muted: {pos} ms after 500 ms"
+    );
 
     // Output loss is still simulated, for the harness's output-loss checks.
     let events = Arc::new(parking_lot::Mutex::new(Vec::new()));
@@ -40,10 +43,16 @@ fn muted_engine_opens_no_device_but_keeps_time() {
     wait_for(|| events.lock().len() == 1);
     let held = session.get_position_ms();
     std::thread::sleep(Duration::from_millis(200));
-    assert!((session.get_position_ms() - held).abs() < 1.0, "the clock stops while output is lost");
+    assert!(
+        (session.get_position_ms() - held).abs() < 1.0,
+        "the clock stops while output is lost"
+    );
     engine.simulate_output_loss(false);
     wait_for(|| events.lock().len() == 2);
-    assert_eq!(*events.lock(), vec![AudioOutputStatus::Lost, AudioOutputStatus::Restored]);
+    assert_eq!(
+        *events.lock(),
+        vec![AudioOutputStatus::Lost, AudioOutputStatus::Restored]
+    );
 }
 
 fn wait_for(cond: impl Fn() -> bool) {

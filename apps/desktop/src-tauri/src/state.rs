@@ -14,13 +14,17 @@ pub struct AppState {
     pub audio_engine: Arc<AudioEngine>,
     pub store: Store,
     pub sing_session: Arc<parking_lot::Mutex<Option<SingSession>>>,
-    pub session_results: Arc<parking_lot::Mutex<std::collections::HashMap<String, crate::singing::SingSessionResult>>>,
+    pub session_results: Arc<
+        parking_lot::Mutex<std::collections::HashMap<String, crate::singing::SingSessionResult>>,
+    >,
     pub plugin_host: Arc<encore_plugins::PluginHost>,
     pub source_manager: Arc<encore_plugins::SourceManager>,
     pub download_manager: Arc<encore_plugins::DownloadManager>,
     pub stems_service: Arc<StemsService>,
     pub stems_controller: Arc<crate::commands::stems::StemsController>,
-    pub store_songs_cache: Arc<parking_lot::Mutex<std::collections::HashMap<(String, String), encore_plugins::StoreSong>>>,
+    pub store_songs_cache: Arc<
+        parking_lot::Mutex<std::collections::HashMap<(String, String), encore_plugins::StoreSong>>,
+    >,
 }
 
 impl AppState {
@@ -34,8 +38,14 @@ impl AppState {
         }
     }
 
-    pub fn find_cached_song(&self, source_id: &str, result_id: &str) -> Option<encore_plugins::StoreSong> {
+    pub fn find_cached_song(
+        &self,
+        source_id: &str,
+        result_id: &str,
+    ) -> Option<encore_plugins::StoreSong> {
         let guard = self.store_songs_cache.lock();
-        guard.get(&(source_id.to_string(), result_id.to_string())).cloned()
+        guard
+            .get(&(source_id.to_string(), result_id.to_string()))
+            .cloned()
     }
 }

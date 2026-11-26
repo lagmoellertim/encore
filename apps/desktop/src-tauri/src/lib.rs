@@ -49,7 +49,11 @@ fn open_app_log(logs_root: &std::path::Path) -> Option<AppLogFile> {
         let _ = std::fs::remove_file(&previous);
         let _ = std::fs::rename(&current, &previous);
     }
-    let file = std::fs::OpenOptions::new().create(true).append(true).open(&current).ok()?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&current)
+        .ok()?;
     Some(AppLogFile(Arc::new(Mutex::new(file))))
 }
 
@@ -81,7 +85,10 @@ fn init_logging(logs_root: &std::path::Path) {
             .with_writer(file)
             .with_filter(make_filter())
     });
-    let _ = tracing_subscriber::registry().with(stderr_layer).with(file_layer).try_init();
+    let _ = tracing_subscriber::registry()
+        .with(stderr_layer)
+        .with(file_layer)
+        .try_init();
 }
 
 pub fn run() {
@@ -94,8 +101,7 @@ pub fn run() {
     tracing::info!("App data dir: {}", data_dir.display());
 
     let db_path = data_dir.join("encore.db");
-    let store = encore_store::Store::open(&db_path)
-        .expect("error initializing SQLite store");
+    let store = encore_store::Store::open(&db_path).expect("error initializing SQLite store");
     tracing::info!("SQLite store initialized at {}", db_path.display());
 
     let plugin_paths = encore_plugins::PluginPaths {
@@ -104,7 +110,10 @@ pub fn run() {
         cache_root: cache_dir.to_path_buf(),
         logs_root: logs_root.clone(),
     };
-    let plugin_host = Arc::new(encore_plugins::PluginHost::new(plugin_paths.clone(), store.clone()));
+    let plugin_host = Arc::new(encore_plugins::PluginHost::new(
+        plugin_paths.clone(),
+        store.clone(),
+    ));
     let source_manager = Arc::new(encore_plugins::SourceManager::new(
         (*plugin_host).clone(),
         store.clone(),
@@ -119,7 +128,8 @@ pub fn run() {
     let models_dir = data_dir.join("models");
     let stems_cache_dir = cache_dir.join("stems");
     #[allow(unused_mut)]
-    let mut stems_catalog = encore_stems::Catalog::embedded().expect("embedded stems catalog must parse");
+    let mut stems_catalog =
+        encore_stems::Catalog::embedded().expect("embedded stems catalog must parse");
     #[cfg(feature = "fake-model")]
     stems_catalog.models.push(encore_stems::ModelEntry::fake());
     let model_store = Arc::new(encore_stems::ModelStore::new(models_dir, stems_catalog));
@@ -139,13 +149,17 @@ pub fn run() {
 
     let initial_paths = commands::library::load_saved_library_paths(&store);
 
-    let audio_engine = encore_audio::AudioEngine::new(Some(data_dir))
-        .expect("error initializing AudioEngine");
-    audio_engine.set_ui_sound_config(Some(encore_audio::volume_to_gain(initial_settings.ui_sfx_volume)));
+    let audio_engine =
+        encore_audio::AudioEngine::new(Some(data_dir)).expect("error initializing AudioEngine");
+    audio_engine.set_ui_sound_config(Some(encore_audio::volume_to_gain(
+        initial_settings.ui_sfx_volume,
+    )));
     audio_engine.set_music_gain(encore_audio::volume_to_gain(initial_settings.music_volume));
     // Mics are heard only while a song or Get Ready's Preview plays.
     audio_engine.set_voice_paused(true);
-    audio_engine.set_voice_gain(encore_audio::voice_volume_to_gain(initial_settings.voice_volume));
+    audio_engine.set_voice_gain(encore_audio::voice_volume_to_gain(
+        initial_settings.voice_volume,
+    ));
 
     let mic_registry = mics::MicRegistry::new(store.clone(), Some(Arc::clone(&audio_engine)));
 
@@ -422,19 +436,23 @@ pub fn run() {
             }
         });
     };
-    let cleanup: Arc<dyn Fn(&std::sync::atomic::AtomicBool) + Send + Sync> = Arc::new(move |started: &std::sync::atomic::AtomicBool| {
-        if started.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            return;
-        }
-        let t = std::time::Instant::now();
-        tracing::info!("App quit: stopping stems worker and plugins");
-        quit_stems.shutdown();
-        let host = Arc::clone(&quit_host);
-        tauri::async_runtime::block_on(async move {
-            host.stop_all().await;
+    let cleanup: Arc<dyn Fn(&std::sync::atomic::AtomicBool) + Send + Sync> =
+        Arc::new(move |started: &std::sync::atomic::AtomicBool| {
+            if started.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                return;
+            }
+            let t = std::time::Instant::now();
+            tracing::info!("App quit: stopping stems worker and plugins");
+            quit_stems.shutdown();
+            let host = Arc::clone(&quit_host);
+            tauri::async_runtime::block_on(async move {
+                host.stop_all().await;
+            });
+            tracing::info!(
+                elapsed_ms = t.elapsed().as_millis() as u64,
+                "App quit: cleanup done"
+            );
         });
-        tracing::info!(elapsed_ms = t.elapsed().as_millis() as u64, "App quit: cleanup done");
-    });
     app.run(move |app_handle, event| match event {
         tauri::RunEvent::ExitRequested { api, .. } => {
             api.prevent_exit();
@@ -494,9 +512,21 @@ mod log_filter_tests {
             tracing::info!(target: "encore_audio::playback", "kept line");
         });
         let text = String::from_utf8(written.0.lock().unwrap().clone()).unwrap();
-        assert!(!text.contains("skipping junk"), "symphonia warnings reached the log: {text}");
-        assert!(!text.contains("found the format marker"), "symphonia info reached the log: {text}");
-        assert!(text.contains("a real error"), "symphonia errors must still be logged: {text}");
-        assert!(text.contains("kept line"), "the app's own info must still be logged: {text}");
+        assert!(
+            !text.contains("skipping junk"),
+            "symphonia warnings reached the log: {text}"
+        );
+        assert!(
+            !text.contains("found the format marker"),
+            "symphonia info reached the log: {text}"
+        );
+        assert!(
+            text.contains("a real error"),
+            "symphonia errors must still be logged: {text}"
+        );
+        assert!(
+            text.contains("kept line"),
+            "the app's own info must still be logged: {text}"
+        );
     }
 }

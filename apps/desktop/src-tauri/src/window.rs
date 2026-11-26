@@ -6,7 +6,9 @@ use tauri::{App, AppHandle, Builder, Manager, Wry};
 
 pub fn is_headless() -> bool {
     std::env::args().any(|a| a == "--headless")
-        || std::env::var("ENCORE_HEADLESS").map(|v| v == "1" || v == "true").unwrap_or(false)
+        || std::env::var("ENCORE_HEADLESS")
+            .map(|v| v == "1" || v == "true")
+            .unwrap_or(false)
 }
 
 /// macOS activates the app at launch unless told not to. Windows and Linux don't activate an app

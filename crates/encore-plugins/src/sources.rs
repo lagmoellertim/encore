@@ -1,11 +1,11 @@
 pub mod covers;
 pub mod merge;
 
-use std::path::Path;
-use std::time::Duration;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::path::Path;
+use std::time::Duration;
 
 use crate::host::PluginHost;
 use crate::process::PluginError;
@@ -49,7 +49,8 @@ pub struct SourceManager {
     host: PluginHost,
     store: encore_store::Store,
     covers: CoverManager,
-    sample_urls: std::sync::Arc<parking_lot::Mutex<std::collections::HashMap<(String, String), String>>>,
+    sample_urls:
+        std::sync::Arc<parking_lot::Mutex<std::collections::HashMap<(String, String), String>>>,
 }
 
 impl SourceManager {
@@ -58,7 +59,9 @@ impl SourceManager {
             host,
             store,
             covers: CoverManager::new(cache_root),
-            sample_urls: std::sync::Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new())),
+            sample_urls: std::sync::Arc::new(parking_lot::Mutex::new(
+                std::collections::HashMap::new(),
+            )),
         }
     }
 
@@ -75,11 +78,17 @@ impl SourceManager {
     }
 
     pub fn get_sample_url(&self, source_id: &str, result_id: &str) -> Option<String> {
-        self.sample_urls.lock().get(&(source_id.to_string(), result_id.to_string())).cloned()
+        self.sample_urls
+            .lock()
+            .get(&(source_id.to_string(), result_id.to_string()))
+            .cloned()
     }
 
     pub fn record_sample_url(&self, source_id: &str, result_id: &str, url: &str) {
-        self.sample_urls.lock().insert((source_id.to_string(), result_id.to_string()), url.to_string());
+        self.sample_urls.lock().insert(
+            (source_id.to_string(), result_id.to_string()),
+            url.to_string(),
+        );
     }
 
     /// List all currently ready song source plugins with their sorts.
@@ -121,7 +130,10 @@ impl SourceManager {
     {
         let ready = self.ready_sources();
         let target_sources: Vec<SourceInfo> = if let Some(s) = sort {
-            ready.into_iter().filter(|src| src.sorts.iter().any(|st| st == s)).collect()
+            ready
+                .into_iter()
+                .filter(|src| src.sorts.iter().any(|st| st == s))
+                .collect()
         } else {
             ready
         };
@@ -157,7 +169,8 @@ impl SourceManager {
 
                 match res {
                     Ok(Ok(val)) => {
-                        let parsed: Result<crate::protocol::SearchResult, _> = serde_json::from_value(val);
+                        let parsed: Result<crate::protocol::SearchResult, _> =
+                            serde_json::from_value(val);
                         parsed.ok().map(|sr| (src_id, src_name, sr))
                     }
                     _ => None,
@@ -199,7 +212,9 @@ impl SourceManager {
         for (src_id, src_name, sr) in &successful {
             for r in &sr.results {
                 if let Some(ref p) = r.preview {
-                    self.sample_urls.lock().insert((src_id.clone(), r.id.clone()), p.clone());
+                    self.sample_urls
+                        .lock()
+                        .insert((src_id.clone(), r.id.clone()), p.clone());
                 }
             }
             if sr.next_cursor.is_some() {
@@ -215,7 +230,10 @@ impl SourceManager {
 
         // Merge results:
         // New songs shelf merges by addedAt when every source gives it, otherwise takes turns
-        let mut merged_songs = if sort == Some("newest") && query.is_none() && every_result_has_added_at(&raw_per_source) {
+        let mut merged_songs = if sort == Some("newest")
+            && query.is_none()
+            && every_result_has_added_at(&raw_per_source)
+        {
             let flattened: Vec<StoreSong> = per_source_songs.into_iter().flatten().collect();
             merge_by_added_at(flattened)
         } else {
@@ -243,7 +261,8 @@ impl SourceManager {
             single_next_cursor
         } else if any_more {
             // Simple offset cursor for multi-source
-            let next_offset = cursor.and_then(|c| c.parse::<usize>().ok()).unwrap_or(0) + limit.unwrap_or(30) as usize;
+            let next_offset = cursor.and_then(|c| c.parse::<usize>().ok()).unwrap_or(0)
+                + limit.unwrap_or(30) as usize;
             Some(next_offset.to_string())
         } else {
             None
@@ -266,7 +285,9 @@ impl SourceManager {
     where
         F: Fn(Vec<StoreCover>) + Send + Sync + 'static,
     {
-        let search_res = self.search(None, Some(sort), cursor, Some(30), cover_callback).await?;
+        let search_res = self
+            .search(None, Some(sort), cursor, Some(30), cover_callback)
+            .await?;
         let total = search_res.songs.len() as u64;
         Ok(StoreShelfData {
             sort: sort.to_string(),

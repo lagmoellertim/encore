@@ -1,8 +1,8 @@
-use std::collections::HashMap;
+use crate::manifest::{Manifest, OptionSpec, OptionType};
+use encore_store::{Store, StoreError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use encore_store::{Store, StoreError};
-use crate::manifest::{Manifest, OptionSpec, OptionType};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error, specta::Type)]
 #[error("{message}")]
@@ -127,7 +127,10 @@ pub fn prepare_options_for_save(
         let label = &spec.label;
 
         if spec.r#type != OptionType::Password && !input_values.contains_key(key) {
-            let kept = existing_stored.get(key).cloned().unwrap_or_else(|| default_value_for_spec(spec));
+            let kept = existing_stored
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| default_value_for_spec(spec));
             to_save.insert(key.clone(), kept);
             continue;
         }
@@ -172,9 +175,9 @@ pub fn prepare_options_for_save(
                     }
                 };
 
-                let s = val.as_str().ok_or_else(|| {
-                    OptionsError::new(key, format!("Fill in {}", label))
-                })?;
+                let s = val
+                    .as_str()
+                    .ok_or_else(|| OptionsError::new(key, format!("Fill in {}", label)))?;
 
                 if spec.required && s.is_empty() {
                     return Err(OptionsError::new(key, format!("Fill in {}", label)));
@@ -191,9 +194,9 @@ pub fn prepare_options_for_save(
                     }
                 };
 
-                let b = val.as_bool().ok_or_else(|| {
-                    OptionsError::new(key, format!("Choose {}", label))
-                })?;
+                let b = val
+                    .as_bool()
+                    .ok_or_else(|| OptionsError::new(key, format!("Choose {}", label)))?;
 
                 to_save.insert(key.clone(), json!(b));
             }
@@ -208,9 +211,9 @@ pub fn prepare_options_for_save(
                     }
                 };
 
-                let s = val.as_str().ok_or_else(|| {
-                    OptionsError::new(key, format!("Choose {}", label))
-                })?;
+                let s = val
+                    .as_str()
+                    .ok_or_else(|| OptionsError::new(key, format!("Choose {}", label)))?;
 
                 if spec.required && s.is_empty() {
                     return Err(OptionsError::new(key, format!("Choose {}", label)));
@@ -233,9 +236,9 @@ pub fn prepare_options_for_save(
                     }
                 };
 
-                let arr = val.as_array().ok_or_else(|| {
-                    OptionsError::new(key, format!("Choose {}", label))
-                })?;
+                let arr = val
+                    .as_array()
+                    .ok_or_else(|| OptionsError::new(key, format!("Choose {}", label)))?;
 
                 if spec.required && arr.is_empty() {
                     return Err(OptionsError::new(key, format!("Choose {}", label)));
@@ -243,9 +246,9 @@ pub fn prepare_options_for_save(
 
                 let mut validated_items = Vec::new();
                 for item in arr {
-                    let s = item.as_str().ok_or_else(|| {
-                        OptionsError::new(key, format!("Choose {}", label))
-                    })?;
+                    let s = item
+                        .as_str()
+                        .ok_or_else(|| OptionsError::new(key, format!("Choose {}", label)))?;
                     if !choices.iter().any(|c| c.value == s) {
                         return Err(OptionsError::new(key, format!("Choose {}", label)));
                     }

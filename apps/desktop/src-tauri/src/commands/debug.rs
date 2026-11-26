@@ -108,10 +108,7 @@ pub async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, AppEr
         player.as_ref().map(|p| p.state())
     };
 
-    let paths = state
-        .library_paths
-        .lock()?
-        .clone();
+    let paths = state.library_paths.lock()?.clone();
 
     let query_res = state
         .store
@@ -124,7 +121,10 @@ pub async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, AppEr
         })
         .map_err(|e| AppError::internal(e.to_string()))?;
 
-    let library_paths = paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
+    let library_paths = paths
+        .iter()
+        .map(|p| p.to_string_lossy().to_string())
+        .collect();
 
     let mut plugins = state.plugin_host.list();
     for p in &mut plugins {
@@ -212,29 +212,32 @@ pub async fn debug_pad(
     hold_ms: Option<u64>,
 ) -> Result<(), AppError> {
     let _ = (crate::gamepad::PadDevicesEvent {
-            connected: vec![crate::gamepad::PadDeviceInfo {
-                id: "debug-pad".to_string(),
-                family: crate::gamepad::PadFamily::Generic,
-                name: "Debug Gamepad".to_string(),
-            }],
-        }).emit(&app);
+        connected: vec![crate::gamepad::PadDeviceInfo {
+            id: "debug-pad".to_string(),
+            family: crate::gamepad::PadFamily::Generic,
+            name: "Debug Gamepad".to_string(),
+        }],
+    })
+    .emit(&app);
 
     let hold = hold_ms.unwrap_or(50);
     let _ = (crate::gamepad::PadInputEvent {
-            button,
-            pressed: true,
-            value: 1.0,
-            family: crate::gamepad::PadFamily::Generic,
-        }).emit(&app);
+        button,
+        pressed: true,
+        value: 1.0,
+        family: crate::gamepad::PadFamily::Generic,
+    })
+    .emit(&app);
 
     if hold > 0 {
         tokio::time::sleep(std::time::Duration::from_millis(hold)).await;
         let _ = (crate::gamepad::PadInputEvent {
-                button,
-                pressed: false,
-                value: 0.0,
-                family: crate::gamepad::PadFamily::Generic,
-            }).emit(&app);
+            button,
+            pressed: false,
+            value: 0.0,
+            family: crate::gamepad::PadFamily::Generic,
+        })
+        .emit(&app);
     }
 
     Ok(())
@@ -275,7 +278,10 @@ pub struct LiveStemsLevels {
 
 #[tauri::command]
 #[specta::specta]
-pub fn debug_live_stems_levels(state: State<'_, AppState>, audio_path: String) -> Option<LiveStemsLevels> {
+pub fn debug_live_stems_levels(
+    state: State<'_, AppState>,
+    audio_path: String,
+) -> Option<LiveStemsLevels> {
     use std::sync::atomic::Ordering;
     let live = state.stems_service.get_live_stems(&audio_path)?;
     let vocals = live.vocals.samples.read();
@@ -314,7 +320,10 @@ pub fn debug_live_stems_levels(state: State<'_, AppState>, audio_path: String) -
                 encore_audio::PLAYHEAD_NOT_PLAYING => 0,
                 f => f.min(total),
             };
-            let end = live.coverage.first_uncovered_from(p).map_or(total, |b| b.max(p));
+            let end = live
+                .coverage
+                .first_uncovered_from(p)
+                .map_or(total, |b| b.max(p));
             end.saturating_sub(p) as f64 / live.sample_rate as f64
         },
         vocals_rms: rms(sv),
@@ -342,7 +351,12 @@ pub async fn debug_plugin_request(
 ) -> Result<serde_json::Value, AppError> {
     state
         .plugin_host
-        .request(&id, &method, params.unwrap_or(serde_json::Value::Null), None)
+        .request(
+            &id,
+            &method,
+            params.unwrap_or(serde_json::Value::Null),
+            None,
+        )
         .await
         .map_err(|e| AppError::internal(e.to_string()))
 }
@@ -360,6 +374,10 @@ mod tests {
             .try_init();
 
         tracing::warn!("Sample rust warning message");
-        debug_console("error".to_string(), "Sample webview error message".to_string(), Some("at test:1:1".to_string()));
+        debug_console(
+            "error".to_string(),
+            "Sample webview error message".to_string(),
+            Some("at test:1:1".to_string()),
+        );
     }
 }

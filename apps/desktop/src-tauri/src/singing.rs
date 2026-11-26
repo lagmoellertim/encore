@@ -132,11 +132,8 @@ impl SingSession {
                 .get_mic_latency(config.mic_number)
                 .map(|lat| lat as f64)
                 .unwrap_or(45.0);
-            let pipeline_config = PipelineConfig::for_difficulty(
-                config.difficulty,
-                config.part_index,
-                base_latency,
-            );
+            let pipeline_config =
+                PipelineConfig::for_difficulty(config.difficulty, config.part_index, base_latency);
 
             let part = transposed_song
                 .parts
@@ -180,10 +177,12 @@ impl SingSession {
     pub fn process_mic_pitch(&mut self, mic_number: u32, pitch: &PitchResult) {
         if let Some(slot) = self.slots.get_mut(&mic_number) {
             slot.received_frames = true;
-            let song_ms = pitch.timestamp_ms.unwrap_or_else(|| {
-                self.audio_engine.song_position_ms().unwrap_or(0.0)
-            });
-            let frame = slot.pipeline.process(pitch, song_ms, Some(&self.transposed_song));
+            let song_ms = pitch
+                .timestamp_ms
+                .unwrap_or_else(|| self.audio_engine.song_position_ms().unwrap_or(0.0));
+            let frame = slot
+                .pipeline
+                .process(pitch, song_ms, Some(&self.transposed_song));
 
             // Emit frame event
             let frame_event = SingFrameEvent {
@@ -328,9 +327,11 @@ impl SingSession {
 
                 if slot.received_frames {
                     let (singer_name, profile_id, is_guest) = match &slot.config.singer {
-                        Singer::Named { name, profile_id, is_guest } => {
-                            (Some(name.clone()), profile_id.clone(), *is_guest)
-                        }
+                        Singer::Named {
+                            name,
+                            profile_id,
+                            is_guest,
+                        } => (Some(name.clone()), profile_id.clone(), *is_guest),
                         Singer::Anonymous => (None, None, true),
                     };
                     scores_to_save.push(encore_store::ScoreRecord {
@@ -366,7 +367,9 @@ impl SingSession {
             slots: slot_results,
         };
 
-        results_cache.lock().insert(result_id.clone(), session_result);
+        results_cache
+            .lock()
+            .insert(result_id.clone(), session_result);
         self.result_id = Some(result_id.clone());
         Ok(result_id)
     }
@@ -488,7 +491,10 @@ mod tests {
             timestamp_ms: Some(3500.0),
         };
         let frame_miss = pipeline.process(&pitch_frame_old, 3500.0, Some(&current_song));
-        assert!(!frame_miss.is_hit, "Pitch 60 should miss when note was transposed to 62 (+2 shift)");
+        assert!(
+            !frame_miss.is_hit,
+            "Pitch 60 should miss when note was transposed to 62 (+2 shift)"
+        );
         scorer.process_frame(&frame_miss);
 
         // Sing pitch 62 during note 2 -> should hit!

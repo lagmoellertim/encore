@@ -12,7 +12,8 @@
 
 const MUSIC_HEADROOM: f32 = 0.85; // encore_audio::dsp::MUSIC_HEADROOM
 use encore_audio::{
-    open_audio_streams_from_raw, AudioEngine, RawSongAudio, SongSession, StreamingAudio, UiSoundKind,
+    open_audio_streams_from_raw, AudioEngine, RawSongAudio, SongSession, StreamingAudio,
+    UiSoundKind,
 };
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -53,7 +54,10 @@ struct Tape {
 
 impl Tape {
     fn new(engine: Arc<AudioEngine>) -> Self {
-        Self { engine, out: Vec::new() }
+        Self {
+            engine,
+            out: Vec::new(),
+        }
     }
 
     fn render_ms(&mut self, ms: f32) {
@@ -88,7 +92,10 @@ impl Tape {
     }
 
     fn assert_click_free(&self, what: &str) {
-        assert!(self.out.iter().all(|v| v.is_finite()), "{what}: output is not finite");
+        assert!(
+            self.out.iter().all(|v| v.is_finite()),
+            "{what}: output is not finite"
+        );
         let (d, at) = self.worst();
         assert!(
             d < CLICK_LIMIT,
@@ -110,7 +117,12 @@ fn engine() -> Arc<AudioEngine> {
 }
 
 fn song(freq: f32, seconds: f32) -> Arc<SongSession> {
-    Arc::new(SongSession::new(stream(sine(freq, 0.5, seconds, SR), SR), None, 0.0, 0.0))
+    Arc::new(SongSession::new(
+        stream(sine(freq, 0.5, seconds, SR), SR),
+        None,
+        0.0,
+        0.0,
+    ))
 }
 
 #[test]
@@ -119,12 +131,20 @@ fn song_starts_mid_waveform_without_a_pop() {
     let mut tape = Tape::new(Arc::clone(&engine));
     tape.render_ms(20.0);
     // 5.3 ms into a 440 Hz sine is near a peak.
-    let session = Arc::new(SongSession::new(stream(sine(440.0, 0.5, 4.0, SR), SR), None, 0.0, 5.3));
+    let session = Arc::new(SongSession::new(
+        stream(sine(440.0, 0.5, 4.0, SR), SR),
+        None,
+        0.0,
+        5.3,
+    ));
     session.play();
     engine.attach_song(Arc::clone(&session));
     tape.render_ms(200.0);
     tape.assert_click_free("start");
-    assert!(tape.level_of_last_ms(50.0) > 0.1, "song is audible after its fade-in");
+    assert!(
+        tape.level_of_last_ms(50.0) > 0.1,
+        "song is audible after its fade-in"
+    );
 }
 
 #[test]
@@ -141,7 +161,11 @@ fn pause_and_resume_without_a_pop() {
     assert!(tape.level_of_last_ms(50.0) < 1e-4, "paused is silent");
     let paused_at = session.current_frame.load(Ordering::Relaxed);
     tape.render_ms(100.0);
-    assert_eq!(session.current_frame.load(Ordering::Relaxed), paused_at, "the playhead stops once faded out");
+    assert_eq!(
+        session.current_frame.load(Ordering::Relaxed),
+        paused_at,
+        "the playhead stops once faded out"
+    );
 
     session.play();
     tape.render_ms(200.0);
@@ -161,7 +185,10 @@ fn seek_while_playing_without_a_pop() {
     tape.render_ms(150.0);
     tape.assert_click_free("seek");
     let pos = session.get_position_ms();
-    assert!((2_100.0..2_200.0).contains(&pos), "seek lands: position {pos} ms");
+    assert!(
+        (2_100.0..2_200.0).contains(&pos),
+        "seek lands: position {pos} ms"
+    );
 }
 
 #[test]
@@ -196,7 +223,11 @@ fn switching_songs_crossfades_without_a_pop() {
 }
 
 fn raw_song(freq: f32) -> RawSongAudio {
-    RawSongAudio { sample_rate: SR, backing: Arc::new(sine(freq, 0.5, 6.0, SR)), vocals: None }
+    RawSongAudio {
+        sample_rate: SR,
+        backing: Arc::new(sine(freq, 0.5, 6.0, SR)),
+        vocals: None,
+    }
 }
 
 #[test]
@@ -214,7 +245,10 @@ fn key_change_while_playing_crossfades_without_a_pop() {
     engine.attach_song(Arc::new(session.with_audio(b, v)));
     tape.render_ms(400.0);
     tape.assert_click_free("key change while playing");
-    assert!(tape.level_of_last_ms(50.0) > 0.1, "transposed song is audible");
+    assert!(
+        tape.level_of_last_ms(50.0) > 0.1,
+        "transposed song is audible"
+    );
 }
 
 #[test]
@@ -349,7 +383,9 @@ fn decoder_underrun_fades_instead_of_cracking() {
     let samples = sine(440.0, 0.5, 4.0, SR);
     let backing = stream(samples, SR);
     // Only the first 300 ms are "decoded" so far.
-    backing.decoded_frames.store(SR as usize * 3 / 10, Ordering::Release);
+    backing
+        .decoded_frames
+        .store(SR as usize * 3 / 10, Ordering::Release);
     backing.is_finished.store(false, Ordering::Release);
     let decoded = Arc::clone(&backing.decoded_frames);
     let finished = Arc::clone(&backing.is_finished);
@@ -363,7 +399,10 @@ fn decoder_underrun_fades_instead_of_cracking() {
     finished.store(true, Ordering::Release);
     tape.render_ms(300.0);
     tape.assert_click_free("underrun");
-    assert!(tape.level_of_last_ms(50.0) > 0.1, "playback resumes after the stall");
+    assert!(
+        tape.level_of_last_ms(50.0) > 0.1,
+        "playback resumes after the stall"
+    );
 }
 
 #[test]
@@ -371,7 +410,9 @@ fn stall_holds_playhead_and_resumes() {
     let engine = engine();
     let samples = sine(440.0, 0.5, 4.0, SR);
     let backing = stream(samples, SR);
-    backing.decoded_frames.store(SR as usize * 3 / 10, Ordering::Release);
+    backing
+        .decoded_frames
+        .store(SR as usize * 3 / 10, Ordering::Release);
     backing.is_finished.store(false, Ordering::Release);
     let decoded = Arc::clone(&backing.decoded_frames);
     let finished = Arc::clone(&backing.is_finished);
@@ -382,14 +423,24 @@ fn stall_holds_playhead_and_resumes() {
     let mut tape = Tape::new(Arc::clone(&engine));
     tape.render_ms(400.0);
     let held_pos = session.get_position_ms();
-    assert!(held_pos < 300.0 && held_pos >= 280.0, "stalled within margin: {held_pos}");
+    assert!(
+        held_pos < 300.0 && held_pos >= 280.0,
+        "stalled within margin: {held_pos}"
+    );
     tape.render_ms(100.0);
-    assert_eq!(session.get_position_ms(), held_pos, "playhead does not move during stall");
+    assert_eq!(
+        session.get_position_ms(),
+        held_pos,
+        "playhead does not move during stall"
+    );
 
     decoded.store(SR as usize * 4, Ordering::Release);
     finished.store(true, Ordering::Release);
     tape.render_ms(200.0);
-    assert!(session.get_position_ms() > held_pos + 150.0, "playback resumes from held position");
+    assert!(
+        session.get_position_ms() > held_pos + 150.0,
+        "playback resumes from held position"
+    );
 }
 
 #[test]
@@ -425,7 +476,10 @@ fn mute_still_reaches_exact_silence() {
     tape.render_ms(100.0);
     tape.assert_click_free("mute");
     let tail = &tape.out[tape.out.len() - 960..];
-    assert!(tail.iter().all(|&v| v == 0.0), "muted output is exactly zero");
+    assert!(
+        tail.iter().all(|&v| v == 0.0),
+        "muted output is exactly zero"
+    );
 }
 
 #[test]
@@ -491,13 +545,18 @@ fn browsing_previews_quickly_without_a_click() {
     tape.render_ms(10.0);
     // Faster than the 300 ms fade-out: each switch overtakes a preview that is still fading.
     for f in &files {
-        engine.preview_play(f.clone(), None, Some(1_000.3), None, None).unwrap();
+        engine
+            .preview_play(f.clone(), None, Some(1_000.3), None, None)
+            .unwrap();
         tape.render_ms(40.0);
     }
     engine.preview_stop();
     tape.render_ms(400.0);
     tape.assert_click_free("preview browsing");
-    assert!(tape.level_of_last_ms(30.0) < 1e-4, "stopped preview is silent");
+    assert!(
+        tape.level_of_last_ms(30.0) < 1e-4,
+        "stopped preview is silent"
+    );
 }
 
 #[test]
@@ -505,7 +564,9 @@ fn preview_key_change_without_a_click() {
     let engine = engine();
     let files = temp_wavs("retune", &[440.0]);
     let mut tape = Tape::new(Arc::clone(&engine));
-    engine.preview_play(files[0].clone(), None, Some(500.0), None, None).unwrap();
+    engine
+        .preview_play(files[0].clone(), None, Some(500.0), None, None)
+        .unwrap();
     tape.render_ms(300.0);
     engine.preview_set_key(2).unwrap();
     tape.render_ms(500.0);
@@ -527,29 +588,48 @@ fn loud_songs_are_limited_below_full_scale() {
     tape.render_ms(1_000.0);
     // 1.8 in at the music headroom is about 1.5 at the limiter, 4.5 dB of reduction: past what its 1.5 ms
     // lookahead catches exactly (it overshoots the -1 dBFS ceiling by about 0.013), still well below full scale.
-    assert!(tape.peak() <= 0.92, "peak {} is above the limiter's ceiling plus its overshoot", tape.peak());
+    assert!(
+        tape.peak() <= 0.92,
+        "peak {} is above the limiter's ceiling plus its overshoot",
+        tape.peak()
+    );
     tape.assert_click_free("limiter");
 }
 
 #[test]
 fn quiet_songs_pass_the_master_untouched() {
     let engine = engine();
-    let session = Arc::new(SongSession::new(stream(sine(440.0, 0.85, 2.0, SR), SR), None, 0.0, 0.0));
+    let session = Arc::new(SongSession::new(
+        stream(sine(440.0, 0.85, 2.0, SR), SR),
+        None,
+        0.0,
+        0.0,
+    ));
     session.play();
     engine.attach_song(Arc::clone(&session));
     let mut tape = Tape::new(Arc::clone(&engine));
     tape.render_ms(500.0);
     // A 0.85 sine is below the -1 dBFS ceiling and must come out at its own level (less the fixed
     // music headroom), unshaped.
-    let peak = tape.out[tape.out.len() - 4_800..].iter().fold(0.0f32, |a, v| a.max(v.abs()));
+    let peak = tape.out[tape.out.len() - 4_800..]
+        .iter()
+        .fold(0.0f32, |a, v| a.max(v.abs()));
     let expected = 0.85 * MUSIC_HEADROOM;
-    assert!((peak - expected).abs() < 0.002, "0.85 sine came out at {peak}, expected {expected}");
+    assert!(
+        (peak - expected).abs() < 0.002,
+        "0.85 sine came out at {peak}, expected {expected}"
+    );
 }
 
 #[test]
 fn test_reported_output_latency_includes_lookahead() {
     let engine = engine();
-    let session = Arc::new(SongSession::new(stream(sine(440.0, 0.5, 2.0, SR), SR), None, 0.0, 0.0));
+    let session = Arc::new(SongSession::new(
+        stream(sine(440.0, 0.5, 2.0, SR), SR),
+        None,
+        0.0,
+        0.0,
+    ));
     session.play();
     engine.attach_song(Arc::clone(&session));
     let mut tape = Tape::new(Arc::clone(&engine));

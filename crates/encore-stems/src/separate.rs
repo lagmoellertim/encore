@@ -207,9 +207,7 @@ where
     }
 
     match model.family {
-        Family::RoformerCore => {
-            separate_roformer_core(session, mix, duty_cycle, cancel, on_chunk)
-        }
+        Family::RoformerCore => separate_roformer_core(session, mix, duty_cycle, cancel, on_chunk),
         Family::Scnet => separate_scnet(session, mix, duty_cycle, cancel, on_chunk),
         #[cfg(feature = "fake-model")]
         Family::Fake => separate_fake(mix, cancel, on_chunk),
@@ -778,11 +776,7 @@ where
 /// `mix - vocals`, run through the same chunked overlap-add and streaming `on_chunk` path with
 /// no ONNX Runtime.
 #[cfg(feature = "fake-model")]
-fn separate_fake<F>(
-    mix: &[Vec<f32>; 2],
-    cancel: &AtomicBool,
-    mut on_chunk: F,
-) -> Result<Separation>
+fn separate_fake<F>(mix: &[Vec<f32>; 2], cancel: &AtomicBool, mut on_chunk: F) -> Result<Separation>
 where
     F: FnMut(usize, [&[f32]; 2], [&[f32]; 2]),
 {

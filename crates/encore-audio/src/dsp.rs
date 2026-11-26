@@ -192,8 +192,16 @@ impl Limiter {
 
         // 2. Apply current gain to the delayed sample.
         // Below ceiling, samples pass bit-exact.
-        let out_l = if self.current_gain >= 1.0 { del_l } else { del_l * self.current_gain };
-        let out_r = if self.current_gain >= 1.0 { del_r } else { del_r * self.current_gain };
+        let out_l = if self.current_gain >= 1.0 {
+            del_l
+        } else {
+            del_l * self.current_gain
+        };
+        let out_r = if self.current_gain >= 1.0 {
+            del_r
+        } else {
+            del_r * self.current_gain
+        };
 
         // 3. Write new sample into delay line
         self.delay_line[self.write_pos * 2] = in_l;
@@ -476,13 +484,19 @@ mod tests {
         let mut limiter = Limiter::new(sr);
         for _ in 0..500 {
             let (l, r) = limiter.process_frame(f32::NAN, f32::INFINITY);
-            assert!(l.is_finite() && r.is_finite(), "non-finite output from non-finite input");
+            assert!(
+                l.is_finite() && r.is_finite(),
+                "non-finite output from non-finite input"
+            );
         }
         let mut peak = 0.0f32;
         for i in 0..sr as usize {
             let s = 0.5 * (i as f32 * 2.0 * std::f32::consts::PI * 440.0 / sr as f32).sin();
             let (l, r) = limiter.process_frame(s, s);
-            assert!(l.is_finite() && r.is_finite(), "limiter stayed poisoned after non-finite input");
+            assert!(
+                l.is_finite() && r.is_finite(),
+                "limiter stayed poisoned after non-finite input"
+            );
             peak = peak.max(l.abs()).max(r.abs());
         }
         assert!(peak > 0.45, "limiter did not recover: peak {peak}");
@@ -516,7 +530,10 @@ mod tests {
         let g50 = voice_volume_to_gain(0.5);
         assert_eq!(g50, 0.25);
         let db50 = 20.0 * g50.log10();
-        assert!((db50 - -12.04).abs() < 0.01, "expected -12.04 dB, got {db50:.3} dB");
+        assert!(
+            (db50 - -12.04).abs() < 0.01,
+            "expected -12.04 dB, got {db50:.3} dB"
+        );
 
         // 0% is silent
         assert_eq!(voice_volume_to_gain(0.0), 0.0);
@@ -574,8 +591,19 @@ mod tests {
         for i in -500..=500 {
             let x = i as f32 / 100.0;
             let y = soft_clip(x);
-            assert!(y >= prev, "Non-monotonic at x={}: y={} < prev={}", x, y, prev);
-            assert!(y <= 0.981 && y >= -0.981, "Exceeded ceiling at x={}: y={}", x, y);
+            assert!(
+                y >= prev,
+                "Non-monotonic at x={}: y={} < prev={}",
+                x,
+                y,
+                prev
+            );
+            assert!(
+                y <= 0.981 && y >= -0.981,
+                "Exceeded ceiling at x={}: y={}",
+                x,
+                y
+            );
             prev = y;
         }
 
@@ -627,8 +655,19 @@ mod tests {
         for i in -500..=500 {
             let x = i as f32 / 100.0;
             let y = safety_clip(x);
-            assert!(y >= prev, "Non-monotonic at x={}: y={} < prev={}", x, y, prev);
-            assert!(y <= 0.991 && y >= -0.991, "Exceeded ceiling at x={}: y={}", x, y);
+            assert!(
+                y >= prev,
+                "Non-monotonic at x={}: y={} < prev={}",
+                x,
+                y,
+                prev
+            );
+            assert!(
+                y <= 0.991 && y >= -0.991,
+                "Exceeded ceiling at x={}: y={}",
+                x,
+                y
+            );
             prev = y;
         }
 
@@ -750,7 +789,8 @@ mod tests {
         let mut in_sq = 0.0f64;
         let mut out_sq = 0.0f64;
         for i in 0..total {
-            let s = (i as f64 * freq_hz as f64 * std::f64::consts::TAU / sample_rate as f64).sin() as f32;
+            let s = (i as f64 * freq_hz as f64 * std::f64::consts::TAU / sample_rate as f64).sin()
+                as f32;
             let y = filter.process(s);
             if i >= settle {
                 in_sq += (s as f64) * (s as f64);
@@ -776,10 +816,22 @@ mod tests {
                 (gain_100 - -3.01).abs() < 0.2,
                 "sr {sr}: gain at 100 Hz was {gain_100:.2} dB, expected ~-3.01 dB"
             );
-            assert!(gain_95 < -3.0, "sr {sr}: gain at 95 Hz was {gain_95:.2} dB, expected < -3 dB");
-            assert!(gain_105 > -3.0, "sr {sr}: gain at 105 Hz was {gain_105:.2} dB, expected > -3 dB");
-            assert!(gain_1k.abs() < 0.1, "sr {sr}: passband at 1 kHz was {gain_1k:.2} dB");
-            assert!(gain_30 < -18.0, "sr {sr}: stopband at 30 Hz was {gain_30:.2} dB");
+            assert!(
+                gain_95 < -3.0,
+                "sr {sr}: gain at 95 Hz was {gain_95:.2} dB, expected < -3 dB"
+            );
+            assert!(
+                gain_105 > -3.0,
+                "sr {sr}: gain at 105 Hz was {gain_105:.2} dB, expected > -3 dB"
+            );
+            assert!(
+                gain_1k.abs() < 0.1,
+                "sr {sr}: passband at 1 kHz was {gain_1k:.2} dB"
+            );
+            assert!(
+                gain_30 < -18.0,
+                "sr {sr}: stopband at 30 Hz was {gain_30:.2} dB"
+            );
         }
     }
 }

@@ -35,7 +35,11 @@ pub fn mic_set_gain(state: State<'_, AppState>, number: u32, gain: f64) -> Resul
 
 #[tauri::command]
 #[specta::specta]
-pub fn mic_set_color(state: State<'_, AppState>, number: u32, color: MicColor) -> Result<(), AppError> {
+pub fn mic_set_color(
+    state: State<'_, AppState>,
+    number: u32,
+    color: MicColor,
+) -> Result<(), AppError> {
     state.mic_registry.set_color(number, color)
 }
 
@@ -58,7 +62,9 @@ pub fn device_set_latency(
     ms: i64,
     calibrated: Option<bool>,
 ) -> Result<(), AppError> {
-    state.mic_registry.set_device_latency(device_id, ms, calibrated)
+    state
+        .mic_registry
+        .set_device_latency(device_id, ms, calibrated)
 }
 
 #[tauri::command]
@@ -81,7 +87,10 @@ pub fn input_devices_list() -> Result<Vec<AudioDeviceInfo>, AppError> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn mics_listen(state: State<'_, AppState>, request: MicListenRequest) -> Result<String, AppError> {
+pub fn mics_listen(
+    state: State<'_, AppState>,
+    request: MicListenRequest,
+) -> Result<String, AppError> {
     state.mic_registry.listen(request)
 }
 
@@ -102,7 +111,9 @@ pub async fn mic_first_voice(
     // Waits up to `timeout_ms` for a voice. A sync command would run on the main thread and freeze
     // the whole app while it waits, so wait on a blocking worker instead.
     let registry = state.mic_registry.clone();
-    tauri::async_runtime::spawn_blocking(move || registry.first_voice(&lease_id, timeout_ms, &exclude))
-        .await
-        .map_err(|e| AppError::internal(format!("first voice task failed: {e}")))?
+    tauri::async_runtime::spawn_blocking(move || {
+        registry.first_voice(&lease_id, timeout_ms, &exclude)
+    })
+    .await
+    .map_err(|e| AppError::internal(format!("first voice task failed: {e}")))?
 }

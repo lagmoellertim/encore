@@ -1,10 +1,10 @@
-use std::collections::HashMap;
-use serde_json::json;
-use encore_store::Store;
 use encore_plugins::manifest::Manifest;
 use encore_plugins::options::{
     load_options_for_frontend, load_options_for_plugin, save_plugin_options,
 };
+use encore_store::Store;
+use serde_json::json;
+use std::collections::HashMap;
 
 const OPTIONS_MANIFEST_TOML: &str = r#"
 api = 1
@@ -69,7 +69,10 @@ fn test_option_defaults_and_dropping_undeclared_keys() {
 
     // 1. Frontend load
     let frontend_opts = load_options_for_frontend(&manifest, &stored);
-    assert!(!frontend_opts.contains_key("obsolete_key"), "undeclared key must be dropped");
+    assert!(
+        !frontend_opts.contains_key("obsolete_key"),
+        "undeclared key must be dropped"
+    );
     assert_eq!(frontend_opts.get("username"), Some(&json!("alice")));
     assert_eq!(frontend_opts.get("token"), Some(&json!({ "set": false })));
     assert_eq!(frontend_opts.get("quality"), Some(&json!("1080p")));
@@ -78,7 +81,10 @@ fn test_option_defaults_and_dropping_undeclared_keys() {
 
     // 2. Plugin load
     let plugin_opts = load_options_for_plugin(&manifest, &stored);
-    assert!(!plugin_opts.contains_key("obsolete_key"), "undeclared key must be dropped");
+    assert!(
+        !plugin_opts.contains_key("obsolete_key"),
+        "undeclared key must be dropped"
+    );
     assert_eq!(plugin_opts.get("token"), Some(&json!("")));
 }
 
@@ -156,7 +162,11 @@ fn test_password_frontend_masking_and_updating() {
 
     let stored2 = store.get_plugin_options("test-opts").expect("read store");
     let plugin_opts2 = load_options_for_plugin(&manifest, &stored2);
-    assert_eq!(plugin_opts2.get("token"), Some(&json!("secret_key_123")), "password retained");
+    assert_eq!(
+        plugin_opts2.get("token"),
+        Some(&json!("secret_key_123")),
+        "password retained"
+    );
 
     // 3. Saving with "" clears the password
     let mut clear_pwd = HashMap::new();
@@ -169,7 +179,11 @@ fn test_password_frontend_masking_and_updating() {
 
     let stored3 = store.get_plugin_options("test-opts").expect("read store");
     let plugin_opts3 = load_options_for_plugin(&manifest, &stored3);
-    assert_eq!(plugin_opts3.get("token"), Some(&json!("")), "password cleared");
+    assert_eq!(
+        plugin_opts3.get("token"),
+        Some(&json!("")),
+        "password cleared"
+    );
 }
 
 /// Settings saves each change on its own: a save with one key keeps the others, and two required options can be
@@ -179,8 +193,16 @@ fn test_options_save_one_key_at_a_time() {
     let manifest = Manifest::parse(OPTIONS_MANIFEST_TOML).expect("parse manifest");
     let store = Store::open_in_memory().expect("open store");
 
-    let required: Vec<&str> = manifest.options.iter().filter(|o| o.required).map(|o| o.key.as_str()).collect();
-    assert!(required.len() >= 2, "the test manifest has two required options");
+    let required: Vec<&str> = manifest
+        .options
+        .iter()
+        .filter(|o| o.required)
+        .map(|o| o.key.as_str())
+        .collect();
+    assert!(
+        required.len() >= 2,
+        "the test manifest has two required options"
+    );
 
     // A change to an optional key saves although the required ones are still empty.
     let optional = manifest
@@ -191,7 +213,9 @@ fn test_options_save_one_key_at_a_time() {
     let optional_value = match optional.r#type {
         encore_plugins::OptionType::Checkbox => json!(true),
         encore_plugins::OptionType::Select => json!(optional.choices.as_ref().unwrap()[0].value),
-        encore_plugins::OptionType::Multiselect => json!([optional.choices.as_ref().unwrap()[0].value]),
+        encore_plugins::OptionType::Multiselect => {
+            json!([optional.choices.as_ref().unwrap()[0].value])
+        }
         _ => json!("x"),
     };
     let mut one = HashMap::new();
@@ -201,12 +225,18 @@ fn test_options_save_one_key_at_a_time() {
     // The first required text saves on its own; the optional value stays.
     let mut first = HashMap::new();
     first.insert("username".to_string(), json!("ana"));
-    let after = save_plugin_options(&store, &manifest, &first).expect("username saves before the password");
+    let after =
+        save_plugin_options(&store, &manifest, &first).expect("username saves before the password");
     assert_eq!(after.get("username"), Some(&json!("ana")));
     assert_eq!(after.get(&optional.key), Some(&optional_value));
 
     // Clearing a required value is still refused.
     let mut clear = HashMap::new();
     clear.insert("username".to_string(), json!(""));
-    assert_eq!(save_plugin_options(&store, &manifest, &clear).unwrap_err().message, "Fill in Username");
+    assert_eq!(
+        save_plugin_options(&store, &manifest, &clear)
+            .unwrap_err()
+            .message,
+        "Fill in Username"
+    );
 }

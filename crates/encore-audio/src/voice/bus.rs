@@ -19,7 +19,9 @@ pub const VOICE_LATENCY_LIMIT_MS: f64 = 60.0;
 const SCRATCH_FRAMES: usize = 4096;
 
 fn fade_frames(out_rate: u32) -> usize {
-    ((VOICE_FADE_MS / 1000.0) * out_rate as f64).round().max(1.0) as usize
+    ((VOICE_FADE_MS / 1000.0) * out_rate as f64)
+        .round()
+        .max(1.0) as usize
 }
 
 struct VoiceSlot {
@@ -140,7 +142,13 @@ impl VoiceBus {
 
     /// Puts `ring` (written at `mic_rate`) into a free slot and fades it in over 20 ms. Returns the
     /// slot index, or `None` when all eight are in use. Runs off the callback.
-    pub fn attach(&mut self, ring: Arc<VoiceRing>, mic_rate: u32, target_fill: usize, out_rate: u32) -> Option<usize> {
+    pub fn attach(
+        &mut self,
+        ring: Arc<VoiceRing>,
+        mic_rate: u32,
+        target_fill: usize,
+        out_rate: u32,
+    ) -> Option<usize> {
         let prepared = Self::prepare_slot(ring, mic_rate, target_fill, out_rate);
         self.attach_prepared(prepared).ok().map(|(idx, _old)| idx)
     }
@@ -161,7 +169,11 @@ impl VoiceBus {
     pub fn render_block(&mut self, out_rate: u32, frames: usize, bus_target: f32) {
         if out_rate != self.rate {
             for slot in self.slots.iter_mut().filter(|s| s.live) {
-                slot.resampler = Some(DriftResampler::new(slot.mic_rate, out_rate, slot.target_fill));
+                slot.resampler = Some(DriftResampler::new(
+                    slot.mic_rate,
+                    out_rate,
+                    slot.target_fill,
+                ));
             }
             self.rate = out_rate;
         }
@@ -227,10 +239,14 @@ mod tests {
         let ring = Arc::new(VoiceRing::new(4096));
         ring.push(&vec![f32::NAN; 512]);
         let mut bus = VoiceBus::new(48_000);
-        bus.attach(Arc::clone(&ring), 48_000, 48, 48_000).expect("a free slot");
+        bus.attach(Arc::clone(&ring), 48_000, 48, 48_000)
+            .expect("a free slot");
         for _ in 0..2 {
             bus.render_block(48_000, 480, 1.0);
-            assert!(bus.mix[..960].iter().all(|x| x.is_finite()), "bus output non-finite");
+            assert!(
+                bus.mix[..960].iter().all(|x| x.is_finite()),
+                "bus output non-finite"
+            );
         }
         assert!(bus.level_rms().is_finite());
     }

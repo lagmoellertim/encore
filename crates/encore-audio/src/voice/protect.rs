@@ -120,7 +120,10 @@ pub fn block_rms(samples: &[f32]) -> f32 {
 
 /// Publishes a block of the engine's output as its RMS, one lock-free value per block.
 pub fn publish_output_level(level: &std::sync::atomic::AtomicU32, interleaved: &[f32]) {
-    level.store(block_rms(interleaved).to_bits(), std::sync::atomic::Ordering::Relaxed);
+    level.store(
+        block_rms(interleaved).to_bits(),
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }
 
 /// Output level below which nothing is considered to be playing (about -54 dBFS RMS).
@@ -172,7 +175,11 @@ impl NearVoice {
         let smooth = 1.0 - (-dt / OUTPUT_HOLD_SECS).exp();
         self.mic_sq += smooth * (chunk_rms * chunk_rms - self.mic_sq);
 
-        let level = if output_level.is_finite() { output_level.max(0.0) as f64 } else { 0.0 };
+        let level = if output_level.is_finite() {
+            output_level.max(0.0) as f64
+        } else {
+            0.0
+        };
         self.out_hold = (self.out_hold * (-dt / OUTPUT_HOLD_SECS).exp()).max(level);
 
         if self.out_hold < MUSIC_MIN_LEVEL {
@@ -192,7 +199,6 @@ impl NearVoice {
             }
         }
     }
-
 
     /// Learned speaker-to-mic coupling (linear, mic RMS over output RMS).
     pub fn coupling(&self) -> f32 {
@@ -346,7 +352,11 @@ impl VoiceLeveler {
             let level = self.env_sq.sqrt();
             if level > LEVELER_MIN_LEVEL {
                 let want = (LEVELER_TARGET_RMS / level).clamp(LEVELER_MIN_GAIN, LEVELER_MAX_GAIN);
-                let a = if want < self.gain { self.down_a } else { self.up_a };
+                let a = if want < self.gain {
+                    self.down_a
+                } else {
+                    self.up_a
+                };
                 self.gain += a * (want - self.gain);
             }
         } else {
@@ -442,21 +452,32 @@ mod leveler_tests {
         // 0.08 peak is 0.057 RMS, about -25 dBFS: needs +10 dB.
         let out = rms_of(&mut l, 0.08, true, 8);
         let err = db(out, LEVELER_TARGET_RMS as f32);
-        assert!(err.abs() < 1.5, "quiet singer ends {err:+.1} dB from the target");
+        assert!(
+            err.abs() < 1.5,
+            "quiet singer ends {err:+.1} dB from the target"
+        );
     }
 
     #[test]
     fn a_very_quiet_singer_is_boosted_at_most_14_db() {
         let mut l = VoiceLeveler::new(SR);
         rms_of(&mut l, 0.01, true, 10);
-        assert!(l.gain() as f64 <= LEVELER_MAX_GAIN + 1e-6, "gain {}", l.gain());
+        assert!(
+            l.gain() as f64 <= LEVELER_MAX_GAIN + 1e-6,
+            "gain {}",
+            l.gain()
+        );
     }
 
     #[test]
     fn a_loud_singer_is_turned_down_but_not_below_6_db() {
         let mut l = VoiceLeveler::new(SR);
         rms_of(&mut l, 0.9, true, 5);
-        assert!((l.gain() as f64 - LEVELER_MIN_GAIN).abs() < 0.02, "gain {}", l.gain());
+        assert!(
+            (l.gain() as f64 - LEVELER_MIN_GAIN).abs() < 0.02,
+            "gain {}",
+            l.gain()
+        );
     }
 
     #[test]
@@ -466,7 +487,11 @@ mod leveler_tests {
         assert!(l.gain() > 1.5);
         // A pause, and a steady tone that is not sung (feedback, noise): the gain eases back to unity.
         rms_of(&mut l, 0.08, false, 15);
-        assert!((l.gain() - 1.0).abs() < 0.05, "gain {} after 15 s of not singing", l.gain());
+        assert!(
+            (l.gain() - 1.0).abs() < 0.05,
+            "gain {} after 15 s of not singing",
+            l.gain()
+        );
     }
 
     #[test]
@@ -527,9 +552,18 @@ mod tests {
             (at_100 - -3.01).abs() < 0.2,
             "high-pass at 100 Hz was {at_100:.2} dB, expected -3.01 dB"
         );
-        assert!(at_95 < -3.0, "95 Hz should be below -3 dB, got {at_95:.2} dB");
-        assert!(at_105 > -3.0, "105 Hz should be above -3 dB, got {at_105:.2} dB");
-        assert!(at_440.abs() < 0.3, "440 Hz passband should be ~0 dB, got {at_440:.2} dB");
+        assert!(
+            at_95 < -3.0,
+            "95 Hz should be below -3 dB, got {at_95:.2} dB"
+        );
+        assert!(
+            at_105 > -3.0,
+            "105 Hz should be above -3 dB, got {at_105:.2} dB"
+        );
+        assert!(
+            at_440.abs() < 0.3,
+            "440 Hz passband should be ~0 dB, got {at_440:.2} dB"
+        );
     }
 
     #[test]
@@ -581,7 +615,10 @@ mod tests {
             if release_start.is_none() && !gate.is_open() {
                 release_start = Some(i);
             }
-            if release_start.is_some() && full_closed.is_none() && gate.gain() <= GATE_CLOSED_GAIN + 1e-4 {
+            if release_start.is_some()
+                && full_closed.is_none()
+                && gate.gain() <= GATE_CLOSED_GAIN + 1e-4
+            {
                 full_closed = Some(i);
                 break;
             }
@@ -603,7 +640,10 @@ mod tests {
         for i in 0..ms_to_samples(300.0) {
             protect.process_sample(sine_sample(i, 330.0, 0.25), true);
         }
-        assert!(protect.gate_gain() >= 0.99, "gate should be open during first syllable");
+        assert!(
+            protect.gate_gain() >= 0.99,
+            "gate should be open during first syllable"
+        );
 
         // Three syllables separated by 40 ms unvoiced consonant gaps (quiet silence/plosive closure)
         let mut min_gain_during_phrase = 1.0f32;
@@ -646,6 +686,10 @@ mod tests {
             gate.process_sample(sine_sample(i, 220.0, 0.002), true);
         }
         assert!(gate.is_open(), "voiced flag must hold gate open");
-        assert!(gate.gain() >= 0.99, "gain should reach unity while voiced, got {}", gate.gain());
+        assert!(
+            gate.gain() >= 0.99,
+            "gain should reach unity while voiced, got {}",
+            gate.gain()
+        );
     }
 }

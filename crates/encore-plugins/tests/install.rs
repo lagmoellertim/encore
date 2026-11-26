@@ -1,11 +1,11 @@
+use encore_plugins::install::{inspect_zip, install_zip, InstallError};
+use encore_plugins::registry::{PluginPaths, PluginRegistry, PluginStatus};
+use encore_store::Store;
+use serde_json::json;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
-use serde_json::json;
 use tempfile::tempdir;
-use encore_store::Store;
-use encore_plugins::install::{inspect_zip, install_zip, InstallError};
-use encore_plugins::registry::{PluginPaths, PluginRegistry, PluginStatus};
 
 fn create_test_zip(zip_path: &Path, entries: &[(&str, &[u8])]) {
     let file = fs::File::create(zip_path).expect("create zip file");
@@ -14,7 +14,8 @@ fn create_test_zip(zip_path: &Path, entries: &[(&str, &[u8])]) {
         .compression_method(zip::CompressionMethod::Deflated);
 
     for (name, content) in entries {
-        zip.start_file(*name, options).expect("start zip file entry");
+        zip.start_file(*name, options)
+            .expect("start zip file entry");
         zip.write_all(content).expect("write zip file entry");
     }
     zip.finish().expect("finish zip file");
@@ -81,7 +82,10 @@ fn test_inspect_zip_top_level_and_subfolder_and_invalid() {
 
     // 4. Nested too deep (two levels)
     let zip_deep = temp.path().join("deep.zip");
-    create_test_zip(&zip_deep, &[("a/b/plugin.toml", VALID_MANIFEST_TOP.as_bytes())]);
+    create_test_zip(
+        &zip_deep,
+        &[("a/b/plugin.toml", VALID_MANIFEST_TOP.as_bytes())],
+    );
     let err_deep = inspect_zip(&zip_deep, &cache_dir).unwrap_err();
     assert_eq!(err_deep.to_string(), "This zip isn't a plugin");
 }
@@ -111,7 +115,10 @@ fn test_install_zip_refuses_insecure_paths_and_writes_nothing() {
 
     // Assert nothing was written
     assert!(!plugins_root.join("demo-plugin").exists());
-    assert!(!plugins_root.join(".installing").join("demo-plugin").exists());
+    assert!(!plugins_root
+        .join(".installing")
+        .join("demo-plugin")
+        .exists());
 }
 
 #[test]
@@ -130,7 +137,8 @@ fn test_install_unpack_rename_executable_bit_and_new_is_off() {
         ],
     );
 
-    let installed = install_zip(&zip_file, &plugins_root, &cache_root, &store).expect("install zip");
+    let installed =
+        install_zip(&zip_file, &plugins_root, &cache_root, &store).expect("install zip");
     assert_eq!(installed.id, "demo-plugin");
     assert_eq!(installed.state, PluginStatus::Off, "new plugin must be off");
 
@@ -148,7 +156,10 @@ fn test_install_unpack_rename_executable_bit_and_new_is_off() {
     }
 
     // Verify stored state in DB has enabled = 0
-    let state = store.get_plugin_state("demo-plugin").expect("get state").expect("found");
+    let state = store
+        .get_plugin_state("demo-plugin")
+        .expect("get state")
+        .expect("found");
     assert!(!state.enabled);
 }
 
@@ -174,10 +185,16 @@ fn test_install_existing_id_keeps_data_folder_and_options() {
     // Create user data file in plugin-data
     let plugin_data_dir = data_root.join("plugin-data").join("demo-plugin");
     fs::create_dir_all(&plugin_data_dir).expect("create data dir");
-    fs::write(plugin_data_dir.join("saved_data.json"), b"{\"user\":\"data\"}").expect("write data");
+    fs::write(
+        plugin_data_dir.join("saved_data.json"),
+        b"{\"user\":\"data\"}",
+    )
+    .expect("write data");
 
     // Set an option in store
-    store.set_plugin_option("demo-plugin", "custom_key", &json!("saved_val")).expect("set option");
+    store
+        .set_plugin_option("demo-plugin", "custom_key", &json!("saved_val"))
+        .expect("set option");
 
     // Update with v2
     const V2_MANIFEST: &str = r#"
@@ -203,14 +220,27 @@ command = "bin/run.sh"
 
     let updated = install_zip(&v2_zip, &plugins_root, &cache_root, &store).expect("install v2");
     assert_eq!(updated.version, "1.1.0");
-    assert_eq!(updated.state, PluginStatus::Off, "updated plugin must be off");
+    assert_eq!(
+        updated.state,
+        PluginStatus::Off,
+        "updated plugin must be off"
+    );
 
     // Verify data folder was preserved
-    assert!(plugin_data_dir.join("saved_data.json").exists(), "data folder preserved");
+    assert!(
+        plugin_data_dir.join("saved_data.json").exists(),
+        "data folder preserved"
+    );
 
     // Verify options in store were preserved
-    let opts = store.get_plugin_options("demo-plugin").expect("get options");
-    assert_eq!(opts.get("custom_key"), Some(&json!("saved_val")), "options preserved");
+    let opts = store
+        .get_plugin_options("demo-plugin")
+        .expect("get options");
+    assert_eq!(
+        opts.get("custom_key"),
+        Some(&json!("saved_val")),
+        "options preserved"
+    );
 }
 
 #[test]
@@ -304,20 +334,32 @@ command = "bin/setup.sh"
     registry.install_zip(&zip_file).expect("install");
 
     // Turn plugin on
-    let enabled_info = registry.set_enabled("setup-tamper-plugin", true).expect("turn on");
+    let enabled_info = registry
+        .set_enabled("setup-tamper-plugin", true)
+        .expect("turn on");
     assert_eq!(enabled_info.state, PluginStatus::Ready);
 
-    let db_state = store.get_plugin_state("setup-tamper-plugin").unwrap().unwrap();
+    let db_state = store
+        .get_plugin_state("setup-tamper-plugin")
+        .unwrap()
+        .unwrap();
     assert!(db_state.enabled);
     assert!(!db_state.command_sha256.is_empty());
 
     // Tamper with setup.sh
-    let setup_path = paths.plugins_root.join("setup-tamper-plugin").join("bin").join("setup.sh");
+    let setup_path = paths
+        .plugins_root
+        .join("setup-tamper-plugin")
+        .join("bin")
+        .join("setup.sh");
     fs::write(&setup_path, b"#!/bin/sh\necho tampered setup\n").expect("write tampered setup");
 
     // Scanning should turn plugin off and set reason message
     let list = registry.scan();
-    let tampered = list.iter().find(|p| p.id == "setup-tamper-plugin").expect("found");
+    let tampered = list
+        .iter()
+        .find(|p| p.id == "setup-tamper-plugin")
+        .expect("found");
     assert_eq!(tampered.state, PluginStatus::Off);
     assert_eq!(
         tampered.message.as_deref(),
@@ -325,7 +367,10 @@ command = "bin/setup.sh"
     );
 
     // Verify DB row was also updated to enabled = false
-    let db_state_after = store.get_plugin_state("setup-tamper-plugin").unwrap().unwrap();
+    let db_state_after = store
+        .get_plugin_state("setup-tamper-plugin")
+        .unwrap()
+        .unwrap();
     assert!(!db_state_after.enabled);
 }
 
@@ -361,16 +406,24 @@ fn test_remove_deletes_all_folders_state_and_options() {
     fs::create_dir_all(&cache_dir).expect("create cache dir");
     fs::write(cache_dir.join("cache.tmp"), b"cache").expect("write cache");
 
-    store.set_plugin_option("demo-plugin", "opt", &json!("val")).expect("set opt");
+    store
+        .set_plugin_option("demo-plugin", "opt", &json!("val"))
+        .expect("set opt");
 
     // Remove plugin
     registry.remove("demo-plugin").expect("remove plugin");
 
     // Check all removed
-    assert!(!paths.plugins_root.join("demo-plugin").exists(), "plugin folder removed");
+    assert!(
+        !paths.plugins_root.join("demo-plugin").exists(),
+        "plugin folder removed"
+    );
     assert!(!data_dir.exists(), "data folder removed");
     assert!(!cache_dir.exists(), "cache folder removed");
-    assert!(store.get_plugin_state("demo-plugin").unwrap().is_none(), "state removed");
+    assert!(
+        store.get_plugin_state("demo-plugin").unwrap().is_none(),
+        "state removed"
+    );
     let opts = store.get_plugin_options("demo-plugin").unwrap();
     assert!(opts.is_empty(), "options removed");
 }
@@ -422,16 +475,25 @@ command = "echo"
     assert!(!list.iter().any(|p| p.id == ".installing"));
 
     // Check bad-plugin is listed as Error
-    let bad = list.iter().find(|p| p.id == "bad-plugin").expect("found bad-plugin");
+    let bad = list
+        .iter()
+        .find(|p| p.id == "bad-plugin")
+        .expect("found bad-plugin");
     assert_eq!(bad.state, PluginStatus::Error);
-    assert_eq!(bad.message.as_deref(), Some("Made for a different version of the app"));
+    assert_eq!(
+        bad.message.as_deref(),
+        Some("Made for a different version of the app")
+    );
 
     // Check duplicate IDs are both Error with "Two plugins use the id <id>"
     let dups: Vec<_> = list.iter().filter(|p| p.id == "shared-id").collect();
     assert_eq!(dups.len(), 2, "both duplicate folders returned");
     for d in dups {
         assert_eq!(d.state, PluginStatus::Error);
-        assert_eq!(d.message.as_deref(), Some("Two plugins use the id shared-id"));
+        assert_eq!(
+            d.message.as_deref(),
+            Some("Two plugins use the id shared-id")
+        );
     }
 }
 
@@ -452,7 +514,14 @@ fn test_fake_plugins_echo_manifest_in_debug() {
     let list = registry.scan();
     std::env::remove_var("ENCORE_FAKE_PLUGINS");
 
-    let echo = list.iter().find(|p| p.id == "echo").expect("echo plugin listed");
+    let echo = list
+        .iter()
+        .find(|p| p.id == "echo")
+        .expect("echo plugin listed");
     assert_eq!(echo.name, "Echo");
-    assert_eq!(echo.state, PluginStatus::Ready, "echo plugin is trusted and on");
+    assert_eq!(
+        echo.state,
+        PluginStatus::Ready,
+        "echo plugin is trusted and on"
+    );
 }

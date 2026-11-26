@@ -14,14 +14,14 @@ use encore_audio::input::{read_audio_file, MicProcessor};
 use encore_audio::sim_room::{push_song_output, use_test_ring, RoomConfig, SimRoom, BLOCK};
 use encore_audio::voice::protect::publish_output_level;
 use encore_audio::voice::VoiceProtect;
-use std::sync::atomic::AtomicU32;
-use std::sync::Arc;
 use encore_core::difficulty::Difficulty;
 use encore_core::pitch::{PipelineConfig, PitchPipeline};
 use encore_core::scoring::ScoreCalculator;
 use encore_core::ultrastar::{Line, Note, NoteType, Song, SongHeader, SongPart};
 use std::path::Path;
+use std::sync::atomic::AtomicU32;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -92,7 +92,8 @@ fn run_scoring_pass(
     let mut processor = MicProcessor::new(sr, 1, 0, 1.0, None);
     let out_level = Arc::new(AtomicU32::new(0));
     processor.set_output_level(Arc::clone(&out_level));
-    let mut pipeline = PitchPipeline::new(PipelineConfig::for_difficulty(Difficulty::Normal, 0, 0.0));
+    let mut pipeline =
+        PitchPipeline::new(PipelineConfig::for_difficulty(Difficulty::Normal, 0, 0.0));
     let mut calculator = ScoreCalculator::new(&song.parts[0]);
 
     let mut mic_acc = 0.0f64;
@@ -295,14 +296,20 @@ fn test_81_room_grid_no_sustained_howl_bounded_30_s() {
 
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let fixture_path = manifest_dir.join("tests/fixtures/score_offline_fixture.wav");
-    let (samples, sr, channels) = read_audio_file(fixture_path.to_str().unwrap()).expect("read fixture");
+    let (samples, sr, channels) =
+        read_audio_file(fixture_path.to_str().unwrap()).expect("read fixture");
     let ch = channels.max(1);
     let mono_fixture: Vec<f32> = samples.chunks_exact(ch).map(|f| f[0]).collect();
 
     let synth_path = manifest_dir.join("tests/fixtures/synthesized_test.wav");
-    let (synth_samples, synth_sr, synth_channels) = read_audio_file(synth_path.to_str().unwrap()).expect("read synth fixture");
+    let (synth_samples, synth_sr, synth_channels) =
+        read_audio_file(synth_path.to_str().unwrap()).expect("read synth fixture");
     let synth_ch = synth_channels.max(1);
-    let synth_fixture: Vec<f32> = synth_samples.chunks_exact(synth_ch).map(|f| f[0]).take((3.0 * synth_sr as f32) as usize).collect();
+    let synth_fixture: Vec<f32> = synth_samples
+        .chunks_exact(synth_ch)
+        .map(|f| f[0])
+        .take((3.0 * synth_sr as f32) as usize)
+        .collect();
 
     let couplings = [-20.0f32, -6.0f32, 6.0f32];
     let delays = [5.0f32, 15.0f32, 40.0f32];
@@ -331,33 +338,19 @@ fn test_81_room_grid_no_sustained_howl_bounded_30_s() {
 
     std::thread::scope(|s| {
         for _ in 0..num_threads {
-            s.spawn(|| {
-                loop {
-                    let idx = next_idx.fetch_add(1, Ordering::Relaxed);
-                    if idx >= grid.len() {
-                        break;
-                    }
-                    let (coupling, delay, tail, drift) = grid[idx];
-                    if let Err(err) = simulate_room(
-                        coupling,
-                        delay,
-                        tail,
-                        drift,
-                        &mono_fixture,
-                        sr,
-                    ) {
-                        failures.lock().unwrap().push(err);
-                    }
-                    if let Err(err) = simulate_room_scoring(
-                        coupling,
-                        delay,
-                        tail,
-                        drift,
-                        &synth_fixture,
-                        synth_sr,
-                    ) {
-                        failures.lock().unwrap().push(err);
-                    }
+            s.spawn(|| loop {
+                let idx = next_idx.fetch_add(1, Ordering::Relaxed);
+                if idx >= grid.len() {
+                    break;
+                }
+                let (coupling, delay, tail, drift) = grid[idx];
+                if let Err(err) = simulate_room(coupling, delay, tail, drift, &mono_fixture, sr) {
+                    failures.lock().unwrap().push(err);
+                }
+                if let Err(err) =
+                    simulate_room_scoring(coupling, delay, tail, drift, &synth_fixture, synth_sr)
+                {
+                    failures.lock().unwrap().push(err);
                 }
             });
         }
@@ -412,13 +405,15 @@ fn run_loop(
         sing
     );
 
-    let mut room = SimRoom::new(config, sr).map_err(|e| format!("RoomConfig failed ({label}): {e}"))?;
+    let mut room =
+        SimRoom::new(config, sr).map_err(|e| format!("RoomConfig failed ({label}): {e}"))?;
     let mut protect = VoiceProtect::new(sr);
     let voice_gain = voice_volume_to_gain(singers_volume);
     let mut processor = MicProcessor::new(sr, 1, 0, 1.0, None);
     let out_level = Arc::new(AtomicU32::new(0));
     processor.set_output_level(Arc::clone(&out_level));
-    let mut pipeline = PitchPipeline::new(PipelineConfig::for_difficulty(Difficulty::Normal, 0, 0.0));
+    let mut pipeline =
+        PitchPipeline::new(PipelineConfig::for_difficulty(Difficulty::Normal, 0, 0.0));
     let song = make_score_test_chart();
     let mut calculator = ScoreCalculator::new(&song.parts[0]);
     let mut hop_index = 0usize;
@@ -457,7 +452,11 @@ fn run_loop(
         room.add_room(&mut room_bleed[..mic_chunk]);
         for i in 0..mic_chunk {
             let singing_now = sing && ((t0 + i) as f32) < SINGER_STOPS_S * sr as f32;
-            let sung = if singing_now { singer[(mic_cursor + i + half) % singer.len()] } else { 0.0 };
+            let sung = if singing_now {
+                singer[(mic_cursor + i + half) % singer.len()]
+            } else {
+                0.0
+            };
             mic_in[i] = room_bleed[i] + sung;
         }
         mic_cursor = (mic_cursor + mic_chunk) % singer.len();
@@ -466,7 +465,10 @@ fn run_loop(
             let singing_now = sing && ((t0 + i) as f32) < SINGER_STOPS_S * sr as f32;
             let send = protect.process_sample(mic_in[i], singing_now);
             if !mic_in[i].is_finite() || !send.is_finite() {
-                return Err(format!("non-finite voice send at {:.2} s: {label}", (t0 + i) as f32 / sr as f32));
+                return Err(format!(
+                    "non-finite voice send at {:.2} s: {label}",
+                    (t0 + i) as f32 / sr as f32
+                ));
             }
             last_speaker_voice[i] = soft_clip(send * voice_gain);
         }
@@ -511,9 +513,21 @@ fn run_closed_loop(
         singers_volume * 100.0,
         sing
     );
-    let looped = run_loop(config, sr, backing, singer, sing, singers_volume, seconds, true)?;
+    let looped = run_loop(
+        config,
+        sr,
+        backing,
+        singer,
+        sing,
+        singers_volume,
+        seconds,
+        true,
+    )?;
     if !sing && looped.notes_hit > 0 {
-        return Err(format!("Room failed (nobody singing hit {} notes): {label}", looped.notes_hit));
+        return Err(format!(
+            "Room failed (nobody singing hit {} notes): {label}",
+            looped.notes_hit
+        ));
     }
     Ok(())
 }
@@ -522,7 +536,8 @@ fn run_closed_loop(
 fn test_81_room_grid_closed_loop_30_s() {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let fixture_path = manifest_dir.join("tests/fixtures/score_offline_fixture.wav");
-    let (samples, sr, channels) = read_audio_file(fixture_path.to_str().unwrap()).expect("read fixture");
+    let (samples, sr, channels) =
+        read_audio_file(fixture_path.to_str().unwrap()).expect("read fixture");
     let ch = channels.max(1);
     let mono_fixture: Vec<f32> = samples.chunks_exact(ch).map(|f| f[0]).collect();
 
@@ -534,7 +549,11 @@ fn test_81_room_grid_closed_loop_30_s() {
             }
         }
     }
-    assert_eq!(cases.len(), 81 * 4, "closed loop runs every room at two singer levels, with and without a sung fixture");
+    assert_eq!(
+        cases.len(),
+        81 * 4,
+        "closed loop runs every room at two singer levels, with and without a sung fixture"
+    );
 
     let num_threads = std::thread::available_parallelism()
         .map(|n| n.get())
@@ -558,7 +577,15 @@ fn test_81_room_grid_closed_loop_30_s() {
                     drift_ppm: drift,
                     ir_path: None,
                 };
-                if let Err(err) = run_closed_loop(&config, sr, &mono_fixture, &mono_fixture, sing, singers, 30.0) {
+                if let Err(err) = run_closed_loop(
+                    &config,
+                    sr,
+                    &mono_fixture,
+                    &mono_fixture,
+                    sing,
+                    singers,
+                    30.0,
+                ) {
                     failures.lock().unwrap().push(err);
                 }
             });
@@ -590,4 +617,3 @@ fn grid_rooms() -> Vec<(f32, f32, f32, f64)> {
     }
     grid
 }
-

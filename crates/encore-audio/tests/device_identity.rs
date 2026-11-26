@@ -10,14 +10,23 @@ fn test_device_identity_and_duplicate_names() {
 
     // Configure two fake mics with identical base names
     let fixture_str = fixture.to_str().unwrap();
-    let env_val = format!("USB Audio Device={},USB Audio Device={}", fixture_str, fixture_str);
+    let env_val = format!(
+        "USB Audio Device={},USB Audio Device={}",
+        fixture_str, fixture_str
+    );
     std::env::set_var("ENCORE_FAKE_MICS", &env_val);
 
     let devices = list_input_devices().expect("list_input_devices should succeed");
 
     // Find the two fake devices
-    let dev1 = devices.iter().find(|d| d.id == "fake:1").expect("fake:1 should exist");
-    let dev2 = devices.iter().find(|d| d.id == "fake:2").expect("fake:2 should exist");
+    let dev1 = devices
+        .iter()
+        .find(|d| d.id == "fake:1")
+        .expect("fake:1 should exist");
+    let dev2 = devices
+        .iter()
+        .find(|d| d.id == "fake:2")
+        .expect("fake:2 should exist");
 
     assert_eq!(dev1.name, "USB Audio Device");
     assert_eq!(dev2.name, "USB Audio Device");
@@ -48,7 +57,8 @@ fn test_device_identity_and_duplicate_names() {
 
     // Test 2: Strictly verify that no code path opens a device by name
     let (tx_fail, _) = unbounded::<PitchResult>();
-    let res_by_name = start_mic_pitch_tracking_full(Some("USB Audio Device"), None, Some(1.0), tx_fail);
+    let res_by_name =
+        start_mic_pitch_tracking_full(Some("USB Audio Device"), None, Some(1.0), tx_fail);
     assert!(res_by_name.is_err(), "Opening by device name must fail");
     let err_msg = res_by_name.err().unwrap().to_string();
     assert!(
@@ -60,5 +70,8 @@ fn test_device_identity_and_duplicate_names() {
     // Also verify non-existent fake ID fails
     let (tx_fail2, _) = unbounded::<PitchResult>();
     let res_bad_fake = start_mic_pitch_tracking_full(Some("fake:99"), None, Some(1.0), tx_fail2);
-    assert!(res_bad_fake.is_err(), "Opening nonexistent fake ID must fail");
+    assert!(
+        res_bad_fake.is_err(),
+        "Opening nonexistent fake ID must fail"
+    );
 }

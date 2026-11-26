@@ -167,7 +167,10 @@ pub fn export_ts_bindings(output_dir: &Path) -> Result<(), Box<dyn std::error::E
 
         // Rename export const commands -> export const debugCommands for clarity
         if let Ok(content) = std::fs::read_to_string(&debug_path) {
-            let replaced = content.replace("export const commands = {", "export const debugCommands = {");
+            let replaced = content.replace(
+                "export const commands = {",
+                "export const debugCommands = {",
+            );
             let _ = std::fs::write(&debug_path, replaced);
         }
     }
@@ -190,7 +193,8 @@ mod tests {
 
         #[cfg(debug_assertions)]
         {
-            let debug_content = std::fs::read_to_string(temp_dir.join("debug_bindings.ts")).unwrap();
+            let debug_content =
+                std::fs::read_to_string(temp_dir.join("debug_bindings.ts")).unwrap();
             assert!(debug_content.contains("debugCommands"));
             assert!(debug_content.contains("debugState"));
         }
