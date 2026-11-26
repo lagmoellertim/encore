@@ -13,7 +13,7 @@ import * as tools from './tools.ts';
  *
  * Add a screen by adding it to `screens`. All failures are reported together. To check one screen:
  *
- *   pnpm harness:screen-rules [screen]
+ *   just screen-rules [screen]
  */
 
 interface Screen {

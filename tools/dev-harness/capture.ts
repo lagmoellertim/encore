@@ -10,7 +10,7 @@ import * as tools from './tools.ts';
  * Walks a screen through its states with no model involved, so checking how it looks takes a few
  * images instead of many manual steps:
  *
- *   pnpm capture <screen> [--visible]
+ *   just capture <screen> [--visible]
  *
  * Saves to target/evidence/<checkout>/capture-<screen>/, with report.md listing what to look at.
  * A shot with a reference is stacked under it in one image. The window stays hidden, so it never
@@ -2122,7 +2122,7 @@ async function main(): Promise<void> {
   const screen = name ? screens[name] : undefined;
   if (!screen) {
     console.error(
-      `Usage: pnpm capture <screen> [--visible] [--size <count>]\nScreens: ${Object.keys(screens).join(', ')}`
+      `Usage: just capture <screen> [--visible] [--size <count>]\nScreens: ${Object.keys(screens).join(', ')}`
     );
     process.exit(2);
   }

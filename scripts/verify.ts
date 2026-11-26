@@ -150,7 +150,7 @@ async function main() {
   const afterBindings = fs.readFileSync(bindingsPath, 'utf8');
   const afterDebugBindings = fs.readFileSync(debugBindingsPath, 'utf8');
   if (beforeBindings !== afterBindings || beforeDebugBindings !== afterDebugBindings) {
-    throw new Error('IPC bindings are stale. Run cargo run --bin export_bindings or pnpm bindings.');
+    throw new Error('IPC bindings are stale. Run cargo run --bin export_bindings or just bindings.');
   }
 
   console.log('===> [1.6/4] Checking plugin protocol OpenRPC document freshness...');
@@ -161,16 +161,12 @@ async function main() {
   if (beforeOpenrpc !== afterOpenrpc) {
     fs.writeFileSync(openrpcPath, beforeOpenrpc);
     throw new Error(
-      'sdk/plugin-protocol.openrpc.json is stale. Run cargo run --bin export_plugin_protocol or pnpm plugin-protocol.'
+      'sdk/plugin-protocol.openrpc.json is stale. Run cargo run --bin export_plugin_protocol or just plugin-protocol.'
     );
   }
 
   console.log('===> [2/4] Typechecking, Linting, Formatting, Unit Tests, Building & Checking Leaks...');
-  execSync('pnpm typecheck', { stdio: 'inherit', env });
-  execSync('pnpm lint', { stdio: 'inherit', env });
-  execSync('pnpm format:check', { stdio: 'inherit', env });
-  execSync('pnpm test:unit', { stdio: 'inherit', env });
-  execSync('pnpm --filter encore-desktop build', { stdio: 'inherit', env });
+  execSync('just typecheck lint format-check-web test-unit build-frontend', { stdio: 'inherit', env });
   checkAudioEngineGuard();
   checkFrontendBundleLeak();
   checkReleaseBinaryLeak();

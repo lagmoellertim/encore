@@ -56,7 +56,7 @@ async function main() {
   env.ENCORE_MUTE = env.ENCORE_MUTE || '1';
   env.ENCORE_HEADLESS = env.ENCORE_HEADLESS || '1';
 
-  // pnpm verify sets ENCORE_SKIP_BUILD for its parallel stage, having already built the binary.
+  // just verify sets ENCORE_SKIP_BUILD for its parallel stage, having already built the binary.
   if (!env.ENCORE_SKIP_BUILD) {
     console.log('===> [Native Desktop Test] Ensuring native desktop binary is compiled...');
     execSync('cargo build --bin encore', { stdio: 'inherit', env });

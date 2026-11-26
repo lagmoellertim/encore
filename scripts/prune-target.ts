@@ -11,7 +11,7 @@
  * Usage: node scripts/prune-target.ts [--force] [--limit-gb <n>]
  *   --force        prune regardless of size
  *   --limit-gb     size limit for the build folders (default: ENCORE_TARGET_LIMIT_GB or 8)
- * Runs automatically at the start of `pnpm verify`.
+ * Runs automatically at the start of `just verify`.
  */
 
 import { execSync } from 'node:child_process';

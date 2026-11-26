@@ -65,7 +65,7 @@ function main() {
   const binName = isWindows ? 'encore.exe' : 'encore';
 
   console.log('===> [1/4] Building Frontend for Production...');
-  execSync('pnpm --filter encore-desktop build', { stdio: 'inherit', env });
+  execSync('just build-frontend', { stdio: 'inherit', env });
 
   console.log('===> [2/4] Verifying Frontend Production Bundle has No Debug Tools...');
   checkFrontendBundle();

@@ -46,7 +46,7 @@ function main() {
   // 1. Ensure release binary exists
   if (!fs.existsSync(releaseBin)) {
     console.log('===> [1/4] Building release binary...');
-    execSync('pnpm --filter encore-desktop build', { stdio: 'inherit' });
+    execSync('just build-frontend', { stdio: 'inherit' });
     execSync('cargo build --release --bin encore', { stdio: 'inherit' });
   } else {
     console.log('===> [1/4] Release binary found at target/release/encore');

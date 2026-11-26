@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "identifier": "de.lagmoellertim.encore",
   "build": {
-    "beforeDevCommand": "pnpm run dev",
-    "beforeBuildCommand": "pnpm run build",
+    "beforeDevCommand": "pnpm exec vite",
+    "beforeBuildCommand": "pnpm exec tsc && pnpm exec vite build",
     "frontendDist": "../dist"
   },
   "app": {

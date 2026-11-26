@@ -87,6 +87,7 @@ Supports Ubuntu 22.04+, Fedora 40+ and SteamOS 3+, on x86_64 and aarch64.
 
 - [Rust](https://rustup.rs/): the version in `rust-toolchain.toml` is picked up automatically
 - [Node.js](https://nodejs.org/) >= 22.18 and [pnpm](https://pnpm.io/) (`corepack enable`)
+- [just](https://just.systems/man/en/packages.html), the command runner for every build, check and test
 - [FFmpeg](https://ffmpeg.org/) on your `PATH` (or set `ENCORE_FFMPEG`) for music videos during development
 - Platform build tools:
   - **macOS**: Xcode Command Line Tools (`xcode-select --install`)
@@ -104,14 +105,16 @@ git clone https://github.com/lagmoellertim/encore.git
 cd encore
 
 # Install the JavaScript dependencies
-pnpm install
+just install
 
-# Start Encore in development mode
-pnpm start
+# Build the frontend and start Encore
+just launch
 
 # Or build the release binary
-pnpm build
+just build
 ```
+
+Run `just` to list every recipe, and `just ci` to run the checks CI runs.
 
 ### Repository layout
 

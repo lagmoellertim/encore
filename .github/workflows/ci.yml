@@ -20,6 +20,9 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
       - name: Install system dependencies
         run: |
           sudo apt-get update
@@ -36,11 +39,11 @@ jobs:
             libudev-dev \
             libfuse2
       - name: Check formatting
-        run: cargo fmt --all --check
+        run: just format-check-rust
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: just clippy
       - name: Test
-        run: cargo test --workspace
+        run: just test-rust
 
   frontend:
     name: Frontend
@@ -48,6 +51,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -55,12 +61,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Typecheck
-        run: pnpm typecheck
+        run: just typecheck
       - name: Lint
-        run: pnpm lint
+        run: just lint
       - name: Check formatting
-        run: pnpm format:check
+        run: just format-check-web
       - name: Unit tests
-        run: pnpm test:unit
+        run: just test-unit
       - name: Build
-        run: pnpm --filter encore-desktop build
+        run: just build-frontend

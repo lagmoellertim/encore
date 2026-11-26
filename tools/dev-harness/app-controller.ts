@@ -75,7 +75,7 @@ export class AppController {
     this.harnessDir = path.resolve('target/dev-harness');
     fs.mkdirSync(this.harnessDir, { recursive: true });
     // Startup kills whatever this file names, so harness processes running side by side each need
-    // their own: pnpm verify sets ENCORE_HARNESS_INSTANCE per suite in its parallel stage.
+    // their own: just verify sets ENCORE_HARNESS_INSTANCE per suite in its parallel stage.
     const instance = process.env.ENCORE_HARNESS_INSTANCE;
     this.pidFilePath = path.join(this.harnessDir, instance ? `app-${instance}.pid` : 'app.pid');
 
@@ -254,7 +254,7 @@ export class AppController {
         room: options.room ?? this.lastOptions.room,
         fake_plugins: options.fake_plugins ?? this.lastOptions.fake_plugins,
         fake_sources: options.fake_sources ?? this.lastOptions.fake_sources,
-        // pnpm verify sets ENCORE_SKIP_BUILD for its parallel stage, having already built the binary.
+        // just verify sets ENCORE_SKIP_BUILD for its parallel stage, having already built the binary.
         rebuild: process.env.ENCORE_SKIP_BUILD ? false : (options.rebuild ?? this.lastOptions.rebuild ?? true),
       };
       this.lastOptions = mergedOptions;
@@ -286,7 +286,7 @@ export class AppController {
         if (this.isFrontendStale()) {
           this.addLog('info', 'build', 'Frontend changes detected; building apps/desktop...');
           try {
-            const out = execSync('pnpm --filter encore-desktop build', {
+            const out = execSync('just build-frontend', {
               encoding: 'utf8',
               stdio: ['ignore', 'pipe', 'pipe'],
             });

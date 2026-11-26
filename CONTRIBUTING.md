@@ -10,34 +10,33 @@ have in mind, so no work gets lost.
    ```sh
    corepack enable
    ```
-3. On Linux, install the system packages required by Tauri and audio/udev:
+3. Install [**just**](https://just.systems/man/en/packages.html), the command runner every build, check and test goes
+   through (for example `brew install just`, `cargo install just` or `winget install Casey.Just`).
+4. On Linux, install the system packages required by Tauri and audio/udev:
    ```sh
    sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libudev-dev libfuse2
    ```
-4. Install JavaScript dependencies:
+5. Install JavaScript dependencies:
    ```sh
-   pnpm install
+   just install
    ```
+
+Run `just` on its own to list every recipe.
 
 ## Checks Before Opening a Pull Request
 
-CI runs the following checks on every push and pull request to `main`:
+CI runs these checks on every push and pull request to `main`. Run all of them locally with:
 
 ```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-pnpm typecheck
-pnpm lint
-pnpm format:check
-pnpm test:unit
-pnpm --filter encore-desktop build
+just ci
 ```
+
+`just format` fixes the formatting, and `just lint-fix` fixes what ESLint can.
 
 You can also run the full local verification suite (including end-to-end WebDriver tests):
 
 ```sh
-pnpm verify
+just verify
 ```
 
 ## Commit Messages
@@ -57,13 +56,9 @@ Do not edit generated files by hand. Regenerate them with their commands instead
 
 - **TypeScript IPC bindings** (`apps/desktop/src/ipc/bindings.ts`, `apps/desktop/src/ipc/debug_bindings.ts`):
   ```sh
-  pnpm bindings
+  just bindings
   ```
 - **Plugin protocol OpenRPC document** (`sdk/plugin-protocol.openrpc.json`):
   ```sh
-  pnpm plugin-protocol
-  ```
-- **Design tokens CSS** (`apps/desktop/src/design-system/tokens.css`):
-  ```sh
-  pnpm tokens
+  just plugin-protocol
   ```

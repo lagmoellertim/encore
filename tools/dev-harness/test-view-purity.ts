@@ -14,7 +14,7 @@ import { repoRoot } from './commands.ts';
  * - @tauri-apps/ packages
  *
  * Views type their props with their own structural types, and containers map IPC data into them.
- * Each problem is printed with the import chain from the View that reaches it. Runs in pnpm verify.
+ * Each problem is printed with the import chain from the View that reaches it. Runs in just verify.
  *
  *   node tools/dev-harness/test-view-purity.ts
  */
