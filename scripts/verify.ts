@@ -166,7 +166,7 @@ async function main() {
   }
 
   console.log('===> [2/4] Typechecking, Linting, Formatting, Unit Tests, Building & Checking Leaks...');
-  execSync('just typecheck lint format-check-web test-unit build-frontend', { stdio: 'inherit', env });
+  execSync('just typecheck lint format-check-web test-frontend build-frontend', { stdio: 'inherit', env });
   checkAudioEngineGuard();
   checkFrontendBundleLeak();
   checkReleaseBinaryLeak();

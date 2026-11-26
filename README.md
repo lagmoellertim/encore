@@ -108,7 +108,7 @@ cd encore
 just install
 
 # Build the frontend and start Encore
-just launch
+just run
 
 # Or build the release binary
 just build

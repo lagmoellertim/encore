@@ -13,7 +13,7 @@ import * as tools from '../tools/dev-harness/tools.ts';
  *
  * Add a screen by adding it to `screens`. All failures are reported together. To check one screen:
  *
- *   just screen-rules [screen]
+ *   just test-app screen-rules [screen]
  */
 
 interface Screen {
