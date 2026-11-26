@@ -4,14 +4,7 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { remote } from 'webdriverio';
 import { ensureTestLibrary, isGeneratedLibraryDir } from './test-library.ts';
-import type {
-  AppStartOptions,
-  AppStartResult,
-  AppStatusResult,
-  LogEntry,
-  LogsOptions,
-  LogsResult,
-} from './types.ts';
+import type { AppStartOptions, AppStartResult, AppStatusResult, LogEntry, LogsOptions, LogsResult } from './types.ts';
 
 export function getAppBinaryPath(): string {
   const isWindows = process.platform === 'win32';
@@ -119,11 +112,7 @@ export class AppController {
     }
   }
 
-  public addLog(
-    level: LogEntry['level'],
-    source: LogEntry['source'],
-    message: string
-  ) {
+  public addLog(level: LogEntry['level'], source: LogEntry['source'], message: string) {
     this.logCursorCounter += 1;
     const entry: LogEntry = {
       id: this.logCursorCounter,
@@ -306,7 +295,11 @@ export class AppController {
           buildLogs.push('Frontend up-to-date');
         }
 
-        this.addLog('info', 'build', 'Running incremental cargo build --bin encore --bin encore-fake-source-plugin --features fake-model...');
+        this.addLog(
+          'info',
+          'build',
+          'Running incremental cargo build --bin encore --bin encore-fake-source-plugin --features fake-model...'
+        );
         try {
           const cargoEnv = { ...process.env };
           if (cargoEnv.RUSTC_WRAPPER === undefined) {
@@ -365,7 +358,11 @@ export class AppController {
       if (isGeneratedLibraryDir(targetLib)) {
         ensureTestLibrary(targetLib, mergedOptions.library_size);
       } else {
-        this.addLog('info', 'harness', `Scanning ${targetLib} as it is: it is outside target/, so no test songs are written to it.`);
+        this.addLog(
+          'info',
+          'harness',
+          `Scanning ${targetLib} as it is: it is outside target/, so no test songs are written to it.`
+        );
       }
 
       let targetDataDir = mergedOptions.data_dir;
@@ -408,7 +405,11 @@ export class AppController {
         env.ENCORE_FAKE_SOURCES = '1';
       }
 
-      this.addLog('info', 'harness', `Launching app binary on WebDriver port ${port} (headless=${mergedOptions.headless}, muted=${mergedOptions.muted})...`);
+      this.addLog(
+        'info',
+        'harness',
+        `Launching app binary on WebDriver port ${port} (headless=${mergedOptions.headless}, muted=${mergedOptions.muted})...`
+      );
 
       this.child = spawn(binaryPath, [], {
         env,
@@ -468,7 +469,9 @@ export class AppController {
         await this.browser.waitUntil(
           async () => {
             try {
-              const ready = await this.browser!.execute(() => document.readyState === 'complete' && Boolean(document.title));
+              const ready = await this.browser!.execute(
+                () => document.readyState === 'complete' && Boolean(document.title)
+              );
               return Boolean(ready);
             } catch {
               return false;
@@ -569,7 +572,9 @@ export class AppController {
 
     let lastLogs: string[] | undefined;
     if (!isRunning && this.lastExitCode !== null && this.lastExitCode !== 0) {
-      lastLogs = this.logsBuffer.slice(-20).map((l) => `[${l.timestamp}] [${l.level.toUpperCase()}] [${l.source}] ${l.message}`);
+      lastLogs = this.logsBuffer
+        .slice(-20)
+        .map((l) => `[${l.timestamp}] [${l.level.toUpperCase()}] [${l.source}] ${l.message}`);
     }
 
     return {

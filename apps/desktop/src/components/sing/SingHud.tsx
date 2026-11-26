@@ -52,7 +52,12 @@ export function ScoreBar({
               key={mic}
               data-mic={mic}
               className={cx('encs-card', card.isNarrow && 'is-narrow', (missing || rating?.silent) && 'is-dim')}
-              style={{ '--mic': micColor(card.singer.color as MicColor), marginLeft: card.gapBefore ? 26 : undefined } as CSSProperties}
+              style={
+                {
+                  '--mic': micColor(card.singer.color as MicColor),
+                  marginLeft: card.gapBefore ? 26 : undefined,
+                } as CSSProperties
+              }
             >
               <span className="encs-chip">{mic}</span>
               <span className="encs-card-text">
@@ -100,7 +105,8 @@ export function SongOverview({
     for (const part of song.parts)
       for (const line of part.lines) {
         if (line.notes.length > 0) iv.push([line.start_ms, line.end_ms]);
-        for (const n of line.notes) if (n.note_type === 'Golden' || n.note_type === 'RapGolden') g.push([n.start_ms, n.end_ms]);
+        for (const n of line.notes)
+          if (n.note_type === 'Golden' || n.note_type === 'RapGolden') g.push([n.start_ms, n.end_ms]);
       }
     iv.sort((a, b) => a[0] - b[0]);
     const merged: [number, number][] = [];
@@ -125,10 +131,18 @@ export function SongOverview({
   const bars = (cls: string) => (
     <>
       {phrases.map(([a, b], i) => (
-        <span key={`p${i}`} className={cx('encs-ov-phrase', cls)} style={{ left: `${(a / total) * 100}%`, width: `${Math.max(0.2, ((b - a) / total) * 100)}%` }} />
+        <span
+          key={`p${i}`}
+          className={cx('encs-ov-phrase', cls)}
+          style={{ left: `${(a / total) * 100}%`, width: `${Math.max(0.2, ((b - a) / total) * 100)}%` }}
+        />
       ))}
       {gold.map(([a, b], i) => (
-        <span key={`g${i}`} className={cx('encs-ov-gold', cls)} style={{ left: `${(a / total) * 100}%`, width: `${Math.max(0.15, ((b - a) / total) * 100)}%` }} />
+        <span
+          key={`g${i}`}
+          className={cx('encs-ov-gold', cls)}
+          style={{ left: `${(a / total) * 100}%`, width: `${Math.max(0.15, ((b - a) / total) * 100)}%` }}
+        />
       ))}
     </>
   );

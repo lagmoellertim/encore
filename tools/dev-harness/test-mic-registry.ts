@@ -39,7 +39,10 @@ async function runMicRegistryTest() {
 
     const devices = await tools.audioDevices();
     const fakeDevs = devices.filter((d: any) => d.id.startsWith('fake:') || d.name.includes('Fake mic'));
-    console.log('[Mic Registry Test] Detected fake devices:', fakeDevs.map((d: any) => `${d.id} (${d.display_name})`));
+    console.log(
+      '[Mic Registry Test] Detected fake devices:',
+      fakeDevs.map((d: any) => `${d.id} (${d.display_name})`)
+    );
     if (fakeDevs.length < 2) {
       throw new Error(`Expected at least 2 fake devices, got ${fakeDevs.length}`);
     }
@@ -115,10 +118,15 @@ async function runMicRegistryTest() {
     fs.unlinkSync(fake2Path);
 
     // The device watcher polls every 2 s
-    const unpluggedMics = await tools.waitFor('mic 2 marked missing', async () => {
-      const mics = await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('mics_list');`);
-      return mics.find((m: any) => m.number === 2)?.status === 'missing' && mics;
-    }, 6000, 200);
+    const unpluggedMics = await tools.waitFor(
+      'mic 2 marked missing',
+      async () => {
+        const mics = await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('mics_list');`);
+        return mics.find((m: any) => m.number === 2)?.status === 'missing' && mics;
+      },
+      6000,
+      200
+    );
     console.log('[Mic Registry Test] Mics after unplug:', unpluggedMics);
     const uMic1 = unpluggedMics.find((m: any) => m.number === 1);
     const uMic2 = unpluggedMics.find((m: any) => m.number === 2);
@@ -127,7 +135,9 @@ async function runMicRegistryTest() {
       throw new Error(`Mic 1 should still be connected, got status=${uMic1.status}`);
     }
     if (uMic2.connected || uMic2.status !== 'missing') {
-      throw new Error(`Mic 2 should be missing/disconnected after unplug, got status=${uMic2.status}, connected=${uMic2.connected}`);
+      throw new Error(
+        `Mic 2 should be missing/disconnected after unplug, got status=${uMic2.status}, connected=${uMic2.connected}`
+      );
     }
     console.log('[Mic Registry Test] Hot-unplug successfully marked mic 2 as missing!');
 
@@ -189,15 +199,19 @@ async function runMicRegistryTest() {
     console.log('[Mic Registry Test] 7. Setting mic 1 to purple and verifying MicTag and MicLevel on its mic page...');
     await tools.waitFor('shell is mounted', () => tools.evalJs('return !!(window.__shell && window.__shell.openTab);'));
     await tools.evalJs('window.__shell.openTab("settings");');
-    await tools.waitFor('settings screen active', () => tools.evalJs('return !!document.querySelector("[data-screen=\\"settings\\"]");'));
+    await tools.waitFor('settings screen active', () =>
+      tools.evalJs('return !!document.querySelector("[data-screen=\\"settings\\"]");')
+    );
 
     await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       await internals.invoke('mic_set_color', { number: 1, color: 'purple' });
     `);
-    await tools.waitFor('Mic 1 row in Settings', () => tools.evalJs(`
+    await tools.waitFor('Mic 1 row in Settings', () =>
+      tools.evalJs(`
       return [...document.querySelectorAll('[data-screen="settings"] .enck-row')].some((r) => r.textContent.includes('Mic 1'));
-    `));
+    `)
+    );
     await tools.evalJs(`
       if (typeof window.__settingsOpenMicPage === 'function') {
         window.__settingsOpenMicPage(1);
@@ -211,8 +225,10 @@ async function runMicRegistryTest() {
     `);
 
     // Encore's purple, #9C7BFF, is rgb(156, 123, 255). The level bar is the mic page's rounded track and its fill.
-    const micPageCheck = await tools.waitFor('mic page shows purple MicTag and level bar', async () => {
-      return await tools.evalJs(`
+    const micPageCheck = await tools.waitFor(
+      'mic page shows purple MicTag and level bar',
+      async () => {
+        return await tools.evalJs(`
         const root = document.querySelector('[data-screen="settings"]');
         if (!root) return null;
         const title = [...root.querySelectorAll('h2')].find((h) => h.textContent.trim() === 'Mic 1');
@@ -227,7 +243,10 @@ async function runMicRegistryTest() {
           ? { tagBg: window.getComputedStyle(tag1).backgroundColor, fillBg: window.getComputedStyle(fill).backgroundColor }
           : null;
       `);
-    }, 8000, 200);
+      },
+      8000,
+      200
+    );
     console.log('[Mic Registry Test] Mic page MicTag and MicLevel color check:', micPageCheck);
 
     // Leave Settings so step 8 starts from the Mics list
@@ -238,9 +257,14 @@ async function runMicRegistryTest() {
     await tools.evalJs('window.__shell.openTab("settings");');
 
     // Wait for Settings screen
-    await tools.waitFor('settings screen renders', async () => {
-      return await tools.evalJs('return !!document.querySelector("[data-screen=\\"settings\\"]");');
-    }, 4000, 200);
+    await tools.waitFor(
+      'settings screen renders',
+      async () => {
+        return await tools.evalJs('return !!document.querySelector("[data-screen=\\"settings\\"]");');
+      },
+      4000,
+      200
+    );
 
     // Open Mic 1 page
     await tools.evalJs(`
@@ -256,23 +280,33 @@ async function runMicRegistryTest() {
     `);
 
     // Wait for Mic 1's color chip (MicColorGrid)
-    const chipColor = await tools.waitFor('mic 1 MicColorGrid chip renders', async () => {
-      return await tools.evalJs(`
+    const chipColor = await tools.waitFor(
+      'mic 1 MicColorGrid chip renders',
+      async () => {
+        return await tools.evalJs(`
         const chip = document.querySelector('.enck-colorchip');
         return chip ? chip.textContent?.trim().toLowerCase() : null;
       `);
-    }, 4000, 200);
+      },
+      4000,
+      200
+    );
     console.log('[Mic Registry Test] Mic 1 color chip found:', chipColor);
 
     // The chip opens the grid: all 12 colors, the one Mic 2 uses (pink) darkened and not pickable
     await tools.evalJs(`document.querySelector('.enck-colorchip')?.click();`);
-    const grid = await tools.waitFor('color grid opens', async () => {
-      return await tools.evalJs(`
+    const grid = await tools.waitFor(
+      'color grid opens',
+      async () => {
+        return await tools.evalJs(`
         const dots = Array.from(document.querySelectorAll('.enck-colorpop-grid [role="option"]'));
         if (dots.length === 0) return null;
         return dots.map((d) => ({ label: d.getAttribute('aria-label'), disabled: d.disabled }));
       `);
-    }, 4000, 100);
+      },
+      4000,
+      100
+    );
     console.log('[Mic Registry Test] Color grid:', grid);
     if (grid.length !== 12) {
       throw new Error(`Expected 12 colors in the grid, got ${grid.length}`);
@@ -284,20 +318,30 @@ async function runMicRegistryTest() {
 
     // Picking mint closes the grid and shows it on the chip
     await tools.evalJs(`document.querySelector('.enck-colorpop-grid [aria-label="Mint"]')?.click();`);
-    await tools.waitFor('chip shows mint and the grid closed', async () => {
-      return await tools.evalJs(`
+    await tools.waitFor(
+      'chip shows mint and the grid closed',
+      async () => {
+        return await tools.evalJs(`
         const chip = document.querySelector('.enck-colorchip');
         const open = !!document.querySelector('.enck-colorpop');
         return !open && chip?.textContent?.trim().toLowerCase() === 'mint' ? true : null;
       `);
-    }, 4000, 100);
+      },
+      4000,
+      100
+    );
 
     // Verify mic 1 is now mint in store
-    const mintCheck = await tools.waitFor('mic 1 changed to mint', async () => {
-      const mics = await tools.evalJs('return await window.__TAURI_INTERNALS__.invoke("mics_list");');
-      const m1 = mics.find((m: any) => m.number === 1);
-      return m1?.color === 'mint' ? m1 : null;
-    }, 4000, 200);
+    const mintCheck = await tools.waitFor(
+      'mic 1 changed to mint',
+      async () => {
+        const mics = await tools.evalJs('return await window.__TAURI_INTERNALS__.invoke("mics_list");');
+        const m1 = mics.find((m: any) => m.number === 1);
+        return m1?.color === 'mint' ? m1 : null;
+      },
+      4000,
+      200
+    );
     console.log('[Mic Registry Test] Mic 1 updated to mint:', mintCheck.color);
 
     // Restart app and verify mint survived restart
@@ -335,7 +379,10 @@ async function runMicRegistryTest() {
     const usedKeys = new Set(currentMics.map((m: any) => `${m.device_id}:${m.channel}`));
     const fakeDevsList = allDevices.filter((d: any) => d.id.startsWith('fake:') || d.name.includes('Fake mic'));
     const freeDevs = fakeDevsList.filter((d: any) => !usedKeys.has(`${d.id}:1`));
-    console.log('[Mic Registry Test] Free fake devices found:', freeDevs.map((d: any) => d.id));
+    console.log(
+      '[Mic Registry Test] Free fake devices found:',
+      freeDevs.map((d: any) => d.id)
+    );
     if (freeDevs.length < 3) {
       throw new Error(`Expected at least 3 free fake devices, got ${freeDevs.length}`);
     }
@@ -366,22 +413,31 @@ async function runMicRegistryTest() {
     const freeStateWithLease = await tools.appState();
     console.log('[Mic Registry Test] Active mics with free lease:', freeStateWithLease.active_mics);
     if (!freeStateWithLease.active_mics || freeStateWithLease.active_mics.length !== 3) {
-      throw new Error(`Expected exactly 3 active streams with free lease, got ${JSON.stringify(freeStateWithLease.active_mics)}`);
+      throw new Error(
+        `Expected exactly 3 active streams with free lease, got ${JSON.stringify(freeStateWithLease.active_mics)}`
+      );
     }
 
     // Wait for levels event to arrive
-    const receivedLevelsPayload = await tools.waitFor('levels received for 3 free inputs', async () => {
-      const payloads = await tools.evalJs('return window.__receivedLevels;');
-      if (!payloads || payloads.length === 0) return null;
-      const last = payloads[payloads.length - 1];
-      if (last.length === 3) return last;
-      return null;
-    }, 4000, 100);
+    const receivedLevelsPayload = await tools.waitFor(
+      'levels received for 3 free inputs',
+      async () => {
+        const payloads = await tools.evalJs('return window.__receivedLevels;');
+        if (!payloads || payloads.length === 0) return null;
+        const last = payloads[payloads.length - 1];
+        if (last.length === 3) return last;
+        return null;
+      },
+      4000,
+      100
+    );
     console.log('[Mic Registry Test] Received levels payload:', receivedLevelsPayload);
 
     // Check payload items: all have number === null and match device_id/channel
     for (const inp of freeInputs) {
-      const match = receivedLevelsPayload.find((item: any) => item.device_id === inp.device_id && item.channel === inp.channel);
+      const match = receivedLevelsPayload.find(
+        (item: any) => item.device_id === inp.device_id && item.channel === inp.channel
+      );
       if (!match) throw new Error(`Missing level item for ${inp.device_id}:${inp.channel}`);
       if (match.number !== null) throw new Error(`Expected number null for free input, got ${match.number}`);
     }
@@ -397,7 +453,9 @@ async function runMicRegistryTest() {
     const freeStateAfterRelease = await tools.appState();
     console.log('[Mic Registry Test] Active mics after releasing free lease:', freeStateAfterRelease.active_mics);
     if (freeStateAfterRelease.active_mics && freeStateAfterRelease.active_mics.length > 0) {
-      throw new Error(`Expected zero active mics after release, got ${JSON.stringify(freeStateAfterRelease.active_mics)}`);
+      throw new Error(
+        `Expected zero active mics after release, got ${JSON.stringify(freeStateAfterRelease.active_mics)}`
+      );
     }
     console.log('[Mic Registry Test] Lease on 3 free inputs verified cleanly!');
 
@@ -418,7 +476,9 @@ async function runMicRegistryTest() {
     `);
     console.log('[Mic Registry Test] First voice result on free input:', firstVoiceResult);
     if (!firstVoiceResult || firstVoiceResult.device_id !== freeDevs[0].id || firstVoiceResult.channel !== 1) {
-      throw new Error(`Expected first voice to return freeDevs[0] (${freeDevs[0].id}) channel 1, got ${JSON.stringify(firstVoiceResult)}`);
+      throw new Error(
+        `Expected first voice to return freeDevs[0] (${freeDevs[0].id}) channel 1, got ${JSON.stringify(firstVoiceResult)}`
+      );
     }
     if (firstVoiceResult.mic_number !== null) {
       throw new Error(`Expected mic_number null for free input, got ${firstVoiceResult.mic_number}`);
@@ -430,7 +490,9 @@ async function runMicRegistryTest() {
 
     const stateAfterVoice = await tools.appState();
     if (stateAfterVoice.active_mics && stateAfterVoice.active_mics.length > 0) {
-      throw new Error(`Expected zero active mics after voice lease release, got ${JSON.stringify(stateAfterVoice.active_mics)}`);
+      throw new Error(
+        `Expected zero active mics after voice lease release, got ${JSON.stringify(stateAfterVoice.active_mics)}`
+      );
     }
     console.log('[Mic Registry Test] mic_first_voice on free input verified cleanly!');
 

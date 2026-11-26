@@ -14,7 +14,7 @@ export function moveColorGrid(
   direction: GridDirection,
   count: number,
   blocked: (index: number) => boolean,
-  columns: number = MIC_COLOR_GRID_COLUMNS,
+  columns: number = MIC_COLOR_GRID_COLUMNS
 ): number {
   const dx = direction === 'left' ? -1 : direction === 'right' ? 1 : 0;
   const dy = direction === 'up' ? -1 : direction === 'down' ? 1 : 0;

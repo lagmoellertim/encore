@@ -27,7 +27,7 @@ A modern, high-performance, and visually stunning Karaoke game built in **Rust**
    - **Note Highway**: Fluid horizontally scrolling note ribbons with syllable text, golden note shimmers, and player vocal pitch cursor.
    - **Dynamic Hit Effects**: Real-time particle spark emissions upon hitting notes and combo streak tracker.
    - **Karaoke Lyrics Wipe**: Bottom bar highlighting words as they are sung.
-   - **Results & Highscores**: Score breakdown (out of 10,000), accuracy %, rating grades (*Superstar*, *Lead Singer*, *Rising Star*), and confetti celebrations.
+   - **Results & Highscores**: Score breakdown (out of 10,000), accuracy %, rating grades (_Superstar_, _Lead Singer_, _Rising Star_), and confetti celebrations.
    - **Settings & Calibration**: Input device selector, live frequency & cents meter, and latency compensation slider.
 
 ---
@@ -54,12 +54,14 @@ karaoke_ai/
 ## Quick Start
 
 ### Prerequisites
+
 - Rust 1.80+ (`cargo`)
 - Node.js 18+ & npm / pnpm
 
 ### Development Mode
 
 1. **Install Frontend Dependencies:**
+
    ```bash
    cd apps/desktop
    pnpm install
@@ -69,7 +71,7 @@ karaoke_ai/
    ```bash
    cargo run --bin encore
    ```
-   *(Or run `pnpm dev` in `apps/desktop` for browser preview mode)*
+   _(Or run `pnpm dev` in `apps/desktop` for browser preview mode)_
 
 ### Running Automated Tests & Dev Harness
 

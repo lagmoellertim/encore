@@ -1,10 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import {
-  previewPlay,
-  previewStop,
-  previewSetKey,
-  previewSetVocalVolume,
-} from '../../services/api';
+import { previewPlay, previewStop, previewSetKey, previewSetVocalVolume } from '../../services/api';
 
 export interface UseGetReadyPreviewOptions {
   audioPath?: string | null;
@@ -66,16 +61,8 @@ export function useGetReadyPreview({
     }
 
     try {
-      const defaultStartMs =
-        previewStartMs ?? (durationMs && durationMs > 0 ? durationMs * 0.3 : 0);
-      await previewPlay(
-        audioPath,
-        vocalsPath,
-        instrumentalPath,
-        defaultStartMs,
-        currentKey,
-        guideVocalVolume
-      );
+      const defaultStartMs = previewStartMs ?? (durationMs && durationMs > 0 ? durationMs * 0.3 : 0);
+      await previewPlay(audioPath, vocalsPath, instrumentalPath, defaultStartMs, currentKey, guideVocalVolume);
       setIsPlaying(true);
       playStartedAtRef.current = performance.now();
 

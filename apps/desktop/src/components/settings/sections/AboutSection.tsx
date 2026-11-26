@@ -9,11 +9,7 @@ export interface AboutSectionProps {
 export function AboutSection({ version }: AboutSectionProps) {
   return (
     <>
-      <SettingRow
-        label="Version"
-        detail={`Encore ${version}`}
-        className="is-text"
-      />
+      <SettingRow label="Version" detail={`Encore ${version}`} className="is-text" />
     </>
   );
 }

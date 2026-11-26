@@ -3,14 +3,7 @@ import type { LibrarySection, SongSummary } from '../viewTypes';
 /* Pure grid math for the Library: the layout of the tiles and sections, and which of them are on screen. */
 
 /** The sort stops, in the order View cycles them. "Last played" is an extra stop on Recently played only. */
-export const SORT_STOPS = [
-  'Relevance',
-  'Title A–Z',
-  'Artist A–Z',
-  'Newest first',
-  'Oldest first',
-  'Recently added',
-];
+export const SORT_STOPS = ['Relevance', 'Title A–Z', 'Artist A–Z', 'Newest first', 'Oldest first', 'Recently added'];
 
 /** Room around the grid for the focus ring, which sits 8 px outside the cover. */
 export const RING_BLEED = 12;
@@ -61,11 +54,7 @@ export interface SongPosition {
 }
 
 /** Stage reference width 1920, content width 1728. Grid viewport width = 1224 px. */
-export function buildLayout(
-  totalSongs: number,
-  sections: LibrarySection[],
-  isSectioned: boolean
-): GridLayout {
+export function buildLayout(totalSongs: number, sections: LibrarySection[], isSectioned: boolean): GridLayout {
   const numCols = isSectioned ? 5 : 6;
   const tw = isSectioned ? 192 : 180;
   const th = tw + 74;

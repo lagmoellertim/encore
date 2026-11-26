@@ -126,13 +126,19 @@ async function run() {
     // -------------------------------------------------------------
     console.log('\n[Step 2] Testing AC 3: App with no model: card has no Vocals row...');
     const songs = (await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('scan_library');`)) as any[];
-    console.log('  Found songs:', songs.map((s) => s.title));
+    console.log(
+      '  Found songs:',
+      songs.map((s) => s.title)
+    );
     const s1 = songs.find((s) => s.title === '001 Test Song');
     if (!s1) throw new Error('Song 1 not found in library');
 
     // Open Get Ready for song 1
     await tools.evalJs(`window.__shell.openGetReady("${s1.id}", ${JSON.stringify(s1)});`);
-    await tools.waitFor('get-ready mounted', async () => (await tools.readScreen(false)).current_screen === 'get-ready');
+    await tools.waitFor(
+      'get-ready mounted',
+      async () => (await tools.readScreen(false)).current_screen === 'get-ready'
+    );
     await tools.settle(400);
 
     const hasVocalsRowNoModel = await tools.evalJs(`
@@ -159,11 +165,15 @@ async function run() {
     await tools.evalJs(`
       await window.__TAURI_INTERNALS__.invoke('stems_choose_model', { id: 'fake' });
     `);
-    await waitForCondition(async () => {
-      const ov = (await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('stems_overview');`)) as any;
-      const fake = ov.models.find((m: any) => m.id === 'fake');
-      return fake && fake.downloaded && fake.speed !== null;
-    }, 'fake model downloaded and tested', 15000);
+    await waitForCondition(
+      async () => {
+        const ov = (await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('stems_overview');`)) as any;
+        const fake = ov.models.find((m: any) => m.id === 'fake');
+        return fake && fake.downloaded && fake.speed !== null;
+      },
+      'fake model downloaded and tested',
+      15000
+    );
 
     await tools.evalJs(`
       await window.__TAURI_INTERNALS__.invoke('stems_use_model', { id: 'fake' });
@@ -185,18 +195,25 @@ async function run() {
 
     // Open Get Ready for song 1
     await tools.evalJs(`window.__shell.openGetReady("${s1.id}", ${JSON.stringify(s1)});`);
-    await tools.waitFor('get-ready mounted with mode off', async () => (await tools.readScreen(false)).current_screen === 'get-ready');
+    await tools.waitFor(
+      'get-ready mounted with mode off',
+      async () => (await tools.readScreen(false)).current_screen === 'get-ready'
+    );
     await tools.settle(500);
 
     // Check that Vocals row has ActionPill "Split vocals"
-    await waitForCondition(async () => {
-      const text = await tools.evalJs(`
+    await waitForCondition(
+      async () => {
+        const text = await tools.evalJs(`
         const card = document.querySelector('.encg-card');
         const vRow = [...card.querySelectorAll('.encg-setting')].find((s) => s.querySelector('.encg-setting-label')?.textContent.trim() === 'Vocals');
         return vRow?.querySelector('.enck-action-pill')?.textContent.trim() ?? '';
       `);
-      return text.includes('Split vocals');
-    }, 'Split vocals pill to appear', 5000);
+        return text.includes('Split vocals');
+      },
+      'Split vocals pill to appear',
+      5000
+    );
 
     const shotAc2Pill = await tools.screenshot(path.join(evidenceDir, '02-ac2-split-vocals-pill.png'));
     console.log(`  Split vocals pill displayed. Shot: ${shotAc2Pill.saved_to}`);
@@ -208,9 +225,12 @@ async function run() {
     await tools.settle(300);
 
     // Check that row turned into the hourglass pill
-    await waitForCondition(async () => {
-      const stateObj = (await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('stems_song_state', { songId: "${s1.id}" });`)) as any;
-      const vRowHtml = await tools.evalJs(`
+    await waitForCondition(
+      async () => {
+        const stateObj = (await tools.evalJs(
+          `return await window.__TAURI_INTERNALS__.invoke('stems_song_state', { songId: "${s1.id}" });`
+        )) as any;
+        const vRowHtml = await tools.evalJs(`
         const card = document.querySelector('.encg-card');
         const vRow = [...card.querySelectorAll('.encg-setting')].find((s) => s.querySelector('.encg-setting-label')?.textContent.trim() === 'Vocals');
         return {
@@ -220,18 +240,27 @@ async function run() {
           hasSlider: vRow?.querySelector('.enck-slider') !== null,
         };
       `);
-      console.log(`  stems_song_state: ${JSON.stringify(stateObj)}, vRow: ${JSON.stringify(vRowHtml)}`);
-      return vRowHtml?.hasTimePill || vRowHtml?.hasSlider;
-    }, 'Vocals row to become is-waiting or slider', 5000);
+        console.log(`  stems_song_state: ${JSON.stringify(stateObj)}, vRow: ${JSON.stringify(vRowHtml)}`);
+        return vRowHtml?.hasTimePill || vRowHtml?.hasSlider;
+      },
+      'Vocals row to become is-waiting or slider',
+      5000
+    );
 
     const shotAc2Hourglass = await tools.screenshot(path.join(evidenceDir, '03-ac2-turned-hourglass.png'));
     console.log(`  ✓ AC 2 PASSED: Row turned into hourglass. Shot: ${shotAc2Hourglass.saved_to}`);
 
     // Wait for song 1 split to complete
-    await waitForCondition(async () => {
-      const st = (await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('stems_song_state', { songId: "${s1.id}" });`)) as any;
-      return st.state === 'ready';
-    }, 'Song 1 split to finish', 10000);
+    await waitForCondition(
+      async () => {
+        const st = (await tools.evalJs(
+          `return await window.__TAURI_INTERNALS__.invoke('stems_song_state', { songId: "${s1.id}" });`
+        )) as any;
+        return st.state === 'ready';
+      },
+      'Song 1 split to finish',
+      10000
+    );
     await tools.settle(500);
 
     // Return to library
@@ -254,13 +283,19 @@ async function run() {
 
     // Open Get Ready for song 2
     await tools.evalJs(`window.__shell.openGetReady("${s2.id}", ${JSON.stringify(s2)});`);
-    await tools.waitFor('get-ready mounted for song 2', async () => (await tools.readScreen(false)).current_screen === 'get-ready');
+    await tools.waitFor(
+      'get-ready mounted for song 2',
+      async () => (await tools.readScreen(false)).current_screen === 'get-ready'
+    );
     await tools.settle(200);
 
     // Verify hourglass pill and "Starts with the original singer"
-    await waitForCondition(async () => {
-      const stateObj = (await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('stems_song_state', { songId: "${s2.id}" });`)) as any;
-      const vRowHtml = await tools.evalJs(`
+    await waitForCondition(
+      async () => {
+        const stateObj = (await tools.evalJs(
+          `return await window.__TAURI_INTERNALS__.invoke('stems_song_state', { songId: "${s2.id}" });`
+        )) as any;
+        const vRowHtml = await tools.evalJs(`
         const card = document.querySelector('.encg-card');
         const vRow = [...card.querySelectorAll('.encg-setting')].find((s) => s.querySelector('.encg-setting-label')?.textContent.trim() === 'Vocals');
         return {
@@ -271,9 +306,12 @@ async function run() {
           startNote: document.querySelector('.encg-start-note')?.textContent.trim() ?? '',
         };
       `);
-      console.log(`  Step 5 song 2 stems_song_state: ${JSON.stringify(stateObj)}, vRow: ${JSON.stringify(vRowHtml)}`);
-      return vRowHtml?.hasTimePill && vRowHtml?.startNote.includes('Starts with the original singer');
-    }, 'Hourglass pill and "Starts with the original singer" note', 5000);
+        console.log(`  Step 5 song 2 stems_song_state: ${JSON.stringify(stateObj)}, vRow: ${JSON.stringify(vRowHtml)}`);
+        return vRowHtml?.hasTimePill && vRowHtml?.startNote.includes('Starts with the original singer');
+      },
+      'Hourglass pill and "Starts with the original singer" note',
+      5000
+    );
 
     const shotAc1Waiting = await tools.screenshot(path.join(evidenceDir, '04-ac1-hourglass-and-start-note.png'));
     console.log(`  Hourglass and "Starts with the original singer" verified. Shot: ${shotAc1Waiting.saved_to}`);
@@ -285,9 +323,10 @@ async function run() {
     console.log('\n[Step 6] Testing AC 1: Waiting for split completion -> Vocals slider -> Preview silencing...');
     console.log('  Waiting for split to complete and Vocals slider to appear on screen without leaving...');
     let pollCount = 0;
-    await waitForCondition(async () => {
-      pollCount++;
-      const debugInfo = (await tools.evalJs(`
+    await waitForCondition(
+      async () => {
+        pollCount++;
+        const debugInfo = (await tools.evalJs(`
         const card = document.querySelector('.encg-card');
         const vRow = [...card.querySelectorAll('.encg-setting')].find((s) => s.querySelector('.encg-setting-label')?.textContent.trim() === 'Vocals');
         const state = await window.__TAURI_INTERNALS__.invoke('stems_song_state', { songId: "${s2.id}" });
@@ -297,11 +336,14 @@ async function run() {
           hasSlider: Boolean(vRow?.querySelector('.enck-slider')),
         };
       `)) as any;
-      if (pollCount % 5 === 0) {
-        console.log('  [poll debug]', JSON.stringify(debugInfo));
-      }
-      return debugInfo.hasSlider;
-    }, 'Vocals slider to appear in GetReady without leaving screen', 25000);
+        if (pollCount % 5 === 0) {
+          console.log('  [poll debug]', JSON.stringify(debugInfo));
+        }
+        return debugInfo.hasSlider;
+      },
+      'Vocals slider to appear in GetReady without leaving screen',
+      25000
+    );
 
     const shotAc1Slider = await tools.screenshot(path.join(evidenceDir, '06-ac1-vocals-slider-ready.png'));
     console.log(`  Vocals slider appeared! Shot: ${shotAc1Slider.saved_to}`);
@@ -353,21 +395,35 @@ async function run() {
 
     // Return to library
     await tools.evalJs(`window.__shell.back();`);
-    await tools.waitFor('library after song 2', async () => (await tools.readScreen(false)).current_screen === 'library', 5000);
+    await tools.waitFor(
+      'library after song 2',
+      async () => (await tools.readScreen(false)).current_screen === 'library',
+      5000
+    );
     await tools.settle(400);
 
     // -------------------------------------------------------------
     // Test AC 4: Start while waiting plays full mix, Sing pause menu has NO Guide vocal row
     // -------------------------------------------------------------
-    console.log('\n[Step 7] Testing AC 4: Start while waiting on Song 3, verify Sing pause menu has no Guide vocal row...');
-    const currentSongs = (await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('scan_library');`)) as any[];
-    console.log('  Step 7 songs:', currentSongs.map((s) => s.title));
+    console.log(
+      '\n[Step 7] Testing AC 4: Start while waiting on Song 3, verify Sing pause menu has no Guide vocal row...'
+    );
+    const currentSongs = (await tools.evalJs(
+      `return await window.__TAURI_INTERNALS__.invoke('scan_library');`
+    )) as any[];
+    console.log(
+      '  Step 7 songs:',
+      currentSongs.map((s) => s.title)
+    );
     const s3 = currentSongs.find((s) => s.title === '003 Waiting Song');
     if (!s3) throw new Error('Song 3 not found in library');
 
     // Open Get Ready for song 3
     await tools.evalJs(`window.__shell.openGetReady("${s3.id}", ${JSON.stringify(s3)});`);
-    await tools.waitFor('get-ready mounted for song 3', async () => (await tools.readScreen(false)).current_screen === 'get-ready');
+    await tools.waitFor(
+      'get-ready mounted for song 3',
+      async () => (await tools.readScreen(false)).current_screen === 'get-ready'
+    );
     await tools.settle(200);
 
     // Ensure 1 slot with singer so Start singing is enabled
@@ -382,15 +438,23 @@ async function run() {
     await tools.evalJs(`window.__getReady?.setFocus?.('start');`);
     await tools.settle(200);
     await tools.press({ keys: ['Enter'], delay_ms: 100 });
-    await tools.waitFor('Sing screen started', async () => (await tools.readScreen(false)).current_screen === 'sing', 5000);
+    await tools.waitFor(
+      'Sing screen started',
+      async () => (await tools.readScreen(false)).current_screen === 'sing',
+      5000
+    );
     await tools.settle(1000);
 
     // Pause the song (press Escape)
     await tools.press({ keys: ['Escape'], delay_ms: 100 });
-    await tools.waitFor('Sing pause menu open', async () => {
-      const dialog = await tools.evalJs(`return document.querySelector('.encs-pause') !== null;`);
-      return dialog;
-    }, 4000);
+    await tools.waitFor(
+      'Sing pause menu open',
+      async () => {
+        const dialog = await tools.evalJs(`return document.querySelector('.encs-pause') !== null;`);
+        return dialog;
+      },
+      4000
+    );
     await tools.settle(400);
 
     // Check pause menu items: verify NO "Guide vocal" row
@@ -405,7 +469,9 @@ async function run() {
     }
 
     const shotAc4Pause = await tools.screenshot(path.join(evidenceDir, '05-ac4-sing-pause-no-guide-vocal.png'));
-    console.log(`  ✓ AC 4 PASSED: Start plays full mix, pause menu has no Guide vocal row. Shot: ${shotAc4Pause.saved_to}`);
+    console.log(
+      `  ✓ AC 4 PASSED: Start plays full mix, pause menu has no Guide vocal row. Shot: ${shotAc4Pause.saved_to}`
+    );
 
     // Quit to library
     await tools.evalJs(`
@@ -417,7 +483,11 @@ async function run() {
       const confirmBtn = [...document.querySelectorAll('[role="dialog"] button, .encs-pause button')].find(b => b.textContent.includes('Quit'));
       if (confirmBtn) confirmBtn.click();
     `);
-    await tools.waitFor('library after quit', async () => (await tools.readScreen(false)).current_screen === 'library', 5000);
+    await tools.waitFor(
+      'library after quit',
+      async () => (await tools.readScreen(false)).current_screen === 'library',
+      5000
+    );
     await tools.settle(400);
 
     console.log('\n===> ALL ACCEPTANCE CRITERIA VERIFIED SUCCESSFULLY! <===');

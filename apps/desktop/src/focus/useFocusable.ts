@@ -4,9 +4,7 @@ import { useCurrentScope } from '../input/useScope';
 import { useCurrentRegion, useFocusManager } from './FocusContext';
 import type { UseFocusableOptions, UseFocusableReturn } from './types';
 
-export function useFocusable<T extends HTMLElement = HTMLElement>(
-  options: UseFocusableOptions
-): UseFocusableReturn<T> {
+export function useFocusable<T extends HTMLElement = HTMLElement>(options: UseFocusableOptions): UseFocusableReturn<T> {
   const autoId = useId();
   const id = options.id || autoId;
 

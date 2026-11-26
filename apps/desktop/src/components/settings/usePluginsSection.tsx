@@ -49,10 +49,7 @@ type Overlay =
   | { kind: 'edit'; option: OptionSpec };
 
 export type PageRow =
-  | { kind: 'retry' }
-  | { kind: 'enabled' }
-  | { kind: 'option'; option: OptionSpec }
-  | { kind: 'remove' };
+  { kind: 'retry' } | { kind: 'enabled' } | { kind: 'option'; option: OptionSpec } | { kind: 'remove' };
 
 export const isOn = (p: PluginInfo) => p.state === 'ready' || p.state === 'running';
 /** The host decides availability; the UI doesn't match on message text. */
@@ -111,7 +108,7 @@ export function usePluginsSection(
   const [applyError, setApplyError] = useState<string | null>(null);
   const focusAfterInstall = useRef<string | null>(null);
 
-  const plugin = pageId ? plugins.find((p) => p.id === pageId) ?? null : null;
+  const plugin = pageId ? (plugins.find((p) => p.id === pageId) ?? null) : null;
 
   // A page whose plugin was removed elsewhere returns to the list.
   useEffect(() => {
@@ -188,7 +185,10 @@ export function usePluginsSection(
   const stepSelect = (option: OptionSpec, by: number) => {
     const choices = option.choices ?? [];
     if (!choices.length) return;
-    const at = Math.max(0, choices.findIndex((c) => c.value === optionValue(values, option)));
+    const at = Math.max(
+      0,
+      choices.findIndex((c) => c.value === optionValue(values, option))
+    );
     setOption(option, choices[(at + by + choices.length) % choices.length].value);
   };
 
@@ -310,19 +310,41 @@ export function usePluginsSection(
         if (r.kind === 'enabled')
           return {
             label: 'Turned on',
-            help: canTurnOn(plugin) ? 'A plugin runs as a program on this computer. Only turn on plugins you trust.' : 'This plugin can’t run on this computer.',
+            help: canTurnOn(plugin)
+              ? 'A plugin runs as a program on this computer. Only turn on plugins you trust.'
+              : 'This plugin can’t run on this computer.',
             kind: 'toggle',
           };
-        if (r.kind === 'remove') return { label: 'Remove plugin', help: 'Deletes the plugin and its settings. Songs it added stay in your library.', kind: 'action' };
+        if (r.kind === 'remove')
+          return {
+            label: 'Remove plugin',
+            help: 'Deletes the plugin and its settings. Songs it added stay in your library.',
+            kind: 'action',
+          };
         const o = r.option;
         const help = o.help ?? (o.required ? 'Needed for this plugin to work.' : 'A setting of this plugin.');
-        const kind: RowInfo['kind'] = o.type === 'checkbox' ? 'toggle' : o.type === 'select' ? 'picker' : o.type === 'multiselect' ? 'chips' : 'open';
+        const kind: RowInfo['kind'] =
+          o.type === 'checkbox'
+            ? 'toggle'
+            : o.type === 'select'
+              ? 'picker'
+              : o.type === 'multiselect'
+                ? 'chips'
+                : 'open';
         return { label: o.label, help, kind };
       })
     : [
         ...plugins.map((p) => ({ label: p.name, help: p.description ?? 'A plugin.', kind: 'open' as const })),
-        { label: 'Install plugin', help: 'Plugins come as zips. This opens a file dialog, so it needs a keyboard and mouse. Turning plugins on and their settings work with the pad.', kind: 'action' },
-        { label: 'Check again', help: 'Looks for plugins you unzipped into the plugins folder by hand.', kind: 'action' },
+        {
+          label: 'Install plugin',
+          help: 'Plugins come as zips. This opens a file dialog, so it needs a keyboard and mouse. Turning plugins on and their settings work with the pad.',
+          kind: 'action',
+        },
+        {
+          label: 'Check again',
+          help: 'Looks for plugins you unzipped into the plugins folder by hand.',
+          kind: 'action',
+        },
         { label: 'Open plugins folder', help: 'Shows the folder plugins are installed in.', kind: 'action' },
       ];
 
@@ -334,13 +356,17 @@ export function usePluginsSection(
     const r = pageRows[row];
     if (!r) return [];
     if (r.kind === 'retry') return [{ action: 'confirm', label: 'Try again' }];
-    if (r.kind === 'enabled') return canTurnOn(plugin) ? [{ action: 'confirm', label: isOn(plugin) ? 'Turn off' : 'Turn on' }] : [];
+    if (r.kind === 'enabled')
+      return canTurnOn(plugin) ? [{ action: 'confirm', label: isOn(plugin) ? 'Turn off' : 'Turn on' }] : [];
     if (r.kind === 'remove') return [{ action: 'confirm', label: 'Remove plugin' }];
     switch (r.option.type) {
       case 'select':
         return [{ action: 'move', label: 'Change' }];
       case 'multiselect':
-        return [{ action: 'move', label: 'Move' }, { action: 'confirm', label: 'Pick' }];
+        return [
+          { action: 'move', label: 'Move' },
+          { action: 'confirm', label: 'Pick' },
+        ];
       case 'checkbox':
         return [{ action: 'confirm', label: 'Switch' }];
       default:
@@ -388,7 +414,7 @@ export function usePluginsSection(
           title={editing.label}
           secret={editing.type === 'password'}
           initial={editing.type === 'password' ? '' : String(optionValue(values, editing) ?? '')}
-          placeholder={editing.type === 'password' ? 'New password' : editing.placeholder ?? editing.label}
+          placeholder={editing.type === 'password' ? 'New password' : (editing.placeholder ?? editing.label)}
           note={editing.type === 'password' ? 'The saved password stays until you type a new one.' : undefined}
           onDone={(text) => {
             setOverlay(null);

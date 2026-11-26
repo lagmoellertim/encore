@@ -94,7 +94,9 @@ async function run() {
     `);
     console.log(`  Initial Vocal splitting subtitle: "${initialSubtitle}"`);
     if (initialSubtitle !== 'Gives every song a guide vocal you can turn down') {
-      throw new Error(`Expected initial subtitle "Gives every song a guide vocal you can turn down", got "${initialSubtitle}"`);
+      throw new Error(
+        `Expected initial subtitle "Gives every song a guide vocal you can turn down", got "${initialSubtitle}"`
+      );
     }
 
     const evidenceDir = path.resolve('target/evidence/vocal-splitting');
@@ -112,7 +114,9 @@ async function run() {
       vsRow?.click();
     `);
     await tools.waitFor('Vocal splitting page open', async () => {
-      const overline = (await tools.evalJs(`return document.querySelector('.vsp .enck-overline')?.textContent.trim();`)) as string;
+      const overline = (await tools.evalJs(
+        `return document.querySelector('.vsp .enck-overline')?.textContent.trim();`
+      )) as string;
       return overline === 'Vocal splitting';
     });
 
@@ -138,7 +142,9 @@ async function run() {
       mRow?.click();
     `);
     await tools.waitFor('Choose a model stage open', async () => {
-      const overline = (await tools.evalJs(`return document.querySelector('.vsp .enck-overline')?.textContent.trim();`)) as string;
+      const overline = (await tools.evalJs(
+        `return document.querySelector('.vsp .enck-overline')?.textContent.trim();`
+      )) as string;
       return overline === 'Choose a model';
     });
 
@@ -156,7 +162,9 @@ async function run() {
     console.log(`  Saved screenshot: ${shot3.saved_to}`);
 
     // Click/choose Fake model to trigger download and speed test
-    console.log('[Step 5] Choosing Fake model (AC 1: download, progress, test, recommendation, return with model in use)...');
+    console.log(
+      '[Step 5] Choosing Fake model (AC 1: download, progress, test, recommendation, return with model in use)...'
+    );
     await tools.evalJs(`
       const rows = [...document.querySelectorAll('.vsp .enck-row')];
       const fakeRow = rows.find((r) => r.querySelector('.enck-row-title')?.textContent.trim() === 'Fake');
@@ -164,14 +172,18 @@ async function run() {
     `);
 
     // Wait for recommendation dialog or return to page
-    await waitForCondition(async () => {
-      return (await tools.evalJs(`
+    await waitForCondition(
+      async () => {
+        return (await tools.evalJs(`
         const dialog = document.querySelector('[role="dialog"]');
         const overline = document.querySelector('.vsp .enck-overline')?.textContent.trim();
         const currentModel = window.__TAURI_INTERNALS__ ? await window.__TAURI_INTERNALS__.invoke('settings_get') : null;
         return (dialog !== null) || (overline === 'Vocal splitting' && currentModel?.stems_model === 'fake');
       `)) as boolean;
-    }, 'speed test to finish and dialog or page to appear', 20000);
+      },
+      'speed test to finish and dialog or page to appear',
+      20000
+    );
 
     const shot4 = await tools.screenshot(path.join(evidenceDir, '04-model-tested-or-recommendation.png'));
     console.log(`  Saved screenshot: ${shot4.saved_to}`);
@@ -185,11 +197,19 @@ async function run() {
     }
 
     // Now verify we returned to page and Fake is in use!
-    await waitForCondition(async () => {
-      const overline = (await tools.evalJs(`return document.querySelector('.vsp .enck-overline')?.textContent.trim();`)) as string;
-      const overview = (await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('stems_overview');`)) as any;
-      return overline === 'Vocal splitting' && overview.settings.model === 'fake';
-    }, 'return to Vocal splitting page with fake model in use', 5000);
+    await waitForCondition(
+      async () => {
+        const overline = (await tools.evalJs(
+          `return document.querySelector('.vsp .enck-overline')?.textContent.trim();`
+        )) as string;
+        const overview = (await tools.evalJs(
+          `return await window.__TAURI_INTERNALS__.invoke('stems_overview');`
+        )) as any;
+        return overline === 'Vocal splitting' && overview.settings.model === 'fake';
+      },
+      'return to Vocal splitting page with fake model in use',
+      5000
+    );
 
     const shot5 = await tools.screenshot(path.join(evidenceDir, '05-fake-model-in-use.png'));
     console.log(`  ✓ AC 1 PASSED: Model downloaded, tested, and in use on page. Shot: ${shot5.saved_to}`);
@@ -216,7 +236,9 @@ async function run() {
       vsRow?.click();
     `);
     await tools.waitFor('Vocal splitting page open', async () => {
-      const overline = (await tools.evalJs(`return document.querySelector('.vsp .enck-overline')?.textContent.trim();`)) as string;
+      const overline = (await tools.evalJs(
+        `return document.querySelector('.vsp .enck-overline')?.textContent.trim();`
+      )) as string;
       return overline === 'Vocal splitting';
     });
 
@@ -253,7 +275,10 @@ async function run() {
       rebuild: false,
     });
     await tools.evalJs('window.__shell.openTab("settings");');
-    await tools.waitFor('settings open after restart', async () => (await tools.readScreen(false)).current_screen === 'settings');
+    await tools.waitFor(
+      'settings open after restart',
+      async () => (await tools.readScreen(false)).current_screen === 'settings'
+    );
 
     const modeAfterRestart = await tools.evalJs(`
       const ov = await window.__TAURI_INTERNALS__.invoke('stems_overview');
@@ -280,7 +305,9 @@ async function run() {
       vsRow?.click();
     `);
     await tools.waitFor('Vocal splitting page open for split', async () => {
-      const overline = (await tools.evalJs(`return document.querySelector('.vsp .enck-overline')?.textContent.trim();`)) as string;
+      const overline = (await tools.evalJs(
+        `return document.querySelector('.vsp .enck-overline')?.textContent.trim();`
+      )) as string;
       return overline === 'Vocal splitting';
     });
 
@@ -302,21 +329,31 @@ async function run() {
     `);
 
     // Check status line showing song splitting and progress or finished
-    await waitForCondition(async () => {
-      const statusText = await tools.evalJs(`
+    await waitForCondition(
+      async () => {
+        const statusText = await tools.evalJs(`
         return document.querySelector('.enck-split-status')?.textContent ?? '';
       `);
-      return statusText.includes('Splitting') || statusText.includes('Test Song') || statusText.includes('guide vocal');
-    }, 'status line to show splitting or library count', 10000);
+        return (
+          statusText.includes('Splitting') || statusText.includes('Test Song') || statusText.includes('guide vocal')
+        );
+      },
+      'status line to show splitting or library count',
+      10000
+    );
 
     const shot6 = await tools.screenshot(path.join(evidenceDir, '06-status-line-splitting.png'));
     console.log(`  Splitting in progress or completed! Shot: ${shot6.saved_to}`);
 
     // Wait for split to complete and library count to reflect it
-    await waitForCondition(async () => {
-      const ov = (await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('stems_overview');`)) as any;
-      return ov.library.ready >= 1;
-    }, 'library ready count to rise', 15000);
+    await waitForCondition(
+      async () => {
+        const ov = (await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('stems_overview');`)) as any;
+        return ov.library.ready >= 1;
+      },
+      'library ready count to rise',
+      15000
+    );
 
     const shot7 = await tools.screenshot(path.join(evidenceDir, '07-status-line-completed.png'));
     console.log(`  ✓ AC 4 PASSED: Song split, progress shown, library count rose. Shot: ${shot7.saved_to}`);
@@ -330,7 +367,9 @@ async function run() {
       mRow?.click();
     `);
     await tools.waitFor('Choose a model stage open for removal', async () => {
-      const overline = (await tools.evalJs(`return document.querySelector('.vsp .enck-overline')?.textContent.trim();`)) as string;
+      const overline = (await tools.evalJs(
+        `return document.querySelector('.vsp .enck-overline')?.textContent.trim();`
+      )) as string;
       return overline === 'Choose a model';
     });
 

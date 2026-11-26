@@ -120,9 +120,7 @@ export function LibrarySection({
                 {name}
               </span>
             }
-            sub={`${folder.song_count.toLocaleString('en')} songs${
-              folder.is_default ? ' · Default' : ''
-            }`}
+            sub={`${folder.song_count.toLocaleString('en')} songs${folder.is_default ? ' · Default' : ''}`}
           >
             <button
               type="button"

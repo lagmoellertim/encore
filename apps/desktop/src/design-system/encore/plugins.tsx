@@ -13,7 +13,19 @@ import './plugins.css';
 const focusAttrs = (focused: boolean | undefined) => (focused ? { 'data-focus': '' } : {});
 
 /** A plugin's bundled icon in a rounded tile, or its first letter when it has none (or the image fails). */
-export function PluginTile({ name, icon, quiet, big, className }: { name: string; icon?: string | null; quiet?: boolean; big?: boolean; className?: string }) {
+export function PluginTile({
+  name,
+  icon,
+  quiet,
+  big,
+  className,
+}: {
+  name: string;
+  icon?: string | null;
+  quiet?: boolean;
+  big?: boolean;
+  className?: string;
+}) {
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [icon]);
   if (icon && !broken) {
@@ -23,7 +35,11 @@ export function PluginTile({ name, icon, quiet, big, className }: { name: string
       </span>
     );
   }
-  return <span className={cx('enck-plugin-tile', big && 'is-big', quiet && 'is-quiet', className)}>{name.trim().charAt(0).toUpperCase()}</span>;
+  return (
+    <span className={cx('enck-plugin-tile', big && 'is-big', quiet && 'is-quiet', className)}>
+      {name.trim().charAt(0).toUpperCase()}
+    </span>
+  );
 }
 
 export type PluginStateName = 'off' | 'ready' | 'running' | 'unavailable' | 'error';
@@ -166,7 +182,15 @@ export function ChoiceDialog({
 }) {
   return (
     <Overlay title={title} scope={scope} onClose={onCancel}>
-      <ChoiceDialogInner scope={scope} message={message} note={note} confirmLabel={confirmLabel} cancelLabel={cancelLabel} onConfirm={onConfirm} onCancel={onCancel} />
+      <ChoiceDialogInner
+        scope={scope}
+        message={message}
+        note={note}
+        confirmLabel={confirmLabel}
+        cancelLabel={cancelLabel}
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />
     </Overlay>
   );
 }

@@ -13,7 +13,9 @@ async function runSelfTest() {
       muted: true,
       rebuild: true,
     });
-    console.log(`[Dev Harness] App started with PID ${startRes.pid} on port ${startRes.port} (${startRes.startup_time_ms}ms)`);
+    console.log(
+      `[Dev Harness] App started with PID ${startRes.pid} on port ${startRes.port} (${startRes.startup_time_ms}ms)`
+    );
     if (!startRes.pid || !startRes.port) {
       throw new Error('app_start did not return valid pid or port');
     }
@@ -21,7 +23,9 @@ async function runSelfTest() {
     // 2. read_screen
     console.log('[Dev Harness] 2. Testing read_screen...');
     const screen = await tools.readScreen(true);
-    console.log(`[Dev Harness] Screen title: "${screen.title}", viewport: ${screen.viewport.width}x${screen.viewport.height}`);
+    console.log(
+      `[Dev Harness] Screen title: "${screen.title}", viewport: ${screen.viewport.width}x${screen.viewport.height}`
+    );
     if (!screen.title || !screen.title.includes('Encore')) {
       throw new Error(`Unexpected screen title: "${screen.title}"`);
     }
@@ -36,7 +40,9 @@ async function runSelfTest() {
     if (!pressRes.ok) {
       throw new Error('press failed');
     }
-    const keysSeen = (await tools.evalJs('return window.__keysSeen.filter((k) => !k.endsWith("Control"));')) as string[];
+    const keysSeen = (await tools.evalJs(
+      'return window.__keysSeen.filter((k) => !k.endsWith("Control"));'
+    )) as string[];
     if (JSON.stringify(keysSeen) !== JSON.stringify(['x', 'x', 'Control+k'])) {
       throw new Error(`press should send keys in order with chords held, the app saw ${JSON.stringify(keysSeen)}`);
     }

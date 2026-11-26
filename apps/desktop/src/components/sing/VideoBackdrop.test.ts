@@ -1,8 +1,5 @@
 import assert from 'node:assert';
-import {
-  computeFittedVideoGeometry,
-  drawSoftBlurFrame,
-} from './videoBackdropUtils.ts';
+import { computeFittedVideoGeometry, drawSoftBlurFrame } from './videoBackdropUtils.ts';
 
 function runTests() {
   console.log('Testing VideoBackdrop logic...');
@@ -151,18 +148,33 @@ import { detectFrameBars, frameCrop, mergeFrameBars } from './videoBackdropUtils
   };
 
   // A 2.39:1 film in a 16:9 file: 9 black rows top and bottom.
-  const bars = detectFrameBars(frame((_, y) => y < 9 || y >= h - 9), w, h)!;
+  const bars = detectFrameBars(
+    frame((_, y) => y < 9 || y >= h - 9),
+    w,
+    h
+  )!;
   assert.strictEqual(bars.y, 10 / h, 'bars plus the mixed edge row');
   assert.strictEqual(bars.x, 0);
   const crop = frameCrop(bars, 1920, 1080);
   assert.deepStrictEqual(crop, { x: 0, y: 150, w: 1920, h: 780 });
 
   // Dark sky at the top only: the bar can be no thicker than the bright bottom allows.
-  const sky = detectFrameBars(frame((_, y) => y < 20), w, h)!;
+  const sky = detectFrameBars(
+    frame((_, y) => y < 20),
+    w,
+    h
+  )!;
   assert.strictEqual(sky.y, 0);
 
   // A black frame says nothing; bars only get thinner over the song.
-  assert.strictEqual(detectFrameBars(frame(() => true), w, h), null);
+  assert.strictEqual(
+    detectFrameBars(
+      frame(() => true),
+      w,
+      h
+    ),
+    null
+  );
   assert.deepStrictEqual(mergeFrameBars({ y: 0.2, x: null }, { y: 0.1, x: 0 }), { y: 0.1, x: 0 });
   assert.deepStrictEqual(mergeFrameBars({ y: 0.1, x: 0 }, null), { y: 0.1, x: 0 });
   // Thin edges are left alone.

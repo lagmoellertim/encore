@@ -43,7 +43,6 @@ function toVocalSplit(state: SongStemsState): VocalSplitState | undefined {
   return undefined;
 }
 
-
 /** Used when the name list is empty or cannot be read. */
 const DEFAULT_NAMES = ['Ana', 'Ben', 'Chris', 'Dana', 'Eli', 'Fay', 'Gus'];
 
@@ -153,64 +152,70 @@ export function GetReadyScreen({
   }, [splitReadyAt]);
   const countedVocalSplit: VocalSplitState | undefined =
     vocalSplit?.state === 'waiting'
-      ? { state: 'waiting', readyInS: Math.max(0, Math.ceil((splitReadyAt - Math.max(splitNow, Date.now() - 1000)) / 1000)) }
+      ? {
+          state: 'waiting',
+          readyInS: Math.max(0, Math.ceil((splitReadyAt - Math.max(splitNow, Date.now() - 1000)) / 1000)),
+        }
       : vocalSplit;
   const effectiveVocalSplit = vocalSplitOverride !== undefined ? (vocalSplitOverride ?? undefined) : countedVocalSplit;
 
   // 2. Load song details helper
-  const reloadSong = useCallback(async (targetSongId: string = songId) => {
-    try {
-      const detail = await getLibrarySong(targetSongId);
-      if (!detail) return;
-      const s = detail.song;
-      const sum: SongSummary = {
-        id: s.id,
-        path: s.txt_path,
-        title: s.title,
-        artist: s.artist,
-        bpm: 120,
-        duration_ms: s.duration_ms,
-        cover: s.cover_path,
-        video: s.video_path,
-        mp3: s.audio_path,
-        vocals: null,
-        preview_mp3: null,
-        preview_start_ms: s.preview_start_ms,
-        genre: s.genre,
-        year: s.year,
-        language: s.language,
-        edition: s.edition,
-        has_video: s.has_video,
-        note_count: 0,
-        has_golden_notes: s.has_golden,
-        is_duet: s.is_duet,
-        p1_name: s.p1_name,
-        p2_name: s.p2_name,
-        is_favorite: detail.is_favorite,
-        broken_reason: s.broken_reason,
-        screen_color: s.screen_color,
-      };
-      setSummary(sum);
-      if (s.stems_by) {
-        setBaseHasVocalTrack(true);
-      }
-      const fullSong = await loadSongDetails(s.txt_path).catch(() => null);
-      if (fullSong) {
-        setSong(fullSong);
-        if (fullSong.header?.vocals) {
-          setSummary((prev) => (prev ? { ...prev, vocals: fullSong.header.vocals } : prev));
-        }
-        if (fullSong.header?.vocals && fullSong.header?.instrumental) {
-          const has = await songHasGuideVocal(s.audio_path, fullSong.header.vocals, fullSong.header.instrumental);
-          setBaseHasVocalTrack(has);
-        } else if (s.stems_by) {
+  const reloadSong = useCallback(
+    async (targetSongId: string = songId) => {
+      try {
+        const detail = await getLibrarySong(targetSongId);
+        if (!detail) return;
+        const s = detail.song;
+        const sum: SongSummary = {
+          id: s.id,
+          path: s.txt_path,
+          title: s.title,
+          artist: s.artist,
+          bpm: 120,
+          duration_ms: s.duration_ms,
+          cover: s.cover_path,
+          video: s.video_path,
+          mp3: s.audio_path,
+          vocals: null,
+          preview_mp3: null,
+          preview_start_ms: s.preview_start_ms,
+          genre: s.genre,
+          year: s.year,
+          language: s.language,
+          edition: s.edition,
+          has_video: s.has_video,
+          note_count: 0,
+          has_golden_notes: s.has_golden,
+          is_duet: s.is_duet,
+          p1_name: s.p1_name,
+          p2_name: s.p2_name,
+          is_favorite: detail.is_favorite,
+          broken_reason: s.broken_reason,
+          screen_color: s.screen_color,
+        };
+        setSummary(sum);
+        if (s.stems_by) {
           setBaseHasVocalTrack(true);
         }
+        const fullSong = await loadSongDetails(s.txt_path).catch(() => null);
+        if (fullSong) {
+          setSong(fullSong);
+          if (fullSong.header?.vocals) {
+            setSummary((prev) => (prev ? { ...prev, vocals: fullSong.header.vocals } : prev));
+          }
+          if (fullSong.header?.vocals && fullSong.header?.instrumental) {
+            const has = await songHasGuideVocal(s.audio_path, fullSong.header.vocals, fullSong.header.instrumental);
+            setBaseHasVocalTrack(has);
+          } else if (s.stems_by) {
+            setBaseHasVocalTrack(true);
+          }
+        }
+      } catch (err) {
+        console.warn('reloadSong error:', err);
       }
-    } catch (err) {
-      console.warn('reloadSong error:', err);
-    }
-  }, [songId]);
+    },
+    [songId]
+  );
 
   useEffect(() => {
     let active = true;

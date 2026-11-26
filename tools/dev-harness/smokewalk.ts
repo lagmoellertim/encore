@@ -17,14 +17,22 @@ async function runSmokeWalk() {
 
     // Verify audio devices list contains both fake mics with duplicate name deduplication
     const devices = await tools.audioDevices();
-    console.log(`[Smoke Walk] Detected ${devices.length} audio devices:`, devices.map((d: any) => d.display_name));
+    console.log(
+      `[Smoke Walk] Detected ${devices.length} audio devices:`,
+      devices.map((d: any) => d.display_name)
+    );
     const fakeMics = devices.filter((d: any) => d.id.startsWith('fake:') || d.name.includes('Fake mic'));
     if (fakeMics.length < 2) {
       throw new Error(`Expected 2 fake mics, found ${fakeMics.length}`);
     }
-    console.log('[Smoke Walk] Fake mics confirmed present:', fakeMics.map((d: any) => `${d.id} -> ${d.display_name}`));
+    console.log(
+      '[Smoke Walk] Fake mics confirmed present:',
+      fakeMics.map((d: any) => `${d.id} -> ${d.display_name}`)
+    );
     if (fakeMics[0].display_name !== 'Fake mic' || fakeMics[1].display_name !== 'Fake mic (2)') {
-      throw new Error(`Unexpected duplicate display names: "${fakeMics[0].display_name}", "${fakeMics[1].display_name}"`);
+      throw new Error(
+        `Unexpected duplicate display names: "${fakeMics[0].display_name}", "${fakeMics[1].display_name}"`
+      );
     }
 
     // Configure mics to use fake:1 and fake:2 with stable IDs via registry
@@ -45,7 +53,9 @@ async function runSmokeWalk() {
     const initialAppState = await tools.appState();
     console.log('[Smoke Walk] Active mics on song select:', initialAppState.active_mics);
     if (initialAppState.active_mics && initialAppState.active_mics.length > 0) {
-      throw new Error(`Expected 0 open input streams on song select, got ${JSON.stringify(initialAppState.active_mics)}`);
+      throw new Error(
+        `Expected 0 open input streams on song select, got ${JSON.stringify(initialAppState.active_mics)}`
+      );
     }
 
     // Wait for library songs to load
@@ -58,7 +68,9 @@ async function runSmokeWalk() {
     await tools.evalJs('window.__shell.openTab("library");');
     await tools.waitFor('library screen', async () => (await tools.readScreen(false)).current_screen === 'library');
     const [firstSong] = await tools.library(undefined, 1);
-    await tools.waitFor(`"${firstSong.title}" on screen`, async () => (await tools.readScreen(true)).visible_text?.toLowerCase().includes(firstSong.title.toLowerCase()));
+    await tools.waitFor(`"${firstSong.title}" on screen`, async () =>
+      (await tools.readScreen(true)).visible_text?.toLowerCase().includes(firstSong.title.toLowerCase())
+    );
 
     // 2. Screenshot of song select
     console.log('[Smoke Walk] 2. Capturing song select screenshot...');
@@ -74,7 +86,8 @@ async function runSmokeWalk() {
     console.log('[Smoke Walk] Screen after entering lobby:', screen1.visible_text?.slice(0, 300));
 
     // Two singers on Get Ready: the container seats connected mics; add one through the test handle if needed.
-    const singers = async () => Number(await tools.evalJs('return document.querySelectorAll(".encg-row[data-mic]").length;'));
+    const singers = async () =>
+      Number(await tools.evalJs('return document.querySelectorAll(".encg-row[data-mic]").length;'));
     if ((await singers()) < 2) {
       console.log('[Smoke Walk] Adding a second singer on Get Ready...');
       await tools.evalJs('window.__getReady?.addMic(2, 0);');
@@ -97,9 +110,7 @@ async function runSmokeWalk() {
     console.log('[Smoke Walk] App logs:\n' + recentLogs.lines.map((l: any) => `[${l.level}] ${l.message}`).join('\n'));
 
     // Verify runtime flags
-    const runtimeFlags = await tools.evalJs(
-      'return window.__TAURI_INTERNALS__.invoke("get_runtime_flags");'
-    );
+    const runtimeFlags = await tools.evalJs('return window.__TAURI_INTERNALS__.invoke("get_runtime_flags");');
     console.log('[Smoke Walk] Runtime flags:', runtimeFlags);
     if (!runtimeFlags || !runtimeFlags.muted) {
       throw new Error(`Expected muted runtime flag to be true, got ${JSON.stringify(runtimeFlags)}`);
@@ -112,14 +123,18 @@ async function runSmokeWalk() {
     // Duet: both fake mics must still be open once the lobby has gone
     for (const micNum of ['1', '2']) {
       if (!state.active_mics.includes(micNum) && !state.active_mics.includes(`mic-${micNum}`)) {
-        throw new Error(`Expected mic ${micNum} to be active during duet gameplay, got ${JSON.stringify(state.active_mics)}`);
+        throw new Error(
+          `Expected mic ${micNum} to be active during duet gameplay, got ${JSON.stringify(state.active_mics)}`
+        );
       }
     }
     if (state.playback_state) {
       if (state.playback_state.master_volume !== 0) {
         throw new Error(`Expected master_volume to be 0 in muted mode, got ${state.playback_state.master_volume}`);
       }
-      console.log(`[Smoke Walk] Confirmed master_volume is 0.0 and position is advancing: ${state.playback_state.position_ms}ms`);
+      console.log(
+        `[Smoke Walk] Confirmed master_volume is 0.0 and position is advancing: ${state.playback_state.position_ms}ms`
+      );
     }
 
     // 5. Let fake mic stream pitch for 2 seconds (replaces injectPitch)
@@ -133,9 +148,16 @@ async function runSmokeWalk() {
 
     // 7. End the song from the pause menu (B there resumes): Results, with every mic stream closed
     console.log('[Smoke Walk] 7. Ending the song from the pause menu...');
-    await tools.waitFor('pause menu', async () => Boolean(await tools.evalJs('return !!document.querySelector(".encs-pause");')));
-    await tools.evalJs('[...document.querySelectorAll(".encs-pause-item")].find((b) => b.textContent.trim() === "End song")?.click();');
-    await tools.waitFor('leaving the sing screen', async () => (await tools.readScreen(false)).current_screen !== 'sing');
+    await tools.waitFor('pause menu', async () =>
+      Boolean(await tools.evalJs('return !!document.querySelector(".encs-pause");'))
+    );
+    await tools.evalJs(
+      '[...document.querySelectorAll(".encs-pause-item")].find((b) => b.textContent.trim() === "End song")?.click();'
+    );
+    await tools.waitFor(
+      'leaving the sing screen',
+      async () => (await tools.readScreen(false)).current_screen !== 'sing'
+    );
 
     // Verify 0 open input streams on results/exit
     const exitAppState = await tools.appState();
@@ -149,7 +171,11 @@ async function runSmokeWalk() {
     const allLogs = tools.getLogs({ level: 'info' });
     console.log(`[Smoke Walk] Total log lines: ${allLogs.lines.length}`);
     for (const line of allLogs.lines) {
-      if (line.message.toLowerCase().includes('mic') || line.message.toLowerCase().includes('track') || line.message.toLowerCase().includes('fake')) {
+      if (
+        line.message.toLowerCase().includes('mic') ||
+        line.message.toLowerCase().includes('track') ||
+        line.message.toLowerCase().includes('fake')
+      ) {
         console.log(`  [${line.source}] ${line.message}`);
       }
     }

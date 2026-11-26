@@ -45,16 +45,14 @@ export function computeFittedVideoGeometry(
 
   if (isPillarbox) {
     // Empty space at left/right: fade edges over 28px horizontally into the soft blur
-    const grad =
-      'linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent)';
+    const grad = 'linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent)';
     maskStyle = {
       WebkitMaskImage: grad,
       maskImage: grad,
     };
   } else if (isLetterbox) {
     // Empty space at top/bottom: fade edges over 28px vertically into the soft blur
-    const grad =
-      'linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent)';
+    const grad = 'linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent)';
     maskStyle = {
       WebkitMaskImage: grad,
       maskImage: grad,
@@ -92,9 +90,7 @@ export function fadeVideoEdges(ctx: CanvasRenderingContext2D, geo: FittedVideoGe
   const horizontal = geo.isPillarbox;
   const len = horizontal ? geo.w : geo.h;
   if (len <= fade * 2) return;
-  const g = horizontal
-    ? ctx.createLinearGradient(0, 0, geo.w, 0)
-    : ctx.createLinearGradient(0, 0, 0, geo.h);
+  const g = horizontal ? ctx.createLinearGradient(0, 0, geo.w, 0) : ctx.createLinearGradient(0, 0, 0, geo.h);
   g.addColorStop(0, 'rgba(0,0,0,0)');
   g.addColorStop(fade / len, 'rgba(0,0,0,1)');
   g.addColorStop(1 - fade / len, 'rgba(0,0,0,1)');
@@ -176,8 +172,7 @@ export function detectFrameBars(data: Uint8ClampedArray, w: number, h: number): 
  */
 export function mergeFrameBars(known: FrameBars, seen: FrameBars | null): FrameBars {
   if (!seen) return known;
-  const min = (a: number | null, b: number | null) =>
-    a === null ? b : b === null ? a : Math.min(a, b);
+  const min = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : Math.min(a, b));
   return { y: min(known.y, seen.y), x: min(known.x, seen.x) };
 }
 

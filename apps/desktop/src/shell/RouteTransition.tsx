@@ -92,7 +92,9 @@ export function RouteTransition({ route, reduceMotion, render }: RouteTransition
       {move ? (
         <div key={move.id} className={`enc-leaving ${move.back ? 'is-back' : 'is-forward'}`} aria-hidden="true">
           <Inert>
-            <RoutePhaseContext.Provider value={move.back ? undefined : 'out'}>{render(move.from)}</RoutePhaseContext.Provider>
+            <RoutePhaseContext.Provider value={move.back ? undefined : 'out'}>
+              {render(move.from)}
+            </RoutePhaseContext.Provider>
           </Inert>
         </div>
       ) : null}

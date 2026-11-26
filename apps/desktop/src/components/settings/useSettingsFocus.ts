@@ -475,7 +475,19 @@ export function useSettingsFocus({
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedSection, currentRowIndex, currentRows, settings, onSave, activeMicNumber, configuredMics, onMicColor, onMicGain, onMicLatency, singers]
+    [
+      selectedSection,
+      currentRowIndex,
+      currentRows,
+      settings,
+      onSave,
+      activeMicNumber,
+      configuredMics,
+      onMicColor,
+      onMicGain,
+      onMicLatency,
+      singers,
+    ]
   );
 
   // Determine if the currently focused row is a value row (has edit mode)
@@ -901,15 +913,32 @@ export function useSettingsFocus({
       label: zone === 'nav' ? 'Library' : activeMicNumber !== null ? 'Mics' : 'Back',
     });
     return list;
-  }, [adjusting, zone, isCurrentRowValue, selectedSection, currentRowIndex, currentRows, settings, activeMicNumber, onPlugins, plugins]);
+  }, [
+    adjusting,
+    zone,
+    isCurrentRowValue,
+    selectedSection,
+    currentRowIndex,
+    currentRows,
+    settings,
+    activeMicNumber,
+    onPlugins,
+    plugins,
+  ]);
 
   const activeRow = currentRows[currentRowIndex];
   const sectionHelp =
     selectedSection === 1 && hasVocalSplitting
       ? 'How loud the music, the singers and the menu sounds are, and vocal splitting.'
       : SECTIONS[selectedSection].help;
-  const helpTitle = zone === 'nav' || !activeRow ? SECTIONS[selectedSection].label : onPlugins && plugins?.helpTitle ? plugins.helpTitle : activeRow.label;
-  const helpText = zone === 'nav' || !activeRow ? sectionHelp : onPlugins && plugins?.helpText ? plugins.helpText : activeRow.help;
+  const helpTitle =
+    zone === 'nav' || !activeRow
+      ? SECTIONS[selectedSection].label
+      : onPlugins && plugins?.helpTitle
+        ? plugins.helpTitle
+        : activeRow.label;
+  const helpText =
+    zone === 'nav' || !activeRow ? sectionHelp : onPlugins && plugins?.helpText ? plugins.helpText : activeRow.help;
 
   return {
     selectedSection,

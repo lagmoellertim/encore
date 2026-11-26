@@ -142,7 +142,13 @@ export function SingPause({
         title: isBack ? `Mic ${mic} is back` : `Mic ${mic} disconnected`,
         subtitle: isBack ? `Scoring continues on Mic ${mic}.` : 'Plug it back in or continue without it.',
         items: [
-          { kind: 'action', id: 'continue', label: isBack ? 'Continue' : `Continue without Mic ${mic}`, primary: true, onPick: resume },
+          {
+            kind: 'action',
+            id: 'continue',
+            label: isBack ? 'Continue' : `Continue without Mic ${mic}`,
+            primary: true,
+            onPick: resume,
+          },
           { kind: 'action', id: 'end', label: 'End song', onPick: onEndSong },
         ],
       };
@@ -258,9 +264,7 @@ export function SingPause({
       ];
     }
     const confirmLabel =
-      mode === 'autoMic' || mode === 'autoOut'
-        ? currentItem?.primary ? 'Continue' : 'Select'
-        : 'Select';
+      mode === 'autoMic' || mode === 'autoOut' ? (currentItem?.primary ? 'Continue' : 'Select') : 'Select';
     if (mode === 'autoMic' || mode === 'autoOut') {
       return [{ action: 'confirm', label: confirmLabel, main: true }];
     }
@@ -271,7 +275,13 @@ export function SingPause({
   }, [adjusting, currentItem, mode]);
 
   return (
-    <div className="encs-pause" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.target === e.currentTarget && back()}>
+    <div
+      className="encs-pause"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(e) => e.target === e.currentTarget && back()}
+    >
       <div className="encs-pause-menu">
         <header>
           <h2>{title}</h2>

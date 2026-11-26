@@ -20,7 +20,10 @@ assert.strictEqual(run(INITIAL_SHELL_STATE, tab('library'), { type: 'BACK' }).ro
 assert.strictEqual(run(INITIAL_SHELL_STATE, tab('settings'), { type: 'BACK' }).route.screen, 'main-menu');
 
 // Back on Get songs still goes to the Library.
-assert.strictEqual(run(INITIAL_SHELL_STATE, tab('library'), tab('get-songs'), { type: 'BACK' }).route.screen, 'library');
+assert.strictEqual(
+  run(INITIAL_SHELL_STATE, tab('library'), tab('get-songs'), { type: 'BACK' }).route.screen,
+  'library'
+);
 
 // Back pops an open overlay before it leaves the Library.
 const searching = run(INITIAL_SHELL_STATE, tab('library'), { type: 'PUSH_OVERLAY', overlay: 'search' });

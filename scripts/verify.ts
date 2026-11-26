@@ -99,7 +99,11 @@ function checkAudioEngineGuard(): void {
 }
 
 /** Runs a command with its output buffered, so parallel runs don't interleave; prints it when done. */
-function runBuffered(name: string, args: string[], env: NodeJS.ProcessEnv): Promise<{ name: string; ok: boolean; ms: number }> {
+function runBuffered(
+  name: string,
+  args: string[],
+  env: NodeJS.ProcessEnv
+): Promise<{ name: string; ok: boolean; ms: number }> {
   const start = Date.now();
   return new Promise((resolve) => {
     const child = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -156,7 +160,9 @@ async function main() {
   const afterOpenrpc = fs.existsSync(openrpcPath) ? fs.readFileSync(openrpcPath, 'utf8') : '';
   if (beforeOpenrpc !== afterOpenrpc) {
     fs.writeFileSync(openrpcPath, beforeOpenrpc);
-    throw new Error('sdk/plugin-protocol.openrpc.json is stale. Run cargo run --bin export_plugin_protocol or pnpm plugin-protocol.');
+    throw new Error(
+      'sdk/plugin-protocol.openrpc.json is stale. Run cargo run --bin export_plugin_protocol or pnpm plugin-protocol.'
+    );
   }
 
   console.log('===> [2/4] Building Desktop App (TypeScript + Vite) & Checking Leaks...');
@@ -179,7 +185,20 @@ async function main() {
   console.log('===> [4/4] Running Dev Harness suites and native WebDriver test in parallel...');
   const stageEnv: NodeJS.ProcessEnv = { ...env, ENCORE_SKIP_BUILD: '1' };
   const runs = [
-    ...['test-input-router', 'test-focus-manager', 'test-shell', 'test-mic-registry', 'test-library-mouse', 'test-screen-rules', 'smokewalk', 'test-score', 'test-plugins', 'test-plugins-ui', 'test-get-songs', 'test-stems'].map((suite) =>
+    ...[
+      'test-input-router',
+      'test-focus-manager',
+      'test-shell',
+      'test-mic-registry',
+      'test-library-mouse',
+      'test-screen-rules',
+      'smokewalk',
+      'test-score',
+      'test-plugins',
+      'test-plugins-ui',
+      'test-get-songs',
+      'test-stems',
+    ].map((suite) =>
       runBuffered(suite, [`tools/dev-harness/${suite}.ts`], { ...stageEnv, ENCORE_HARNESS_INSTANCE: suite })
     ),
     runBuffered('native e2e', ['scripts/test-tauri-ui.ts'], stageEnv),

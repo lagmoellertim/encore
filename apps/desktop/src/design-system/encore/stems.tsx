@@ -25,10 +25,22 @@ export interface FitInfo {
 
 /** How a measured speed (× real time) maps to a word and four-step meter. */
 export function stemFit(speed: number): FitInfo {
-  if (speed >= 1.3) return { level: 'fast', steps: 4, word: 'Runs great', meaning: 'keeps up while you sing, with room to spare' };
+  if (speed >= 1.3)
+    return { level: 'fast', steps: 4, word: 'Runs great', meaning: 'keeps up while you sing, with room to spare' };
   if (speed >= 1.0) return { level: 'ok', steps: 3, word: 'Runs well', meaning: 'usually keeps up while you sing' };
-  if (speed >= 0.5) return { level: 'slow', steps: 2, word: 'Ahead of time only', meaning: 'too slow to split while you sing, fine ahead of time' };
-  return { level: 'very-slow', steps: 1, word: 'Struggles here', meaning: 'splits ahead of time, but very slowly; a lighter model is much faster here' };
+  if (speed >= 0.5)
+    return {
+      level: 'slow',
+      steps: 2,
+      word: 'Ahead of time only',
+      meaning: 'too slow to split while you sing, fine ahead of time',
+    };
+  return {
+    level: 'very-slow',
+    steps: 1,
+    word: 'Struggles here',
+    meaning: 'splits ahead of time, but very slowly; a lighter model is much faster here',
+  };
 }
 
 const sentence = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -128,12 +140,7 @@ export interface SuggestionDialogProps {
 }
 
 /** Two-way suggestion dialog on an Overlay: title, optional rating line, lines, suggested changes, optional notice, two buttons. */
-export function SuggestionDialog({
-  title,
-  scope = 'suggestion-dialog',
-  onSecondary,
-  ...rest
-}: SuggestionDialogProps) {
+export function SuggestionDialog({ title, scope = 'suggestion-dialog', onSecondary, ...rest }: SuggestionDialogProps) {
   return (
     <Overlay title={title} scope={scope} onClose={onSecondary}>
       <SuggestionDialogInner title={title} scope={scope} onSecondary={onSecondary} {...rest} />
@@ -163,12 +170,17 @@ function SuggestionDialogInner({
       if (dir === 'left' || dir === 'up') setOn('primary');
       else if (dir === 'right' || dir === 'down') setOn('secondary');
     },
-    { scope },
+    { scope }
   );
   useAction('confirm', () => (on === 'primary' ? onPrimary() : onSecondary()), { scope });
 
   const ratingSpeed = typeof rating === 'number' ? rating : rating?.speed;
-  const ratingNote = typeof rating === 'number' ? sentence(stemFit(rating).meaning) : rating ? (rating.note ?? sentence(stemFit(rating.speed).meaning)) : undefined;
+  const ratingNote =
+    typeof rating === 'number'
+      ? sentence(stemFit(rating).meaning)
+      : rating
+        ? (rating.note ?? sentence(stemFit(rating.speed).meaning))
+        : undefined;
 
   return (
     <div className={cx('enck-dialog enck-suggestion', className)}>
@@ -211,7 +223,12 @@ function SuggestionDialogInner({
         <Button variant="primary" focused={on === 'primary'} onClick={onPrimary} onMouseEnter={() => setOn('primary')}>
           {primaryLabel}
         </Button>
-        <Button variant="secondary" focused={on === 'secondary'} onClick={onSecondary} onMouseEnter={() => setOn('secondary')}>
+        <Button
+          variant="secondary"
+          focused={on === 'secondary'}
+          onClick={onSecondary}
+          onMouseEnter={() => setOn('secondary')}
+        >
           {secondaryLabel}
         </Button>
       </div>
@@ -232,13 +249,21 @@ export interface TimePillProps {
 export function TimePill({ time, pending, ariaLabel, className }: TimePillProps) {
   if (pending) {
     return (
-      <span className={cx('enck-time-pill', 'is-pending', className)} role="status" aria-label={ariaLabel ?? 'Almost ready'}>
+      <span
+        className={cx('enck-time-pill', 'is-pending', className)}
+        role="status"
+        aria-label={ariaLabel ?? 'Almost ready'}
+      >
         <span className="enck-time-pill-spin" aria-hidden="true" />
       </span>
     );
   }
   return (
-    <span className={cx('enck-time-pill', className)} role="timer" aria-label={ariaLabel ?? (typeof time === 'string' ? time : undefined)}>
+    <span
+      className={cx('enck-time-pill', className)}
+      role="timer"
+      aria-label={ariaLabel ?? (typeof time === 'string' ? time : undefined)}
+    >
       <Icon name="hourglass" size={20} />
       {time}
     </span>

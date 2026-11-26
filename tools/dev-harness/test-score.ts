@@ -166,7 +166,9 @@ E
     // 8. Assert result_get returns a valid session result with expected score
     console.log('[Score Test] 8. Asserting result_get and score details...');
     const resultId = await tools.waitFor('resultId attribute', async () => {
-      const id = await tools.evalJs("return document.querySelector('[data-result-id]')?.getAttribute('data-result-id');");
+      const id = await tools.evalJs(
+        "return document.querySelector('[data-result-id]')?.getAttribute('data-result-id');"
+      );
       return id || false;
     });
     console.log(`[Score Test] Result ID: ${resultId}`);
@@ -182,7 +184,9 @@ E
 
     const slot0 = result.slots[0];
     const score = slot0.stats.score;
-    console.log(`[Score Test] Slot 0 Score: ${score}, Accuracy: ${slot0.stats.accuracy}%, Combo: ${slot0.stats.max_combo}`);
+    console.log(
+      `[Score Test] Slot 0 Score: ${score}, Accuracy: ${slot0.stats.accuracy}%, Combo: ${slot0.stats.max_combo}`
+    );
 
     if (score < 7000) {
       throw new Error(`Expected score >= 7000 for synthesized_test.wav fixture, got ${score}`);
@@ -267,7 +271,9 @@ E
     await tools.settle();
 
     const settingsScreenText = (await tools.readScreen(true)).visible_text || '';
-    console.log(`[Score Test Phase 2] Settings Audio screen contains Singers and 50%: ${settingsScreenText.includes('Singers') && settingsScreenText.includes('50%')}`);
+    console.log(
+      `[Score Test Phase 2] Settings Audio screen contains Singers and 50%: ${settingsScreenText.includes('Singers') && settingsScreenText.includes('50%')}`
+    );
     if (!settingsScreenText.includes('Singers') || !settingsScreenText.includes('50%')) {
       throw new Error(`Expected Settings › Audio to show Singers at 50%, got: ${settingsScreenText}`);
     }
@@ -301,7 +307,10 @@ E
 
     console.log('[Score Test Phase 2] Entering lobby...');
     await tools.pressPad({ button: 'south', delay_ms: 100 });
-    await tools.waitFor('get-ready screen (phase 2)', async () => (await tools.readScreen(false)).current_screen === 'get-ready');
+    await tools.waitFor(
+      'get-ready screen (phase 2)',
+      async () => (await tools.readScreen(false)).current_screen === 'get-ready'
+    );
 
     console.log('[Score Test Phase 2] Starting song from lobby...');
     await tools.pressPad({ button: 'menu', delay_ms: 0 });
@@ -324,7 +333,9 @@ E
     console.log('[Score Test Phase 2] Successfully arrived at results screen!');
 
     const resultId2 = await tools.waitFor('resultId attribute (phase 2)', async () => {
-      const id = await tools.evalJs("return document.querySelector('[data-result-id]')?.getAttribute('data-result-id');");
+      const id = await tools.evalJs(
+        "return document.querySelector('[data-result-id]')?.getAttribute('data-result-id');"
+      );
       return id || false;
     });
 
@@ -341,14 +352,20 @@ E
     const notesHit = slot0_phase2.stats.notes_hit;
     const roomScore = slot0_phase2.stats.score;
     console.log(`[Score Test Phase 2] Simulated room nobody singing: notes_hit=${notesHit}, score=${roomScore}`);
-    console.log(`[Score Test Phase 2] Measurement: baseline with no cleanup was 2 notes hit, score 9640 (Superstar); current is ${notesHit} notes hit, score ${roomScore}.`);
+    console.log(
+      `[Score Test Phase 2] Measurement: baseline with no cleanup was 2 notes hit, score 9640 (Superstar); current is ${notesHit} notes hit, score ${roomScore}.`
+    );
 
     if (notesHit > 0) {
-      throw new Error(`Expected notes_hit === 0 when nobody singing in simulated room, got ${notesHit} (score ${roomScore})`);
+      throw new Error(
+        `Expected notes_hit === 0 when nobody singing in simulated room, got ${notesHit} (score ${roomScore})`
+      );
     }
 
     await tools.appStop();
-    console.log('===> [Score E2E Test] Both Phase 1 (sung fixture) and Phase 2 (simulated room nobody singing) PASSED cleanly!');
+    console.log(
+      '===> [Score E2E Test] Both Phase 1 (sung fixture) and Phase 2 (simulated room nobody singing) PASSED cleanly!'
+    );
   } catch (err: any) {
     console.error('===> [Score E2E Test] FAILED:', err);
     try {

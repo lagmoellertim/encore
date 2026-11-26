@@ -5,13 +5,7 @@ import { Toasts } from './Toasts';
 import { useAction } from '../input';
 
 export function Shell() {
-  const {
-    route,
-    topOverlay,
-    toasts,
-    removeToast,
-    back,
-  } = useShell();
+  const { route, topOverlay, toasts, removeToast, back } = useShell();
 
   // Root Back action handler
   useAction('back', () => {

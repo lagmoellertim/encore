@@ -101,8 +101,7 @@ function boxBlur(
       dst[base + k * step] = sum * inv;
       const add = k + r + 1;
       const drop = k - r;
-      sum +=
-        src[base + (add > last ? last : add) * step] - src[base + (drop < 0 ? 0 : drop) * step];
+      sum += src[base + (add > last ? last : add) * step] - src[base + (drop < 0 ? 0 : drop) * step];
     }
   }
 }
@@ -125,4 +124,3 @@ export function drawSoftBlurStill(
   softBlurPixels(img.data, 160, 90);
   shownCtx.putImageData(img, 0, 0);
 }
-

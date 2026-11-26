@@ -46,20 +46,15 @@ export function useAudioPreview(
   const [progress, setProgress] = useState(0);
 
   // Parse track parameters whether passed as string or object
-  const trackInfo: AudioPreviewTrackInfo | null =
-    typeof target === 'string'
-      ? { audioPath: target }
-      : target ?? null;
+  const trackInfo: AudioPreviewTrackInfo | null = typeof target === 'string' ? { audioPath: target } : (target ?? null);
 
   const durationMs = trackInfo?.durationMs || 0;
   const brokenReason = trackInfo?.brokenReason;
   const targetAudio = trackInfo?.previewAudioPath || trackInfo?.audioPath;
   const targetVocals = trackInfo?.previewAudioPath ? undefined : trackInfo?.vocalsPath;
 
-  const defaultStartMs =
-    trackInfo?.startMs ?? (durationMs > 0 ? durationMs * 0.3 : 0);
-  const defaultProgress =
-    durationMs > 0 ? Math.max(0, Math.min(1, defaultStartMs / durationMs)) : 0.3;
+  const defaultStartMs = trackInfo?.startMs ?? (durationMs > 0 ? durationMs * 0.3 : 0);
+  const defaultProgress = durationMs > 0 ? Math.max(0, Math.min(1, defaultStartMs / durationMs)) : 0.3;
   const trackKey = targetAudio ? `${targetAudio}|${targetVocals ?? ''}|${defaultStartMs}` : null;
 
   const cancelPending = useCallback(() => {

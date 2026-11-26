@@ -44,7 +44,9 @@ async function runFocusManagerTests() {
     // Wait for initial auto-focus
     await new Promise((r) => setTimeout(r, 300));
     screen = await tools.readScreen(true);
-    console.log(`[Focus Manager Test] Initial focused element: id="${screen.focused_element?.id}", focus_id="${screen.focused_element?.focus_id}"`);
+    console.log(
+      `[Focus Manager Test] Initial focused element: id="${screen.focused_element?.id}", focus_id="${screen.focused_element?.focus_id}"`
+    );
 
     const debug = await tools.evalJs(`
       const fm = window.__focusManager;
@@ -156,12 +158,18 @@ async function runFocusManagerTests() {
         windowScrollY: window.scrollY,
       };
     `);
-    console.log(`[Focus Manager Test] Grid transform: "${scrollInfo.transform}", window.scrollY: ${scrollInfo.windowScrollY}`);
+    console.log(
+      `[Focus Manager Test] Grid transform: "${scrollInfo.transform}", window.scrollY: ${scrollInfo.windowScrollY}`
+    );
     if (!scrollInfo.transform.includes('translate3d')) {
-      throw new Error(`Scrolling contract failed: expected translate3d transform on track, got "${scrollInfo.transform}"`);
+      throw new Error(
+        `Scrolling contract failed: expected translate3d transform on track, got "${scrollInfo.transform}"`
+      );
     }
     if (scrollInfo.windowScrollY !== 0) {
-      throw new Error(`Scrolling contract failed: window.scrollY is ${scrollInfo.windowScrollY} (scrollIntoView was used!)`);
+      throw new Error(
+        `Scrolling contract failed: window.scrollY is ${scrollInfo.windowScrollY} (scrollIntoView was used!)`
+      );
     }
 
     // 3. Test Looping Picker Wrapping (Rule 2: wraps ONLY in looping lists)
@@ -225,7 +233,9 @@ async function runFocusManagerTests() {
     const decreasedVol = await tools.evalJs(`
       return document.querySelector('[data-volume]').getAttribute('data-volume');
     `);
-    console.log(`[Focus Manager Test] After ArrowLeft: vol=${decreasedVol}, focused=${screen.focused_element?.focus_id}`);
+    console.log(
+      `[Focus Manager Test] After ArrowLeft: vol=${decreasedVol}, focused=${screen.focused_element?.focus_id}`
+    );
     if (Number(decreasedVol) >= Number(initVol)) {
       throw new Error(`Volume did not decrease on ArrowLeft: was ${initVol}, now ${decreasedVol}`);
     }
@@ -239,7 +249,9 @@ async function runFocusManagerTests() {
     const increasedVol = await tools.evalJs(`
       return document.querySelector('[data-volume]').getAttribute('data-volume');
     `);
-    console.log(`[Focus Manager Test] After ArrowRight: vol=${increasedVol}, focused=${screen.focused_element?.focus_id}`);
+    console.log(
+      `[Focus Manager Test] After ArrowRight: vol=${increasedVol}, focused=${screen.focused_element?.focus_id}`
+    );
     if (Number(increasedVol) <= Number(decreasedVol)) {
       throw new Error(`Volume did not increase on ArrowRight: was ${decreasedVol}, now ${increasedVol}`);
     }
@@ -270,8 +282,14 @@ async function runFocusManagerTests() {
     console.log(`[Focus Manager Test] After deleting list-item-1, focus is on: ${screen.focused_element?.focus_id}`);
 
     // Must be either list-item-0 or list-item-2 (nearest neighbor!)
-    if (screen.focused_element?.focus_id !== 'list-item-0' && screen.focused_element?.focus_id !== 'list-item-1' && screen.focused_element?.focus_id !== 'list-item-2') {
-      throw new Error(`Rule 5 violation: focus was lost after deleting item! focused=${screen.focused_element?.focus_id}`);
+    if (
+      screen.focused_element?.focus_id !== 'list-item-0' &&
+      screen.focused_element?.focus_id !== 'list-item-1' &&
+      screen.focused_element?.focus_id !== 'list-item-2'
+    ) {
+      throw new Error(
+        `Rule 5 violation: focus was lost after deleting item! focused=${screen.focused_element?.focus_id}`
+      );
     }
 
     // Delete remaining list items until empty
@@ -286,7 +304,9 @@ async function runFocusManagerTests() {
     console.log(`[Focus Manager Test] After deleting all list items, focus is on: ${screen.focused_element?.focus_id}`);
     // Should fall back to primary action (btn-reset-list)
     if (screen.focused_element?.focus_id !== 'btn-reset-list') {
-      throw new Error(`Rule 5 violation: expected focus on primary action btn-reset-list, got ${screen.focused_element?.focus_id}`);
+      throw new Error(
+        `Rule 5 violation: expected focus on primary action btn-reset-list, got ${screen.focused_element?.focus_id}`
+      );
     }
 
     // 6. Test Modal Overlay (Rule 1: Overlays take focus and return it)
@@ -319,7 +339,9 @@ async function runFocusManagerTests() {
     screen = await tools.readScreen(false);
     console.log(`[Focus Manager Test] After closing overlay, focus returned to: ${screen.focused_element?.focus_id}`);
     if (screen.focused_element?.focus_id !== 'btn-open-overlay') {
-      throw new Error(`Rule 1 violation: focus did not return to btn-open-overlay, got ${screen.focused_element?.focus_id}`);
+      throw new Error(
+        `Rule 1 violation: focus did not return to btn-open-overlay, got ${screen.focused_element?.focus_id}`
+      );
     }
 
     // Esc closes the design-system Overlay and focus returns too
@@ -327,12 +349,16 @@ async function runFocusManagerTests() {
       window.__focusManager.setFocus('btn-open-overlay');
       document.querySelector('[data-focus-id="btn-open-overlay"]').click();
     `);
-    await tools.waitFor('overlay taking focus', async () => (await tools.readScreen(false)).focused_element?.focus_id?.startsWith('overlay-'));
+    await tools.waitFor('overlay taking focus', async () =>
+      (await tools.readScreen(false)).focused_element?.focus_id?.startsWith('overlay-')
+    );
     await tools.press({ keys: ['Escape'], delay_ms: 200 });
     screen = await tools.readScreen(false);
     console.log(`[Focus Manager Test] After Esc on overlay, focus returned to: ${screen.focused_element?.focus_id}`);
     if (screen.focused_element?.focus_id !== 'btn-open-overlay') {
-      throw new Error(`Rule 1 violation: Esc did not return focus to btn-open-overlay, got ${screen.focused_element?.focus_id}`);
+      throw new Error(
+        `Rule 1 violation: Esc did not return focus to btn-open-overlay, got ${screen.focused_element?.focus_id}`
+      );
     }
 
     // 7. Test Mouse Hover (Rule 6)

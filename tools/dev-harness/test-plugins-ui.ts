@@ -11,10 +11,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as tools from './tools.ts';
 
-const text = (sel: string) => `return [...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => e.textContent.trim());`;
+const text = (sel: string) =>
+  `return [...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => e.textContent.trim());`;
 
 async function focusedTitle(): Promise<string> {
-  return (await tools.evalJs(`return document.querySelector('[data-screen="settings"] .enck-row.is-focus .enck-row-title')?.textContent ?? '';`)) as string;
+  return (await tools.evalJs(
+    `return document.querySelector('[data-screen="settings"] .enck-row.is-focus .enck-row-title')?.textContent ?? '';`
+  )) as string;
 }
 
 async function keys(...k: string[]) {
@@ -36,7 +39,9 @@ async function main() {
     if (at < 0 || nav[at + 1] !== 'About' || nav[at - 1] !== 'Library') {
       throw new Error(`Expected Plugins between Library and About, got ${JSON.stringify(nav)}`);
     }
-    await tools.evalJs(`[...document.querySelectorAll('[data-screen="settings"] .enck-nav-item')].find((e) => e.textContent.trim() === 'Plugins').click();`);
+    await tools.evalJs(
+      `[...document.querySelectorAll('[data-screen="settings"] .enck-nav-item')].find((e) => e.textContent.trim() === 'Plugins').click();`
+    );
     await tools.settle(200);
     await keys('Enter');
 
@@ -47,14 +52,17 @@ async function main() {
       }));
     `)) as { title: string; chip: string }[];
     const echo = rows.find((r) => r.title === 'Echo');
-    if (!echo || echo.chip !== 'On') throw new Error(`Expected the Echo row with an On chip, got ${JSON.stringify(rows)}`);
+    if (!echo || echo.chip !== 'On')
+      throw new Error(`Expected the Echo row with an On chip, got ${JSON.stringify(rows)}`);
     if (!rows.some((r) => r.title === 'Install plugin')) throw new Error('Expected the Install plugin row');
     console.log('  ✓ Echo listed with an On chip, and Install plugin');
 
     console.log('[Plugins UI] 3. Opening the echo page with Enter...');
     if ((await focusedTitle()) !== 'Echo') throw new Error(`Expected focus on Echo, got "${await focusedTitle()}"`);
     await keys('Enter');
-    const head = (await tools.evalJs(`return document.querySelector('.enck-plugin-head h2')?.textContent ?? '';`)) as string;
+    const head = (await tools.evalJs(
+      `return document.querySelector('.enck-plugin-head h2')?.textContent ?? '';`
+    )) as string;
     if (head !== 'Echo') throw new Error(`Expected the Echo page, got "${head}"`);
     console.log('  ✓ The page opened');
 
@@ -71,16 +79,23 @@ async function main() {
     await keys('ArrowRight', 'Enter'); // the Metrics chip on
     await tools.settle(400);
 
-    const values = (await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('plugins_options_get', { id: 'echo' });`)) as Record<string, unknown>;
+    const values = (await tools.evalJs(
+      `return await window.__TAURI_INTERNALS__.invoke('plugins_options_get', { id: 'echo' });`
+    )) as Record<string, unknown>;
     const features = Array.isArray(values.features) ? [...(values.features as string[])].sort() : values.features;
-    if (values.enabled !== false || values.format !== 'text' || JSON.stringify(features) !== JSON.stringify(['logging', 'metrics'])) {
+    if (
+      values.enabled !== false ||
+      values.format !== 'text' ||
+      JSON.stringify(features) !== JSON.stringify(['logging', 'metrics'])
+    ) {
       throw new Error(`Options not saved as changed: ${JSON.stringify(values)}`);
     }
     console.log(`  ✓ Saved at once: ${JSON.stringify({ enabled: values.enabled, format: values.format, features })}`);
 
     console.log('[Plugins UI] 5. Back returns to the list, on Echo...');
     await keys('Escape');
-    if ((await focusedTitle()) !== 'Echo') throw new Error(`Expected focus back on Echo, got "${await focusedTitle()}"`);
+    if ((await focusedTitle()) !== 'Echo')
+      throw new Error(`Expected focus back on Echo, got "${await focusedTitle()}"`);
     console.log('  ✓ Back on the Echo row');
 
     console.log('[Plugins UI] 6. Testing Pad with readiness progress...');
@@ -243,11 +258,13 @@ async function main() {
     let firstRowTitle = (await tools.evalJs(`
       return document.querySelector('[data-screen="settings"] .enck-row.is-focus .enck-row-title')?.textContent.trim() ?? '';
     `)) as string;
-    if (firstRowTitle !== 'Try again') throw new Error(`Expected first focused row to be "Try again", got "${firstRowTitle}"`);
+    if (firstRowTitle !== 'Try again')
+      throw new Error(`Expected first focused row to be "Try again", got "${firstRowTitle}"`);
     let retryHelpText = (await tools.evalJs(`
       return document.querySelector('[data-screen="settings"] .enck-help-body')?.textContent.trim() ?? '';
     `)) as string;
-    if (retryHelpText !== 'Try again asks it once more.') throw new Error(`Expected "Try again asks it once more.", got "${retryHelpText}"`);
+    if (retryHelpText !== 'Try again asks it once more.')
+      throw new Error(`Expected "Try again asks it once more.", got "${retryHelpText}"`);
     console.log('  ✓ "Try again" is the first row and focused with retry help text');
 
     // Press A on Try again

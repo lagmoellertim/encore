@@ -23,12 +23,7 @@ export function displayLine(lyrics: string[]): string[] {
   for (const lyric of lyrics) {
     let text = displaySyllable(lyric);
     const heldOnly = lyric.includes('~') && text.trim() === '';
-    if (
-      afterHold &&
-      !lyric.startsWith('~') &&
-      /^\p{Lu}/u.test(text) &&
-      /\p{L}/u.test(prevChar)
-    ) {
+    if (afterHold && !lyric.startsWith('~') && /^\p{Lu}/u.test(text) && /\p{L}/u.test(prevChar)) {
       text = ' ' + text;
     }
     if (heldOnly) {

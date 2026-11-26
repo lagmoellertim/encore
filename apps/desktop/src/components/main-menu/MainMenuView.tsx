@@ -66,7 +66,11 @@ function CoverWall({ covers, still }: { covers: string[]; still: boolean }) {
         {Array.from({ length: WALL_COLUMNS }, (_, col) => {
           const tiles = Array.from({ length: WALL_ROWS }, (_, row) => usable[(col * WALL_ROWS + row) % usable.length]);
           return (
-            <div key={col} className={cx('enm-col', col % 2 ? 'is-down' : 'is-up')} style={{ animationDuration: `${110 + col * 9}s`, animationDelay: `${-elapsed}s` }}>
+            <div
+              key={col}
+              className={cx('enm-col', col % 2 ? 'is-down' : 'is-up')}
+              style={{ animationDuration: `${110 + col * 9}s`, animationDelay: `${-elapsed}s` }}
+            >
               {[...tiles, ...tiles, ...tiles].map((src, i) => (
                 <img
                   key={i}
@@ -85,11 +89,25 @@ function CoverWall({ covers, still }: { covers: string[]; still: boolean }) {
   );
 }
 
-export function MainMenuView({ covers, appVersion, emptyLibrary, initialFocus, still, phase, onFocusChange, onSing, onSettings, onQuit }: MainMenuViewProps) {
+export function MainMenuView({
+  covers,
+  appVersion,
+  emptyLibrary,
+  initialFocus,
+  still,
+  phase,
+  onFocusChange,
+  onSing,
+  onSettings,
+  onQuit,
+}: MainMenuViewProps) {
   const scope = 'main-menu';
   const [at, setAt] = useState(() => {
     const start = initialFocus ?? (emptyLibrary ? 'settings' : 'sing');
-    return Math.max(0, ENTRIES.findIndex((e) => e.id === start));
+    return Math.max(
+      0,
+      ENTRIES.findIndex((e) => e.id === start)
+    );
   });
 
   const focusAt = (i: number) => {

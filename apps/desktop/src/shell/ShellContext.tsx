@@ -20,13 +20,7 @@ import type {
   ResultsData,
 } from './types';
 import { shellReducer, INITIAL_SHELL_STATE } from './stateMachine';
-import type {
-  Song,
-  SongSummary,
-  MicConfig,
-  Mic,
-  MicStatus,
-} from '../types';
+import type { Song, SongSummary, MicConfig, Mic, MicStatus } from '../types';
 import {
   fetchSongLibrary,
   micsList,
@@ -41,8 +35,24 @@ import { events } from '../ipc/bindings';
 import { micHex, meterLevel, MIC_COLORS, type MicColor } from '../design-system/lib';
 
 const DEFAULT_MICS: MicConfig[] = [
-  { id: 'mic-1', name: 'Microphone 1', deviceId: '', deviceName: 'Default Interface', channel: 1, color: '#06B6D4', gain: 2.5 },
-  { id: 'mic-2', name: 'Microphone 2', deviceId: '', deviceName: 'Default Interface', channel: 2, color: '#EC4899', gain: 2.5 },
+  {
+    id: 'mic-1',
+    name: 'Microphone 1',
+    deviceId: '',
+    deviceName: 'Default Interface',
+    channel: 1,
+    color: '#06B6D4',
+    gain: 2.5,
+  },
+  {
+    id: 'mic-2',
+    name: 'Microphone 2',
+    deviceId: '',
+    deviceName: 'Default Interface',
+    channel: 2,
+    color: '#EC4899',
+    gain: 2.5,
+  },
 ];
 
 export interface ShellContextValue {
@@ -55,12 +65,7 @@ export interface ShellContextValue {
 
   // Navigation
   openTab: (tab: TabRoute, options?: { tab?: 'discover' | 'downloads'; section?: string | number }) => void;
-  openGetReady: (
-    songId: string,
-    summary?: SongSummary,
-    song?: Song,
-    from?: 'library' | 'search'
-  ) => void;
+  openGetReady: (songId: string, summary?: SongSummary, song?: Song, from?: 'library' | 'search') => void;
   startSinging: (setup: SingSetup) => void;
   finishSinging: (data: ResultsData) => void;
   exitSinging: () => void;
@@ -104,7 +109,6 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   // Mics state synchronized from Rust registry
   const [mics, setMics] = useState<MicConfig[]>(DEFAULT_MICS);
-
 
   // Songs library state
   const [songs, setSongs] = useState<SongSummary[]>([]);
@@ -178,9 +182,11 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
     listenMicsChanged((event) => {
       syncMics(event.mics);
-    }).then((fn) => {
-      unlisten = fn;
-    }).catch(console.warn);
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(console.warn);
 
     return () => {
       if (unlisten) unlisten();
@@ -189,24 +195,29 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   // Re-sync mics list on screen change without unlistening
   useEffect(() => {
-    micsList().then((list) => syncMicsRef.current(list)).catch(console.warn);
+    micsList()
+      .then((list) => syncMicsRef.current(list))
+      .catch(console.warn);
   }, [state.route.screen]);
 
   // Passive mic levels listener (never takes its own lease)
   useEffect(() => {
     let unlisten: (() => void) | undefined;
-    events.micLevels.listen((e) => {
-      lastLevelsTimeRef.current = Date.now();
-      const map: Record<number, number> = {};
-      for (const item of e.payload) {
-        if (item.number != null) {
-          map[item.number] = meterLevel(item.rms);
+    events.micLevels
+      .listen((e) => {
+        lastLevelsTimeRef.current = Date.now();
+        const map: Record<number, number> = {};
+        for (const item of e.payload) {
+          if (item.number != null) {
+            map[item.number] = meterLevel(item.rms);
+          }
         }
-      }
-      setMicLevels(map);
-    }).then((fn) => {
-      unlisten = fn;
-    }).catch(console.warn);
+        setMicLevels(map);
+      })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(console.warn);
 
     // If no levels arrive for 600ms (screen ended lease), clear levels
     const interval = setInterval(() => {
@@ -233,9 +244,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       setMics(newMics);
       const existing = await micsList().catch(() => []);
       for (const mic of newMics) {
-        const match = existing.find(
-          (m) => m.device_id === mic.deviceId && m.channel === mic.channel
-        );
+        const match = existing.find((m) => m.device_id === mic.deviceId && m.channel === mic.channel);
         if (!match) {
           try {
             const colorKey = MIC_COLORS.find((c) => c === mic.color) || null;
@@ -249,17 +258,20 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Navigation action creators
-  const openTab = useCallback((tab: TabRoute, options?: { tab?: 'discover' | 'downloads'; section?: string | number }) => {
-    dispatch({
-      type: 'NAVIGATE',
-      transition: {
-        type: 'SWITCH_TAB',
-        tab,
-        tabOption: options?.tab,
-        section: options?.section,
-      },
-    });
-  }, []);
+  const openTab = useCallback(
+    (tab: TabRoute, options?: { tab?: 'discover' | 'downloads'; section?: string | number }) => {
+      dispatch({
+        type: 'NAVIGATE',
+        transition: {
+          type: 'SWITCH_TAB',
+          tab,
+          tabOption: options?.tab,
+          section: options?.section,
+        },
+      });
+    },
+    []
+  );
 
   const openGetReady = useCallback(
     (songId: string, summary?: SongSummary, song?: Song, from?: 'library' | 'search') => {
@@ -271,19 +283,13 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  const startSinging = useCallback(
-    (setup: SingSetup) => {
-      dispatch({ type: 'NAVIGATE', transition: { type: 'START_SINGING', setup } });
-    },
-    []
-  );
+  const startSinging = useCallback((setup: SingSetup) => {
+    dispatch({ type: 'NAVIGATE', transition: { type: 'START_SINGING', setup } });
+  }, []);
 
-  const finishSinging = useCallback(
-    (data: ResultsData) => {
-      dispatch({ type: 'NAVIGATE', transition: { type: 'FINISH_SINGING', data } });
-    },
-    []
-  );
+  const finishSinging = useCallback((data: ResultsData) => {
+    dispatch({ type: 'NAVIGATE', transition: { type: 'FINISH_SINGING', data } });
+  }, []);
 
   const exitSinging = useCallback(() => {
     dispatch({ type: 'NAVIGATE', transition: { type: 'EXIT_SINGING' } });
@@ -316,7 +322,12 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'CLOSE_ALL_OVERLAYS' });
   }, []);
 
-  const heldToastsRef = useRef<Array<{ message: string; options?: { type?: 'info' | 'success' | 'warning' | 'error'; durationMs?: number; onClick?: () => void } }>>([]);
+  const heldToastsRef = useRef<
+    Array<{
+      message: string;
+      options?: { type?: 'info' | 'success' | 'warning' | 'error'; durationMs?: number; onClick?: () => void };
+    }>
+  >([]);
   const prevScreenRef = useRef<ScreenName>(state.route.screen);
 
   const addToast = useCallback(
@@ -375,7 +386,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       heldToastsRef.current = [];
       if (held.length > 0) {
         // Merge toasts by message kind
-        const counts: Record<string, { count: number; original: typeof held[0] }> = {};
+        const counts: Record<string, { count: number; original: (typeof held)[0] }> = {};
         for (const t of held) {
           const key = t.message;
           if (!counts[key]) counts[key] = { count: 0, original: t };

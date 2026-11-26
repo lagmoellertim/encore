@@ -30,9 +30,7 @@ export interface SingerRatingState {
 export type SingRatings = Record<number, SingerRatingState>;
 
 export type AutoPauseState =
-  | { type: 'mic'; micNumber: number; micName?: string; isBack: boolean }
-  | { type: 'output' }
-  | null;
+  { type: 'mic'; micNumber: number; micName?: string; isBack: boolean } | { type: 'output' } | null;
 
 /** The pitch frames: the latest per mic, and the log the highway drains once per drawn frame. */
 export interface SingFrames {
@@ -169,7 +167,7 @@ export function createScriptedSingSource(
   const frameAt = (mic: number, songMs: number): SingPitchFrame => {
     const active = activeAt(mic, songMs);
     const drift = Math.sin(songMs / 900 + mic) * 0.3;
-    const pitch = active ? active.note.pitch + (active.missed ? 2.5 : drift) : lastPitch.get(mic) ?? 60;
+    const pitch = active ? active.note.pitch + (active.missed ? 2.5 : drift) : (lastPitch.get(mic) ?? 60);
     if (active) lastPitch.set(mic, pitch);
     const voicing = active !== undefined;
     const hitNow = voicing && !active!.missed;
@@ -220,8 +218,7 @@ export function createScriptedSingSource(
         const own = notes.filter((n) => n.lineIndex === i);
         const hits = own.filter((n) => !n.missed).length;
         const ratio = own.length ? hits / own.length : 0;
-        const rating: Rating | null =
-          ratio >= 0.9 ? 'perfect' : ratio >= 0.7 ? 'great' : ratio >= 0.4 ? 'good' : null;
+        const rating: Rating | null = ratio >= 0.9 ? 'perfect' : ratio >= 0.7 ? 'great' : ratio >= 0.4 ? 'good' : null;
         ratingId += 1;
         ratings = {
           ...ratings,

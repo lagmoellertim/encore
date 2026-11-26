@@ -2,13 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShell } from '../../shell/ShellContext';
 import { useSettings } from '../../hooks/useSettings';
 import { GetSongsView } from './GetSongsView';
-import type {
-  DownloadJob,
-  StoreShelfData,
-  StoreSong,
-  StoreSort,
-  StoreSource,
-} from '../viewTypes';
+import type { DownloadJob, StoreShelfData, StoreSong, StoreSort, StoreSource } from '../viewTypes';
 import {
   storeSources,
   storeShelf,
@@ -49,10 +43,7 @@ function mapJob(j: DownloadJob): DownloadJob {
   return j;
 }
 
-function applyCovers(
-  songs: StoreSong[],
-  coversMap: Map<string, { cover: string; color: string }>
-): StoreSong[] {
+function applyCovers(songs: StoreSong[], coversMap: Map<string, { cover: string; color: string }>): StoreSong[] {
   let changed = false;
   const next = songs.map((s) => {
     const c = coversMap.get(s.key);
@@ -212,9 +203,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
         .catch((err) => {
           if (cancelled) return;
           console.warn(`Failed to fetch shelf ${sort}:`, err);
-          setShelves((prev) =>
-            prev.map((sh) => (sh.sort === sort ? { ...sh, loading: false } : sh))
-          );
+          setShelves((prev) => prev.map((sh) => (sh.sort === sort ? { ...sh, loading: false } : sh)));
         });
     });
 
@@ -225,15 +214,11 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
 
   // 4. Load more songs on a shelf
   const handleLoadMore = useCallback((sort: StoreSort) => {
-    setShelves((prev) =>
-      prev.map((sh) => (sh.sort === sort ? { ...sh, loading: true } : sh))
-    );
+    setShelves((prev) => prev.map((sh) => (sh.sort === sort ? { ...sh, loading: true } : sh)));
     const cursor = shelfCursorsRef.current[sort] ?? null;
     storeShelf(sort, cursor)
       .then((res) => {
-        const nextOffset = (
-          (cursor ? parseInt(cursor, 10) : 0) + res.songs.length
-        ).toString();
+        const nextOffset = ((cursor ? parseInt(cursor, 10) : 0) + res.songs.length).toString();
         shelfCursorsRef.current[sort] = nextOffset;
 
         setShelves((prev) =>
@@ -253,9 +238,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
       })
       .catch((err) => {
         console.warn(`Failed to load more for shelf ${sort}:`, err);
-        setShelves((prev) =>
-          prev.map((sh) => (sh.sort === sort ? { ...sh, loading: false } : sh))
-        );
+        setShelves((prev) => prev.map((sh) => (sh.sort === sort ? { ...sh, loading: false } : sh)));
       });
   }, []);
 
@@ -377,10 +360,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
     openTab('library');
   }, [openTab]);
 
-  const usableCount = useMemo(
-    () => sources.filter((s) => (s.readiness ? s.readiness.ready : true)).length,
-    [sources]
-  );
+  const usableCount = useMemo(() => sources.filter((s) => (s.readiness ? s.readiness.ready : true)).length, [sources]);
 
   const handleOpenSettings = useCallback(() => {
     if (usableCount === 0) {

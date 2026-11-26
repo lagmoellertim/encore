@@ -289,7 +289,11 @@ default = false
     if (!optionsReadBack.password || optionsReadBack.password.set !== true) {
       throw new Error(`Expected password option to be { set: true }, got: ${JSON.stringify(optionsReadBack.password)}`);
     }
-    if (optionsReadBack.greeting !== 'Aura Cheers' || optionsReadBack.videoQuality !== '720' || optionsReadBack.duetsOnly !== true) {
+    if (
+      optionsReadBack.greeting !== 'Aura Cheers' ||
+      optionsReadBack.videoQuality !== '720' ||
+      optionsReadBack.duetsOnly !== true
+    ) {
       throw new Error(`Unexpected options values read back: ${JSON.stringify(optionsReadBack)}`);
     }
     console.log('  ✓ Options read back verified; password is { set: true }');

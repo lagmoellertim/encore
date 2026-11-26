@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { commands, events } from '../ipc';
 import type { PadInputEvent } from '../ipc/bindings';
@@ -66,11 +60,7 @@ function playUiSound(kind: 'navigate' | 'confirm' | 'cancel' | 'tab') {
   }
 }
 
-export function InputRouter({
-  children,
-  confirmButtonSetting = 'auto',
-  enabled = true,
-}: InputRouterProps) {
+export function InputRouter({ children, confirmButtonSetting = 'auto', enabled = true }: InputRouterProps) {
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
   const [device, setDevice] = useState<Device>('key');
@@ -80,9 +70,7 @@ export function InputRouter({
   const [gamepadConnected, setGamepadConnected] = useState<boolean>(false);
   const [scopeStack, setScopeStack] = useState<string[]>(['screen']);
 
-  const actionsRegistryRef = useRef<Map<Action, Set<RegisteredAction>>>(
-    new Map()
-  );
+  const actionsRegistryRef = useRef<Map<Action, Set<RegisteredAction>>>(new Map());
   const scopeStackRef = useRef<string[]>(['screen']);
   scopeStackRef.current = scopeStack;
 
@@ -124,34 +112,31 @@ export function InputRouter({
   }, []);
 
   // Action Registration
-  const registerAction = useCallback(
-    (action: Action, handler: ActionHandler, options?: ActionOptions) => {
-      const entry: RegisteredAction = {
-        handler,
-        scope: options?.scope ?? 'screen',
-        enabled: options?.enabled !== false,
-        suppressSound: options?.suppressSound ?? false,
-      };
+  const registerAction = useCallback((action: Action, handler: ActionHandler, options?: ActionOptions) => {
+    const entry: RegisteredAction = {
+      handler,
+      scope: options?.scope ?? 'screen',
+      enabled: options?.enabled !== false,
+      suppressSound: options?.suppressSound ?? false,
+    };
 
-      let set = actionsRegistryRef.current.get(action);
-      if (!set) {
-        set = new Set();
-        actionsRegistryRef.current.set(action, set);
-      }
-      set.add(entry);
+    let set = actionsRegistryRef.current.get(action);
+    if (!set) {
+      set = new Set();
+      actionsRegistryRef.current.set(action, set);
+    }
+    set.add(entry);
 
-      return () => {
-        const currentSet = actionsRegistryRef.current.get(action);
-        if (currentSet) {
-          currentSet.delete(entry);
-          if (currentSet.size === 0) {
-            actionsRegistryRef.current.delete(action);
-          }
+    return () => {
+      const currentSet = actionsRegistryRef.current.get(action);
+      if (currentSet) {
+        currentSet.delete(entry);
+        if (currentSet.size === 0) {
+          actionsRegistryRef.current.delete(action);
         }
-      };
-    },
-    []
-  );
+      }
+    };
+  }, []);
 
   // Triggering Actions (Only top scope receives actions)
   const triggerAction = useCallback((action: Action, arg?: any): boolean => {
@@ -249,10 +234,7 @@ export function InputRouter({
       const prev = lastPointerRef.current;
       lastPointerRef.current = { x: e.clientX, y: e.clientY };
       if (!prev) return;
-      if (
-        Math.abs(e.clientX - prev.x) + Math.abs(e.clientY - prev.y) >=
-        MOUSE_MOVE_THRESHOLD_PX
-      ) {
+      if (Math.abs(e.clientX - prev.x) + Math.abs(e.clientY - prev.y) >= MOUSE_MOVE_THRESHOLD_PX) {
         setDevice('mouse');
       }
     };
@@ -300,117 +282,112 @@ export function InputRouter({
       });
 
     const onPadInput = (payload: PadInputPayload) => {
-        if (!enabledRef.current) return;
-        const { button, pressed, value, family: padFamilyOfInput } = payload;
-        setDevice('pad');
-        // Set the ref too: the confirm check below must see this pad, not wait for a render.
-        padFamilyRef.current = padFamilyOfInput;
-        setPadFamily(padFamilyOfInput);
-        setGamepadConnected(true);
+      if (!enabledRef.current) return;
+      const { button, pressed, value, family: padFamilyOfInput } = payload;
+      setDevice('pad');
+      // Set the ref too: the confirm check below must see this pad, not wait for a render.
+      padFamilyRef.current = padFamilyOfInput;
+      setPadFamily(padFamilyOfInput);
+      setGamepadConnected(true);
 
-        // Direction buttons / stick edges
-        if (button === 'up' || button === 'dpad_up') {
-          if (pressed) startRepeat('up');
-          else stopRepeat('up');
-          return;
-        }
-        if (button === 'down' || button === 'dpad_down') {
-          if (pressed) startRepeat('down');
-          else stopRepeat('down');
-          return;
-        }
-        if (button === 'left' || button === 'dpad_left') {
-          if (pressed) startRepeat('left');
-          else stopRepeat('left');
-          return;
-        }
-        if (button === 'right' || button === 'dpad_right') {
-          if (pressed) startRepeat('right');
-          else stopRepeat('right');
-          return;
-        }
+      // Direction buttons / stick edges
+      if (button === 'up' || button === 'dpad_up') {
+        if (pressed) startRepeat('up');
+        else stopRepeat('up');
+        return;
+      }
+      if (button === 'down' || button === 'dpad_down') {
+        if (pressed) startRepeat('down');
+        else stopRepeat('down');
+        return;
+      }
+      if (button === 'left' || button === 'dpad_left') {
+        if (pressed) startRepeat('left');
+        else stopRepeat('left');
+        return;
+      }
+      if (button === 'right' || button === 'dpad_right') {
+        if (pressed) startRepeat('right');
+        else stopRepeat('right');
+        return;
+      }
 
-        // Discrete buttons act on press only
-        if (!pressed) return;
+      // Discrete buttons act on press only
+      if (!pressed) return;
 
-        // Confirm button position check
-        const setting = confirmSettingRef.current;
-        const family = padFamilyRef.current;
-        const confirmOnBottom =
-          setting === 'bottom'
-            ? true
-            : setting === 'right'
-            ? false
-            : family !== 'nintendo';
+      // Confirm button position check
+      const setting = confirmSettingRef.current;
+      const family = padFamilyRef.current;
+      const confirmOnBottom = setting === 'bottom' ? true : setting === 'right' ? false : family !== 'nintendo';
 
-        switch (button) {
-          case 'south':
-          case 'bottom':
-          case 'a':
-            triggerAction(confirmOnBottom ? 'confirm' : 'back');
-            break;
+      switch (button) {
+        case 'south':
+        case 'bottom':
+        case 'a':
+          triggerAction(confirmOnBottom ? 'confirm' : 'back');
+          break;
 
-          case 'east':
-          case 'right_face':
-          case 'b':
-            triggerAction(confirmOnBottom ? 'back' : 'confirm');
-            break;
+        case 'east':
+        case 'right_face':
+        case 'b':
+          triggerAction(confirmOnBottom ? 'back' : 'confirm');
+          break;
 
-          case 'west':
-          case 'left_face':
-          case 'x':
-            triggerAction('secondary');
-            break;
+        case 'west':
+        case 'left_face':
+        case 'x':
+          triggerAction('secondary');
+          break;
 
-          case 'north':
-          case 'top_face':
-          case 'y':
-            triggerAction('search');
-            break;
+        case 'north':
+        case 'top_face':
+        case 'y':
+          triggerAction('search');
+          break;
 
-          case 'lb':
-          case 'l1':
-            triggerAction('prev');
-            break;
+        case 'lb':
+        case 'l1':
+          triggerAction('prev');
+          break;
 
-          case 'rb':
-          case 'r1':
-            triggerAction('next');
-            break;
+        case 'rb':
+        case 'r1':
+          triggerAction('next');
+          break;
 
-          case 'lt':
-          case 'l2':
-            triggerAction('jumpPrev');
-            break;
+        case 'lt':
+        case 'l2':
+          triggerAction('jumpPrev');
+          break;
 
-          case 'rt':
-          case 'r2':
-            triggerAction('jumpNext');
-            break;
+        case 'rt':
+        case 'r2':
+          triggerAction('jumpNext');
+          break;
 
-          case 'view':
-          case 'select':
-          case 'share':
-          case 'options':
-            triggerAction('options');
-            break;
+        case 'view':
+        case 'select':
+        case 'share':
+        case 'options':
+          triggerAction('options');
+          break;
 
-          case 'menu':
-          case 'start':
-            triggerAction('menu');
-            break;
+        case 'menu':
+        case 'start':
+          triggerAction('menu');
+          break;
 
-          case 'r_stick_up':
-            triggerAction('scroll', -Math.max(1, Math.round((value || 1) * 3)));
-            break;
+        case 'r_stick_up':
+          triggerAction('scroll', -Math.max(1, Math.round((value || 1) * 3)));
+          break;
 
-          case 'r_stick_down':
-            triggerAction('scroll', Math.max(1, Math.round((value || 1) * 3)));
-            break;
+        case 'r_stick_down':
+          triggerAction('scroll', Math.max(1, Math.round((value || 1) * 3)));
+          break;
 
-          default:
-            break;
-        }
+        default:
+          break;
+      }
     };
 
     events.padInput
@@ -451,10 +428,7 @@ export function InputRouter({
       // 2. Focused Text Field Guard
       const target = e.target as HTMLElement | null;
       const isInput =
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.isContentEditable);
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
 
       if (isInput) {
         if (e.key === 'Escape') {
@@ -674,9 +648,5 @@ export function InputRouter({
     if (enabled) (window as any).__inputRouter = contextValue;
   }, [contextValue, enabled]);
 
-  return (
-    <InputRouterContext.Provider value={contextValue}>
-      {children}
-    </InputRouterContext.Provider>
-  );
+  return <InputRouterContext.Provider value={contextValue}>{children}</InputRouterContext.Provider>;
 }

@@ -76,7 +76,8 @@ async function pointFor(options: { selector?: string; x?: number; y?: number }):
     if (!point) throw new Error(`Element matching selector "${options.selector}" not found`);
     return point;
   }
-  if (options.x === undefined || options.y === undefined) throw new Error('Must specify selector or coordinates (x, y)');
+  if (options.x === undefined || options.y === undefined)
+    throw new Error('Must specify selector or coordinates (x, y)');
   return { x: options.x, y: options.y };
 }
 
@@ -84,12 +85,20 @@ async function pointFor(options: { selector?: string; x?: number; y?: number }):
  * Moves the mouse, so the app switches to mouse mode. WebDriver sends pointermove only, so this
  * triggers no hover handlers and no CSS :hover. Use `hover` for handlers.
  */
-export async function moveMouse(options: { selector?: string; x?: number; y?: number }): Promise<{ ok: boolean; x: number; y: number }> {
+export async function moveMouse(options: {
+  selector?: string;
+  x?: number;
+  y?: number;
+}): Promise<{ ok: boolean; x: number; y: number }> {
   const browser = await appController.getBrowser();
   const { x, y } = await pointFor(options);
   // Two steps, like a real mouse: the app ignores a pointer event that has no earlier position to compare with.
   const approach = { x: Math.max(0, x - 24), y: Math.max(0, y - 24), origin: 'viewport' as const };
-  await browser.action('pointer', { parameters: { pointerType: 'mouse' } }).move(approach).move({ x, y, origin: 'viewport' }).perform();
+  await browser
+    .action('pointer', { parameters: { pointerType: 'mouse' } })
+    .move(approach)
+    .move({ x, y, origin: 'viewport' })
+    .perform();
   return { ok: true, x, y };
 }
 
@@ -98,23 +107,31 @@ export async function moveMouse(options: { selector?: string; x?: number; y?: nu
  * onMouseEnter and onMouseLeave from. CSS :hover stays off: no tool can produce it under WebDriver,
  * so a person has to check how hover looks.
  */
-export async function hover(options: { selector?: string; x?: number; y?: number }): Promise<{ ok: boolean; x: number; y: number; target: string }> {
+export async function hover(options: {
+  selector?: string;
+  x?: number;
+  y?: number;
+}): Promise<{ ok: boolean; x: number; y: number; target: string }> {
   const browser = await appController.getBrowser();
   const { x, y } = await moveMouse(options);
-  const target = (await browser.execute((px, py) => {
-    const el = document.elementFromPoint(px, py);
-    if (!el) return null;
-    const w = window as any;
-    const previous: Element | null = w.__harnessHovered?.isConnected ? w.__harnessHovered : null;
-    const init = { bubbles: true, cancelable: true, clientX: px, clientY: py };
-    if (previous !== el) {
-      previous?.dispatchEvent(new MouseEvent('mouseout', { ...init, relatedTarget: el }));
-      el.dispatchEvent(new MouseEvent('mouseover', { ...init, relatedTarget: previous }));
-    }
-    w.__harnessHovered = el;
-    const cls = typeof el.className === 'string' ? el.className.split(' ')[0] : '';
-    return cls ? `${el.tagName.toLowerCase()}.${cls}` : el.tagName.toLowerCase();
-  }, x, y)) as string | null;
+  const target = (await browser.execute(
+    (px, py) => {
+      const el = document.elementFromPoint(px, py);
+      if (!el) return null;
+      const w = window as any;
+      const previous: Element | null = w.__harnessHovered?.isConnected ? w.__harnessHovered : null;
+      const init = { bubbles: true, cancelable: true, clientX: px, clientY: py };
+      if (previous !== el) {
+        previous?.dispatchEvent(new MouseEvent('mouseout', { ...init, relatedTarget: el }));
+        el.dispatchEvent(new MouseEvent('mouseover', { ...init, relatedTarget: previous }));
+      }
+      w.__harnessHovered = el;
+      const cls = typeof el.className === 'string' ? el.className.split(' ')[0] : '';
+      return cls ? `${el.tagName.toLowerCase()}.${cls}` : el.tagName.toLowerCase();
+    },
+    x,
+    y
+  )) as string | null;
   if (!target) throw new Error(`Nothing to hover at (${x}, ${y})`);
   return { ok: true, x, y, target };
 }
@@ -135,7 +152,12 @@ export async function settle(wait_ms = 300): Promise<{ ok: boolean }> {
 }
 
 /** Turns the mouse wheel over a point. Positive delta_y scrolls down. */
-export async function wheel(options: { selector?: string; x?: number; y?: number; delta_y: number }): Promise<{ ok: boolean }> {
+export async function wheel(options: {
+  selector?: string;
+  x?: number;
+  y?: number;
+  delta_y: number;
+}): Promise<{ ok: boolean }> {
   const browser = await appController.getBrowser();
   const { x, y } = await pointFor(options);
   await browser.action('wheel').scroll({ x, y, deltaX: 0, deltaY: options.delta_y, duration: 100 }).perform();
@@ -143,16 +165,27 @@ export async function wheel(options: { selector?: string; x?: number; y?: number
 }
 
 /** Resizes the app window and reports the resulting viewport, which is smaller by any title bar. */
-export async function resizeWindow(width: number, height: number): Promise<{ ok: boolean; viewport: { width: number; height: number } }> {
+export async function resizeWindow(
+  width: number,
+  height: number
+): Promise<{ ok: boolean; viewport: { width: number; height: number } }> {
   const browser = await appController.getBrowser();
   await browser.setWindowSize(width, height);
   await new Promise((r) => setTimeout(r, 150));
-  const viewport = (await browser.execute(() => ({ width: window.innerWidth, height: window.innerHeight }))) as { width: number; height: number };
+  const viewport = (await browser.execute(() => ({ width: window.innerWidth, height: window.innerHeight }))) as {
+    width: number;
+    height: number;
+  };
   return { ok: true, viewport };
 }
 
 /** Polls `check` until it returns a truthy value; use instead of sleeping a fixed time. */
-export async function waitFor<T>(what: string, check: () => Promise<T>, timeoutMs = 10000, intervalMs = 100): Promise<T> {
+export async function waitFor<T>(
+  what: string,
+  check: () => Promise<T>,
+  timeoutMs = 10000,
+  intervalMs = 100
+): Promise<T> {
   const start = Date.now();
   for (;;) {
     const result = await check();
@@ -187,11 +220,15 @@ export async function pressPad(options: PressPadOptions): Promise<{ ok: boolean;
   const delay = options.delay_ms ?? 50;
 
   for (let i = 0; i < repeat; i++) {
-    await browser.execute(async (btn, hold) => {
-      const internals = (window as any).__TAURI_INTERNALS__;
-      if (!internals) throw new Error('__TAURI_INTERNALS__ not found');
-      await internals.invoke('debug_pad', { button: btn, holdMs: hold ?? 50 });
-    }, options.button, options.hold_ms);
+    await browser.execute(
+      async (btn, hold) => {
+        const internals = (window as any).__TAURI_INTERNALS__;
+        if (!internals) throw new Error('__TAURI_INTERNALS__ not found');
+        await internals.invoke('debug_pad', { button: btn, holdMs: hold ?? 50 });
+      },
+      options.button,
+      options.hold_ms
+    );
 
     if (delay > 0) {
       await new Promise((r) => setTimeout(r, delay));
@@ -222,12 +259,16 @@ export async function click(options: ClickOptions): Promise<{ ok: boolean; messa
   }
 
   if (options.x !== undefined && options.y !== undefined) {
-    await browser.execute((x, y) => {
-      const el = document.elementFromPoint(x, y);
-      if (el) {
-        (el as HTMLElement).click();
-      }
-    }, options.x, options.y);
+    await browser.execute(
+      (x, y) => {
+        const el = document.elementFromPoint(x, y);
+        if (el) {
+          (el as HTMLElement).click();
+        }
+      },
+      options.x,
+      options.y
+    );
     return { ok: true, message: `Clicked coordinates (${options.x}, ${options.y})` };
   }
 
@@ -241,11 +282,17 @@ export async function readScreen(include_text = true): Promise<ScreenInfo> {
     const screenEl = document.querySelector('[data-screen]');
     const currentScreen = screenEl ? screenEl.getAttribute('data-screen') : null;
     const overlayEl = document.querySelector('[data-overlay]');
-    const currentOverlay = overlayEl ? overlayEl.getAttribute('data-overlay') : (screenEl ? screenEl.getAttribute('data-overlay') : null);
+    const currentOverlay = overlayEl
+      ? overlayEl.getAttribute('data-overlay')
+      : screenEl
+        ? screenEl.getAttribute('data-overlay')
+        : null;
 
     let focusedElement: any = null;
     const customFocused = document.querySelector('[data-focused="true"]') as HTMLElement | null;
-    const active = customFocused || (document.activeElement && document.activeElement !== document.body ? document.activeElement : null);
+    const active =
+      customFocused ||
+      (document.activeElement && document.activeElement !== document.body ? document.activeElement : null);
     if (active) {
       focusedElement = {
         tag: active.tagName.toLowerCase(),
@@ -326,24 +373,28 @@ export async function appState(): Promise<any> {
 
 export async function library(query?: string, limit?: number): Promise<any[]> {
   const browser = await appController.getBrowser();
-  return (await browser.execute(async (q, lim) => {
-    const internals = (window as any).__TAURI_INTERNALS__;
-    if (!internals) return [];
-    try {
-      const res = await internals.invoke('library_query', {
-        args: {
-          shelf: 'all',
-          sort: 'title',
-          text: q || null,
-          offset: 0,
-          limit: lim && lim > 0 ? lim : 1000,
-        },
-      });
-      return res?.songs || [];
-    } catch {
-      return [];
-    }
-  }, query, limit)) as any[];
+  return (await browser.execute(
+    async (q, lim) => {
+      const internals = (window as any).__TAURI_INTERNALS__;
+      if (!internals) return [];
+      try {
+        const res = await internals.invoke('library_query', {
+          args: {
+            shelf: 'all',
+            sort: 'title',
+            text: q || null,
+            offset: 0,
+            limit: lim && lim > 0 ? lim : 1000,
+          },
+        });
+        return res?.songs || [];
+      } catch {
+        return [];
+      }
+    },
+    query,
+    limit
+  )) as any[];
 }
 
 export async function audioDevices(): Promise<any[]> {

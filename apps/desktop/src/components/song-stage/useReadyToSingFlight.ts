@@ -49,7 +49,6 @@ export function useReadyToSingFlight(
       { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` },
     ];
 
-
     const hidden: HTMLElement[] = [];
     const hide = (el: HTMLElement) => {
       el.style.visibility = 'hidden';
@@ -86,17 +85,27 @@ export function useReadyToSingFlight(
           ],
           { duration: CARD_MS, easing: CAMERA, fill: 'forwards' }
         ),
-        cover.animate([frames(coverFrom, to)[0], frames(coverFrom, to)[1]], { duration: CARD_MS, easing: CAMERA, fill: 'forwards' })
+        cover.animate([frames(coverFrom, to)[0], frames(coverFrom, to)[1]], {
+          duration: CARD_MS,
+          easing: CAMERA,
+          fill: 'forwards',
+        })
       );
       anims[anims.length - 1].finished.then(() => (singCover.style.opacity = '')).catch(() => {});
       if (singText)
         anims.push(
-          singText.animate([{ opacity: 0, translate: '-16px 0' }, { opacity: 1, translate: '0 0' }], {
-            duration: 420,
-            delay: CARD_MS - 260,
-            easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
-            fill: 'backwards',
-          })
+          singText.animate(
+            [
+              { opacity: 0, translate: '-16px 0' },
+              { opacity: 1, translate: '0 0' },
+            ],
+            {
+              duration: 420,
+              delay: CARD_MS - 260,
+              easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+              fill: 'backwards',
+            }
+          )
         );
       longest = Math.max(longest, CARD_MS + 160);
     }

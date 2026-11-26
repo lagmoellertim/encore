@@ -43,15 +43,7 @@ const TEST_SONGS: Song[] = [
   { title: 'Solar Flare', artist: 'Encore', year: 2024, art: { bg: '#520F1E', fg: '#E8F26D' } },
 ];
 
-function FocusableTile({
-  id,
-  song,
-  autoFocus,
-}: {
-  id: string;
-  song: Song;
-  autoFocus?: boolean;
-}) {
+function FocusableTile({ id, song, autoFocus }: { id: string; song: Song; autoFocus?: boolean }) {
   const { ref, focused, focusSelf, focusProps } = useFocusable({ id, autoFocus });
   return (
     <div ref={ref} {...focusProps} style={{ width: 180 }}>
@@ -59,7 +51,13 @@ function FocusableTile({
         type="button"
         className={cx('enc-btn enck-row', focused && 'is-focus')}
         {...(focused ? { 'data-focus': '' } : {})}
-        style={{ width: '100%', minHeight: 120, flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center' }}
+        style={{
+          width: '100%',
+          minHeight: 120,
+          flexDirection: 'column',
+          alignItems: 'flex-start',
+          justifyContent: 'center',
+        }}
         onClick={focusSelf}
       >
         <b className="enck-row-title">{song.title}</b>
@@ -69,15 +67,7 @@ function FocusableTile({
   );
 }
 
-function FocusableListItem({
-  id,
-  label,
-  onDelete,
-}: {
-  id: string;
-  label: string;
-  onDelete: () => void;
-}) {
+function FocusableListItem({ id, label, onDelete }: { id: string; label: string; onDelete: () => void }) {
   const { ref, focused, focusProps } = useFocusable({
     id,
     onConfirm: onDelete,
@@ -86,7 +76,8 @@ function FocusableListItem({
     <div
       ref={ref}
       {...focusProps}
-      className={cx('enc-btn', focused && 'is-focus')} {...(focused ? { 'data-focus': '' } : {})}
+      className={cx('enc-btn', focused && 'is-focus')}
+      {...(focused ? { 'data-focus': '' } : {})}
       style={{
         padding: '10px 16px',
         background: focused ? 'var(--enc-raised-2)' : 'var(--enc-raised)',
@@ -126,7 +117,8 @@ function FocusablePickerOption({
       ref={ref}
       type="button"
       {...focusProps}
-      className={cx('enc-btn', focused && 'is-focus')} {...(focused ? { 'data-focus': '' } : {})}
+      className={cx('enc-btn', focused && 'is-focus')}
+      {...(focused ? { 'data-focus': '' } : {})}
       style={{
         padding: '8px 16px',
         borderRadius: 20,
@@ -267,12 +259,7 @@ export function FocusContractTest() {
                   }}
                 >
                   {TEST_SONGS.map((song, i) => (
-                    <FocusableTile
-                      key={i}
-                      id={`grid-tile-${i}`}
-                      song={song}
-                      autoFocus={i === 0}
-                    />
+                    <FocusableTile key={i} id={`grid-tile-${i}`} song={song} autoFocus={i === 0} />
                   ))}
                 </div>
               </FocusRegion>
@@ -282,13 +269,7 @@ export function FocusContractTest() {
               <h3 style={{ fontSize: 20, fontWeight: 700, marginBottom: 12, color: 'var(--enc-text)' }}>
                 2. Looping Picker (Wraps at boundaries)
               </h3>
-              <FocusRegion
-                id="test-picker"
-                type="picker"
-                wrap={true}
-                orientation="horizontal"
-                scroll={false}
-              >
+              <FocusRegion id="test-picker" type="picker" wrap={true} orientation="horizontal" scroll={false}>
                 <div style={{ display: 'flex', gap: 12 }}>
                   {genres.map((g) => (
                     <FocusablePickerOption
@@ -308,12 +289,7 @@ export function FocusContractTest() {
                 3. In-Place Values (Slider Left/Right steps in place)
               </h3>
               <FocusRegion id="test-settings" type="row" scroll={false}>
-                <FocusableSliderSetting
-                  id="setting-volume"
-                  label="Master Volume"
-                  value={volume}
-                  onChange={setVolume}
-                />
+                <FocusableSliderSetting id="setting-volume" label="Master Volume" value={volume} onChange={setVolume} />
               </FocusRegion>
             </div>
           </div>
@@ -329,18 +305,14 @@ export function FocusContractTest() {
                   ref={resetListBtn.ref}
                   {...resetListBtn.focusProps}
                   type="button"
-                  className={cx('enc-btn enck-button is-secondary is-m', resetListBtn.focused && 'is-focus')} {...(resetListBtn.focused ? { 'data-focus': '' } : {})}
+                  className={cx('enc-btn enck-button is-secondary is-m', resetListBtn.focused && 'is-focus')}
+                  {...(resetListBtn.focused ? { 'data-focus': '' } : {})}
                 >
                   Reset List
                 </button>
               </div>
 
-              <FocusRegion
-                id="test-list"
-                type="list"
-                scroll={false}
-                memory={true}
-              >
+              <FocusRegion id="test-list" type="list" scroll={false} memory={true}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {listItems.map((item, i) => (
                     <FocusableListItem
@@ -369,7 +341,8 @@ export function FocusContractTest() {
                 ref={openOverlayBtn.ref}
                 {...openOverlayBtn.focusProps}
                 type="button"
-                className={cx('enc-btn enck-button is-primary is-l', openOverlayBtn.focused && 'is-focus')} {...(openOverlayBtn.focused ? { 'data-focus': '' } : {})}
+                className={cx('enc-btn enck-button is-primary is-l', openOverlayBtn.focused && 'is-focus')}
+                {...(openOverlayBtn.focused ? { 'data-focus': '' } : {})}
               >
                 Open Test Overlay
               </button>
@@ -380,44 +353,44 @@ export function FocusContractTest() {
         {/* Modal Overlay Dialog */}
         {isOverlayOpen && (
           <Overlay title="Test overlay" scope="overlay-test" onClose={() => setIsOverlayOpen(false)}>
-              <div
-                style={{
-                  background: 'var(--enc-raised-2)',
-                  padding: 36,
-                  borderRadius: 24,
-                  width: 500,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 20,
-                  border: '1px solid var(--enc-rule)',
-                }}
-              >
-                <h2 style={{ fontSize: 28, fontWeight: 800, color: 'var(--enc-text)' }}>
-                  Test Overlay Dialog
-                </h2>
-                <p style={{ color: 'var(--enc-text-3)', fontSize: 18 }}>
-                  Focus has been transferred to this overlay scope. Closing it will return focus to the opening button.
-                </p>
-                <div style={{ display: 'flex', gap: 16, marginTop: 12 }}>
-                  <button
-                    ref={overlayActionBtn.ref}
-                    {...overlayActionBtn.focusProps}
-                    type="button"
-                    className={cx('enc-btn enck-button is-primary is-l', overlayActionBtn.focused && 'is-focus')} {...(overlayActionBtn.focused ? { 'data-focus': '' } : {})}
-                  >
-                    Overlay Action ({confirmCount})
-                  </button>
-                  <button
-                    ref={overlayCloseBtn.ref}
-                    {...overlayCloseBtn.focusProps}
-                    type="button"
-                    className={cx('enc-btn enck-button is-secondary is-l', overlayCloseBtn.focused && 'is-focus')} {...(overlayCloseBtn.focused ? { 'data-focus': '' } : {})}
-                  >
-                    Close Overlay
-                  </button>
-                </div>
+            <div
+              style={{
+                background: 'var(--enc-raised-2)',
+                padding: 36,
+                borderRadius: 24,
+                width: 500,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 20,
+                border: '1px solid var(--enc-rule)',
+              }}
+            >
+              <h2 style={{ fontSize: 28, fontWeight: 800, color: 'var(--enc-text)' }}>Test Overlay Dialog</h2>
+              <p style={{ color: 'var(--enc-text-3)', fontSize: 18 }}>
+                Focus has been transferred to this overlay scope. Closing it will return focus to the opening button.
+              </p>
+              <div style={{ display: 'flex', gap: 16, marginTop: 12 }}>
+                <button
+                  ref={overlayActionBtn.ref}
+                  {...overlayActionBtn.focusProps}
+                  type="button"
+                  className={cx('enc-btn enck-button is-primary is-l', overlayActionBtn.focused && 'is-focus')}
+                  {...(overlayActionBtn.focused ? { 'data-focus': '' } : {})}
+                >
+                  Overlay Action ({confirmCount})
+                </button>
+                <button
+                  ref={overlayCloseBtn.ref}
+                  {...overlayCloseBtn.focusProps}
+                  type="button"
+                  className={cx('enc-btn enck-button is-secondary is-l', overlayCloseBtn.focused && 'is-focus')}
+                  {...(overlayCloseBtn.focused ? { 'data-focus': '' } : {})}
+                >
+                  Close Overlay
+                </button>
               </div>
-            </Overlay>
+            </div>
+          </Overlay>
         )}
       </Screen>
     </Stage>

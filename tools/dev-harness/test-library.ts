@@ -31,9 +31,17 @@ function hslToRgb(h: number, s: number, l: number): [number, number, number] {
 export function makeCover(style: CoverStyle, hue: number): Buffer {
   const size = 128;
   const background =
-    style === 'vivid' ? hslToRgb(hue, 0.75, 0.42) : style === 'dark' ? hslToRgb(hue, 0.55, 0.13) : ([34, 34, 34] as const);
+    style === 'vivid'
+      ? hslToRgb(hue, 0.75, 0.42)
+      : style === 'dark'
+        ? hslToRgb(hue, 0.55, 0.13)
+        : ([34, 34, 34] as const);
   const disc =
-    style === 'vivid' ? hslToRgb((hue + 170) % 360, 0.9, 0.62) : style === 'dark' ? hslToRgb(hue, 0.8, 0.55) : ([226, 226, 226] as const);
+    style === 'vivid'
+      ? hslToRgb((hue + 170) % 360, 0.9, 0.62)
+      : style === 'dark'
+        ? hslToRgb(hue, 0.8, 0.55)
+        : ([226, 226, 226] as const);
   const rgb = Buffer.alloc(size * size * 3);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -181,8 +189,8 @@ E
 `,
     },
     {
-      dirName: 'Elton & Kiki - Don\'t Go Breaking Beats',
-      txtFileName: 'Elton & Kiki - Don\'t Go Breaking Beats.txt',
+      dirName: "Elton & Kiki - Don't Go Breaking Beats",
+      txtFileName: "Elton & Kiki - Don't Go Breaking Beats.txt",
       content: `#TITLE:Don't Go Breaking Beats
 #ARTIST:Elton & Kiki
 #DUETARTISTP1:Elton

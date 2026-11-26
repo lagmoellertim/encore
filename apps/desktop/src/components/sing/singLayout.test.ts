@@ -56,17 +56,29 @@ function runTests() {
           // Check all lanes
           for (const lane of layout.lanes) {
             assert(lane.x >= safeArea.left - 0.1, `Lane x < safeLeft: ${lane.x} < ${safeArea.left}`);
-            assert(lane.x + lane.w <= safeArea.right + 0.1, `Lane right > safeRight: ${lane.x + lane.w} > ${safeArea.right}`);
+            assert(
+              lane.x + lane.w <= safeArea.right + 0.1,
+              `Lane right > safeRight: ${lane.x + lane.w} > ${safeArea.right}`
+            );
             assert(lane.y >= layout.overview.y + layout.overview.h, `Lane y above Overview: ${lane.y}`);
-            assert(lane.y + lane.h <= safeArea.bottom + 0.1, `Lane bottom > safeBottom: ${lane.y + lane.h} > ${safeArea.bottom}`);
+            assert(
+              lane.y + lane.h <= safeArea.bottom + 0.1,
+              `Lane bottom > safeBottom: ${lane.y + lane.h} > ${safeArea.bottom}`
+            );
             assert(lane.h > 20, `Lane height too small: ${lane.h}`);
           }
 
           // Check all lyrics
           for (const lyric of layout.lyrics) {
             assert(lyric.x >= safeArea.left - 0.1, `Lyric x < safeLeft: ${lyric.x} < ${safeArea.left}`);
-            assert(lyric.x + lyric.w <= safeArea.right + 0.1, `Lyric right > safeRight: ${lyric.x + lyric.w} > ${safeArea.right}`);
-            assert(lyric.y + lyric.h <= safeArea.bottom + 0.1, `Lyric bottom > safeBottom: ${lyric.y + lyric.h} > ${safeArea.bottom}`);
+            assert(
+              lyric.x + lyric.w <= safeArea.right + 0.1,
+              `Lyric right > safeRight: ${lyric.x + lyric.w} > ${safeArea.right}`
+            );
+            assert(
+              lyric.y + lyric.h <= safeArea.bottom + 0.1,
+              `Lyric bottom > safeBottom: ${lyric.y + lyric.h} > ${safeArea.bottom}`
+            );
             assert(lyric.h > 20, `Lyric height too small: ${lyric.h}`);
           }
 
@@ -136,7 +148,10 @@ function runTests() {
       laneMode: 'mic',
     });
     assert.strictEqual(layout.lanes.length, 4, 'Expected 4 lanes');
-    assert(layout.lanes.every((l) => l.isHalfWidth), 'All 4 lanes should be half width');
+    assert(
+      layout.lanes.every((l) => l.isHalfWidth),
+      'All 4 lanes should be half width'
+    );
     // Row 0: lanes 0 and 1
     assert.strictEqual(layout.lanes[0].y, layout.lanes[1].y, 'Lanes 0 and 1 in same row');
     // Row 1: lanes 2 and 3
@@ -205,7 +220,11 @@ function runTests() {
       stageWidth: 1920,
       stageHeight: 1080,
     });
-    assert.strictEqual(layout.lanes.length, micCount, `Expected ${micCount} lanes for ${micCount} mics in per-mic mode`);
+    assert.strictEqual(
+      layout.lanes.length,
+      micCount,
+      `Expected ${micCount} lanes for ${micCount} mics in per-mic mode`
+    );
     if (micCount === 1) {
       assert(!layout.lanes[0].isHalfWidth, '1 mic should be full width');
       assert.strictEqual(layout.lanes[0].w, layout.safeArea.width, '1 mic lane width should match safe area');
@@ -216,7 +235,10 @@ function runTests() {
       assert.strictEqual(layout.lanes[1].w, layout.safeArea.width);
       assert(layout.lanes[1].y > layout.lanes[0].y, 'Mic 2 should be stacked below Mic 1');
     } else if (micCount <= 4) {
-      assert(layout.lanes.every((l) => l.isHalfWidth), `${micCount} mics should be half width (2x2 grid)`);
+      assert(
+        layout.lanes.every((l) => l.isHalfWidth),
+        `${micCount} mics should be half width (2x2 grid)`
+      );
       assert.strictEqual(layout.lanes[0].y, layout.lanes[1].y, 'Row 0 lanes should align');
       if (micCount >= 3) {
         assert(layout.lanes[2].y > layout.lanes[0].y, 'Row 1 should be below row 0');
@@ -225,11 +247,17 @@ function runTests() {
         assert.strictEqual(layout.lanes[2].y, layout.lanes[3].y, 'Row 1 lanes should align');
       }
     } else if (micCount <= 6) {
-      assert(layout.lanes.every((l) => l.isHalfWidth), `${micCount} mics should be half width (2 cols x 3 rows)`);
+      assert(
+        layout.lanes.every((l) => l.isHalfWidth),
+        `${micCount} mics should be half width (2 cols x 3 rows)`
+      );
       const rowTops = Array.from(new Set(layout.lanes.map((l) => Math.round(l.y))));
       assert.strictEqual(rowTops.length, 3, `Expected 3 rows for ${micCount} mics`);
     } else {
-      assert(layout.lanes.every((l) => l.isHalfWidth), `${micCount} mics should be half width (2 cols x 4 rows)`);
+      assert(
+        layout.lanes.every((l) => l.isHalfWidth),
+        `${micCount} mics should be half width (2 cols x 4 rows)`
+      );
       const rowTops = Array.from(new Set(layout.lanes.map((l) => Math.round(l.y))));
       assert.strictEqual(rowTops.length, 4, `Expected 4 rows for ${micCount} mics`);
     }

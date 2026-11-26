@@ -11,7 +11,10 @@ export const repoRoot = path.resolve(import.meta.dirname, '../..');
 const evidenceDir = path.join(repoRoot, 'target/evidence', path.basename(repoRoot));
 
 /** Generates a library of the given size, for checking grids and scrolling with many songs. */
-export function withLibrarySize<T extends { library_dir?: string; library_size?: number }>({ library_size, ...options }: T) {
+export function withLibrarySize<T extends { library_dir?: string; library_size?: number }>({
+  library_size,
+  ...options
+}: T) {
   if (!library_size) return options;
   const library_dir = path.resolve(`target/test-songs-${library_size}`);
   ensureTestLibrary(library_dir, library_size);

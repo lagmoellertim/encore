@@ -38,10 +38,7 @@ const timeline = {
   assert.ok(voiced.length > 0, 'some frames must be voiced on a note');
   for (const f of voiced) {
     const note = f.active_note!;
-    assert.ok(
-      Math.abs(f.display_pitch - note.pitch) <= 3,
-      `pitch ${f.display_pitch} must follow note ${note.pitch}`
-    );
+    assert.ok(Math.abs(f.display_pitch - note.pitch) <= 3, `pitch ${f.display_pitch} must follow note ${note.pitch}`);
   }
   source.hold();
 }

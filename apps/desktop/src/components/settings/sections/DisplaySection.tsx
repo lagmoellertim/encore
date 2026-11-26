@@ -7,22 +7,12 @@ export interface DisplaySectionProps {
   focusedRow: number;
   adjustingRow?: number;
   onFocusRow: (index: number) => void;
-  onSave: (patch: {
-    video_default?: boolean;
-    window_mode?: WindowMode;
-    reduce_motion?: boolean;
-  }) => Promise<void>;
+  onSave: (patch: { video_default?: boolean; window_mode?: WindowMode; reduce_motion?: boolean }) => Promise<void>;
 }
 
 const WINDOW_MODE_OPTIONS = ['Windowed', 'Fullscreen'];
 
-export function DisplaySection({
-  settings,
-  focusedRow,
-  adjustingRow = -1,
-  onFocusRow,
-  onSave,
-}: DisplaySectionProps) {
+export function DisplaySection({ settings, focusedRow, adjustingRow = -1, onFocusRow, onSave }: DisplaySectionProps) {
   const windowModeIndex = settings.window_mode === 'fullscreen' ? 1 : 0;
 
   return (
@@ -52,9 +42,7 @@ export function DisplaySection({
           value={windowModeIndex}
           focused={focusedRow === 1}
           adjusting={adjustingRow === 1}
-          onChange={(idx) =>
-            onSave({ window_mode: idx === 1 ? 'fullscreen' : 'windowed' })
-          }
+          onChange={(idx) => onSave({ window_mode: idx === 1 ? 'fullscreen' : 'windowed' })}
         />
       </SettingRow>
 

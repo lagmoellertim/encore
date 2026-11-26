@@ -2,14 +2,7 @@ import { useMemo, useRef } from 'react';
 import { createSource, type Source } from '../../lib/source';
 import { meterLevel } from '../../design-system/lib';
 import { events, type AudioDeviceInfo, type FreeInputTarget } from '../../ipc/bindings';
-import {
-  inputDevicesList,
-  micAdd,
-  micFirstVoice,
-  micsListen,
-  micsRelease,
-  micSetInput,
-} from '../../services/api';
+import { inputDevicesList, micAdd, micFirstVoice, micsListen, micsRelease, micSetInput } from '../../services/api';
 
 /*
  * The container side of the input chooser: the interfaces, the lease that listens to the free inputs,

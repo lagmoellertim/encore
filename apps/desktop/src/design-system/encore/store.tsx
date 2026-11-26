@@ -30,7 +30,14 @@ export function Stars({ rating, size = 18, className }: StarsProps) {
   return (
     <span className={cx('enck-stars gs-stars', className)} role="img" aria-label={`Rated ${n} of 5`}>
       {[1, 2, 3, 4, 5].map((k) => (
-        <Icon key={k} name="star" size={size} filled={k <= n} strokeWidth={2.2} className={k <= n ? 'is-on' : undefined} />
+        <Icon
+          key={k}
+          name="star"
+          size={size}
+          filled={k <= n}
+          strokeWidth={2.2}
+          className={k <= n ? 'is-on' : undefined}
+        />
       ))}
     </span>
   );
@@ -145,7 +152,8 @@ export function StoreTile(props: StoreTileProps) {
     typeof rawState === 'object' && rawState !== null && 'fraction' in rawState ? rawState.fraction : props.progress;
   const stepName = typeof rawState === 'object' && rawState !== null && 'step' in rawState ? rawState.step : props.step;
 
-  const isGetting = kind === 'getting' || kind === 'running' || (props.progress !== undefined && props.progress > 0 && !kind);
+  const isGetting =
+    kind === 'getting' || kind === 'running' || (props.progress !== undefined && props.progress > 0 && !kind);
   const progressPct = Math.round((fraction ?? 0) * 100);
 
   return (
@@ -162,7 +170,10 @@ export function StoreTile(props: StoreTileProps) {
         {cover ? <img className="encl-art" src={cover} alt="" /> : <NoCover title={title} className="encl-art" />}
         <StateBadge state={rawState} />
         {isGetting ? (
-          <span className="enck-tile-progress gs-tile-progress" aria-label={stepName ? `${stepName} ${progressPct}%` : `${progressPct}%`}>
+          <span
+            className="enck-tile-progress gs-tile-progress"
+            aria-label={stepName ? `${stepName} ${progressPct}%` : `${progressPct}%`}
+          >
             <i style={{ width: `${Math.max(4, (fraction ?? 0) * 100)}%` }} />
           </span>
         ) : null}
@@ -307,9 +318,17 @@ export const StoreShelf = forwardRef<HTMLDivElement, StoreShelfProps>(function S
       <div className="enck-shelf-head gs-row-head">
         <h3>{title}</h3>
         {why ? <span className="enck-shelf-why gs-row-why">{why}</span> : null}
-        {multiSources && !why ? sources.map((s) => <span key={s} className="enck-shelf-source gs-row-source">{s}</span>) : null}
+        {multiSources && !why
+          ? sources.map((s) => (
+              <span key={s} className="enck-shelf-source gs-row-source">
+                {s}
+              </span>
+            ))
+          : null}
         <span style={{ flex: 1 }} />
-        {loading || total == null ? null : <span className="enck-shelf-count gs-row-count">{total.toLocaleString('en')} songs</span>}
+        {loading || total == null ? null : (
+          <span className="enck-shelf-count gs-row-count">{total.toLocaleString('en')} songs</span>
+        )}
       </div>
 
       {!loading && empty ? (
@@ -419,7 +438,8 @@ function factsOf(data: {
   const out: { label: string; value: ReactNode }[] = [];
   if (data.rating != null) out.push({ label: 'Rating', value: <Stars rating={data.rating} /> });
   if (data.views != null) out.push({ label: 'Views', value: data.views.toLocaleString('en') });
-  if (data.creator) out.push({ label: 'Charted by', value: <span className="enck-fact-text gs-fact-text">{data.creator}</span> });
+  if (data.creator)
+    out.push({ label: 'Charted by', value: <span className="enck-fact-text gs-fact-text">{data.creator}</span> });
   if ((data.versions ?? 1) > 1) out.push({ label: 'Versions', value: data.versions });
   return out.slice(0, 3);
 }
@@ -451,11 +471,11 @@ export function StoreCard(props: StoreCardProps) {
   const step =
     typeof rawPrimary === 'object' && rawPrimary !== null && 'step' in rawPrimary
       ? rawPrimary.step
-      : props.primaryStep ?? 'Getting';
+      : (props.primaryStep ?? 'Getting');
   const fraction =
     typeof rawPrimary === 'object' && rawPrimary !== null && 'fraction' in rawPrimary
       ? rawPrimary.fraction
-      : props.primaryFraction ?? 0;
+      : (props.primaryFraction ?? 0);
   const errorMsg =
     typeof rawPrimary === 'object' && rawPrimary !== null && 'message' in rawPrimary
       ? rawPrimary.message
@@ -517,10 +537,14 @@ export function StoreCard(props: StoreCardProps) {
           </div>
         ) : null}
         <h1 className="encl-title" data-card-title>
-          <Marquee key={title} active={!still}>{title}</Marquee>
+          <Marquee key={title} active={!still}>
+            {title}
+          </Marquee>
         </h1>
         <div className="encl-artist">
-          <Marquee key={artist} active={!still}>{artist}</Marquee>
+          <Marquee key={artist} active={!still}>
+            {artist}
+          </Marquee>
         </div>
       </div>
 
@@ -543,7 +567,9 @@ export function StoreCard(props: StoreCardProps) {
         </dl>
       ) : null}
 
-      {later ? <p className="enck-card-later gs-card-later">Length and duet parts show once the song is in your library.</p> : null}
+      {later ? (
+        <p className="enck-card-later gs-card-later">Length and duet parts show once the song is in your library.</p>
+      ) : null}
       {primaryKind === 'retry' && errorMsg ? <div className="enck-card-error gs-card-error">{errorMsg}</div> : null}
 
       <div className="encl-actions">
@@ -553,7 +579,11 @@ export function StoreCard(props: StoreCardProps) {
           onClick={props.onPrimary}
         >
           {isRunning ? (
-            <i className="enck-primary-fill gs-primary-fill" style={{ width: `${fraction * 100}%` }} aria-hidden="true" />
+            <i
+              className="enck-primary-fill gs-primary-fill"
+              style={{ width: `${fraction * 100}%` }}
+              aria-hidden="true"
+            />
           ) : null}
           {isRunning || isWaiting ? (
             <span className="enck-primary-spin gs-primary-spin" aria-hidden="true">
@@ -564,7 +594,7 @@ export function StoreCard(props: StoreCardProps) {
           )}
           {/* While the song waits or comes in, the button cancels; the step beside it says where it is */}
           <span className="enck-primary-label gs-primary-label">
-            {isRunning || isWaiting ? 'Cancel' : PRIMARY_LABEL[primaryKind] ?? 'Get'}
+            {isRunning || isWaiting ? 'Cancel' : (PRIMARY_LABEL[primaryKind] ?? 'Get')}
           </span>
           {isRunning ? (
             <span className="enck-primary-pct gs-primary-pct">
@@ -575,7 +605,12 @@ export function StoreCard(props: StoreCardProps) {
           ) : null}
         </button>
         {versions > 1 ? (
-          <button type="button" className="enc-btn encl-fav" onClick={props.onVersions} aria-label={`${versions} versions`}>
+          <button
+            type="button"
+            className="enc-btn encl-fav"
+            onClick={props.onVersions}
+            aria-label={`${versions} versions`}
+          >
             <Glyph action="secondary" onSong />
             Versions
           </button>

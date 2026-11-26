@@ -100,7 +100,10 @@ export function GetSongsView(props: GetSongsViewProps) {
   const inputDevice = useInputDevice();
   const typing = inputDevice.glyphDevice === 'key';
 
-  const usable = useMemo(() => sources.filter((s) => ((s as any).readiness ? (s as any).readiness.ready : true)), [sources]);
+  const usable = useMemo(
+    () => sources.filter((s) => ((s as any).readiness ? (s as any).readiness.ready : true)),
+    [sources]
+  );
   const usableIds = useMemo(() => new Set(usable.map((s) => s.id)), [usable]);
   const multi = usable.length > 1;
   const sourceOnTiles = multi;
@@ -111,8 +114,8 @@ export function GetSongsView(props: GetSongsViewProps) {
     start?.view === 'category'
       ? { kind: 'category', shelfId: start.shelfId }
       : start?.view === 'search'
-      ? { kind: 'search' }
-      : { kind: 'home' }
+        ? { kind: 'search' }
+        : { kind: 'home' }
   );
 
   // Map of all songs by key or id
@@ -140,14 +143,12 @@ export function GetSongsView(props: GetSongsViewProps) {
     return m;
   }, [shelves, searchResults, jobs]);
 
-  const songKey = (r: StoreSong | undefined) => (r ? r.key ?? (r as any).id ?? '' : '');
+  const songKey = (r: StoreSong | undefined) => (r ? (r.key ?? (r as any).id ?? '') : '');
 
   const jobOf = (r: StoreSong | undefined): DownloadJob | undefined => {
     if (!r) return undefined;
     const key = songKey(r);
-    const versionIds = new Set(
-      Array.isArray(r.versions) ? r.versions.map((v) => v.resultId ?? (v as any).id) : []
-    );
+    const versionIds = new Set(Array.isArray(r.versions) ? r.versions.map((v) => v.resultId ?? (v as any).id) : []);
     return jobs.find((j) => {
       const jKey = j.song ? songKey(j.song) : undefined;
       return jKey === key || versionIds.has(j.resultId) || j.resultId === key || (j as any).id === key;
@@ -198,7 +199,8 @@ export function GetSongsView(props: GetSongsViewProps) {
     });
 
   /* ---- Category: See all full list ---- */
-  const catShelf = view.kind === 'category' ? shown.find((s) => s.id === view.shelfId || s.sort === view.shelfId) : undefined;
+  const catShelf =
+    view.kind === 'category' ? shown.find((s) => s.id === view.shelfId || s.sort === view.shelfId) : undefined;
   const catResults = useMemo(() => {
     if (!catShelf) return [];
     return catShelf.results.slice(0, 40);
@@ -207,7 +209,9 @@ export function GetSongsView(props: GetSongsViewProps) {
 
   /* ---- Search ---- */
   const [query, setQuery] = useState(start?.view === 'search' ? start.query : '');
-  const [searchZone, setSearchZone] = useState<'keys' | 'results'>(start?.view === 'search' && start.query ? 'results' : 'keys');
+  const [searchZone, setSearchZone] = useState<'keys' | 'results'>(
+    start?.view === 'search' && start.query ? 'results' : 'keys'
+  );
   const [searchRow, setSearchRow] = useState(0);
 
   const results = useMemo(() => {
@@ -258,14 +262,14 @@ export function GetSongsView(props: GetSongsViewProps) {
   /* ---- Focused song ---- */
   const focused: StoreSong | undefined =
     tab === 'downloads'
-      ? (jobList[jobFocus] && (jobList[jobFocus].song ?? byKey.get(jobList[jobFocus].resultId)))
+      ? jobList[jobFocus] && (jobList[jobFocus].song ?? byKey.get(jobList[jobFocus].resultId))
       : view.kind === 'category'
-      ? catResults[catAt]
-      : view.kind === 'search'
-      ? results[Math.min(searchRow, results.length - 1)]
-      : blocked
-      ? undefined
-      : rows[rowAt]?.results[col];
+        ? catResults[catAt]
+        : view.kind === 'search'
+          ? results[Math.min(searchRow, results.length - 1)]
+          : blocked
+            ? undefined
+            : rows[rowAt]?.results[col];
 
   const fp = primary(focused);
 
@@ -308,7 +312,7 @@ export function GetSongsView(props: GetSongsViewProps) {
 
   const openVersions = (r: StoreSong | undefined) => {
     if (!r) return;
-    const count = Array.isArray(r.versions) ? r.versions.length : (r as any).versions ?? 1;
+    const count = Array.isArray(r.versions) ? r.versions.length : ((r as any).versions ?? 1);
     if (count < 2) return;
     setVersionAt(0);
     setVersionsOf(r);
@@ -451,7 +455,8 @@ export function GetSongsView(props: GetSongsViewProps) {
       const w = track.clientWidth;
       const pitch = tile.offsetWidth + 20;
       if (right > track.scrollLeft + w - pitch * 0.5) track.scrollTo({ left: right - w + pitch * 0.5, behavior });
-      else if (left < track.scrollLeft + pitch * 0.5) track.scrollTo({ left: Math.max(0, left - pitch * 0.5), behavior });
+      else if (left < track.scrollLeft + pitch * 0.5)
+        track.scrollTo({ left: Math.max(0, left - pitch * 0.5), behavior });
     }
   }, [tab, view.kind, rowAt, col, still]);
 
@@ -530,7 +535,12 @@ export function GetSongsView(props: GetSongsViewProps) {
         />
         <Glyph action="next" kind="small-box" />
       </nav>
-      <button type="button" className="enc-btn enc-pill-btn encl-settings" aria-label="Settings" onClick={onOpenSettings}>
+      <button
+        type="button"
+        className="enc-btn enc-pill-btn encl-settings"
+        aria-label="Settings"
+        onClick={onOpenSettings}
+      >
         <Icon name="gear" size={22} />
         Settings
         <Glyph action="menu" kind="small-box" />
@@ -680,20 +690,35 @@ export function GetSongsView(props: GetSongsViewProps) {
                     <RowCover cover={r.cover} title={r.title} />
                     <span className="encl-result-text">
                       <span className="encl-result-title">{r.title}</span>
-                      <span className="encl-result-sub">{[r.artist, r.year, sourceName(r.sourceId)].filter(Boolean).join(' · ')}</span>
+                      <span className="encl-result-sub">
+                        {[r.artist, r.year, sourceName(r.sourceId)].filter(Boolean).join(' · ')}
+                      </span>
                     </span>
                     <span className="gs-result-state">
-                      {p.kind === 'running' ? `${p.step} ${Math.round(p.fraction * 100)}%` : p.kind === 'get' ? (r.duet ? 'Duet' : '') : <StateBadge state={p} />}
+                      {p.kind === 'running' ? (
+                        `${p.step} ${Math.round(p.fraction * 100)}%`
+                      ) : p.kind === 'get' ? (
+                        r.duet ? (
+                          'Duet'
+                        ) : (
+                          ''
+                        )
+                      ) : (
+                        <StateBadge state={p} />
+                      )}
                     </span>
                   </button>
                 );
               })}
               {query.trim() && !results.length ? (
                 <div className="encl-no-results">
-                  Nothing on {usable.map((s) => s.name).join(' or ')} matches “{query}”. Try the artist's name, or fewer words.
+                  Nothing on {usable.map((s) => s.name).join(' or ')} matches “{query}”. Try the artist's name, or fewer
+                  words.
                 </div>
               ) : null}
-              {!query.trim() ? <div className="encl-no-results">Type a title or an artist. Every song source is searched at once.</div> : null}
+              {!query.trim() ? (
+                <div className="encl-no-results">Type a title or an artist. Every song source is searched at once.</div>
+              ) : null}
             </div>
           </div>
         </div>
@@ -707,7 +732,9 @@ export function GetSongsView(props: GetSongsViewProps) {
             <h2>{catShelf.name}</h2>
             <span className="encl-count">
               {(catShelf as any).why ?? (multi ? `From ${catShelf.from.map(sourceName).join(' and ')}` : '')}
-              {catShelf.total ? `${(catShelf as any).why || multi ? ' · ' : ''}${catShelf.total.toLocaleString('en')} songs` : ''}
+              {catShelf.total
+                ? `${(catShelf as any).why || multi ? ' · ' : ''}${catShelf.total.toLocaleString('en')} songs`
+                : ''}
             </span>
           </div>
           <button type="button" className="enc-btn encl-sort" onClick={goHome}>
@@ -863,7 +890,11 @@ export function GetSongsView(props: GetSongsViewProps) {
         {multi ? ` from ${rows[rowAt].from.map(sourceName).join(' and ')}` : ''}, a page at a time.
       </p>
       <div className="encl-actions">
-        <button type="button" className="enc-btn encl-sing" onClick={() => setView({ kind: 'category', shelfId: rows[rowAt].id })}>
+        <button
+          type="button"
+          className="enc-btn encl-sing"
+          onClick={() => setView({ kind: 'category', shelfId: rows[rowAt].id })}
+        >
           <Glyph action="confirm" className="encl-sing-badge" />
           <span>See all</span>
         </button>
@@ -909,7 +940,8 @@ export function GetSongsView(props: GetSongsViewProps) {
             ) : rows[rowAt] && view.kind === 'home' ? (
               <Hint action="confirm" label="See all" main />
             ) : null}
-            {focused && (Array.isArray(focused.versions) ? focused.versions.length : (focused as any).versions ?? 1) > 1 ? (
+            {focused &&
+            (Array.isArray(focused.versions) ? focused.versions.length : ((focused as any).versions ?? 1)) > 1 ? (
               <Hint action="secondary" label="Versions" />
             ) : null}
             {!searching ? <Hint action="search" label="Search" /> : null}
@@ -924,10 +956,10 @@ export function GetSongsView(props: GetSongsViewProps) {
             tab === 'downloads'
               ? 'Discover'
               : view.kind === 'home'
-              ? 'Library'
-              : view.kind === 'search'
-              ? 'Close search'
-              : 'Discover'
+                ? 'Library'
+                : view.kind === 'search'
+                  ? 'Close search'
+                  : 'Discover'
           }
         />
       </div>
@@ -1014,7 +1046,12 @@ function VersionsInner({
   onPick: (v: StoreVersion) => void;
   onClose: () => void;
 }) {
-  useAction('move', (dir) => (dir === 'up' ? setAt(Math.max(0, at - 1)) : dir === 'down' ? setAt(Math.min(list.length - 1, at + 1)) : undefined), { scope: 'gs-versions' });
+  useAction(
+    'move',
+    (dir) =>
+      dir === 'up' ? setAt(Math.max(0, at - 1)) : dir === 'down' ? setAt(Math.min(list.length - 1, at + 1)) : undefined,
+    { scope: 'gs-versions' }
+  );
   useAction('confirm', () => list[at] && onPick(list[at]), { scope: 'gs-versions' });
   useAction('back', onClose, { scope: 'gs-versions' });
 

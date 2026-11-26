@@ -29,7 +29,13 @@ function ReadinessNotice({ r }: { r: PluginReadiness }) {
     <div className="enck-plugin-readiness">
       <Notice tone={r.action ? 'warn' : 'info'}>{r.message}</Notice>
       {r.progress != null ? (
-        <div className="enck-plugin-progress" role="progressbar" aria-valuenow={Math.round(r.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+        <div
+          className="enck-plugin-progress"
+          role="progressbar"
+          aria-valuenow={Math.round(r.progress * 100)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
           <span className="enck-plugin-bar">
             <i style={{ width: `${Math.max(2, r.progress * 100)}%` }} />
           </span>
@@ -80,12 +86,27 @@ export function PluginPageView({
         const focused = focusedRow === i;
         if (r.kind === 'retry') {
           return (
-            <SettingRow key="retry" label="Try again" action icon="rotate" focused={focused} onFocus={() => onFocusRow(i)} onClick={onRetry} />
+            <SettingRow
+              key="retry"
+              label="Try again"
+              action
+              icon="rotate"
+              focused={focused}
+              onFocus={() => onFocusRow(i)}
+              onClick={onRetry}
+            />
           );
         }
         if (r.kind === 'enabled') {
           return (
-            <SettingRow key="enabled" label="Turned on" dimmed={!canTurnOn(plugin)} focused={focused} onFocus={() => onFocusRow(i)} onClick={onToggleEnabled}>
+            <SettingRow
+              key="enabled"
+              label="Turned on"
+              dimmed={!canTurnOn(plugin)}
+              focused={focused}
+              onFocus={() => onFocusRow(i)}
+              onClick={onToggleEnabled}
+            >
               <Toggle label="Turned on" checked={on} onChange={onToggleEnabled} />
             </SettingRow>
           );
@@ -93,7 +114,15 @@ export function PluginPageView({
         if (r.kind === 'remove') {
           return (
             <div key="remove" className="enck-plugin-remove">
-              <SettingRow label="Remove plugin" action icon="trash" tone="danger" focused={focused} onFocus={() => onFocusRow(i)} onClick={onRemove} />
+              <SettingRow
+                label="Remove plugin"
+                action
+                icon="trash"
+                tone="danger"
+                focused={focused}
+                onFocus={() => onFocusRow(i)}
+                onClick={onRemove}
+              />
             </div>
           );
         }
@@ -153,23 +182,42 @@ function OptionRow({
   switch (option.type) {
     case 'checkbox':
       return (
-        <SettingRow label={label} sub={help} focused={focused} onFocus={onFocus} onClick={() => onChange(value !== true)}>
+        <SettingRow
+          label={label}
+          sub={help}
+          focused={focused}
+          onFocus={onFocus}
+          onClick={() => onChange(value !== true)}
+        >
           <Toggle label={option.label} checked={value === true} onChange={(c) => onChange(c)} />
         </SettingRow>
       );
     case 'select': {
       const choices = option.choices ?? [];
-      const at = Math.max(0, choices.findIndex((c) => c.value === value));
+      const at = Math.max(
+        0,
+        choices.findIndex((c) => c.value === value)
+      );
       return (
         <SettingRow label={label} sub={help} focused={focused} onFocus={onFocus}>
-          <Picker label={option.label} options={choices.map((c) => c.label)} value={at} onChange={(i) => onChange(choices[i].value)} />
+          <Picker
+            label={option.label}
+            options={choices.map((c) => c.label)}
+            value={at}
+            onChange={(i) => onChange(choices[i].value)}
+          />
         </SettingRow>
       );
     }
     case 'multiselect': {
       const picked = Array.isArray(value) ? (value as string[]) : [];
       return (
-        <SettingRow label={label} sub={help ?? (picked.length ? `${picked.length} picked` : 'None picked')} focused={focused} onFocus={onFocus}>
+        <SettingRow
+          label={label}
+          sub={help ?? (picked.length ? `${picked.length} picked` : 'None picked')}
+          focused={focused}
+          onFocus={onFocus}
+        >
           <ChipGroup
             label={option.label}
             choices={option.choices ?? []}

@@ -12,9 +12,7 @@ import {
   stemsRemoveGenerated,
   listenStemsChanged,
 } from '../../services/api';
-import type {
-  SettingsVocalSplittingProps,
-} from './SettingsView';
+import type { SettingsVocalSplittingProps } from './SettingsView';
 import type {
   SplitMode,
   SplitRunOn,

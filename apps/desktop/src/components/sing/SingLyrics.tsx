@@ -29,7 +29,8 @@ export function SingLyrics({
   const positionMs = useClockPosition(source.clock);
   const firstLineMs = useMemo(() => {
     let min: number | null = null;
-    for (const p of song.parts) for (const l of p.lines) if (l.notes.length > 0 && (min === null || l.start_ms < min)) min = l.start_ms;
+    for (const p of song.parts)
+      for (const l of p.lines) if (l.notes.length > 0 && (min === null || l.start_ms < min)) min = l.start_ms;
     return min;
   }, [song]);
   const titleUp = positionMs < 4000 && (firstLineMs === null || firstLineMs - positionMs > 1000);
@@ -79,9 +80,18 @@ export function SingLyrics({
           <div
             key={idx}
             className={cx('encs-lyric', block.kind === 'dim' && 'is-dim')}
-            style={{ left: block.x, top: block.y, width: block.w, height: block.h, padding: block.w < 1728 ? '0 24px' : '0 56px' }}
+            style={{
+              left: block.x,
+              top: block.y,
+              width: block.w,
+              height: block.h,
+              padding: block.w < 1728 ? '0 24px' : '0 56px',
+            }}
           >
-            <p className="encs-line" style={{ fontSize: block.currentFontSize, minHeight: block.currentFontSize * 1.15 }}>
+            <p
+              className="encs-line"
+              style={{ fontSize: block.currentFontSize, minHeight: block.currentFontSize * 1.15 }}
+            >
               {leadIn > 0 ? (
                 <span className="encs-leadin" aria-label={`${leadIn}`}>
                   {[3, 2, 1].map((n) => (
@@ -90,7 +100,12 @@ export function SingLyrics({
                 </span>
               ) : null}
               {syllables.map((s, i) => (
-                <span key={i} className="encs-syl" data-t={s.text} style={{ '--wipe': `${s.wipe * 100}%` } as CSSProperties}>
+                <span
+                  key={i}
+                  className="encs-syl"
+                  data-t={s.text}
+                  style={{ '--wipe': `${s.wipe * 100}%` } as CSSProperties}
+                >
                   {s.text}
                 </span>
               ))}

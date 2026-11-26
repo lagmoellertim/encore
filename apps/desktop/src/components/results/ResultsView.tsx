@@ -21,7 +21,13 @@ interface Row {
   notes: number;
 }
 
-const DIFFICULTY: Record<string, string> = { easy: 'Easy', normal: 'Normal', medium: 'Normal', hard: 'Hard', strict: 'Hard' };
+const DIFFICULTY: Record<string, string> = {
+  easy: 'Easy',
+  normal: 'Normal',
+  medium: 'Normal',
+  hard: 'Hard',
+  strict: 'Hard',
+};
 const score = (n: number) => Math.round(n).toLocaleString('en-US');
 
 function rowsOf(slots: ResultSlot[], named: Record<number, string>): Row[] {
@@ -68,7 +74,19 @@ function useCountUp(to: number, delay: number, still: boolean, ms = 1100): numbe
   return v;
 }
 
-function SingerRow({ row, index, focused, still, onName }: { row: Row; index: number; focused: boolean; still: boolean; onName: () => void }) {
+function SingerRow({
+  row,
+  index,
+  focused,
+  still,
+  onName,
+}: {
+  row: Row;
+  index: number;
+  focused: boolean;
+  still: boolean;
+  onName: () => void;
+}) {
   const { slot } = row;
   const leader = row.scored && slot.rank === 1;
   const delay = 250 + index * 140;
@@ -123,12 +141,18 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
   const [picker, setPicker] = useState<number | null>(null);
   const rows = useMemo(() => rowsOf(slots, named), [slots, named]);
   const partCount = Math.max(1, song.part_names.length);
-  const parts = useMemo(() => Array.from({ length: partCount }, (_, p) => ranked(rows.filter((r) => r.slot.part_index === p))), [rows, partCount]);
+  const parts = useMemo(
+    () => Array.from({ length: partCount }, (_, p) => ranked(rows.filter((r) => r.slot.part_index === p))),
+    [rows, partCount]
+  );
   const together = duetScore(slots);
   const togetherShown = useCountUp(together ?? 0, 400, still);
 
   // Focus: anonymous scored rows (to name them), then Back to library, then Sing again. Starts on Back to library.
-  const nameable = parts.flat().filter((r) => r.anonymous && r.scored).map((r) => r.slot.mic_number);
+  const nameable = parts
+    .flat()
+    .filter((r) => r.anonymous && r.scored)
+    .map((r) => r.slot.mic_number);
   const order: (number | 'back' | 'again')[] = [...nameable, 'back', 'again'];
   const [focus, setFocus] = useState<number | 'back' | 'again'>('back');
   const current = order.includes(focus) ? focus : 'back';
@@ -143,12 +167,17 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
     },
     { enabled: open }
   );
-  useAction('confirm', () => (current === 'back' ? back() : current === 'again' ? again() : setPicker(current)), { enabled: open });
+  useAction('confirm', () => (current === 'back' ? back() : current === 'again' ? again() : setPicker(current)), {
+    enabled: open,
+  });
   useAction('back', back, { enabled: open });
 
   const hints: Hint[] = [
     { action: 'move', label: 'Move' },
-    { action: 'confirm', label: current === 'back' ? 'Back to library' : current === 'again' ? 'Sing again' : 'Add a name' },
+    {
+      action: 'confirm',
+      label: current === 'back' ? 'Back to library' : current === 'again' ? 'Sing again' : 'Add a name',
+    },
     { action: 'back', label: 'Library' },
   ];
 
@@ -157,12 +186,18 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
   const pickerRow = picker !== null ? rows.find((r) => r.slot.mic_number === picker) : null;
 
   return (
-    <div className={cx('enc encr', still && 'is-still')} data-screen="results" style={{ '--song': song.screen_color ? cardColor(song.screen_color) : '#f4efe6' } as CSSProperties}>
+    <div
+      className={cx('enc encr', still && 'is-still')}
+      data-screen="results"
+      style={{ '--song': song.screen_color ? cardColor(song.screen_color) : '#f4efe6' } as CSSProperties}
+    >
       <div className="encr-main">
         <aside className="encr-card" aria-label="Song">
           {song.cover ? <img src={song.cover} alt="" /> : <span className="encr-cover-none" />}
           <div className="encr-meta">
-            <span className="encr-overline">{song.is_duet ? 'Duet' : 'Solo'} · Key {keyLabel(props.key_shift)}</span>
+            <span className="encr-overline">
+              {song.is_duet ? 'Duet' : 'Solo'} · Key {keyLabel(props.key_shift)}
+            </span>
             <h2 className="encr-title">{song.title}</h2>
             <span className="encr-artist">{song.artist}</span>
           </div>

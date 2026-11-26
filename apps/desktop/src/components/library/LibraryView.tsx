@@ -3,7 +3,18 @@ import { useAction, useInputDevice } from '../../input';
 import type { Source } from '../../lib/source';
 import type { LibrarySection, SongDetail, SongSummary } from '../viewTypes';
 import type { SongMap } from './libraryGrid';
-import { Glyph, Hint, Icon, InSlots, SearchIcon, SortIcon, TabTrack, cardColor, cx, type ScreenSlots } from '../../design-system/encore';
+import {
+  Glyph,
+  Hint,
+  Icon,
+  InSlots,
+  SearchIcon,
+  SortIcon,
+  TabTrack,
+  cardColor,
+  cx,
+  type ScreenSlots,
+} from '../../design-system/encore';
 import { CoverShelf, COLS } from './CoverShelf';
 import { songInfo } from './songInfo';
 import { KEY_COLS, LETTERS, SearchPanel, WIDE_KEYS, type SearchFocus } from './SearchPanel';
@@ -148,19 +159,42 @@ export function LibraryView(props: LibraryViewProps) {
   }, [mode, query]);
 
   const shelfSong = songMap.get(at);
-  const results = useMemo(() => (mode === 'search' && query.trim() ? (props.searchResults ?? []).slice(0, 7) : []), [mode, query, props.searchResults]);
+  const results = useMemo(
+    () => (mode === 'search' && query.trim() ? (props.searchResults ?? []).slice(0, 7) : []),
+    [mode, query, props.searchResults]
+  );
   // The card shows a search result only while one has focus; in the field or the letter grid it is empty.
-  const focusedResult = mode === 'search' && searchFocus.zone === 'results' ? (results[Math.min(results.length - 1, searchFocus.row)] ?? null) : null;
+  const focusedResult =
+    mode === 'search' && searchFocus.zone === 'results'
+      ? (results[Math.min(results.length - 1, searchFocus.row)] ?? null)
+      : null;
   const cardSong = mode === 'search' ? focusedResult : (shelfSong ?? null);
   const cardReport = useRef(props.onCardSongChange);
   cardReport.current = props.onCardSongChange;
   useEffect(() => cardReport.current?.(cardSong), [cardSong?.id]);
   // What Enter sings and what F favorites, so the hints show only keys that do something. In search, Enter in the
   // field sings the first result; F favorites only a focused result.
-  const singTarget = mode === 'search' ? (searchFocus.zone === 'results' ? focusedResult : typing ? (results[0] ?? null) : null) : (shelfSong ?? null);
+  const singTarget =
+    mode === 'search'
+      ? searchFocus.zone === 'results'
+        ? focusedResult
+        : typing
+          ? (results[0] ?? null)
+          : null
+      : (shelfSong ?? null);
   const favoriteTarget = mode === 'search' ? focusedResult : (shelfSong ?? null);
   const detail = songDetail && cardSong && songDetail.song.id === cardSong.id ? songDetail : null;
-  const info = useMemo(() => (cardSong ? songInfo(cardSong, detail?.best_score, props.songDifficulty?.id === cardSong.id ? props.songDifficulty.value : 0) : null), [cardSong, detail, props.songDifficulty]);
+  const info = useMemo(
+    () =>
+      cardSong
+        ? songInfo(
+            cardSong,
+            detail?.best_score,
+            props.songDifficulty?.id === cardSong.id ? props.songDifficulty.value : 0
+          )
+        : null,
+    [cardSong, detail, props.songDifficulty]
+  );
   const favorite = detail ? detail.is_favorite : !!cardSong?.is_favorite;
 
   const pressKey = (k: number) => {
@@ -206,8 +240,17 @@ export function LibraryView(props: LibraryViewProps) {
     if (key >= LETTERS.length) {
       const w = key - LETTERS.length;
       if (dir === 'left') return { zone: 'keys', key: LETTERS.length + Math.max(0, w - 1) };
-      if (dir === 'right') return w < WIDE_KEYS.length - 1 ? { zone: 'keys', key: key + 1 } : results.length ? { zone: 'results', row: 0 } : { zone: 'keys', key };
-      if (dir === 'up') return { zone: 'keys', key: Math.min(LETTERS.length - 1, (letterRows - 1) * KEY_COLS + Math.round((w * (KEY_COLS - 1)) / 2)) };
+      if (dir === 'right')
+        return w < WIDE_KEYS.length - 1
+          ? { zone: 'keys', key: key + 1 }
+          : results.length
+            ? { zone: 'results', row: 0 }
+            : { zone: 'keys', key };
+      if (dir === 'up')
+        return {
+          zone: 'keys',
+          key: Math.min(LETTERS.length - 1, (letterRows - 1) * KEY_COLS + Math.round((w * (KEY_COLS - 1)) / 2)),
+        };
       return { zone: 'keys', key };
     }
     const row = Math.floor(key / KEY_COLS);
@@ -220,7 +263,10 @@ export function LibraryView(props: LibraryViewProps) {
     if (dir === 'up') return { zone: 'keys', key: row > 0 ? key - KEY_COLS : key };
     const below = key + KEY_COLS;
     if (below < LETTERS.length) return { zone: 'keys', key: below };
-    return { zone: 'keys', key: LETTERS.length + Math.min(WIDE_KEYS.length - 1, Math.round((col / (KEY_COLS - 1)) * (WIDE_KEYS.length - 1))) };
+    return {
+      zone: 'keys',
+      key: LETTERS.length + Math.min(WIDE_KEYS.length - 1, Math.round((col / (KEY_COLS - 1)) * (WIDE_KEYS.length - 1))),
+    };
   };
 
   const input = { enabled: props.active !== false };
@@ -231,15 +277,18 @@ export function LibraryView(props: LibraryViewProps) {
         if (typing) {
           // The text field keeps Left and Right; Up and Down move between the field and the results.
           const row = searchFocus.zone === 'results' ? searchFocus.row : -1;
-          if (dir === 'down' && results.length) setSearchFocus({ zone: 'results', row: Math.min(results.length - 1, row + 1) });
+          if (dir === 'down' && results.length)
+            setSearchFocus({ zone: 'results', row: Math.min(results.length - 1, row + 1) });
           if (dir === 'up' && row > 0) setSearchFocus({ zone: 'results', row: row - 1 });
           else if (dir === 'up' && row === 0) setSearchFocus({ zone: 'keys', key: 0 });
           return;
         }
         if (searchFocus.zone === 'keys') setSearchFocus(moveInKeys(searchFocus.key, dir));
-        else if (dir === 'left') setSearchFocus({ zone: 'keys', key: Math.min(KEY_COUNT - 1, searchFocus.row * KEY_COLS + KEY_COLS - 1) });
+        else if (dir === 'left')
+          setSearchFocus({ zone: 'keys', key: Math.min(KEY_COUNT - 1, searchFocus.row * KEY_COLS + KEY_COLS - 1) });
         else if (dir === 'up') setSearchFocus({ zone: 'results', row: Math.max(0, searchFocus.row - 1) });
-        else if (dir === 'down') setSearchFocus({ zone: 'results', row: Math.min(results.length - 1, searchFocus.row + 1) });
+        else if (dir === 'down')
+          setSearchFocus({ zone: 'results', row: Math.min(results.length - 1, searchFocus.row + 1) });
         return;
       }
       if (!totalSongs) return;
@@ -308,7 +357,7 @@ export function LibraryView(props: LibraryViewProps) {
     },
     input
   );
-  useAction('menu', () => (props.onOpenGetSongs?.()), input);
+  useAction('menu', () => props.onOpenGetSongs?.(), input);
   useAction('jumpPrev', () => mode === 'shelf' && jumpLetter(-1), input);
   useAction('jumpNext', () => mode === 'shelf' && jumpLetter(1), input);
 
@@ -335,7 +384,12 @@ export function LibraryView(props: LibraryViewProps) {
   const top = (
     <header className="encl-top">
       <nav aria-label="Song shelves">
-        <button type="button" className={cx('enc-btn enc-pill-btn', mode === 'search' && 'is-on')} aria-label="Search all songs" onClick={openSearch}>
+        <button
+          type="button"
+          className={cx('enc-btn enc-pill-btn', mode === 'search' && 'is-on')}
+          aria-label="Search all songs"
+          onClick={openSearch}
+        >
           <SearchIcon />
           Search
         </button>
@@ -352,7 +406,12 @@ export function LibraryView(props: LibraryViewProps) {
         <Glyph action="next" kind="small-box" />
       </nav>
       <div className="encl-top-right">
-        <button type="button" className="enc-btn enc-pill-btn encl-getsongs" aria-label="Get songs" onClick={props.onOpenGetSongs}>
+        <button
+          type="button"
+          className="enc-btn enc-pill-btn encl-getsongs"
+          aria-label="Get songs"
+          onClick={props.onOpenGetSongs}
+        >
           <Icon name="download" size={22} />
           Get songs
           <Glyph action="menu" kind="small-box" />
@@ -470,7 +529,15 @@ export function LibraryView(props: LibraryViewProps) {
   const songColor = { '--song': cardSong ? cardColor(cardSong) : '#211D1A' } as CSSProperties;
 
   if (props.frame) {
-    return <InSlots slots={props.frame} pieces={{ top, body, card, hints }} className={cx('encl-scope', still && 'is-still')} style={songColor} data={{ 'data-resting': 'full' }} />;
+    return (
+      <InSlots
+        slots={props.frame}
+        pieces={{ top, body, card, hints }}
+        className={cx('encl-scope', still && 'is-still')}
+        style={songColor}
+        data={{ 'data-resting': 'full' }}
+      />
+    );
   }
   return (
     <div className={cx('enc encl', still && 'is-still')} data-screen="library" data-resting="full" style={songColor}>

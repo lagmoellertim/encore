@@ -20,9 +20,7 @@ async function main() {
     const totalCount = await tools.waitFor(
       '10,000 songs library scan',
       async () => {
-        const count = await tools.evalJs(
-          'return window.__libraryState ? window.__libraryState.totalSongs : 0;'
-        );
+        const count = await tools.evalJs('return window.__libraryState ? window.__libraryState.totalSongs : 0;');
         if (Date.now() - lastLog > 5000) {
           console.log(`  Waiting for scan... current totalSongs: ${count}`);
           lastLog = Date.now();
@@ -42,9 +40,9 @@ async function main() {
     // With 10,000 songs the page holds at most a few hundred tiles, shown by a harness test
     // =========================================================================
     console.log('[Virtual Library Test] Checking tile count in DOM...');
-    const initialTileCount = await tools.evalJs(
+    const initialTileCount = (await tools.evalJs(
       'return document.querySelectorAll("[data-tile-index]").length;'
-    ) as number;
+    )) as number;
     console.log(`  Rendered tiles count: ${initialTileCount}`);
 
     if (initialTileCount < 1) {
@@ -55,7 +53,9 @@ async function main() {
         `Acceptance Criterion #1 Failed: Page holds ${initialTileCount} tiles, expected at most a few hundred (< 300)`
       );
     }
-    console.log(`  ✓ Acceptance Criterion #1 PASSED: DOM holds only ${initialTileCount} tiles (< 300) for 10,000 songs`);
+    console.log(
+      `  ✓ Acceptance Criterion #1 PASSED: DOM holds only ${initialTileCount} tiles (< 300) for 10,000 songs`
+    );
 
     // =========================================================================
     // Acceptance Criterion #2:
@@ -219,9 +219,7 @@ async function main() {
     console.log(`  Card title at end: "${cardTitle}"`);
 
     // Check lime focus ring is present
-    const hasFocusRing = (await tools.evalJs(
-      'return document.querySelector(".encl-tile.is-on") !== null;'
-    )) as boolean;
+    const hasFocusRing = (await tools.evalJs('return document.querySelector(".encl-tile.is-on") !== null;')) as boolean;
     console.log(`  Focus ring active at end: ${hasFocusRing}`);
     if (!hasFocusRing) {
       throw new Error(`Lime focus ring lost at end of library`);
@@ -271,7 +269,9 @@ async function main() {
       throw new Error(`Lime focus ring lost at beginning`);
     }
 
-    console.log(`  ✓ Acceptance Criterion #3 PASSED: Scrolling to end and back keeps focus, side labels, and card correct!`);
+    console.log(
+      `  ✓ Acceptance Criterion #3 PASSED: Scrolling to end and back keeps focus, side labels, and card correct!`
+    );
 
     // Capture screenshot of the 10,000 song virtual library
     const shotResult = await tools.screenshot();

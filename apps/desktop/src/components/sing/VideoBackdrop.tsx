@@ -23,11 +23,7 @@ interface QueuedFrame {
   bitmap: ImageBitmap;
 }
 
-export {
-  computeFittedVideoGeometry,
-  drawSoftBlurFrame,
-  type FittedVideoGeometry,
-} from './videoBackdropUtils';
+export { computeFittedVideoGeometry, drawSoftBlurFrame, type FittedVideoGeometry } from './videoBackdropUtils';
 import {
   computeFittedVideoGeometry,
   detectFrameBars,
@@ -105,10 +101,7 @@ export function VideoBackdrop({
   // Reduced motion
   const [reducedMotion, setReducedMotion] = useState(() => {
     if (typeof window !== 'undefined' && window.matchMedia) {
-      return (
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-        !!reduceMotionSetting
-      );
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches || !!reduceMotionSetting;
     }
     return !!reduceMotionSetting;
   });
@@ -467,10 +460,7 @@ export function VideoBackdrop({
   }, [isPlaying, videoEnabled, hasActiveVideo]);
 
   const isDirectVideo =
-    videoEnabled &&
-    videoStreamUrl &&
-    !videoStreamUrl.startsWith('ws://') &&
-    !videoStreamUrl.startsWith('wss://');
+    videoEnabled && videoStreamUrl && !videoStreamUrl.startsWith('ws://') && !videoStreamUrl.startsWith('wss://');
 
   const showVideoLayers = videoEnabled && !!videoStreamUrl;
   // The video is expected: its stream is up, or the song has one and the session is still opening it.
@@ -507,40 +497,38 @@ export function VideoBackdrop({
         className="absolute inset-0 pointer-events-none"
         style={{ opacity: showCover ? 1 : 0, transition: `opacity ${FADE_MS}ms ease-out` }}
       >
-      {coverMounted && (
-        coverUrl ? (
-          coverBlur === 'canvas' ? null : coverBlur === 'css' ? (
-          <div
-            data-testid="cover-backdrop"
-            className="absolute inset-[-40px] bg-cover bg-center filter pointer-events-none"
-            style={{
-              backgroundImage: `url("${coverUrl}")`,
-              filter: 'blur(14px) brightness(0.55) saturate(1.2)',
-              transform: 'scale(1.08)',
-            }}
-          />
-          ) : null
-        ) : (
-          <div
-            data-testid="gradient-backdrop"
-            className="absolute inset-0 bg-gradient-to-b from-[#1C1924] to-[#0A0814]"
-          />
-        )
-      )}
+        {coverMounted &&
+          (coverUrl ? (
+            coverBlur === 'canvas' ? null : coverBlur === 'css' ? (
+              <div
+                data-testid="cover-backdrop"
+                className="absolute inset-[-40px] bg-cover bg-center filter pointer-events-none"
+                style={{
+                  backgroundImage: `url("${coverUrl}")`,
+                  filter: 'blur(14px) brightness(0.55) saturate(1.2)',
+                  transform: 'scale(1.08)',
+                }}
+              />
+            ) : null
+          ) : (
+            <div
+              data-testid="gradient-backdrop"
+              className="absolute inset-0 bg-gradient-to-b from-[#1C1924] to-[#0A0814]"
+            />
+          ))}
 
-      {/* The cover's soft blur: always mounted, so it can be drawn as soon as the cover loads */}
-      <canvas
-        ref={coverCanvasRef}
-        data-testid="cover-blur-canvas"
-        width={160}
-        height={90}
-        className="absolute inset-[-40px] w-[calc(100%+80px)] h-[calc(100%+80px)] pointer-events-none"
-        style={{
-          transform: 'scale(1.08)',
-          display: coverMounted && coverUrl && coverBlur === 'canvas' ? 'block' : 'none',
-        }}
-      />
-
+        {/* The cover's soft blur: always mounted, so it can be drawn as soon as the cover loads */}
+        <canvas
+          ref={coverCanvasRef}
+          data-testid="cover-blur-canvas"
+          width={160}
+          height={90}
+          className="absolute inset-[-40px] w-[calc(100%+80px)] h-[calc(100%+80px)] pointer-events-none"
+          style={{
+            transform: 'scale(1.08)',
+            display: coverMounted && coverUrl && coverBlur === 'canvas' ? 'block' : 'none',
+          }}
+        />
       </div>
 
       {/* Live video soft blur: a 160x90 canvas, blurred as it is drawn, scaled up to cover the screen */}
@@ -589,11 +577,7 @@ export function VideoBackdrop({
       )}
 
       {/* 8% Scrim */}
-      <div
-        data-testid="video-scrim"
-        className="absolute inset-0 bg-black/8 pointer-events-none"
-      />
+      <div data-testid="video-scrim" className="absolute inset-0 bg-black/8 pointer-events-none" />
     </div>
   );
 }
-

@@ -50,38 +50,39 @@ export interface ShellState {
 }
 
 // Type-safe valid transitions from each screen state
-export type ValidTransition<From extends ScreenName> =
-  From extends 'main-menu'
-    ?
-        | { type: 'SWITCH_TAB'; tab: 'library' | 'settings' }
-    : From extends 'library'
-    ?
-        | { type: 'SWITCH_TAB'; tab: 'main-menu' | 'settings' | 'get-songs'; tabOption?: 'discover' | 'downloads'; section?: string | number }
-        | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
+export type ValidTransition<From extends ScreenName> = From extends 'main-menu'
+  ? { type: 'SWITCH_TAB'; tab: 'library' | 'settings' }
+  : From extends 'library'
+    ? | {
+          type: 'SWITCH_TAB';
+          tab: 'main-menu' | 'settings' | 'get-songs';
+          tabOption?: 'discover' | 'downloads';
+          section?: string | number;
+        }
+      | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
     : From extends 'settings'
-    ?
-        | { type: 'SWITCH_TAB'; tab: 'main-menu' | 'library' | 'get-songs'; tabOption?: 'discover' | 'downloads' }
+      ? | { type: 'SWITCH_TAB'; tab: 'main-menu' | 'library' | 'get-songs'; tabOption?: 'discover' | 'downloads' }
         | { type: 'BACK_TO_LIBRARY' }
-    : From extends 'get-songs'
-    ?
-        | { type: 'SWITCH_TAB'; tab: TabRoute; tabOption?: 'discover' | 'downloads'; section?: string | number }
-        | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
-        | { type: 'BACK_TO_LIBRARY' }
-    : From extends 'get-ready'
-    ?
-        | { type: 'START_SINGING'; setup: SingSetup }
-        | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
-        | { type: 'SWITCH_TAB'; tab: TabRoute }
-        | { type: 'BACK_TO_LIBRARY' }
-    : From extends 'sing'
-    ?
-        | { type: 'FINISH_SINGING'; data: ResultsData }
-        | { type: 'EXIT_SINGING' }
-    : From extends 'results'
-    ?
-        | { type: 'SING_AGAIN'; setup?: SingSetup }
-        | { type: 'BACK_TO_LIBRARY' }
-    : never;
+      : From extends 'get-songs'
+        ? | { type: 'SWITCH_TAB'; tab: TabRoute; tabOption?: 'discover' | 'downloads'; section?: string | number }
+          | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
+          | { type: 'BACK_TO_LIBRARY' }
+        : From extends 'get-ready'
+          ? | { type: 'START_SINGING'; setup: SingSetup }
+            | {
+                type: 'OPEN_GET_READY';
+                songId: string;
+                summary?: SongSummary;
+                song?: Song;
+                from?: 'library' | 'search';
+              }
+            | { type: 'SWITCH_TAB'; tab: TabRoute }
+            | { type: 'BACK_TO_LIBRARY' }
+          : From extends 'sing'
+            ? { type: 'FINISH_SINGING'; data: ResultsData } | { type: 'EXIT_SINGING' }
+            : From extends 'results'
+              ? { type: 'SING_AGAIN'; setup?: SingSetup } | { type: 'BACK_TO_LIBRARY' }
+              : never;
 
 export type AnyTransition =
   | { type: 'SWITCH_TAB'; tab: TabRoute; tabOption?: 'discover' | 'downloads'; section?: string | number }

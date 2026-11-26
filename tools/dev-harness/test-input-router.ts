@@ -113,7 +113,9 @@ async function runInputRouterTests() {
 
     console.log(`[Input Router Test] R/F/X/Tab action test:`, actionTestPassed);
     if (!actionTestPassed.ok) {
-      throw new Error(`Action test failed: expected ['random', 'secondary'], got ${JSON.stringify(actionTestPassed.events)}`);
+      throw new Error(
+        `Action test failed: expected ['random', 'secondary'], got ${JSON.stringify(actionTestPassed.events)}`
+      );
     }
 
     // 7. Test pad buttons: west -> secondary, south -> confirm
@@ -168,11 +170,15 @@ async function runInputRouterTests() {
       throw new Error(`Expected input device to be mouse, got ${mouseHintsCheck.device}`);
     }
     if (mouseHintsCheck.glyphCount === 0 || mouseHintsCheck.clickBadgeCount > 0) {
-      throw new Error(`Expected hint glyphs and no Click badges on mouse input, got glyphs=${mouseHintsCheck.glyphCount}, clickBadges=${mouseHintsCheck.clickBadgeCount}`);
+      throw new Error(
+        `Expected hint glyphs and no Click badges on mouse input, got glyphs=${mouseHintsCheck.glyphCount}, clickBadges=${mouseHintsCheck.clickBadgeCount}`
+      );
     }
 
     const glyphTexts = async () =>
-      (await tools.evalJs(`return Array.from(document.querySelectorAll('.enc-hint .enc-glyph')).map((g) => (g.dataset.glyph || g.textContent).trim());`)) as string[];
+      (await tools.evalJs(
+        `return Array.from(document.querySelectorAll('.enc-hint .enc-glyph')).map((g) => (g.dataset.glyph || g.textContent).trim());`
+      )) as string[];
     const nudgeMouse = async (x: number) => {
       await tools.moveMouse({ x, y: 300 });
       await new Promise((r) => setTimeout(r, 200));
@@ -203,7 +209,9 @@ async function runInputRouterTests() {
     const afterPlaystation = await glyphsAfterPadInput('playstation');
     // The Library's hints name the shelves' bumpers, which differ by family (L1 R1 against LB RB).
     if (!afterPlaystation.includes('L1 R1')) {
-      throw new Error(`Expected PlayStation hints after a PlayStation pad input, got ${JSON.stringify(afterPlaystation)}`);
+      throw new Error(
+        `Expected PlayStation hints after a PlayStation pad input, got ${JSON.stringify(afterPlaystation)}`
+      );
     }
     const afterXbox = await glyphsAfterPadInput('xbox');
     if (!afterXbox.includes('LB RB') || afterXbox.includes('L1 R1')) {

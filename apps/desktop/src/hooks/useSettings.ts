@@ -76,61 +76,48 @@ function notify() {
   }
 }
 
-function mergeSettings(
-  raw: Partial<Settings> | Partial<SettingsPatch>,
-  allowNullModel = false,
-): FullSettings {
+function mergeSettings(raw: Partial<Settings> | Partial<SettingsPatch>, allowNullModel = false): FullSettings {
   return {
-    video_default: (raw.video_default !== null && raw.video_default !== undefined)
-      ? raw.video_default
-      : currentSettings.video_default,
-    reduce_motion: (raw.reduce_motion !== null && raw.reduce_motion !== undefined)
-      ? raw.reduce_motion
-      : currentSettings.reduce_motion,
-    confirm_button: (raw.confirm_button !== null && raw.confirm_button !== undefined)
-      ? raw.confirm_button
-      : currentSettings.confirm_button,
-    ui_sfx_volume: (raw.ui_sfx_volume !== null && raw.ui_sfx_volume !== undefined)
-      ? raw.ui_sfx_volume
-      : currentSettings.ui_sfx_volume,
-    line_ratings: (raw.line_ratings !== null && raw.line_ratings !== undefined)
-      ? raw.line_ratings
-      : currentSettings.line_ratings,
-    music_volume: (raw.music_volume !== null && raw.music_volume !== undefined)
-      ? raw.music_volume
-      : currentSettings.music_volume,
-    voice_volume: (raw.voice_volume !== null && raw.voice_volume !== undefined)
-      ? raw.voice_volume
-      : currentSettings.voice_volume,
-    guide_vocal_volume: (raw.guide_vocal_volume !== null && raw.guide_vocal_volume !== undefined)
-      ? raw.guide_vocal_volume
-      : currentSettings.guide_vocal_volume,
-    lane_mode: (raw.lane_mode !== null && raw.lane_mode !== undefined)
-      ? raw.lane_mode
-      : currentSettings.lane_mode,
-    window_mode: (raw.window_mode !== null && raw.window_mode !== undefined)
-      ? raw.window_mode
-      : currentSettings.window_mode,
+    video_default:
+      raw.video_default !== null && raw.video_default !== undefined ? raw.video_default : currentSettings.video_default,
+    reduce_motion:
+      raw.reduce_motion !== null && raw.reduce_motion !== undefined ? raw.reduce_motion : currentSettings.reduce_motion,
+    confirm_button:
+      raw.confirm_button !== null && raw.confirm_button !== undefined
+        ? raw.confirm_button
+        : currentSettings.confirm_button,
+    ui_sfx_volume:
+      raw.ui_sfx_volume !== null && raw.ui_sfx_volume !== undefined ? raw.ui_sfx_volume : currentSettings.ui_sfx_volume,
+    line_ratings:
+      raw.line_ratings !== null && raw.line_ratings !== undefined ? raw.line_ratings : currentSettings.line_ratings,
+    music_volume:
+      raw.music_volume !== null && raw.music_volume !== undefined ? raw.music_volume : currentSettings.music_volume,
+    voice_volume:
+      raw.voice_volume !== null && raw.voice_volume !== undefined ? raw.voice_volume : currentSettings.voice_volume,
+    guide_vocal_volume:
+      raw.guide_vocal_volume !== null && raw.guide_vocal_volume !== undefined
+        ? raw.guide_vocal_volume
+        : currentSettings.guide_vocal_volume,
+    lane_mode: raw.lane_mode !== null && raw.lane_mode !== undefined ? raw.lane_mode : currentSettings.lane_mode,
+    window_mode:
+      raw.window_mode !== null && raw.window_mode !== undefined ? raw.window_mode : currentSettings.window_mode,
     stems_model: allowNullModel
-      ? (raw.stems_model !== undefined ? raw.stems_model : currentSettings.stems_model)
-      : (raw.stems_model !== null && raw.stems_model !== undefined
-          ? raw.stems_model
-          : currentSettings.stems_model),
-    stems_mode: (raw.stems_mode !== null && raw.stems_mode !== undefined)
-      ? raw.stems_mode
-      : currentSettings.stems_mode,
-    stems_live: (raw.stems_live !== null && raw.stems_live !== undefined)
-      ? raw.stems_live
-      : currentSettings.stems_live,
-    stems_pause_on_battery: (raw.stems_pause_on_battery !== null && raw.stems_pause_on_battery !== undefined)
-      ? raw.stems_pause_on_battery
-      : currentSettings.stems_pause_on_battery,
-    stems_run_on: (raw.stems_run_on !== null && raw.stems_run_on !== undefined)
-      ? raw.stems_run_on
-      : currentSettings.stems_run_on,
-    stems_speed: (raw.stems_speed !== null && raw.stems_speed !== undefined)
-      ? raw.stems_speed
-      : currentSettings.stems_speed,
+      ? raw.stems_model !== undefined
+        ? raw.stems_model
+        : currentSettings.stems_model
+      : raw.stems_model !== null && raw.stems_model !== undefined
+        ? raw.stems_model
+        : currentSettings.stems_model,
+    stems_mode: raw.stems_mode !== null && raw.stems_mode !== undefined ? raw.stems_mode : currentSettings.stems_mode,
+    stems_live: raw.stems_live !== null && raw.stems_live !== undefined ? raw.stems_live : currentSettings.stems_live,
+    stems_pause_on_battery:
+      raw.stems_pause_on_battery !== null && raw.stems_pause_on_battery !== undefined
+        ? raw.stems_pause_on_battery
+        : currentSettings.stems_pause_on_battery,
+    stems_run_on:
+      raw.stems_run_on !== null && raw.stems_run_on !== undefined ? raw.stems_run_on : currentSettings.stems_run_on,
+    stems_speed:
+      raw.stems_speed !== null && raw.stems_speed !== undefined ? raw.stems_speed : currentSettings.stems_speed,
   };
 }
 

@@ -61,9 +61,7 @@ export function MicPageView({
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const takenColors = useMemo(() => {
-    return allMics
-      .filter((m) => m.number !== mic.number)
-      .map((m) => m.color);
+    return allMics.filter((m) => m.number !== mic.number).map((m) => m.color);
   }, [allMics, mic.number]);
 
   return (
@@ -79,16 +77,14 @@ export function MicPageView({
           className="text-[30px] font-extrabold"
         />
         <div>
-          <h2 className="enck-h2">
-            Mic {mic.number}
-          </h2>
+          <h2 className="enck-h2">Mic {mic.number}</h2>
           <p className="text-[21px] font-medium text-[var(--enc-text-2)] m-0 mt-1.5">
             {mic.device_name} · Input {mic.channel}
             {mic.status === 'missing'
               ? ' · Not connected'
               : mic.status === 'needs_identifying'
-              ? ' · Needs identifying'
-              : ''}
+                ? ' · Needs identifying'
+                : ''}
           </p>
         </div>
       </div>
@@ -115,12 +111,7 @@ export function MicPageView({
       />
 
       {/* Row 1: Color */}
-      <SettingRow
-        label="Color"
-        focused={focusedRow === 1}
-        adjusting={adjustingRow === 1}
-        onFocus={() => onFocusRow(1)}
-      >
+      <SettingRow label="Color" focused={focusedRow === 1} adjusting={adjustingRow === 1} onFocus={() => onFocusRow(1)}>
         <MicColorGrid
           value={mic.color}
           taken={takenColors}

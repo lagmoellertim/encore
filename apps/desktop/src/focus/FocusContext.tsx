@@ -1,27 +1,9 @@
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAction } from '../input/useAction';
 import { useInputRouterContext } from '../input/context';
 import type { Direction } from '../input/types';
-import {
-  findCandidateInDirection,
-  findNearestCandidate,
-  findPrimaryOrFirst,
-  getItemRect,
-} from './geometry';
-import type {
-  FocusItem,
-  FocusRegionConfig,
-  RegionContextValue,
-  SetFocusOptions,
-} from './types';
+import { findCandidateInDirection, findNearestCandidate, findPrimaryOrFirst, getItemRect } from './geometry';
+import type { FocusItem, FocusRegionConfig, RegionContextValue, SetFocusOptions } from './types';
 
 export interface FocusContextValue {
   currentFocusedId: string | null;
@@ -93,74 +75,71 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     return regionsRef.current.get(id);
   }, []);
 
-  const setFocus = useCallback(
-    (id: string, options?: SetFocusOptions) => {
-      const prevId = currentFocusedIdRef.current;
-      if (prevId === id) return;
+  const setFocus = useCallback((id: string, options?: SetFocusOptions) => {
+    const prevId = currentFocusedIdRef.current;
+    if (prevId === id) return;
 
-      const item = itemsRef.current.get(id);
-      if (!item || item.disabled) return;
+    const item = itemsRef.current.get(id);
+    if (!item || item.disabled) return;
 
-      const prevItem = prevId ? itemsRef.current.get(prevId) : null;
-      if (prevItem) {
-        if (prevItem.node) {
-          prevItem.node.removeAttribute('data-focused');
-          prevItem.lastRect = prevItem.node.getBoundingClientRect();
-        }
-        try {
-          prevItem.getCallbacks().onBlur?.();
-        } catch (e) {
-          console.error(`Error in onBlur for item ${prevId}:`, e);
-        }
+    const prevItem = prevId ? itemsRef.current.get(prevId) : null;
+    if (prevItem) {
+      if (prevItem.node) {
+        prevItem.node.removeAttribute('data-focused');
+        prevItem.lastRect = prevItem.node.getBoundingClientRect();
       }
-
-      // Ensure no stale data-focused attributes remain in the document
-      if (typeof document !== 'undefined') {
-        document.querySelectorAll('[data-focused="true"]').forEach((el) => {
-          if (el.getAttribute('data-focus-id') !== id) {
-            el.removeAttribute('data-focused');
-          }
-        });
-      }
-
-      currentFocusedIdRef.current = id;
-      setCurrentFocusedId(id);
-
-      const targetNode =
-        item.node ||
-        (typeof document !== 'undefined'
-          ? (document.querySelector(`[data-focus-id="${id}"]`) as HTMLElement | null)
-          : null);
-
-      if (targetNode) {
-        targetNode.setAttribute('data-focused', 'true');
-        item.lastRect = targetNode.getBoundingClientRect();
-
-        // Native DOM focus for accessibility, preventing browser scroll
-        if (!options?.preventScroll) {
-          targetNode.focus?.({ preventScroll: true });
-        }
-      }
-
-      // Record in memory
-      scopeMemoryRef.current.set(item.scope, id);
-      if (item.regionId) {
-        regionMemoryRef.current.set(item.regionId, id);
-        const region = regionsRef.current.get(item.regionId);
-        if (region) {
-          region.lastFocusedId = id;
-        }
-      }
-
-      // Notify item of focus
       try {
-        item.getCallbacks().onFocus?.();
+        prevItem.getCallbacks().onBlur?.();
       } catch (e) {
-        console.error(`Error in onFocus for item ${id}:`, e);
+        console.error(`Error in onBlur for item ${prevId}:`, e);
       }
-    },
-    []
-  );
+    }
+
+    // Ensure no stale data-focused attributes remain in the document
+    if (typeof document !== 'undefined') {
+      document.querySelectorAll('[data-focused="true"]').forEach((el) => {
+        if (el.getAttribute('data-focus-id') !== id) {
+          el.removeAttribute('data-focused');
+        }
+      });
+    }
+
+    currentFocusedIdRef.current = id;
+    setCurrentFocusedId(id);
+
+    const targetNode =
+      item.node ||
+      (typeof document !== 'undefined'
+        ? (document.querySelector(`[data-focus-id="${id}"]`) as HTMLElement | null)
+        : null);
+
+    if (targetNode) {
+      targetNode.setAttribute('data-focused', 'true');
+      item.lastRect = targetNode.getBoundingClientRect();
+
+      // Native DOM focus for accessibility, preventing browser scroll
+      if (!options?.preventScroll) {
+        targetNode.focus?.({ preventScroll: true });
+      }
+    }
+
+    // Record in memory
+    scopeMemoryRef.current.set(item.scope, id);
+    if (item.regionId) {
+      regionMemoryRef.current.set(item.regionId, id);
+      const region = regionsRef.current.get(item.regionId);
+      if (region) {
+        region.lastFocusedId = id;
+      }
+    }
+
+    // Notify item of focus
+    try {
+      item.getCallbacks().onFocus?.();
+    } catch (e) {
+      console.error(`Error in onFocus for item ${id}:`, e);
+    }
+  }, []);
 
   // Switch focus when top scope changes (Overlay opened/closed or screen changed)
   useEffect(() => {
@@ -258,13 +237,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
         (it) => it.scope === currentTopScope && !it.disabled
       );
 
-      const candidate = findCandidateInDirection(
-        currentItem,
-        scopeItems,
-        direction,
-        currentRegion,
-        regionsRef.current
-      );
+      const candidate = findCandidateInDirection(currentItem, scopeItems, direction, currentRegion, regionsRef.current);
 
       if (candidate) {
         setFocus(candidate.id, { reason: 'navigation' });
@@ -290,13 +263,21 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   }, [getFocusedItem]);
 
   // Hook into InputRouter semantic actions for the current top scope
-  useAction('move', (dir: Direction) => {
-    move(dir);
-  }, { scope: currentTopScope });
+  useAction(
+    'move',
+    (dir: Direction) => {
+      move(dir);
+    },
+    { scope: currentTopScope }
+  );
 
-  useAction('confirm', () => {
-    confirm();
-  }, { scope: currentTopScope });
+  useAction(
+    'confirm',
+    () => {
+      confirm();
+    },
+    { scope: currentTopScope }
+  );
 
   // Register an item
   const registerItem = useCallback(
@@ -305,17 +286,10 @@ export function FocusProvider({ children }: { children: ReactNode }) {
 
       // Rule 1: Exactly one focused element per screen.
       // If current focus belongs to an inactive scope or nothing is focused:
-      const currentItem = currentFocusedIdRef.current
-        ? itemsRef.current.get(currentFocusedIdRef.current)
-        : null;
-      const isCurrentInInactiveScope =
-        !currentItem || currentItem.scope !== activeScopeRef.current;
+      const currentItem = currentFocusedIdRef.current ? itemsRef.current.get(currentFocusedIdRef.current) : null;
+      const isCurrentInInactiveScope = !currentItem || currentItem.scope !== activeScopeRef.current;
 
-      if (
-        isCurrentInInactiveScope &&
-        item.scope === activeScopeRef.current &&
-        !item.disabled
-      ) {
+      if (isCurrentInInactiveScope && item.scope === activeScopeRef.current && !item.disabled) {
         const rememberedId = scopeMemoryRef.current.get(item.scope);
         if (rememberedId === item.id) {
           setFocus(item.id, { reason: 'memory' });
@@ -352,9 +326,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
 
           if (remainingScopeItems.length > 0) {
             // 1. Try to find nearest neighbor in same region
-            const sameRegion = item.regionId
-              ? remainingScopeItems.filter((it) => it.regionId === item.regionId)
-              : [];
+            const sameRegion = item.regionId ? remainingScopeItems.filter((it) => it.regionId === item.regionId) : [];
 
             let next: FocusItem | null = null;
             if (sameRegion.length > 0 && lastRect) {
@@ -389,24 +361,27 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     [setFocus]
   );
 
-  const updateItem = useCallback((id: string, partial: Partial<FocusItem>) => {
-    const existing = itemsRef.current.get(id);
-    if (existing) {
-      const updated = { ...existing, ...partial };
-      itemsRef.current.set(id, updated);
+  const updateItem = useCallback(
+    (id: string, partial: Partial<FocusItem>) => {
+      const existing = itemsRef.current.get(id);
+      if (existing) {
+        const updated = { ...existing, ...partial };
+        itemsRef.current.set(id, updated);
 
-      if (
-        updated.scope === activeScopeRef.current &&
-        !updated.disabled &&
-        (!currentFocusedIdRef.current ||
-          itemsRef.current.get(currentFocusedIdRef.current)?.scope !== activeScopeRef.current)
-      ) {
-        if (updated.autoFocus || updated.isPrimary || !currentFocusedIdRef.current) {
-          setFocus(id, { reason: 'initial' });
+        if (
+          updated.scope === activeScopeRef.current &&
+          !updated.disabled &&
+          (!currentFocusedIdRef.current ||
+            itemsRef.current.get(currentFocusedIdRef.current)?.scope !== activeScopeRef.current)
+        ) {
+          if (updated.autoFocus || updated.isPrimary || !currentFocusedIdRef.current) {
+            setFocus(id, { reason: 'initial' });
+          }
         }
       }
-    }
-  }, [setFocus]);
+    },
+    [setFocus]
+  );
 
   const registerRegion = useCallback((region: FocusRegionConfig) => {
     regionsRef.current.set(region.id, region);
@@ -441,9 +416,5 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     (window as any).__focusManager = contextValue;
   }
 
-  return (
-    <FocusContext.Provider value={contextValue}>
-      {children}
-    </FocusContext.Provider>
-  );
+  return <FocusContext.Provider value={contextValue}>{children}</FocusContext.Provider>;
 }

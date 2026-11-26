@@ -6,11 +6,7 @@ import type { Action, ActionHandler, ActionOptions } from './types';
  * Register a semantic action handler on the input router.
  * Only triggers if the handler's scope is currently on top of the scope stack.
  */
-export function useAction<A extends Action>(
-  action: A,
-  handler: ActionHandler<A>,
-  options?: ActionOptions
-) {
+export function useAction<A extends Action>(action: A, handler: ActionHandler<A>, options?: ActionOptions) {
   const { registerAction } = useInputRouterContext();
   const contextScope = useContext(ScopeContext);
   const scope = options?.scope ?? contextScope;
@@ -38,10 +34,7 @@ export function useAction<A extends Action>(
 /**
  * Convenience hook to register multiple semantic actions simultaneously.
  */
-export function useActions(
-  handlers: Partial<{ [A in Action]: ActionHandler<A> }>,
-  options?: ActionOptions
-) {
+export function useActions(handlers: Partial<{ [A in Action]: ActionHandler<A> }>, options?: ActionOptions) {
   const { registerAction } = useInputRouterContext();
   const contextScope = useContext(ScopeContext);
   const scope = options?.scope ?? contextScope;

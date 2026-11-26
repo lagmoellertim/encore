@@ -31,7 +31,14 @@ const EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx'];
 const LEGACY_VIEWS = new Set<string>();
 
 /** Targets under src/ that no View's import graph may reach. */
-const FORBIDDEN_IN_SRC = [/^ipc(\/|$)/, /^services(\/|$)/, /^shell(\/|$)/, /^audio(\/|$)/, /^hooks\/useSettings(\.|$)/, /^hooks\/useAudioPreview(\.|$)/];
+const FORBIDDEN_IN_SRC = [
+  /^ipc(\/|$)/,
+  /^services(\/|$)/,
+  /^shell(\/|$)/,
+  /^audio(\/|$)/,
+  /^hooks\/useSettings(\.|$)/,
+  /^hooks\/useAudioPreview(\.|$)/,
+];
 const FORBIDDEN_PACKAGE = /^@tauri-apps\//;
 
 /**
@@ -40,7 +47,8 @@ const FORBIDDEN_PACKAGE = /^@tauri-apps\//;
  */
 const INFRASTRUCTURE = ['design-system/', 'input/', 'focus/'];
 
-const IMPORT_RE = /(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\)|import\s*['"]([^'"]+)['"]/g;
+const IMPORT_RE =
+  /(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\)|import\s*['"]([^'"]+)['"]/g;
 
 interface Import {
   specifier: string;

@@ -31,7 +31,14 @@ function ToastItemWrapper({ toast, onDismiss }: { toast: ToastItem; onDismiss: (
     const timer = setTimeout(() => onDismiss(toast.id), toast.durationMs ?? 4000);
     return () => clearTimeout(timer);
   }, [toast, onDismiss]);
-  const tone = toast.type === 'error' ? 'error' : toast.type === 'warning' ? 'warn' : toast.type === 'success' ? 'success' : 'default';
+  const tone =
+    toast.type === 'error'
+      ? 'error'
+      : toast.type === 'warning'
+        ? 'warn'
+        : toast.type === 'success'
+          ? 'success'
+          : 'default';
   return (
     <div style={{ pointerEvents: 'auto' }}>
       <Toast

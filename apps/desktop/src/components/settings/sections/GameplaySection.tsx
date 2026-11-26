@@ -7,31 +7,17 @@ export interface GameplaySectionProps {
   focusedRow: number;
   adjustingRow?: number;
   onFocusRow: (index: number) => void;
-  onSave: (patch: {
-    lane_mode?: LaneMode;
-    line_ratings?: boolean;
-  }) => Promise<void>;
+  onSave: (patch: { lane_mode?: LaneMode; line_ratings?: boolean }) => Promise<void>;
 }
 
 const LANE_OPTIONS = ['Per part', 'Per mic'];
 
-export function GameplaySection({
-  settings,
-  focusedRow,
-  adjustingRow = -1,
-  onFocusRow,
-  onSave,
-}: GameplaySectionProps) {
+export function GameplaySection({ settings, focusedRow, adjustingRow = -1, onFocusRow, onSave }: GameplaySectionProps) {
   const laneIndex = settings.lane_mode === 'mic' ? 1 : 0;
 
   return (
     <>
-      <SettingRow
-        label="Lanes"
-        focused={focusedRow === 0}
-        adjusting={adjustingRow === 0}
-        onFocus={() => onFocusRow(0)}
-      >
+      <SettingRow label="Lanes" focused={focusedRow === 0} adjusting={adjustingRow === 0} onFocus={() => onFocusRow(0)}>
         <Picker
           options={LANE_OPTIONS}
           value={laneIndex}

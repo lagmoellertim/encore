@@ -29,26 +29,19 @@ import { SORT_STOPS } from './libraryGrid';
  * The View owns focus, scroll and input; this file owns everything that touches data and the app.
  */
 
-const DEFAULT_SHELVES = [
-  'All songs',
-  'Favorites',
-  'Recently played',
-  'New',
-  'Duets',
-  'Never sung',
-];
+const DEFAULT_SHELVES = ['All songs', 'Favorites', 'Recently played', 'New', 'Duets', 'Never sung'];
 
 const SHELF_TO_ID: Record<string, string> = {
   'All songs': 'all',
-  'Favorites': 'favorites',
+  Favorites: 'favorites',
   'Recently played': 'recent',
-  'New': 'new',
-  'Duets': 'duets',
+  New: 'new',
+  Duets: 'duets',
   'Never sung': 'never_sung',
 };
 
 const SORT_TO_ID: Record<string, string> = {
-  'Relevance': 'relevance',
+  Relevance: 'relevance',
   'Title A–Z': 'title',
   'Artist A–Z': 'artist',
   'Newest first': 'year_desc',
@@ -202,8 +195,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
 
       // Focus memory restoration
       const targetId =
-        sessionMemory.lastSungSongId ||
-        (isRestoringOnMountRef.current ? sessionMemory.focusedSongId : null);
+        sessionMemory.lastSungSongId || (isRestoringOnMountRef.current ? sessionMemory.focusedSongId : null);
       sessionMemory.lastSungSongId = null;
       isRestoringOnMountRef.current = false;
 
@@ -399,7 +391,11 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
     };
   }, [cardSong]);
 
-  const { isPlaying: isPreviewPlaying, progress: previewProgressValue, positionMs: previewPositionValue } = useAudioPreview(previewTrack, {
+  const {
+    isPlaying: isPreviewPlaying,
+    progress: previewProgressValue,
+    positionMs: previewPositionValue,
+  } = useAudioPreview(previewTrack, {
     // Library stays mounted under Get Ready on the song stage; its preview only plays while it is the screen.
     enabled: active !== false,
     debounceMs: 150,
@@ -460,7 +456,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       loadSongDetails(path)
         .then((song) => {
           const notes: LaneNote[] = (song.parts[0]?.lines ?? []).flatMap((line) =>
-            line.notes.map((n) => ({ start_ms: n.start_ms, end_ms: n.end_ms, pitch: n.pitch })),
+            line.notes.map((n) => ({ start_ms: n.start_ms, end_ms: n.end_ms, pitch: n.pitch }))
           );
           if (!cancelled) setPreviewNotes({ id, notes });
         })
@@ -576,7 +572,6 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       .then((res) => setLibrarySize(res.total))
       .catch(() => {});
   }, [totalSongs]);
-
 
   const handleFocusChange = useCallback((index: number, col: number, scrollOffset: number) => {
     setFocus({ index, col, scrollOffset });

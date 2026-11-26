@@ -24,7 +24,15 @@ export interface PluginsSectionProps {
   onOpenFolder: () => void;
 }
 
-export function PluginsSection({ plugins, focusedRow, onFocusRow, onOpenPlugin, onInstall, onRescan, onOpenFolder }: PluginsSectionProps) {
+export function PluginsSection({
+  plugins,
+  focusedRow,
+  onFocusRow,
+  onOpenPlugin,
+  onInstall,
+  onRescan,
+  onOpenFolder,
+}: PluginsSectionProps) {
   const n = plugins.length;
   return (
     <>
@@ -56,8 +64,22 @@ export function PluginsSection({ plugins, focusedRow, onFocusRow, onOpenPlugin, 
         onFocus={() => onFocusRow(n)}
         onClick={onInstall}
       />
-      <SettingRow label="Check again" action icon="rotate" focused={focusedRow === n + 1} onFocus={() => onFocusRow(n + 1)} onClick={onRescan} />
-      <SettingRow label="Open plugins folder" action icon="folder" focused={focusedRow === n + 2} onFocus={() => onFocusRow(n + 2)} onClick={onOpenFolder} />
+      <SettingRow
+        label="Check again"
+        action
+        icon="rotate"
+        focused={focusedRow === n + 1}
+        onFocus={() => onFocusRow(n + 1)}
+        onClick={onRescan}
+      />
+      <SettingRow
+        label="Open plugins folder"
+        action
+        icon="folder"
+        focused={focusedRow === n + 2}
+        onFocus={() => onFocusRow(n + 2)}
+        onClick={onOpenFolder}
+      />
     </>
   );
 }

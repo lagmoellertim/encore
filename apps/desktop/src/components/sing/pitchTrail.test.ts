@@ -50,7 +50,10 @@ import { PitchTrail, TRAIL_SECONDS, traceSmooth, withAlpha } from './pitchTrail.
     while (next * hop <= now * 1000 - 5) batch.push(r(next++));
     trail.add(batch, now);
     const pts = trail.runs().flat();
-    assert.ok(pts.every((p) => p.t <= now + 1e-9), 'no point ahead of the drawing clock');
+    assert.ok(
+      pts.every((p) => p.t <= now + 1e-9),
+      'no point ahead of the drawing clock'
+    );
   }
   const run = trail.runs()[0];
   const gaps = run.slice(1).map((p, i) => (p.t - run[i].t) * 1000);
@@ -66,7 +69,10 @@ import { PitchTrail, TRAIL_SECONDS, traceSmooth, withAlpha } from './pitchTrail.
   trail.add([r(30, false), r(150, false), r(200), r(210)], 0.22);
   const runs = trail.runs();
   assert.strictEqual(runs.length, 2, 'unvoiced stretch breaks the line');
-  assert.deepStrictEqual(runs.map((x) => x.length), [3, 2]);
+  assert.deepStrictEqual(
+    runs.map((x) => x.length),
+    [3, 2]
+  );
 }
 
 // Points older than the trail length are dropped; clear() forgets everything.
@@ -90,7 +96,12 @@ assert.strictEqual(withAlpha('rgb(1,2,3)', 0.5), 'rgb(1,2,3)');
     lineTo: () => calls.push('L'),
     quadraticCurveTo: () => calls.push('Q'),
   };
-  traceSmooth(ctx, [{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 2, y: 0 }, { x: 3, y: 1 }]);
+  traceSmooth(ctx, [
+    { x: 0, y: 0 },
+    { x: 1, y: 1 },
+    { x: 2, y: 0 },
+    { x: 3, y: 1 },
+  ]);
   assert.deepStrictEqual(calls, ['M', 'Q', 'Q', 'L'], 'one path: move, curves through midpoints, line to the end');
 }
 

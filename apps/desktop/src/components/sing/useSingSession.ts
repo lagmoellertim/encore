@@ -24,21 +24,10 @@ import {
 import type { Rating } from '../../design-system/lib';
 import { useSource, type Source } from '../../lib/source';
 import { PlaybackClock } from './playbackClock';
-import {
-  createSingSource,
-  type AutoPauseState,
-  type SingerRatingState,
-  type SingSource,
-} from './singSource';
+import { createSingSource, type AutoPauseState, type SingerRatingState, type SingSource } from './singSource';
 
 export type { AutoPauseState, SingerRatingState } from './singSource';
-import type {
-  Difficulty,
-  ProcessedPitchFrame,
-  Singer,
-  SingSlotConfig,
-  SingTimeline,
-} from '../../types';
+import type { Difficulty, ProcessedPitchFrame, Singer, SingSlotConfig, SingTimeline } from '../../types';
 
 export interface SingSessionState {
   positionMs: number;
@@ -93,10 +82,7 @@ export function useSingSession(setup: SingSetup) {
   // the Views read. The setters below keep the names the handlers use.
   const sourceRef = useRef<SingSource>(null as unknown as SingSource);
   if (!sourceRef.current) {
-    sourceRef.current = createSingSource(
-      clock,
-      setup.song.total_duration_ms || setup.summary.duration_ms || 0
-    );
+    sourceRef.current = createSingSource(clock, setup.song.total_duration_ms || setup.summary.duration_ms || 0);
   }
   const source = sourceRef.current;
   const positionMs = useSource(source.position);
@@ -142,8 +128,8 @@ export function useSingSession(setup: SingSetup) {
           s.mic && typeof (s.mic as any).number === 'number'
             ? (s.mic as any).number
             : s.mic?.id?.match(/\d+/)
-            ? parseInt(s.mic.id.match(/\d+/)![0], 10)
-            : idx + 1;
+              ? parseInt(s.mic.id.match(/\d+/)![0], 10)
+              : idx + 1;
         return micNum;
       })
     );
@@ -255,16 +241,11 @@ export function useSingSession(setup: SingSetup) {
         const activeLines = setup.song.parts
           .flatMap((p) => p.lines)
           .filter((l) => currentMs >= l.start_ms && currentMs <= l.end_ms);
-        const fromMs = activeLines.length > 0
-          ? Math.min(...activeLines.map((l) => l.start_ms))
-          : currentMs;
+        const fromMs = activeLines.length > 0 ? Math.min(...activeLines.map((l) => l.start_ms)) : currentMs;
 
         const currentCountUntil = countUntilMsRef.current;
-        const isCountInActive =
-          currentCountUntil != null && currentMs < currentCountUntil;
-        const toMs = isCountInActive
-          ? currentCountUntil - 3000
-          : Math.max(0, fromMs - 3000);
+        const isCountInActive = currentCountUntil != null && currentMs < currentCountUntil;
+        const toMs = isCountInActive ? currentCountUntil - 3000 : Math.max(0, fromMs - 3000);
 
         countUntilMsRef.current = toMs + 3000;
         setCountUntilMs(toMs + 3000);
@@ -344,8 +325,8 @@ export function useSingSession(setup: SingSetup) {
             s.mic && typeof (s.mic as any).number === 'number'
               ? (s.mic as any).number
               : s.mic?.id?.match(/\d+/)
-              ? parseInt(s.mic.id.match(/\d+/)![0], 10)
-              : idx + 1;
+                ? parseInt(s.mic.id.match(/\d+/)![0], 10)
+                : idx + 1;
 
           const singer: Singer = s.player
             ? {
@@ -377,27 +358,22 @@ export function useSingSession(setup: SingSetup) {
 
     // Start Media Playback
     const backingPath =
-      setup.summary.mp3 ||
-      setup.song.header?.mp3 ||
-      (setup.summary as any).audio_path ||
-      (setup.song as any).audio;
+      setup.summary.mp3 || setup.song.header?.mp3 || (setup.summary as any).audio_path || (setup.song as any).audio;
     // The library's `vocals` field is the full mix, not a stem. Pass the song's own stem names;
     // Rust finds the files and decides whether the guide vocal can be changed.
     const vocalsPath = setup.song.header?.vocals ?? null;
     const instrumentalPath = setup.song.header?.instrumental ?? null;
     const videoEnabled = settings.video_default !== false;
-    const rawVideoPath =
-      setup.summary.video || setup.song.header?.video || (setup.song as any).video;
+    const rawVideoPath = setup.summary.video || setup.song.header?.video || (setup.song as any).video;
     const videoPathOrUrl = videoEnabled ? rawVideoPath : null;
     setSongHasVideo(!!videoPathOrUrl);
     const videogapMs =
       setup.song.header?.videogap != null
         ? setup.song.header.videogap * 1000
         : (setup.summary as any).videogap != null
-        ? (setup.summary as any).videogap * 1000
-        : 0;
-    const initialVocalVolume =
-      settings.guide_vocal_volume !== undefined ? settings.guide_vocal_volume : 0.5;
+          ? (setup.summary as any).videogap * 1000
+          : 0;
+    const initialVocalVolume = settings.guide_vocal_volume !== undefined ? settings.guide_vocal_volume : 0.5;
 
     if (backingPath) {
       startMediaPlayback({
@@ -623,12 +599,7 @@ export function useSingSession(setup: SingSetup) {
       stopMediaPlayback().catch(() => {});
       singSessionStop().catch(() => {});
     };
-  }, [
-    setup,
-    handleFinish,
-    pause,
-    sessionMicNumbers,
-  ]);
+  }, [setup, handleFinish, pause, sessionMicNumbers]);
 
   const clearAutoPause = useCallback(() => {
     setAutoPauseState(null);

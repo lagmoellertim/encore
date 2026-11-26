@@ -93,10 +93,14 @@ E
     await sleep(600);
 
     // Wait for at least 30 render samples to accumulate
-    await tools.waitFor('canvas draw samples', async () => {
-      const count = await tools.evalJs('return (window.__highwaySamples || []).length');
-      return count >= 30;
-    }, 5000);
+    await tools.waitFor(
+      'canvas draw samples',
+      async () => {
+        const count = await tools.evalJs('return (window.__highwaySamples || []).length');
+        return count >= 30;
+      },
+      5000
+    );
 
     const stats = await tools.evalJs(`
       const samples = [...(window.__highwaySamples || [])];

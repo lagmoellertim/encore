@@ -182,12 +182,25 @@ export function CoverShelf({
     const s = songs.get(k);
     tiles.push(
       s ? (
-        <button key={s.id} type="button" data-tile-index={k} {...(active && k === index ? { 'data-focus': '' } : {})} className={cx('enc-btn encl-tile', k === index && 'is-on')} aria-label={`${s.title} by ${s.artist}`} onClick={() => pick(k)} onMouseEnter={() => {
+        <button
+          key={s.id}
+          type="button"
+          data-tile-index={k}
+          {...(active && k === index ? { 'data-focus': '' } : {})}
+          className={cx('enc-btn encl-tile', k === index && 'is-on')}
+          aria-label={`${s.title} by ${s.artist}`}
+          onClick={() => pick(k)}
+          onMouseEnter={() => {
             if (k === index || !onHover) return;
             hovered.current = k;
             onHover(k);
-          }}>
-          {s.cover ? <img className="encl-art" src={getMediaUrlSync(s.cover) ?? s.cover} alt="" /> : <span className="encl-art" />}
+          }}
+        >
+          {s.cover ? (
+            <img className="encl-art" src={getMediaUrlSync(s.cover) ?? s.cover} alt="" />
+          ) : (
+            <span className="encl-art" />
+          )}
           <span className="encl-tile-text">
             <span className="encl-tile-title">
               <Marquee active={k === index}>{s.title}</Marquee>
@@ -198,7 +211,12 @@ export function CoverShelf({
           </span>
         </button>
       ) : (
-        <span key={`empty-${k}`} data-tile-index={k} className={cx('encl-tile is-loading', k === index && 'is-on')} aria-hidden="true">
+        <span
+          key={`empty-${k}`}
+          data-tile-index={k}
+          className={cx('encl-tile is-loading', k === index && 'is-on')}
+          aria-hidden="true"
+        >
           <span className="encl-art" />
           {/* Blank text lines keep a placeholder as tall as a loaded tile, so the measured row pitch is right */}
           <span className="encl-tile-text">
@@ -213,7 +231,12 @@ export function CoverShelf({
   return (
     <div className="encl-shelf">
       <div id="view" className="encl-window" ref={windowRef} onWheel={onWheel}>
-        <div ref={gridRef} id="content" className="encl-grid" style={{ transform: `translate3d(0, ${firstRow * pitch - y}px, 0)` }}>
+        <div
+          ref={gridRef}
+          id="content"
+          className="encl-grid"
+          style={{ transform: `translate3d(0, ${firstRow * pitch - y}px, 0)` }}
+        >
           {tiles}
         </div>
       </div>

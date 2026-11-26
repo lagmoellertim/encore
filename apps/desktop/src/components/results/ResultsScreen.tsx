@@ -33,7 +33,8 @@ export function ResultsScreen({ resultId, data }: { resultId: string; data: Resu
   const props = useMemo<ResultsViewProps | null>(() => {
     if (!session) return null;
     const summary = data.summary;
-    const colorOf = (mic: number): MicColor => (configuredMics.find((m) => m.number === mic)?.color ?? 'grey') as MicColor;
+    const colorOf = (mic: number): MicColor =>
+      (configuredMics.find((m) => m.number === mic)?.color ?? 'grey') as MicColor;
     const slots: ResultSlot[] = session.slots.map((s) => ({
       mic_number: s.mic_number,
       part_index: s.part_index,
@@ -66,30 +67,30 @@ export function ResultsScreen({ resultId, data }: { resultId: string; data: Resu
 
   return (
     <div data-result-id={resultId} style={{ display: 'contents' }}>
-    <ResultsView
-      still={settings.reduce_motion}
-      props={{
-        ...props,
-        onBackToLibrary: back,
-        onSingAgain: () => {
-          if (data.song && data.singers) {
-            singAgain({
-              songId: data.songId,
-              song: data.song,
-              summary: data.summary,
-              singers: data.singers,
-              transposition: data.transposition,
-              isMultiplayer: (data.singers?.length ?? 1) > 1,
-            });
-          } else {
-            openGetReady(data.songId, data.summary, data.song);
-          }
-        },
-        onNamed: (_mic, name) => {
-          namesAdd(name).catch(console.warn);
-        },
-      }}
-    />
+      <ResultsView
+        still={settings.reduce_motion}
+        props={{
+          ...props,
+          onBackToLibrary: back,
+          onSingAgain: () => {
+            if (data.song && data.singers) {
+              singAgain({
+                songId: data.songId,
+                song: data.song,
+                summary: data.summary,
+                singers: data.singers,
+                transposition: data.transposition,
+                isMultiplayer: (data.singers?.length ?? 1) > 1,
+              });
+            } else {
+              openGetReady(data.songId, data.summary, data.song);
+            }
+          },
+          onNamed: (_mic, name) => {
+            namesAdd(name).catch(console.warn);
+          },
+        }}
+      />
     </div>
   );
 }

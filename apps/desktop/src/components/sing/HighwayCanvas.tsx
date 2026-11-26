@@ -93,23 +93,12 @@ function capHeight(ctx: CanvasRenderingContext2D, fontPx: number): number {
   return h;
 }
 
-function capsule(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number
-) {
+function capsule(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
   ctx.beginPath();
   ctx.roundRect(x, y - h / 2, Math.max(h, w), h, h / 2);
 }
 
-function drawStar(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  r: number
-) {
+function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
     const a = -Math.PI / 2 + (i * Math.PI) / 5;
@@ -163,12 +152,7 @@ function drawPointer(
   ctx.restore();
 }
 
-function drawLaneBadge(
-  ctx: CanvasRenderingContext2D,
-  lane: LaneLayout,
-  isByMic: boolean,
-  isMultiPart: boolean
-) {
+function drawLaneBadge(ctx: CanvasRenderingContext2D, lane: LaneLayout, isByMic: boolean, isMultiPart: boolean) {
   // Lanes:
   // "Label: top left inside the lane. With more than one part, 'Part A' and the mic chips.
   // In Per mic, the chip and the singer's name. With one part and Per part, no label."
@@ -279,19 +263,11 @@ function drawLaneBadge(
   ctx.restore();
 }
 
-export function HighwayCanvas({
-  layout,
-  song,
-  source,
-  missingMics,
-  keyShift = 0,
-  reduceMotion,
-}: HighwayCanvasProps) {
+export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0, reduceMotion }: HighwayCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const prefersReduced =
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   // The Settings "Reduce motion" comes in as a prop. Without it the system preference decides.
   const isReducedMotion = reduceMotion ?? Boolean(prefersReduced);
 
@@ -428,8 +404,7 @@ export function HighwayCanvas({
         particlesRef.current = particlesRef.current.filter((q) => q.life > 0);
       }
 
-      const isMultiPart =
-        (song.parts && song.parts.length > 1) || layout.lanes.some((l) => l.partIndex > 0);
+      const isMultiPart = (song.parts && song.parts.length > 1) || layout.lanes.some((l) => l.partIndex > 0);
       const isByMic = layout.laneMode === 'mic';
 
       // Draw each lane
@@ -472,18 +447,13 @@ export function HighwayCanvas({
             if (nx + effectiveW < lane.x - 20 || nx > lane.x + lane.w + 20) continue;
 
             const ny = yOf(note.pitch + keyShift, win, lane.y, lane.h);
-            const isGold =
-              note.note_type === 'Golden' ||
-              note.note_type === 'RapGolden' ||
-              (note as any).type === 'G';
+            const isGold = note.note_type === 'Golden' || note.note_type === 'RapGolden' || (note as any).type === 'G';
             const isFree = note.note_type === 'Freestyle' || (note as any).type === 'F';
             const past = nEndSec < posSec;
 
             const noteKey = `${lane.partIndex}:${note.start_ms}`;
             const noteHits = hitsRef.current.get(noteKey);
-            const anyHit = lane.mics.some(
-              (m) => (noteHits?.get(m.micNumber) || []).length > 0
-            );
+            const anyHit = lane.mics.some((m) => (noteHits?.get(m.micNumber) || []).length > 0);
 
             ctx.save();
             if (lane.kind === 'dim') ctx.globalAlpha = 0.5;
@@ -515,13 +485,7 @@ export function HighwayCanvas({
             capsule(ctx, nx, ny, nw, nh);
             ctx.lineWidth = 2.5;
             ctx.setLineDash(isFree ? [8, 8] : []);
-            ctx.strokeStyle = isGold
-              ? GOLD
-              : past && !anyHit && !isFree
-              ? '#5E5750'
-              : isFree
-              ? '#8C847A'
-              : '#CFC7BC';
+            ctx.strokeStyle = isGold ? GOLD : past && !anyHit && !isFree ? '#5E5750' : isFree ? '#8C847A' : '#CFC7BC';
             ctx.stroke();
             ctx.setLineDash([]);
 
@@ -613,10 +577,7 @@ export function HighwayCanvas({
           const sorted = [...activeMics].sort((a, b) => {
             const pA = frames[a.micNumber]?.display_pitch ?? 60;
             const pB = frames[b.micNumber]?.display_pitch ?? 60;
-            return (
-              yOf(pA, win, lane.y, lane.h) -
-              yOf(pB, win, lane.y, lane.h)
-            );
+            return yOf(pA, win, lane.y, lane.h) - yOf(pB, win, lane.y, lane.h);
           });
 
           let cluster = 0;
@@ -662,15 +623,7 @@ export function HighwayCanvas({
               }
             }
 
-            drawPointer(
-              ctx,
-              lane.nowX + xOff,
-              py,
-              R,
-              color,
-              isHit,
-              !isVoicing
-            );
+            drawPointer(ctx, lane.nowX + xOff, py, R, color, isHit, !isVoicing);
           });
         }
 
@@ -757,11 +710,6 @@ export function HighwayCanvas({
   }, [draw]);
 
   return (
-    <canvas
-      ref={canvasRef}
-      className="encs-highway"
-      style={{ width: layout.stageWidth, height: layout.stageHeight }}
-    />
+    <canvas ref={canvasRef} className="encs-highway" style={{ width: layout.stageWidth, height: layout.stageHeight }} />
   );
 }
-

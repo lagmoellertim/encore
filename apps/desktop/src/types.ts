@@ -151,7 +151,8 @@ export const PITCH_DIFFICULTY_DISPLAY_CONFIGS: Record<PitchDifficulty, PitchDiff
     name: 'Strict / Pro',
     badge: 'Pro',
     toleranceText: 'Exact (Zero Scoop)',
-    description: 'Vocal perfectionist mode. Requires exact note match from the very first millisecond with zero attack scoop leniency.',
+    description:
+      'Vocal perfectionist mode. Requires exact note match from the very first millisecond with zero attack scoop leniency.',
   },
 };
 

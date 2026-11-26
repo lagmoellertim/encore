@@ -76,7 +76,14 @@ export function Glyph({
       aria-hidden="true"
     >
       {symbol ? (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           {symbol}
         </svg>
       ) : (
@@ -106,7 +113,16 @@ export function Hint({ action, label, main }: { action: GlyphAction | GlyphActio
 
 export function SearchIcon({ size = 20, color = 'currentColor' }: { size?: number; color?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round">
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="none"
+      stroke={color}
+      strokeWidth="2.4"
+      strokeLinecap="round"
+    >
       <circle cx="10.5" cy="10.5" r="6.5" />
       <path d="m15.5 15.5 5 5" />
     </svg>
@@ -115,7 +131,16 @@ export function SearchIcon({ size = 20, color = 'currentColor' }: { size?: numbe
 
 export function SortIcon() {
   return (
-    <svg width="14" height="12" viewBox="0 0 14 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <svg
+      width="14"
+      height="12"
+      viewBox="0 0 14 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
       <path d="M1 1h12M1 6h12M1 11h12" />
     </svg>
   );
@@ -123,9 +148,20 @@ export function SortIcon() {
 
 export function HeartIcon({ filled, color, size = 22 }: { filled: boolean; color: string; size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ fill: filled ? color : 'none', stroke: color }}>
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      style={{ fill: filled ? color : 'none', stroke: color }}
+    >
       {/* A 2 px line at any size, like the glyph rings and button outlines beside it */}
-      <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" strokeWidth={(2 * 24) / size} strokeLinejoin="round" strokeLinecap="round" />
+      <path
+        d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"
+        strokeWidth={(2 * 24) / size}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -140,7 +176,15 @@ const MARQUEE_HOLD_END = 1500;
  * and repeats, as a music player does with long titles. Text that fits stays put. When `active` is false, or the
  * screen is held still (Reduce motion, a canvas frame), long text ends in an ellipsis instead.
  */
-export function Marquee({ children, active = true, className }: { children: string; active?: boolean; className?: string }) {
+export function Marquee({
+  children,
+  active = true,
+  className,
+}: {
+  children: string;
+  active?: boolean;
+  className?: string;
+}) {
   const box = useRef<HTMLSpanElement | null>(null);
   const text = useRef<HTMLSpanElement | null>(null);
 
@@ -207,7 +251,15 @@ export function Marquee({ children, active = true, className }: { children: stri
  * label is dark exactly where the pill covers it: half a word can be dark and half light. `active` null shows no pill
  * (nothing on the track is chosen, as while searching).
  */
-export function TabTrack({ tabs, active, onPick }: { tabs: string[]; active: string | null; onPick: (tab: string) => void }) {
+export function TabTrack({
+  tabs,
+  active,
+  onPick,
+}: {
+  tabs: string[];
+  active: string | null;
+  onPick: (tab: string) => void;
+}) {
   const track = useRef<HTMLDivElement | null>(null);
   const pill = useRef<HTMLDivElement | null>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());

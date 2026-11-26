@@ -28,9 +28,7 @@ export function Stage({ children, reduceMotion, className }: StageProps) {
     return { width: w / scale, height: h / scale, scale };
   };
 
-  const [dimensions, setDimensions] = useState(
-    () => measure() ?? { width: STAGE_W, height: STAGE_H, scale: 1 }
-  );
+  const [dimensions, setDimensions] = useState(() => measure() ?? { width: STAGE_W, height: STAGE_H, scale: 1 });
 
   useLayoutEffect(() => {
     const fit = () => {

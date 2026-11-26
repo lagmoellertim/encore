@@ -73,7 +73,10 @@ import { StoreCard, StoreTile, StoreShelf, JobRow, Stars } from './store.tsx';
   assert.ok(html.includes('src="https://example.com/cover.jpg"'), 'Expected cover image');
   // Meta line: genre, year, duration
   assert.ok(html.includes('encl-meta-line'), 'Expected meta line');
-  assert.ok(html.includes('Rock') && html.includes('1975') && html.includes('5:55'), 'Expected genre, year, length in meta');
+  assert.ok(
+    html.includes('Rock') && html.includes('1975') && html.includes('5:55'),
+    'Expected genre, year, length in meta'
+  );
   // Chips
   assert.ok(html.includes('enck-card-chips'), 'Expected chips container');
   assert.ok(html.includes('English') && html.includes('German'), 'Expected languages in chips');
@@ -84,7 +87,10 @@ import { StoreCard, StoreTile, StoreShelf, JobRow, Stars } from './store.tsx';
   // Three facts (factsOf returns at most 3: Rating, Views, Charted by)
   assert.ok(html.includes('encl-facts'), 'Expected facts container');
   assert.ok(html.includes('Rating') && html.includes('Views') && html.includes('Charted by'), 'Expected 3 facts');
-  assert.ok(!html.includes('Length and duet parts show once'), 'Later line should not be present with duration and duet');
+  assert.ok(
+    !html.includes('Length and duet parts show once'),
+    'Later line should not be present with duration and duet'
+  );
   // Source tag & Previewing
   assert.ok(html.includes('USDB'), 'Expected source tag');
   assert.ok(html.includes('Previewing'), 'Expected Previewing chip');

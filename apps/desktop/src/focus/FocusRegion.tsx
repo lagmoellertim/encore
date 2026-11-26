@@ -1,12 +1,4 @@
-import React, {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useCurrentScope } from '../input/useScope';
 import { RegionContext, useFocusManager } from './FocusContext';
 import { getStageScale } from './geometry';
@@ -46,9 +38,7 @@ export function FocusRegion({
   const isPicker = type === 'picker';
   const wrap = explicitWrap ?? isPicker;
   const scroll = explicitScroll ?? (type === 'grid' || type === 'list');
-  const orientation =
-    explicitOrientation ??
-    (type === 'grid' ? 'both' : type === 'list' ? 'vertical' : 'horizontal');
+  const orientation = explicitOrientation ?? (type === 'grid' ? 'both' : type === 'list' ? 'vertical' : 'horizontal');
 
   const { currentFocusedId, showFocusRing, registerRegion, getFocusedItem } = useFocusManager();
 
@@ -71,27 +61,14 @@ export function FocusRegion({
       rowHeight,
       colWidth,
     });
-  }, [
-    id,
-    scope,
-    type,
-    wrap,
-    memory,
-    orientation,
-    scroll,
-    rowHeight,
-    colWidth,
-    registerRegion,
-  ]);
+  }, [id, scope, type, wrap, memory, orientation, scroll, rowHeight, colWidth, registerRegion]);
 
   // Adjust translate3d scroll when focused item changes within this region
   const scrollToItem = useCallback(
     (targetId: string) => {
       if (!scroll || !containerRef.current) return;
 
-      const itemNode = containerRef.current.querySelector(
-        `[data-focus-id="${targetId}"]`
-      ) as HTMLElement | null;
+      const itemNode = containerRef.current.querySelector(`[data-focus-id="${targetId}"]`) as HTMLElement | null;
 
       if (!itemNode) return;
 
@@ -186,11 +163,7 @@ export function FocusRegion({
         </RegionContext.Provider>
       );
     }
-    return (
-      <RegionContext.Provider value={contextValue}>
-        {children}
-      </RegionContext.Provider>
-    );
+    return <RegionContext.Provider value={contextValue}>{children}</RegionContext.Provider>;
   }
 
   return (
@@ -210,9 +183,7 @@ export function FocusRegion({
           data-focus-track={id}
           style={{
             transform: `translate3d(-${scrollOffset.x}px, -${scrollOffset.y}px, 0)`,
-            transition: showFocusRing
-              ? 'transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1)'
-              : 'none',
+            transition: showFocusRing ? 'transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1)' : 'none',
             willChange: 'transform',
           }}
         >

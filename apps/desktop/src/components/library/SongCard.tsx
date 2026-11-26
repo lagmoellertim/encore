@@ -29,7 +29,11 @@ export function SongCard({
   return (
     <aside className="encl-card" aria-label="Selected song">
       <div className="encl-cover">
-        {song.cover ? <img src={getMediaUrlSync(song.cover) ?? song.cover} alt={`Cover of ${song.title}`} /> : <span className="encl-cover-none" aria-hidden="true" />}
+        {song.cover ? (
+          <img src={getMediaUrlSync(song.cover) ?? song.cover} alt={`Cover of ${song.title}`} />
+        ) : (
+          <span className="encl-cover-none" aria-hidden="true" />
+        )}
         {previewing ? (
           <div className="encl-previewing">
             <span className="encl-eq" aria-hidden="true">

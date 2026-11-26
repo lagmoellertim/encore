@@ -1,14 +1,6 @@
 import { ECHO_LIKELY_MS } from './MicPageView';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import {
-  Overlay,
-  Button,
-  Icon,
-  MicTag,
-  HintBar,
-  cx,
-  type Hint,
-} from '../../design-system/encore';
+import { Overlay, Button, Icon, MicTag, HintBar, cx, type Hint } from '../../design-system/encore';
 import { useAction } from '../../input';
 import type { Mic } from '../viewTypes';
 import { useSource, type Source } from '../../lib/source';
@@ -174,10 +166,8 @@ export function CalibrateLatencyView({
           <p className="text-[var(--enc-text-2)] text-[22px] font-bold m-0">
             {step === 'prep' &&
               'Hold every mic close to a speaker. The app plays 8 clicks, which takes about 10 seconds.'}
-            {step === 'measuring' &&
-              'Listening… keep the mics close to the speaker.'}
-            {step === 'results' &&
-              'Each interface’s delay, measured from the speaker to the mic.'}
+            {step === 'measuring' && 'Listening… keep the mics close to the speaker.'}
+            {step === 'results' && 'Each interface’s delay, measured from the speaker to the mic.'}
           </p>
         </div>
 
@@ -204,10 +194,7 @@ export function CalibrateLatencyView({
         {/* Interface rows */}
         <div className="flex flex-col gap-3">
           {activeDevices.map((dev) => {
-            const loudestLevel = Math.max(
-              0,
-              ...dev.mics.map((m) => micLevels[m.number] ?? 0)
-            );
+            const loudestLevel = Math.max(0, ...dev.mics.map((m) => micLevels[m.number] ?? 0));
             const devResult = results[dev.id];
             const heardList = heardClicks[dev.id] || [];
 
@@ -216,9 +203,7 @@ export function CalibrateLatencyView({
                 key={dev.id}
                 className="h-[84px] rounded-[24px] bg-[var(--enc-raised)] flex items-center gap-5 px-6 text-[23px] font-extrabold text-[var(--enc-ivory)]"
               >
-                <span className="w-[300px] whitespace-nowrap overflow-hidden text-ellipsis">
-                  {dev.name}
-                </span>
+                <span className="w-[300px] whitespace-nowrap overflow-hidden text-ellipsis">{dev.name}</span>
 
                 <div className="flex gap-1.5 w-[200px]">
                   {dev.mics.map((m) => (
@@ -257,9 +242,7 @@ export function CalibrateLatencyView({
                         key={idx}
                         className={cx(
                           'w-4 h-4 rounded-full not-italic inline-block',
-                          heard
-                            ? 'bg-[#2fbf8f]'
-                            : 'bg-[var(--enc-raised-2)] ring-2 ring-inset ring-[#ffc23d]'
+                          heard ? 'bg-[#2fbf8f]' : 'bg-[var(--enc-raised-2)] ring-2 ring-inset ring-[#ffc23d]'
                         )}
                       />
                     ))}

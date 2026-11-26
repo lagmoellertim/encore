@@ -75,9 +75,11 @@ export function InputChooserView({
   // Fetch audio input devices when opened
   useEffect(() => {
     if (!isOpen) return;
-    loadDevices().then((devs) => {
-      setDevices(devs || []);
-    }).catch(console.warn);
+    loadDevices()
+      .then((devs) => {
+        setDevices(devs || []);
+      })
+      .catch(console.warn);
     // loadDevices is stable for the container's lifetime
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
@@ -87,10 +89,7 @@ export function InputChooserView({
   const isTaken = useCallback(
     (devId: string, channel: number): MicColor | null => {
       const other = configuredMics.find(
-        (m) =>
-          (!targetMic || m.number !== targetMic.number) &&
-          m.device_id === devId &&
-          m.channel === channel
+        (m) => (!targetMic || m.number !== targetMic.number) && m.device_id === devId && m.channel === channel
       );
       return other ? other.color : null;
     },
@@ -372,13 +371,7 @@ export function InputChooserView({
 
         {eligibleDevices.length === 0 ? (
           <div className="flex justify-end pt-4">
-            <Button
-              action="confirm"
-              variant="primary"
-              size="l"
-              focused={true}
-              onClick={onClose}
-            >
+            <Button action="confirm" variant="primary" size="l" focused={true} onClick={onClose}>
               Close
             </Button>
           </div>
@@ -435,11 +428,7 @@ export function InputChooserView({
 
             {/* Status / feedback line */}
             <p className="m-0 text-[21px] font-bold text-[var(--enc-text-2)] min-h-[28px]">
-              {foundText
-                ? foundText
-                : isListening
-                ? 'Sing into the mic you want to add.'
-                : ' '}
+              {foundText ? foundText : isListening ? 'Sing into the mic you want to add.' : ' '}
             </p>
 
             {/* Buttons Row */}

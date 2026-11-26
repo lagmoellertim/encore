@@ -1,18 +1,18 @@
 import React, { useRef, useLayoutEffect, useState, useCallback, useEffect } from 'react';
-import {
-  Screen,
-  SideNav,
-  Panel,
-  ScreenColor,
-  ConfirmDialog,
-  useInputDevice,
-} from '../../design-system/encore';
+import { Screen, SideNav, Panel, ScreenColor, ConfirmDialog, useInputDevice } from '../../design-system/encore';
 import { ScopeProvider } from '../../input';
 import './settings.css';
 import type { AudioDeviceInfo, FreeInputTarget, LibraryFolderInfo, Mic, MicColor } from '../viewTypes';
 import type { FullSettings, SettingsPatch } from '../viewTypes';
 import { useSource, type Source } from '../../lib/source';
-import { useSettingsFocus, SECTIONS, PLUGINS_SECTION, ABOUT_SECTION, type SettingsStart, type SingersControl } from './useSettingsFocus';
+import {
+  useSettingsFocus,
+  SECTIONS,
+  PLUGINS_SECTION,
+  ABOUT_SECTION,
+  type SettingsStart,
+  type SingersControl,
+} from './useSettingsFocus';
 import { usePluginsSection, type PluginsSectionProps } from './usePluginsSection';
 import { PluginsSection } from './sections/PluginsSection';
 import { PluginPageView } from './PluginPageView';
@@ -26,11 +26,7 @@ import { MicPageView } from './MicPageView';
 import { InputChooserView } from './InputChooserView';
 import { CalibrateLatencyView } from './CalibrateLatencyView';
 import type { CalibrationProgress } from './calibrationModel';
-import {
-  VocalSplittingView,
-  vocalSplittingSubtitle,
-  type VocalSplittingViewProps,
-} from './VocalSplittingView';
+import { VocalSplittingView, vocalSplittingSubtitle, type VocalSplittingViewProps } from './VocalSplittingView';
 
 /** Props for Settings › Audio › Vocal splitting; `onBack` is optional because SettingsView handles returning to the row. */
 export type SettingsVocalSplittingProps = Omit<VocalSplittingViewProps, 'onBack'> & {
@@ -307,7 +303,15 @@ export function SettingsView({
       setRowForSection(1, vocalSplittingRowIndex);
       setVocalSplittingOpen(open && Boolean(vocalSplitting));
     };
-  }, [setSelectedSection, setZone, setRowForSection, setActiveMicNumber, pluginsState, vocalSplittingRowIndex, vocalSplitting]);
+  }, [
+    setSelectedSection,
+    setZone,
+    setRowForSection,
+    setActiveMicNumber,
+    pluginsState,
+    vocalSplittingRowIndex,
+    vocalSplitting,
+  ]);
 
   // Mics section lease: active only while on Mics section (selectedSection === 0)
   useEffect(() => {
@@ -345,7 +349,15 @@ export function SettingsView({
       const maxY = Math.max(0, inner.scrollHeight - containerH);
       return Math.max(0, Math.min(y, maxY));
     });
-  }, [zone, currentRowIndex, selectedSection, isMouseMode, activeMicNumber, pluginsState.plugin?.id, vocalSplittingOpen]);
+  }, [
+    zone,
+    currentRowIndex,
+    selectedSection,
+    isMouseMode,
+    activeMicNumber,
+    pluginsState.plugin?.id,
+    vocalSplittingOpen,
+  ]);
 
   // Reset scroll when section or page changes
   useEffect(() => {
@@ -382,230 +394,221 @@ export function SettingsView({
           }}
         />
       ) : (
-      <div className="enc" data-screen="settings">
-        {/* Full-window background covering the stage */}
-        <ScreenColor color={null} reduceMotionSetting={settings.reduce_motion} />
+        <div className="enc" data-screen="settings">
+          {/* Full-window background covering the stage */}
+          <ScreenColor color={null} reduceMotionSetting={settings.reduce_motion} />
 
-        <Screen
-          variant="reduced"
-          title="Settings"
-          onBack={onBack}
-          hints={isAnyOverlayOpen ? [] : hints}
-        >
-          <div className="enck-settings">
-            {/* Column 1: Sections SideNav */}
-            <div className="enck-settings-nav">
-              <SideNav
-                items={SECTIONS.map((s) => ({ label: s.label, icon: s.icon }))}
-                value={selectedSection}
-                focusedIndex={effectiveNavIndex}
-                onChange={(idx) => {
-                  setSelectedSection(idx);
-                  setZone('nav');
-                }}
-              />
-            </div>
+          <Screen variant="reduced" title="Settings" onBack={onBack} hints={isAnyOverlayOpen ? [] : hints}>
+            <div className="enck-settings">
+              {/* Column 1: Sections SideNav */}
+              <div className="enck-settings-nav">
+                <SideNav
+                  items={SECTIONS.map((s) => ({ label: s.label, icon: s.icon }))}
+                  value={selectedSection}
+                  focusedIndex={effectiveNavIndex}
+                  onChange={(idx) => {
+                    setSelectedSection(idx);
+                    setZone('nav');
+                  }}
+                />
+              </div>
 
-            {/* Column 2: Rows Column */}
-            <div ref={rowsContainerRef} className="enck-settings-rows">
-              <div
-                ref={rowsInnerRef}
-                className="enck-settings-rows-inner"
-                style={{
-                  transform: `translateY(-${scrollOffset}px)`,
-                }}
-              >
-                {selectedSection === 0 && (
-                  activeMic ? (
-                    <MicPageView
-                      mic={activeMic}
-                      allMics={mics}
-                      level={micLevels[activeMic.number] ?? 0}
+              {/* Column 2: Rows Column */}
+              <div ref={rowsContainerRef} className="enck-settings-rows">
+                <div
+                  ref={rowsInnerRef}
+                  className="enck-settings-rows-inner"
+                  style={{
+                    transform: `translateY(-${scrollOffset}px)`,
+                  }}
+                >
+                  {selectedSection === 0 &&
+                    (activeMic ? (
+                      <MicPageView
+                        mic={activeMic}
+                        allMics={mics}
+                        level={micLevels[activeMic.number] ?? 0}
+                        focusedRow={effectiveFocusedRow}
+                        adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
+                        onFocusRow={handleFocusRow}
+                        onOpenChooser={() => {
+                          setChooserTargetMic(activeMic);
+                          setChooserOpen(true);
+                        }}
+                        onColorChange={(color) => onMicColor(activeMic.number, color)}
+                        onOpenColor={openMicColor}
+                        onCloseColor={closeMicColor}
+                        onGainChange={(gain) => onMicGain(activeMic.number, gain)}
+                        onLatencyChange={(ms) => onMicLatency(activeMic.device_id, ms, activeMic.calibrated)}
+                        onRemove={() => onMicRemove(activeMic.number)}
+                        onMicRemoved={() => {
+                          setActiveMicNumber(null);
+                          const removedIdx = mics.findIndex((m) => m.number === activeMic.number);
+                          const nextIdx = Math.min(removedIdx, Math.max(0, mics.length - 2));
+                          setRowForSection(0, nextIdx);
+                        }}
+                      />
+                    ) : (
+                      <MicsSection
+                        mics={mics}
+                        micLevels={micLevels}
+                        focusedRow={effectiveFocusedRow}
+                        onFocusRow={handleFocusRow}
+                        onOpenMicPage={(micNumber) => {
+                          setActiveMicNumber(micNumber);
+                          setRowForSection(0, 0);
+                          setZone('rows');
+                        }}
+                        onOpenAddMic={handleOpenAddMic}
+                        onOpenCalibrate={handleOpenCalibrate}
+                      />
+                    ))}
+                  {selectedSection === 1 && (
+                    <AudioSection
+                      settings={settings}
+                      singers={singers}
+                      vocalSplittingSubtitle={vsSubtitle}
+                      onOpenVocalSplitting={handleOpenVocalSplitting}
                       focusedRow={effectiveFocusedRow}
                       adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
                       onFocusRow={handleFocusRow}
-                      onOpenChooser={() => {
-                        setChooserTargetMic(activeMic);
-                        setChooserOpen(true);
-                      }}
-                      onColorChange={(color) => onMicColor(activeMic.number, color)}
-                      onOpenColor={openMicColor}
-                      onCloseColor={closeMicColor}
-                      onGainChange={(gain) => onMicGain(activeMic.number, gain)}
-                      onLatencyChange={(ms) => onMicLatency(activeMic.device_id, ms, activeMic.calibrated)}
-                      onRemove={() => onMicRemove(activeMic.number)}
-                      onMicRemoved={() => {
-                        setActiveMicNumber(null);
-                        const removedIdx = mics.findIndex((m) => m.number === activeMic.number);
-                        const nextIdx = Math.min(removedIdx, Math.max(0, mics.length - 2));
-                        setRowForSection(0, nextIdx);
-                      }}
+                      onEditRow={beginEditRow}
+                      onSave={onChange}
                     />
-                  ) : (
-                    <MicsSection
-                      mics={mics}
-                      micLevels={micLevels}
+                  )}
+                  {selectedSection === 2 && (
+                    <GameplaySection
+                      settings={settings}
+                      focusedRow={effectiveFocusedRow}
+                      adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
+                      onFocusRow={handleFocusRow}
+                      onSave={onChange}
+                    />
+                  )}
+                  {selectedSection === 3 && (
+                    <DisplaySection
+                      settings={settings}
+                      focusedRow={effectiveFocusedRow}
+                      adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
+                      onFocusRow={handleFocusRow}
+                      onSave={onChange}
+                    />
+                  )}
+                  {selectedSection === 4 && (
+                    <LibrarySection
+                      folders={folders}
                       focusedRow={effectiveFocusedRow}
                       onFocusRow={handleFocusRow}
-                      onOpenMicPage={(micNumber) => {
-                        setActiveMicNumber(micNumber);
-                        setRowForSection(0, 0);
-                        setZone('rows');
-                      }}
-                      onOpenAddMic={handleOpenAddMic}
-                      onOpenCalibrate={handleOpenCalibrate}
+                      scanning={scanning}
+                      scanCount={scanCount}
+                      onAddFolder={handleAddFolder}
+                      onRescan={onRescan}
+                      onRemoveFolder={(folder) => setConfirmFolder(folder)}
                     />
-                  )
-                )}
-                {selectedSection === 1 && (
-                  <AudioSection
-                    settings={settings}
-                    singers={singers}
-                    vocalSplittingSubtitle={vsSubtitle}
-                    onOpenVocalSplitting={handleOpenVocalSplitting}
-                    focusedRow={effectiveFocusedRow}
-                    adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
-                    onFocusRow={handleFocusRow}
-                    onEditRow={beginEditRow}
-                    onSave={onChange}
-                  />
-                )}
-                {selectedSection === 2 && (
-                  <GameplaySection
-                    settings={settings}
-                    focusedRow={effectiveFocusedRow}
-                    adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
-                    onFocusRow={handleFocusRow}
-                    onSave={onChange}
-                  />
-                )}
-                {selectedSection === 3 && (
-                  <DisplaySection
-                    settings={settings}
-                    focusedRow={effectiveFocusedRow}
-                    adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
-                    onFocusRow={handleFocusRow}
-                    onSave={onChange}
-                  />
-                )}
-                {selectedSection === 4 && (
-                  <LibrarySection
-                    folders={folders}
-                    focusedRow={effectiveFocusedRow}
-                    onFocusRow={handleFocusRow}
-                    scanning={scanning}
-                    scanCount={scanCount}
-                    onAddFolder={handleAddFolder}
-                    onRescan={onRescan}
-                    onRemoveFolder={(folder) => setConfirmFolder(folder)}
-                  />
-                )}
-                {selectedSection === PLUGINS_SECTION &&
-                  (pluginsState.plugin ? (
-                    <PluginPageView
-                      plugin={pluginsState.plugin}
-                      rows={pluginsState.pageRows}
-                      values={pluginsState.values}
-                      applyError={pluginsState.applyError}
-                      focusedRow={effectiveFocusedRow}
-                      chip={pluginsState.chip}
-                      onPad={pluginsState.onPad}
-                      onFocusRow={handleFocusRow}
-                      onToggleEnabled={() => pluginsState.toggleEnabled(pluginsState.plugin!)}
-                      onRetry={pluginsState.retry}
-                      onRemove={() => pluginsState.askRemove(pluginsState.plugin!)}
-                      onSetOption={pluginsState.setOption}
-                      onToggleChip={pluginsState.toggleChip}
-                      onEditText={pluginsState.editText}
-                    />
-                  ) : (
-                    <PluginsSection
-                      plugins={pluginProps.plugins}
-                      focusedRow={effectiveFocusedRow}
-                      onFocusRow={handleFocusRow}
-                      onOpenPlugin={pluginsState.openPage}
-                      onInstall={pluginsState.pickZip}
-                      onRescan={pluginsState.rescan}
-                      onOpenFolder={pluginsState.openFolder}
-                    />
-                  ))}
-                {selectedSection === ABOUT_SECTION && <AboutSection version={appVersion} />}
+                  )}
+                  {selectedSection === PLUGINS_SECTION &&
+                    (pluginsState.plugin ? (
+                      <PluginPageView
+                        plugin={pluginsState.plugin}
+                        rows={pluginsState.pageRows}
+                        values={pluginsState.values}
+                        applyError={pluginsState.applyError}
+                        focusedRow={effectiveFocusedRow}
+                        chip={pluginsState.chip}
+                        onPad={pluginsState.onPad}
+                        onFocusRow={handleFocusRow}
+                        onToggleEnabled={() => pluginsState.toggleEnabled(pluginsState.plugin!)}
+                        onRetry={pluginsState.retry}
+                        onRemove={() => pluginsState.askRemove(pluginsState.plugin!)}
+                        onSetOption={pluginsState.setOption}
+                        onToggleChip={pluginsState.toggleChip}
+                        onEditText={pluginsState.editText}
+                      />
+                    ) : (
+                      <PluginsSection
+                        plugins={pluginProps.plugins}
+                        focusedRow={effectiveFocusedRow}
+                        onFocusRow={handleFocusRow}
+                        onOpenPlugin={pluginsState.openPage}
+                        onInstall={pluginsState.pickZip}
+                        onRescan={pluginsState.rescan}
+                        onOpenFolder={pluginsState.openFolder}
+                      />
+                    ))}
+                  {selectedSection === ABOUT_SECTION && <AboutSection version={appVersion} />}
+                </div>
               </div>
+
+              {/* Column 3: Help Panel */}
+              <Panel className="enck-settings-help">
+                <h3 className="enck-help-title" style={{ margin: 0, fontSize: 25, fontWeight: 800 }}>
+                  {helpTitle}
+                </h3>
+                <p
+                  className="enck-help-body"
+                  style={{
+                    margin: 0,
+                    fontSize: 22,
+                    lineHeight: 1.45,
+                    color: 'var(--enc-text-2)',
+                  }}
+                >
+                  {helpText}
+                </p>
+              </Panel>
             </div>
+          </Screen>
 
-            {/* Column 3: Help Panel */}
-            <Panel className="enck-settings-help">
-              <h3
-                className="enck-help-title"
-                style={{ margin: 0, fontSize: 25, fontWeight: 800 }}
-              >
-                {helpTitle}
-              </h3>
-              <p
-                className="enck-help-body"
-                style={{
-                  margin: 0,
-                  fontSize: 22,
-                  lineHeight: 1.45,
-                  color: 'var(--enc-text-2)',
-                }}
-              >
-                {helpText}
-              </p>
-            </Panel>
-          </div>
-        </Screen>
-
-        {/* Input Chooser Modal */}
-        <InputChooserView
-          isOpen={chooserOpen}
-          targetMic={chooserTargetMic}
-          configuredMics={mics}
-          loadDevices={onLoadInputDevices}
-          levels={inputLevels}
-          listenFreeInputs={onListenFreeInputs}
-          findVoice={onFindVoice}
-          onAddMic={onAddMic}
-          onChangeInput={onChangeInput}
-          onClose={() => setChooserOpen(false)}
-          onAdded={() => {
-            setZone('rows');
-            setRowForSection(0, mics.length);
-          }}
-          onChangedInput={() => {
-            // Updated input stays on mic page
-          }}
-        />
-
-        {/* Calibrate Latency Modal */}
-        <CalibrateLatencyView
-          isOpen={calibrateOpen}
-          progress={calibration}
-          configuredMics={mics}
-          micLevels={micLevelsSource}
-          onOpen={onCalibrateOpen}
-          onStart={onCalibrateStart}
-          onCancel={onCalibrateCancel}
-          onSave={onCalibrateSave}
-          onClose={() => setCalibrateOpen(false)}
-        />
-
-        {/* Plugins: the typing card and the Turn on, Update and Remove questions */}
-        {pluginsState.overlays}
-
-        {/* Confirm Remove Folder Modal */}
-        {confirmFolder && (
-          <ConfirmDialog
-            title="Remove folder"
-            message={`Remove ${formatFolderPath(confirmFolder.path).displayPath}? Its ${confirmFolder.song_count.toLocaleString('en')} songs leave the library. The files stay on disk.`}
-            confirmLabel="Remove folder"
-            cancelLabel="Cancel"
-            initialFocus="cancel"
-            onConfirm={handleConfirmRemoveFolder}
-            onCancel={() => setConfirmFolder(null)}
+          {/* Input Chooser Modal */}
+          <InputChooserView
+            isOpen={chooserOpen}
+            targetMic={chooserTargetMic}
+            configuredMics={mics}
+            loadDevices={onLoadInputDevices}
+            levels={inputLevels}
+            listenFreeInputs={onListenFreeInputs}
+            findVoice={onFindVoice}
+            onAddMic={onAddMic}
+            onChangeInput={onChangeInput}
+            onClose={() => setChooserOpen(false)}
+            onAdded={() => {
+              setZone('rows');
+              setRowForSection(0, mics.length);
+            }}
+            onChangedInput={() => {
+              // Updated input stays on mic page
+            }}
           />
-        )}
-      </div>
+
+          {/* Calibrate Latency Modal */}
+          <CalibrateLatencyView
+            isOpen={calibrateOpen}
+            progress={calibration}
+            configuredMics={mics}
+            micLevels={micLevelsSource}
+            onOpen={onCalibrateOpen}
+            onStart={onCalibrateStart}
+            onCancel={onCalibrateCancel}
+            onSave={onCalibrateSave}
+            onClose={() => setCalibrateOpen(false)}
+          />
+
+          {/* Plugins: the typing card and the Turn on, Update and Remove questions */}
+          {pluginsState.overlays}
+
+          {/* Confirm Remove Folder Modal */}
+          {confirmFolder && (
+            <ConfirmDialog
+              title="Remove folder"
+              message={`Remove ${formatFolderPath(confirmFolder.path).displayPath}? Its ${confirmFolder.song_count.toLocaleString('en')} songs leave the library. The files stay on disk.`}
+              confirmLabel="Remove folder"
+              cancelLabel="Cancel"
+              initialFocus="cancel"
+              onConfirm={handleConfirmRemoveFolder}
+              onCancel={() => setConfirmFolder(null)}
+            />
+          )}
+        </div>
       )}
     </ScopeProvider>
   );

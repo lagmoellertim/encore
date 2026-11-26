@@ -69,7 +69,9 @@
 .enck-shelf-track {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: calc((100% - (var(--enck-cols, var(--gs-cols, 7)) - 1) * 20px) / var(--enck-cols, var(--gs-cols, 7)));
+  grid-auto-columns: calc(
+    (100% - (var(--enck-cols, var(--gs-cols, 7)) - 1) * 20px) / var(--enck-cols, var(--gs-cols, 7))
+  );
   column-gap: 20px;
   overflow: hidden;
   padding: 12px;

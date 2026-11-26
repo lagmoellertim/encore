@@ -51,7 +51,11 @@ const openSing = async () => {
     await tools.settle();
     if ((await tools.readScreen(false)).current_screen !== 'get-ready') {
       await tools.press({ keys: ['Enter'], delay_ms: 80 });
-      await tools.waitFor('get-ready screen', async () => (await tools.readScreen(false)).current_screen === 'get-ready', 5000);
+      await tools.waitFor(
+        'get-ready screen',
+        async () => (await tools.readScreen(false)).current_screen === 'get-ready',
+        5000
+      );
     }
     await tools.evalJs(`
       (async () => {
@@ -75,7 +79,11 @@ const openSing = async () => {
   const isMenuOpen = await tools.evalJs(`return !!document.querySelector('.encs-pause')`);
   if (!isMenuOpen) {
     await tools.press({ keys: ['p'], delay_ms: 80 });
-    await tools.waitFor('sing pause menu', async () => (await tools.evalJs(`return !!document.querySelector('.encs-pause')`)), 3000);
+    await tools.waitFor(
+      'sing pause menu',
+      async () => await tools.evalJs(`return !!document.querySelector('.encs-pause')`),
+      3000
+    );
   }
   await tools.settle();
 };
@@ -101,7 +109,11 @@ const openGetReady = async () => {
     await tools.settle();
     if ((await tools.readScreen(false)).current_screen !== 'get-ready') {
       await tools.press({ keys: ['Enter'], delay_ms: 100 });
-      await tools.waitFor('get-ready screen', async () => (await tools.readScreen(false)).current_screen === 'get-ready', 5000);
+      await tools.waitFor(
+        'get-ready screen',
+        async () => (await tools.readScreen(false)).current_screen === 'get-ready',
+        5000
+      );
     }
   }
   await tools.settle();
@@ -114,10 +126,14 @@ const screens: Screen[] = [
     open: async () => {
       await openTab('get-songs')();
       await tools.settle(300);
-      await tools.waitFor('get-songs screen', async () => {
-        const s = (await tools.readScreen(false)).current_screen;
-        return s === 'get-songs';
-      }, 5000);
+      await tools.waitFor(
+        'get-songs screen',
+        async () => {
+          const s = (await tools.readScreen(false)).current_screen;
+          return s === 'get-songs';
+        },
+        5000
+      );
     },
     hasGlyphs: true,
     walk: [
@@ -184,7 +200,12 @@ const screens: Screen[] = [
 ];
 
 const repeat = (key: string, times: number) => Array.from({ length: times }, () => key);
-const DEFAULT_WALK = [...repeat('ArrowRight', 6), ...repeat('ArrowDown', 3), ...repeat('ArrowLeft', 6), ...repeat('ArrowUp', 5)];
+const DEFAULT_WALK = [
+  ...repeat('ArrowRight', 6),
+  ...repeat('ArrowDown', 3),
+  ...repeat('ArrowLeft', 6),
+  ...repeat('ArrowUp', 5),
+];
 const SIZES = [
   { width: 1920, height: 1080 },
   { width: 1280, height: 720 },
@@ -204,7 +225,8 @@ async function checkFocus(screen: Screen) {
     for (const key of screen.walk ?? DEFAULT_WALK) {
       await tools.press({ keys: [key], delay_ms: 0 });
       await tools.settle(120);
-      for (const problem of await measureProblems()) fail(screen.name, `focus at ${width}x${height}, after ${key}`, problem);
+      for (const problem of await measureProblems())
+        fail(screen.name, `focus at ${width}x${height}, after ${key}`, problem);
     }
   }
 }
@@ -266,7 +288,8 @@ async function checkGlyphs(screen: Screen) {
 
   const rule = 'glyphs on mouse move';
   if (keys.length === 0 && screen.hasGlyphs) fail(screen.name, rule, 'no glyphs on screen to check');
-  const wrongKind = (seen: Glyph[], kind: string) => seen.filter((g) => g.kind !== kind).map((g) => `${g.kind || 'no kind'} "${g.text}"`);
+  const wrongKind = (seen: Glyph[], kind: string) =>
+    seen.filter((g) => g.kind !== kind).map((g) => `${g.kind || 'no kind'} "${g.text}"`);
   for (const [seen, kind, when] of [
     [keys, 'key', 'after a key'],
     [keysAfterMouse, 'key', 'after a key, then the mouse'],
@@ -276,14 +299,17 @@ async function checkGlyphs(screen: Screen) {
     const wrong = wrongKind(seen, kind);
     if (wrong.length > 0) fail(screen.name, rule, `expected ${kind} ${when}, got ${wrong.join(', ')}`);
   }
-  if (keysAfterMouse.length !== keys.length) fail(screen.name, rule, `${keys.length} key glyphs became ${keysAfterMouse.length}`);
-  if (padsAfterMouse.length !== pads.length) fail(screen.name, rule, `${pads.length} pad glyphs became ${padsAfterMouse.length}`);
+  if (keysAfterMouse.length !== keys.length)
+    fail(screen.name, rule, `${keys.length} key glyphs became ${keysAfterMouse.length}`);
+  if (padsAfterMouse.length !== pads.length)
+    fail(screen.name, rule, `${pads.length} pad glyphs became ${padsAfterMouse.length}`);
 
   // A screen uses the glyph system as it is: Encore's glyph heights, and no inline styling.
   const glyphHeights = new Set([28, 30, 32, 34, 42]);
   for (const g of [...keys, ...pads]) {
     if (g.inlineStyle) fail(screen.name, 'glyph system', `"${g.text}" is styled by the screen: ${g.inlineStyle}`);
-    if (!glyphHeights.has(g.height)) fail(screen.name, 'glyph system', `"${g.text}" is ${g.height} px high, not one of 28, 30, 32, 34 or 42 px`);
+    if (!glyphHeights.has(g.height))
+      fail(screen.name, 'glyph system', `"${g.text}" is ${g.height} px high, not one of 28, 30, 32, 34 or 42 px`);
   }
 
   // Only the shape may differ (a key is a box, a face button a ring). The screen is the same between the two reads, so
@@ -293,7 +319,11 @@ async function checkGlyphs(screen: Screen) {
     if (!pad || pad.size !== key.size) continue;
     for (const prop of ['color', 'weight'] as const) {
       if (key[prop] !== pad[prop]) {
-        fail(screen.name, 'glyph style', `${key.size} key and pad glyphs differ in ${prop}: ${key[prop]} and ${pad[prop]}`);
+        fail(
+          screen.name,
+          'glyph style',
+          `${key.size} key and pad glyphs differ in ${prop}: ${key[prop]} and ${pad[prop]}`
+        );
       }
     }
   }
@@ -359,7 +389,11 @@ async function checkHover(screen: Screen) {
     await tools.settle(120);
     const after = await scrollState();
     if (after !== before) {
-      fail(screen.name, 'hover', `hovering ${target} at (${point.x}, ${point.y}) scrolled the screen, from ${before} to ${after}`);
+      fail(
+        screen.name,
+        'hover',
+        `hovering ${target} at (${point.x}, ${point.y}) scrolled the screen, from ${before} to ${after}`
+      );
       return;
     }
   }

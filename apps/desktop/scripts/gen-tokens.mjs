@@ -5,9 +5,14 @@ const src = new URL('tokens.json', root);
 const out = new URL('tokens.css', root);
 const t = JSON.parse(fs.readFileSync(src, 'utf8'));
 const L = [];
-L.push('/* After Hours design tokens. GENERATED from tokens.json — edit tokens.json, then regenerate (npm run tokens). */');
+L.push(
+  '/* After Hours design tokens. GENERATED from tokens.json — edit tokens.json, then regenerate (npm run tokens). */'
+);
 L.push(':root {');
-const sec = (title, toks) => { L.push(`  /* ${title} */`); for (const k of toks) L.push(`  --${k.name}: ${k.value};`); };
+const sec = (title, toks) => {
+  L.push(`  /* ${title} */`);
+  for (const k of toks) L.push(`  --${k.name}: ${k.value};`);
+};
 sec('Color', t.color.tokens);
 sec('Spacing & safe area', t.spacing.tokens);
 sec('Radius', t.radius.tokens);
@@ -22,11 +27,17 @@ L.push('  --dur-pop: 600ms;');
 L.push('}');
 L.push('');
 L.push('/* Type styles: one class per token in the Typography scale. */');
-for (const g of t.type.groups) for (const s of g.styles) {
-  const parts = [`font-family: var(--font-${g.family})`, `font-size: ${s.fontSize}`, `line-height: ${s.lineHeight}`, `font-weight: ${s.fontWeight}`];
-  if (s.letterSpacing) parts.push(`letter-spacing: ${s.letterSpacing}`);
-  if (s.name === 'overline') parts.push('text-transform: uppercase');
-  if (s.name === 'score') parts.push('font-variant-numeric: tabular-nums');
-  L.push(`.ah-text-${s.name} { ${parts.join('; ')}; }`);
-}
+for (const g of t.type.groups)
+  for (const s of g.styles) {
+    const parts = [
+      `font-family: var(--font-${g.family})`,
+      `font-size: ${s.fontSize}`,
+      `line-height: ${s.lineHeight}`,
+      `font-weight: ${s.fontWeight}`,
+    ];
+    if (s.letterSpacing) parts.push(`letter-spacing: ${s.letterSpacing}`);
+    if (s.name === 'overline') parts.push('text-transform: uppercase');
+    if (s.name === 'score') parts.push('font-variant-numeric: tabular-nums');
+    L.push(`.ah-text-${s.name} { ${parts.join('; ')}; }`);
+  }
 fs.writeFileSync(out, L.join('\n') + '\n');

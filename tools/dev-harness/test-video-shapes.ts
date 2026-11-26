@@ -27,10 +27,9 @@ function run() {
 
   for (const clip of clips) {
     const outPath = path.join(TEST_DIR, clip.name);
-    execSync(
-      `ffmpeg -y -f lavfi -i testsrc=size=${clip.w}x${clip.h}:rate=30 -t 0.5 -pix_fmt yuv420p "${outPath}"`,
-      { stdio: 'pipe' }
-    );
+    execSync(`ffmpeg -y -f lavfi -i testsrc=size=${clip.w}x${clip.h}:rate=30 -t 0.5 -pix_fmt yuv420p "${outPath}"`, {
+      stdio: 'pipe',
+    });
     assert(fs.existsSync(outPath), `Failed to generate clip ${clip.name}`);
   }
   console.log('  ✓ Generated test clips successfully.');
@@ -45,8 +44,7 @@ function run() {
     assert.strictEqual(geo1080p.isPillarbox, true);
     assert.strictEqual(geo1080p.isLetterbox, false);
     assert(
-      geo1080p.maskStyle.maskImage.includes('to right') &&
-      geo1080p.maskStyle.maskImage.includes('28px'),
+      geo1080p.maskStyle.maskImage.includes('to right') && geo1080p.maskStyle.maskImage.includes('28px'),
       '4:3 edges must fade over 28px horizontally'
     );
   }
@@ -61,8 +59,7 @@ function run() {
     assert.strictEqual(geoSquare.x, 420, 'Square video centered horizontally');
     assert.strictEqual(geoSquare.isPillarbox, true);
     assert(
-      geoSquare.maskStyle.maskImage.includes('to right') &&
-      geoSquare.maskStyle.maskImage.includes('28px'),
+      geoSquare.maskStyle.maskImage.includes('to right') && geoSquare.maskStyle.maskImage.includes('28px'),
       'Square edges must fade over 28px horizontally'
     );
   }
@@ -80,8 +77,7 @@ function run() {
     assert.strictEqual(geoWide.isPillarbox, false);
     assert.strictEqual(geoWide.isLetterbox, true);
     assert(
-      geoWide.maskStyle.maskImage.includes('to bottom') &&
-      geoWide.maskStyle.maskImage.includes('28px'),
+      geoWide.maskStyle.maskImage.includes('to bottom') && geoWide.maskStyle.maskImage.includes('28px'),
       'Wide video edges must fade over 28px vertically'
     );
   }
@@ -124,8 +120,12 @@ function run() {
     const mockCtx = {
       save: () => {},
       restore: () => {},
-      set globalAlpha(v: number) { curAlpha = v; },
-      get globalAlpha() { return curAlpha; },
+      set globalAlpha(v: number) {
+        curAlpha = v;
+      },
+      get globalAlpha() {
+        return curAlpha;
+      },
       drawImage: () => {},
     } as unknown as CanvasRenderingContext2D;
 

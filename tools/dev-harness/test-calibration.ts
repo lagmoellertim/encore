@@ -23,7 +23,10 @@ async function runCalibrationTest() {
 
     const devices = await tools.audioDevices();
     const fakeDevs = devices.filter((d: any) => d.id.startsWith('fake:') || d.name.includes('Fake mic'));
-    console.log('[Calibration Test] Detected devices:', fakeDevs.map((d: any) => `${d.id} (${d.name})`));
+    console.log(
+      '[Calibration Test] Detected devices:',
+      fakeDevs.map((d: any) => `${d.id} (${d.name})`)
+    );
     if (fakeDevs.length < 2) {
       throw new Error(`Expected at least 2 fake devices, got ${fakeDevs.length}`);
     }
@@ -92,7 +95,8 @@ async function runCalibrationTest() {
       const played = order.indexOf(`played:${i}`);
       const heard = order.indexOf(`heard:${i}`);
       if (played < 0) throw new Error(`No played event for click ${i}: ${order.join(', ')}`);
-      if (heard >= 0 && played > heard) throw new Error(`Click ${i} was announced after it was heard: ${order.join(', ')}`);
+      if (heard >= 0 && played > heard)
+        throw new Error(`Click ${i} was announced after it was heard: ${order.join(', ')}`);
     }
     console.log('[Calibration Test] Played events come first for all 8 clicks');
 
@@ -101,11 +105,17 @@ async function runCalibrationTest() {
     const res2 = resultPayload.results.find((r: any) => r.device_id === fakeDevs[1].id);
 
     if (!res1 || !res2) {
-      throw new Error(`Missing result for one of the devices: res1=${JSON.stringify(res1)}, res2=${JSON.stringify(res2)}`);
+      throw new Error(
+        `Missing result for one of the devices: res1=${JSON.stringify(res1)}, res2=${JSON.stringify(res2)}`
+      );
     }
 
-    console.log(`[Calibration Test] Device 1 (${fakeDevs[0].id}): median=${res1.median_ms}ms, clicks=${res1.clicks_heard}, spread=${res1.spread_ms}ms, good=${res1.good}`);
-    console.log(`[Calibration Test] Device 2 (${fakeDevs[1].id}): median=${res2.median_ms}ms, clicks=${res2.clicks_heard}, spread=${res2.spread_ms}ms, good=${res2.good}`);
+    console.log(
+      `[Calibration Test] Device 1 (${fakeDevs[0].id}): median=${res1.median_ms}ms, clicks=${res1.clicks_heard}, spread=${res1.spread_ms}ms, good=${res1.good}`
+    );
+    console.log(
+      `[Calibration Test] Device 2 (${fakeDevs[1].id}): median=${res2.median_ms}ms, clicks=${res2.clicks_heard}, spread=${res2.spread_ms}ms, good=${res2.good}`
+    );
 
     if (!res1.good || !res2.good) {
       throw new Error(`Expected both devices to be good, got res1.good=${res1.good}, res2.good=${res2.good}`);
@@ -220,7 +230,9 @@ async function runCalibrationTest() {
     const cancelClicks = await tools.evalJs(`return window.__calibClicks;`);
     const cancelResult = await tools.evalJs(`return window.__calibResult;`);
 
-    console.log(`[Calibration Test] Clicks received after cancel: ${cancelClicks.length}, result: ${JSON.stringify(cancelResult)}`);
+    console.log(
+      `[Calibration Test] Clicks received after cancel: ${cancelClicks.length}, result: ${JSON.stringify(cancelResult)}`
+    );
     if (cancelResult !== null) {
       throw new Error(`Expected no result event after cancellation, got: ${JSON.stringify(cancelResult)}`);
     }

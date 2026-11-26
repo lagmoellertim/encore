@@ -29,8 +29,8 @@ export type ConfirmButtonSetting = 'auto' | 'bottom' | 'right';
 export type ActionHandler<A extends Action = Action> = A extends 'move'
   ? (direction: Direction) => void
   : A extends 'scroll'
-  ? (amount: number) => void
-  : () => void;
+    ? (amount: number) => void
+    : () => void;
 
 export interface ActionOptions {
   /** Scope name this action belongs to (defaults to active ScopeProvider or 'screen'). */

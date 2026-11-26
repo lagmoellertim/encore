@@ -1,9 +1,35 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import type { Difficulty, GetReadyPart, GetReadySlot, Mic, Song, SongSummary } from '../viewTypes';
 import type { Direction } from '../../input/types';
 import type { Source } from '../../lib/source';
 import { ScopeProvider, useAction } from '../../input';
-import { cardColor, minutes, micColor, Glyph, Hint, Marquee, NamePicker, cx, InSlots, type ScreenSlots, Stepper, Slider, TimePill, ActionPill, useValueEdit, adjustHints } from '../../design-system/encore';
+import {
+  cardColor,
+  minutes,
+  micColor,
+  Glyph,
+  Hint,
+  Marquee,
+  NamePicker,
+  cx,
+  InSlots,
+  type ScreenSlots,
+  Stepper,
+  Slider,
+  TimePill,
+  ActionPill,
+  useValueEdit,
+  adjustHints,
+} from '../../design-system/encore';
 import { createPortal } from 'react-dom';
 import './get-ready.css';
 
@@ -18,9 +44,7 @@ import './get-ready.css';
 export type NotifyOptions = { type?: 'info' | 'error' | 'success' };
 
 /** Vocal splitting state for the Vocals row while a song has no guide vocal yet. */
-export type VocalSplitState =
-  | { state: 'waiting'; readyInS: number }
-  | { state: 'not-queued' };
+export type VocalSplitState = { state: 'waiting'; readyInS: number } | { state: 'not-queued' };
 
 /** Formats remaining split time: "13 s" under a minute, else "N min" rounded up. */
 export function formatVocalSplitTime(readyInS: number): string {
@@ -69,7 +93,11 @@ export interface GetReadyCallbacks {
   onNotify: (message: string, opts?: NotifyOptions) => void;
 }
 
-export interface GetReadyViewProps extends GetReadyData, Partial<Pick<GetReadyCallbacks, 'onStopPreview' | 'onAddMic' | 'onNotify'>>, Omit<GetReadyCallbacks, 'onStopPreview' | 'onAddMic' | 'onNotify'> {
+export interface GetReadyViewProps
+  extends
+    GetReadyData,
+    Partial<Pick<GetReadyCallbacks, 'onStopPreview' | 'onAddMic' | 'onNotify'>>,
+    Omit<GetReadyCallbacks, 'onStopPreview' | 'onAddMic' | 'onNotify'> {
   /** Meter values by mic number, 0 to 1 (not drawn by the Encore Get Ready yet). */
   levels?: Source<Record<number, number>>;
   /** Mic numbers that are voiced now (not drawn by the Encore Get Ready yet). */
@@ -115,9 +143,17 @@ const KEY_RANGE = 6;
 /** The guide vocal moves in steps of 10%. */
 const VOCAL_STEP = 10;
 
-type Focus = { kind: 'key' } | { kind: 'vocals' } | { kind: 'singers' } | { kind: 'slot'; mic: number } | { kind: 'add'; part: number } | { kind: 'start' };
+type Focus =
+  | { kind: 'key' }
+  | { kind: 'vocals' }
+  | { kind: 'singers' }
+  | { kind: 'slot'; mic: number }
+  | { kind: 'add'; part: number }
+  | { kind: 'start' };
 const sameFocus = (a: Focus, b: Focus) =>
-  a.kind === b.kind && (a.kind !== 'slot' || a.mic === (b as { mic: number }).mic) && (a.kind !== 'add' || a.part === (b as { part: number }).part);
+  a.kind === b.kind &&
+  (a.kind !== 'slot' || a.mic === (b as { mic: number }).mic) &&
+  (a.kind !== 'add' || a.part === (b as { part: number }).part);
 
 function partLabel(part: GetReadyPart, index: number, count: number) {
   if (count === 1) return { name: 'Everyone', note: 'one melody, sung together' };
@@ -127,7 +163,17 @@ function partLabel(part: GetReadyPart, index: number, count: number) {
 
 function MicIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#14110F" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="none"
+      stroke="#14110F"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <rect x="9" y="3" width="6" height="11" rx="3" />
       <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
     </svg>
@@ -136,7 +182,14 @@ function MicIcon() {
 function Arrow({ dir }: { dir: 'left' | 'right' }) {
   return (
     <svg width="10" height="12" viewBox="0 0 12 14" aria-hidden="true">
-      <path d={dir === 'left' ? 'M9 1 3 7l6 6' : 'm3 1 6 6-6 6'} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d={dir === 'left' ? 'M9 1 3 7l6 6' : 'm3 1 6 6-6 6'}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -202,7 +255,11 @@ export function GetReadyCard({
   const splitTime = vocalSplit?.state === 'waiting' ? formatVocalSplitTime(vocalSplit.readyInS) : null;
   return (
     <aside className="encg-card" aria-label="Song">
-      {coverUrl ? <img src={coverUrl} alt={summary ? `Cover of ${summary.title}` : ''} /> : <span className="encg-cover-none" aria-hidden="true" />}
+      {coverUrl ? (
+        <img src={coverUrl} alt={summary ? `Cover of ${summary.title}` : ''} />
+      ) : (
+        <span className="encg-cover-none" aria-hidden="true" />
+      )}
       <div className="encg-meta">
         <div className="encg-meta-line">
           {[summary?.genre, summary?.year, summary ? minutes(summary.duration_ms) : null, duet ? 'Duet' : 'Solo']
@@ -225,7 +282,11 @@ export function GetReadyCard({
       <div className="encg-controls">
         <div className="encg-adjust">
           <div
-            className={cx('encg-setting', focused === 'key' && !adjustingKey && 'is-focus', adjustingKey && 'is-adjusting')}
+            className={cx(
+              'encg-setting',
+              focused === 'key' && !adjustingKey && 'is-focus',
+              adjustingKey && 'is-adjusting'
+            )}
             {...(focused === 'key' && !adjustingKey ? { 'data-focus': '' } : {})}
             onClick={() => onFocusKey?.()}
             onMouseEnter={() => onHoverKey?.()}
@@ -244,7 +305,11 @@ export function GetReadyCard({
           </div>
           {hasVocalTrack ? (
             <div
-              className={cx('encg-setting', focused === 'vocals' && !adjustingVocals && 'is-focus', adjustingVocals && 'is-adjusting')}
+              className={cx(
+                'encg-setting',
+                focused === 'vocals' && !adjustingVocals && 'is-focus',
+                adjustingVocals && 'is-adjusting'
+              )}
               {...(focused === 'vocals' && !adjustingVocals ? { 'data-focus': '' } : {})}
               onClick={() => onFocusVocals?.()}
               onMouseEnter={() => onHoverVocals?.()}
@@ -291,7 +356,11 @@ export function GetReadyCard({
             </div>
           ) : null}
           <div
-            className={cx('encg-setting', focused === 'singers' && !adjustingSingers && 'is-focus', adjustingSingers && 'is-adjusting')}
+            className={cx(
+              'encg-setting',
+              focused === 'singers' && !adjustingSingers && 'is-focus',
+              adjustingSingers && 'is-adjusting'
+            )}
             {...(focused === 'singers' && !adjustingSingers ? { 'data-focus': '' } : {})}
             onClick={() => onFocusSingers?.()}
             onMouseEnter={() => onHoverSingers?.()}
@@ -309,7 +378,12 @@ export function GetReadyCard({
             />
           </div>
         </div>
-        <button type="button" className={cx('enc-btn encg-preview', previewPlaying && 'is-on')} aria-pressed={previewPlaying} onClick={onTogglePreview}>
+        <button
+          type="button"
+          className={cx('enc-btn encg-preview', previewPlaying && 'is-on')}
+          aria-pressed={previewPlaying}
+          onClick={onTogglePreview}
+        >
           <Glyph action="options" />
           {previewPlaying ? (
             <span className="encg-eq" aria-hidden="true">
@@ -331,7 +405,9 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   const duet = parts.length > 1;
   const micBy = useMemo(() => new Map(mics.map((m) => [m.number, m] as const)), [mics]);
 
-  const [focus, setFocus] = useState<Focus>(() => (slots[0] ? { kind: 'slot', mic: slots[0].mic_number } : { kind: 'add', part: 0 }));
+  const [focus, setFocus] = useState<Focus>(() =>
+    slots[0] ? { kind: 'slot', mic: slots[0].mic_number } : { kind: 'add', part: 0 }
+  );
   const { adjusting, begin, finish, cancel } = useValueEdit<number>();
   const [held, setHeld] = useState<{ mic: number; before: GetReadySlot[] } | null>(null);
   const [extraNames, setExtraNames] = useState<string[]>([]);
@@ -341,7 +417,9 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
 
   const used = new Set(slots.map((s) => s.singer).filter(Boolean) as string[]);
   const bench = allNames.filter((n) => !used.has(n));
-  const freeMics = mics.filter((m) => m.connected && m.status === 'connected' && !slots.some((s) => s.mic_number === m.number));
+  const freeMics = mics.filter(
+    (m) => m.connected && m.status === 'connected' && !slots.some((s) => s.mic_number === m.number)
+  );
   const canAdd = freeMics.length > 0;
 
   const vocalSplit = props.hasVocalTrack ? undefined : props.vocalSplit;
@@ -365,7 +443,10 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     order.push({ kind: 'add', part: p });
   });
   order.push({ kind: 'start' });
-  const focusAt = Math.max(0, order.findIndex((f) => sameFocus(f, focus)));
+  const focusAt = Math.max(
+    0,
+    order.findIndex((f) => sameFocus(f, focus))
+  );
   const isFocus = (f: Focus) => sameFocus(order[focusAt], f);
 
   const update = (mic: number, patch: Partial<GetReadySlot>) =>
@@ -472,7 +553,9 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     });
     if (at < 0) at = x < partEls[0].getBoundingClientRect().left ? 0 : partEls.length - 1;
     const part = Number(partEls[at].dataset.part);
-    const rows = [...partEls[at].querySelectorAll<HTMLElement>('[data-mic]')].filter((el) => Number(el.dataset.mic) !== mic);
+    const rows = [...partEls[at].querySelectorAll<HTMLElement>('[data-mic]')].filter(
+      (el) => Number(el.dataset.mic) !== mic
+    );
     let pos = rows.findIndex((el) => {
       const r = el.getBoundingClientRect();
       return y < r.top + r.height / 2;
@@ -480,9 +563,16 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     if (pos < 0) pos = rows.length;
     const others = current.filter((s) => s.mic_number !== mic);
     const inPart = others.filter((s) => s.part_index === part);
-    const index = pos < inPart.length ? others.indexOf(inPart[pos]) : inPart.length ? others.indexOf(inPart[inPart.length - 1]) + 1 : others.length;
+    const index =
+      pos < inPart.length
+        ? others.indexOf(inPart[pos])
+        : inPart.length
+          ? others.indexOf(inPart[inPart.length - 1]) + 1
+          : others.length;
     const next = [...others.slice(0, index), { ...moving, part_index: part }, ...others.slice(index)];
-    const changed = next.some((s, i) => s.mic_number !== current[i]?.mic_number || s.part_index !== current[i]?.part_index);
+    const changed = next.some(
+      (s, i) => s.mic_number !== current[i]?.mic_number || s.part_index !== current[i]?.part_index
+    );
     if (changed) p.onSlotsPreview(next);
   };
 
@@ -494,7 +584,8 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     const r = box.getBoundingClientRect();
     const scale = r.width / (box.offsetWidth || r.width);
     ghostPos.current = { x: (clientX - r.left) / scale - d.grabX, y: (clientY - r.top) / scale - d.grabY };
-    if (ghostRef.current) ghostRef.current.style.transform = `translate(${ghostPos.current.x}px, ${ghostPos.current.y}px)`;
+    if (ghostRef.current)
+      ghostRef.current.style.transform = `translate(${ghostPos.current.x}px, ${ghostPos.current.y}px)`;
   };
 
   const endMouseDrag = () => {
@@ -595,7 +686,13 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
               backgroundColor: '#3a3330',
               outlineColor: lifted,
             },
-            { translate: '0px 0px', transform: rest.transform, boxShadow: rest.boxShadow, backgroundColor: rest.backgroundColor, outlineColor: rest.outlineColor },
+            {
+              translate: '0px 0px',
+              transform: rest.transform,
+              boxShadow: rest.boxShadow,
+              backgroundColor: rest.backgroundColor,
+              outlineColor: rest.outlineColor,
+            },
           ],
           { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
         );
@@ -612,7 +709,8 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   });
   // The copy appears on the render after the drag starts: put it under the pointer at once.
   useLayoutEffect(() => {
-    if (mouseDrag && ghostRef.current) ghostRef.current.style.transform = `translate(${ghostPos.current.x}px, ${ghostPos.current.y}px)`;
+    if (mouseDrag && ghostRef.current)
+      ghostRef.current.style.transform = `translate(${ghostPos.current.x}px, ${ghostPos.current.y}px)`;
   }, [mouseDrag]);
 
   /** A click that ends a drag isn't a click. */
@@ -635,7 +733,8 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   const start = () => slots.length && props.onStart();
 
   // For the container's test and capture helpers (window.__getReady), with the earlier handle's names.
-  const idOf = (f: Focus) => (f.kind === 'slot' ? `slot-${f.mic}` : f.kind === 'add' ? `add-${f.part}` : f.kind === 'vocals' ? 'guide' : f.kind);
+  const idOf = (f: Focus) =>
+    f.kind === 'slot' ? `slot-${f.mic}` : f.kind === 'add' ? `add-${f.part}` : f.kind === 'vocals' ? 'guide' : f.kind;
   const focusOf = (id: string): Focus | null => {
     const [kind, n] = id.split('-');
     if (kind === 'slot') return { kind: 'slot', mic: Number(n) };
@@ -668,120 +767,146 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   const focused = order[focusAt];
   const focusedSlot = focused.kind === 'slot' ? slots.find((s) => s.mic_number === focused.mic) : undefined;
   const input = { scope: 'get-ready', enabled: props.active !== false && naming === null };
-  useAction('move', (dir) => {
-    if (held) return moveHeld(held.mic, dir);
-    if (adjusting) {
-      if (dir === 'left' || dir === 'right') {
-        if (adjusting.id === 'key') {
-          setKey(currentKey + (dir === 'left' ? -1 : 1));
-        } else if (adjusting.id === 'vocals') {
-          setVocals(props.guideVocalPct + (dir === 'left' ? -VOCAL_STEP : VOCAL_STEP));
-        } else if (adjusting.id === 'singers') {
-          setSingers((props.singersPct ?? 0) + (dir === 'left' ? -VOCAL_STEP : VOCAL_STEP));
-        }
-      }
-      return;
-    }
-
-    const soundCardColumn: Focus[] = [
-      { kind: 'key' },
-      ...(hasVocalsRow ? [{ kind: 'vocals' as const }] : []),
-      { kind: 'singers' as const },
-      { kind: 'start' },
-    ];
-
-    const getPartItems = (p: number): Focus[] => {
-      const partSlots = slots.filter((s) => s.part_index === p);
-      return [
-        ...partSlots.map((s) => ({ kind: 'slot' as const, mic: s.mic_number })),
-        { kind: 'add' as const, part: p },
-      ];
-    };
-
-    if (focused.kind === 'key' || focused.kind === 'vocals' || focused.kind === 'singers' || focused.kind === 'start') {
-      const soundIndex = soundCardColumn.findIndex((f) => sameFocus(f, focused));
-      if (dir === 'up') {
-        if (soundIndex > 0) setFocus(soundCardColumn[soundIndex - 1]);
-      } else if (dir === 'down') {
-        if (soundIndex < soundCardColumn.length - 1) setFocus(soundCardColumn[soundIndex + 1]);
-      } else if (dir === 'left') {
-        const lastPartIdx = parts.length - 1;
-        if (lastPartIdx >= 0) {
-          const lastPartItems = getPartItems(lastPartIdx);
-          if (focused.kind === 'start') {
-            setFocus(lastPartItems[lastPartItems.length - 1]);
-          } else {
-            const h = Math.max(0, soundIndex);
-            setFocus(lastPartItems[Math.min(h, lastPartItems.length - 1)]);
+  useAction(
+    'move',
+    (dir) => {
+      if (held) return moveHeld(held.mic, dir);
+      if (adjusting) {
+        if (dir === 'left' || dir === 'right') {
+          if (adjusting.id === 'key') {
+            setKey(currentKey + (dir === 'left' ? -1 : 1));
+          } else if (adjusting.id === 'vocals') {
+            setVocals(props.guideVocalPct + (dir === 'left' ? -VOCAL_STEP : VOCAL_STEP));
+          } else if (adjusting.id === 'singers') {
+            setSingers((props.singersPct ?? 0) + (dir === 'left' ? -VOCAL_STEP : VOCAL_STEP));
           }
         }
+        return;
       }
-      return;
-    }
 
-    const currentPart = focused.kind === 'slot' ? slots.find((s) => s.mic_number === focused.mic)?.part_index ?? 0 : focused.part;
-    const currentPartItems = getPartItems(currentPart);
-    const currentIndex = currentPartItems.findIndex((f) => sameFocus(f, focused));
-    const h = currentIndex >= 0 ? currentIndex : 0;
+      const soundCardColumn: Focus[] = [
+        { kind: 'key' },
+        ...(hasVocalsRow ? [{ kind: 'vocals' as const }] : []),
+        { kind: 'singers' as const },
+        { kind: 'start' },
+      ];
 
-    if (dir === 'up') {
-      if (h > 0) {
-        setFocus(currentPartItems[h - 1]);
+      const getPartItems = (p: number): Focus[] => {
+        const partSlots = slots.filter((s) => s.part_index === p);
+        return [
+          ...partSlots.map((s) => ({ kind: 'slot' as const, mic: s.mic_number })),
+          { kind: 'add' as const, part: p },
+        ];
+      };
+
+      if (
+        focused.kind === 'key' ||
+        focused.kind === 'vocals' ||
+        focused.kind === 'singers' ||
+        focused.kind === 'start'
+      ) {
+        const soundIndex = soundCardColumn.findIndex((f) => sameFocus(f, focused));
+        if (dir === 'up') {
+          if (soundIndex > 0) setFocus(soundCardColumn[soundIndex - 1]);
+        } else if (dir === 'down') {
+          if (soundIndex < soundCardColumn.length - 1) setFocus(soundCardColumn[soundIndex + 1]);
+        } else if (dir === 'left') {
+          const lastPartIdx = parts.length - 1;
+          if (lastPartIdx >= 0) {
+            const lastPartItems = getPartItems(lastPartIdx);
+            if (focused.kind === 'start') {
+              setFocus(lastPartItems[lastPartItems.length - 1]);
+            } else {
+              const h = Math.max(0, soundIndex);
+              setFocus(lastPartItems[Math.min(h, lastPartItems.length - 1)]);
+            }
+          }
+        }
+        return;
       }
-    } else if (dir === 'down') {
-      if (h < currentPartItems.length - 1) {
-        setFocus(currentPartItems[h + 1]);
-      } else {
-        setFocus({ kind: 'start' });
+
+      const currentPart =
+        focused.kind === 'slot' ? (slots.find((s) => s.mic_number === focused.mic)?.part_index ?? 0) : focused.part;
+      const currentPartItems = getPartItems(currentPart);
+      const currentIndex = currentPartItems.findIndex((f) => sameFocus(f, focused));
+      const h = currentIndex >= 0 ? currentIndex : 0;
+
+      if (dir === 'up') {
+        if (h > 0) {
+          setFocus(currentPartItems[h - 1]);
+        }
+      } else if (dir === 'down') {
+        if (h < currentPartItems.length - 1) {
+          setFocus(currentPartItems[h + 1]);
+        } else {
+          setFocus({ kind: 'start' });
+        }
+      } else if (dir === 'left') {
+        if (currentPart > 0) {
+          const prevPartItems = getPartItems(currentPart - 1);
+          setFocus(prevPartItems[Math.min(h, prevPartItems.length - 1)]);
+        }
+      } else if (dir === 'right') {
+        if (currentPart < parts.length - 1) {
+          const nextPartItems = getPartItems(currentPart + 1);
+          setFocus(nextPartItems[Math.min(h, nextPartItems.length - 1)]);
+        } else {
+          setFocus(soundCardColumn[Math.min(h, soundCardColumn.length - 1)]);
+        }
       }
-    } else if (dir === 'left') {
-      if (currentPart > 0) {
-        const prevPartItems = getPartItems(currentPart - 1);
-        setFocus(prevPartItems[Math.min(h, prevPartItems.length - 1)]);
+    },
+    input
+  );
+  useAction(
+    'confirm',
+    () => {
+      if (held) return drop();
+      if (adjusting) return finish();
+      if (focused.kind === 'key') return begin('key', currentKey);
+      if (focused.kind === 'vocals') {
+        if (props.hasVocalTrack) return begin('vocals', props.guideVocalPct);
+        if (vocalSplit?.state === 'not-queued') props.onSplitVocals?.();
+        return;
       }
-    } else if (dir === 'right') {
-      if (currentPart < parts.length - 1) {
-        const nextPartItems = getPartItems(currentPart + 1);
-        setFocus(nextPartItems[Math.min(h, nextPartItems.length - 1)]);
-      } else {
-        setFocus(soundCardColumn[Math.min(h, soundCardColumn.length - 1)]);
+      if (focused.kind === 'singers') return begin('singers', props.singersPct ?? 0);
+      if (focused.kind === 'add') addSinger(focused.part);
+      else if (focused.kind === 'start') start();
+      else if (focusedSlot) setNaming(focusedSlot.mic_number);
+    },
+    input
+  );
+  useAction(
+    'secondary',
+    () => {
+      if (held) drop();
+      else if (focusedSlot) pickUp(focusedSlot.mic_number);
+    },
+    input
+  );
+  useAction(
+    'search',
+    () => {
+      if (!held && focusedSlot) remove(focusedSlot.mic_number);
+    },
+    input
+  );
+  useAction(
+    'back',
+    () => {
+      if (held) return putBack();
+      if (adjusting) {
+        const was = cancel();
+        if (was !== undefined) {
+          if (adjusting.id === 'key') setKey(was);
+          else if (adjusting.id === 'vocals') setVocals(was);
+          else if (adjusting.id === 'singers') setSingers(was);
+        }
+        return;
       }
-    }
-  }, input);
-  useAction('confirm', () => {
-    if (held) return drop();
-    if (adjusting) return finish();
-    if (focused.kind === 'key') return begin('key', currentKey);
-    if (focused.kind === 'vocals') {
-      if (props.hasVocalTrack) return begin('vocals', props.guideVocalPct);
-      if (vocalSplit?.state === 'not-queued') props.onSplitVocals?.();
-      return;
-    }
-    if (focused.kind === 'singers') return begin('singers', props.singersPct ?? 0);
-    if (focused.kind === 'add') addSinger(focused.part);
-    else if (focused.kind === 'start') start();
-    else if (focusedSlot) setNaming(focusedSlot.mic_number);
-  }, input);
-  useAction('secondary', () => {
-    if (held) drop();
-    else if (focusedSlot) pickUp(focusedSlot.mic_number);
-  }, input);
-  useAction('search', () => {
-    if (!held && focusedSlot) remove(focusedSlot.mic_number);
-  }, input);
-  useAction('back', () => {
-    if (held) return putBack();
-    if (adjusting) {
-      const was = cancel();
-      if (was !== undefined) {
-        if (adjusting.id === 'key') setKey(was);
-        else if (adjusting.id === 'vocals') setVocals(was);
-        else if (adjusting.id === 'singers') setSingers(was);
-      }
-      return;
-    }
-    props.onBack();
-  }, input);
+      props.onBack();
+    },
+    input
+  );
   useAction('prev', () => !held && !adjusting && focusedSlot && stepLevel(focusedSlot, -1), input);
   useAction('next', () => !held && !adjusting && focusedSlot && stepLevel(focusedSlot, 1), input);
   useAction('jumpPrev', () => !adjusting && setKey(currentKey - 1), input);
@@ -818,7 +943,9 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
         {...(showFocus && !ghost && isFocus({ kind: 'slot', mic: slot.mic_number }) ? { 'data-focus': '' } : {})}
         aria-hidden={ghost || undefined}
         onPointerDown={ghost ? undefined : (e) => onRowPointerDown(e, slot.mic_number)}
-        onClick={ghost ? undefined : () => clicked() && !held && (finish(), setFocus({ kind: 'slot', mic: slot.mic_number }))}
+        onClick={
+          ghost ? undefined : () => clicked() && !held && (finish(), setFocus({ kind: 'slot', mic: slot.mic_number }))
+        }
         onMouseEnter={ghost ? undefined : () => hoverFocus({ kind: 'slot', mic: slot.mic_number })}
       >
         <button
@@ -842,7 +969,13 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
           {slot.mic_number}
         </span>
         <div className="encg-stepper encg-player">
-          <button type="button" className="enc-btn encg-arrow" aria-label="Previous singer" disabled={!!held} onClick={() => cycleSinger(slot, -1)}>
+          <button
+            type="button"
+            className="enc-btn encg-arrow"
+            aria-label="Previous singer"
+            disabled={!!held}
+            onClick={() => cycleSinger(slot, -1)}
+          >
             <Arrow dir="left" />
           </button>
           <span style={{ minWidth: 0, flex: 1 }}>
@@ -852,37 +985,59 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
             {missing ? <span className="encg-player-note is-warn">Mic not connected</span> : null}
             {identify ? <span className="encg-player-note is-warn">Say something into it to find it</span> : null}
           </span>
-          <button type="button" className="enc-btn encg-arrow" aria-label="Next singer" disabled={!!held} onClick={() => cycleSinger(slot, 1)}>
+          <button
+            type="button"
+            className="enc-btn encg-arrow"
+            aria-label="Next singer"
+            disabled={!!held}
+            onClick={() => cycleSinger(slot, 1)}
+          >
             <Arrow dir="right" />
           </button>
         </div>
         <>
-            <div className="encg-stepper encg-diff">
-              <button type="button" className="enc-btn encg-arrow" aria-label="Easier" disabled={level === 0} onClick={() => stepLevel(slot, -1)}>
-                <Arrow dir="left" />
-              </button>
-              <span className="encg-diff-value">
-                <span>{LEVELS[level].label}</span>
-                <span className="encg-diff-bars" aria-hidden="true">
-                  {LEVELS.map((_, k) => (
-                    <span key={k} className={k <= level ? 'is-on' : undefined} />
-                  ))}
-                </span>
-              </span>
-              <button type="button" className="enc-btn encg-arrow" aria-label="Harder" disabled={level === LEVELS.length - 1} onClick={() => stepLevel(slot, 1)}>
-                <Arrow dir="right" />
-              </button>
-            </div>
-            <button type="button" className="enc-btn encg-remove" aria-label={`Remove ${who} from this song`} onClick={() => remove(slot.mic_number)}>
-              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                <path d="M2 2l10 10M12 2 2 12" stroke="#CFC7BC" strokeWidth="2.2" strokeLinecap="round" />
-              </svg>
+          <div className="encg-stepper encg-diff">
+            <button
+              type="button"
+              className="enc-btn encg-arrow"
+              aria-label="Easier"
+              disabled={level === 0}
+              onClick={() => stepLevel(slot, -1)}
+            >
+              <Arrow dir="left" />
             </button>
-          </>
+            <span className="encg-diff-value">
+              <span>{LEVELS[level].label}</span>
+              <span className="encg-diff-bars" aria-hidden="true">
+                {LEVELS.map((_, k) => (
+                  <span key={k} className={k <= level ? 'is-on' : undefined} />
+                ))}
+              </span>
+            </span>
+            <button
+              type="button"
+              className="enc-btn encg-arrow"
+              aria-label="Harder"
+              disabled={level === LEVELS.length - 1}
+              onClick={() => stepLevel(slot, 1)}
+            >
+              <Arrow dir="right" />
+            </button>
+          </div>
+          <button
+            type="button"
+            className="enc-btn encg-remove"
+            aria-label={`Remove ${who} from this song`}
+            onClick={() => remove(slot.mic_number)}
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+              <path d="M2 2l10 10M12 2 2 12" stroke="#CFC7BC" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+          </button>
+        </>
       </div>
     );
   };
-
 
   const top = (
     <header className="encg-top">
@@ -907,7 +1062,13 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
       hasVocalTrack={props.hasVocalTrack}
       vocalSplit={vocalSplit}
       previewPlaying={previewPlaying}
-      focused={!showFocus ? null : focused.kind === 'key' || focused.kind === 'vocals' || focused.kind === 'singers' ? focused.kind : null}
+      focused={
+        !showFocus
+          ? null
+          : focused.kind === 'key' || focused.kind === 'vocals' || focused.kind === 'singers'
+            ? focused.kind
+            : null
+      }
       adjustingKey={adjusting?.id === 'key'}
       adjustingVocals={adjusting?.id === 'vocals'}
       adjustingSingers={adjusting?.id === 'singers'}
@@ -955,12 +1116,20 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
         </span>
       </div>
 
-      <div ref={partsBox} className="encg-parts" style={{ gridTemplateColumns: `repeat(${parts.length}, minmax(0, 1fr))` }}>
+      <div
+        ref={partsBox}
+        className="encg-parts"
+        style={{ gridTemplateColumns: `repeat(${parts.length}, minmax(0, 1fr))` }}
+      >
         {parts.map((part, p) => {
           const label = partLabel(part, p, parts.length);
           const rows = slots.filter((s) => s.part_index === p);
           return (
-            <div key={part.part_index} data-part={part.part_index} className={cx('encg-part', heldSlot && duet && heldSlot.part_index === p && 'is-target')}>
+            <div
+              key={part.part_index}
+              data-part={part.part_index}
+              className={cx('encg-part', heldSlot && duet && heldSlot.part_index === p && 'is-target')}
+            >
               <div className="encg-part-head">
                 <div>
                   <span className="encg-part-name">{label.name}</span>
@@ -1003,16 +1172,16 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
               {n}
             </span>
           ))}
-          <button
-            type="button"
-            className="enc-btn encg-new"
-            onClick={() => setNaming('new')}
-          >
+          <button type="button" className="enc-btn encg-new" onClick={() => setNaming('new')}>
             + New player
           </button>
         </div>
-        <span className="encg-mic-status">{freeMics.length ? `${freeMics.length} ${freeMics.length === 1 ? 'mic' : 'mics'} free` : 'All mics in use'}</span>
-        {vocalSplit?.state === 'waiting' ? <span className="encg-start-note">Starts with the original singer</span> : null}
+        <span className="encg-mic-status">
+          {freeMics.length ? `${freeMics.length} ${freeMics.length === 1 ? 'mic' : 'mics'} free` : 'All mics in use'}
+        </span>
+        {vocalSplit?.state === 'waiting' ? (
+          <span className="encg-start-note">Starts with the original singer</span>
+        ) : null}
         {/* Start sits with the singers, so the hint bar below stays one slim row */}
         <button
           type="button"
@@ -1048,10 +1217,14 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
         ) : (
           <>
             <Hint action="move" label="Move" />
-            {focused.kind === 'key' || focused.kind === 'singers' || (focused.kind === 'vocals' && props.hasVocalTrack) ? (
+            {focused.kind === 'key' ||
+            focused.kind === 'singers' ||
+            (focused.kind === 'vocals' && props.hasVocalTrack) ? (
               <Hint action="confirm" label="Adjust" />
             ) : focused.kind === 'vocals' ? (
-              vocalSplit?.state === 'not-queued' ? <Hint action="confirm" label="Split vocals" /> : null
+              vocalSplit?.state === 'not-queued' ? (
+                <Hint action="confirm" label="Split vocals" />
+              ) : null
             ) : focusedSlot ? (
               <>
                 <Hint action="confirm" label="Singer" />
@@ -1081,50 +1254,64 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   // The name picker: a name another mic has moves that singer here and leaves that mic to Guest.
   const namingSlot = naming !== null ? slots.find((s) => s.mic_number === naming) : undefined;
   const takenBy: Record<string, { mic: number; color?: Mic['color'] }> = {};
-  for (const s of slots) if (s.singer && s.mic_number !== naming) takenBy[s.singer] = { mic: s.mic_number, color: mics.find((m) => m.number === s.mic_number)?.color };
-  const picker = naming === 'new' ? (
-    <NamePicker
-      startTyping
-      names={allNames}
-      onPick={(name) => {
-        if (name && !allNames.includes(name)) {
-          setExtraNames((n) => [...n, name]);
-          props.onNameUsed(name);
-        }
-        setNaming(null);
-      }}
-      onClose={() => setNaming(null)}
-    />
-  ) : namingSlot ? (
-    <NamePicker
-      mic={namingSlot.mic_number}
-      color={mics.find((m) => m.number === namingSlot.mic_number)?.color}
-      names={allNames}
-      current={namingSlot.singer}
-      takenBy={takenBy}
-      onPick={(name) => {
-        props.onSlotsCommit(
-          slots.map((s) => (s.mic_number === namingSlot.mic_number ? { ...s, singer: name } : name && s.singer === name ? { ...s, singer: null } : s))
-        );
-        if (name) {
-          if (!allNames.includes(name)) setExtraNames((n) => [name, ...n]);
-          props.onNameUsed(name);
-        }
-        setNaming(null);
-      }}
-      onRemove={() => {
-        setNaming(null);
-        remove(namingSlot.mic_number);
-      }}
-      onClose={() => setNaming(null)}
-    />
-  ) : null;
+  for (const s of slots)
+    if (s.singer && s.mic_number !== naming)
+      takenBy[s.singer] = { mic: s.mic_number, color: mics.find((m) => m.number === s.mic_number)?.color };
+  const picker =
+    naming === 'new' ? (
+      <NamePicker
+        startTyping
+        names={allNames}
+        onPick={(name) => {
+          if (name && !allNames.includes(name)) {
+            setExtraNames((n) => [...n, name]);
+            props.onNameUsed(name);
+          }
+          setNaming(null);
+        }}
+        onClose={() => setNaming(null)}
+      />
+    ) : namingSlot ? (
+      <NamePicker
+        mic={namingSlot.mic_number}
+        color={mics.find((m) => m.number === namingSlot.mic_number)?.color}
+        names={allNames}
+        current={namingSlot.singer}
+        takenBy={takenBy}
+        onPick={(name) => {
+          props.onSlotsCommit(
+            slots.map((s) =>
+              s.mic_number === namingSlot.mic_number
+                ? { ...s, singer: name }
+                : name && s.singer === name
+                  ? { ...s, singer: null }
+                  : s
+            )
+          );
+          if (name) {
+            if (!allNames.includes(name)) setExtraNames((n) => [name, ...n]);
+            props.onNameUsed(name);
+          }
+          setNaming(null);
+        }}
+        onRemove={() => {
+          setNaming(null);
+          remove(namingSlot.mic_number);
+        }}
+        onClose={() => setNaming(null)}
+      />
+    ) : null;
 
   if (props.frame) {
     const stage = props.frame.top.closest<HTMLElement>('.enc');
     return (
       <ScopeProvider name="get-ready">
-        <InSlots slots={props.frame} pieces={{ top, body, card, hints }} className={cx('encg-scope', props.still && 'is-still')} style={songColor} />
+        <InSlots
+          slots={props.frame}
+          pieces={{ top, body, card, hints }}
+          className={cx('encg-scope', props.still && 'is-still')}
+          style={songColor}
+        />
         {picker && stage ? createPortal(picker, stage) : null}
       </ScopeProvider>
     );

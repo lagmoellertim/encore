@@ -38,7 +38,14 @@ export type GlyphAction =
   | 'scroll'
   | 'random';
 
-export interface SongArtSpec { bg: string; fg: string; cx?: number; cy?: number; cs?: number; band?: number }
+export interface SongArtSpec {
+  bg: string;
+  fg: string;
+  cx?: number;
+  cy?: number;
+  cs?: number;
+  band?: number;
+}
 
 export interface Song {
   title: string;
@@ -200,7 +207,10 @@ export function meterLevel(rms: number): number {
 /** The mic colours in order, with their hex values, from Encore's palette (encore/mics.ts). */
 export const MIC_COLORS: MicColor[] = Object.keys(ENCORE_MIC_COLORS) as MicColor[];
 
-export const MIC_COLOR_ENTRIES: Array<{ key: MicColor; hex: string }> = MIC_COLORS.map((key) => ({ key, hex: ENCORE_MIC_COLORS[key] }));
+export const MIC_COLOR_ENTRIES: Array<{ key: MicColor; hex: string }> = MIC_COLORS.map((key) => ({
+  key,
+  hex: ENCORE_MIC_COLORS[key],
+}));
 
 /** Hex value for a mic colour key. */
 export function micHex(key: MicColor | string): string {

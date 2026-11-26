@@ -23,7 +23,9 @@ function hasBinary(cmd: string): boolean {
 function main() {
   if (process.platform !== 'linux') {
     console.error('Flatpak packaging is only supported on Linux.');
-    console.error('For CI builds, the GitHub Actions workflow (.github/workflows/artifacts.yml) builds Flatpaks automatically.');
+    console.error(
+      'For CI builds, the GitHub Actions workflow (.github/workflows/artifacts.yml) builds Flatpaks automatically.'
+    );
     process.exit(1);
   }
 

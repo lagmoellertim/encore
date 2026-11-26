@@ -39,7 +39,11 @@ export function HintBar({ hints, children, className }: { hints: Hint[]; childre
           const actions = h.actions ?? (h.action ? [h.action] : []);
           const clickable = device === 'mouse' && !!h.onClick;
           return (
-            <span key={i} className={cx('enc-hint', clickable && 'is-clickable')} onClick={clickable ? h.onClick : undefined}>
+            <span
+              key={i}
+              className={cx('enc-hint', clickable && 'is-clickable')}
+              onClick={clickable ? h.onClick : undefined}
+            >
               {actions.length ? <Glyph action={actions.length === 1 ? actions[0] : actions} /> : null}
               {h.label}
             </span>
@@ -71,7 +75,18 @@ export interface ScreenProps {
 }
 
 /** A screen on Encore's stage: top line (back, title, status), the content, the hint bar. Soft grain on black. */
-export function Screen({ title, count, onBack, backFocused, status, hints = [], hintEnd, variant, children, className }: ScreenProps) {
+export function Screen({
+  title,
+  count,
+  onBack,
+  backFocused,
+  status,
+  hints = [],
+  hintEnd,
+  variant,
+  children,
+  className,
+}: ScreenProps) {
   return (
     <div className={cx('enc enck-screen', className)}>
       {variant === 'none' ? null : (
@@ -97,7 +112,12 @@ export function Screen({ title, count, onBack, backFocused, status, hints = [], 
  * The ground under a screen. Encore's ground is always the same (soft grain on black, from `.enc`), so this draws
  * nothing; it stays so screens built with a ground keep their shape.
  */
-export function ScreenColor(_props: { color?: string | null; cover?: string | null; reduceMotionSetting?: boolean; className?: string }) {
+export function ScreenColor(_props: {
+  color?: string | null;
+  cover?: string | null;
+  reduceMotionSetting?: boolean;
+  className?: string;
+}) {
   return null;
 }
 
@@ -110,12 +130,17 @@ export function Panel({
   className,
   children,
   ...rest
-}: HTMLAttributes<HTMLElement> & { tone?: 'default' | 'sunken'; label?: string; showLabel?: boolean; as?: keyof HTMLElementTagNameMap }) {
+}: HTMLAttributes<HTMLElement> & {
+  tone?: 'default' | 'sunken';
+  label?: string;
+  showLabel?: boolean;
+  as?: keyof HTMLElementTagNameMap;
+}) {
   return createElement(
     as,
     { ...rest, className: cx('enck-panel', tone === 'sunken' && 'is-sunken', className), 'aria-label': label },
     label && showLabel !== false && tone === 'sunken' ? <span className="enck-overline">{label}</span> : null,
-    children,
+    children
   );
 }
 
@@ -171,7 +196,19 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   children?: ReactNode;
 }
 
-export function Button({ variant = 'primary', size = 'l', action, icon, focused, block, href, disabled, className, children, ...rest }: ButtonProps) {
+export function Button({
+  variant = 'primary',
+  size = 'l',
+  action,
+  icon,
+  focused,
+  block,
+  href,
+  disabled,
+  className,
+  children,
+  ...rest
+}: ButtonProps) {
   const cls = cx(
     'enc-btn enck-button',
     `is-${variant}`,
@@ -179,7 +216,7 @@ export function Button({ variant = 'primary', size = 'l', action, icon, focused,
     block && 'is-block',
     focused && 'is-focus',
     disabled && 'is-disabled',
-    className,
+    className
   );
   const kids = (
     <>
@@ -212,7 +249,16 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
   focused?: boolean;
 }
 
-export function IconButton({ icon, label, size = 'l', pressed, filledWhenPressed, focused, className, ...rest }: IconButtonProps) {
+export function IconButton({
+  icon,
+  label,
+  size = 'l',
+  pressed,
+  filledWhenPressed,
+  focused,
+  className,
+  ...rest
+}: IconButtonProps) {
   const filled = !!pressed && filledWhenPressed !== false && (icon === 'heart' || icon === 'star');
   return (
     <button
@@ -223,7 +269,12 @@ export function IconButton({ icon, label, size = 'l', pressed, filledWhenPressed
       aria-label={label}
       aria-pressed={pressed == null ? undefined : pressed}
     >
-      <Icon name={icon} size={size === 's' ? 18 : size === 'm' ? 24 : 30} filled={filled} strokeWidth={size === 's' ? 2.8 : 2.4} />
+      <Icon
+        name={icon}
+        size={size === 's' ? 18 : size === 'm' ? 24 : 30}
+        filled={filled}
+        strokeWidth={size === 's' ? 2.8 : 2.4}
+      />
     </button>
   );
 }
@@ -252,8 +303,20 @@ export function MicTag({
   if (variant === 'number') {
     return (
       <span
-        className={cx('enck-micnum', status === 'missing' && 'is-missing', status === 'needs_identifying' && 'is-identifying', className)}
-        style={{ '--mic': c, width: size, height: size, ...(size ? { fontSize: Math.max(16, Math.round(size * 0.46)) } : {}) } as CSSProperties}
+        className={cx(
+          'enck-micnum',
+          status === 'missing' && 'is-missing',
+          status === 'needs_identifying' && 'is-identifying',
+          className
+        )}
+        style={
+          {
+            '--mic': c,
+            width: size,
+            height: size,
+            ...(size ? { fontSize: Math.max(16, Math.round(size * 0.46)) } : {}),
+          } as CSSProperties
+        }
       >
         {mic}
       </span>
@@ -289,8 +352,31 @@ export interface SettingRowProps {
 }
 
 /** A settings row: the label left, one control (Slider, Picker, Toggle, Stepper) right; or an action or a row that opens a page. */
-export function SettingRow({ label, sub, lead, icon, detail, opens, action, tone = 'default', dimmed, focused, adjusting, onFocus, onClick, onPointerEnter, children, className }: SettingRowProps) {
-  const effectiveLead = lead ?? (action && icon ? <span className="enck-row-icon"><Icon name={icon} size={24} /></span> : null);
+export function SettingRow({
+  label,
+  sub,
+  lead,
+  icon,
+  detail,
+  opens,
+  action,
+  tone = 'default',
+  dimmed,
+  focused,
+  adjusting,
+  onFocus,
+  onClick,
+  onPointerEnter,
+  children,
+  className,
+}: SettingRowProps) {
+  const effectiveLead =
+    lead ??
+    (action && icon ? (
+      <span className="enck-row-icon">
+        <Icon name={icon} size={24} />
+      </span>
+    ) : null);
   const click = () => {
     onFocus?.();
     onClick?.();
@@ -298,7 +384,15 @@ export function SettingRow({ label, sub, lead, icon, detail, opens, action, tone
   const handleEnter = onPointerEnter ?? onFocus;
   return (
     <div
-      className={cx('enck-row', action && 'is-action', tone === 'danger' && 'is-danger', dimmed && 'is-dimmed', focused && 'is-focus', adjusting && 'is-adjusting', className)}
+      className={cx(
+        'enck-row',
+        action && 'is-action',
+        tone === 'danger' && 'is-danger',
+        dimmed && 'is-dimmed',
+        focused && 'is-focus',
+        adjusting && 'is-adjusting',
+        className
+      )}
       {...focusAttrs(focused)}
       onClick={click}
       onPointerEnter={handleEnter}
@@ -324,7 +418,18 @@ export function SettingRow({ label, sub, lead, icon, detail, opens, action, tone
 }
 
 /** An on/off switch: a pill with a knob, ivory when on. */
-export function Toggle({ checked, onChange, label, className }: { checked: boolean; onChange?: (checked: boolean) => void; label: string; focused?: boolean; className?: string }) {
+export function Toggle({
+  checked,
+  onChange,
+  label,
+  className,
+}: {
+  checked: boolean;
+  onChange?: (checked: boolean) => void;
+  label: string;
+  focused?: boolean;
+  className?: string;
+}) {
   return (
     <button
       type="button"
@@ -383,7 +488,13 @@ export function Slider({
   fromPointerRef.current = fromPointer;
   return (
     <div className={cx('enck-slider', adjusting && 'is-adjusting', className)} onClick={(e) => e.stopPropagation()}>
-      <button type="button" className="enc-btn enck-step" aria-label={`Lower ${label || ''}`} disabled={v <= min} onClick={() => set(v - step)}>
+      <button
+        type="button"
+        className="enc-btn enck-step"
+        aria-label={`Lower ${label || ''}`}
+        disabled={v <= min}
+        onClick={() => set(v - step)}
+      >
         −
       </button>
       <div
@@ -411,7 +522,13 @@ export function Slider({
       >
         <span className="enck-slider-fill" style={{ width: `${pct}%` }} />
       </div>
-      <button type="button" className="enc-btn enck-step" aria-label={`Raise ${label || ''}`} disabled={v >= max} onClick={() => set(v + step)}>
+      <button
+        type="button"
+        className="enc-btn enck-step"
+        aria-label={`Raise ${label || ''}`}
+        disabled={v >= max}
+        onClick={() => set(v + step)}
+      >
         +
       </button>
       <span className="enck-value">{format ? format(v) : v}</span>
@@ -439,7 +556,12 @@ export function Picker({
   const i = clamp(value, 0, Math.max(0, options.length - 1));
   const set = (n: number) => onChange?.((n + options.length) % options.length);
   return (
-    <div className={cx('enck-picker', adjusting && 'is-adjusting', className)} role="group" aria-label={label} onClick={(e) => e.stopPropagation()}>
+    <div
+      className={cx('enck-picker', adjusting && 'is-adjusting', className)}
+      role="group"
+      aria-label={label}
+      onClick={(e) => e.stopPropagation()}
+    >
       <button type="button" className="enc-btn enck-step" aria-label="Previous option" onClick={() => set(i - 1)}>
         <Icon name="back" size={18} strokeWidth={2.8} />
       </button>
@@ -487,15 +609,32 @@ export function Stepper({
   const set = (n: number) => onChange?.(clamp(n, min, max));
   const shown = format ? format(v) : v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : '0';
   return (
-    <div className={cx('enck-stepper', adjusting && 'is-adjusting', className)} role="group" aria-label={label} onClick={(e) => e.stopPropagation()}>
-      <button type="button" className="enc-btn enck-step" aria-label={`Lower ${label || 'value'}`} disabled={v <= min} onClick={() => set(v - step)}>
+    <div
+      className={cx('enck-stepper', adjusting && 'is-adjusting', className)}
+      role="group"
+      aria-label={label}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <button
+        type="button"
+        className="enc-btn enck-step"
+        aria-label={`Lower ${label || 'value'}`}
+        disabled={v <= min}
+        onClick={() => set(v - step)}
+      >
         −
       </button>
       <span className="enck-value">
         <span>{shown}</span>
         {sub ? <small className="enck-value-sub">{sub}</small> : null}
       </span>
-      <button type="button" className="enc-btn enck-step" aria-label={`Raise ${label || 'value'}`} disabled={v >= max} onClick={() => set(v + step)}>
+      <button
+        type="button"
+        className="enc-btn enck-step"
+        aria-label={`Raise ${label || 'value'}`}
+        disabled={v >= max}
+        onClick={() => set(v + step)}
+      >
         +
       </button>
     </div>
@@ -524,7 +663,12 @@ export function MicColorPicker({
     if (next !== value) onChange?.(next);
   };
   return (
-    <div className={cx('enck-picker enck-color-picker', adjusting && 'is-adjusting', className)} role="group" aria-label={label} onClick={(e) => e.stopPropagation()}>
+    <div
+      className={cx('enck-picker enck-color-picker', adjusting && 'is-adjusting', className)}
+      role="group"
+      aria-label={label}
+      onClick={(e) => e.stopPropagation()}
+    >
       <button type="button" className="enc-btn enck-step" aria-label="Previous color" onClick={() => step(-1)}>
         <Icon name="back" size={18} strokeWidth={2.8} />
       </button>
@@ -580,8 +724,18 @@ export function MicColorGrid({
     return () => window.removeEventListener('pointerdown', outside, true);
   }, [open]);
   return (
-    <div ref={rootRef} className={cx('enck-colorgrid', open && 'is-open', className)} onClick={(e) => e.stopPropagation()}>
-      <button type="button" className="enc-btn enck-colorchip" aria-label={`${label}: ${colorName(value)}`} aria-expanded={open} onClick={() => (open ? onClose?.() : onOpen?.())}>
+    <div
+      ref={rootRef}
+      className={cx('enck-colorgrid', open && 'is-open', className)}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <button
+        type="button"
+        className="enc-btn enck-colorchip"
+        aria-label={`${label}: ${colorName(value)}`}
+        aria-expanded={open}
+        onClick={() => (open ? onClose?.() : onOpen?.())}
+      >
         <i className="enck-colordot is-chip" style={{ background: micColor(value) }} aria-hidden="true" />
         <b>{colorName(value)}</b>
       </button>
@@ -647,7 +801,13 @@ export function InputGrid({
       <button
         key={c}
         type="button"
-        className={cx('enc-btn enck-cell', mic && 'is-used', on && 'is-selected', on && focused && 'is-focus', litChannel === c && 'is-lit')}
+        className={cx(
+          'enc-btn enck-cell',
+          mic && 'is-used',
+          on && 'is-selected',
+          on && focused && 'is-focus',
+          litChannel === c && 'is-lit'
+        )}
         {...focusAttrs(on && focused)}
         disabled={!!mic}
         tabIndex={-1}
@@ -660,7 +820,7 @@ export function InputGrid({
         <span className="enck-cell-level" aria-hidden="true">
           <b style={{ width: `${Math.round(clamp(levels[c] ?? 0, 0, 1) * 100)}%` }} />
         </span>
-      </button>,
+      </button>
     );
   }
   return (
@@ -673,7 +833,15 @@ export function InputGrid({
 // ---------------------------------------------------------------------------------------------- surfaces
 
 /** Inline warning or note: says what will happen. */
-export function Notice({ tone = 'warn', children, className }: { tone?: 'warn' | 'info'; children: ReactNode; className?: string }) {
+export function Notice({
+  tone = 'warn',
+  children,
+  className,
+}: {
+  tone?: 'warn' | 'info';
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <span className={cx('enck-notice', `is-${tone}`, className)} role={tone === 'warn' ? 'alert' : 'status'}>
       <Icon name={tone === 'warn' ? 'warning' : 'info'} size={22} />
@@ -694,10 +862,23 @@ export interface OverlayProps {
 }
 
 /** A modal on a warm veil over the screen, with its own input scope; B and Esc close it. */
-export function Overlay({ title, scope = 'overlay', onClose, closeOnBackdrop = true, children, className }: OverlayProps) {
+export function Overlay({
+  title,
+  scope = 'overlay',
+  onClose,
+  closeOnBackdrop = true,
+  children,
+  className,
+}: OverlayProps) {
   return (
     <ScopeProvider name={scope}>
-      <OverlayInner title={title} scope={scope} onClose={onClose} closeOnBackdrop={closeOnBackdrop} className={className}>
+      <OverlayInner
+        title={title}
+        scope={scope}
+        onClose={onClose}
+        closeOnBackdrop={closeOnBackdrop}
+        className={className}
+      >
         {children}
       </OverlayInner>
     </ScopeProvider>
@@ -749,7 +930,15 @@ export function ConfirmDialog({ title = 'Confirm', onCancel, ...rest }: ConfirmD
   );
 }
 
-function ConfirmDialogInner({ message, confirmLabel = 'Confirm', cancelLabel = 'Cancel', onConfirm, onCancel, initialFocus = 'cancel', className }: Omit<ConfirmDialogProps, 'title'>) {
+function ConfirmDialogInner({
+  message,
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  onConfirm,
+  onCancel,
+  initialFocus = 'cancel',
+  className,
+}: Omit<ConfirmDialogProps, 'title'>) {
   const [on, setOn] = useState<'confirm' | 'cancel'>(initialFocus);
   useAction('move', (dir) => setOn(dir === 'left' || dir === 'up' ? 'confirm' : 'cancel'), { scope: 'confirm-dialog' });
   useAction('confirm', () => (on === 'confirm' ? onConfirm?.() : onCancel?.()), { scope: 'confirm-dialog' });
@@ -781,11 +970,35 @@ function ConfirmDialogInner({ message, confirmLabel = 'Confirm', cancelLabel = '
 }
 
 /** A note that never takes focus, lower right inside the safe area, for 4 s. */
-export function Toast({ message, tone = 'default', icon, onClick, className }: { message: string; tone?: 'default' | 'info' | 'warn' | 'error' | 'success'; icon?: IconProps['name']; onClick?: () => void; className?: string }) {
+export function Toast({
+  message,
+  tone = 'default',
+  icon,
+  onClick,
+  className,
+}: {
+  message: string;
+  tone?: 'default' | 'info' | 'warn' | 'error' | 'success';
+  icon?: IconProps['name'];
+  onClick?: () => void;
+  className?: string;
+}) {
   const name: IconProps['name'] | undefined =
-    icon || (tone === 'warn' || tone === 'error' ? 'warning' : tone === 'success' ? 'star' : tone === 'info' ? 'info' : undefined);
+    icon ||
+    (tone === 'warn' || tone === 'error'
+      ? 'warning'
+      : tone === 'success'
+        ? 'star'
+        : tone === 'info'
+          ? 'info'
+          : undefined);
   return (
-    <div role={tone === 'error' || tone === 'warn' ? 'alert' : 'status'} tabIndex={-1} className={cx('enck-toast', `is-${tone}`, className)} onClick={onClick}>
+    <div
+      role={tone === 'error' || tone === 'warn' ? 'alert' : 'status'}
+      tabIndex={-1}
+      className={cx('enck-toast', `is-${tone}`, className)}
+      onClick={onClick}
+    >
       {name ? <Icon name={name} size={22} /> : null}
       <span>{message}</span>
     </div>

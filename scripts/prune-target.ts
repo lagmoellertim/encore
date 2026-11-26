@@ -51,7 +51,10 @@ function dirSize(dir: string, seen = new Set<string>()): number {
 }
 
 function cargoMetadata(): { packages: { name: string }[]; build_directory?: string } {
-  const raw = execSync('cargo metadata --no-deps --format-version 1', { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const raw = execSync('cargo metadata --no-deps --format-version 1', {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
   return JSON.parse(raw);
 }
 
@@ -88,7 +91,9 @@ export function pruneTarget(options: { limitGb?: number; force?: boolean } = {})
     removeOlderThanADay(path.join(harnessDir, 'data-dirs'), (n) => n.startsWith('run-')) +
     removeOlderThanADay(harnessDir, (n) => n.startsWith('screenshot_') && n.endsWith('.png'));
   if (harnessFreed > 0) {
-    console.log(`===> [Prune] Removed ${(harnessFreed / GB).toFixed(2)} GB of harness data dirs and screenshots older than a day`);
+    console.log(
+      `===> [Prune] Removed ${(harnessFreed / GB).toFixed(2)} GB of harness data dirs and screenshots older than a day`
+    );
   }
 
   const metadata = cargoMetadata();
@@ -102,7 +107,9 @@ export function pruneTarget(options: { limitGb?: number; force?: boolean } = {})
   }
 
   const packages = metadata.packages.map((p) => p.name);
-  console.log(`===> [Prune] Build folders are ${(before / GB).toFixed(1)} GB; cleaning workspace crates (${packages.join(', ')})...`);
+  console.log(
+    `===> [Prune] Build folders are ${(before / GB).toFixed(1)} GB; cleaning workspace crates (${packages.join(', ')})...`
+  );
   execSync(`cargo clean --profile dev ${packages.map((p) => `-p ${p}`).join(' ')}`, { stdio: 'inherit' });
 
   let after = totalSize();

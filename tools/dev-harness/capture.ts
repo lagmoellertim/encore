@@ -43,9 +43,11 @@ interface Screen {
 const SETTLE_MS = 1000;
 const TITLE_BAR = 32;
 
-const press = (...keys: string[]) => async () => {
-  for (const key of keys) await tools.press({ keys: [key], delay_ms: 80 });
-};
+const press =
+  (...keys: string[]) =>
+  async () => {
+    for (const key of keys) await tools.press({ keys: [key], delay_ms: 80 });
+  };
 const size = (width: number, height: number) => () => tools.resizeWindow(width, height + TITLE_BAR);
 
 const screens: Record<string, Screen> = {
@@ -67,10 +69,22 @@ const screens: Record<string, Screen> = {
           await tools.press({ keys: ['ArrowUp'], delay_ms: 80 });
         },
       },
-      { name: 'size-1280x720', act: async () => { await press('ArrowDown')(); await size(1280, 720)(); } },
+      {
+        name: 'size-1280x720',
+        act: async () => {
+          await press('ArrowDown')();
+          await size(1280, 720)();
+        },
+      },
       { name: 'size-1728x1117', act: size(1728, 1117) },
       { name: 'size-2560x1080', act: size(2560, 1080) },
-      { name: 'scrolled-down', act: async () => { await size(1920, 1080)(); await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown')(); } },
+      {
+        name: 'scrolled-down',
+        act: async () => {
+          await size(1920, 1080)();
+          await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown')();
+        },
+      },
       { name: 'mouse-hover', act: () => tools.moveMouse({ x: 500, y: 400 }) },
       { name: 'pad-input', act: () => tools.pressPad({ button: 'right' }) },
       {
@@ -155,7 +169,11 @@ const screens: Record<string, Screen> = {
           await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
           await tools.settle(300);
           await tools.press({ keys: ['Enter'], delay_ms: 80 });
-          await tools.waitFor('get-ready after search pick', async () => (await tools.readScreen(false)).current_screen === 'get-ready', 5000);
+          await tools.waitFor(
+            'get-ready after search pick',
+            async () => (await tools.readScreen(false)).current_screen === 'get-ready',
+            5000
+          );
           await tools.settle(500);
         },
       },
@@ -163,7 +181,11 @@ const screens: Record<string, Screen> = {
         name: 'search-back-from-get-ready',
         act: async () => {
           await tools.press({ keys: ['Escape'], delay_ms: 80 });
-          await tools.waitFor('library after get ready', async () => (await tools.readScreen(false)).current_screen === 'library', 5000);
+          await tools.waitFor(
+            'library after get ready',
+            async () => (await tools.readScreen(false)).current_screen === 'library',
+            5000
+          );
           await tools.settle(600);
         },
       },
@@ -273,11 +295,19 @@ const screens: Record<string, Screen> = {
           await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
           await new Promise((r) => setTimeout(r, 100));
           await tools.press({ keys: ['Enter'], delay_ms: 80 });
-          await tools.waitFor('get-ready screen', async () => (await tools.readScreen(false)).current_screen === 'get-ready', 5000);
+          await tools.waitFor(
+            'get-ready screen',
+            async () => (await tools.readScreen(false)).current_screen === 'get-ready',
+            5000
+          );
           await new Promise((r) => setTimeout(r, 400));
           // Press Back on Get Ready to return to search
           await tools.press({ keys: ['Escape'], delay_ms: 80 });
-          await tools.waitFor('search overlay returned', async () => (await tools.readScreen(false)).current_overlay === 'search', 5000);
+          await tools.waitFor(
+            'search overlay returned',
+            async () => (await tools.readScreen(false)).current_overlay === 'search',
+            5000
+          );
           await new Promise((r) => setTimeout(r, 500));
         },
       },
@@ -315,10 +345,15 @@ const screens: Record<string, Screen> = {
     onBeforeSteps: async () => {
       await tools.evalJs("window.__shell.openTab('get-songs')");
       await tools.settle(500);
-      await tools.waitFor('get-songs ready', async () => {
-        const s = (await tools.readScreen(false)).current_screen;
-        return s === 'get-songs';
-      }, 15000, 300);
+      await tools.waitFor(
+        'get-songs ready',
+        async () => {
+          const s = (await tools.readScreen(false)).current_screen;
+          return s === 'get-songs';
+        },
+        15000,
+        300
+      );
     },
     steps: [
       {
@@ -327,10 +362,15 @@ const screens: Record<string, Screen> = {
           await size(1920, 1080)();
           await tools.evalJs("window.__shell.openTab('get-songs')");
           await tools.settle();
-          await tools.waitFor('discover shelves', async () => {
-            const text = (await tools.readScreen(true)).visible_text;
-            return text?.includes('New songs');
-          }, 15000, 300);
+          await tools.waitFor(
+            'discover shelves',
+            async () => {
+              const text = (await tools.readScreen(true)).visible_text;
+              return text?.includes('New songs');
+            },
+            15000,
+            300
+          );
           await tools.settle();
         },
       },
@@ -519,12 +559,29 @@ const screens: Record<string, Screen> = {
           await tools.settle(300);
           await tools.evalJs("window.__shell.openTab('get-songs')");
           await tools.settle();
-          await tools.waitFor('discover shelves', async () => {
-            const text = (await tools.readScreen(true)).visible_text;
-            return text?.includes('New songs');
-          }, 15000, 300);
+          await tools.waitFor(
+            'discover shelves',
+            async () => {
+              const text = (await tools.readScreen(true)).visible_text;
+              return text?.includes('New songs');
+            },
+            15000,
+            300
+          );
           // Right along the first shelf: the focus must move and the row scroll with it
-          await tools.press({ keys: ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight'], delay_ms: 80 });
+          await tools.press({
+            keys: [
+              'ArrowRight',
+              'ArrowRight',
+              'ArrowRight',
+              'ArrowRight',
+              'ArrowRight',
+              'ArrowRight',
+              'ArrowRight',
+              'ArrowRight',
+            ],
+            delay_ms: 80,
+          });
           await tools.settle(500);
         },
       },
@@ -536,10 +593,15 @@ const screens: Record<string, Screen> = {
           await tools.settle(300);
           await tools.evalJs("window.__shell.openTab('get-songs')");
           await tools.settle();
-          await tools.waitFor('discover shelves', async () => {
-            const text = (await tools.readScreen(true)).visible_text;
-            return text?.includes('New songs');
-          }, 15000, 300);
+          await tools.waitFor(
+            'discover shelves',
+            async () => {
+              const text = (await tools.readScreen(true)).visible_text;
+              return text?.includes('New songs');
+            },
+            15000,
+            300
+          );
           // The focused song (the first of the first shelf) is getting: its card's button reads Cancel
           await tools.evalJs(`
             const gs = window.__getSongs;
@@ -577,10 +639,15 @@ const screens: Record<string, Screen> = {
           await tools.settle(300);
           await tools.evalJs("window.__shell.openTab('get-songs')");
           await tools.settle();
-          await tools.waitFor('discover shelves', async () => {
-            const text = (await tools.readScreen(true)).visible_text;
-            return text?.includes('New songs');
-          }, 15000, 300);
+          await tools.waitFor(
+            'discover shelves',
+            async () => {
+              const text = (await tools.readScreen(true)).visible_text;
+              return text?.includes('New songs');
+            },
+            15000,
+            300
+          );
           await tools.evalJs(`
             const gs = window.__getSongs;
             const songs = (gs?.shelves?.[0]?.songs ?? []).slice(0, 9);
@@ -1199,7 +1266,10 @@ const screens: Record<string, Screen> = {
             const el = document.querySelector('.enck-osk');
             if (el) el.focus();
           `);
-          await tools.press({ keys: ['ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown'], delay_ms: 100 });
+          await tools.press({
+            keys: ['ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown'],
+            delay_ms: 100,
+          });
         },
       },
       {
@@ -1323,7 +1393,10 @@ E
       });
 
       await tools.pressPad({ button: 'south', delay_ms: 100 });
-      await tools.waitFor('get-ready screen', async () => (await tools.readScreen(false)).current_screen === 'get-ready');
+      await tools.waitFor(
+        'get-ready screen',
+        async () => (await tools.readScreen(false)).current_screen === 'get-ready'
+      );
 
       await tools.evalJs(`
         const curRoute = window.__shell.route;
@@ -2047,7 +2120,9 @@ async function main(): Promise<void> {
   const name = args.find((a) => !a.startsWith('--'));
   const screen = name ? screens[name] : undefined;
   if (!screen) {
-    console.error(`Usage: pnpm capture <screen> [--visible] [--size <count>]\nScreens: ${Object.keys(screens).join(', ')}`);
+    console.error(
+      `Usage: pnpm capture <screen> [--visible] [--size <count>]\nScreens: ${Object.keys(screens).join(', ')}`
+    );
     process.exit(2);
   }
   const sizeIdx = args.indexOf('--size');
@@ -2074,14 +2149,17 @@ async function main(): Promise<void> {
     const { saved_to } = await tools.screenshot(`${file}.full`);
     const full = fs.readFileSync(saved_to);
     fs.rmSync(saved_to);
-    const reference = step.reference && screen.references ? path.join(screen.references, 'screens', `${step.reference}.png`) : null;
+    const reference =
+      step.reference && screen.references ? path.join(screen.references, 'screens', `${step.reference}.png`) : null;
     const hasReference = reference !== null && fs.existsSync(reference);
     fs.writeFileSync(file, hasReference ? stackPngs(fs.readFileSync(reference!), full, 1280) : shrinkPng(full, 1600));
     const { viewport, current_overlay } = await tools.readScreen(false);
     const overlay = current_overlay ? `, overlay ${current_overlay}` : '';
     const found = await measureProblems(screen.mustFillWindow);
     for (const problem of found) measured.set(problem, [...(measured.get(problem) ?? []), path.basename(file)]);
-    rows.push(`- \`${path.basename(file)}\`: ${step.name}, ${viewport.width}x${viewport.height}${overlay}${hasReference ? ', reference on top, the app below' : ''}`);
+    rows.push(
+      `- \`${path.basename(file)}\`: ${step.name}, ${viewport.width}x${viewport.height}${overlay}${hasReference ? ', reference on top, the app below' : ''}`
+    );
   };
 
   try {
@@ -2100,14 +2178,21 @@ async function main(): Promise<void> {
       await screen.onBeforeSteps();
     } else {
       await shot({ name: 'first-launch' }, 0);
-      const songs = await tools.waitFor('library scan', async () => {
-        const found = await tools.library(undefined, 1);
-        return found.length > 0 ? found : false;
-      }, 60000, 500);
+      const songs = await tools.waitFor(
+        'library scan',
+        async () => {
+          const found = await tools.library(undefined, 1);
+          return found.length > 0 ? found : false;
+        },
+        60000,
+        500
+      );
       await sleep(SETTLE_MS);
       const { visible_text } = await tools.readScreen(true);
       if (!visible_text?.includes(songs[0].title)) {
-        notes.push('The screen showed no songs after the scan finished, until it was reloaded. A real user would see this.');
+        notes.push(
+          'The screen showed no songs after the scan finished, until it was reloaded. A real user would see this.'
+        );
         await tools.evalJs('location.reload()');
         await sleep(3000);
       }
@@ -2125,7 +2210,13 @@ async function main(): Promise<void> {
     await tools.appStop();
   }
 
-  const problems = [...notes, ...[...measured].map(([problem, files]) => `${problem} (in ${files.length === 1 ? files[0] : `${files.length} shots, first ${files[0]}`})`)];
+  const problems = [
+    ...notes,
+    ...[...measured].map(
+      ([problem, files]) =>
+        `${problem} (in ${files.length === 1 ? files[0] : `${files.length} shots, first ${files[0]}`})`
+    ),
+  ];
   const report = [
     `# Capture of ${name}`,
     '',

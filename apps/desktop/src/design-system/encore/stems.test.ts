@@ -68,7 +68,7 @@ for (const name of ['split', 'gauge', 'hourglass'] as const) {
       text: 'Splitting Numb',
       progress: 0.4,
       libraryCount: '126 of 312 songs have a guide vocal',
-    }),
+    })
   );
   assert.ok(html.includes('enck-split-status is-running'), 'SplitStatus running class');
   assert.ok(html.includes('Splitting Numb'), 'SplitStatus text');
@@ -95,8 +95,8 @@ for (const name of ['split', 'gauge', 'hourglass'] as const) {
         secondaryLabel: 'Keep it off',
         onPrimary: () => undefined,
         onSecondary: () => undefined,
-      }),
-    ),
+      })
+    )
   );
   assert.ok(html.includes('Duality runs great on this computer'), 'SuggestionDialog title');
   assert.ok(html.includes('Runs great'), 'SuggestionDialog rating');
@@ -121,8 +121,8 @@ for (const name of ['split', 'gauge', 'hourglass'] as const) {
         initialFocus: 'secondary',
         onPrimary: () => undefined,
         onSecondary: () => undefined,
-      }),
-    ),
+      })
+    )
   );
   assert.ok(resplitHtml.includes('is-secondary is-l is-focus" data-focus=""'), 'Split again focuses secondary button');
 }
@@ -131,7 +131,9 @@ for (const name of ['split', 'gauge', 'hourglass'] as const) {
 // TimePill and ActionPill
 // -----------------------------------------------------------------------------
 {
-  const timeHtml = renderToStaticMarkup(React.createElement(TimePill, { time: '3 min', ariaLabel: 'Vocals ready in 3 min' }));
+  const timeHtml = renderToStaticMarkup(
+    React.createElement(TimePill, { time: '3 min', ariaLabel: 'Vocals ready in 3 min' })
+  );
   assert.ok(timeHtml.includes('enck-time-pill'), 'TimePill class');
   assert.ok(timeHtml.includes('role="timer"'), 'TimePill timer role');
   assert.ok(timeHtml.includes('Vocals ready in 3 min'), 'TimePill aria-label');

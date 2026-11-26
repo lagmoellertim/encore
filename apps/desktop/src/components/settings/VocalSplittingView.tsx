@@ -203,8 +203,12 @@ const lighterThan = (m: VocalSplittingModel, models: VocalSplittingModel[]) =>
   models.filter((o) => o.id !== m.id && o.mb < m.mb).sort((a, b) => a.mb - b.mb)[0];
 
 /** Subtitle for the "Vocal splitting" row in Settings › Audio. */
-export function vocalSplittingSubtitle(models: VocalSplittingModel[], activeModelId: string | null, mode: SplitMode): string {
-  const active = activeModelId ? models.find((m) => m.id === activeModelId) ?? null : null;
+export function vocalSplittingSubtitle(
+  models: VocalSplittingModel[],
+  activeModelId: string | null,
+  mode: SplitMode
+): string {
+  const active = activeModelId ? (models.find((m) => m.id === activeModelId) ?? null) : null;
   return active ? `${active.name} · Split automatically: ${mode}` : 'Gives every song a guide vocal you can turn down';
 }
 
@@ -226,7 +230,7 @@ export function adviseVocalSplitting(
   models: VocalSplittingModel[],
   left: number,
   liveNow: boolean,
-  mode: SplitMode,
+  mode: SplitMode
 ): Advice {
   const x = m.speed ?? 0;
   const f = stemFit(x).level;
@@ -305,9 +309,7 @@ export function VocalSplittingView({
   const [removing, setRemoving] = useState<VocalSplittingModel | null>(null);
   const [resplitTo, setResplitTo] = useState<VocalSplittingModel | null>(null);
 
-  const [focusedKeyState, setFocusedKeyState] = useState<string>(() =>
-    paused && settings.model ? 'status' : 'model'
-  );
+  const [focusedKeyState, setFocusedKeyState] = useState<string>(() => (paused && settings.model ? 'status' : 'model'));
 
   const { adjusting, begin: beginEdit, finish: finishEdit, cancel: cancelEdit } = useValueEdit<string>();
 
@@ -338,11 +340,12 @@ export function VocalSplittingView({
       setFocusedKeyState(nextKey);
       finishEdit();
     },
-    [finishEdit],
+    [finishEdit]
   );
 
   const openModels = useCallback(() => {
-    const target = settings.model && models.some((m) => m.id === settings.model) ? settings.model : models[0]?.id ?? '';
+    const target =
+      settings.model && models.some((m) => m.id === settings.model) ? settings.model : (models[0]?.id ?? '');
     goTo('models', target);
   }, [goTo, models, settings.model]);
 
@@ -355,7 +358,7 @@ export function VocalSplittingView({
         setOverlay('resplit');
       }
     },
-    [generated.by, generated.songs, onUseModel, settings.model],
+    [generated.by, generated.songs, onUseModel, settings.model]
   );
 
   const handleTestFinished = useCallback(
@@ -375,7 +378,7 @@ export function VocalSplittingView({
         if (m.id !== settings.model) switchTo(m);
       }
     },
-    [goTo, left, models, paused, settings.live, settings.mode, settings.model, switchTo],
+    [goTo, left, models, paused, settings.live, settings.mode, settings.model, switchTo]
   );
 
   // Explicit testResult from host (container or Approved wrapper).
@@ -407,7 +410,7 @@ export function VocalSplittingView({
       onTestModel(id);
       goTo('models', id);
     },
-    [goTo, onTestModel],
+    [goTo, onTestModel]
   );
 
   const pickModel = useCallback(
@@ -441,7 +444,20 @@ export function VocalSplittingView({
         switchTo(m);
       }
     },
-    [busy, goTo, left, models, onCancelModel, onChooseModel, paused, settings.live, settings.mode, settings.model, startTest, switchTo],
+    [
+      busy,
+      goTo,
+      left,
+      models,
+      onCancelModel,
+      onChooseModel,
+      paused,
+      settings.live,
+      settings.mode,
+      settings.model,
+      startTest,
+      switchTo,
+    ]
   );
 
   const askRemove = useCallback(
@@ -450,7 +466,7 @@ export function VocalSplittingView({
       setRemoving(m);
       setOverlay('remove');
     },
-    [busy?.id],
+    [busy?.id]
   );
 
   const finishRemoveModel = useCallback(
@@ -459,7 +475,7 @@ export function VocalSplittingView({
       setRemoving(null);
       setOverlay(null);
     },
-    [onRemoveModel, removing],
+    [onRemoveModel, removing]
   );
 
   const finishTest = useCallback(
@@ -477,7 +493,19 @@ export function VocalSplittingView({
       }
       goTo('page', paused && activeModel ? 'status' : 'model');
     },
-    [activeModel, goTo, left, models, onChangeLive, paused, settings.live, settings.mode, settings.model, switchTo, testedModel],
+    [
+      activeModel,
+      goTo,
+      left,
+      models,
+      onChangeLive,
+      paused,
+      settings.live,
+      settings.mode,
+      settings.model,
+      switchTo,
+      testedModel,
+    ]
   );
 
   const closeResplit = useCallback(
@@ -486,7 +514,7 @@ export function VocalSplittingView({
       setResplitTo(null);
       setOverlay(null);
     },
-    [onSplitAgain, resplitTo],
+    [onSplitAgain, resplitTo]
   );
 
   const closeClearStems = useCallback(
@@ -494,7 +522,7 @@ export function VocalSplittingView({
       if (yes) onRemoveGuideVocals();
       setOverlay(null);
     },
-    [onRemoveGuideVocals],
+    [onRemoveGuideVocals]
   );
 
   // ------------------------------------------------------------------ rows per stage
@@ -506,7 +534,9 @@ export function VocalSplittingView({
     ...(activeModel ? [{ key: 'retest', act: () => startTest(activeModel.id) }] : []),
   ];
   const pageRows: RowDef[] = [
-    ...(paused && activeModel ? [{ key: 'status', act: () => goTo('performance', hardware.battery ? 'battery' : 'live') }] : []),
+    ...(paused && activeModel
+      ? [{ key: 'status', act: () => goTo('performance', hardware.battery ? 'battery' : 'live') }]
+      : []),
     { key: 'model', act: openModels },
     ...(lighter ? [{ key: 'lighter', act: () => pickModel(lighter) }] : []),
     // Without a model there's nothing to split automatically: the row stays visible but focus skips it.
@@ -542,15 +572,17 @@ export function VocalSplittingView({
   });
 
   // ------------------------------------------------------------------ value rows (edit mode)
-  const displayedValueOf = (key: string): string => (key === 'mode' ? settings.mode : key === 'run' ? displayedRunOn : settings.speed);
-  const savedValueOf = (key: string): string => (key === 'mode' ? settings.mode : key === 'run' ? settings.runOn : settings.speed);
+  const displayedValueOf = (key: string): string =>
+    key === 'mode' ? settings.mode : key === 'run' ? displayedRunOn : settings.speed;
+  const savedValueOf = (key: string): string =>
+    key === 'mode' ? settings.mode : key === 'run' ? settings.runOn : settings.speed;
   const applyValue = useCallback(
     (key: string, v: string) => {
       if (key === 'mode') onChangeMode(v as SplitMode);
       else if (key === 'run') onChangeRunOn(v as SplitRunOn);
       else if (key === 'speed') onChangeSpeed(v as SplitSpeed);
     },
-    [onChangeMode, onChangeRunOn, onChangeSpeed],
+    [onChangeMode, onChangeRunOn, onChangeSpeed]
   );
   // Every value row stops at its ends.
   const stepValue = (r: RowDef, d: number) => {
@@ -575,7 +607,19 @@ export function VocalSplittingView({
     if (stage === 'models') return goTo('page', 'model');
     if (stage === 'performance') return goTo('page', 'performance');
     onBack();
-  }, [adjusting, applyValue, cancelEdit, closeClearStems, closeResplit, finishRemoveModel, finishTest, goTo, onBack, overlay, stage]);
+  }, [
+    adjusting,
+    applyValue,
+    cancelEdit,
+    closeClearStems,
+    closeResplit,
+    finishRemoveModel,
+    finishTest,
+    goTo,
+    onBack,
+    overlay,
+    stage,
+  ]);
 
   // ------------------------------------------------------------------ input actions (pad + keyboard)
   useAction(
@@ -590,7 +634,7 @@ export function VocalSplittingView({
       if (dir === 'up' && row > 0) setFocusedKeyState(rows[row - 1].key);
       else if (dir === 'down' && row < rows.length - 1) setFocusedKeyState(rows[row + 1].key);
     },
-    { scope },
+    { scope }
   );
 
   useAction(
@@ -607,7 +651,7 @@ export function VocalSplittingView({
       setJustTested(null);
       r.act?.();
     },
-    { scope },
+    { scope }
   );
 
   useAction(
@@ -617,7 +661,7 @@ export function VocalSplittingView({
       const m = models[row];
       if (m) askRemove(m);
     },
-    { scope },
+    { scope }
   );
 
   useAction(
@@ -626,7 +670,7 @@ export function VocalSplittingView({
       if (overlay) return; // Overlay's own scope handles Back while a dialog is open.
       handleBack();
     },
-    { scope },
+    { scope }
   );
 
   // ------------------------------------------------------------------ scroll (GPU translate3d; hover never scrolls)
@@ -662,12 +706,18 @@ export function VocalSplittingView({
 
   // ------------------------------------------------------------------ hints and help
   const twoWay = overlay === 'recommend' || overlay === 'resplit';
-  const suggestion = overlay === 'recommend' && testedModel ? adviseVocalSplitting(testedModel, models, left, settings.live, settings.mode) : null;
+  const suggestion =
+    overlay === 'recommend' && testedModel
+      ? adviseVocalSplitting(testedModel, models, left, settings.live, settings.mode)
+      : null;
   const yesLabel =
     suggestion && suggestion.changes.length === 1
       ? `${suggestion.changes[0].to === 'On' ? 'Turn on' : 'Turn off'} ${suggestion.changes[0].label}`
       : 'Use these settings';
-  const noLabel = suggestion && suggestion.changes.length === 1 ? `Keep it ${suggestion.changes[0].from.toLowerCase()}` : 'Keep my settings';
+  const noLabel =
+    suggestion && suggestion.changes.length === 1
+      ? `Keep it ${suggestion.changes[0].from.toLowerCase()}`
+      : 'Keep my settings';
 
   const onBusy = stage === 'models' && busy && focusedKey === busy.id;
   const focusedModel = stage === 'models' ? models[row] : undefined;
@@ -695,12 +745,26 @@ export function VocalSplittingView({
             ...(onBusy
               ? [{ action: 'confirm' as const, label: busy!.step === 'download' ? 'Cancel download' : 'Cancel test' }]
               : focusedModel && busy && busy.id !== focusedModel.id
-                ? [{ action: 'confirm' as const, label: `${busy.step === 'download' ? 'Downloading' : 'Testing'} ${models.find((o) => o.id === busy.id)?.name ?? ''}…` }]
+                ? [
+                    {
+                      action: 'confirm' as const,
+                      label: `${busy.step === 'download' ? 'Downloading' : 'Testing'} ${models.find((o) => o.id === busy.id)?.name ?? ''}…`,
+                    },
+                  ]
                 : focusedModel
                   ? [
                       ...(focusedModel.id === settings.model && focusedModel.speed !== undefined
                         ? []
-                        : [{ action: 'confirm' as const, label: !focusedModel.downloaded ? 'Download' : focusedModel.speed === undefined ? 'Test speed' : 'Use this model' }]),
+                        : [
+                            {
+                              action: 'confirm' as const,
+                              label: !focusedModel.downloaded
+                                ? 'Download'
+                                : focusedModel.speed === undefined
+                                  ? 'Test speed'
+                                  : 'Use this model',
+                            },
+                          ]),
                       ...(focusedModel.downloaded ? [{ action: 'secondary' as const, label: 'Remove' }] : []),
                     ]
                   : rows[row]?.values
@@ -735,7 +799,11 @@ export function VocalSplittingView({
         <Screen variant="reduced" title="Settings" onBack={handleBack} hints={hints}>
           <div className="enck-settings">
             <div className="enck-settings-nav">
-              <SideNav items={SECTIONS.map((s) => ({ label: s.label, icon: s.icon }))} value={audioIndex} onChange={onSelectSection} />
+              <SideNav
+                items={SECTIONS.map((s) => ({ label: s.label, icon: s.icon }))}
+                value={audioIndex}
+                onChange={onSelectSection}
+              />
             </div>
             <div ref={rowsContainerRef} className="enck-settings-rows">
               <div
@@ -768,19 +836,33 @@ export function VocalSplittingView({
                         timeLeft={x !== undefined && waiting > 0 ? duration(waiting * minutesPerSong(x)) : undefined}
                         library={library}
                         active={!!activeModel}
-                        busy={busy ? { name: models.find((m) => m.id === busy.id)?.name ?? '', pct: busy.pct, step: busy.step } : undefined}
+                        busy={
+                          busy
+                            ? { name: models.find((m) => m.id === busy.id)?.name ?? '', pct: busy.pct, step: busy.step }
+                            : undefined
+                        }
                       />
                     )}
 
                     <SettingRow
                       label="Model"
-                      sub={activeModel ? activeModel.name : nothingDownloaded ? 'Choose one to give your songs a guide vocal' : 'Choose the model that splits your songs'}
+                      sub={
+                        activeModel
+                          ? activeModel.name
+                          : nothingDownloaded
+                            ? 'Choose one to give your songs a guide vocal'
+                            : 'Choose the model that splits your songs'
+                      }
                       opens
                       focused={on('model')}
                       onFocus={() => focusKey('model')}
                       onClick={openModels}
                     >
-                      {x !== undefined ? <FitMeter speed={x} /> : activeModel ? <span className="vsp-state">Not tested yet</span> : null}
+                      {x !== undefined ? (
+                        <FitMeter speed={x} />
+                      ) : activeModel ? (
+                        <span className="vsp-state">Not tested yet</span>
+                      ) : null}
                     </SettingRow>
                     {justTested && justTested.speed !== undefined ? (
                       <div className="vsp-ready" role="status">
@@ -804,7 +886,7 @@ export function VocalSplittingView({
                             focused={on('lighter')}
                             onFocus={() => focusKey('lighter')}
                             onClick={() => pickModel(lighter)}
-                          />,
+                          />
                         )
                       : null}
                     <SettingRow
@@ -831,7 +913,8 @@ export function VocalSplittingView({
                     </SettingRow>
                     {settings.mode === 'All songs' && f === 'very-slow' && x !== undefined && !lighter ? (
                       <Notice tone="warn" className="vsp-warn">
-                        {activeModel?.name} struggles on this computer: your library would take {duration(left * minutesPerSong(x))}, and other things may feel slower meanwhile.
+                        {activeModel?.name} struggles on this computer: your library would take{' '}
+                        {duration(left * minutesPerSong(x))}, and other things may feel slower meanwhile.
                       </Notice>
                     ) : null}
                     <SettingRow
@@ -872,7 +955,8 @@ export function VocalSplittingView({
                     </SettingRow>
                     {settings.live && (f === 'slow' || f === 'very-slow') ? (
                       <Notice tone="warn" className="vsp-warn">
-                        This computer is slow for this. A song needs a longer head start on Get Ready before it can start with the guide vocal.
+                        This computer is slow for this. A song needs a longer head start on Get Ready before it can
+                        start with the guide vocal.
                       </Notice>
                     ) : null}
                     {hardware.battery ? (
@@ -883,7 +967,11 @@ export function VocalSplittingView({
                         onFocus={() => focusKey('battery')}
                         onClick={() => onChangePauseOnBattery(!settings.pauseOnBattery)}
                       >
-                        <Toggle label="Pause on battery" checked={settings.pauseOnBattery} onChange={onChangePauseOnBattery} />
+                        <Toggle
+                          label="Pause on battery"
+                          checked={settings.pauseOnBattery}
+                          onChange={onChangePauseOnBattery}
+                        />
                       </SettingRow>
                     ) : null}
                     <SettingRow
@@ -903,7 +991,8 @@ export function VocalSplittingView({
                     </SettingRow>
                     {fellBack && displayedRunOn === 'Best' ? (
                       <Notice tone="info" className="vsp-warn">
-                        The {inSentence(fellBack)} doesn't work with {activeModel?.name ?? 'this model'}, so Best is used.
+                        The {inSentence(fellBack)} doesn't work with {activeModel?.name ?? 'this model'}, so Best is
+                        used.
                       </Notice>
                     ) : null}
                     <SettingRow
@@ -973,7 +1062,11 @@ export function VocalSplittingView({
             rating={testedModel.speed}
             lines={suggestion.lines}
             changes={suggestion.changes}
-            notice={suggestion.lighter ? `A lighter model may suit this computer better, for example ${suggestion.lighter.name} (${size(suggestion.lighter.mb)}).` : undefined}
+            notice={
+              suggestion.lighter
+                ? `A lighter model may suit this computer better, for example ${suggestion.lighter.name} (${size(suggestion.lighter.mb)}).`
+                : undefined
+            }
             primaryLabel={yesLabel}
             secondaryLabel={noLabel}
             initialFocus="primary"
@@ -1094,7 +1187,12 @@ function ModelRow({
   onFocus: () => void;
   onClick: () => void;
 }) {
-  const meter = m.speed !== undefined ? <FitMeter speed={m.speed} /> : m.downloaded ? <span className="vsp-state">Not tested yet</span> : null;
+  const meter =
+    m.speed !== undefined ? (
+      <FitMeter speed={m.speed} />
+    ) : m.downloaded ? (
+      <span className="vsp-state">Not tested yet</span>
+    ) : null;
   const right = busy ? null : m.downloaded ? (
     <span className="vsp-right">
       {meter}
@@ -1117,12 +1215,21 @@ function ModelRow({
   );
   return (
     <div className={cx('vsp-model', busy && 'is-busy')}>
-      <SettingRow label={m.name} sub={busy ? undefined : tags} dimmed={waiting} focused={focused} onFocus={onFocus} onClick={onClick}>
+      <SettingRow
+        label={m.name}
+        sub={busy ? undefined : tags}
+        dimmed={waiting}
+        focused={focused}
+        onFocus={onFocus}
+        onClick={onClick}
+      >
         {right}
         {busy ? (
           <div className="vsp-progress">
             <span className="vsp-progress-text">
-              {busy.step === 'download' ? `Downloading · ${Math.round(busy.pct * m.mb)} of ${size(m.mb)}` : 'Checking how fast it runs here'}
+              {busy.step === 'download'
+                ? `Downloading · ${Math.round(busy.pct * m.mb)} of ${size(m.mb)}`
+                : 'Checking how fast it runs here'}
             </span>
             <span className="enck-plugin-bar">
               <i style={{ width: `${Math.max(2, busy.pct * 100)}%` }} />
@@ -1142,7 +1249,12 @@ function ModelRow({
 function helpFor(
   stage: VocalSplittingStage,
   key: string | undefined,
-  c: { active: VocalSplittingModel | null; focusedModel: VocalSplittingModel | null; busyStep: 'download' | 'test' | null; lighter?: VocalSplittingModel },
+  c: {
+    active: VocalSplittingModel | null;
+    focusedModel: VocalSplittingModel | null;
+    busyStep: 'download' | 'test' | null;
+    lighter?: VocalSplittingModel;
+  }
 ): { title: string; body: string[] } {
   const m = c.focusedModel;
   if (stage === 'models' && m && c.busyStep) {
@@ -1175,7 +1287,12 @@ function helpFor(
   }
   switch (key) {
     case 'status':
-      return { title: 'Paused', body: ['Splitting waits while the laptop runs on battery. Plug it in, or change Pause on battery in Performance.'] };
+      return {
+        title: 'Paused',
+        body: [
+          'Splitting waits while the laptop runs on battery. Plug it in, or change Pause on battery in Performance.',
+        ],
+      };
     case 'model':
       return {
         title: 'Model',
@@ -1188,15 +1305,29 @@ function helpFor(
       };
     case 'lighter':
       return c.lighter
-        ? { title: `Try ${c.lighter.name}`, body: [`Downloads ${c.lighter.name} (${size(c.lighter.mb)}), a lighter model that splits much faster on slow computers. It sounds a little less clean.`] }
+        ? {
+            title: `Try ${c.lighter.name}`,
+            body: [
+              `Downloads ${c.lighter.name} (${size(c.lighter.mb)}), a lighter model that splits much faster on slow computers. It sounds a little less clean.`,
+            ],
+          }
         : { title: '', body: [] };
     case 'mode':
       return {
         title: 'Split automatically',
-        body: ['Off: only songs you split yourself on Get Ready.', 'Picked and new songs: the song you open on Get Ready, and downloads.', 'All songs: your whole library, bit by bit.'],
+        body: [
+          'Off: only songs you split yourself on Get Ready.',
+          'Picked and new songs: the song you open on Get Ready, and downloads.',
+          'All songs: your whole library, bit by bit.',
+        ],
       };
     case 'performance':
-      return { title: 'Performance', body: ['Whether songs are split while you sing, what splitting runs on, and how much of the computer it may use.'] };
+      return {
+        title: 'Performance',
+        body: [
+          'Whether songs are split while you sing, what splitting runs on, and how much of the computer it may use.',
+        ],
+      };
     case 'live':
       return {
         title: 'Split while singing',
@@ -1206,19 +1337,39 @@ function helpFor(
         ],
       };
     case 'battery':
-      return { title: 'Pause on battery', body: ['While the laptop runs on battery, nothing is split. Plug it in and splitting carries on.'] };
+      return {
+        title: 'Pause on battery',
+        body: ['While the laptop runs on battery, nothing is split. Plug it in and splitting carries on.'],
+      };
     case 'run':
       return {
         title: 'Run on',
-        body: ['Best uses whatever split songs fastest in the speed test. Only what works with the model in use is listed.', 'Pick something else to keep, for example, the graphics card free for a game.'],
+        body: [
+          'Best uses whatever split songs fastest in the speed test. Only what works with the model in use is listed.',
+          'Pick something else to keep, for example, the graphics card free for a game.',
+        ],
       };
     case 'speed':
-      return { title: 'Speed', body: ['Slow uses little of the computer and takes longer. Balanced uses about half. Fast uses everything it can, so other apps may slow down.'] };
+      return {
+        title: 'Speed',
+        body: [
+          'Slow uses little of the computer and takes longer. Balanced uses about half. Fast uses everything it can, so other apps may slow down.',
+        ],
+      };
     case 'retest':
-      return { title: 'Test speed again', body: ['Checks again how fast the model runs here. If a setting should change, the app suggests it.'] };
+      return {
+        title: 'Test speed again',
+        body: ['Checks again how fast the model runs here. If a setting should change, the app suggests it.'],
+      };
     case 'stems':
-      return { title: 'Remove guide vocals', body: ['Deletes the guide vocals the app made. Vocal tracks that came with a song stay.'] };
+      return {
+        title: 'Remove guide vocals',
+        body: ['Deletes the guide vocals the app made. Vocal tracks that came with a song stay.'],
+      };
     default:
-      return { title: 'Vocal splitting', body: ['Splits each song into the singer and the music, so every song gets a guide vocal you can turn down.'] };
+      return {
+        title: 'Vocal splitting',
+        body: ['Splits each song into the singer and the music, so every song gets a guide vocal you can turn down.'],
+      };
   }
 }

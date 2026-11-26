@@ -175,7 +175,14 @@ async function runShellTests() {
       };
     `);
     console.log(`  Header frame components:`, headerInfo);
-    if (!headerInfo.hasHeader || headerInfo.hasTabs || !headerInfo.hasBack || !headerInfo.title.includes('Settings') || headerInfo.hasMicStrip || !headerInfo.hasHintBar) {
+    if (
+      !headerInfo.hasHeader ||
+      headerInfo.hasTabs ||
+      !headerInfo.hasBack ||
+      !headerInfo.title.includes('Settings') ||
+      headerInfo.hasMicStrip ||
+      !headerInfo.hasHintBar
+    ) {
       throw new Error(`Settings header is not Back + title without tabs or mic strip: ${JSON.stringify(headerInfo)}`);
     }
     for (const key of ['q', 'e']) {
@@ -189,7 +196,10 @@ async function runShellTests() {
 
     console.log('[Shell Test] Returning to library from settings...');
     await tools.evalJs('window.__shell.openTab("library");');
-    await tools.waitFor('library after settings', async () => (await tools.readScreen(false)).current_screen === 'library');
+    await tools.waitFor(
+      'library after settings',
+      async () => (await tools.readScreen(false)).current_screen === 'library'
+    );
 
     // 8. Shelf switching via Q/E keys without wrap on library
     console.log('[Shell Test] Testing shelf switching with Q/E keys without wrap on library...');
@@ -234,7 +244,10 @@ async function runShellTests() {
     console.log('  ✓ Menu on Library opens no overlay');
 
     await tools.evalJs('window.__shell.openTab("settings");');
-    await tools.waitFor('settings open for Menu test', async () => (await tools.readScreen(false)).current_screen === 'settings');
+    await tools.waitFor(
+      'settings open for Menu test',
+      async () => (await tools.readScreen(false)).current_screen === 'settings'
+    );
     await tools.press({ keys: ['m'] });
     await new Promise((r) => setTimeout(r, 400));
     const settingsOverlay = await tools.readScreen();
@@ -255,9 +268,7 @@ async function runShellTests() {
     console.log('[Shell Test] Testing Toast notifications & mic status updates...');
     await tools.evalJs('window.__shell.addToast("Test toast notification");');
     await new Promise((r) => setTimeout(r, 200));
-    const toastVisible = await tools.evalJs(
-      'return document.body.textContent.includes("Test toast notification");'
-    );
+    const toastVisible = await tools.evalJs('return document.body.textContent.includes("Test toast notification");');
     if (!toastVisible) {
       throw new Error('Toast notification text not found in DOM');
     }
@@ -267,7 +278,10 @@ async function runShellTests() {
     console.log('[Shell Test] Testing header actions with the pad...');
     // Pad LB/RB on library switches shelves
     await tools.evalJs('window.__shell.openTab("library");');
-    await tools.waitFor('library before pad test', async () => (await tools.readScreen(false)).current_screen === 'library');
+    await tools.waitFor(
+      'library before pad test',
+      async () => (await tools.readScreen(false)).current_screen === 'library'
+    );
     await tools.pressPad({ button: 'rb' });
     await tools.waitFor('pad RB switching shelf to next shelf', async () => {
       const activeText = await tools.evalJs(`
@@ -287,7 +301,10 @@ async function runShellTests() {
 
     // Pad LB/RB on Settings don't switch screens: Settings has no tabs
     await tools.evalJs('window.__shell.openTab("settings");');
-    await tools.waitFor('settings before pad test', async () => (await tools.readScreen(false)).current_screen === 'settings');
+    await tools.waitFor(
+      'settings before pad test',
+      async () => (await tools.readScreen(false)).current_screen === 'settings'
+    );
     for (const button of ['rb', 'lb'] as const) {
       await tools.pressPad({ button });
       await new Promise((r) => setTimeout(r, 200));
@@ -335,10 +352,12 @@ async function runShellTests() {
       await internals.invoke('mic_add', { deviceId: '${fakeDevs[0].id}', channel: 1, color: 'cyan' });
       await internals.invoke('mic_add', { deviceId: '${fakeDevs[1].id}', channel: 1, color: 'pink' });
     `);
-    await tools.waitFor('both mics added', () => tools.evalJs(`
+    await tools.waitFor('both mics added', () =>
+      tools.evalJs(`
       return document.querySelectorAll('[data-screen="settings"] .enck-row').length > 0
         && [...document.querySelectorAll('[data-screen="settings"] .enck-row')].some((r) => r.textContent.includes('Mic 2'));
-    `));
+    `)
+    );
     console.log('  ✓ Configured mics show in Settings');
 
     fs.unlinkSync(fake2);
@@ -348,7 +367,6 @@ async function runShellTests() {
     fs.copyFileSync(fixtureSrc, fake2);
     await tools.waitFor('reconnect toast', () => hasToast('Mic 2 is back'));
     console.log('  ✓ A fake mic coming back shows a toast');
-
 
     await tools.appStop();
     console.log('===> [Shell & Navigation Test] ALL CHECKS PASSED cleanly!');

@@ -313,8 +313,8 @@ export async function loadSongDetails(filePath: string): Promise<Song> {
       header: {
         version: null,
         title: "Don't Go Breaking My Heart",
-        artist: "Elton John & Kiki Dee",
-        mp3: "audio.mp3",
+        artist: 'Elton John & Kiki Dee',
+        mp3: 'audio.mp3',
         vocals: null,
         instrumental: null,
         bpm: 131,
@@ -323,9 +323,9 @@ export async function loadSongDetails(filePath: string): Promise<Song> {
         background: null,
         video: null,
         videogap: null,
-        genre: "Pop Duet",
+        genre: 'Pop Duet',
         year: 1976,
-        language: "English",
+        language: 'English',
         edition: null,
         creator: null,
         start: null,
@@ -335,22 +335,76 @@ export async function loadSongDetails(filePath: string): Promise<Song> {
         medley_end_beat: null,
         relative: false,
         bpm_changes: [],
-        p1_name: "Elton",
-        p2_name: "Kiki",
+        p1_name: 'Elton',
+        p2_name: 'Kiki',
         p3_name: null,
       },
       parts: [
         {
-          name: "Elton",
+          name: 'Elton',
           lines: [
             {
               notes: [
-                { note_type: 'Regular', start_beat: 0, duration_beats: 4, pitch: 62, lyric: "Don't ", start_ms: 500, duration_ms: 458, end_ms: 958 },
-                { note_type: 'Regular', start_beat: 4, duration_beats: 4, pitch: 64, lyric: "go ", start_ms: 958, duration_ms: 458, end_ms: 1416 },
-                { note_type: 'Regular', start_beat: 8, duration_beats: 4, pitch: 67, lyric: "break-", start_ms: 1416, duration_ms: 458, end_ms: 1874 },
-                { note_type: 'Regular', start_beat: 12, duration_beats: 4, pitch: 64, lyric: "ing ", start_ms: 1874, duration_ms: 458, end_ms: 2332 },
-                { note_type: 'Regular', start_beat: 16, duration_beats: 6, pitch: 62, lyric: "my ", start_ms: 2332, duration_ms: 687, end_ms: 3019 },
-                { note_type: 'Regular', start_beat: 22, duration_beats: 8, pitch: 60, lyric: "heart", start_ms: 3019, duration_ms: 916, end_ms: 3935 },
+                {
+                  note_type: 'Regular',
+                  start_beat: 0,
+                  duration_beats: 4,
+                  pitch: 62,
+                  lyric: "Don't ",
+                  start_ms: 500,
+                  duration_ms: 458,
+                  end_ms: 958,
+                },
+                {
+                  note_type: 'Regular',
+                  start_beat: 4,
+                  duration_beats: 4,
+                  pitch: 64,
+                  lyric: 'go ',
+                  start_ms: 958,
+                  duration_ms: 458,
+                  end_ms: 1416,
+                },
+                {
+                  note_type: 'Regular',
+                  start_beat: 8,
+                  duration_beats: 4,
+                  pitch: 67,
+                  lyric: 'break-',
+                  start_ms: 1416,
+                  duration_ms: 458,
+                  end_ms: 1874,
+                },
+                {
+                  note_type: 'Regular',
+                  start_beat: 12,
+                  duration_beats: 4,
+                  pitch: 64,
+                  lyric: 'ing ',
+                  start_ms: 1874,
+                  duration_ms: 458,
+                  end_ms: 2332,
+                },
+                {
+                  note_type: 'Regular',
+                  start_beat: 16,
+                  duration_beats: 6,
+                  pitch: 62,
+                  lyric: 'my ',
+                  start_ms: 2332,
+                  duration_ms: 687,
+                  end_ms: 3019,
+                },
+                {
+                  note_type: 'Regular',
+                  start_beat: 22,
+                  duration_beats: 8,
+                  pitch: 60,
+                  lyric: 'heart',
+                  start_ms: 3019,
+                  duration_ms: 916,
+                  end_ms: 3935,
+                },
               ],
               start_beat: 0,
               end_beat: 30,
@@ -360,16 +414,70 @@ export async function loadSongDetails(filePath: string): Promise<Song> {
           ],
         },
         {
-          name: "Kiki",
+          name: 'Kiki',
           lines: [
             {
               notes: [
-                { note_type: 'Regular', start_beat: 34, duration_beats: 4, pitch: 67, lyric: "I ", start_ms: 4393, duration_ms: 458, end_ms: 4851 },
-                { note_type: 'Regular', start_beat: 38, duration_beats: 4, pitch: 69, lyric: "could-", start_ms: 4851, duration_ms: 458, end_ms: 5309 },
-                { note_type: 'Regular', start_beat: 42, duration_beats: 4, pitch: 72, lyric: "n't ", start_ms: 5309, duration_ms: 458, end_ms: 5767 },
-                { note_type: 'Regular', start_beat: 46, duration_beats: 4, pitch: 69, lyric: "if ", start_ms: 5767, duration_ms: 458, end_ms: 6225 },
-                { note_type: 'Regular', start_beat: 50, duration_beats: 6, pitch: 67, lyric: "I ", start_ms: 6225, duration_ms: 687, end_ms: 6912 },
-                { note_type: 'Regular', start_beat: 56, duration_beats: 8, pitch: 64, lyric: "tried", start_ms: 6912, duration_ms: 916, end_ms: 7828 },
+                {
+                  note_type: 'Regular',
+                  start_beat: 34,
+                  duration_beats: 4,
+                  pitch: 67,
+                  lyric: 'I ',
+                  start_ms: 4393,
+                  duration_ms: 458,
+                  end_ms: 4851,
+                },
+                {
+                  note_type: 'Regular',
+                  start_beat: 38,
+                  duration_beats: 4,
+                  pitch: 69,
+                  lyric: 'could-',
+                  start_ms: 4851,
+                  duration_ms: 458,
+                  end_ms: 5309,
+                },
+                {
+                  note_type: 'Regular',
+                  start_beat: 42,
+                  duration_beats: 4,
+                  pitch: 72,
+                  lyric: "n't ",
+                  start_ms: 5309,
+                  duration_ms: 458,
+                  end_ms: 5767,
+                },
+                {
+                  note_type: 'Regular',
+                  start_beat: 46,
+                  duration_beats: 4,
+                  pitch: 69,
+                  lyric: 'if ',
+                  start_ms: 5767,
+                  duration_ms: 458,
+                  end_ms: 6225,
+                },
+                {
+                  note_type: 'Regular',
+                  start_beat: 50,
+                  duration_beats: 6,
+                  pitch: 67,
+                  lyric: 'I ',
+                  start_ms: 6225,
+                  duration_ms: 687,
+                  end_ms: 6912,
+                },
+                {
+                  note_type: 'Regular',
+                  start_beat: 56,
+                  duration_beats: 8,
+                  pitch: 64,
+                  lyric: 'tried',
+                  start_ms: 6912,
+                  duration_ms: 916,
+                  end_ms: 7828,
+                },
               ],
               start_beat: 34,
               end_beat: 64,
@@ -391,9 +499,9 @@ export async function loadSongDetails(filePath: string): Promise<Song> {
   return {
     header: {
       version: null,
-      title: "Bohemian Rhapsody",
-      artist: "Queen",
-      mp3: "audio.mp3",
+      title: 'Bohemian Rhapsody',
+      artist: 'Queen',
+      mp3: 'audio.mp3',
       vocals: null,
       instrumental: null,
       bpm: 72,
@@ -402,9 +510,9 @@ export async function loadSongDetails(filePath: string): Promise<Song> {
       background: null,
       video: null,
       videogap: null,
-      genre: "Classic Rock",
+      genre: 'Classic Rock',
       year: 1975,
-      language: "English",
+      language: 'English',
       edition: null,
       creator: null,
       start: null,
@@ -420,15 +528,60 @@ export async function loadSongDetails(filePath: string): Promise<Song> {
     },
     parts: [
       {
-        name: "Lead",
+        name: 'Lead',
         lines: [
           {
             notes: [
-              { note_type: 'Regular', start_beat: 0, duration_beats: 4, pitch: 60, lyric: "Is ", start_ms: 1500, duration_ms: 833, end_ms: 2333 },
-              { note_type: 'Regular', start_beat: 4, duration_beats: 4, pitch: 62, lyric: "this ", start_ms: 2333, duration_ms: 833, end_ms: 3166 },
-              { note_type: 'Regular', start_beat: 8, duration_beats: 8, pitch: 64, lyric: "the ", start_ms: 3166, duration_ms: 1666, end_ms: 4833 },
-              { note_type: 'Regular', start_beat: 16, duration_beats: 8, pitch: 65, lyric: "real ", start_ms: 4833, duration_ms: 1666, end_ms: 6500 },
-              { note_type: 'Regular', start_beat: 24, duration_beats: 12, pitch: 64, lyric: "life?", start_ms: 6500, duration_ms: 2500, end_ms: 9000 },
+              {
+                note_type: 'Regular',
+                start_beat: 0,
+                duration_beats: 4,
+                pitch: 60,
+                lyric: 'Is ',
+                start_ms: 1500,
+                duration_ms: 833,
+                end_ms: 2333,
+              },
+              {
+                note_type: 'Regular',
+                start_beat: 4,
+                duration_beats: 4,
+                pitch: 62,
+                lyric: 'this ',
+                start_ms: 2333,
+                duration_ms: 833,
+                end_ms: 3166,
+              },
+              {
+                note_type: 'Regular',
+                start_beat: 8,
+                duration_beats: 8,
+                pitch: 64,
+                lyric: 'the ',
+                start_ms: 3166,
+                duration_ms: 1666,
+                end_ms: 4833,
+              },
+              {
+                note_type: 'Regular',
+                start_beat: 16,
+                duration_beats: 8,
+                pitch: 65,
+                lyric: 'real ',
+                start_ms: 4833,
+                duration_ms: 1666,
+                end_ms: 6500,
+              },
+              {
+                note_type: 'Regular',
+                start_beat: 24,
+                duration_beats: 12,
+                pitch: 64,
+                lyric: 'life?',
+                start_ms: 6500,
+                duration_ms: 2500,
+                end_ms: 9000,
+              },
             ],
             start_beat: 0,
             end_beat: 36,
@@ -437,12 +590,66 @@ export async function loadSongDetails(filePath: string): Promise<Song> {
           },
           {
             notes: [
-              { note_type: 'Regular', start_beat: 42, duration_beats: 4, pitch: 60, lyric: "Is ", start_ms: 10250, duration_ms: 833, end_ms: 11083 },
-              { note_type: 'Regular', start_beat: 46, duration_beats: 4, pitch: 62, lyric: "this ", start_ms: 11083, duration_ms: 833, end_ms: 11916 },
-              { note_type: 'Regular', start_beat: 50, duration_beats: 8, pitch: 64, lyric: "just ", start_ms: 11916, duration_ms: 1666, end_ms: 13583 },
-              { note_type: 'Regular', start_beat: 58, duration_beats: 12, pitch: 65, lyric: "fan-", start_ms: 13583, duration_ms: 2500, end_ms: 16083 },
-              { note_type: 'Golden', start_beat: 70, duration_beats: 8, pitch: 67, lyric: "ta-", start_ms: 16083, duration_ms: 1666, end_ms: 17750 },
-              { note_type: 'Regular', start_beat: 78, duration_beats: 8, pitch: 65, lyric: "sy?", start_ms: 17750, duration_ms: 1666, end_ms: 19416 },
+              {
+                note_type: 'Regular',
+                start_beat: 42,
+                duration_beats: 4,
+                pitch: 60,
+                lyric: 'Is ',
+                start_ms: 10250,
+                duration_ms: 833,
+                end_ms: 11083,
+              },
+              {
+                note_type: 'Regular',
+                start_beat: 46,
+                duration_beats: 4,
+                pitch: 62,
+                lyric: 'this ',
+                start_ms: 11083,
+                duration_ms: 833,
+                end_ms: 11916,
+              },
+              {
+                note_type: 'Regular',
+                start_beat: 50,
+                duration_beats: 8,
+                pitch: 64,
+                lyric: 'just ',
+                start_ms: 11916,
+                duration_ms: 1666,
+                end_ms: 13583,
+              },
+              {
+                note_type: 'Regular',
+                start_beat: 58,
+                duration_beats: 12,
+                pitch: 65,
+                lyric: 'fan-',
+                start_ms: 13583,
+                duration_ms: 2500,
+                end_ms: 16083,
+              },
+              {
+                note_type: 'Golden',
+                start_beat: 70,
+                duration_beats: 8,
+                pitch: 67,
+                lyric: 'ta-',
+                start_ms: 16083,
+                duration_ms: 1666,
+                end_ms: 17750,
+              },
+              {
+                note_type: 'Regular',
+                start_beat: 78,
+                duration_beats: 8,
+                pitch: 65,
+                lyric: 'sy?',
+                start_ms: 17750,
+                duration_ms: 1666,
+                end_ms: 19416,
+              },
             ],
             start_beat: 42,
             end_beat: 86,
@@ -668,9 +875,7 @@ export async function startIndividualMic(
   return () => {};
 }
 
-export async function listenAllMicPitches(
-  callback: (event: MicPitchEvent) => void
-): Promise<() => void> {
+export async function listenAllMicPitches(callback: (event: MicPitchEvent) => void): Promise<() => void> {
   return listenMicPitch(callback);
 }
 
@@ -687,9 +892,7 @@ export async function stopAllMics(): Promise<void> {
   const leases = Array.from(activeLeases);
   activeLeases.clear();
   await Promise.all(
-    leases.map((id) =>
-      isTauri() ? unwrap(commands.micsRelease(id)).catch(() => {}) : Promise.resolve()
-    )
+    leases.map((id) => (isTauri() ? unwrap(commands.micsRelease(id)).catch(() => {}) : Promise.resolve()))
   );
 }
 
@@ -942,9 +1145,7 @@ export async function previewPosition(): Promise<number | null> {
   return commands.previewPosition();
 }
 
-export async function playUiSound(
-  kind: 'navigate' | 'confirm' | 'cancel' | 'tab' | 'toggle' | 'start'
-): Promise<void> {
+export async function playUiSound(kind: 'navigate' | 'confirm' | 'cancel' | 'tab' | 'toggle' | 'start'): Promise<void> {
   if (isTauri()) {
     await unwrap(commands.uiSound(kind));
   }
@@ -1027,7 +1228,6 @@ export async function namesImport(names: string[]): Promise<void> {
 export { getSettings, updateSettings, useSettings } from '../hooks/useSettings';
 
 // --- Plugins ---
-
 
 export async function pluginsList(): Promise<PluginInfo[]> {
   if (!isTauri()) return [];
@@ -1125,7 +1325,9 @@ export async function downloadsList(): Promise<DownloadJob[]> {
   return await unwrap(commands.downloadsList());
 }
 
-export async function listenStoreSourcesChanged(callback: (event: StoreSourcesChangedEvent) => void): Promise<() => void> {
+export async function listenStoreSourcesChanged(
+  callback: (event: StoreSourcesChangedEvent) => void
+): Promise<() => void> {
   if (isTauri()) {
     return await events.storeSourcesChanged.listen((e) => callback(e.payload));
   }

@@ -29,8 +29,8 @@ export function SingScreen({ setup }: SingScreenProps) {
             si.mic && typeof (si.mic as any).number === 'number'
               ? (si.mic as any).number
               : si.mic?.id?.match(/\d+/)
-              ? parseInt(si.mic.id.match(/\d+/)![0], 10)
-              : undefined;
+                ? parseInt(si.mic.id.match(/\d+/)![0], 10)
+                : undefined;
           return micNum === s.mic_number;
         });
         const partIndex = Math.min(Math.max(0, s.part_index), numSongParts - 1);
@@ -49,8 +49,8 @@ export function SingScreen({ setup }: SingScreenProps) {
         s.mic && typeof (s.mic as any).number === 'number'
           ? (s.mic as any).number
           : s.mic?.id?.match(/\d+/)
-          ? parseInt(s.mic.id.match(/\d+/)![0], 10)
-          : idx + 1;
+            ? parseInt(s.mic.id.match(/\d+/)![0], 10)
+            : idx + 1;
       const rawPart = s.trackNumber > 0 ? s.trackNumber - 1 : 0;
       const partIndex = Math.min(Math.max(0, rawPart), numSongParts - 1);
       return {

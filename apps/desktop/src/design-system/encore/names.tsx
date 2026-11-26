@@ -16,7 +16,17 @@ const WIDE = ['Space', 'Delete', 'Done'] as const;
 const COLS = 7;
 
 /** The letter grid for pad text entry: A–Z in rows of seven, then Space, Delete and Done. */
-export function OnScreenKeyboard({ scope, onChar, onDelete, onDone }: { scope: string; onChar: (ch: string) => void; onDelete: () => void; onDone: () => void }) {
+export function OnScreenKeyboard({
+  scope,
+  onChar,
+  onDelete,
+  onDone,
+}: {
+  scope: string;
+  onChar: (ch: string) => void;
+  onDelete: () => void;
+  onDone: () => void;
+}) {
   const [at, setAt] = useState(0);
   const total = LETTERS.length + WIDE.length;
   const press = (k: number) => {
@@ -32,9 +42,14 @@ export function OnScreenKeyboard({ scope, onChar, onDelete, onDone }: { scope: s
         const inWide = k >= LETTERS.length;
         if (dir === 'left') return Math.max(0, k - 1);
         if (dir === 'right') return Math.min(total - 1, k + 1);
-        if (dir === 'up') return inWide ? Math.min(LETTERS.length - 1, LETTERS.length - COLS + (k - LETTERS.length) * 2) : Math.max(0, k - COLS);
+        if (dir === 'up')
+          return inWide
+            ? Math.min(LETTERS.length - 1, LETTERS.length - COLS + (k - LETTERS.length) * 2)
+            : Math.max(0, k - COLS);
         if (inWide) return k;
-        return k + COLS < LETTERS.length ? k + COLS : LETTERS.length + Math.min(WIDE.length - 1, Math.floor((k % COLS) / 3));
+        return k + COLS < LETTERS.length
+          ? k + COLS
+          : LETTERS.length + Math.min(WIDE.length - 1, Math.floor((k % COLS) / 3));
       }),
     { scope }
   );
@@ -46,7 +61,13 @@ export function OnScreenKeyboard({ scope, onChar, onDelete, onDone }: { scope: s
     <div className="enck-osk" role="group" aria-label="Letters">
       <div className="enck-osk-letters">
         {LETTERS.map((ch, k) => (
-          <button key={ch} type="button" className={cx('enc-btn enck-osk-key', k === at && 'is-focus')} {...(k === at ? { 'data-focus': '' } : {})} onClick={() => press(k)}>
+          <button
+            key={ch}
+            type="button"
+            className={cx('enc-btn enck-osk-key', k === at && 'is-focus')}
+            {...(k === at ? { 'data-focus': '' } : {})}
+            onClick={() => press(k)}
+          >
             {ch}
           </button>
         ))}
@@ -55,7 +76,13 @@ export function OnScreenKeyboard({ scope, onChar, onDelete, onDone }: { scope: s
         {WIDE.map((label, w) => {
           const k = LETTERS.length + w;
           return (
-            <button key={label} type="button" className={cx('enc-btn enck-osk-key is-wide', k === at && 'is-focus', label === 'Done' && 'is-done')} {...(k === at ? { 'data-focus': '' } : {})} onClick={() => press(k)}>
+            <button
+              key={label}
+              type="button"
+              className={cx('enc-btn enck-osk-key is-wide', k === at && 'is-focus', label === 'Done' && 'is-done')}
+              {...(k === at ? { 'data-focus': '' } : {})}
+              onClick={() => press(k)}
+            >
               <Glyph action={label === 'Space' ? 'search' : label === 'Delete' ? 'secondary' : 'menu'} />
               {label}
             </button>
@@ -90,11 +117,26 @@ type Item = { kind: 'name'; name: string } | { kind: 'guest' } | { kind: 'type' 
 const PICK_COLS = 3;
 
 /** Who sings on this mic: the name list, Guest, Type a name, and Remove when it applies. */
-export function NamePicker({ mic, startTyping = false, color, names, current, takenBy = {}, onPick, onRemove, onClose }: NamePickerProps) {
+export function NamePicker({
+  mic,
+  startTyping = false,
+  color,
+  names,
+  current,
+  takenBy = {},
+  onPick,
+  onRemove,
+  onClose,
+}: NamePickerProps) {
   const { glyphDevice } = useInputDevice();
   const [typing, setTyping] = useState(startTyping);
   const [text, setText] = useState('');
-  const items: Item[] = [...names.map((name) => ({ kind: 'name' as const, name })), { kind: 'guest' }, { kind: 'type' }, ...(onRemove ? [{ kind: 'remove' as const }] : [])];
+  const items: Item[] = [
+    ...names.map((name) => ({ kind: 'name' as const, name })),
+    { kind: 'guest' },
+    { kind: 'type' },
+    ...(onRemove ? [{ kind: 'remove' as const }] : []),
+  ];
   const [at, setAt] = useState(() => Math.max(0, current ? names.indexOf(current) : 0));
   const field = useRef<HTMLInputElement | null>(null);
   const scope = typing ? 'name-typing' : 'name-picker';
@@ -112,7 +154,16 @@ export function NamePicker({ mic, startTyping = false, color, names, current, ta
 
   useAction(
     'move',
-    (dir) => setAt((i) => Math.max(0, Math.min(items.length - 1, i + (dir === 'left' ? -1 : dir === 'right' ? 1 : dir === 'up' ? -PICK_COLS : PICK_COLS)))),
+    (dir) =>
+      setAt((i) =>
+        Math.max(
+          0,
+          Math.min(
+            items.length - 1,
+            i + (dir === 'left' ? -1 : dir === 'right' ? 1 : dir === 'up' ? -PICK_COLS : PICK_COLS)
+          )
+        )
+      ),
     { scope: 'name-picker', enabled: !typing }
   );
   useAction('confirm', () => choose(items[at]), { scope: 'name-picker', enabled: !typing });
@@ -124,7 +175,11 @@ export function NamePicker({ mic, startTyping = false, color, names, current, ta
   }, [typing, keyboard]);
 
   return (
-    <Overlay title={mic ? `Who sings on Mic ${mic}?` : 'New player'} scope={scope} onClose={typing && !startTyping ? () => setTyping(false) : onClose}>
+    <Overlay
+      title={mic ? `Who sings on Mic ${mic}?` : 'New player'}
+      scope={scope}
+      onClose={typing && !startTyping ? () => setTyping(false) : onClose}
+    >
       <div className="enck-names" style={{ '--mic': micColor(color) } as CSSProperties}>
         <h2>
           {mic ? <span className="enck-names-mic">{mic}</span> : null}
@@ -159,27 +214,60 @@ export function NamePicker({ mic, startTyping = false, color, names, current, ta
                 </span>
               )}
             </div>
-            {keyboard ? null : <OnScreenKeyboard scope="name-typing" onChar={(ch) => setText((t) => (t.length < 24 ? t + ch : t))} onDelete={() => setText((t) => t.slice(0, -1))} onDone={done} />}
-            <HintBar hints={keyboard ? [{ label: 'Enter  Done' }, { action: 'back', label: startTyping ? 'Cancel' : 'Back to the list' }] : [{ action: 'confirm', label: 'Type' }, { action: 'menu', label: 'Done' }, { action: 'back', label: startTyping ? 'Cancel' : 'Back to the list' }]} />
+            {keyboard ? null : (
+              <OnScreenKeyboard
+                scope="name-typing"
+                onChar={(ch) => setText((t) => (t.length < 24 ? t + ch : t))}
+                onDelete={() => setText((t) => t.slice(0, -1))}
+                onDone={done}
+              />
+            )}
+            <HintBar
+              hints={
+                keyboard
+                  ? [{ label: 'Enter  Done' }, { action: 'back', label: startTyping ? 'Cancel' : 'Back to the list' }]
+                  : [
+                      { action: 'confirm', label: 'Type' },
+                      { action: 'menu', label: 'Done' },
+                      { action: 'back', label: startTyping ? 'Cancel' : 'Back to the list' },
+                    ]
+              }
+            />
           </>
         ) : (
           <>
             <div className="enck-names-grid">
               {items.map((item, i) => {
-                const label = item.kind === 'name' ? item.name : item.kind === 'guest' ? 'Guest' : item.kind === 'type' ? 'Type a name' : 'Remove from song';
+                const label =
+                  item.kind === 'name'
+                    ? item.name
+                    : item.kind === 'guest'
+                      ? 'Guest'
+                      : item.kind === 'type'
+                        ? 'Type a name'
+                        : 'Remove from song';
                 const elsewhere = item.kind === 'name' ? takenBy[item.name] : undefined;
                 return (
                   <button
                     key={`${item.kind}-${label}`}
                     type="button"
-                    className={cx('enc-btn enck-names-item', `is-${item.kind}`, i === at && 'is-focus', item.kind === 'name' && item.name === current && 'is-current')}
+                    className={cx(
+                      'enc-btn enck-names-item',
+                      `is-${item.kind}`,
+                      i === at && 'is-focus',
+                      item.kind === 'name' && item.name === current && 'is-current'
+                    )}
                     {...(i === at ? { 'data-focus': '' } : {})}
                     onPointerEnter={() => setAt(i)}
                     onClick={() => choose(item)}
                   >
                     <span className="enck-names-label">{label}</span>
                     {elsewhere ? (
-                      <span className="enck-names-on" style={{ '--mic': micColor(elsewhere.color) } as CSSProperties} title={`On Mic ${elsewhere.mic}`}>
+                      <span
+                        className="enck-names-on"
+                        style={{ '--mic': micColor(elsewhere.color) } as CSSProperties}
+                        title={`On Mic ${elsewhere.mic}`}
+                      >
                         {elsewhere.mic}
                       </span>
                     ) : null}
@@ -187,7 +275,13 @@ export function NamePicker({ mic, startTyping = false, color, names, current, ta
                 );
               })}
             </div>
-            <HintBar hints={[{ action: 'move', label: 'Move' }, { action: 'confirm', label: 'Choose' }, { action: 'back', label: 'Cancel' }]} />
+            <HintBar
+              hints={[
+                { action: 'move', label: 'Move' },
+                { action: 'confirm', label: 'Choose' },
+                { action: 'back', label: 'Cancel' },
+              ]}
+            />
           </>
         )}
       </div>

@@ -121,9 +121,10 @@ export function computeSingLayout({
   stageHeight = 1080,
 }: ComputeSingLayoutParams): SingLayout {
   const numParts = typeof inputParts === 'number' ? inputParts : Math.max(1, inputParts.length);
-  const normalizedParts: LayoutPart[] = typeof inputParts === 'number'
-    ? Array.from({ length: numParts }, (_, i) => ({ index: i, name: `Part ${PART_LETTERS[i] || i + 1}` }))
-    : inputParts;
+  const normalizedParts: LayoutPart[] =
+    typeof inputParts === 'number'
+      ? Array.from({ length: numParts }, (_, i) => ({ index: i, name: `Part ${PART_LETTERS[i] || i + 1}` }))
+      : inputParts;
 
   const X0 = SAFE_X;
   const W = stageWidth - 2 * SAFE_X;
@@ -197,10 +198,7 @@ export function computeSingLayout({
     const lyricsConfig = LYRICS_SECTION[normalizedParts.length] || LYRICS_SECTION[1];
     const [cur, nxt, lyrH] = lyricsConfig;
 
-    const laneRows = normalizedParts.reduce(
-      (acc, p) => acc + Math.max(1, Math.ceil(partMics(p.index).length / 2)),
-      0
-    );
+    const laneRows = normalizedParts.reduce((acc, p) => acc + Math.max(1, Math.ceil(partMics(p.index).length / 2)), 0);
     const avail =
       BOTTOM -
       TOP -

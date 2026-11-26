@@ -81,7 +81,10 @@ export function PreviewLane({
   const pxPerMs = width / WINDOW_MS;
   const playheadPx = width * PLAYHEAD;
 
-  const range = useMemo(() => (notes ? pitchRange(notes, startMs - WINDOW_MS, startMs + FIT_MS) : null), [notes, startMs]);
+  const range = useMemo(
+    () => (notes ? pitchRange(notes, startMs - WINDOW_MS, startMs + FIT_MS) : null),
+    [notes, startMs]
+  );
 
   const bars = useMemo(() => {
     if (!notes || !range || !width) return null;
@@ -147,10 +150,14 @@ export function PreviewLane({
   return (
     <div ref={laneRef} className="encl-lane" aria-hidden="true">
       <div className="encl-lane-layer is-ahead" style={{ clipPath: `inset(0 0 0 ${pct}%)` }}>
-        <div ref={aheadRef} className="encl-lane-track">{bars}</div>
+        <div ref={aheadRef} className="encl-lane-track">
+          {bars}
+        </div>
       </div>
       <div className="encl-lane-layer" style={{ clipPath: `inset(0 ${100 - pct}% 0 0)` }}>
-        <div ref={pastRef} className="encl-lane-track">{bars}</div>
+        <div ref={pastRef} className="encl-lane-track">
+          {bars}
+        </div>
       </div>
       <div className="encl-playhead" style={{ left: `${pct}%` }} />
     </div>

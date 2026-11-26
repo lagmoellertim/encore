@@ -160,7 +160,8 @@ export function SingView(props: SingViewProps) {
 
   const firstLineMs = useMemo(() => {
     let min: number | null = null;
-    for (const p of song.parts) for (const l of p.lines) if (l.notes.length > 0 && (min === null || l.start_ms < min)) min = l.start_ms;
+    for (const p of song.parts)
+      for (const l of p.lines) if (l.notes.length > 0 && (min === null || l.start_ms < min)) min = l.start_ms;
     return min;
   }, [song]);
   const showTitle = positionMs < 4000 && (firstLineMs === null || firstLineMs - positionMs > 1000);
@@ -215,7 +216,14 @@ export function SingView(props: SingViewProps) {
           </div>
         ) : null}
 
-        <HighwayCanvas layout={layout} song={song} source={source} missingMics={missingMics} keyShift={keyShift} reduceMotion={motionless} />
+        <HighwayCanvas
+          layout={layout}
+          song={song}
+          source={source}
+          missingMics={missingMics}
+          keyShift={keyShift}
+          reduceMotion={motionless}
+        />
         <SingLyrics layout={layout} song={song} source={source} timeline={timeline} />
         <SongOverview layout={layout} song={song} source={source} onSeek={onSeek} />
         <ScoreBar layout={layout} source={source} missingMics={missingMics} showRatings={showRatings} />

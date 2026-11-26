@@ -73,7 +73,9 @@ export function SearchPanel({
             {empty ? <span className="encl-placeholder">Song or artist</span> : null}
           </span>
         )}
-        <span className="encl-res-count">{empty ? '' : `${results.length} ${results.length === 1 ? 'song' : 'songs'}`}</span>
+        <span className="encl-res-count">
+          {empty ? '' : `${results.length} ${results.length === 1 ? 'song' : 'songs'}`}
+        </span>
         <button type="button" className="enc-btn encl-close" onClick={onClose}>
           <Glyph action="back" />
           Close
@@ -85,7 +87,13 @@ export function SearchPanel({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div className="encl-keys" role="group" aria-label="Letters">
               {LETTERS.map((ch, k) => (
-                <button key={ch} type="button" {...(keyOn(k) ? { 'data-focus': '' } : {})} className={cx('enc-btn encl-key', keyOn(k) && 'is-on')} onClick={() => onKey(k)}>
+                <button
+                  key={ch}
+                  type="button"
+                  {...(keyOn(k) ? { 'data-focus': '' } : {})}
+                  className={cx('enc-btn encl-key', keyOn(k) && 'is-on')}
+                  onClick={() => onKey(k)}
+                >
                   {ch}
                 </button>
               ))}
@@ -94,14 +102,23 @@ export function SearchPanel({
               {WIDE_KEYS.map((label, w) => {
                 const k = LETTERS.length + w;
                 return (
-                  <button key={label} type="button" {...(keyOn(k) ? { 'data-focus': '' } : {})} className={cx('enc-btn encl-wide-key', keyOn(k) && 'is-on')} onClick={() => onKey(k)}>
+                  <button
+                    key={label}
+                    type="button"
+                    {...(keyOn(k) ? { 'data-focus': '' } : {})}
+                    className={cx('enc-btn encl-wide-key', keyOn(k) && 'is-on')}
+                    onClick={() => onKey(k)}
+                  >
                     {label === 'Clear' ? null : <Glyph action={label === 'Space' ? 'search' : 'secondary'} />}
                     {label}
                   </button>
                 );
               })}
             </div>
-            <p className="encl-help">Matches titles and artists as you type, so two or three letters are usually enough. Press ▶ to jump to the results.</p>
+            <p className="encl-help">
+              Matches titles and artists as you type, so two or three letters are usually enough. Press ▶ to jump to the
+              results.
+            </p>
           </div>
         )}
 
@@ -115,7 +132,11 @@ export function SearchPanel({
               style={{ '--song-of-row': cardColor(s) } as CSSProperties}
               onClick={() => onPickResult(s)}
             >
-              {s.cover ? <img src={getMediaUrlSync(s.cover) ?? s.cover} alt="" /> : <span style={{ width: 60, height: 60 }} />}
+              {s.cover ? (
+                <img src={getMediaUrlSync(s.cover) ?? s.cover} alt="" />
+              ) : (
+                <span style={{ width: 60, height: 60 }} />
+              )}
               <span className="encl-result-text">
                 <span className="encl-result-title">{s.title}</span>
                 <span className="encl-result-sub">{[s.artist, s.genre].filter(Boolean).join(' · ')}</span>
@@ -123,7 +144,9 @@ export function SearchPanel({
               <span className="encl-result-mode">{s.is_duet ? 'Solo · Duet' : 'Solo'}</span>
             </button>
           ))}
-          {!empty && results.length === 0 ? <div className="encl-no-results">Nothing matches “{query}”. Try fewer letters, or the artist's name.</div> : null}
+          {!empty && results.length === 0 ? (
+            <div className="encl-no-results">Nothing matches “{query}”. Try fewer letters, or the artist's name.</div>
+          ) : null}
           {empty ? (
             <div className="encl-recent">
               <span className="encl-overline">Recent searches</span>

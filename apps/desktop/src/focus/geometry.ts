@@ -56,11 +56,7 @@ export function getItemRect(item: FocusItem): RectLike | null {
  * Lower score = better candidate.
  * Returns Infinity if candidate is not in the specified direction.
  */
-export function scoreCandidate(
-  current: RectLike,
-  candidate: RectLike,
-  direction: Direction
-): number {
+export function scoreCandidate(current: RectLike, candidate: RectLike, direction: Direction): number {
   let primaryGap = 0;
   let orthoOverlap = 0;
   let orthoGap = 0;
@@ -77,9 +73,8 @@ export function scoreCandidate(
       // Angular cone limit (approx 75 deg cone)
       if (dx > 0 && dy > dx * 4.0) return Infinity;
 
-      primaryGap = candidate.left >= current.right
-        ? candidate.left - current.right
-        : Math.max(0, candidate.cx - current.cx) * 0.5;
+      primaryGap =
+        candidate.left >= current.right ? candidate.left - current.right : Math.max(0, candidate.cx - current.cx) * 0.5;
 
       orthoOverlap = Math.max(0, Math.min(current.bottom, candidate.bottom) - Math.max(current.top, candidate.top));
       if (orthoOverlap > 0) {
@@ -100,9 +95,8 @@ export function scoreCandidate(
       const dy = Math.abs(current.cy - candidate.cy);
       if (dx > 0 && dy > dx * 4.0) return Infinity;
 
-      primaryGap = current.left >= candidate.right
-        ? current.left - candidate.right
-        : Math.max(0, current.cx - candidate.cx) * 0.5;
+      primaryGap =
+        current.left >= candidate.right ? current.left - candidate.right : Math.max(0, current.cx - candidate.cx) * 0.5;
 
       orthoOverlap = Math.max(0, Math.min(current.bottom, candidate.bottom) - Math.max(current.top, candidate.top));
       if (orthoOverlap > 0) {
@@ -123,9 +117,8 @@ export function scoreCandidate(
       const dx = Math.abs(candidate.cx - current.cx);
       if (dy > 0 && dx > dy * 4.0) return Infinity;
 
-      primaryGap = candidate.top >= current.bottom
-        ? candidate.top - current.bottom
-        : Math.max(0, candidate.cy - current.cy) * 0.5;
+      primaryGap =
+        candidate.top >= current.bottom ? candidate.top - current.bottom : Math.max(0, candidate.cy - current.cy) * 0.5;
 
       orthoOverlap = Math.max(0, Math.min(current.right, candidate.right) - Math.max(current.left, candidate.left));
       if (orthoOverlap > 0) {
@@ -146,9 +139,8 @@ export function scoreCandidate(
       const dx = Math.abs(candidate.cx - current.cx);
       if (dy > 0 && dx > dy * 4.0) return Infinity;
 
-      primaryGap = current.top >= candidate.bottom
-        ? current.top - candidate.bottom
-        : Math.max(0, current.cy - candidate.cy) * 0.5;
+      primaryGap =
+        current.top >= candidate.bottom ? current.top - candidate.bottom : Math.max(0, current.cy - candidate.cy) * 0.5;
 
       orthoOverlap = Math.max(0, Math.min(current.right, candidate.right) - Math.max(current.left, candidate.left));
       if (orthoOverlap > 0) {
@@ -178,9 +170,7 @@ export function findCandidateInDirection(
   const currentRect = getItemRect(current);
   if (!currentRect) return null;
 
-  const validCandidates = allCandidates.filter(
-    (c) => c.id !== current.id && !c.disabled && (c.node || c.lastRect)
-  );
+  const validCandidates = allCandidates.filter((c) => c.id !== current.id && !c.disabled && (c.node || c.lastRect));
 
   // If inside a region, first evaluate candidates inside that same region
   if (current.regionId) {
@@ -303,10 +293,7 @@ function wrapWithinRegion(
 /**
  * Finds the nearest candidate to a given rectangle (used when current focused item is removed).
  */
-export function findNearestCandidate(
-  lastRect: DOMRect | RectLike,
-  candidates: FocusItem[]
-): FocusItem | null {
+export function findNearestCandidate(lastRect: DOMRect | RectLike, candidates: FocusItem[]): FocusItem | null {
   const target: RectLike = 'cx' in lastRect ? lastRect : toRectLike(lastRect as DOMRect);
 
   let best: FocusItem | null = null;

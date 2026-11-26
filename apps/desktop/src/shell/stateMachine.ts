@@ -57,8 +57,7 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
             currentScreen === 'get-songs'
           ) {
             const from =
-              transition.from ??
-              (state.overlays[state.overlays.length - 1] === 'search' ? 'search' : 'library');
+              transition.from ?? (state.overlays[state.overlays.length - 1] === 'search' ? 'search' : 'library');
             return {
               ...state,
               route: {

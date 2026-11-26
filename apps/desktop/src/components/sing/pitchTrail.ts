@@ -111,7 +111,10 @@ export function withAlpha(color: string, alpha: number): string {
  * using each point as the control. One path means one stroke, so a semi-transparent line is
  * painted once everywhere instead of darkening where separate segments overlap.
  */
-export function traceSmooth(ctx: Pick<CanvasRenderingContext2D, 'moveTo' | 'lineTo' | 'quadraticCurveTo'>, pts: readonly { x: number; y: number }[]): void {
+export function traceSmooth(
+  ctx: Pick<CanvasRenderingContext2D, 'moveTo' | 'lineTo' | 'quadraticCurveTo'>,
+  pts: readonly { x: number; y: number }[]
+): void {
   if (pts.length === 0) return;
   ctx.moveTo(pts[0].x, pts[0].y);
   if (pts.length === 1) {

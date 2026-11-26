@@ -48,10 +48,7 @@ export function SongStage({
   const getReady = all('gr');
 
   return (
-    <div
-      className={cx('enc encf', still && 'is-still')}
-      data-stage={stage}
-    >
+    <div className={cx('enc encf', still && 'is-still')} data-stage={stage}>
       <div className="encf-top">
         <div ref={spot('lib-top')} className="encf-layer is-lib" />
         <div ref={spot('gr-top')} className="encf-layer is-gr" />
