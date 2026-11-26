@@ -27,6 +27,7 @@ cargo test --workspace
 pnpm typecheck
 pnpm lint
 pnpm format:check
+pnpm test:unit
 pnpm --filter encore-desktop build
 ```
 

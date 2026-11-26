@@ -60,5 +60,7 @@ jobs:
         run: pnpm lint
       - name: Check formatting
         run: pnpm format:check
+      - name: Unit tests
+        run: pnpm test:unit
       - name: Build
         run: pnpm --filter encore-desktop build

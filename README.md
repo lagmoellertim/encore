@@ -62,6 +62,7 @@ cargo test --workspace
 pnpm typecheck
 pnpm lint
 pnpm format:check
+pnpm test:unit
 pnpm verify
 ```
 

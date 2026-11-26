@@ -43,7 +43,14 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**/*.ts', 'tools/**/*.ts', 'tests/**/*.ts', 'wdio.conf.ts', 'apps/desktop/vite.config.ts'],
+    files: [
+      'scripts/**/*.ts',
+      'tools/**/*.ts',
+      'tests/**/*.ts',
+      'wdio.conf.ts',
+      'apps/desktop/vite.config.ts',
+      'apps/desktop/scripts/**/*.ts',
+    ],
     languageOptions: {
       globals: globals.node,
       parserOptions: {

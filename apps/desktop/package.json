@@ -10,6 +10,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tokens": "node scripts/gen-tokens.mjs",
+    "test:unit": "node scripts/test-unit.ts",
     "tauri": "tauri",
     "bundle": "tauri build"
   },

@@ -165,10 +165,11 @@ async function main() {
     );
   }
 
-  console.log('===> [2/4] Typechecking, Linting, Formatting, Building & Checking Leaks...');
+  console.log('===> [2/4] Typechecking, Linting, Formatting, Unit Tests, Building & Checking Leaks...');
   execSync('pnpm typecheck', { stdio: 'inherit', env });
   execSync('pnpm lint', { stdio: 'inherit', env });
   execSync('pnpm format:check', { stdio: 'inherit', env });
+  execSync('pnpm test:unit', { stdio: 'inherit', env });
   execSync('pnpm --filter encore-desktop build', { stdio: 'inherit', env });
   checkAudioEngineGuard();
   checkFrontendBundleLeak();
