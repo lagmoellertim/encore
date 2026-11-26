@@ -1,3 +1,0 @@
-[build]
-# Every worktree shares one folder of compiled dependencies, and keeps only its own app in target/.
-build-dir = "{cargo-cache-home}/encore-build"
