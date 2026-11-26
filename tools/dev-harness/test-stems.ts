@@ -103,10 +103,10 @@ E
 
     // 3. Test stems_overview: fake model must be present
     console.log('[Stems Harness] 3. Testing stems_overview for catalog and fake model...');
-    const initialOverview = (await tools.evalJs(`
+    const initialOverview = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke("stems_overview");
-    `)) as any;
+    `);
 
     if (!initialOverview || !Array.isArray(initialOverview.models)) {
       throw new Error(`stems_overview returned invalid overview: ${JSON.stringify(initialOverview)}`);
@@ -133,10 +133,10 @@ E
     // Wait for download to finish
     await waitForCondition(
       async () => {
-        const ov = (await tools.evalJs(`
+        const ov = await tools.evalJs(`
         const internals = window.__TAURI_INTERNALS__;
         return await internals.invoke("stems_overview");
-      `)) as any;
+      `);
         const fm = ov.models.find((m: any) => m.id === 'fake');
         return !!(fm && fm.downloaded === true && !ov.busy);
       },
@@ -168,10 +168,10 @@ E
     // Wait for test to complete
     await waitForCondition(
       async () => {
-        const ov = (await tools.evalJs(`
+        const ov = await tools.evalJs(`
         const internals = window.__TAURI_INTERNALS__;
         return await internals.invoke("stems_overview");
-      `)) as any;
+      `);
         const fm = ov.models.find((m: any) => m.id === 'fake');
         return fm && typeof fm.speed === 'number' && fm.speed > 0 && ov.testResult && ov.testResult.modelId === 'fake';
       },
@@ -179,10 +179,10 @@ E
       15000
     );
 
-    const testedOverview = (await tools.evalJs(`
+    const testedOverview = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke("stems_overview");
-    `)) as any;
+    `);
     const testedFake = testedOverview.models.find((m: any) => m.id === 'fake');
     console.log(
       `  ✓ Speed test finished: speed = ${testedFake.speed}x, testResult = ${JSON.stringify(testedOverview.testResult)}`
@@ -205,10 +205,10 @@ E
       });
     `);
 
-    const usedOverview = (await tools.evalJs(`
+    const usedOverview = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke("stems_overview");
-    `)) as any;
+    `);
     if (usedOverview.settings.model !== 'fake') {
       throw new Error(`Expected settings.model to be "fake", got: ${usedOverview.settings.model}`);
     }
@@ -227,10 +227,10 @@ E
     console.log(`  Found test song: "${testSong.title}" (id: ${testSong.id})`);
 
     // Check initial song state
-    const initState = (await tools.evalJs(`
+    const initState = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke("stems_song_state", { songId: ${JSON.stringify(testSong.id)} });
-    `)) as any;
+    `);
     console.log(`  Initial song state: ${JSON.stringify(initState)}`);
 
     // Hold song
@@ -251,10 +251,10 @@ E
       25000
     );
 
-    const finalSongState = (await tools.evalJs(`
+    const finalSongState = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke("stems_song_state", { songId: ${JSON.stringify(testSong.id)} });
-    `)) as any;
+    `);
     if (finalSongState.state !== 'ready') {
       throw new Error(`Expected stems_song_state to return ready, got: ${JSON.stringify(finalSongState)}`);
     }
@@ -366,10 +366,10 @@ E
       return await internals.invoke("settings_update", { patch: { stems_mode: "off" } });
     `);
 
-    const offOverview = (await tools.evalJs(`
+    const offOverview = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke("stems_overview");
-    `)) as any;
+    `);
     if (offOverview.settings.mode !== 'Off') {
       throw new Error(`Expected settings.mode to be "Off", got: ${offOverview.settings.mode}`);
     }
@@ -402,10 +402,10 @@ E
     // Let the worker run for 1.5 seconds to confirm it does not process fake-2
     await new Promise((r) => setTimeout(r, 1500));
 
-    const fake2State = (await tools.evalJs(`
+    const fake2State = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke("stems_song_state", { songId: ${JSON.stringify(fake2SongId)} });
-    `)) as any;
+    `);
     console.log(`  fake-2 song state with mode Off: ${JSON.stringify(fake2State)}`);
     if (fake2State.state === 'ready') {
       throw new Error('fake-2 should NOT have been split when mode is Off');
@@ -419,10 +419,10 @@ E
       return await internals.invoke("stems_remove_model", { id: "fake" });
     `);
 
-    const removedOverview = (await tools.evalJs(`
+    const removedOverview = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke("stems_overview");
-    `)) as any;
+    `);
     if (removedOverview.settings.model !== null) {
       throw new Error(`Expected stems_model to be null, got: ${removedOverview.settings.model}`);
     }
@@ -433,14 +433,14 @@ E
     console.log('  ✓ stems_remove_model left stems_model empty (null)');
 
     // stems_song_state returns None for every song
-    const song1StateAfterRemove = (await tools.evalJs(`
+    const song1StateAfterRemove = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke("stems_song_state", { songId: ${JSON.stringify(testSong.id)} });
-    `)) as any;
-    const song2StateAfterRemove = (await tools.evalJs(`
+    `);
+    const song2StateAfterRemove = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke("stems_song_state", { songId: ${JSON.stringify(addedSongId)} });
-    `)) as any;
+    `);
     if (song1StateAfterRemove.state !== 'none' || song2StateAfterRemove.state !== 'none') {
       throw new Error(
         `Expected stems_song_state to return None for every song, got: song1=${JSON.stringify(song1StateAfterRemove)}, song2=${JSON.stringify(song2StateAfterRemove)}`
@@ -453,13 +453,15 @@ E
   } finally {
     try {
       await tools.appStop();
-    } catch {}
+    } catch {
+      // ignore
+    }
     fs.rmSync(testDataDir, { recursive: true, force: true });
     fs.rmSync(testLibDir, { recursive: true, force: true });
   }
 }
 
-runStemsTest().catch(async (err) => {
+runStemsTest().catch((err) => {
   console.error('===> [Vocal Splitting E2E Test] FAILED:', err);
   try {
     const l = tools.getLogs({ limit: 100 });
@@ -467,6 +469,8 @@ runStemsTest().catch(async (err) => {
     for (const line of l.lines) {
       console.log(`[${line.source}][${line.level}] ${line.message}`);
     }
-  } catch {}
+  } catch {
+    // ignore
+  }
   process.exit(1);
 });

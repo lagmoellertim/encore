@@ -298,7 +298,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
       setPreviewPlaying(false);
     }
 
-    if (song && (song.hasPreview || (song as any).preview)) {
+    if (song && (song.hasPreview || (song as unknown as { preview?: boolean }).preview)) {
       const sourceId = song.sourceId;
       const resultId = song.versions?.[0]?.resultId ?? song.key;
       previewTimerRef.current = setTimeout(() => {
@@ -372,7 +372,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
 
   // Expose test hooks for automated test suites
   useEffect(() => {
-    (window as any).__getSongs = {
+    window.__getSongs = {
       setSources: (s: StoreSource[]) => setSources(s),
       setJobs: (j: DownloadJob[]) => setJobs(j),
       setShelves: (sh: StoreShelfData[]) => setShelves(sh),
@@ -382,7 +382,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
       searchResults,
     };
     return () => {
-      delete (window as any).__getSongs;
+      delete window.__getSongs;
     };
   }, [sources, shelves, jobs, searchResults]);
 

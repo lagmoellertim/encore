@@ -27,7 +27,7 @@ export function toRectLike(rect: DOMRect): RectLike {
 
 export function getStageScale(node: HTMLElement | null): number {
   if (!node) return 1;
-  const stageEl = node.closest('.enc-stage') as HTMLElement | null;
+  const stageEl = node.closest<HTMLElement>('.enc-stage');
   if (!stageEl) return 1;
   const rect = stageEl.getBoundingClientRect();
   if (rect.width > 0) {
@@ -58,7 +58,7 @@ export function getItemRect(item: FocusItem): RectLike | null {
  */
 export function scoreCandidate(current: RectLike, candidate: RectLike, direction: Direction): number {
   let primaryGap = 0;
-  let orthoOverlap = 0;
+  let orthoOverlap: number;
   let orthoGap = 0;
   let orthoCenterDiff = 0;
 
@@ -294,7 +294,7 @@ function wrapWithinRegion(
  * Finds the nearest candidate to a given rectangle (used when current focused item is removed).
  */
 export function findNearestCandidate(lastRect: DOMRect | RectLike, candidates: FocusItem[]): FocusItem | null {
-  const target: RectLike = 'cx' in lastRect ? lastRect : toRectLike(lastRect as DOMRect);
+  const target: RectLike = 'cx' in lastRect ? lastRect : toRectLike(lastRect);
 
   let best: FocusItem | null = null;
   let minDist = Infinity;

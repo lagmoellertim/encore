@@ -31,5 +31,3 @@ const closed = run(searching, { type: 'BACK' });
 assert.strictEqual(closed.route.screen, 'library');
 assert.deepStrictEqual(closed.overlays, []);
 assert.strictEqual(run(closed, { type: 'BACK' }).route.screen, 'main-menu');
-
-console.log('shell state machine (main menu): ok');

@@ -167,7 +167,7 @@ async function run() {
     `);
     await waitForCondition(
       async () => {
-        const ov = (await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('stems_overview');`)) as any;
+        const ov = await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('stems_overview');`);
         const fake = ov.models.find((m: any) => m.id === 'fake');
         return fake && fake.downloaded && fake.speed !== null;
       },
@@ -227,9 +227,9 @@ async function run() {
     // Check that row turned into the hourglass pill
     await waitForCondition(
       async () => {
-        const stateObj = (await tools.evalJs(
+        const stateObj = await tools.evalJs(
           `return await window.__TAURI_INTERNALS__.invoke('stems_song_state', { songId: "${s1.id}" });`
-        )) as any;
+        );
         const vRowHtml = await tools.evalJs(`
         const card = document.querySelector('.encg-card');
         const vRow = [...card.querySelectorAll('.encg-setting')].find((s) => s.querySelector('.encg-setting-label')?.textContent.trim() === 'Vocals');
@@ -253,9 +253,9 @@ async function run() {
     // Wait for song 1 split to complete
     await waitForCondition(
       async () => {
-        const st = (await tools.evalJs(
+        const st = await tools.evalJs(
           `return await window.__TAURI_INTERNALS__.invoke('stems_song_state', { songId: "${s1.id}" });`
-        )) as any;
+        );
         return st.state === 'ready';
       },
       'Song 1 split to finish',
@@ -292,9 +292,9 @@ async function run() {
     // Verify hourglass pill and "Starts with the original singer"
     await waitForCondition(
       async () => {
-        const stateObj = (await tools.evalJs(
+        const stateObj = await tools.evalJs(
           `return await window.__TAURI_INTERNALS__.invoke('stems_song_state', { songId: "${s2.id}" });`
-        )) as any;
+        );
         const vRowHtml = await tools.evalJs(`
         const card = document.querySelector('.encg-card');
         const vRow = [...card.querySelectorAll('.encg-setting')].find((s) => s.querySelector('.encg-setting-label')?.textContent.trim() === 'Vocals');
@@ -326,7 +326,7 @@ async function run() {
     await waitForCondition(
       async () => {
         pollCount++;
-        const debugInfo = (await tools.evalJs(`
+        const debugInfo = await tools.evalJs(`
         const card = document.querySelector('.encg-card');
         const vRow = [...card.querySelectorAll('.encg-setting')].find((s) => s.querySelector('.encg-setting-label')?.textContent.trim() === 'Vocals');
         const state = await window.__TAURI_INTERNALS__.invoke('stems_song_state', { songId: "${s2.id}" });
@@ -335,7 +335,7 @@ async function run() {
           vRowHtml: vRow?.outerHTML ?? null,
           hasSlider: Boolean(vRow?.querySelector('.enck-slider')),
         };
-      `)) as any;
+      `);
         if (pollCount % 5 === 0) {
           console.log('  [poll debug]', JSON.stringify(debugInfo));
         }

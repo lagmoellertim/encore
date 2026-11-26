@@ -104,5 +104,3 @@ assert.strictEqual(withAlpha('rgb(1,2,3)', 0.5), 'rgb(1,2,3)');
   ]);
   assert.deepStrictEqual(calls, ['M', 'Q', 'Q', 'L'], 'one path: move, curves through midpoints, line to the end');
 }
-
-console.log('pitchTrail tests passed');

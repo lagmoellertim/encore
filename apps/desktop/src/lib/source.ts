@@ -32,5 +32,9 @@ export function createSource<T>(initial: T): Source<T> {
 
 /** The source's current value; the component re-renders when the source is set to a new value. */
 export function useSource<T>(source: Source<T>): T {
-  return useSyncExternalStore(source.subscribe, source.get, source.get);
+  return useSyncExternalStore(
+    (onStoreChange) => source.subscribe(onStoreChange),
+    () => source.get(),
+    () => source.get()
+  );
 }

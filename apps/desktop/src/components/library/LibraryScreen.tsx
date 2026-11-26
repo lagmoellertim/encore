@@ -242,7 +242,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
   }, [activeShelf, currentSort, availableSorts]);
 
   useEffect(() => {
-    reloadLibrary();
+    void reloadLibrary();
   }, [reloadLibrary]);
 
   // Load shelves list & counts
@@ -264,7 +264,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
   useEffect(() => {
     if (totalSongs > 0) return;
     const interval = setInterval(() => {
-      reloadLibrary();
+      void reloadLibrary();
       getLibraryShelves()
         .then((sh) => {
           if (sh && sh.length > 0) {
@@ -288,7 +288,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
         if (e.payload) {
           setIsScanning(!e.payload.done);
           if (e.payload.done) {
-            reloadLibrary();
+            void reloadLibrary();
             getLibraryShelves()
               .then((sh) => {
                 if (sh && sh.length > 0) {
@@ -439,7 +439,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
     }
     let cancelled = false;
     const { id, path } = cardSong;
-    getSongDifficulty(path).then((value) => {
+    void getSongDifficulty(path).then((value) => {
       if (!cancelled) setSongDifficultyOf({ id, value });
     });
     return () => {
@@ -486,7 +486,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
         });
 
         if (activeShelf === 'Favorites' && !nextVal) {
-          reloadLibrary();
+          void reloadLibrary();
         } else {
           setSongMap((prev) => {
             const next = new Map(prev);
@@ -603,7 +603,9 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       onVisibleChange={setVisibleIndices}
       onFastScrollChange={setIsFastScrolling}
       onSing={handleSingSong}
-      onToggleFavorite={toggleFavorite}
+      onToggleFavorite={(song) => {
+        void toggleFavorite(song);
+      }}
       onRandom={pickRandom}
       onOpenGetSongs={() => openTab('get-songs')}
       onBack={() => openTab('main-menu')}

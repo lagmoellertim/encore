@@ -170,7 +170,7 @@ export function createScriptedSingSource(
     const pitch = active ? active.note.pitch + (active.missed ? 2.5 : drift) : (lastPitch.get(mic) ?? 60);
     if (active) lastPitch.set(mic, pitch);
     const voicing = active !== undefined;
-    const hitNow = voicing && !active!.missed;
+    const hitNow = voicing && !active.missed;
     return {
       mic_local_ms: songMs - 45,
       song_ms: songMs,
@@ -284,7 +284,9 @@ export function createScriptedSingSource(
         catchUp();
         return inner.drain();
       },
-      push: inner.push,
+      push(frame, atMs) {
+        inner.push(frame, atMs);
+      },
       reset() {
         inner.reset();
         voiced = new Map();

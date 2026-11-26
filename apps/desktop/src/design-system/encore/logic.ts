@@ -5,7 +5,7 @@ import { MIC_COLORS, type MicColor } from '../lib';
  * taken ones, and moving through an interface's input grid with the pad.
  */
 
-export function stepMicColor(current: MicColor, delta: number, taken: (MicColor | string)[] = []): MicColor {
+export function stepMicColor(current: MicColor, delta: number, taken: (MicColor | (string & {}))[] = []): MicColor {
   const normTaken = new Set(taken.map((t) => t.toLowerCase()));
   const total = MIC_COLORS.length;
   const currentIndex = MIC_COLORS.indexOf(current.toLowerCase() as MicColor);
@@ -26,7 +26,7 @@ export function moveInputGrid(
   current: number,
   direction: 'left' | 'right' | 'up' | 'down',
   totalInputs: number,
-  usedChannels: Set<number> | number[] | Record<number, any>
+  usedChannels: Set<number> | number[] | Record<number, unknown>
 ): { next: number; leave?: 'up' | 'down' } {
   const usedSet =
     usedChannels instanceof Set

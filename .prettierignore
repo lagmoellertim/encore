@@ -1,0 +1,12 @@
+node_modules/
+target/
+dist/
+**/dist/
+pnpm-lock.yaml
+Cargo.lock
+apps/desktop/src/ipc/
+apps/desktop/src-tauri/gen/
+sdk/plugin-protocol.openrpc.json
+apps/desktop/src/design-system/**/tokens*
+packaging/**/*.xml
+.prettierrc.json

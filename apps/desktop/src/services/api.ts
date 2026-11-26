@@ -17,7 +17,6 @@ import type {
   StoreCoversEvent,
   StoreSearchResult,
   StoreShelfData,
-  StoreSong,
   StoreSourcesChangedEvent,
   Value as PluginValue,
 } from '../ipc';
@@ -57,7 +56,6 @@ import {
   SingLineEndEvent,
   SingSessionResult,
   SingTimeline,
-  ProcessedPitchFrame,
   LibraryFolderInfo,
   DeviceCalibrationResult,
   LatencyCalibrationClickPlayedEvent,
@@ -134,8 +132,8 @@ export function getMediaUrlSync(filePath?: string | null): string | undefined {
   return cleanPath;
 }
 
-export async function getMediaUrl(filePath?: string | null): Promise<string | undefined> {
-  return getMediaUrlSync(filePath);
+export function getMediaUrl(filePath?: string | null): Promise<string | undefined> {
+  return Promise.resolve(getMediaUrlSync(filePath));
 }
 
 // Built-in mock songs as fallback (empty: songs must be supplied by user or test fixture)
@@ -1259,7 +1257,7 @@ export async function pluginsSetEnabled(id: string, on: boolean): Promise<Plugin
 
 export async function pluginsOptionsGet(id: string): Promise<Record<string, PluginValue>> {
   if (!isTauri()) return {};
-  return (await unwrap(commands.pluginsOptionsGet(id))) as Record<string, PluginValue>;
+  return await unwrap(commands.pluginsOptionsGet(id));
 }
 
 export async function pluginsOptionsSet(id: string, values: Record<string, PluginValue>): Promise<OptionsError | null> {

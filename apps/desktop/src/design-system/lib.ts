@@ -1,11 +1,11 @@
-import { MIC_COLORS as ENCORE_MIC_COLORS } from './encore/mics';
+import { MIC_COLORS as ENCORE_MIC_COLORS } from './encore/mics.ts';
 // Shared helpers and types for the Encore design system: input glyph tables, mic colours, small helpers.
 // The glyph tables follow each controller family's own button names.
 
 /** Which input the player last used. Drives every glyph in the UI. */
 export type Device = 'pad' | 'key' | 'mouse';
 
-import type { PadFamily, MicColor } from '../ipc/bindings';
+import type { PadFamily, MicColor } from '../ipc/bindings.ts';
 
 /** Controller family of the last-used pad, as the Rust gamepad service reports it. */
 export type { PadFamily, MicColor };
@@ -19,7 +19,7 @@ export type GlyphDevice = Device | PadFamily;
 /** Mic number, 1-based. Colors cycle after 8; the number stays the identity. */
 export type MicNumber = number;
 
-export type Part = 'A' | 'B' | 'C' | 'D' | string;
+export type Part = 'A' | 'B' | 'C' | 'D' | (string & {});
 
 export type GlyphAction =
   | 'confirm'
@@ -213,7 +213,7 @@ export const MIC_COLOR_ENTRIES: Array<{ key: MicColor; hex: string }> = MIC_COLO
 }));
 
 /** Hex value for a mic colour key. */
-export function micHex(key: MicColor | string): string {
+export function micHex(key: MicColor | (string & {})): string {
   return ENCORE_MIC_COLORS[key.toLowerCase() as MicColor] || ENCORE_MIC_COLORS.grey;
 }
 

@@ -27,7 +27,7 @@ import { PlaybackClock } from './playbackClock';
 import { createSingSource, type AutoPauseState, type SingerRatingState, type SingSource } from './singSource';
 
 export type { AutoPauseState, SingerRatingState } from './singSource';
-import type { Difficulty, ProcessedPitchFrame, Singer, SingSlotConfig, SingTimeline } from '../../types';
+import type { ProcessedPitchFrame, Singer, SingSlotConfig, SingTimeline } from '../../types';
 
 export interface SingSessionState {
   positionMs: number;
@@ -124,11 +124,12 @@ export function useSingSession(setup: SingSetup) {
     }
     return new Set(
       setup.singers.map((s, idx) => {
+        const mic = s.mic as (typeof s.mic & { number?: number }) | undefined;
         const micNum =
-          s.mic && typeof (s.mic as any).number === 'number'
-            ? (s.mic as any).number
-            : s.mic?.id?.match(/\d+/)
-              ? parseInt(s.mic.id.match(/\d+/)![0], 10)
+          mic && typeof mic.number === 'number'
+            ? mic.number
+            : mic?.id?.match(/\d+/)
+              ? parseInt(mic.id.match(/\d+/)![0], 10)
               : idx + 1;
         return micNum;
       })
@@ -152,7 +153,9 @@ export function useSingSession(setup: SingSetup) {
 
     try {
       await stopMediaPlayback();
-    } catch {}
+    } catch {
+      // Playback may already be stopped.
+    }
 
     try {
       const resultId = await singSessionFinish();
@@ -183,10 +186,14 @@ export function useSingSession(setup: SingSetup) {
   const handleExit = useCallback(async () => {
     try {
       await stopMediaPlayback();
-    } catch {}
+    } catch {
+      // Playback may already be stopped.
+    }
     try {
       await singSessionStop();
-    } catch {}
+    } catch {
+      // Session may already be stopped.
+    }
     exitSinging();
   }, [exitSinging]);
 
@@ -321,11 +328,12 @@ export function useSingSession(setup: SingSetup) {
     const slots: SingSlotConfig[] = setup.slots
       ? setup.slots
       : setup.singers.map((s, idx) => {
+          const mic = s.mic as (typeof s.mic & { number?: number }) | undefined;
           const micNum =
-            s.mic && typeof (s.mic as any).number === 'number'
-              ? (s.mic as any).number
-              : s.mic?.id?.match(/\d+/)
-                ? parseInt(s.mic.id.match(/\d+/)![0], 10)
+            mic && typeof mic.number === 'number'
+              ? mic.number
+              : mic?.id?.match(/\d+/)
+                ? parseInt(mic.id.match(/\d+/)![0], 10)
                 : idx + 1;
 
           const singer: Singer = s.player
@@ -340,7 +348,7 @@ export function useSingSession(setup: SingSetup) {
           return {
             mic_number: micNum,
             part_index: s.trackNumber > 0 ? s.trackNumber - 1 : idx,
-            difficulty: 'normal' as Difficulty,
+            difficulty: 'normal',
             singer,
           };
         });
@@ -357,21 +365,22 @@ export function useSingSession(setup: SingSetup) {
       });
 
     // Start Media Playback
-    const backingPath =
-      setup.summary.mp3 || setup.song.header?.mp3 || (setup.summary as any).audio_path || (setup.song as any).audio;
+    const legacySummary = setup.summary as typeof setup.summary & { audio_path?: string; videogap?: number };
+    const legacySong = setup.song as typeof setup.song & { audio?: string; video?: string };
+    const backingPath = setup.summary.mp3 || setup.song.header?.mp3 || legacySummary.audio_path || legacySong.audio;
     // The library's `vocals` field is the full mix, not a stem. Pass the song's own stem names;
     // Rust finds the files and decides whether the guide vocal can be changed.
     const vocalsPath = setup.song.header?.vocals ?? null;
     const instrumentalPath = setup.song.header?.instrumental ?? null;
     const videoEnabled = settings.video_default !== false;
-    const rawVideoPath = setup.summary.video || setup.song.header?.video || (setup.song as any).video;
+    const rawVideoPath = setup.summary.video || setup.song.header?.video || legacySong.video;
     const videoPathOrUrl = videoEnabled ? rawVideoPath : null;
     setSongHasVideo(!!videoPathOrUrl);
     const videogapMs =
       setup.song.header?.videogap != null
         ? setup.song.header.videogap * 1000
-        : (setup.summary as any).videogap != null
-          ? (setup.summary as any).videogap * 1000
+        : legacySummary.videogap != null
+          ? legacySummary.videogap * 1000
           : 0;
     const initialVocalVolume = settings.guide_vocal_volume !== undefined ? settings.guide_vocal_volume : 0.5;
 
@@ -410,7 +419,7 @@ export function useSingSession(setup: SingSetup) {
     let unlistenMics: (() => void) | undefined;
     let unlistenOutput: (() => void) | undefined;
 
-    listenPlaybackTick((tick) => {
+    void listenPlaybackTick((tick) => {
       if (!active) return;
       // While a seek waits for the live split the position holds: the clock must not run on without it.
       const waiting = tick.waiting_for_split === true;
@@ -438,13 +447,13 @@ export function useSingSession(setup: SingSetup) {
       setVocalVolume(tick.vocal_volume);
 
       if (tick.finished && !finishedRef.current) {
-        handleFinish();
+        void handleFinish();
       }
     }).then((un) => {
       unlistenTick = un;
     });
 
-    listenSingFrame((event) => {
+    void listenSingFrame((event) => {
       if (!active) return;
       source.frames.push(event.mic_number, event.frame);
       if (event.frame.is_voicing) {
@@ -466,7 +475,7 @@ export function useSingSession(setup: SingSetup) {
       unlistenFrame = un;
     });
 
-    listenSingScore((event) => {
+    void listenSingScore((event) => {
       if (!active) return;
       setScores((prev) => ({
         ...prev,
@@ -476,7 +485,7 @@ export function useSingSession(setup: SingSetup) {
       unlistenScore = un;
     });
 
-    listenSingLineEnd((event) => {
+    void listenSingLineEnd((event) => {
       if (!active) return;
       const r = event.rating ? (event.rating.toLowerCase() as Rating) : null;
       const id = Date.now();
@@ -511,7 +520,7 @@ export function useSingSession(setup: SingSetup) {
       unlistenLineEnd = un;
     });
 
-    listenMicsChanged((event) => {
+    void listenMicsChanged((event) => {
       if (!active) return;
       const currentMissing = new Set<number>();
       for (const mic of event.mics) {
@@ -545,7 +554,7 @@ export function useSingSession(setup: SingSetup) {
             micName: micDev?.device_name,
             isBack: false,
           });
-          pause();
+          void pause();
         }
       }
 
@@ -566,11 +575,11 @@ export function useSingSession(setup: SingSetup) {
       unlistenMics = un;
     });
 
-    listenAudioOutputState((event) => {
+    void listenAudioOutputState((event) => {
       if (!active) return;
       if (event.state === 'lost') {
         setAutoPauseState({ type: 'output' });
-        pause();
+        void pause();
       }
     }).then((un) => {
       unlistenOutput = un;
@@ -578,13 +587,13 @@ export function useSingSession(setup: SingSetup) {
 
     // Dev test helper
     if (typeof window !== 'undefined') {
-      (window as any).__singSimulateMicAutoPause = (micNumber: number, isBack = false) => {
+      window.__singSimulateMicAutoPause = (micNumber: number, isBack = false) => {
         setAutoPauseState({ type: 'mic', micNumber, isBack });
-        pause();
+        void pause();
       };
-      (window as any).__singSimulateOutputAutoPause = () => {
+      window.__singSimulateOutputAutoPause = () => {
         setAutoPauseState({ type: 'output' });
-        pause();
+        void pause();
       };
     }
 

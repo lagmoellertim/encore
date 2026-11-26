@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import type { Direction } from '../input/types';
 
 export type FocusRegionType = 'grid' | 'list' | 'row' | 'picker';

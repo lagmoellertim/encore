@@ -165,7 +165,10 @@ async function main() {
     );
   }
 
-  console.log('===> [2/4] Building Desktop App (TypeScript + Vite) & Checking Leaks...');
+  console.log('===> [2/4] Typechecking, Linting, Formatting, Building & Checking Leaks...');
+  execSync('pnpm typecheck', { stdio: 'inherit', env });
+  execSync('pnpm lint', { stdio: 'inherit', env });
+  execSync('pnpm format:check', { stdio: 'inherit', env });
   execSync('pnpm --filter encore-desktop build', { stdio: 'inherit', env });
   checkAudioEngineGuard();
   checkFrontendBundleLeak();
@@ -211,7 +214,7 @@ async function main() {
   console.log('===> All verification checks PASSED!');
 }
 
-main().catch((err: any) => {
-  console.error('\nVerification failed:', err.message || err);
+main().catch((err: unknown) => {
+  console.error('\nVerification failed:', err instanceof Error ? err.message : err);
   process.exit(1);
 });

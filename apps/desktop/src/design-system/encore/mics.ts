@@ -1,4 +1,4 @@
-import type { MicColor } from '../../ipc/bindings';
+import type { MicColor } from '../../ipc/bindings.ts';
 
 /*
  * Encore's mic colours. A mic's colour belongs to the mic and travels with it (the G1 board). Red, blue, green and

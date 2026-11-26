@@ -1,4 +1,3 @@
-import React from 'react';
 import { SettingRow, Icon, MicTag, Notice, micColor } from '../../../design-system/encore';
 import type { Mic } from '../../viewTypes';
 

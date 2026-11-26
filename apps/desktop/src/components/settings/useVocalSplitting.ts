@@ -174,8 +174,8 @@ export function useVocalSplitting({
 
   // Expose test inspection hook
   useEffect(() => {
-    (window as any).__setStemsOverview = (ov: StemsOverview) => {
-      setOverview(ov);
+    window.__setStemsOverview = (ov: Record<string, unknown>) => {
+      setOverview(ov as unknown as StemsOverview);
     };
   }, []);
 
@@ -300,7 +300,7 @@ export function useVocalSplitting({
     [onChange]
   );
 
-  const onSplitAgain = useCallback(async (_modelId: string) => {
+  const onSplitAgain = useCallback(async () => {
     try {
       await stemsResplit();
     } catch (err) {
@@ -331,17 +331,41 @@ export function useVocalSplitting({
     generated: overview?.generated ? toViewGenerated(overview.generated) : DEFAULT_GENERATED,
     busy: overview?.busy ?? null,
     testResult: overview?.testResult ?? null,
-    onChooseModel,
-    onCancelModel,
-    onRemoveModel,
-    onUseModel,
-    onTestModel,
-    onChangeMode,
-    onChangeLive,
-    onChangePauseOnBattery,
-    onChangeRunOn,
-    onChangeSpeed,
-    onSplitAgain,
-    onRemoveGuideVocals,
+    onChooseModel: (id) => {
+      void onChooseModel(id);
+    },
+    onCancelModel: (id) => {
+      void onCancelModel(id);
+    },
+    onRemoveModel: (id) => {
+      void onRemoveModel(id);
+    },
+    onUseModel: (id) => {
+      void onUseModel(id);
+    },
+    onTestModel: (id) => {
+      void onTestModel(id);
+    },
+    onChangeMode: (mode) => {
+      void onChangeMode(mode);
+    },
+    onChangeLive: (live) => {
+      void onChangeLive(live);
+    },
+    onChangePauseOnBattery: (pause) => {
+      void onChangePauseOnBattery(pause);
+    },
+    onChangeRunOn: (runOn) => {
+      void onChangeRunOn(runOn);
+    },
+    onChangeSpeed: (speed) => {
+      void onChangeSpeed(speed);
+    },
+    onSplitAgain: () => {
+      void onSplitAgain();
+    },
+    onRemoveGuideVocals: () => {
+      void onRemoveGuideVocals();
+    },
   };
 }

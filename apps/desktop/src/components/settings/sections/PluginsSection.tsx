@@ -1,4 +1,3 @@
-import React from 'react';
 import { Notice, PluginTile, SettingRow, StateChip } from '../../../design-system/encore';
 import type { PluginInfo } from '../../viewTypes';
 import { isOn } from '../usePluginsSection';

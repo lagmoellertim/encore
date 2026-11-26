@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Overlay,
   Picker,
@@ -234,7 +234,7 @@ export function InputChooserView({
     let res: { device_id: string; channel: number } | null;
     try {
       res = await findVoice();
-    } catch (e) {
+    } catch {
       // Timed out with no voice, or the lease was released
       if (isListeningRef.current) {
         setIsListening(false);
@@ -253,7 +253,7 @@ export function InputChooserView({
 
     setIsListening(false);
     // Find the device in eligibleDevices
-    const devIdx = eligibleDevices.findIndex((d) => d.id === res!.device_id);
+    const devIdx = eligibleDevices.findIndex((d) => d.id === res.device_id);
     if (devIdx >= 0) {
       setSelectedDeviceIndex(devIdx);
       setSelectedChannel(res.channel);
@@ -323,12 +323,12 @@ export function InputChooserView({
           begin('interface', selectedDeviceIndex);
         }
       } else if (zone === 'grid') {
-        handleSaveInput();
+        void handleSaveInput();
       } else if (zone === 'buttons') {
         if (buttonIndex === 0) {
-          handleToggleFindVoice();
+          void handleToggleFindVoice();
         } else {
-          handleSaveInput();
+          void handleSaveInput();
         }
       }
     },
@@ -436,7 +436,9 @@ export function InputChooserView({
               <button
                 type="button"
                 className={`enc-btn enck-button is-secondary is-l ${isListening ? 'is-listening' : ''} ${zone === 'buttons' && buttonIndex === 0 ? 'is-focus' : ''}`}
-                onClick={handleToggleFindVoice}
+                onClick={() => {
+                  void handleToggleFindVoice();
+                }}
               >
                 <Icon name="mic" size={28} />
                 <span>{isListening ? 'Listening… sing into the mic' : 'Find by singing'}</span>
@@ -445,7 +447,9 @@ export function InputChooserView({
               <button
                 type="button"
                 className={`enc-btn enck-button is-primary is-l ${zone === 'buttons' && buttonIndex === 1 ? 'is-focus' : ''}`}
-                onClick={handleSaveInput}
+                onClick={() => {
+                  void handleSaveInput();
+                }}
               >
                 {targetMic ? 'Use this input' : 'Add mic'}
               </button>

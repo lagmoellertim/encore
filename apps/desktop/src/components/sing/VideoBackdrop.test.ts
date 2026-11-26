@@ -2,8 +2,6 @@ import assert from 'node:assert';
 import { computeFittedVideoGeometry, drawSoftBlurFrame } from './videoBackdropUtils.ts';
 
 function runTests() {
-  console.log('Testing VideoBackdrop logic...');
-
   // 1. A 4:3 video on a 1920x1080 (16:9) screen:
   // Shows whole at full height, with soft blur at sides (pillarbox) and nothing cropped
   {
@@ -18,7 +16,6 @@ function runTests() {
       geo.maskStyle.maskImage.includes('to right') && geo.maskStyle.maskImage.includes('28px'),
       '4:3 video must fade edges over 28px horizontally'
     );
-    console.log('✓ Test 1 passed: 4:3 video shows whole at full height with side fade');
   }
 
   // 2. A square video (1:1) on a 1920x1080 screen:
@@ -35,7 +32,6 @@ function runTests() {
       geo.maskStyle.maskImage.includes('to right') && geo.maskStyle.maskImage.includes('28px'),
       'Square video must fade edges over 28px horizontally'
     );
-    console.log('✓ Test 2 passed: Square video shows whole at full height with side fade');
   }
 
   // 3. A video wider than 16:9 (e.g. 21:9) on a 1920x1080 screen:
@@ -53,7 +49,6 @@ function runTests() {
       geo.maskStyle.maskImage.includes('to bottom') && geo.maskStyle.maskImage.includes('28px'),
       'Wide video must fade edges over 28px vertically'
     );
-    console.log('✓ Test 3 passed: Video wider than 16:9 shows whole at full width with top/bottom fade');
   }
 
   // 4. A 16:9 video on a 1920x1080 screen:
@@ -67,7 +62,6 @@ function runTests() {
     assert.strictEqual(geo.isPillarbox, false, 'no pillarbox');
     assert.strictEqual(geo.isLetterbox, false, 'no letterbox');
     assert.strictEqual(geo.maskStyle.maskImage, 'none', 'no mask fading when exactly fitted');
-    console.log('✓ Test 4 passed: 16:9 video fills window with no mask/blur visible');
   }
 
   // 5. Responsive window sizes: 2560x1080 and 1280x720
@@ -87,13 +81,11 @@ function runTests() {
     assert.strictEqual(geo720p.x, 0, 'x=0');
     assert.strictEqual(geo720p.isPillarbox, false);
     assert.strictEqual(geo720p.isLetterbox, false);
-    console.log('✓ Test 5 passed: Sizing at 2560x1080 and 1280x720 preserves aspect and reaches edges');
   }
 
   // 6. Soft blur blending & reduced motion logic:
   {
     let recordedAlpha = 0;
-    let drawCalls = 0;
     const mockCtx = {
       save: () => {},
       restore: () => {},
@@ -103,28 +95,23 @@ function runTests() {
       get globalAlpha() {
         return recordedAlpha;
       },
-      drawImage: () => {
-        drawCalls++;
-      },
+      drawImage: () => {},
     } as unknown as CanvasRenderingContext2D;
 
     // First frame: draws with globalAlpha = 1.0
-    const firstFrameDrew = drawSoftBlurFrame(mockCtx, {} as any, 1920, 1080, true, false);
+    const firstFrameDrew = drawSoftBlurFrame(mockCtx, {} as unknown as CanvasImageSource, 1920, 1080, true, false);
     assert.strictEqual(firstFrameDrew, true);
     assert.strictEqual(recordedAlpha, 1.0, 'First frame must draw with 1.0 alpha');
 
     // Second frame: blends with globalAlpha = 0.05 (5% blend per frame)
-    const secondFrameDrew = drawSoftBlurFrame(mockCtx, {} as any, 1920, 1080, false, false);
+    const secondFrameDrew = drawSoftBlurFrame(mockCtx, {} as unknown as CanvasImageSource, 1920, 1080, false, false);
     assert.strictEqual(secondFrameDrew, true);
     assert.strictEqual(recordedAlpha, 0.05, 'Subsequent frames must blend at 5% (0.05 alpha)');
 
     // Reduced motion: freezes soft blur updates during song
-    const reducedMotionDrew = drawSoftBlurFrame(mockCtx, {} as any, 1920, 1080, false, true);
+    const reducedMotionDrew = drawSoftBlurFrame(mockCtx, {} as unknown as CanvasImageSource, 1920, 1080, false, true);
     assert.strictEqual(reducedMotionDrew, false, 'Reduced motion must skip blur updates on subsequent frames');
-    console.log('✓ Test 6 passed: Soft blur alpha blending (1.0 first, 0.05 next) and reduced motion freeze');
   }
-
-  console.log('All VideoBackdrop tests passed successfully!');
 }
 
 runTests();
@@ -179,5 +166,4 @@ import { detectFrameBars, frameCrop, mergeFrameBars } from './videoBackdropUtils
   assert.deepStrictEqual(mergeFrameBars({ y: 0.1, x: 0 }, null), { y: 0.1, x: 0 });
   // Thin edges are left alone.
   assert.deepStrictEqual(frameCrop({ y: 0.01, x: null }, 1920, 1080), { x: 0, y: 0, w: 1920, h: 1080 });
-  console.log('✓ Baked-in black bars detected and cropped');
 }

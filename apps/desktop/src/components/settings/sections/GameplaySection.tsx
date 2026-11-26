@@ -1,4 +1,3 @@
-import React from 'react';
 import { SettingRow, Picker, Toggle } from '../../../design-system/encore';
 import type { FullSettings, LaneMode } from '../../../hooks/useSettings';
 
@@ -23,7 +22,9 @@ export function GameplaySection({ settings, focusedRow, adjustingRow = -1, onFoc
           value={laneIndex}
           focused={focusedRow === 0}
           adjusting={adjustingRow === 0}
-          onChange={(idx) => onSave({ lane_mode: idx === 1 ? 'mic' : 'part' })}
+          onChange={(idx) => {
+            void onSave({ lane_mode: idx === 1 ? 'mic' : 'part' });
+          }}
         />
       </SettingRow>
 
@@ -31,13 +32,17 @@ export function GameplaySection({ settings, focusedRow, adjustingRow = -1, onFoc
         label="Line rating messages"
         focused={focusedRow === 1}
         onFocus={() => onFocusRow(1)}
-        onClick={() => onSave({ line_ratings: !settings.line_ratings })}
+        onClick={() => {
+          void onSave({ line_ratings: !settings.line_ratings });
+        }}
       >
         <Toggle
           label="Line rating messages"
           checked={settings.line_ratings}
           focused={focusedRow === 1}
-          onChange={(checked) => onSave({ line_ratings: checked })}
+          onChange={(checked) => {
+            void onSave({ line_ratings: checked });
+          }}
         />
       </SettingRow>
     </>

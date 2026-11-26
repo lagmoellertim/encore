@@ -283,7 +283,7 @@ export function TabTrack({
     const ready = requestAnimationFrame(() => p.classList.add('is-ready'));
     const ro = new ResizeObserver(place);
     ro.observe(el);
-    document.fonts?.ready.then(place);
+    void document.fonts?.ready.then(place);
     return () => {
       cancelAnimationFrame(ready);
       ro.disconnect();

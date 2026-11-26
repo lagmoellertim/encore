@@ -106,10 +106,10 @@ async function runGetSongsTest() {
 
     // 3. Test store_shelf('newest') and store_covers event
     console.log("[Get Songs Harness] 3. Testing store_shelf('newest') and store_covers event...");
-    const shelf = (await tools.evalJs(`
+    const shelf = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke("store_shelf", { sort: "newest", cursor: null });
-    `)) as any;
+    `);
 
     if (!shelf || !Array.isArray(shelf.songs)) {
       throw new Error(`Unexpected store_shelf return: ${JSON.stringify(shelf)}`);
@@ -156,10 +156,10 @@ async function runGetSongsTest() {
 
     // 4. Test store_search
     console.log('[Get Songs Harness] 4. Testing store_search...');
-    const searchRes = (await tools.evalJs(`
+    const searchRes = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke("store_search", { query: "Dancing Queen", cursor: null });
-    `)) as any;
+    `);
     if (!searchRes || !searchRes.songs || !searchRes.songs.some((s: any) => s.title.includes('Dancing Queen'))) {
       throw new Error(`Search for "Dancing Queen" failed: ${JSON.stringify(searchRes)}`);
     }
@@ -379,13 +379,15 @@ async function runGetSongsTest() {
   } finally {
     try {
       await tools.appStop();
-    } catch {}
+    } catch {
+      // ignore
+    }
     fs.rmSync(testDataDir, { recursive: true, force: true });
     fs.rmSync(testLibDir, { recursive: true, force: true });
   }
 }
 
-runGetSongsTest().catch(async (err) => {
+runGetSongsTest().catch((err) => {
   console.error('===> [Get Songs E2E Test] FAILED:', err);
   try {
     const l = tools.getLogs({ limit: 100 });
@@ -393,6 +395,8 @@ runGetSongsTest().catch(async (err) => {
     for (const line of l.lines) {
       console.log(`[${line.source}][${line.level}] ${line.message}`);
     }
-  } catch {}
+  } catch {
+    // ignore
+  }
   process.exit(1);
 });

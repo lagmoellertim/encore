@@ -30,5 +30,3 @@ assert.strictEqual(Math.round(clock.now(5040)), 2_000);
 clock.sync(3_000, false, 6000);
 assert.strictEqual(clock.now(6500), 3_000);
 assert.strictEqual(clock.now(7000), 3_000);
-
-console.log(`✓ PlaybackClock: smooth at 120 Hz (max error ${maxErr.toFixed(1)} ms), jumps on seek, holds when paused`);

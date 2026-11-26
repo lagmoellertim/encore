@@ -15,5 +15,3 @@ assert.strictEqual(displayLine(['Gier', '~', 'Ey']).length, 3);
 assert.strictEqual(displayLine(['so ', '~ ', 'I ']).join(''), 'so  I ');
 // A lower-case syllable after a hold continues the word.
 assert.strictEqual(displayLine(['ti', '~', 'red ']).join(''), 'tired ');
-
-console.log('lyricText tests passed');

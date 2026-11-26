@@ -229,10 +229,10 @@ default = false
 
     // 3. Inspect zip
     console.log('[Plugin Harness] 3. Inspecting zip built from echo plugin...');
-    const inspectRes = (await tools.evalJs(`
+    const inspectRes = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke('plugins_inspect_zip', { path: ${JSON.stringify(zipV1Path)} });
-    `)) as any;
+    `);
     if (inspectRes.id !== 'installed-echo' || inspectRes.version !== '1.0.0') {
       throw new Error(`Unexpected inspect_zip result: ${JSON.stringify(inspectRes)}`);
     }
@@ -240,10 +240,10 @@ default = false
 
     // 4. Install zip
     console.log('[Plugin Harness] 4. Installing zip into temp data folder...');
-    const installRes = (await tools.evalJs(`
+    const installRes = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke('plugins_install', { path: ${JSON.stringify(zipV1Path)} });
-    `)) as any;
+    `);
     if (installRes.id !== 'installed-echo' || installRes.state !== 'off') {
       throw new Error(`Expected newly installed plugin to be off, got: ${JSON.stringify(installRes)}`);
     }
@@ -251,10 +251,10 @@ default = false
 
     // 5. Turn it on
     console.log('[Plugin Harness] 5. Turning plugin on (plugins_set_enabled)...');
-    const enabledRes = (await tools.evalJs(`
+    const enabledRes = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke('plugins_set_enabled', { id: 'installed-echo', on: true });
-    `)) as any;
+    `);
     if (enabledRes.state !== 'ready') {
       throw new Error(`Expected plugin state 'ready' after enabling, got: ${JSON.stringify(enabledRes)}`);
     }
@@ -262,7 +262,7 @@ default = false
 
     // 6. Save options of every type
     console.log('[Plugin Harness] 6. Saving options of every type (text, password, select, multiselect, checkbox)...');
-    const setOptionsRes = (await tools.evalJs(`
+    const setOptionsRes = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke('plugins_options_set', {
         id: 'installed-echo',
@@ -274,7 +274,7 @@ default = false
           duetsOnly: true,
         }
       });
-    `)) as any;
+    `);
     if (setOptionsRes !== null) {
       throw new Error(`Expected options_set to succeed with null, got: ${JSON.stringify(setOptionsRes)}`);
     }
@@ -282,10 +282,10 @@ default = false
 
     // Verify password reads back as { set: true }
     console.log('[Plugin Harness] 6b. Verifying password reads back as { set: true }...');
-    const optionsReadBack = (await tools.evalJs(`
+    const optionsReadBack = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke('plugins_options_get', { id: 'installed-echo' });
-    `)) as any;
+    `);
     if (!optionsReadBack.password || optionsReadBack.password.set !== true) {
       throw new Error(`Expected password option to be { set: true }, got: ${JSON.stringify(optionsReadBack.password)}`);
     }
@@ -321,7 +321,7 @@ default = false
 
     // 7. Test wrong password from options/apply (sent to running plugin)
     console.log('[Plugin Harness] 7. Testing wrong password refusal from options/apply...');
-    const wrongPassRes = (await tools.evalJs(`
+    const wrongPassRes = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke('plugins_options_set', {
         id: 'installed-echo',
@@ -329,7 +329,7 @@ default = false
           password: 'wrong',
         }
       });
-    `)) as any;
+    `);
     console.log(`  options_set with wrong password response: ${JSON.stringify(wrongPassRes)}`);
     if (!wrongPassRes || wrongPassRes.message !== 'Wrong password') {
       throw new Error(`Expected 'Wrong password' error message, got: ${JSON.stringify(wrongPassRes)}`);
@@ -338,10 +338,10 @@ default = false
 
     // 8. Update plugin (off again)
     console.log('[Plugin Harness] 8. Updating plugin to 1.1.0 and checking trust rule (off again)...');
-    const updateRes = (await tools.evalJs(`
+    const updateRes = await tools.evalJs(`
       const internals = window.__TAURI_INTERNALS__;
       return await internals.invoke('plugins_install', { path: ${JSON.stringify(zipV2Path)} });
-    `)) as any;
+    `);
     if (updateRes.version !== '1.1.0' || updateRes.state !== 'off') {
       throw new Error(`Expected updated plugin to be version 1.1.0 and state 'off', got: ${JSON.stringify(updateRes)}`);
     }
@@ -366,10 +366,14 @@ default = false
   } finally {
     try {
       await tools.appStop();
-    } catch {}
+    } catch {
+      // ignore
+    }
     try {
       fs.rmSync(testDataDir, { recursive: true, force: true });
-    } catch {}
+    } catch {
+      // ignore
+    }
   }
 }
 

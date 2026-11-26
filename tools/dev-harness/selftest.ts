@@ -230,9 +230,11 @@ async function runSelfTest() {
     console.error(`===> [Dev Harness Self-Test] FAILED:`, err);
     try {
       await tools.appStop();
-    } catch {}
+    } catch {
+      // ignore
+    }
     process.exit(1);
   }
 }
 
-runSelfTest();
+void runSelfTest();

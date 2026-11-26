@@ -33,8 +33,7 @@ export function ResultsScreen({ resultId, data }: { resultId: string; data: Resu
   const props = useMemo<ResultsViewProps | null>(() => {
     if (!session) return null;
     const summary = data.summary;
-    const colorOf = (mic: number): MicColor =>
-      (configuredMics.find((m) => m.number === mic)?.color ?? 'grey') as MicColor;
+    const colorOf = (mic: number): MicColor => configuredMics.find((m) => m.number === mic)?.color ?? 'grey';
     const slots: ResultSlot[] = session.slots.map((s) => ({
       mic_number: s.mic_number,
       part_index: s.part_index,

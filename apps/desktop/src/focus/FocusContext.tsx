@@ -1,8 +1,8 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAction } from '../input/useAction';
 import { useInputRouterContext } from '../input/context';
 import type { Direction } from '../input/types';
-import { findCandidateInDirection, findNearestCandidate, findPrimaryOrFirst, getItemRect } from './geometry';
+import { findCandidateInDirection, findNearestCandidate, findPrimaryOrFirst } from './geometry';
 import type { FocusItem, FocusRegionConfig, RegionContextValue, SetFocusOptions } from './types';
 
 export interface FocusContextValue {
@@ -109,9 +109,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
 
     const targetNode =
       item.node ||
-      (typeof document !== 'undefined'
-        ? (document.querySelector(`[data-focus-id="${id}"]`) as HTMLElement | null)
-        : null);
+      (typeof document !== 'undefined' ? document.querySelector<HTMLElement>(`[data-focus-id="${id}"]`) : null);
 
     if (targetNode) {
       targetNode.setAttribute('data-focused', 'true');
@@ -413,7 +411,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   };
 
   if (typeof window !== 'undefined') {
-    (window as any).__focusManager = contextValue;
+    window.__focusManager = contextValue;
   }
 
   return <FocusContext.Provider value={contextValue}>{children}</FocusContext.Provider>;

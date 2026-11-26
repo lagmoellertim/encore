@@ -1,5 +1,5 @@
 import { ECHO_LIKELY_MS } from './MicPageView';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Overlay, Button, Icon, MicTag, HintBar, cx, type Hint } from '../../design-system/encore';
 import { useAction } from '../../input';
 import type { Mic } from '../viewTypes';
@@ -91,7 +91,7 @@ export function CalibrateLatencyView({
         handleStart();
       } else if (step === 'results') {
         if (focusedButton === 'save' && hasGoodResults) {
-          handleSave();
+          void handleSave();
         } else {
           handleAgain();
         }
@@ -299,7 +299,9 @@ export function CalibrateLatencyView({
                 size="l"
                 className="flex-1 !h-[84px] !rounded-[24px] !text-[26px] font-extrabold"
                 focused={focusedButton === 'save'}
-                onClick={handleSave}
+                onClick={() => {
+                  void handleSave();
+                }}
               >
                 Save
               </Button>

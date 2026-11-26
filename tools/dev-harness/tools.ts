@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { appController } from './app-controller.ts';
+export type { AppStartOptions } from './types.ts';
 import type {
   AppStartOptions,
   AppStartResult,
@@ -67,12 +68,12 @@ export async function screenshot(save_to?: string): Promise<{ saved_to: string; 
 async function pointFor(options: { selector?: string; x?: number; y?: number }): Promise<{ x: number; y: number }> {
   if (options.selector) {
     const browser = await appController.getBrowser();
-    const point = (await browser.execute((sel) => {
+    const point = await browser.execute<{ x: number; y: number } | null, [string]>((sel) => {
       const el = document.querySelector(sel);
       if (!el) return null;
       const r = el.getBoundingClientRect();
       return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
-    }, options.selector)) as { x: number; y: number } | null;
+    }, options.selector);
     if (!point) throw new Error(`Element matching selector "${options.selector}" not found`);
     return point;
   }
@@ -114,7 +115,7 @@ export async function hover(options: {
 }): Promise<{ ok: boolean; x: number; y: number; target: string }> {
   const browser = await appController.getBrowser();
   const { x, y } = await moveMouse(options);
-  const target = (await browser.execute(
+  const target = await browser.execute<string | null, [number, number]>(
     (px, py) => {
       const el = document.elementFromPoint(px, py);
       if (!el) return null;
@@ -131,7 +132,7 @@ export async function hover(options: {
     },
     x,
     y
-  )) as string | null;
+  );
   if (!target) throw new Error(`Nothing to hover at (${x}, ${y})`);
   return { ok: true, x, y, target };
 }
@@ -172,10 +173,7 @@ export async function resizeWindow(
   const browser = await appController.getBrowser();
   await browser.setWindowSize(width, height);
   await new Promise((r) => setTimeout(r, 150));
-  const viewport = (await browser.execute(() => ({ width: window.innerWidth, height: window.innerHeight }))) as {
-    width: number;
-    height: number;
-  };
+  const viewport = await browser.execute(() => ({ width: window.innerWidth, height: window.innerHeight }));
   return { ok: true, viewport };
 }
 
@@ -277,7 +275,7 @@ export async function click(options: ClickOptions): Promise<{ ok: boolean; messa
 
 export async function readScreen(include_text = true): Promise<ScreenInfo> {
   const browser = await appController.getBrowser();
-  return (await browser.execute((includeText) => {
+  return await browser.execute((includeText) => {
     const title = document.title;
     const screenEl = document.querySelector('[data-screen]');
     const currentScreen = screenEl ? screenEl.getAttribute('data-screen') : null;
@@ -289,7 +287,7 @@ export async function readScreen(include_text = true): Promise<ScreenInfo> {
         : null;
 
     let focusedElement: any = null;
-    const customFocused = document.querySelector('[data-focused="true"]') as HTMLElement | null;
+    const customFocused = document.querySelector<HTMLElement>('[data-focused="true"]');
     const active =
       customFocused ||
       (document.activeElement && document.activeElement !== document.body ? document.activeElement : null);
@@ -317,7 +315,7 @@ export async function readScreen(include_text = true): Promise<ScreenInfo> {
         height: window.innerHeight,
       },
     };
-  }, include_text)) as ScreenInfo;
+  }, include_text);
 }
 
 export async function evalJs(codeOrOptions: string | { code: string }): Promise<any> {
@@ -412,7 +410,7 @@ export async function audioDevices(): Promise<any[]> {
 
 export async function injectPitch(options: InjectPitchOptions): Promise<{ packets_sent: number }> {
   const browser = await appController.getBrowser();
-  return (await browser.execute(async (opts) => {
+  return browser.execute(async (opts) => {
     const internals = (window as any).__TAURI_INTERNALS__;
     if (!internals) return { packets_sent: 0 };
     const duration = opts.duration_ms || 0;
@@ -441,35 +439,35 @@ export async function injectPitch(options: InjectPitchOptions): Promise<{ packet
       }
     }
     return { packets_sent: count };
-  }, options)) as { packets_sent: number };
+  }, options);
 }
 
 export async function recordVoiceSample(seconds = 5): Promise<{ wav_path: string; trace_path?: string }> {
   const browser = await appController.getBrowser();
-  return (await browser.execute(async (secs) => {
+  return await browser.execute(async (secs) => {
     const internals = (window as any).__TAURI_INTERNALS__;
     if (!internals) throw new Error('Tauri internals not available');
     const wavPath = await internals.invoke('record_voice_debug_sample', { durationSeconds: secs });
     return { wav_path: wavPath };
-  }, seconds)) as { wav_path: string; trace_path?: string };
+  }, seconds);
 }
 
 export async function recordOutputSample(seconds = 5): Promise<{ wav_path: string }> {
   const browser = await appController.getBrowser();
-  return (await browser.execute(async (secs) => {
+  return await browser.execute<{ wav_path: string }, [number]>(async (secs) => {
     const internals = (window as any).__TAURI_INTERNALS__;
     if (!internals) throw new Error('Tauri internals not available');
     const wavPath = await internals.invoke('record_output_sample', { durationSeconds: secs });
     return { wav_path: wavPath };
-  }, seconds)) as { wav_path: string };
+  }, seconds);
 }
 
 export async function simulateOutputLoss(lost: boolean): Promise<{ lost: boolean }> {
   const browser = await appController.getBrowser();
-  return (await browser.execute(async (lostVal) => {
+  return await browser.execute<{ lost: boolean }, [boolean]>(async (lostVal) => {
     const internals = (window as any).__TAURI_INTERNALS__;
     if (!internals) throw new Error('Tauri internals not available');
     await internals.invoke('debug_simulate_output_loss', { lost: lostVal });
     return { lost: lostVal };
-  }, lost)) as { lost: boolean };
+  }, lost);
 }

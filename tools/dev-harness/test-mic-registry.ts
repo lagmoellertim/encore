@@ -501,7 +501,9 @@ async function runMicRegistryTest() {
   } finally {
     try {
       await tools.appStop();
-    } catch {}
+    } catch {
+      // ignore
+    }
     fs.rmSync(tempDir, { recursive: true, force: true });
     fs.rmSync(testDataDir, { recursive: true, force: true });
   }

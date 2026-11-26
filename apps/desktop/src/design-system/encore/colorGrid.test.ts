@@ -30,5 +30,3 @@ for (const d of ['left', 'right', 'up', 'down'] as const) assert.strictEqual(mov
 // A grid whose last row isn't full: cells past the count don't exist.
 assert.strictEqual(moveColorGrid(4, 'down', 8, none), 4);
 assert.strictEqual(moveColorGrid(1, 'down', 8, none), 7);
-
-console.log('colorGrid: ok');

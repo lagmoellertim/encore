@@ -5,6 +5,9 @@
   "author": "Tim-Luca Lagmöller",
   "type": "module",
   "private": true,
+  "engines": {
+    "node": ">=22.18"
+  },
   "packageManager": "pnpm@12.14.0",
   "scripts": {
     "start": "cargo run --bin encore",
@@ -36,16 +39,33 @@
     "check-release": "node scripts/check-release.ts",
     "capture": "node tools/dev-harness/capture.ts",
     "prune-target": "node scripts/prune-target.ts",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,css,json,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,css,json,md}\"",
+    "typecheck": "tsc -p apps/desktop/tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "tauri": "pnpm --filter encore-desktop tauri"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^26.6.10",
     "@wdio/cli": "^9.31.0",
+    "@wdio/globals": "^9.31.3",
     "@wdio/local-runner": "^9.31.0",
     "@wdio/mocha-framework": "^9.31.0",
     "@wdio/spec-reporter": "^9.31.0",
     "@wdio/tauri-plugin": "^1.5.1",
     "@wdio/tauri-service": "^1.5.1",
+    "@wdio/types": "^9.32.0",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.14.0",
     "playwright": "^1.64.1",
+    "prettier": "^3.10.1",
+    "typescript": "~5.8.3",
+    "typescript-eslint": "^8.74.0",
     "webdriverio": "^9.31.0"
   }
 }

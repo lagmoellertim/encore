@@ -121,7 +121,7 @@ export function VideoBackdrop({
 
   // Expose performance stats for telemetry / testing
   useEffect(() => {
-    (window as any).__videoBackdropPerf = {
+    window.__videoBackdropPerf = {
       getStats: () => {
         const deltas = frameDeltasRef.current;
         const avgMs = deltas.length ? deltas.reduce((a, b) => a + b, 0) / deltas.length : 16.6;
@@ -325,7 +325,7 @@ export function VideoBackdrop({
             }
             pendingBitmapRef.current = chosen.bitmap;
             // Telemetry for tests: when each frame showed, and how late against its song time.
-            const shown = ((window as any).__videoFramesShown ??= []) as Array<[number, number]>;
+            const shown = (window.__videoFramesShown ??= []);
             shown.push([performance.now(), now - chosen.songMs]);
             if (shown.length > 600) shown.shift();
           }

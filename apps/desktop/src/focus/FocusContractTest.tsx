@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Stage, Screen, Button, Slider, SettingRow, Overlay, cx } from '../design-system/encore';
+import { useState } from 'react';
+import { Stage, Screen, Slider, SettingRow, Overlay, cx } from '../design-system/encore';
 
 /** The test songs' fields the tiles show. */
 interface Song {
@@ -18,11 +18,17 @@ import { InputRouter, useAction, useInputRouterContext } from '../input';
  */
 function DisabledRouterProbeInner() {
   const router = useInputRouterContext();
-  const probe = ((window as any).__disabledRouterProbe ??= { events: [] as string[], device: 'key' });
+  const probe = (window.__disabledRouterProbe ??= { events: [] as string[], device: 'key' });
   probe.device = router.device;
-  useAction('confirm', () => probe.events.push('confirm'));
-  useAction('back', () => probe.events.push('back'));
-  useAction('move', (dir) => probe.events.push(`move:${dir}`));
+  useAction('confirm', () => {
+    probe.events.push('confirm');
+  });
+  useAction('back', () => {
+    probe.events.push('back');
+  });
+  useAction('move', (dir) => {
+    probe.events.push(`move:${dir}`);
+  });
   return null;
 }
 

@@ -34,7 +34,7 @@ export function useLatencyCalibration(
 
   const micsRef = useRef(mics);
   micsRef.current = mics;
-  const pulseTimerRef = useRef<any>(null);
+  const pulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const update = (patch: Partial<CalibrationProgress>) => progress.set({ ...progress.get(), ...patch });
 
@@ -47,7 +47,7 @@ export function useLatencyCalibration(
     let unlistenResult: (() => void) | null = null;
 
     // The beat moves when a click goes out, so the dot fills with the sound.
-    listenLatencyCalibrationClickPlayed((evt) => {
+    void listenLatencyCalibrationClickPlayed((evt) => {
       update({ clickCount: evt.click_index + 1, isPulsing: true });
       if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
       pulseTimerRef.current = setTimeout(() => update({ isPulsing: false }), 150);
@@ -56,7 +56,7 @@ export function useLatencyCalibration(
     });
 
     // 600 ms later: which interfaces heard that click.
-    listenLatencyCalibrationClick((evt) => {
+    void listenLatencyCalibrationClick((evt) => {
       const cur = progress.get();
       const heardClicks = { ...cur.heardClicks };
       for (const dev of activeInterfaces(micsRef.current)) {
@@ -67,7 +67,7 @@ export function useLatencyCalibration(
       unlistenClick = un;
     });
 
-    listenLatencyCalibrationResult((evt) => {
+    void listenLatencyCalibrationResult((evt) => {
       const results: CalibrationProgress['results'] = {};
       for (const res of evt.results) {
         results[res.device_id] = res;
@@ -103,7 +103,7 @@ export function useLatencyCalibration(
 
   // Test hook for the capture: set any part of the progress
   useEffect(() => {
-    (window as any).__setCalibrateState = (state: Partial<CalibrationProgress>) => {
+    window.__setCalibrateState = (state: Partial<CalibrationProgress>) => {
       const { step: nextStep, clickCount, isPulsing, heardClicks, results } = state;
       update({
         ...(nextStep !== undefined ? { step: nextStep } : {}),
@@ -148,7 +148,7 @@ export function useLatencyCalibration(
       }
 
       // Update mock mics if in testing / dev-harness
-      if (typeof (window as any).__setConfiguredMics === 'function') {
+      if (typeof window.__setConfiguredMics === 'function') {
         const updated = micsRef.current.map((m) => {
           if (goodDevIds.includes(m.device_id)) {
             const res = results[m.device_id];
@@ -158,7 +158,7 @@ export function useLatencyCalibration(
           }
           return m;
         });
-        (window as any).__setConfiguredMics(updated);
+        window.__setConfiguredMics(updated);
       }
 
       addToast('Latency saved.', { type: 'success' });

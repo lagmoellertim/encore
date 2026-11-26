@@ -30,13 +30,13 @@ interface Step {
 }
 
 interface Screen {
-  library_size: number;
+  library_size?: number;
   /** Folder with reference images (in screens/) to stack over the shots. None is set since the After Hours prototypes were deleted. */
   references?: string;
   /** Elements that have to cover the whole window. */
   mustFillWindow?: string[];
   steps: Step[];
-  customStart?: () => Promise<tools.AppStartOptions>;
+  customStart?: () => Promise<tools.AppStartOptions> | tools.AppStartOptions;
   onBeforeSteps?: () => Promise<void>;
 }
 
@@ -339,9 +339,10 @@ const screens: Record<string, Screen> = {
   'get-songs': {
     library_size: 40,
     mustFillWindow: ['.enc-stage-frame'],
-    customStart: async () => ({
-      fake_sources: true,
-    }),
+    customStart: () =>
+      Promise.resolve({
+        fake_sources: true,
+      }),
     onBeforeSteps: async () => {
       await tools.evalJs("window.__shell.openTab('get-songs')");
       await tools.settle(500);
@@ -1317,7 +1318,7 @@ const screens: Record<string, Screen> = {
     ],
   },
   sing: {
-    customStart: async () => {
+    customStart: () => {
       const fixtureAudio = path.resolve('crates/encore-audio/tests/fixtures/synthesized_test.wav');
       if (!fs.existsSync(fixtureAudio)) {
         throw new Error(`Fixture audio not found at ${fixtureAudio}`);
@@ -2152,7 +2153,7 @@ async function main(): Promise<void> {
     const reference =
       step.reference && screen.references ? path.join(screen.references, 'screens', `${step.reference}.png`) : null;
     const hasReference = reference !== null && fs.existsSync(reference);
-    fs.writeFileSync(file, hasReference ? stackPngs(fs.readFileSync(reference!), full, 1280) : shrinkPng(full, 1600));
+    fs.writeFileSync(file, hasReference ? stackPngs(fs.readFileSync(reference), full, 1280) : shrinkPng(full, 1600));
     const { viewport, current_overlay } = await tools.readScreen(false);
     const overlay = current_overlay ? `, overlay ${current_overlay}` : '';
     const found = await measureProblems(screen.mustFillWindow);
@@ -2189,7 +2190,7 @@ async function main(): Promise<void> {
       );
       await sleep(SETTLE_MS);
       const { visible_text } = await tools.readScreen(true);
-      if (!visible_text?.includes(songs[0].title)) {
+      if (!songs || !visible_text?.includes(songs[0].title)) {
         notes.push(
           'The screen showed no songs after the scan finished, until it was reloaded. A real user would see this.'
         );

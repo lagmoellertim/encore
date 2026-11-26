@@ -153,7 +153,7 @@ async function main() {
     await tools.pressPad({ button: 'south', delay_ms: 100 });
     await tools.settle(200);
 
-    let pageState = (await tools.evalJs(`
+    const pageState = (await tools.evalJs(`
       return {
         noticeText: document.querySelector('[data-screen="settings"] .enck-plugin-readiness .enck-notice')?.textContent.trim() ?? '',
         barValue: document.querySelector('[data-screen="settings"] .enck-plugin-progress')?.getAttribute('aria-valuenow') ?? '',
@@ -206,18 +206,18 @@ async function main() {
     await tools.pressPad({ button: 'south', delay_ms: 100 });
     await tools.settle(200);
 
-    pageState = (await tools.evalJs(`
+    const pageState2 = (await tools.evalJs(`
       return {
         noticeText: document.querySelector('[data-screen="settings"] .enck-plugin-readiness .enck-notice')?.textContent.trim() ?? '',
         hasBar: !!document.querySelector('[data-screen="settings"] .enck-plugin-progress'),
         helpText: document.querySelector('[data-screen="settings"] .enck-help-body')?.textContent.trim() ?? '',
       };
     `)) as { noticeText: string; hasBar: boolean; helpText: string };
-    if (pageState.noticeText !== 'Wrong username or password' || pageState.hasBar) {
-      throw new Error(`Expected warn notice without bar, got ${JSON.stringify(pageState)}`);
+    if (pageState2.noticeText !== 'Wrong username or password' || pageState2.hasBar) {
+      throw new Error(`Expected warn notice without bar, got ${JSON.stringify(pageState2)}`);
     }
-    if (pageState.helpText !== 'Fix the setting it names below; it tries again when you save.') {
-      throw new Error(`Expected help text "Fix the setting...", got "${pageState.helpText}"`);
+    if (pageState2.helpText !== 'Fix the setting it names below; it tries again when you save.') {
+      throw new Error(`Expected help text "Fix the setting...", got "${pageState2.helpText}"`);
     }
     console.log('  ✓ Warn notice shown without progress bar and options help text');
 
@@ -255,12 +255,12 @@ async function main() {
     await tools.pressPad({ button: 'south', delay_ms: 100 });
     await tools.settle(200);
 
-    let firstRowTitle = (await tools.evalJs(`
+    const firstRowTitle = (await tools.evalJs(`
       return document.querySelector('[data-screen="settings"] .enck-row.is-focus .enck-row-title')?.textContent.trim() ?? '';
     `)) as string;
     if (firstRowTitle !== 'Try again')
       throw new Error(`Expected first focused row to be "Try again", got "${firstRowTitle}"`);
-    let retryHelpText = (await tools.evalJs(`
+    const retryHelpText = (await tools.evalJs(`
       return document.querySelector('[data-screen="settings"] .enck-help-body')?.textContent.trim() ?? '';
     `)) as string;
     if (retryHelpText !== 'Try again asks it once more.')

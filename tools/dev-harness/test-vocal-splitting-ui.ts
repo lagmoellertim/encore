@@ -202,9 +202,7 @@ async function run() {
         const overline = (await tools.evalJs(
           `return document.querySelector('.vsp .enck-overline')?.textContent.trim();`
         )) as string;
-        const overview = (await tools.evalJs(
-          `return await window.__TAURI_INTERNALS__.invoke('stems_overview');`
-        )) as any;
+        const overview = await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('stems_overview');`);
         return overline === 'Vocal splitting' && overview.settings.model === 'fake';
       },
       'return to Vocal splitting page with fake model in use',
@@ -319,10 +317,10 @@ async function run() {
     `);
 
     // Split the test song
-    const testSong = (await tools.evalJs(`
+    const testSong = await tools.evalJs(`
       const songs = await window.__TAURI_INTERNALS__.invoke('scan_library');
       return songs[0];
-    `)) as any;
+    `);
     console.log(`  Holding song "${testSong.title}" for split...`);
     await tools.evalJs(`
       await window.__TAURI_INTERNALS__.invoke('stems_split_song', { songId: "${testSong.id}" });
@@ -348,7 +346,7 @@ async function run() {
     // Wait for split to complete and library count to reflect it
     await waitForCondition(
       async () => {
-        const ov = (await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('stems_overview');`)) as any;
+        const ov = await tools.evalJs(`return await window.__TAURI_INTERNALS__.invoke('stems_overview');`);
         return ov.library.ready >= 1;
       },
       'library ready count to rise',
@@ -402,9 +400,9 @@ async function run() {
     await tools.settle(400);
 
     // Verify model was freed
-    const overviewAfterRemove = (await tools.evalJs(`
+    const overviewAfterRemove = await tools.evalJs(`
       return await window.__TAURI_INTERNALS__.invoke('stems_overview');
-    `)) as any;
+    `);
     if (overviewAfterRemove.settings.model !== null) {
       throw new Error(`Expected settings.model to be null after removal, got "${overviewAfterRemove.settings.model}"`);
     }

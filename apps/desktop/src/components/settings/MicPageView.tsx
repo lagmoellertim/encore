@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import {
   SettingRow,
   MicTag,
@@ -190,10 +190,12 @@ export function MicPageView({
           message={`Remove Mic ${mic.number}? Its color and settings are lost; the input can be added again.`}
           confirmLabel="Remove mic"
           cancelLabel="Cancel"
-          onConfirm={async () => {
-            await onRemove();
-            setConfirmOpen(false);
-            onMicRemoved();
+          onConfirm={() => {
+            void (async () => {
+              await onRemove();
+              setConfirmOpen(false);
+              onMicRemoved();
+            })();
           }}
           onCancel={() => setConfirmOpen(false)}
         />

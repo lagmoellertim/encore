@@ -652,7 +652,7 @@ export function MicColorPicker({
 }: {
   value: MicColor;
   onChange?: (color: MicColor) => void;
-  taken?: (MicColor | string)[];
+  taken?: (MicColor | (string & {}))[];
   label?: string;
   focused?: boolean;
   adjusting?: boolean;
@@ -702,7 +702,7 @@ export function MicColorGrid({
   className,
 }: {
   value: MicColor;
-  taken?: (MicColor | string)[];
+  taken?: (MicColor | (string & {}))[];
   open?: boolean;
   onPick?: (color: MicColor) => void;
   onOpen?: () => void;

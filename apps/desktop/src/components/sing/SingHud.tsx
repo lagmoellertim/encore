@@ -63,7 +63,7 @@ export function ScoreBar({
               <span className="encs-card-text">
                 {/* A line rating takes the name's place for a moment, in the mic's colour */}
                 {shown ? (
-                  <span key={rating!.id} className={cx('encs-card-name encs-pop', `is-${shown}`)}>
+                  <span key={rating.id} className={cx('encs-card-name encs-pop', `is-${shown}`)}>
                     {RATING_LABEL[shown]}
                   </span>
                 ) : (

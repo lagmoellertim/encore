@@ -19,8 +19,8 @@ export function useAction<A extends Action>(action: A, handler: ActionHandler<A>
   useEffect(() => {
     if (!enabled) return;
 
-    const wrappedHandler = ((arg?: any) => {
-      (handlerRef.current as (arg?: any) => void)(arg);
+    const wrappedHandler = ((arg?: unknown) => {
+      (handlerRef.current as (arg?: unknown) => void)(arg);
     }) as ActionHandler;
 
     return registerAction(action, wrappedHandler, {
@@ -50,10 +50,10 @@ export function useActions(handlers: Partial<{ [A in Action]: ActionHandler<A> }
     const unregisters: Array<() => void> = [];
 
     (Object.keys(handlersRef.current) as Action[]).forEach((action) => {
-      const wrappedHandler = ((arg?: any) => {
+      const wrappedHandler = ((arg?: unknown) => {
         const fn = handlersRef.current[action];
         if (fn) {
-          (fn as any)(arg);
+          (fn as (arg?: unknown) => void)(arg);
         }
       }) as ActionHandler;
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { useShell } from '../../shell/ShellContext';
@@ -71,7 +71,7 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
   }, []);
 
   useEffect(() => {
-    loadFolders();
+    void loadFolders();
   }, [loadFolders]);
 
   useEffect(() => {
@@ -89,11 +89,11 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
       const now = Date.now();
       if (now - lastProgressRefreshRef.current >= 1000) {
         lastProgressRefreshRef.current = now;
-        loadFolders();
+        void loadFolders();
       }
       if (event.done) {
         setScanning(false);
-        loadFolders();
+        void loadFolders();
       }
     })
       .then((fn) => {
@@ -107,14 +107,14 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
   }, [loadFolders]);
 
   useEffect(() => {
-    (window as any).__setLibraryFolders = (folders: LibraryFolderInfo[]) => {
+    window.__setLibraryFolders = (folders: LibraryFolderInfo[]) => {
       setLibraryFolders(folders);
     };
-    (window as any).__setScanning = (isScanning: boolean, count: number = 0) => {
+    window.__setScanning = (isScanning: boolean, count: number = 0) => {
       setScanning(isScanning);
       setScanCount(count);
     };
-    (window as any).__setPlugins = (p: PluginInfo[]) => {
+    window.__setPlugins = (p: PluginInfo[]) => {
       setPlugins(p);
     };
   }, []);
@@ -127,7 +127,7 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
           // Moving the UI sounds slider plays the focus sound at the new volume, so only once
           // the engine has it: played earlier, it sounded at the old volume.
           if ('ui_sfx_volume' in patch) gameSound.playNavigate();
-        } catch (err) {
+        } catch {
           addToast("Couldn't save that setting.", { type: 'error' });
         }
       })();
@@ -173,8 +173,8 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
         await addLibraryFolder(path);
         await loadFolders();
         return true;
-      } catch (err: any) {
-        const msg = err?.message || String(err);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
         if (msg.includes('already in your library') || msg.includes('is_duplicate')) {
           addToast('That folder is already in your library.');
         } else {
@@ -220,7 +220,7 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
     };
   }, []);
 
-  const errorText = (e: any) => (typeof e?.message === 'string' ? e.message : String(e));
+  const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
   const onPickPluginZip = useCallback(async () => {
     const path = await pluginsPickZip().catch(() => null);
@@ -288,7 +288,7 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
       singers={{
         volume: settings.voice_volume,
         onChange: (vol) => {
-          onChange({ voice_volume: vol });
+          void onChange({ voice_volume: vol });
         },
       }}
       onBack={() => openTab('main-menu')}
@@ -323,7 +323,9 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
       onPickFolder={onPickFolder}
       onAddFolder={onAddFolder}
       onRemoveFolder={onRemoveFolder}
-      onRescan={onRescan}
+      onRescan={() => {
+        void onRescan();
+      }}
       plugins={plugins}
       onPickPluginZip={onPickPluginZip}
       onInstallPlugin={onInstallPlugin}

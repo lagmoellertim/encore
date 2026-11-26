@@ -87,7 +87,7 @@ export function useAudioPreview(
     // the app, or if the engine has none, the time since the preview started stands in.
     const showPosition = () => {
       const estimate = defaultStartMs + performance.now() - playStartedAtRef.current;
-      previewPosition()
+      void previewPosition()
         .catch(() => null)
         .then((heard) => {
           if (runRef.current === run) applyPosition(heard ?? estimate);
@@ -134,19 +134,21 @@ export function useAudioPreview(
     if (isScrolling) return cancelPending;
 
     startPendingRef.current = true;
-    startTimerRef.current = window.setTimeout(async () => {
-      startPendingRef.current = false;
-      playingKeyRef.current = trackKey;
-      try {
-        await previewPlay(targetAudio, targetVocals, null, defaultStartMs);
-        // The audio starts once the engine has opened and sought the file, which is when this resolves.
-        playStartedAtRef.current = performance.now();
-        // Focus moved on while this was starting.
-        if (runRef.current === run) showPlaying();
-      } catch (err) {
-        if (playingKeyRef.current === trackKey) playingKeyRef.current = null;
-        if (runRef.current === run) setIsPlaying(false);
-      }
+    startTimerRef.current = window.setTimeout(() => {
+      void (async () => {
+        startPendingRef.current = false;
+        playingKeyRef.current = trackKey;
+        try {
+          await previewPlay(targetAudio, targetVocals, null, defaultStartMs);
+          // The audio starts once the engine has opened and sought the file, which is when this resolves.
+          playStartedAtRef.current = performance.now();
+          // Focus moved on while this was starting.
+          if (runRef.current === run) showPlaying();
+        } catch {
+          if (playingKeyRef.current === trackKey) playingKeyRef.current = null;
+          if (runRef.current === run) setIsPlaying(false);
+        }
+      })();
     }, debounceMs);
 
     return cancelPending;

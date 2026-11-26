@@ -127,7 +127,7 @@ function main() {
 
 try {
   main();
-} catch (err: any) {
-  console.error('\nRelease check failed:', err.message || err);
+} catch (err: unknown) {
+  console.error('\nRelease check failed:', err instanceof Error ? err.message : err);
   process.exit(1);
 }

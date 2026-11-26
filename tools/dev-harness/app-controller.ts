@@ -37,9 +37,13 @@ export function killProcessTree(pid: number, force = true): void {
     } else {
       try {
         process.kill(pid, force ? 'SIGKILL' : 'SIGTERM');
-      } catch {}
+      } catch {
+        // ignore
+      }
     }
-  } catch {}
+  } catch {
+    // ignore
+  }
 }
 
 export class AppController {
@@ -108,7 +112,9 @@ export class AppController {
       }
       try {
         fs.unlinkSync(this.pidFilePath);
-      } catch {}
+      } catch {
+        // ignore
+      }
     }
   }
 
@@ -272,7 +278,7 @@ export class AppController {
           } catch (e: any) {
             const errStr = e.stderr || e.stdout || e.message;
             this.addLog('error', 'build', `Dependency install failed: ${errStr}`);
-            throw new Error(`Dependency install failed: ${errStr}`);
+            throw new Error(`Dependency install failed: ${errStr}`, { cause: e });
           }
         }
 
@@ -289,7 +295,7 @@ export class AppController {
           } catch (e: any) {
             const errStr = e.stderr || e.stdout || e.message;
             this.addLog('error', 'build', `Frontend build failed: ${errStr}`);
-            throw new Error(`Frontend build failed: ${errStr}`);
+            throw new Error(`Frontend build failed: ${errStr}`, { cause: e });
           }
         } else {
           buildLogs.push('Frontend up-to-date');
@@ -336,11 +342,13 @@ export class AppController {
                 }
               }
             }
-          } catch {}
+          } catch {
+            // ignore dylib copy failure
+          }
         } catch (e: any) {
           const errStr = e.stderr || e.stdout || e.message;
           this.addLog('error', 'build', `Cargo build failed: ${errStr}`);
-          throw new Error(`Cargo build failed: ${errStr}`);
+          throw new Error(`Cargo build failed: ${errStr}`, { cause: e });
         }
 
         buildSummary = buildLogs.join('; ');
@@ -440,7 +448,9 @@ export class AppController {
           if (fs.existsSync(this.pidFilePath)) {
             fs.unlinkSync(this.pidFilePath);
           }
-        } catch {}
+        } catch {
+          // ignore
+        }
       });
 
       const ready = await this.waitForWebDriverStatus(port, 20000);
@@ -460,7 +470,7 @@ export class AppController {
           'tauri:options': {
             application: binaryPath,
           },
-        },
+        } as Record<string, unknown>,
         logLevel: 'warn',
       });
 
@@ -505,7 +515,9 @@ export class AppController {
     if (this.browser) {
       try {
         await (this.browser as any).deleteSession();
-      } catch {}
+      } catch {
+        // ignore
+      }
       this.browser = null;
     }
 
@@ -521,7 +533,9 @@ export class AppController {
           const t = setTimeout(() => {
             try {
               p.kill('SIGKILL');
-            } catch {}
+            } catch {
+              // ignore
+            }
             resolve();
           }, 3000);
           p.once('exit', () => {
@@ -537,7 +551,9 @@ export class AppController {
       if (fs.existsSync(this.pidFilePath)) {
         fs.unlinkSync(this.pidFilePath);
       }
-    } catch {}
+    } catch {
+      // ignore
+    }
 
     return this.lastExitCode;
   }
@@ -555,7 +571,9 @@ export class AppController {
       } else {
         try {
           this.child.kill('SIGKILL');
-        } catch {}
+        } catch {
+          // ignore
+        }
       }
       this.child = null;
     }
@@ -563,7 +581,9 @@ export class AppController {
       if (fs.existsSync(this.pidFilePath)) {
         fs.unlinkSync(this.pidFilePath);
       }
-    } catch {}
+    } catch {
+      // ignore
+    }
   }
 
   public status(): AppStatusResult {

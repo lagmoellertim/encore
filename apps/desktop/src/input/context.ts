@@ -12,7 +12,7 @@ export interface InputRouterContextValue {
   pushScope: (scope: string) => void;
   popScope: (scope: string) => void;
   registerAction: (action: Action, handler: ActionHandler, options?: ActionOptions) => () => void;
-  triggerAction: (action: Action, arg?: any) => boolean;
+  triggerAction: (action: Action, arg?: unknown) => boolean;
 }
 
 export const InputRouterContext = createContext<InputRouterContextValue | null>(null);

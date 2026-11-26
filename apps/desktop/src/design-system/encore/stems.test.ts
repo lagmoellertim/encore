@@ -143,5 +143,3 @@ for (const name of ['split', 'gauge', 'hourglass'] as const) {
   assert.ok(actionHtml.includes('enck-action-pill'), 'ActionPill class');
   assert.ok(actionHtml.includes('Split vocals'), 'ActionPill label');
 }
-
-console.log('stems components unit tests: all passed!');

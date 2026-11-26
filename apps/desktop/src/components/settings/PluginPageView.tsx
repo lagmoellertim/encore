@@ -1,4 +1,3 @@
-import React from 'react';
 import { ChipGroup, Notice, Picker, PluginTile, SettingRow, Toggle, ValueText } from '../../design-system/encore';
 import type { OptionSpec, PluginInfo, PluginReadiness, PluginValue } from '../viewTypes';
 import { canTurnOn, isOn, optionValue, passwordIsSet, type PageRow } from './usePluginsSection';

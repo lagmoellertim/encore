@@ -3,7 +3,6 @@ import { PitchTrail, TRAIL_SECONDS, traceSmooth, withAlpha } from './pitchTrail'
 import type { SingLayout, LaneLayout } from './singLayout';
 import type { SingSource } from './singSource';
 import type { SingSong } from './singModel';
-import type { MicColor } from '../../design-system/lib';
 import { displaySyllable } from './lyricText';
 import { MIC_COLORS } from '../../design-system/encore';
 
@@ -72,7 +71,7 @@ interface Particle {
 
 const MIC_HEX_COLORS: Record<string, string> = MIC_COLORS;
 
-function resolveColor(c?: string | MicColor): string {
+function resolveColor(c?: string): string {
   if (!c) return MIC_COLORS.grey;
   if (typeof c === 'string' && (c.startsWith('#') || c.startsWith('rgb'))) return c;
   const key = String(c).toLowerCase().replace(/^mic-/, '');
@@ -195,12 +194,11 @@ function drawLaneBadge(ctx: CanvasRenderingContext2D, lane: LaneLayout, isByMic:
   }
 
   let singerName = '';
-  let singerW = 0;
   if (singer) {
     singerName = singer.name || `Mic ${singer.micNumber}`;
     // The name may run past the now line (narrow split lanes leave little room before it); only long names shorten.
     const maxAvailable = Math.max(160, lane.nowX - lane.x - contentW - padX * 2 - gap - 20);
-    singerW = ctx.measureText(singerName).width;
+    let singerW = ctx.measureText(singerName).width;
     if (singerW > maxAvailable) {
       while (singerName.length > 3 && ctx.measureText(singerName + '…').width > maxAvailable) {
         singerName = singerName.slice(0, -1);
@@ -447,8 +445,9 @@ export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0,
             if (nx + effectiveW < lane.x - 20 || nx > lane.x + lane.w + 20) continue;
 
             const ny = yOf(note.pitch + keyShift, win, lane.y, lane.h);
-            const isGold = note.note_type === 'Golden' || note.note_type === 'RapGolden' || (note as any).type === 'G';
-            const isFree = note.note_type === 'Freestyle' || (note as any).type === 'F';
+            const legacyType = (note as typeof note & { type?: string }).type;
+            const isGold = note.note_type === 'Golden' || note.note_type === 'RapGolden' || legacyType === 'G';
+            const isFree = note.note_type === 'Freestyle' || legacyType === 'F';
             const past = nEndSec < posSec;
 
             const noteKey = `${lane.partIndex}:${note.start_ms}`;
@@ -608,7 +607,7 @@ export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0,
               const isGoldUnderNeedle =
                 frame?.active_note?.note_type === 'Golden' ||
                 frame?.active_note?.note_type === 'RapGolden' ||
-                (frame?.active_note as any)?.type === 'G';
+                (frame?.active_note as (typeof frame.active_note & { type?: string }) | undefined)?.type === 'G';
               if (Math.random() < (isGoldUnderNeedle ? 0.5 : 0.1)) {
                 particlesRef.current.push({
                   laneX: lane.x,
@@ -642,9 +641,9 @@ export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0,
       }
       // Draw times for the harness (test-highway-perf).
       if (typeof window !== 'undefined') {
-        (window as any).__highwayLastDrawMs = elapsed;
-        (window as any).__highwayDraws = ((window as any).__highwayDraws ?? 0) + 1;
-        (window as any).__highwaySamples = perfSamplesRef.current;
+        window.__highwayLastDrawMs = elapsed;
+        window.__highwayDraws = (window.__highwayDraws ?? 0) + 1;
+        window.__highwaySamples = perfSamplesRef.current;
       }
     },
     // Position and pitch frames are read inside, so the loop below is started once and never

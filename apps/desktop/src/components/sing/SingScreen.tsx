@@ -25,12 +25,7 @@ export function SingScreen({ setup }: SingScreenProps) {
     if (setup.slots) {
       return setup.slots.map((s) => {
         const matchingSinger = setup.singers?.find((si) => {
-          const micNum =
-            si.mic && typeof (si.mic as any).number === 'number'
-              ? (si.mic as any).number
-              : si.mic?.id?.match(/\d+/)
-                ? parseInt(si.mic.id.match(/\d+/)![0], 10)
-                : undefined;
+          const micNum = si.mic?.id?.match(/\d+/) ? parseInt(si.mic.id.match(/\d+/)![0], 10) : undefined;
           return micNum === s.mic_number;
         });
         const partIndex = Math.min(Math.max(0, s.part_index), numSongParts - 1);
@@ -45,12 +40,7 @@ export function SingScreen({ setup }: SingScreenProps) {
       });
     }
     return setup.singers.map((s, idx) => {
-      const micNum =
-        s.mic && typeof (s.mic as any).number === 'number'
-          ? (s.mic as any).number
-          : s.mic?.id?.match(/\d+/)
-            ? parseInt(s.mic.id.match(/\d+/)![0], 10)
-            : idx + 1;
+      const micNum = s.mic?.id?.match(/\d+/) ? parseInt(s.mic.id.match(/\d+/)![0], 10) : idx + 1;
       const rawPart = s.trackNumber > 0 ? s.trackNumber - 1 : 0;
       const partIndex = Math.min(Math.max(0, rawPart), numSongParts - 1);
       return {
@@ -89,7 +79,7 @@ export function SingScreen({ setup }: SingScreenProps) {
       timeline={session.timeline}
       parts={layoutParts}
       singers={layoutSingers}
-      laneMode={(settings.lane_mode as any) || 'part'}
+      laneMode={settings.lane_mode || 'part'}
       source={session.source}
       missingMics={session.missingMics}
       videoStreamUrl={session.videoStreamUrl}
@@ -105,12 +95,24 @@ export function SingScreen({ setup }: SingScreenProps) {
       hasVocals={session.guideVocal}
       guideVocalVolume={session.vocalVolume}
       singersVolume={settings.voice_volume ?? 0}
-      onPause={session.pause}
-      onResume={session.resume}
-      onSeek={session.seek}
-      onFinish={session.finish}
-      onRestart={session.restart}
-      onQuit={session.exit}
+      onPause={() => {
+        void session.pause();
+      }}
+      onResume={() => {
+        void session.resume();
+      }}
+      onSeek={(ms) => {
+        void session.seek(ms);
+      }}
+      onFinish={() => {
+        void session.finish();
+      }}
+      onRestart={() => {
+        void session.restart();
+      }}
+      onQuit={() => {
+        void session.exit();
+      }}
       onGuideVocalChange={saveGuideVocal}
       onSingersVolumeChange={saveSingersVolume}
     />

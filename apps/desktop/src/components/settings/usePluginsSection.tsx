@@ -175,8 +175,8 @@ export function usePluginsSection(
       try {
         const refused = await onSetPluginOptions(id, { [option.key]: value });
         setApplyError(refused ? refused.message : null);
-      } catch (e: any) {
-        setApplyError(e?.message ?? String(e));
+      } catch (e: unknown) {
+        setApplyError(e instanceof Error ? e.message : String(e));
       }
     },
     [plugin, onSetPluginOptions]
@@ -189,7 +189,7 @@ export function usePluginsSection(
       0,
       choices.findIndex((c) => c.value === optionValue(values, option))
     );
-    setOption(option, choices[(at + by + choices.length) % choices.length].value);
+    void setOption(option, choices[(at + by + choices.length) % choices.length].value);
   };
 
   const toggleChip = (option: OptionSpec, at: number) => {
@@ -197,7 +197,10 @@ export function usePluginsSection(
     if (!choice) return;
     const v = optionValue(values, option);
     const list = Array.isArray(v) ? (v as string[]) : [];
-    setOption(option, list.includes(choice.value) ? list.filter((x) => x !== choice.value) : [...list, choice.value]);
+    void setOption(
+      option,
+      list.includes(choice.value) ? list.filter((x) => x !== choice.value) : [...list, choice.value]
+    );
   };
 
   const editText = (option: OptionSpec) => {
@@ -211,8 +214,8 @@ export function usePluginsSection(
         const info = await onInstallPlugin(path);
         focusAfterInstall.current = info.id;
         setOverlay({ kind: 'trust', id: info.id, name: info.name });
-      } catch (e: any) {
-        onNotify(e?.message ?? "Couldn't install that plugin.", 'warning');
+      } catch (e: unknown) {
+        onNotify(e instanceof Error ? e.message : "Couldn't install that plugin.", 'warning');
       }
     },
     [onInstallPlugin, onNotify]
@@ -231,7 +234,7 @@ export function usePluginsSection(
     }
     const existing = plugins.find((p) => p.id === picked.zip.id);
     if (existing) setOverlay({ kind: 'update', path: picked.path, zip: picked.zip, from: existing.version });
-    else install(picked.path);
+    else void install(picked.path);
   }, [onPad, onPickPluginZip, plugins, install, onNotify]);
 
   const toggleEnabled = (p: PluginInfo) => {
@@ -245,8 +248,8 @@ export function usePluginsSection(
       try {
         const refused = await onSetPluginOptions(p.id, {});
         setApplyError(refused ? refused.message : null);
-      } catch (e: any) {
-        setApplyError(e?.message ?? String(e));
+      } catch (e: unknown) {
+        setApplyError(e instanceof Error ? e.message : String(e));
       }
     },
     [onSetPluginOptions]
@@ -257,7 +260,7 @@ export function usePluginsSection(
   const confirm = () => {
     if (!plugin) {
       if (row < plugins.length) openPage(plugins[row].id);
-      else if (row === plugins.length) pickZip();
+      else if (row === plugins.length) void pickZip();
       else if (row === plugins.length + 1) {
         onRescanPlugins();
         onNotify('Plugins checked');
@@ -266,12 +269,12 @@ export function usePluginsSection(
     }
     const r = pageRows[row];
     if (!r) return;
-    if (r.kind === 'retry') retryPlugin(plugin);
+    if (r.kind === 'retry') void retryPlugin(plugin);
     else if (r.kind === 'enabled') toggleEnabled(plugin);
     else if (r.kind === 'remove') setOverlay({ kind: 'remove', id: plugin.id, name: plugin.name });
     else {
       const o = r.option;
-      if (o.type === 'checkbox') setOption(o, !optionValue(values, o));
+      if (o.type === 'checkbox') void setOption(o, !optionValue(values, o));
       else if (o.type === 'select') stepSelect(o, 1);
       else if (o.type === 'multiselect') toggleChip(o, chip);
       else editText(o);
@@ -413,13 +416,20 @@ export function usePluginsSection(
           overline={plugin.name}
           title={editing.label}
           secret={editing.type === 'password'}
-          initial={editing.type === 'password' ? '' : String(optionValue(values, editing) ?? '')}
+          initial={
+            editing.type === 'password'
+              ? ''
+              : (() => {
+                  const v = optionValue(values, editing);
+                  return typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? String(v) : '';
+                })()
+          }
           placeholder={editing.type === 'password' ? 'New password' : (editing.placeholder ?? editing.label)}
           note={editing.type === 'password' ? 'The saved password stays until you type a new one.' : undefined}
           onDone={(text) => {
             setOverlay(null);
             if (editing.type === 'password' && text === '') return;
-            setOption(editing, editing.type === 'password' ? text : text.trim());
+            void setOption(editing, editing.type === 'password' ? text : text.trim());
           }}
           onClose={() => setOverlay(null)}
         />
@@ -456,7 +466,7 @@ export function usePluginsSection(
           onConfirm={() => {
             const path = overlay.path;
             setOverlay(null);
-            install(path);
+            void install(path);
           }}
           onCancel={() => setOverlay(null)}
         />
@@ -500,7 +510,7 @@ export function usePluginsSection(
     pickZip,
     toggleEnabled,
     retry: () => {
-      if (plugin) retryPlugin(plugin);
+      if (plugin) void retryPlugin(plugin);
     },
     askRemove: (p: PluginInfo) => setOverlay({ kind: 'remove', id: p.id, name: p.name }),
     setOption,

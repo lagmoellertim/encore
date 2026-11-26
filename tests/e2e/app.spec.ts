@@ -1,11 +1,12 @@
+import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { browser, expect, $ } from '@wdio/globals';
+import { browser, $ } from '@wdio/globals';
 
 describe('Encore Native Desktop Application', () => {
   it('should launch the native Tauri binary and load the full music library', async () => {
     // 1. Verify Title & Set Living-Room TV 1080p Viewport (1920x1080)
-    await expect(browser).toHaveTitle('Encore');
+    assert.strictEqual(await browser.getTitle(), 'Encore');
     await browser.setWindowSize(1920, 1080);
     const winSize = await browser.getWindowSize();
     console.log('[DEBUG] Living Room TV Viewport:', winSize);
@@ -22,8 +23,8 @@ describe('Encore Native Desktop Application', () => {
     // 3. Verify that the sample library is loaded via native Tauri IPC
     const body = await $('body');
     const bodyText = await body.getText();
-    expect(bodyText).toContain('All songs');
-    expect(bodyText).toContain('Bohemian Star');
+    assert.ok(bodyText.includes('All songs'), `Expected "All songs" in body text`);
+    assert.ok(bodyText.includes('Bohemian Star'), `Expected "Bohemian Star" in body text`);
 
     // 4. Test clicking the Sort pill via WebDriver (Encore Library: it cycles the sort)
     const sortBtn = await $('button.encl-sort');

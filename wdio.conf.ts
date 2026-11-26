@@ -3,7 +3,7 @@ import type { Options } from '@wdio/types';
 const isWindows = process.platform === 'win32';
 const appBinary = isWindows ? './target/debug/encore.exe' : './target/debug/encore';
 
-export const config: Options.Testrunner = {
+export const config: Options.Testrunner & { capabilities: Record<string, unknown>[] } = {
   runner: 'local',
   specs: ['./tests/e2e/**/*.spec.ts'],
   maxInstances: 1,

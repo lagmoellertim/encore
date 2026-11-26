@@ -32,7 +32,7 @@ import {
   singSessionFinish,
 } from '../services/api';
 import { events } from '../ipc/bindings';
-import { micHex, meterLevel, MIC_COLORS, type MicColor } from '../design-system/lib';
+import { micHex, meterLevel, MIC_COLORS } from '../design-system/lib';
 
 const DEFAULT_MICS: MicConfig[] = [
   {
@@ -123,14 +123,14 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    loadSongs();
+    void loadSongs();
     const unlistenPromise = events.libraryScanProgress.listen((e) => {
       if (e.payload.done) {
-        loadSongs();
+        void loadSongs();
       }
     });
     return () => {
-      unlistenPromise.then((unlisten) => unlisten());
+      void unlistenPromise.then((unlisten) => unlisten());
     };
   }, [loadSongs]);
 
@@ -234,13 +234,13 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   // Expose test helpers for dev-harness and automated tests
   useEffect(() => {
-    (window as any).__setConfiguredMics = (newMics: Mic[]) => {
+    window.__setConfiguredMics = (newMics: Mic[]) => {
       setConfiguredMics(newMics);
     };
-    (window as any).__setMicLevels = (newLevels: Record<number, number>) => {
+    window.__setMicLevels = (newLevels: Record<number, number>) => {
       setMicLevels(newLevels);
     };
-    (window as any).__setMics = async (newMics: MicConfig[]) => {
+    window.__setMics = async (newMics: MicConfig[]) => {
       setMics(newMics);
       const existing = await micsList().catch(() => []);
       for (const mic of newMics) {
@@ -446,8 +446,8 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   };
 
   useLayoutEffect(() => {
-    (window as any).__shell = value;
-    (window as any).__simulateSongPlayed = async (song: SongSummary) => {
+    window.__shell = value;
+    window.__simulateSongPlayed = async (song: SongSummary) => {
       const songData = await loadSongDetails(song.path).catch(() => null);
       if (songData) {
         await singSessionStart(song.id, songData, 0, []);

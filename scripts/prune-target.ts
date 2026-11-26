@@ -55,7 +55,7 @@ function cargoMetadata(): { packages: { name: string }[]; build_directory?: stri
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
-  return JSON.parse(raw);
+  return JSON.parse(raw) as { packages: { name: string }[]; build_directory?: string };
 }
 
 /** Removes entries of `dir` last modified more than a day ago; returns the bytes freed. */
@@ -129,8 +129,8 @@ if (process.argv[1] && process.argv[1].endsWith('prune-target.ts')) {
       force: args.includes('--force'),
       limitGb: limitIdx >= 0 ? Number(args[limitIdx + 1]) : undefined,
     });
-  } catch (err: any) {
-    console.error('Prune failed:', err.message || err);
+  } catch (err: unknown) {
+    console.error('Prune failed:', err instanceof Error ? err.message : err);
     process.exit(1);
   }
 }

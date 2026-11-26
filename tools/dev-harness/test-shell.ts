@@ -374,9 +374,11 @@ async function runShellTests() {
     console.error('===> [Shell & Navigation Test] FAILED:', err);
     try {
       await tools.appStop();
-    } catch {}
+    } catch {
+      // ignore
+    }
     process.exit(1);
   }
 }
 
-runShellTests();
+void runShellTests();

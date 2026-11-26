@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useLayoutEffect, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, useLayoutEffect, useMemo } from 'react';
 import { useShell } from '../../shell/ShellContext';
 import type { Song, SongSummary, ActiveSinger, SingSlotConfig } from '../../types';
 import {
@@ -17,14 +17,7 @@ import {
   stemsSongState,
   listenStemsSongChanged,
 } from '../../services/api';
-import {
-  events,
-  type GetReadyPart,
-  type GetReadySlot,
-  type Difficulty,
-  type Mic,
-  type SongStemsState,
-} from '../../ipc/bindings';
+import { events, type GetReadyPart, type GetReadySlot, type Mic, type SongStemsState } from '../../ipc/bindings';
 import { useSettings } from '../../hooks/useSettings';
 import { createSource } from '../../lib/source';
 import { getPartLabel } from './partLabel';
@@ -56,14 +49,7 @@ export interface GetReadyScreenProps {
   active?: boolean;
 }
 
-export function GetReadyScreen({
-  songId,
-  summary: propSummary,
-  song: propSong,
-  from,
-  frame,
-  active,
-}: GetReadyScreenProps) {
+export function GetReadyScreen({ songId, summary: propSummary, song: propSong, frame, active }: GetReadyScreenProps) {
   const { startSinging, back, addToast, configuredMics = [], micLevels: contextMicLevels = {} } = useShell();
 
   const [summary, setSummary] = useState<SongSummary | null>(propSummary ?? null);
@@ -218,13 +204,9 @@ export function GetReadyScreen({
   );
 
   useEffect(() => {
-    let active = true;
     if (!song || !summary || summary.id !== songId) {
-      reloadSong(songId);
+      void reloadSong(songId);
     }
-    return () => {
-      active = false;
-    };
   }, [songId, reloadSong]);
 
   // Vocal splitting state & queue integration
@@ -242,7 +224,7 @@ export function GetReadyScreen({
           if (state.state === 'ready') {
             setBaseHasVocalTrack(true);
             setVocalSplit(undefined);
-            reloadSong(songId);
+            void reloadSong(songId);
           } else {
             setVocalSplit(toVocalSplit(state));
           }
@@ -255,7 +237,7 @@ export function GetReadyScreen({
           if (state.state === 'ready') {
             setBaseHasVocalTrack(true);
             setVocalSplit(undefined);
-            reloadSong(songId);
+            void reloadSong(songId);
           } else {
             setVocalSplit(toVocalSplit(state));
           }
@@ -268,7 +250,7 @@ export function GetReadyScreen({
       if (ev.state.state === 'ready') {
         setBaseHasVocalTrack(true);
         setVocalSplit(undefined);
-        reloadSong(songId);
+        void reloadSong(songId);
       } else {
         setVocalSplit(toVocalSplit(ev.state));
       }
@@ -276,7 +258,7 @@ export function GetReadyScreen({
 
     return () => {
       active = false;
-      unlistenPromise.then((fn) => fn()).catch(console.warn);
+      void unlistenPromise.then((fn) => fn()).catch(console.warn);
     };
   }, [songId, stemsMode, reloadSong]);
 
@@ -286,7 +268,7 @@ export function GetReadyScreen({
         if (state.state === 'ready') {
           setBaseHasVocalTrack(true);
           setVocalSplit(undefined);
-          reloadSong(songId);
+          void reloadSong(songId);
         } else {
           setVocalSplit(toVocalSplit(state));
         }
@@ -317,7 +299,7 @@ export function GetReadyScreen({
             mic_number: m.number,
             part_index: partCount > 1 ? idx % partCount : 0,
             singer: null,
-            difficulty: 'normal' as Difficulty,
+            difficulty: 'normal',
           }));
           setSlots(defaultSlots);
         } else {
@@ -340,7 +322,7 @@ export function GetReadyScreen({
           mic_number: m.number,
           part_index: partCount > 1 ? idx % partCount : 0,
           singer: null,
-          difficulty: 'normal' as Difficulty,
+          difficulty: 'normal',
         }));
         setSlots(defaultSlots);
       }
@@ -364,7 +346,7 @@ export function GetReadyScreen({
 
     return () => {
       active = false;
-      unlistenPromise.then((fn) => fn()).catch(console.warn);
+      void unlistenPromise.then((fn) => fn()).catch(console.warn);
     };
   }, []);
 
@@ -435,7 +417,7 @@ export function GetReadyScreen({
   );
 
   // 7. Audio preview hook
-  const audioPath = summary?.mp3 || (song as any)?.audio_path || song?.header?.mp3;
+  const audioPath = summary?.mp3 || song?.header?.mp3;
   // The song's own stem names, as Sing passes them: the library summary's `vocals` is the full mix.
   const vocalsPath = song?.header?.vocals ?? null;
   const instrumentalPath = song?.header?.instrumental ?? null;
@@ -541,7 +523,7 @@ export function GetReadyScreen({
           deviceName: m?.device_name || '',
           channel: m?.channel || 1,
           color: m?.color || 'cyan',
-        } as any,
+        } as unknown as ActiveSinger['mic'],
         trackNumber: s.part_index + 1,
       };
     });
@@ -641,7 +623,7 @@ export function GetReadyScreen({
   const viewRef = useRef<GetReadyViewHandle>(null);
   useEffect(() => {
     const view = () => viewRef.current;
-    (window as any).__getReady = {
+    window.__getReady = {
       openPicker: (micNumber: number, afterAdd = false) => view()?.openPicker(micNumber, afterAdd),
       openAddList: (partIndex: number) => view()?.openAddList(partIndex),
       addMic: (micNumber: number, partIndex: number) => view()?.addMic(micNumber, partIndex),
@@ -649,9 +631,9 @@ export function GetReadyScreen({
       pickUpSlot: (micNumber: number) => view()?.pickUpSlot(micNumber),
       placeSlot: () => view()?.placeSlot(),
       putBackSlot: () => view()?.putBackSlot(),
-      moveLiftedSlot: (dir: any) => view()?.moveLiftedSlot(dir),
+      moveLiftedSlot: (dir: 'left' | 'right' | 'up' | 'down') => view()?.moveLiftedSlot(dir),
       removeSlot: (micNumber: number) => view()?.removeSlot(micNumber),
-      updateSlots: (newSlots: any) => {
+      updateSlots: (newSlots: GetReadySlot[]) => {
         updateSlots(newSlots);
       },
       getSlots: () => slotsRef.current,
@@ -666,17 +648,17 @@ export function GetReadyScreen({
         setVocalSplitOverride(val);
       },
       setFocus: (id: string) => view()?.setFocus(id),
-      setParts: (p: any) => {
+      setParts: (p: GetReadyPart[]) => {
         setParts(p);
       },
     };
     return () => {
-      delete (window as any).__getReady;
+      delete window.__getReady;
     };
   }, [updateSlots]);
 
   const screenColor = summary?.screen_color || '#7A3BD9';
-  const coverPath = summary?.cover || (song as any)?.cover_path;
+  const coverPath = summary?.cover || song?.header?.cover;
   const coverUrl = coverPath ? (getMediaUrlSync(coverPath) ?? null) : null;
 
   return (

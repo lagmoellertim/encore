@@ -29,7 +29,7 @@ export function useInputChooserData(): InputChooserData {
     () => ({
       levels,
       loadDevices: async () => {
-        const mock = (window as any).__mockAudioDevices;
+        const mock = window.__mockAudioDevices;
         if (mock) return mock as AudioDeviceInfo[];
         return (await inputDevicesList()) || [];
       },

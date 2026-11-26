@@ -71,7 +71,7 @@ async function main() {
   console.log('===> Native Tauri Desktop Application Test PASSED!');
 }
 
-main().catch((err) => {
-  console.error('ERROR in Native Desktop Test:', err.message);
+main().catch((err: unknown) => {
+  console.error('ERROR in Native Desktop Test:', err instanceof Error ? err.message : err);
   process.exit(1);
 });

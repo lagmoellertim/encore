@@ -41,10 +41,7 @@ console.log('  Testing scroll rates and now line geometry...');
 console.log('  Testing 8-mic fanning clamping in half-width lane...');
 {
   const laneX = 96;
-  const laneW = 857;
   const laneNowX = laneX + 130;
-  const laneH = 180;
-  const laneY = 200;
   const R = 13; // lane.h < 200
 
   // 8 mics at exact same pitch (cluster = 0..7)
@@ -78,9 +75,9 @@ console.log('  Testing multi-band hit partitioning...');
   const bandH4 = nh / 4;
   assert.strictEqual(bandH4, 9, '4 mics must divide note height evenly into 4 bands');
   for (let row = 0; row < 4; row++) {
-    const top = row * bandH4;
-    const bottom = top + bandH4;
-    assert.strictEqual(bottom - top, 9);
+    const bandTop: number = row * bandH4;
+    const bandBottom: number = bandTop + bandH4;
+    assert.strictEqual(bandBottom - bandTop, 9);
   }
   assert.strictEqual(4 * bandH4, nh);
   console.log('  ✓ Lone mic fills whole note; 4 mics partition height into 4 distinct horizontal bands.');
@@ -123,7 +120,7 @@ console.log('  Testing height window moves only between lines...');
   for (let t = 4100; t < 7000; t += 100) {
     update(t, 0.1);
   }
-  assert(win! > 60 && win! <= 72, `Window glides towards next line (target 72), got ${win}`);
+  assert(win > 60 && win <= 72, `Window glides towards next line (target 72), got ${String(win)}`);
   console.log('  ✓ Window holds completely still during singing, and glides only between lines.');
 }
 

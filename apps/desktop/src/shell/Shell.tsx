@@ -1,4 +1,3 @@
-import React from 'react';
 import { useShell } from './ShellContext';
 import { NewStageRouter } from './NewStageRouter';
 import { Toasts } from './Toasts';

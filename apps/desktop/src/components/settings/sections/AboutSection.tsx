@@ -1,4 +1,3 @@
-import React from 'react';
 import { SettingRow } from '../../../design-system/encore';
 
 export interface AboutSectionProps {

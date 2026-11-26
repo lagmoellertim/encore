@@ -8,7 +8,7 @@ import { playUiSound } from '../services/api';
 import { getSettings, updateSettings } from '../hooks/useSettings';
 
 class GameSoundEngine {
-  public setMuted(_muted: boolean) {
+  public setMuted(_muted?: boolean) {
     // Deprecated: UI sfx mute is solely governed by volume <= 0.
   }
 

@@ -679,7 +679,7 @@ export function VocalSplittingView({
     const container = rowsContainerRef.current;
     const inner = rowsInnerRef.current;
     if (!container || !inner) return;
-    const focusedEl = inner.querySelector('.enck-row.is-focus, .enck-row.is-adjusting') as HTMLElement | null;
+    const focusedEl = inner.querySelector<HTMLElement>('.enck-row.is-focus, .enck-row.is-adjusting');
     if (!focusedEl) return;
     const top = focusedEl.offsetTop;
     const bot = top + focusedEl.offsetHeight;
@@ -743,7 +743,7 @@ export function VocalSplittingView({
         : [
             { action: 'move', label: 'Move' },
             ...(onBusy
-              ? [{ action: 'confirm' as const, label: busy!.step === 'download' ? 'Cancel download' : 'Cancel test' }]
+              ? [{ action: 'confirm' as const, label: busy.step === 'download' ? 'Cancel download' : 'Cancel test' }]
               : focusedModel && busy && busy.id !== focusedModel.id
                 ? [
                     {
@@ -778,7 +778,7 @@ export function VocalSplittingView({
   const help = helpFor(stage, focusedKey, {
     active: activeModel,
     focusedModel: focusedModel ?? null,
-    busyStep: onBusy ? busy!.step : null,
+    busyStep: onBusy ? busy.step : null,
     lighter,
   });
 

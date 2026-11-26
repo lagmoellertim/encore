@@ -1,4 +1,4 @@
-import React, { useRef, useLayoutEffect, useState, useCallback, useEffect } from 'react';
+import { useRef, useLayoutEffect, useState, useCallback, useEffect } from 'react';
 import { Screen, SideNav, Panel, ScreenColor, ConfirmDialog, useInputDevice } from '../../design-system/encore';
 import { ScopeProvider } from '../../input';
 import './settings.css';
@@ -199,7 +199,7 @@ export function SettingsView({
       el?.click();
     },
     onOpenAddFolder: () => {
-      handleAddFolder();
+      void handleAddFolder();
     },
     onRescan,
     onPromptRemoveFolder: (folder) => setConfirmFolder(folder),
@@ -268,27 +268,27 @@ export function SettingsView({
   }, [confirmFolder, folders, onRemoveFolder]);
 
   useEffect(() => {
-    (window as any).__settingsOpenChooser = (targetMic: Mic | null) => {
+    window.__settingsOpenChooser = (targetMic: Mic | null) => {
       setChooserTargetMic(targetMic);
       setChooserOpen(true);
     };
-    (window as any).__settingsOpenMicPage = (micNumber: number) => {
+    window.__settingsOpenMicPage = (micNumber: number) => {
       setSelectedSection(0);
       setActiveMicNumber(micNumber);
       setZone('rows');
       setRowForSection(0, 0);
     };
-    (window as any).__settingsOpenCalibrate = () => {
+    window.__settingsOpenCalibrate = () => {
       setChooserOpen(false);
       setCalibrateOpen(true);
     };
-    (window as any).__settingsCloseCalibrate = () => {
+    window.__settingsCloseCalibrate = () => {
       setCalibrateOpen(false);
     };
-    (window as any).__settingsCloseChooser = () => {
+    window.__settingsCloseChooser = () => {
       setChooserOpen(false);
     };
-    (window as any).__settingsOpenPlugin = (id: string | null) => {
+    window.__settingsOpenPlugin = (id: string | null) => {
       setSelectedSection(PLUGINS_SECTION);
       setZone('rows');
       if (id) {
@@ -297,7 +297,7 @@ export function SettingsView({
         pluginsState.controller.setRow(0);
       }
     };
-    (window as any).__settingsOpenVocalSplitting = (open: boolean = true) => {
+    window.__settingsOpenVocalSplitting = (open: boolean = true) => {
       setSelectedSection(1);
       setZone('rows');
       setRowForSection(1, vocalSplittingRowIndex);
@@ -330,7 +330,7 @@ export function SettingsView({
     if (!container || !inner) return;
 
     // Find the focused row element
-    const focusedEl = inner.querySelector('.enck-row.is-focus') as HTMLElement | null;
+    const focusedEl = inner.querySelector<HTMLElement>('.enck-row.is-focus');
     if (!focusedEl) return;
 
     const top = focusedEl.offsetTop;
@@ -501,7 +501,9 @@ export function SettingsView({
                       onFocusRow={handleFocusRow}
                       scanning={scanning}
                       scanCount={scanCount}
-                      onAddFolder={handleAddFolder}
+                      onAddFolder={() => {
+                        void handleAddFolder();
+                      }}
                       onRescan={onRescan}
                       onRemoveFolder={(folder) => setConfirmFolder(folder)}
                     />
@@ -520,7 +522,9 @@ export function SettingsView({
                         onToggleEnabled={() => pluginsState.toggleEnabled(pluginsState.plugin!)}
                         onRetry={pluginsState.retry}
                         onRemove={() => pluginsState.askRemove(pluginsState.plugin!)}
-                        onSetOption={pluginsState.setOption}
+                        onSetOption={(option, value) => {
+                          void pluginsState.setOption(option, value);
+                        }}
                         onToggleChip={pluginsState.toggleChip}
                         onEditText={pluginsState.editText}
                       />
@@ -530,7 +534,9 @@ export function SettingsView({
                         focusedRow={effectiveFocusedRow}
                         onFocusRow={handleFocusRow}
                         onOpenPlugin={pluginsState.openPage}
-                        onInstall={pluginsState.pickZip}
+                        onInstall={() => {
+                          void pluginsState.pickZip();
+                        }}
                         onRescan={pluginsState.rescan}
                         onOpenFolder={pluginsState.openFolder}
                       />
@@ -604,7 +610,9 @@ export function SettingsView({
               confirmLabel="Remove folder"
               cancelLabel="Cancel"
               initialFocus="cancel"
-              onConfirm={handleConfirmRemoveFolder}
+              onConfirm={() => {
+                void handleConfirmRemoveFolder();
+              }}
               onCancel={() => setConfirmFolder(null)}
             />
           )}

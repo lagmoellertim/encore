@@ -25,10 +25,8 @@ import type {
   DownloadJob,
   DownloadJobState,
   GetSongsViewProps,
-  StoreShelfData,
   StoreSong,
   StoreSort,
-  StoreSource,
   StoreVersion,
 } from '../viewTypes';
 import '../library/library.css';
@@ -101,7 +99,11 @@ export function GetSongsView(props: GetSongsViewProps) {
   const typing = inputDevice.glyphDevice === 'key';
 
   const usable = useMemo(
-    () => sources.filter((s) => ((s as any).readiness ? (s as any).readiness.ready : true)),
+    () =>
+      sources.filter((s) => {
+        const legacy = s as typeof s & { readiness?: { ready: boolean } };
+        return legacy.readiness ? legacy.readiness.ready : true;
+      }),
     [sources]
   );
   const usableIds = useMemo(() => new Set(usable.map((s) => s.id)), [usable]);
@@ -118,40 +120,53 @@ export function GetSongsView(props: GetSongsViewProps) {
         : { kind: 'home' }
   );
 
+  type LegacySong = StoreSong & { id?: string; preview?: boolean; versions?: StoreVersion[] | number };
+  type LegacyShelf = (typeof shelves)[number] & {
+    results?: LegacySong[];
+    from?: string[];
+    id?: string;
+    name?: string;
+    why?: string;
+  };
+  type LegacyVersion = StoreVersion & { id?: string };
+  type LegacyJob = DownloadJob & { id?: string };
+
   // Map of all songs by key or id
   const byKey = useMemo(() => {
     const m = new Map<string, StoreSong>();
-    for (const s of shelves) {
-      const list = s.songs ?? (s as any).results ?? [];
-      for (const r of list) {
-        const k = r.key ?? (r as any).id;
+    for (const s of shelves as LegacyShelf[]) {
+      const list = s.songs ?? s.results ?? [];
+      for (const r of list as LegacySong[]) {
+        const k = r.key ?? r.id;
         if (k) m.set(k, r);
       }
     }
     if (searchResults) {
-      for (const r of searchResults) {
-        const k = r.key ?? (r as any).id;
+      for (const r of searchResults as LegacySong[]) {
+        const k = r.key ?? r.id;
         if (k) m.set(k, r);
       }
     }
     for (const j of jobs) {
       if (j.song) {
-        const k = j.song.key ?? (j.song as any).id;
+        const k = j.song.key ?? (j.song as LegacySong).id;
         if (k) m.set(k, j.song);
       }
     }
     return m;
   }, [shelves, searchResults, jobs]);
 
-  const songKey = (r: StoreSong | undefined) => (r ? (r.key ?? (r as any).id ?? '') : '');
+  const songKey = (r: StoreSong | undefined) => (r ? (r.key ?? (r as LegacySong).id ?? '') : '');
 
   const jobOf = (r: StoreSong | undefined): DownloadJob | undefined => {
     if (!r) return undefined;
     const key = songKey(r);
-    const versionIds = new Set(Array.isArray(r.versions) ? r.versions.map((v) => v.resultId ?? (v as any).id) : []);
+    const versionIds = new Set(
+      Array.isArray(r.versions) ? r.versions.map((v) => v.resultId ?? (v as LegacyVersion).id) : []
+    );
     return jobs.find((j) => {
       const jKey = j.song ? songKey(j.song) : undefined;
-      return jKey === key || versionIds.has(j.resultId) || j.resultId === key || (j as any).id === key;
+      return jKey === key || versionIds.has(j.resultId) || j.resultId === key || (j as LegacyJob).id === key;
     });
   };
 
@@ -169,15 +184,15 @@ export function GetSongsView(props: GetSongsViewProps) {
   const blocked = usable.length === 0;
 
   const shown = useMemo(() => {
-    return shelves.map((s) => {
-      const rawSongs: StoreSong[] = s.songs ?? (s as any).results ?? [];
-      const fromSources: string[] = (s as any).from
-        ? (s as any).from.filter((id: string) => usableIds.has(id))
+    return (shelves as LegacyShelf[]).map((s) => {
+      const rawSongs: StoreSong[] = s.songs ?? s.results ?? [];
+      const fromSources: string[] = s.from
+        ? s.from.filter((id) => usableIds.has(id))
         : usable.filter((src) => src.sorts.includes(s.sort)).map((src) => src.id);
       return {
         ...s,
-        id: (s as any).id ?? s.sort,
-        name: (s as any).name ?? SHELF_TITLES[s.sort] ?? s.sort,
+        id: s.id ?? s.sort,
+        name: s.name ?? SHELF_TITLES[s.sort] ?? s.sort,
         from: fromSources,
         results: rawSongs.filter((r) => usableIds.has(r.sourceId)),
       };
@@ -281,7 +296,10 @@ export function GetSongsView(props: GetSongsViewProps) {
   }, [focused]);
 
   // Preview playing state
-  const isPreviewing = !!(previewPlaying && (focused?.hasPreview || (focused as any)?.preview));
+  const isPreviewing = !!(
+    previewPlaying &&
+    (focused?.hasPreview || (focused as { preview?: boolean } | undefined)?.preview)
+  );
 
   /* ---- Actions ---- */
   const get = (r: StoreSong, versionId?: string) => {
@@ -312,7 +330,8 @@ export function GetSongsView(props: GetSongsViewProps) {
 
   const openVersions = (r: StoreSong | undefined) => {
     if (!r) return;
-    const count = Array.isArray(r.versions) ? r.versions.length : ((r as any).versions ?? 1);
+    const rawVersions = (r as LegacySong).versions;
+    const count = Array.isArray(rawVersions) ? rawVersions.length : (rawVersions ?? 1);
     if (count < 2) return;
     setVersionAt(0);
     setVersionsOf(r);
@@ -731,9 +750,9 @@ export function GetSongsView(props: GetSongsViewProps) {
           <div>
             <h2>{catShelf.name}</h2>
             <span className="encl-count">
-              {(catShelf as any).why ?? (multi ? `From ${catShelf.from.map(sourceName).join(' and ')}` : '')}
+              {catShelf.why ?? (multi ? `From ${catShelf.from.map(sourceName).join(' and ')}` : '')}
               {catShelf.total
-                ? `${(catShelf as any).why || multi ? ' · ' : ''}${catShelf.total.toLocaleString('en')} songs`
+                ? `${catShelf.why || multi ? ' · ' : ''}${catShelf.total.toLocaleString('en')} songs`
                 : ''}
             </span>
           </div>
@@ -800,8 +819,8 @@ export function GetSongsView(props: GetSongsViewProps) {
                   rowRefs.current[i] = el;
                 }}
                 title={s.name}
-                why={(s as any).why}
-                sources={multi && !(s as any).why ? s.from.map(sourceName) : undefined}
+                why={s.why}
+                sources={multi && !s.why ? s.from.map(sourceName) : undefined}
                 total={s.total ?? undefined}
                 loading={loading}
                 empty={!s.results.length}
@@ -941,7 +960,9 @@ export function GetSongsView(props: GetSongsViewProps) {
               <Hint action="confirm" label="See all" main />
             ) : null}
             {focused &&
-            (Array.isArray(focused.versions) ? focused.versions.length : ((focused as any).versions ?? 1)) > 1 ? (
+            (Array.isArray(focused.versions)
+              ? focused.versions.length
+              : (((focused as LegacySong).versions as number | undefined) ?? 1)) > 1 ? (
               <Hint action="secondary" label="Versions" />
             ) : null}
             {!searching ? <Hint action="search" label="Search" /> : null}
@@ -1068,7 +1089,7 @@ function VersionsInner({
       <div className="gs-versions-list">
         {list.map((v, i) => (
           <button
-            key={v.resultId ?? (v as any).id}
+            key={v.resultId ?? (v as StoreVersion & { id?: string }).id}
             type="button"
             className={cx('enc-btn enck-row gs-version', i === at && 'is-focus')}
             {...(i === at ? { 'data-focus': '' } : {})}

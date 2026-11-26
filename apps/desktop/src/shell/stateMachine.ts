@@ -129,8 +129,8 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
                 overlays: [],
               };
             }
-            const resData = (state.route as { screen: 'results'; data: any }).data;
-            if (resData) {
+            if (state.route.screen === 'results' && state.route.data) {
+              const resData = state.route.data;
               return {
                 ...state,
                 route: {

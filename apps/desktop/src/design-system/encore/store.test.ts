@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { StoreCard, StoreTile, StoreShelf, JobRow, Stars } from './store.tsx';
+import { StoreCard, StoreTile, JobRow, Stars } from './store.tsx';
 
 // -----------------------------------------------------------------------------
 // Criterion 2:
@@ -207,5 +207,3 @@ import { StoreCard, StoreTile, StoreShelf, JobRow, Stars } from './store.tsx';
   assert.ok(htmlDone.includes('In library'), 'Expected In library in done job');
   assert.ok(htmlDone.includes('Added without video'), 'Expected warning in done job');
 }
-
-console.log('store components unit tests: all passed!');

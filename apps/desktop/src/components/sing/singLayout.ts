@@ -1,4 +1,4 @@
-import type { MicColor } from '../../design-system/lib';
+import type { MicColor } from '../../design-system/lib.ts';
 
 export type LaneMode = 'part' | 'mic';
 
@@ -6,7 +6,7 @@ export interface LayoutSinger {
   micNumber: number;
   partIndex: number;
   name: string;
-  color?: MicColor | string;
+  color?: MicColor | (string & {});
 }
 
 export interface LayoutPart {

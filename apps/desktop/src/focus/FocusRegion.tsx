@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useCurrentScope } from '../input/useScope';
 import { RegionContext, useFocusManager } from './FocusContext';
 import { getStageScale } from './geometry';
@@ -68,7 +68,7 @@ export function FocusRegion({
     (targetId: string) => {
       if (!scroll || !containerRef.current) return;
 
-      const itemNode = containerRef.current.querySelector(`[data-focus-id="${targetId}"]`) as HTMLElement | null;
+      const itemNode = containerRef.current.querySelector<HTMLElement>(`[data-focus-id="${targetId}"]`);
 
       if (!itemNode) return;
 

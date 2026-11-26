@@ -139,7 +139,7 @@ export function InputRouter({ children, confirmButtonSetting = 'auto', enabled =
   }, []);
 
   // Triggering Actions (Only top scope receives actions)
-  const triggerAction = useCallback((action: Action, arg?: any): boolean => {
+  const triggerAction = useCallback((action: Action, arg?: unknown): boolean => {
     const stack = scopeStackRef.current;
     const topScope = stack[stack.length - 1] || 'screen';
 
@@ -162,7 +162,7 @@ export function InputRouter({ children, confirmButtonSetting = 'auto', enabled =
     for (const entry of matchingHandlers) {
       if (entry.suppressSound) soundSuppressed = true;
       try {
-        (entry.handler as (arg?: any) => void)(arg);
+        (entry.handler as (arg?: unknown) => void)(arg);
       } catch (err) {
         console.error(`Error executing action handler for '${action}':`, err);
       }
@@ -645,7 +645,7 @@ export function InputRouter({ children, confirmButtonSetting = 'auto', enabled =
   };
 
   useEffect(() => {
-    if (enabled) (window as any).__inputRouter = contextValue;
+    if (enabled) window.__inputRouter = contextValue;
   }, [contextValue, enabled]);
 
   return <InputRouterContext.Provider value={contextValue}>{children}</InputRouterContext.Provider>;

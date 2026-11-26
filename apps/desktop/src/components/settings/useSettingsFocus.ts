@@ -150,11 +150,9 @@ export function useSettingsFocus({
   onMicColor,
   onMicGain,
   onMicLatency,
-  isMouseMode,
   configuredMics,
   libraryFolders,
   scanning,
-  scanCount,
   onOpenAddMic,
   onOpenCalibrate,
   onOpenChooserForMic,
@@ -232,7 +230,7 @@ export function useSettingsFocus({
 
   // Define rows per section dynamically
   const sectionRows = useMemo<Record<number, RowInfo[]>>(() => {
-    let micRows: RowInfo[] = [];
+    let micRows: RowInfo[];
     if (activeMicNumber !== null) {
       const m = configuredMics.find((x) => x.number === activeMicNumber);
       const dName = m?.device_name || 'Interface';
@@ -407,7 +405,7 @@ export function useSettingsFocus({
   const currentRows = sectionRows[selectedSection] || [];
   const onPlugins = selectedSection === PLUGINS_SECTION && !!plugins;
   const currentRowIndex = onPlugins
-    ? plugins!.row
+    ? plugins.row
     : Math.min(rowMemory[selectedSection] ?? 0, Math.max(0, currentRows.length - 1));
 
   const changeValueInPlace = useCallback(
@@ -442,7 +440,7 @@ export function useSettingsFocus({
           // Music volume
           const current = Math.round(settings.music_volume * 100);
           const next = Math.max(0, Math.min(100, current + delta * 10));
-          if (next !== current) onSave({ music_volume: next / 100 });
+          if (next !== current) void onSave({ music_volume: next / 100 });
         } else if (audioRow === 'singers' && singers) {
           const current = Math.round(singers.volume * 100);
           const next = Math.max(0, Math.min(100, current + delta * 10));
@@ -452,7 +450,7 @@ export function useSettingsFocus({
           const current = Math.round(settings.ui_sfx_volume * 100);
           const next = Math.max(0, Math.min(100, current + delta * 10));
           if (next !== current) {
-            onSave({ ui_sfx_volume: next / 100 });
+            void onSave({ ui_sfx_volume: next / 100 });
           }
         }
       } else if (selectedSection === 2) {
@@ -461,7 +459,7 @@ export function useSettingsFocus({
           // Lanes
           const curIdx = settings.lane_mode === 'mic' ? 1 : 0;
           const nextIdx = (curIdx + delta + 2) % 2;
-          onSave({ lane_mode: nextIdx === 1 ? 'mic' : 'part' });
+          void onSave({ lane_mode: nextIdx === 1 ? 'mic' : 'part' });
         }
       } else if (selectedSection === 3) {
         // Display
@@ -470,7 +468,7 @@ export function useSettingsFocus({
           // window, so a held or repeated press must never flip it back and forth.
           const curIdx = settings.window_mode === 'fullscreen' ? 1 : 0;
           const nextIdx = Math.max(0, Math.min(1, curIdx + delta));
-          if (nextIdx !== curIdx) onSave({ window_mode: nextIdx === 1 ? 'fullscreen' : 'windowed' });
+          if (nextIdx !== curIdx) void onSave({ window_mode: nextIdx === 1 ? 'fullscreen' : 'windowed' });
         }
       }
     },
@@ -578,7 +576,6 @@ export function useSettingsFocus({
           begin('window_mode', settings.window_mode);
         }
       }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     },
     [selectedSection, activeMicNumber, configuredMics, settings, begin, singers, setZone, setRowForSection]
   );
@@ -586,15 +583,15 @@ export function useSettingsFocus({
   const revertValue = useCallback(
     (id: string, was: unknown) => {
       if (id === 'music_volume') {
-        onSave({ music_volume: was as number });
+        void onSave({ music_volume: was as number });
       } else if (id === 'ui_sfx_volume') {
-        onSave({ ui_sfx_volume: was as number });
+        void onSave({ ui_sfx_volume: was as number });
       } else if (id === 'singers_volume') {
         singers.onChange(was as number);
       } else if (id === 'lane_mode') {
-        onSave({ lane_mode: was as LaneMode });
+        void onSave({ lane_mode: was as LaneMode });
       } else if (id === 'window_mode') {
-        onSave({ window_mode: was as WindowMode });
+        void onSave({ window_mode: was as WindowMode });
       } else if (id === 'color') {
         if (activeMicNumber !== null) {
           onMicColor(activeMicNumber, was as MicColor);
@@ -689,11 +686,11 @@ export function useSettingsFocus({
       }
     } else if (row.kind === 'toggle') {
       if (selectedSection === 2 && currentRowIndex === 1) {
-        onSave({ line_ratings: !settings.line_ratings });
+        void onSave({ line_ratings: !settings.line_ratings });
       } else if (selectedSection === 3 && currentRowIndex === 0) {
-        onSave({ video_default: !settings.video_default });
+        void onSave({ video_default: !settings.video_default });
       } else if (selectedSection === 3 && currentRowIndex === 2) {
-        onSave({ reduce_motion: !settings.reduce_motion });
+        void onSave({ reduce_motion: !settings.reduce_motion });
       }
     }
   }, [
@@ -759,7 +756,7 @@ export function useSettingsFocus({
         if (zone === 'nav') {
           setSelectedSection((prev) => Math.max(0, prev - 1));
         } else if (zone === 'rows') {
-          if (onPlugins) plugins!.setRow(Math.max(0, currentRowIndex - 1));
+          if (onPlugins) plugins.setRow(Math.max(0, currentRowIndex - 1));
           else setRowForSection(selectedSection, Math.max(0, currentRowIndex - 1));
         }
       } else if (dir === 'down') {
@@ -767,7 +764,7 @@ export function useSettingsFocus({
         if (zone === 'nav') {
           setSelectedSection((prev) => Math.min(SECTIONS.length - 1, prev + 1));
         } else if (zone === 'rows') {
-          if (onPlugins) plugins!.setRow(Math.min(currentRows.length - 1, currentRowIndex + 1));
+          if (onPlugins) plugins.setRow(Math.min(currentRows.length - 1, currentRowIndex + 1));
           else setRowForSection(selectedSection, Math.min(currentRows.length - 1, currentRowIndex + 1));
         }
       } else if (dir === 'right') {
@@ -776,12 +773,12 @@ export function useSettingsFocus({
             setZone('rows');
           }
         } else if (zone === 'rows') {
-          if (onPlugins) plugins!.move('right');
+          if (onPlugins) plugins.move('right');
           else if (adjusting) changeValueInPlace(1);
         }
       } else if (dir === 'left') {
         if (zone === 'rows' && onPlugins) {
-          if (plugins!.move('left') === 'nav') setZone('nav');
+          if (plugins.move('left') === 'nav') setZone('nav');
         } else if (zone === 'rows') {
           if (adjusting) {
             changeValueInPlace(-1);
@@ -806,7 +803,7 @@ export function useSettingsFocus({
           setZone('rows');
         }
       } else if (zone === 'rows') {
-        if (onPlugins) plugins!.confirm();
+        if (onPlugins) plugins.confirm();
         else if (adjusting) finish();
         else confirmRow();
       }
@@ -826,7 +823,7 @@ export function useSettingsFocus({
         return;
       }
       if (zone === 'rows' && onPlugins) {
-        if (!plugins!.back()) setZone('nav');
+        if (!plugins.back()) setZone('nav');
       } else if (selectedSection === 0 && activeMicNumber !== null) {
         const micNum = activeMicNumber;
         setActiveMicNumber(null);
@@ -879,9 +876,9 @@ export function useSettingsFocus({
     }
     const list: Hint[] = [];
     if (zone === 'rows' && onPlugins) {
-      list.push(...plugins!.hints);
+      list.push(...plugins.hints);
       list.push({ actions: ['jumpPrev', 'jumpNext'], label: 'Section' });
-      list.push({ action: 'back', label: plugins!.backLabel });
+      list.push({ action: 'back', label: plugins.backLabel });
       return list;
     }
     if (zone === 'nav') {

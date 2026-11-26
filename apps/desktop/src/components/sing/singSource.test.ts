@@ -56,5 +56,3 @@ const timeline = {
   assert.strictEqual(source.frames.drain()[1]?.length ?? 0, 0, 'a held source must send no frames');
   assert.strictEqual(source.paused.get(), true, 'a held source must report paused');
 }
-
-console.log('singSource check passed: scripted clock advances, frames follow notes, hold stops both.');

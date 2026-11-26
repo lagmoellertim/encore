@@ -1,4 +1,4 @@
-import type { Song, SongSummary, MatchResults, ActiveSinger, PlayerConfig, MicConfig, SingSlotConfig } from '../types';
+import type { Song, SongSummary, MatchResults, ActiveSinger, SingSlotConfig } from '../types';
 
 export type TabRoute = 'main-menu' | 'library' | 'settings' | 'get-songs';
 

@@ -1,4 +1,3 @@
-import React from 'react';
 import { SettingRow, Slider } from '../../../design-system/encore';
 import type { FullSettings } from '../../../hooks/useSettings';
 import type { SingersControl } from '../useSettingsFocus';
@@ -35,11 +34,11 @@ export function AudioSection({
   const vocalSplittingRow = vocalSplittingSubtitle !== undefined ? uiRow + 1 : -1;
 
   const handleMusicChange = (val: number) => {
-    onSave({ music_volume: val / 100 });
+    void onSave({ music_volume: val / 100 });
   };
 
   const handleUiChange = (val: number) => {
-    onSave({ ui_sfx_volume: val / 100 });
+    void onSave({ ui_sfx_volume: val / 100 });
   };
 
   return (

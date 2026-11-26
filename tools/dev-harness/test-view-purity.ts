@@ -21,7 +21,6 @@ import { repoRoot } from './commands.ts';
 
 const SRC = path.join(repoRoot, 'apps/desktop/src');
 const COMPONENTS = path.join(SRC, 'components');
-const DESIGN_SYSTEM = path.join(SRC, 'design-system');
 const EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx'];
 
 /**

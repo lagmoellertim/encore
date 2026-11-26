@@ -197,9 +197,11 @@ async function runSmokeWalk() {
         console.log(`[${line.source}][${line.level}] ${line.message}`);
       }
       await tools.appStop();
-    } catch {}
+    } catch {
+      // ignore
+    }
     process.exit(1);
   }
 }
 
-runSmokeWalk();
+void runSmokeWalk();

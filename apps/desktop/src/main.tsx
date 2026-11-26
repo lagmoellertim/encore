@@ -28,8 +28,8 @@ if (isTauri()) {
 }
 
 if (typeof window !== 'undefined') {
-  (window as any).__events = events;
-  (window as any).__commands = commands;
+  window.__events = events;
+  window.__commands = commands;
 }
 
 // Webview console and error forwarding to backend stderr
@@ -48,7 +48,7 @@ function formatConsoleArgs(args: unknown[]): { message: string; stack?: string }
       try {
         return JSON.stringify(arg);
       } catch {
-        return String(arg);
+        return '[unserializable object]';
       }
     }
     return String(arg);
@@ -67,6 +67,7 @@ function forwardToBackend(level: string, message: string, stack?: string) {
     });
 }
 
+/* eslint-disable no-console -- Intercepts console.log and console.info to forward webview logs to the Rust backend. */
 const origLog = console.log.bind(console);
 const origInfo = console.info.bind(console);
 const origWarn = console.warn.bind(console);
@@ -83,6 +84,7 @@ console.info = (...args: unknown[]) => {
   const { message, stack } = formatConsoleArgs(args);
   forwardToBackend('info', message, stack);
 };
+/* eslint-enable no-console */
 
 console.warn = (...args: unknown[]) => {
   origWarn(...args);
@@ -102,7 +104,7 @@ window.addEventListener('error', (event) => {
 });
 
 window.addEventListener('unhandledrejection', (event) => {
-  const reason = event.reason;
+  const reason: unknown = event.reason;
   const stack = reason instanceof Error ? reason.stack : undefined;
   const message = reason instanceof Error ? reason.message : String(reason);
   forwardToBackend('error', `Unhandled Promise Rejection: ${message}`, stack);
@@ -180,8 +182,8 @@ function AppRoot() {
   // The focus contract test page (dev harness: `?focus-test`, or window.__setShowGallery(true) as the tests call it).
   const [testPage, setTestPage] = useState(() => new URLSearchParams(window.location.search).has('focus-test'));
   useEffect(() => {
-    (window as any).__setShowGallery = setTestPage;
-    (window as any).__setGalleryMode = (mode: string) => setTestPage(mode === 'focus');
+    window.__setShowGallery = setTestPage;
+    window.__setGalleryMode = (mode: string) => setTestPage(mode === 'focus');
   }, []);
 
   return (

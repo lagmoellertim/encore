@@ -1,4 +1,3 @@
-import React from 'react';
 import { SettingRow, Icon, Notice } from '../../../design-system/encore';
 import type { LibraryFolderInfo } from '../../viewTypes';
 

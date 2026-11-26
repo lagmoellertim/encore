@@ -11,8 +11,6 @@ function createSingers(count: number, numParts: number): LayoutSinger[] {
 }
 
 function runTests() {
-  console.log('Testing singLayout...');
-
   const partCounts = [1, 2, 3];
   const micCounts = [1, 2, 4, 8];
   const laneModes: LaneMode[] = ['part', 'mic'];
@@ -132,7 +130,6 @@ function runTests() {
     // Fourth cell (col 1, row 1) is empty (no lane has col 1 in row 1)
     const hasCell4 = layout.lanes.some((l) => l.x > layout.safeArea.left && l.y === layout.lanes[2].y);
     assert(!hasCell4, 'Expected fourth cell in 2x2 to be empty');
-    console.log('✓ Test 2 passed: 3 lanes in Per part is 2x2 with one empty cell');
   }
 
   // Test 3: With 4 mics on one part in Per mic, it's 2x2 with lyrics full width below
@@ -161,7 +158,6 @@ function runTests() {
     assert.strictEqual(layout.lyrics.length, 1, 'Expected 1 lyric block');
     assert.strictEqual(layout.lyrics[0].w, layout.safeArea.width, 'Lyrics block must be full width');
     assert(layout.lyrics[0].y >= layout.lanes[2].y + layout.lanes[2].h, 'Lyrics must be below all lanes');
-    console.log('✓ Test 3 passed: 4 mics in Per mic is 2x2 with lyrics full width below');
   }
 
   // Test 4: With 1 part and 2 mics in Per mic, the two lanes are full width and stacked
@@ -180,7 +176,6 @@ function runTests() {
     assert.strictEqual(layout.lanes[0].w, layout.safeArea.width, 'Lane 0 width equals safe width');
     assert.strictEqual(layout.lanes[1].w, layout.safeArea.width, 'Lane 1 width equals safe width');
     assert(layout.lanes[1].y > layout.lanes[0].y, 'Lane 1 stacked below Lane 0');
-    console.log('✓ Test 4 passed: 1 part and 2 mics in Per mic has full width stacked lanes');
   }
 
   // Test 5: A part with no mic is marked dim, and still has a lane and lyrics
@@ -198,7 +193,6 @@ function runTests() {
     assert.strictEqual(layout.lanes[1].kind, 'dim', 'Part 1 has no mic -> kind "dim"');
     assert.strictEqual(layout.lyrics.length, 2, 'Expected 2 lyric blocks');
     assert.strictEqual(layout.lyrics[1].kind, 'dim', 'Part 1 lyrics -> kind "dim"');
-    console.log('✓ Test 5 passed: part with no mic is marked dim, has lane and lyrics');
   }
 
   // Test 6: Per-mic lane mode scaling for 1..8 mics:
@@ -268,9 +262,6 @@ function runTests() {
       assert(lane.y + lane.h <= layout.safeArea.bottom, `Lane bottom inside safeArea`);
     }
   }
-  console.log('✓ Test 6 passed: per-mic lane scaling for 1..8 mics');
-
-  console.log('All singLayout tests passed successfully!');
 }
 
 runTests();
