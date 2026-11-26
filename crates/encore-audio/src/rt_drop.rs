@@ -66,6 +66,7 @@ pub fn is_initialized() -> bool {
 ///
 /// If the bounded channel is full, returns `Err(item)` so the real-time audio thread
 /// can retain the item and retry on the next buffer, never deallocating inline.
+#[allow(clippy::result_large_err)] // Returns ownership without allocating on the real-time audio thread.
 pub fn try_drop(item: Garbage) -> Result<(), Garbage> {
     sender().try_send(item).map_err(|e| e.into_inner())
 }

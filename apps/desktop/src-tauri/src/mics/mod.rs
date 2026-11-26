@@ -166,7 +166,7 @@ impl MicListenTarget {
     pub fn covers_input(&self, device_id: &str, channel: u32, mic_number: Option<u32>) -> bool {
         match self {
             Self::All(s) if s == "all" => mic_number.is_some(),
-            Self::Numbers(nums) => mic_number.map_or(false, |n| nums.contains(&n)),
+            Self::Numbers(nums) => mic_number.is_some_and(|n| nums.contains(&n)),
             Self::FreeInputs(inputs) => inputs
                 .iter()
                 .any(|inp| inp.device_id == device_id && inp.channel == channel),
@@ -241,6 +241,7 @@ pub fn get_lowest_free_mic_number(mics: &[MicRecord]) -> u32 {
 /// 2. Id gone, exactly one unassigned device with the same name and channel count: rebind and log.
 /// 3. Several candidates: mark needs identifying.
 /// 4. Nothing: missing.
+///
 /// Invariant: Two configured mics never bind to the same device + channel.
 pub fn match_mics_to_devices(
     configured: &[MicRecord],
@@ -375,12 +376,15 @@ struct RegistryInner {
     levels_active: Arc<AtomicBool>,
 }
 
+pub type PitchCallback = Arc<dyn Fn(u32, &PitchResult) + Send + Sync>;
+type DesiredInputSpec = (Option<u32>, f32, MicListenMode, bool);
+
 pub struct MicRegistry {
     store: Store,
     audio_engine: parking_lot::RwLock<Option<Arc<encore_audio::AudioEngine>>>,
     app_handle: Arc<parking_lot::RwLock<Option<AppHandle>>>,
     inner: Arc<parking_lot::Mutex<RegistryInner>>,
-    pitch_callback: Arc<parking_lot::RwLock<Option<Arc<dyn Fn(u32, &PitchResult) + Send + Sync>>>>,
+    pitch_callback: Arc<parking_lot::RwLock<Option<PitchCallback>>>,
 }
 
 impl MicRegistry {
@@ -411,10 +415,7 @@ impl MicRegistry {
         *self.audio_engine.write() = Some(engine);
     }
 
-    pub fn set_pitch_callback(
-        &self,
-        callback: Option<Arc<dyn Fn(u32, &PitchResult) + Send + Sync>>,
-    ) {
+    pub fn set_pitch_callback(&self, callback: Option<PitchCallback>) {
         *self.pitch_callback.write() = callback;
     }
 
@@ -928,8 +929,7 @@ impl MicRegistry {
 
         // Determine all inputs desired by active leases
         // Map from (device_id, channel) -> (Option<mic_number>, gain, effective_mode, voice_active)
-        let mut desired: HashMap<(String, u32), (Option<u32>, f32, MicListenMode, bool)> =
-            HashMap::new();
+        let mut desired: HashMap<(String, u32), DesiredInputSpec> = HashMap::new();
 
         for lease in &leases {
             match &lease.target {

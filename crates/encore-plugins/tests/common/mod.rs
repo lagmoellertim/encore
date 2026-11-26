@@ -185,12 +185,12 @@ pub fn plugin_binary_path(package: &str, bin_name: &str) -> PathBuf {
     panic!("Could not find or build {bin_name} binary ({package}). Details:\n{stderr}");
 }
 
-#[allow(dead_code)]
+#[allow(dead_code)] // Shared across integration test binaries; not every binary uses both.
 pub fn echo_plugin_path() -> PathBuf {
     plugin_binary_path("encore-echo-plugin", "encore-echo-plugin")
 }
 
-#[allow(dead_code)]
+#[allow(dead_code)] // Shared across integration test binaries; not every binary uses both.
 pub fn fake_source_plugin_path() -> PathBuf {
     plugin_binary_path("encore-fake-source-plugin", "encore-fake-source-plugin")
 }

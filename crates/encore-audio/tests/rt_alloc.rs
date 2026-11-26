@@ -19,6 +19,7 @@ thread_local! {
     static BIG_FREES: Cell<usize> = const { Cell::new(0) };
 }
 
+// SAFETY: Delegates directly to `std::alloc::System`, which satisfies `GlobalAlloc`'s contract.
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let _ = RENDERING.try_with(|r| {
@@ -141,7 +142,9 @@ fn mic_allocations(channels: usize, chunk_frames: usize, target_channel: u32) ->
 
     let mono = sine(220.0, 10.0);
     let interleaved: Vec<f32> = mono
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .flat_map(|f| (0..channels).map(move |c| f[0] * (1.0 - 0.1 * c as f32)))
         .collect();
     let (pitch_tx, pitch_rx) = crossbeam_channel::bounded(256);
@@ -231,7 +234,7 @@ fn mic_callback_with_pitch_and_voice_send_never_allocates() {
 
     for &chunk_frames in &[128usize, 256, 512] {
         let mono = sine(220.0, 2.0);
-        let samples: Vec<f32> = mono.chunks_exact(2).map(|f| f[0]).collect();
+        let samples: Vec<f32> = mono.as_chunks::<2>().0.iter().map(|f| f[0]).collect();
         let (pitch_tx, pitch_rx) = crossbeam_channel::bounded(256);
         let ring = Arc::new(VoiceRing::new(VOICE_RING_CAPACITY));
         let mut processor = MicProcessor::with_voice_send(
@@ -276,8 +279,10 @@ fn voice_send_stage_and_pitch_handoff_never_allocate() {
     for &(channels, target) in &[(1usize, 0u32), (2, 1), (3, 0)] {
         let mono = sine(220.0, 1.0);
         let samples: Vec<f32> = mono
-            .chunks_exact(2)
-            .flat_map(|f| std::iter::repeat(f[0]).take(channels))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|f| std::iter::repeat_n(f[0], channels))
             .collect();
         let ring = Arc::new(VoiceRing::new(VOICE_RING_CAPACITY));
         let mut stage = VoiceSendStage::new(

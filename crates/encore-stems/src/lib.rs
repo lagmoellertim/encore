@@ -108,8 +108,11 @@ impl OverlapAdd {
                 dst[i] += src[i] * weights[i];
             }
         }
-        for i in 0..count {
-            self.weight[offset + i] += weights[i];
+        for (dst_w, &w) in self.weight[offset..offset + count]
+            .iter_mut()
+            .zip(&weights[..count])
+        {
+            *dst_w += w;
         }
     }
 

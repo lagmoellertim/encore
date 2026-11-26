@@ -19,10 +19,7 @@ fn collect_scanned_files_inner(root: &Path, dir: &Path, out: &mut Vec<ScannedFil
                 let mtime = p
                     .metadata()
                     .and_then(|m| m.modified())
-                    .and_then(|t| {
-                        t.duration_since(UNIX_EPOCH)
-                            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
-                    })
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).map_err(std::io::Error::other))
                     .map(|d| d.as_secs() as i64)
                     .unwrap_or(0);
 

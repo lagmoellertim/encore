@@ -316,7 +316,7 @@ pub fn decode_stereo_44k(path: &Path) -> Result<[Vec<f32>; 2]> {
     let frames = resampled.len() / 2;
     let mut left = Vec::with_capacity(frames);
     let mut right = Vec::with_capacity(frames);
-    for frame in resampled.chunks_exact(2) {
+    for frame in resampled.as_chunks::<2>().0 {
         left.push(frame[0]);
         right.push(frame[1]);
     }
@@ -557,9 +557,9 @@ where
         let mut specs = Vec::with_capacity(2);
         let mut tensor = vec![0f32; 2 * bins * frames * 2];
 
-        for c in 0..2 {
+        for (c, mix_ch) in mix.iter().enumerate() {
             let mut x = vec![0f32; du_seg];
-            x[..count].copy_from_slice(&mix[c][offset..offset + count]);
+            x[..count].copy_from_slice(&mix_ch[offset..offset + count]);
             let (re, im) = stft.forward(&x);
             for f in 0..bins {
                 let row = f * 2 + c;
@@ -698,10 +698,10 @@ where
         let count_here = (n - offset).min(SCNET_SEG);
         let mut tensor = vec![0f32; 4 * SCNET_BINS * SCNET_FRAMES];
 
-        for c in 0..2 {
+        for (c, mix_ch) in mix.iter().enumerate() {
             let mut x = vec![0f32; SCNET_SEG];
             for j in 0..count_here {
-                x[j] = (mix[c][offset + j] - mean) / std;
+                x[j] = (mix_ch[offset + j] - mean) / std;
             }
             let (re, im) = stft.forward(&x);
             for (plane, src) in [(2 * c, &re), (2 * c + 1, &im)] {

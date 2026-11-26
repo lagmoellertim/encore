@@ -359,13 +359,13 @@ fn scnet_speed_test_processor_and_graphics_card() {
         let sep_s = t_sep.elapsed().as_secs_f64();
         let speed_x = clip_secs as f64 / sep_s;
 
-        for c in 0..2 {
+        for (c, mix_ch) in mix.iter().enumerate() {
             let sum: Vec<f32> = sep.vocals[c]
                 .iter()
                 .zip(&sep.instrumental[c])
                 .map(|(v, i)| v + i)
                 .collect();
-            let residual = null_db(&mix[c], &sum);
+            let residual = null_db(mix_ch, &sum);
             assert!(
                 residual < -120.0,
                 "provider={} channel {c} null residual {residual:.2} dB >= -120 dB",

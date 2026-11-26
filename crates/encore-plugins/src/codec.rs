@@ -149,7 +149,7 @@ pub fn decode_line(line: &str) -> Option<IncomingMessage> {
         return None;
     }
 
-    let has_id = value.get("id").map_or(false, |id| !id.is_null());
+    let has_id = value.get("id").is_some_and(|id| !id.is_null());
     let has_method = value.get("method").is_some();
 
     if has_method && has_id {
@@ -185,10 +185,12 @@ pub fn decode_line(line: &str) -> Option<IncomingMessage> {
     }
 }
 
+type PendingRequests = HashMap<Id, oneshot::Sender<Result<Value, RpcError>>>;
+
 /// RequestMatcher tracks pending requests by `Id` and dispatches responses to their waiting channels.
 #[derive(Debug, Clone, Default)]
 pub struct RequestMatcher {
-    pending: Arc<Mutex<HashMap<Id, oneshot::Sender<Result<Value, RpcError>>>>>,
+    pending: Arc<Mutex<PendingRequests>>,
 }
 
 impl RequestMatcher {

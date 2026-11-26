@@ -76,10 +76,8 @@ fn main() {
                                 "message": "Getting the song list",
                                 "progress": 0.2
                             }))
-                        } else if let Ok(parsed) = serde_json::from_str::<Value>(s) {
-                            Some(parsed)
                         } else {
-                            None
+                            serde_json::from_str::<Value>(s).ok()
                         }
                     } else if r.is_object() {
                         Some(r.clone())

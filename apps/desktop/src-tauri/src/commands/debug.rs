@@ -140,7 +140,7 @@ pub async fn debug_state(state: State<'_, AppState>) -> Result<DebugState, AppEr
             let is_ready = matches!(
                 p.state,
                 encore_plugins::PluginStatus::Ready | encore_plugins::PluginStatus::Running
-            ) && p.readiness.as_ref().map_or(false, |r| r.ready);
+            ) && p.readiness.as_ref().is_some_and(|r| r.ready);
             DebugSourceInfo {
                 id: p.id,
                 name: p.name,

@@ -348,63 +348,61 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
                         }
                     }
                 }
-                gilrs::EventType::AxisChanged(axis, val, _) => {
-                    if focused {
-                        let family = pad_family(&gilrs.gamepad(pad_id));
-                        let state = pad_states.entry(pad_id).or_default();
-                        match axis {
-                            gilrs::Axis::LeftStickX => {
-                                emit_stick_edge(
-                                    &app,
-                                    &mut state.left_x_pos,
-                                    val,
-                                    PadButton::Right,
-                                    family,
-                                );
-                                emit_stick_edge(
-                                    &app,
-                                    &mut state.left_x_neg,
-                                    -val,
-                                    PadButton::Left,
-                                    family,
-                                );
-                            }
-                            gilrs::Axis::LeftStickY => {
-                                // In gilrs, positive is Up, negative is Down
-                                emit_stick_edge(
-                                    &app,
-                                    &mut state.left_y_pos,
-                                    val,
-                                    PadButton::Up,
-                                    family,
-                                );
-                                emit_stick_edge(
-                                    &app,
-                                    &mut state.left_y_neg,
-                                    -val,
-                                    PadButton::Down,
-                                    family,
-                                );
-                            }
-                            gilrs::Axis::RightStickY => {
-                                // Right stick up / down (for fast scrolling)
-                                emit_stick_edge(
-                                    &app,
-                                    &mut state.right_y_pos,
-                                    val,
-                                    PadButton::RStickUp,
-                                    family,
-                                );
-                                emit_stick_edge(
-                                    &app,
-                                    &mut state.right_y_neg,
-                                    -val,
-                                    PadButton::RStickDown,
-                                    family,
-                                );
-                            }
-                            _ => {}
+                gilrs::EventType::AxisChanged(axis, val, _) if focused => {
+                    let family = pad_family(&gilrs.gamepad(pad_id));
+                    let state = pad_states.entry(pad_id).or_default();
+                    match axis {
+                        gilrs::Axis::LeftStickX => {
+                            emit_stick_edge(
+                                &app,
+                                &mut state.left_x_pos,
+                                val,
+                                PadButton::Right,
+                                family,
+                            );
+                            emit_stick_edge(
+                                &app,
+                                &mut state.left_x_neg,
+                                -val,
+                                PadButton::Left,
+                                family,
+                            );
                         }
+                        gilrs::Axis::LeftStickY => {
+                            // In gilrs, positive is Up, negative is Down
+                            emit_stick_edge(
+                                &app,
+                                &mut state.left_y_pos,
+                                val,
+                                PadButton::Up,
+                                family,
+                            );
+                            emit_stick_edge(
+                                &app,
+                                &mut state.left_y_neg,
+                                -val,
+                                PadButton::Down,
+                                family,
+                            );
+                        }
+                        gilrs::Axis::RightStickY => {
+                            // Right stick up / down (for fast scrolling)
+                            emit_stick_edge(
+                                &app,
+                                &mut state.right_y_pos,
+                                val,
+                                PadButton::RStickUp,
+                                family,
+                            );
+                            emit_stick_edge(
+                                &app,
+                                &mut state.right_y_neg,
+                                -val,
+                                PadButton::RStickDown,
+                                family,
+                            );
+                        }
+                        _ => {}
                     }
                 }
                 _ => {}

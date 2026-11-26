@@ -3,8 +3,7 @@ use sha2::{Digest, Sha256};
 
 /// Normalise string for meta_key: lowercase, trimmed, whitespace collapsed to single spaces.
 pub fn normalise_text(s: &str) -> String {
-    s.trim()
-        .split_whitespace()
+    s.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase()

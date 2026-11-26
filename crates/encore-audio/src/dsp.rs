@@ -306,6 +306,7 @@ impl Ramp {
     /// Advances by one frame and returns the new value.
     /// Settles exactly on its target when reached.
     #[inline]
+    #[allow(clippy::should_implement_trait)] // Advances one smoothed audio sample, not an Iterator.
     pub fn next(&mut self) -> f32 {
         if self.frames_remaining == 0 {
             self.current = self.target;
@@ -599,7 +600,7 @@ mod tests {
                 prev
             );
             assert!(
-                y <= 0.981 && y >= -0.981,
+                (-0.981..=0.981).contains(&y),
                 "Exceeded ceiling at x={}: y={}",
                 x,
                 y
@@ -663,7 +664,7 @@ mod tests {
                 prev
             );
             assert!(
-                y <= 0.991 && y >= -0.991,
+                (-0.991..=0.991).contains(&y),
                 "Exceeded ceiling at x={}: y={}",
                 x,
                 y

@@ -169,7 +169,7 @@ impl MicTracker {
                     detect_click_onset(samples, sample_rate, chunk_start, out_time, self.noise_rms)
                 {
                     let delay_ms = (onset - out_time).as_secs_f64() * 1000.0;
-                    if delay_ms >= 0.0 && delay_ms <= 500.0 {
+                    if (0.0..=500.0).contains(&delay_ms) {
                         self.heard_delays.insert(click_idx, (delay_ms, peak));
                     }
                 }

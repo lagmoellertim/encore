@@ -187,7 +187,7 @@ pub fn match_word(
     for w in title_tokens {
         if w.norm.starts_with(qw) {
             title_hits.push(token_range(w, 0, qw_len));
-            tier = tier.min(0);
+            tier = 0;
         }
     }
     for w in artist_tokens {
@@ -559,7 +559,7 @@ mod tests {
         assert_eq!(s3.tier, 2);
         assert_eq!(s4.tier, 3);
 
-        let mut list = vec![s4, s3, s2, s1];
+        let mut list = [s4, s3, s2, s1];
         list.sort_by(|a, b| {
             a.tier
                 .cmp(&b.tier)
@@ -577,7 +577,7 @@ mod tests {
         let t1 = match_song_candidate("a", "Dance A", "Artist", 10, &qw).unwrap();
         let t2 = match_song_candidate("b", "Dance B", "Artist", 20, &qw).unwrap();
         let t3 = match_song_candidate("c", "Dance C", "Artist", 10, &qw).unwrap();
-        let mut exact_ties = vec![t1, t2, t3];
+        let mut exact_ties = [t1, t2, t3];
         exact_ties.sort_by(|a, b| {
             a.tier
                 .cmp(&b.tier)
@@ -602,7 +602,7 @@ mod tests {
         assert_eq!(typo2.dist, 1);
         assert_eq!(typo3.dist, 2);
 
-        let mut typo_list = vec![typo3, typo1, typo2];
+        let mut typo_list = [typo3, typo1, typo2];
         typo_list.sort_by(|a, b| {
             a.tier
                 .cmp(&b.tier)

@@ -121,6 +121,7 @@ impl VoiceBus {
     /// Swaps a pre-built slot into the first free entry and starts its 20 ms fade-in.
     /// Returns the slot index and any displaced old `VoiceRing` so the caller can drop it after
     /// releasing `mixer_state`'s lock, or `Err(prepared)` when all eight slots are in use.
+    #[allow(clippy::result_large_err)] // Returns ownership of the pre-built slot without allocating.
     pub fn attach_prepared(
         &mut self,
         prepared: PreparedVoiceSlot,

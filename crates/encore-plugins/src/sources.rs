@@ -99,7 +99,7 @@ impl SourceManager {
             .filter(|p| {
                 p.source.is_some()
                     && matches!(p.state, PluginStatus::Ready | PluginStatus::Running)
-                    && p.readiness.as_ref().map_or(true, |r| r.ready)
+                    && p.readiness.as_ref().is_none_or(|r| r.ready)
             })
             .map(|p| SourceInfo {
                 id: p.id,

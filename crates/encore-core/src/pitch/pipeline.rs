@@ -385,7 +385,7 @@ impl PitchPipeline {
                     true
                 } else {
                     let ms_into_note = mic_local_ms - note.start_ms;
-                    let is_note_onset = ms_into_note >= 0.0 && ms_into_note <= 160.0;
+                    let is_note_onset = (0.0..=160.0).contains(&ms_into_note);
                     let allowed_tol = if is_note_onset && self.config.allow_onset_scoop {
                         self.config.tolerance + 1.0
                     } else {
@@ -433,7 +433,7 @@ impl PitchPipeline {
                     .map(|n| mic_local_ms - n.start_ms)
                     .unwrap_or(-1.0);
                 let is_note_onset_window =
-                    active_note.is_some() && ms_into_note >= -40.0 && ms_into_note <= 200.0;
+                    active_note.is_some() && (-40.0..=200.0).contains(&ms_into_note);
 
                 let same_direction = frame_delta < 0.4
                     || ((display_pitch - prev_disp).is_sign_positive()

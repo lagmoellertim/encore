@@ -56,12 +56,11 @@ pub async fn sing_session_start(
     *state.sing_session.lock() = Some(session);
 
     let session_arc = Arc::clone(&state.sing_session);
-    let cb: Arc<dyn Fn(u32, &encore_core::PitchResult) + Send + Sync> =
-        Arc::new(move |mic_num, pitch| {
-            if let Some(ref mut session) = *session_arc.lock() {
-                session.process_mic_pitch(mic_num, pitch);
-            }
-        });
+    let cb: crate::mics::PitchCallback = Arc::new(move |mic_num, pitch| {
+        if let Some(ref mut session) = *session_arc.lock() {
+            session.process_mic_pitch(mic_num, pitch);
+        }
+    });
     state.mic_registry.set_pitch_callback(Some(cb));
 
     Ok(timeline)

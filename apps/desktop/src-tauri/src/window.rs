@@ -13,7 +13,7 @@ pub fn is_headless() -> bool {
 
 /// macOS activates the app at launch unless told not to. Windows and Linux don't activate an app
 /// whose window is never shown, so they need nothing here.
-#[allow(unused_variables)]
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))] // Headless activation options apply only on macOS.
 pub fn configure_builder(builder: Builder<Wry>, headless: bool) -> Builder<Wry> {
     #[cfg(target_os = "macos")]
     let builder = builder.activate_ignoring_other_apps(!headless);
@@ -21,7 +21,7 @@ pub fn configure_builder(builder: Builder<Wry>, headless: bool) -> Builder<Wry> 
 }
 
 /// Headless on macOS: no Dock icon and no menu bar takeover.
-#[allow(unused_variables)]
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))] // Headless activation options apply only on macOS.
 pub fn configure_app(app: &mut App<Wry>, headless: bool) {
     #[cfg(target_os = "macos")]
     if headless {

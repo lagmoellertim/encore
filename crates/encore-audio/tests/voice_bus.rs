@@ -45,7 +45,7 @@ fn fed_block(engine: &AudioEngine, ring: &VoiceRing, mic: &mut Mic) -> Vec<f32> 
 }
 
 fn left(samples: &[f32]) -> Vec<f32> {
-    samples.chunks_exact(2).map(|f| f[0]).collect()
+    samples.as_chunks::<2>().0.iter().map(|f| f[0]).collect()
 }
 
 #[test]

@@ -86,7 +86,7 @@ pub fn inspect_zip(zip_path: &Path, cache_root: &Path) -> Result<ZipInfo, Instal
                         let file_name = format!(
                             "{}-{}.{}",
                             manifest.plugin.id,
-                            compute_sha256(&bytes)[..8].to_string(),
+                            &compute_sha256(&bytes)[..8],
                             ext
                         );
                         let dest = zips_dir.join(file_name);

@@ -13,6 +13,7 @@ use std::sync::Arc;
 /// would also slow the mic, pitch and output threads. There the thread's QoS class is lowered.
 #[cfg(target_os = "macos")]
 pub fn set_low_thread_priority() {
+    // SAFETY: `pthread_set_qos_class_self_np` operates only on the calling thread with valid QoS constants.
     unsafe {
         libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_UTILITY, 0);
     }
@@ -20,6 +21,7 @@ pub fn set_low_thread_priority() {
 
 #[cfg(all(unix, not(target_os = "macos")))]
 pub fn set_low_thread_priority() {
+    // SAFETY: `setpriority(PRIO_PROCESS, 0, 10)` targets the calling thread on Linux with a valid nice value.
     unsafe {
         // On Linux the nice value is per thread (10 out of -20..=19).
         libc::setpriority(libc::PRIO_PROCESS, 0, 10);

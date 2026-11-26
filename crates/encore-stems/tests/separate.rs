@@ -137,13 +137,13 @@ fn fake_model_separates_30s_wav_streams_in_order_and_sums_to_mix() {
     assert_eq!(sep.vocals, streamed_vocals);
     assert_eq!(sep.instrumental, streamed_inst);
 
-    for c in 0..2 {
+    for (c, mix_ch) in decoded_mix.iter().enumerate() {
         let sum: Vec<f32> = sep.vocals[c]
             .iter()
             .zip(&sep.instrumental[c])
             .map(|(v, i)| v + i)
             .collect();
-        let residual = null_db(&decoded_mix[c], &sum);
+        let residual = null_db(mix_ch, &sum);
         assert!(
             residual < -120.0,
             "channel {c} vocals + instrumental null residual {residual:.2} dB >= -120 dB"
@@ -264,13 +264,13 @@ fn separate_10s_with_scnet_and_encode_playable_ogg() {
     .expect("SCNet CPU separation succeeded");
 
     assert_eq!(expected_start, frames);
-    for c in 0..2 {
+    for (c, mix_ch) in decoded_mix.iter().enumerate() {
         let sum: Vec<f32> = sep.vocals[c]
             .iter()
             .zip(&sep.instrumental[c])
             .map(|(v, i)| v + i)
             .collect();
-        let residual = null_db(&decoded_mix[c], &sum);
+        let residual = null_db(mix_ch, &sum);
         assert!(
             residual < -120.0,
             "SCNet channel {c} vocals + instrumental residual {residual:.2} dB >= -120 dB"

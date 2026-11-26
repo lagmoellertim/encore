@@ -41,16 +41,16 @@ pub fn decode_song_bytes(bytes: &[u8]) -> String {
 }
 
 fn parse_note_line_parts(remainder: &str) -> Option<(&str, &str, &str, &str)> {
-    let s = remainder.trim_start_matches(|c| c == ' ' || c == '\t');
-    let end1 = s.find(|c| c == ' ' || c == '\t')?;
+    let s = remainder.trim_start_matches([' ', '\t']);
+    let end1 = s.find([' ', '\t'])?;
     let start_str = &s[..end1];
-    let rest1 = s[end1..].trim_start_matches(|c| c == ' ' || c == '\t');
+    let rest1 = s[end1..].trim_start_matches([' ', '\t']);
 
-    let end2 = rest1.find(|c| c == ' ' || c == '\t')?;
+    let end2 = rest1.find([' ', '\t'])?;
     let len_str = &rest1[..end2];
-    let rest2 = rest1[end2..].trim_start_matches(|c| c == ' ' || c == '\t');
+    let rest2 = rest1[end2..].trim_start_matches([' ', '\t']);
 
-    let end3 = rest2.find(|c| c == ' ' || c == '\t').unwrap_or(rest2.len());
+    let end3 = rest2.find([' ', '\t']).unwrap_or(rest2.len());
     let pitch_str = &rest2[..end3];
 
     // The separator between pitch and lyric is the single whitespace char right after pitch.
@@ -110,7 +110,7 @@ pub fn parse_from_str(content: &str) -> Result<(Song, Vec<String>), ParseError> 
         // Strip only carriage returns and newlines - DO NOT strip trailing spaces from note lines,
         // as UltraStar encodes word boundaries via trailing spaces on notes!
         let line_no_crlf = original_line.trim_end_matches(&['\r', '\n'][..]);
-        let line = line_no_crlf.trim_start_matches(|c| c == ' ' || c == '\t');
+        let line = line_no_crlf.trim_start_matches([' ', '\t']);
 
         if line.is_empty() {
             continue;

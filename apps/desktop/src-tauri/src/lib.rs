@@ -127,7 +127,8 @@ pub fn run() {
 
     let models_dir = data_dir.join("models");
     let stems_cache_dir = cache_dir.join("stems");
-    #[allow(unused_mut)]
+    #[cfg_attr(not(feature = "fake-model"), allow(unused_mut))]
+    // Mutated when the fake-model feature is enabled.
     let mut stems_catalog =
         encore_stems::Catalog::embedded().expect("embedded stems catalog must parse");
     #[cfg(feature = "fake-model")]

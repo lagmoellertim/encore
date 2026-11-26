@@ -102,7 +102,7 @@ fn decode_bytes_lossy(bytes: &[u8]) -> String {
 
 fn parse_line_metadata(content: &[u8]) -> (Option<(String, String)>, bool) {
     let text = decode_bytes_lossy(content);
-    let trimmed_start = text.trim_start_matches(|c| c == ' ' || c == '\t');
+    let trimmed_start = text.trim_start_matches([' ', '\t']);
 
     if trimmed_start.is_empty() {
         return (None, false);
@@ -128,13 +128,10 @@ fn parse_line_metadata(content: &[u8]) -> (Option<(String, String)>, bool) {
         return (None, true);
     }
 
-    if let Some(first_char) = trimmed_start.chars().next() {
-        match first_char {
-            ':' | '*' | 'F' | 'f' | 'R' | 'r' | 'G' | 'g' | '-' | 'E' | 'e' => {
-                return (None, true);
-            }
-            _ => {}
-        }
+    if let Some(':' | '*' | 'F' | 'f' | 'R' | 'r' | 'G' | 'g' | '-' | 'E' | 'e') =
+        trimmed_start.chars().next()
+    {
+        return (None, true);
     }
 
     (None, false)
@@ -766,8 +763,7 @@ mod tests {
 
         // Simulate write failure halfway
         let fault = || -> std::io::Result<()> {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::Other,
+            Err(std::io::Error::other(
                 "simulated failure halfway through write",
             ))
         };

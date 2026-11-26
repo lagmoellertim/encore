@@ -340,6 +340,12 @@ impl SfxState {
     }
 }
 
+impl Default for SfxState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 pub fn generate_calibration_click(sample_rate: u32, volume: f32) -> Vec<f32> {
     let num_frames = (sample_rate as f32 * 0.020).round() as usize; // 20 ms
     let attack_frames = (sample_rate as f32 * 0.001).max(1.0) as usize; // 1 ms attack
@@ -388,6 +394,12 @@ impl CalibrationClickState {
     pub fn cancel(&mut self) {
         self.active_voice = None;
         self.pending_requests.clear();
+    }
+}
+
+impl Default for CalibrationClickState {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -637,7 +649,7 @@ impl PreviewSlot {
             let prime_v = if v_slice.len() >= prime_samples {
                 &v_slice[..prime_samples]
             } else {
-                &v_slice[..]
+                v_slice
             };
             let rem_v = if v_slice.len() > prime_samples {
                 v_slice[prime_samples..].to_vec()
@@ -1096,7 +1108,7 @@ impl PreviewState {
         let rem_5ms = rem_5ms.max(1);
         if self.crossfade.len() >= 3 {
             if let Some(oldest) = self.crossfade.first_mut() {
-                if oldest.fade_out_remaining.map_or(true, |r| r > rem_5ms) {
+                if oldest.fade_out_remaining.is_none_or(|r| r > rem_5ms) {
                     oldest.quick_fade_out(5.0, out_sample_rate);
                 }
             }
@@ -1231,6 +1243,12 @@ impl PreviewState {
         let mut buf = [0.0f32; 2];
         self.render_block(out_sample_rate, &mut buf);
         (buf[0], buf[1])
+    }
+}
+
+impl Default for PreviewState {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -1764,6 +1782,12 @@ impl MusicMixerState {
     }
 }
 
+impl Default for MusicMixerState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 pub struct MixerState {
     pub music: MusicMixerState,
     pub voice: VoiceBus,
@@ -1850,6 +1874,12 @@ impl MixerState {
                 true
             }
         });
+    }
+}
+
+impl Default for MixerState {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -2021,6 +2051,9 @@ pub fn write_wav_stereo(path: &Path, samples: &[f32], sr: u32) -> Result<()> {
     Ok(())
 }
 
+type InputDeviceListener = Box<dyn Fn(Vec<AudioDeviceInfo>) + Send + Sync + 'static>;
+type OutputStateListener = Box<dyn Fn(AudioOutputStatus) + Send + Sync + 'static>;
+
 pub struct EngineInner {
     pub running: AtomicBool,
     pub output_sample_rate: AtomicU32,
@@ -2054,13 +2087,11 @@ pub struct EngineInner {
     pub calibration_click_state: parking_lot::Mutex<CalibrationClickState>,
     pub ui_sounds: parking_lot::RwLock<UiSoundBuffers>,
     pub app_data_dir: Option<PathBuf>,
-    pub input_device_listener:
-        parking_lot::Mutex<Option<Box<dyn Fn(Vec<AudioDeviceInfo>) + Send + Sync + 'static>>>,
+    pub input_device_listener: parking_lot::Mutex<Option<InputDeviceListener>>,
     pub output_loss_simulated: AtomicBool,
     pub output_lost: AtomicBool,
     pub output_needs_fade_in: AtomicBool,
-    pub output_state_listener:
-        parking_lot::Mutex<Option<Box<dyn Fn(AudioOutputStatus) + Send + Sync + 'static>>>,
+    pub output_state_listener: parking_lot::Mutex<Option<OutputStateListener>>,
     pub worker_wake: parking_lot::Condvar,
     pub worker_wake_mutex: parking_lot::Mutex<()>,
     /// RMS of the latest output block after the limiter, read by the mics' near-voice check.
@@ -2344,7 +2375,7 @@ impl EngineInner {
                     } else {
                         // Session switched: check if key change or song switch
                         let is_key_change =
-                            mixer.music.current_session.as_ref().map_or(false, |curr| {
+                            mixer.music.current_session.as_ref().is_some_and(|curr| {
                                 Arc::ptr_eq(&curr.read_pos, &incoming.read_pos)
                             });
                         if is_key_change {
@@ -2352,7 +2383,7 @@ impl EngineInner {
                                 .music
                                 .current_session
                                 .as_ref()
-                                .map_or(true, |curr| !curr.is_playing.load(Ordering::Relaxed))
+                                .is_none_or(|curr| !curr.is_playing.load(Ordering::Relaxed))
                                 || mixer.music.is_silent();
 
                             if is_paused {

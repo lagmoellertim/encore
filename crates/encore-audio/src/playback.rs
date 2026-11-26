@@ -215,9 +215,9 @@ impl LiveStems {
     pub fn fallback_from_planar_mix(mix: &[Vec<f32>; 2], sample_rate: u32) -> StreamingAudio {
         let total_frames = mix[0].len();
         let mut full_interleaved = Vec::with_capacity(total_frames * 2);
-        for i in 0..total_frames {
-            full_interleaved.push(mix[0][i]);
-            full_interleaved.push(mix[1][i]);
+        for (&l, &r) in mix[0].iter().zip(&mix[1]) {
+            full_interleaved.push(l);
+            full_interleaved.push(r);
         }
         StreamingAudio {
             sample_rate,
@@ -470,14 +470,7 @@ pub fn append_samples(store: &parking_lot::RwLock<Vec<f32>>, data: &[f32]) -> us
         let mut lock = store.write();
         let cur_len = lock.len();
         if lock.capacity().saturating_sub(cur_len) >= data.len() {
-            unsafe {
-                lock.set_len(cur_len + data.len());
-                std::ptr::copy_nonoverlapping(
-                    data.as_ptr(),
-                    lock.as_mut_ptr().add(cur_len),
-                    data.len(),
-                );
-            }
+            lock.extend_from_slice(data);
             let frames = (cur_len + data.len()) / 2;
             drop(lock);
             return frames;
@@ -496,16 +489,9 @@ pub fn append_samples(store: &parking_lot::RwLock<Vec<f32>>, data: &[f32]) -> us
             hook(store, AppendPhase::Copy);
         }
         let copy_len = r.len().min(cur_len);
-        unsafe {
-            new_vec.set_len(copy_len);
-            std::ptr::copy_nonoverlapping(r.as_ptr(), new_vec.as_mut_ptr(), copy_len);
-        }
+        new_vec.extend_from_slice(&r[..copy_len]);
     }
-    unsafe {
-        let old_len = new_vec.len();
-        new_vec.set_len(old_len + data.len());
-        std::ptr::copy_nonoverlapping(data.as_ptr(), new_vec.as_mut_ptr().add(old_len), data.len());
-    }
+    new_vec.extend_from_slice(data);
 
     let mut lock = store.write();
     #[cfg(test)]
@@ -586,14 +572,14 @@ pub fn try_decode_wav(bytes: &[u8]) -> Option<(u32, Vec<f32>)> {
         let count = data_len / 2;
         if channels == 1 {
             samples.reserve_exact(count * 2);
-            for chunk in raw_data[..count * 2].chunks_exact(2) {
+            for chunk in raw_data[..count * 2].as_chunks::<2>().0 {
                 let s = i16::from_le_bytes([chunk[0], chunk[1]]) as f32 / 32768.0;
                 samples.push(s);
                 samples.push(s);
             }
         } else if channels == 2 {
             samples.reserve_exact(count);
-            for chunk in raw_data[..count * 2].chunks_exact(2) {
+            for chunk in raw_data[..count * 2].as_chunks::<2>().0 {
                 samples.push(i16::from_le_bytes([chunk[0], chunk[1]]) as f32 / 32768.0);
             }
         } else {
@@ -613,14 +599,14 @@ pub fn try_decode_wav(bytes: &[u8]) -> Option<(u32, Vec<f32>)> {
         let count = data_len / 4;
         if channels == 1 {
             samples.reserve_exact(count * 2);
-            for chunk in raw_data[..count * 4].chunks_exact(4) {
+            for chunk in raw_data[..count * 4].as_chunks::<4>().0 {
                 let s = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
                 samples.push(s);
                 samples.push(s);
             }
         } else if channels == 2 {
             samples.reserve_exact(count);
-            for chunk in raw_data[..count * 4].chunks_exact(4) {
+            for chunk in raw_data[..count * 4].as_chunks::<4>().0 {
                 samples.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
             }
         } else {
@@ -1422,7 +1408,7 @@ impl RawSongAudio {
     /// The audio a stream already holds, once it is fully decoded and untransposed.
     pub fn from_streams(backing: &StreamingAudio, vocals: Option<&StreamingAudio>) -> Option<Self> {
         let done = |s: &StreamingAudio| s.is_finished.load(Ordering::Acquire);
-        if !done(backing) || !vocals.map_or(true, done) {
+        if !done(backing) || !vocals.is_none_or(done) {
             return None;
         }
         Some(Self {
@@ -1750,6 +1736,8 @@ impl MediaPlaybackManager {
         videogap_ms: Option<f64>,
         initial_vocal_volume: f32,
         start_ms: f64,
+        #[allow(clippy::too_many_arguments)]
+        // Combines audio, video, seek, and pitch-shift parameters.
         pitch_shift_semitones: Option<i32>,
     ) -> Result<Self> {
         let params = MediaPlaybackParams {
@@ -1818,6 +1806,7 @@ impl MediaPlaybackManager {
         })
     }
 
+    #[allow(clippy::too_many_arguments)] // Combines audio, video, seek, and pitch-shift parameters.
     pub async fn start_full(
         engine: Arc<crate::engine::AudioEngine>,
         backing_path: String,

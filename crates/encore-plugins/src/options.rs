@@ -167,7 +167,7 @@ pub fn prepare_options_for_save(
                     Some(v) => v,
                     None => {
                         let def = default_value_for_spec(spec);
-                        if spec.required && def.as_str().map_or(true, |s| s.is_empty()) {
+                        if spec.required && def.as_str().is_none_or(|s| s.is_empty()) {
                             return Err(OptionsError::new(key, format!("Fill in {}", label)));
                         }
                         to_save.insert(key.clone(), def);

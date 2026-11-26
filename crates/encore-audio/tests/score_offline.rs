@@ -21,8 +21,8 @@ fn generate_synthetic_score_audio(sample_rate: u32) -> Vec<f32> {
     let n1_end = (1.5 * sample_rate as f32) as usize;
     let freq1 = midi_to_freq(61.6);
     let mut phase = 0.0f32;
-    for i in n1_start..n1_end {
-        samples[i] = (phase * 2.0 * PI).sin() * 0.75;
+    for sample in &mut samples[n1_start..n1_end] {
+        *sample = (phase * 2.0 * PI).sin() * 0.75;
         phase = (phase + freq1 / sample_rate as f32).fract();
     }
 
@@ -37,14 +37,14 @@ fn generate_synthetic_score_audio(sample_rate: u32) -> Vec<f32> {
 
     let freq2_scoop = midi_to_freq(65.4);
     phase = 0.0f32;
-    for i in n2_start..n2_scoop_end {
-        samples[i] = (phase * 2.0 * PI).sin() * 0.75;
+    for sample in &mut samples[n2_start..n2_scoop_end] {
+        *sample = (phase * 2.0 * PI).sin() * 0.75;
         phase = (phase + freq2_scoop / sample_rate as f32).fract();
     }
 
     let freq2_exact = midi_to_freq(64.0);
-    for i in n2_scoop_end..n2_end {
-        samples[i] = (phase * 2.0 * PI).sin() * 0.75;
+    for sample in &mut samples[n2_scoop_end..n2_end] {
+        *sample = (phase * 2.0 * PI).sin() * 0.75;
         phase = (phase + freq2_exact / sample_rate as f32).fract();
     }
 
@@ -186,7 +186,7 @@ fn test_offline_score_difficulty_spread() {
 
     // 2. Normal catches onset scoop of Note 1 (160ms) and all of Note 2 -> ~2400 points
     assert!(
-        normal_score >= 2000 && normal_score <= 3000,
+        (2000..=3000).contains(&normal_score),
         "Normal score should be around 2000-3000 (regular onset scoop + golden note), got {}",
         normal_score
     );
@@ -197,7 +197,7 @@ fn test_offline_score_difficulty_spread() {
 
     // 3. Hard rejects regular note completely (0.0 tol + 1.0 scoop < 2.0 error) and only earns golden note (~1000)
     assert!(
-        hard_score >= 800 && hard_score <= 1200,
+        (800..=1200).contains(&hard_score),
         "Hard score should be around golden note points (~1000), got {}",
         hard_score
     );

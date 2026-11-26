@@ -793,14 +793,12 @@ impl PluginProcess {
                 match init_res {
                     Ok(res) if res.api == crate::manifest::SUPPORTED_API_VERSION => {
                         // Successfully initialized
-                        let r = res
-                            .readiness
-                            .unwrap_or_else(|| crate::protocol::PluginReadiness {
-                                ready: true,
-                                message: None,
-                                progress: None,
-                                action: None,
-                            });
+                        let r = res.readiness.unwrap_or(crate::protocol::PluginReadiness {
+                            ready: true,
+                            message: None,
+                            progress: None,
+                            action: None,
+                        });
                         let mut inner = self.inner.lock().unwrap();
                         inner.readiness = Some(r);
                         drop(inner);

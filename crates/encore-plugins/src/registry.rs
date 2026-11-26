@@ -174,6 +174,7 @@ impl PluginRegistry {
         candidates.sort_by(|a, b| a.0.cmp(&b.0));
 
         // 2. Parse manifests and detect invalid manifests
+        #[allow(clippy::large_enum_variant)] // Short-lived local enum over a single folder scan.
         enum ParsedFolder {
             Valid(Manifest, PathBuf),
             Invalid {

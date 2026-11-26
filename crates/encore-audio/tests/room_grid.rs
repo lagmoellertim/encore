@@ -5,6 +5,7 @@
 //! - Delay: 5 ms, 15 ms, 40 ms
 //! - Tail: 50 ms, 150 ms, 400 ms
 //! - Drift: 0 ppm, -300 ppm, +300 ppm
+//!
 //! Checks the scoring (bleed doesn't score, singing does) and, with the voice send fed back, that
 //! every sample stays finite. Failures name the room. No howl checks since the howl protection was
 //! Howl-detection assertions are currently removed; future work will bring them back.
@@ -263,8 +264,8 @@ fn simulate_room(
             }
         }
 
-        for i in 0..mic_chunk {
-            let voice_send = protect.process_sample(mic_in[i], is_plus_6db);
+        for (i, &sample) in mic_in[..mic_chunk].iter().enumerate() {
+            let voice_send = protect.process_sample(sample, is_plus_6db);
             let speaker_voice = soft_clip(voice_send * voice_gain);
             let abs_send = speaker_voice.abs();
             if abs_send > max_level_30s {
@@ -279,12 +280,12 @@ fn simulate_room(
         mic_cursor = (mic_cursor + mic_chunk) % fixture_samples.len();
     }
 
-    if is_plus_6db {
-        if !max_level_30s.is_finite() || max_level_30s >= 50.0 || max_level_final_10s >= 20.0 {
-            return Err(format!(
+    if is_plus_6db
+        && (!max_level_30s.is_finite() || max_level_30s >= 50.0 || max_level_final_10s >= 20.0)
+    {
+        return Err(format!(
                 "Room failed (sustained howl or unbounded): coupling={coupling_db}dB, delay={delay_ms}ms, tail={tail_ms}ms, drift={drift_ppm}ppm: max_30s={max_level_30s}, max_final_10s={max_level_final_10s}"
             ));
-        }
     }
 
     Ok(())
@@ -384,6 +385,7 @@ struct LoopRun {
 /// backing track plays at 0.5; the singers' voice is the sung fixture (shifted by half its length so
 /// it is not the backing) when `sing` is set, until `SINGER_STOPS_S`. With nobody singing the mic's
 /// pitch hops are scored against the chart.
+#[allow(clippy::too_many_arguments)] // Test helper parameterizing room simulation conditions.
 fn run_loop(
     config: &RoomConfig,
     sr: u32,
@@ -484,7 +486,7 @@ fn run_loop(
     }
 
     Ok(LoopRun {
-        notes_hit: calculator.get_stats().notes_hit as u32,
+        notes_hit: calculator.get_stats().notes_hit,
     })
 }
 

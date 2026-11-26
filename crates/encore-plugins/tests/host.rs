@@ -336,7 +336,7 @@ default = ""
     );
 
     // Drain startup change notifications
-    while let Ok(_) = changes.try_recv() {}
+    while changes.try_recv().is_ok() {}
 
     // Now call the scripted "readiness" method on echo plugin
     host.request("test-readiness", "readiness", json!({}), None)

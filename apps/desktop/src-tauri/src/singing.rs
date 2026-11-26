@@ -104,7 +104,7 @@ fn transpose_song(mut song: Song, key_shift: i32) -> Song {
 
 pub struct SingSession {
     song_id: String,
-    #[allow(dead_code)]
+    #[allow(dead_code)] // Retained alongside transposed_song for mid-session re-transposition.
     original_song: Song,
     transposed_song: Song,
     key_shift: i32,

@@ -493,12 +493,7 @@ fn find_jpeg_marker(data: &[u8], marker: u8) -> Option<usize> {
     if data.len() < 2 {
         return None;
     }
-    for i in 0..data.len() - 1 {
-        if data[i] == 0xFF && data[i + 1] == marker {
-            return Some(i);
-        }
-    }
-    None
+    (0..data.len() - 1).find(|&i| data[i] == 0xFF && data[i + 1] == marker)
 }
 
 #[cfg(test)]

@@ -424,7 +424,7 @@ fn stall_holds_playhead_and_resumes() {
     tape.render_ms(400.0);
     let held_pos = session.get_position_ms();
     assert!(
-        held_pos < 300.0 && held_pos >= 280.0,
+        (280.0..300.0).contains(&held_pos),
         "stalled within margin: {held_pos}"
     );
     tape.render_ms(100.0);

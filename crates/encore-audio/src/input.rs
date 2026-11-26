@@ -422,6 +422,7 @@ impl MicProcessor {
         )
     }
 
+    #[allow(clippy::too_many_arguments)] // Internal constructor forwarding options and sample tap.
     pub fn with_options_and_tap(
         sample_rate: u32,
         channels: usize,
@@ -445,6 +446,7 @@ impl MicProcessor {
         )
     }
 
+    #[allow(clippy::too_many_arguments)] // Internal constructor forwarding options, tap, and voice ring.
     pub fn with_voice_send(
         sample_rate: u32,
         channels: usize,
@@ -994,6 +996,7 @@ fn feed_fake_mic(
     processor.process_block(chunk);
 }
 
+#[allow(clippy::too_many_arguments)] // Internal fake-mic stream builder.
 fn start_fake_mic_stream_internal(
     path: &str,
     channel: Option<u32>,
@@ -1165,6 +1168,7 @@ fn start_fake_mic_stream_internal(
     })
 }
 
+#[allow(clippy::too_many_arguments)] // Internal replay-mic stream builder.
 fn start_fake_replay_stream_internal(
     path: &str,
     channel: Option<u32>,
@@ -1223,7 +1227,7 @@ fn start_fake_replay_stream_internal(
 
         while running_clone.load(Ordering::Relaxed) {
             while let Ok(msg) = replay_rx.try_recv() {
-                if max_clicks.map_or(true, |max| (msg.click_index as u32) < max) {
+                if max_clicks.is_none_or(|max| (msg.click_index as u32) < max) {
                     let replay_at =
                         msg.output_time + std::time::Duration::from_secs_f64(delay_ms / 1000.0);
                     scheduled_clicks.push_back(replay_at);
@@ -1281,6 +1285,7 @@ fn start_fake_replay_stream_internal(
     })
 }
 
+#[allow(clippy::too_many_arguments)] // Internal CPAL input stream builder.
 fn start_cpal_input_stream_internal(
     device: cpal::Device,
     channel: Option<u32>,
@@ -1372,7 +1377,7 @@ fn start_cpal_input_stream_internal(
             let work_tx_cb = work_tx.clone();
             let stream_config = StreamConfig {
                 buffer_size: size,
-                ..config.clone()
+                ..config
             };
             let thread_running = running_clone.clone();
             let lat_atomic = Arc::clone(&input_latency_clone);

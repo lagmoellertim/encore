@@ -2,85 +2,61 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum ConfirmButton {
+    #[default]
     Auto,
     Bottom,
     Right,
 }
 
-impl Default for ConfirmButton {
-    fn default() -> Self {
-        Self::Auto
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum LaneMode {
+    #[default]
     Part,
     Mic,
 }
 
-impl Default for LaneMode {
-    fn default() -> Self {
-        Self::Part
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum WindowMode {
+    #[default]
     Windowed,
     Fullscreen,
 }
 
-impl Default for WindowMode {
-    fn default() -> Self {
-        Self::Windowed
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
+#[derive(Default)]
 pub enum StemsMode {
     Off,
+    #[default]
     PickedAndNew,
     All,
 }
 
-impl Default for StemsMode {
-    fn default() -> Self {
-        Self::PickedAndNew
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
+#[derive(Default)]
 pub enum StemsRunOn {
+    #[default]
     Best,
     Processor,
     GraphicsCard,
     AiAccelerator,
 }
 
-impl Default for StemsRunOn {
-    fn default() -> Self {
-        Self::Best
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
+#[derive(Default)]
 pub enum StemsSpeed {
     Slow,
+    #[default]
     Balanced,
     Fast,
-}
-
-impl Default for StemsSpeed {
-    fn default() -> Self {
-        Self::Balanced
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, tauri_specta::Event)]

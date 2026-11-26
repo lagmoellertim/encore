@@ -89,6 +89,7 @@ pub struct RuntimeFlags {
 
 #[tauri::command]
 #[specta::specta]
+#[allow(clippy::too_many_arguments)] // Tauri IPC command parameters.
 pub async fn start_media_playback_inner(
     app: &AppHandle,
     state: &AppState,
@@ -178,6 +179,7 @@ pub async fn start_media_playback_inner(
 
 #[tauri::command]
 #[specta::specta]
+#[allow(clippy::too_many_arguments)] // Tauri IPC command parameters.
 pub async fn start_media_playback(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -607,7 +609,7 @@ mod tests {
         dir
     }
 
-    fn s(dir: &PathBuf, f: &str) -> String {
+    fn s(dir: &std::path::Path, f: &str) -> String {
         dir.join(f).to_string_lossy().to_string()
     }
 

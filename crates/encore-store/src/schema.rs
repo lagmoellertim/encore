@@ -18,6 +18,7 @@ impl SongStatus {
         }
     }
 
+    #[allow(clippy::should_implement_trait)] // Returns Option<Self> for nullable DB column mapping.
     pub fn from_str(s: &str) -> Option<Self> {
         match s {
             "ok" => Some(Self::Ok),

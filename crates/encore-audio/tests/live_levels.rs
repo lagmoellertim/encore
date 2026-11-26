@@ -148,15 +148,6 @@ fn switching_between_mix_and_stems_does_not_change_the_level() {
             at = start;
         }
     }
-    let mut worst = 0.0f32;
-    let mut at = 0;
-    for start in (SR as usize / 2..SR as usize * 5 - win).step_by(win / 2) {
-        let d = db(rms(&out, start, win), steady).abs();
-        if d > worst {
-            worst = d;
-            at = start;
-        }
-    }
     for k in 0..24 {
         let st = SR as usize * 2 - 2205 + k * 4410;
         eprintln!(

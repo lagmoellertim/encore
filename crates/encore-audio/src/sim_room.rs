@@ -240,7 +240,9 @@ pub fn load_ir(path: &str, sample_rate: u32) -> anyhow::Result<Vec<f32>> {
         // resample_linear works on interleaved stereo frames, so feed it as stereo pairs.
         let stereo: Vec<f32> = mono.iter().flat_map(|&s| [s, s]).collect();
         crate::engine::resample_linear(&stereo, sr, sample_rate)
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|f| f[0])
             .collect()
     };

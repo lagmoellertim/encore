@@ -149,8 +149,7 @@ impl PitchDetector {
         let mut cur_max_val = 0.0f32;
         let mut cur_max_tau = 0;
 
-        for tau in min_tau..=max_tau {
-            let val = nsdf[tau];
+        for (tau, &val) in nsdf.iter().enumerate().take(max_tau + 1).skip(min_tau) {
             if val > 0.0 {
                 if !in_positive {
                     in_positive = true;

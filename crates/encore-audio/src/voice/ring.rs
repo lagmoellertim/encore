@@ -221,7 +221,7 @@ impl DriftResampler {
         while self.prime_left > 0 && self.fetch(ring) {}
 
         let rate = self.ratio();
-        for frame in out.chunks_exact_mut(2) {
+        for frame in out.as_chunks_mut::<2>().0 {
             while self.pos >= 1.0 {
                 self.pos -= 1.0;
                 self.fetch(ring);
@@ -234,8 +234,8 @@ impl DriftResampler {
             }
             let fade = self.crossfade.next();
             if fade < 1.0 {
-                for c in 0..2 {
-                    x[c] = self.held[c] + (x[c] - self.held[c]) * fade;
+                for (dst, &held) in x.iter_mut().zip(&self.held) {
+                    *dst = held + (*dst - held) * fade;
                 }
             }
             self.held = x;
@@ -396,7 +396,7 @@ mod tests {
         for _ in 0..(5 * SR as usize / BLOCK) {
             mic.feed(&ring, BLOCK);
             rs.pull(&ring, &mut out);
-            left.extend(out.chunks_exact(2).map(|f| f[0]));
+            left.extend(out.as_chunks::<2>().0.iter().map(|f| f[0]));
         }
         // Largest step a 1 kHz, 0.5-amplitude sine makes at this output rate, with the correction's
         // full range allowed on top of the mic's drift.
@@ -482,7 +482,7 @@ mod tests {
         let mut left = Vec::new();
         for _ in 0..24 {
             rs.pull(&ring, &mut out);
-            left.extend(out.chunks_exact(2).map(|f| f[0]));
+            left.extend(out.as_chunks::<2>().0.iter().map(|f| f[0]));
             push_tone(&ring, BLOCK, &mut next);
         }
         // Without the crossfade the seam is a jump of about 0.9 (tone(1023) to tone(2048)). With it,

@@ -33,7 +33,7 @@ fn generate_synthesized_fixture(path: &Path) -> anyhow::Result<()> {
     let c4_samples = (sample_rate as f32 * 1.0) as usize;
     for i in 0..c4_samples {
         let t = i as f32 / sample_rate as f32;
-        samples.push(0.25 * (2.0 * PI * 261.625565 * t).sin());
+        samples.push(0.25 * (2.0 * PI * 261.625_58 * t).sin());
     }
 
     // 4. Slow glide over two octaves: C3 (130.8128 Hz) to C5 (523.2511 Hz) for 2.0 s

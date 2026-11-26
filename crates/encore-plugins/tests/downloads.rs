@@ -166,7 +166,7 @@ async fn test_ac1_five_fake_songs_queue_concurrency_and_steps() {
     manager.on_downloads_changed(move |jobs| {
         let mut map = obs_clone.lock().unwrap();
         for j in jobs {
-            let entry = map.entry(j.id.clone()).or_insert_with(Vec::new);
+            let entry = map.entry(j.id.clone()).or_default();
             if entry.last() != Some(&j.step) {
                 entry.push(j.step.clone());
             }
@@ -221,21 +221,23 @@ async fn test_ac1_five_fake_songs_queue_concurrency_and_steps() {
 
     // Verify observed steps for all 5 jobs:
     // "each job's steps are Waiting, the fake source's steps, Checking, Adding to library"
-    let steps_map = observed_steps.lock().unwrap();
-    for id in &job_ids {
-        let steps = steps_map.get(id).expect("job must have recorded steps");
-        assert!(
-            steps.contains(&"Waiting".to_string()),
-            "Must have had Waiting step: {steps:?}"
-        );
-        assert!(
-            steps.contains(&"Checking".to_string()),
-            "Must have had Checking step: {steps:?}"
-        );
-        assert!(
-            steps.contains(&"Adding to library".to_string()),
-            "Must have had Adding to library step: {steps:?}"
-        );
+    {
+        let steps_map = observed_steps.lock().unwrap();
+        for id in &job_ids {
+            let steps = steps_map.get(id).expect("job must have recorded steps");
+            assert!(
+                steps.contains(&"Waiting".to_string()),
+                "Must have had Waiting step: {steps:?}"
+            );
+            assert!(
+                steps.contains(&"Checking".to_string()),
+                "Must have had Checking step: {steps:?}"
+            );
+            assert!(
+                steps.contains(&"Adding to library".to_string()),
+                "Must have had Adding to library step: {steps:?}"
+            );
+        }
     }
 
     let _ = host.stop_all().await;

@@ -86,22 +86,12 @@ impl Line {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, Default)]
 pub struct SongPart {
     pub name: String,
     #[serde(default)]
     pub is_name_from_file: bool,
     pub lines: Vec<Line>,
-}
-
-impl Default for SongPart {
-    fn default() -> Self {
-        Self {
-            name: String::new(),
-            is_name_from_file: false,
-            lines: Vec::new(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]

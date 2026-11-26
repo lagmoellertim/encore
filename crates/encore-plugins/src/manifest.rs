@@ -408,9 +408,9 @@ impl Manifest {
     /// Validates the icon file inside `plugin_dir`.
     /// If invalid (missing, not PNG/SVG, >1MB, non-square), logs a warning and sets `self.plugin.icon = None`.
     pub fn validate_icon(&mut self, plugin_dir: &Path) -> Option<PathBuf> {
-        let icon_path_str = match self.plugin.icon.as_ref() {
-            Some(i) => i.clone(),
-            None => return None,
+        let icon_path_str = {
+            let i = self.plugin.icon.as_ref()?;
+            i.clone()
         };
 
         // Check if icon path leaves folder
@@ -583,7 +583,7 @@ fn validate_plugin_id(id: &str) -> Result<(), ManifestError> {
 
 fn validate_plugin_name(name: &str) -> Result<(), ManifestError> {
     let char_count = name.chars().count();
-    if char_count < 1 || char_count > 40 {
+    if !(1..=40).contains(&char_count) {
         return Err(ManifestError::ValidationError(
             "plugin.name: must be 1-40 characters".to_string(),
         ));
@@ -708,7 +708,7 @@ fn validate_option_default(
             let s = val.as_str().ok_or_else(|| {
                 ManifestError::ValidationError(format!("options.{key}.default: expected string"))
             })?;
-            let valid = choices.map_or(false, |cs| cs.iter().any(|c| c.value == s));
+            let valid = choices.is_some_and(|cs| cs.iter().any(|c| c.value == s));
             if !valid {
                 return Err(ManifestError::ValidationError(format!(
                     "options.{key}.default: default value '{s}' is not in choices"
@@ -727,7 +727,7 @@ fn validate_option_default(
                         "options.{key}.default: expected array of strings"
                     ))
                 })?;
-                let valid = choices.map_or(false, |cs| cs.iter().any(|c| c.value == s));
+                let valid = choices.is_some_and(|cs| cs.iter().any(|c| c.value == s));
                 if !valid {
                     return Err(ManifestError::ValidationError(format!(
                         "options.{key}.default: default value '{s}' is not in choices"
