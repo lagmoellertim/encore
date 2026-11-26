@@ -120,10 +120,6 @@ prune:
 prune-force:
     node scripts/prune-target.ts --force
 
-# Deep clean target build directories across all worktrees
-clean:
-    node scripts/clean-targets.ts
-
 # ==============================================================================
 # Task Tracking (beads)
 # ==============================================================================

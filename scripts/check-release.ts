@@ -9,7 +9,15 @@
 import { execFileSync, execSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { releaseBinaryPath, releaseTargetDir } from './release-target.ts';
+
+function releaseTargetDir(): string {
+  return path.resolve('target');
+}
+
+function releaseBinaryPath(): string {
+  const binName = process.platform === 'win32' ? 'encore.exe' : 'encore';
+  return path.join(releaseTargetDir(), 'release', binName);
+}
 
 function hasBinary(cmd: string): boolean {
   try {

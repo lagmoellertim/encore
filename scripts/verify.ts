@@ -15,7 +15,11 @@ import { execSync, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pruneTarget } from './prune-target.ts';
-import { releaseBinaryPath } from './release-target.ts';
+
+function releaseBinaryPath(): string {
+  const binName = process.platform === 'win32' ? 'encore.exe' : 'encore';
+  return path.resolve('target/release', binName);
+}
 
 function hasBinary(cmd: string): boolean {
   try {

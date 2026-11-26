@@ -7,7 +7,7 @@ import * as tools from './tools.ts';
 /** The checkout this harness belongs to. Paths such as target/ are relative to it. */
 export const repoRoot = path.resolve(import.meta.dirname, '../..');
 
-/** Screenshots taken through the MCP server or CLI are a ticket's evidence, kept per worktree. */
+/** Screenshots taken through the harness are saved per checkout. */
 const evidenceDir = path.join(repoRoot, 'target/evidence', path.basename(repoRoot));
 
 /** Generates a library of the given size, for checking grids and scrolling with many songs. */

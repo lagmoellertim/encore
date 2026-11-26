@@ -25,7 +25,6 @@
     "harness:screen-rules": "node tools/dev-harness/test-screen-rules.ts",
     "harness:view-purity": "node tools/dev-harness/test-view-purity.ts",
     "harness:source": "node tools/dev-harness/test-source.ts",
-    "harness:flow": "node tools/dev-harness/test-flow-evening.ts",
     "harness:library-virtual": "node tools/dev-harness/test-library-virtual.ts",
     "harness:calibration": "node tools/dev-harness/test-calibration.ts",
     "harness:plugins": "node tools/dev-harness/test-plugins.ts",
@@ -33,11 +32,8 @@
     "harness:get-songs": "node tools/dev-harness/test-get-songs.ts",
     "harness:stems": "node tools/dev-harness/test-stems.ts",
     "check-release": "node scripts/check-release.ts",
-    "setup": "node scripts/setup-worktree.ts",
-    "check-handoff": "node scripts/check-handoff.ts",
     "capture": "node tools/dev-harness/capture.ts",
     "prune-target": "node scripts/prune-target.ts",
-    "clean-targets": "node scripts/clean-targets.ts",
     "tauri": "pnpm --filter encore-desktop tauri"
   },
   "devDependencies": {

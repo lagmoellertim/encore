@@ -273,17 +273,17 @@ export class AppController {
 
       if (mergedOptions.rebuild) {
         if (!fs.existsSync(path.resolve('node_modules')) || !fs.existsSync(path.resolve('apps/desktop/node_modules'))) {
-          this.addLog('info', 'build', 'node_modules missing; running worktree setup...');
+          this.addLog('info', 'build', 'node_modules missing; installing dependencies...');
           try {
-            execSync('node scripts/setup-worktree.ts', {
+            execSync('pnpm install --frozen-lockfile --prefer-offline', {
               encoding: 'utf8',
               stdio: ['ignore', 'pipe', 'pipe'],
             });
-            this.addLog('info', 'build', 'Worktree setup completed successfully');
+            this.addLog('info', 'build', 'Dependencies installed successfully');
           } catch (e: any) {
             const errStr = e.stderr || e.stdout || e.message;
-            this.addLog('error', 'build', `Worktree setup failed: ${errStr}`);
-            throw new Error(`Worktree setup failed: ${errStr}`);
+            this.addLog('error', 'build', `Dependency install failed: ${errStr}`);
+            throw new Error(`Dependency install failed: ${errStr}`);
           }
         }
 

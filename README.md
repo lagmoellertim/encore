@@ -46,7 +46,7 @@ karaoke_ai/
 │   └── desktop/                     # Tauri v2 desktop application (encore)
 │       ├── src-tauri/               # Tauri backend handlers, commands, and app state
 │       └── src/                     # React + TypeScript + Tailwind + Canvas Note Highway
-└── tools/dev-harness/               # Standalone MCP test harness & WebDriver automation
+└── tools/dev-harness/               # Standalone WebDriver test harness
 ```
 
 ---
@@ -87,11 +87,9 @@ pnpm harness:selftest
 pnpm harness:smokewalk
 ```
 
-The Dev Harness (`tools/dev-harness/main.ts`) runs as a standalone Model Context Protocol (MCP) server over stdio for AI agent automation and interactive testing via WebDriver.
-
 ---
 
-## Developer & AI Agent Documentation
+## Documentation
 
 - **Beads (`bd`)**: Tickets, phases and decisions. Run `bd bootstrap` once after cloning, then `bd ready` or `bd list --status open`. See `AGENTS.md` §11.
 - **[UX Concept](docs/product/doc-1%20-%20UX-Concept.md)**: Target UX architecture, 1080p TV layout, and domain model (party vs. mics, song parts, scoring).

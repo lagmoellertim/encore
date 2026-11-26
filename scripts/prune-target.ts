@@ -3,8 +3,7 @@
 /**
  * Encore Build Cache Pruning
  * Cargo never deletes old build variants: every dependency, feature or profile change leaves a full
- * copy of our crates behind, and each worktree adds its own. So `target/debug` and the build folder
- * all worktrees share (.cargo/config.toml) grow by gigabytes a day.
+ * copy of our crates behind, so `target/debug` grows by gigabytes a day.
  * When they are over the limit, this cleans our own workspace crates (where the growth is), and the
  * whole dev profile if that isn't enough. The next build redoes them (about a minute with sccache).
  * Harness data dirs and screenshots older than a day are always removed.
