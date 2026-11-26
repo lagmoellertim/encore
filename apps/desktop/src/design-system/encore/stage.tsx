@@ -1,10 +1,16 @@
-import { useLayoutEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react';
 import { cx } from './components';
 
 /* The Stage: the 1920×1080 design canvas, scaled to the window (taken over from the earlier design system). */
 
 const STAGE_W = 1920;
 const STAGE_H = 1080;
+
+/**
+ * When set, a Stage fills this box (in CSS pixels) instead of the window, so a preview can draw a
+ * screen inside a frame. The app itself never sets it.
+ */
+export const StageSizeContext = createContext<{ width: number; height: number } | null>(null);
 
 export interface StageProps {
   children: ReactNode;
@@ -20,9 +26,13 @@ export interface StageProps {
  * shape shows the stage's warm black.
  */
 export function Stage({ children, reduceMotion, className }: StageProps) {
+  const box = useContext(StageSizeContext);
+  const boxW = box?.width;
+  const boxH = box?.height;
+
   const measure = () => {
-    const w = typeof window === 'undefined' ? 0 : window.innerWidth;
-    const h = typeof window === 'undefined' ? 0 : window.innerHeight;
+    const w = boxW ?? (typeof window === 'undefined' ? 0 : window.innerWidth);
+    const h = boxH ?? (typeof window === 'undefined' ? 0 : window.innerHeight);
     if (!w || !h) return null;
     const scale = Math.min(w / STAGE_W, h / STAGE_H);
     return { width: w / scale, height: h / scale, scale };
@@ -36,12 +46,14 @@ export function Stage({ children, reduceMotion, className }: StageProps) {
       if (next) setDimensions(next);
     };
     fit();
+    if (box) return;
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boxW, boxH]);
 
   return (
-    <div className="enc-stage-frame">
+    <div className={cx('enc-stage-frame', box && 'is-boxed')}>
       <div
         className={cx('enc-stage', reduceMotion && 'enc-reduce-motion', className)}
         style={{

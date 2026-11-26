@@ -52,8 +52,10 @@ export interface SettingsViewProps extends PluginsSectionProps {
   calibration: Source<CalibrationProgress>;
   /** Live levels of the inputs, by interface id, then input number. */
   inputLevels: Source<Record<string, Record<number, number>>>;
-  /** Where the screen starts. The app resumes the session when this is absent. */
+  /** Where the screen starts (for previews). The app resumes the session when this is absent. */
   start?: SettingsStart;
+  /** Opens an overlay at first (for previews). */
+  overlay?: 'chooser' | 'calibrate' | null;
 
   onBack: () => void;
   onNotify: (message: string, type?: 'warning') => void;
@@ -97,6 +99,7 @@ export function SettingsView({
   calibration,
   inputLevels,
   start,
+  overlay,
   onBack,
   onNotify,
   onChange,
@@ -123,7 +126,7 @@ export function SettingsView({
   ...pluginProps
 }: SettingsViewProps) {
   const { device } = useInputDevice();
-  const pluginsState = usePluginsSection(pluginProps, onNotify);
+  const pluginsState = usePluginsSection(pluginProps, onNotify, start?.pluginId);
   const isMouseMode = device === 'mouse';
   const micLevels = useSource(micLevelsSource);
 
@@ -132,9 +135,9 @@ export function SettingsView({
   const [scrollOffset, setScrollOffset] = useState(0);
 
   // Overlay states
-  const [chooserOpen, setChooserOpen] = useState(false);
+  const [chooserOpen, setChooserOpen] = useState(overlay === 'chooser');
   const [chooserTargetMic, setChooserTargetMic] = useState<Mic | null>(null);
-  const [calibrateOpen, setCalibrateOpen] = useState(false);
+  const [calibrateOpen, setCalibrateOpen] = useState(overlay === 'calibrate');
   const [confirmFolder, setConfirmFolder] = useState<LibraryFolderInfo | null>(null);
   const [vocalSplittingOpen, setVocalSplittingOpen] = useState(() => Boolean(start?.vocalSplitting && vocalSplitting));
 

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ScopeProvider, useAction } from '../../input';
+import { StageSizeContext } from '../../design-system/encore';
 import { useSource } from '../../lib/source';
 import { computeSingLayout } from './singLayout';
 import { VideoBackdrop } from './VideoBackdrop';
@@ -82,21 +83,24 @@ export interface SingViewProps {
 const STAGE_W = 1920;
 const STAGE_H = 1080;
 
-/** The stage the way Stage scales it, as SingView measures it. */
+/** The stage the way Stage scales it: a preview's box, or the window in the app (as SingView measures it). */
 function useStageDimensions() {
+  const box = useContext(StageSizeContext);
   const measure = () => {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = box ? box.width : window.innerWidth;
+    const h = box ? box.height : window.innerHeight;
     const scale = Math.min(w / STAGE_W, h / STAGE_H) || 1;
     return { width: w / scale, height: h / scale };
   };
   const [dims, setDims] = useState(measure);
   useEffect(() => {
     setDims(measure());
+    if (box) return;
     const onResize = () => setDims(measure());
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [box?.width, box?.height]);
   return dims;
 }
 
