@@ -125,12 +125,11 @@ encore/
 │   ├── encore-audio/    # Mic capture, playback, video, DSP and key shifting
 │   ├── encore-bindings/ # TypeScript IPC binding generator
 │   ├── encore-core/     # UltraStar parser, pitch detection and scoring
-│   ├── encore-plugins/  # JSON-RPC plugin host
+│   ├── encore-plugins/  # JSON-RPC plugin host (test-plugins/ holds the fake plugins its tests run)
 │   ├── encore-stems/    # Vocal splitting
 │   ├── encore-store/    # SQLite storage for library, settings, mics and scores
 │   └── encore-stretch/  # Wrapper around the vendored Signalsmith Stretch
 ├── packaging/           # macOS, Flatpak and Arch packaging
-├── plugins/             # Reference echo plugin and a fake song source for tests
 ├── protocol/            # OpenRPC specification of the plugin protocol
 ├── scripts/             # Build, verification and release-check scripts
 ├── tests/               # WebdriverIO end-to-end tests
@@ -139,9 +138,13 @@ encore/
 
 ### Plugins
 
-Plugins run as child processes and talk to Encore over JSON-RPC. The protocol is described in
-[`protocol/plugin-protocol.openrpc.json`](protocol/plugin-protocol.openrpc.json), and [`plugins/echo`](plugins/echo) is a minimal
-reference implementation.
+A plugin is a folder with a `plugin.toml` manifest and an executable. Encore starts the executable as a child process
+and talks to it over JSON-RPC on stdin and stdout, so a plugin can be written in any language. The protocol is
+described in [`protocol/plugin-protocol.openrpc.json`](protocol/plugin-protocol.openrpc.json).
+
+The fake song source that Encore's tests run,
+[`crates/encore-plugins/test-plugins/fake-source`](crates/encore-plugins/test-plugins/fake-source), shows a complete
+manifest and the requests a song source answers.
 
 ## Contributing
 

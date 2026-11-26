@@ -48,9 +48,8 @@ pub use registry::{PluginInfo, PluginPaths, PluginRegistry, PluginStatus, Regist
 
 /// The echo plugin's manifest TOML, embedded so the registry can load it in debug builds.
 #[cfg(debug_assertions)]
-pub const ECHO_MANIFEST_TOML: &str = include_str!("../../../plugins/echo/plugin.toml");
+pub const ECHO_MANIFEST_TOML: &str = include_str!("../test-plugins/echo/plugin.toml");
 
 /// The fake source plugin's manifest TOML, embedded so the registry can load it in debug builds.
 #[cfg(debug_assertions)]
-pub const FAKE_SOURCE_MANIFEST_TOML: &str =
-    include_str!("../../../plugins/fake-source/plugin.toml");
+pub const FAKE_SOURCE_MANIFEST_TOML: &str = include_str!("../test-plugins/fake-source/plugin.toml");

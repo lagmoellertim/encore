@@ -38,7 +38,7 @@ pnpm-debug.log*
 *.wav
 !crates/encore-audio/tests/fixtures/*.wav
 !crates/encore-audio/assets/ui-sounds/*.wav
-!plugins/fake-source/*.wav
+!crates/encore-plugins/test-plugins/fake-source/*.wav
 
 # Debug and local artifacts
 debug_pitch_trace.json

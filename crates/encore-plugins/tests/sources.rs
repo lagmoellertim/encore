@@ -34,8 +34,8 @@ fn package_fake_source(
 ) {
     let fake_bin = fake_source_plugin_path();
     let fake_bin_bytes = fs::read(&fake_bin).expect("read fake source binary");
-    let cover_bytes = include_bytes!("../../../plugins/fake-source/cover.png");
-    let sample_bytes = include_bytes!("../../../plugins/fake-source/sample.wav");
+    let cover_bytes = include_bytes!("../test-plugins/fake-source/cover.png");
+    let sample_bytes = include_bytes!("../test-plugins/fake-source/sample.wav");
 
     let manifest_toml = format!(
         r#"api = 1
