@@ -1,5 +1,8 @@
 # Contributing to Encore
 
+Thanks for helping out! For anything bigger than a small fix, please open an issue first to discuss the change you
+have in mind, so no work gets lost.
+
 ## Development Setup
 
 1. Install **Rust** (the version and components in `rust-toolchain.toml` are picked up automatically by `rustup`).

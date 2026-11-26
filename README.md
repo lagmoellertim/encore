@@ -1,33 +1,94 @@
-# Encore
+<h1 align="center">
+  <img alt="Encore logo" src="apps/desktop/src-tauri/icons/128x128@2x.png" width="128"/>
+  <br/>
+  Encore
+</h1>
 
-Encore is a party karaoke application for a TV. A group on the couch passes microphones around and sings UltraStar songs, controlled by gamepads or a keyboard (with mouse support), designed for 1920x1080 displays.
+_<p align="center">Party karaoke for the TV: pass the mic, sing UltraStar songs, play with a gamepad</p>_
 
-## Features
+<p align="center">
+  <a href="https://github.com/lagmoellertim/encore/blob/main/LICENSE" target="_blank"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat" alt="MIT License Badge"/></a>
+  <a href="https://github.com/lagmoellertim/encore/actions/workflows/ci.yml" target="_blank"><img src="https://github.com/lagmoellertim/encore/actions/workflows/ci.yml/badge.svg" alt="CI Badge"/></a>
+</p>
 
-- **UltraStar song format**: Parses `.txt` UltraStar charts with BPM changes, gaps, relative timings, line breaks, multi-part duets, and regular (`:`), golden (`*`), freestyle (`F`), rap (`R`), and golden rap (`G`) notes.
-- **Pitch detection and scoring**: Real-time McLeod Pitch Method (MPM) in Rust, octave-independent scoring up to 10,000 points per part, combo tracking, and line ratings.
-- **Audio and video playback**: Rust audio engine with key shifting, optional stem-based vocal splitting, and FFmpeg video playback.
-- **Library management**: Recursive folder scanning, shelves, favorites, search, and cover art.
-- **Microphone setup**: Multi-mic registry with per-mic colors, gain, and audio latency calibration.
-- **Plugins**: Extensible song-source plugin host over JSON-RPC.
+---
 
-## Supported Platforms
+## Introduction
 
-- **macOS**: macOS 13+ (Apple Silicon and Intel)
-- **Windows**: Windows 10 (22H2+) and Windows 11 (x86_64, ARM64)
-- **Linux**: Ubuntu 22.04+, Fedora 40+, SteamOS 3+
+Encore is an **open-source karaoke game** for the living room. A group on the couch passes the microphones around and
+sings [UltraStar](https://usdx.eu/format/) songs on the TV, while Encore listens to every mic, scores the pitch in real
+time and keeps track of who sang best. It is built for **1920x1080 screens** and can be played entirely with a
+**gamepad** or a **keyboard** (a mouse works too).
 
-## Songs
+### Features
 
-No songs are included with Encore. Point Encore at your own UltraStar song folders in **Settings -> Library** (default: `~/Music/Encore`), or install song-source plugins.
+- **UltraStar songs**: reads `.txt` charts with BPM changes, gaps, relative timings, multi-part duets and every note
+  type (normal, golden, freestyle, rap and golden rap)
+- **Pitch scoring**: real-time pitch detection in Rust, octave-independent scoring up to 10,000 points per part, combos
+  and line ratings
+- **Any number of mics**: each mic has its own color, gain and latency calibration
+- **Audio and video**: key shifting, optional vocal splitting into stems, and music video playback through FFmpeg
+- **Library**: recursive folder scanning, shelves, favorites, search and cover art
+- **Plugins**: song sources can be added as plugins that talk to Encore over JSON-RPC
 
-## Requirements
+### Songs
 
-- **Rust**: Managed by `rust-toolchain.toml` (`1.99`, with `rustfmt` and `clippy`)
-- **Node.js**: 22.18 or newer
-- **pnpm**: Enabled via Corepack (`corepack enable`)
-- **FFmpeg** (optional for local development): Available on `PATH` or via `ENCORE_FFMPEG` for music video playback
-- **Platform build dependencies**:
+**No songs are included with Encore.** Point it at your own UltraStar song folders in **Settings → Library** (default:
+`~/Music/Encore`), or add songs through a song-source plugin.
+
+## Installation
+
+Download the file for your system from the [Release Page](https://github.com/lagmoellertim/encore/releases). Music video
+playback uses the FFmpeg build that ships with every release.
+
+### macOS
+
+macOS 13 or newer, on Apple Silicon or Intel.
+
+1. Download `encore-<version>-macos-universal.dmg` and drag **Encore** into **Applications**.
+2. Encore is not notarized yet, so macOS blocks it on the first start. Right-click the app and choose **Open**, or run
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/Encore.app
+   ```
+
+### Windows
+
+Windows 10 (22H2 or newer) or Windows 11, on x64 or ARM64.
+
+1. Download `encore-<version>-windows-<arch>-setup.exe` (or the `.msi`) and run it. A portable `.zip` is available too.
+2. If SmartScreen warns about an unknown publisher, choose **More info → Run anyway**.
+
+### Linux
+
+Supports Ubuntu 22.04+, Fedora 40+ and SteamOS 3+, on x86_64 and aarch64.
+
+- **AppImage**: download `encore-<version>-linux-<arch>.AppImage`, make it executable and run it
+  ```sh
+  chmod +x encore-*.AppImage
+  ./encore-*.AppImage
+  ```
+- **Debian/Ubuntu**:
+  ```sh
+  sudo apt-get install ./encore-<version>-linux-<arch>.deb
+  ```
+- **Fedora**:
+  ```sh
+  sudo dnf install ./encore-<version>-linux-<arch>.rpm
+  ```
+- **Flatpak** (e.g. SteamOS):
+  ```sh
+  flatpak install --user ./encore-<version>-linux-<arch>.flatpak
+  ```
+- **Arch**: a `PKGBUILD` for the release tarball lives in [`packaging/arch`](packaging/arch).
+
+## Building from Source
+
+### Prerequisites
+
+- [Rust](https://rustup.rs/): the version in `rust-toolchain.toml` is picked up automatically
+- [Node.js](https://nodejs.org/) >= 22.18 and [pnpm](https://pnpm.io/) (`corepack enable`)
+- [FFmpeg](https://ffmpeg.org/) on your `PATH` (or set `ENCORE_FFMPEG`) for music videos during development
+- Platform build tools:
   - **macOS**: Xcode Command Line Tools (`xcode-select --install`)
   - **Windows**: Visual Studio C++ Build Tools and WebView2
   - **Linux (Debian/Ubuntu)**:
@@ -35,67 +96,77 @@ No songs are included with Encore. Point Encore at your own UltraStar song folde
     sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libudev-dev libfuse2
     ```
 
-## Commands
-
-Install dependencies:
+### Build and run
 
 ```sh
+# Clone the repository
+git clone https://github.com/lagmoellertim/encore.git
+cd encore
+
+# Install the JavaScript dependencies
 pnpm install
-```
 
-Run the desktop app in development:
-
-```sh
+# Start Encore in development mode
 pnpm start
-```
 
-Build the release binary:
-
-```sh
+# Or build the release binary
 pnpm build
 ```
 
-Run tests and checks:
-
-```sh
-cargo test --workspace
-pnpm typecheck
-pnpm lint
-pnpm format:check
-pnpm test:unit
-pnpm verify
-```
-
-## Repository Layout
+### Repository layout
 
 ```text
 encore/
-├── apps/
-│   └── desktop/               # Tauri v2 desktop app (src-tauri/ backend, src/ React/TypeScript frontend)
+├── apps/desktop/        # Tauri v2 app: src-tauri/ (Rust backend) and src/ (React/TypeScript frontend)
 ├── crates/
-│   ├── encore-audio/          # CPAL mic capture, Symphonia playback, FFmpeg video, DSP, key shift
-│   ├── encore-bindings/       # Specta TypeScript IPC binding generator
-│   ├── encore-core/           # UltraStar parser, MPM pitch pipeline, scoring
-│   ├── encore-plugins/        # JSON-RPC plugin host
-│   ├── encore-stems/          # Vocal splitting pipeline
-│   ├── encore-store/          # SQLite persistence (library, settings, mics, scores, plugins)
-│   └── encore-stretch/        # Vendored Signalsmith Stretch wrapper
-├── packaging/                 # Platform packaging scripts and manifests (macOS, Linux Flatpak/Arch)
-├── plugins/
-│   ├── echo/                  # Reference echo plugin (debug builds)
-│   └── fake-source/           # Fake song-source plugin for tests
-├── scripts/                   # Build, verification, and release-check scripts
-├── sdk/                       # OpenRPC plugin protocol specification
-├── tests/                     # WebdriverIO end-to-end tests
-└── tools/
-    ├── dev-harness/           # WebDriver test harness and capture tools
-    └── render-ui-sounds/      # UI sound asset generator
+│   ├── encore-audio/    # Mic capture, playback, video, DSP and key shifting
+│   ├── encore-bindings/ # TypeScript IPC binding generator
+│   ├── encore-core/     # UltraStar parser, pitch detection and scoring
+│   ├── encore-plugins/  # JSON-RPC plugin host
+│   ├── encore-stems/    # Vocal splitting
+│   ├── encore-store/    # SQLite storage for library, settings, mics and scores
+│   └── encore-stretch/  # Wrapper around the vendored Signalsmith Stretch
+├── packaging/           # macOS, Flatpak and Arch packaging
+├── plugins/             # Reference echo plugin and a fake song source for tests
+├── scripts/             # Build, verification and release-check scripts
+├── sdk/                 # OpenRPC specification of the plugin protocol
+├── tests/               # WebdriverIO end-to-end tests
+└── tools/               # WebDriver test harness and the UI sound generator
 ```
 
-## Plugins
+### Plugins
 
-Plugins run as child processes communicating with Encore over JSON-RPC. The protocol is defined in `sdk/plugin-protocol.openrpc.json`, and `plugins/echo/` provides a minimal reference implementation.
+Plugins run as child processes and talk to Encore over JSON-RPC. The protocol is described in
+[`sdk/plugin-protocol.openrpc.json`](sdk/plugin-protocol.openrpc.json), and [`plugins/echo`](plugins/echo) is a minimal
+reference implementation.
+
+## Contributing
+
+If you are missing a feature or have a new idea, go for it! That is what open-source is for! 😃
+
+Please read [CONTRIBUTING.md](CONTRIBUTING.md) for the setup and the checks a pull request has to pass.
+
+## Author
+
+**Tim-Luca Lagmöller** ([@lagmoellertim](https://github.com/lagmoellertim))
+
+## Donations / Sponsors
+
+I'm part of the official GitHub Sponsors program where you can support me on a monthly basis.
+
+<a href="https://github.com/sponsors/lagmoellertim" target="_blank"><img src="https://github.com/lagmoellertim/shared-repo-files/raw/main/github-sponsors-button.png" alt="GitHub Sponsors" height="35px" ></a>
+
+You can also contribute by buying me a coffee (this is a one-time donation).
+
+<a href="https://ko-fi.com/lagmoellertim" target="_blank"><img src="https://github.com/lagmoellertim/shared-repo-files/raw/main/kofi-sponsors-button.png" alt="Ko-Fi Sponsors" height="35px" ></a>
+
+Thank you for your support!
 
 ## License
 
-Encore is licensed under the MIT License; see [LICENSE](LICENSE). Third-party licenses and notices are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The code is licensed under the [MIT License](LICENSE). Third-party licenses and notices are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Copyright © 2026-present, [Tim-Luca Lagmöller](https://github.com/lagmoellertim)
+
+## Have fun :tada:
