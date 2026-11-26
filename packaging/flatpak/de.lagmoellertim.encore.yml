@@ -31,6 +31,7 @@ modules:
     build-commands:
       - install -Dm755 encore /app/bin/encore
       - install -Dm755 ffmpeg /app/bin/ffmpeg
+      - install -Dm644 LICENSE.ffmpeg.txt /app/bin/LICENSE.ffmpeg.txt
       - install -Dm644 de.lagmoellertim.encore.desktop /app/share/applications/de.lagmoellertim.encore.desktop
       - install -Dm644 de.lagmoellertim.encore.metainfo.xml /app/share/metainfo/de.lagmoellertim.encore.metainfo.xml
       - install -Dm644 icon_128.png /app/share/icons/hicolor/128x128/apps/de.lagmoellertim.encore.png
@@ -41,6 +42,8 @@ modules:
         path: encore
       - type: file
         path: ffmpeg
+      - type: file
+        path: LICENSE.ffmpeg.txt
       - type: file
         path: de.lagmoellertim.encore.desktop
       - type: file

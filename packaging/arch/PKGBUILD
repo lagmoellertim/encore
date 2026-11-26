@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc="Party karaoke for your TV (UltraStar compatible)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/lagmoellertim/encore"
-license=('Proprietary')
+license=('MIT')
 depends=('webkit2gtk-4.1' 'alsa-lib' 'hicolor-icon-theme')
 optdepends=(
     'ffmpeg: System FFmpeg fallback'
@@ -22,9 +22,10 @@ options=('!strip' '!debug')
 package() {
     cd "${srcdir}/encore"
 
-    # Install main binary and bundled ffmpeg into /usr/lib/encore
+    # Install main binary, bundled ffmpeg and its license into /usr/lib/encore
     install -Dm755 encore "${pkgdir}/usr/lib/encore/encore"
     install -Dm755 ffmpeg "${pkgdir}/usr/lib/encore/ffmpeg"
+    install -Dm644 LICENSE.ffmpeg.txt "${pkgdir}/usr/lib/encore/LICENSE.ffmpeg.txt"
 
     # Symlink launcher to /usr/bin/encore
     install -d "${pkgdir}/usr/bin"

@@ -47,7 +47,9 @@
     "category": "Entertainment",
     "shortDescription": "Party karaoke for your TV",
     "longDescription": "Encore is party karaoke for a TV: a group on the couch passing microphones around and singing UltraStar songs.",
-    "copyright": "Copyright © 2026 Encore Team",
+    "copyright": "Copyright © 2026 Tim-Luca Lagmöller",
+    "publisher": "Tim-Luca Lagmöller",
+    "license": "MIT",
     "macOS": {
       "signingIdentity": "-",
       "minimumSystemVersion": "13.0",

@@ -2,7 +2,10 @@
 <component type="desktop-application">
   <id>de.lagmoellertim.encore</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>MIT OR Apache-2.0</project_license>
+  <project_license>MIT</project_license>
+  <developer id="de.lagmoellertim">
+    <name>Tim-Luca Lagmöller</name>
+  </developer>
   <name>Encore</name>
   <summary>Party karaoke for your TV</summary>
   <description>
