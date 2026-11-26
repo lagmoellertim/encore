@@ -58,7 +58,7 @@ Do not edit generated files by hand. Regenerate them with their commands instead
   ```sh
   just bindings
   ```
-- **Plugin protocol OpenRPC document** (`sdk/plugin-protocol.openrpc.json`):
+- **Plugin protocol OpenRPC document** (`protocol/plugin-protocol.openrpc.json`):
   ```sh
   just plugin-protocol
   ```

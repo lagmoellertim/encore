@@ -154,14 +154,14 @@ async function main() {
   }
 
   console.log('===> [1.6/4] Checking plugin protocol OpenRPC document freshness...');
-  const openrpcPath = path.resolve('sdk/plugin-protocol.openrpc.json');
+  const openrpcPath = path.resolve('protocol/plugin-protocol.openrpc.json');
   const beforeOpenrpc = fs.existsSync(openrpcPath) ? fs.readFileSync(openrpcPath, 'utf8') : '';
   execSync('cargo run --bin export_plugin_protocol', { stdio: 'inherit', env });
   const afterOpenrpc = fs.existsSync(openrpcPath) ? fs.readFileSync(openrpcPath, 'utf8') : '';
   if (beforeOpenrpc !== afterOpenrpc) {
     fs.writeFileSync(openrpcPath, beforeOpenrpc);
     throw new Error(
-      'sdk/plugin-protocol.openrpc.json is stale. Run cargo run --bin export_plugin_protocol or just plugin-protocol.'
+      'protocol/plugin-protocol.openrpc.json is stale. Run cargo run --bin export_plugin_protocol or just plugin-protocol.'
     );
   }
 

@@ -131,8 +131,8 @@ encore/
 │   └── encore-stretch/  # Wrapper around the vendored Signalsmith Stretch
 ├── packaging/           # macOS, Flatpak and Arch packaging
 ├── plugins/             # Reference echo plugin and a fake song source for tests
+├── protocol/            # OpenRPC specification of the plugin protocol
 ├── scripts/             # Build, verification and release-check scripts
-├── sdk/                 # OpenRPC specification of the plugin protocol
 ├── tests/               # WebdriverIO end-to-end tests
 └── tools/               # WebDriver test harness and the UI sound generator
 ```
@@ -140,7 +140,7 @@ encore/
 ### Plugins
 
 Plugins run as child processes and talk to Encore over JSON-RPC. The protocol is described in
-[`sdk/plugin-protocol.openrpc.json`](sdk/plugin-protocol.openrpc.json), and [`plugins/echo`](plugins/echo) is a minimal
+[`protocol/plugin-protocol.openrpc.json`](protocol/plugin-protocol.openrpc.json), and [`plugins/echo`](plugins/echo) is a minimal
 reference implementation.
 
 ## Contributing

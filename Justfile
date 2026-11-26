@@ -164,7 +164,7 @@ flatpak:
 bindings:
     cargo run --bin export_bindings
 
-# Regenerate the plugin protocol document sdk/plugin-protocol.openrpc.json
+# Regenerate the plugin protocol document protocol/plugin-protocol.openrpc.json
 plugin-protocol:
     cargo run --bin export_plugin_protocol
 

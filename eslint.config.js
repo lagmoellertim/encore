@@ -12,7 +12,7 @@ export default tseslint.config(
       '**/dist/**',
       'apps/desktop/src/ipc/**',
       'apps/desktop/src-tauri/gen/**',
-      'sdk/**',
+      'protocol/**',
     ],
   },
   js.configs.recommended,
