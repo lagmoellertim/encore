@@ -50,6 +50,20 @@ const press =
   };
 const size = (width: number, height: number) => () => tools.resizeWindow(width, height + TITLE_BAR);
 
+/** Types a query into the Library search field (keyboard search), then waits for the sources' first page. */
+async function typeSearch(text: string, waitMs = 1200): Promise<void> {
+  await tools.evalJs(`
+    const inp = document.querySelector('input.encl-query-input');
+    if (inp) {
+      inp.focus();
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(inp, ${JSON.stringify(text)});
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  `);
+  await tools.settle(waitMs);
+}
+
 const screens: Record<string, Screen> = {
   library: {
     library_size: 200,
@@ -204,6 +218,96 @@ const screens: Record<string, Screen> = {
           await tools.settle(800);
         },
       },
+      // Search finds songs on your sources too (doc-33 part 9): two sections, paging, and the one-line states.
+      {
+        name: 'search-both-sections',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs("window.__shell.openTab('library')");
+          await tools.settle(300);
+          await tools.press({ keys: ['/'], delay_ms: 120 });
+          await tools.settle(300);
+          await typeSearch('o');
+          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          await tools.settle(600);
+        },
+      },
+      {
+        // While the first page of the sources is coming, only the two placeholder rows show ("slow" makes the fake
+        // source take 2 s to answer).
+        name: 'search-first-page-coming',
+        act: () => typeSearch('slow', 500),
+      },
+      {
+        // A title only the fake source has: "None of your … songs match" above one source row, its StoreCard.
+        name: 'search-sources-only',
+        act: async () => {
+          await typeSearch('wonderwall');
+          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          await tools.settle(600);
+        },
+      },
+      {
+        // Down through a long list: the next page loads by itself, two placeholder rows while it comes.
+        name: 'search-long-paging',
+        act: async () => {
+          // "o" matches a few of your songs and more source songs than one page holds.
+          await typeSearch('o');
+          for (let i = 0; i < 40; i++) await tools.press({ keys: ['ArrowDown'], delay_ms: 40 });
+          await tools.settle(150);
+        },
+      },
+      {
+        name: 'search-long-paged',
+        act: async () => {
+          await tools.settle(1500);
+        },
+      },
+      {
+        // The wheel scrolls to the end without moving focus (it stays in the field), and loads the next page.
+        name: 'search-wheel-end',
+        act: async () => {
+          await typeSearch('', 300);
+          await typeSearch('o');
+          for (let i = 0; i < 12; i++) await tools.wheel({ selector: '.encl-results', delta_y: 600 });
+          await tools.settle(1200);
+        },
+      },
+      {
+        name: 'search-nothing-found',
+        act: async () => {
+          await tools.press({ keys: ['ArrowUp'], delay_ms: 40 });
+          await typeSearch('zqxjv');
+          await tools.settle(300);
+        },
+      },
+      {
+        name: 'search-nothing-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle(300);
+        },
+      },
+      {
+        // Enter on a source row gets it and focus stays; the row shows the step and its percentage.
+        name: 'search-source-getting',
+        act: async () => {
+          await size(1920, 1080)();
+          await typeSearch('wonderwall');
+          await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
+          await tools.settle(300);
+          await tools.press({ keys: ['Enter'], delay_ms: 40 });
+          await tools.settle(80);
+        },
+      },
+      {
+        // Esc: the song is in All songs, as a pending tile while it comes in (the fake source is quick).
+        name: 'search-got-song-in-all-songs',
+        act: async () => {
+          await tools.press({ keys: ['Escape'], delay_ms: 40 });
+          await tools.settle(300);
+        },
+      },
       // Songs on their way (doc-33 part 9): a pending tile first in New, the chip, and Downloads with a failed song.
       {
         name: 'pending-tile-in-new',
@@ -322,7 +426,9 @@ const screens: Record<string, Screen> = {
         // Reduce motion: nothing turns; a waiting song (the fourth in the queue) shows a "Waiting" pill.
         name: 'reduce-motion-waiting-pill',
         act: async () => {
-          await tools.evalJs(`
+          await tools
+            .evalJs(
+              `
             const keys = ['video_default', 'confirm_button', 'ui_sfx_volume', 'line_ratings', 'music_volume',
               'voice_volume', 'guide_vocal_volume', 'lane_mode', 'window_mode', 'stems_model', 'stems_mode',
               'stems_live', 'stems_pause_on_battery', 'stems_run_on', 'stems_speed'];
@@ -330,7 +436,9 @@ const screens: Record<string, Screen> = {
             patch.reduce_motion = true;
             await window.__TAURI_INTERNALS__.invoke('settings_update', { patch });
             location.reload();
-          `).catch(() => {});
+          `
+            )
+            .catch(() => {});
           await sleep(3000);
           await tools.evalJs("window.__shell.openTab('library')");
           await tools.settle(500);
@@ -348,7 +456,17 @@ const screens: Record<string, Screen> = {
         },
       },
     ],
-    customStart: () => Promise.resolve({ fake_sources: true }),
+    customStart: () => {
+      // search-source-getting gets Wonderwall from the fake source; a song from an earlier capture would make it
+      // one of your songs, so it starts gone.
+      const dir = path.join(repoRoot, 'target/test-songs-200');
+      if (fs.existsSync(dir)) {
+        for (const name of fs.readdirSync(dir)) {
+          if (name.startsWith('Oasis - Wonderwall')) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+        }
+      }
+      return Promise.resolve({ fake_sources: true });
+    },
   },
   search: {
     library_size: 200,

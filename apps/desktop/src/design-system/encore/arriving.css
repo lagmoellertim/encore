@@ -173,6 +173,10 @@
   font-variant-numeric: tabular-nums;
   flex: none;
 }
+/* The state pill sits in the row, not on a cover */
+.enck-row-state .enck-badge {
+  position: static;
+}
 .enck-row-bar {
   width: 72px;
   height: 6px;

@@ -353,6 +353,8 @@
   min-height: 0;
   display: grid;
   grid-template-columns: 590px minmax(0, 1fr);
+  /* The one row is the space left, not the list's height, so the list knows how much of it shows */
+  grid-template-rows: minmax(0, 1fr);
   gap: 28px;
 }
 .encl-search-body.is-typing {
@@ -437,6 +439,7 @@
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+  min-height: 0;
   overflow: hidden;
   padding: 6px;
   margin: -6px;
@@ -493,6 +496,43 @@
   font-weight: 600;
   color: var(--enc-text-3);
   flex: none;
+}
+/* One ring: the field lets go of its outline while a result has focus */
+.encl-field.is-off {
+  outline-color: transparent;
+}
+/* The results move with translate3d, never by scrolling */
+.encl-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: transform 0.22s var(--enc-ease-out);
+}
+.encl-list.is-wheel,
+.encl.is-still .encl-list,
+.enc-reduce-motion .encl-list {
+  transition: none;
+}
+.encl-group {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 10px 8px 2px;
+}
+.encl-group:first-child {
+  padding-top: 0;
+}
+.encl-group-count {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--enc-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.encl-none {
+  padding: 6px 8px;
+  font-size: 20px;
+  color: var(--enc-text-3);
 }
 .encl-no-results {
   padding: 28px 8px;
