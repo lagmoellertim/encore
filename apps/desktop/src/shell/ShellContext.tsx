@@ -32,6 +32,7 @@ import {
   singSessionFinish,
 } from '../services/api';
 import { events } from '../ipc/bindings';
+import { startDownloadsStore, onDownloadFailed, getDownloadJobs, subscribeDownloads } from './downloads';
 import { micHex, meterLevel, MIC_COLORS } from '../design-system/lib';
 
 const DEFAULT_MICS: MicConfig[] = [
@@ -64,7 +65,10 @@ export interface ShellContextValue {
   toasts: ToastItem[];
 
   // Navigation
-  openTab: (tab: TabRoute, options?: { tab?: 'discover' | 'downloads'; section?: string | number }) => void;
+  openTab: (
+    tab: TabRoute,
+    options?: { tab?: 'discover' | 'downloads'; section?: string | number; shelf?: string }
+  ) => void;
   openGetReady: (songId: string, summary?: SongSummary, song?: Song, from?: 'library' | 'search') => void;
   startSinging: (setup: SingSetup) => void;
   finishSinging: (data: ResultsData) => void;
@@ -259,7 +263,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   // Navigation action creators
   const openTab = useCallback(
-    (tab: TabRoute, options?: { tab?: 'discover' | 'downloads'; section?: string | number }) => {
+    (tab: TabRoute, options?: { tab?: 'discover' | 'downloads'; section?: string | number; shelf?: string }) => {
       dispatch({
         type: 'NAVIGATE',
         transition: {
@@ -267,6 +271,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
           tab,
           tabOption: options?.tab,
           section: options?.section,
+          shelf: options?.shelf,
         },
       });
     },
@@ -361,12 +366,8 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     listenSongAdded((e) => {
-      addToast(`Song added: ${e.title}`, {
-        type: 'success',
-        onClick: () => {
-          openTab('get-songs', { tab: 'downloads' });
-        },
-      });
+      // Opens nothing (doc-33 part 9, "Toasts").
+      addToast(`Song added: ${e.title}`, { type: 'success' });
       loadSongs().catch(console.warn);
     })
       .then((fn) => {
@@ -378,6 +379,24 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       if (unlisten) unlisten();
     };
   }, [addToast, openTab, loadSongs]);
+
+  // The app-wide downloads store, started once; a job that turns failed toasts and opens the Downloads shelf
+  useEffect(() => {
+    void startDownloadsStore();
+    // For the dev harness: the store's jobs, read from the console.
+    window.__downloads = { jobs: getDownloadJobs, subscribe: subscribeDownloads };
+  }, []);
+
+  useEffect(
+    () =>
+      onDownloadFailed((job) => {
+        addToast(`Couldn't get ${job.song.title}`, {
+          type: 'error',
+          onClick: () => openTab('library', { shelf: 'downloads' }),
+        });
+      }),
+    [addToast, openTab]
+  );
 
   // When leaving Sing, flush held toasts
   useEffect(() => {

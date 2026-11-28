@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { INITIAL_SHELL_STATE, shellReducer } from './stateMachine.ts';
-import type { ShellAction, ShellState, TabRoute } from './types.ts';
+import type { OverlayId, ShellAction, ShellState, TabRoute } from './types.ts';
 
 const tab = (to: TabRoute): ShellAction => ({ type: 'NAVIGATE', transition: { type: 'SWITCH_TAB', tab: to } });
 const run = (state: ShellState, ...actions: ShellAction[]) => actions.reduce(shellReducer, state);
@@ -31,3 +31,18 @@ const closed = run(searching, { type: 'BACK' });
 assert.strictEqual(closed.route.screen, 'library');
 assert.deepStrictEqual(closed.overlays, []);
 assert.strictEqual(run(closed, { type: 'BACK' }).route.screen, 'main-menu');
+
+// The Library opens on a named shelf, so a toast can open the Downloads shelf.
+const toShelf = run(INITIAL_SHELL_STATE, {
+  type: 'NAVIGATE',
+  transition: { type: 'SWITCH_TAB', tab: 'library', shelf: 'downloads' },
+});
+assert.deepStrictEqual(toShelf.route, { screen: 'library', shelf: 'downloads' });
+assert.deepStrictEqual(run(INITIAL_SHELL_STATE, tab('library')).route, { screen: 'library' });
+
+// There is no downloads overlay any more.
+const overlayIds: OverlayId[] = ['search', 'players', 'confirm'];
+// @ts-expect-error 'downloads' is not an overlay id
+const noDownloads: OverlayId = 'downloads';
+void overlayIds;
+void noDownloads;
