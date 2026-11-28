@@ -236,6 +236,9 @@ pub struct DownloadProgressParams {
     pub step: DownloadStep,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fraction: Option<f64>,
+    /// The plugin's whole part of the download so far, 0 to 1. Never goes down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overall: Option<f64>,
 }
 
 /// Generates the OpenRPC 1.3 document for the Encore plugin protocol.

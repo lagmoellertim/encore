@@ -878,7 +878,8 @@ fn main() {
                                     "method": "download/progress",
                                     "params": {
                                         "requestId": req_id,
-                                        "step": { "id": "notes", "name": "Notes" }
+                                        "step": { "id": "notes", "name": "Notes" },
+                                        "overall": 0.0
                                     }
                                 }),
                             );
@@ -915,7 +916,8 @@ fn main() {
                                         "params": {
                                             "requestId": req_id,
                                             "step": { "id": "video", "name": "Video" },
-                                            "fraction": 0.5
+                                            "fraction": 0.5,
+                                            "overall": 0.8
                                         }
                                     }),
                                 );
@@ -931,7 +933,8 @@ fn main() {
                                     "method": "download/progress",
                                     "params": {
                                         "requestId": req_id,
-                                        "step": { "id": "notes", "name": "Notes" }
+                                        "step": { "id": "notes", "name": "Notes" },
+                                        "overall": 0.0
                                     }
                                 }),
                             );
@@ -944,7 +947,8 @@ fn main() {
                                     "params": {
                                         "requestId": req_id,
                                         "step": { "id": "audio", "name": "Audio" },
-                                        "fraction": 0.5
+                                        "fraction": 0.5,
+                                        "overall": 0.35
                                     }
                                 }),
                             );
@@ -958,7 +962,8 @@ fn main() {
                                 "method": "download/progress",
                                 "params": {
                                     "requestId": req_id,
-                                    "step": { "id": "notes", "name": "Notes" }
+                                    "step": { "id": "notes", "name": "Notes" },
+                                        "overall": 0.0
                                 }
                             }),
                         );
@@ -970,7 +975,8 @@ fn main() {
                                 "params": {
                                     "requestId": req_id,
                                     "step": { "id": "audio", "name": "Audio" },
-                                    "fraction": 0.5
+                                    "fraction": 0.5,
+                                    "overall": 0.35
                                 }
                             }),
                         );
@@ -982,7 +988,8 @@ fn main() {
                                 "params": {
                                     "requestId": req_id,
                                     "step": { "id": "video", "name": "Video" },
-                                    "fraction": 1.0
+                                    "fraction": 1.0,
+                                    "overall": 1.0
                                 }
                             }),
                         );
