@@ -21,7 +21,7 @@ pub use rescan::{
 };
 pub use schema::{
     BestScoreInfo, FavoriteRecord, LibraryFolderRecord, LibraryPositionArgs, LibraryQueryArgs,
-    LibraryQueryResult, LibrarySection, LibrarySectionArgs, MicRecord, ScoreRecord,
+    LibraryQueryResult, LibrarySection, LibrarySectionArgs, MicRecord, PendingSong, ScoreRecord,
     SearchMatchField, ShelfInfo, SongDetail, SongPrefsRecord, SongRecord, SongSourceRecord,
     SongStatus, SongSummary,
 };

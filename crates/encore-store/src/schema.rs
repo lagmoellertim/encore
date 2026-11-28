@@ -7,6 +7,10 @@ pub enum SongStatus {
     Ok,
     Missing,
     Duplicate,
+    /// A song on its way: a download job is getting it (doc-33 part 9).
+    Pending,
+    /// A download that failed; the message is in `broken_reason`.
+    Failed,
 }
 
 impl SongStatus {
@@ -15,6 +19,8 @@ impl SongStatus {
             Self::Ok => "ok",
             Self::Missing => "missing",
             Self::Duplicate => "duplicate",
+            Self::Pending => "pending",
+            Self::Failed => "failed",
         }
     }
 
@@ -24,6 +30,8 @@ impl SongStatus {
             "ok" => Some(Self::Ok),
             "missing" => Some(Self::Missing),
             "duplicate" => Some(Self::Duplicate),
+            "pending" => Some(Self::Pending),
+            "failed" => Some(Self::Failed),
             _ => None,
         }
     }
@@ -172,10 +180,37 @@ pub struct SongSummary {
     pub is_favorite: bool,
     pub broken_reason: Option<String>,
     pub screen_color: Option<String>,
+    /// The download job of a pending or failed row; `None` for songs in the library.
+    #[serde(default)]
+    pub download_job_id: Option<String>,
+    /// True while the song is on its way (status pending).
+    #[serde(default)]
+    pub pending: bool,
     #[serde(default)]
     pub title_matches: Vec<(usize, usize)>,
     #[serde(default)]
     pub artist_matches: Vec<(usize, usize)>,
+}
+
+/// A song on its way into the library, written by the download manager (doc-33 part 9).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct PendingSong {
+    pub job_id: String,
+    pub title: String,
+    pub artist: String,
+    pub year: Option<u32>,
+    pub genre: Option<String>,
+    pub is_duet: bool,
+    pub has_video: bool,
+    /// A local image file.
+    pub cover_path: Option<String>,
+}
+
+impl PendingSong {
+    /// The songs-table id of a job's row: `pending:<job id>`.
+    pub fn row_id(job_id: &str) -> String {
+        format!("pending:{job_id}")
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

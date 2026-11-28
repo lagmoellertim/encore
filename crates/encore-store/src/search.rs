@@ -357,7 +357,7 @@ pub fn search_catalog(conn: &Connection, query: &str) -> Result<Vec<SearchHit>, 
          FROM songs s
          WHERE (s.status = 'ok' OR s.broken_reason IS NOT NULL)
            AND s.duplicate_of IS NULL
-           AND s.status != 'missing';",
+           AND s.status NOT IN ('missing', 'pending', 'failed');",
     )?;
 
     let mut matched: Vec<MatchedSongCandidate> = Vec::new();
