@@ -28,6 +28,8 @@
 /* Search is the shelf bar's first stop: the icon alone, ivory while search is open (doc-33 part 9) */
 .encl-bar {
   display: flex;
+  min-width: 0;
+  overflow: hidden;
   align-items: center;
   gap: 4px;
   padding: 6px;
@@ -89,6 +91,8 @@
 }
 .encl-top nav {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: 14px;
 }
@@ -839,4 +843,25 @@
 /* A tile whose song hasn't loaded yet (paged library): the cover's place, no text */
 .encl-tile.is-loading .encl-art {
   background: var(--enc-raised);
+}
+
+/* The shelves scroll inside the bar when they don't fit; the track keeps its full width so the pill covers every tab */
+.encl-shelves {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  border-radius: var(--enc-r-pill);
+}
+.encl-shelves::-webkit-scrollbar {
+  display: none;
+}
+.encl-shelves .enc-track {
+  width: max-content;
+}
+.encl-top nav > * {
+  flex: none;
+}
+.encl-top nav > .encl-bar {
+  flex: 0 1 auto;
 }
