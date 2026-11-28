@@ -51,7 +51,13 @@ export function SongCard({
           {[song.genre, song.year, info.length]
             .filter((part) => part !== null && part !== undefined && part !== '' && part !== 0)
             .flatMap((part, i) => [
-              ...(i > 0 ? [<span key={`dot-${i}`} aria-hidden="true">·</span>] : []),
+              ...(i > 0
+                ? [
+                    <span key={`dot-${i}`} aria-hidden="true">
+                      ·
+                    </span>,
+                  ]
+                : []),
               <span key={`part-${i}`}>{part}</span>,
             ])}
         </div>

@@ -1292,7 +1292,7 @@ export async function storeShelf(sort: string, cursor?: string | null): Promise<
 export async function storeSearch(
   query: string,
   cursor?: string | null,
-  excludeInLibrary = false,
+  excludeInLibrary = false
 ): Promise<StoreSearchResult> {
   return await unwrap(commands.storeSearch(query, cursor ?? null, excludeInLibrary));
 }
