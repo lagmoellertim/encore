@@ -103,6 +103,12 @@ pub fn run() {
     let db_path = data_dir.join("encore.db");
     let store = encore_store::Store::open(&db_path).expect("error initializing SQLite store");
     tracing::info!("SQLite store initialized at {}", db_path.display());
+    // Download jobs don't outlive the app, so neither do their pending and failed rows.
+    match store.clear_pending() {
+        Ok(0) => {}
+        Ok(n) => tracing::info!("Cleared {n} leftover pending songs"),
+        Err(e) => tracing::warn!("Could not clear leftover pending songs: {e}"),
+    }
 
     let plugin_paths = encore_plugins::PluginPaths {
         plugins_root: plugins_root.to_path_buf(),
@@ -376,6 +382,8 @@ pub fn run() {
                     let _ = (commands::store::SongAddedEvent {
                         song_id: event.song_id,
                         title: event.title,
+                        job_id: event.job_id,
+                        pending_id: event.pending_id,
                     })
                     .emit(&sa_handle);
                 }

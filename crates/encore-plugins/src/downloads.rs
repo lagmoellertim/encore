@@ -13,7 +13,7 @@ use crate::process::{PluginError, NO_TIMEOUT};
 use crate::protocol::{DownloadParams, DownloadProgressParams, DownloadResult, RequestId};
 use crate::sources::merge::StoreSong;
 use encore_core::ultrastar::writer::SongWriter;
-use encore_store::Store;
+use encore_store::{PendingSong, Store};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +46,10 @@ pub struct DownloadJob {
 pub struct SongAddedEvent {
     pub song_id: String,
     pub title: String,
+    /// The download job that got the song.
+    pub job_id: String,
+    /// The pending row the song replaced (`pending:<job id>`), now gone.
+    pub pending_id: String,
 }
 
 pub type DownloadsChangedCallback = Arc<dyn Fn(Vec<DownloadJob>) + Send + Sync + 'static>;
@@ -237,6 +241,11 @@ impl DownloadManager {
             song_id: None,
         };
 
+        let pending = pending_song_for(&job_id, &job.song, &self.inner.cache_root);
+        if let Err(e) = self.inner.store.insert_pending_song(&pending) {
+            tracing::warn!("Could not add pending row for download {job_id}: {e}");
+        }
+
         {
             let mut jobs = self.inner.jobs.lock();
             jobs.push(job);
@@ -282,6 +291,7 @@ impl DownloadManager {
                 false
             }
         };
+        let _ = self.inner.store.remove_pending(id);
 
         if removed {
             self.inner.notify_downloads_changed();
@@ -308,6 +318,9 @@ impl DownloadManager {
                 }
             }
         }
+        if retried {
+            let _ = self.inner.store.set_pending_waiting(id);
+        }
 
         if retried {
             self.inner.notify_downloads_changed();
@@ -333,6 +346,9 @@ impl DownloadManager {
                 false
             }
         };
+        if removed {
+            let _ = self.inner.store.remove_pending(id);
+        }
 
         if removed {
             self.inner.notify_downloads_changed();
@@ -348,6 +364,9 @@ impl DownloadManager {
         {
             let mut jobs = self.inner.jobs.lock();
             let initial_len = jobs.len();
+            for j in jobs.iter().filter(|j| j.state == DownloadState::Done) {
+                let _ = self.inner.store.remove_pending(&j.id);
+            }
             jobs.retain(|j| j.state != DownloadState::Done);
             if jobs.len() != initial_len {
                 removed = true;
@@ -612,6 +631,7 @@ async fn run_download_job(manager: Arc<DownloadManagerInner>, job_id: String) {
         let title = check_outcome.title;
         let source_id = song.source_id.clone();
         let result_id = result_id.clone();
+        let job_id = job_id.clone();
         move || {
             add_to_library(
                 &store,
@@ -621,6 +641,7 @@ async fn run_download_job(manager: Arc<DownloadManagerInner>, job_id: String) {
                 &title,
                 &source_id,
                 &result_id,
+                &job_id,
             )
         }
     })
@@ -648,6 +669,8 @@ async fn run_download_job(manager: Arc<DownloadManagerInner>, job_id: String) {
             manager.notify_song_added(SongAddedEvent {
                 song_id,
                 title: final_title,
+                pending_id: PendingSong::row_id(&job_id),
+                job_id: job_id.clone(),
             });
         }
         Ok(Err(err)) => {
@@ -680,6 +703,7 @@ async fn fail_job(
     manager.active_requests.lock().remove(job_id);
     manager.active_tasks.lock().remove(job_id);
 
+    let _ = manager.store.set_pending_failed(job_id, &err_msg);
     {
         let mut jobs = manager.jobs.lock();
         if let Some(j) = jobs.iter_mut().find(|j| j.id == job_id) {
@@ -868,6 +892,24 @@ fn check_song_folder(staging_dir: &Path, notes_rel_path: &str) -> Result<CheckOu
     })
 }
 
+/// The pending row for a job: what the store card shows, with the cover file it has cached.
+fn pending_song_for(job_id: &str, song: &StoreSong, cache_root: &Path) -> PendingSong {
+    PendingSong {
+        job_id: job_id.to_string(),
+        title: song.title.clone(),
+        artist: song.artist.clone(),
+        year: song.year,
+        genre: song.genre.clone(),
+        is_duet: song.duet.unwrap_or(false),
+        has_video: song.has_video.unwrap_or(false),
+        cover_path: song
+            .cover
+            .as_deref()
+            .and_then(|c| crate::sources::covers::cached_cover_file(cache_root, c))
+            .map(|p| p.to_string_lossy().into_owned()),
+    }
+}
+
 fn sanitize_name(s: &str) -> String {
     let sanitized: String = s
         .chars()
@@ -898,6 +940,7 @@ fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn add_to_library(
     store: &Store,
     staging_dir: &Path,
@@ -906,6 +949,7 @@ fn add_to_library(
     title: &str,
     source_id: &str,
     result_id: &str,
+    job_id: &str,
 ) -> Result<(String, String), String> {
     // Only the debug-build fallback below reassigns it.
     #[cfg_attr(not(debug_assertions), allow(unused_mut))]
@@ -961,6 +1005,8 @@ fn add_to_library(
         encore_store::scan::parse_song_file_for_rescan,
     )
     .map_err(|e| e.to_string())?;
+    // The real song is in; drop the job's pending row before anyone is told, so no shelf shows both.
+    let _ = store.remove_pending(job_id);
 
     let dest_txt_path = dest_dir.join(notes_rel_path);
     let song_record = store

@@ -48,6 +48,28 @@ fn client_or_warn<E: std::fmt::Display>(
     }
 }
 
+/// Where a cover's image is cached under `covers/`, by the hash of its URL or path.
+fn cache_file_for(cache_dir: &Path, url_or_path: &str) -> PathBuf {
+    let hash = format!("{:x}", Sha256::digest(url_or_path.as_bytes()));
+    let ext = if url_or_path.to_lowercase().ends_with(".png") {
+        "png"
+    } else {
+        "jpg"
+    };
+    cache_dir.join(format!("{hash}.{ext}"))
+}
+
+/// The local file of a store cover: the cached copy under `<cache_root>/covers`, or the cover
+/// itself when it is already a local file. `None` when it isn't cached yet.
+pub fn cached_cover_file(cache_root: &Path, url_or_path: &str) -> Option<PathBuf> {
+    let cached = cache_file_for(&cache_root.join("covers"), url_or_path);
+    if cached.is_file() {
+        return Some(cached);
+    }
+    let local = PathBuf::from(url_or_path.strip_prefix("file://").unwrap_or(url_or_path));
+    local.is_file().then_some(local)
+}
+
 impl CoverManager {
     pub fn new(cache_root: &Path) -> Self {
         let cache_dir = cache_root.join("covers");
@@ -88,13 +110,7 @@ impl CoverManager {
             });
         }
 
-        let hash = format!("{:x}", Sha256::digest(url_or_path.as_bytes()));
-        let ext = if url_or_path.to_lowercase().ends_with(".png") {
-            "png"
-        } else {
-            "jpg"
-        };
-        let cache_file = self.cache_dir.join(format!("{hash}.{ext}"));
+        let cache_file = cache_file_for(&self.cache_dir, url_or_path);
 
         // 2. Check disk cache
         if cache_file.is_file() {
