@@ -562,6 +562,25 @@ export function LibraryView(props: LibraryViewProps) {
     if (!onDownloads) props.onSelectShelf(DOWNLOADS_SHELF);
   };
 
+  // Many shelves don't fit the window: the track scrolls inside the bar and keeps the chosen shelf in view.
+  const shelvesRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const box = shelvesRef.current;
+    if (!box) return;
+    if (mode !== 'shelf') {
+      box.scrollLeft = 0;
+      return;
+    }
+    const b = Array.from(box.querySelectorAll<HTMLButtonElement>('.enc-track > button')).find(
+      (x) => x.textContent === activeShelf
+    );
+    if (!b) return;
+    const left = b.offsetLeft - 24;
+    const right = b.offsetLeft + b.offsetWidth + 24 - box.clientWidth;
+    if (box.scrollLeft > left) box.scrollLeft = Math.max(0, left);
+    else if (box.scrollLeft < right) box.scrollLeft = right;
+  }, [mode, activeShelf, shelves]);
+
   const heading = mode === 'search' ? 'Search' : activeShelf;
   const count =
     mode === 'search'
@@ -589,14 +608,16 @@ export function LibraryView(props: LibraryViewProps) {
           >
             <SearchIcon />
           </button>
-          <TabTrack
-            tabs={shelves}
-            active={mode === 'shelf' ? activeShelf : null}
-            onPick={(s) => {
-              setMode('shelf');
-              props.onSelectShelf(s);
-            }}
-          />
+          <div className="encl-shelves" ref={shelvesRef}>
+            <TabTrack
+              tabs={shelves}
+              active={mode === 'shelf' ? activeShelf : null}
+              onPick={(s) => {
+                setMode('shelf');
+                props.onSelectShelf(s);
+              }}
+            />
+          </div>
         </div>
         <Glyph action="next" kind="small-box" />
       </nav>
