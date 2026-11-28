@@ -55,7 +55,15 @@ const screens: Record<string, Screen> = {
     library_size: 200,
     mustFillWindow: ['.enc-stage-frame'],
     steps: [
-      { name: 'relevance-focus-first', act: size(1920, 1080) },
+      {
+        name: 'relevance-focus-first',
+        act: async () => {
+          await size(1920, 1080)();
+          // The app can start on the main menu: open the Library from wherever it is.
+          await tools.evalJs("window.__shell.openTab('library')");
+          await tools.settle(600);
+        },
+      },
       { name: 'focus-moved', act: press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown') },
       { name: 'title-sort', act: press('s') },
       { name: 'newest-first', act: press('s', 's') },
@@ -196,7 +204,151 @@ const screens: Record<string, Screen> = {
           await tools.settle(800);
         },
       },
+      // Songs on their way (doc-33 part 9): a pending tile first in New, the chip, and Downloads with a failed song.
+      {
+        name: 'pending-tile-in-new',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs("window.__shell.openTab('library')");
+          await tools.settle(300);
+          await tools.evalJs(
+            "[...document.querySelectorAll('.encl-top .enc-track button')].find((b) => b.textContent.trim() === 'New')?.click()"
+          );
+          await tools.settle(500);
+          // fake-hang stays on its way (until the 60 s watchdog), so the pending tile holds still for the shot.
+          await tools.evalJs(
+            "window.__TAURI_INTERNALS__.invoke('downloads_start', { sourceId: 'fake-source', resultId: 'fake-hang' })"
+          );
+          await tools
+            .waitFor(
+              'pending tile',
+              async () => (await tools.evalJs("return !!document.querySelector('[data-arriving]')")) === true,
+              8000,
+              200
+            )
+            .catch(() => {});
+          await tools.settle(800);
+        },
+      },
+      { name: 'pending-tile-1280x720', act: size(1280, 720) },
+      {
+        name: 'downloads-failed-and-chip',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.evalJs(
+            "window.__TAURI_INTERNALS__.invoke('downloads_start', { sourceId: 'fake-source', resultId: 'fake-fail:notes' })"
+          );
+          await tools
+            .waitFor(
+              'failed chip',
+              async () => (await tools.evalJs("return !!document.querySelector('.enck-chip-failed')")) === true,
+              8000,
+              200
+            )
+            .catch(() => {});
+          await tools.evalJs("document.querySelector('.enck-chip')?.click()");
+          await tools.settle(800);
+        },
+      },
+      { name: 'downloads-1280x720', act: size(1280, 720) },
+      {
+        // F on the failed song removes it; focus stays at its place.
+        name: 'downloads-remove-failed',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.press({ keys: ['ArrowRight'], delay_ms: 120 });
+          await tools.press({ keys: ['f'], delay_ms: 120 });
+          await tools.settle(1200);
+        },
+      },
+      {
+        // Enter cancels the last song on its way: Downloads empties and the Library goes back to All songs.
+        name: 'downloads-cancel-empties',
+        act: async () => {
+          await tools.press({ keys: ['Enter'], delay_ms: 120 });
+          await tools.settle(1500);
+        },
+      },
+      {
+        // A song comes in (3 s) while its tile, first in New, has focus: the card offers Cancel.
+        name: 'pending-focused-card',
+        act: async () => {
+          await tools.evalJs(
+            "[...document.querySelectorAll('.encl-top .enc-track button')].find((b) => b.textContent.trim() === 'New')?.click()"
+          );
+          await tools.settle(500);
+          await tools.evalJs(
+            "window.__TAURI_INTERNALS__.invoke('downloads_start', { sourceId: 'fake-source', resultId: 'fake-long-download' })"
+          );
+          await tools
+            .waitFor(
+              'pending tile',
+              async () => (await tools.evalJs("return !!document.querySelector('[data-arriving]')")) === true,
+              5000,
+              100
+            )
+            .catch(() => {});
+          // Focus followed the song it was on to index 1; Left goes to the pending tile in front.
+          await tools.press({ keys: ['ArrowLeft'], delay_ms: 80 });
+          await tools.settle(300);
+        },
+      },
+      {
+        name: 'arrived-keeps-focus',
+        act: async () => {
+          await tools
+            .waitFor(
+              'song in',
+              async () => (await tools.evalJs("return !document.querySelector('[data-arriving]')")) === true,
+              10000,
+              200
+            )
+            .catch(() => {});
+          await tools.settle(1500);
+        },
+      },
+      {
+        // Q from All songs opens search (the bar's first stop).
+        name: 'q-from-all-songs-opens-search',
+        act: async () => {
+          // New is third (All songs, Favorites, New): two presses reach All songs.
+          for (let i = 0; i < 2; i++) await tools.press({ keys: ['q'], delay_ms: 120 });
+          await tools.settle(300);
+          await tools.press({ keys: ['q'], delay_ms: 120 });
+          await tools.settle(600);
+        },
+      },
+      {
+        // Reduce motion: nothing turns; a waiting song (the fourth in the queue) shows a "Waiting" pill.
+        name: 'reduce-motion-waiting-pill',
+        act: async () => {
+          await tools.evalJs(`
+            const keys = ['video_default', 'confirm_button', 'ui_sfx_volume', 'line_ratings', 'music_volume',
+              'voice_volume', 'guide_vocal_volume', 'lane_mode', 'window_mode', 'stems_model', 'stems_mode',
+              'stems_live', 'stems_pause_on_battery', 'stems_run_on', 'stems_speed'];
+            const patch = Object.fromEntries(keys.map((k) => [k, null]));
+            patch.reduce_motion = true;
+            await window.__TAURI_INTERNALS__.invoke('settings_update', { patch });
+            location.reload();
+          `).catch(() => {});
+          await sleep(3000);
+          await tools.evalJs("window.__shell.openTab('library')");
+          await tools.settle(500);
+          await tools.evalJs(
+            "[...document.querySelectorAll('.encl-top .enc-track button')].find((b) => b.textContent.trim() === 'New')?.click()"
+          );
+          await tools.settle(500);
+          await tools.evalJs(`
+            // Three run at once (downloads.rs), so the fourth waits.
+            for (const id of ['fake-hang', 'fake-hang-2', 'fake-hang-3', 'fake-hang-4']) {
+              await window.__TAURI_INTERNALS__.invoke('downloads_start', { sourceId: 'fake-source', resultId: id });
+            }
+          `);
+          await tools.settle(1500);
+        },
+      },
     ],
+    customStart: () => Promise.resolve({ fake_sources: true }),
   },
   search: {
     library_size: 200,

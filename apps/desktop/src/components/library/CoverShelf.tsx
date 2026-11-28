@@ -1,11 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, type WheelEvent } from 'react';
-import type { LibrarySection } from '../viewTypes';
+import type { LibrarySection, SongSummary } from '../viewTypes';
 import type { SongMap } from './libraryGrid';
 import { getMediaUrlSync } from '../../lib/mediaUrl';
-import { Marquee, cx } from '../../design-system/encore';
+import { ArrivingMark, Marquee, arrivingLine, cx, type ArrivingState } from '../../design-system/encore';
 import { ALPHABET } from './songInfo';
 
 export const COLS = 7;
+
+/** A song on its way, as its tile draws it: the job's state and step, or `fresh` just after it came in. */
+export interface TileArrival {
+  state: ArrivingState;
+  step: string;
+  fraction?: number;
+  /** Came in a moment ago: the ring closes and fades, the cover brightens. */
+  fresh?: boolean;
+}
 /** The grid's row gap (library.css .encl-grid). */
 const ROW_GAP = 26;
 /** Share of the remaining distance covered each frame: about 0.25 s to settle. */
@@ -34,6 +43,7 @@ export function CoverShelf({
   active = true,
   onVisible,
   onGliding,
+  arrivalOf,
 }: {
   total: number;
   songs: SongMap;
@@ -50,6 +60,8 @@ export function CoverShelf({
   onVisible: (indices: number[]) => void;
   /** True while the shelf glides, false once it settles. */
   onGliding?: (gliding: boolean) => void;
+  /** The song's download, when it is on its way, failed or just came in (doc-33 part 9). */
+  arrivalOf?: (song: SongSummary) => TileArrival | undefined;
 }) {
   const row = Math.floor(index / COLS);
   const totalRows = Math.ceil(total / COLS);
@@ -180,15 +192,28 @@ export function CoverShelf({
   const tiles = [];
   for (let k = first; k < last; k++) {
     const s = songs.get(k);
+    const p = s ? arrivalOf?.(s) : undefined;
+    const waiting = !!p && p.state !== 'done';
     tiles.push(
       s ? (
         <button
           key={s.id}
           type="button"
           data-tile-index={k}
+          data-arriving={p ? p.state : undefined}
           {...(active && k === index ? { 'data-focus': '' } : {})}
-          className={cx('enc-btn encl-tile', k === index && 'is-on')}
-          aria-label={`${s.title} by ${s.artist}`}
+          className={cx(
+            'enc-btn encl-tile',
+            k === index && 'is-on',
+            waiting && 'enck-pending',
+            p?.state === 'failed' && 'is-failed',
+            p?.state === 'done' && p.fresh && !still && 'encl-arrived'
+          )}
+          aria-label={
+            p && waiting
+              ? `${s.title} by ${s.artist}, ${arrivingLine(p.state, p.step, p.fraction, s.artist)}`
+              : `${s.title} by ${s.artist}`
+          }
           onClick={() => pick(k)}
           onMouseEnter={() => {
             if (k === index || !onHover) return;
@@ -196,17 +221,24 @@ export function CoverShelf({
             onHover(k);
           }}
         >
-          {s.cover ? (
-            <img className="encl-art" src={getMediaUrlSync(s.cover) ?? s.cover} alt="" />
-          ) : (
-            <span className="encl-art" />
-          )}
+          <span className="enck-arriving-art">
+            {s.cover ? (
+              <img className="encl-art" src={getMediaUrlSync(s.cover) ?? s.cover} alt="" />
+            ) : (
+              <span className="encl-art" />
+            )}
+            {p ? <ArrivingMark state={p.state} fraction={p.fraction} fresh={p.fresh} still={still} /> : null}
+          </span>
           <span className="encl-tile-text">
             <span className="encl-tile-title">
               <Marquee active={k === index}>{s.title}</Marquee>
             </span>
-            <span className="encl-tile-artist">
-              <Marquee active={k === index}>{s.artist}</Marquee>
+            <span className={cx('encl-tile-artist', waiting && 'enck-arriving-step')}>
+              {p && waiting ? (
+                arrivingLine(p.state, p.step, p.fraction, s.artist)
+              ) : (
+                <Marquee active={k === index}>{s.artist}</Marquee>
+              )}
             </span>
           </span>
         </button>

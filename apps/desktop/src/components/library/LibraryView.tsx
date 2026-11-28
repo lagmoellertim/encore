@@ -1,21 +1,23 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useAction, useInputDevice } from '../../input';
 import type { Source } from '../../lib/source';
-import type { LibrarySection, SongDetail, SongSummary } from '../viewTypes';
+import type { DownloadJob, LibrarySection, SongDetail, SongSummary } from '../viewTypes';
 import type { SongMap } from './libraryGrid';
 import {
+  DownloadsChip,
   Glyph,
   Hint,
-  Icon,
   InSlots,
   SearchIcon,
   SortIcon,
+  StoreCard,
   TabTrack,
   cardColor,
   cx,
   type ScreenSlots,
+  type StoreCardPrimaryState,
 } from '../../design-system/encore';
-import { CoverShelf, COLS } from './CoverShelf';
+import { CoverShelf, COLS, type TileArrival } from './CoverShelf';
 import { songInfo } from './songInfo';
 import { KEY_COLS, LETTERS, SearchPanel, WIDE_KEYS, type SearchFocus } from './SearchPanel';
 import { SongCard } from './SongCard';
@@ -25,14 +27,17 @@ import './library.css';
 /*
  * The Library View, in Encore's language. It draws from props and reports through callbacks;
  * it never loads data, calls IPC, opens a tab or plays audio. The shelves of covers on the left, the focused song's
- * card on the right in its colour, search built in (it replaced the Search overlay), and Get songs on Menu.
+ * card on the right in its colour, search built in (it replaced the Search overlay). Songs on their way sit in the
+ * shelves where they will be, dimmed with a ring, and the Downloads shelf (last, while anything waits, comes in or
+ * failed) holds them and the failed ones (doc-33 part 9). No Get songs for now: Menu does nothing here.
  *
  * The songs are paged: `totalSongs` tiles, `songMap` holds the ones loaded so far, and the shelf reports which
  * indices it draws (`onVisibleChange`) so the container loads them. Focus is an index; the container moves it with
  * `focusRequest` (after a load or a search pick) and keeps it with `onFocusChange`.
  *
- * Input: the app's actions. A sings, X favorites, Y searches, B leaves search, LB RB change shelf, View cycles the
- * sort, LT RT jump a letter on the A–Z sorts, the random button picks a song, Menu opens Get songs. On the keyboard
+ * Input: the app's actions. A sings (cancels a pending song, retries a failed one), X favorites (removes a failed
+ * one), Y searches, B leaves search, LB RB walk the bar (Search, then the shelves), View cycles the sort, LT RT jump
+ * a letter on the A–Z sorts, the random button picks a song. On the keyboard
  * search is a text field to type in; on a pad an on-screen letter grid.
  */
 
@@ -74,7 +79,14 @@ export interface LibraryViewData {
   librarySize?: number;
   /** Opens with search showing and this query (for previews). */
   startInSearch?: string | null;
+  /** Every download job, from the app's downloads store. A tile with `download_job_id` draws its job. */
+  jobs?: DownloadJob[];
+  /** Song ids that came in a moment ago: their ring closes and their cover brightens. */
+  freshSongs?: ReadonlySet<string>;
 }
+
+/** The shelf of songs on their way and failed ones; last in `shelves` while it has any. */
+export const DOWNLOADS_SHELF = 'Downloads';
 
 /** What the View reports or asks the container to do. */
 export interface LibraryViewCallbacks {
@@ -90,7 +102,12 @@ export interface LibraryViewCallbacks {
   onRandom: (currentSongId: string | null) => Promise<number | null>;
   /** Kept for the earlier overlay; search opens inside the View. */
   onOpenSearch?: () => void;
+  /** Kept for the earlier top line; Get songs has no pill or button in the Library for now. */
   onOpenGetSongs?: () => void;
+  /** Cancel, retry or remove a download job (a pending or failed tile). */
+  onCancelJob?: (jobId: string) => void;
+  onRetryJob?: (jobId: string) => void;
+  onRemoveJob?: (jobId: string) => void;
   /** Back on the shelves: to the main menu. Closing the search comes first. */
   onBack?: () => void;
   /** The search query changed: the container answers with `searchResults`. */
@@ -115,6 +132,15 @@ export interface LibraryViewProps extends LibraryViewData, LibraryViewCallbacks 
 }
 
 type Mode = 'shelf' | 'search';
+
+const busy = (job: DownloadJob | undefined) => !!job && (job.state === 'waiting' || job.state === 'running');
+
+function primaryOf(job: DownloadJob): StoreCardPrimaryState {
+  if (job.state === 'running') return { kind: 'running', step: job.step, fraction: job.fraction ?? 0 };
+  if (job.state === 'waiting') return 'waiting';
+  if (job.state === 'failed') return { kind: 'retry', message: job.message };
+  return 'sing';
+}
 
 export function LibraryView(props: LibraryViewProps) {
   const { shelves, activeShelf, totalSongs, songMap, sections, sorts, sortIndex, currentSort, songDetail } = props;
@@ -161,6 +187,47 @@ export function LibraryView(props: LibraryViewProps) {
   }, [mode, query]);
 
   const shelfSong = songMap.get(at);
+  const onDownloads = activeShelf === DOWNLOADS_SHELF;
+  const jobs = props.jobs;
+  const jobById = useMemo(() => new Map((jobs ?? []).map((j) => [j.id, j] as const)), [jobs]);
+  const fresh = props.freshSongs;
+  // A tile's download: its job, a waiting stand-in while the store hasn't listed the job yet, or a fresh arrival.
+  const arrivalOf = (song: SongSummary): TileArrival | undefined => {
+    const job = song.download_job_id ? jobById.get(song.download_job_id) : undefined;
+    if (job && job.state !== 'done') return { state: job.state, step: job.step, fraction: job.fraction };
+    if (song.pending) return { state: 'waiting', step: '' };
+    if (fresh?.has(song.id)) return { state: 'done', step: '', fresh: true };
+    return undefined;
+  };
+  // The focused tile's job when it is on its way or failed: the card is the job's song, A cancels or retries.
+  const shelfJob: DownloadJob | undefined = (() => {
+    if (mode !== 'shelf' || !shelfSong) return undefined;
+    const job = shelfSong.download_job_id ? jobById.get(shelfSong.download_job_id) : undefined;
+    if (job && job.state !== 'done') return job;
+    if (shelfSong.pending && shelfSong.download_job_id) {
+      return {
+        id: shelfSong.download_job_id,
+        song: {
+          key: shelfSong.id,
+          sourceId: '',
+          sourceName: '',
+          title: shelfSong.title,
+          artist: shelfSong.artist,
+          cover: shelfSong.cover,
+          color: shelfSong.screen_color ?? '',
+          hasPreview: false,
+          versions: [],
+          inLibrary: null,
+        },
+        resultId: '',
+        state: 'waiting',
+        step: '',
+        warnings: [],
+      };
+    }
+    return undefined;
+  })();
+  const shelfPlayable = shelfSong && !shelfJob && !shelfSong.pending ? shelfSong : null;
   const results = useMemo(
     () => (mode === 'search' && query.trim() ? (props.searchResults ?? []).slice(0, 7) : []),
     [mode, query, props.searchResults]
@@ -170,7 +237,7 @@ export function LibraryView(props: LibraryViewProps) {
     mode === 'search' && searchFocus.zone === 'results'
       ? (results[Math.min(results.length - 1, searchFocus.row)] ?? null)
       : null;
-  const cardSong = mode === 'search' ? focusedResult : (shelfSong ?? null);
+  const cardSong = mode === 'search' ? focusedResult : shelfPlayable;
   const cardReport = useRef(props.onCardSongChange);
   cardReport.current = props.onCardSongChange;
   useEffect(() => cardReport.current?.(cardSong), [cardSong?.id]);
@@ -183,8 +250,8 @@ export function LibraryView(props: LibraryViewProps) {
         : typing
           ? (results[0] ?? null)
           : null
-      : (shelfSong ?? null);
-  const favoriteTarget = mode === 'search' ? focusedResult : (shelfSong ?? null);
+      : shelfPlayable;
+  const favoriteTarget = mode === 'search' ? focusedResult : shelfPlayable;
   const detail = songDetail && cardSong && songDetail.song.id === cardSong.id ? songDetail : null;
   const info = useMemo(
     () =>
@@ -308,7 +375,10 @@ export function LibraryView(props: LibraryViewProps) {
         const row = searchFocus.zone === 'results' ? searchFocus.row : 0;
         if (searchFocus.zone === 'keys' && !typing) pressKey(searchFocus.key);
         else if (results[row]) pickResult(results[row]);
-      } else if (shelfSong) props.onSing(shelfSong);
+      } else if (shelfJob) {
+        if (busy(shelfJob)) props.onCancelJob?.(shelfJob.id);
+        else if (shelfJob.state === 'failed') props.onRetryJob?.(shelfJob.id);
+      } else if (shelfPlayable) props.onSing(shelfPlayable);
     },
     input
   );
@@ -319,7 +389,9 @@ export function LibraryView(props: LibraryViewProps) {
       if (mode === 'search') {
         if (searchFocus.zone === 'results' && focusedResult) props.onToggleFavorite(focusedResult);
         else if (!typing) pressKey(LETTERS.length + 1);
-      } else if (shelfSong) props.onToggleFavorite(shelfSong);
+      } else if (shelfJob) {
+        if (shelfJob.state === 'failed') props.onRemoveJob?.(shelfJob.id);
+      } else if (shelfPlayable) props.onToggleFavorite(shelfPlayable);
     },
     input
   );
@@ -332,36 +404,42 @@ export function LibraryView(props: LibraryViewProps) {
     },
     input
   );
+  // LB RB walk the bar: Search, then the shelves (Downloads last). LB from the first shelf opens search.
   useAction(
     'prev',
     () => {
+      if (mode === 'search') return;
       const i = shelves.indexOf(activeShelf);
-      setMode('shelf');
       if (i > 0) props.onSelectShelf(shelves[i - 1]);
+      else openSearch();
     },
     input
   );
   useAction(
     'next',
     () => {
+      // With a keyboard, E is a letter in the field, so only the pad's RB leaves search this way.
+      if (mode === 'search') {
+        if (!typing) setMode('shelf');
+        return;
+      }
       const i = shelves.indexOf(activeShelf);
-      setMode('shelf');
       if (i < shelves.length - 1) props.onSelectShelf(shelves[i + 1]);
     },
     input
   );
-  useAction('options', () => mode === 'shelf' && cycleSort(), input);
+  // Sort, Random and Jump don't apply on Downloads. Menu is bound to nothing here.
+  useAction('options', () => mode === 'shelf' && !onDownloads && cycleSort(), input);
   useAction(
     'random',
     () => {
-      if (mode !== 'shelf') return;
+      if (mode !== 'shelf' || onDownloads) return;
       void props.onRandom(shelfSong?.id ?? null).then((k) => k != null && setIndex(k));
     },
     input
   );
-  useAction('menu', () => props.onOpenGetSongs?.(), input);
-  useAction('jumpPrev', () => mode === 'shelf' && jumpLetter(-1), input);
-  useAction('jumpNext', () => mode === 'shelf' && jumpLetter(1), input);
+  useAction('jumpPrev', () => mode === 'shelf' && !onDownloads && jumpLetter(-1), input);
+  useAction('jumpNext', () => mode === 'shelf' && !onDownloads && jumpLetter(1), input);
 
   /* ---- Drawing ---- */
   // A new shelf slides in from the side it sits on, relative to the one before.
@@ -373,51 +451,64 @@ export function LibraryView(props: LibraryViewProps) {
   }
   const enterClass = enterFrom.current ? `enc-enter-${enterFrom.current}` : undefined;
 
+  const coming = (jobs ?? []).filter(busy);
+  const failed = (jobs ?? []).filter((j) => j.state === 'failed');
+  const comingFraction = coming.length
+    ? coming.reduce((sum, j) => sum + (j.state === 'running' ? (j.fraction ?? 0) : 0), 0) / coming.length
+    : 0;
+  const openDownloads = () => {
+    setMode('shelf');
+    if (!onDownloads) props.onSelectShelf(DOWNLOADS_SHELF);
+  };
+
   const heading = mode === 'search' ? 'Search' : activeShelf;
   const count =
     mode === 'search'
       ? props.librarySize != null
         ? `in all ${props.librarySize.toLocaleString('en')} songs`
         : ''
-      : props.isScanning && !totalSongs
+      : onDownloads
+        ? [coming.length ? `${coming.length} coming in` : '', failed.length ? `${failed.length} failed` : '']
+            .filter(Boolean)
+            .join(' · ')
+        : props.isScanning && !totalSongs
         ? 'Looking for songs…'
         : `${totalSongs.toLocaleString('en')} ${totalSongs === 1 ? 'song' : 'songs'}`;
 
   const top = (
     <header className="encl-top">
-      <nav aria-label="Song shelves">
-        <button
-          type="button"
-          className={cx('enc-btn enc-pill-btn', mode === 'search' && 'is-on')}
-          aria-label="Search all songs"
-          onClick={openSearch}
-        >
-          <SearchIcon />
-          Search
-        </button>
-        <span className="enc-divider-v" aria-hidden="true" />
+      <nav aria-label="Search and shelves">
         <Glyph action="prev" kind="small-box" />
-        <TabTrack
-          tabs={shelves}
-          active={mode === 'shelf' ? activeShelf : null}
-          onPick={(s) => {
-            setMode('shelf');
-            props.onSelectShelf(s);
-          }}
-        />
+        <div className="encl-bar">
+          <button
+            type="button"
+            className={cx('enc-btn encl-search-stop', mode === 'search' && 'is-on')}
+            aria-label="Search all songs"
+            onClick={openSearch}
+          >
+            <SearchIcon />
+          </button>
+          <TabTrack
+            tabs={shelves}
+            active={mode === 'shelf' ? activeShelf : null}
+            onPick={(s) => {
+              setMode('shelf');
+              props.onSelectShelf(s);
+            }}
+          />
+        </div>
         <Glyph action="next" kind="small-box" />
       </nav>
       <div className="encl-top-right">
-        <button
-          type="button"
-          className="enc-btn enc-pill-btn encl-getsongs"
-          aria-label="Get songs"
-          onClick={props.onOpenGetSongs}
-        >
-          <Icon name="download" size={22} />
-          Get songs
-          <Glyph action="menu" kind="small-box" />
-        </button>
+        {coming.length || failed.length ? (
+          <DownloadsChip
+            coming={coming.length}
+            failed={failed.length}
+            fraction={comingFraction}
+            on={onDownloads && mode === 'shelf'}
+            onClick={openDownloads}
+          />
+        ) : null}
       </div>
     </header>
   );
@@ -428,7 +519,7 @@ export function LibraryView(props: LibraryViewProps) {
           <h2>{heading}</h2>
           <span className="encl-count">{count}</span>
         </div>
-        {mode === 'shelf' && sorts.length ? (
+        {mode === 'shelf' && !onDownloads && sorts.length ? (
           <button type="button" className="enc-btn encl-sort" onClick={cycleSort} aria-label={`Sort: ${currentSort}`}>
             <span className="encl-sort-icon" aria-hidden="true">
               <SortIcon />
@@ -448,11 +539,13 @@ export function LibraryView(props: LibraryViewProps) {
               index={at}
               sections={sections}
               still={still}
-              onPick={(k) => (k === at ? shelfSong && props.onSing(shelfSong) : setIndex(k))}
+              // A click on a focused pending tile does nothing: cancelling is A or the card's button.
+              onPick={(k) => (k !== at ? setIndex(k) : shelfPlayable ? props.onSing(shelfPlayable) : undefined)}
               onHover={setIndex}
               active={props.active !== false}
               onVisible={props.onVisibleChange}
               onGliding={props.onFastScrollChange}
+              arrivalOf={arrivalOf}
             />
           </div>
         ) : (
@@ -490,8 +583,27 @@ export function LibraryView(props: LibraryViewProps) {
       {props.children}
     </section>
   );
-  const card =
-    cardSong && info ? (
+  const card = shelfJob ? (
+    <StoreCard
+      key={shelfJob.id}
+      // No source tag on the cover (the Library never names a site), no Versions for a song already on its way.
+      song={{
+        ...shelfJob.song,
+        genre: shelfJob.song.genre ?? undefined,
+        year: shelfJob.song.year ?? undefined,
+        versions: 1,
+        inLibrary: false,
+      }}
+      sourceName=""
+      versions={1}
+      primary={primaryOf(shelfJob)}
+      still={!!still}
+      onPrimary={() => {
+        if (busy(shelfJob)) props.onCancelJob?.(shelfJob.id);
+        else if (shelfJob.state === 'failed') props.onRetryJob?.(shelfJob.id);
+      }}
+    />
+  ) : cardSong && info ? (
       <SongCard
         song={cardSong}
         info={info}
@@ -516,19 +628,26 @@ export function LibraryView(props: LibraryViewProps) {
   const hints = (
     <footer className="enc-hints">
       <div>
+        {shelfJob && busy(shelfJob) ? <Hint action="confirm" label="Cancel" main /> : null}
+        {shelfJob?.state === 'failed' ? <Hint action="confirm" label="Retry" main /> : null}
+        {shelfJob?.state === 'failed' ? <Hint action="secondary" label="Remove" /> : null}
         {singTarget ? <Hint action="confirm" label="Sing" main /> : null}
         {favoriteTarget ? <Hint action="secondary" label="Favorite" /> : null}
         {mode === 'shelf' ? <Hint action="search" label="Search" /> : <Hint action="back" label="Close search" />}
         {mode === 'shelf' && props.onBack ? <Hint action="back" label="Main menu" /> : null}
       </div>
       <div>
-        <Hint action={['prev', 'next']} label="Shelves" />
-        {mode === 'shelf' && sections.length ? <Hint action={['jumpPrev', 'jumpNext']} label="Jump A–Z" /> : null}
-        {mode === 'shelf' ? <Hint action="random" label="Random song" /> : null}
+        {mode === 'shelf' ? <Hint action={['prev', 'next']} label="Shelves" /> : null}
+        {mode === 'shelf' && !onDownloads && sections.length ? (
+          <Hint action={['jumpPrev', 'jumpNext']} label="Jump A–Z" />
+        ) : null}
+        {mode === 'shelf' && !onDownloads ? <Hint action="random" label="Random song" /> : null}
       </div>
     </footer>
   );
-  const songColor = { '--song': cardSong ? cardColor(cardSong) : '#211D1A' } as CSSProperties;
+  const songColor = {
+    '--song': cardSong ? cardColor(cardSong) : shelfJob ? cardColor(shelfJob.song.color) : '#211D1A',
+  } as CSSProperties;
 
   if (props.frame) {
     return (

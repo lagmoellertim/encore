@@ -18,14 +18,16 @@ import { events } from '../../ipc/bindings';
 import { useAudioPreview } from '../../hooks/useAudioPreview';
 import { useSettings } from '../../hooks/useSettings';
 import { createSource } from '../../lib/source';
-import { LibraryView, type LibraryViewData } from './LibraryView';
+import { DOWNLOADS_SHELF, LibraryView, type LibraryViewData } from './LibraryView';
 import type { LaneNote } from './PreviewLane';
+import type { DownloadJob as ViewDownloadJob } from '../viewTypes';
+import { downloadsCancel, downloadsRemove, downloadsRetry, useDownloads } from '../../shell/downloads';
 import type { ScreenSlots } from '../../design-system/encore';
 import { SORT_STOPS } from './libraryGrid';
 
 /*
  * The Library container. It loads the shelves, sections and songs, listens to scan events,
- * plays previews, opens Get Ready, Get songs and Search, goes Back to the main menu, and renders LibraryView with what it has.
+ * follows the downloads store, plays previews, opens Get Ready, goes Back to the main menu, and renders LibraryView with what it has.
  * The View owns focus, scroll and input; this file owns everything that touches data and the app.
  */
 
@@ -38,7 +40,11 @@ const SHELF_TO_ID: Record<string, string> = {
   New: 'new',
   Duets: 'duets',
   'Never sung': 'never_sung',
+  [DOWNLOADS_SHELF]: 'downloads',
 };
+
+/** How long a song that just came in keeps its closing ring and brightening cover. */
+const FRESH_MS = 1200;
 
 const SORT_TO_ID: Record<string, string> = {
   Relevance: 'relevance',
@@ -81,20 +87,38 @@ interface FocusState {
 
 /** `frame` and `active` come from the song stage (SongStageScreen), which draws Library and Get Ready as one screen. */
 export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?: boolean } = {}) {
-  const { openGetReady, openTab, addToast } = useShell();
+  const { openGetReady, openTab, addToast, route } = useShell();
   const { settings } = useSettings();
 
+  // The app-wide downloads store (shell/downloads.ts): the tiles' rings, the chip and the Downloads shelf.
+  const jobs = useDownloads();
+  const hasDownloads = jobs.some((j) => j.state !== 'done');
+  const routeShelf = route.screen === 'library' ? route.shelf : undefined;
+
   const [shelfCounts, setShelfCounts] = useState<Record<string, number>>({});
-  const [activeShelf, setActiveShelf] = useState<string>(sessionMemory.activeShelf);
+  const [activeShelf, setActiveShelf] = useState<string>(() =>
+    routeShelf === 'downloads' && hasDownloads ? DOWNLOADS_SHELF : sessionMemory.activeShelf
+  );
+
+  // The route asks for Downloads (the failed-download toast): open it.
+  useEffect(() => {
+    if (routeShelf === 'downloads') setActiveShelf(DOWNLOADS_SHELF);
+  }, [routeShelf, route]);
+  // Downloads emptied: back to All songs.
+  useEffect(() => {
+    if (activeShelf === DOWNLOADS_SHELF && !hasDownloads) setActiveShelf('All songs');
+  }, [activeShelf, hasDownloads]);
 
   const visibleShelves = useMemo(() => {
-    if (Object.keys(shelfCounts).length === 0) {
-      return DEFAULT_SHELVES;
-    }
-    return DEFAULT_SHELVES.filter(
-      (s) => s === 'All songs' || s === 'Favorites' || s === activeShelf || (shelfCounts[s] ?? 0) > 0
-    );
-  }, [activeShelf, shelfCounts]);
+    const base =
+      Object.keys(shelfCounts).length === 0
+        ? DEFAULT_SHELVES
+        : DEFAULT_SHELVES.filter(
+            (s) => s === 'All songs' || s === 'Favorites' || s === activeShelf || (shelfCounts[s] ?? 0) > 0
+          );
+    // Downloads is last, while anything waits, comes in or failed.
+    return hasDownloads ? [...base, DOWNLOADS_SHELF] : base;
+  }, [activeShelf, shelfCounts, hasDownloads]);
 
   const availableSorts = useMemo(() => {
     if (activeShelf === 'Recently played') {
@@ -109,7 +133,9 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
   });
 
   const currentSort = availableSorts[activeSortIndex % availableSorts.length] || 'Relevance';
-  const isSectioned = currentSort !== 'Relevance' && currentSort !== 'Last played';
+  // Downloads has its own order (coming in, then failed) and no sort.
+  const isSectioned =
+    activeShelf !== DOWNLOADS_SHELF && currentSort !== 'Relevance' && currentSort !== 'Last played';
 
   const [totalSongs, setTotalSongs] = useState<number>(0);
   const [sections, setSections] = useState<LibrarySection[]>([]);
@@ -139,13 +165,21 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
     setFocusRequest({ index, scrollOffset, token: focusTokenRef.current });
   }, []);
 
+  // A refresh (a job appeared, failed or ended) keeps focus on this song id instead of starting at the top.
+  const keepFocusIdRef = useRef<string | null>(null);
+  const focusIndexRef = useRef(initialFocus.index);
+  focusIndexRef.current = focus.index;
+
   // Reload library structure (shelves, sections, initial query)
   const reloadLibrary = useCallback(async () => {
     const shelfId = SHELF_TO_ID[activeShelf] || 'all';
     const sortId = SORT_TO_ID[currentSort] || 'relevance';
+    const keepId = keepFocusIdRef.current;
+    keepFocusIdRef.current = null;
 
     fetchingPagesRef.current.clear();
-    setSongMap(new Map());
+    // A refresh replaces the rows once the new ones are here, so the shelf doesn't blink empty.
+    if (!keepId) setSongMap(new Map());
 
     try {
       let totalCount = 0;
@@ -183,7 +217,9 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       }
 
       // Populate initial page into cache
-      if (initialSongs.length > 0) {
+      if (keepId) {
+        setSongMap(new Map(initialSongs.map((s, idx) => [idx, s] as const)));
+      } else if (initialSongs.length > 0) {
         setSongMap((prev) => {
           const next = new Map(prev);
           initialSongs.forEach((s, idx) => {
@@ -195,7 +231,9 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
 
       // Focus memory restoration
       const targetId =
-        sessionMemory.lastSungSongId || (isRestoringOnMountRef.current ? sessionMemory.focusedSongId : null);
+        keepId ||
+        sessionMemory.lastSungSongId ||
+        (isRestoringOnMountRef.current ? sessionMemory.focusedSongId : null);
       sessionMemory.lastSungSongId = null;
       isRestoringOnMountRef.current = false;
 
@@ -213,6 +251,9 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
 
       if (restoredIdx >= 0) {
         requestFocus(restoredIdx, sessionMemory.scrollOffset);
+      } else if (keepId) {
+        // The focused song left (cancelled, failed, removed): focus stays at its place, on the song now there.
+        requestFocus(Math.max(0, Math.min(totalCount - 1, focusIndexRef.current)), 0);
       } else {
         requestFocus(0, 0);
       }
@@ -244,6 +285,67 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
   useEffect(() => {
     void reloadLibrary();
   }, [reloadLibrary]);
+
+  // Songs on their way: refresh the shelf when a job appears, fails or ends, keeping focus on the same song. A song
+  // that came in (song_added) takes the place of its pending row, so focus moves from the pending id to the new id.
+  const songMapRef = useRef(songMap);
+  songMapRef.current = songMap;
+  const reloadRef = useRef(reloadLibrary);
+  reloadRef.current = reloadLibrary;
+  const renamedRef = useRef(new Map<string, string>());
+  const [freshSongs, setFreshSongs] = useState<ReadonlySet<string>>(() => new Set());
+  const refreshShelf = useCallback(() => {
+    const id = songMapRef.current.get(focusIndexRef.current)?.id ?? null;
+    keepFocusIdRef.current = id ? (renamedRef.current.get(id) ?? id) : null;
+    void reloadRef.current();
+    getLibraryShelves()
+      .then((sh) => {
+        const counts: Record<string, number> = {};
+        for (const item of sh ?? []) counts[item.label] = item.count;
+        setShelfCounts(counts);
+      })
+      .catch(() => {});
+  }, []);
+  const jobShape = jobs.map((j) => `${j.id}:${j.state === 'running' ? 'waiting' : j.state}`).join(',');
+  const firstShape = useRef(true);
+  useEffect(() => {
+    if (firstShape.current) {
+      firstShape.current = false;
+      return;
+    }
+    refreshShelf();
+  }, [jobShape, refreshShelf]);
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let gone = false;
+    const timers: number[] = [];
+    events.songAdded
+      .listen((e) => {
+        const { songId, pendingId } = e.payload;
+        if (pendingId) renamedRef.current.set(pendingId, songId);
+        setFreshSongs((prev) => new Set(prev).add(songId));
+        timers.push(
+          window.setTimeout(() => {
+            setFreshSongs((prev) => {
+              const next = new Set(prev);
+              next.delete(songId);
+              return next;
+            });
+          }, FRESH_MS)
+        );
+        refreshShelf();
+      })
+      .then((fn) => {
+        if (gone) fn();
+        else unlisten = fn;
+      })
+      .catch(console.warn);
+    return () => {
+      gone = true;
+      unlisten?.();
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+  }, [refreshShelf]);
 
   // Load shelves list & counts
   useEffect(() => {
@@ -607,8 +709,12 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
         void toggleFavorite(song);
       }}
       onRandom={pickRandom}
-      onOpenGetSongs={() => openTab('get-songs')}
       onBack={() => openTab('main-menu')}
+      jobs={jobs as unknown as ViewDownloadJob[]}
+      freshSongs={freshSongs}
+      onCancelJob={(id) => void downloadsCancel(id).catch(console.warn)}
+      onRetryJob={(id) => void downloadsRetry(id).catch(console.warn)}
+      onRemoveJob={(id) => void downloadsRemove(id).catch(console.warn)}
       searchResults={searchResults}
       recentSearches={recentSearches}
       librarySize={librarySize}

@@ -149,6 +149,7 @@
 }
 .enck-chip.is-on {
   background: var(--enc-raised-2);
+  color: var(--enc-text);
 }
 .enck-chip-ring .enck-ring-track,
 .enck-chip-ring .enck-ring-fill {
