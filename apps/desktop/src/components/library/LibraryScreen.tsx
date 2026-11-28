@@ -814,6 +814,11 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       onVisibleChange={setVisibleIndices}
       onFastScrollChange={setIsFastScrolling}
       onSing={handleSingSong}
+      onSingId={(songId) => {
+        sessionMemory.lastSungSongId = songId;
+        sessionMemory.focusedSongId = songId;
+        openGetReady(songId);
+      }}
       onToggleFavorite={(song) => {
         void toggleFavorite(song);
       }}

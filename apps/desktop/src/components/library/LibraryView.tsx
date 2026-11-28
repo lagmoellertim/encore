@@ -107,6 +107,8 @@ export interface LibraryViewCallbacks {
   onVisibleChange: (indices: number[]) => void;
   onFastScrollChange: (scrolling: boolean) => void;
   onSing: (song: SongSummary) => void;
+  /** Sings a song known only by id: a source result whose download finished. */
+  onSingId?: (songId: string) => void;
   onToggleFavorite: (song: SongSummary) => void;
   /** Picks a random song index in the shelf, or null when there is none. */
   onRandom: (currentSongId: string | null) => Promise<number | null>;
@@ -312,6 +314,7 @@ export function LibraryView(props: LibraryViewProps) {
     const job = jobOfSrc.get(song.key);
     if (job && busy(job)) props.onCancelJob?.(job.id);
     else if (job?.state === 'failed') props.onRetryJob?.(job.id);
+    else if (job?.state === 'done' && job.songId) props.onSingId?.(job.songId);
     else if (!job) props.onGetSource?.(song);
   };
   const srcState = (song: StoreSong): SourceRowState => {
