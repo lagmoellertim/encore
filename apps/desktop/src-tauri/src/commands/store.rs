@@ -113,7 +113,7 @@ pub async fn store_search(
     state: State<'_, AppState>,
     query: String,
     cursor: Option<String>,
-    exclude_in_library: bool,
+    exclude_in_library: Option<bool>,
 ) -> Result<StoreSearchResult, AppError> {
     let app_handle = app.clone();
     let cb = move |covers: Vec<StoreCover>| {
@@ -133,7 +133,7 @@ pub async fn store_search(
             Some(&query),
             cursor.as_deref(),
             Some(30),
-            exclude_in_library,
+            exclude_in_library.unwrap_or(false),
             Some(cb),
         )
         .await
