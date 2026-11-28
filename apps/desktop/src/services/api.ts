@@ -1289,8 +1289,12 @@ export async function storeShelf(sort: string, cursor?: string | null): Promise<
   return await unwrap(commands.storeShelf(sort, cursor ?? null));
 }
 
-export async function storeSearch(query: string, cursor?: string | null): Promise<StoreSearchResult> {
-  return await unwrap(commands.storeSearch(query, cursor ?? null));
+export async function storeSearch(
+  query: string,
+  cursor?: string | null,
+  excludeInLibrary = false,
+): Promise<StoreSearchResult> {
+  return await unwrap(commands.storeSearch(query, cursor ?? null, excludeInLibrary));
 }
 
 export async function storePreviewPlay(sourceId: string, resultId: string): Promise<void> {

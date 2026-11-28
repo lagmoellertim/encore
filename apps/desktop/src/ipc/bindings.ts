@@ -85,7 +85,7 @@ export const commands = {
 	pluginsPickZip: () => typedError<string | null, AppError>(__TAURI_INVOKE("plugins_pick_zip")),
 	storeSources: () => typedError<SourceInfo[], AppError>(__TAURI_INVOKE("store_sources")),
 	storeShelf: (sort: string, cursor: string | null) => typedError<StoreShelfData, AppError>(__TAURI_INVOKE("store_shelf", { sort, cursor })),
-	storeSearch: (query: string, cursor: string | null) => typedError<StoreSearchResult, AppError>(__TAURI_INVOKE("store_search", { query, cursor })),
+	storeSearch: (query: string, cursor: string | null, excludeInLibrary: boolean) => typedError<StoreSearchResult, AppError>(__TAURI_INVOKE("store_search", { query, cursor, excludeInLibrary })),
 	storePreviewPlay: (sourceId: string, resultId: string) => typedError<null, AppError>(__TAURI_INVOKE("store_preview_play", { sourceId, resultId })),
 	downloadsStart: (sourceId: string, resultId: string) => typedError<string, AppError>(__TAURI_INVOKE("downloads_start", { sourceId, resultId })),
 	downloadsCancel: (id: string) => typedError<boolean, AppError>(__TAURI_INVOKE("downloads_cancel", { id })),
@@ -704,6 +704,8 @@ export type Song = {
 export type SongAddedEvent = {
 	songId: string,
 	title: string,
+	jobId: string,
+	pendingId: string,
 };
 
 export type SongDetail = {

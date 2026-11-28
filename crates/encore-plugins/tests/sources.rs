@@ -500,3 +500,106 @@ async fn test_slow_source_left_out_at_15s_timeout() {
         "slow source must be left out, all songs should be from fast source"
     );
 }
+
+#[tokio::test]
+async fn test_search_excluding_in_library_keeps_paging() {
+    let temp = tempdir().unwrap();
+    let store = Store::open(temp.path().join("encore.db")).unwrap();
+    let paths = PluginPaths {
+        plugins_root: temp.path().join("plugins"),
+        data_root: temp.path().join("data"),
+        cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
+    };
+    fs::create_dir_all(&paths.plugins_root).unwrap();
+    let host = PluginHost::new(paths.clone(), store.clone());
+    let source_mgr = SourceManager::new(host.clone(), store.clone(), &paths.cache_root);
+    let zip_path = temp.path().join("fake_source.zip");
+    package_fake_source(&zip_path, "fake-source", "Fake Source", 0, "ready");
+    host.install_zip(&zip_path).await.expect("install");
+    host.set_enabled("fake-source", true).await.expect("enable");
+
+    // Put the first song of the first page in the library.
+    let plain = source_mgr
+        .search_excluding(None, None, Some(10), false, None::<fn(Vec<StoreCover>)>)
+        .await
+        .expect("search");
+    assert!(plain.more, "the fake source has more than one page");
+    let first = plain.songs[0].clone();
+    let mut record = library_record("lib-1", &first.title, &first.artist);
+    record.txt_path = "a.txt".to_string();
+    store.insert_song(&record).expect("insert library song");
+
+    let with = source_mgr
+        .search_excluding(None, None, Some(10), false, None::<fn(Vec<StoreCover>)>)
+        .await
+        .unwrap();
+    assert_eq!(with.songs[0].in_library.as_deref(), Some("lib-1"));
+
+    let without = source_mgr
+        .search_excluding(None, None, Some(10), true, None::<fn(Vec<StoreCover>)>)
+        .await
+        .unwrap();
+    assert!(
+        without.songs.iter().all(|s| s.key != first.key),
+        "the song in the library is left out"
+    );
+    assert_eq!(without.songs.len(), with.songs.len() - 1);
+    assert!(without.more, "paging still goes on");
+    let cursor = without.next_cursor.clone().expect("a next cursor");
+    let page2 = source_mgr
+        .search_excluding(
+            None,
+            Some(&cursor),
+            Some(10),
+            true,
+            None::<fn(Vec<StoreCover>)>,
+        )
+        .await
+        .unwrap();
+    assert!(!page2.songs.is_empty(), "the next page still comes");
+    assert!(page2.songs.iter().all(|s| s.in_library.is_none()));
+}
+
+fn library_record(id: &str, title: &str, artist: &str) -> SongRecord {
+    SongRecord {
+        id: id.to_string(),
+        notes_fingerprint: format!("fp-{id}"),
+        meta_key: format!("meta-{id}"),
+        folder: id.to_string(),
+        txt_path: format!("{id}.txt"),
+        title: title.to_string(),
+        artist: artist.to_string(),
+        year: None,
+        genre: None,
+        language: None,
+        edition: None,
+        duration_ms: 1000.0,
+        parts: 1,
+        is_duet: false,
+        has_video: false,
+        has_golden: false,
+        has_vocals_stem: false,
+        preview_start_ms: None,
+        cover_path: None,
+        audio_path: "audio.mp3".to_string(),
+        video_path: None,
+        txt_mtime: 1,
+        added_at: 1,
+        broken_reason: None,
+        status: SongStatus::Ok,
+        missing_since: None,
+        duplicate_of: None,
+        creator: None,
+        p1_name: None,
+        p2_name: None,
+        screen_color: None,
+        sort_title: None,
+        sort_artist: None,
+        stems_by: None,
+        stems_skipped: false,
+        stems_bytes: 0,
+        stems_vocals_file: None,
+        stems_instrumental_file: None,
+    }
+}

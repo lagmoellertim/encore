@@ -275,6 +275,28 @@ impl SourceManager {
         })
     }
 
+    /// A search page for Get Songs. With `exclude_in_library` the songs already in the library
+    /// are left out of the page; the cursor still moves on by the whole page, so paging goes on.
+    pub async fn search_excluding<F>(
+        &self,
+        query: Option<&str>,
+        cursor: Option<&str>,
+        limit: Option<u32>,
+        exclude_in_library: bool,
+        cover_callback: Option<F>,
+    ) -> Result<StoreSearchResult, PluginError>
+    where
+        F: Fn(Vec<StoreCover>) + Send + Sync + 'static,
+    {
+        let mut res = self
+            .search(query, None, cursor, limit, cover_callback)
+            .await?;
+        if exclude_in_library {
+            res.songs.retain(|s| s.in_library.is_none());
+        }
+        Ok(res)
+    }
+
     /// Retrieve shelf page data.
     pub async fn shelf<F>(
         &self,
