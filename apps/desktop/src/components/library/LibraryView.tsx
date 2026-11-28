@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useAction, useInputDevice } from '../../input';
 import type { Source } from '../../lib/source';
-import type { DownloadJob, LibrarySection, SongDetail, SongSummary } from '../viewTypes';
+import type { DownloadJob, LibrarySection, SongDetail, SongSummary, StoreSong } from '../viewTypes';
 import type { SongMap } from './libraryGrid';
 import {
   DownloadsChip,
@@ -15,11 +15,13 @@ import {
   cardColor,
   cx,
   type ScreenSlots,
+  type SourceRowState,
   type StoreCardPrimaryState,
 } from '../../design-system/encore';
+import { VersionsOverlay } from '../get-songs/GetSongsView';
 import { CoverShelf, COLS, type TileArrival } from './CoverShelf';
 import { songInfo } from './songInfo';
-import { KEY_COLS, LETTERS, SearchPanel, WIDE_KEYS, type SearchFocus } from './SearchPanel';
+import { KEY_COLS, LETTERS, NEAR_END, SearchPanel, WIDE_KEYS, libKey, srcKey, type SearchFocus } from './SearchPanel';
 import { SongCard } from './SongCard';
 import { PreviewLane, type LaneNote } from './PreviewLane';
 import './library.css';
@@ -77,6 +79,14 @@ export interface LibraryViewData {
   recentSearches?: string[];
   /** Songs in the whole library, for "in all N songs" while searching. */
   librarySize?: number;
+  /** Search's sources part: the songs your ready sources have that you don't, the pages loaded so far. */
+  sourceResults?: StoreSong[];
+  /** A page of the sources' part is on its way (the first after the query settles, or the next). */
+  sourcesLoading?: boolean;
+  /** More pages of the sources' part can come. */
+  sourcesMore?: boolean;
+  /** False with no ready source: search shows no sources part. */
+  sourcesReady?: boolean;
   /** Opens with search showing and this query (for previews). */
   startInSearch?: string | null;
   /** Every download job, from the app's downloads store. A tile with `download_job_id` draws its job. */
@@ -108,6 +118,10 @@ export interface LibraryViewCallbacks {
   onCancelJob?: (jobId: string) => void;
   onRetryJob?: (jobId: string) => void;
   onRemoveJob?: (jobId: string) => void;
+  /** Search's sources part nears its end: load the next page (the container ignores it while one is on its way). */
+  onLoadMoreSources?: () => void;
+  /** Get a song from a source (A on a source row, or a version picked in Versions). */
+  onGetSource?: (song: StoreSong, resultId?: string) => void;
   /** Back on the shelves: to the main menu. Closing the search comes first. */
   onBack?: () => void;
   /** The search query changed: the container answers with `searchResults`. */
@@ -132,6 +146,7 @@ export interface LibraryViewProps extends LibraryViewData, LibraryViewCallbacks 
 }
 
 type Mode = 'shelf' | 'search';
+type SearchRow = { kind: 'lib'; key: string; song: SongSummary } | { kind: 'src'; key: string; song: StoreSong };
 
 const busy = (job: DownloadJob | undefined) => !!job && (job.state === 'waiting' || job.state === 'running');
 
@@ -228,15 +243,90 @@ export function LibraryView(props: LibraryViewProps) {
     return undefined;
   })();
   const shelfPlayable = shelfSong && !shelfJob && !shelfSong.pending ? shelfSong : null;
-  const results = useMemo(
-    () => (mode === 'search' && query.trim() ? (props.searchResults ?? []).slice(0, 7) : []),
-    [mode, query, props.searchResults]
+  // Search: your songs (without the ones on their way), then the sources' part, as one list of rows.
+  const q = mode === 'search' ? query.trim() : '';
+  const libResults = useMemo(
+    () =>
+      q
+        ? (props.searchResults ?? []).filter((s) => {
+            if (s.pending) return false;
+            const job = s.download_job_id ? jobById.get(s.download_job_id) : undefined;
+            return !job || job.state === 'done';
+          })
+        : [],
+    [q, props.searchResults, jobById]
   );
-  // The card shows a search result only while one has focus; in the field or the letter grid it is empty.
-  const focusedResult =
-    mode === 'search' && searchFocus.zone === 'results'
-      ? (results[Math.min(results.length - 1, searchFocus.row)] ?? null)
+  const sourcesReady = props.sourcesReady !== false;
+  const srcResults = useMemo(
+    () => (q && sourcesReady ? (props.sourceResults ?? []) : []),
+    [q, sourcesReady, props.sourceResults]
+  );
+  // A source song's job: the last one for its key.
+  const jobOfSrc = useMemo(() => {
+    const m = new Map<string, DownloadJob>();
+    for (const j of jobs ?? []) m.set(j.song.key, j);
+    return m;
+  }, [jobs]);
+  const rows = useMemo<SearchRow[]>(
+    () => [
+      ...libResults.map((song) => ({ kind: 'lib' as const, key: libKey(song), song })),
+      ...srcResults.map((song) => ({ kind: 'src' as const, key: srcKey(song), song })),
+    ],
+    [libResults, srcResults]
+  );
+  const focusRow = searchFocus.zone === 'results' ? rows.findIndex((r) => r.key === searchFocus.key) : -1;
+  const focusedRow: SearchRow | undefined = mode === 'search' && focusRow >= 0 ? rows[focusRow] : undefined;
+  const toRow = (row: number): SearchFocus =>
+    rows.length
+      ? { zone: 'results', key: rows[Math.max(0, Math.min(rows.length - 1, row))].key }
+      : { zone: 'keys', key: 0 };
+  // A focused row that left the list (a new query): focus goes to the row now at its place, or back to the field.
+  const lastFocusRow = useRef(0);
+  if (focusRow >= 0) lastFocusRow.current = focusRow;
+  useEffect(() => {
+    if (searchFocus.zone !== 'results' || focusRow >= 0) return;
+    setSearchFocus(rows.length ? toRow(lastFocusRow.current) : { zone: 'keys', key: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchFocus, focusRow, rows.length]);
+  // Near the end of the sources' rows, the next page comes by itself.
+  const loadMore = useRef(props.onLoadMoreSources);
+  loadMore.current = props.onLoadMoreSources;
+  useEffect(() => {
+    if (focusedRow?.kind !== 'src') return;
+    if (rows.length - 1 - focusRow < NEAR_END) loadMore.current?.();
+  }, [focusedRow?.kind, focusRow, rows.length]);
+
+  const focusedResult = focusedRow?.kind === 'lib' ? focusedRow.song : null;
+  const focusedSource = focusedRow?.kind === 'src' ? focusedRow.song : null;
+  const srcJob = focusedSource ? jobOfSrc.get(focusedSource.key) : undefined;
+  const [versionsOf, setVersionsOf] = useState<StoreSong | null>(null);
+  const [versionAt, setVersionAt] = useState(0);
+  const canVersions = (s: StoreSong | null) => !!s && s.versions.length > 1 && !jobOfSrc.get(s.key);
+  const openVersions = (s: StoreSong | null) => {
+    if (!s || !canVersions(s)) return;
+    setVersionAt(0);
+    setVersionsOf(s);
+  };
+  // A on a source row gets it (focus stays), A again cancels, Retry when it failed.
+  const actOnSource = (song: StoreSong) => {
+    const job = jobOfSrc.get(song.key);
+    if (job && busy(job)) props.onCancelJob?.(job.id);
+    else if (job?.state === 'failed') props.onRetryJob?.(job.id);
+    else if (!job) props.onGetSource?.(song);
+  };
+  const srcState = (song: StoreSong): SourceRowState => {
+    const job = jobOfSrc.get(song.key);
+    if (!job) return 'get';
+    if (job.state === 'running') return { kind: 'running', step: job.step, fraction: job.fraction ?? 0 };
+    if (job.state === 'waiting') return 'waiting';
+    if (job.state === 'failed') return 'failed';
+    return 'sing';
+  };
+  const ownCount =
+    props.librarySize != null
+      ? Math.max(0, props.librarySize - (jobs ?? []).filter((j) => j.state !== 'done').length)
       : null;
+  // The card shows a search result only while one has focus; in the field or the letter grid it is empty.
   const cardSong = mode === 'search' ? focusedResult : shelfPlayable;
   const cardReport = useRef(props.onCardSongChange);
   cardReport.current = props.onCardSongChange;
@@ -247,8 +337,8 @@ export function LibraryView(props: LibraryViewProps) {
     mode === 'search'
       ? searchFocus.zone === 'results'
         ? focusedResult
-        : typing
-          ? (results[0] ?? null)
+        : typing && rows[0]?.kind === 'lib'
+          ? rows[0].song
           : null
       : shelfPlayable;
   const favoriteTarget = mode === 'search' ? focusedResult : shelfPlayable;
@@ -276,9 +366,14 @@ export function LibraryView(props: LibraryViewProps) {
   // Picking a result sings it, as A on a grid song does. Search stays open behind Get Ready, with its query and
   // this result focused, so Back from Get Ready returns there.
   const pickResult = (song: SongSummary) => {
-    const row = results.indexOf(song);
-    if (row >= 0) setSearchFocus({ zone: 'results', row });
+    setSearchFocus({ zone: 'results', key: libKey(song) });
     props.onSing(song);
+  };
+  const pickRow = (key: string) => {
+    const row = rows.find((r) => r.key === key);
+    if (!row) return;
+    if (row.kind === 'lib') pickResult(row.song);
+    else actOnSource(row.song);
   };
   const openSearch = () => {
     setMode('search');
@@ -312,8 +407,8 @@ export function LibraryView(props: LibraryViewProps) {
       if (dir === 'right')
         return w < WIDE_KEYS.length - 1
           ? { zone: 'keys', key: key + 1 }
-          : results.length
-            ? { zone: 'results', row: 0 }
+          : rows.length
+            ? toRow(0)
             : { zone: 'keys', key };
       if (dir === 'up')
         return {
@@ -327,7 +422,7 @@ export function LibraryView(props: LibraryViewProps) {
     if (dir === 'left') return { zone: 'keys', key: col > 0 ? key - 1 : key };
     if (dir === 'right') {
       if (col < KEY_COLS - 1 && key + 1 < LETTERS.length) return { zone: 'keys', key: key + 1 };
-      return results.length ? { zone: 'results', row: Math.min(row, results.length - 1) } : { zone: 'keys', key };
+      return rows.length ? toRow(row) : { zone: 'keys', key };
     }
     if (dir === 'up') return { zone: 'keys', key: row > 0 ? key - KEY_COLS : key };
     const below = key + KEY_COLS;
@@ -338,26 +433,28 @@ export function LibraryView(props: LibraryViewProps) {
     };
   };
 
-  const input = { enabled: props.active !== false };
+  // Versions holds the input while it is open.
+  const input = { enabled: props.active !== false && !versionsOf };
   useAction(
     'move',
     (dir) => {
       if (mode === 'search') {
         if (typing) {
           // The text field keeps Left and Right; Up and Down move between the field and the results.
-          const row = searchFocus.zone === 'results' ? searchFocus.row : -1;
-          if (dir === 'down' && results.length)
-            setSearchFocus({ zone: 'results', row: Math.min(results.length - 1, row + 1) });
-          if (dir === 'up' && row > 0) setSearchFocus({ zone: 'results', row: row - 1 });
+          const row = focusRow;
+          if (dir === 'down' && rows.length) setSearchFocus(toRow(row + 1));
+          if (dir === 'up' && row > 0) setSearchFocus(toRow(row - 1));
           else if (dir === 'up' && row === 0) setSearchFocus({ zone: 'keys', key: 0 });
           return;
         }
         if (searchFocus.zone === 'keys') setSearchFocus(moveInKeys(searchFocus.key, dir));
         else if (dir === 'left')
-          setSearchFocus({ zone: 'keys', key: Math.min(KEY_COUNT - 1, searchFocus.row * KEY_COLS + KEY_COLS - 1) });
-        else if (dir === 'up') setSearchFocus({ zone: 'results', row: Math.max(0, searchFocus.row - 1) });
-        else if (dir === 'down')
-          setSearchFocus({ zone: 'results', row: Math.min(results.length - 1, searchFocus.row + 1) });
+          setSearchFocus({
+            zone: 'keys',
+            key: Math.min(KEY_COUNT - 1, Math.min(Math.max(0, focusRow), letterRows - 1) * KEY_COLS + KEY_COLS - 1),
+          });
+        else if (dir === 'up') setSearchFocus(toRow(focusRow - 1));
+        else if (dir === 'down') setSearchFocus(toRow(focusRow + 1));
         return;
       }
       if (!totalSongs) return;
@@ -372,9 +469,9 @@ export function LibraryView(props: LibraryViewProps) {
     'confirm',
     () => {
       if (mode === 'search') {
-        const row = searchFocus.zone === 'results' ? searchFocus.row : 0;
         if (searchFocus.zone === 'keys' && !typing) pressKey(searchFocus.key);
-        else if (results[row]) pickResult(results[row]);
+        else if (focusedRow) pickRow(focusedRow.key);
+        else if (searchFocus.zone === 'keys' && rows[0]?.kind === 'lib') pickResult(rows[0].song);
       } else if (shelfJob) {
         if (busy(shelfJob)) props.onCancelJob?.(shelfJob.id);
         else if (shelfJob.state === 'failed') props.onRetryJob?.(shelfJob.id);
@@ -387,8 +484,9 @@ export function LibraryView(props: LibraryViewProps) {
     'secondary',
     () => {
       if (mode === 'search') {
-        if (searchFocus.zone === 'results' && focusedResult) props.onToggleFavorite(focusedResult);
-        else if (!typing) pressKey(LETTERS.length + 1);
+        if (focusedResult) props.onToggleFavorite(focusedResult);
+        else if (focusedSource) openVersions(focusedSource);
+        else if (searchFocus.zone === 'keys' && !typing) pressKey(LETTERS.length + 1);
       } else if (shelfJob) {
         if (shelfJob.state === 'failed') props.onRemoveJob?.(shelfJob.id);
       } else if (shelfPlayable) props.onToggleFavorite(shelfPlayable);
@@ -465,15 +563,15 @@ export function LibraryView(props: LibraryViewProps) {
   const count =
     mode === 'search'
       ? props.librarySize != null
-        ? `in all ${props.librarySize.toLocaleString('en')} songs`
+        ? `your ${props.librarySize.toLocaleString('en')} songs and your song sources`
         : ''
       : onDownloads
         ? [coming.length ? `${coming.length} coming in` : '', failed.length ? `${failed.length} failed` : '']
             .filter(Boolean)
             .join(' · ')
         : props.isScanning && !totalSongs
-        ? 'Looking for songs…'
-        : `${totalSongs.toLocaleString('en')} ${totalSongs === 1 ? 'song' : 'songs'}`;
+          ? 'Looking for songs…'
+          : `${totalSongs.toLocaleString('en')} ${totalSongs === 1 ? 'song' : 'songs'}`;
 
   const top = (
     <header className="encl-top">
@@ -569,21 +667,50 @@ export function LibraryView(props: LibraryViewProps) {
       {mode === 'search' ? (
         <SearchPanel
           query={query}
-          results={results}
+          libResults={libResults}
+          srcResults={srcResults}
+          srcLoading={sourcesReady && !!q && !!props.sourcesLoading}
+          srcMore={!!props.sourcesMore}
+          sourcesReady={sourcesReady}
+          ownCount={ownCount}
+          stateOf={srcState}
           recent={props.recentSearches ?? []}
           focus={searchFocus}
           typing={typing}
+          still={!!still}
           onType={typeQuery}
           onKey={pressKey}
           onUseRecent={typeQuery}
-          onPickResult={pickResult}
+          onFocusRow={(key) => setSearchFocus({ zone: 'results', key })}
+          onPickRow={pickRow}
+          onNearEnd={() => loadMore.current?.()}
           onClose={() => setMode('shelf')}
         />
       ) : null}
       {props.children}
     </section>
   );
-  const card = shelfJob ? (
+  const sourceCard = focusedSource ? (
+    <StoreCard
+      key={focusedSource.key}
+      // No source tag on the cover: the Library never names a site ("" beats the song's sourceName and sourceId).
+      song={{
+        ...focusedSource,
+        genre: focusedSource.genre ?? undefined,
+        year: focusedSource.year ?? undefined,
+        versions: srcJob ? 1 : focusedSource.versions.length,
+        inLibrary: false,
+      }}
+      sourceName=""
+      primary={srcJob ? primaryOf(srcJob) : 'get'}
+      still={!!still}
+      onPrimary={() => actOnSource(focusedSource)}
+      onVersions={() => openVersions(focusedSource)}
+    />
+  ) : null;
+  const card = sourceCard ? (
+    sourceCard
+  ) : shelfJob ? (
     <StoreCard
       key={shelfJob.id}
       // No source tag on the cover (the Library never names a site), no Versions for a song already on its way.
@@ -604,27 +731,27 @@ export function LibraryView(props: LibraryViewProps) {
       }}
     />
   ) : cardSong && info ? (
-      <SongCard
-        song={cardSong}
-        info={info}
-        favorite={favorite}
-        previewing={props.previewPlaying}
-        primaryLabel="Sing"
-        onPrimary={() => props.onSing(cardSong)}
-        onToggleFavorite={() => props.onToggleFavorite(cardSong)}
-        lane={
-          <PreviewLane
-            notes={!cardSong.broken_reason && props.previewNotes?.id === cardSong.id ? props.previewNotes.notes : null}
-            startMs={cardSong.preview_start_ms ?? cardSong.duration_ms * 0.3}
-            position={props.previewPosition}
-            playing={props.previewPlaying}
-            still={!!still}
-          />
-        }
-      />
-    ) : (
-      <aside className="encl-card is-empty" aria-hidden="true" />
-    );
+    <SongCard
+      song={cardSong}
+      info={info}
+      favorite={favorite}
+      previewing={props.previewPlaying}
+      primaryLabel="Sing"
+      onPrimary={() => props.onSing(cardSong)}
+      onToggleFavorite={() => props.onToggleFavorite(cardSong)}
+      lane={
+        <PreviewLane
+          notes={!cardSong.broken_reason && props.previewNotes?.id === cardSong.id ? props.previewNotes.notes : null}
+          startMs={cardSong.preview_start_ms ?? cardSong.duration_ms * 0.3}
+          position={props.previewPosition}
+          playing={props.previewPlaying}
+          still={!!still}
+        />
+      }
+    />
+  ) : (
+    <aside className="encl-card is-empty" aria-hidden="true" />
+  );
   const hints = (
     <footer className="enc-hints">
       <div>
@@ -633,6 +760,10 @@ export function LibraryView(props: LibraryViewProps) {
         {shelfJob?.state === 'failed' ? <Hint action="secondary" label="Remove" /> : null}
         {singTarget ? <Hint action="confirm" label="Sing" main /> : null}
         {favoriteTarget ? <Hint action="secondary" label="Favorite" /> : null}
+        {focusedSource && !srcJob ? <Hint action="confirm" label="Get" main /> : null}
+        {focusedSource && srcJob && busy(srcJob) ? <Hint action="confirm" label="Cancel" main /> : null}
+        {focusedSource && srcJob?.state === 'failed' ? <Hint action="confirm" label="Retry" main /> : null}
+        {canVersions(focusedSource) ? <Hint action="secondary" label="Versions" /> : null}
         {mode === 'shelf' ? <Hint action="search" label="Search" /> : <Hint action="back" label="Close search" />}
         {mode === 'shelf' && props.onBack ? <Hint action="back" label="Main menu" /> : null}
       </div>
@@ -646,18 +777,41 @@ export function LibraryView(props: LibraryViewProps) {
     </footer>
   );
   const songColor = {
-    '--song': cardSong ? cardColor(cardSong) : shelfJob ? cardColor(shelfJob.song.color) : '#211D1A',
+    '--song': cardSong
+      ? cardColor(cardSong)
+      : focusedSource
+        ? cardColor(focusedSource.color)
+        : shelfJob
+          ? cardColor(shelfJob.song.color)
+          : '#211D1A',
   } as CSSProperties;
+
+  const versions = versionsOf ? (
+    <VersionsOverlay
+      r={versionsOf}
+      list={versionsOf.versions}
+      at={versionAt}
+      setAt={setVersionAt}
+      onPick={(v) => {
+        props.onGetSource?.(versionsOf, v.resultId);
+        setVersionsOf(null);
+      }}
+      onClose={() => setVersionsOf(null)}
+    />
+  ) : null;
 
   if (props.frame) {
     return (
-      <InSlots
-        slots={props.frame}
-        pieces={{ top, body, card, hints }}
-        className={cx('encl-scope', still && 'is-still')}
-        style={songColor}
-        data={{ 'data-resting': 'full' }}
-      />
+      <>
+        <InSlots
+          slots={props.frame}
+          pieces={{ top, body, card, hints }}
+          className={cx('encl-scope', still && 'is-still')}
+          style={songColor}
+          data={{ 'data-resting': 'full' }}
+        />
+        {versions}
+      </>
     );
   }
   return (
@@ -668,6 +822,7 @@ export function LibraryView(props: LibraryViewProps) {
         {card}
       </div>
       {hints}
+      {versions}
     </div>
   );
 }

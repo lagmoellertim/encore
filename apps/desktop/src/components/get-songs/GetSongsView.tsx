@@ -1030,7 +1030,7 @@ export function GetSongsView(props: GetSongsViewProps) {
 
 /* ------------------------------------------------------------------------------------------------ versions */
 
-function VersionsOverlay({
+export function VersionsOverlay({
   r,
   list,
   at,
