@@ -212,6 +212,13 @@ async function runShellTests() {
       throw new Error(`Expected shelf index 0 after pressing 'q' on first shelf, got '${activeShelfIdx}'`);
     }
     console.log('  ✓ LB / Q on first shelf does not wrap');
+    // doc-33 part 9 decision 34: LB / Q on the first shelf opens Search (the bar's first stop), where E types a
+    // letter. Leave search with B / Escape so E walks the shelves again.
+    await tools.press({ keys: ['Escape'] });
+    await new Promise((r) => setTimeout(r, 300));
+    if ((await tools.readScreen(false)).current_screen !== 'library') {
+      throw new Error('B / Escape out of Library search should stay on the Library');
+    }
 
     // Press 'e' (next shelf) -> should navigate to shelf 1 ('Favorites')
     await tools.press({ keys: ['e'] });
