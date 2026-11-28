@@ -2,8 +2,8 @@ use crate::migrations::run_migrations;
 use crate::rescan::RescanBatch;
 use crate::schema::{
     BestScoreInfo, FavoriteRecord, LibraryFolderRecord, LibraryPositionArgs, LibraryQueryArgs,
-    LibraryQueryResult, LibrarySection, LibrarySectionArgs, MicRecord, ScoreRecord, ShelfInfo,
-    SongDetail, SongPrefsRecord, SongRecord, SongSourceRecord, SongStatus, SongSummary,
+    LibraryQueryResult, LibrarySection, LibrarySectionArgs, MicRecord, PendingSong, ScoreRecord,
+    ShelfInfo, SongDetail, SongPrefsRecord, SongRecord, SongSourceRecord, SongStatus, SongSummary,
 };
 use crate::settings::{Settings, SettingsPatch};
 use crate::StoreError;
@@ -523,6 +523,96 @@ impl Store {
                 ],
             )?;
             Ok(())
+        })
+    }
+
+    // -------------------------------------------------------------------------
+    // Songs on their way (doc-33 part 9)
+    // -------------------------------------------------------------------------
+
+    /// Add a song a download job is getting, as a pending row (`pending:<job id>`) added now.
+    pub fn insert_pending_song(&self, song: &PendingSong) -> Result<(), StoreError> {
+        let song = song.clone();
+        self.with_conn(move |conn| {
+            let id = PendingSong::row_id(&song.job_id);
+            let now = chrono::Utc::now().timestamp();
+            conn.execute(
+                "INSERT INTO songs (
+                    id, notes_fingerprint, meta_key, folder, txt_path, title, artist,
+                    year, genre, duration_ms, parts, is_duet, has_video,
+                    cover_path, audio_path, txt_mtime, added_at, status,
+                    sort_title, sort_artist, download_job_id
+                ) VALUES (
+                    ?1, '', '', '', ?1, ?2, ?3,
+                    ?4, ?5, 0, ?6, ?7, ?8,
+                    ?9, '', 0, ?10, 'pending',
+                    ?11, ?12, ?13
+                );",
+                params![
+                    id,
+                    song.title,
+                    song.artist,
+                    song.year,
+                    song.genre,
+                    if song.is_duet { 2 } else { 1 },
+                    song.is_duet as i32,
+                    song.has_video as i32,
+                    song.cover_path,
+                    now,
+                    crate::identity::compute_sort_key(&song.title),
+                    crate::identity::compute_sort_key(&song.artist),
+                    song.job_id,
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Mark a job's row failed, with its message in `broken_reason`. It then shows only in Downloads.
+    pub fn set_pending_failed(&self, job_id: &str, message: &str) -> Result<bool, StoreError> {
+        let (job_id, message) = (job_id.to_string(), message.to_string());
+        self.with_conn(move |conn| {
+            let n = conn.execute(
+                "UPDATE songs SET status = 'failed', broken_reason = ?2
+                 WHERE download_job_id = ?1 AND status IN ('pending', 'failed');",
+                params![job_id, message],
+            )?;
+            Ok(n > 0)
+        })
+    }
+
+    /// Put a failed job's row back on its way (retry).
+    pub fn set_pending_waiting(&self, job_id: &str) -> Result<bool, StoreError> {
+        let job_id = job_id.to_string();
+        self.with_conn(move |conn| {
+            let n = conn.execute(
+                "UPDATE songs SET status = 'pending', broken_reason = NULL
+                 WHERE download_job_id = ?1 AND status IN ('pending', 'failed');",
+                params![job_id],
+            )?;
+            Ok(n > 0)
+        })
+    }
+
+    /// Delete a job's pending or failed row.
+    pub fn remove_pending(&self, job_id: &str) -> Result<bool, StoreError> {
+        let job_id = job_id.to_string();
+        self.with_conn(move |conn| {
+            let n = conn.execute(
+                "DELETE FROM songs WHERE download_job_id = ?1 AND status IN ('pending', 'failed');",
+                params![job_id],
+            )?;
+            Ok(n > 0)
+        })
+    }
+
+    /// Delete every pending and failed row (at app start: jobs don't outlive the app).
+    pub fn clear_pending(&self) -> Result<usize, StoreError> {
+        self.with_conn(|conn| {
+            Ok(conn.execute(
+                "DELETE FROM songs WHERE status IN ('pending', 'failed');",
+                [],
+            )?)
         })
     }
 
@@ -1736,13 +1826,37 @@ fn get_sort_order_sql(sort: &str) -> &'static str {
     }
 }
 
+/// Which rows a shelf can hold. Songs on their way (pending) show wherever a finished song would,
+/// except where they can't belong yet; failed rows show only in Downloads (doc-33 part 9).
+fn shelf_status_sql(shelf: &str) -> &'static str {
+    match shelf {
+        "favorites" | "recent" => "s.status = 'ok'",
+        DOWNLOADS_SHELF => "s.status IN ('pending', 'failed')",
+        _ => "s.status IN ('ok', 'pending')",
+    }
+}
+
+const DOWNLOADS_SHELF: &str = "downloads";
+
+/// Downloads: pending rows first, then failed, each in the order they were added.
+const DOWNLOADS_ORDER_SQL: &str =
+    "ORDER BY CASE WHEN s.status = 'pending' THEN 0 ELSE 1 END, s.added_at ASC, s.id ASC";
+
+fn shelf_order_sql(shelf: &str, sort: &str) -> &'static str {
+    if shelf == DOWNLOADS_SHELF {
+        DOWNLOADS_ORDER_SQL
+    } else {
+        get_sort_order_sql(sort)
+    }
+}
+
 fn build_library_where(
     _conn: &rusqlite::Connection,
     shelf: &str,
 ) -> Result<(String, Vec<rusqlite::types::Value>), StoreError> {
     let now = chrono::Utc::now().timestamp();
     let mut where_clauses = vec![
-        "s.status = 'ok'".to_string(),
+        shelf_status_sql(shelf).to_string(),
         "s.duplicate_of IS NULL".to_string(),
     ];
     let mut params: Vec<rusqlite::types::Value> = Vec::new();
@@ -1826,7 +1940,8 @@ impl Store {
                             s.video_path, s.audio_path, s.has_vocals_stem, s.preview_start_ms,
                             s.genre, s.year, s.language, s.has_golden, s.is_duet, s.broken_reason,
                             EXISTS (SELECT 1 FROM favorites f WHERE f.song_id = s.id) as is_fav,
-                            s.edition, s.has_video, s.p1_name, s.p2_name, s.screen_color
+                            s.edition, s.has_video, s.p1_name, s.p2_name, s.screen_color,
+                            s.download_job_id, s.status
                          FROM songs s
                          WHERE s.id IN ({});",
                         placeholders
@@ -1858,6 +1973,8 @@ impl Store {
                             let p1_name: Option<String> = r.get(19)?;
                             let p2_name: Option<String> = r.get(20)?;
                             let screen_color: Option<String> = r.get(21)?;
+                            let download_job_id: Option<String> = r.get(22)?;
+                            let pending = r.get::<_, String>(23)? == "pending";
 
                             Ok((
                                 id,
@@ -1882,6 +1999,8 @@ impl Store {
                                 p1_name,
                                 p2_name,
                                 screen_color,
+                                download_job_id,
+                                pending,
                             ))
                         })?;
 
@@ -1909,6 +2028,8 @@ impl Store {
                             p1_name,
                             p2_name,
                             screen_color,
+                            download_job_id,
+                            pending,
                         ) = item?;
 
                         let vocals = if has_vocals {
@@ -1944,6 +2065,8 @@ impl Store {
                             is_favorite: is_fav,
                             broken_reason,
                             screen_color,
+                            download_job_id,
+                            pending,
                             title_matches: Vec::new(),
                             artist_matches: Vec::new(),
                         };
@@ -1979,7 +2102,7 @@ impl Store {
             }
 
             // 2. Order By
-            let order_sql = get_sort_order_sql(&args.sort);
+            let order_sql = shelf_order_sql(&args.shelf, &args.sort);
 
             // 3. Select query with pagination
             let select_sql = format!(
@@ -1988,7 +2111,8 @@ impl Store {
                     s.video_path, s.audio_path, s.has_vocals_stem, s.preview_start_ms,
                     s.genre, s.year, s.language, s.has_golden, s.is_duet, s.broken_reason,
                     EXISTS (SELECT 1 FROM favorites f WHERE f.song_id = s.id) as is_fav,
-                    s.edition, s.has_video, s.p1_name, s.p2_name, s.screen_color
+                    s.edition, s.has_video, s.p1_name, s.p2_name, s.screen_color,
+                            s.download_job_id, s.status
                  FROM songs s
                  {}
                  {}
@@ -2024,6 +2148,8 @@ impl Store {
                 let p1_name: Option<String> = r.get(19)?;
                 let p2_name: Option<String> = r.get(20)?;
                 let screen_color: Option<String> = r.get(21)?;
+                let download_job_id: Option<String> = r.get(22)?;
+                let pending = r.get::<_, String>(23)? == "pending";
 
                 Ok((
                     id,
@@ -2048,6 +2174,8 @@ impl Store {
                     p1_name,
                     p2_name,
                     screen_color,
+                    download_job_id,
+                    pending,
                 ))
             })?;
 
@@ -2076,6 +2204,8 @@ impl Store {
                     p1_name,
                     p2_name,
                     screen_color,
+                    download_job_id,
+                    pending,
                 ) = item?;
 
                 let vocals = if has_vocals {
@@ -2111,6 +2241,8 @@ impl Store {
                     is_favorite: is_fav,
                     broken_reason,
                     screen_color,
+                    download_job_id,
+                    pending,
                     title_matches: Vec::new(),
                     artist_matches: Vec::new(),
                 });
@@ -2126,6 +2258,9 @@ impl Store {
     ) -> Result<Vec<LibrarySection>, StoreError> {
         let args = args.clone();
         self.with_conn(move |conn| {
+            if args.shelf == DOWNLOADS_SHELF {
+                return Ok(Vec::new());
+            }
             let (where_sql, params) = build_library_where(conn, &args.shelf)?;
 
             match args.sort.as_str() {
@@ -2299,7 +2434,7 @@ impl Store {
         let args = args.clone();
         self.with_conn(move |conn| {
             let (where_sql, mut params) = build_library_where(conn, &args.shelf)?;
-            let order_sql = get_sort_order_sql(&args.sort);
+            let order_sql = shelf_order_sql(&args.shelf, &args.sort);
 
             let sql = format!(
                 "SELECT pos FROM (
@@ -2335,6 +2470,7 @@ impl Store {
             } else {
                 where_sql.push_str(" AND s.broken_reason IS NULL");
             }
+            where_sql.push_str(" AND s.status = 'ok'");
             if let Some(ref cid) = current_id {
                 where_sql.push_str(" AND s.id != ?");
                 params.push(cid.clone().into());
@@ -2363,7 +2499,7 @@ impl Store {
 
             // 1. All
             let all_count: u32 = conn.query_row(
-                "SELECT COUNT(*) FROM songs WHERE status = 'ok' AND duplicate_of IS NULL;",
+                "SELECT COUNT(*) FROM songs WHERE status IN ('ok', 'pending') AND duplicate_of IS NULL;",
                 [],
                 |r| r.get(0),
             )?;
@@ -2404,7 +2540,7 @@ impl Store {
 
             // 4. New (added in last 14 days)
             let new_count: u32 = conn.query_row(
-                "SELECT COUNT(*) FROM songs WHERE status = 'ok' AND duplicate_of IS NULL AND added_at >= ?1;",
+                "SELECT COUNT(*) FROM songs WHERE status IN ('ok', 'pending') AND duplicate_of IS NULL AND added_at >= ?1;",
                 params![fourteen_days_ago],
                 |r| r.get(0),
             )?;
@@ -2416,7 +2552,7 @@ impl Store {
 
             // 5. Duets
             let duets_count: u32 = conn.query_row(
-                "SELECT COUNT(*) FROM songs WHERE status = 'ok' AND duplicate_of IS NULL AND is_duet = 1;",
+                "SELECT COUNT(*) FROM songs WHERE status IN ('ok', 'pending') AND duplicate_of IS NULL AND is_duet = 1;",
                 [],
                 |r| r.get(0),
             )?;
@@ -2429,7 +2565,7 @@ impl Store {
             // 6. Never sung
             let never_count: u32 = conn.query_row(
                 "SELECT COUNT(*) FROM songs s
-                 WHERE s.status = 'ok' AND s.duplicate_of IS NULL
+                 WHERE s.status IN ('ok', 'pending') AND s.duplicate_of IS NULL
                    AND NOT EXISTS (SELECT 1 FROM scores sc WHERE sc.song_id = s.id)
                    AND NOT EXISTS (SELECT 1 FROM song_prefs sp WHERE sp.song_id = s.id AND sp.play_count > 0);",
                 [],
@@ -2445,7 +2581,7 @@ impl Store {
             {
                 let mut stmt = conn.prepare(
                     "SELECT (year / 10) * 10 AS dec, COUNT(*)
-                     FROM songs WHERE year IS NOT NULL AND status = 'ok' AND duplicate_of IS NULL
+                     FROM songs WHERE year IS NOT NULL AND status IN ('ok', 'pending') AND duplicate_of IS NULL
                      GROUP BY dec ORDER BY dec ASC;",
                 )?;
                 let rows = stmt.query_map([], |r| Ok((r.get::<_, u32>(0)?, r.get::<_, u32>(1)?)))?;
@@ -2463,7 +2599,7 @@ impl Store {
             {
                 let mut stmt = conn.prepare(
                     "SELECT genre, COUNT(*) FROM songs
-                     WHERE genre IS NOT NULL AND TRIM(genre) != '' AND status = 'ok' AND duplicate_of IS NULL
+                     WHERE genre IS NOT NULL AND TRIM(genre) != '' AND status IN ('ok', 'pending') AND duplicate_of IS NULL
                      GROUP BY LOWER(genre) ORDER BY COUNT(*) DESC, genre ASC LIMIT 20;",
                 )?;
                 let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?)))?;
@@ -2481,7 +2617,7 @@ impl Store {
             {
                 let mut stmt = conn.prepare(
                     "SELECT language, COUNT(*) FROM songs
-                     WHERE language IS NOT NULL AND TRIM(language) != '' AND status = 'ok' AND duplicate_of IS NULL
+                     WHERE language IS NOT NULL AND TRIM(language) != '' AND status IN ('ok', 'pending') AND duplicate_of IS NULL
                      GROUP BY LOWER(language) ORDER BY COUNT(*) DESC, language ASC LIMIT 10;",
                 )?;
                 let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?)))?;
@@ -2495,6 +2631,20 @@ impl Store {
                 }
             }
 
+            // 10. Downloads: last, and only while something waits, comes in or failed.
+            let downloads_count: u32 = conn.query_row(
+                "SELECT COUNT(*) FROM songs WHERE status IN ('pending', 'failed');",
+                [],
+                |r| r.get(0),
+            )?;
+            if downloads_count > 0 {
+                shelves.push(ShelfInfo {
+                    id: DOWNLOADS_SHELF.to_string(),
+                    label: "Downloads".to_string(),
+                    count: downloads_count,
+                });
+            }
+
             Ok(shelves)
         })
     }
@@ -2505,7 +2655,7 @@ impl Store {
         self.with_conn(move |conn| {
             let field = if sort == "artist" { "s.artist" } else { "s.title" };
             let query_sql = format!(
-                "SELECT DISTINCT UPPER(SUBSTR({}, 1, 1)) FROM songs s WHERE s.status = 'ok' AND s.duplicate_of IS NULL;",
+                "SELECT DISTINCT UPPER(SUBSTR({}, 1, 1)) FROM songs s WHERE s.status IN ('ok', 'pending') AND s.duplicate_of IS NULL;",
                 field
             );
             let mut stmt = conn.prepare(&query_sql)?;

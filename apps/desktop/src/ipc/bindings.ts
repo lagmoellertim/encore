@@ -793,7 +793,11 @@ export type SongRecord = {
 	stems_instrumental_file?: string | null,
 };
 
-export type SongStatus = "ok" | "missing" | "duplicate";
+export type SongStatus = "ok" | "missing" | "duplicate" | 
+/**  A song on its way: a download job is getting it (doc-33 part 9). */
+"pending" | 
+/**  A download that failed; the message is in `broken_reason`. */
+"failed";
 
 /**  Per-song stems state for Get Ready. */
 export type SongStemsState = 
@@ -836,6 +840,10 @@ export type SongSummary = {
 	is_favorite: boolean,
 	broken_reason: string | null,
 	screen_color: string | null,
+	/**  The download job of a pending or failed row; `None` for songs in the library. */
+	download_job_id?: string | null,
+	/**  True while the song is on its way (status pending). */
+	pending?: boolean,
 	title_matches?: ([number, number])[],
 	artist_matches?: ([number, number])[],
 };

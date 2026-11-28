@@ -293,7 +293,7 @@ export type SongRecord = {
   stems_bytes?: number;
 };
 
-export type SongStatus = 'ok' | 'missing' | 'duplicate';
+export type SongStatus = 'ok' | 'missing' | 'duplicate' | 'pending' | 'failed';
 
 export type SongSummary = {
   id: string;
@@ -321,6 +321,10 @@ export type SongSummary = {
   is_favorite: boolean;
   broken_reason: string | null;
   screen_color: string | null;
+  /** The download job of a song on its way or a failed download (doc-33 part 9). */
+  download_job_id?: string | null;
+  /** True while the song is on its way. */
+  pending?: boolean;
   title_matches?: [number, number][];
   artist_matches?: [number, number][];
 };

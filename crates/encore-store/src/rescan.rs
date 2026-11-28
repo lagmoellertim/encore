@@ -233,7 +233,12 @@ where
     let mut result = RescanResult::default();
 
     // 1. Load all existing songs from store
-    let existing_songs = store.get_all_songs()?;
+    // Pending and failed rows are songs on their way, not files on disk: a rescan leaves them alone.
+    let existing_songs: Vec<SongRecord> = store
+        .get_all_songs()?
+        .into_iter()
+        .filter(|s| !matches!(s.status, SongStatus::Pending | SongStatus::Failed))
+        .collect();
     let mut existing_by_path: HashMap<String, SongRecord> = existing_songs
         .iter()
         .map(|s| (s.txt_path.clone(), s.clone()))
