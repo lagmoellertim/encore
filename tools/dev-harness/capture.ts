@@ -227,7 +227,8 @@ const screens: Record<string, Screen> = {
           await tools.settle(300);
           await tools.press({ keys: ['/'], delay_ms: 120 });
           await tools.settle(300);
-          await typeSearch('o');
+          // A query few of your songs match, so the sources section shows in frame too
+          await typeSearch('queen');
           await tools.press({ keys: ['ArrowDown'], delay_ms: 80 });
           await tools.settle(600);
         },
@@ -356,11 +357,18 @@ const screens: Record<string, Screen> = {
       },
       { name: 'downloads-1280x720', act: size(1280, 720) },
       {
-        // F on the failed song removes it; focus stays at its place.
-        name: 'downloads-remove-failed',
+        // The failed tile has focus: one ivory ring, the card offers Retry and the hints show Retry and Remove.
+        name: 'downloads-failed-focused',
         act: async () => {
           await size(1920, 1080)();
           await tools.press({ keys: ['ArrowRight'], delay_ms: 120 });
+          await tools.settle(600);
+        },
+      },
+      {
+        // F on the failed song removes it; focus stays at its place.
+        name: 'downloads-remove-failed',
+        act: async () => {
           await tools.press({ keys: ['f'], delay_ms: 120 });
           await tools.settle(1200);
         },

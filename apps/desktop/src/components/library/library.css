@@ -205,6 +205,20 @@
 .encl-tile.is-on .encl-art {
   outline-color: var(--song);
 }
+/* A song on its way (or failed) has no colour of its own yet, and its art is dimmed (a filter dims an outline too):
+   the ring moves to the unfiltered wrapper and is ivory, so it reads */
+.encl-tile[data-arriving] .enck-arriving-art {
+  border-radius: var(--enc-r-m);
+  outline: 4px solid transparent;
+  outline-offset: 5px;
+  transition: outline-color 0.2s ease;
+}
+.encl-tile.is-on[data-arriving] .encl-art {
+  outline-color: transparent;
+}
+.encl-tile.is-on[data-arriving] .enck-arriving-art {
+  outline-color: var(--enc-ivory);
+}
 [data-resting='dimmed'] .encl-tile:not(.is-on) .encl-art {
   filter: saturate(0.75) brightness(0.68);
 }
