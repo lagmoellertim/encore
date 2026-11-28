@@ -39,6 +39,13 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
                 overlays: [],
               };
             }
+            if (transition.tab === 'library') {
+              return {
+                ...state,
+                route: transition.shelf ? { screen: 'library', shelf: transition.shelf } : { screen: 'library' },
+                overlays: [],
+              };
+            }
             return {
               ...state,
               route: { screen: transition.tab },

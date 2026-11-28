@@ -5,3 +5,4 @@ export * from './Shell';
 export * from './NewStageRouter';
 export * from './RouteTransition';
 export * from './Toasts';
+export * from './downloads';

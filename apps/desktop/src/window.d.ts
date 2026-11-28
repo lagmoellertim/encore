@@ -8,6 +8,7 @@ declare global {
     __events?: unknown;
     __commands?: unknown;
     __shell?: unknown;
+    __downloads?: unknown;
     __focusManager?: unknown;
     __inputRouter?: unknown;
     __disabledRouterProbe?: { events: string[]; device: string };
