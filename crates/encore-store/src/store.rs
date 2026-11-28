@@ -1845,6 +1845,9 @@ const DOWNLOADS_ORDER_SQL: &str =
 fn shelf_order_sql(shelf: &str, sort: &str) -> &'static str {
     if shelf == DOWNLOADS_SHELF {
         DOWNLOADS_ORDER_SQL
+    } else if shelf == "new" && sort == "relevance" {
+        // New's default order is newest in first, so a song you get is first in New (doc-33 decision 29).
+        get_sort_order_sql("added")
     } else {
         get_sort_order_sql(sort)
     }

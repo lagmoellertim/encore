@@ -7,7 +7,7 @@
   gap: 36px;
 }
 
-/* Top: Search, shelves between LB and RB, Get songs and Settings */
+/* Top: the bar (the search stop, then the shelves) between LB and RB, the Downloads chip on the right */
 .encl-top {
   position: relative;
   height: 64px;
@@ -25,11 +25,67 @@
   align-items: center;
   gap: 12px;
 }
-.encl-getsongs {
-  padding-right: 10px;
+/* Search is the shelf bar's first stop: the icon alone, ivory while search is open (doc-33 part 9) */
+.encl-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--enc-r-pill);
+  background: var(--enc-raised);
 }
-.encl-getsongs .enc-glyph.is-small-box {
-  height: 30px;
+/* The bar carries the track's padding; the ivory pill's copy of the labels loses it too, or its label sits 6 px off */
+.encl-bar .enc-track,
+.encl-bar .enc-track-pill {
+  padding: 0;
+}
+.encl-bar .enc-track {
+  background: transparent;
+}
+.encl-search-stop {
+  width: 58px;
+  height: 46px;
+  flex: none;
+  border-radius: var(--enc-r-pill);
+  color: var(--enc-text-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease;
+}
+.encl-search-stop.is-on {
+  background: var(--enc-ivory);
+  color: var(--enc-ink);
+}
+@media (hover: hover) {
+  .encl-search-stop:not(.is-on):hover {
+    color: var(--enc-text);
+  }
+}
+
+/* A song that just came in: its cover brightens from the pending dim, in place */
+.encl-arrived .encl-art {
+  animation: encl-brighten 0.6s var(--enc-ease-out);
+}
+@keyframes encl-brighten {
+  from {
+    filter: grayscale(0.7) brightness(0.42);
+  }
+  to {
+    filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .encl-arrived .encl-art,
+  .encl-search-stop {
+    animation: none;
+    transition: none;
+  }
+}
+.enc-reduce-motion .encl-arrived .encl-art {
+  animation: none;
 }
 .encl-top nav {
   display: flex;
