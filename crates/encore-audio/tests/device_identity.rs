@@ -1,6 +1,5 @@
 use crossbeam_channel::unbounded;
 use encore_audio::{list_input_devices, start_mic_pitch_tracking_full};
-use encore_core::PitchResult;
 
 #[test]
 fn test_device_identity_and_duplicate_names() {
@@ -36,12 +35,12 @@ fn test_device_identity_and_duplicate_names() {
     assert_eq!(dev2.display_name, "USB Audio Device (2)");
 
     // Test 1: Opening by exact ID works for both devices
-    let (tx1, rx1) = unbounded::<PitchResult>();
+    let (tx1, rx1) = unbounded::<encore_audio::PitchHop>();
     let stream1 = start_mic_pitch_tracking_full(Some("fake:1"), None, Some(1.0), tx1)
         .expect("Opening fake:1 by ID should succeed");
     assert!(stream1.is_running());
 
-    let (tx2, rx2) = unbounded::<PitchResult>();
+    let (tx2, rx2) = unbounded::<encore_audio::PitchHop>();
     let stream2 = start_mic_pitch_tracking_full(Some("fake:2"), None, Some(1.0), tx2)
         .expect("Opening fake:2 by ID should succeed");
     assert!(stream2.is_running());
@@ -56,7 +55,7 @@ fn test_device_identity_and_duplicate_names() {
     drop(stream2);
 
     // Test 2: Strictly verify that no code path opens a device by name
-    let (tx_fail, _) = unbounded::<PitchResult>();
+    let (tx_fail, _) = unbounded::<encore_audio::PitchHop>();
     let res_by_name =
         start_mic_pitch_tracking_full(Some("USB Audio Device"), None, Some(1.0), tx_fail);
     assert!(res_by_name.is_err(), "Opening by device name must fail");
@@ -68,7 +67,7 @@ fn test_device_identity_and_duplicate_names() {
     );
 
     // Also verify non-existent fake ID fails
-    let (tx_fail2, _) = unbounded::<PitchResult>();
+    let (tx_fail2, _) = unbounded::<encore_audio::PitchHop>();
     let res_bad_fake = start_mic_pitch_tracking_full(Some("fake:99"), None, Some(1.0), tx_fail2);
     assert!(
         res_bad_fake.is_err(),

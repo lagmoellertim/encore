@@ -343,6 +343,16 @@ impl VoiceSendStage {
     }
 }
 
+/// One analysed pitch hop, as the pitch sender delivers it: the pitch when the hop counts, or `None`
+/// when it doesn't (silence, no clear pitch, or no louder than the speaker bleed). Every hop is sent,
+/// so the Sing session knows when the singer stops instead of keeping the last pitch it heard.
+#[derive(Debug, Clone)]
+pub struct PitchHop {
+    pub pitch: Option<PitchResult>,
+    /// Song time of the hop on clock-synchronized streams (fake mics); `None` on live devices.
+    pub timestamp_ms: Option<f64>,
+}
+
 /// Input chunks handed from the cpal callback to the stream's pitch thread, and the buffers kept
 /// for them. Allocated once when the stream opens, so the callback only moves buffers around.
 const PITCH_POOL_BUFFERS: usize = 32;
@@ -364,7 +374,7 @@ pub struct MicProcessor {
     mono_scratch: Vec<f32>,
     /// Per-hop results for the current chunk, reused so the callback does not allocate.
     hop_results: Vec<Option<PitchResult>>,
-    pitch_sender: Option<Sender<PitchResult>>,
+    pitch_sender: Option<Sender<PitchHop>>,
     pitch_enabled: Arc<AtomicBool>,
     live_status: Arc<MicLiveStatus>,
     sample_tap: Arc<parking_lot::RwLock<Option<SampleTapCallback>>>,
@@ -388,7 +398,7 @@ impl MicProcessor {
         channels: usize,
         target_channel: u32,
         mic_gain: f32,
-        pitch_sender: Option<Sender<PitchResult>>,
+        pitch_sender: Option<Sender<PitchHop>>,
     ) -> Self {
         Self::with_options(
             sample_rate,
@@ -406,7 +416,7 @@ impl MicProcessor {
         channels: usize,
         target_channel: u32,
         mic_gain: f32,
-        pitch_sender: Option<Sender<PitchResult>>,
+        pitch_sender: Option<Sender<PitchHop>>,
         pitch_enabled: Arc<AtomicBool>,
         live_status: Arc<MicLiveStatus>,
     ) -> Self {
@@ -428,7 +438,7 @@ impl MicProcessor {
         channels: usize,
         target_channel: u32,
         mic_gain: f32,
-        pitch_sender: Option<Sender<PitchResult>>,
+        pitch_sender: Option<Sender<PitchHop>>,
         pitch_enabled: Arc<AtomicBool>,
         live_status: Arc<MicLiveStatus>,
         sample_tap: Arc<parking_lot::RwLock<Option<SampleTapCallback>>>,
@@ -452,7 +462,7 @@ impl MicProcessor {
         channels: usize,
         target_channel: u32,
         mic_gain: Arc<AtomicU32>,
-        pitch_sender: Option<Sender<PitchResult>>,
+        pitch_sender: Option<Sender<PitchHop>>,
         pitch_enabled: Arc<AtomicBool>,
         live_status: Arc<MicLiveStatus>,
         sample_tap: Arc<parking_lot::RwLock<Option<SampleTapCallback>>>,
@@ -642,13 +652,12 @@ impl MicProcessor {
                 let window_sq: f32 = window.iter().map(|&s| s * s).sum();
                 let window_rms = (window_sq / Self::WINDOW_SIZE as f32).sqrt();
                 let mut result = self.pitch_detector.detect_pitch(window);
+                let hop_time_ms = self.timestamp_enabled.then(|| {
+                    (self.hop_counter as f64 * Self::HOP_SIZE as f64 / self.sample_rate as f64)
+                        * 1000.0
+                });
                 if let Some(ref mut res) = result {
-                    if self.timestamp_enabled {
-                        let hop_time_ms = (self.hop_counter as f64 * Self::HOP_SIZE as f64
-                            / self.sample_rate as f64)
-                            * 1000.0;
-                        res.timestamp_ms = Some(hop_time_ms);
-                    }
+                    res.timestamp_ms = hop_time_ms;
                     if res.clarity >= 0.70 && res.rms >= 0.015 {
                         chunk_voiced = true;
                         pitch_voiced = true;
@@ -658,10 +667,11 @@ impl MicProcessor {
                 // from the speakers sits at the floor, so it cannot earn points.
                 let near_voice = window_rms >= near_voice_threshold;
                 let scored = if near_voice { result } else { None };
-                if let Some(ref res) = scored {
-                    if let Some(ref sender) = self.pitch_sender {
-                        let _ = sender.try_send(res.clone());
-                    }
+                if let Some(ref sender) = self.pitch_sender {
+                    let _ = sender.try_send(PitchHop {
+                        pitch: scored.clone(),
+                        timestamp_ms: hop_time_ms,
+                    });
                 }
                 self.hop_results.push(scored);
                 self.sample_accumulator.drain(..Self::HOP_SIZE);
@@ -914,7 +924,7 @@ pub fn clamp_mic_gain(gain: Option<f32>) -> f32 {
 pub fn start_mic_pitch_tracking(
     device_id: Option<&str>,
     channel: Option<u32>,
-    pitch_sender: Sender<PitchResult>,
+    pitch_sender: Sender<PitchHop>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     start_mic_pitch_tracking_full(device_id, channel, None, pitch_sender)
 }
@@ -1003,7 +1013,7 @@ fn start_fake_mic_stream_internal(
     gain: Option<f32>,
     pitch_enabled: Arc<AtomicBool>,
     live_status: Arc<MicLiveStatus>,
-    pitch_sender: Option<Sender<PitchResult>>,
+    pitch_sender: Option<Sender<PitchHop>>,
     voice_send: bool,
     output_level: Arc<AtomicU32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
@@ -1175,7 +1185,7 @@ fn start_fake_replay_stream_internal(
     gain: Option<f32>,
     pitch_enabled: Arc<AtomicBool>,
     live_status: Arc<MicLiveStatus>,
-    pitch_sender: Option<Sender<PitchResult>>,
+    pitch_sender: Option<Sender<PitchHop>>,
     voice_send: bool,
     output_level: Arc<AtomicU32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
@@ -1292,7 +1302,7 @@ fn start_cpal_input_stream_internal(
     gain: Option<f32>,
     pitch_enabled: Arc<AtomicBool>,
     live_status: Arc<MicLiveStatus>,
-    pitch_sender: Option<Sender<PitchResult>>,
+    pitch_sender: Option<Sender<PitchHop>>,
     voice_send: bool,
     output_level: Arc<AtomicU32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
@@ -1497,7 +1507,7 @@ pub fn start_mic_stream_with_options(
     channel: Option<u32>,
     gain: Option<f32>,
     pitch_enabled: bool,
-    pitch_sender: Option<Sender<PitchResult>>,
+    pitch_sender: Option<Sender<PitchHop>>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     start_mic_stream_full(
         device_id,
@@ -1515,7 +1525,7 @@ pub fn start_mic_stream_full(
     channel: Option<u32>,
     gain: Option<f32>,
     pitch_enabled: bool,
-    pitch_sender: Option<Sender<PitchResult>>,
+    pitch_sender: Option<Sender<PitchHop>>,
     voice_send: bool,
     output_level: Arc<AtomicU32>,
 ) -> Result<MicPitchStream, anyhow::Error> {
@@ -1641,7 +1651,7 @@ pub fn start_mic_pitch_tracking_full(
     device_id: Option<&str>,
     channel: Option<u32>,
     gain: Option<f32>,
-    pitch_sender: Sender<PitchResult>,
+    pitch_sender: Sender<PitchHop>,
 ) -> Result<MicPitchStream, anyhow::Error> {
     start_mic_stream_with_options(device_id, channel, gain, true, Some(pitch_sender))
 }

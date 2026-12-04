@@ -190,6 +190,19 @@ export type ChoiceSpec = {
 
 export type ConfirmButton = "auto" | "bottom" | "right";
 
+/**
+ *  The stretch of a note that one frame earned credit for, in song time (mic-local ms), inside the
+ *  note. The highway fills exactly these spans, so what it shows is what scored.
+ */
+export type CreditSpan = {
+	line_index: number,
+	note_index: number,
+	/**  Start of the credited note, which identifies it on the highway. */
+	note_start_ms: number,
+	from_ms: number,
+	to_ms: number,
+};
+
 export type DeviceCalibrationResult = {
 	device_id: string,
 	median_ms: number | null,
@@ -644,6 +657,8 @@ export type ShelfInfo = {
 export type SingFrameEvent = {
 	mic_number: number,
 	frame: ProcessedPitchFrame,
+	/**  What this frame earned on its note, in song time. The highway fills only these spans. */
+	credit: CreditSpan | null,
 };
 
 export type SingLineEndEvent = {

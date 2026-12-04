@@ -62,6 +62,15 @@ export interface SingActiveNote {
   lyric: string;
 }
 
+/** The stretch of a note one frame earned in the score, in song ms (mic-local time). */
+export interface SingCredit {
+  line_index: number;
+  note_index: number;
+  note_start_ms: number;
+  from_ms: number;
+  to_ms: number;
+}
+
 /** One pitch frame of one mic, as the highway and trail read it. */
 export interface SingPitchFrame {
   mic_local_ms: number;
@@ -78,4 +87,6 @@ export interface SingPitchFrame {
   clarity: number;
   rms: number;
   glitch: unknown;
+  /** What this frame earned on its note. The highway fills only these spans. */
+  credit?: SingCredit | null;
 }

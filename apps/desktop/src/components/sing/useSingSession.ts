@@ -455,7 +455,7 @@ export function useSingSession(setup: SingSetup) {
 
     void listenSingFrame((event) => {
       if (!active) return;
-      source.frames.push(event.mic_number, event.frame);
+      source.frames.push(event.mic_number, { ...event.frame, credit: event.credit });
       if (event.frame.is_voicing) {
         setRatings((prev) => {
           const cur = prev[event.mic_number];

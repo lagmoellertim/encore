@@ -1,11 +1,10 @@
 use crate::error::AppError;
 use crate::mics::MicRegistry;
-use encore_audio::AudioEngine;
+use encore_audio::{AudioEngine, PitchHop};
 use encore_core::difficulty::Difficulty;
 use encore_core::pitch::{PipelineConfig, PitchPipeline, ProcessedPitchFrame};
-use encore_core::scoring::{BestLineInfo, LineRating, ScoreCalculator, ScoreStats};
+use encore_core::scoring::{BestLineInfo, CreditSpan, LineRating, ScoreCalculator, ScoreStats};
 use encore_core::ultrastar::{Song, SongPart};
-use encore_core::PitchResult;
 use encore_store::Store;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -37,6 +36,8 @@ pub struct SingSlotConfig {
 pub struct SingFrameEvent {
     pub mic_number: u32,
     pub frame: ProcessedPitchFrame,
+    /// What this frame earned on its note, in song time. The highway fills only these spans.
+    pub credit: Option<CreditSpan>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
@@ -174,25 +175,30 @@ impl SingSession {
         }
     }
 
-    pub fn process_mic_pitch(&mut self, mic_number: u32, pitch: &PitchResult) {
+    /// Takes every analysed hop of a mic. A hop without a pitch that counts still makes a frame
+    /// (not voicing), so the highway sees the singer stop and the scorer's clock moves on.
+    pub fn process_mic_pitch(&mut self, mic_number: u32, hop: &PitchHop) {
         if let Some(slot) = self.slots.get_mut(&mic_number) {
-            slot.received_frames = true;
-            let song_ms = pitch
+            if hop.pitch.is_some() {
+                slot.received_frames = true;
+            }
+            let song_ms = hop
                 .timestamp_ms
                 .unwrap_or_else(|| self.audio_engine.song_position_ms().unwrap_or(0.0));
-            let frame = slot
-                .pipeline
-                .process(pitch, song_ms, Some(&self.transposed_song));
+            let frame = slot.pipeline.process_frame(
+                hop.pitch.as_ref(),
+                song_ms,
+                Some(&self.transposed_song),
+            );
 
-            // Emit frame event
-            let frame_event = SingFrameEvent {
-                mic_number,
-                frame: frame.clone(),
-            };
-            let _ = frame_event.emit(&self.app_handle);
-
-            // Process scorer and get finished lines
+            // Score first, so the frame carries what it earned
             let ended_lines = slot.scorer.process_frame(&frame);
+            let _ = SingFrameEvent {
+                mic_number,
+                frame,
+                credit: slot.scorer.last_credit(),
+            }
+            .emit(&self.app_handle);
             for ended in ended_lines {
                 let line_event = SingLineEndEvent {
                     mic_number,
@@ -379,7 +385,7 @@ impl SingSession {
 mod tests {
     use super::*;
     use encore_core::ultrastar::SongHeader;
-    use encore_core::{Line, Note, NoteType};
+    use encore_core::{Line, Note, NoteType, PitchResult};
 
     #[test]
     fn test_key_shift_validation() {

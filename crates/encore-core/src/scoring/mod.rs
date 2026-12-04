@@ -9,6 +9,11 @@ pub const MAX_FRAME_GAP_MS: f64 = 100.0;
 /// A whole note is credited as a hit if at least 50% of its duration was sung on-pitch.
 pub const NOTE_HIT_THRESHOLD_RATIO: f64 = 0.50;
 
+/// A note's first credit span starts at the note's start when it begins this close after it. This
+/// is the active-note tail tolerance on short notes: credit earned up to this late after the note
+/// ends still fits inside the note.
+pub const FILL_ONSET_SNAP_MS: f64 = 50.0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub enum RatingGrade {
     ToneDeaf,
@@ -98,6 +103,18 @@ pub struct ScoreStats {
     pub rating: RatingGrade,
 }
 
+/// The stretch of a note that one frame earned credit for, in song time (mic-local ms), inside the
+/// note. The highway fills exactly these spans, so what it shows is what scored.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct CreditSpan {
+    pub line_index: usize,
+    pub note_index: usize,
+    /// Start of the credited note, which identifies it on the highway.
+    pub note_start_ms: f64,
+    pub from_ms: f64,
+    pub to_ms: f64,
+}
+
 #[derive(Debug, Clone)]
 pub struct TrackedNote {
     pub line_index: usize,
@@ -108,6 +125,11 @@ pub struct TrackedNote {
     pub duration_ms: f64,
     pub duration_beats: u32,
     pub credited_ms: f64,
+    /// End of the note's last credit span: later spans start no earlier, so spans never overlap.
+    pub fill_end_ms: Option<f64>,
+    /// Song time of the frame that made the last span. A frame credited right after it continues
+    /// that span, so a run sung without a break fills without a break.
+    pub fill_sung_to_ms: Option<f64>,
     pub is_settled: bool,
 }
 
@@ -134,6 +156,8 @@ pub struct ScoreCalculator {
 
     prev_mic_local_ms: Option<f64>,
     pub furthest_ms: f64,
+    /// What the last processed frame was credited for, if anything.
+    last_credit: Option<CreditSpan>,
 
     // Live state
     pub score_accum: f64,
@@ -172,6 +196,8 @@ impl ScoreCalculator {
                     duration_ms: note.duration_ms,
                     duration_beats: note.duration_beats,
                     credited_ms: 0.0,
+                    fill_end_ms: None,
+                    fill_sung_to_ms: None,
                     is_settled: false,
                 });
             }
@@ -210,6 +236,7 @@ impl ScoreCalculator {
             lines,
             prev_mic_local_ms: None,
             furthest_ms: 0.0,
+            last_credit: None,
             score_accum: 0.0,
             combo: 0,
             max_combo: 0,
@@ -218,6 +245,11 @@ impl ScoreCalculator {
             golden_hits: 0,
             golden_total: 0,
         }
+    }
+
+    /// The span the last `process_frame` call credited, or `None` if it earned nothing.
+    pub fn last_credit(&self) -> Option<CreditSpan> {
+        self.last_credit
     }
 
     pub fn from_song(song: &Song, part_index: usize) -> Option<Self> {
@@ -272,6 +304,7 @@ impl ScoreCalculator {
     /// Process a frame from the pitch pipeline for this part slot.
     /// Returns any lines that finished during this frame: Vec<LineEndResult>
     pub fn process_frame(&mut self, frame: &ProcessedPitchFrame) -> Vec<LineEndResult> {
+        self.last_credit = None;
         let mic_local_ms = frame.mic_local_ms;
         let old_furthest = self.furthest_ms;
         if mic_local_ms > self.furthest_ms {
@@ -307,6 +340,41 @@ impl ScoreCalculator {
                         let credit_ms = effective_dt.min(remaining_ms);
                         if credit_ms > 0.0 && note.duration_ms > 0.0 {
                             note.credited_ms += credit_ms;
+                            // Where the credit goes in the note: where it was sung, packed
+                            // after earlier spans and kept inside the note, so the spans add up
+                            // to exactly the note's credit. Credit from the short-note lead and
+                            // tail tolerance lands just outside the note and moves inside.
+                            let sung_from_ms = mic_local_ms - effective_dt;
+                            let mut from_ms = (mic_local_ms - credit_ms).max(note.start_ms);
+                            match (note.fill_end_ms, note.fill_sung_to_ms) {
+                                (None, _) if from_ms - note.start_ms <= FILL_ONSET_SNAP_MS => {
+                                    from_ms = note.start_ms
+                                }
+                                (None, _) => {}
+                                (Some(end), Some(sung_to))
+                                    if (sung_from_ms - sung_to).abs() < 1e-6 =>
+                                {
+                                    from_ms = end
+                                }
+                                (Some(end), _) => from_ms = from_ms.max(end),
+                            }
+                            let mut to_ms = from_ms + credit_ms;
+                            if to_ms > note.end_ms {
+                                to_ms = note.end_ms;
+                                from_ms = (to_ms - credit_ms)
+                                    .max(note.fill_end_ms.unwrap_or(note.start_ms));
+                            }
+                            if to_ms > from_ms {
+                                note.fill_end_ms = Some(to_ms);
+                                note.fill_sung_to_ms = Some(mic_local_ms);
+                                self.last_credit = Some(CreditSpan {
+                                    line_index: note.line_index,
+                                    note_index: note.note_index,
+                                    note_start_ms: note.start_ms,
+                                    from_ms,
+                                    to_ms,
+                                });
+                            }
                             let beats_credited =
                                 credit_ms * (note.duration_beats as f64 / note.duration_ms);
                             if note.note_type.is_golden() {
@@ -1020,6 +1088,124 @@ mod tests {
         // Next normal frame (+10 ms) earns normally
         scorer.process_frame(&make_test_frame(1215.0, true, Some(ref_n.clone())));
         assert!(scorer.score_accum > score_after_10ms);
+    }
+
+    #[test]
+    fn test_credit_spans_cover_exactly_what_scored() {
+        let note = Note {
+            note_type: NoteType::Golden,
+            start_beat: 0,
+            duration_beats: 200,
+            pitch: 12,
+            lyric: "Long".to_string(),
+            start_ms: 1000.0,
+            duration_ms: 5000.0,
+            end_ms: 6000.0,
+        };
+        let part = SongPart {
+            name: "Lead".to_string(),
+            is_name_from_file: false,
+            lines: vec![Line {
+                notes: vec![note.clone()],
+                start_beat: 0,
+                end_beat: 200,
+                start_ms: 1000.0,
+                end_ms: 6000.0,
+            }],
+        };
+        let mut scorer = ScoreCalculator::new(&part);
+        let ref_n = make_active_ref(&note, 0, 0);
+
+        // Hit from 1000 to 3000 ms, a miss until 4000 ms, then a hit to the end.
+        let mut spans: Vec<CreditSpan> = Vec::new();
+        let mut t = 990.0;
+        while t <= 6100.0 {
+            let hit = !(3000.0..4000.0).contains(&t);
+            let active = (1000.0..6000.0).contains(&t).then(|| ref_n.clone());
+            scorer.process_frame(&make_test_frame(t, hit && active.is_some(), active));
+            if let Some(span) = scorer.last_credit() {
+                assert_eq!(span.note_start_ms, 1000.0);
+                assert!(
+                    span.from_ms >= 1000.0 && span.to_ms <= 6000.0 && span.to_ms > span.from_ms
+                );
+                spans.push(span);
+            } else {
+                assert!(
+                    !(1010.0..3000.0).contains(&t) || !hit,
+                    "a hit frame at {t} ms had no span"
+                );
+            }
+            t += 10.0;
+        }
+        // A hit frame earns the time since the previous frame, so the first one, at the note
+        // start, earns 10 ms before the note. Spans move it inside: they add up to the credit.
+        let spanned: f64 = spans.iter().map(|s| s.to_ms - s.from_ms).sum();
+        assert!(
+            (scorer.notes[0].credited_ms - spanned).abs() < 1e-6,
+            "spans cover the credit inside the note: {spanned} of {}",
+            scorer.notes[0].credited_ms
+        );
+        assert!(
+            spans
+                .iter()
+                .all(|s| s.to_ms <= 3000.0 || s.from_ms >= 3990.0),
+            "nothing spans the missed second"
+        );
+        // A frame that earns nothing clears the span.
+        scorer.process_frame(&make_test_frame(6200.0, false, None));
+        assert_eq!(scorer.last_credit(), None);
+    }
+
+    #[test]
+    fn test_short_note_sung_late_fills_what_it_scored() {
+        // 100 ms note, sung 40 ms late: the tail tolerance credits the last 40 ms after the note.
+        let note = Note {
+            note_type: NoteType::Regular,
+            start_beat: 0,
+            duration_beats: 4,
+            pitch: 12,
+            lyric: "Short".to_string(),
+            start_ms: 1000.0,
+            duration_ms: 100.0,
+            end_ms: 1100.0,
+        };
+        let part = SongPart {
+            name: "Lead".to_string(),
+            is_name_from_file: false,
+            lines: vec![Line {
+                notes: vec![note.clone()],
+                start_beat: 0,
+                end_beat: 4,
+                start_ms: 1000.0,
+                end_ms: 1100.0,
+            }],
+        };
+        let mut scorer = ScoreCalculator::new(&part);
+        let ref_n = make_active_ref(&note, 0, 0);
+        scorer.process_frame(&make_test_frame(1030.0, false, Some(ref_n.clone())));
+        let mut spans = Vec::new();
+        let mut t = 1040.0;
+        while t <= 1140.0 {
+            scorer.process_frame(&make_test_frame(t, true, Some(ref_n.clone())));
+            spans.extend(scorer.last_credit());
+            t += 10.0;
+        }
+        assert!(
+            (scorer.notes[0].credited_ms - 100.0).abs() < 1e-6,
+            "fully credited"
+        );
+        let spanned: f64 = spans.iter().map(|s| s.to_ms - s.from_ms).sum();
+        assert!(
+            (spanned - 100.0).abs() < 1e-6,
+            "and fully filled, got {spanned} ms"
+        );
+        assert!(spans
+            .iter()
+            .all(|s| s.from_ms >= 1000.0 && s.to_ms <= 1100.0));
+        assert!(
+            spans.windows(2).all(|w| w[1].from_ms >= w[0].to_ms - 1e-9),
+            "no overlap"
+        );
     }
 
     #[test]

@@ -53,8 +53,11 @@ export interface SingSource {
   ratings: Source<SingRatings>;
 }
 
-/** Bounded while nothing draws (about 2.7 s of frames at 96 Hz). */
-const FRAME_LOG_LIMIT = 256;
+/**
+ * Bounded while nothing draws (about 10 s of frames at 94 Hz). The highway builds note fills from
+ * this log, so a stalled or throttled display must not lose frames.
+ */
+const FRAME_LOG_LIMIT = 1024;
 
 export function createSingFrames(): SingFrames {
   let latestByMic: Record<number, SingPitchFrame> = {};
@@ -198,6 +201,16 @@ export function createScriptedSingSource(
       clarity: voicing ? 0.9 : 0.1,
       rms: voicing ? 0.2 : 0.01,
       glitch: null,
+      credit:
+        active && hitNow
+          ? {
+              line_index: active.lineIndex,
+              note_index: active.noteIndex,
+              note_start_ms: active.note.start_ms,
+              from_ms: Math.max(active.note.start_ms, songMs - SAMPLE_MS),
+              to_ms: Math.min(active.note.end_ms, songMs),
+            }
+          : null,
     };
   };
 

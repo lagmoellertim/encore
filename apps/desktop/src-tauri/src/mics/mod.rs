@@ -376,7 +376,8 @@ struct RegistryInner {
     levels_active: Arc<AtomicBool>,
 }
 
-pub type PitchCallback = Arc<dyn Fn(u32, &PitchResult) + Send + Sync>;
+/// Called with every analysed hop of a numbered mic, including hops without a pitch that counts.
+pub type PitchCallback = Arc<dyn Fn(u32, &encore_audio::PitchHop) + Send + Sync>;
 type DesiredInputSpec = (Option<u32>, f32, MicListenMode, bool);
 
 pub struct MicRegistry {
@@ -419,9 +420,9 @@ impl MicRegistry {
         *self.pitch_callback.write() = callback;
     }
 
-    pub fn dispatch_pitch(&self, mic_number: u32, pitch: &PitchResult) {
+    pub fn dispatch_pitch(&self, mic_number: u32, hop: &encore_audio::PitchHop) {
         if let Some(ref cb) = *self.pitch_callback.read() {
-            cb(mic_number, pitch);
+            cb(mic_number, hop);
         }
     }
 
@@ -1041,7 +1042,7 @@ impl MicRegistry {
 
         // Apply stream starts
         for ((device_id, channel), mic_num_opt, gain, mode, voice_active) in to_start {
-            let (tx, rx) = crossbeam_channel::unbounded::<PitchResult>();
+            let (tx, rx) = crossbeam_channel::unbounded::<encore_audio::PitchHop>();
             let stream_res = encore_audio::start_mic_stream_full(
                 Some(&device_id),
                 Some(channel),
@@ -1082,9 +1083,10 @@ impl MicRegistry {
                         let pitch_cb_holder = Arc::clone(&self.pitch_callback);
 
                         std::thread::spawn(move || {
-                            while let Ok(pitch) = rx.recv() {
+                            while let Ok(hop) = rx.recv() {
                                 if let Some(mic_num) = mic_num_opt {
-                                    if let Some(ref app) = app_opt {
+                                    if let (Some(ref app), Some(ref pitch)) = (&app_opt, &hop.pitch)
+                                    {
                                         let _ = (MicPitchEvent {
                                             number: mic_num,
                                             pitch: pitch.clone(),
@@ -1092,7 +1094,7 @@ impl MicRegistry {
                                         .emit(app);
                                     }
                                     if let Some(ref cb) = *pitch_cb_holder.read() {
-                                        cb(mic_num, &pitch);
+                                        cb(mic_num, &hop);
                                     }
                                 }
                             }

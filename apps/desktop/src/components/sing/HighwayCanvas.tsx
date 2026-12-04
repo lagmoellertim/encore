@@ -1,5 +1,6 @@
 import { useEffect, useRef, useCallback, useMemo } from 'react';
 import { PitchTrail, TRAIL_SECONDS, traceSmooth, withAlpha } from './pitchTrail';
+import { addCredits, noteKey, type NoteFills } from './noteFills';
 import type { SingLayout, LaneLayout } from './singLayout';
 import type { SingSource } from './singSource';
 import type { SingSong } from './singModel';
@@ -272,7 +273,7 @@ export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0,
   // References for state preserved across frames
   const prevPosMsRef = useRef<number>(source.clock.now());
   const prevKeyShiftRef = useRef<number>(keyShift);
-  const hitsRef = useRef<Map<string, Map<number, Array<[number, number]>>>>(new Map());
+  const hitsRef = useRef<NoteFills>(new Map());
   const trailsRef = useRef<Map<number, PitchTrail>>(new Map());
   const xOffsetsRef = useRef<Map<number, number>>(new Map());
   const windows = useMemo(() => songWindows(song, keyShift), [song, keyShift]);
@@ -314,21 +315,9 @@ export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0,
       }
 
       if (positionMs < prevPosMsRef.current - 150) {
-        // Seek backward / restart count-in
+        // Seek backward / restart count-in. Fills stay: the score keeps what was sung up to the
+        // furthest point, and singing it again earns nothing new.
         trailsRef.current.clear();
-        const curSec = posSec;
-        for (const noteHits of hitsRef.current.values()) {
-          for (const [mNum, intervals] of noteHits.entries()) {
-            const trimmed = intervals
-              .map(([a, b]) => [a, Math.min(b, curSec)] as [number, number])
-              .filter(([a, b]) => b > a);
-            if (trimmed.length === 0) {
-              noteHits.delete(mNum);
-            } else {
-              noteHits.set(mNum, trimmed);
-            }
-          }
-        }
       } else if (positionMs > prevPosMsRef.current + 500) {
         // Forward jump
         trailsRef.current.clear();
@@ -341,40 +330,16 @@ export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0,
       }
       prevPosMsRef.current = positionMs;
 
-      // Record hits from current frames
-      for (const [micStr, frame] of Object.entries(frames)) {
+      // Every frame that arrived since the last drawn frame
+      const frameLog = source.frames.drain();
+
+      // Note fills: exactly what the score credited, from every frame, in song time
+      for (const [micStr, log] of Object.entries(frameLog)) {
         const micNum = Number(micStr);
-        if (missingMics?.has(micNum)) continue;
-        if (frame?.is_hit && frame?.active_note) {
-          const an = frame.active_note;
-          const noteKey = `${an.part_index}:${an.start_ms}`;
-          let noteHits = hitsRef.current.get(noteKey);
-          if (!noteHits) {
-            noteHits = new Map();
-            hitsRef.current.set(noteKey, noteHits);
-          }
-          let micIntervals = noteHits.get(micNum);
-          if (!micIntervals) {
-            micIntervals = [];
-            noteHits.set(micNum, micIntervals);
-          }
-          const noteStartSec = an.start_ms / 1000;
-          const noteEndSec = an.end_ms / 1000;
-          const hitStart = Math.max(noteStartSec, posSec - dt);
-          const hitEnd = Math.min(noteEndSec, posSec);
-          if (hitEnd >= hitStart) {
-            const last = micIntervals[micIntervals.length - 1];
-            if (last && hitStart - last[1] < 0.08) {
-              last[1] = Math.max(last[1], hitEnd);
-            } else {
-              micIntervals.push([hitStart, hitEnd]);
-            }
-          }
-        }
+        if (!missingMics?.has(micNum)) addCredits(hitsRef.current, micNum, log);
       }
 
-      // Update trails from every frame that arrived since the last drawn frame
-      const frameLog = source.frames.drain();
+      // Update trails from the same frames
       for (const micStr of Object.keys(frameLog)) {
         const micNum = Number(micStr);
         if (!missingMics?.has(micNum) && !trailsRef.current.has(micNum)) {
@@ -446,8 +411,8 @@ export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0,
             const isFree = note.note_type === 'Freestyle' || legacyType === 'F';
             const past = nEndSec < posSec;
 
-            const noteKey = `${lane.partIndex}:${note.start_ms}`;
-            const noteHits = hitsRef.current.get(noteKey);
+            const key = noteKey(lane.partIndex, note.start_ms);
+            const noteHits = hitsRef.current.get(key);
             const anyHit = lane.mics.some((m) => (noteHits?.get(m.micNumber) || []).length > 0);
 
             ctx.save();
@@ -463,11 +428,14 @@ export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0,
             capsule(ctx, nx, ny, nw, nh);
             ctx.clip();
             const bandH = nh / (lane.mics.length || 1);
+            // The note's time spread over its capsule: a short note is drawn wider than it lasts,
+            // and a full credit must fill it whole.
+            const fillX = (sec: number) => nx + ((sec - nStartSec) / (nEndSec - nStartSec || 1)) * effectiveW;
             lane.mics.forEach((m, row) => {
               const intervals = noteHits?.get(m.micNumber) || [];
               intervals.forEach(([a, b]) => {
-                const ax = lane.nowX + (a - posSec) * lane.pps;
-                const bx = lane.nowX + (Math.min(b, posSec) - posSec) * lane.pps;
+                const ax = fillX(a);
+                const bx = fillX(Math.min(b, posSec));
                 if (bx > ax) {
                   ctx.fillStyle = resolveColor(m.color);
                   ctx.fillRect(ax, ny - nh / 2 + row * bandH, bx - ax, bandH);

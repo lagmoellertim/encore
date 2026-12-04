@@ -88,7 +88,10 @@ fn hops_to_scoring(song: &[f32], sung: Option<&[f32]>, play_song: bool, publish:
         cursor = (cursor + n) % song.len();
         pos += n;
     }
-    rx.try_iter().filter_map(|r| r.timestamp_ms).collect()
+    // Every hop is sent; only the ones carrying a pitch go to scoring.
+    rx.try_iter()
+        .filter_map(|h: encore_audio::PitchHop| h.pitch.and_then(|p| p.timestamp_ms))
+        .collect()
 }
 
 #[test]

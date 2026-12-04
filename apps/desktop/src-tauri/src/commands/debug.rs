@@ -199,7 +199,13 @@ pub fn debug_inject_pitch(
     };
 
     let _ = event.emit(&app);
-    state.mic_registry.dispatch_pitch(mic, &pitch);
+    state.mic_registry.dispatch_pitch(
+        mic,
+        &encore_audio::PitchHop {
+            pitch: Some(pitch),
+            timestamp_ms: None,
+        },
+    );
 
     Ok(())
 }
