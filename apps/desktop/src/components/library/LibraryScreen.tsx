@@ -10,7 +10,11 @@ import {
   setFavorite as apiSetFavorite,
   getSongDifficulty,
   loadSongDetails,
+  getMediaUrlSync,
+  listenStoreCovers,
   listenStoreSourcesChanged,
+  previewStop,
+  storePreviewPlay,
   storeSearch,
   storeSources,
   type LibrarySection,
@@ -65,6 +69,8 @@ const PAGE_SIZE = 100;
 const SOURCE_DEBOUNCE_MS = 250;
 /** Empty pages (every song on them already yours) skipped in a row before giving up on a page. */
 const MAX_EMPTY_PAGES = 20;
+/** How long focus rests on a source song before its preview starts, as in Get Songs. */
+const PREVIEW_DEBOUNCE_MS = 150;
 
 interface LibrarySessionMemory {
   activeShelf: string;
@@ -690,6 +696,18 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
   const srcMoreRef = useRef(false);
   const srcBusy = useRef(false);
   const srcTimer = useRef<number | null>(null);
+  // Every source cover that has come in, by song key, so a row that comes after its cover still gets it.
+  const sourceCovers = useRef(new Map<string, { cover: string; color: string }>());
+  const withCovers = useCallback((songs: StoreSong[]): StoreSong[] => {
+    let changed = false;
+    const next = songs.map((s) => {
+      const c = sourceCovers.current.get(s.key);
+      if (!c || (s.cover === c.cover && s.color === c.color)) return s;
+      changed = true;
+      return { ...s, cover: c.cover, color: c.color };
+    });
+    return changed ? next : songs;
+  }, []);
   const fetchSources = useCallback(async (seq: number, query: string, cursor: string | null) => {
     srcBusy.current = true;
     setSourcesLoading(true);
@@ -703,10 +721,11 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
         page = await storeSearch(query, at, true);
       }
       if (seq !== srcSeq.current) return;
+      const songs = withCovers(page.songs);
       setSourceResults((prev) => {
-        if (!cursor) return page.songs;
+        if (!cursor) return songs;
         const seen = new Set(prev.map((x) => x.key));
-        return [...prev, ...page.songs.filter((x) => !seen.has(x.key))];
+        return [...prev, ...songs.filter((x) => !seen.has(x.key))];
       });
       srcCursor.current = page.nextCursor ?? null;
       srcMoreRef.current = page.more && !!page.nextCursor;
@@ -722,7 +741,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
         setSourcesLoading(false);
       }
     }
-  }, []);
+  }, [withCovers]);
   const loadMoreSources = useCallback(() => {
     if (srcBusy.current || !srcMoreRef.current || !srcQuery.current) return;
     void fetchSources(srcSeq.current, srcQuery.current, srcCursor.current);
@@ -769,6 +788,52 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
     },
     [fetchSources]
   );
+  // Source covers come after the search page, as the source fetches them: keep each one and put it on its row.
+  useEffect(() => {
+    let gone = false;
+    let unlisten: (() => void) | undefined;
+    listenStoreCovers((e) => {
+      for (const c of e.covers) {
+        sourceCovers.current.set(c.key, { cover: getMediaUrlSync(c.cover) ?? c.cover, color: c.color });
+      }
+      setSourceResults((prev) => withCovers(prev));
+    })
+      .then((fn) => {
+        if (gone) fn();
+        else unlisten = fn;
+      })
+      .catch(console.warn);
+    return () => {
+      gone = true;
+      unlisten?.();
+    };
+  }, [withCovers]);
+
+  // The chorus preview of the focused source song, as Get Songs played it, while the Library is the screen.
+  const [sourceCardSong, setSourceCardSong] = useState<ViewStoreSong | null>(null);
+  const [sourcePreviewPlaying, setSourcePreviewPlaying] = useState(false);
+  useEffect(() => {
+    const song = active !== false ? sourceCardSong : null;
+    setSourcePreviewPlaying(false);
+    if (!song?.hasPreview) return;
+    let gone = false;
+    let started = false;
+    const timer = window.setTimeout(() => {
+      started = true;
+      storePreviewPlay(song.sourceId, song.versions[0]?.resultId ?? song.key)
+        .then(() => {
+          if (gone) previewStop().catch(() => {});
+          else setSourcePreviewPlaying(true);
+        })
+        .catch((e) => console.warn('Failed to play store preview:', e));
+    }, PREVIEW_DEBOUNCE_MS);
+    return () => {
+      gone = true;
+      window.clearTimeout(timer);
+      if (started) previewStop().catch(() => {});
+    };
+  }, [sourceCardSong, active]);
+
   const getSource = useCallback((song: ViewStoreSong, resultId?: string) => {
     downloadsStart(song.sourceId, resultId ?? song.versions[0]?.resultId ?? song.key).catch(console.warn);
   }, []);
@@ -802,7 +867,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       isScanning={isScanning}
       songDetail={songDetail}
       songDifficulty={songDifficultyOf}
-      previewPlaying={isPreviewPlaying}
+      previewPlaying={sourceCardSong ? sourcePreviewPlaying : isPreviewPlaying}
       previewProgress={previewProgress}
       previewPosition={previewPosition}
       previewNotes={previewNotes}
@@ -840,6 +905,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       onLoadMoreSources={loadMoreSources}
       onGetSource={getSource}
       onCardSongChange={setCardSong}
+      onSourceCardChange={setSourceCardSong}
       frame={frame}
       active={active}
     />

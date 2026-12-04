@@ -130,6 +130,8 @@ export interface LibraryViewCallbacks {
   onSearch?: (query: string) => void;
   /** The song the card shows (the focused search result, or the grid's song), or null for an empty card. The container previews and loads its lane and difficulty. */
   onCardSongChange?: (song: SongSummary | null) => void;
+  /** The focused search row on a source, or null. The container plays its preview and reports it in `previewPlaying`. */
+  onSourceCardChange?: (song: StoreSong | null) => void;
 }
 
 export interface LibraryViewProps extends LibraryViewData, LibraryViewCallbacks {
@@ -334,6 +336,10 @@ export function LibraryView(props: LibraryViewProps) {
   const cardReport = useRef(props.onCardSongChange);
   cardReport.current = props.onCardSongChange;
   useEffect(() => cardReport.current?.(cardSong), [cardSong?.id]);
+  const sourceReport = useRef(props.onSourceCardChange);
+  sourceReport.current = props.onSourceCardChange;
+  const sourceCardSong = mode === 'search' ? focusedSource : null;
+  useEffect(() => sourceReport.current?.(sourceCardSong), [sourceCardSong?.key]);
   // What Enter sings and what F favorites, so the hints show only keys that do something. In search, Enter in the
   // field sings the first result; F favorites only a focused result.
   const singTarget =
@@ -727,6 +733,7 @@ export function LibraryView(props: LibraryViewProps) {
       }}
       sourceName=""
       primary={srcJob ? primaryOf(srcJob) : 'get'}
+      previewing={props.previewPlaying}
       still={!!still}
       onPrimary={() => actOnSource(focusedSource)}
       onVersions={() => openVersions(focusedSource)}
