@@ -7,7 +7,7 @@
   gap: 36px;
 }
 
-/* Top: Search, shelves between LB and RB, Get songs and Settings */
+/* Top: the bar (the search stop, then the shelves) between LB and RB, the Downloads chip on the right */
 .encl-top {
   position: relative;
   height: 64px;
@@ -25,14 +25,74 @@
   align-items: center;
   gap: 12px;
 }
-.encl-getsongs {
-  padding-right: 10px;
+/* Search is the shelf bar's first stop: the icon alone, ivory while search is open (doc-33 part 9) */
+.encl-bar {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--enc-r-pill);
+  background: var(--enc-raised);
 }
-.encl-getsongs .enc-glyph.is-small-box {
-  height: 30px;
+/* The bar carries the track's padding; the ivory pill's copy of the labels loses it too, or its label sits 6 px off */
+.encl-bar .enc-track,
+.encl-bar .enc-track-pill {
+  padding: 0;
+}
+.encl-bar .enc-track {
+  background: transparent;
+}
+.encl-search-stop {
+  width: 58px;
+  height: 46px;
+  flex: none;
+  border-radius: var(--enc-r-pill);
+  color: var(--enc-text-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease;
+}
+.encl-search-stop.is-on {
+  background: var(--enc-ivory);
+  color: var(--enc-ink);
+}
+@media (hover: hover) {
+  .encl-search-stop:not(.is-on):hover {
+    color: var(--enc-text);
+  }
+}
+
+/* A song that just came in: its cover brightens from the pending dim, in place */
+.encl-arrived .encl-art {
+  animation: encl-brighten 0.6s var(--enc-ease-out);
+}
+@keyframes encl-brighten {
+  from {
+    filter: grayscale(0.7) brightness(0.42);
+  }
+  to {
+    filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .encl-arrived .encl-art,
+  .encl-search-stop {
+    animation: none;
+    transition: none;
+  }
+}
+.enc-reduce-motion .encl-arrived .encl-art {
+  animation: none;
 }
 .encl-top nav {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: 14px;
 }
@@ -148,6 +208,20 @@
 }
 .encl-tile.is-on .encl-art {
   outline-color: var(--song);
+}
+/* A song on its way (or failed) has no colour of its own yet, and its art is dimmed (a filter dims an outline too):
+   the ring moves to the unfiltered wrapper and is ivory, so it reads */
+.encl-tile[data-arriving] .enck-arriving-art {
+  border-radius: var(--enc-r-m);
+  outline: 4px solid transparent;
+  outline-offset: 5px;
+  transition: outline-color 0.2s ease;
+}
+.encl-tile.is-on[data-arriving] .encl-art {
+  outline-color: transparent;
+}
+.encl-tile.is-on[data-arriving] .enck-arriving-art {
+  outline-color: var(--enc-ivory);
 }
 [data-resting='dimmed'] .encl-tile:not(.is-on) .encl-art {
   filter: saturate(0.75) brightness(0.68);
@@ -297,6 +371,8 @@
   min-height: 0;
   display: grid;
   grid-template-columns: 590px minmax(0, 1fr);
+  /* The one row is the space left, not the list's height, so the list knows how much of it shows */
+  grid-template-rows: minmax(0, 1fr);
   gap: 28px;
 }
 .encl-search-body.is-typing {
@@ -381,6 +457,7 @@
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+  min-height: 0;
   overflow: hidden;
   padding: 6px;
   margin: -6px;
@@ -437,6 +514,43 @@
   font-weight: 600;
   color: var(--enc-text-3);
   flex: none;
+}
+/* One ring: the field lets go of its outline while a result has focus */
+.encl-field.is-off {
+  outline-color: transparent;
+}
+/* The results move with translate3d, never by scrolling */
+.encl-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: transform 0.22s var(--enc-ease-out);
+}
+.encl-list.is-wheel,
+.encl.is-still .encl-list,
+.enc-reduce-motion .encl-list {
+  transition: none;
+}
+.encl-group {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 10px 8px 2px;
+}
+.encl-group:first-child {
+  padding-top: 0;
+}
+.encl-group-count {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--enc-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.encl-none {
+  padding: 6px 8px;
+  font-size: 20px;
+  color: var(--enc-text-3);
 }
 .encl-no-results {
   padding: 28px 8px;
@@ -729,4 +843,25 @@
 /* A tile whose song hasn't loaded yet (paged library): the cover's place, no text */
 .encl-tile.is-loading .encl-art {
   background: var(--enc-raised);
+}
+
+/* The shelves scroll inside the bar when they don't fit; the track keeps its full width so the pill covers every tab */
+.encl-shelves {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  border-radius: var(--enc-r-pill);
+}
+.encl-shelves::-webkit-scrollbar {
+  display: none;
+}
+.encl-shelves .enc-track {
+  width: max-content;
+}
+.encl-top nav > * {
+  flex: none;
+}
+.encl-top nav > .encl-bar {
+  flex: 0 1 auto;
 }

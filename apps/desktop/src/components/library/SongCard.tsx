@@ -48,11 +48,18 @@ export function SongCard({
 
       <div className="encl-meta">
         <div className="encl-meta-line">
-          {song.genre ? <span>{song.genre}</span> : null}
-          {song.genre && song.year ? <span aria-hidden="true">·</span> : null}
-          {song.year ? <span>{song.year}</span> : null}
-          <span aria-hidden="true">·</span>
-          <span>{info.length}</span>
+          {[song.genre, song.year, info.length]
+            .filter((part) => part !== null && part !== undefined && part !== '' && part !== 0)
+            .flatMap((part, i) => [
+              ...(i > 0
+                ? [
+                    <span key={`dot-${i}`} aria-hidden="true">
+                      ·
+                    </span>,
+                  ]
+                : []),
+              <span key={`part-${i}`}>{part}</span>,
+            ])}
         </div>
         <h1 className="encl-title" data-card-title>
           <Marquee key={song.id}>{song.title}</Marquee>

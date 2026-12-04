@@ -52,6 +52,11 @@
             "format": "double",
             "type": "number"
           },
+          "overall": {
+            "description": "The plugin's whole part of the download so far, 0 to 1. Never goes down.",
+            "format": "double",
+            "type": "number"
+          },
           "requestId": {
             "$ref": "#/components/schemas/RequestId"
           },

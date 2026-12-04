@@ -8,6 +8,9 @@ export function Shell() {
 
   // Root Back action handler
   useAction('back', () => {
+    // The Library handles its own Back (closing search first, then the main menu), and every handler in a scope
+    // runs, so here it would also leave the Library while search closes.
+    if (route.screen === 'library' && !topOverlay) return;
     back();
   });
 
@@ -27,7 +30,7 @@ export function Shell() {
             toasts={toasts}
             onDismiss={removeToast}
             suppressed={route.screen === 'sing' || topOverlay === 'confirm'}
-            position={route.screen === 'get-ready' ? 'bottom-left' : 'bottom-right'}
+            position={route.screen === 'get-ready' || route.screen === 'library' ? 'bottom-left' : 'bottom-right'}
           />
         }
       />

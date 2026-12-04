@@ -2,7 +2,7 @@ import type { Song, SongSummary, MatchResults, ActiveSinger, SingSlotConfig } fr
 
 export type TabRoute = 'main-menu' | 'library' | 'settings' | 'get-songs';
 
-export type OverlayId = 'search' | 'players' | 'downloads' | 'confirm';
+export type OverlayId = 'search' | 'players' | 'confirm';
 
 export interface SingSetup {
   songId: string;
@@ -34,7 +34,7 @@ export interface ToastItem {
 
 export type ScreenRoute =
   | { screen: 'main-menu' }
-  | { screen: 'library' }
+  | { screen: 'library'; shelf?: string }
   | { screen: 'settings'; section?: string | number }
   | { screen: 'get-songs'; tab?: 'discover' | 'downloads' }
   | { screen: 'get-ready'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
@@ -58,6 +58,7 @@ export type ValidTransition<From extends ScreenName> = From extends 'main-menu'
           tab: 'main-menu' | 'settings' | 'get-songs';
           tabOption?: 'discover' | 'downloads';
           section?: string | number;
+          shelf?: string;
         }
       | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
     : From extends 'settings'
@@ -85,7 +86,13 @@ export type ValidTransition<From extends ScreenName> = From extends 'main-menu'
               : never;
 
 export type AnyTransition =
-  | { type: 'SWITCH_TAB'; tab: TabRoute; tabOption?: 'discover' | 'downloads'; section?: string | number }
+  | {
+      type: 'SWITCH_TAB';
+      tab: TabRoute;
+      tabOption?: 'discover' | 'downloads';
+      section?: string | number;
+      shelf?: string;
+    }
   | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
   | { type: 'START_SINGING'; setup: SingSetup }
   | { type: 'FINISH_SINGING'; data: ResultsData }

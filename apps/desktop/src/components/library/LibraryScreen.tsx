@@ -10,6 +10,13 @@ import {
   setFavorite as apiSetFavorite,
   getSongDifficulty,
   loadSongDetails,
+  getMediaUrlSync,
+  listenStoreCovers,
+  listenStoreSourcesChanged,
+  previewStop,
+  storePreviewPlay,
+  storeSearch,
+  storeSources,
   type LibrarySection,
   type SongSummary,
   type SongDetail,
@@ -18,14 +25,17 @@ import { events } from '../../ipc/bindings';
 import { useAudioPreview } from '../../hooks/useAudioPreview';
 import { useSettings } from '../../hooks/useSettings';
 import { createSource } from '../../lib/source';
-import { LibraryView, type LibraryViewData } from './LibraryView';
+import { DOWNLOADS_SHELF, LibraryView, type LibraryViewData } from './LibraryView';
 import type { LaneNote } from './PreviewLane';
+import type { DownloadJob as ViewDownloadJob, StoreSong as ViewStoreSong } from '../viewTypes';
+import type { StoreSong } from '../../ipc/bindings';
+import { downloadsCancel, downloadsRemove, downloadsRetry, downloadsStart, useDownloads } from '../../shell/downloads';
 import type { ScreenSlots } from '../../design-system/encore';
 import { SORT_STOPS } from './libraryGrid';
 
 /*
  * The Library container. It loads the shelves, sections and songs, listens to scan events,
- * plays previews, opens Get Ready, Get songs and Search, goes Back to the main menu, and renders LibraryView with what it has.
+ * follows the downloads store, plays previews, opens Get Ready, goes Back to the main menu, and renders LibraryView with what it has.
  * The View owns focus, scroll and input; this file owns everything that touches data and the app.
  */
 
@@ -38,7 +48,11 @@ const SHELF_TO_ID: Record<string, string> = {
   New: 'new',
   Duets: 'duets',
   'Never sung': 'never_sung',
+  [DOWNLOADS_SHELF]: 'downloads',
 };
+
+/** How long a song that just came in keeps its closing ring and brightening cover. */
+const FRESH_MS = 1200;
 
 const SORT_TO_ID: Record<string, string> = {
   Relevance: 'relevance',
@@ -51,6 +65,12 @@ const SORT_TO_ID: Record<string, string> = {
 };
 
 const PAGE_SIZE = 100;
+/** Search asks the song sources once the query has rested this long. */
+const SOURCE_DEBOUNCE_MS = 250;
+/** Empty pages (every song on them already yours) skipped in a row before giving up on a page. */
+const MAX_EMPTY_PAGES = 20;
+/** How long focus rests on a source song before its preview starts, as in Get Songs. */
+const PREVIEW_DEBOUNCE_MS = 150;
 
 interface LibrarySessionMemory {
   activeShelf: string;
@@ -81,20 +101,38 @@ interface FocusState {
 
 /** `frame` and `active` come from the song stage (SongStageScreen), which draws Library and Get Ready as one screen. */
 export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?: boolean } = {}) {
-  const { openGetReady, openTab, addToast } = useShell();
+  const { openGetReady, openTab, addToast, route } = useShell();
   const { settings } = useSettings();
 
+  // The app-wide downloads store (shell/downloads.ts): the tiles' rings, the chip and the Downloads shelf.
+  const jobs = useDownloads();
+  const hasDownloads = jobs.some((j) => j.state !== 'done');
+  const routeShelf = route.screen === 'library' ? route.shelf : undefined;
+
   const [shelfCounts, setShelfCounts] = useState<Record<string, number>>({});
-  const [activeShelf, setActiveShelf] = useState<string>(sessionMemory.activeShelf);
+  const [activeShelf, setActiveShelf] = useState<string>(() =>
+    routeShelf === 'downloads' && hasDownloads ? DOWNLOADS_SHELF : sessionMemory.activeShelf
+  );
+
+  // The route asks for Downloads (the failed-download toast): open it.
+  useEffect(() => {
+    if (routeShelf === 'downloads') setActiveShelf(DOWNLOADS_SHELF);
+  }, [routeShelf, route]);
+  // Downloads emptied: back to All songs.
+  useEffect(() => {
+    if (activeShelf === DOWNLOADS_SHELF && !hasDownloads) setActiveShelf('All songs');
+  }, [activeShelf, hasDownloads]);
 
   const visibleShelves = useMemo(() => {
-    if (Object.keys(shelfCounts).length === 0) {
-      return DEFAULT_SHELVES;
-    }
-    return DEFAULT_SHELVES.filter(
-      (s) => s === 'All songs' || s === 'Favorites' || s === activeShelf || (shelfCounts[s] ?? 0) > 0
-    );
-  }, [activeShelf, shelfCounts]);
+    const base =
+      Object.keys(shelfCounts).length === 0
+        ? DEFAULT_SHELVES
+        : DEFAULT_SHELVES.filter(
+            (s) => s === 'All songs' || s === 'Favorites' || s === activeShelf || (shelfCounts[s] ?? 0) > 0
+          );
+    // Downloads is last, while anything waits, comes in or failed.
+    return hasDownloads ? [...base, DOWNLOADS_SHELF] : base;
+  }, [activeShelf, shelfCounts, hasDownloads]);
 
   const availableSorts = useMemo(() => {
     if (activeShelf === 'Recently played') {
@@ -109,7 +147,8 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
   });
 
   const currentSort = availableSorts[activeSortIndex % availableSorts.length] || 'Relevance';
-  const isSectioned = currentSort !== 'Relevance' && currentSort !== 'Last played';
+  // Downloads has its own order (coming in, then failed) and no sort.
+  const isSectioned = activeShelf !== DOWNLOADS_SHELF && currentSort !== 'Relevance' && currentSort !== 'Last played';
 
   const [totalSongs, setTotalSongs] = useState<number>(0);
   const [sections, setSections] = useState<LibrarySection[]>([]);
@@ -139,13 +178,21 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
     setFocusRequest({ index, scrollOffset, token: focusTokenRef.current });
   }, []);
 
+  // A refresh (a job appeared, failed or ended) keeps focus on this song id instead of starting at the top.
+  const keepFocusIdRef = useRef<string | null>(null);
+  const focusIndexRef = useRef(initialFocus.index);
+  focusIndexRef.current = focus.index;
+
   // Reload library structure (shelves, sections, initial query)
   const reloadLibrary = useCallback(async () => {
     const shelfId = SHELF_TO_ID[activeShelf] || 'all';
     const sortId = SORT_TO_ID[currentSort] || 'relevance';
+    const keepId = keepFocusIdRef.current;
+    keepFocusIdRef.current = null;
 
     fetchingPagesRef.current.clear();
-    setSongMap(new Map());
+    // A refresh replaces the rows once the new ones are here, so the shelf doesn't blink empty.
+    if (!keepId) setSongMap(new Map());
 
     try {
       let totalCount = 0;
@@ -183,7 +230,9 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       }
 
       // Populate initial page into cache
-      if (initialSongs.length > 0) {
+      if (keepId) {
+        setSongMap(new Map(initialSongs.map((s, idx) => [idx, s] as const)));
+      } else if (initialSongs.length > 0) {
         setSongMap((prev) => {
           const next = new Map(prev);
           initialSongs.forEach((s, idx) => {
@@ -195,7 +244,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
 
       // Focus memory restoration
       const targetId =
-        sessionMemory.lastSungSongId || (isRestoringOnMountRef.current ? sessionMemory.focusedSongId : null);
+        keepId || sessionMemory.lastSungSongId || (isRestoringOnMountRef.current ? sessionMemory.focusedSongId : null);
       sessionMemory.lastSungSongId = null;
       isRestoringOnMountRef.current = false;
 
@@ -213,6 +262,9 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
 
       if (restoredIdx >= 0) {
         requestFocus(restoredIdx, sessionMemory.scrollOffset);
+      } else if (keepId) {
+        // The focused song left (cancelled, failed, removed): focus stays at its place, on the song now there.
+        requestFocus(Math.max(0, Math.min(totalCount - 1, focusIndexRef.current)), 0);
       } else {
         requestFocus(0, 0);
       }
@@ -244,6 +296,67 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
   useEffect(() => {
     void reloadLibrary();
   }, [reloadLibrary]);
+
+  // Songs on their way: refresh the shelf when a job appears, fails or ends, keeping focus on the same song. A song
+  // that came in (song_added) takes the place of its pending row, so focus moves from the pending id to the new id.
+  const songMapRef = useRef(songMap);
+  songMapRef.current = songMap;
+  const reloadRef = useRef(reloadLibrary);
+  reloadRef.current = reloadLibrary;
+  const renamedRef = useRef(new Map<string, string>());
+  const [freshSongs, setFreshSongs] = useState<ReadonlySet<string>>(() => new Set());
+  const refreshShelf = useCallback(() => {
+    const id = songMapRef.current.get(focusIndexRef.current)?.id ?? null;
+    keepFocusIdRef.current = id ? (renamedRef.current.get(id) ?? id) : null;
+    void reloadRef.current();
+    getLibraryShelves()
+      .then((sh) => {
+        const counts: Record<string, number> = {};
+        for (const item of sh ?? []) counts[item.label] = item.count;
+        setShelfCounts(counts);
+      })
+      .catch(() => {});
+  }, []);
+  const jobShape = jobs.map((j) => `${j.id}:${j.state === 'running' ? 'waiting' : j.state}`).join(',');
+  const firstShape = useRef(true);
+  useEffect(() => {
+    if (firstShape.current) {
+      firstShape.current = false;
+      return;
+    }
+    refreshShelf();
+  }, [jobShape, refreshShelf]);
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let gone = false;
+    const timers: number[] = [];
+    events.songAdded
+      .listen((e) => {
+        const { songId, pendingId } = e.payload;
+        if (pendingId) renamedRef.current.set(pendingId, songId);
+        setFreshSongs((prev) => new Set(prev).add(songId));
+        timers.push(
+          window.setTimeout(() => {
+            setFreshSongs((prev) => {
+              const next = new Set(prev);
+              next.delete(songId);
+              return next;
+            });
+          }, FRESH_MS)
+        );
+        refreshShelf();
+      })
+      .then((fn) => {
+        if (gone) fn();
+        else unlisten = fn;
+      })
+      .catch(console.warn);
+    return () => {
+      gone = true;
+      unlisten?.();
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+  }, [refreshShelf]);
 
   // Load shelves list & counts
   useEffect(() => {
@@ -551,15 +664,178 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
   // Search is part of the View (Encore): the query comes in, results go back, and a picked result opens Get Ready.
   const [searchResults, setSearchResults] = useState<SongSummary[]>([]);
   const searchSeq = useRef(0);
-  const handleSearch = useCallback((query: string) => {
-    const seq = ++searchSeq.current;
-    if (!query) {
-      setSearchResults([]);
-      return;
+
+  // Search's sources part (doc-33 part 9): the songs your ready sources have that you don't, a page at a time. The
+  // first page comes once the query rests 250 ms; a new query drops pages still on their way.
+  const [sourcesReady, setSourcesReady] = useState(false);
+  const sourcesReadyRef = useRef(false);
+  useEffect(() => {
+    let gone = false;
+    let unlisten: (() => void) | undefined;
+    const set = (n: number) => {
+      sourcesReadyRef.current = n > 0;
+      setSourcesReady(n > 0);
+    };
+    storeSources()
+      .then((list) => !gone && set(list.length))
+      .catch(() => {});
+    listenStoreSourcesChanged((e) => set(e.sources.length))
+      .then((fn) => (gone ? fn() : (unlisten = fn)))
+      .catch(() => {});
+    return () => {
+      gone = true;
+      unlisten?.();
+    };
+  }, []);
+  const [sourceResults, setSourceResults] = useState<StoreSong[]>([]);
+  const [sourcesLoading, setSourcesLoading] = useState(false);
+  const [sourcesMore, setSourcesMore] = useState(false);
+  const srcSeq = useRef(0);
+  const srcQuery = useRef('');
+  const srcCursor = useRef<string | null>(null);
+  const srcMoreRef = useRef(false);
+  const srcBusy = useRef(false);
+  const srcTimer = useRef<number | null>(null);
+  // Every source cover that has come in, by song key, so a row that comes after its cover still gets it.
+  const sourceCovers = useRef(new Map<string, { cover: string; color: string }>());
+  const withCovers = useCallback((songs: StoreSong[]): StoreSong[] => {
+    let changed = false;
+    const next = songs.map((s) => {
+      const c = sourceCovers.current.get(s.key);
+      if (!c || (s.cover === c.cover && s.color === c.color)) return s;
+      changed = true;
+      return { ...s, cover: c.cover, color: c.color };
+    });
+    return changed ? next : songs;
+  }, []);
+  const fetchSources = useCallback(async (seq: number, query: string, cursor: string | null) => {
+    srcBusy.current = true;
+    setSourcesLoading(true);
+    try {
+      let at = cursor;
+      let page = await storeSearch(query, at, true);
+      // A page can come back empty with more to come when every song on it is already yours: ask for the next.
+      for (let i = 0; i < MAX_EMPTY_PAGES && !page.songs.length && page.more && page.nextCursor; i++) {
+        if (seq !== srcSeq.current) return;
+        at = page.nextCursor;
+        page = await storeSearch(query, at, true);
+      }
+      if (seq !== srcSeq.current) return;
+      const songs = withCovers(page.songs);
+      setSourceResults((prev) => {
+        if (!cursor) return songs;
+        const seen = new Set(prev.map((x) => x.key));
+        return [...prev, ...songs.filter((x) => !seen.has(x.key))];
+      });
+      srcCursor.current = page.nextCursor ?? null;
+      srcMoreRef.current = page.more && !!page.nextCursor;
+      setSourcesMore(srcMoreRef.current);
+    } catch (e) {
+      if (seq !== srcSeq.current) return;
+      console.warn('store_search failed:', e);
+      srcMoreRef.current = false;
+      setSourcesMore(false);
+    } finally {
+      if (seq === srcSeq.current) {
+        srcBusy.current = false;
+        setSourcesLoading(false);
+      }
     }
-    queryLibrary({ shelf: 'all', sort: 'relevance', text: query, offset: 0, limit: 50 })
-      .then((res) => seq === searchSeq.current && setSearchResults(res.songs || []))
-      .catch(() => seq === searchSeq.current && setSearchResults([]));
+  }, [withCovers]);
+  const loadMoreSources = useCallback(() => {
+    if (srcBusy.current || !srcMoreRef.current || !srcQuery.current) return;
+    void fetchSources(srcSeq.current, srcQuery.current, srcCursor.current);
+  }, [fetchSources]);
+  useEffect(
+    () => () => {
+      if (srcTimer.current !== null) window.clearTimeout(srcTimer.current);
+    },
+    []
+  );
+
+  const handleSearch = useCallback(
+    (query: string) => {
+      const seq = ++searchSeq.current;
+      // The sources' part starts over.
+      const sseq = ++srcSeq.current;
+      if (srcTimer.current !== null) window.clearTimeout(srcTimer.current);
+      srcTimer.current = null;
+      srcQuery.current = query;
+      srcCursor.current = null;
+      srcMoreRef.current = false;
+      srcBusy.current = false;
+      setSourceResults([]);
+      setSourcesMore(false);
+      if (!query) {
+        setSearchResults([]);
+        setSourcesLoading(false);
+        return;
+      }
+      queryLibrary({ shelf: 'all', sort: 'relevance', text: query, offset: 0, limit: 500 })
+        .then((res) => seq === searchSeq.current && setSearchResults(res.songs || []))
+        .catch(() => seq === searchSeq.current && setSearchResults([]));
+      if (!sourcesReadyRef.current) {
+        setSourcesLoading(false);
+        return;
+      }
+      // While the query rests, the placeholder rows already show.
+      setSourcesLoading(true);
+      srcBusy.current = true;
+      srcTimer.current = window.setTimeout(() => {
+        srcTimer.current = null;
+        void fetchSources(sseq, query, null);
+      }, SOURCE_DEBOUNCE_MS);
+    },
+    [fetchSources]
+  );
+  // Source covers come after the search page, as the source fetches them: keep each one and put it on its row.
+  useEffect(() => {
+    let gone = false;
+    let unlisten: (() => void) | undefined;
+    listenStoreCovers((e) => {
+      for (const c of e.covers) {
+        sourceCovers.current.set(c.key, { cover: getMediaUrlSync(c.cover) ?? c.cover, color: c.color });
+      }
+      setSourceResults((prev) => withCovers(prev));
+    })
+      .then((fn) => {
+        if (gone) fn();
+        else unlisten = fn;
+      })
+      .catch(console.warn);
+    return () => {
+      gone = true;
+      unlisten?.();
+    };
+  }, [withCovers]);
+
+  // The chorus preview of the focused source song, as Get Songs played it, while the Library is the screen.
+  const [sourceCardSong, setSourceCardSong] = useState<ViewStoreSong | null>(null);
+  const [sourcePreviewPlaying, setSourcePreviewPlaying] = useState(false);
+  useEffect(() => {
+    const song = active !== false ? sourceCardSong : null;
+    setSourcePreviewPlaying(false);
+    if (!song?.hasPreview) return;
+    let gone = false;
+    let started = false;
+    const timer = window.setTimeout(() => {
+      started = true;
+      storePreviewPlay(song.sourceId, song.versions[0]?.resultId ?? song.key)
+        .then(() => {
+          if (gone) previewStop().catch(() => {});
+          else setSourcePreviewPlaying(true);
+        })
+        .catch((e) => console.warn('Failed to play store preview:', e));
+    }, PREVIEW_DEBOUNCE_MS);
+    return () => {
+      gone = true;
+      window.clearTimeout(timer);
+      if (started) previewStop().catch(() => {});
+    };
+  }, [sourceCardSong, active]);
+
+  const getSource = useCallback((song: ViewStoreSong, resultId?: string) => {
+    downloadsStart(song.sourceId, resultId ?? song.versions[0]?.resultId ?? song.key).catch(console.warn);
   }, []);
   // Quick picks while the search field is empty (the last songs sung), and the library's size.
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
@@ -591,7 +867,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       isScanning={isScanning}
       songDetail={songDetail}
       songDifficulty={songDifficultyOf}
-      previewPlaying={isPreviewPlaying}
+      previewPlaying={sourceCardSong ? sourcePreviewPlaying : isPreviewPlaying}
       previewProgress={previewProgress}
       previewPosition={previewPosition}
       previewNotes={previewNotes}
@@ -603,17 +879,33 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       onVisibleChange={setVisibleIndices}
       onFastScrollChange={setIsFastScrolling}
       onSing={handleSingSong}
+      onSingId={(songId) => {
+        sessionMemory.lastSungSongId = songId;
+        sessionMemory.focusedSongId = songId;
+        openGetReady(songId);
+      }}
       onToggleFavorite={(song) => {
         void toggleFavorite(song);
       }}
       onRandom={pickRandom}
-      onOpenGetSongs={() => openTab('get-songs')}
       onBack={() => openTab('main-menu')}
+      jobs={jobs as unknown as ViewDownloadJob[]}
+      freshSongs={freshSongs}
+      onCancelJob={(id) => void downloadsCancel(id).catch(console.warn)}
+      onRetryJob={(id) => void downloadsRetry(id).catch(console.warn)}
+      onRemoveJob={(id) => void downloadsRemove(id).catch(console.warn)}
       searchResults={searchResults}
       recentSearches={recentSearches}
       librarySize={librarySize}
       onSearch={handleSearch}
+      sourceResults={sourceResults as unknown as ViewStoreSong[]}
+      sourcesLoading={sourcesLoading}
+      sourcesMore={sourcesMore}
+      sourcesReady={sourcesReady}
+      onLoadMoreSources={loadMoreSources}
+      onGetSource={getSource}
       onCardSongChange={setCardSong}
+      onSourceCardChange={setSourceCardSong}
       frame={frame}
       active={active}
     />

@@ -85,7 +85,7 @@ export const commands = {
 	pluginsPickZip: () => typedError<string | null, AppError>(__TAURI_INVOKE("plugins_pick_zip")),
 	storeSources: () => typedError<SourceInfo[], AppError>(__TAURI_INVOKE("store_sources")),
 	storeShelf: (sort: string, cursor: string | null) => typedError<StoreShelfData, AppError>(__TAURI_INVOKE("store_shelf", { sort, cursor })),
-	storeSearch: (query: string, cursor: string | null) => typedError<StoreSearchResult, AppError>(__TAURI_INVOKE("store_search", { query, cursor })),
+	storeSearch: (query: string, cursor: string | null, excludeInLibrary: boolean | null) => typedError<StoreSearchResult, AppError>(__TAURI_INVOKE("store_search", { query, cursor, excludeInLibrary })),
 	storePreviewPlay: (sourceId: string, resultId: string) => typedError<null, AppError>(__TAURI_INVOKE("store_preview_play", { sourceId, resultId })),
 	downloadsStart: (sourceId: string, resultId: string) => typedError<string, AppError>(__TAURI_INVOKE("downloads_start", { sourceId, resultId })),
 	downloadsCancel: (id: string) => typedError<boolean, AppError>(__TAURI_INVOKE("downloads_cancel", { id })),
@@ -704,6 +704,8 @@ export type Song = {
 export type SongAddedEvent = {
 	songId: string,
 	title: string,
+	jobId: string,
+	pendingId: string,
 };
 
 export type SongDetail = {
@@ -793,7 +795,11 @@ export type SongRecord = {
 	stems_instrumental_file?: string | null,
 };
 
-export type SongStatus = "ok" | "missing" | "duplicate";
+export type SongStatus = "ok" | "missing" | "duplicate" | 
+/**  A song on its way: a download job is getting it (doc-33 part 9). */
+"pending" | 
+/**  A download that failed; the message is in `broken_reason`. */
+"failed";
 
 /**  Per-song stems state for Get Ready. */
 export type SongStemsState = 
@@ -836,6 +842,10 @@ export type SongSummary = {
 	is_favorite: boolean,
 	broken_reason: string | null,
 	screen_color: string | null,
+	/**  The download job of a pending or failed row; `None` for songs in the library. */
+	download_job_id?: string | null,
+	/**  True while the song is on its way (status pending). */
+	pending?: boolean,
 	title_matches?: ([number, number])[],
 	artist_matches?: ([number, number])[],
 };

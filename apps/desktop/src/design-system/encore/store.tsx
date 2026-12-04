@@ -9,11 +9,14 @@ import './store.css';
  * StoreTile, StoreShelf, SeeAllTile, StoreCard, JobRow, Stars, StateBadge, NoCover.
  */
 
-/** Row cover with initial letter fallback if cover is missing or fails to load. */
+/**
+ * Row cover with initial letter fallback if cover is missing or fails to load. A cover that failed is
+ * remembered by its address, so the cached copy that comes after a source's web address still shows.
+ */
 export function RowCover({ cover, title, className }: { cover?: string | null; title: string; className?: string }) {
-  const [failed, setFailed] = useState(false);
-  if (cover && !failed) {
-    return <img src={cover} alt="" onError={() => setFailed(true)} className={className} />;
+  const [failedCover, setFailedCover] = useState<string | null>(null);
+  if (cover && failedCover !== cover) {
+    return <img src={cover} alt="" onError={() => setFailedCover(cover)} className={className} />;
   }
   return <NoCover title={title} className={cx('encl-result-nocover', className)} />;
 }

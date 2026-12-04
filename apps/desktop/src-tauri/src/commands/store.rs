@@ -34,6 +34,8 @@ pub struct DownloadsChangedEvent {
 pub struct SongAddedEvent {
     pub song_id: String,
     pub title: String,
+    pub job_id: String,
+    pub pending_id: String,
 }
 
 pub fn emit_store_sources_changed(app: &AppHandle, state: &AppState) {
@@ -111,6 +113,7 @@ pub async fn store_search(
     state: State<'_, AppState>,
     query: String,
     cursor: Option<String>,
+    exclude_in_library: Option<bool>,
 ) -> Result<StoreSearchResult, AppError> {
     let app_handle = app.clone();
     let cb = move |covers: Vec<StoreCover>| {
@@ -126,7 +129,13 @@ pub async fn store_search(
 
     let search_res = state
         .source_manager
-        .search(Some(&query), None, cursor.as_deref(), Some(30), Some(cb))
+        .search_excluding(
+            Some(&query),
+            cursor.as_deref(),
+            Some(30),
+            exclude_in_library.unwrap_or(false),
+            Some(cb),
+        )
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;
 

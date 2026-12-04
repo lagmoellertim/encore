@@ -807,3 +807,237 @@ async fn test_other_requests_still_time_out_at_default() {
 
     let _ = host.stop_all().await;
 }
+
+#[tokio::test]
+async fn test_fraction_is_one_progress_that_never_goes_down() {
+    let (_temp, _store, host, manager, _lib) = setup_env().await;
+
+    // (state, step, fraction) at every downloads_changed
+    type Sample = (DownloadState, String, Option<f64>);
+    let samples: Arc<Mutex<Vec<Sample>>> = Arc::new(Mutex::new(Vec::new()));
+    let samples_clone = Arc::clone(&samples);
+    manager.on_downloads_changed(move |jobs| {
+        if let Some(j) = jobs.first() {
+            samples_clone
+                .lock()
+                .unwrap()
+                .push((j.state, j.step.clone(), j.fraction));
+        }
+    });
+
+    let id = manager.start(
+        make_store_song("fake-source", "Fake Source", "fake-1", "Song 1", "Artist 1"),
+        None,
+    );
+    let start = std::time::Instant::now();
+    while manager.get(&id).map(|j| j.state) != Some(DownloadState::Done) {
+        assert!(start.elapsed() < Duration::from_secs(15), "timed out");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    let samples = samples.lock().unwrap().clone();
+    let fractions: Vec<(String, f64)> = samples
+        .iter()
+        .filter(|(state, _, _)| *state != DownloadState::Waiting)
+        .filter_map(|(_, step, f)| f.map(|f| (step.clone(), f)))
+        .collect();
+    assert!(!fractions.is_empty(), "{samples:?}");
+    assert!(fractions[0].1 < 0.05, "starts near 0: {samples:?}");
+    for w in fractions.windows(2) {
+        assert!(w[1].1 >= w[0].1, "fraction went down: {samples:?}");
+    }
+    for (step, f) in &fractions {
+        if step != "Checking" && step != "Adding to library" {
+            assert!(*f <= 0.9 + 1e-9, "plugin part above 0.9: {samples:?}");
+        }
+    }
+    let checking = fractions
+        .iter()
+        .find(|(s, _)| s == "Checking")
+        .expect("a Checking sample");
+    assert!(checking.1 >= 0.9 - 1e-9, "{samples:?}");
+    let steps: Vec<&str> = fractions.iter().map(|(s, _)| s.as_str()).collect();
+    let audio = steps
+        .iter()
+        .position(|s| *s == "Audio")
+        .expect("Audio step");
+    let check = steps.iter().position(|s| *s == "Checking").unwrap();
+    assert!(audio < check, "{steps:?}");
+    let first_done = samples
+        .iter()
+        .position(|(state, _, _)| *state == DownloadState::Done)
+        .expect("a Done sample");
+    assert!(
+        samples[..first_done]
+            .iter()
+            .any(|(_, _, f)| *f == Some(1.0)),
+        "reaches 1 before Done: {samples:?}"
+    );
+
+    let _ = host.stop_all().await;
+}
+
+fn shelf_rows(store: &Store, shelf: &str) -> Vec<encore_store::SongSummary> {
+    store
+        .library_query(&encore_store::LibraryQueryArgs {
+            shelf: shelf.to_string(),
+            sort: "title".to_string(),
+            text: None,
+            offset: 0,
+            limit: 200,
+        })
+        .unwrap()
+        .songs
+}
+
+async fn wait_for_state(manager: &DownloadManager, id: &str, state: DownloadState) {
+    let start = std::time::Instant::now();
+    while manager.get(id).map(|j| j.state) != Some(state) {
+        if start.elapsed() > Duration::from_secs(15) {
+            panic!("Timed out waiting for {state:?}: {:?}", manager.get(id));
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test]
+async fn test_pending_row_from_start_until_the_song_is_added() {
+    let (_temp, store, host, manager, _lib) = setup_env().await;
+    let added = Arc::new(Mutex::new(Vec::<SongAddedEvent>::new()));
+    let added_c = Arc::clone(&added);
+    manager.on_song_added(move |e| added_c.lock().unwrap().push(e));
+
+    let song = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-1",
+        "Pending Song",
+        "Artist P",
+    );
+    let job_id = manager.start(song, None);
+
+    for shelf in ["all", "new"] {
+        let rows = shelf_rows(&store, shelf);
+        let row = rows
+            .iter()
+            .find(|r| r.download_job_id.as_deref() == Some(job_id.as_str()))
+            .unwrap_or_else(|| panic!("{shelf} must hold the pending row: {rows:?}"));
+        assert_eq!(row.title, "Pending Song");
+        assert!(row.pending);
+        assert_eq!(row.id, format!("pending:{job_id}"));
+    }
+
+    wait_for_state(&manager, &job_id, DownloadState::Done).await;
+    let song_id = manager.get(&job_id).unwrap().song_id.unwrap();
+    for shelf in ["all", "new", "downloads"] {
+        let rows = shelf_rows(&store, shelf);
+        assert!(
+            rows.iter().all(|r| r.download_job_id.is_none()),
+            "{shelf} must hold no pending row after Done: {rows:?}"
+        );
+        if shelf != "downloads" {
+            assert!(
+                rows.iter().any(|r| r.id == song_id),
+                "{shelf} must hold the real song"
+            );
+        }
+    }
+
+    let events = added.lock().unwrap().clone();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].job_id, job_id);
+    assert_eq!(events[0].pending_id, format!("pending:{job_id}"));
+    assert_eq!(events[0].song_id, song_id);
+
+    let _ = host.stop_all().await;
+}
+
+#[tokio::test]
+async fn test_failed_row_moves_to_downloads_retry_remove_and_cancel() {
+    let (_temp, store, host, manager, _lib) = setup_env().await;
+    let row_in = |shelf: &str, id: &str| {
+        shelf_rows(&store, shelf)
+            .into_iter()
+            .find(|r| r.download_job_id.as_deref() == Some(id))
+    };
+
+    let song = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-m4a",
+        "M4A Fail",
+        "Artist F",
+    );
+    let job_id = manager.start(song, None);
+    wait_for_state(&manager, &job_id, DownloadState::Failed).await;
+
+    let failed = row_in("downloads", &job_id).expect("failed row in Downloads");
+    assert!(!failed.pending);
+    assert!(
+        failed.broken_reason.is_some(),
+        "failed row carries the message"
+    );
+    assert!(
+        row_in("all", &job_id).is_none(),
+        "failed row only in Downloads"
+    );
+
+    assert!(manager.retry(&job_id));
+    let back = row_in("all", &job_id).expect("retry brings the row back as pending");
+    assert!(back.pending);
+
+    wait_for_state(&manager, &job_id, DownloadState::Failed).await;
+    assert!(manager.remove(&job_id));
+    assert!(
+        row_in("downloads", &job_id).is_none(),
+        "remove deletes the row"
+    );
+
+    let hang = make_store_song(
+        "fake-source",
+        "Fake Source",
+        "fake-hang",
+        "Hang",
+        "Artist H",
+    );
+    let hang_id = manager.start(hang, None);
+    assert!(row_in("all", &hang_id).is_some());
+    assert!(manager.cancel(&hang_id).await);
+    assert!(
+        row_in("downloads", &hang_id).is_none(),
+        "cancel deletes the row"
+    );
+    assert!(row_in("all", &hang_id).is_none(), "cancel deletes the row");
+
+    let _ = host.stop_all().await;
+}
+
+#[test]
+fn test_app_start_clears_leftover_pending_rows() {
+    let temp = tempdir().unwrap();
+    let db_path = temp.path().join("encore.db");
+    {
+        let store = Store::open(&db_path).unwrap();
+        for job in ["leftover-1", "leftover-2"] {
+            store
+                .insert_pending_song(&encore_store::PendingSong {
+                    job_id: job.to_string(),
+                    title: "Left".to_string(),
+                    artist: "Over".to_string(),
+                    year: None,
+                    genre: None,
+                    is_duet: false,
+                    has_video: false,
+                    cover_path: None,
+                })
+                .unwrap();
+        }
+        store.set_pending_failed("leftover-2", "boom").unwrap();
+        assert_eq!(shelf_rows(&store, "downloads").len(), 2);
+    }
+    // The app's store setup (lib.rs) opens the store and clears what jobs left behind.
+    let store = Store::open(&db_path).unwrap();
+    assert_eq!(store.clear_pending().unwrap(), 2);
+    assert!(shelf_rows(&store, "downloads").is_empty());
+    assert!(shelf_rows(&store, "all").is_empty());
+}
