@@ -353,7 +353,7 @@ export function InputChooserView({
   return (
     <Overlay title={title} scope="input-chooser" onClose={handleBack}>
       <div
-        className="enck-card"
+        className="enck-veil-card"
         style={{
           width: 1120,
           maxWidth: 1120,

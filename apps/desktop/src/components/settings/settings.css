@@ -92,7 +92,7 @@
 }
 
 /* The input chooser and latency pages: a card on the veil */
-.enck-card {
+.enck-veil-card {
   width: 100%;
   max-width: 1100px;
   padding: 44px;

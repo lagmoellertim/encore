@@ -153,7 +153,7 @@ export function CalibrateLatencyView({
       onClose={step === 'measuring' ? handleCancel : onClose}
     >
       <div
-        className="enck-card"
+        className="enck-veil-card"
         style={{
           width: 1120,
           maxWidth: 1120,
