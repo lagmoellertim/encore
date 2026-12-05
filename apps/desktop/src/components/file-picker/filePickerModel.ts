@@ -1,30 +1,13 @@
 /*
  * What the file picker (doc-39) works out from its props: paths for both separators, the place a path is in, the
  * crumb trail, which files can be picked, and the texts. Pure: no IPC, so the View can import it. The shapes are
- * the ones doc-39 "Data from Rust" gives; the wiring subtask switches them for the generated bindings.
+ * the generated bindings' (doc-39 "Data from Rust").
  */
 
 export type PickerPick = 'folder' | 'file';
 
-export interface PickerPlace {
-  id: string;
-  label: string;
-  path: string;
-  kind: 'home' | 'music' | 'downloads' | 'system' | 'drive';
-  /** Drives: bytes, for the usage bar. */
-  space?: { total: number; free: number };
-}
-
-export interface PickerEntry {
-  name: string;
-  kind: 'folder' | 'file';
-  /** Folders: entries directly inside. */
-  items?: number;
-  /** Files, in bytes. */
-  size?: number;
-}
-
-export type PickerListing = { entries: PickerEntry[] } | { error: 'not-found' | 'no-access' | 'other' };
+export type { PickerEntry, PickerListing, PickerPlace } from '../../ipc/bindings';
+import type { PickerEntry, PickerPlace } from '../../ipc/bindings';
 
 export type PathSeparator = '/' | '\\';
 

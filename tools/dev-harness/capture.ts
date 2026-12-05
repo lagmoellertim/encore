@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { repoRoot, withLibrarySize } from './commands.ts';
 import { measureProblems } from './measure.ts';
@@ -38,6 +39,48 @@ interface Screen {
   steps: Step[];
   customStart?: () => Promise<tools.AppStartOptions> | tools.AppStartOptions;
   onBeforeSteps?: () => Promise<void>;
+}
+
+/**
+ * The file picker sheet (doc-39) over Settings: makes a Songs folder (with song folders in it) and a Downloads
+ * folder (a .zip, a .txt) in the temp folder, points the callers' last pick at them through settings, opens the
+ * Settings section and clicks the row that opens the sheet.
+ */
+async function openSettingsPicker(section: number, caller: 'library' | 'plugin', row: string): Promise<void> {
+  const root = path.join(os.tmpdir(), 'encore-capture-picker');
+  const songs = path.join(root, 'Songs');
+  const downloads = path.join(root, 'Downloads');
+  for (const name of ['Queen - Bohemian Rhapsody', 'ABBA - Dancing Queen', 'Adele - Hello']) {
+    fs.mkdirSync(path.join(songs, name), { recursive: true });
+    fs.writeFileSync(path.join(songs, name, 'song.txt'), '#TITLE:x\n');
+  }
+  fs.mkdirSync(path.join(songs, 'Duets'), { recursive: true });
+  fs.mkdirSync(downloads, { recursive: true });
+  fs.writeFileSync(path.join(downloads, 'party-lights.zip'), 'zip');
+  fs.writeFileSync(path.join(downloads, 'notes.txt'), 'notes');
+  fs.mkdirSync(path.join(downloads, 'Old installers'), { recursive: true });
+  const last = caller === 'library' ? songs : downloads;
+  await tools.evalJs(`
+    const keys = ['video_default', 'reduce_motion', 'confirm_button', 'ui_sfx_volume', 'line_ratings', 'music_volume',
+      'voice_volume', 'guide_vocal_volume', 'lane_mode', 'window_mode', 'stems_model', 'stems_mode',
+      'stems_live', 'stems_pause_on_battery', 'stems_run_on', 'stems_speed'];
+    const patch = Object.fromEntries(keys.map((k) => [k, null]));
+    patch.picker_last = { ${caller}: ${JSON.stringify(last)} };
+    await window.__TAURI_INTERNALS__.invoke('settings_update', { patch });
+  `);
+  // Leave Settings first: opening it while it is open keeps the page it was on.
+  await tools.evalJs("window.__shell.openTab('main-menu')");
+  await tools.settle(400);
+  await tools.evalJs(`window.__shell.openTab('settings', { section: ${section} })`);
+  await tools.settle(600);
+  await tools.evalJs(`
+    const label = ${JSON.stringify(row)};
+    const hit = [...document.querySelectorAll('button, [role="button"], [role="menuitem"], li, div')]
+      .filter((e) => e.textContent?.trim().startsWith(label))
+      .sort((a, b) => a.textContent.length - b.textContent.length)[0];
+    hit?.click();
+  `);
+  await tools.settle(800);
 }
 
 const SETTLE_MS = 1000;
@@ -1478,6 +1521,75 @@ const screens: Record<string, Screen> = {
         act: async () => {
           await tools.moveMouse({ x: 600, y: 300 });
           await tools.settle();
+        },
+      },
+      {
+        name: 'picker-add-folder-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await openSettingsPicker(4, 'library', 'Add folder');
+          // One key press: the focus ring shows only after the keyboard or pad was used.
+          await tools.press({ keys: ['ArrowDown'] });
+          await tools.settle(300);
+        },
+      },
+      {
+        name: 'picker-add-folder-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+      {
+        // X (F on the keyboard) adds the open folder, the sheet closes and the folder is the last row.
+        name: 'picker-added-folder',
+        act: async () => {
+          await size(1920, 1080)();
+          await tools.press({ keys: ['f'] });
+          await tools.settle(800);
+        },
+      },
+      {
+        // Add folder again starts in the folder the last pick was in (the one above Songs); opening Songs and
+        // choosing it again is a folder already in the list: a toast, nothing added.
+        name: 'picker-reopen-then-duplicate',
+        act: async () => {
+          await tools.press({ keys: ['Enter'] });
+          await tools.settle(800);
+          await tools.press({ keys: ['ArrowDown'] });
+          await tools.press({ keys: ['Enter'] });
+          await tools.settle(600);
+          await tools.press({ keys: ['f'] });
+          await tools.settle(600);
+        },
+      },
+      {
+        name: 'picker-install-plugin-1920x1080',
+        act: async () => {
+          await size(1920, 1080)();
+          await openSettingsPicker(5, 'plugin', 'Install plugin');
+          await tools.press({ keys: ['ArrowDown'] });
+          await tools.settle(300);
+        },
+      },
+      {
+        name: 'picker-install-plugin-1280x720',
+        act: async () => {
+          await size(1280, 720)();
+          await tools.settle();
+        },
+      },
+      {
+        // Esc goes up a folder, and closes the sheet at the top (doc-39 decision 5), with nothing installed and
+        // focus back on the row that opened it.
+        name: 'picker-esc-closes',
+        act: async () => {
+          for (let i = 0; i < 20; i++) {
+            if (!(await tools.evalJs("return !!document.querySelector('.fp-sheet')"))) break;
+            await tools.press({ keys: ['Escape'] });
+            await tools.settle(250);
+          }
+          await tools.settle(400);
         },
       },
     ],
