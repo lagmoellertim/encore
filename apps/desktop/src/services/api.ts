@@ -6,6 +6,8 @@ import type {
   DownloadsChangedEvent,
   InspectZipResult,
   OptionsError,
+  PickerListing,
+  PickerPlace,
   PluginInfo,
   PluginsChangedEvent,
   RemoveGeneratedResult,
@@ -225,6 +227,16 @@ export async function openFolderDialog(): Promise<string | null> {
     }
   }
   return prompt('Enter full path to your existing UltraStar songs directory:');
+}
+
+/** The file picker's side list: Home, Music, Downloads, then the drives, system drive first (doc-39). */
+export async function pickerPlaces(): Promise<PickerPlace[]> {
+  return unwrap(commands.pickerPlaces());
+}
+
+/** One folder's entries for the file picker, or why it can't be read (doc-39). */
+export async function pickerList(path: string): Promise<PickerListing> {
+  return unwrap(commands.pickerList(path));
 }
 
 export async function addLibraryFolder(folderPath: string): Promise<SongSummary[]> {
