@@ -38,6 +38,9 @@ jobs:
             libasound2-dev \
             libudev-dev \
             libfuse2
+      # Tauri's generate_context! needs frontendDist to exist; this job checks Rust only, so an empty one stands in.
+      - name: Stand-in frontend build
+        run: mkdir -p apps/desktop/dist
       - name: Check formatting
         run: just format-check-rust
       - name: Clippy
