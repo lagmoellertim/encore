@@ -6,6 +6,8 @@ import type {
   DownloadsChangedEvent,
   InspectZipResult,
   OptionsError,
+  PickerListing,
+  PickerPlace,
   PluginInfo,
   PluginsChangedEvent,
   RemoveGeneratedResult,
@@ -216,15 +218,14 @@ export async function setFavorite(songId: string, on: boolean): Promise<void> {
   }
 }
 
-export async function openFolderDialog(): Promise<string | null> {
-  if (isTauri()) {
-    try {
-      return await unwrap(commands.openFolderDialog());
-    } catch (e) {
-      console.warn('Failed to open native folder dialog:', e);
-    }
-  }
-  return prompt('Enter full path to your existing UltraStar songs directory:');
+/** The file picker's side list: Home, Music, Downloads, then the drives, system drive first (doc-39). */
+export async function pickerPlaces(): Promise<PickerPlace[]> {
+  return unwrap(commands.pickerPlaces());
+}
+
+/** One folder's entries for the file picker, or why it can't be read (doc-39). */
+export async function pickerList(path: string): Promise<PickerListing> {
+  return unwrap(commands.pickerList(path));
 }
 
 export async function addLibraryFolder(folderPath: string): Promise<SongSummary[]> {
@@ -1235,12 +1236,6 @@ export async function pluginsList(): Promise<PluginInfo[]> {
 export async function pluginsRescan(): Promise<PluginInfo[]> {
   if (!isTauri()) return [];
   return await unwrap(commands.pluginsRescan());
-}
-
-/** The system file dialog, filtered to zips. null when cancelled. */
-export async function pluginsPickZip(): Promise<string | null> {
-  if (!isTauri()) return null;
-  return await unwrap(commands.pluginsPickZip());
 }
 
 export async function pluginsInspectZip(path: string): Promise<InspectZipResult> {

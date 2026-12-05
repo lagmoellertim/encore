@@ -221,20 +221,3 @@ pub fn plugins_open_folder(_app: AppHandle) -> Result<(), AppError> {
         .map_err(|e| AppError::internal(e.to_string()))?;
     Ok(())
 }
-
-/// Install plugin: the system file dialog, filtered to zips. None when cancelled.
-#[tauri::command]
-#[specta::specta]
-pub async fn plugins_pick_zip(app: AppHandle) -> Result<Option<String>, AppError> {
-    use tauri_plugin_dialog::DialogExt;
-    // As open_folder_dialog: the callback API, so the native panel can use the main thread on macOS.
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    app.dialog()
-        .file()
-        .add_filter("Plugin", &["zip"])
-        .pick_file(move |p| {
-            let _ = tx.send(p);
-        });
-    let picked = rx.await.map_err(|e| AppError::internal(e.to_string()))?;
-    Ok(picked.map(|p| p.to_string()))
-}

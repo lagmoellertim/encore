@@ -27,7 +27,10 @@ export const commands = {
 	libraryRandomSong: (shelf: string, currentSongId: string | null) => typedError<string | null, AppError>(__TAURI_INVOKE("library_random_song", { shelf, currentSongId })),
 	librarySong: (id: string) => typedError<SongDetail | null, AppError>(__TAURI_INVOKE("library_song", { id })),
 	favoriteSet: (songId: string, on: boolean) => typedError<null, AppError>(__TAURI_INVOKE("favorite_set", { songId, on })),
-	openFolderDialog: () => typedError<string | null, AppError>(__TAURI_INVOKE("open_folder_dialog")),
+	/**  The picker's side list: Home, Music, Downloads, then the drives (doc-39). */
+	pickerPlaces: () => typedError<PickerPlace[], AppError>(__TAURI_INVOKE("picker_places")),
+	/**  One folder's entries, off the main thread so a slow drive doesn't stall the UI. */
+	pickerList: (path: string) => typedError<PickerListing, AppError>(__TAURI_INVOKE("picker_list", { path })),
 	getLibraryFolders: () => typedError<LibraryFolderInfo[], AppError>(__TAURI_INVOKE("get_library_folders")),
 	addLibraryFolder: (folderPath: string) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("add_library_folder", { folderPath })),
 	removeLibraryFolder: (folderPath: string) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("remove_library_folder", { folderPath })),
@@ -81,8 +84,6 @@ export const commands = {
 	pluginsOptionsGet: (id: string) => typedError<{ [key in string]: Value }, AppError>(__TAURI_INVOKE("plugins_options_get", { id })),
 	pluginsOptionsSet: (id: string, values: { [key in string]: Value }) => typedError<OptionsError | null, AppError>(__TAURI_INVOKE("plugins_options_set", { id, values })),
 	pluginsOpenFolder: () => typedError<null, AppError>(__TAURI_INVOKE("plugins_open_folder")),
-	/**  Install plugin: the system file dialog, filtered to zips. None when cancelled. */
-	pluginsPickZip: () => typedError<string | null, AppError>(__TAURI_INVOKE("plugins_pick_zip")),
 	storeSources: () => typedError<SourceInfo[], AppError>(__TAURI_INVOKE("store_sources")),
 	storeShelf: (sort: string, cursor: string | null) => typedError<StoreShelfData, AppError>(__TAURI_INVOKE("store_shelf", { sort, cursor })),
 	storeSearch: (query: string, cursor: string | null, excludeInLibrary: boolean | null) => typedError<StoreSearchResult, AppError>(__TAURI_INVOKE("store_search", { query, cursor, excludeInLibrary })),
@@ -481,6 +482,39 @@ export type PadInputEvent = {
 	family: PadFamily,
 };
 
+/**  One row of the open folder. */
+export type PickerEntry = {
+	name: string,
+	kind: PickerEntryKind,
+	/**  Folders: the non-hidden entries directly inside; none when the folder can't be read. */
+	items?: number | null,
+	/**  Files: the size in bytes. */
+	size?: number | null,
+};
+
+export type PickerEntryKind = "folder" | "file";
+
+export type PickerError = "not-found" | "no-access" | "other";
+
+export type PickerListing = ({ entries: PickerEntry[] }) & { error?: never } | ({ error: PickerError }) & { entries?: never };
+
+/**  One entry of the picker's side list: a folder (Home, Music, Downloads) or a drive. */
+export type PickerPlace = {
+	id: string,
+	label: string,
+	path: string,
+	kind: PickerPlaceKind,
+	space?: PickerSpace | null,
+};
+
+export type PickerPlaceKind = "home" | "music" | "downloads" | "system" | "drive";
+
+/**  A drive's size in bytes, for the usage bar. */
+export type PickerSpace = {
+	total: number,
+	free: number,
+};
+
 export type PitchResult = {
 	/**  Detected fundamental frequency in Hz */
 	frequency: number,
@@ -626,6 +660,8 @@ export type Settings = {
 	stems_pause_on_battery?: boolean,
 	stems_run_on?: StemsRunOn,
 	stems_speed?: StemsSpeed,
+	/**  The folder each file-picker caller's last pick was in, by caller ("library", "plugin"; doc-39). */
+	picker_last?: { [key in string]: string },
 };
 
 export type SettingsPatch = {
@@ -646,6 +682,8 @@ export type SettingsPatch = {
 	stems_pause_on_battery: boolean | null,
 	stems_run_on: StemsRunOn | null,
 	stems_speed: StemsSpeed | null,
+	/**  Merged into `picker_last` by key. */
+	picker_last: { [key in string]: string } | null,
 };
 
 export type ShelfInfo = {

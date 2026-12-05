@@ -44,6 +44,7 @@ export type FullSettings = {
   stems_pause_on_battery: boolean;
   stems_run_on: StemsRunOn;
   stems_speed: StemsSpeed;
+  picker_last: Record<string, string>;
 };
 
 export const DEFAULT_SETTINGS: FullSettings = {
@@ -63,6 +64,7 @@ export const DEFAULT_SETTINGS: FullSettings = {
   stems_pause_on_battery: true,
   stems_run_on: 'best',
   stems_speed: 'balanced',
+  picker_last: {},
 };
 
 let currentSettings: FullSettings = { ...DEFAULT_SETTINGS };
@@ -118,6 +120,10 @@ function mergeSettings(raw: Partial<Settings> | Partial<SettingsPatch>, allowNul
       raw.stems_run_on !== null && raw.stems_run_on !== undefined ? raw.stems_run_on : currentSettings.stems_run_on,
     stems_speed:
       raw.stems_speed !== null && raw.stems_speed !== undefined ? raw.stems_speed : currentSettings.stems_speed,
+    // A patch carries only the keys it changes; a full settings value carries them all.
+    picker_last: allowNullModel
+      ? (raw.picker_last ?? currentSettings.picker_last)
+      : { ...currentSettings.picker_last, ...(raw.picker_last ?? {}) },
   };
 }
 
@@ -174,6 +180,7 @@ export async function updateSettings(patch: Partial<SettingsPatch>): Promise<Ful
     stems_pause_on_battery: patch.stems_pause_on_battery !== undefined ? patch.stems_pause_on_battery : null,
     stems_run_on: patch.stems_run_on !== undefined ? patch.stems_run_on : null,
     stems_speed: patch.stems_speed !== undefined ? patch.stems_speed : null,
+    picker_last: patch.picker_last !== undefined ? patch.picker_last : null,
   };
 
   currentSettings = mergeSettings(patch);

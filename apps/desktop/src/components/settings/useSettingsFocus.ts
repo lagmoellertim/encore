@@ -372,7 +372,9 @@ export function useSettingsFocus({
           });
         } else {
           libraryFolders.forEach((f) => {
-            const disp = formatFolderPath(f.path).displayPath;
+            // Shortened like the row ("/Volumes/SSD/…/UltraStarPlay"), so the help panel's title fits.
+            const { parent, name } = formatFolderPath(f.path);
+            const disp = parent + name;
             rows.push({
               label: disp,
               help: `${f.song_count.toLocaleString('en')} songs. ${

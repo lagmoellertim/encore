@@ -56,7 +56,7 @@ export function PluginsSection({
       {n ? <div className="enck-plugin-gap" /> : null}
       <SettingRow
         label="Install plugin"
-        sub="Choose a zip with a keyboard and mouse"
+        sub="Choose a zip"
         action
         icon="plus"
         focused={focusedRow === n}

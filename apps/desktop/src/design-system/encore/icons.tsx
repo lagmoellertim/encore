@@ -35,6 +35,8 @@ const ICONS = {
   info: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 11v6 M12 7.5h.01',
   backspace: 'M21 5H9l-6 7 6 7h12z M12 9l6 6 M18 9l-6 6',
   folder: 'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
+  drive: 'M3 14h18v6H3z M3 14l3-9h12l3 9 M7 17h.01 M11 17h6',
+  file: 'M6 3h8l5 5v13H6z M14 3v5h5 M9 13h7 M9 17h7',
   trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13',
   plug: 'M9 2v5 M15 2v5 M6 7h12v4a6 6 0 0 1-12 0z M12 17v5',
   split:

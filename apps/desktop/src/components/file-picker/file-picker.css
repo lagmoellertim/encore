@@ -1,0 +1,240 @@
+/* The file picker's sheet (doc-39), ported from the workbench prototype. Rows and nav items reuse the kit's focus ring
+   (.enck-row, .enck-nav-item: an ivory outline 3 px out, which follows the row's radius). Plain rows, only the
+   focused one ringed; text at --enc-text, secondary text at --enc-text-2 on a --enc-raised sheet. */
+
+.fp-host.enc {
+  background: none;
+  z-index: 30;
+}
+.fp-host.enc::before {
+  content: none;
+}
+
+.fp-sheet {
+  width: 1320px;
+  height: 860px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 44px 52px 28px;
+  border-radius: var(--enc-r-xl);
+  background: var(--enc-raised);
+  box-shadow:
+    0 0 0 1px var(--enc-rule),
+    0 24px 80px color-mix(in srgb, var(--enc-ink) 70%, transparent);
+  position: relative;
+}
+.fp-sheet header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fp-sheet h2 {
+  margin: 0;
+  font-family: var(--enc-display);
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.fp-sheet header p {
+  margin: 0;
+  font-size: 20px;
+  color: var(--enc-text-2);
+}
+.fp-sheet .fp-sheet-hints {
+  position: static;
+  padding: 0;
+}
+
+.fp {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 32px;
+  min-height: 0;
+  flex: 1;
+}
+
+/* ---------------------------------------------------------------- places */
+.fp .fp-places {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 8px;
+  margin: -8px;
+}
+.fp .fp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fp .fp-section-label {
+  margin: 0 0 4px 18px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--enc-text-3);
+}
+.fp .fp-place {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: var(--enc-r-m);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--enc-text);
+  text-align: left;
+  scroll-margin: 8px;
+}
+.fp .fp-place.is-here {
+  background: var(--enc-raised-2);
+  color: var(--enc-text);
+}
+.fp .fp-place.has-space {
+  height: auto;
+  min-height: 60px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.fp .fp-place-label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+}
+.fp .fp-place-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.fp .fp-place-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.fp .fp-place-line small {
+  flex: none;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--enc-text-2);
+  font-variant-numeric: tabular-nums;
+}
+/* Used space in ivory on a track darker than the sheet, so it reads on the raised "you are here" fill too. */
+.fp .fp-usage {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--enc-ink);
+  overflow: hidden;
+}
+.fp .fp-usage-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--enc-ivory);
+}
+
+/* ---------------------------------------------------------------- folder */
+.fp .fp-folder {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+.fp .fp-crumbs {
+  /* Never shrinks under a long folder list: hidden overflow lets a flex item shrink, which cut the line off. */
+  flex: none;
+  line-height: 1.3;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--enc-text-2);
+}
+.fp .fp-crumbs > span {
+  display: flex;
+  flex: none;
+}
+.fp .fp-crumbs > .is-last {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--enc-text);
+}
+.fp .fp-crumb-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fp .fp-sep {
+  margin: 0 8px 0 2px;
+  color: var(--enc-text-3);
+}
+
+/* The kit's ring sits 6 px outside a row; the scroll box leaves 8 px so it isn't cut off, and pulls back by as much
+   so the rows still line up with the crumb line. */
+.fp .fp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 8px;
+  margin: -8px;
+}
+.fp .fp-row {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  flex: none;
+  padding: 0 20px;
+  border-radius: var(--enc-r-m);
+  background: transparent;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--enc-text);
+  text-align: left;
+  scroll-margin: 8px;
+}
+.fp .fp-row.is-dimmed {
+  color: var(--enc-text-4);
+  cursor: default;
+}
+.fp .fp-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fp .fp-meta {
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--enc-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.fp .fp-row.is-dimmed .fp-meta {
+  color: var(--enc-text-4);
+}
+
+.fp .fp-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 4px;
+  font-size: 20px;
+  color: var(--enc-text-2);
+}
+.fp .fp-state.is-error {
+  color: var(--enc-text);
+}
