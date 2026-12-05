@@ -2107,11 +2107,12 @@ fn two_songs_each_resume_from_their_own_partial_work() {
         }),
         "two-b must be splitting, past 20 %"
     );
+    // Back to A before reading A's covered share: the read waits for A's save, and on a slow disk
+    // a fast split of B would finish meanwhile and leave nothing to resume.
+    service.hold("two-a");
     let covered_a = service
         .resume_covered_s("two-a")
         .expect("two-a's partial work must be kept while two-b splits");
-
-    service.hold("two-a");
     let first_a = first_progress_of(&service, "two-a", Duration::from_secs(30));
     assert!(
         first_a >= 0.95 * covered_a / 180.0 - 1e-3,
