@@ -188,6 +188,7 @@ export type SettingsPatch = {
   stems_pause_on_battery: boolean | null;
   stems_run_on: StemsRunOn | null;
   stems_speed: StemsSpeed | null;
+  picker_last: Record<string, string> | null;
 };
 
 export type SingSlotConfig = {
@@ -350,6 +351,7 @@ export type FullSettings = {
   stems_pause_on_battery: boolean;
   stems_run_on: StemsRunOn;
   stems_speed: StemsSpeed;
+  picker_last: Record<string, string>;
 };
 
 // Results

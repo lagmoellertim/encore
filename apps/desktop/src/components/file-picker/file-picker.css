@@ -2,6 +2,14 @@
    (.enck-row, .enck-nav-item: an ivory outline 3 px out, which follows the row's radius). Plain rows, only the
    focused one ringed; text at --enc-text, secondary text at --enc-text-2 on a --enc-raised sheet. */
 
+.fp-host.enc {
+  background: none;
+  z-index: 30;
+}
+.fp-host.enc::before {
+  content: none;
+}
+
 .fp-sheet {
   width: 1320px;
   height: 860px;

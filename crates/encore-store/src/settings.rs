@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
@@ -79,6 +80,8 @@ pub struct Settings {
     pub stems_pause_on_battery: bool,
     pub stems_run_on: StemsRunOn,
     pub stems_speed: StemsSpeed,
+    /// The folder each file-picker caller's last pick was in, by caller ("library", "plugin"; doc-39).
+    pub picker_last: BTreeMap<String, String>,
 }
 
 impl Default for Settings {
@@ -100,6 +103,7 @@ impl Default for Settings {
             stems_pause_on_battery: true,
             stems_run_on: StemsRunOn::Best,
             stems_speed: StemsSpeed::Balanced,
+            picker_last: BTreeMap::new(),
         }
     }
 }
@@ -154,6 +158,9 @@ impl Settings {
         if let Some(v) = patch.stems_speed {
             self.stems_speed = v;
         }
+        if let Some(v) = patch.picker_last {
+            self.picker_last.extend(v);
+        }
     }
 }
 
@@ -176,6 +183,28 @@ pub struct SettingsPatch {
     pub stems_pause_on_battery: Option<bool>,
     pub stems_run_on: Option<StemsRunOn>,
     pub stems_speed: Option<StemsSpeed>,
+    /// Merged into `picker_last` by key.
+    pub picker_last: Option<BTreeMap<String, String>>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picker_last_patch_merges_by_key() {
+        let mut s = Settings::default();
+        s.apply_patch(SettingsPatch {
+            picker_last: Some(BTreeMap::from([("library".into(), "/a".into())])),
+            ..Default::default()
+        });
+        s.apply_patch(SettingsPatch {
+            picker_last: Some(BTreeMap::from([("plugin".into(), "/b".into())])),
+            ..Default::default()
+        });
+        assert_eq!(s.picker_last.len(), 2);
+        assert_eq!(s.picker_last["library"], "/a");
+    }
 }
 
 impl SettingsPatch {

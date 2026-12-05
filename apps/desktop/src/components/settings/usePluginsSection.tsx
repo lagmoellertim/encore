@@ -13,7 +13,7 @@ export type PickedZip = { path: string; zip: InspectZipResult } | { error: strin
 
 export interface PluginsSectionProps {
   plugins: PluginInfo[];
-  /** Opens the system file dialog for a .zip and inspects it. null when cancelled; { error } when it isn't a plugin. */
+  /** Opens the file picker for a .zip and inspects it. null when cancelled; { error } when it isn't a plugin. */
   onPickPluginZip: () => Promise<PickedZip>;
   onInstallPlugin: (path: string) => Promise<PluginInfo>;
   onSetPluginEnabled: (id: string, on: boolean) => Promise<void>;
@@ -233,10 +233,6 @@ export function usePluginsSection(
   );
 
   const pickZip = useCallback(async () => {
-    if (onPad) {
-      onNotify('Use a keyboard and mouse to install a plugin', 'warning');
-      return;
-    }
     const picked = await onPickPluginZip();
     if (!picked) return;
     if ('error' in picked) {
@@ -246,7 +242,7 @@ export function usePluginsSection(
     const existing = plugins.find((p) => p.id === picked.zip.id);
     if (existing) setOverlay({ kind: 'update', path: picked.path, zip: picked.zip, from: existing.version });
     else void install(picked.path);
-  }, [onPad, onPickPluginZip, plugins, install, onNotify]);
+  }, [onPickPluginZip, plugins, install, onNotify]);
 
   const toggleEnabled = (p: PluginInfo) => {
     if (!canTurnOn(p)) return;
@@ -351,7 +347,7 @@ export function usePluginsSection(
         ...plugins.map((p) => ({ label: p.name, help: p.description ?? 'A plugin.', kind: 'open' as const })),
         {
           label: 'Install plugin',
-          help: 'Plugins come as zips. This opens a file dialog, so it needs a keyboard and mouse. Turning plugins on and their settings work with the pad.',
+          help: 'Choose a zip',
           kind: 'action',
         },
         {

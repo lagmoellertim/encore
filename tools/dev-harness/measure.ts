@@ -73,7 +73,10 @@ const MEASURE = `
   }
 
   // Encore marks the one element with pad focus with data-focus.
-  const focused = [...root.querySelectorAll('[data-focus]')].filter(shown);
+  // Behind an open sheet or dialog the screen keeps its ring, under the veil: only the overlay's own counts.
+  const overlays = root.querySelectorAll('.enck-overlay');
+  const topOverlay = overlays.length ? overlays[overlays.length - 1] : null;
+  const focused = [...root.querySelectorAll('[data-focus]')].filter((e) => shown(e) && (!topOverlay || topOverlay.contains(e)));
   if (focused.length > 1) problems.push('More than one focus ring: ' + focused.map(describe).join(', '));
   for (const el of focused) {
     // The ring is an outline, often on a child, and bounding boxes leave outlines out.
