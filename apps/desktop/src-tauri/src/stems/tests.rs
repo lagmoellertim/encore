@@ -2282,11 +2282,20 @@ fn the_least_recently_written_partial_work_goes_over_the_cap() {
         }),
         "cap-b must be splitting, past 20 %"
     );
+    assert!(
+        service.resume_covered_s("cap-a").is_some(),
+        "cap-a's entry is saved"
+    );
     assert!(partial_folder(temp.path(), "cap-a").exists());
 
     // cap-a interrupts cap-b: cap-b's entry needs room, so the older cap-a entry goes.
     service.hold("cap-a");
     let _ = first_progress_of(&service, "cap-a", Duration::from_secs(30));
+    // cap-b's entry is written in the background; on a slow disk it isn't there yet. This waits for it.
+    assert!(
+        service.resume_covered_s("cap-b").is_some(),
+        "the newest entry is kept"
+    );
     assert!(
         partial_folder(temp.path(), "cap-b").exists(),
         "the newest entry is kept"
