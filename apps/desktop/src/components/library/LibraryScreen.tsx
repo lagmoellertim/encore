@@ -708,40 +708,43 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
     });
     return changed ? next : songs;
   }, []);
-  const fetchSources = useCallback(async (seq: number, query: string, cursor: string | null) => {
-    srcBusy.current = true;
-    setSourcesLoading(true);
-    try {
-      let at = cursor;
-      let page = await storeSearch(query, at, true);
-      // A page can come back empty with more to come when every song on it is already yours: ask for the next.
-      for (let i = 0; i < MAX_EMPTY_PAGES && !page.songs.length && page.more && page.nextCursor; i++) {
+  const fetchSources = useCallback(
+    async (seq: number, query: string, cursor: string | null) => {
+      srcBusy.current = true;
+      setSourcesLoading(true);
+      try {
+        let at = cursor;
+        let page = await storeSearch(query, at, true);
+        // A page can come back empty with more to come when every song on it is already yours: ask for the next.
+        for (let i = 0; i < MAX_EMPTY_PAGES && !page.songs.length && page.more && page.nextCursor; i++) {
+          if (seq !== srcSeq.current) return;
+          at = page.nextCursor;
+          page = await storeSearch(query, at, true);
+        }
         if (seq !== srcSeq.current) return;
-        at = page.nextCursor;
-        page = await storeSearch(query, at, true);
+        const songs = withCovers(page.songs);
+        setSourceResults((prev) => {
+          if (!cursor) return songs;
+          const seen = new Set(prev.map((x) => x.key));
+          return [...prev, ...songs.filter((x) => !seen.has(x.key))];
+        });
+        srcCursor.current = page.nextCursor ?? null;
+        srcMoreRef.current = page.more && !!page.nextCursor;
+        setSourcesMore(srcMoreRef.current);
+      } catch (e) {
+        if (seq !== srcSeq.current) return;
+        console.warn('store_search failed:', e);
+        srcMoreRef.current = false;
+        setSourcesMore(false);
+      } finally {
+        if (seq === srcSeq.current) {
+          srcBusy.current = false;
+          setSourcesLoading(false);
+        }
       }
-      if (seq !== srcSeq.current) return;
-      const songs = withCovers(page.songs);
-      setSourceResults((prev) => {
-        if (!cursor) return songs;
-        const seen = new Set(prev.map((x) => x.key));
-        return [...prev, ...songs.filter((x) => !seen.has(x.key))];
-      });
-      srcCursor.current = page.nextCursor ?? null;
-      srcMoreRef.current = page.more && !!page.nextCursor;
-      setSourcesMore(srcMoreRef.current);
-    } catch (e) {
-      if (seq !== srcSeq.current) return;
-      console.warn('store_search failed:', e);
-      srcMoreRef.current = false;
-      setSourcesMore(false);
-    } finally {
-      if (seq === srcSeq.current) {
-        srcBusy.current = false;
-        setSourcesLoading(false);
-      }
-    }
-  }, [withCovers]);
+    },
+    [withCovers]
+  );
   const loadMoreSources = useCallback(() => {
     if (srcBusy.current || !srcMoreRef.current || !srcQuery.current) return;
     void fetchSources(srcSeq.current, srcQuery.current, srcCursor.current);

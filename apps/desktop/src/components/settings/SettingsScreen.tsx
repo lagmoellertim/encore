@@ -287,96 +287,96 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
 
   return (
     <>
-    <SettingsView
-      settings={settings}
-      vocalSplitting={vocalSplitting}
-      mics={configuredMics}
-      micLevels={micLevelsSource}
-      folders={libraryFolders}
-      scanning={scanning}
-      scanCount={scanCount}
-      appVersion={appVersion}
-      start={start}
-      calibration={calibration.progress}
-      inputLevels={chooser.levels}
-      singers={{
-        volume: settings.voice_volume,
-        onChange: (vol) => {
-          void onChange({ voice_volume: vol });
-        },
-      }}
-      onBack={() => openTab('main-menu')}
-      onNotify={onNotify}
-      onChange={onChange}
-      onMicColor={(number, color: MicColor) => {
-        micSetColor(number, color).catch(console.warn);
-      }}
-      onMicGain={(number, gain) => {
-        micSetGain(number, gain).catch(console.warn);
-      }}
-      onMicLatency={(deviceId, ms, calibrated) => {
-        deviceSetLatency(deviceId, ms, calibrated).catch(console.warn);
-      }}
-      onMicRemove={async (number) => {
-        try {
-          await micRemove(number);
-        } catch (e) {
-          console.warn('Failed to remove mic:', e);
-        }
-      }}
-      onListenMics={listenAllMics}
-      onLoadInputDevices={chooser.loadDevices}
-      onListenFreeInputs={chooser.listenFreeInputs}
-      onFindVoice={chooser.findVoice}
-      onAddMic={chooser.addMic}
-      onChangeInput={chooser.changeInput}
-      onCalibrateOpen={calibration.onOpen}
-      onCalibrateStart={calibration.onStart}
-      onCalibrateCancel={calibration.onCancel}
-      onCalibrateSave={calibration.onSave}
-      onPickFolder={onPickFolder}
-      onAddFolder={onAddFolder}
-      onRemoveFolder={onRemoveFolder}
-      onRescan={() => {
-        void onRescan();
-      }}
-      plugins={plugins}
-      onPickPluginZip={onPickPluginZip}
-      onInstallPlugin={onInstallPlugin}
-      onSetPluginEnabled={onSetPluginEnabled}
-      onLoadPluginOptions={pluginsOptionsGet}
-      onSetPluginOptions={pluginsOptionsSet}
-      onRemovePlugin={onRemovePlugin}
-      onRescanPlugins={onRescanPlugins}
-      onOpenPluginsFolder={() => {
-        pluginsOpenFolder().catch(console.warn);
-      }}
-    />
-    {picker?.caller === 'library' && (
-      <FilePickerScreen
-        title="Add a song folder"
-        lead="Choose the folder your songs are in. Encore finds the songs in it and in the folders inside it."
-        pick="folder"
-        startIn="music"
-        last={settings.picker_last.library}
-        onPick={closePicker}
-        onCancel={() => closePicker(null)}
+      <SettingsView
+        settings={settings}
+        vocalSplitting={vocalSplitting}
+        mics={configuredMics}
+        micLevels={micLevelsSource}
+        folders={libraryFolders}
+        scanning={scanning}
+        scanCount={scanCount}
+        appVersion={appVersion}
+        start={start}
+        calibration={calibration.progress}
+        inputLevels={chooser.levels}
+        singers={{
+          volume: settings.voice_volume,
+          onChange: (vol) => {
+            void onChange({ voice_volume: vol });
+          },
+        }}
+        onBack={() => openTab('main-menu')}
+        onNotify={onNotify}
+        onChange={onChange}
+        onMicColor={(number, color: MicColor) => {
+          micSetColor(number, color).catch(console.warn);
+        }}
+        onMicGain={(number, gain) => {
+          micSetGain(number, gain).catch(console.warn);
+        }}
+        onMicLatency={(deviceId, ms, calibrated) => {
+          deviceSetLatency(deviceId, ms, calibrated).catch(console.warn);
+        }}
+        onMicRemove={async (number) => {
+          try {
+            await micRemove(number);
+          } catch (e) {
+            console.warn('Failed to remove mic:', e);
+          }
+        }}
+        onListenMics={listenAllMics}
+        onLoadInputDevices={chooser.loadDevices}
+        onListenFreeInputs={chooser.listenFreeInputs}
+        onFindVoice={chooser.findVoice}
+        onAddMic={chooser.addMic}
+        onChangeInput={chooser.changeInput}
+        onCalibrateOpen={calibration.onOpen}
+        onCalibrateStart={calibration.onStart}
+        onCalibrateCancel={calibration.onCancel}
+        onCalibrateSave={calibration.onSave}
+        onPickFolder={onPickFolder}
+        onAddFolder={onAddFolder}
+        onRemoveFolder={onRemoveFolder}
+        onRescan={() => {
+          void onRescan();
+        }}
+        plugins={plugins}
+        onPickPluginZip={onPickPluginZip}
+        onInstallPlugin={onInstallPlugin}
+        onSetPluginEnabled={onSetPluginEnabled}
+        onLoadPluginOptions={pluginsOptionsGet}
+        onSetPluginOptions={pluginsOptionsSet}
+        onRemovePlugin={onRemovePlugin}
+        onRescanPlugins={onRescanPlugins}
+        onOpenPluginsFolder={() => {
+          pluginsOpenFolder().catch(console.warn);
+        }}
       />
-    )}
-    {picker?.caller === 'plugin' && (
-      <FilePickerScreen
-        title="Install a plugin"
-        lead="Choose the plugin's .zip file."
-        pick="file"
-        extensions={['zip']}
-        chooseLabel="Install"
-        emptyText="No plugin files in here. Plugins come as .zip files."
-        startIn="downloads"
-        last={settings.picker_last.plugin}
-        onPick={closePicker}
-        onCancel={() => closePicker(null)}
-      />
-    )}
+      {picker?.caller === 'library' && (
+        <FilePickerScreen
+          title="Add a song folder"
+          lead="Choose the folder your songs are in. Encore finds the songs in it and in the folders inside it."
+          pick="folder"
+          startIn="music"
+          last={settings.picker_last.library}
+          onPick={closePicker}
+          onCancel={() => closePicker(null)}
+        />
+      )}
+      {picker?.caller === 'plugin' && (
+        <FilePickerScreen
+          title="Install a plugin"
+          lead="Choose the plugin's .zip file."
+          pick="file"
+          extensions={['zip']}
+          chooseLabel="Install"
+          emptyText="No plugin files in here. Plugins come as .zip files."
+          startIn="downloads"
+          last={settings.picker_last.plugin}
+          onPick={closePicker}
+          onCancel={() => closePicker(null)}
+        />
+      )}
     </>
   );
 }
