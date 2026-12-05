@@ -28,6 +28,10 @@ export const commands = {
 	librarySong: (id: string) => typedError<SongDetail | null, AppError>(__TAURI_INVOKE("library_song", { id })),
 	favoriteSet: (songId: string, on: boolean) => typedError<null, AppError>(__TAURI_INVOKE("favorite_set", { songId, on })),
 	openFolderDialog: () => typedError<string | null, AppError>(__TAURI_INVOKE("open_folder_dialog")),
+	/**  The picker's side list: Home, Music, Downloads, then the drives (doc-39). */
+	pickerPlaces: () => typedError<PickerPlace[], AppError>(__TAURI_INVOKE("picker_places")),
+	/**  One folder's entries, off the main thread so a slow drive doesn't stall the UI. */
+	pickerList: (path: string) => typedError<PickerListing, AppError>(__TAURI_INVOKE("picker_list", { path })),
 	getLibraryFolders: () => typedError<LibraryFolderInfo[], AppError>(__TAURI_INVOKE("get_library_folders")),
 	addLibraryFolder: (folderPath: string) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("add_library_folder", { folderPath })),
 	removeLibraryFolder: (folderPath: string) => typedError<SongSummary[], AppError>(__TAURI_INVOKE("remove_library_folder", { folderPath })),
@@ -479,6 +483,39 @@ export type PadInputEvent = {
 	 *  can't tell the frontend that: its first event fires before the webview is listening.
 	 */
 	family: PadFamily,
+};
+
+/**  One row of the open folder. */
+export type PickerEntry = {
+	name: string,
+	kind: PickerEntryKind,
+	/**  Folders: the non-hidden entries directly inside; none when the folder can't be read. */
+	items?: number | null,
+	/**  Files: the size in bytes. */
+	size?: number | null,
+};
+
+export type PickerEntryKind = "folder" | "file";
+
+export type PickerError = "not-found" | "no-access" | "other";
+
+export type PickerListing = ({ entries: PickerEntry[] }) & { error?: never } | ({ error: PickerError }) & { entries?: never };
+
+/**  One entry of the picker's side list: a folder (Home, Music, Downloads) or a drive. */
+export type PickerPlace = {
+	id: string,
+	label: string,
+	path: string,
+	kind: PickerPlaceKind,
+	space?: PickerSpace | null,
+};
+
+export type PickerPlaceKind = "home" | "music" | "downloads" | "system" | "drive";
+
+/**  A drive's size in bytes, for the usage bar. */
+export type PickerSpace = {
+	total: number,
+	free: number,
 };
 
 export type PitchResult = {
