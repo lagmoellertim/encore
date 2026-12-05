@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import {
   baseName,
+  collapseCrumbs,
   crumbs,
   defaultEmptyText,
   entryIsUsable,
@@ -68,3 +69,14 @@ assert.equal(usedShare({ total: 100, free: 25 }), 0.75);
 assert.equal(usedShare({ total: 0, free: 0 }), 0);
 assert.equal(defaultEmptyText('folder', undefined), 'No folders in here.');
 assert.equal(defaultEmptyText('file', ['zip']), 'No .zip files in here.');
+
+// A crumb line that is too wide keeps the first crumb, the last ones that fit, and one "…" between.
+{
+  const trail = ['Macintosh HD', 'var', 'folders', 'xh', 'T', 'encore-capture-picker', 'Songs'];
+  const within = (n: number) => (items: string[]) => items.join(' > ').length <= n;
+  assert.deepEqual(collapseCrumbs(trail, within(200)), trail);
+  assert.deepEqual(collapseCrumbs(trail, within(52)), ['Macintosh HD', '…', 'T', 'encore-capture-picker', 'Songs']);
+  assert.deepEqual(collapseCrumbs(trail, within(50)), ['Macintosh HD', '…', 'encore-capture-picker', 'Songs']);
+  assert.deepEqual(collapseCrumbs(trail, within(5)), ['Macintosh HD', '…', 'Songs']);
+  assert.deepEqual(collapseCrumbs(['A', 'B'], within(1)), ['A', 'B']);
+}

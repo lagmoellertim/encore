@@ -151,14 +151,27 @@
 }
 .fp .fp-crumbs {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
   font-size: 20px;
   font-weight: 600;
   color: var(--enc-text-2);
 }
-.fp .fp-crumbs .is-last {
+.fp .fp-crumbs > span {
+  display: flex;
+  flex: none;
+}
+.fp .fp-crumbs > .is-last {
+  flex: 0 1 auto;
+  min-width: 0;
   color: var(--enc-text);
+}
+.fp .fp-crumb-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .fp .fp-sep {
   margin: 0 8px 0 2px;

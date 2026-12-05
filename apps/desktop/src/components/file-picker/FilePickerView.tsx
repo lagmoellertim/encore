@@ -4,6 +4,7 @@ import { useAction } from '../../input';
 import {
   ERROR_TEXT,
   baseName,
+  collapseCrumbs,
   crumbs,
   defaultEmptyText,
   entryIsUsable,
@@ -188,7 +189,30 @@ export function FilePickerView({
     { action: 'back', label: 'Back', onClick: onBack },
   ];
 
-  const trail = crumbs(path, place, sep);
+  const fullTrail = crumbs(path, place, sep);
+  const crumbsRef = useRef<HTMLDivElement>(null);
+  const [crumbsWidth, setCrumbsWidth] = useState(0);
+  useEffect(() => {
+    const el = crumbsRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setCrumbsWidth(el.clientWidth));
+    ro.observe(el);
+    setCrumbsWidth(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+  const trail = useMemo(() => {
+    const el = crumbsRef.current;
+    if (!el || crumbsWidth === 0) return fullTrail;
+    const style = getComputedStyle(el);
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx) return fullTrail;
+    ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    // Each crumb after the first adds the gap, the separator and its margins (6 + ~12 + 10 px, with a little slack).
+    const widthOf = (items: string[]) =>
+      items.reduce((w, c, i) => w + ctx.measureText(c).width + (i > 0 ? 32 : 0), 0);
+    return collapseCrumbs(fullTrail, (items) => widthOf(items) <= crumbsWidth);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullTrail.join('\u0000'), crumbsWidth]);
   const failed = !loading && 'error' in listing;
   const nothing = !loading && !failed && usable.length === 0;
 
@@ -252,12 +276,12 @@ export function FilePickerView({
               );
             })}
           </nav>
-          <section className="fp-folder" aria-label={trail.join(' › ')}>
-            <div className="fp-crumbs">
+          <section className="fp-folder" aria-label={fullTrail.join(' › ')}>
+            <div className="fp-crumbs" ref={crumbsRef}>
               {trail.map((c, i) => (
                 <span key={i} className={cx(i === trail.length - 1 && 'is-last')}>
                   {i > 0 ? <span className="fp-sep">›</span> : null}
-                  {c}
+                  <span className="fp-crumb-text">{c}</span>
                 </span>
               ))}
             </div>
