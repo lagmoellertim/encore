@@ -203,8 +203,7 @@ pub fn run() {
         }
     }
 
-    let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init());
+    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
     let mut builder = window::configure_builder(builder, is_headless);
 
     #[cfg(debug_assertions)]

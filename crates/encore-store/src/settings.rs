@@ -187,26 +187,6 @@ pub struct SettingsPatch {
     pub picker_last: Option<BTreeMap<String, String>>,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn picker_last_patch_merges_by_key() {
-        let mut s = Settings::default();
-        s.apply_patch(SettingsPatch {
-            picker_last: Some(BTreeMap::from([("library".into(), "/a".into())])),
-            ..Default::default()
-        });
-        s.apply_patch(SettingsPatch {
-            picker_last: Some(BTreeMap::from([("plugin".into(), "/b".into())])),
-            ..Default::default()
-        });
-        assert_eq!(s.picker_last.len(), 2);
-        assert_eq!(s.picker_last["library"], "/a");
-    }
-}
-
 impl SettingsPatch {
     pub fn validate(&self) -> Result<(), String> {
         if let Some(vol) = self.ui_sfx_volume {
@@ -237,5 +217,25 @@ impl SettingsPatch {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picker_last_patch_merges_by_key() {
+        let mut s = Settings::default();
+        s.apply_patch(SettingsPatch {
+            picker_last: Some(BTreeMap::from([("library".into(), "/a".into())])),
+            ..Default::default()
+        });
+        s.apply_patch(SettingsPatch {
+            picker_last: Some(BTreeMap::from([("plugin".into(), "/b".into())])),
+            ..Default::default()
+        });
+        assert_eq!(s.picker_last.len(), 2);
+        assert_eq!(s.picker_last["library"], "/a");
     }
 }
