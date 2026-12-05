@@ -208,8 +208,7 @@ export function FilePickerView({
     if (!ctx) return fullTrail;
     ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
     // Each crumb after the first adds the gap, the separator and its margins (6 + ~12 + 10 px, with a little slack).
-    const widthOf = (items: string[]) =>
-      items.reduce((w, c, i) => w + ctx.measureText(c).width + (i > 0 ? 32 : 0), 0);
+    const widthOf = (items: string[]) => items.reduce((w, c, i) => w + ctx.measureText(c).width + (i > 0 ? 32 : 0), 0);
     return collapseCrumbs(fullTrail, (items) => widthOf(items) <= crumbsWidth);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fullTrail.join('\u0000'), crumbsWidth]);

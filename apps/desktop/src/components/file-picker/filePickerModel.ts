@@ -6,8 +6,26 @@
 
 export type PickerPick = 'folder' | 'file';
 
-export type { PickerEntry, PickerListing, PickerPlace } from '../../ipc/bindings';
-import type { PickerEntry, PickerPlace } from '../../ipc/bindings';
+/** The View's own shapes, structurally the same as the generated bindings' (the container passes those in). */
+export type PickerEntry = {
+  name: string;
+  kind: 'folder' | 'file';
+  /** Folders: the non-hidden entries directly inside; none when the folder can't be read. */
+  items?: number | null;
+  /** Files: the size in bytes. */
+  size?: number | null;
+};
+
+export type PickerPlace = {
+  id: string;
+  label: string;
+  path: string;
+  kind: 'home' | 'music' | 'downloads' | 'system' | 'drive';
+  space?: { total: number; free: number } | null;
+};
+
+export type PickerListing =
+  { entries: PickerEntry[]; error?: never } | { error: 'not-found' | 'no-access' | 'other'; entries?: never };
 
 export type PathSeparator = '/' | '\\';
 

@@ -11,8 +11,10 @@ import './file-picker.css';
  * gets the picked path from onPick, or onCancel.
  */
 
-export interface FilePickerScreenProps
-  extends Pick<FilePickerViewProps, 'title' | 'lead' | 'pick' | 'extensions' | 'chooseLabel' | 'emptyText'> {
+export interface FilePickerScreenProps extends Pick<
+  FilePickerViewProps,
+  'title' | 'lead' | 'pick' | 'extensions' | 'chooseLabel' | 'emptyText'
+> {
   /** Where the caller's last pick was; used when it still exists. */
   last?: string;
   /** The caller's own start folder when there is no usable last one: Music or Downloads. Falls back to Home. */
@@ -45,7 +47,7 @@ export function FilePickerScreen({ last, startIn, onPick, onCancel, ...props }: 
 
   useEffect(() => {
     let gone = false;
-    (async () => {
+    void (async () => {
       const list = await pickerPlaces().catch(() => [] as PickerPlace[]);
       if (gone) return;
       setPlaces(list);
@@ -63,7 +65,13 @@ export function FilePickerScreen({ last, startIn, onPick, onCancel, ...props }: 
         }
       }
       open(home);
-    })();
+    })().catch(() => {
+      // A failed start leaves the picker usable: show the root.
+      if (!gone) {
+        setPlaces((p) => p ?? []);
+        open('/');
+      }
+    });
     return () => {
       gone = true;
     };
