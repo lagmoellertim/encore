@@ -687,6 +687,40 @@ impl PluginProcess {
 
             let is_shutdown = shutdown_flag_stdout.load(Ordering::SeqCst);
             if !is_shutdown {
+                // The crash is counted and the dead process let go of before the waiting requests fail, so a
+                // request sent as soon as they do starts a new process (or meets "Stopped working") instead of
+                // waiting out its timeout on this one.
+                let stopped_working = if let Some(inner_arc) = inner_weak.upgrade() {
+                    let mut inner = inner_arc.lock().unwrap();
+                    // Only this process's own handle: a newer process may already be running.
+                    if inner
+                        .active
+                        .as_ref()
+                        .is_some_and(|a| Arc::ptr_eq(&a.child_killer, &killer_stdout))
+                    {
+                        inner.active = None;
+                        inner.readiness = None;
+                    }
+                    let now = Instant::now();
+                    let crash_window = inner.config.timeouts.crash_window;
+                    inner
+                        .crash_history
+                        .retain(|ts| now.duration_since(*ts) <= crash_window);
+                    inner.crash_history.push(now);
+
+                    if inner.crash_history.len() >= inner.config.timeouts.crash_limit {
+                        set_state(
+                            &mut inner,
+                            ProcessState::Error("Stopped working".to_string()),
+                        );
+                        true
+                    } else {
+                        set_state(&mut inner, ProcessState::Ready);
+                        false
+                    }
+                } else {
+                    false
+                };
                 matcher_stdout.fail_all(&RpcError {
                     code: -32000,
                     message: "Plugin crashed".to_string(),
@@ -715,30 +749,6 @@ impl PluginProcess {
                 }
                 log_line(log_stdout.as_ref(), "host", "crashed");
 
-                let stopped_working = if let Some(inner_arc) = inner_weak.upgrade() {
-                    let mut inner = inner_arc.lock().unwrap();
-                    inner.active = None;
-                    inner.readiness = None;
-                    let now = Instant::now();
-                    let crash_window = inner.config.timeouts.crash_window;
-                    inner
-                        .crash_history
-                        .retain(|ts| now.duration_since(*ts) <= crash_window);
-                    inner.crash_history.push(now);
-
-                    if inner.crash_history.len() >= inner.config.timeouts.crash_limit {
-                        set_state(
-                            &mut inner,
-                            ProcessState::Error("Stopped working".to_string()),
-                        );
-                        true
-                    } else {
-                        set_state(&mut inner, ProcessState::Ready);
-                        false
-                    }
-                } else {
-                    false
-                };
                 if stopped_working {
                     log_line(log_stdout.as_ref(), "host", "Stopped working");
                 }
