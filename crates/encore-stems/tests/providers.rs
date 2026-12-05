@@ -250,7 +250,10 @@ fn accelerator_duty_cycle_and_chunk_pacing_match_25_50_100_percent() {
 fn coreml_session_builder_is_unavailable_off_macos() {
     let cache_dir = tempfile::tempdir().expect("temp cache dir");
     let cfg = session_config_for_cores(Provider::CoreMl, Speed::Balanced, 8);
-    let err = build_session_builder(&cfg, cache_dir.path()).unwrap_err();
+    // SessionBuilder has no Debug, so no unwrap_err.
+    let Err(err) = build_session_builder(&cfg, cache_dir.path()) else {
+        panic!("CoreML must be unavailable off macOS");
+    };
     assert!(matches!(err, Error::ProviderUnavailable(_)));
 }
 
