@@ -45,6 +45,11 @@
   font-family: var(--enc-display);
   letter-spacing: -0.02em;
   color: var(--enc-ivory);
+  /* A long folder name ends in … rather than running out of the panel. */
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .enck-row.is-text {
   cursor: default;
