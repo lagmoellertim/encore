@@ -3,7 +3,7 @@
 #
 # This is what `tauri build --target universal-apple-darwin` does, without
 # compiling both architectures a third time: every Mach-O file in the bundle
-# (the app binary and the ffmpeg sidecar) is merged with lipo, the app is
+# (the app binary and the ffmpeg and uv sidecars) is merged with lipo, the app is
 # re-signed, and the result is packed into a DMG (background + Applications link).
 #
 # Usage: make-universal-dmg.sh <arm64 Encore.app> <x64 Encore.app> <out.dmg>

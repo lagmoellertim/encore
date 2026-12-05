@@ -47,6 +47,8 @@ pnpm-debug.log*
 # Flatpak build staging artifacts
 packaging/flatpak/encore
 packaging/flatpak/ffmpeg
+packaging/flatpak/uv
+packaging/flatpak/LICENSE.*.txt
 packaging/flatpak/icon_*.png
 packaging/flatpak/icon.svg
 packaging/flatpak/.flatpak-builder/

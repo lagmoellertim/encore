@@ -1,0 +1,9 @@
+# SHA-256 of the uv release archives the release build bundles (.github/workflows/artifacts.yml).
+# Version: UV_VERSION in that workflow. When bumping it, replace these lines with the
+# archives' published .sha256 files: https://github.com/astral-sh/uv/releases/download/<version>/uv-<target>.<ext>.sha256
+9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5  uv-aarch64-apple-darwin.tar.gz
+3d03adbdd9f943190a6cc21042396d084f5389a2f2fdeea947616ed8f39d90f5  uv-x86_64-apple-darwin.tar.gz
+b656d0fee47bfac6d2656743c74131b248aaadcfa7359fa0b0c05b07d8ed576a  uv-x86_64-pc-windows-msvc.zip
+c01879cbb34ff21add63abe9a3ff44ce164eebf630b559b9a0fc3776604a86b9  uv-aarch64-pc-windows-msvc.zip
+f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9  uv-x86_64-unknown-linux-gnu.tar.gz
+0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e  uv-aarch64-unknown-linux-gnu.tar.gz

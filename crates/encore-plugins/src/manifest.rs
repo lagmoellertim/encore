@@ -789,10 +789,89 @@ fn extract_svg_attr(svg: &str, attr: &str) -> Option<f64> {
     num_str.parse().ok()
 }
 
+/// Tools that release builds ship next to the app executable, as Tauri sidecars
+/// (Platforms doc §3.2), with the environment variable that overrides each.
+/// A plugin command naming one of them runs the app's copy before one on `PATH`.
+pub const BUNDLED_TOOLS: &[(&str, &str)] = &[("uv", "ENCORE_UV")];
+
+/// Where the bundled copy of `command` is, or `None` when `command` isn't a
+/// bundled tool or no place has it:
+/// 1. the tool's override variable (`ENCORE_UV`), when it names a file;
+/// 2. `<command>` (`<command>.exe` on Windows) in each of `dirs`, in order
+///    ([`bundled_tool_dirs`] for the running app).
+///
+/// Takes the variable's value and the folders as arguments so tests don't depend on
+/// the process; [`bundled_tool_path`] reads them from the running app.
+pub fn bundled_tool_candidate(
+    command: &str,
+    is_windows: bool,
+    override_value: Option<&std::ffi::OsStr>,
+    dirs: &[PathBuf],
+) -> Option<PathBuf> {
+    if !BUNDLED_TOOLS.iter().any(|(name, _)| *name == command) {
+        return None;
+    }
+    if let Some(value) = override_value.filter(|v| !v.is_empty()) {
+        let p = PathBuf::from(value);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    let file_name = if is_windows {
+        format!("{command}.exe")
+    } else {
+        command.to_string()
+    };
+    dirs.iter()
+        .map(|dir| dir.join(&file_name))
+        .find(|p| p.is_file())
+}
+
+/// The folders a bundled tool can be in, for an app executable in `exe_dir`:
+/// - `exe_dir` itself: the macOS `.app`, the Windows installers and portable zip, the
+///   AppImage, the Linux tarball and the Flatpak (Tauri sidecars and copies next to `encore`).
+/// - On Linux also `<exe_dir>/../lib/encore`: the `.deb` installs `encore` in `/usr/bin` and
+///   its uv in `/usr/lib/encore`, out of the way of a distro's own `/usr/bin/uv`.
+pub fn bundled_tool_dirs(exe_dir: &Path) -> Vec<PathBuf> {
+    let mut dirs = vec![exe_dir.to_path_buf()];
+    dirs.extend(platform_tool_dirs(exe_dir));
+    dirs
+}
+
+#[cfg(target_os = "linux")]
+fn platform_tool_dirs(exe_dir: &Path) -> Vec<PathBuf> {
+    exe_dir
+        .parent()
+        .map(|prefix| vec![prefix.join("lib").join("encore")])
+        .unwrap_or_default()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn platform_tool_dirs(_exe_dir: &Path) -> Vec<PathBuf> {
+    Vec::new()
+}
+
+/// [`bundled_tool_candidate`] for the running app: its override variable and
+/// [`bundled_tool_dirs`] of `std::env::current_exe()`.
+pub fn bundled_tool_path(command: &str, is_windows: bool) -> Option<PathBuf> {
+    let var = BUNDLED_TOOLS
+        .iter()
+        .find(|(name, _)| *name == command)
+        .map(|(_, var)| *var)?;
+    let override_value = std::env::var_os(var);
+    let dirs = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(bundled_tool_dirs))
+        .unwrap_or_default();
+    bundled_tool_candidate(command, is_windows, override_value.as_deref(), &dirs)
+}
+
 /// Resolves a command string:
 /// - If `command` contains `/`, it is treated as a relative path inside `plugin_dir`.
 ///   On Windows, `.exe` is appended if missing.
-/// - If `command` has no `/`, it is looked up on `PATH` with `which`.
+/// - If `command` has no `/` and is a bundled tool (`uv`), the app's copy comes first
+///   ([`bundled_tool_path`]).
+/// - Otherwise a bare `command` is looked up on `PATH` with `which`.
 /// - If not found, returns `Err(CommandResolutionError::NotFound(command))`.
 pub fn resolve_command(
     command: &str,
@@ -811,6 +890,9 @@ pub fn resolve_command(
             Err(CommandResolutionError::NotFound(command.to_string()))
         }
     } else {
+        if let Some(bundled) = bundled_tool_path(command, is_windows) {
+            return Ok(bundled);
+        }
         #[cfg(debug_assertions)]
         {
             if let Ok(path) = std::env::var(format!("CARGO_BIN_EXE_{command}")) {

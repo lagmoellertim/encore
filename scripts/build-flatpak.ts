@@ -61,6 +61,22 @@ function main() {
   fs.copyFileSync(ffmpegBin, path.join(packagingDir, 'ffmpeg'));
   fs.chmodSync(path.join(packagingDir, 'ffmpeg'), 0o755);
 
+  // A local bundle takes uv from PATH; release builds bundle a pinned one (artifacts.yml).
+  const uvBin = execSync('which uv', { encoding: 'utf8' }).trim();
+  fs.copyFileSync(uvBin, path.join(packagingDir, 'uv'));
+  fs.chmodSync(path.join(packagingDir, 'uv'), 0o755);
+
+  // The manifest installs each tool's license; CI copies the real ones. A local build
+  // without them gets a pointer to the upstream license instead.
+  const licenses: Record<string, string> = {
+    'LICENSE.ffmpeg.txt': 'https://github.com/FFmpeg/FFmpeg/blob/master/LICENSE.md',
+    'LICENSE.uv.txt': 'https://github.com/astral-sh/uv/blob/main/LICENSE-MIT',
+  };
+  for (const [file, url] of Object.entries(licenses)) {
+    const staged = path.join(packagingDir, file);
+    if (!fs.existsSync(staged)) fs.writeFileSync(staged, `License: ${url}\n`);
+  }
+
   fs.copyFileSync(path.join(iconsDir, '128x128.png'), path.join(packagingDir, 'icon_128.png'));
   fs.copyFileSync(path.join(iconsDir, 'icon.png'), path.join(packagingDir, 'icon_512.png'));
   fs.copyFileSync(path.join(iconsDir, 'icon.svg'), path.join(packagingDir, 'icon.svg'));

@@ -22,9 +22,13 @@ on:
 env:
   FFMPEG_VERSION: '9.0.2'
   FFMPEG_BASE_URL: https://github.com/Tyrrrz/FFmpegBin/releases/download
+  # uv runs Python plugins (doc-33). The archives' SHA-256 are pinned in packaging/uv.sha256;
+  # bump both together.
+  UV_VERSION: '0.13.13'
+  UV_BASE_URL: https://github.com/astral-sh/uv/releases/download
   # Written to apps/desktop/; `pnpm --filter encore-desktop` runs tauri from there,
   # so the build commands pass it as `--config tauri-build.json`.
-  TAURI_BUILD_CONFIG: '{"bundle": {"externalBin": ["binaries/ffmpeg"], "resources": ["binaries/LICENSE.ffmpeg.txt"]}}'
+  TAURI_BUILD_CONFIG: '{"bundle": {"externalBin": ["binaries/ffmpeg", "binaries/uv"], "resources": ["binaries/LICENSE.ffmpeg.txt", "binaries/LICENSE.uv.txt"]}}'
   # Ensure intermediate build output stays in target/ so Swatinem/rust-cache caches it.
   CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/target
 
@@ -80,6 +84,17 @@ jobs:
           chmod +x "$BIN/ffmpeg-${{ matrix.target }}"
           LIC=$(find bin -maxdepth 2 -iname 'LICENSE*' -o -iname 'COPYING*' | head -n1)
           if [ -n "$LIC" ]; then cp "$LIC" "$BIN/LICENSE.ffmpeg.txt"; else curl -fsSL https://raw.githubusercontent.com/FFmpeg/FFmpeg/master/LICENSE.md -o "$BIN/LICENSE.ffmpeg.txt"; fi
+      - name: Setup uv
+        run: |
+          BIN=apps/desktop/src-tauri/binaries
+          T=${{ matrix.target }}
+          A="uv-$T.tar.gz"
+          curl -fsSL "$UV_BASE_URL/$UV_VERSION/$A" -o "$A"
+          grep " $A\$" packaging/uv.sha256 | shasum -a 256 -c -
+          tar -xzf "$A"
+          cp "uv-$T/uv" "$BIN/uv-$T"
+          chmod +x "$BIN/uv-$T"
+          curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/$UV_VERSION/LICENSE-MIT" -o "$BIN/LICENSE.uv.txt"
       - name: Build app and DMG
         run: |
           pip3 install --break-system-packages dmgbuild || pip3 install dmgbuild
@@ -176,6 +191,16 @@ jobs:
           cp bin/ffmpeg.exe "$BIN/ffmpeg-${{ matrix.target }}.exe"
           LIC=$(find bin -maxdepth 2 -iname 'LICENSE*' -o -iname 'COPYING*' | head -n1)
           if [ -n "$LIC" ]; then cp "$LIC" "$BIN/LICENSE.ffmpeg.txt"; else curl -fsSL https://raw.githubusercontent.com/FFmpeg/FFmpeg/master/LICENSE.md -o "$BIN/LICENSE.ffmpeg.txt"; fi
+      - name: Setup uv
+        run: |
+          BIN=apps/desktop/src-tauri/binaries
+          T=${{ matrix.target }}
+          A="uv-$T.zip"
+          curl -fsSL "$UV_BASE_URL/$UV_VERSION/$A" -o "$A"
+          grep " $A\$" packaging/uv.sha256 | sha256sum -c -
+          unzip -q -o "$A" -d uv-bin
+          cp uv-bin/uv.exe "$BIN/uv-$T.exe"
+          curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/$UV_VERSION/LICENSE-MIT" -o "$BIN/LICENSE.uv.txt"
       - name: Build Windows Packages
         run: |
           echo "$TAURI_BUILD_CONFIG" > apps/desktop/tauri-build.json
@@ -192,6 +217,8 @@ jobs:
           cp "$out/encore.exe" portable/encore/encore.exe
           cp "apps/desktop/src-tauri/binaries/ffmpeg-$target.exe" portable/encore/ffmpeg.exe
           cp "apps/desktop/src-tauri/binaries/LICENSE.ffmpeg.txt" portable/encore/LICENSE.ffmpeg.txt
+          cp "apps/desktop/src-tauri/binaries/uv-$target.exe" portable/encore/uv.exe
+          cp "apps/desktop/src-tauri/binaries/LICENSE.uv.txt" portable/encore/LICENSE.uv.txt
           (cd portable && 7z a "../dist/encore-$VERSION-windows-$label-portable.zip" encore)
       - uses: actions/upload-artifact@v7
         with:
@@ -215,10 +242,12 @@ jobs:
             runner: ubuntu-24.04
             ffmpeg_file: ffmpeg-linux-x64.zip
             target_bin: ffmpeg-x86_64-unknown-linux-gnu
+            target: x86_64-unknown-linux-gnu
           - arch: aarch64
             runner: ubuntu-24.04-arm
             ffmpeg_file: ffmpeg-linux-arm64.zip
             target_bin: ffmpeg-aarch64-unknown-linux-gnu
+            target: aarch64-unknown-linux-gnu
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -245,19 +274,46 @@ jobs:
           chmod +x apps/desktop/src-tauri/binaries/${{ matrix.target_bin }}
           LIC=$(find bin -maxdepth 2 -iname 'LICENSE*' -o -iname 'COPYING*' | head -n1)
           if [ -n "$LIC" ]; then cp "$LIC" apps/desktop/src-tauri/binaries/LICENSE.ffmpeg.txt; else curl -fsSL https://raw.githubusercontent.com/FFmpeg/FFmpeg/master/LICENSE.md -o apps/desktop/src-tauri/binaries/LICENSE.ffmpeg.txt; fi
+      - name: Setup uv
+        run: |
+          BIN=apps/desktop/src-tauri/binaries
+          T=${{ matrix.target }}
+          A="uv-$T.tar.gz"
+          curl -fsSL "$UV_BASE_URL/$UV_VERSION/$A" -o "$A"
+          grep " $A\$" packaging/uv.sha256 | sha256sum -c -
+          tar -xzf "$A"
+          cp "uv-$T/uv" "$BIN/uv-$T"
+          chmod +x "$BIN/uv-$T"
+          curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/$UV_VERSION/LICENSE-MIT" -o "$BIN/LICENSE.uv.txt"
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build Bundles
         run: |
           echo "$TAURI_BUILD_CONFIG" > apps/desktop/tauri-build.json
+          pnpm --filter encore-desktop exec tauri build --no-bundle
+          # The AppImage carries ffmpeg and uv as sidecars. deb and rpm get ffmpeg (and rpm uv)
+          # as package dependencies (tauri.conf.json), which the app finds on PATH.
           # Quiet by default; if bundling fails, rerun with --verbose to show linuxdeploy's own output.
-          # The rerun reuses the compiled binary, so it only repeats the bundling.
-          if ! pnpm --filter encore-desktop exec tauri build --bundles appimage,deb,rpm --config tauri-build.json; then
-            echo "::group::Bundling failed, rerunning with --verbose"
-            pnpm --filter encore-desktop exec tauri build --verbose --bundles appimage,deb,rpm --config tauri-build.json || true
-            echo "::endgroup::"
-            exit 1
-          fi
+          bundle() {
+            if ! pnpm --filter encore-desktop exec tauri bundle "$@"; then
+              echo "::group::Bundling failed, rerunning with --verbose"
+              pnpm --filter encore-desktop exec tauri bundle --verbose "$@" || true
+              echo "::endgroup::"
+              exit 1
+            fi
+          }
+          bundle --bundles appimage --config tauri-build.json
+          # The .deb still carries uv: Debian 13 and Ubuntu 24.04 have no uv package. It goes in
+          # /usr/lib/encore, where the app looks too (Platforms doc §3.2.1), not /usr/bin, which
+          # a distro's own uv package owns.
+          cat > apps/desktop/tauri-deb.json << EOF
+          {"bundle": {"linux": {"deb": {"files": {
+            "/usr/lib/encore/uv": "binaries/uv-${{ matrix.target }}",
+            "/usr/share/doc/encore/LICENSE.uv.txt": "binaries/LICENSE.uv.txt"
+          }}}}}
+          EOF
+          bundle --bundles deb --config tauri-deb.json
+          bundle --bundles rpm
           mkdir -p dist
           B=target/release/bundle
           mv "$B"/appimage/*.AppImage "dist/encore-$VERSION-linux-${{ matrix.arch }}.AppImage"
@@ -271,6 +327,8 @@ jobs:
           install -m755 target/release/encore "$STAGE/encore"
           install -m755 apps/desktop/src-tauri/binaries/${{ matrix.target_bin }} "$STAGE/ffmpeg"
           install -m644 apps/desktop/src-tauri/binaries/LICENSE.ffmpeg.txt "$STAGE/LICENSE.ffmpeg.txt"
+          install -m755 apps/desktop/src-tauri/binaries/uv-${{ matrix.target }} "$STAGE/uv"
+          install -m644 apps/desktop/src-tauri/binaries/LICENSE.uv.txt "$STAGE/LICENSE.uv.txt"
           cp packaging/flatpak/de.lagmoellertim.encore.desktop "$STAGE/de.lagmoellertim.encore.desktop"
           cp "$ICONS/icon.png" "$STAGE/icon.png"
           cp "$ICONS/icon.svg" "$STAGE/icon.svg"
@@ -283,6 +341,7 @@ jobs:
 
           Notes:
             - FFmpeg is bundled next to the executable and is detected automatically.
+            - uv (for plugins written in Python) is bundled next to the executable too.
             - Required system libraries: WebKitGTK 4.1 (libwebkit2gtk-4.1) and ALSA (libasound2).
             - To add Encore to your app menu, copy de.lagmoellertim.encore.desktop to
               ~/.local/share/applications/ (set Exec= to the full path of ./encore)
@@ -336,6 +395,8 @@ jobs:
           install -m755 "$RUNNER_TEMP/encore/encore" "$F/encore"
           install -m755 "$RUNNER_TEMP/encore/ffmpeg" "$F/ffmpeg"
           install -m644 "$RUNNER_TEMP/encore/LICENSE.ffmpeg.txt" "$F/LICENSE.ffmpeg.txt"
+          install -m755 "$RUNNER_TEMP/encore/uv" "$F/uv"
+          install -m644 "$RUNNER_TEMP/encore/LICENSE.uv.txt" "$F/LICENSE.uv.txt"
           cp "$ICONS/128x128.png" "$F/icon_128.png"
           cp "$ICONS/icon.png" "$F/icon_512.png"
           cp "$ICONS/icon.svg" "$F/icon.svg"

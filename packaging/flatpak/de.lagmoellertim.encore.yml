@@ -17,13 +17,11 @@ finish-args:
   - --device=all
   # Network access for loopback WebSocket video streaming and plugin downloads
   - --share=network
-  # Filesystem permissions for song libraries and media
-  - --filesystem=host:ro
-  - --filesystem=xdg-music:ro
-  - --filesystem=xdg-download
-  # FreeDesktop portal support (native file dialogs)
-  - --talk-name=org.freedesktop.portal.FileChooser
-  - --talk-name=org.freedesktop.portal.Desktop
+  # Song libraries, read and written: the default library is ~/Music/Encore, a library
+  # folder can be anywhere (an external drive too), Get Songs moves downloads into the
+  # first one and the app edits song headers. Native file dialogs and "open folder" use
+  # the portals, which every Flatpak app can reach without a --talk-name.
+  - --filesystem=host
 
 modules:
   - name: encore
@@ -32,6 +30,8 @@ modules:
       - install -Dm755 encore /app/bin/encore
       - install -Dm755 ffmpeg /app/bin/ffmpeg
       - install -Dm644 LICENSE.ffmpeg.txt /app/bin/LICENSE.ffmpeg.txt
+      - install -Dm755 uv /app/bin/uv
+      - install -Dm644 LICENSE.uv.txt /app/bin/LICENSE.uv.txt
       - install -Dm644 de.lagmoellertim.encore.desktop /app/share/applications/de.lagmoellertim.encore.desktop
       - install -Dm644 de.lagmoellertim.encore.metainfo.xml /app/share/metainfo/de.lagmoellertim.encore.metainfo.xml
       - install -Dm644 icon_128.png /app/share/icons/hicolor/128x128/apps/de.lagmoellertim.encore.png
@@ -44,6 +44,10 @@ modules:
         path: ffmpeg
       - type: file
         path: LICENSE.ffmpeg.txt
+      - type: file
+        path: uv
+      - type: file
+        path: LICENSE.uv.txt
       - type: file
         path: de.lagmoellertim.encore.desktop
       - type: file

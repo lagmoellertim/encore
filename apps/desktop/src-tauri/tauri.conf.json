@@ -64,7 +64,7 @@
       },
       "rpm": {
         "depends": ["webkit2gtk4.1", "alsa-lib"],
-        "recommends": ["ffmpeg"]
+        "recommends": ["ffmpeg", "uv"]
       }
     }
   }
