@@ -54,6 +54,20 @@ export function crumbs(path: string, place: PickerPlace | undefined, sep: PathSe
   return [place.label, ...path.slice(place.path.length).split(sep).filter(Boolean)];
 }
 
+/**
+ * Shrinks a crumb line to one line: when `fits` says the whole trail is too wide, keeps the first crumb and as many of
+ * the last ones as fit, with one "…" for the dropped middle. The last crumb is never dropped (the View ellipsizes it).
+ */
+export function collapseCrumbs(trail: string[], fits: (items: string[]) => boolean): string[] {
+  if (trail.length <= 2 || fits(trail)) return trail;
+  const first = trail[0];
+  for (let keep = trail.length - 2; keep >= 1; keep--) {
+    const candidate = [first, '…', ...trail.slice(trail.length - keep)];
+    if (fits(candidate)) return candidate;
+  }
+  return [first, '…', trail[trail.length - 1]];
+}
+
 /** Whether A can use an entry: any folder; a file only when picking a file of the given types (any when none). */
 export function entryIsUsable(entry: PickerEntry, pick: PickerPick, extensions: string[] | undefined): boolean {
   if (entry.kind === 'folder') return true;
