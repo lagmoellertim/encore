@@ -239,26 +239,28 @@ jobs:
           label=${{ matrix.label }}
           out="target/$target/release"
           pnpm --filter encore-desktop exec tauri build --target "$target" --no-bundle
-          ls "$out"/*.dll || true
-          # Dawn, the WebGPU library ONNX Runtime loads for vocal splitting on the graphics card. ort
-          # puts it next to the binary; NSIS and MSI install resources into the install folder, so
-          # it lands next to encore.exe. Windows ARM has none (no WebGPU build of ONNX Runtime there).
-          DAWN="$out/webgpu_dawn.dll"
-          if [ "$label" = x64 ] && [ ! -f "$DAWN" ]; then
-            echo "::error::$DAWN is missing"; exit 1
+          # ONNX Runtime's libraries, which ort puts next to the binary: Dawn (webgpu_dawn.dll, the
+          # WebGPU library for vocal splitting on the graphics card) and DXC (dxcompiler.dll, which
+          # Dawn loads) on x64; DirectML.dll, which the binary imports, on ARM (no WebGPU build of
+          # ONNX Runtime there). NSIS and MSI install resources into the install folder, next to
+          # encore.exe. Resource paths are from src-tauri.
+          ORT_DLLS=$(cd "$out" && ls *.dll 2>/dev/null || true)
+          echo "ONNX Runtime libraries: $ORT_DLLS"
+          need=webgpu_dawn.dll; [ "$label" = arm64 ] && need=DirectML.dll
+          if [ ! -f "$out/$need" ]; then
+            echo "::error::$out/$need is missing"; exit 1
           fi
-          # Resource paths are from src-tauri.
-          DAWN="$DAWN" node -e '
+          ORT_DLLS="$ORT_DLLS" OUT="$out" node -e '
             const c = JSON.parse(process.env.TAURI_BUILD_CONFIG);
             const r = Object.fromEntries(c.bundle.resources.map((f) => [f, f]));
-            if (require("fs").existsSync(process.env.DAWN)) r["../../../" + process.env.DAWN] = "webgpu_dawn.dll";
+            for (const d of process.env.ORT_DLLS.split(/\s+/).filter(Boolean)) r[`../../../${process.env.OUT}/${d}`] = d;
             c.bundle.resources = r;
             require("fs").writeFileSync("apps/desktop/tauri-build.json", JSON.stringify(c));'
           cat apps/desktop/tauri-build.json
           pnpm --filter encore-desktop exec tauri bundle --target "$target" --bundles ${{ matrix.bundles }} --config tauri-build.json
-          if [ -f "$DAWN" ]; then
-            7z l "$out"/bundle/nsis/*.exe | grep -i webgpu_dawn.dll || { echo "::error::Dawn is not in the NSIS installer"; exit 1; }
-          fi
+          for d in $ORT_DLLS; do
+            7z l "$out"/bundle/nsis/*.exe | grep -i " $d\$" || { echo "::error::$d is not in the NSIS installer"; exit 1; }
+          done
           mv "$out"/bundle/nsis/*.exe "dist/encore-$VERSION-windows-$label-setup.exe"
           if [[ "${{ matrix.bundles }}" == *msi* ]]; then
             mv "$out"/bundle/msi/*.msi "dist/encore-$VERSION-windows-$label.msi"
@@ -269,7 +271,7 @@ jobs:
           cp "apps/desktop/src-tauri/binaries/LICENSE.ffmpeg.txt" portable/encore/LICENSE.ffmpeg.txt
           cp "apps/desktop/src-tauri/binaries/uv-$target.exe" portable/encore/uv.exe
           cp "apps/desktop/src-tauri/binaries/LICENSE.uv.txt" portable/encore/LICENSE.uv.txt
-          if [ -f "$DAWN" ]; then cp "$DAWN" portable/encore/webgpu_dawn.dll; fi
+          for d in $ORT_DLLS; do cp "$out/$d" "portable/encore/$d"; done
           (cd portable && 7z a "../dist/encore-$VERSION-windows-$label-portable.zip" encore)
       - uses: actions/upload-artifact@v7
         with:
