@@ -26,6 +26,11 @@ finish-args:
 modules:
   - name: encore
     buildsystem: simple
+    # Prebuilt release binaries: nothing to strip or split into a debug extension (and the
+    # host's eu-strip, which flatpak-builder runs on /app/lib, isn't installed on CI).
+    build-options:
+      strip: false
+      no-debuginfo: true
     build-commands:
       - install -Dm755 encore /app/bin/encore
       - install -Dm755 ffmpeg /app/bin/ffmpeg
