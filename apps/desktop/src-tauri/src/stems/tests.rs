@@ -1982,10 +1982,17 @@ fn playback_brings_back_a_paused_live_split() {
         service.prepare_live_playback(&sung_path),
         "playback must bring the paused live split back"
     );
+    // 3 s on a dev machine. On CI's shared runner the resume first waits for the interrupted song's
+    // 127 MB partial save, which takes about 2 s on its disk.
+    let ready_within = if std::env::var_os("CI").is_some() {
+        10
+    } else {
+        3
+    };
     assert!(
-        wait_until(Duration::from_secs(3), || service
+        wait_until(Duration::from_secs(ready_within), || service
             .live_ready_for_path(&sung_path)),
-        "the paused live split must be ready for playback within 3 s"
+        "the paused live split must be ready for playback within {ready_within} s"
     );
     assert!(
         !service.prepare_live_playback(&sung_path),
