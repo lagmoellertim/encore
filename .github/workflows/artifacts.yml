@@ -126,6 +126,10 @@ jobs:
           otool -L "$APP/Contents/MacOS/encore"
           otool -l "$APP/Contents/MacOS/encore" | grep -A2 LC_RPATH
           codesign --verify --deep --strict --verbose=2 "$APP"
+          # Start the app briefly: dyld refuses a Dawn it can't load (rpath, signature) at launch.
+          "$APP/Contents/MacOS/encore" > launch.log 2>&1 & PID=$!
+          sleep 10; kill "$PID" 2>/dev/null || true
+          if grep -q "Library not loaded" launch.log; then cat launch.log; echo "::error::the app can't load a library"; exit 1; fi
           packaging/macos/make-dmg.sh "$B/macos/Encore.app" "dist/encore-$VERSION-macos-${{ matrix.label }}.dmg"
           # The .app goes to the macos-universal job (tar keeps symlinks, modes and signatures).
           tar -czf encore-app.tar.gz -C "$B/macos" Encore.app

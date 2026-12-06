@@ -8,5 +8,9 @@
     <true/>
     <key>com.apple.security.network.server</key>
     <true/>
+    <!-- The app is signed ad hoc (no Team ID), so the hardened runtime's library validation would
+         refuse Dawn (Contents/Frameworks/libwebgpu_dawn.dylib), which the binary links. -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
 </dict>
 </plist>
