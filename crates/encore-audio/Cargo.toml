@@ -26,5 +26,11 @@ cute-dsp = "0.0.41"
 num-traits = "0.2"
 rustfft = "6.4"
 
+# Linux: cpal's PulseAudio host, which PipeWire (pipewire-pulse) serves too. It lists each real input
+# once, shares devices with other apps and works in the Flatpak; without a server cpal falls back to
+# ALSA (Platforms doc §2).
+[target.'cfg(target_os = "linux")'.dependencies]
+cpal = { version = "0.18", features = ["pulseaudio"] }
+
 [dev-dependencies]
 log = "0.4"

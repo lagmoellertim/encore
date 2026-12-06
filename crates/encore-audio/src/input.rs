@@ -729,6 +729,17 @@ pub struct AudioDeviceInfo {
     pub max_channels: u16,
 }
 
+/// The most channels one input device offers. Each channel becomes a free input with its own stream,
+/// and a device claiming dozens (virtual or conversion devices) would freeze the app opening them all.
+pub const MAX_INPUT_CHANNELS: u16 = 16;
+
+/// Whether an input device is one a singer can't use: a PulseAudio/PipeWire monitor (what an output
+/// plays) or ALSA's `null` device (silence).
+fn is_unusable_input(id: &cpal::DeviceId) -> bool {
+    let raw = id.id();
+    raw.ends_with(".monitor") || id.to_string() == "alsa:null"
+}
+
 pub fn list_input_devices() -> Result<Vec<AudioDeviceInfo>, anyhow::Error> {
     struct RawDevice {
         id: String,
@@ -760,6 +771,7 @@ pub fn list_input_devices() -> Result<Vec<AudioDeviceInfo>, anyhow::Error> {
     if let Ok(input_devs) = host.input_devices() {
         for device in input_devs {
             let id = match device.id() {
+                Ok(id) if is_unusable_input(&id) => continue,
                 Ok(id) => id.to_string(),
                 Err(e) => {
                     tracing::warn!("Skipping audio input device with error reading ID: {}", e);
@@ -777,16 +789,28 @@ pub fn list_input_devices() -> Result<Vec<AudioDeviceInfo>, anyhow::Error> {
                 .map(|d| d.name().to_string())
                 .unwrap_or_else(|_| device.to_string());
 
+            // The device's own channel count, from its default config: what a stream opens with. The
+            // supported ranges can't be trusted for this (PulseAudio offers 1-31 for every source, ALSA's
+            // plug devices dozens), so they're only a fallback.
             let max_channels = device
-                .supported_input_configs()
+                .default_input_config()
+                .map(|c| c.channels())
                 .ok()
-                .and_then(|configs| configs.map(|c| c.channels()).max())
-                .unwrap_or_else(|| {
+                .or_else(|| {
                     device
-                        .default_input_config()
-                        .map(|c| c.channels())
-                        .unwrap_or(1)
-                });
+                        .supported_input_configs()
+                        .ok()
+                        .and_then(|configs| configs.map(|c| c.channels()).max())
+                })
+                .unwrap_or(1);
+            if max_channels > MAX_INPUT_CHANNELS {
+                tracing::info!(
+                    device = %id,
+                    channels = max_channels,
+                    "input device offers more channels than Encore lists; the first {MAX_INPUT_CHANNELS} are used"
+                );
+            }
+            let max_channels = max_channels.clamp(1, MAX_INPUT_CHANNELS);
 
             let is_default = default_device_id.as_deref() == Some(&id);
 
