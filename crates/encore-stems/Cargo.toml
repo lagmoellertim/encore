@@ -26,12 +26,15 @@ toml = "0.8"
 thiserror = { workspace = true }
 tracing = { workspace = true }
 
-[target.'cfg(target_os = "macos")'.dependencies]
+# WebGPU (Dawn) only where ort has a prebuilt ONNX Runtime with it (macOS ARM, Windows x64, Linux
+# x64). Linux ARM and Windows ARM split on the processor. Keep in step with the `webgpu` cfg in build.rs.
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
 ort = { version = "=2.0.0-rc.15", default-features = true, features = ["coreml", "webgpu"] }
 
-# WebGPU (Dawn) only where ort has a prebuilt ONNX Runtime with it: not on Linux ARM, which splits
-# on the processor. Keep in step with the `webgpu` cfg in build.rs.
-[target.'cfg(any(target_os = "windows", all(target_os = "linux", target_arch = "x86_64")))'.dependencies]
+[target.'cfg(all(target_os = "macos", not(target_arch = "aarch64")))'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = true, features = ["coreml"] }
+
+[target.'cfg(all(any(target_os = "windows", target_os = "linux"), target_arch = "x86_64"))'.dependencies]
 ort = { version = "=2.0.0-rc.15", default-features = true, features = ["webgpu"] }
 
 [dev-dependencies]

@@ -2,6 +2,8 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path");
         println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/..");
+        // Dawn (libwebgpu_dawn.dylib) is in Encore.app/Contents/Frameworks.
+        println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../Frameworks");
 
         if let Ok(output) = std::process::Command::new("clang")
             .arg("--print-resource-dir")

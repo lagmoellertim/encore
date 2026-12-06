@@ -98,10 +98,31 @@ jobs:
       - name: Build app and DMG
         run: |
           pip3 install --break-system-packages dmgbuild || pip3 install dmgbuild
-          echo "$TAURI_BUILD_CONFIG" > apps/desktop/tauri-build.json
           mkdir -p dist
-          pnpm --filter encore-desktop exec tauri build --target ${{ matrix.target }} --bundles app --config tauri-build.json
-          B=target/${{ matrix.target }}/release/bundle
+          T=${{ matrix.target }}
+          pnpm --filter encore-desktop exec tauri build --target "$T" --no-bundle
+          # Dawn, the WebGPU library ONNX Runtime loads for vocal splitting on the graphics card. ort
+          # links it next to the binary; the .app carries it in Contents/Frameworks, on the binary's
+          # rpath. Intel Macs have none (no WebGPU build of ONNX Runtime there).
+          DAWN="target/$T/release/libwebgpu_dawn.dylib"
+          if [ "${{ matrix.label }}" = arm64 ] && [ ! -f "$DAWN" ]; then
+            echo "::error::$DAWN is missing"; exit 1
+          fi
+          # Frameworks paths are from src-tauri.
+          DAWN="$DAWN" node -e '
+            const c = JSON.parse(process.env.TAURI_BUILD_CONFIG);
+            if (require("fs").existsSync(process.env.DAWN)) c.bundle.macOS = { frameworks: ["../../../" + process.env.DAWN] };
+            require("fs").writeFileSync("apps/desktop/tauri-build.json", JSON.stringify(c));'
+          cat apps/desktop/tauri-build.json
+          pnpm --filter encore-desktop exec tauri bundle --target "$T" --bundles app --config tauri-build.json
+          B=target/$T/release/bundle
+          APP="$B/macos/Encore.app"
+          if [ -f "$DAWN" ]; then
+            test -f "$APP/Contents/Frameworks/libwebgpu_dawn.dylib" || { echo "::error::Dawn is not in the .app"; exit 1; }
+          fi
+          otool -L "$APP/Contents/MacOS/encore"
+          otool -l "$APP/Contents/MacOS/encore" | grep -A2 LC_RPATH
+          codesign --verify --deep --strict --verbose=2 "$APP"
           packaging/macos/make-dmg.sh "$B/macos/Encore.app" "dist/encore-$VERSION-macos-${{ matrix.label }}.dmg"
           # The .app goes to the macos-universal job (tar keeps symlinks, modes and signatures).
           tar -czf encore-app.tar.gz -C "$B/macos" Encore.app
@@ -203,12 +224,31 @@ jobs:
           curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/$UV_VERSION/LICENSE-MIT" -o "$BIN/LICENSE.uv.txt"
       - name: Build Windows Packages
         run: |
-          echo "$TAURI_BUILD_CONFIG" > apps/desktop/tauri-build.json
           mkdir -p dist
           target=${{ matrix.target }}
           label=${{ matrix.label }}
-          pnpm --filter encore-desktop exec tauri build --target "$target" --bundles ${{ matrix.bundles }} --config tauri-build.json
           out="target/$target/release"
+          pnpm --filter encore-desktop exec tauri build --target "$target" --no-bundle
+          ls "$out"/*.dll || true
+          # Dawn, the WebGPU library ONNX Runtime loads for vocal splitting on the graphics card. ort
+          # puts it next to the binary; NSIS and MSI install resources into the install folder, so
+          # it lands next to encore.exe. Windows ARM has none (no WebGPU build of ONNX Runtime there).
+          DAWN="$out/webgpu_dawn.dll"
+          if [ "$label" = x64 ] && [ ! -f "$DAWN" ]; then
+            echo "::error::$DAWN is missing"; exit 1
+          fi
+          # Resource paths are from src-tauri.
+          DAWN="$DAWN" node -e '
+            const c = JSON.parse(process.env.TAURI_BUILD_CONFIG);
+            const r = Object.fromEntries(c.bundle.resources.map((f) => [f, f]));
+            if (require("fs").existsSync(process.env.DAWN)) r["../../../" + process.env.DAWN] = "webgpu_dawn.dll";
+            c.bundle.resources = r;
+            require("fs").writeFileSync("apps/desktop/tauri-build.json", JSON.stringify(c));'
+          cat apps/desktop/tauri-build.json
+          pnpm --filter encore-desktop exec tauri bundle --target "$target" --bundles ${{ matrix.bundles }} --config tauri-build.json
+          if [ -f "$DAWN" ]; then
+            7z l "$out"/bundle/nsis/*.exe | grep -i webgpu_dawn.dll || { echo "::error::Dawn is not in the NSIS installer"; exit 1; }
+          fi
           mv "$out"/bundle/nsis/*.exe "dist/encore-$VERSION-windows-$label-setup.exe"
           if [[ "${{ matrix.bundles }}" == *msi* ]]; then
             mv "$out"/bundle/msi/*.msi "dist/encore-$VERSION-windows-$label.msi"
@@ -219,6 +259,7 @@ jobs:
           cp "apps/desktop/src-tauri/binaries/LICENSE.ffmpeg.txt" portable/encore/LICENSE.ffmpeg.txt
           cp "apps/desktop/src-tauri/binaries/uv-$target.exe" portable/encore/uv.exe
           cp "apps/desktop/src-tauri/binaries/LICENSE.uv.txt" portable/encore/LICENSE.uv.txt
+          if [ -f "$DAWN" ]; then cp "$DAWN" portable/encore/webgpu_dawn.dll; fi
           (cd portable && 7z a "../dist/encore-$VERSION-windows-$label-portable.zip" encore)
       - uses: actions/upload-artifact@v7
         with:
