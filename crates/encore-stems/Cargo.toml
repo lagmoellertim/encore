@@ -12,7 +12,7 @@ default = []
 fake-model = []
 
 [dependencies]
-ort = { version = "=2.0.0-rc.15", default-features = true, features = ["webgpu"] }
+ort = { version = "=2.0.0-rc.15", default-features = true }
 symphonia = { version = "0.5.4", features = ["mp3", "wav", "ogg", "flac", "pcm", "isomp4", "aac"] }
 vorbis_rs = "0.5.6"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
@@ -28,6 +28,11 @@ tracing = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 ort = { version = "=2.0.0-rc.15", default-features = true, features = ["coreml", "webgpu"] }
+
+# WebGPU (Dawn) only where ort has a prebuilt ONNX Runtime with it: not on Linux ARM, which splits
+# on the processor. Keep in step with the `webgpu` cfg in build.rs.
+[target.'cfg(any(target_os = "windows", all(target_os = "linux", target_arch = "x86_64")))'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = true, features = ["webgpu"] }
 
 [dev-dependencies]
 encore-audio = { path = "../encore-audio" }

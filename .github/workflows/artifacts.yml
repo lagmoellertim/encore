@@ -291,6 +291,12 @@ jobs:
         run: |
           echo "$TAURI_BUILD_CONFIG" > apps/desktop/tauri-build.json
           pnpm --filter encore-desktop exec tauri build --no-bundle
+          # Dawn, the WebGPU library ONNX Runtime loads for vocal splitting on the graphics card. ort
+          # copies it next to the binary; Linux ARM has none (no WebGPU build of ONNX Runtime there).
+          DAWN=target/release/libwebgpu_dawn.so
+          if [ "${{ matrix.arch }}" = x86_64 ] && [ ! -f "$DAWN" ]; then
+            echo "::error::$DAWN is missing"; exit 1
+          fi
           # The AppImage carries ffmpeg and uv as sidecars. deb and rpm get ffmpeg (and rpm uv)
           # as package dependencies (tauri.conf.json), which the app finds on PATH.
           # Quiet by default; if bundling fails, rerun with --verbose to show linuxdeploy's own output.
@@ -302,18 +308,28 @@ jobs:
               exit 1
             fi
           }
-          bundle --bundles appimage --config tauri-build.json
+          # linuxdeploy copies every library the binary links into the AppImage; it finds Dawn here.
+          LD_LIBRARY_PATH="$PWD/target/release" bundle --bundles appimage --config tauri-build.json
           # The .deb still carries uv: Debian 13 and Ubuntu 24.04 have no uv package. It goes in
           # /usr/lib/encore, where the app looks too (Platforms doc §3.2.1), not /usr/bin, which
           # a distro's own uv package owns.
+          # Dawn goes in /usr/lib/encore too, which the binary's rpath names. Paths are from src-tauri.
+          DAWN_FILE=""
+          if [ -f "$DAWN" ]; then DAWN_FILE='"/usr/lib/encore/libwebgpu_dawn.so": "../../../target/release/libwebgpu_dawn.so",'; fi
           cat > apps/desktop/tauri-deb.json << EOF
           {"bundle": {"linux": {"deb": {"files": {
+            $DAWN_FILE
             "/usr/lib/encore/uv": "binaries/uv-${{ matrix.target }}",
             "/usr/share/doc/encore/LICENSE.uv.txt": "binaries/LICENSE.uv.txt"
           }}}}}
           EOF
           bundle --bundles deb --config tauri-deb.json
-          bundle --bundles rpm
+          cat > apps/desktop/tauri-rpm.json << EOF
+          {"bundle": {"linux": {"rpm": {"files": {
+            ${DAWN_FILE%,}
+          }}}}}
+          EOF
+          bundle --bundles rpm --config tauri-rpm.json
           mkdir -p dist
           B=target/release/bundle
           mv "$B"/appimage/*.AppImage "dist/encore-$VERSION-linux-${{ matrix.arch }}.AppImage"
@@ -329,6 +345,10 @@ jobs:
           install -m644 apps/desktop/src-tauri/binaries/LICENSE.ffmpeg.txt "$STAGE/LICENSE.ffmpeg.txt"
           install -m755 apps/desktop/src-tauri/binaries/uv-${{ matrix.target }} "$STAGE/uv"
           install -m644 apps/desktop/src-tauri/binaries/LICENSE.uv.txt "$STAGE/LICENSE.uv.txt"
+          # Next to the binary, where its rpath ($ORIGIN) finds it. None on ARM.
+          if [ -f target/release/libwebgpu_dawn.so ]; then
+            install -m755 target/release/libwebgpu_dawn.so "$STAGE/libwebgpu_dawn.so"
+          fi
           cp packaging/flatpak/de.lagmoellertim.encore.desktop "$STAGE/de.lagmoellertim.encore.desktop"
           cp "$ICONS/icon.png" "$STAGE/icon.png"
           cp "$ICONS/icon.svg" "$STAGE/icon.svg"
@@ -342,6 +362,8 @@ jobs:
           Notes:
             - FFmpeg is bundled next to the executable and is detected automatically.
             - uv (for plugins written in Python) is bundled next to the executable too.
+            - libwebgpu_dawn.so (x86_64) lets vocal splitting use the graphics card; keep it
+              next to the executable.
             - Required system libraries: WebKitGTK 4.1 (libwebkit2gtk-4.1) and ALSA (libasound2).
             - To add Encore to your app menu, copy de.lagmoellertim.encore.desktop to
               ~/.local/share/applications/ (set Exec= to the full path of ./encore)
@@ -397,6 +419,11 @@ jobs:
           install -m644 "$RUNNER_TEMP/encore/LICENSE.ffmpeg.txt" "$F/LICENSE.ffmpeg.txt"
           install -m755 "$RUNNER_TEMP/encore/uv" "$F/uv"
           install -m644 "$RUNNER_TEMP/encore/LICENSE.uv.txt" "$F/LICENSE.uv.txt"
+          # Dawn for WebGPU, when the tarball has it (x86_64); the manifest installs lib/ into /app/lib.
+          mkdir -p "$F/lib"
+          if [ -f "$RUNNER_TEMP/encore/libwebgpu_dawn.so" ]; then
+            install -m755 "$RUNNER_TEMP/encore/libwebgpu_dawn.so" "$F/lib/libwebgpu_dawn.so"
+          fi
           cp "$ICONS/128x128.png" "$F/icon_128.png"
           cp "$ICONS/icon.png" "$F/icon_512.png"
           cp "$ICONS/icon.svg" "$F/icon.svg"

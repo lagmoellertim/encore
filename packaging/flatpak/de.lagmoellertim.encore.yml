@@ -32,6 +32,9 @@ modules:
       - install -Dm644 LICENSE.ffmpeg.txt /app/bin/LICENSE.ffmpeg.txt
       - install -Dm755 uv /app/bin/uv
       - install -Dm644 LICENSE.uv.txt /app/bin/LICENSE.uv.txt
+      # Dawn (libwebgpu_dawn.so), the WebGPU library vocal splitting uses for the graphics card;
+      # /app/lib is on the library path. lib/ is empty where there is none (ARM).
+      - mkdir -p /app/lib && find lib -name '*.so' -exec install -m755 {} /app/lib/ \;
       - install -Dm644 de.lagmoellertim.encore.desktop /app/share/applications/de.lagmoellertim.encore.desktop
       - install -Dm644 de.lagmoellertim.encore.metainfo.xml /app/share/metainfo/de.lagmoellertim.encore.metainfo.xml
       - install -Dm644 icon_128.png /app/share/icons/hicolor/128x128/apps/de.lagmoellertim.encore.png
@@ -48,6 +51,9 @@ modules:
         path: uv
       - type: file
         path: LICENSE.uv.txt
+      - type: dir
+        path: lib
+        dest: lib
       - type: file
         path: de.lagmoellertim.encore.desktop
       - type: file

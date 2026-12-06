@@ -48,6 +48,7 @@ pnpm-debug.log*
 packaging/flatpak/encore
 packaging/flatpak/ffmpeg
 packaging/flatpak/uv
+packaging/flatpak/lib/
 packaging/flatpak/LICENSE.*.txt
 packaging/flatpak/icon_*.png
 packaging/flatpak/icon.svg

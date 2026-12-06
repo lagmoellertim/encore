@@ -27,6 +27,10 @@ package() {
     # Install the main binary into /usr/lib/encore. The tarball's ffmpeg and uv stay
     # out: the packaged ones (depends) are used instead.
     install -Dm755 encore "${pkgdir}/usr/lib/encore/encore"
+    # Dawn, for vocal splitting on the graphics card (x86_64 only), next to the binary.
+    if [ -f libwebgpu_dawn.so ]; then
+        install -Dm755 libwebgpu_dawn.so "${pkgdir}/usr/lib/encore/libwebgpu_dawn.so"
+    fi
 
     # Symlink launcher to /usr/bin/encore
     install -d "${pkgdir}/usr/bin"

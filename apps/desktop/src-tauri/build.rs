@@ -19,7 +19,9 @@ fn main() {
             }
         }
     } else if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
-        println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN:$ORIGIN/..");
+        // Dawn (libwebgpu_dawn.so) sits next to the binary (tarball, Arch, target/<profile>), or in
+        // /usr/lib/encore when the binary is /usr/bin/encore (deb, rpm).
+        println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN:$ORIGIN/..:$ORIGIN/../lib/encore");
     }
 
     // When cargo uses a shared build-dir (.cargo/config.toml), copy any dylibs (like Dawn for WebGPU)

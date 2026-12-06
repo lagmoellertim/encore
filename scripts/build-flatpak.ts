@@ -66,6 +66,15 @@ function main() {
   fs.copyFileSync(uvBin, path.join(packagingDir, 'uv'));
   fs.chmodSync(path.join(packagingDir, 'uv'), 0o755);
 
+  // Dawn for WebGPU (vocal splitting on the graphics card), when the build has it (x86_64).
+  const libDir = path.join(packagingDir, 'lib');
+  fs.mkdirSync(libDir, { recursive: true });
+  const dawn = path.join(rootDir, 'target', 'release', 'libwebgpu_dawn.so');
+  if (fs.existsSync(dawn)) {
+    fs.copyFileSync(dawn, path.join(libDir, 'libwebgpu_dawn.so'));
+    fs.chmodSync(path.join(libDir, 'libwebgpu_dawn.so'), 0o755);
+  }
+
   // The manifest installs each tool's license; CI copies the real ones. A local build
   // without them gets a pointer to the upstream license instead.
   const licenses: Record<string, string> = {
