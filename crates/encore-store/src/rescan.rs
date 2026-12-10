@@ -230,6 +230,7 @@ pub fn execute_rescan<F>(
 where
     F: FnMut(&str) -> Result<ParsedSongData, String>,
 {
+    let _one_at_a_time = store.rescan_guard();
     let mut result = RescanResult::default();
 
     // 1. Load all existing songs from store
@@ -1133,5 +1134,36 @@ mod tests {
             song_updated.cover_path,
             Some("/music/cover2.png".to_string())
         );
+    }
+
+    /// Two rescans at once (the startup scan and Rescan in Settings) used to both find the same file
+    /// new and both add it: every new song was in the library twice.
+    #[test]
+    fn test_rescans_at_once_add_each_new_song_once() {
+        let store = Store::open_in_memory().unwrap();
+        let scanned: Vec<ScannedFileInfo> = (0..20)
+            .map(|i| ScannedFileInfo {
+                path: format!("/f/{i}/s.txt"),
+                folder: format!("/f/{i}"),
+                mtime: 500,
+            })
+            .collect();
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            for _ in 0..2 {
+                scope.spawn(|| {
+                    barrier.wait();
+                    execute_rescan(&store, &scanned, 1000, |path| {
+                        // Parsing takes time, so the two scans overlap.
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                        let mut p = dummy_parsed(path, "A", path);
+                        p.audio_path = format!("{path}.mp3");
+                        Ok(p)
+                    })
+                    .unwrap();
+                });
+            }
+        });
+        assert_eq!(store.get_all_songs().unwrap().len(), scanned.len());
     }
 }

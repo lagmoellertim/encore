@@ -25,6 +25,8 @@ enum StoreCommand {
 struct StoreInner {
     sender: SyncSender<StoreCommand>,
     join_handle: Mutex<Option<thread::JoinHandle<()>>>,
+    /// Held for a whole rescan (see [`Store::rescan_guard`]).
+    rescan_lock: Mutex<()>,
 }
 
 impl Drop for StoreInner {
@@ -124,8 +126,20 @@ impl Store {
             inner: Arc::new(StoreInner {
                 sender: cmd_tx,
                 join_handle: Mutex::new(Some(handle)),
+                rescan_lock: Mutex::new(()),
             }),
         })
+    }
+
+    /// One rescan at a time. A rescan reads the songs, plans the changes and applies them: two at
+    /// once (the startup scan and Rescan in Settings, or a delivered download) both find the same file
+    /// new and both add it. A rescan that ran before is not undone by a panic, so a poisoned lock is
+    /// taken anyway.
+    pub(crate) fn rescan_guard(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.inner
+            .rescan_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Run a closure on the dedicated SQLite connection thread.

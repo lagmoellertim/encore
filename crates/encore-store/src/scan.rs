@@ -2,7 +2,18 @@ use crate::{ParsedSongData, ScannedFileInfo};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-/// Recursively collect all `.txt` files in a folder into `ScannedFileInfo` items.
+/// macOS metadata, not song files: the `._name` AppleDouble files a Mac writes next to every file it
+/// copies to a drive without its file system (exFAT, FAT, network shares), and the `__MACOSX` folder
+/// of a zip made on a Mac. Read as songs, a `._song.txt` is a broken song and a `._song.mp3` could be
+/// taken for its audio.
+pub fn is_mac_metadata(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|s| s.to_str())
+        .is_some_and(|name| name.starts_with("._") || name == "__MACOSX")
+}
+
+/// Recursively collect all `.txt` files in a folder into `ScannedFileInfo` items (skipping macOS
+/// metadata, see [`is_mac_metadata`]).
 pub fn collect_scanned_files(dir: &Path) -> Vec<ScannedFileInfo> {
     let mut files = Vec::new();
     collect_scanned_files_inner(dir, dir, &mut files);
@@ -13,6 +24,9 @@ fn collect_scanned_files_inner(root: &Path, dir: &Path, out: &mut Vec<ScannedFil
     if let Ok(entries) = std::fs::read_dir(dir) {
         for entry in entries.flatten() {
             let p = entry.path();
+            if is_mac_metadata(&p) {
+                continue;
+            }
             if p.is_dir() {
                 collect_scanned_files_inner(root, &p, out);
             } else if p.extension().and_then(|s| s.to_str()) == Some("txt") {
@@ -43,7 +57,10 @@ impl FolderEntries {
         let mut entries = Vec::new();
         if let Ok(rd) = std::fs::read_dir(dir) {
             for e in rd.flatten() {
-                entries.push(e.path());
+                let p = e.path();
+                if !is_mac_metadata(&p) {
+                    entries.push(p);
+                }
             }
         }
         Self { entries }
@@ -395,5 +412,27 @@ mod tests {
 
         // Cleanup
         let _ = std::fs::remove_dir_all(temp_dir);
+    }
+
+    /// A Mac copies `._name` files next to every file on drives without its file system, and zips
+    /// carry a `__MACOSX` folder: neither is a song, nor a song's audio.
+    #[test]
+    fn test_mac_metadata_is_not_scanned() {
+        let root = tempfile::tempdir().unwrap();
+        let song = root.path().join("Artist - Title");
+        std::fs::create_dir_all(song.join("__MACOSX")).unwrap();
+        std::fs::write(song.join("Artist - Title.txt"), b"#TITLE:Title").unwrap();
+        std::fs::write(song.join("._Artist - Title.txt"), b"\0\x05\x16\x07").unwrap();
+        std::fs::write(song.join("._Artist - Title.mp3"), b"\0\x05\x16\x07").unwrap();
+        std::fs::write(song.join("__MACOSX").join("x.txt"), b"#TITLE:x").unwrap();
+
+        let scanned = collect_scanned_files(root.path());
+        assert_eq!(scanned.len(), 1, "{scanned:?}");
+        assert!(scanned[0].path.ends_with("Artist - Title.txt"));
+        assert!(!scanned[0].path.contains("._"));
+
+        // The audio fallback (any audio file in the folder) doesn't take the `._` file.
+        let entries = FolderEntries::read(&song);
+        assert_eq!(entries.resolve_full_audio_file(&song, None), None);
     }
 }
