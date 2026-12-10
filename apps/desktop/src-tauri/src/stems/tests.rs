@@ -1806,6 +1806,68 @@ fn resume_and_check(
     );
 }
 
+/// On battery with Pause on battery, the song opened on Get Ready still splits: it is about to be
+/// sung. Every other split waits for the cable, and once Sing ends the pause applies again.
+#[test]
+fn battery_pause_lets_the_get_ready_song_split() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    let power = Arc::new(MockPowerMonitor::laptop(true));
+    create_long_song(temp.path(), &store, "picked", 20_000);
+    create_long_song(temp.path(), &store, "other", 180_000);
+    enable_fake_model(&store, StemsMode::PickedAndNew, true);
+
+    let service = StemsService::new(
+        store.clone(),
+        models,
+        temp.path().join("cache"),
+        Arc::clone(&power) as Arc<dyn PowerMonitor>,
+    );
+    service.enqueue_new_song("other");
+    assert_eq!(service.status().paused, Some(PausedReason::Battery));
+
+    assert!(matches!(
+        service.hold("picked"),
+        SongStemsState::Waiting { .. }
+    ));
+    assert!(
+        wait_until(Duration::from_secs(30), || store
+            .get_song("picked")
+            .unwrap()
+            .unwrap()
+            .stems_by
+            .is_some()),
+        "the Get Ready song must split on battery"
+    );
+    // The rest waits for the cable.
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(service.status().paused, Some(PausedReason::Battery));
+    assert!(store.get_song("other").unwrap().unwrap().stems_by.is_none());
+    assert!(service.status().current.is_none());
+
+    // Sung and left: a split of that song no longer runs on battery.
+    service.hold("other");
+    assert!(
+        wait_until(Duration::from_secs(20), || service
+            .status()
+            .current
+            .is_some_and(|c| c.song_id == "other")),
+        "the next Get Ready song splits on battery too"
+    );
+    service.set_sing_on_screen(true, Some("other".to_string()));
+    service.set_sing_on_screen(false, None);
+    assert!(
+        wait_until(Duration::from_secs(20), || service
+            .status()
+            .current
+            .is_none()),
+        "after Sing, the battery pause stops the split"
+    );
+    assert_eq!(service.status().paused, Some(PausedReason::Battery));
+    service.shutdown();
+}
+
 #[test]
 fn battery_pause_resumes_the_split_from_the_covered_part() {
     let temp = tempfile::tempdir().unwrap();

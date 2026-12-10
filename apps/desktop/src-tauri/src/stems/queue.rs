@@ -323,6 +323,9 @@ struct QueueState {
     active: Option<ActiveJob>,
     sing_on_screen: bool,
     singing_song_id: Option<String>,
+    /// The song last opened on Get Ready: the battery pause lets it split (see
+    /// [`StemsServiceInner::battery_exempt_next`]), since it is about to be sung.
+    battery_exempt: Option<String>,
     power: PowerStatus,
     last_power_poll: Instant,
     removing_generated: bool,
@@ -404,6 +407,7 @@ impl StemsService {
                 active: None,
                 sing_on_screen: false,
                 singing_song_id: None,
+                battery_exempt: None,
                 power: initial_power,
                 last_power_poll: Instant::now(),
                 removing_generated: false,
@@ -575,6 +579,7 @@ impl StemsService {
         {
             let mut st = self.inner.state.lock();
             st.failed_songs.remove(song_id);
+            st.battery_exempt = Some(song_id.to_string());
 
             let already_active = st.active.as_ref().is_some_and(|a| a.song_id == song_id);
             // This very song already splits in the background (it was new, or queued from the store):
@@ -678,6 +683,15 @@ impl StemsService {
             let mut st = self.inner.state.lock();
             st.sing_on_screen = on_screen;
             st.singing_song_id = if on_screen { song_id } else { None };
+            if !on_screen {
+                // Sung: the battery pause applies to the song's split again.
+                st.battery_exempt = None;
+                if st.power.on_battery && settings.stems_pause_on_battery {
+                    if let Some(ref active) = st.active {
+                        active.cancel.store(true, Ordering::Relaxed);
+                    }
+                }
+            }
             if on_screen && !settings.stems_live {
                 if let Some(ref active) = st.active {
                     active.cancel.store(true, Ordering::Relaxed);
@@ -806,7 +820,10 @@ impl StemsService {
             st.last_power_poll = Instant::now();
             if sampled.on_battery && settings.stems_pause_on_battery {
                 if let Some(ref active) = st.active {
-                    active.cancel.store(true, Ordering::Relaxed);
+                    // The song about to be sung keeps splitting.
+                    if !is_battery_exempt(&st, &active.song_id) {
+                        active.cancel.store(true, Ordering::Relaxed);
+                    }
                 }
             }
             self.inner.wake.notify_all();
@@ -1132,10 +1149,42 @@ impl StemsServiceInner {
         if st.sing_on_screen && !settings.stems_live {
             return Some(PausedReason::Singing);
         }
-        if st.power.on_battery && settings.stems_pause_on_battery {
+        if st.power.on_battery
+            && settings.stems_pause_on_battery
+            && !self.battery_exempt_next(settings, st)
+        {
             return Some(PausedReason::Battery);
         }
         None
+    }
+
+    /// True while the split of a song the battery pause lets through runs, or is the job the worker
+    /// takes next (the order of [`pick_next_job`]): the song sung with Split while singing, or the
+    /// song last opened on Get Ready. Every other split waits for the power cable.
+    fn battery_exempt_next(&self, settings: &Settings, st: &QueueState) -> bool {
+        if let Some(active) = &st.active {
+            return is_battery_exempt(st, &active.song_id);
+        }
+        let splittable = |id: &str| {
+            !st.failed_songs.contains(id)
+                && self.store.get_song(id).ok().flatten().is_some_and(|s| {
+                    is_active_song(&s)
+                        && !s.has_vocals_stem
+                        && s.stems_by.is_none()
+                        && !s.stems_skipped
+                })
+        };
+        if st.sing_on_screen && settings.stems_live {
+            if let Some(sung) = st.singing_song_id.as_deref() {
+                let held = st.held_queue.iter().any(|e| e.song_id == sung);
+                if (settings.stems_mode != StemsMode::Off || held) && splittable(sung) {
+                    return true;
+                }
+            }
+        }
+        st.held_queue
+            .front()
+            .is_some_and(|e| is_battery_exempt(st, &e.song_id) && splittable(&e.song_id))
     }
 
     /// True for a Get Songs song added since vocal splitting was set up (`PickedAndNew`).
@@ -2202,6 +2251,12 @@ fn pick_next_job(
     None
 }
 
+/// A song the battery pause lets split: the one on Sing, or the one last opened on Get Ready.
+fn is_battery_exempt(st: &QueueState, song_id: &str) -> bool {
+    (st.sing_on_screen && st.singing_song_id.as_deref() == Some(song_id))
+        || st.battery_exempt.as_deref() == Some(song_id)
+}
+
 fn requeue_cancelled_job(
     st: &mut QueueState,
     song_id: String,
@@ -2814,7 +2869,8 @@ fn report_split_progress(
             let sampled = inner.power_monitor.sample();
             st.power = sampled;
             st.last_power_poll = Instant::now();
-            if sampled.on_battery && pause_on_battery {
+            // The song about to be sung keeps splitting.
+            if sampled.on_battery && pause_on_battery && !is_battery_exempt(&st, song_id) {
                 should_cancel_battery = true;
             }
         }
