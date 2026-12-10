@@ -669,3 +669,85 @@ command = "bin/echo"
         assert!(!p.can_turn_on);
     }
 }
+
+/// A plugin shows "Starting" while it starts, stays on (so it can be turned off), and turning it off
+/// cancels the start at once.
+#[tokio::test]
+async fn test_slow_start_shows_starting_and_turning_off_cancels_it() {
+    let temp = tempdir().unwrap();
+    let host = host_in(temp.path());
+    let manifest = r#"
+api = 1
+
+[plugin]
+id = "test-slow"
+name = "Test Slow"
+version = "1.0.0"
+
+[run.default]
+command = "bin/echo"
+
+[[options]]
+key = "simulate_init_timeout"
+type = "checkbox"
+label = "Answer initialize after 5 s"
+default = true
+"#;
+    // Named with the platform's suffix: Windows looks for `bin/echo.exe`.
+    let echo_bin_bytes = fs::read(echo_plugin_path()).expect("read echo binary");
+    let zip = temp.path().join("slow.zip");
+    let bin_name = format!("bin/echo{}", std::env::consts::EXE_SUFFIX);
+    create_test_zip(
+        &zip,
+        &[
+            ("plugin.toml", manifest.as_bytes()),
+            (bin_name.as_str(), &echo_bin_bytes),
+        ],
+    );
+    host.install_zip(&zip).await.expect("install_zip");
+    host.set_enabled("test-slow", true)
+        .await
+        .expect("set_enabled");
+
+    // The first request starts it; the plugin takes 5 s to answer initialize.
+    let requester = host.clone();
+    let request = tokio::spawn(async move {
+        requester
+            .request("test-slow", "echo", json!({}), None)
+            .await
+    });
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    let starting = loop {
+        let p = info(&host, "test-slow");
+        if p.readiness.as_ref().and_then(|r| r.message.as_deref()) == Some("Starting") {
+            break p;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "never showed Starting: {p:?}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    };
+    assert_eq!(starting.state, PluginStatus::Ready, "on while it starts");
+    assert!(starting.can_turn_on);
+    assert!(!starting.readiness.unwrap().ready);
+
+    let off_at = std::time::Instant::now();
+    host.set_enabled("test-slow", false)
+        .await
+        .expect("turn off");
+    let result = tokio::time::timeout(std::time::Duration::from_secs(3), request)
+        .await
+        .expect("the request ends when the start is cancelled")
+        .unwrap();
+    assert!(result.is_err(), "the cancelled start fails its request");
+    assert!(off_at.elapsed() < std::time::Duration::from_secs(3));
+
+    let off = info(&host, "test-slow");
+    assert_eq!(off.state, PluginStatus::Off);
+    assert_eq!(off.readiness, None);
+    let log = fs::read_to_string(temp.path().join("logs/plugins/test-slow.log")).unwrap();
+    assert!(log.contains("start cancelled"), "logged: {log}");
+    host.stop_all().await;
+}

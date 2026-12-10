@@ -3,7 +3,9 @@
 //! Implements the plugin process model:
 //! - Spawns on first request
 //! - Sends `initialize` with api 1, app info, platform, directories, options
-//! - Validates api response (stops & sets Unavailable if mismatch, or if timeout)
+//! - Shows readiness "Starting" until `initialize` is answered; stop() cancels a start in progress
+//! - Validates api response (stops & sets Unavailable if mismatch; a start that fails or times out
+//!   sets Error, so turning the plugin on again retries it), logging why to the plugin's log
 //! - Dispatches concurrent JSON-RPC requests via RequestMatcher
 //! - Handles caller & default timeouts without killing child
 //! - Handles crashes (fails in-flight, restarts on next request, sets error after 3 in 5 min)
@@ -83,7 +85,9 @@ pub struct ProcessTimeouts {
 impl Default for ProcessTimeouts {
     fn default() -> Self {
         Self {
-            init_timeout: Duration::from_secs(10),
+            // Only a backstop for a plugin that never answers: a first start can take long (a Python plugin
+            // compiles its packages, antivirus scans them), and the user can cancel it by turning it off.
+            init_timeout: Duration::from_secs(300),
             default_request_timeout: Duration::from_secs(30),
             idle_timeout: Duration::from_secs(600), // 10 minutes
             shutdown_grace_period: Duration::from_secs(2),
@@ -254,6 +258,25 @@ struct Inner {
     crash_history: Vec<Instant>,
     active: Option<Arc<ActiveHandle>>,
     passwords: Vec<String>,
+    /// Set while a started process waits for its `initialize` answer; stop() wakes it to cancel the start.
+    start_cancel: Option<Arc<tokio::sync::Notify>>,
+}
+
+/// Tells whoever listens to `config.state_changed` that this plugin changed (state or readiness).
+fn notify_changed(inner: &Inner) {
+    if let Some(tx) = &inner.config.state_changed {
+        let _ = tx.send(inner.config.plugin_id.clone());
+    }
+}
+
+/// The readiness a plugin shows while its process starts.
+fn starting_readiness() -> crate::protocol::PluginReadiness {
+    crate::protocol::PluginReadiness {
+        ready: false,
+        message: Some("Starting".to_string()),
+        progress: None,
+        action: None,
+    }
 }
 
 #[derive(Clone)]
@@ -276,6 +299,7 @@ impl PluginProcess {
                 crash_history: Vec::new(),
                 active: None,
                 passwords,
+                start_cancel: None,
             })),
             start_lock: Arc::new(tokio::sync::Mutex::new(())),
             notification_tx,
@@ -344,6 +368,11 @@ impl PluginProcess {
     pub async fn stop(&self) -> Result<(), PluginError> {
         let handle = {
             let mut inner = self.inner.lock().unwrap();
+            // A start still waiting for its `initialize` answer is cancelled (`notify_one` keeps the wake-up
+            // if the start isn't waiting yet).
+            if let Some(cancel) = inner.start_cancel.take() {
+                cancel.notify_one();
+            }
             inner.readiness = None;
             inner.active.take()
         };
@@ -399,6 +428,25 @@ impl PluginProcess {
             let _ = h.send_line(notif_line).await;
         }
         Ok(())
+    }
+
+    /// Ends a start that didn't get its process going: no "Starting" readiness any more, the state set to
+    /// `state` (Ready for a cancelled start, Error so turning it on again retries, Unavailable when it can
+    /// never work) and listeners told. Returns the error the start fails with.
+    fn end_failed_start(&self, state: ProcessState) -> PluginError {
+        let mut inner = self.inner.lock().unwrap();
+        inner.start_cancel = None;
+        inner.readiness = None;
+        let error = match &state {
+            ProcessState::Unavailable(msg) | ProcessState::Error(msg) => {
+                PluginError::Unavailable(msg.clone())
+            }
+            ProcessState::Ready | ProcessState::Running => PluginError::Cancelled,
+        };
+        set_state(&mut inner, state);
+        // The readiness changed even when the state didn't.
+        notify_changed(&inner);
+        error
     }
 
     /// Writes a host line (`host` kind) to this plugin's log file.
@@ -539,8 +587,13 @@ impl PluginProcess {
                 return Err(PluginError::Unavailable("Stopped working".to_string()));
             }
 
+            inner.readiness = Some(starting_readiness());
+            inner.start_cancel = Some(Arc::new(tokio::sync::Notify::new()));
+            notify_changed(&inner);
+
             (inner.config.clone(), inner.passwords.clone())
         };
+        let started_at = Instant::now();
 
         let mut cmd = Command::new(&config.command);
         cmd.current_dir(&config.plugin_dir);
@@ -558,12 +611,7 @@ impl PluginProcess {
             Err(e) => {
                 tracing::error!("Failed to spawn plugin '{}': {e}", config.plugin_id);
                 log_line(config.log.as_ref(), "host", &format!("Didn't start: {e}"));
-                let mut inner = self.inner.lock().unwrap();
-                set_state(
-                    &mut inner,
-                    ProcessState::Unavailable("Didn't start".to_string()),
-                );
-                return Err(PluginError::Unavailable("Didn't start".to_string()));
+                return Err(self.end_failed_start(ProcessState::Error("Didn't start".to_string())));
             }
         };
 
@@ -779,24 +827,75 @@ impl PluginProcess {
             options: config.options.clone(),
         };
 
-        let init_params_value =
-            serde_json::to_value(&init_params).map_err(|e| PluginError::Internal(e.to_string()))?;
+        // Stops the process of a start that won't go on, logs why, and ends the start in `state`.
+        let abandon = |why: String, state: ProcessState| {
+            let shutdown_flag = Arc::clone(&shutdown_flag);
+            let child_killer = Arc::clone(&child_killer);
+            let log = config.log.clone();
+            async move {
+                shutdown_flag.store(true, Ordering::SeqCst);
+                if let Some(mut c) = child_killer.lock().await.take() {
+                    kill_child(&mut c).await;
+                }
+                tracing::warn!(plugin_id = %config.plugin_id, "{why}");
+                log_line(log.as_ref(), "host", &why);
+                Err(self.end_failed_start(state))
+            }
+        };
+        let didnt_start = || ProcessState::Error("Didn't start".to_string());
+
+        let init_params_value = match serde_json::to_value(&init_params) {
+            Ok(value) => value,
+            Err(e) => {
+                return abandon(
+                    format!("Didn't start: couldn't write initialize: {e}"),
+                    didnt_start(),
+                )
+                .await
+            }
+        };
 
         let init_id = Id::Number(0);
         let init_rx = matcher.register(init_id.clone());
-        let init_msg = encode_request(init_id, "initialize", Some(init_params_value))
-            .map_err(|e| PluginError::Internal(e.to_string()))?;
+        let init_msg = match encode_request(init_id, "initialize", Some(init_params_value)) {
+            Ok(msg) => msg,
+            Err(e) => {
+                return abandon(
+                    format!("Didn't start: couldn't write initialize: {e}"),
+                    didnt_start(),
+                )
+                .await
+            }
+        };
 
         if stdin_tx.send(init_msg).await.is_err() {
-            let mut inner = self.inner.lock().unwrap();
-            set_state(
-                &mut inner,
-                ProcessState::Unavailable("Didn't start".to_string()),
-            );
-            return Err(PluginError::Unavailable("Didn't start".to_string()));
+            return abandon(
+                "Didn't start: couldn't send initialize".to_string(),
+                didnt_start(),
+            )
+            .await;
         }
 
-        match tokio::time::timeout(config.timeouts.init_timeout, init_rx).await {
+        // Waits for the `initialize` answer, or for stop() to cancel the start (None).
+        let cancel = self.inner.lock().unwrap().start_cancel.clone();
+        let init_timeout = config.timeouts.init_timeout;
+        let outcome = match cancel {
+            Some(cancel) => tokio::select! {
+                answer = tokio::time::timeout(init_timeout, init_rx) => Some(answer),
+                _ = cancel.notified() => None,
+            },
+            // stop() already took it: the start was cancelled before it got here.
+            None => None,
+        };
+        let Some(outcome) = outcome else {
+            return abandon(
+                "start cancelled (turned off while starting)".to_string(),
+                ProcessState::Ready,
+            )
+            .await;
+        };
+
+        match outcome {
             Ok(Ok(Ok(val))) => {
                 let init_res: Result<crate::protocol::InitializeResult, _> =
                     serde_json::from_value(val);
@@ -816,65 +915,62 @@ impl PluginProcess {
                             config.log.as_ref(),
                             "host",
                             &format!(
-                                "started: {} ({} {})",
+                                "started: {} ({} {}) in {:.1} s",
                                 config.command.display(),
                                 config.platform_os,
-                                config.platform_arch
+                                config.platform_arch,
+                                started_at.elapsed().as_secs_f64()
                             ),
                         );
                     }
-                    _ => {
-                        shutdown_flag.store(true, Ordering::SeqCst);
-                        let mut k = child_killer.lock().await;
-                        if let Some(mut c) = k.take() {
-                            kill_child(&mut c).await;
-                        }
-                        let mut inner = self.inner.lock().unwrap();
-                        set_state(
-                            &mut inner,
+                    Ok(res) => {
+                        return abandon(
+                            format!(
+                                "Didn't start: it speaks plugin api {}, this app speaks {}",
+                                res.api,
+                                crate::manifest::SUPPORTED_API_VERSION
+                            ),
                             ProcessState::Unavailable(
                                 "Made for a different version of the app".to_string(),
                             ),
-                        );
-                        return Err(PluginError::Unavailable(
-                            "Made for a different version of the app".to_string(),
-                        ));
+                        )
+                        .await;
+                    }
+                    Err(e) => {
+                        return abandon(
+                            format!("Didn't start: its initialize answer isn't valid: {e}"),
+                            ProcessState::Unavailable(
+                                "Made for a different version of the app".to_string(),
+                            ),
+                        )
+                        .await;
                     }
                 }
             }
-            Ok(Ok(Err(_rpc_err))) => {
-                shutdown_flag.store(true, Ordering::SeqCst);
-                let mut k = child_killer.lock().await;
-                if let Some(mut c) = k.take() {
-                    kill_child(&mut c).await;
-                }
-                let mut inner = self.inner.lock().unwrap();
-                set_state(
-                    &mut inner,
-                    ProcessState::Unavailable("Didn't start".to_string()),
-                );
-                return Err(PluginError::Unavailable("Didn't start".to_string()));
+            // The process exiting while it starts fails initialize as "Plugin crashed" (its log has the exit).
+            Ok(Ok(Err(rpc_err))) => {
+                return abandon(
+                    format!("Didn't start: initialize failed: {}", rpc_err.message),
+                    didnt_start(),
+                )
+                .await;
             }
             Ok(Err(_oneshot_closed)) => {
-                let mut inner = self.inner.lock().unwrap();
-                set_state(
-                    &mut inner,
-                    ProcessState::Unavailable("Didn't start".to_string()),
-                );
-                return Err(PluginError::Unavailable("Didn't start".to_string()));
+                return abandon(
+                    "Didn't start: initialize got no answer".to_string(),
+                    didnt_start(),
+                )
+                .await;
             }
             Err(_timeout) => {
-                shutdown_flag.store(true, Ordering::SeqCst);
-                let mut k = child_killer.lock().await;
-                if let Some(mut c) = k.take() {
-                    kill_child(&mut c).await;
-                }
-                let mut inner = self.inner.lock().unwrap();
-                set_state(
-                    &mut inner,
-                    ProcessState::Unavailable("Didn't start".to_string()),
-                );
-                return Err(PluginError::Unavailable("Didn't start".to_string()));
+                return abandon(
+                    format!(
+                        "Didn't start: no answer to initialize within {} s",
+                        init_timeout.as_secs()
+                    ),
+                    didnt_start(),
+                )
+                .await;
             }
         }
 
@@ -887,10 +983,22 @@ impl PluginProcess {
             child_killer: Arc::clone(&child_killer),
         });
 
-        {
+        let cancelled = {
             let mut inner = self.inner.lock().unwrap();
-            inner.active = Some(Arc::clone(&handle));
-            set_state(&mut inner, ProcessState::Running);
+            // stop() takes `start_cancel`: when it's gone, the plugin was turned off just as it answered.
+            let cancelled = inner.start_cancel.take().is_none();
+            if !cancelled {
+                inner.active = Some(Arc::clone(&handle));
+                set_state(&mut inner, ProcessState::Running);
+            }
+            cancelled
+        };
+        if cancelled {
+            return abandon(
+                "start cancelled (turned off while starting)".to_string(),
+                ProcessState::Ready,
+            )
+            .await;
         }
 
         let idle_timeout = config.timeouts.idle_timeout;

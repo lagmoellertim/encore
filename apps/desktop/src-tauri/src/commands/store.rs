@@ -62,8 +62,15 @@ pub async fn ensure_sources_started(app: &AppHandle, state: &AppState) {
         .map(|p| p.id)
         .collect();
 
+    // Side by side, each announced once it's up: a first start can take minutes (a Python plugin compiling its
+    // packages), and the other sources shouldn't wait for it.
+    let mut starts = tokio::task::JoinSet::new();
     for id in sources {
-        let _ = state.plugin_host.ensure_started(&id).await;
+        let host = std::sync::Arc::clone(&state.plugin_host);
+        starts.spawn(async move { host.ensure_started(&id).await });
+    }
+    while starts.join_next().await.is_some() {
+        emit_store_sources_changed(app, state);
     }
 
     emit_store_sources_changed(app, state);

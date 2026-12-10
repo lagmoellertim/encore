@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use encore_plugins::plugin_log::PluginLog;
 use encore_plugins::{
     Id as RpcId, PluginError, PluginProcess, PluginTools, ProcessConfig, ProcessState,
 };
@@ -125,15 +126,96 @@ async fn test_init_timeout_did_not_start() {
         "simulate_init_timeout": true
     });
     config.timeouts.init_timeout = Duration::from_millis(50);
+    let log = Arc::new(PluginLog::new(&tmp.path().join("logs"), "echo"));
+    config.log = Some(Arc::clone(&log));
     let process = PluginProcess::new(config);
 
     let err = process.request("echo", json!({}), None).await.unwrap_err();
     assert_eq!(err, PluginError::Unavailable("Didn't start".to_string()));
     assert!(!process.is_running());
+    // Error, not Unavailable: turning the plugin on again tries once more.
     assert_eq!(
         process.state(),
-        ProcessState::Unavailable("Didn't start".to_string())
+        ProcessState::Error("Didn't start".to_string())
     );
+    assert_eq!(process.readiness(), None);
+    let text = std::fs::read_to_string(log.path()).unwrap();
+    assert!(
+        text.contains("Didn't start: no answer to initialize within"),
+        "the log says why it didn't start: {text}"
+    );
+}
+
+#[tokio::test]
+async fn test_starting_shows_readiness_and_stop_cancels_the_start() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut config = make_echo_config(tmp.path());
+    // The plugin takes 5 s to answer initialize; the default init timeout waits far longer.
+    config.options = json!({ "simulate_init_timeout": true });
+    let log = Arc::new(PluginLog::new(&tmp.path().join("logs"), "echo"));
+    config.log = Some(Arc::clone(&log));
+    let (changed_tx, mut changed_rx) = tokio::sync::broadcast::channel(16);
+    config.state_changed = Some(changed_tx);
+    let process = PluginProcess::new(config);
+
+    let starter = process.clone();
+    let start = tokio::spawn(async move { starter.ensure_started().await });
+
+    // Listeners hear about the start, and it shows "Starting" until the plugin answers.
+    tokio::time::timeout(Duration::from_secs(2), changed_rx.recv())
+        .await
+        .expect("told that the plugin is starting")
+        .unwrap();
+    let readiness = process.readiness().expect("readiness while starting");
+    assert!(!readiness.ready);
+    assert_eq!(readiness.message.as_deref(), Some("Starting"));
+    assert_eq!(process.state(), ProcessState::Ready);
+
+    // Turning it off (stop) cancels the start without waiting for the answer.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let stopped_at = std::time::Instant::now();
+    process.stop().await.unwrap();
+    let result = tokio::time::timeout(Duration::from_secs(3), start)
+        .await
+        .expect("the cancelled start ends at once")
+        .unwrap();
+    assert!(
+        stopped_at.elapsed() < Duration::from_secs(3),
+        "cancelled within {:?}",
+        stopped_at.elapsed()
+    );
+    assert_eq!(result, Err(PluginError::Cancelled));
+    assert!(!process.is_running());
+    assert_eq!(process.state(), ProcessState::Ready);
+    assert_eq!(process.readiness(), None);
+    let text = std::fs::read_to_string(log.path()).unwrap();
+    assert!(text.contains("start cancelled"), "logged: {text}");
+}
+
+#[tokio::test]
+async fn test_slow_start_within_init_timeout_succeeds() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut config = make_echo_config(tmp.path());
+    // Answers initialize after 5 s: slower than the old 10 s limit allowed on a slow first start, and fine now.
+    config.options = json!({ "simulate_init_timeout": true });
+    let log = Arc::new(PluginLog::new(&tmp.path().join("logs"), "echo"));
+    config.log = Some(Arc::clone(&log));
+    let process = PluginProcess::new(config);
+
+    process
+        .ensure_started()
+        .await
+        .expect("a slow start succeeds");
+    assert!(process.is_running());
+    assert_eq!(process.state(), ProcessState::Running);
+    assert!(process.readiness().is_some_and(|r| r.ready));
+    let text = std::fs::read_to_string(log.path()).unwrap();
+    assert!(
+        text.contains("started: ") && text.contains(" s"),
+        "logged: {text}"
+    );
+
+    process.stop().await.unwrap();
 }
 
 #[tokio::test]
