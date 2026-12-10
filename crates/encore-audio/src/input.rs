@@ -777,16 +777,21 @@ pub fn list_input_devices() -> Result<Vec<AudioDeviceInfo>, anyhow::Error> {
                 .map(|d| d.name().to_string())
                 .unwrap_or_else(|_| device.to_string());
 
+            // The default config's channels: a mic stream records with that config
+            // (`start_cpal_input_stream_internal`), so they are the channels a mic can use. Listing every
+            // supported config is only the fallback: on Windows it probes formats one by one, 3 s for one
+            // device, and this list is read often.
             let max_channels = device
-                .supported_input_configs()
+                .default_input_config()
+                .map(|c| c.channels())
                 .ok()
-                .and_then(|configs| configs.map(|c| c.channels()).max())
-                .unwrap_or_else(|| {
+                .or_else(|| {
                     device
-                        .default_input_config()
-                        .map(|c| c.channels())
-                        .unwrap_or(1)
-                });
+                        .supported_input_configs()
+                        .ok()
+                        .and_then(|configs| configs.map(|c| c.channels()).max())
+                })
+                .unwrap_or(1);
 
             let is_default = default_device_id.as_deref() == Some(&id);
 
