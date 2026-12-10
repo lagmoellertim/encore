@@ -577,6 +577,32 @@ impl StemsService {
             st.failed_songs.remove(song_id);
 
             let already_active = st.active.as_ref().is_some_and(|a| a.song_id == song_id);
+            // This very song already splits in the background (it was new, or queued from the store):
+            // playback can't use that split and its wait counts the whole song. With Split while
+            // singing, it restarts at once as the Get Ready song's live split; the part already split
+            // is kept (resume cache).
+            let restart_as_live = already_active
+                && settings.stems_live
+                && st.active.as_ref().is_some_and(|a| {
+                    !matches!(a.origin, JobOrigin::Held { .. } | JobOrigin::SingingLive)
+                });
+            if restart_as_live {
+                tracing::info!(
+                    song_id,
+                    "Get Ready opened on a song split in the background: restarting it as a live split"
+                );
+                st.held_queue.retain(|e| e.song_id != song_id);
+                st.held_queue.push_front(HeldEntry {
+                    song_id: song_id.to_string(),
+                    split_by_hand,
+                });
+                if let Some(active) = st.active.as_mut() {
+                    // Until it restarts, its wait is the live one it is about to be.
+                    active.will_be_live = true;
+                    active.cancel.store(true, Ordering::Relaxed);
+                }
+                self.inner.forget_all_deadlines();
+            }
             if !already_active {
                 st.held_queue.retain(|e| e.song_id != song_id);
                 st.held_queue.push_front(HeldEntry {
@@ -2210,7 +2236,9 @@ fn requeue_cancelled_job(
             }
         }
         JobOrigin::NewSong => {
-            if !st.new_songs.iter().any(|id| id == &song_id) {
+            // Not when Get Ready took it over: it splits from the held queue instead.
+            let held = st.held_queue.iter().any(|e| e.song_id == song_id);
+            if !held && !st.new_songs.iter().any(|id| id == &song_id) {
                 st.new_songs.push_front(song_id);
             }
         }

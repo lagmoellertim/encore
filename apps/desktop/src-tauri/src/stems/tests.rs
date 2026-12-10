@@ -1388,6 +1388,74 @@ fn hold_preempts_a_running_job_for_another_song_and_resumes_it_after() {
     service.shutdown();
 }
 
+/// A new song (Get Songs) already splits in the background when Get Ready opens on it. With Split
+/// while singing, that split restarts as a live one: the wait is the live one (not the whole song),
+/// playback can use it before it finishes, and the song isn't split a second time afterwards.
+#[test]
+fn get_ready_on_a_new_song_splitting_in_the_background_restarts_it_as_live() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let models = build_fake_model_store(temp.path());
+    let power = Arc::new(MockPowerMonitor::desktop());
+
+    create_long_song(temp.path(), &store, "new", 180_000);
+    enable_fake_model(&store, StemsMode::PickedAndNew, true);
+    let audio_path = store.get_song("new").unwrap().unwrap().audio_path;
+
+    let service = StemsService::new(store.clone(), models, temp.path().join("cache"), power);
+    service.enqueue_new_song("new");
+    assert!(
+        wait_until(Duration::from_secs(20), || {
+            service
+                .status()
+                .current
+                .is_some_and(|c| c.song_id == "new" && c.progress > 0.0)
+        }),
+        "the new song must be splitting in the background before Get Ready opens"
+    );
+    assert!(
+        !service.live_ready_for_path(&audio_path),
+        "a background split isn't one playback can use"
+    );
+
+    // 180 s at the fake model's 2x is 90 s for the whole song; the live wait is its first window.
+    match service.hold("new") {
+        SongStemsState::Waiting { ready_in_s, .. } => assert!(
+            ready_in_s < 60,
+            "the wait must be the live one, not the whole song's, got {ready_in_s} s"
+        ),
+        SongStemsState::Ready => {}
+        other => panic!("unexpected state on Get Ready: {other:?}"),
+    }
+
+    assert!(
+        wait_until(Duration::from_secs(60), || service
+            .live_ready_for_path(&audio_path)),
+        "the restarted split must become a live split playback can use"
+    );
+    assert!(
+        store.get_song("new").unwrap().unwrap().stems_by.is_none(),
+        "the live split must be usable before the whole song is split"
+    );
+
+    assert!(
+        wait_until(Duration::from_secs(120), || store
+            .get_song("new")
+            .unwrap()
+            .unwrap()
+            .stems_by
+            .is_some()),
+        "the song must finish splitting"
+    );
+    // Not split again from the new-songs queue.
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(
+        service.status().current.is_none_or(|c| c.song_id != "new"),
+        "the song must not be split a second time"
+    );
+    service.shutdown();
+}
+
 /// A song whose first sung line starts at beat 100 (12.5 s at 120 BPM), so its intro is over 10 s
 /// and the timeline has a landing point. The audio is `duration_ms` long.
 fn create_intro_song(root: &Path, store: &Store, id: &str, duration_ms: u32) -> TestSongFixture {
