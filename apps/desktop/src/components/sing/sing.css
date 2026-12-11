@@ -192,8 +192,18 @@
   font-weight: 600;
   color: var(--enc-text-3);
 }
-/* A line rating: replaces the name for a moment, in the mic's colour, with a small pop */
+/* The name and, for a moment, the line rating after it: the name gives way (cut off) before the rating does */
+.encs-card-line {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+/* A line rating: next to the name for a moment, in the mic's colour, with a small pop */
 .encs-pop {
+  flex: none;
+  font-size: 16px;
+  white-space: nowrap;
   font-weight: 800;
   color: var(--mic);
   transform-origin: 0 50%;

@@ -61,14 +61,15 @@ export function ScoreBar({
             >
               <span className="encs-chip">{mic}</span>
               <span className="encs-card-text">
-                {/* A line rating takes the name's place for a moment, in the mic's colour */}
-                {shown ? (
-                  <span key={rating.id} className={cx('encs-card-name encs-pop', `is-${shown}`)}>
-                    {RATING_LABEL[shown]}
-                  </span>
-                ) : (
+                {/* A line rating pops in next to the name for a moment, in the mic's colour; the name stays */}
+                <span className="encs-card-line">
                   <span className="encs-card-name">{card.singer.name}</span>
-                )}
+                  {shown ? (
+                    <span key={rating.id} className={cx('encs-pop', `is-${shown}`)}>
+                      {RATING_LABEL[shown]}
+                    </span>
+                  ) : null}
+                </span>
                 <b className="encs-card-score">{missing ? 'Not scored' : score(scores[mic]?.score ?? 0)}</b>
               </span>
             </div>
