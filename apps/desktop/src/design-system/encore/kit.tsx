@@ -694,7 +694,7 @@ export function MicColorPicker({
       </button>
       <span className="enck-picker-value is-color" aria-live="polite">
         <i className="enck-swatch" style={{ background: micColor(value) }} aria-hidden="true" />
-        <b>{value.charAt(0).toUpperCase() + value.slice(1)}</b>
+        <b>{micColorName(value)}</b>
       </span>
       <button type="button" className="enc-btn enck-step" aria-label="Next color" onClick={() => step(1)}>
         <Icon name="forward" size={18} strokeWidth={2.8} />
@@ -705,7 +705,8 @@ export function MicColorPicker({
 
 /**
  * A mic's colour (replaces MicColorPicker on the mic page): a chip with the colour's dot and name, and while
- * `open` a small panel under it with every colour in a 6 × 2 grid. Colours other mics use are darkened and can't be
+ * `open` a small panel under it with every colour in a 12 × 3 grid (the base colours, then their light and dark
+ * shades, so each column is one colour). Colours other mics use are darkened and can't be
  * picked. The screen owns the keys (moveColorGrid) and applies a colour as the cursor moves, so the cursor is the
  * mic's colour. Mouse: the chip opens and closes the panel, a dot picks and closes, a click outside closes.
  */

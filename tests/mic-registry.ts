@@ -252,8 +252,8 @@ async function runMicRegistryTest() {
     // Leave Settings so step 8 starts from the Mics list
     await tools.evalJs('window.__shell.openTab("library");');
 
-    // 8. Settings: the mic color grid shows 12 colors, a taken one can't be picked, and the color persists across restart (AC 7)
-    console.log('[Mic Registry Test] 8. Testing Settings deck 12 colors and persistence across restart...');
+    // 8. Settings: the mic color grid shows 36 colors, a taken one can't be picked, and the color persists across restart (AC 7)
+    console.log('[Mic Registry Test] 8. Testing Settings deck 36 colors and persistence across restart...');
     await tools.evalJs('window.__shell.openTab("settings");');
 
     // Wait for Settings screen
@@ -293,7 +293,7 @@ async function runMicRegistryTest() {
     );
     console.log('[Mic Registry Test] Mic 1 color chip found:', chipColor);
 
-    // The chip opens the grid: all 12 colors, the one Mic 2 uses (pink) darkened and not pickable
+    // The chip opens the grid: all 36 colors, the one Mic 2 uses (pink) darkened and not pickable
     await tools.evalJs(`document.querySelector('.enck-colorchip')?.click();`);
     const grid = await tools.waitFor(
       'color grid opens',
@@ -308,8 +308,8 @@ async function runMicRegistryTest() {
       100
     );
     console.log('[Mic Registry Test] Color grid:', grid);
-    if (grid.length !== 12) {
-      throw new Error(`Expected 12 colors in the grid, got ${grid.length}`);
+    if (grid.length !== 36) {
+      throw new Error(`Expected 36 colors in the grid, got ${grid.length}`);
     }
     const pink = grid.find((d: any) => d.label?.toLowerCase().startsWith('pink'));
     if (!pink?.disabled) {

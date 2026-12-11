@@ -4,7 +4,8 @@
  * never wraps. No imports, so its test runs on plain node.
  */
 
-export const MIC_COLOR_GRID_COLUMNS = 6;
+/** One row per shade (base, light, dark), so each column is one colour. */
+export const MIC_COLOR_GRID_COLUMNS = 12;
 
 export type GridDirection = 'left' | 'right' | 'up' | 'down';
 

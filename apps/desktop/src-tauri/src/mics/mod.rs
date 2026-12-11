@@ -9,8 +9,10 @@ use std::sync::Arc;
 use tauri::AppHandle;
 use tauri_specta::Event;
 
+/// A mic's colour. The twelve base colours come first (new mics take them in this order), then a light and a dark
+/// shade of each, so mics that share a body colour can still be told apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum MicColor {
     Red,
     Blue,
@@ -24,10 +26,34 @@ pub enum MicColor {
     Grey,
     Mint,
     Magenta,
+    LightRed,
+    LightBlue,
+    LightGreen,
+    LightYellow,
+    LightOrange,
+    LightPurple,
+    LightPink,
+    LightCyan,
+    LightWhite,
+    LightGrey,
+    LightMint,
+    LightMagenta,
+    DarkRed,
+    DarkBlue,
+    DarkGreen,
+    DarkYellow,
+    DarkOrange,
+    DarkPurple,
+    DarkPink,
+    DarkCyan,
+    DarkWhite,
+    DarkGrey,
+    DarkMint,
+    DarkMagenta,
 }
 
 impl MicColor {
-    pub const PALETTE: [MicColor; 12] = [
+    pub const PALETTE: [MicColor; 36] = [
         MicColor::Red,
         MicColor::Blue,
         MicColor::Green,
@@ -40,6 +66,30 @@ impl MicColor {
         MicColor::Grey,
         MicColor::Mint,
         MicColor::Magenta,
+        MicColor::LightRed,
+        MicColor::LightBlue,
+        MicColor::LightGreen,
+        MicColor::LightYellow,
+        MicColor::LightOrange,
+        MicColor::LightPurple,
+        MicColor::LightPink,
+        MicColor::LightCyan,
+        MicColor::LightWhite,
+        MicColor::LightGrey,
+        MicColor::LightMint,
+        MicColor::LightMagenta,
+        MicColor::DarkRed,
+        MicColor::DarkBlue,
+        MicColor::DarkGreen,
+        MicColor::DarkYellow,
+        MicColor::DarkOrange,
+        MicColor::DarkPurple,
+        MicColor::DarkPink,
+        MicColor::DarkCyan,
+        MicColor::DarkWhite,
+        MicColor::DarkGrey,
+        MicColor::DarkMint,
+        MicColor::DarkMagenta,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -56,25 +106,36 @@ impl MicColor {
             MicColor::Grey => "grey",
             MicColor::Mint => "mint",
             MicColor::Magenta => "magenta",
+            MicColor::LightRed => "light-red",
+            MicColor::LightBlue => "light-blue",
+            MicColor::LightGreen => "light-green",
+            MicColor::LightYellow => "light-yellow",
+            MicColor::LightOrange => "light-orange",
+            MicColor::LightPurple => "light-purple",
+            MicColor::LightPink => "light-pink",
+            MicColor::LightCyan => "light-cyan",
+            MicColor::LightWhite => "light-white",
+            MicColor::LightGrey => "light-grey",
+            MicColor::LightMint => "light-mint",
+            MicColor::LightMagenta => "light-magenta",
+            MicColor::DarkRed => "dark-red",
+            MicColor::DarkBlue => "dark-blue",
+            MicColor::DarkGreen => "dark-green",
+            MicColor::DarkYellow => "dark-yellow",
+            MicColor::DarkOrange => "dark-orange",
+            MicColor::DarkPurple => "dark-purple",
+            MicColor::DarkPink => "dark-pink",
+            MicColor::DarkCyan => "dark-cyan",
+            MicColor::DarkWhite => "dark-white",
+            MicColor::DarkGrey => "dark-grey",
+            MicColor::DarkMint => "dark-mint",
+            MicColor::DarkMagenta => "dark-magenta",
         }
     }
 
     pub fn from_str_opt(s: &str) -> Option<Self> {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "red" => Some(MicColor::Red),
-            "blue" => Some(MicColor::Blue),
-            "green" => Some(MicColor::Green),
-            "yellow" => Some(MicColor::Yellow),
-            "orange" => Some(MicColor::Orange),
-            "purple" => Some(MicColor::Purple),
-            "pink" => Some(MicColor::Pink),
-            "cyan" => Some(MicColor::Cyan),
-            "white" => Some(MicColor::White),
-            "grey" => Some(MicColor::Grey),
-            "mint" => Some(MicColor::Mint),
-            "magenta" => Some(MicColor::Magenta),
-            _ => None,
-        }
+        let s = s.trim().to_ascii_lowercase();
+        MicColor::PALETTE.iter().copied().find(|c| c.as_str() == s)
     }
 }
 
@@ -1413,24 +1474,28 @@ mod tests {
     }
 
     #[test]
-    fn test_default_color_assignment_order_and_repeat_past_12() {
+    fn test_default_color_assignment_order_and_repeat_past_palette() {
         let mut used = Vec::new();
         let mut assigned = Vec::new();
-        for i in 1..=12 {
+        for i in 1..=36 {
             let c = get_default_color(i, &used);
             assert_eq!(c, MicColor::PALETTE[(i - 1) as usize]);
             used.push(c);
             assigned.push(c);
         }
-        assert_eq!(assigned.len(), 12);
+        assert_eq!(assigned.len(), 36);
         let set: HashSet<_> = assigned.iter().collect();
-        assert_eq!(set.len(), 12);
+        assert_eq!(set.len(), 36);
+        // The base colours go first, then their light shades
+        assert_eq!(assigned[11], MicColor::Magenta);
+        assert_eq!(assigned[12], MicColor::LightRed);
+        assert_eq!(MicColor::from_str_opt("Dark-Blue"), Some(MicColor::DarkBlue));
 
-        // When all 12 are used, colors repeat based on mic number
-        let mic_13 = get_default_color(13, &used);
-        assert_eq!(mic_13, MicColor::Red);
-        let mic_14 = get_default_color(14, &used);
-        assert_eq!(mic_14, MicColor::Blue);
+        // When all 36 are used, colors repeat based on mic number
+        let mic_37 = get_default_color(37, &used);
+        assert_eq!(mic_37, MicColor::Red);
+        let mic_38 = get_default_color(38, &used);
+        assert_eq!(mic_38, MicColor::Blue);
     }
 
     #[test]

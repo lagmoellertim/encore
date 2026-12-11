@@ -92,7 +92,42 @@ export type Mic = {
 };
 
 export type MicColor =
-  'red' | 'blue' | 'green' | 'yellow' | 'orange' | 'purple' | 'pink' | 'cyan' | 'white' | 'grey' | 'mint' | 'magenta';
+  | 'red'
+  | 'blue'
+  | 'green'
+  | 'yellow'
+  | 'orange'
+  | 'purple'
+  | 'pink'
+  | 'cyan'
+  | 'white'
+  | 'grey'
+  | 'mint'
+  | 'magenta'
+  | 'light-red'
+  | 'light-blue'
+  | 'light-green'
+  | 'light-yellow'
+  | 'light-orange'
+  | 'light-purple'
+  | 'light-pink'
+  | 'light-cyan'
+  | 'light-white'
+  | 'light-grey'
+  | 'light-mint'
+  | 'light-magenta'
+  | 'dark-red'
+  | 'dark-blue'
+  | 'dark-green'
+  | 'dark-yellow'
+  | 'dark-orange'
+  | 'dark-purple'
+  | 'dark-pink'
+  | 'dark-cyan'
+  | 'dark-white'
+  | 'dark-grey'
+  | 'dark-mint'
+  | 'dark-magenta';
 
 export type MicStatus = 'connected' | 'missing' | 'needs_identifying';
 

@@ -394,8 +394,12 @@
 }
 .enck-colorpop-grid {
   display: grid;
-  grid-template-columns: repeat(6, 56px);
-  gap: 18px;
+  grid-template-columns: repeat(12, 44px);
+  gap: 14px;
+}
+.enck-colorpop-grid .enck-colordot {
+  width: 44px;
+  height: 44px;
 }
 .enck-colorpop-name {
   font-family: var(--enc-display);
