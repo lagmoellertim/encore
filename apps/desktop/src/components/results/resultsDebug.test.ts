@@ -45,3 +45,11 @@ for (let seed = 1; seed <= 200; seed++) {
   );
   assert(s[5] > 0 && s[5] < 100 && s[7] > 0 && s[7] < 100, 'the step becomes a ramp');
 }
+
+// A crowded round (Ctrl+Alt+Shift+E): as many singers as asked, each on their own mic and colour.
+{
+  const round = makeDebugRound({ id: 's', is_duet: false, duration_ms: 180_000, note_count: 400 }, 7, 12);
+  const mics = round.session.slots.map((s) => s.mic_number);
+  assert(mics.length === 12, 'twelve singers');
+  assert(new Set(mics).size === 12 && new Set(Object.values(round.colors)).size === 12, 'twelve mics, twelve colours');
+}

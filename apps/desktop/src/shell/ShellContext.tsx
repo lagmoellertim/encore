@@ -444,17 +444,17 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   const topOverlay = state.overlays.length > 0 ? state.overlays[state.overlays.length - 1] : null;
 
   // The hidden debug end screen: Ctrl+Shift+E shows Results for a made-up round on a random song (not while
-  // singing). Pressed again on Results, it makes another round.
+  // singing), Ctrl+Alt+Shift+E one with twelve singers. Pressed again on Results, it makes another round.
   const songsRef = useRef(songs);
   songsRef.current = songs;
   const screenRef = useRef(state.route.screen);
   screenRef.current = state.route.screen;
   useEffect(() => {
-    const show = async () => {
+    const show = async (singers?: number) => {
       const list = songsRef.current.length ? songsRef.current : await fetchSongLibrary().catch(() => []);
       if (!list.length) return;
       const summary = list[Math.floor(Math.random() * list.length)];
-      const round = makeDebugRound(summary);
+      const round = makeDebugRound(summary, Date.now(), singers);
       dispatch({
         type: 'NAVIGATE',
         transition: {
@@ -471,9 +471,9 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       });
     };
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyE') || e.repeat) return;
+      if (!(e.ctrlKey && e.shiftKey && e.code === 'KeyE') || e.repeat) return;
       e.preventDefault();
-      if (screenRef.current !== 'sing') void show();
+      if (screenRef.current !== 'sing') void show(e.altKey ? 12 : undefined);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

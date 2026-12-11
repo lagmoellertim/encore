@@ -2,7 +2,7 @@ import type { Difficulty, MicColor, RatingGrade, SingSessionResult, SingSlotResu
 
 /*
  * The hidden debug end screen (Ctrl+Shift+E): a made-up round on a real song, so Results can be looked at without
- * singing. One to four singers with their own pace (some start strong, some come late), so the race has overtakes;
+ * singing. One to four singers (or `count`: Ctrl+Alt+Shift+E makes a crowded round of twelve) with their own pace (some start strong, some come late), so the race has overtakes;
  * the stats fit the score; the progress climbs line by line like a sung one. Nothing of it is saved.
  */
 
@@ -19,8 +19,42 @@ export interface DebugSong {
   note_count: number;
 }
 
-const NAMES = ['Mila', 'Jonas', 'Ava', 'Theo', 'Lena', 'Noah', 'Ida', 'Finn', 'Zoe', 'Emil'];
-const COLORS: MicColor[] = ['red', 'blue', 'green', 'yellow', 'pink', 'cyan', 'purple', 'orange'];
+const NAMES = [
+  'Mila',
+  'Jonas',
+  'Ava',
+  'Theo',
+  'Lena',
+  'Noah',
+  'Ida',
+  'Finn',
+  'Zoe',
+  'Emil',
+  'Clara',
+  'Leon',
+  'Maja',
+  'Paul',
+  'Nora',
+  'Ben',
+];
+const COLORS: MicColor[] = [
+  'red',
+  'blue',
+  'green',
+  'yellow',
+  'pink',
+  'cyan',
+  'purple',
+  'orange',
+  'mint',
+  'magenta',
+  'light-blue',
+  'dark-red',
+  'light-green',
+  'dark-yellow',
+  'white',
+  'grey',
+];
 const LINES = [
   'We were dancing under neon skies',
   'Hold the light until the morning comes',
@@ -54,10 +88,11 @@ function rng(seed: number) {
   };
 }
 
-export function makeDebugRound(song: DebugSong, seed = Date.now()): DebugRound {
+export function makeDebugRound(song: DebugSong, seed = Date.now(), singers?: number): DebugRound {
   const r = rng(seed);
   const pick = <T>(list: T[]) => list[Math.floor(r() * list.length)];
-  const count = 1 + Math.floor(r() * 4);
+  const roll = 1 + Math.floor(r() * 4);
+  const count = singers ? Math.max(1, Math.min(NAMES.length, Math.round(singers))) : roll;
   const durationMs = song.duration_ms > 0 ? song.duration_ms : 200_000;
   const parts = song.is_duet ? 2 : 1;
   const notesPerPart = Math.max(40, Math.round((song.note_count || 300) / parts));

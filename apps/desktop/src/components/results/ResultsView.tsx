@@ -20,6 +20,11 @@ import { easeInOut, raceOrder, sampleSeries, scaleTop, valueAt } from './scoreCh
 
 /** The most a singer can score: what the row's fill measures against. */
 const MAX_SCORE = 10000;
+/**
+ * Past this many singers in a part the rows wouldn't fit the screen: they go on two lines (the best line moves into
+ * the detail line), and a one-part song's rows stand in two columns, read top to bottom (1–6 left, 7–12 right).
+ */
+const CROWDED = 6;
 
 /** The race: how long the chart's sweep runs, how long an order holds after a swap, and the lead that overtakes. */
 const RACE_MS = 8000;
@@ -56,18 +61,20 @@ function useSweep(run: boolean, delay: number, ms: number): [number, () => void]
  */
 function useSlide(orderKey: string) {
   const els = useRef(new Map<number, HTMLElement>());
-  const tops = useRef(new Map<number, number>());
+  const tops = useRef(new Map<number, { x: number; y: number }>());
   useLayoutEffect(() => {
-    const next = new Map<number, number>();
+    const next = new Map<number, { x: number; y: number }>();
     els.current.forEach((el, k) => {
-      const top = el.offsetTop;
-      next.set(k, top);
+      // Many singers stand in two columns, so a row can move sideways as well as up and down.
+      const at = { x: el.offsetLeft, y: el.offsetTop };
+      next.set(k, at);
       const before = tops.current.get(k);
-      if (before === undefined || before === top) return;
-      // The one moving up slides over the one it overtakes.
-      el.style.zIndex = before > top ? '3' : '1';
+      if (before === undefined || (before.x === at.x && before.y === at.y)) return;
+      // The one moving up (to an earlier column, or higher in its own) slides over the one it overtakes.
+      const up = at.x < before.x || (at.x === before.x && at.y < before.y);
+      el.style.zIndex = up ? '3' : '1';
       el.style.transition = 'none';
-      el.style.transform = `translateY(${before - top}px)`;
+      el.style.transform = `translate(${before.x - at.x}px, ${before.y - at.y}px)`;
       void el.offsetHeight;
       el.style.transition = '';
       el.style.transform = '';
@@ -166,6 +173,8 @@ function SingerRow({
   revealed,
   rowRef,
   onName,
+  withLine,
+  compact,
 }: {
   row: Row;
   /** The row's place in its part (CSS order): the rows stay in mic order in the DOM. */
@@ -185,6 +194,10 @@ function SingerRow({
   revealed: boolean;
   rowRef?: (el: HTMLElement | null) => void;
   onName: () => void;
+  /** Shows the singer's best line left of the score (songs with one part, whose rows have the room). */
+  withLine?: boolean;
+  /** Many singers: a shorter row on two lines, the best line in the detail line instead of left of the score. */
+  compact?: boolean;
 }) {
   const { slot } = row;
   const delay = 250 + index * 140;
@@ -192,12 +205,14 @@ function SingerRow({
   const shown = row.scored ? (live ?? counted) : 0;
   // The fill: the score against the 10,000 a singer can reach.
   const fill = row.scored ? Math.min(100, (shown / MAX_SCORE) * 100) : 0;
+  const bestLine = withLine && row.scored && revealed ? slot.best_line : null;
+  const bestText = bestLine?.text.trim();
   // The row's content, drawn twice: on the dark row, and in ink on the mic's colour, clipped to the fill, so the
   // text reads on both sides of the fill's edge.
   const content = (
     <>
       <span className="encr-rank">{row.scored ? rank : '–'}</span>
-      <MicTag mic={slot.mic_number} color={slot.color} variant="dot" size={48} />
+      <MicTag mic={slot.mic_number} color={slot.color} variant="dot" size={compact ? 34 : 48} />
       <div className="encr-who">
         <div className="encr-name-line">
           <span className="encr-name">{row.name}</span>
@@ -219,8 +234,19 @@ function SingerRow({
               {slot.stats.golden_hits}/{slot.stats.golden_total}
             </span>
           ) : null}
+          {compact && bestLine && bestText ? (
+            <span className="encr-line-quote encr-appear">
+              “{bestText}” {Math.round(bestLine.hit_ratio * 100)}%
+            </span>
+          ) : null}
         </div>
       </div>
+      {!compact && bestLine && bestText ? (
+        <figure className="encr-bestline encr-appear">
+          <blockquote>“{bestText}”</blockquote>
+          <figcaption className="encr-line">Best line · {Math.round(bestLine.hit_ratio * 100)}%</figcaption>
+        </figure>
+      ) : null}
       <span className="encr-score">{row.scored ? score(shown) : ''}</span>
     </>
   );
@@ -361,6 +387,8 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
     return [...list].sort((a, b) => ord.indexOf(a.slot.mic_number) - ord.indexOf(b.slot.mic_number));
   });
   const slideRef = useSlide(shownParts.map((list) => list.map((r) => r.slot.mic_number).join()).join('|'));
+  // Any part with more singers than fit: the chart gives up some of its height.
+  const crowded = parts.some((list) => list.length > CROWDED);
 
   // Together (a duet): the parts' best scores, as they stand now.
   const togetherCounted = useCountUp(racing ? 0 : (together ?? 0), 400, still);
@@ -441,7 +469,7 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
           done={done}
           still={still}
         />
-        <section className={cx('encr-standings', chart.length > 0 && 'has-chart')}>
+        <section className={cx('encr-standings', chart.length > 0 && 'has-chart', crowded && 'is-crowded')}>
           <header className="encr-head">
             <h1 key={headline} className={cx(done && racing && 'encr-pop-in')}>
               {headline}
@@ -465,7 +493,19 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
                 {partCount > 1 ? (
                   <span className="encr-overline">{song.part_names[part] ?? `Part ${part + 1}`}</span>
                 ) : null}
-                <div className={cx('encr-rows', list.length > 4 && 'is-dense')}>
+                <div
+                  className={cx(
+                    'encr-rows',
+                    list.length > 4 && 'is-dense',
+                    list.length > CROWDED && 'is-compact',
+                    partCount === 1 && list.length > CROWDED && 'is-split'
+                  )}
+                  style={
+                    partCount === 1 && list.length > CROWDED
+                      ? { gridTemplateRows: `repeat(${Math.ceil(list.length / 2)}, auto)` }
+                      : undefined
+                  }
+                >
                   {[...list]
                     .sort((a, b) => a.slot.mic_number - b.slot.mic_number)
                     .map((row) => ({ row, place: list.indexOf(row) }))
@@ -485,6 +525,8 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
                         winner={row.scored && row.slot.rank === 1 && done}
                         revealed={done}
                         rowRef={slideRef(row.slot.mic_number)}
+                        withLine={partCount === 1}
+                        compact={list.length > CROWDED}
                         focused={current === row.slot.mic_number}
                         onName={() => {
                           setFocus(row.slot.mic_number);
