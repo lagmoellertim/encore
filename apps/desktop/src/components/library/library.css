@@ -177,7 +177,9 @@
   min-width: 0;
   overflow: hidden;
   padding: 14px;
-  margin: -14px;
+  /* Room for the focus ring on three sides; at the top the ring's room sits below the heading's gap, so covers
+     scrolled up end that far under the title and the sort instead of right against them. */
+  margin: 0 -14px -14px;
 }
 .encl-grid {
   display: grid;
