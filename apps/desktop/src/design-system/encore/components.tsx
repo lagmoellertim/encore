@@ -251,14 +251,28 @@ export function Marquee({
  * label is dark exactly where the pill covers it: half a word can be dark and half light. `active` null shows no pill
  * (nothing on the track is chosen, as while searching).
  */
+export interface TabTrackLead {
+  /** Its key in `active` and `onPick`; keep it apart from the tab names. */
+  key: string;
+  /** What it shows (an icon); drawn again in the pill, so it should take `currentColor`. */
+  content: ReactNode;
+  label: string;
+}
+
+/**
+ * A row of tabs and the ivory pill under the chosen one, sliding between them. `lead` puts a first tab before the
+ * names (the Library's search), so the pill slides there too rather than a second highlight fading in.
+ */
 export function TabTrack({
   tabs,
   active,
   onPick,
+  lead,
 }: {
   tabs: string[];
   active: string | null;
   onPick: (tab: string) => void;
+  lead?: TabTrackLead;
 }) {
   const track = useRef<HTMLDivElement | null>(null);
   const pill = useRef<HTMLDivElement | null>(null);
@@ -288,10 +302,25 @@ export function TabTrack({
       cancelAnimationFrame(ready);
       ro.disconnect();
     };
-  }, [active, tabs]);
+  }, [active, tabs, lead?.key]);
 
   return (
     <div ref={track} className="enc-track">
+      {lead ? (
+        <button
+          ref={(b) => {
+            if (b) buttons.current.set(lead.key, b);
+            else buttons.current.delete(lead.key);
+          }}
+          type="button"
+          className="enc-btn enc-tab is-lead"
+          aria-label={lead.label}
+          aria-current={lead.key === active ? 'true' : undefined}
+          onClick={() => onPick(lead.key)}
+        >
+          {lead.content}
+        </button>
+      ) : null}
       {tabs.map((t) => (
         <button
           key={t}
@@ -308,6 +337,7 @@ export function TabTrack({
         </button>
       ))}
       <div ref={pill} className="enc-track-pill" aria-hidden="true">
+        {lead ? <span className="enc-tab is-lead">{lead.content}</span> : null}
         {tabs.map((t) => (
           <span key={t} className="enc-tab">
             {t}

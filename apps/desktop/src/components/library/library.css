@@ -44,28 +44,6 @@
 .encl-bar .enc-track {
   background: transparent;
 }
-.encl-search-stop {
-  width: 58px;
-  height: 46px;
-  flex: none;
-  border-radius: var(--enc-r-pill);
-  color: var(--enc-text-3);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    background-color 0.18s ease,
-    color 0.18s ease;
-}
-.encl-search-stop.is-on {
-  background: var(--enc-ivory);
-  color: var(--enc-ink);
-}
-@media (hover: hover) {
-  .encl-search-stop:not(.is-on):hover {
-    color: var(--enc-text);
-  }
-}
 
 /* A song that just came in: its cover brightens from the pending dim, in place */
 .encl-arrived .encl-art {
@@ -80,8 +58,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .encl-arrived .encl-art,
-  .encl-search-stop {
+  .encl-arrived .encl-art {
     animation: none;
     transition: none;
   }
@@ -136,11 +113,18 @@
   color: var(--enc-text-3);
 }
 .encl-sort {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
   font-size: 17px;
   color: var(--enc-text-3);
+}
+.encl-sort-cycle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: inherit;
 }
 .encl-sort-icon {
   width: 32px;
@@ -151,6 +135,21 @@
   align-items: center;
   justify-content: center;
   color: var(--enc-text-3);
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+.encl-sort-icon.is-open {
+  background: var(--enc-ivory);
+  border-color: var(--enc-ivory);
+  color: var(--enc-ink);
+}
+@media (hover: hover) {
+  .encl-sort-icon:not(.is-open):hover {
+    border-color: var(--enc-text-3);
+    color: var(--enc-text);
+  }
 }
 .encl-sort-value {
   padding: 4px 12px;

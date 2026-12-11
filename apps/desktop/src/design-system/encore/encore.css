@@ -218,6 +218,12 @@
 .enc-track-pill .enc-tab {
   color: var(--enc-ink);
 }
+/* A lead tab showing an icon instead of a name (the Library's search) */
+.enc-track .enc-tab.is-lead {
+  width: 58px;
+  padding: 0;
+  justify-content: center;
+}
 .enc-track-pill.is-ready {
   transition:
     clip-path 0.32s var(--enc-ease-out),

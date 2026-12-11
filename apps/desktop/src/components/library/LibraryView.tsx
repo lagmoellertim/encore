@@ -10,6 +10,7 @@ import {
   InSlots,
   SearchIcon,
   SortIcon,
+  DropdownMenu,
   StoreCard,
   TabTrack,
   cardColor,
@@ -150,6 +151,8 @@ export interface LibraryViewProps extends LibraryViewData, LibraryViewCallbacks 
 }
 
 type Mode = 'shelf' | 'search';
+/** The search stop's key in the bar's TabTrack (no shelf has this name). */
+const SEARCH_STOP = '\u0000search';
 type SearchRow = { kind: 'lib'; key: string; song: SongSummary } | { kind: 'src'; key: string; song: StoreSong };
 
 const busy = (job: DownloadJob | undefined) => !!job && (job.state === 'waiting' || job.state === 'running');
@@ -402,9 +405,17 @@ export function LibraryView(props: LibraryViewProps) {
   };
   const cycleSort = () => {
     if (!sorts.length) return;
+    setSortMenu(false);
     const next = (sortIndex + 1) % sorts.length;
     props.onSortChange(next, sorts[next]);
   };
+  // The sort icon (or Menu on a pad, M on a keyboard) opens a list of the sorts to pick one straight away.
+  const [sortMenu, setSortMenu] = useState(false);
+  const pickSort = (i: number) => {
+    setSortMenu(false);
+    if (i !== sortIndex && sorts[i] !== undefined) props.onSortChange(i, sorts[i]);
+  };
+  const canSort = mode === 'shelf' && !onDownloads && sorts.length > 0;
 
   /* ---- Input ---- */
   const KEY_COUNT = LETTERS.length + WIDE_KEYS.length;
@@ -537,6 +548,7 @@ export function LibraryView(props: LibraryViewProps) {
   );
   // Sort, Random and Jump don't apply on Downloads. Menu is bound to nothing here.
   useAction('options', () => mode === 'shelf' && !onDownloads && cycleSort(), input);
+  useAction('menu', () => canSort && setSortMenu(true), input);
   useAction(
     'random',
     () => {
@@ -606,19 +618,14 @@ export function LibraryView(props: LibraryViewProps) {
       <nav aria-label="Search and shelves">
         <Glyph action="prev" kind="small-box" />
         <div className="encl-bar">
-          <button
-            type="button"
-            className={cx('enc-btn encl-search-stop', mode === 'search' && 'is-on')}
-            aria-label="Search all songs"
-            onClick={openSearch}
-          >
-            <SearchIcon />
-          </button>
+          {/* Search is the bar's first stop: the same pill slides to it from the shelf, as between shelves. */}
           <div className="encl-shelves" ref={shelvesRef}>
             <TabTrack
               tabs={shelves}
-              active={mode === 'shelf' ? activeShelf : null}
+              lead={{ key: SEARCH_STOP, content: <SearchIcon />, label: 'Search all songs' }}
+              active={mode === 'search' ? SEARCH_STOP : activeShelf}
               onPick={(s) => {
+                if (s === SEARCH_STOP) return openSearch();
                 setMode('shelf');
                 props.onSelectShelf(s);
               }}
@@ -647,14 +654,39 @@ export function LibraryView(props: LibraryViewProps) {
           <h2>{heading}</h2>
           <span className="encl-count">{count}</span>
         </div>
-        {mode === 'shelf' && !onDownloads && sorts.length ? (
-          <button type="button" className="enc-btn encl-sort" onClick={cycleSort} aria-label={`Sort: ${currentSort}`}>
-            <span className="encl-sort-icon" aria-hidden="true">
+        {canSort ? (
+          <div className="encl-sort">
+            {/* The icon opens the list; the rest steps to the next sort, as View does. */}
+            <button
+              type="button"
+              className={cx('enc-btn encl-sort-icon', sortMenu && 'is-open')}
+              aria-label="Choose a sort"
+              aria-haspopup="listbox"
+              aria-expanded={sortMenu}
+              onClick={() => setSortMenu((o) => !o)}
+            >
               <SortIcon />
-            </span>
-            <span>Sort</span>
-            <span className="encl-sort-value">{currentSort}</span>
-          </button>
+            </button>
+            <button
+              type="button"
+              className="enc-btn encl-sort-cycle"
+              onClick={cycleSort}
+              aria-label={`Sort: ${currentSort}. Next sort`}
+            >
+              <span>Sort</span>
+              <span className="encl-sort-value">{currentSort}</span>
+            </button>
+            {sortMenu ? (
+              <DropdownMenu
+                label="Sort by"
+                options={sorts}
+                selected={sortIndex}
+                scope="library-sort"
+                onPick={pickSort}
+                onClose={() => setSortMenu(false)}
+              />
+            ) : null}
+          </div>
         ) : null}
       </div>
 
@@ -804,6 +836,7 @@ export function LibraryView(props: LibraryViewProps) {
           <Hint action={['jumpPrev', 'jumpNext']} label="Jump A–Z" />
         ) : null}
         {mode === 'shelf' && !onDownloads ? <Hint action="random" label="Random song" /> : null}
+        {canSort ? <Hint action="menu" label="Sort by" /> : null}
       </div>
     </footer>
   );

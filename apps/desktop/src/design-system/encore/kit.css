@@ -727,6 +727,67 @@
 }
 
 /* ---------------------------------------------------------------- name picker and on-screen keyboard (names.tsx) */
+/* A short list dropped under its control (DropdownMenu) */
+.enck-dropdown {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 30;
+  min-width: 240px;
+  padding: 8px;
+  border-radius: var(--enc-r-l);
+  background: var(--enc-raised);
+  border: 1px solid var(--enc-rule);
+  box-shadow: 0 24px 50px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: enck-dropdown-in 0.16s var(--enc-ease-out);
+}
+@keyframes enck-dropdown-in {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+.enc-reduce-motion .enck-dropdown {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .enck-dropdown {
+    animation: none;
+  }
+}
+.enck-dropdown-label {
+  padding: 8px 14px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--enc-text-4);
+}
+.enck-dropdown-item {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: var(--enc-r-m);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 17px;
+  color: var(--enc-text-2);
+  text-align: left;
+  white-space: nowrap;
+}
+.enck-dropdown-item.is-on {
+  color: var(--enc-ivory);
+  font-weight: 600;
+}
+/* The focused row: ivory, like the shelf bar's pill; with the mouse it follows the pointer */
+.enck-dropdown-item.is-focus {
+  background: var(--enc-ivory);
+  color: var(--enc-ink);
+}
 .enck-names {
   width: 860px;
   padding: 40px;

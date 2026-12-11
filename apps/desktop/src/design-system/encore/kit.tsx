@@ -928,6 +928,85 @@ function OverlayInner({ title, scope, onClose, closeOnBackdrop, children, classN
   );
 }
 
+export interface DropdownMenuProps {
+  /** What the list chooses ("Sort by"), for its heading and screen readers. */
+  label: string;
+  options: string[];
+  /** The chosen option: ticked, and focused when the list opens. */
+  selected: number;
+  onPick: (index: number) => void;
+  /** B, Esc, the menu button again, or a click outside the list and its anchor. */
+  onClose: () => void;
+  /** Input scope while open (default 'dropdown'). */
+  scope?: string;
+  className?: string;
+}
+
+/**
+ * A short list that drops under the control that opened it (the Library's sort). Place it in a positioned wrapper
+ * with that control: a click anywhere else in the wrapper doesn't count as outside. While open it has the input:
+ * up and down move, A picks, B, Esc or Menu close it. The pointer moves the focus with it.
+ */
+export function DropdownMenu({ scope = 'dropdown', ...rest }: DropdownMenuProps) {
+  return (
+    <ScopeProvider name={scope}>
+      <DropdownInner scope={scope} {...rest} />
+    </ScopeProvider>
+  );
+}
+
+function DropdownInner({ label, options, selected, onPick, onClose, scope, className }: DropdownMenuProps) {
+  const [at, setAt] = useState(() => Math.max(0, Math.min(options.length - 1, selected)));
+  const box = useRef<HTMLDivElement | null>(null);
+  const move = (d: number) => setAt((i) => Math.max(0, Math.min(options.length - 1, i + d)));
+  useAction('move', (dir) => (dir === 'up' ? move(-1) : dir === 'down' ? move(1) : undefined), { scope });
+  useAction('confirm', () => options[at] !== undefined && onPick(at), { scope });
+  useAction('back', () => onClose(), { scope });
+  useAction('menu', () => onClose(), { scope });
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeRef.current();
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      const within = box.current?.parentElement ?? box.current;
+      if (within && !within.contains(e.target as Node)) closeRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onDown, true);
+    };
+  }, []);
+  return (
+    <div ref={box} className={cx('enck-dropdown', className)} role="listbox" aria-label={label}>
+      <div className="enck-dropdown-label" aria-hidden="true">
+        {label}
+      </div>
+      {options.map((o, i) => (
+        <button
+          key={o}
+          type="button"
+          role="option"
+          aria-selected={i === selected}
+          className={cx('enc-btn enck-dropdown-item', i === at && 'is-focus', i === selected && 'is-on')}
+          {...focusAttrs(i === at)}
+          onPointerEnter={() => setAt(i)}
+          onClick={() => onPick(i)}
+        >
+          <span>{o}</span>
+          {i === selected ? <Icon name="check" size={18} strokeWidth={2.4} /> : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export interface ConfirmDialogProps {
   message: string;
   confirmLabel?: string;
