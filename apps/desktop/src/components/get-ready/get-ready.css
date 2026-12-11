@@ -162,7 +162,7 @@
   border: 2px solid var(--enc-ink) !important;
   color: var(--enc-ink);
 }
-.encg-setting .enck-step:hover:not(:disabled) {
+:where(html[data-input-device='mouse']) .encg-setting .enck-step:hover:not(:disabled) {
   border-color: var(--enc-ink) !important;
   color: var(--enc-ink);
 }
@@ -206,7 +206,7 @@
   transform: none;
 }
 .encg-setting.is-adjusting .enck-step:not(:disabled),
-.encg-setting.is-adjusting .enck-step:hover:not(:disabled) {
+:where(html[data-input-device='mouse']) .encg-setting.is-adjusting .enck-step:hover:not(:disabled) {
   background: var(--enc-ink);
   color: var(--enc-ivory);
   border-color: var(--enc-ink) !important;
@@ -465,7 +465,7 @@
   text-align: left;
   color: inherit;
 }
-.encg-player:hover:not(:disabled) {
+:where(html[data-input-device='mouse']) .encg-player:hover:not(:disabled) {
   background: var(--enc-raised);
 }
 .encg-player:disabled {

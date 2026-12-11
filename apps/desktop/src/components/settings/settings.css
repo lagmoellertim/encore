@@ -87,11 +87,11 @@
   justify-content: center;
   visibility: hidden;
 }
-.enck-row:hover .enck-folder-remove,
+:where(html[data-input-device='mouse']) .enck-row:hover .enck-folder-remove,
 .enck-row.is-focus .enck-folder-remove {
   visibility: visible;
 }
-.enck-folder-remove:hover {
+:where(html[data-input-device='mouse']) .enck-folder-remove:hover {
   background: var(--enc-raised-2);
   color: var(--enc-ivory);
 }

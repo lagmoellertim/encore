@@ -73,6 +73,17 @@ function playUiSound(kind: 'navigate' | 'confirm' | 'cancel' | 'tab') {
   }
 }
 
+// The mouse is back after the keyboard or a pad: the item under the pointer gets the hover it missed while hover was
+// held back, so it takes the focus straight away. A mouseover with no relatedTarget reads to React as the pointer
+// coming in from outside, so onMouseEnter and onPointerEnter fire on the item (and its parents).
+const hoverUnderPointer = (x: number, y: number) => {
+  const el = document.elementFromPoint(x, y);
+  if (!el) return;
+  const init = { bubbles: true, cancelable: true, clientX: x, clientY: y, relatedTarget: null };
+  el.dispatchEvent(new PointerEvent('pointerover', { ...init, pointerType: 'mouse', isPrimary: true }));
+  el.dispatchEvent(new MouseEvent('mouseover', init));
+};
+
 export function InputRouter({
   children,
   confirmButtonSetting = 'auto',
@@ -85,6 +96,16 @@ export function InputRouter({
   enabledRef.current = enabled;
   const [realDevice, setDevice] = useState<Device>('key');
   const device: Device = forceDevice ?? realDevice;
+  // The device as of the last event, ahead of the render: the hover gate below reads it, so the event that brings
+  // the mouse back (a click, the first move past the threshold) already counts as the mouse's.
+  const liveDeviceRef = useRef<Device>(device);
+  const switchDevice = useCallback(
+    (next: Device) => {
+      liveDeviceRef.current = forceDevice ?? next;
+      setDevice(next);
+    },
+    [forceDevice]
+  );
   const glyphDeviceRef = useRef<GlyphDevice>('key');
   if (device !== 'mouse') glyphDeviceRef.current = device;
   const [padFamily, setPadFamily] = useState<PadFamily>('generic');
@@ -256,15 +277,17 @@ export function InputRouter({
       lastPointerRef.current = { x: e.clientX, y: e.clientY };
       if (!prev) return;
       if (Math.abs(e.clientX - prev.x) + Math.abs(e.clientY - prev.y) >= MOUSE_MOVE_THRESHOLD_PX) {
-        setDevice('mouse');
+        const wasMouse = liveDeviceRef.current === 'mouse';
+        switchDevice('mouse');
+        if (!wasMouse) hoverUnderPointer(e.clientX, e.clientY);
       }
     };
 
     const onPointerDown = () => {
-      if (enabledRef.current) setDevice('mouse');
+      if (enabledRef.current) switchDevice('mouse');
     };
     const onWheel = () => {
-      if (enabledRef.current) setDevice('mouse');
+      if (enabledRef.current) switchDevice('mouse');
     };
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
@@ -276,7 +299,33 @@ export function InputRouter({
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('wheel', onWheel);
     };
-  }, []);
+  }, [switchDevice]);
+
+  // While the keyboard or a pad is in use the cursor is hidden (encore.css), and hover does nothing: covers and rows
+  // sliding under a still pointer (the list scrolling) mustn't take the focus. The hover events stop at the window,
+  // before React's root sees them; clicks and the wheel pass. When the mouse moves again, hoverUnderPointer hands the
+  // item under it its hover at once.
+  useEffect(() => {
+    if (!enabled) return;
+    const gate = (e: Event) => {
+      if (liveDeviceRef.current !== 'mouse') e.stopPropagation();
+    };
+    const kinds = [
+      'mouseover',
+      'mouseout',
+      'mouseenter',
+      'mouseleave',
+      'pointerover',
+      'pointerout',
+      'pointerenter',
+      'pointerleave',
+      'mousemove',
+    ];
+    for (const k of kinds) window.addEventListener(k, gate, { capture: true });
+    return () => {
+      for (const k of kinds) window.removeEventListener(k, gate, { capture: true });
+    };
+  }, [enabled]);
 
   // Rust Gamepad Events (pad_input and pad_devices)
   useEffect(() => {
@@ -292,7 +341,7 @@ export function InputRouter({
         if (hasAny) {
           const first = connected[0];
           setPadFamily(first.family);
-          setDevice('pad');
+          switchDevice('pad');
         }
       })
       .then((unlisten) => {
@@ -305,7 +354,7 @@ export function InputRouter({
     const onPadInput = (payload: PadInputPayload) => {
       if (!enabledRef.current) return;
       const { button, pressed, value, family: padFamilyOfInput } = payload;
-      setDevice('pad');
+      switchDevice('pad');
       // Set the ref too: the confirm check below must see this pad, not wait for a render.
       padFamilyRef.current = padFamilyOfInput;
       setPadFamily(padFamilyOfInput);
@@ -429,13 +478,13 @@ export function InputRouter({
       unlistenInput?.();
       if (import.meta.env.DEV) window.removeEventListener(DEV_PAD_EVENT, onWindowPad);
     };
-  }, [triggerAction, startRepeat, stopRepeat]);
+  }, [triggerAction, startRepeat, stopRepeat, switchDevice]);
 
   // Keyboard Event Listeners
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!enabledRef.current) return;
-      setDevice('key');
+      switchDevice('key');
 
       // 1. Modifier Combinations Guard
       if (e.metaKey || e.ctrlKey || e.altKey) {
@@ -650,7 +699,7 @@ export function InputRouter({
       window.removeEventListener('blur', handleFocusLoss);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [triggerAction, startRepeat, stopRepeat]);
+  }, [triggerAction, startRepeat, stopRepeat, switchDevice]);
 
   const contextValue = {
     enabled,

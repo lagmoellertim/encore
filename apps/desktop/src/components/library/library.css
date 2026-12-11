@@ -146,7 +146,7 @@
   color: var(--enc-ink);
 }
 @media (hover: hover) {
-  .encl-sort-icon:not(.is-open):hover {
+  :where(html[data-input-device='mouse']) .encl-sort-icon:not(.is-open):hover {
     border-color: var(--enc-text-3);
     color: var(--enc-text);
   }

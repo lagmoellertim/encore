@@ -4,3 +4,4 @@ export * from './InputRouter';
 export * from './useAction';
 export * from './useScope';
 export * from './useInputDevice';
+export * from './useIdleCursor';

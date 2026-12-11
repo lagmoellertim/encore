@@ -92,7 +92,7 @@
 .enc-hint.is-clickable {
   cursor: pointer;
 }
-.enc-hint.is-clickable:hover {
+:where(html[data-input-device='mouse']) .enc-hint.is-clickable:hover {
   color: var(--enc-ivory);
 }
 
@@ -134,7 +134,7 @@
   color: var(--enc-text-3);
   text-align: left;
 }
-.enck-nav-item:hover {
+:where(html[data-input-device='mouse']) .enck-nav-item:hover {
   color: var(--enc-ivory);
 }
 .enck-nav-item.is-current {
@@ -229,7 +229,7 @@
   align-items: center;
   justify-content: center;
 }
-.enck-step:hover:not(:disabled) {
+:where(html[data-input-device='mouse']) .enck-step:hover:not(:disabled) {
   border-color: var(--enc-ivory) !important;
   color: var(--enc-ivory);
 }
@@ -277,7 +277,9 @@
   color: var(--enc-ink);
   border-color: var(--enc-ivory) !important;
 }
-:is(.enck-stepper, .enck-picker, .enck-slider).is-adjusting .enck-step:hover:not(:disabled) {
+:where(html[data-input-device='mouse'])
+  :is(.enck-stepper, .enck-picker, .enck-slider).is-adjusting
+  .enck-step:hover:not(:disabled) {
   color: var(--enc-ink);
 }
 .enc-reduce-motion :is(.enck-stepper, .enck-picker, .enck-slider) {
@@ -372,7 +374,7 @@
   cursor: default;
   box-shadow: inset 0 0 0 40px color-mix(in srgb, var(--enc-ink) 62%, transparent);
 }
-.enck-colordot:not(:disabled):not(.is-chip):hover {
+:where(html[data-input-device='mouse']) .enck-colordot:not(:disabled):not(.is-chip):hover {
   transform: scale(1.1);
 }
 .enck-colorpop {
@@ -893,7 +895,7 @@
     opacity 0.12s ease,
     background-color 0.12s ease;
 }
-.enck-names-cell:hover .enck-names-delete,
+:where(html[data-input-device='mouse']) .enck-names-cell:hover .enck-names-delete,
 .enck-names-cell.is-focus .enck-names-delete,
 .enck-names-delete:focus-visible {
   opacity: 1;
@@ -901,7 +903,7 @@
 .enck-names-cell.is-focus .enck-names-delete {
   color: var(--enc-ink);
 }
-.enck-names-delete:hover {
+:where(html[data-input-device='mouse']) .enck-names-delete:hover {
   background: rgba(255, 107, 74, 0.18);
   color: #ff6b4a;
 }

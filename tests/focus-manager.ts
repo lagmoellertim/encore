@@ -363,7 +363,9 @@ async function runFocusManagerTests() {
 
     // 7. Test Mouse Hover (Rule 6)
     console.log('[Focus Manager Test] 7. Testing Mouse Hover...');
-    // Hover over grid-tile-0 using mouse coordinates
+    // Hover over grid-tile-0. The mouse moves there first: after the keyboard, hover does nothing until the mouse
+    // really moves (InputRouter's hover gate), as content sliding under a still pointer mustn't take focus.
+    await tools.moveMouse({ selector: '[data-focus-id="grid-tile-0"]' });
     await tools.evalJs(`
       const tile = document.querySelector('[data-focus-id="grid-tile-0"]');
       if (tile) {

@@ -364,3 +364,10 @@
 .enc-scope {
   display: contents;
 }
+
+/* The cursor: hidden while the keyboard or a pad is in use (the input router sets data-input-device; a real move,
+   click or wheel brings it back), and on Sing after a few seconds without moving (useIdleCursor). */
+html:is([data-input-device='key'], [data-input-device='pad'], [data-cursor-idle]),
+html:is([data-input-device='key'], [data-input-device='pad'], [data-cursor-idle]) * {
+  cursor: none !important;
+}

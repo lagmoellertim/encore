@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { ScopeProvider, useAction } from '../../input';
+import { ScopeProvider, useAction, useIdleCursor } from '../../input';
 import { StageSizeContext } from '../../design-system/encore';
 import { useSource } from '../../lib/source';
 import { computeSingLayout } from './singLayout';
@@ -172,6 +172,8 @@ export function SingView(props: SingViewProps) {
 
   const overlayOpen = isPaused || autoPauseState != null;
   const canSkip = !overlayOpen && !waitingForSplit && Boolean(activeGap);
+  // While singing a still mouse fades from view after 3 s; the pause menu keeps it.
+  useIdleCursor(3000, !overlayOpen);
 
   useAction('pause', () => onPause(), { scope: 'sing' });
   useAction('menu', () => onPause(), { scope: 'sing' });

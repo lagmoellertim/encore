@@ -383,7 +383,7 @@
   color: var(--enc-ivory);
   animation: encs-in 0.4s var(--enc-ease-out) both;
 }
-.encs-skip:hover {
+:where(html[data-input-device='mouse']) .encs-skip:hover {
   background: var(--enc-raised-2);
 }
 @keyframes encs-in {
