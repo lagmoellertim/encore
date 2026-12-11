@@ -490,9 +490,7 @@
   text-align: left;
   color: inherit;
 }
-:where(html[data-input-device='mouse']) .encg-player:hover:not(:disabled) {
-  background: var(--enc-raised);
-}
+/* No hover of its own: the row's focus outline already follows the mouse, and a fill here would cover the voice. */
 .encg-player:disabled {
   cursor: default;
 }
