@@ -12,13 +12,14 @@ import { HighwayCanvas } from './HighwayCanvas';
 import { SingLyrics } from './SingLyrics';
 import { ScoreBar, SkipOffer, SongOverview, SongTitle } from './SingHud';
 import { SingPause } from './SingPause';
+import { withSongEnd } from './songEnd';
 import './sing.css';
 
 /*
  * The Sing screen as a View, in Encore's language. It draws from props and a SingSource and
  * reports each player action through a callback; it reaches no IPC, services, shell state or settings. It keeps
  * singLayout, the timing and the input: pause on
- * Menu, B or Space, ◀ ▶ seek 5 s, A skips an intro, break or outro. What changes is the drawing: Encore's
+ * Menu, B or Space, ◀ ▶ seek 5 s, A skips an intro, a break or the song's end. What changes is the drawing: Encore's
  * highway, score pills, overview, lyrics and pause menu.
  *
  * The singing screen has no grain and no song colour (2026-11-14): with the cover art gone there is nothing for
@@ -149,12 +150,15 @@ export function SingView(props: SingViewProps) {
 
   const countRemaining = countUntilMs ? Math.min(3, Math.max(0, Math.ceil((countUntilMs - positionMs) / 1000))) : 0;
 
+  // The song's end (music after the last note) counts as an outro, so it can be skipped like a break.
+  const fullTimeline = useMemo(() => withSongEnd(timeline, song, durationMs), [timeline, song, durationMs]);
+
   const activeGap = useMemo(
     () =>
-      timeline?.gaps.find(
+      fullTimeline?.gaps.find(
         (g) => positionMs >= g.start_ms && positionMs < g.end_ms && (g.kind === 'outro' || g.end_ms - positionMs > 4000)
       ) ?? null,
-    [timeline, positionMs]
+    [fullTimeline, positionMs]
   );
   const skip = useCallback(() => {
     if (!activeGap) return;
@@ -230,7 +234,7 @@ export function SingView(props: SingViewProps) {
           keyShift={keyShift}
           reduceMotion={motionless}
         />
-        <SingLyrics layout={layout} song={song} source={source} timeline={timeline} />
+        <SingLyrics layout={layout} song={song} source={source} timeline={fullTimeline} />
         <SongOverview layout={layout} song={song} source={source} onSeek={onSeek} />
         <ScoreBar layout={layout} source={source} missingMics={missingMics} showRatings={showRatings} />
         <SongTitle summary={summary} shown={showTitle} />

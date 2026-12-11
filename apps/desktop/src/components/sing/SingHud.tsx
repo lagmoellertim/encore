@@ -181,7 +181,7 @@ export function SongTitle({ summary, shown }: { summary: SingSongSummary; shown:
   );
 }
 
-const SKIP: Record<SingTimelineGap['kind'], string> = { intro: 'Skip intro', break: 'Skip break', outro: 'Skip outro' };
+const SKIP: Record<SingTimelineGap['kind'], string> = { intro: 'Skip intro', break: 'Skip break', outro: 'Skip end' };
 
 export function SkipOffer({ gap, onSkip }: { gap: SingTimelineGap; onSkip: () => void }) {
   return (
