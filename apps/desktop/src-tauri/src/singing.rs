@@ -86,6 +86,18 @@ struct SlotRuntime {
     last_emitted_score_time: Option<std::time::Instant>,
     last_emitted_score: u32,
     last_emitted_combo: u32,
+    /// Set by a restart: hops from before it (song time still where the song was) are dropped until the mic's
+    /// time is back near the start, so they can't move the new scorer's furthest point ahead.
+    restarted_at_ms: Option<f64>,
+}
+
+/// How far past the restart point a hop may be and still count as after the restart (mic latency and a slow seek).
+const RESTART_SLACK_MS: f64 = 1500.0;
+
+/// A hop from before a restart: its song time is still well past where the song started again. Scoring it would
+/// move the fresh scorer's furthest point there, and nothing sung before it would count.
+fn is_stale_after_restart(restarted_at_ms: f64, song_ms: f64) -> bool {
+    song_ms > restarted_at_ms + RESTART_SLACK_MS
 }
 
 fn transpose_song(mut song: Song, key_shift: i32) -> Song {
@@ -159,6 +171,7 @@ impl SingSession {
                     last_emitted_score_time: None,
                     last_emitted_score: 0,
                     last_emitted_combo: 0,
+                    restarted_at_ms: None,
                 },
             );
         }
@@ -179,12 +192,18 @@ impl SingSession {
     /// (not voicing), so the highway sees the singer stop and the scorer's clock moves on.
     pub fn process_mic_pitch(&mut self, mic_number: u32, hop: &PitchHop) {
         if let Some(slot) = self.slots.get_mut(&mic_number) {
-            if hop.pitch.is_some() {
-                slot.received_frames = true;
-            }
             let song_ms = hop
                 .timestamp_ms
                 .unwrap_or_else(|| self.audio_engine.song_position_ms().unwrap_or(0.0));
+            if let Some(at) = slot.restarted_at_ms {
+                if is_stale_after_restart(at, song_ms) {
+                    return;
+                }
+                slot.restarted_at_ms = None;
+            }
+            if hop.pitch.is_some() {
+                slot.received_frames = true;
+            }
             let frame = slot.pipeline.process_frame(
                 hop.pitch.as_ref(),
                 song_ms,
@@ -272,6 +291,7 @@ impl SingSession {
             slot.last_emitted_score_time = None;
             slot.last_emitted_score = 0;
             slot.last_emitted_combo = 0;
+            slot.restarted_at_ms = Some(0.0);
 
             let score_event = SingScoreEvent {
                 mic_number: slot.config.mic_number,
@@ -433,6 +453,17 @@ mod tests {
     use super::*;
     use encore_core::ultrastar::SongHeader;
     use encore_core::{Line, Note, NoteType, PitchResult};
+
+    #[test]
+    fn test_hops_from_before_a_restart_are_stale() {
+        // Paused at 2:00, Sing again: a hop still stamped 2:00 is from before the restart.
+        assert!(is_stale_after_restart(0.0, 120_000.0));
+        // Back at the start (with the mic's latency, or a slow seek): it counts.
+        assert!(!is_stale_after_restart(0.0, 0.0));
+        assert!(!is_stale_after_restart(0.0, 300.0));
+        assert!(!is_stale_after_restart(0.0, RESTART_SLACK_MS));
+        assert!(is_stale_after_restart(0.0, RESTART_SLACK_MS + 1.0));
+    }
 
     #[test]
     fn test_key_shift_validation() {

@@ -1489,7 +1489,10 @@ mod tests {
         // The base colours go first, then their light shades
         assert_eq!(assigned[11], MicColor::Magenta);
         assert_eq!(assigned[12], MicColor::LightRed);
-        assert_eq!(MicColor::from_str_opt("Dark-Blue"), Some(MicColor::DarkBlue));
+        assert_eq!(
+            MicColor::from_str_opt("Dark-Blue"),
+            Some(MicColor::DarkBlue)
+        );
 
         // When all 36 are used, colors repeat based on mic number
         let mic_37 = get_default_color(37, &used);

@@ -153,10 +153,23 @@ pub async fn sing_session_stop(state: State<'_, AppState>) -> Result<(), AppErro
 #[tauri::command]
 #[specta::specta]
 pub async fn sing_session_restart(state: State<'_, AppState>) -> Result<(), AppError> {
+    // The music goes back to the start first, and only then the scores: the mics keep sending while the pause menu is
+    // open, stamped with the song's time. Reset first, a hop still stamped where the song was paused moved the new
+    // scorers' furthest point there, and nothing sung before it counted.
+    let player_lock = state.media_player.lock().await;
+    if let Some(player) = player_lock.as_ref() {
+        player
+            .seek(0.0)
+            .await
+            .map_err(|e| AppError::internal(e.to_string()))?;
+    }
+    drop(player_lock);
+
     let mut session_guard = state.sing_session.lock();
     if let Some(ref mut session) = *session_guard {
         encore_audio::input::rewind_fake_mics();
         session.restart();
+        session.seek(0.0);
         Ok(())
     } else {
         Err(AppError::invalid_argument(

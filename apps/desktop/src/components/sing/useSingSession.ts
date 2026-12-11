@@ -316,13 +316,13 @@ export function useSingSession(setup: SingSetup) {
   );
 
   const restart = useCallback(async () => {
+    // Rust takes the music back to the start, then resets the scores (in that order: see sing_session_restart).
     try {
       await singSessionRestart();
     } catch (err) {
       console.warn('[useSingSession] singSessionRestart failed:', err);
     }
     try {
-      await singSessionSeek(0);
       await resumeMediaPlayback();
       clock.sync(0, true);
     } catch (err) {
