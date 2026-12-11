@@ -158,7 +158,7 @@ export function SongCard({ song, keyLabel, singers, best, done, still }: SongCar
                 </div>
               ) : null}
               {best ? (
-                <div>
+                <div className="is-wide">
                   <dt>Best ever</dt>
                   <dd>
                     <b>{thousands(best.score)}</b>
