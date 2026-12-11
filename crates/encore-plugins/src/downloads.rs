@@ -790,7 +790,13 @@ fn check_song_folder(staging_dir: &Path, notes_rel_path: &str) -> Result<CheckOu
             &["mp4", "webm", "mkv", "avi", "mov"],
         ) {
             if let Some(ffmpeg_bin) = encore_audio::ffmpeg_path() {
-                let out = std::process::Command::new(&ffmpeg_bin)
+                let mut probe = std::process::Command::new(&ffmpeg_bin);
+                #[cfg(windows)]
+                {
+                    use std::os::windows::process::CommandExt;
+                    probe.creation_flags(crate::process::CREATE_NO_WINDOW);
+                }
+                let out = probe
                     .arg("-hide_banner")
                     .arg("-i")
                     .arg(&video_full)

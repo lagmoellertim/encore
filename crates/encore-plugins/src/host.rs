@@ -294,6 +294,8 @@ impl PluginHost {
             let _ = self.changes.send(id.to_string());
 
             let mut cmd = tokio::process::Command::new(&resolved_cmd);
+            #[cfg(windows)]
+            cmd.creation_flags(crate::process::CREATE_NO_WINDOW);
             cmd.current_dir(&plugin_dir);
             cmd.args(&setup_entry.args);
             for (k, v) in &setup_entry.env {

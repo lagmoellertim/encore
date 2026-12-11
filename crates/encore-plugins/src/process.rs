@@ -186,11 +186,16 @@ pub fn redact_passwords(text: &str, passwords: &[String]) -> String {
     result
 }
 
+/// Windows: start console programs (plugins, taskkill, ffmpeg) without opening a console window of their own.
+#[cfg(windows)]
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 pub async fn kill_child(child: &mut tokio::process::Child) {
     #[cfg(windows)]
     {
         if let Some(pid) = child.id() {
             let _ = tokio::process::Command::new("taskkill")
+                .creation_flags(CREATE_NO_WINDOW)
                 .args(["/F", "/T", "/PID", &pid.to_string()])
                 .output()
                 .await;
@@ -596,6 +601,8 @@ impl PluginProcess {
         let started_at = Instant::now();
 
         let mut cmd = Command::new(&config.command);
+        #[cfg(windows)]
+        cmd.creation_flags(CREATE_NO_WINDOW);
         cmd.current_dir(&config.plugin_dir);
         cmd.args(&config.args);
         for (k, v) in &config.env {

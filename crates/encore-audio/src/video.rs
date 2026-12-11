@@ -96,10 +96,17 @@ fn frame_message(song_ms: f64, jpeg: &[u8]) -> Vec<u8> {
     msg
 }
 
+/// Windows: start console programs (ffmpeg) without opening a console window of their own.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// The video's own frame rate, read from ffmpeg's description of the file. Forcing 30 fps made
 /// a 25 fps video repeat every fifth frame, a visible judder.
 async fn probe_frame_rate(ffmpeg_bin: &std::path::Path, source: &str) -> Option<f64> {
-    let out = Command::new(ffmpeg_bin)
+    let mut cmd = Command::new(ffmpeg_bin);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let out = cmd
         .arg("-hide_banner")
         .arg("-i")
         .arg(source)
@@ -134,6 +141,8 @@ fn build_ffmpeg_command(
         || source.ends_with(".m3u8");
 
     let mut cmd = Command::new(ffmpeg_bin);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
 
     if let Some(accel) = hwaccel {
         cmd.arg("-hwaccel").arg(accel);
