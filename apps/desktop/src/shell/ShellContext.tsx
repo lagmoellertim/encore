@@ -35,6 +35,7 @@ import { events } from '../ipc/bindings';
 import { startDownloadsStore, onDownloadFailed, getDownloadJobs, subscribeDownloads } from './downloads';
 import { micHex, meterLevel, MIC_COLORS } from '../design-system/lib';
 import { isMicColor, micColorName } from '../design-system/encore/mics';
+import { makeDebugRound } from '../components/results/resultsDebug';
 
 /** A mic in a toast: "Pink mic" (a mic is known by its colour), or "A mic" without one. */
 const micLabel = (color: string | undefined) => (isMicColor(color) ? `${micColorName(color)} mic` : 'A mic');
@@ -437,6 +438,42 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const topOverlay = state.overlays.length > 0 ? state.overlays[state.overlays.length - 1] : null;
+
+  // The hidden debug end screen: Ctrl+Shift+E shows Results for a made-up round on a random song (not while
+  // singing). Pressed again on Results, it makes another round.
+  const songsRef = useRef(songs);
+  songsRef.current = songs;
+  const screenRef = useRef(state.route.screen);
+  screenRef.current = state.route.screen;
+  useEffect(() => {
+    const show = async () => {
+      const list = songsRef.current.length ? songsRef.current : await fetchSongLibrary().catch(() => []);
+      if (!list.length) return;
+      const summary = list[Math.floor(Math.random() * list.length)];
+      const round = makeDebugRound(summary);
+      dispatch({
+        type: 'NAVIGATE',
+        transition: {
+          type: 'SHOW_DEBUG_RESULTS',
+          data: {
+            resultId: round.session.id,
+            songId: summary.id,
+            results: { resultId: round.session.id },
+            summary,
+            progress: round.progress,
+            debug: { session: round.session, colors: round.colors },
+          },
+        },
+      });
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyE') || e.repeat) return;
+      e.preventDefault();
+      if (screenRef.current !== 'sing') void show();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const value: ShellContextValue = {
     state,

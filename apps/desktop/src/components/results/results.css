@@ -23,7 +23,7 @@
   color: var(--enc-ink);
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
   animation: encr-card-in 0.6s var(--enc-camera) both;
 }
 @keyframes encr-card-in {
@@ -32,14 +32,167 @@
     translate: -40px 0;
   }
 }
-.encr-card > img,
+/* The cover, drifting slowly; a shine crosses the card when the race is over */
+.encr-cover {
+  position: relative;
+  flex: none;
+  aspect-ratio: 1;
+  border-radius: var(--enc-r-l);
+  overflow: hidden;
+  background: var(--enc-on-song-veil);
+  box-shadow: 0 18px 40px rgba(20, 17, 15, 0.28);
+}
+.encr-cover > img,
 .encr-cover-none {
   display: block;
-  width: 392px;
-  height: 392px;
-  border-radius: var(--enc-r-l);
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+}
+.encr-cover > img {
+  animation: encr-drift 16s ease-in-out infinite alternate;
+}
+@keyframes encr-drift {
+  from {
+    scale: 1.02;
+    translate: -1.5% 1%;
+  }
+  to {
+    scale: 1.12;
+    translate: 1.5% -1.5%;
+  }
+}
+.encr-card {
+  position: relative;
+  overflow: hidden;
+}
+.encr-card::after {
+  content: '';
+  position: absolute;
+  inset: -20% auto -20% -60%;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: skewX(-12deg);
+  opacity: 0;
+  pointer-events: none;
+}
+.encr-card.is-done::after {
+  animation: encr-shine 1.1s var(--enc-ease-out) 0.1s both;
+}
+@keyframes encr-shine {
+  0% {
+    left: -60%;
+    opacity: 1;
+  }
+  100% {
+    left: 130%;
+    opacity: 1;
+  }
+}
+.encr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.encr-chip {
+  padding: 5px 12px;
+  border-radius: var(--enc-r-pill);
   background: var(--enc-on-song-veil);
+  font-size: 14px;
+  font-weight: 700;
+  animation: encr-appear 0.4s var(--enc-ease-out) both;
+}
+.encr-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.encr-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 7px 10px;
+  border-radius: var(--enc-r-m);
+  background: var(--enc-on-song-veil);
+  animation: encr-appear 0.45s var(--enc-ease-out) both;
+}
+.encr-tile-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+.encr-tile-value {
+  font-family: var(--enc-display);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.encr-highlights {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+/* Before the end: the highlights wait under a shimmer */
+.encr-wait {
+  display: block;
+  height: 54px;
+  border-radius: var(--enc-r-m);
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.28) 50%, transparent 80%) 0 0 / 200% 100%
+    var(--enc-on-song-veil);
+  animation: encr-shimmer 1.6s linear infinite;
+}
+.encr-wait.is-short {
+  width: 65%;
+  height: 36px;
+}
+@keyframes encr-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+.encr-quote {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--enc-r-m);
+  background: var(--enc-on-song-veil);
+}
+.encr-quote blockquote {
+  margin: 0;
+  font-family: var(--enc-display);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.encr-quote figcaption {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.7;
+}
+.encr.is-still :is(.encr-cover > img, .encr-card::after, .encr-wait, .encr-chip, .encr-tile) {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .encr-cover > img,
+  .encr-card.is-done::after,
+  .encr-wait,
+  .encr-chip,
+  .encr-tile {
+    animation: none;
+  }
 }
 .encr-meta {
   display: flex;
@@ -69,14 +222,16 @@
   font-size: 24px;
   font-weight: 500;
 }
+/* A duet's Together score, by the headline */
 .encr-together {
-  margin-top: auto;
-  padding: 16px 20px;
+  margin-left: auto;
+  padding: 10px 22px;
   border-radius: var(--enc-r-l);
-  background: var(--enc-on-song-veil);
+  background: var(--song);
+  color: var(--enc-ink);
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  gap: 16px;
 }
 .encr-together b {
   font-family: var(--enc-display);
@@ -109,6 +264,119 @@
   flex-direction: column;
   gap: 22px;
 }
+/* With the chart under them the rows take their own height and the chart the rest */
+.encr-standings.has-chart .encr-parts {
+  flex: none;
+}
+
+/* The score chart: each singer's line through the song, drawn by a sweep (ScoreChart) */
+.encr-chart {
+  flex: 1;
+  min-height: 170px;
+  position: relative;
+  border-radius: var(--enc-r-card);
+  background: rgba(244, 239, 230, 0.035);
+  overflow: hidden;
+  animation: encr-chart-in 0.5s var(--enc-ease-out) 0.3s both;
+}
+.encr-chart svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+@keyframes encr-chart-in {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+.encr-chart-grid line {
+  stroke: rgba(244, 239, 230, 0.08);
+  stroke-width: 1;
+  stroke-dasharray: 2 6;
+}
+.encr-chart-grid text,
+.encr-chart-time {
+  font-family: var(--enc-body);
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--enc-text-4);
+}
+/* The bands are solid; a hairline of their own colour closes the seams between runs */
+.encr-chart-band {
+  fill: var(--c);
+  stroke: var(--c);
+  stroke-width: 0.75;
+  stroke-linejoin: round;
+}
+.encr-chart-edge {
+  fill: none;
+  stroke: var(--enc-ink);
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.encr-chart-line {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 8px var(--c));
+}
+.encr-chart-playhead {
+  stroke: rgba(244, 239, 230, 0.35);
+  stroke-width: 2;
+}
+.encr-chart-head {
+  fill: var(--c);
+  stroke: var(--enc-ink);
+  stroke-width: 3;
+}
+.encr-chart-halo {
+  fill: var(--c);
+  opacity: 0.25;
+}
+/* At the end each head pulses once and settles */
+.encr-chart.is-done:not(.is-still) .encr-chart-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: encr-chart-pulse 0.9s var(--enc-ease-out) both;
+}
+@keyframes encr-chart-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+.encr-chart-score {
+  font-family: var(--enc-display);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  fill: var(--c);
+  font-variant-numeric: tabular-nums;
+}
+.encr-chart-name {
+  font-family: var(--enc-body);
+  font-size: 15px;
+  font-weight: 600;
+  fill: var(--enc-text-2);
+}
+.encr.is-still .encr-chart {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .encr-chart,
+  .encr-chart.is-done .encr-chart-halo {
+    animation: none;
+  }
+}
+
 .encr-parts.is-parts {
   flex-direction: row;
   gap: 28px;
@@ -128,16 +396,18 @@
 
 .encr-row {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 20px;
+  display: grid;
   min-height: 96px;
-  padding: 12px 28px 12px 20px;
   border-radius: var(--enc-r-xl);
-  background: var(--enc-raised);
+  background-color: var(--enc-raised);
   outline: 3px solid transparent;
   outline-offset: 3px;
-  transition: outline-color 0.15s ease;
+  /* transform: rows changing places slide there (ResultsView useSlide) */
+  transition:
+    outline-color 0.15s ease,
+    background-color 0.3s ease,
+    box-shadow 0.3s ease,
+    transform 0.5s var(--enc-ease-out);
   animation: encr-rise 0.6s var(--enc-ease-out) both;
 }
 @keyframes encr-rise {
@@ -155,13 +425,148 @@
 .encr-row.is-unscored {
   opacity: 0.45;
 }
-/* The winner: lifted onto the mic's colour edge and a warmer surface */
-.encr-row.is-leader {
-  background: var(--enc-raised-2);
-  box-shadow: inset 6px 0 0 var(--mic);
+/* The row's content, twice: on the dark row, and in ink on the mic's colour clipped to the fill (the score
+   against 10,000, --fill), so the text reads on both sides of the fill's edge */
+.encr-row-base,
+.encr-row-fill {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+  padding: 12px 28px 12px 20px;
+  border-radius: inherit;
+}
+.encr-row-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--mic);
+  color: var(--enc-ink);
+  clip-path: inset(0 calc(100% - var(--fill, 0%)) 0 0);
+  pointer-events: none;
+}
+.encr-row-fill :is(.encr-rank, .encr-name, .encr-score, .encr-line, .encr-golden) {
+  color: var(--enc-ink);
+}
+.encr-row-fill .encr-line {
+  opacity: 0.72;
+}
+/* On the fill the dot turns ivory with the mic in its colour, so it stands out from the fill it sits on */
+.encr-row-fill .enck-micnum {
+  background: var(--enc-ivory);
+  border-color: var(--enc-ivory);
+  color: var(--mic);
+}
+.encr-row-fill .encr-golden svg {
+  color: var(--enc-ivory);
+}
+/* A singer's title, once the race is over */
+.encr-honor,
+.encr-newbest {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 4px 12px;
+  border-radius: var(--enc-r-pill);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.encr-honor {
+  background: var(--enc-ivory);
+  color: var(--enc-ink);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 13px;
+}
+.encr-pop-in {
+  animation: encr-pop-in 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes encr-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+.encr.is-still .encr-pop-in {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .encr-pop-in {
+    animation: none;
+  }
+}
+/* The song card's facts: the best ever on the song, the notes everyone hit */
+.encr-facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+}
+.encr-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.encr-facts dt {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.encr-facts dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 500;
+}
+.encr-facts dd b {
+  font-family: var(--enc-display);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.encr-facts dd.is-waiting {
+  opacity: 0.5;
+}
+.encr-newbest {
+  font-style: normal;
+  background: var(--enc-ink);
+  color: var(--song);
+}
+/* The winner, once the race is over: a pop */
+.encr-row.is-winner {
   animation-name: encr-rise, encr-pop;
   animation-duration: 0.6s, 0.5s;
-  animation-delay: inherit, 1.5s;
+  animation-timing-function: var(--enc-ease-out), ease;
+  animation-fill-mode: both, none;
+}
+/* What gives the result away comes in once the race is over */
+.encr-appear {
+  animation: encr-appear 0.4s var(--enc-ease-out) both;
+}
+@keyframes encr-appear {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+.encr.is-still .encr-appear {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .encr-appear,
+  .encr-row.is-winner {
+    animation: none;
+  }
+  .encr-row {
+    transition: outline-color 0.15s ease;
+  }
 }
 @keyframes encr-pop {
   50% {
@@ -204,18 +609,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.encr-name.is-anon {
-  color: var(--enc-text-3);
-}
-.encr-add {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--enc-ivory);
-  padding: 4px 12px;
-  border-radius: var(--enc-r-pill);
-  background: var(--enc-raised-2);
-  white-space: nowrap;
-}
 .encr-flag {
   display: inline-flex;
   align-items: center;
@@ -241,21 +634,6 @@
   gap: 5px;
   color: #ffc23d;
   font-weight: 700;
-}
-.encr-bar {
-  display: block;
-  height: 5px;
-  border-radius: 3px;
-  background: var(--enc-rule);
-  overflow: hidden;
-  margin-top: 4px;
-  max-width: 520px;
-}
-.encr-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-  background: var(--mic);
 }
 .encr-score {
   flex: none;
@@ -283,4 +661,19 @@
   display: flex;
   justify-content: flex-end;
   gap: 14px;
+}
+.encr-facts dd > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.encr-head {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-height: 64px;
+}
+.encr-together .encr-overline {
+  color: inherit;
+  opacity: 0.7;
 }

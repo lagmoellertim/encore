@@ -1,4 +1,5 @@
 import type { Song, SongSummary, MatchResults, ActiveSinger, SingSlotConfig } from '../types';
+import type { MicColor, SingSessionResult } from '../ipc/bindings';
 
 export type TabRoute = 'main-menu' | 'library' | 'settings' | 'get-songs';
 
@@ -14,6 +15,13 @@ export interface SingSetup {
   slots?: SingSlotConfig[];
 }
 
+/** How each mic's score climbed through the song, for the Results chart. Kept only for the song just sung. */
+export interface ScoreProgress {
+  durationMs: number;
+  /** Per mic: [song ms, score] at each change, in song order. */
+  byMic: Record<number, Array<[number, number]>>;
+}
+
 export interface ResultsData {
   resultId: string;
   songId: string;
@@ -22,6 +30,9 @@ export interface ResultsData {
   song?: Song;
   singers?: ActiveSinger[];
   transposition?: number;
+  progress?: ScoreProgress;
+  /** The hidden debug end screen: a made-up round, shown instead of a saved one (and its mics' colours). */
+  debug?: { session: SingSessionResult; colors: Record<number, MicColor> };
 }
 
 export interface ToastItem {
@@ -98,7 +109,9 @@ export type AnyTransition =
   | { type: 'FINISH_SINGING'; data: ResultsData }
   | { type: 'EXIT_SINGING' }
   | { type: 'SING_AGAIN'; setup?: SingSetup }
-  | { type: 'BACK_TO_LIBRARY' };
+  | { type: 'BACK_TO_LIBRARY' }
+  /** The hidden debug end screen (Ctrl+Shift+E): Results for a made-up round, from anywhere but Sing. */
+  | { type: 'SHOW_DEBUG_RESULTS'; data: ResultsData };
 
 export type ShellAction =
   | { type: 'NAVIGATE'; transition: AnyTransition }

@@ -85,6 +85,8 @@ export function useSingSession(setup: SingSetup) {
     sourceRef.current = createSingSource(clock, setup.song.total_duration_ms || setup.summary.duration_ms || 0);
   }
   const source = sourceRef.current;
+  // Each mic's score through the song ([song ms, score] at each change), for the chart on Results.
+  const progressRef = useRef<Record<number, Array<[number, number]>>>({});
   const positionMs = useSource(source.position);
   const durationMs = useSource(source.duration);
   const isPaused = useSource(source.paused);
@@ -178,6 +180,10 @@ export function useSingSession(setup: SingSetup) {
         song: setup.song,
         singers: setup.singers,
         transposition: setup.transposition,
+        progress: {
+          durationMs: setup.song.total_duration_ms || setup.summary.duration_ms || 0,
+          byMic: progressRef.current,
+        },
       });
     } catch (err) {
       console.error('[useSingSession] singSessionFinish failed:', err);
@@ -190,6 +196,10 @@ export function useSingSession(setup: SingSetup) {
         song: setup.song,
         singers: setup.singers,
         transposition: setup.transposition,
+        progress: {
+          durationMs: setup.song.total_duration_ms || setup.summary.duration_ms || 0,
+          byMic: progressRef.current,
+        },
       });
     }
   }, [setup, finishSinging, exitSinging]);
@@ -488,6 +498,11 @@ export function useSingSession(setup: SingSetup) {
 
     void listenSingScore((event) => {
       if (!active) return;
+      // A seek back or Restart song rewinds the line: what came after the new position goes.
+      const line = (progressRef.current[event.mic_number] ??= []);
+      const at = Math.max(0, Math.round(clockRef.current.now()));
+      while (line.length && line[line.length - 1][0] > at) line.pop();
+      if (line[line.length - 1]?.[1] !== event.score) line.push([at, event.score]);
       setScores((prev) => ({
         ...prev,
         [event.mic_number]: { score: event.score, combo: event.combo },

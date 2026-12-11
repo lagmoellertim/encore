@@ -1,4 +1,4 @@
-import type { BestLineInfo, Difficulty, MicColor, ScoreStats, Singer } from '../viewTypes';
+import type { BestLineInfo, Difficulty, MicColor, RatingGrade, ScoreStats, Singer } from '../viewTypes';
 
 /*
  * What the Results screen shows. Each field names the IPC type it comes from. Fields marked
@@ -46,6 +46,16 @@ export interface ResultsSong {
   part_names: string[];
   /** SongRecord.is_duet */
   is_duet: boolean;
+  /** For the song card: what the song file says, where it says it. */
+  year?: number | null;
+  genre?: string | null;
+  language?: string | null;
+  edition?: string | null;
+  duration_ms?: number;
+  /** The notes in the song (all parts). */
+  note_count?: number;
+  /** How often the song has been sung, this round included; null when not known. */
+  play_count?: number | null;
 }
 
 export interface ResultsViewProps {
@@ -59,6 +69,10 @@ export interface ResultsViewProps {
   /** Stand-ins when absent: the screen shows what the button would do. */
   onBackToLibrary?: () => void;
   onSingAgain?: () => void;
+  /** The song's best score ever (the round just sung included), for the song card; null when none is known. */
+  best?: { score: number; name: string | null; isNew: boolean } | null;
+  /** How each mic's score climbed through the song, for the chart; absent for a result opened later. */
+  progress?: { duration_ms: number; by_mic: Record<number, Array<[number, number]>> } | null;
   /** Called when an anonymous row is named in the name picker. */
   onNamed?: (mic_number: number, name: string) => void;
   /** A name was taken off the name list (Delete name in the name picker). */
@@ -92,4 +106,54 @@ export function duetScore(slots: ResultSlot[]): number | null {
   }
   if (!bests.length) return null;
   return Math.round(bests.reduce((a, b) => a + b, 0) / bests.length);
+}
+
+/* ---- Titles and the headline: what Results says about each singer once the race is over ---- */
+
+/** Each singer's title, by the rating the score earned. */
+const TITLES: Record<RatingGrade, string> = {
+  Superstar: 'Superstar',
+  LeadSinger: 'Amazing',
+  RisingStar: 'Great',
+  Hopeful: 'Good',
+  Wannabe: 'Nice try',
+  Amateur: 'Warming up',
+  ToneDeaf: 'Brave effort',
+};
+export const titleOf = (grade: RatingGrade): string => TITLES[grade] ?? 'Good';
+
+const GRADE_ORDER: RatingGrade[] = [
+  'ToneDeaf',
+  'Amateur',
+  'Wannabe',
+  'Hopeful',
+  'RisingStar',
+  'LeadSinger',
+  'Superstar',
+];
+
+/** The heading once the race is over: a phrase for the best performance of the song (a duet says so). */
+export function headlineOf(slots: ResultSlot[], isDuet: boolean): string {
+  const scored = slots.filter((s) => s.received_frames);
+  if (!scored.length) return 'Results';
+  const best = scored.reduce(
+    (b, s) => (GRADE_ORDER.indexOf(s.stats.rating) > GRADE_ORDER.indexOf(b) ? s.stats.rating : b),
+    scored[0].stats.rating
+  );
+  const duet = isDuet && new Set(scored.map((s) => s.part_index)).size > 1;
+  switch (best) {
+    case 'Superstar':
+      return duet ? 'Superstar duet!' : 'Superstar performance!';
+    case 'LeadSinger':
+      return duet ? 'What a duet!' : 'What a performance!';
+    case 'RisingStar':
+      return 'Great singing!';
+    case 'Hopeful':
+      return 'Nice one!';
+    case 'Wannabe':
+    case 'Amateur':
+      return 'Good warm-up!';
+    default:
+      return 'That was brave!';
+  }
 }

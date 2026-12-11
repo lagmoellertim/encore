@@ -159,6 +159,18 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
           return state;
         }
 
+        case 'SHOW_DEBUG_RESULTS': {
+          if (currentScreen === 'sing') {
+            console.warn('[Shell] Invalid transition SHOW_DEBUG_RESULTS from screen: sing');
+            return state;
+          }
+          return {
+            ...state,
+            route: { screen: 'results', resultId: transition.data.resultId, data: transition.data },
+            overlays: [],
+          };
+        }
+
         case 'BACK_TO_LIBRARY': {
           return {
             ...state,

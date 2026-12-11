@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useAction } from '../../input';
 import {
   Button,
@@ -13,7 +13,73 @@ import {
   theMic,
   type Hint,
 } from '../../design-system/encore';
-import { duetScore, type ResultSlot, type ResultsViewProps } from './resultsModel';
+import { duetScore, headlineOf, titleOf, type ResultSlot, type ResultsViewProps } from './resultsModel';
+import { ScoreChart, type ChartSeries } from './ScoreChart';
+import { SongCard } from './SongCard';
+import { easeInOut, raceOrder, sampleSeries, scaleTop, valueAt } from './scoreChartMath';
+
+/** The most a singer can score: what the row's fill measures against. */
+const MAX_SCORE = 10000;
+
+/** The race: how long the chart's sweep runs, how long an order holds after a swap, and the lead that overtakes. */
+const RACE_MS = 8000;
+const HOLD_MS = 500;
+const LEAD = 0.015;
+
+/** The sweep from 0 to 1 over `ms` after `delay`, eased; 1 at once when it doesn't run or is skipped. */
+function useSweep(run: boolean, delay: number, ms: number): [number, () => void] {
+  const [p, setP] = useState(run ? 0 : 1);
+  const [skipped, setSkipped] = useState(false);
+  useEffect(() => {
+    if (!run || skipped) {
+      setP(1);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now() + delay;
+    const tick = (now: number) => {
+      const x = Math.min(1, Math.max(0, (now - start) / ms));
+      setP(easeInOut(x));
+      if (x < 1) raf = requestAnimationFrame(tick);
+    };
+    setP(0);
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [run, delay, ms, skipped]);
+  return [p, () => setSkipped(true)];
+}
+
+/**
+ * Rows that change places slide there (FLIP): after the new order is laid out, each row starts where it was and
+ * glides to its new place. The rows keep their place in the DOM and move by CSS `order`: a moved node would start
+ * its rise-in animation again and blink. Returns the ref setter for each row by key.
+ */
+function useSlide(orderKey: string) {
+  const els = useRef(new Map<number, HTMLElement>());
+  const tops = useRef(new Map<number, number>());
+  useLayoutEffect(() => {
+    const next = new Map<number, number>();
+    els.current.forEach((el, k) => {
+      const top = el.offsetTop;
+      next.set(k, top);
+      const before = tops.current.get(k);
+      if (before === undefined || before === top) return;
+      // The one moving up slides over the one it overtakes.
+      el.style.zIndex = before > top ? '3' : '1';
+      el.style.transition = 'none';
+      el.style.transform = `translateY(${before - top}px)`;
+      void el.offsetHeight;
+      el.style.transition = '';
+      el.style.transform = '';
+      window.setTimeout(() => (el.style.zIndex = ''), 600);
+    });
+    tops.current = next;
+  }, [orderKey]);
+  return (k: number) => (el: HTMLElement | null) => {
+    if (el) els.current.set(k, el);
+    else els.current.delete(k);
+  };
+}
 import './results.css';
 
 /*
@@ -89,39 +155,55 @@ function useCountUp(to: number, delay: number, still: boolean, ms = 1100): numbe
 
 function SingerRow({
   row,
+  place,
   index,
   focused,
   still,
+  live,
+  rank,
+  leader,
+  winner,
+  revealed,
+  rowRef,
   onName,
 }: {
   row: Row;
+  /** The row's place in its part (CSS order): the rows stay in mic order in the DOM. */
+  place: number;
   index: number;
   focused: boolean;
   still: boolean;
+  /** The score now, during the race (with the chart); absent, the row counts up on its own. */
+  live?: number;
+  /** The place shown now (the live one during the race, the final rank after). */
+  rank: number | null;
+  /** Ahead right now: the rank in ivory. */
+  leader: boolean;
+  /** Won once the race is over: the pop. */
+  winner: boolean;
+  /** The race is over: the title, % of notes, golden notes and the record flags show. */
+  revealed: boolean;
+  rowRef?: (el: HTMLElement | null) => void;
   onName: () => void;
 }) {
   const { slot } = row;
-  const leader = row.scored && slot.rank === 1;
   const delay = 250 + index * 140;
-  const shown = useCountUp(row.scored ? slot.stats.score : 0, delay + 200, still);
-  return (
-    <div
-      className={cx('encr-row', leader && 'is-leader', !row.scored && 'is-unscored', focused && 'is-focus')}
-      {...(focused ? { 'data-focus': '' } : {})}
-      style={{ '--mic': micColor(slot.color), animationDelay: `${delay}ms` } as CSSProperties}
-      onClick={row.anonymous && row.scored ? onName : undefined}
-      aria-label={`${row.name}, ${theMic(slot.color)}${row.scored ? `, rank ${slot.rank}, ${score(slot.stats.score)} points` : ', not scored'}`}
-    >
-      <span className="encr-rank" aria-hidden="true">
-        {row.scored ? slot.rank : '–'}
-      </span>
+  const counted = useCountUp(row.scored && live === undefined ? slot.stats.score : 0, delay + 200, still);
+  const shown = row.scored ? (live ?? counted) : 0;
+  // The fill: the score against the 10,000 a singer can reach.
+  const fill = row.scored ? Math.min(100, (shown / MAX_SCORE) * 100) : 0;
+  // The row's content, drawn twice: on the dark row, and in ink on the mic's colour, clipped to the fill, so the
+  // text reads on both sides of the fill's edge.
+  const content = (
+    <>
+      <span className="encr-rank">{row.scored ? rank : '–'}</span>
       <MicTag mic={slot.mic_number} color={slot.color} variant="dot" size={48} />
       <div className="encr-who">
         <div className="encr-name-line">
-          <span className={cx('encr-name', row.anonymous && 'is-anon')}>{row.name}</span>
-          {row.anonymous && row.scored ? <span className="encr-add">Add a name</span> : null}
-          {slot.highlight ? (
-            <span className="encr-flag">
+          <span className="encr-name">{row.name}</span>
+          {row.scored && revealed ? <span className="encr-honor encr-pop-in">{titleOf(slot.stats.rating)}</span> : null}
+          {slot.highlight && revealed ? (
+            <span className="encr-flag encr-appear">
               <Icon name="star" size={16} filled />
               {slot.highlight === 'record' ? 'New record' : 'Personal best'}
             </span>
@@ -129,21 +211,50 @@ function SingerRow({
         </div>
         <div className="encr-line">
           <span>{DIFFICULTY[slot.difficulty] ?? slot.difficulty}</span>
-          {row.scored ? <span>{Math.round(row.notes * 100)}% of notes</span> : <span>Not scored</span>}
-          {row.scored && slot.stats.golden_total > 0 ? (
-            <span className="encr-golden">
+          {!row.scored ? <span>Not scored</span> : null}
+          {row.scored && revealed ? <span className="encr-appear">{Math.round(row.notes * 100)}% of notes</span> : null}
+          {row.scored && revealed && slot.stats.golden_total > 0 ? (
+            <span className="encr-golden encr-appear">
               <Icon name="star" size={15} filled />
               {slot.stats.golden_hits}/{slot.stats.golden_total}
             </span>
           ) : null}
         </div>
-        {row.scored ? (
-          <span className="encr-bar" aria-hidden="true">
-            <span style={{ width: `${Math.min(100, (shown / 10000) * 100)}%` }} />
-          </span>
-        ) : null}
       </div>
       <span className="encr-score">{row.scored ? score(shown) : ''}</span>
+    </>
+  );
+  return (
+    <div
+      ref={rowRef}
+      className={cx(
+        'encr-row',
+        leader && 'is-leader',
+        winner && 'is-winner',
+        !row.scored && 'is-unscored',
+        focused && 'is-focus'
+      )}
+      {...(focused ? { 'data-focus': '' } : {})}
+      style={
+        {
+          '--mic': micColor(slot.color),
+          '--fill': `${fill.toFixed(2)}%`,
+          order: place,
+          // The winner's pop: as the race ends, or (no race) once the score has counted up.
+          animationDelay: winner ? `${delay}ms, ${live !== undefined ? 0 : 1500}ms` : `${delay}ms`,
+        } as CSSProperties
+      }
+      onClick={row.anonymous && row.scored ? onName : undefined}
+      aria-label={`${row.name}, ${theMic(slot.color)}${row.scored ? `, rank ${slot.rank}, ${score(slot.stats.score)} points` : ', not scored'}`}
+    >
+      <div className="encr-row-base" aria-hidden="true">
+        {content}
+      </div>
+      {row.scored ? (
+        <div className="encr-row-fill" aria-hidden="true">
+          {content}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -159,7 +270,106 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
     [rows, partCount]
   );
   const together = duetScore(slots);
-  const togetherShown = useCountUp(together ?? 0, 400, still);
+  // The chart: the scored singers' lines through the song, when the song was just sung (a result opened later has none).
+  const progress = props.progress;
+  const chart = useMemo<ChartSeries[]>(
+    () =>
+      progress && progress.duration_ms > 0
+        ? rows
+            .filter((r) => r.scored)
+            .map((r) => ({
+              key: r.slot.mic_number,
+              color: r.slot.color,
+              name: r.name,
+              final: r.slot.stats.score,
+              points: progress.by_mic[r.slot.mic_number] ?? [],
+            }))
+        : [],
+    [progress, rows]
+  );
+
+  // The race (with the chart): one sweep runs the chart and the rows, so each row shows the score its line has
+  // reached; the rows re-sort as the scores climb, and the details that give the result away wait for the end.
+  const racing = chart.length > 0;
+  const [p, skipRace] = useSweep(racing && !still, 450 + rows.length * 140, RACE_MS);
+  const done = p >= 1;
+  const samples = useMemo(
+    () => new Map(chart.map((c) => [c.key, sampleSeries(c.points, progress?.duration_ms ?? 0, c.final)])),
+    [chart, progress]
+  );
+  const liveOf = (mic: number) => {
+    const vals = samples.get(mic);
+    return vals ? valueAt(vals, p) : 0;
+  };
+  const fillMax = scaleTop(Math.max(0, ...rows.filter((r) => r.scored).map((r) => r.slot.stats.score)));
+
+  // The order shown: the final ranking, or during the race the live one, from mic order (nobody leads at the start).
+  const finalOrder = useMemo(() => parts.map((list) => list.map((r) => r.slot.mic_number)), [parts]);
+  const startOrder = useMemo(
+    () =>
+      parts.map((list) => [
+        ...list
+          .filter((r) => r.scored)
+          .map((r) => r.slot.mic_number)
+          .sort((a, b) => a - b),
+        ...list.filter((r) => !r.scored).map((r) => r.slot.mic_number),
+      ]),
+    [parts]
+  );
+  const [liveOrder, setLiveOrder] = useState<number[][]>(() => (racing && !still ? startOrder : finalOrder));
+  const lastSwap = useRef(0);
+  useEffect(() => {
+    if (!racing) return;
+    if (done) {
+      // The final ranking; singers who tie keep the order the race left them in, so nothing swaps at the finish.
+      setLiveOrder((prev) =>
+        parts.map((list, i) => {
+          const pos = (k: number) => {
+            const j = (prev[i] ?? []).indexOf(k);
+            return j < 0 ? 99 : j;
+          };
+          return [...list]
+            .sort((a, b) =>
+              a.scored !== b.scored
+                ? a.scored
+                  ? -1
+                  : 1
+                : (a.slot.rank ?? 99) - (b.slot.rank ?? 99) || pos(a.slot.mic_number) - pos(b.slot.mic_number)
+            )
+            .map((r) => r.slot.mic_number);
+        })
+      );
+      return;
+    }
+    const now = performance.now();
+    if (now - lastSwap.current < HOLD_MS) return;
+    const next = liveOrder.map((ord, i) => {
+      const scored = parts[i].filter((r) => r.scored).map((r) => r.slot.mic_number);
+      const unscored = ord.filter((k) => !scored.includes(k));
+      return [...raceOrder(ord, scored, liveOf, fillMax * LEAD), ...unscored];
+    });
+    if (next.some((ord, i) => ord.join() !== liveOrder[i]?.join())) {
+      lastSwap.current = now;
+      setLiveOrder(next);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p, done, racing]);
+  const shownParts = parts.map((list, i) => {
+    const ord = racing ? (liveOrder[i] ?? []) : finalOrder[i];
+    return [...list].sort((a, b) => ord.indexOf(a.slot.mic_number) - ord.indexOf(b.slot.mic_number));
+  });
+  const slideRef = useSlide(shownParts.map((list) => list.map((r) => r.slot.mic_number).join()).join('|'));
+
+  // Together (a duet): the parts' best scores, as they stand now.
+  const togetherCounted = useCountUp(racing ? 0 : (together ?? 0), 400, still);
+  const togetherLive = (() => {
+    const bests = parts
+      .map((list) => list.filter((r) => r.scored).map((r) => liveOf(r.slot.mic_number)))
+      .filter((v) => v.length)
+      .map((v) => Math.max(...v));
+    return bests.length ? bests.reduce((x, y) => x + y, 0) / bests.length : 0;
+  })();
+  const togetherShown = racing ? (done ? (together ?? 0) : togetherLive) : togetherCounted;
 
   // Focus: anonymous scored rows (to name them), then Back to library, then Sing again. Starts on Back to library.
   const nameable = parts
@@ -180,16 +390,27 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
     },
     { enabled: open }
   );
-  useAction('confirm', () => (current === 'back' ? back() : current === 'again' ? again() : setPicker(current)), {
-    enabled: open,
-  });
+  // During the race A skips to the end; after it, A does what the focus says.
+  const inRace = racing && !done;
+  useAction(
+    'confirm',
+    () => (inRace ? skipRace() : current === 'back' ? back() : current === 'again' ? again() : setPicker(current)),
+    { enabled: open }
+  );
+  const headline = done ? headlineOf(slots, song.is_duet) : 'Results';
   useAction('back', back, { enabled: open });
 
   const hints: Hint[] = [
     { action: 'move', label: 'Move' },
     {
       action: 'confirm',
-      label: current === 'back' ? 'Back to library' : current === 'again' ? 'Sing again' : 'Add a name',
+      label: inRace
+        ? 'Skip'
+        : current === 'back'
+          ? 'Back to library'
+          : current === 'again'
+            ? 'Sing again'
+            : 'Add a name',
     },
     { action: 'back', label: 'Library' },
   ];
@@ -201,52 +422,71 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
   return (
     <div
       className={cx('enc encr', still && 'is-still')}
+      onClick={inRace ? skipRace : undefined}
       data-screen="results"
       style={{ '--song': song.screen_color ? cardColor(song.screen_color) : '#f4efe6' } as CSSProperties}
     >
       <div className="encr-main">
-        <aside className="encr-card" aria-label="Song">
-          {song.cover ? <img src={song.cover} alt="" /> : <span className="encr-cover-none" />}
-          <div className="encr-meta">
-            <span className="encr-overline">
-              {song.is_duet ? 'Duet' : 'Solo'} · Key {keyLabel(props.key_shift)}
-            </span>
-            <h2 className="encr-title">{song.title}</h2>
-            <span className="encr-artist">{song.artist}</span>
-          </div>
-          {together !== null ? (
-            <div className="encr-together">
-              <span className="encr-overline">Together</span>
-              <b>{score(togetherShown)}</b>
-            </div>
-          ) : null}
-        </aside>
-        <section className="encr-standings">
+        <SongCard
+          song={song}
+          keyLabel={keyLabel(props.key_shift)}
+          singers={rows.map((r) => ({ slot: r.slot, name: r.name }))}
+          best={props.best}
+          done={done}
+          still={still}
+        />
+        <section className={cx('encr-standings', chart.length > 0 && 'has-chart')}>
           <header className="encr-head">
-            <h1>Results</h1>
+            <h1 key={headline} className={cx(done && racing && 'encr-pop-in')}>
+              {headline}
+            </h1>
+            {together !== null ? (
+              <div className="encr-together">
+                <span className="encr-overline">Together</span>
+                <b>{score(togetherShown)}</b>
+              </div>
+            ) : null}
           </header>
           <div className={cx('encr-parts', partCount > 1 && 'is-parts')}>
-            {parts.map((list, p) => (
-              <div key={p} className="encr-part">
-                {partCount > 1 ? <span className="encr-overline">{song.part_names[p] ?? `Part ${p + 1}`}</span> : null}
+            {shownParts.map((list, part) => (
+              <div key={part} className="encr-part">
+                {partCount > 1 ? (
+                  <span className="encr-overline">{song.part_names[part] ?? `Part ${part + 1}`}</span>
+                ) : null}
                 <div className={cx('encr-rows', list.length > 4 && 'is-dense')}>
-                  {list.map((row) => (
-                    <SingerRow
-                      key={row.slot.mic_number}
-                      row={row}
-                      index={index++}
-                      still={still}
-                      focused={current === row.slot.mic_number}
-                      onName={() => {
-                        setFocus(row.slot.mic_number);
-                        setPicker(row.slot.mic_number);
-                      }}
-                    />
-                  ))}
+                  {[...list]
+                    .sort((a, b) => a.slot.mic_number - b.slot.mic_number)
+                    .map((row) => ({ row, place: list.indexOf(row) }))
+                    .map(({ row, place }) => (
+                      <SingerRow
+                        key={row.slot.mic_number}
+                        place={place}
+                        row={row}
+                        index={index++}
+                        still={still}
+                        live={racing ? (done ? row.slot.stats.score : liveOf(row.slot.mic_number)) : undefined}
+                        rank={racing && !done ? place + 1 : row.slot.rank}
+                        leader={
+                          row.scored &&
+                          (racing && !done ? place === 0 && liveOf(row.slot.mic_number) > 0 : row.slot.rank === 1)
+                        }
+                        winner={row.scored && row.slot.rank === 1 && done}
+                        revealed={done}
+                        rowRef={slideRef(row.slot.mic_number)}
+                        focused={current === row.slot.mic_number}
+                        onName={() => {
+                          setFocus(row.slot.mic_number);
+                          setPicker(row.slot.mic_number);
+                        }}
+                      />
+                    ))}
                 </div>
               </div>
             ))}
           </div>
+          {chart.length ? (
+            <ScoreChart series={chart} durationMs={progress?.duration_ms ?? 0} p={p} still={still} />
+          ) : null}
           <div className="encr-bench">
             <Button variant="secondary" size="l" focused={current === 'again'} onClick={again}>
               Sing again

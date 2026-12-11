@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useShell } from '../../shell/ShellContext';
 import { useSettings } from '../../hooks/useSettings';
-import { namesAdd, namesList, namesRemove, resultGet } from '../../services/api';
+import { getLibrarySong, namesAdd, namesList, namesRemove, resultGet } from '../../services/api';
 import { getMediaUrlSync } from '../../lib/mediaUrl';
 import type { ResultsData } from '../../shell/types';
-import type { MicColor, SingSessionResult } from '../../ipc/bindings';
+import type { MicColor, SingSessionResult, SongDetail } from '../../ipc/bindings';
 import { ResultsView } from './ResultsView';
 import { rankSlots, type ResultSlot, type ResultsViewProps } from './resultsModel';
 
@@ -20,20 +20,30 @@ export function ResultsScreen({ resultId, data }: { resultId: string; data: Resu
   const { settings } = useSettings();
   const [session, setSession] = useState<SingSessionResult | null>(null);
   const [players, setPlayers] = useState<string[]>([]);
+  const [detail, setDetail] = useState<SongDetail | null>(null);
 
   useEffect(() => {
-    resultGet(resultId)
-      .then(setSession)
-      .catch((err) => console.warn('[Results] Could not load the result:', err));
+    if (data.debug) setSession(data.debug.session);
+    else
+      resultGet(resultId)
+        .then(setSession)
+        .catch((err) => console.warn('[Results] Could not load the result:', err));
     namesList()
       .then((list) => setPlayers(list ?? []))
       .catch(() => setPlayers([]));
-  }, [resultId]);
+    // The song's best ever, for the card (the round just saved is in it).
+    getLibrarySong(data.songId)
+      .then(setDetail)
+      .catch(() => setDetail(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resultId, data.songId]);
 
   const props = useMemo<ResultsViewProps | null>(() => {
     if (!session) return null;
     const summary = data.summary;
-    const colorOf = (mic: number): MicColor => configuredMics.find((m) => m.number === mic)?.color ?? 'grey';
+    const best = detail?.best_score ?? null;
+    const colorOf = (mic: number): MicColor =>
+      data.debug?.colors[mic] ?? configuredMics.find((m) => m.number === mic)?.color ?? 'grey';
     const slots: ResultSlot[] = session.slots.map((s) => ({
       mic_number: s.mic_number,
       part_index: s.part_index,
@@ -54,12 +64,28 @@ export function ResultsScreen({ resultId, data }: { resultId: string; data: Resu
         screen_color: summary.screen_color ?? null,
         part_names: summary.is_duet ? [summary.p1_name ?? 'Part 1', summary.p2_name ?? 'Part 2'] : [''],
         is_duet: summary.is_duet,
+        year: summary.year,
+        genre: summary.genre,
+        language: summary.language,
+        edition: summary.edition,
+        duration_ms: summary.duration_ms,
+        note_count: summary.note_count,
+        play_count: detail ? detail.play_count : null,
       },
       key_shift: session.key_shift,
       slots: rankSlots(slots),
       players,
+      progress: data.progress ? { duration_ms: data.progress.durationMs, by_mic: data.progress.byMic } : null,
+      // New: set in the last ten minutes by a score of this round.
+      best: best
+        ? {
+            score: best.score,
+            name: best.singer_name,
+            isNew: Date.now() / 1000 - best.played_at < 600 && session.slots.some((s) => s.stats.score === best.score),
+          }
+        : null,
     };
-  }, [session, data.summary, configuredMics, players]);
+  }, [session, data.summary, data.progress, data.debug, configuredMics, players, detail]);
 
   // data-result-id: the harness reads the saved result's id from the screen (test-score).
   if (!props) return <div className="enc" data-screen="results" data-result-id={resultId} />;
