@@ -157,6 +157,17 @@ export function useSingSession(setup: SingSetup) {
       // Playback may already be stopped.
     }
 
+    // Started without singers: nobody to score, so no Results; the song ends back in the library.
+    if (setup.singers.length === 0) {
+      try {
+        await singSessionStop();
+      } catch {
+        // Session may already be stopped.
+      }
+      exitSinging();
+      return;
+    }
+
     try {
       const resultId = await singSessionFinish();
       finishSinging({
@@ -181,7 +192,7 @@ export function useSingSession(setup: SingSetup) {
         transposition: setup.transposition,
       });
     }
-  }, [setup, finishSinging]);
+  }, [setup, finishSinging, exitSinging]);
 
   const handleExit = useCallback(async () => {
     try {
@@ -552,6 +563,7 @@ export function useSingSession(setup: SingSetup) {
             type: 'mic',
             micNumber: num,
             micName: micDev?.device_name,
+            micColor: micDev?.color,
             isBack: false,
           });
           void pause();

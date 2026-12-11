@@ -34,6 +34,10 @@ import {
 import { events } from '../ipc/bindings';
 import { startDownloadsStore, onDownloadFailed, getDownloadJobs, subscribeDownloads } from './downloads';
 import { micHex, meterLevel, MIC_COLORS } from '../design-system/lib';
+import { isMicColor, micColorName } from '../design-system/encore/mics';
+
+/** A mic in a toast: "Pink mic" (a mic is known by its colour), or "A mic" without one. */
+const micLabel = (color: string | undefined) => (isMicColor(color) ? `${micColorName(color)} mic` : 'A mic');
 
 const DEFAULT_MICS: MicConfig[] = [
   {
@@ -166,9 +170,10 @@ export function ShellProvider({ children }: { children: ReactNode }) {
           for (const m of rustMics) {
             const prev = prevMicStatusRef.current[m.number];
             if (prev === 'connected' && m.status === 'missing') {
-              addToast(`Mic ${m.number} disconnected`, { type: 'warning' });
+              // The mic by its colour, as on Get Ready ("Pink mic disconnected").
+              addToast(`${micLabel(m.color)} disconnected`, { type: 'warning' });
             } else if (prev === 'missing' && m.status === 'connected') {
-              addToast(`Mic ${m.number} is back`, { type: 'success' });
+              addToast(`${micLabel(m.color)} is back`, { type: 'success' });
             }
           }
         }

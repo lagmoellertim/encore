@@ -10,6 +10,9 @@ import {
   type Hint as HintItem,
   useValueEdit,
   adjustHints,
+  isMicColor,
+  micColorName,
+  theMic,
 } from '../../design-system/encore';
 
 /*
@@ -137,15 +140,17 @@ export function SingPause({
       };
     if (mode === 'autoMic') {
       const isBack = autoPauseState?.type === 'mic' && autoPauseState.isBack;
-      const mic = autoPauseState?.type === 'mic' ? autoPauseState.micNumber : 1;
+      // The mic by its colour, as on Get Ready: "Blue mic disconnected".
+      const color = autoPauseState?.type === 'mic' ? autoPauseState.micColor : undefined;
+      const Mic = isMicColor(color) ? `${micColorName(color)} mic` : 'A mic';
       return {
-        title: isBack ? `Mic ${mic} is back` : `Mic ${mic} disconnected`,
-        subtitle: isBack ? `Scoring continues on Mic ${mic}.` : 'Plug it back in or continue without it.',
+        title: isBack ? `${Mic} is back` : `${Mic} disconnected`,
+        subtitle: isBack ? `Scoring continues on ${theMic(color)}.` : 'Plug it back in or continue without it.',
         items: [
           {
             kind: 'action',
             id: 'continue',
-            label: isBack ? 'Continue' : `Continue without Mic ${mic}`,
+            label: isBack ? 'Continue' : `Continue without ${theMic(color)}`,
             primary: true,
             onPick: resume,
           },

@@ -5,7 +5,7 @@ import type { SingLayout, LaneLayout } from './singLayout';
 import type { SingSource } from './singSource';
 import type { SingSong } from './singModel';
 import { displaySyllable } from './lyricText';
-import { MIC_COLORS } from '../../design-system/encore';
+import { MIC_COLORS, isMicColor, micColorName } from '../../design-system/encore';
 
 /*
  * The Sing highway in Encore's language (2026-11-14), with the earlier highway's behaviour, layout and timing. Lanes are warm stage panels without a stroke, notes
@@ -196,7 +196,7 @@ function drawLaneBadge(ctx: CanvasRenderingContext2D, lane: LaneLayout, isByMic:
 
   let singerName = '';
   if (singer) {
-    singerName = singer.name || `Mic ${singer.micNumber}`;
+    singerName = singer.name || (isMicColor(singer.color) ? micColorName(singer.color) : 'Guest');
     // The name may run past the now line (narrow split lanes leave little room before it); only long names shorten.
     const maxAvailable = Math.max(160, lane.nowX - lane.x - contentW - padX * 2 - gap - 20);
     let singerW = ctx.measureText(singerName).width;

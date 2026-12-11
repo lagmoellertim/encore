@@ -557,6 +557,11 @@
   border: 2px dashed var(--enc-line);
   color: var(--enc-text-3);
 }
+/* The dot (a mic as its colour): a missing mic keeps its colour, dashed, so you see which one to plug in. */
+.enck-micnum.is-dot.is-missing {
+  border-color: var(--mic);
+  color: var(--mic);
+}
 .enck-micnum.is-identifying {
   animation: enck-ident 1.2s ease-in-out infinite;
 }
@@ -742,26 +747,6 @@
   font-weight: 800;
   letter-spacing: -0.03em;
 }
-.enck-names-mic,
-.enck-names-on {
-  width: 48px;
-  height: 48px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--mic);
-  color: var(--enc-ink);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--enc-display);
-  font-size: 22px;
-  font-weight: 800;
-}
-.enck-names-on {
-  width: 30px;
-  height: 30px;
-  font-size: 15px;
-}
 .enck-names-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -797,12 +782,46 @@
 .enck-names-item.is-type {
   color: var(--enc-text-2);
 }
-.enck-names-item.is-remove {
-  color: #ff6b4a;
-}
 .enck-names-item.is-focus {
   background: var(--enc-ivory);
   color: var(--enc-ink);
+}
+/* A tile: the name and, for a saved name, its × (Delete name) on the right, shown on hover and focus. */
+.enck-names-cell {
+  position: relative;
+  display: grid;
+}
+.enck-names-cell.is-deletable .enck-names-item {
+  padding-right: 56px;
+}
+.enck-names-delete {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  margin-top: -18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--enc-text-3);
+  opacity: 0;
+  transition:
+    opacity 0.12s ease,
+    background-color 0.12s ease;
+}
+.enck-names-cell:hover .enck-names-delete,
+.enck-names-cell.is-focus .enck-names-delete,
+.enck-names-delete:focus-visible {
+  opacity: 1;
+}
+.enck-names-cell.is-focus .enck-names-delete {
+  color: var(--enc-ink);
+}
+.enck-names-delete:hover {
+  background: rgba(255, 107, 74, 0.18);
+  color: #ff6b4a;
 }
 .enck-names-field {
   height: 84px;

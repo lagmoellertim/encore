@@ -1588,6 +1588,15 @@ impl Store {
         })
     }
 
+    /// Takes a name off the name list. Scores keep the name they were sung under.
+    pub fn names_remove(&self, name: &str) -> Result<(), StoreError> {
+        let name = name.to_string();
+        self.with_conn(move |conn| {
+            conn.execute("DELETE FROM singer_names WHERE name = ?1;", params![name])?;
+            Ok(())
+        })
+    }
+
     pub fn names_import(&self, names: &[String]) -> Result<(), StoreError> {
         let names = names.to_vec();
         self.with_conn(move |conn| {
@@ -4444,6 +4453,22 @@ mod tests {
         assert_eq!(summary.p1_name, Some("Lead".to_string()));
         assert_eq!(summary.p2_name, None);
         assert_eq!(summary.screen_color, Some("#123456".to_string()));
+    }
+
+    #[test]
+    fn test_names_remove_takes_a_name_off_the_list() {
+        let store = Store::open_in_memory().unwrap();
+        store
+            .names_import(&["Ana".to_string(), "Ben".to_string()])
+            .unwrap();
+        store.names_remove("Ana").unwrap();
+        assert_eq!(store.names_list().unwrap(), vec!["Ben".to_string()]);
+        // A name that isn't on the list: nothing to do.
+        store.names_remove("Nobody").unwrap();
+        assert_eq!(store.names_list().unwrap(), vec!["Ben".to_string()]);
+        // Sung again, it is back.
+        store.names_add("Ana").unwrap();
+        assert_eq!(store.names_list().unwrap().len(), 2);
     }
 
     #[test]

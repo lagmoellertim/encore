@@ -1,6 +1,18 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useAction } from '../../input';
-import { Button, HintBar, Icon, NamePicker, cardColor, cx, micColor, type Hint } from '../../design-system/encore';
+import {
+  Button,
+  HintBar,
+  Icon,
+  MicTag,
+  NamePicker,
+  cardColor,
+  cx,
+  micColor,
+  micColorName,
+  theMic,
+  type Hint,
+} from '../../design-system/encore';
 import { duetScore, type ResultSlot, type ResultsViewProps } from './resultsModel';
 import './results.css';
 
@@ -34,7 +46,8 @@ function rowsOf(slots: ResultSlot[], named: Record<number, string>): Row[] {
   return slots.map((slot) => {
     const given = named[slot.mic_number];
     const anonymous = slot.singer.type === 'anonymous' && !given;
-    const name = given ?? (slot.singer.type === 'named' ? slot.singer.name : `Mic ${slot.mic_number}`);
+    // Nobody named: the mic's colour ("Blue"), which tells two unnamed singers apart.
+    const name = given ?? (slot.singer.type === 'named' ? slot.singer.name : micColorName(slot.color));
     const t = slot.stats.notes_total;
     return { slot, name, anonymous, scored: slot.received_frames, notes: t > 0 ? slot.stats.notes_hit / t : 0 };
   });
@@ -97,12 +110,12 @@ function SingerRow({
       {...(focused ? { 'data-focus': '' } : {})}
       style={{ '--mic': micColor(slot.color), animationDelay: `${delay}ms` } as CSSProperties}
       onClick={row.anonymous && row.scored ? onName : undefined}
-      aria-label={`${row.name}, Mic ${slot.mic_number}${row.scored ? `, rank ${slot.rank}, ${score(slot.stats.score)} points` : ', not scored'}`}
+      aria-label={`${row.name}, ${theMic(slot.color)}${row.scored ? `, rank ${slot.rank}, ${score(slot.stats.score)} points` : ', not scored'}`}
     >
       <span className="encr-rank" aria-hidden="true">
         {row.scored ? slot.rank : '–'}
       </span>
-      <span className="encr-mic">{slot.mic_number}</span>
+      <MicTag mic={slot.mic_number} color={slot.color} variant="dot" size={48} />
       <div className="encr-who">
         <div className="encr-name-line">
           <span className={cx('encr-name', row.anonymous && 'is-anon')}>{row.name}</span>
@@ -251,12 +264,13 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
           color={pickerRow.slot.color}
           names={props.players}
           onPick={(picked) => {
-            const name = picked ?? `Mic ${pickerRow.slot.mic_number}`;
+            const name = picked ?? micColorName(pickerRow.slot.color);
             setNamed((n) => ({ ...n, [pickerRow.slot.mic_number]: name }));
             if (picked) props.onNamed?.(pickerRow.slot.mic_number, picked);
             setPicker(null);
             setFocus('back');
           }}
+          onDeleteName={props.onNameDeleted}
           onClose={() => setPicker(null)}
         />
       ) : null}

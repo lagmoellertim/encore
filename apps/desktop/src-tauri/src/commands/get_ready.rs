@@ -78,6 +78,16 @@ pub fn names_add(state: State<'_, AppState>, name: String) -> Result<(), AppErro
         .map_err(|e| AppError::internal(e.to_string()))
 }
 
+/// Takes a name off the name list (the name picker's Delete name).
+#[tauri::command]
+#[specta::specta]
+pub fn names_remove(state: State<'_, AppState>, name: String) -> Result<(), AppError> {
+    state
+        .store
+        .names_remove(&name)
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn names_import(state: State<'_, AppState>, names: Vec<String>) -> Result<(), AppError> {

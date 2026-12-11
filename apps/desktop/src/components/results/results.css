@@ -182,20 +182,6 @@
 .encr-row.is-leader .encr-rank {
   color: var(--enc-ivory);
 }
-.encr-mic {
-  width: 48px;
-  height: 48px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--mic);
-  color: var(--enc-ink);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--enc-display);
-  font-size: 22px;
-  font-weight: 800;
-}
 .encr-who {
   flex: 1;
   min-width: 0;

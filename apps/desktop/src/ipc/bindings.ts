@@ -72,6 +72,8 @@ export const commands = {
 	setupSave: (slots: GetReadySlot[]) => typedError<null, AppError>(__TAURI_INVOKE("setup_save", { slots })),
 	namesList: () => typedError<string[], AppError>(__TAURI_INVOKE("names_list")),
 	namesAdd: (name: string) => typedError<null, AppError>(__TAURI_INVOKE("names_add", { name })),
+	/**  Takes a name off the name list (the name picker's Delete name). */
+	namesRemove: (name: string) => typedError<null, AppError>(__TAURI_INVOKE("names_remove", { name })),
 	namesImport: (names: string[]) => typedError<null, AppError>(__TAURI_INVOKE("names_import", { names })),
 	latencyCalibrateStart: (deviceIds: string[]) => typedError<null, AppError>(__TAURI_INVOKE("latency_calibrate_start", { deviceIds })),
 	latencyCalibrateCancel: () => typedError<null, AppError>(__TAURI_INVOKE("latency_calibrate_cancel")),

@@ -12,7 +12,8 @@ function createSingers(count: number, numParts: number): LayoutSinger[] {
 
 function runTests() {
   const partCounts = [1, 2, 3];
-  const micCounts = [1, 2, 4, 8];
+  // 0: started without singers (lyrics and dimmed lanes only).
+  const micCounts = [0, 1, 2, 4, 8];
   const laneModes: LaneMode[] = ['part', 'mic'];
   const testWindowSizes = [
     { w: 1920, h: 1080 },

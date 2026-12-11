@@ -368,11 +368,11 @@ async function runShellTests() {
     console.log('  ✓ Configured mics show in Settings');
 
     fs.unlinkSync(fake2);
-    await tools.waitFor('disconnect toast', () => hasToast('Mic 2 disconnected'));
+    await tools.waitFor('disconnect toast', () => hasToast('Pink mic disconnected'));
     console.log('  ✓ A fake mic going missing shows a toast');
 
     fs.copyFileSync(fixtureSrc, fake2);
-    await tools.waitFor('reconnect toast', () => hasToast('Mic 2 is back'));
+    await tools.waitFor('reconnect toast', () => hasToast('Pink mic is back'));
     console.log('  ✓ A fake mic coming back shows a toast');
 
     await tools.appStop();

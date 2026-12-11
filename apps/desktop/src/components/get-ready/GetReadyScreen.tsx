@@ -11,6 +11,7 @@ import {
   loadSongDetails,
   namesList,
   namesAdd,
+  namesRemove,
   getMediaUrlSync,
   songHasGuideVocal,
   stemsSplitSong,
@@ -35,9 +36,6 @@ function toVocalSplit(state: SongStemsState): VocalSplitState | undefined {
   }
   return undefined;
 }
-
-/** Used when the name list is empty or cannot be read. */
-const DEFAULT_NAMES = ['Ana', 'Ben', 'Chris', 'Dana', 'Eli', 'Fay', 'Gus'];
 
 export interface GetReadyScreenProps {
   songId: string;
@@ -78,11 +76,12 @@ export function GetReadyScreen({ songId, summary: propSummary, song: propSong, f
   const refreshNames = useCallback(() => {
     namesList()
       .then((list) => {
-        setNames(list && list.length > 0 ? list : DEFAULT_NAMES);
+        // No saved names yet: the name picker starts empty, and a name typed there is saved.
+        setNames(list ?? []);
       })
       .catch((err) => {
         console.warn('namesList error:', err);
-        setNames(DEFAULT_NAMES);
+        setNames([]);
       });
   }, []);
 
@@ -489,6 +488,15 @@ export function GetReadyScreen({ songId, summary: propSummary, song: propSong, f
     [refreshNames]
   );
 
+  const handleNameDeleted = useCallback(
+    (name: string) => {
+      // Off the list at once; the saved list follows.
+      setNames((list) => list.filter((n) => n !== name));
+      namesRemove(name).then(refreshNames).catch(console.warn);
+    },
+    [refreshNames]
+  );
+
   // Start singing handler
   const handleStart = useCallback(() => {
     stopPreview();
@@ -694,6 +702,7 @@ export function GetReadyScreen({ songId, summary: propSummary, song: propSong, f
       onSlotsCommit={updateSlots}
       onAddMic={handleAddMic}
       onNameUsed={handleNameUsed}
+      onNameDeleted={handleNameDeleted}
       onNotify={addToast}
       frame={frame}
       active={active}

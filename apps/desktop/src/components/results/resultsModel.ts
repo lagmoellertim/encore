@@ -61,6 +61,8 @@ export interface ResultsViewProps {
   onSingAgain?: () => void;
   /** Called when an anonymous row is named in the name picker. */
   onNamed?: (mic_number: number, name: string) => void;
+  /** A name was taken off the name list (Delete name in the name picker). */
+  onNameDeleted?: (name: string) => void;
 }
 
 /** Competition ranking within each part: equal scores share a rank, so 1, 1, 3. Unscored slots get none. */

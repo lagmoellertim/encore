@@ -145,7 +145,8 @@
 .encg-setting.is-waiting {
   cursor: default;
 }
-[data-input-device='mouse'] :is(.encg-setting, .encg-row, .encg-add, .encg-start).is-focus:not(:focus-visible) {
+[data-input-device='mouse']
+  :is(.encg-setting, .encg-row, .encg-add, .encg-start, .encg-preview).is-focus:not(:focus-visible) {
   outline-color: transparent;
 }
 .encg-setting-label {
@@ -226,6 +227,13 @@
   font-weight: 700;
   border: 2px solid var(--enc-ink) !important;
   color: var(--enc-ink);
+  outline: 3px solid transparent;
+  outline-offset: 3px;
+  transition: outline-color 0.15s ease;
+}
+/* The pad's focus, like the settings above it. */
+.encg-preview.is-focus {
+  outline-color: var(--enc-ink);
 }
 .encg-preview .enc-glyph {
   width: 28px;
@@ -429,28 +437,6 @@
 .encg-row.is-held .encg-grip {
   color: var(--mic);
 }
-.encg-mic {
-  height: 44px;
-  padding: 0 12px 0 8px;
-  flex: none;
-  border-radius: var(--enc-r-m);
-  background: var(--mic);
-  color: var(--enc-ink);
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-family: var(--enc-display);
-  font-size: 22px;
-  font-weight: 800;
-}
-.encg-mic.is-missing {
-  background: transparent;
-  border: 2px dashed var(--mic);
-  color: var(--mic);
-}
-.encg-mic.is-missing svg {
-  stroke: var(--mic);
-}
 .encg-stepper {
   display: flex;
   align-items: center;
@@ -470,9 +456,20 @@
   opacity: 0.3;
   cursor: default;
 }
+/* The singer's name: a button that opens the name picker. */
 .encg-player {
   flex: 1;
   min-width: 0;
+  padding: 2px 10px;
+  border-radius: var(--enc-r-m);
+  text-align: left;
+  color: inherit;
+}
+.encg-player:hover:not(:disabled) {
+  background: var(--enc-raised);
+}
+.encg-player:disabled {
+  cursor: default;
 }
 .encg-player-name {
   display: block;
@@ -562,7 +559,7 @@
   outline-color: var(--enc-ivory);
 }
 
-/* Up next */
+/* Bottom row: free mics on the left, Start on the right */
 .encg-bench {
   display: flex;
   align-items: center;
@@ -572,38 +569,9 @@
   background: var(--enc-panel);
   flex: none;
 }
-.encg-bench .encg-overline {
-  flex: none;
-  color: var(--enc-text-3);
-}
-.encg-bench > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-}
-.encg-chip {
-  display: inline-flex;
-  align-items: center;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: var(--enc-r-pill);
-  background: var(--enc-raised);
-  font-size: 15px;
-  font-weight: 600;
-}
-.encg-new {
-  height: 36px;
-  padding: 0 14px;
-  border-radius: var(--enc-r-pill);
-  border: 2px dashed var(--enc-line) !important;
-  color: var(--enc-text-2);
-  font-size: 15px;
-  font-weight: 600;
-}
 .encg-mic-status {
   flex: none;
+  margin-right: auto;
   font-size: 15px;
   color: var(--enc-text-4);
 }

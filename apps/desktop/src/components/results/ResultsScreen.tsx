@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useShell } from '../../shell/ShellContext';
 import { useSettings } from '../../hooks/useSettings';
-import { namesAdd, namesList, resultGet } from '../../services/api';
+import { namesAdd, namesList, namesRemove, resultGet } from '../../services/api';
 import { getMediaUrlSync } from '../../lib/mediaUrl';
 import type { ResultsData } from '../../shell/types';
 import type { MicColor, SingSessionResult } from '../../ipc/bindings';
@@ -87,6 +87,10 @@ export function ResultsScreen({ resultId, data }: { resultId: string; data: Resu
           },
           onNamed: (_mic, name) => {
             namesAdd(name).catch(console.warn);
+          },
+          onNameDeleted: (name) => {
+            setPlayers((list) => list.filter((n) => n !== name));
+            namesRemove(name).catch(console.warn);
           },
         }}
       />

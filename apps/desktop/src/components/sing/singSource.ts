@@ -1,5 +1,5 @@
 import { createSource, type Source } from '../../lib/source.ts';
-import type { Rating } from '../../design-system/lib';
+import type { MicColor, Rating } from '../../design-system/lib';
 import type { SingPitchFrame, SingSong } from './singModel';
 import { PlaybackClock } from './playbackClock.ts';
 
@@ -30,7 +30,9 @@ export interface SingerRatingState {
 export type SingRatings = Record<number, SingerRatingState>;
 
 export type AutoPauseState =
-  { type: 'mic'; micNumber: number; micName?: string; isBack: boolean } | { type: 'output' } | null;
+  | { type: 'mic'; micNumber: number; micName?: string; micColor?: MicColor; isBack: boolean }
+  | { type: 'output' }
+  | null;
 
 /** The pitch frames: the latest per mic, and the log the highway drains once per drawn frame. */
 export interface SingFrames {

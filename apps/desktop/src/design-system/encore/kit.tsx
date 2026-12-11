@@ -13,7 +13,7 @@ import { ScopeProvider, useAction, useInputDevice } from '../../input';
 import { MIC_COLORS, clamp, type GlyphAction, type MicColor, type MicNumber } from '../lib';
 import { Glyph, cx, type Hint } from './components';
 import { Icon, type IconName, type IconProps } from './icons';
-import { micColor } from './mics';
+import { micColor, micColorName } from './mics';
 import { stepMicColor } from './logic';
 
 /*
@@ -293,13 +293,33 @@ export function MicTag({
 }: {
   mic: MicNumber;
   color?: MicColor;
-  variant?: 'label' | 'number';
+  /** label: icon and "Mic n"; number: the round dot with the number (Settings); dot: the round dot with a mic. */
+  variant?: 'label' | 'number' | 'dot';
   status?: 'connected' | 'missing' | 'needs_identifying';
   label?: string;
   size?: number;
   className?: string;
 }) {
   const c = micColor(color);
+  if (variant === 'dot') {
+    // A mic as people see it: its colour. The number is only its slot (Settings → Mics shows it).
+    const px = size ?? 44;
+    return (
+      <span
+        className={cx(
+          'enck-micnum is-dot',
+          status === 'missing' && 'is-missing',
+          status === 'needs_identifying' && 'is-identifying',
+          className
+        )}
+        style={{ '--mic': c, width: size, height: size } as CSSProperties}
+        role="img"
+        aria-label={label ?? `${micColorName(color)} mic`}
+      >
+        <Icon name="mic" size={Math.round(px * 0.5)} strokeWidth={2.4} />
+      </span>
+    );
+  }
   if (variant === 'number') {
     return (
       <span
@@ -683,8 +703,6 @@ export function MicColorPicker({
   );
 }
 
-const colorName = (c: MicColor) => c.charAt(0).toUpperCase() + c.slice(1);
-
 /**
  * A mic's colour (replaces MicColorPicker on the mic page): a chip with the colour's dot and name, and while
  * `open` a small panel under it with every colour in a 6 × 2 grid. Colours other mics use are darkened and can't be
@@ -732,12 +750,12 @@ export function MicColorGrid({
       <button
         type="button"
         className="enc-btn enck-colorchip"
-        aria-label={`${label}: ${colorName(value)}`}
+        aria-label={`${label}: ${micColorName(value)}`}
         aria-expanded={open}
         onClick={() => (open ? onClose?.() : onOpen?.())}
       >
         <i className="enck-colordot is-chip" style={{ background: micColor(value) }} aria-hidden="true" />
-        <b>{colorName(value)}</b>
+        <b>{micColorName(value)}</b>
       </button>
       {open ? (
         <div className="enck-colorpop" role="dialog" aria-label={label}>
@@ -751,7 +769,7 @@ export function MicColorGrid({
                   type="button"
                   role="option"
                   aria-selected={current}
-                  aria-label={isTaken ? `${colorName(c)}, used by another mic` : colorName(c)}
+                  aria-label={isTaken ? `${micColorName(c)}, used by another mic` : micColorName(c)}
                   className={cx('enc-btn enck-colordot', current && 'is-current', isTaken && 'is-taken')}
                   style={{ background: micColor(c) }}
                   disabled={isTaken}
@@ -764,7 +782,7 @@ export function MicColorGrid({
             })}
           </div>
           <b className="enck-colorpop-name" aria-live="polite">
-            {colorName(value)}
+            {micColorName(value)}
           </b>
         </div>
       ) : null}

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useAction, useInputDevice } from '../../input';
 import type { MicColor, MicNumber } from '../lib';
 import { Glyph, cx } from './components';
-import { HintBar, Overlay } from './kit';
-import { micColor } from './mics';
+import { HintBar, MicTag, Overlay } from './kit';
+import { micColor, micColorName, theMic } from './mics';
 
 /*
  * Picking who sings (2026-11-15): the name picker Get Ready and Results share, and the on-screen keyboard it types
@@ -107,16 +107,16 @@ export interface NamePickerProps {
   takenBy?: Record<string, { mic: MicNumber; color?: MicColor }>;
   /** A name, or null for Guest. */
   onPick: (name: string | null) => void;
-  /** Shown as the last choice when given (Get Ready: take the singer out of the song). */
-  onRemove?: () => void;
+  /** When given, a name can be taken off the name list: its × with the mouse, Delete (Y on a pad) on the focused one. */
+  onDeleteName?: (name: string) => void;
   onClose: () => void;
 }
 
-type Item = { kind: 'name'; name: string } | { kind: 'guest' } | { kind: 'type' } | { kind: 'remove' };
+type Item = { kind: 'name'; name: string } | { kind: 'guest' } | { kind: 'type' };
 
 const PICK_COLS = 3;
 
-/** Who sings on this mic: the name list, Guest, Type a name, and Remove when it applies. */
+/** Who sings on this mic: the name list, Guest and Type a name. */
 export function NamePicker({
   mic,
   startTyping = false,
@@ -125,7 +125,7 @@ export function NamePicker({
   current,
   takenBy = {},
   onPick,
-  onRemove,
+  onDeleteName,
   onClose,
 }: NamePickerProps) {
   const { glyphDevice } = useInputDevice();
@@ -135,7 +135,6 @@ export function NamePicker({
     ...names.map((name) => ({ kind: 'name' as const, name })),
     { kind: 'guest' },
     { kind: 'type' },
-    ...(onRemove ? [{ kind: 'remove' as const }] : []),
   ];
   const [at, setAt] = useState(() => Math.max(0, current ? names.indexOf(current) : 0));
   const field = useRef<HTMLInputElement | null>(null);
@@ -144,9 +143,15 @@ export function NamePicker({
   const choose = (item: Item) => {
     if (item.kind === 'name') onPick(item.name);
     else if (item.kind === 'guest') onPick(null);
-    else if (item.kind === 'remove') onRemove?.();
     else setTyping(true);
   };
+  // The list gets shorter by one; focus stays on the same place (the next name, or Guest).
+  const deleteName = (name: string) => {
+    onDeleteName?.(name);
+    setAt((i) => Math.min(i, items.length - 2));
+  };
+  const focused = items[Math.min(at, items.length - 1)];
+  const canDelete = !!onDeleteName && focused?.kind === 'name';
   const done = () => {
     const name = text.trim().replace(/\s+/g, ' ');
     if (name) onPick(name);
@@ -167,6 +172,10 @@ export function NamePicker({
     { scope: 'name-picker', enabled: !typing }
   );
   useAction('confirm', () => choose(items[at]), { scope: 'name-picker', enabled: !typing });
+  useAction('search', () => focused?.kind === 'name' && deleteName(focused.name), {
+    scope: 'name-picker',
+    enabled: !typing && canDelete,
+  });
 
   // On a keyboard the field takes the letters; Enter finishes, Escape goes back to the list.
   const keyboard = glyphDevice === 'key';
@@ -176,14 +185,14 @@ export function NamePicker({
 
   return (
     <Overlay
-      title={mic ? `Who sings on Mic ${mic}?` : 'New player'}
+      title={mic ? `Who sings on ${theMic(color)}?` : 'New player'}
       scope={scope}
       onClose={typing && !startTyping ? () => setTyping(false) : onClose}
     >
       <div className="enck-names" style={{ '--mic': micColor(color) } as CSSProperties}>
         <h2>
-          {mic ? <span className="enck-names-mic">{mic}</span> : null}
-          {!mic ? 'New player' : typing ? 'Type a name' : `Who sings on Mic ${mic}?`}
+          {mic ? <MicTag mic={mic} color={color} variant="dot" size={48} /> : null}
+          {!mic ? 'New player' : typing ? 'Type a name' : `Who sings on ${theMic(color)}?`}
         </h2>
         {typing ? (
           <>
@@ -238,40 +247,58 @@ export function NamePicker({
           <>
             <div className="enck-names-grid">
               {items.map((item, i) => {
-                const label =
-                  item.kind === 'name'
-                    ? item.name
-                    : item.kind === 'guest'
-                      ? 'Guest'
-                      : item.kind === 'type'
-                        ? 'Type a name'
-                        : 'Remove from song';
+                const label = item.kind === 'name' ? item.name : item.kind === 'guest' ? 'Guest' : 'Type a name';
                 const elsewhere = item.kind === 'name' ? takenBy[item.name] : undefined;
+                const deletable = !!onDeleteName && item.kind === 'name';
                 return (
-                  <button
+                  <div
                     key={`${item.kind}-${label}`}
-                    type="button"
-                    className={cx(
-                      'enc-btn enck-names-item',
-                      `is-${item.kind}`,
-                      i === at && 'is-focus',
-                      item.kind === 'name' && item.name === current && 'is-current'
-                    )}
-                    {...(i === at ? { 'data-focus': '' } : {})}
+                    className={cx('enck-names-cell', deletable && 'is-deletable', i === at && 'is-focus')}
                     onPointerEnter={() => setAt(i)}
-                    onClick={() => choose(item)}
                   >
-                    <span className="enck-names-label">{label}</span>
-                    {elsewhere ? (
-                      <span
-                        className="enck-names-on"
-                        style={{ '--mic': micColor(elsewhere.color) } as CSSProperties}
-                        title={`On Mic ${elsewhere.mic}`}
+                    <button
+                      type="button"
+                      className={cx(
+                        'enc-btn enck-names-item',
+                        `is-${item.kind}`,
+                        i === at && 'is-focus',
+                        item.kind === 'name' && item.name === current && 'is-current'
+                      )}
+                      {...(i === at ? { 'data-focus': '' } : {})}
+                      onClick={() => choose(item)}
+                    >
+                      <span className="enck-names-label">{label}</span>
+                      {elsewhere ? (
+                        <span title={`On ${theMic(elsewhere.color)}`}>
+                          <MicTag
+                            mic={elsewhere.mic}
+                            color={elsewhere.color}
+                            variant="dot"
+                            size={30}
+                            label={`On ${theMic(elsewhere.color)}`}
+                          />
+                        </span>
+                      ) : null}
+                    </button>
+                    {deletable ? (
+                      <button
+                        type="button"
+                        className="enc-btn enck-names-delete"
+                        aria-label={`Delete the name ${label}`}
+                        title="Delete name"
+                        onClick={() => deleteName(label)}
                       >
-                        {elsewhere.mic}
-                      </span>
+                        <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true">
+                          <path
+                            d="M2 2l10 10M12 2 2 12"
+                            stroke="currentColor"
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                      </button>
                     ) : null}
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -279,11 +306,70 @@ export function NamePicker({
               hints={[
                 { action: 'move', label: 'Move' },
                 { action: 'confirm', label: 'Choose' },
+                ...(canDelete ? [{ action: 'search' as const, label: 'Delete name' }] : []),
                 { action: 'back', label: 'Cancel' },
               ]}
             />
           </>
         )}
+      </div>
+    </Overlay>
+  );
+}
+
+export interface MicPickerProps {
+  /** The mics to choose from (the free ones), by number. */
+  mics: { number: MicNumber; color?: MicColor }[];
+  onPick: (mic: MicNumber) => void;
+  onClose: () => void;
+}
+
+/** Which mic a new singer takes: each free mic as its colour, so whoever holds it finds it at a glance. */
+export function MicPicker({ mics, onPick, onClose }: MicPickerProps) {
+  const [at, setAt] = useState(0);
+  useAction(
+    'move',
+    (dir) =>
+      setAt((i) =>
+        Math.max(
+          0,
+          Math.min(
+            mics.length - 1,
+            i + (dir === 'left' ? -1 : dir === 'right' ? 1 : dir === 'up' ? -PICK_COLS : PICK_COLS)
+          )
+        )
+      ),
+    { scope: 'mic-picker' }
+  );
+  useAction('confirm', () => mics[at] && onPick(mics[at].number), { scope: 'mic-picker' });
+
+  return (
+    <Overlay title="Which mic?" scope="mic-picker" onClose={onClose}>
+      <div className="enck-names">
+        <h2>Which mic?</h2>
+        <div className="enck-names-grid">
+          {mics.map((m, i) => (
+            <button
+              key={m.number}
+              type="button"
+              className={cx('enc-btn enck-names-item enck-micpick', i === at && 'is-focus')}
+              style={{ '--mic': micColor(m.color) } as CSSProperties}
+              {...(i === at ? { 'data-focus': '' } : {})}
+              onPointerEnter={() => setAt(i)}
+              onClick={() => onPick(m.number)}
+            >
+              <MicTag mic={m.number} color={m.color} variant="dot" size={48} />
+              <span className="enck-names-label">{micColorName(m.color)}</span>
+            </button>
+          ))}
+        </div>
+        <HintBar
+          hints={[
+            { action: 'move', label: 'Move' },
+            { action: 'confirm', label: 'Choose' },
+            { action: 'back', label: 'Cancel' },
+          ]}
+        />
       </div>
     </Overlay>
   );

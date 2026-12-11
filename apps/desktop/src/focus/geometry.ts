@@ -332,3 +332,61 @@ export function findPrimaryOrFirst(candidates: FocusItem[]): FocusItem | null {
 
   return valid[0] || null;
 }
+
+/**
+ * The nearest of `candidates` from `from` in `direction`, for arrows on a screen of hand-placed controls (Get Ready).
+ * Only controls wholly on that side count, and with groups, up and down stay in `fromGroup`. The best `scoreCandidate` first; when nothing lies in the direction's cone,
+ * the nearest control on that side at all, so a move toward a control off to the side (Start, at the right below the
+ * parts) still gets there.
+ */
+export function nearestInDirection<T>(
+  from: RectLike,
+  candidates: { item: T; rect: RectLike; group?: string }[],
+  direction: Direction,
+  fromGroup?: string
+): T | null {
+  // Only what lies wholly on that side: right from a row as wide as the screen goes nowhere, not down to a corner.
+  const beyond = (r: RectLike) =>
+    direction === 'right'
+      ? r.left >= from.right - 1
+      : direction === 'left'
+        ? r.right <= from.left + 1
+        : direction === 'down'
+          ? r.top >= from.bottom - 1
+          : r.bottom <= from.top + 1;
+  // Up and down stay in the area they start in (a column of controls); left and right go across areas.
+  const vertical = direction === 'up' || direction === 'down';
+  candidates = candidates.filter(
+    (c) => beyond(c.rect) && !(vertical && fromGroup !== undefined && c.group !== fromGroup)
+  );
+  let best: { item: T } | null = null;
+  let bestScore = Infinity;
+  for (const c of candidates) {
+    const score = scoreCandidate(from, c.rect, direction);
+    if (score < bestScore) {
+      bestScore = score;
+      best = c;
+    }
+  }
+  if (best) return best.item;
+  const horizontal = direction === 'left' || direction === 'right';
+  for (const c of candidates) {
+    const r = c.rect;
+    const along =
+      direction === 'right'
+        ? r.cx - from.cx
+        : direction === 'left'
+          ? from.cx - r.cx
+          : direction === 'down'
+            ? r.cy - from.cy
+            : from.cy - r.cy;
+    if (along <= 1) continue;
+    const across = horizontal ? Math.abs(r.cy - from.cy) : Math.abs(r.cx - from.cx);
+    const score = along + across * 2;
+    if (score < bestScore) {
+      bestScore = score;
+      best = c;
+    }
+  }
+  return best ? best.item : null;
+}

@@ -23,3 +23,21 @@ export const MIC_COLORS: Record<MicColor, string> = {
 export function micColor(color: MicColor | undefined): string {
   return (color && MIC_COLORS[color]) || MIC_COLORS.grey;
 }
+
+/**
+ * A mic is named by its colour where people see it (Get Ready, Sing, Results): "Blue", "the blue mic". Colours are one
+ * per mic, so they tell mics apart; the mic's number is only its slot (Settings → Mics shows it).
+ */
+export function micColorName(color: MicColor | (string & {}) | undefined): string {
+  return isMicColor(color) ? color.charAt(0).toUpperCase() + color.slice(1) : 'Mic';
+}
+
+/** "the blue mic", for sentences ("Who sings on the blue mic?"). */
+export function theMic(color: MicColor | (string & {}) | undefined): string {
+  return isMicColor(color) ? `the ${color} mic` : 'the mic';
+}
+
+/** One of Encore's mic colours (an older stored colour, such as a hex code, is not). */
+export function isMicColor(color: MicColor | (string & {}) | undefined): color is MicColor {
+  return !!color && color in MIC_COLORS;
+}

@@ -1218,6 +1218,13 @@ export async function namesAdd(name: string): Promise<void> {
   }
 }
 
+/** Takes a name off the name list. Scores keep the name they were sung under. */
+export async function namesRemove(name: string): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.namesRemove(name));
+  }
+}
+
 export async function namesImport(names: string[]): Promise<void> {
   if (isTauri()) {
     await unwrap(commands.namesImport(names));

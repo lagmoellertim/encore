@@ -68,6 +68,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::get_ready::setup_save,
             commands::get_ready::names_list,
             commands::get_ready::names_add,
+            commands::get_ready::names_remove,
             commands::get_ready::names_import,
             commands::calibration::latency_calibrate_start,
             commands::calibration::latency_calibrate_cancel,
