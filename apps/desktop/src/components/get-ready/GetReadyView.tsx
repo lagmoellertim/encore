@@ -925,6 +925,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
         }
         onMouseEnter={ghost ? undefined : () => hoverFocus({ kind: 'slot', mic: slot.mic_number })}
       >
+        {props.levels && !ghost && !missing ? <VoiceFill levels={props.levels} mic={slot.mic_number} /> : null}
         <button
           type="button"
           className="enc-btn encg-grip"
@@ -1302,3 +1303,25 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     </ScopeProvider>
   );
 });
+
+/**
+ * The mic's voice behind its singer row: a fill in the mic's colour as wide as the mic's live level, so singing into a
+ * mic shows which row it is. Reads the levels source itself and sets the width directly, so the screen doesn't
+ * re-render with every level.
+ */
+function VoiceFill({ levels, mic }: { levels: Source<Record<number, number>>; mic: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const draw = () => {
+      const level = Math.max(0, Math.min(1, levels.get()[mic] ?? 0));
+      ref.current?.style.setProperty('--level', String(level));
+    };
+    draw();
+    return levels.subscribe(draw);
+  }, [levels, mic]);
+  return (
+    <span className="encg-voice" aria-hidden="true">
+      <span ref={ref} className="encg-voice-fill" />
+    </span>
+  );
+}

@@ -385,6 +385,31 @@
 .encg-row.is-focus {
   outline-color: var(--enc-ivory);
 }
+/* The mic's live voice behind the row (VoiceFill): the row's own stacking context keeps it above the row's background
+   and below its content */
+.encg-row {
+  position: relative;
+  isolation: isolate;
+}
+.encg-voice {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+.encg-voice-fill {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in oklab, var(--mic) 38%, transparent);
+  transform: scaleX(var(--level, 0));
+  transform-origin: left center;
+  transition: transform 0.12s linear;
+}
+.enc-reduce-motion .encg-voice-fill {
+  transition: none;
+}
 /* Mouse drag: the copy under the pointer, and the gap where it will land */
 .encg-ghost {
   position: absolute;

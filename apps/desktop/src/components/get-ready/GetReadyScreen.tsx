@@ -26,6 +26,7 @@ import { getPartLabel } from './partLabel';
 import { useGetReadyPreview } from './useGetReadyPreview';
 import { GetReadyView, type GetReadyViewHandle, type VocalSplitState } from './GetReadyView';
 import type { ScreenSlots } from '../../design-system/encore';
+import { meterLevel } from '../../design-system/lib';
 import { gameSound } from '../../audio/gameAudio';
 
 function toVocalSplit(state: SongStemsState): VocalSplitState | undefined {
@@ -374,7 +375,7 @@ export function GetReadyScreen({ songId, summary: propSummary, song: propSong, f
         const nextLevels: Record<number, number> = {};
         for (const item of e.payload) {
           if (item.number !== null) {
-            nextLevels[item.number] = Math.max(0, Math.min(1, item.rms));
+            nextLevels[item.number] = meterLevel(item.rms);
           }
         }
         setLocalLevels(nextLevels);
