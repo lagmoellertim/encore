@@ -874,6 +874,99 @@
   background: var(--enc-ivory);
   color: var(--enc-ink);
 }
+/* The name picker: New name and Guest in a row on top, then the saved names, four to a row in 56 px tiles, scrolling
+   past five rows with a fade at an edge that has more names past it. */
+.enck-names-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.enck-names-list {
+  grid-template-columns: repeat(4, 1fr);
+  max-height: calc(5 * 56px + 4 * 10px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  --fade-up: 0px;
+  --fade-down: 0px;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--fade-up),
+    #000 calc(100% - var(--fade-down)),
+    transparent 100%
+  );
+}
+.enck-names-list::-webkit-scrollbar {
+  display: none;
+}
+.enck-names-list.has-more-up {
+  --fade-up: 36px;
+}
+.enck-names-list.has-more-down {
+  --fade-down: 36px;
+}
+:is(.enck-names-actions, .enck-names-list) .enck-names-item {
+  height: 56px;
+  padding: 0 14px 0 18px;
+  font-size: 20px;
+}
+.enck-names-list .enck-names-cell.is-deletable .enck-names-item {
+  padding-right: 48px;
+}
+.enck-names-list .enck-names-delete {
+  right: 8px;
+}
+/* New name reads as an action, not a saved name: no tile, a dashed outline and a plus */
+.enck-names-actions .enck-names-item {
+  justify-content: center;
+}
+.enck-names-actions .enck-names-label {
+  flex: none;
+}
+.enck-names-item.is-type {
+  background: transparent;
+  border: 2px dashed var(--enc-text-3);
+  color: var(--enc-ivory);
+}
+.enck-names-item.is-type.is-focus {
+  background: var(--enc-ivory);
+  border-color: var(--enc-ivory);
+  color: var(--enc-ink);
+}
+/* Which mic: a mic's colour name with a note under it (Now, Swap with Ben); a mic hearing a voice gets a ring in its
+   colour; the singer's own mic is dimmed and can't be picked. */
+.enck-micpick-tip {
+  margin: -12px 0 0;
+  font-size: 18px;
+  color: var(--enc-text-2);
+}
+.enck-micpick-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.enck-micpick-note {
+  font-family: var(--enc-body);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--enc-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.enck-micpick.is-focus .enck-micpick-note {
+  color: color-mix(in oklab, var(--enc-ink) 70%, transparent);
+}
+.enck-micpick.is-voiced {
+  box-shadow: inset 0 0 0 3px var(--mic);
+}
+.enck-micpick.is-current-mic {
+  opacity: 0.5;
+  cursor: default;
+}
 /* A tile: the name and, for a saved name, its × (Delete name) on the right, shown on hover and focus. */
 .enck-names-cell {
   position: relative;

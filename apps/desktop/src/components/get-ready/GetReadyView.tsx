@@ -36,6 +36,7 @@ import {
   adjustHints,
 } from '../../design-system/encore';
 import { createPortal } from 'react-dom';
+import { withChangedMic } from './slotMics';
 import './get-ready.css';
 
 /*
@@ -109,7 +110,7 @@ export interface GetReadyViewProps
     Omit<GetReadyCallbacks, 'onStopPreview' | 'onAddMic' | 'onNotify'> {
   /** Meter values by mic number, 0 to 1 (not drawn by the Encore Get Ready yet). */
   levels?: Source<Record<number, number>>;
-  /** Mic numbers that are voiced now (not drawn by the Encore Get Ready yet). */
+  /** Mic numbers that are voiced now: Which mic? lights them up and moves to one that starts hearing a voice. */
   voiced?: Source<number[]>;
   /** Holds animations still (a canvas frame). */
   still?: boolean;
@@ -128,6 +129,8 @@ export interface GetReadyViewProps
 /** Imperative handle the container uses for its test and capture helpers. */
 export interface GetReadyViewHandle {
   openPicker: (micNumber: number, afterAdd?: boolean) => void;
+  /** Opens Which mic? for the singer on this mic (Change mic). */
+  openChangeMic: (micNumber: number) => void;
   openAddList: (partIndex: number) => void;
   addMic: (micNumber: number, partIndex: number) => void;
   closeOverlays: () => void;
@@ -426,7 +429,10 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   if (naming === null && namingContinued) setNamingContinued(false);
   // The part a singer is being added to while Which mic? is open (Add singer with more than one mic free).
   const [pickingMic, setPickingMic] = useState<number | null>(null);
-  const overlayOpen = naming !== null || pickingMic !== null;
+  // The mic whose singer is being handed another mic (Change mic), and whether it opened from the name picker.
+  const [changingMic, setChangingMic] = useState<number | null>(null);
+  const [changeContinued, setChangeContinued] = useState(false);
+  const overlayOpen = naming !== null || pickingMic !== null || changingMic !== null;
   const allNames = useMemo(() => [...names, ...extraNames.filter((n) => !names.includes(n))], [names, extraNames]);
 
   const freeMics = mics.filter(
@@ -488,6 +494,22 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     props.onSlotsCommit([...slots, added]);
     setFocus({ kind: 'slot', mic });
     setNaming(mic);
+  };
+
+  // Change mic: a free mic is taken, a mic someone sings on swaps (slotMics.ts).
+  const changeMic = (from: number, to: number) => {
+    setChangingMic(null);
+    if (from === to) return;
+    const next = withChangedMic(slots, from, to);
+    // Rows are keyed by mic: the singers stay where they are, so their rows don't glide.
+    noGlide.current.add(from).add(to);
+    props.onSlotsCommit(next);
+    setFocus({ kind: 'slot', mic: to });
+  };
+  const openChangeMic = (mic: number, fromNames: boolean) => {
+    setChangeContinued(fromNames);
+    setNaming(null);
+    setChangingMic(mic);
   };
 
   // Lifting: up and down swap with the neighbour in the same part; left and right change part. Shown, saved on drop.
@@ -552,6 +574,8 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   const skipClick = useRef(false);
   /** Where a row should glide from on the next layout (a dropped row: from the pointer copy). */
   const glideFrom = useRef(new Map<number, { x: number; y: number }>());
+  /** Rows that changed mic in place (Change mic): no glide on the next layout. */
+  const noGlide = useRef(new Set<number>());
 
   const placeAt = (mic: number, x: number, y: number) => {
     const box = partsBox.current;
@@ -678,7 +702,13 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
       now.set(mic, at);
       const dropped = glideFrom.current.get(mic);
       const from = dropped ?? lastPlace.current.get(mic);
-      if (reduce || !from || (Math.abs(from.x - at.x) < 0.5 && Math.abs(from.y - at.y) < 0.5)) return;
+      if (
+        reduce ||
+        noGlide.current.has(mic) ||
+        !from ||
+        (Math.abs(from.x - at.x) < 0.5 && Math.abs(from.y - at.y) < 0.5)
+      )
+        return;
       el.getAnimations().forEach((a) => a.id === 'encg-glide' && a.cancel());
       const dx = from.x - at.x;
       const dy = from.y - at.y;
@@ -718,6 +748,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
       anim.id = 'encg-glide';
     });
     glideFrom.current.clear();
+    noGlide.current.clear();
     lastPlace.current = now;
   });
   // The copy appears on the render after the drag starts: put it under the pointer at once.
@@ -789,9 +820,14 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
 
   useImperativeHandle(ref, () => ({
     openPicker: (mic: number) => setNaming(mic),
+    openChangeMic: (mic: number) => openChangeMic(mic, false),
     openAddList: (part: number) => addSinger(part),
     addMic: (_mic: number, part: number) => addSinger(part),
-    closeOverlays: () => setNaming(null),
+    closeOverlays: () => {
+      setNaming(null);
+      setChangingMic(null);
+      setPickingMic(null);
+    },
     pickUpSlot: (mic: number) => pickUp(mic),
     placeSlot: () => drop(),
     putBackSlot: () => putBack(),
@@ -942,12 +978,28 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
             <circle cx="10" cy="18" r="2" />
           </svg>
         </button>
-        <MicTag
-          mic={slot.mic_number}
-          color={mic?.color}
-          variant="dot"
-          status={missing ? 'missing' : identify ? 'needs_identifying' : 'connected'}
-        />
+        {/* The mic dot hands this singer another mic (Which mic?). */}
+        <button
+          type="button"
+          className="enc-btn encg-micbtn"
+          aria-label={`Change the mic for ${who}`}
+          title="Change mic"
+          disabled={!!held || ghost}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!clicked()) return;
+            finish();
+            setFocus({ kind: 'slot', mic: slot.mic_number });
+            openChangeMic(slot.mic_number, false);
+          }}
+        >
+          <MicTag
+            mic={slot.mic_number}
+            color={mic?.color}
+            variant="dot"
+            status={missing ? 'missing' : identify ? 'needs_identifying' : 'connected'}
+          />
+        </button>
         {/* The name opens the name picker, as A does on the row. */}
         <button
           type="button"
@@ -1236,12 +1288,33 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   for (const s of slots)
     if (s.singer && s.mic_number !== naming)
       takenBy[s.singer] = { mic: s.mic_number, color: mics.find((m) => m.number === s.mic_number)?.color };
+  // Change mic: every connected mic, with who sings on it (picking one of those swaps), and the singer's own marked.
+  const changingSlot = changingMic !== null ? slots.find((s) => s.mic_number === changingMic) : undefined;
+  const changeChoices = changingSlot
+    ? mics
+        .filter((m) => m.number === changingSlot.mic_number || (m.connected && m.status === 'connected'))
+        .map((m) => {
+          const on = slots.find((s) => s.mic_number === m.number);
+          return { number: m.number, color: m.color, ...(on ? { holder: on.singer } : {}) };
+        })
+    : [];
   const picker =
     pickingMic !== null ? (
       <MicPicker
         mics={freeMics.map((m) => ({ number: m.number, color: m.color }))}
+        voiced={props.voiced}
         onPick={(mic) => addOnMic(pickingMic, mic)}
         onClose={() => setPickingMic(null)}
+      />
+    ) : changingSlot ? (
+      <MicPicker
+        title={changingSlot.singer ? `Which mic for ${changingSlot.singer}?` : 'Which mic for the guest?'}
+        mics={changeChoices}
+        current={changingSlot.mic_number}
+        voiced={props.voiced}
+        onPick={(mic) => changeMic(changingSlot.mic_number, mic)}
+        onClose={() => setChangingMic(null)}
+        continued={changeContinued}
       />
     ) : namingSlot ? (
       <NamePicker
@@ -1272,6 +1345,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
         }}
         onClose={() => setNaming(null)}
         continued={namingContinued}
+        onChangeMic={() => openChangeMic(namingSlot.mic_number, true)}
       />
     ) : null;
 

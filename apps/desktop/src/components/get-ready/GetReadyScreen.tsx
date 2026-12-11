@@ -379,9 +379,12 @@ export function GetReadyScreen({ songId, summary: propSummary, song: propSong, f
           }
         }
         setLocalLevels(nextLevels);
-        voicedSource.set(
-          e.payload.filter((item) => item.number !== null && item.voiced).map((item) => item.number as number)
-        );
+        // Set only when the voiced mics change, so Which mic? re-renders on a new voice, not on every level.
+        const voiced = e.payload
+          .filter((item) => item.number !== null && item.voiced)
+          .map((item) => item.number as number);
+        const was = voicedSource.get();
+        if (voiced.length !== was.length || voiced.some((n, i) => n !== was[i])) voicedSource.set(voiced);
       })
       .then((fn) => {
         unlistenLevels = fn;
@@ -643,6 +646,7 @@ export function GetReadyScreen({ songId, summary: propSummary, song: propSong, f
     const view = () => viewRef.current;
     window.__getReady = {
       openPicker: (micNumber: number, afterAdd = false) => view()?.openPicker(micNumber, afterAdd),
+      openChangeMic: (micNumber: number) => view()?.openChangeMic(micNumber),
       openAddList: (partIndex: number) => view()?.openAddList(partIndex),
       addMic: (micNumber: number, partIndex: number) => view()?.addMic(micNumber, partIndex),
       closeOverlays: () => view()?.closeOverlays(),

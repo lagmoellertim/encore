@@ -665,3 +665,20 @@
   border-radius: 50%;
   background: #3ecf8e;
 }
+
+/* The row's mic dot is a button: it hands the singer another mic */
+.encg-micbtn {
+  flex: none;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  outline: 3px solid transparent;
+  outline-offset: 2px;
+  transition:
+    outline-color 0.12s ease,
+    transform 0.12s var(--enc-ease-out);
+}
+:where(html[data-input-device='mouse']) .encg-micbtn:not(:disabled):hover {
+  outline-color: var(--mic);
+  transform: scale(1.06);
+}
