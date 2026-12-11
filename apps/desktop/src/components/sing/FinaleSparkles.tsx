@@ -1,87 +1,48 @@
-import { useEffect, useRef } from 'react';
-import { sparkleAlpha, spawnFinale, stepSparkles, type FinaleLane, type Sparkle } from './finale';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { FINALE_SECONDS, spawnFinale, type FinaleLane, type Spark } from './finale';
 
-/** A four-point star, the classic sparkle: long points up, down and to the sides, a narrow waist between them. */
-function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
-  const w = r * 0.22;
-  ctx.beginPath();
-  ctx.moveTo(x, y - r);
-  ctx.quadraticCurveTo(x + w, y - w, x + r, y);
-  ctx.quadraticCurveTo(x + w, y + w, x, y + r);
-  ctx.quadraticCurveTo(x - w, y + w, x - r, y);
-  ctx.quadraticCurveTo(x - w, y - w, x, y - r);
-  ctx.fill();
-}
+/** How long the sparkles stay on the page: until the last one is over. */
+const SHOWN_MS = FINALE_SECONDS * 1000 + 100;
 
 /**
- * The finale's sparkles over the lanes (finale.ts). Each new `burst` (a counter) sets off one; the canvas
- * draws only while sparkles are alive, so it costs nothing the rest of the song.
+ * The finale's sparkles over the lanes (finale.ts): a flash, two rings of stars and a scatter of twinkles, about a
+ * hundred small elements that each animate once in CSS (only transform and opacity move, so the browser animates them
+ * without repainting, with no canvas and no per-frame script) and are removed after FINALE_SECONDS. Each new `burst`
+ * (a counter) sets off one.
  */
-export function FinaleSparkles({
-  burst,
-  lanes,
-  stage,
-  colors,
-}: {
-  burst: number;
-  lanes: FinaleLane[];
-  stage: { width: number; height: number };
-  colors: string[];
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const latest = useRef({ lanes, stage, colors });
-  latest.current = { lanes, stage, colors };
-
+export function FinaleSparkles({ burst, lanes, colors }: { burst: number; lanes: FinaleLane[]; colors: string[] }) {
+  const [sparks, setSparks] = useState<Spark[]>([]);
   useEffect(() => {
     if (burst === 0) return;
-    const cv = canvasRef.current;
-    const ctx = cv?.getContext('2d');
-    if (!cv || !ctx) return;
-    const { lanes: l, stage: st, colors: c } = latest.current;
-    const dpr = window.devicePixelRatio || 1;
-    cv.width = Math.round(st.width * dpr);
-    cv.height = Math.round(st.height * dpr);
-    let sparkles: Sparkle[] = spawnFinale(l, st, c);
-    let last = performance.now();
-    let t = 0;
-    let raf = 0;
-    const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      t += dt;
-      sparkles = stepSparkles(sparkles, dt);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, st.width, st.height);
-      ctx.globalCompositeOperation = 'lighter';
-      for (const s of sparkles) {
-        const a = sparkleAlpha(s, t);
-        if (a <= 0) continue;
-        ctx.globalAlpha = a;
-        ctx.fillStyle = s.color;
-        ctx.shadowColor = s.color;
-        ctx.shadowBlur = s.size * 1.4;
-        drawStar(ctx, s.x, s.y, s.size * (0.75 + 0.25 * a));
-      }
-      ctx.globalAlpha = 1;
-      ctx.shadowBlur = 0;
-      ctx.globalCompositeOperation = 'source-over';
-      if (sparkles.length > 0) raf = requestAnimationFrame(frame);
-      else ctx.clearRect(0, 0, st.width, st.height);
-    };
-    raf = requestAnimationFrame(frame);
-    return () => {
-      cancelAnimationFrame(raf);
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, cv.width, cv.height);
-    };
+    setSparks(spawnFinale(lanes, colors));
+    const done = window.setTimeout(() => setSparks([]), SHOWN_MS);
+    return () => window.clearTimeout(done);
+    // Only a new burst sets sparkles off; the lanes and colours are read as they are then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [burst]);
 
+  if (sparks.length === 0) return null;
   return (
-    <canvas
-      ref={canvasRef}
-      className="encs-finale"
-      style={{ width: stage.width, height: stage.height }}
-      aria-hidden="true"
-    />
+    <div className="encs-finale" aria-hidden="true">
+      {sparks.map((s, i) => (
+        <span
+          key={`${burst}-${i}`}
+          className={`encs-spark is-${s.kind}`}
+          style={
+            {
+              left: s.x,
+              top: s.y,
+              width: s.size,
+              height: s.size,
+              '--c': s.color,
+              '--dx': `${s.dx}px`,
+              '--dy': `${s.dy}px`,
+              animationDelay: `${s.delay}s`,
+              animationDuration: `${s.duration}s`,
+            } as CSSProperties
+          }
+        />
+      ))}
+    </div>
   );
 }

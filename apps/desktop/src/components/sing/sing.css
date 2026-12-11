@@ -27,12 +27,80 @@
   pointer-events: none;
 }
 
-/* The finale's sparkles (FinaleSparkles): over the lanes, lyrics and score bar, under Skip, the count-in and the pause menu */
+/* The finale's sparkles (FinaleSparkles): over the lanes, lyrics and score bar, under Skip, the count-in and the pause
+   menu. Each is a four-point star (clip-path) that flies out from the now-line, turns and fades: only transform and
+   opacity animate. */
 .encs-finale {
   position: absolute;
   inset: 0;
   z-index: 3;
   pointer-events: none;
+  overflow: hidden;
+}
+.encs-spark {
+  position: absolute;
+  translate: -50% -50%;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation-fill-mode: both;
+}
+/* A four-point star (clip-path): flies out from the now-line, turns and fades */
+.encs-spark:is(.is-fly, .is-twinkle) {
+  background: var(--c);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+.encs-spark.is-fly {
+  animation-name: encs-spark-fly;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+@keyframes encs-spark-fly {
+  0% {
+    transform: translate(0, 0) scale(0.3) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(0.7) rotate(120deg);
+    opacity: 0;
+  }
+}
+/* Pops in where it is, turns a little and goes */
+.encs-spark.is-twinkle {
+  animation-name: encs-spark-twinkle;
+  animation-timing-function: ease-in-out;
+}
+@keyframes encs-spark-twinkle {
+  0% {
+    transform: scale(0) rotate(0deg);
+    opacity: 0;
+  }
+  45% {
+    transform: scale(1) rotate(45deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0) rotate(90deg);
+    opacity: 0;
+  }
+}
+/* The soft glow at the now-line as the burst starts: a gradient painted once, then only scaled and faded */
+.encs-spark.is-flash {
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 70%, transparent) 0, transparent 65%);
+  animation-name: encs-spark-flash;
+  animation-timing-function: ease-out;
+}
+@keyframes encs-spark-flash {
+  0% {
+    transform: scale(0.3);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
 }
 
 /* Score bar: one pill per singer, the mic's number on its colour, then the name and the score */

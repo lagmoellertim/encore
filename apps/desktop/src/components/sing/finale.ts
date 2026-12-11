@@ -1,8 +1,8 @@
 import type { SingSong } from './singModel';
 
 /*
- * The finale: when the song's last note has been sung, sparkles burst from each lane's now-line (where the last
- * notes end) and a few more twinkle across the stage. Pure, so its test runs on plain node; FinaleSparkles draws it.
+ * The finale: when the song's last note has been sung, a few sparkles fly out from each lane's now-line (where the
+ * last notes end). Pure, so its test runs on plain node; FinaleSparkles draws them as a CSS animation.
  */
 
 /** Where the song's last note ends, in song time; null for a song without notes. */
@@ -21,20 +21,20 @@ export function crossedFinale(prevMs: number, nowMs: number, endMs: number | nul
   return endMs !== null && prevMs < endMs && nowMs >= endMs && nowMs - prevMs < MAX_STEP_MS;
 }
 
-export interface Sparkle {
+/**
+ * One sparkle. A `fly` star flies out from the now-line by (dx, dy); a `twinkle` pops in and out where it is; a
+ * `flash` is the soft glow at the now-line as the burst starts. Delay and duration in seconds, size in px.
+ */
+export interface Spark {
+  kind: 'fly' | 'twinkle' | 'flash';
   x: number;
   y: number;
-  vx: number;
-  vy: number;
-  /** Seconds before it shows (the stage's twinkles come in one after another). */
+  dx: number;
+  dy: number;
   delay: number;
-  /** Seconds left, and how long it lives in all. */
-  life: number;
-  span: number;
+  duration: number;
   size: number;
   color: string;
-  /** Where in its twinkle it starts, so the sparkles don't blink together. */
-  phase: number;
 }
 
 export interface FinaleLane {
@@ -45,82 +45,76 @@ export interface FinaleLane {
   nowX: number;
 }
 
+/** Stars per lane in the burst and in the second wave, twinkles in all, and at most this many lanes sparkle. */
+export const BURST_PER_LANE = 20;
+export const WAVE_PER_LANE = 10;
+export const TWINKLES = 24;
+const MAX_LANES = 3;
+/** The last sparkle is over by then (s): the latest twinkle's delay plus its duration. */
+export const FINALE_SECONDS = 2;
+
 const GOLD = '#FFC23D';
 const IVORY = '#F4EFE6';
 
 /**
- * The sparkles of one finale: a burst from each lane's now-line, in gold, ivory and the singers' colours, and twinkles
- * scattered over the stage. `rand` is Math.random in the app, a fixed sequence in the test.
+ * The sparkles of one finale, at most ~115 small elements: for each lane a flash and a burst of stars round its
+ * now-line, a smaller second wave a moment later, and twinkles over the lanes for a second after. In gold, ivory and
+ * the singers' colours. `rand` is Math.random in the app, a fixed sequence in the test.
  */
-export function spawnFinale(
-  lanes: FinaleLane[],
-  stage: { width: number; height: number },
-  colors: string[],
-  rand: () => number = Math.random
-): Sparkle[] {
-  const palette = [GOLD, GOLD, IVORY, ...colors];
+export function spawnFinale(lanes: FinaleLane[], colors: string[], rand: () => number = Math.random): Spark[] {
+  const palette = [GOLD, GOLD, IVORY, IVORY, ...colors];
   const pick = () => palette[Math.floor(rand() * palette.length)];
-  const out: Sparkle[] = [];
-  for (const lane of lanes) {
-    const cy = lane.y + lane.h / 2;
-    for (let i = 0; i < 34; i++) {
-      const angle = rand() * Math.PI * 2;
-      const speed = 140 + rand() * 420;
-      const span = 1.1 + rand() * 0.9;
+  const ms = (s: number) => Math.round(s * 1000) / 1000;
+  const shown = lanes.slice(0, MAX_LANES);
+  const out: Spark[] = [];
+  const ring = (lane: FinaleLane, count: number, reach: [number, number], size: [number, number], at: number) => {
+    const y = lane.y + lane.h / 2;
+    for (let i = 0; i < count; i++) {
+      const angle = ((i + rand() * 0.7) / count) * Math.PI * 2;
+      const r = reach[0] + rand() * (reach[1] - reach[0]);
       out.push({
+        kind: 'fly',
         x: lane.nowX,
-        y: cy + (rand() - 0.5) * lane.h * 0.3,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed * 0.75,
-        delay: rand() * 0.12,
-        life: span,
-        span,
-        size: 5 + rand() * 9,
+        y,
+        dx: Math.round(Math.cos(angle) * r),
+        dy: Math.round(Math.sin(angle) * r * 0.7),
+        delay: ms(at + rand() * 0.12),
+        duration: ms(0.85 + rand() * 0.35),
+        size: Math.round(size[0] + rand() * (size[1] - size[0])),
         color: pick(),
-        phase: rand() * Math.PI * 2,
+      });
+    }
+  };
+  for (const lane of shown) {
+    out.push({
+      kind: 'flash',
+      x: lane.nowX,
+      y: lane.y + lane.h / 2,
+      dx: 0,
+      dy: 0,
+      delay: 0,
+      duration: 0.6,
+      size: Math.round(Math.min(260, lane.h * 0.9)),
+      color: GOLD,
+    });
+    ring(lane, BURST_PER_LANE, [110, 330], [12, 28], 0);
+    ring(lane, WAVE_PER_LANE, [50, 160], [8, 16], 0.25);
+  }
+  if (shown.length) {
+    for (let i = 0; i < TWINKLES; i++) {
+      const lane = shown[i % shown.length];
+      out.push({
+        kind: 'twinkle',
+        x: Math.round(lane.x + lane.w * (0.05 + rand() * 0.9)),
+        y: Math.round(lane.y + lane.h * (0.1 + rand() * 0.8)),
+        dx: 0,
+        dy: 0,
+        delay: ms(0.1 + rand() * 1.0),
+        duration: ms(0.6 + rand() * 0.3),
+        size: Math.round(10 + rand() * 18),
+        color: pick(),
       });
     }
   }
-  for (let i = 0; i < 42; i++) {
-    const span = 0.7 + rand() * 0.8;
-    out.push({
-      x: stage.width * (0.04 + rand() * 0.92),
-      y: stage.height * (0.06 + rand() * 0.8),
-      vx: 0,
-      vy: -10 - rand() * 25,
-      delay: 0.15 + rand() * 1.3,
-      life: span,
-      span,
-      size: 4 + rand() * 10,
-      color: pick(),
-      phase: rand() * Math.PI * 2,
-    });
-  }
   return out;
-}
-
-/** Moves the sparkles on by `dt` seconds: they slow down, drift up a little and fade; the spent ones are dropped. */
-export function stepSparkles(sparkles: Sparkle[], dt: number): Sparkle[] {
-  const drag = Math.exp(-2.6 * dt);
-  const next: Sparkle[] = [];
-  for (const s of sparkles) {
-    if (s.delay > 0) {
-      next.push({ ...s, delay: Math.max(0, s.delay - dt) });
-      continue;
-    }
-    const life = s.life - dt;
-    if (life <= 0) continue;
-    next.push({ ...s, x: s.x + s.vx * dt, y: s.y + s.vy * dt, vx: s.vx * drag, vy: s.vy * drag - 18 * dt, life });
-  }
-  return next;
-}
-
-/** How bright a sparkle is now, 0 to 1: it comes in fast, fades out over its life and twinkles on the way. */
-export function sparkleAlpha(s: Sparkle, t: number): number {
-  if (s.delay > 0) return 0;
-  const age = s.span - s.life;
-  const fadeIn = Math.min(1, age / 0.08);
-  const fadeOut = Math.min(1, s.life / (s.span * 0.6));
-  const twinkle = 0.65 + 0.35 * Math.sin(t * 14 + s.phase);
-  return Math.max(0, Math.min(1, fadeIn * fadeOut * twinkle));
 }

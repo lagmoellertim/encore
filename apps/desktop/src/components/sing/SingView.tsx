@@ -253,14 +253,7 @@ export function SingView(props: SingViewProps) {
         <SongOverview layout={layout} song={song} source={source} onSeek={onSeek} />
         <ScoreBar layout={layout} source={source} missingMics={missingMics} showRatings={showRatings} />
         <SongTitle summary={summary} shown={showTitle} />
-        {motionless ? null : (
-          <FinaleSparkles
-            burst={finale}
-            lanes={finaleLanes}
-            stage={{ width: layout.stageWidth, height: layout.stageHeight }}
-            colors={finaleColors}
-          />
-        )}
+        {motionless ? null : <FinaleSparkles burst={finale} lanes={finaleLanes} colors={finaleColors} />}
         {canSkip && activeGap ? <SkipOffer gap={activeGap} onSkip={skip} /> : null}
 
         {countRemaining > 0 && !overlayOpen ? (

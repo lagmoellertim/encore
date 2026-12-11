@@ -1,5 +1,13 @@
 import assert from 'node:assert';
-import { crossedFinale, lastNoteEnd, sparkleAlpha, spawnFinale, stepSparkles } from './finale.ts';
+import {
+  BURST_PER_LANE,
+  FINALE_SECONDS,
+  TWINKLES,
+  WAVE_PER_LANE,
+  crossedFinale,
+  lastNoteEnd,
+  spawnFinale,
+} from './finale.ts';
 import type { SingSong } from './singModel.ts';
 
 const line = (start_ms: number, end_ms: number) => ({
@@ -33,27 +41,30 @@ const rand = () => {
   seed = (seed * 16807) % 2147483647;
   return (seed - 1) / 2147483646;
 };
-const lanes = [
-  { x: 0, y: 100, w: 1920, h: 300, nowX: 400 },
-  { x: 0, y: 500, w: 1920, h: 300, nowX: 400 },
-];
-const sparkles = spawnFinale(lanes, { width: 1920, height: 1080 }, ['#4C7DFF'], rand);
+const lane = (y: number) => ({ x: 0, y, w: 1920, h: 300, nowX: 400 });
+const perLane = 1 + BURST_PER_LANE + WAVE_PER_LANE;
 
-// A burst from each lane's now-line, plus the stage's twinkles.
-assert.strictEqual(sparkles.length, 2 * 34 + 42);
-assert.ok(sparkles.slice(0, 34).every((s) => s.x === 400 && s.y > 100 && s.y < 400));
-assert.ok(sparkles.every((s) => s.life === s.span && s.size > 0));
+// Each lane: a flash and two rings of stars from its now-line; then the twinkles over the lanes.
+const two = spawnFinale([lane(100), lane(500)], ['#4C7DFF'], rand);
+assert.strictEqual(two.length, 2 * perLane + TWINKLES);
+const first = two.slice(0, perLane);
+assert.strictEqual(first[0].kind, 'flash');
+assert.ok(first.every((s) => s.x === 400 && s.y === 250));
+assert.ok(first.slice(1).every((s) => s.kind === 'fly' && Math.hypot(s.dx, s.dy) <= 330));
+const twinkles = two.filter((s) => s.kind === 'twinkle');
+assert.strictEqual(twinkles.length, TWINKLES);
+assert.ok(twinkles.every((s) => s.y >= 100 && s.y <= 800 && s.dx === 0 && s.dy === 0));
 
-// Stepping: they move and age, and after 3 s every one is spent.
-const later = stepSparkles(sparkles, 0.2);
-assert.ok(later.length > 0 && later.length <= sparkles.length);
-let all = sparkles;
-for (let i = 0; i < 60; i++) all = stepSparkles(all, 0.05);
-assert.strictEqual(all.length, 0);
+// Everything is over by FINALE_SECONDS, when the sparkles are taken off the page.
+assert.ok(two.every((s) => s.delay + s.duration <= FINALE_SECONDS && s.size > 0));
 
-// Brightness stays within 0 to 1, and a sparkle still waiting to show is dark.
-for (const s of later) {
-  const a = sparkleAlpha(s, 1.3);
-  assert.ok(a >= 0 && a <= 1);
-}
-assert.strictEqual(sparkleAlpha({ ...sparkles[0], delay: 0.1 }, 0), 0);
+// Many lanes stay cheap: at most three lanes sparkle; no lanes, nothing at all.
+assert.strictEqual(
+  spawnFinale(
+    [0, 1, 2, 3, 4].map((i) => lane(i * 100)),
+    [],
+    rand
+  ).length,
+  3 * perLane + TWINKLES
+);
+assert.strictEqual(spawnFinale([], [], rand).length, 0);
