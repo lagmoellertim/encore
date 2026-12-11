@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ScopeProvider, useAction, useIdleCursor } from '../../input';
 import { StageSizeContext } from '../../design-system/encore';
 import { useSource } from '../../lib/source';
@@ -13,6 +13,9 @@ import { SingLyrics } from './SingLyrics';
 import { ScoreBar, SkipOffer, SongOverview, SongTitle } from './SingHud';
 import { SingPause } from './SingPause';
 import { withSongEnd } from './songEnd';
+import { FinaleSparkles } from './FinaleSparkles';
+import { crossedFinale, lastNoteEnd } from './finale';
+import { micHex } from '../../design-system/lib';
 import './sing.css';
 
 /*
@@ -166,6 +169,18 @@ export function SingView(props: SingViewProps) {
     else onSeek(activeGap.landing_ms ?? activeGap.end_ms - 3000);
   }, [activeGap, onFinish, onSeek]);
 
+  // The finale: sparkles once playback passes the song's last note (a seek past it doesn't count).
+  const finaleMs = useMemo(() => lastNoteEnd(song), [song]);
+  const lastPosition = useRef(positionMs);
+  const [finale, setFinale] = useState(0);
+  useEffect(() => {
+    const prev = lastPosition.current;
+    lastPosition.current = positionMs;
+    if (crossedFinale(prev, positionMs, finaleMs)) setFinale((n) => n + 1);
+  }, [positionMs, finaleMs]);
+  const finaleLanes = useMemo(() => layout.lanes.filter((l) => l.kind !== 'dim'), [layout]);
+  const finaleColors = useMemo(() => singers.map((s) => micHex(s.color ?? 'grey')), [singers]);
+
   const firstLineMs = useMemo(() => {
     let min: number | null = null;
     for (const p of song.parts)
@@ -238,6 +253,14 @@ export function SingView(props: SingViewProps) {
         <SongOverview layout={layout} song={song} source={source} onSeek={onSeek} />
         <ScoreBar layout={layout} source={source} missingMics={missingMics} showRatings={showRatings} />
         <SongTitle summary={summary} shown={showTitle} />
+        {motionless ? null : (
+          <FinaleSparkles
+            burst={finale}
+            lanes={finaleLanes}
+            stage={{ width: layout.stageWidth, height: layout.stageHeight }}
+            colors={finaleColors}
+          />
+        )}
         {canSkip && activeGap ? <SkipOffer gap={activeGap} onSkip={skip} /> : null}
 
         {countRemaining > 0 && !overlayOpen ? (

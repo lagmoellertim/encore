@@ -27,6 +27,14 @@
   pointer-events: none;
 }
 
+/* The finale's sparkles (FinaleSparkles): over the lanes, lyrics and score bar, under Skip, the count-in and the pause menu */
+.encs-finale {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
 /* Score bar: one pill per singer, the mic's number on its colour, then the name and the score */
 .encs-scorebar {
   position: absolute;
