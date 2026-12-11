@@ -866,3 +866,56 @@
 .encl-top nav > .encl-bar {
   flex: 0 1 auto;
 }
+
+/* The event running now: a chip at the top right that opens its scores */
+.encl-event {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  max-width: 360px;
+  padding: 0 8px 0 16px;
+  border-radius: var(--enc-r-pill);
+  background: rgba(62, 207, 142, 0.14);
+  color: var(--enc-ivory);
+  font-size: 16px;
+  font-weight: 700;
+}
+:where(html[data-input-device='mouse']) .encl-event:hover {
+  background: rgba(62, 207, 142, 0.24);
+}
+.encl-event-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #3ecf8e;
+  animation: encl-event-pulse 1.6s ease-in-out infinite;
+}
+@keyframes encl-event-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.enc-reduce-motion .encl-event-dot {
+  animation: none;
+}
+.encl-event-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.encl-event-count {
+  flex: none;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--enc-r-pill);
+  background: #3ecf8e;
+  color: var(--enc-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}

@@ -75,6 +75,8 @@ export interface ResultsViewProps {
   progress?: { duration_ms: number; by_mic: Record<number, Array<[number, number]>> } | null;
   /** Called when an anonymous row is named in the name picker. */
   onNamed?: (mic_number: number, name: string) => void;
+  /** The event running now: the round counts for it, for every singer with a name. */
+  event?: { name: string } | null;
   /** A name was taken off the name list (Delete name in the name picker). */
   onNameDeleted?: (name: string) => void;
 }

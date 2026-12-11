@@ -74,6 +74,22 @@ export const commands = {
 	namesAdd: (name: string) => typedError<null, AppError>(__TAURI_INVOKE("names_add", { name })),
 	/**  Takes a name off the name list (the name picker's Delete name). */
 	namesRemove: (name: string) => typedError<null, AppError>(__TAURI_INVOKE("names_remove", { name })),
+	/**  Starts an event; refused while another runs or without a name. */
+	eventStart: (name: string) => typedError<EventRecord, AppError>(__TAURI_INVOKE("event_start", { name })),
+	/**  The event running now, if any. */
+	eventActive: () => typedError<EventRecord | null, AppError>(__TAURI_INVOKE("event_active")),
+	/**  Every event, the newest first. */
+	eventList: () => typedError<EventRecord[], AppError>(__TAURI_INVOKE("event_list")),
+	/**  An event with all its rounds and scores. */
+	eventDetail: (id: string) => typedError<EventDetail, AppError>(__TAURI_INVOKE("event_detail", { id })),
+	eventEnd: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("event_end", { id })),
+	eventRename: (id: string, name: string) => typedError<null, AppError>(__TAURI_INVOKE("event_rename", { id, name })),
+	eventDelete: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("event_delete", { id })),
+	/**
+	 *  A name given to a singer on Results: the round then counts for them in its event. Returns whether the round
+	 *  belongs to an event.
+	 */
+	eventNameSinger: (roundId: string, micNumber: number, name: string) => typedError<boolean, AppError>(__TAURI_INVOKE("event_name_singer", { roundId, micNumber, name })),
 	namesImport: (names: string[]) => typedError<null, AppError>(__TAURI_INVOKE("names_import", { names })),
 	latencyCalibrateStart: (deviceIds: string[]) => typedError<null, AppError>(__TAURI_INVOKE("latency_calibrate_start", { deviceIds })),
 	latencyCalibrateCancel: () => typedError<null, AppError>(__TAURI_INVOKE("latency_calibrate_cancel")),
@@ -235,6 +251,61 @@ export type DownloadsChangedEvent = {
 	jobs: DownloadJob[],
 };
 
+export type EventDetail = {
+	event: EventRecord,
+	/**  In the order they were sung. */
+	rounds: EventRound[],
+};
+
+export type EventRecord = {
+	id: string,
+	name: string,
+	/**  Unix seconds. */
+	started_at: number,
+	/**  Unix seconds; `None` while the event runs. */
+	ended_at: number | null,
+	/**  Rounds sung in the event. */
+	rounds: number,
+	/**  Different named singers in the event. */
+	singers: number,
+};
+
+export type EventRound = {
+	/**  The round's result id. */
+	id: string,
+	song_id: string,
+	title: string,
+	artist: string,
+	/**  The song's cover, while the song is still in the library. */
+	cover_path: string | null,
+	is_duet: boolean,
+	duration_ms: number,
+	key_shift: number,
+	/**  Unix seconds. */
+	played_at: number,
+	scores: EventScore[],
+};
+
+/**  One mic of a round, with everything the round's result had. */
+export type EventScore = {
+	mic_number: number,
+	part: number,
+	/**  `None`: sung without a name. Kept, but it counts nowhere in the event. */
+	singer_name: string | null,
+	profile_id: string | null,
+	difficulty: string,
+	score: number,
+	notes_hit: number,
+	notes_total: number,
+	golden_hit: number,
+	golden_total: number,
+	max_combo: number,
+	accuracy: number,
+	rating: string,
+	best_line_text: string | null,
+	best_line_ratio: number | null,
+};
+
 export type FirstVoiceResult = {
 	device_id: string,
 	channel: number,
@@ -381,6 +452,10 @@ export type Mic = {
 	calibrated: boolean,
 };
 
+/**
+ *  A mic's colour. The twelve base colours come first (new mics take them in this order), then a light and a dark
+ *  shade of each, so mics that share a body colour can still be told apart.
+ */
 export type MicColor = "red" | "blue" | "green" | "yellow" | "orange" | "purple" | "pink" | "cyan" | "white" | "grey" | "mint" | "magenta" | "light-red" | "light-blue" | "light-green" | "light-yellow" | "light-orange" | "light-purple" | "light-pink" | "light-cyan" | "light-white" | "light-grey" | "light-mint" | "light-magenta" | "dark-red" | "dark-blue" | "dark-green" | "dark-yellow" | "dark-orange" | "dark-purple" | "dark-pink" | "dark-cyan" | "dark-white" | "dark-grey" | "dark-mint" | "dark-magenta";
 
 export type MicLevel = {

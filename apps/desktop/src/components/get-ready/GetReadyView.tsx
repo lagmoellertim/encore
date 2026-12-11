@@ -59,6 +59,8 @@ export function formatVocalSplitTime(readyInS: number): string {
 
 /** What the screen shows, with no sources or callbacks. */
 export interface GetReadyData {
+  /** The event running now: the round will count for it (for singers with a name). */
+  eventName?: string | null;
   /** The song's screen color, or the default. */
   screenColor: string;
   song: Song | null;
@@ -1147,6 +1149,14 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
         <span className="encg-mic-status">
           {freeMics.length ? `${freeMics.length} ${freeMics.length === 1 ? 'mic' : 'mics'} free` : 'All mics in use'}
         </span>
+        {props.eventName ? (
+          <span className="encg-start-note encg-event-note">
+            <span className="encg-event-dot" aria-hidden="true" />
+            {slots.some((s) => !s.singer)
+              ? `Guests don't count for ${props.eventName}`
+              : `Counts for ${props.eventName}`}
+          </span>
+        ) : null}
         {vocalSplit?.state === 'waiting' ? (
           <span className="encg-start-note">Starts with the original singer</span>
         ) : null}

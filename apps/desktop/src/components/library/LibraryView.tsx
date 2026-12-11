@@ -136,6 +136,9 @@ export interface LibraryViewCallbacks {
 }
 
 export interface LibraryViewProps extends LibraryViewData, LibraryViewCallbacks {
+  /** The event running now, shown as a chip at the top right; a click opens its scores. */
+  event?: { name: string; songs: number } | null;
+  onOpenEvent?: () => void;
   /** Preview progress, 0 to 1, from a source the container keeps up to date. */
   previewProgress?: Source<number>;
   /** Rendered above the screen, inside its root. */
@@ -635,6 +638,18 @@ export function LibraryView(props: LibraryViewProps) {
         <Glyph action="next" kind="small-box" />
       </nav>
       <div className="encl-top-right">
+        {props.event ? (
+          <button
+            type="button"
+            className="enc-btn enc-pill-btn encl-event"
+            aria-label={`Event running: ${props.event.name}, ${props.event.songs} songs. Show the scores`}
+            onClick={props.onOpenEvent}
+          >
+            <span className="encl-event-dot" aria-hidden="true" />
+            <span className="encl-event-name">{props.event.name}</span>
+            <span className="encl-event-count">{props.event.songs}</span>
+          </button>
+        ) : null}
         {coming.length || failed.length ? (
           <DownloadsChip
             coming={coming.length}

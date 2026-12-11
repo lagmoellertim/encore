@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useShell } from '../../shell/ShellContext';
 import { useSettings } from '../../hooks/useSettings';
-import { getLibrarySong, namesAdd, namesList, namesRemove, resultGet } from '../../services/api';
+import {
+  eventActive,
+  eventNameSinger,
+  getLibrarySong,
+  namesAdd,
+  namesList,
+  namesRemove,
+  resultGet,
+} from '../../services/api';
 import { getMediaUrlSync } from '../../lib/mediaUrl';
 import type { ResultsData } from '../../shell/types';
 import type { MicColor, SingSessionResult, SongDetail } from '../../ipc/bindings';
@@ -21,6 +29,14 @@ export function ResultsScreen({ resultId, data }: { resultId: string; data: Resu
   const [session, setSession] = useState<SingSessionResult | null>(null);
   const [players, setPlayers] = useState<string[]>([]);
   const [detail, setDetail] = useState<SongDetail | null>(null);
+  // The event running now: the round counts for it (a made-up debug round doesn't).
+  const [eventName, setEventName] = useState<string | null>(null);
+  useEffect(() => {
+    if (data.debug) return;
+    eventActive()
+      .then((e) => setEventName(e?.name ?? null))
+      .catch(() => setEventName(null));
+  }, [data.debug]);
 
   useEffect(() => {
     if (data.debug) setSession(data.debug.session);
@@ -111,8 +127,11 @@ export function ResultsScreen({ resultId, data }: { resultId: string; data: Resu
               openGetReady(data.songId, data.summary, data.song);
             }
           },
-          onNamed: (_mic, name) => {
+          event: eventName ? { name: eventName } : null,
+          onNamed: (mic, name) => {
             namesAdd(name).catch(console.warn);
+            // A name given now counts the round for that singer in its event.
+            if (!data.debug) eventNameSinger(resultId, mic, name).catch(console.warn);
           },
           onNameDeleted: (name) => {
             setPlayers((list) => list.filter((n) => n !== name));

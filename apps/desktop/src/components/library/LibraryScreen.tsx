@@ -17,6 +17,7 @@ import {
   storePreviewPlay,
   storeSearch,
   storeSources,
+  eventActive,
   type LibrarySection,
   type SongSummary,
   type SongDetail,
@@ -103,6 +104,15 @@ interface FocusState {
 export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?: boolean } = {}) {
   const { openGetReady, openTab, addToast, route } = useShell();
   const { settings } = useSettings();
+
+  // The event running now, for the chip; read again each time the library comes back (a round may have joined it).
+  const [runningEvent, setRunningEvent] = useState<{ id: string; name: string; rounds: number } | null>(null);
+  useEffect(() => {
+    if (route.screen !== 'library') return;
+    eventActive()
+      .then(setRunningEvent)
+      .catch(() => setRunningEvent(null));
+  }, [route.screen]);
 
   // The app-wide downloads store (shell/downloads.ts): the tiles' rings, the chip and the Downloads shelf.
   const jobs = useDownloads();
@@ -859,6 +869,8 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
   return (
     <LibraryView
       reduceMotion={settings.reduce_motion}
+      event={runningEvent ? { name: runningEvent.name, songs: runningEvent.rounds } : null}
+      onOpenEvent={runningEvent ? () => openTab('events', { eventId: runningEvent.id }) : undefined}
       shelves={visibleShelves}
       activeShelf={activeShelf}
       sorts={availableSorts}

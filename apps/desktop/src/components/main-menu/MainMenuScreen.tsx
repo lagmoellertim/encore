@@ -45,6 +45,7 @@ export function MainMenuScreen() {
         lastFocus = entry;
       }}
       onSing={() => openTab('library')}
+      onEvents={() => openTab('events')}
       onSettings={() => openTab('settings')}
       onQuit={() => {
         quitApp().catch((e) => {

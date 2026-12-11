@@ -1,7 +1,7 @@
 import type { Song, SongSummary, MatchResults, ActiveSinger, SingSlotConfig } from '../types';
 import type { MicColor, SingSessionResult } from '../ipc/bindings';
 
-export type TabRoute = 'main-menu' | 'library' | 'settings' | 'get-songs';
+export type TabRoute = 'main-menu' | 'library' | 'settings' | 'get-songs' | 'events';
 
 export type OverlayId = 'search' | 'players' | 'confirm';
 
@@ -48,6 +48,8 @@ export type ScreenRoute =
   | { screen: 'library'; shelf?: string }
   | { screen: 'settings'; section?: string | number }
   | { screen: 'get-songs'; tab?: 'discover' | 'downloads' }
+  /** Events: the running one and the past ones; `eventId` opens that event's summary. */
+  | { screen: 'events'; eventId?: string }
   | { screen: 'get-ready'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
   | { screen: 'sing'; setup: SingSetup }
   | { screen: 'results'; resultId: string; data: ResultsData };
@@ -62,12 +64,13 @@ export interface ShellState {
 
 // Type-safe valid transitions from each screen state
 export type ValidTransition<From extends ScreenName> = From extends 'main-menu'
-  ? { type: 'SWITCH_TAB'; tab: 'library' | 'settings' }
+  ? { type: 'SWITCH_TAB'; tab: 'library' | 'settings' | 'events'; eventId?: string }
   : From extends 'library'
     ? | {
           type: 'SWITCH_TAB';
-          tab: 'main-menu' | 'settings' | 'get-songs';
+          tab: 'main-menu' | 'settings' | 'get-songs' | 'events';
           tabOption?: 'discover' | 'downloads';
+          eventId?: string;
           section?: string | number;
           shelf?: string;
         }
@@ -94,7 +97,9 @@ export type ValidTransition<From extends ScreenName> = From extends 'main-menu'
             ? { type: 'FINISH_SINGING'; data: ResultsData } | { type: 'EXIT_SINGING' }
             : From extends 'results'
               ? { type: 'SING_AGAIN'; setup?: SingSetup } | { type: 'BACK_TO_LIBRARY' }
-              : never;
+              : From extends 'events'
+                ? { type: 'SWITCH_TAB'; tab: 'main-menu' | 'library' | 'events'; eventId?: string }
+                : never;
 
 export type AnyTransition =
   | {
@@ -103,6 +108,7 @@ export type AnyTransition =
       tabOption?: 'discover' | 'downloads';
       section?: string | number;
       shelf?: string;
+      eventId?: string;
     }
   | { type: 'OPEN_GET_READY'; songId: string; summary?: SongSummary; song?: Song; from?: 'library' | 'search' }
   | { type: 'START_SINGING'; setup: SingSetup }

@@ -302,13 +302,6 @@
   font-weight: 600;
   fill: var(--enc-text-4);
 }
-/* The bands are solid; a hairline of their own colour closes the seams between runs */
-.encr-chart-band {
-  fill: var(--c);
-  stroke: var(--c);
-  stroke-width: 0.75;
-  stroke-linejoin: round;
-}
 .encr-chart-edge {
   fill: none;
   stroke: var(--enc-ink);
@@ -676,4 +669,24 @@
 .encr-together .encr-overline {
   color: inherit;
   opacity: 0.7;
+}
+
+/* The event running now: this round counts for it */
+.encr-event {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-radius: var(--enc-r-pill);
+  background: rgba(62, 207, 142, 0.14);
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  animation: encr-appear 0.4s var(--enc-ease-out) 0.3s both;
+}
+.encr-event-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #3ecf8e;
 }

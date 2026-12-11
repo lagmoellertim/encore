@@ -20,37 +20,6 @@ export function sampleSeries(points: Array<[number, number]>, durationMs: number
   return smooth(out);
 }
 
-/**
- * The solid areas under the lines, stacked: at every moment each singer's colour fills from their line down to the
- * next lower singer's line (or the bottom), so every singer shows as their own band and the bands swap where the
- * lines cross. Per series, the runs of columns that share the same singer below, each as [from, to, below]
- * (below: a series index, or -1 for the bottom). Ties go to the lower index being below.
- */
-export function bandRuns(series: number[][]): Array<Array<[number, number, number]>> {
-  const n = series.length ? series[0].length - 1 : 0;
-  return series.map((own, s) => {
-    const runs: Array<[number, number, number]> = [];
-    for (let i = 0; i < n; i++) {
-      const mid = (own[i] + own[i + 1]) / 2;
-      let below = -1;
-      let at = -Infinity;
-      series.forEach((other, o) => {
-        if (o === s) return;
-        const v = (other[i] + other[i + 1]) / 2;
-        const under = v < mid || (v === mid && o < s);
-        if (under && v > at) {
-          at = v;
-          below = o;
-        }
-      });
-      const last = runs[runs.length - 1];
-      if (last && last[2] === below && last[1] === i) last[1] = i + 1;
-      else runs.push([i, i + 1, below]);
-    }
-    return runs;
-  });
-}
-
 /** How many samples on each side `smooth` averages over: about 3% of the song. */
 const SMOOTH = 4;
 

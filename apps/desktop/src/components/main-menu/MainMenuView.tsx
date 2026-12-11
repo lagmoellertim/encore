@@ -13,10 +13,11 @@ import './main-menu.css';
  * Left/Right (or Up/Down) step through the buttons, Confirm opens, Back does nothing: it is the root.
  */
 
-export type MainMenuEntry = 'sing' | 'settings' | 'quit';
+export type MainMenuEntry = 'sing' | 'events' | 'settings' | 'quit';
 
 const ENTRIES: { id: MainMenuEntry; label: string; icon: IconName }[] = [
   { id: 'sing', label: 'Sing', icon: 'play' },
+  { id: 'events', label: 'Event', icon: 'party' },
   { id: 'settings', label: 'Settings', icon: 'gear' },
   { id: 'quit', label: 'Quit', icon: 'close' },
 ];
@@ -35,6 +36,8 @@ export interface MainMenuViewProps {
   phase?: 'in' | 'out';
   onFocusChange?: (entry: MainMenuEntry) => void;
   onSing: () => void;
+  /** Events: start one, see the running one, look back on the past ones. */
+  onEvents: () => void;
   onSettings: () => void;
   onQuit: () => void;
 }
@@ -98,6 +101,7 @@ export function MainMenuView({
   phase,
   onFocusChange,
   onSing,
+  onEvents,
   onSettings,
   onQuit,
 }: MainMenuViewProps) {
@@ -124,6 +128,7 @@ export function MainMenuView({
   const open = (id: MainMenuEntry) => {
     if (quitting || phase) return;
     if (id === 'sing') return onSing();
+    if (id === 'events') return onEvents();
     if (id === 'settings') return onSettings();
     if (still) return onQuit();
     setQuitting(true);

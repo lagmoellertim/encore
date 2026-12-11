@@ -1,4 +1,5 @@
 pub mod color;
+pub mod events;
 pub mod identity;
 pub mod migrations;
 pub mod plugins;
@@ -10,6 +11,9 @@ pub mod settings;
 pub mod stems;
 pub mod store;
 
+pub use events::{
+    EventDetail, EventRecord, EventRound, EventRoundInput, EventScore, EVENT_NAME_MAX,
+};
 pub use identity::{
     compute_meta_key, compute_notes_fingerprint, compute_sort_key, normalise_text, strip_diacritics,
 };

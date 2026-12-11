@@ -628,3 +628,17 @@
   background: var(--enc-raised);
   color: var(--enc-line);
 }
+
+/* The event running now, by Start */
+.encg-event-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--enc-text-3);
+}
+.encg-event-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3ecf8e;
+}

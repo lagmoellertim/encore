@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { cx, micColor } from '../../design-system/encore';
 import type { MicColor } from '../viewTypes';
-import { COLUMNS, bandRuns, gridLabel, sampleSeries, scaleTop, smoothPath, spread, valueAt } from './scoreChartMath';
+import { COLUMNS, gridLabel, sampleSeries, scaleTop, smoothPath, spread, valueAt } from './scoreChartMath';
 
 /*
  * Results' score chart: each singer's score through the song, one line in the mic's colour. A sweep runs from the
@@ -12,6 +12,10 @@ import { COLUMNS, bandRuns, gridLabel, sampleSeries, scaleTop, smoothPath, sprea
 
 const PAD = { left: 64, right: 190, top: 18, bottom: 34 };
 const LABEL_GAP = 26;
+/** The fade under each line: how deep it reaches (px), in how many strips, and how strong it starts. */
+const FADE_DEPTH = 90;
+const FADE_STRIPS = 14;
+const FADE_TOP = 0.34;
 const time = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -68,22 +72,19 @@ export function ScoreChart({
     if (plotW <= 0 || plotH <= 0) return [];
     const px = (i: number) => PAD.left + (i / COLUMNS) * plotW;
     const py = (v: number) => PAD.top + plotH - (Math.min(v, yMax) / yMax) * plotH;
-    const pt = (i: number, v: number) => `${px(i).toFixed(1)},${py(v).toFixed(1)}`;
-    const runs = bandRuns(samples);
-    return samples.map((vals, s) => {
-      // The solid band: along the line on top, back along the line of the singer below (or the bottom).
-      const bands = runs[s]
-        .map(([from, to, below]) => {
-          const top: string[] = [];
-          const bottom: string[] = [];
-          for (let i = from; i <= to; i++) {
-            top.push(pt(i, vals[i]));
-            bottom.push(pt(i, below < 0 ? 0 : samples[below][i]));
-          }
-          return `M${top.join('L')}L${bottom.reverse().join('L')}Z`;
-        })
-        .join('');
-      return { line: smoothPath(xs.map(px), vals.map(py)), bands };
+    const base = PAD.top + plotH;
+    return samples.map((vals) => {
+      const ys = vals.map(py);
+      // The fade under the line: thin strips that follow it down, each a little fainter, so the colour stays close
+      // to the line instead of filling down to the bottom.
+      const strips = Array.from({ length: FADE_STRIPS }, (_, k) => {
+        const from = (k / FADE_STRIPS) * FADE_DEPTH;
+        const to = ((k + 1) / FADE_STRIPS) * FADE_DEPTH;
+        const edge = (off: number) => xs.map((i) => `${px(i).toFixed(1)},${Math.min(base, ys[i] + off).toFixed(1)}`);
+        const d = `M${edge(from).join('L')}L${edge(to).reverse().join('L')}Z`;
+        return { d, opacity: FADE_TOP * Math.pow(1 - k / FADE_STRIPS, 1.6) };
+      });
+      return { line: smoothPath(xs.map(px), ys), strips };
     });
   }, [samples, xs, plotW, plotH, yMax]);
 
@@ -150,16 +151,15 @@ export function ScoreChart({
           ) : null}
 
           <g clipPath={`url(#${uid}-sweep)`}>
-            {/* Solid, stacked: each singer's band from their line down to the next singer below */}
+            {/* A soft fade just under each line */}
             {paths.map((pp, k) => (
-              <path
-                key={`a${series[k].key}`}
-                className="encr-chart-band"
-                d={pp.bands}
-                style={{ '--c': micColor(series[k].color) } as CSSProperties}
-              />
+              <g key={`a${series[k].key}`} fill={micColor(series[k].color)}>
+                {pp.strips.map((st, j) => (
+                  <path key={j} d={st.d} fillOpacity={st.opacity} />
+                ))}
+              </g>
             ))}
-            {/* The lines on top, each with a dark edge so it stays apart from the bands around it */}
+            {/* The lines on top, each with a dark edge so it stays apart from the areas around it */}
             {paths.map((pp, k) => (
               <path key={`e${series[k].key}`} className="encr-chart-edge" d={pp.line} />
             ))}

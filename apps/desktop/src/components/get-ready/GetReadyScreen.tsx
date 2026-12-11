@@ -17,6 +17,7 @@ import {
   stemsSplitSong,
   stemsSongState,
   listenStemsSongChanged,
+  eventActive,
 } from '../../services/api';
 import { events, type GetReadyPart, type GetReadySlot, type Mic, type SongStemsState } from '../../ipc/bindings';
 import { useSettings } from '../../hooks/useSettings';
@@ -49,6 +50,14 @@ export interface GetReadyScreenProps {
 
 export function GetReadyScreen({ songId, summary: propSummary, song: propSong, frame, active }: GetReadyScreenProps) {
   const { startSinging, back, addToast, configuredMics = [], micLevels: contextMicLevels = {} } = useShell();
+
+  // The event running now, for the note by Start.
+  const [eventName, setEventName] = useState<string | null>(null);
+  useEffect(() => {
+    eventActive()
+      .then((e) => setEventName(e?.name ?? null))
+      .catch(() => setEventName(null));
+  }, [songId]);
 
   const [summary, setSummary] = useState<SongSummary | null>(propSummary ?? null);
   const [song, setSong] = useState<Song | null>(propSong ?? null);
@@ -672,6 +681,7 @@ export function GetReadyScreen({ songId, summary: propSummary, song: propSong, f
   return (
     <GetReadyView
       ref={viewRef}
+      eventName={eventName}
       screenColor={screenColor}
       song={song}
       summary={summary}

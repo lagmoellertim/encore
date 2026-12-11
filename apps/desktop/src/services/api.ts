@@ -4,6 +4,8 @@ import { commands, events, unwrap } from '../ipc';
 import type {
   DownloadJob,
   DownloadsChangedEvent,
+  EventDetail,
+  EventRecord,
   InspectZipResult,
   OptionsError,
   PickerListing,
@@ -1478,4 +1480,43 @@ export async function quitApp(): Promise<void> {
     return;
   }
   window.close();
+}
+
+/* ---- Events: a get-together whose rounds are collected, ended and looked back on ---- */
+
+export async function eventStart(name: string): Promise<EventRecord> {
+  return unwrap(commands.eventStart(name));
+}
+
+/** The event running now, or null. */
+export async function eventActive(): Promise<EventRecord | null> {
+  if (!isTauri()) return null;
+  return unwrap(commands.eventActive());
+}
+
+export async function eventList(): Promise<EventRecord[]> {
+  if (!isTauri()) return [];
+  return unwrap(commands.eventList());
+}
+
+export async function eventDetail(id: string): Promise<EventDetail> {
+  return unwrap(commands.eventDetail(id));
+}
+
+export async function eventEnd(id: string): Promise<void> {
+  await unwrap(commands.eventEnd(id));
+}
+
+export async function eventRename(id: string, name: string): Promise<void> {
+  await unwrap(commands.eventRename(id, name));
+}
+
+export async function eventDelete(id: string): Promise<void> {
+  await unwrap(commands.eventDelete(id));
+}
+
+/** A name given on Results: the round then counts for that singer in its event. */
+export async function eventNameSinger(roundId: string, micNumber: number, name: string): Promise<boolean> {
+  if (!isTauri()) return false;
+  return unwrap(commands.eventNameSinger(roundId, micNumber, name));
 }

@@ -262,6 +262,8 @@ function SingerRow({
 export function ResultsView({ props, still = false }: { props: ResultsViewProps; still?: boolean }) {
   const { song, slots } = props;
   const [named, setNamed] = useState<Record<number, string>>({});
+  // The mics given a real name here (Guest shows the mic's colour but stays without a name).
+  const [givenNames, setGivenNames] = useState<number[]>([]);
   const [picker, setPicker] = useState<number | null>(null);
   const rows = useMemo(() => rowsOf(slots, named), [slots, named]);
   const partCount = Math.max(1, song.part_names.length);
@@ -372,6 +374,10 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
   const togetherShown = racing ? (done ? (together ?? 0) : togetherLive) : togetherCounted;
 
   // Focus: anonymous scored rows (to name them), then Back to library, then Sing again. Starts on Back to library.
+  // Singers without a name don't count for an event (until given one here).
+  const nameless = parts
+    .flat()
+    .filter((r) => r.slot.singer.type === 'anonymous' && r.scored && !givenNames.includes(r.slot.mic_number));
   const nameable = parts
     .flat()
     .filter((r) => r.anonymous && r.scored)
@@ -440,6 +446,12 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
             <h1 key={headline} className={cx(done && racing && 'encr-pop-in')}>
               {headline}
             </h1>
+            {props.event ? (
+              <span className="encr-event">
+                <span className="encr-event-dot" aria-hidden="true" />
+                {nameless.length ? `Counts for ${props.event.name}, with a name` : `Counts for ${props.event.name}`}
+              </span>
+            ) : null}
             {together !== null ? (
               <div className="encr-together">
                 <span className="encr-overline">Together</span>
@@ -506,7 +518,10 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
           onPick={(picked) => {
             const name = picked ?? micColorName(pickerRow.slot.color);
             setNamed((n) => ({ ...n, [pickerRow.slot.mic_number]: name }));
-            if (picked) props.onNamed?.(pickerRow.slot.mic_number, picked);
+            if (picked) {
+              props.onNamed?.(pickerRow.slot.mic_number, picked);
+              setGivenNames((g) => [...g, pickerRow.slot.mic_number]);
+            }
             setPicker(null);
             setFocus('back');
           }}

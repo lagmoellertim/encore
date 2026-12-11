@@ -369,6 +369,56 @@ export type VoiceLabel = 'higher' | 'lower' | 'highest' | 'middle' | 'lowest';
 
 export type WindowMode = 'windowed' | 'fullscreen';
 
+export type EventRecord = {
+  id: string;
+  name: string;
+  /** Unix seconds. */
+  started_at: number;
+  /** Unix seconds; null while the event runs. */
+  ended_at: number | null;
+  rounds: number;
+  /** Different named singers. */
+  singers: number;
+};
+
+export type EventScore = {
+  mic_number: number;
+  part: number;
+  /** null: sung without a name; counts nowhere in the event. */
+  singer_name: string | null;
+  profile_id: string | null;
+  difficulty: string;
+  score: number;
+  notes_hit: number;
+  notes_total: number;
+  golden_hit: number;
+  golden_total: number;
+  max_combo: number;
+  accuracy: number;
+  rating: string;
+  best_line_text: string | null;
+  best_line_ratio: number | null;
+};
+
+export type EventRound = {
+  id: string;
+  song_id: string;
+  title: string;
+  artist: string;
+  cover_path: string | null;
+  is_duet: boolean;
+  duration_ms: number;
+  key_shift: number;
+  /** Unix seconds. */
+  played_at: number;
+  scores: EventScore[];
+};
+
+export type EventDetail = {
+  event: EventRecord;
+  rounds: EventRound[];
+};
+
 export type FullSettings = {
   video_default: boolean;
   reduce_motion: boolean;

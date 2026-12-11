@@ -72,7 +72,7 @@ export interface ShellContextValue {
   // Navigation
   openTab: (
     tab: TabRoute,
-    options?: { tab?: 'discover' | 'downloads'; section?: string | number; shelf?: string }
+    options?: { tab?: 'discover' | 'downloads'; section?: string | number; shelf?: string; eventId?: string }
   ) => void;
   openGetReady: (songId: string, summary?: SongSummary, song?: Song, from?: 'library' | 'search') => void;
   startSinging: (setup: SingSetup) => void;
@@ -269,7 +269,10 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   // Navigation action creators
   const openTab = useCallback(
-    (tab: TabRoute, options?: { tab?: 'discover' | 'downloads'; section?: string | number; shelf?: string }) => {
+    (
+      tab: TabRoute,
+      options?: { tab?: 'discover' | 'downloads'; section?: string | number; shelf?: string; eventId?: string }
+    ) => {
       dispatch({
         type: 'NAVIGATE',
         transition: {
@@ -278,6 +281,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
           tabOption: options?.tab,
           section: options?.section,
           shelf: options?.shelf,
+          eventId: options?.eventId,
         },
       });
     },

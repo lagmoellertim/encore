@@ -378,3 +378,87 @@ export function MicPicker({ mics, onPick, onClose }: MicPickerProps) {
     </Overlay>
   );
 }
+
+export interface TextPromptProps {
+  title: string;
+  /** Shown in the empty field. */
+  placeholder: string;
+  /** The text the field starts with (a suggestion to keep or change). */
+  initial?: string;
+  maxLength?: number;
+  /** Finishes with the text, trimmed; an empty text doesn't finish. */
+  onDone: (text: string) => void;
+  onClose: () => void;
+}
+
+/**
+ * A line of text to type, like the name picker's Type a name: on a keyboard the field takes the typing and Enter
+ * finishes; on a pad the letter grid types and its Done (or Start) finishes.
+ */
+export function TextPrompt({ title, placeholder, initial = '', maxLength = 40, onDone, onClose }: TextPromptProps) {
+  const { glyphDevice } = useInputDevice();
+  const keyboard = glyphDevice === 'key';
+  const [text, setText] = useState(initial);
+  const field = useRef<HTMLInputElement | null>(null);
+  const done = () => {
+    const value = text.trim().replace(/\s+/g, ' ');
+    if (value) onDone(value);
+  };
+  useEffect(() => {
+    if (keyboard) field.current?.select();
+  }, [keyboard]);
+
+  return (
+    <Overlay title={title} scope="text-prompt" onClose={onClose}>
+      <div className="enck-names">
+        <h2>{title}</h2>
+        <div className="enck-names-field">
+          {keyboard ? (
+            <input
+              ref={field}
+              value={text}
+              maxLength={maxLength}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder={placeholder}
+              aria-label={title}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  done();
+                }
+              }}
+            />
+          ) : (
+            <span aria-live="polite">
+              {text}
+              <span className="enck-caret" aria-hidden="true" />
+              {text ? null : <span className="enck-names-placeholder">{placeholder}</span>}
+            </span>
+          )}
+        </div>
+        {keyboard ? null : (
+          <OnScreenKeyboard
+            scope="text-prompt"
+            onChar={(ch) => setText((t) => (t.length < maxLength ? t + ch : t))}
+            onDelete={() => setText((t) => t.slice(0, -1))}
+            onDone={done}
+          />
+        )}
+        <HintBar
+          hints={
+            keyboard
+              ? [{ label: 'Enter  Done' }, { action: 'back', label: 'Cancel' }]
+              : [
+                  { action: 'confirm', label: 'Type' },
+                  { action: 'menu', label: 'Done' },
+                  { action: 'back', label: 'Cancel' },
+                ]
+          }
+        />
+      </div>
+    </Overlay>
+  );
+}

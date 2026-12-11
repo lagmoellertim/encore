@@ -366,6 +366,53 @@ impl SingSession {
             .finish_sing_session(&self.song_id, self.key_shift, &scores_to_save)
             .map_err(|e| AppError::internal(format!("Failed to save session scores: {}", e)))?;
 
+        // A running event collects the round, with everything its result has. The round stays saved for the
+        // song either way, so a failure here is only logged.
+        let event_round = encore_store::EventRoundInput {
+            id: result_id.clone(),
+            song_id: self.song_id.clone(),
+            title: self.original_song.header.title.clone(),
+            artist: self.original_song.header.artist.clone(),
+            is_duet: self.original_song.is_duet,
+            duration_ms: self.original_song.total_duration_ms.max(0.0).round() as u32,
+            key_shift: self.key_shift,
+            played_at: now_sec,
+            scores: slot_results
+                .iter()
+                .filter(|s| s.received_frames)
+                .map(|s| {
+                    let (singer_name, profile_id) = match &s.singer {
+                        Singer::Named {
+                            name, profile_id, ..
+                        } => (Some(name.clone()), profile_id.clone()),
+                        Singer::Anonymous => (None, None),
+                    };
+                    encore_store::EventScore {
+                        mic_number: s.mic_number,
+                        part: s.part_index as u32,
+                        singer_name,
+                        profile_id,
+                        difficulty: s.difficulty.as_str().to_string(),
+                        score: s.stats.score,
+                        notes_hit: s.stats.notes_hit,
+                        notes_total: s.stats.notes_total,
+                        golden_hit: s.stats.golden_hits,
+                        golden_total: s.stats.golden_total,
+                        max_combo: s.stats.max_combo,
+                        accuracy: s.stats.accuracy as f64,
+                        rating: s.stats.rating.title().to_string(),
+                        best_line_text: s.best_line.as_ref().map(|b| b.text.clone()),
+                        best_line_ratio: s.best_line.as_ref().map(|b| b.hit_ratio as f64),
+                    }
+                })
+                .collect(),
+        };
+        if !event_round.scores.is_empty() {
+            if let Err(e) = store.event_add_round(&event_round) {
+                tracing::warn!("Failed to add the round to the event: {}", e);
+            }
+        }
+
         let session_result = SingSessionResult {
             id: result_id.clone(),
             song_id: self.song_id.clone(),

@@ -20,7 +20,8 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
             currentScreen === 'library' ||
             currentScreen === 'settings' ||
             currentScreen === 'get-songs' ||
-            currentScreen === 'get-ready'
+            currentScreen === 'get-ready' ||
+            currentScreen === 'events'
           ) {
             if (transition.tab === 'main-menu') {
               return { ...state, route: { screen: 'main-menu' }, overlays: [] };
@@ -31,6 +32,9 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
                 route: { screen: 'get-songs', tab: transition.tabOption },
                 overlays: [],
               };
+            }
+            if (transition.tab === 'events') {
+              return { ...state, route: { screen: 'events', eventId: transition.eventId }, overlays: [] };
             }
             if (transition.tab === 'settings') {
               return {
@@ -196,6 +200,11 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
       // 2. Back on Settings or Library -> the main menu; on the main menu -> nothing (it is the root);
       //    on Get songs and Results -> Library
       switch (state.route.screen) {
+        case 'events':
+          // An event's summary goes back to the events; the events go back to the main menu.
+          return state.route.eventId
+            ? { ...state, route: { screen: 'events' } }
+            : { ...state, route: { screen: 'main-menu' } };
         case 'settings':
           return {
             ...state,

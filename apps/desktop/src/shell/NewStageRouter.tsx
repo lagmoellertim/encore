@@ -8,6 +8,7 @@ import { SettingsScreen } from '../components/settings/SettingsScreen';
 import { SongStageScreen } from '../components/song-stage/SongStageScreen';
 import { ResultsScreen } from '../components/results/ResultsScreen';
 import { GetSongsScreen } from '../components/get-songs/GetSongsScreen';
+import { EventsScreen } from '../components/events/EventsScreen';
 
 interface NewStageRouterProps {
   route: ScreenRoute;
@@ -37,6 +38,8 @@ export function NewStageRouter({ route, overlay }: NewStageRouterProps) {
             : undefined
         }
       />
+    ) : r.screen === 'events' ? (
+      <EventsScreen key={r.eventId ?? 'events'} eventId={r.eventId} />
     ) : r.screen === 'get-songs' ? (
       <GetSongsScreen initialTab={r.tab} />
     ) : r.screen === 'results' ? (

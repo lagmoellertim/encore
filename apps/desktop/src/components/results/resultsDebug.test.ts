@@ -1,5 +1,4 @@
 import { makeDebugRound, ratingOf } from './resultsDebug.ts';
-import { bandRuns } from './scoreChartMath.ts';
 import { smooth } from './scoreChartMath.ts';
 
 /** Unit check for the debug end screen's made-up round, and for the smoothing that keeps the bars from stepping. */
@@ -45,16 +44,4 @@ for (let seed = 1; seed <= 200; seed++) {
     'never falls'
   );
   assert(s[5] > 0 && s[5] < 100 && s[7] > 0 && s[7] < 100, 'the step becomes a ramp');
-}
-// Stacked bands: each series fills down to the next lower one, and the bands swap where the lines cross.
-{
-  const a = [0, 10, 20, 30, 40];
-  const b = [0, 5, 25, 35, 45];
-  const runs = bandRuns([a, b]);
-  const aBelow = runs[0].map((r) => r[2]);
-  const bBelow = runs[1].map((r) => r[2]);
-  assert(aBelow[0] === 1 && aBelow[aBelow.length - 1] === -1, 'a sits on b first, on the bottom after b overtakes');
-  assert(bBelow[0] === -1 && bBelow[bBelow.length - 1] === 0, 'b sits on the bottom first, on a after it overtakes');
-  const cols = runs.map((r) => r.reduce((n, [from, to]) => n + to - from, 0));
-  assert(cols[0] === 4 && cols[1] === 4, 'the runs cover every column');
 }
