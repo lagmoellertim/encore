@@ -419,6 +419,9 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   const [extraNames, setExtraNames] = useState<string[]>([]);
   // The mic whose singer is being picked in the name picker (A on a singer row, or a click on its name).
   const [naming, setNaming] = useState<number | null>(null);
+  const [namingContinued, setNamingContinued] = useState(false);
+  // The flag is for the one hand-over; a name picker opened later fades in as usual.
+  if (naming === null && namingContinued) setNamingContinued(false);
   // The part a singer is being added to while Which mic? is open (Add singer with more than one mic free).
   const [pickingMic, setPickingMic] = useState<number | null>(null);
   const overlayOpen = naming !== null || pickingMic !== null;
@@ -476,6 +479,8 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     else setPickingMic(part);
   };
   const addOnMic = (part: number, mic: number) => {
+    // Picked in Which mic?: the name picker takes over its veil instead of opening a second time.
+    setNamingContinued(pickingMic !== null);
     setPickingMic(null);
     const added: GetReadySlot = { mic_number: mic, part_index: part, singer: null, difficulty: 'normal' };
     props.onSlotsCommit([...slots, added]);
@@ -1255,6 +1260,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
           props.onNameDeleted(name);
         }}
         onClose={() => setNaming(null)}
+        continued={namingContinued}
       />
     ) : null;
 

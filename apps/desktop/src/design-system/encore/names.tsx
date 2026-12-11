@@ -110,6 +110,8 @@ export interface NamePickerProps {
   /** When given, a name can be taken off the name list: its × with the mouse, Delete (Y on a pad) on the focused one. */
   onDeleteName?: (name: string) => void;
   onClose: () => void;
+  /** Opens right after another picker closed (Get Ready's Which mic?): no second fade-in, see Overlay. */
+  continued?: boolean;
 }
 
 type Item = { kind: 'name'; name: string } | { kind: 'guest' } | { kind: 'type' };
@@ -127,6 +129,7 @@ export function NamePicker({
   onPick,
   onDeleteName,
   onClose,
+  continued,
 }: NamePickerProps) {
   const { glyphDevice } = useInputDevice();
   const [typing, setTyping] = useState(startTyping);
@@ -188,6 +191,7 @@ export function NamePicker({
       title={mic ? `Who sings on ${theMic(color)}?` : 'New player'}
       scope={scope}
       onClose={typing && !startTyping ? () => setTyping(false) : onClose}
+      continued={continued}
     >
       <div className="enck-names" style={{ '--mic': micColor(color) } as CSSProperties}>
         <h2>

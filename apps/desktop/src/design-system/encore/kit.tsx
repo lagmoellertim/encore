@@ -875,6 +875,11 @@ export interface OverlayProps {
   /** B, Esc, and a click on the dimmed stage. */
   onClose?: () => void;
   closeOnBackdrop?: boolean;
+  /**
+   * It follows another overlay that closed in the same moment (Get Ready's mic, then name): the veil is already
+   * there, so it doesn't fade in again, and the panel's content comes in softly instead of the whole dialog.
+   */
+  continued?: boolean;
   children: ReactNode;
   className?: string;
 }
@@ -885,6 +890,7 @@ export function Overlay({
   scope = 'overlay',
   onClose,
   closeOnBackdrop = true,
+  continued = false,
   children,
   className,
 }: OverlayProps) {
@@ -895,7 +901,7 @@ export function Overlay({
         scope={scope}
         onClose={onClose}
         closeOnBackdrop={closeOnBackdrop}
-        className={className}
+        className={cx(continued && 'is-continued', className)}
       >
         {children}
       </OverlayInner>

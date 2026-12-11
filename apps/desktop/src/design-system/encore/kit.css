@@ -678,6 +678,27 @@
     opacity: 0;
   }
 }
+/* Following another overlay: the veil stays, only the panel's content comes in */
+.enck-overlay.is-continued {
+  animation: none;
+}
+.enck-overlay.is-continued > * > * {
+  animation: enck-continue 0.22s var(--enc-ease-out) both;
+}
+@keyframes enck-continue {
+  from {
+    opacity: 0;
+    translate: 18px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .enck-overlay.is-continued > * > * {
+    animation: none;
+  }
+}
+.enc-reduce-motion .enck-overlay.is-continued > * > * {
+  animation: none;
+}
 .enck-dialog {
   width: 680px;
   padding: 40px;
