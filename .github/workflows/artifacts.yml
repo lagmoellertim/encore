@@ -69,6 +69,10 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+      # rust-toolchain.toml pins the toolchain the build runs on; the step above sets up stable, so
+      # the target goes onto the pinned one too.
+      - name: Add the target to the pinned toolchain
+        run: rustup target add ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
@@ -177,6 +181,10 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+      # rust-toolchain.toml pins the toolchain the build runs on; the step above sets up stable, so
+      # the target goes onto the pinned one too.
+      - name: Add the target to the pinned toolchain
+        run: rustup target add ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
@@ -187,7 +195,8 @@ jobs:
           BIN=apps/desktop/src-tauri/binaries
           mkdir -p "$BIN"
           curl -fsSL "$FFMPEG_BASE_URL/$FFMPEG_VERSION/${{ matrix.ffmpeg_file }}" -o ffmpeg.zip
-          unzip -q -o ffmpeg.zip -d bin
+          # Git Bash on the Windows runners has no unzip; 7z is there.
+          7z x -y -obin ffmpeg.zip > /dev/null
           cp bin/ffmpeg.exe "$BIN/ffmpeg-${{ matrix.target }}.exe"
           LIC=$(find bin -maxdepth 2 -iname 'LICENSE*' -o -iname 'COPYING*' | head -n1)
           if [ -n "$LIC" ]; then cp "$LIC" "$BIN/LICENSE.ffmpeg.txt"; else curl -fsSL https://raw.githubusercontent.com/FFmpeg/FFmpeg/master/LICENSE.md -o "$BIN/LICENSE.ffmpeg.txt"; fi
@@ -198,7 +207,7 @@ jobs:
           A="uv-$T.zip"
           curl -fsSL "$UV_BASE_URL/$UV_VERSION/$A" -o "$A"
           grep " $A\$" packaging/uv.sha256 | sha256sum -c -
-          unzip -q -o "$A" -d uv-bin
+          7z x -y -ouv-bin "$A" > /dev/null
           cp uv-bin/uv.exe "$BIN/uv-$T.exe"
           curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/$UV_VERSION/LICENSE-MIT" -o "$BIN/LICENSE.uv.txt"
       - name: Build Windows Packages
