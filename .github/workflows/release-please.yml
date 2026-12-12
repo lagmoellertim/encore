@@ -14,7 +14,45 @@ permissions:
   pull-requests: write
 
 jobs:
+  # Sets the changelog label of the PR this push merged, from its title's type, before release-please
+  # gathers the release notes: .github/release.yml sorts the PRs by these labels. Done here rather
+  # than in pr-title.yml, which runs without write access so that it also runs for PRs from forks.
+  label:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Set the changelog label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          pr=$(gh api "repos/$GH_REPO/commits/$SHA/pulls" -q '[.[] | select(.merged_at != null)][0]')
+          if [ -z "$pr" ]; then echo "No merged PR for $SHA"; exit 0; fi
+          number=$(jq -r .number <<<"$pr")
+          title=$(jq -r .title <<<"$pr")
+          type=$(printf '%s' "$title" | sed -nE 's/^([a-z]+)(\([^)]*\))?!?: .*/\1/p')
+          labels=()
+          case "$type" in
+            feat) labels+=('changelog: feature') ;;
+            fix) labels+=('changelog: fix') ;;
+            perf) labels+=('changelog: performance') ;;
+            revert) labels+=('changelog: revert') ;;
+          esac
+          if printf '%s' "$title" | grep -qE '^[a-z]+(\([^)]*\))?!: '; then
+            labels+=('changelog: breaking')
+          fi
+          for label in "${labels[@]}"; do
+            echo "#$number: $label"
+            gh pr edit "$number" --add-label "$label"
+          done
+
   release-please:
+    needs: label
+    # A label that couldn't be set only leaves one PR out of the notes; release anyway.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     outputs:
       release_created: ${{ steps.rp.outputs.release_created }}
