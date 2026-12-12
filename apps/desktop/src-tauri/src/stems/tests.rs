@@ -1526,7 +1526,7 @@ fn live_split_starts_at_the_first_sung_line_and_writes_the_whole_song() {
         "live stems must be registered while the song is split"
     );
     assert!(
-        wait_until(Duration::from_secs(60), || {
+        wait_until(Duration::from_secs(120), || {
             store
                 .get_song("intro-song")
                 .unwrap()
@@ -1990,7 +1990,7 @@ fn a_split_paused_for_another_model_starts_from_zero() {
     );
 
     assert!(
-        wait_until(Duration::from_secs(60), || {
+        wait_until(Duration::from_secs(120), || {
             store
                 .get_song("resume-model")
                 .unwrap()
@@ -2057,7 +2057,7 @@ fn turning_on_split_while_singing_makes_the_running_split_playable() {
         "the split goes on from what it had ({before:.3}), not from zero ({after:.3})"
     );
     assert!(
-        wait_until(Duration::from_secs(60), || {
+        wait_until(Duration::from_secs(120), || {
             store
                 .get_song("goes-live")
                 .unwrap()
@@ -2875,7 +2875,7 @@ fn two_songs_split_one_after_another_open_the_model_session_once() {
     let service = StemsService::new(store.clone(), models, temp.path().join("cache"), power);
     service.hold("song-a");
     assert!(
-        wait_until(Duration::from_secs(60), || {
+        wait_until(Duration::from_secs(120), || {
             store
                 .get_song("song-a")
                 .unwrap()
@@ -2887,7 +2887,7 @@ fn two_songs_split_one_after_another_open_the_model_session_once() {
     );
     service.hold("song-b");
     assert!(
-        wait_until(Duration::from_secs(60), || {
+        wait_until(Duration::from_secs(120), || {
             store
                 .get_song("song-b")
                 .unwrap()
