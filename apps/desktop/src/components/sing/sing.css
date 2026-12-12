@@ -37,6 +37,37 @@
   pointer-events: none;
   overflow: hidden;
 }
+/* The lane lights up with the finale: a light wash over the panel, brightest at the now line where the last note ended,
+   added onto what is under it (screen) so the notes and lyrics stay readable. Only opacity and scale move. */
+.encs-finale-glow {
+  position: absolute;
+  opacity: 0;
+  mix-blend-mode: screen;
+  background:
+    radial-gradient(
+      ellipse 60% 140% at var(--now) 50%,
+      color-mix(in srgb, var(--c) 55%, #f4efe6) 0,
+      color-mix(in srgb, var(--c) 30%, transparent) 45%,
+      transparent 80%
+    ),
+    color-mix(in srgb, #f4efe6 22%, transparent);
+  box-shadow: 0 0 60px 10px color-mix(in srgb, var(--c) 40%, transparent);
+  animation: encs-finale-glow 1.4s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes encs-finale-glow {
+  0% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  12% {
+    opacity: 0.75;
+    transform: scale(1.015);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
 .encs-spark {
   position: absolute;
   translate: -50% -50%;
