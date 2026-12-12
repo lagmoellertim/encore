@@ -116,7 +116,10 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
                   autoComplete="off"
                   placeholder="Search, or type an emoji (Win + .)"
                   aria-label="Search emojis"
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setAt(0);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
@@ -134,7 +137,16 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
               )}
             </div>
             {keyboard ? (
-              <EmojiGrid results={results} taken={taken} current={current} at={-1} />
+              // The emojis found so far, under the field: a click picks one straight away.
+              <EmojiGrid
+                results={results}
+                taken={taken}
+                current={current}
+                at={at - ACTIONS}
+                onHover={(k) => setAt(ACTIONS + k)}
+                onChoose={(k) => choose(ACTIONS + k)}
+                empty={query ? `No emoji found for “${query}”` : undefined}
+              />
             ) : (
               <OnScreenKeyboard
                 scope="emoji-typing"
@@ -219,7 +231,7 @@ function EmojiGrid({
   results: string[];
   taken: Record<string, string>;
   current?: string;
-  /** The focused emoji's place in `results`; -1 when the grid has no focus (a preview while typing). */
+  /** The focused emoji's place in `results`; outside it when no emoji has the focus. */
   at: number;
   list?: React.RefObject<HTMLDivElement | null>;
   more?: { up: boolean; down: boolean };
@@ -254,7 +266,6 @@ function EmojiGrid({
             {...(k === at ? { 'data-focus': '' } : {})}
             aria-label={holder ? `${emoji}, ${holder} has it` : emoji}
             aria-disabled={holder ? true : undefined}
-            tabIndex={onChoose ? undefined : -1}
             onPointerEnter={() => onHover?.(k)}
             onClick={() => onChoose?.(k)}
           >
