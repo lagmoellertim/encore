@@ -102,6 +102,24 @@ fn is_stale_after_restart(restarted_at_ms: f64, song_ms: f64) -> bool {
     song_ms > restarted_at_ms + RESTART_SLACK_MS
 }
 
+/// Where a hop goes on the song clock. A live mic hands over several hops at once, and with many
+/// mics their processing falls behind. Taking the song position when a hop is processed gave the
+/// hops of one chunk the same time (each after the first earned nothing) and put more than
+/// `MAX_FRAME_GAP_MS` between chunks (the first earned nothing either), so a note sung on pitch,
+/// with the trail on it, could earn nothing and stay unfilled (issue #2). The hop's capture time
+/// places it where it was sung.
+fn hop_song_ms(hop: &PitchHop, position_ms: f64, now: std::time::Instant) -> f64 {
+    if let Some(ms) = hop.timestamp_ms {
+        return ms;
+    }
+    match hop.captured_at {
+        Some(at) => {
+            (position_ms - now.saturating_duration_since(at).as_secs_f64() * 1000.0).max(0.0)
+        }
+        None => position_ms,
+    }
+}
+
 fn transpose_song(mut song: Song, key_shift: i32) -> Song {
     if key_shift != 0 {
         for part in &mut song.parts {
@@ -194,9 +212,11 @@ impl SingSession {
     /// (not voicing), so the highway sees the singer stop and the scorer's clock moves on.
     pub fn process_mic_pitch(&mut self, mic_number: u32, hop: &PitchHop) {
         if let Some(slot) = self.slots.get_mut(&mic_number) {
-            let song_ms = hop
-                .timestamp_ms
-                .unwrap_or_else(|| self.audio_engine.song_position_ms().unwrap_or(0.0));
+            let song_ms = hop_song_ms(
+                hop,
+                self.audio_engine.song_position_ms().unwrap_or(0.0),
+                std::time::Instant::now(),
+            );
             if let Some(at) = slot.restarted_at_ms {
                 if is_stale_after_restart(at, song_ms) {
                     return;
@@ -457,6 +477,133 @@ mod tests {
     use super::*;
     use encore_core::ultrastar::SongHeader;
     use encore_core::{Line, Note, NoteType, PitchResult};
+
+    #[test]
+    fn test_hops_handed_over_together_keep_their_own_song_times() {
+        // A live mic hands over a 128 ms chunk (12 hops) at once, 8 ms after it was captured. Each
+        // hop sits where it was sung, a hop apart, not all at the position when processed.
+        const HOP_MS: f64 = 512.0 / 48_000.0 * 1000.0;
+        let now = std::time::Instant::now();
+        let chunk_end = now - std::time::Duration::from_millis(8);
+        let times: Vec<f64> = (0..12)
+            .map(|i| {
+                let hop = PitchHop {
+                    pitch: None,
+                    timestamp_ms: None,
+                    captured_at: Some(
+                        chunk_end
+                            - std::time::Duration::from_secs_f64((11 - i) as f64 * HOP_MS / 1000.0),
+                    ),
+                };
+                hop_song_ms(&hop, 10_000.0, now)
+            })
+            .collect();
+        for pair in times.windows(2) {
+            assert!(
+                (pair[1] - pair[0] - HOP_MS).abs() < 0.01,
+                "a hop apart: {pair:?}"
+            );
+        }
+        assert!((times[11] - (10_000.0 - 8.0)).abs() < 0.01);
+        // Fake mics bring their own song time; a hop with neither takes the position.
+        let fake = PitchHop {
+            pitch: None,
+            timestamp_ms: Some(1234.0),
+            captured_at: Some(now),
+        };
+        assert_eq!(hop_song_ms(&fake, 10_000.0, now), 1234.0);
+        let injected = PitchHop {
+            pitch: None,
+            timestamp_ms: None,
+            captured_at: None,
+        };
+        assert_eq!(hop_song_ms(&injected, 10_000.0, now), 10_000.0);
+    }
+
+    #[test]
+    fn test_a_long_note_sung_in_chunks_earns_all_of_it() {
+        // A 5 s note sung on pitch by a mic that hands over 12 hops (128 ms) at a time. Placed by
+        // capture time every hop earns; placed by when it was processed, almost nothing did.
+        use encore_core::pitch::ActiveNoteRef;
+        use encore_core::scoring::ScoreCalculator;
+        use encore_core::ultrastar::SongPart;
+        const HOP_MS: f64 = 512.0 / 48_000.0 * 1000.0;
+        let note = Note {
+            note_type: NoteType::Regular,
+            start_beat: 0,
+            duration_beats: 40,
+            pitch: 12,
+            lyric: "Long".to_string(),
+            start_ms: 1000.0,
+            duration_ms: 5000.0,
+            end_ms: 6000.0,
+        };
+        let part = SongPart {
+            name: "Lead".to_string(),
+            is_name_from_file: false,
+            lines: vec![Line {
+                notes: vec![note.clone()],
+                start_beat: 0,
+                end_beat: 40,
+                start_ms: 1000.0,
+                end_ms: 6000.0,
+            }],
+        };
+        let active = ActiveNoteRef {
+            part_index: 0,
+            line_index: 0,
+            note_index: 0,
+            note_type: NoteType::Regular,
+            start_ms: 1000.0,
+            end_ms: 6000.0,
+            duration_ms: 5000.0,
+            pitch: 12,
+            lyric: "Long".to_string(),
+        };
+        let frame = |ms: f64| ProcessedPitchFrame {
+            mic_local_ms: ms,
+            song_ms: ms,
+            is_voicing: true,
+            is_hit: true,
+            active_note: Some(active.clone()),
+            projected_pitch: 12.0,
+            display_pitch: 12.0,
+            smoothed_pitch: 12.0,
+            octave_offset: 48,
+            raw_midi: 60.0,
+            filtered_midi: 60.0,
+            clarity: 0.9,
+            rms: 0.1,
+            glitch: None,
+        };
+        let sing = |by_capture: bool| {
+            let mut scorer = ScoreCalculator::new(&part);
+            let mut hop = 0usize;
+            let mut chunk_end = 1000.0;
+            while chunk_end < 6000.0 {
+                chunk_end += 12.0 * HOP_MS;
+                for i in 0..12 {
+                    let captured = chunk_end - (11 - i) as f64 * HOP_MS;
+                    // Processed 20 ms after the chunk ended, every hop of it at once.
+                    let ms = if by_capture {
+                        captured
+                    } else {
+                        chunk_end + 20.0
+                    };
+                    scorer.process_frame(&frame(ms.min(5999.0)));
+                    hop += 1;
+                }
+            }
+            assert!(hop > 400);
+            scorer.notes[0].credited_ms
+        };
+        assert!(sing(true) > 4900.0, "by capture time: {}", sing(true));
+        assert!(
+            sing(false) < 100.0,
+            "by processing time it earned {}",
+            sing(false)
+        );
+    }
 
     #[test]
     fn test_hops_from_before_a_restart_are_stale() {
