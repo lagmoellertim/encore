@@ -52,12 +52,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Apple Silicon only: ort has no ONNX Runtime for Intel Macs (Microsoft stopped shipping it
+          # after 1.23). The universal DMG (packaging/macos/make-universal-dmg.sh) comes back with them.
           - label: arm64
             target: aarch64-apple-darwin
             ffmpeg_file: ffmpeg-osx-arm64.zip
-          - label: x64
-            target: x86_64-apple-darwin
-            ffmpeg_file: ffmpeg-osx-x64.zip
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -107,44 +106,9 @@ jobs:
           pnpm --filter encore-desktop exec tauri build --target ${{ matrix.target }} --bundles app --config tauri-build.json
           B=target/${{ matrix.target }}/release/bundle
           packaging/macos/make-dmg.sh "$B/macos/Encore.app" "dist/encore-$VERSION-macos-${{ matrix.label }}.dmg"
-          # The .app goes to the macos-universal job (tar keeps symlinks, modes and signatures).
-          tar -czf encore-app.tar.gz -C "$B/macos" Encore.app
       - uses: actions/upload-artifact@v7
         with:
           name: artifacts-macos-${{ matrix.label }}
-          path: dist/*
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        with:
-          name: macos-app-${{ matrix.label }}
-          path: encore-app.tar.gz
-          if-no-files-found: error
-          retention-days: 1
-
-  # Universal = the arm64 and x64 apps merged with lipo, so nothing is compiled a third time.
-  macos-universal:
-    needs: [version, build-macos]
-    runs-on: macos-latest
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: macos-app-*
-      - name: Build universal DMG
-        run: |
-          pip3 install --break-system-packages dmgbuild || pip3 install dmgbuild
-          for a in arm64 x64; do
-            mkdir -p "apps-$a"
-            tar -xzf "macos-app-$a/encore-app.tar.gz" -C "apps-$a"
-          done
-          mkdir -p dist
-          packaging/macos/make-universal-dmg.sh apps-arm64/Encore.app apps-x64/Encore.app \
-            "dist/encore-$VERSION-macos-universal.dmg"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: artifacts-macos-universal
           path: dist/*
           if-no-files-found: error
 
@@ -505,7 +469,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [version, build-macos, macos-universal, build-windows, build-linux, package-flatpak, package-arch]
+    needs: [version, build-macos, build-windows, build-linux, package-flatpak, package-arch]
     # Runs when asked for, even if some platforms were switched off (skipped),
     # but never when a selected build failed.
     if: ${{ !cancelled() && inputs.create_release && needs.version.result == 'success' && !contains(needs.*.result, 'failure') }}
@@ -517,7 +481,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          # Only release files; macos-app-* are intermediate .app bundles.
+          # Only release files.
           pattern: artifacts-*
           path: release-artifacts
           merge-multiple: true
