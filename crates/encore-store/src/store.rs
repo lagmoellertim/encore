@@ -1903,6 +1903,15 @@ fn shelf_status_sql(shelf: &str) -> &'static str {
 
 const DOWNLOADS_SHELF: &str = "downloads";
 
+/// Never sung, for a song `s`: while an event runs, not sung at that event yet (a song sung on another day is fair
+/// game again); otherwise never scored and never played.
+const NEVER_SUNG_SQL: &str = "CASE WHEN EXISTS (SELECT 1 FROM events WHERE ended_at IS NULL)
+    THEN NOT EXISTS (SELECT 1 FROM event_rounds er WHERE er.song_id = s.id AND er.event_id =
+        (SELECT id FROM events WHERE ended_at IS NULL ORDER BY started_at DESC LIMIT 1))
+    ELSE NOT EXISTS (SELECT 1 FROM scores sc WHERE sc.song_id = s.id)
+        AND NOT EXISTS (SELECT 1 FROM song_prefs sp WHERE sp.song_id = s.id AND sp.play_count > 0)
+    END";
+
 /// Downloads: pending rows first, then failed, each in the order they were added.
 const DOWNLOADS_ORDER_SQL: &str =
     "ORDER BY CASE WHEN s.status = 'pending' THEN 0 ELSE 1 END, s.added_at ASC, s.id ASC";
@@ -1942,9 +1951,7 @@ fn build_library_where(
     } else if shelf == "duets" {
         where_clauses.push("s.is_duet = 1".to_string());
     } else if shelf == "never_sung" {
-        where_clauses.push(
-            "NOT EXISTS (SELECT 1 FROM scores sc WHERE sc.song_id = s.id) AND NOT EXISTS (SELECT 1 FROM song_prefs sp WHERE sp.song_id = s.id AND sp.play_count > 0)".to_string(),
-        );
+        where_clauses.push(NEVER_SUNG_SQL.to_string());
     } else if let Some(decade_str) = shelf.strip_prefix("decade:") {
         if let Ok(decade) = decade_str.parse::<u32>() {
             where_clauses.push("s.year >= ? AND s.year < ?".to_string());
@@ -2632,10 +2639,10 @@ impl Store {
 
             // 6. Never sung
             let never_count: u32 = conn.query_row(
-                "SELECT COUNT(*) FROM songs s
-                 WHERE s.status IN ('ok', 'pending') AND s.duplicate_of IS NULL
-                   AND NOT EXISTS (SELECT 1 FROM scores sc WHERE sc.song_id = s.id)
-                   AND NOT EXISTS (SELECT 1 FROM song_prefs sp WHERE sp.song_id = s.id AND sp.play_count > 0);",
+                &format!(
+                    "SELECT COUNT(*) FROM songs s
+                     WHERE s.status IN ('ok', 'pending') AND s.duplicate_of IS NULL AND {NEVER_SUNG_SQL};"
+                ),
                 [],
                 |r| r.get(0),
             )?;
@@ -3631,6 +3638,53 @@ mod tests {
             })
             .unwrap();
         assert_eq!(q_never.total, 2); // song-1 and song-3 have never been sung
+
+        // While an event runs, Never sung is what hasn't been sung at it yet: song-2, sung before, is back on it, and a
+        // song sung at the event leaves it. Ended, the shelf is about ever again.
+        let never = |store: &Store| {
+            let q = store
+                .library_query(&LibraryQueryArgs {
+                    shelf: "never_sung".to_string(),
+                    sort: "title".to_string(),
+                    text: None,
+                    offset: 0,
+                    limit: 10,
+                })
+                .unwrap();
+            let mut ids: Vec<String> = q.songs.into_iter().map(|s| s.id).collect();
+            ids.sort();
+            let count = store
+                .library_shelves()
+                .unwrap()
+                .into_iter()
+                .find(|s| s.id == "never_sung")
+                .unwrap()
+                .count;
+            assert_eq!(
+                count as usize,
+                ids.len(),
+                "the shelf's count matches its songs"
+            );
+            ids
+        };
+        let event = store.event_start("Tonight").unwrap();
+        assert_eq!(never(&store), vec!["song-1", "song-2", "song-3"]);
+        store
+            .event_add_round(&crate::EventRoundInput {
+                id: "round-1".into(),
+                song_id: "song-3".into(),
+                title: "Song".into(),
+                artist: "Artist".into(),
+                is_duet: false,
+                duration_ms: 180_000,
+                key_shift: 0,
+                played_at: 1,
+                scores: vec![],
+            })
+            .unwrap();
+        assert_eq!(never(&store), vec!["song-1", "song-2"]);
+        store.event_end(&event.id).unwrap();
+        assert_eq!(never(&store), vec!["song-1", "song-3"]);
 
         // 7. Query shelf "decade:1980"
         let q_80s = store
