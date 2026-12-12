@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "../../../target/onnxruntime/host/webgpu_dawn.dll": "webgpu_dawn.dll",
+      "../../../target/onnxruntime/host/dxcompiler.dll": "dxcompiler.dll"
+    }
+  }
+}

@@ -38,6 +38,13 @@ jobs:
             libasound2-dev \
             libudev-dev \
             libfuse2
+      # scripts/onnxruntime.ts runs on Node's TypeScript support.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # Encore's ONNX Runtime with Dawn, which every Rust build links (.cargo/config.toml).
+      - name: Setup ONNX Runtime
+        run: node scripts/onnxruntime.ts
       # Tauri's generate_context! needs frontendDist to exist; this job checks Rust only, so an empty one stands in.
       - name: Stand-in frontend build
         run: mkdir -p apps/desktop/dist

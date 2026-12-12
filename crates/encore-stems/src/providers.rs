@@ -136,7 +136,6 @@ pub struct SessionConfig {
 }
 
 static ORT_ENV: OnceLock<std::result::Result<Environment, String>> = OnceLock::new();
-#[cfg(webgpu)]
 static WEBGPU_AVAILABLE: OnceLock<bool> = OnceLock::new();
 #[cfg(target_os = "macos")]
 static COREML_AVAILABLE: OnceLock<bool> = OnceLock::new();
@@ -152,7 +151,6 @@ fn shared_env() -> Result<Environment> {
         .map_err(Error::Onnx)
 }
 
-#[cfg(webgpu)]
 fn probe_webgpu() -> bool {
     *WEBGPU_AVAILABLE.get_or_init(|| {
         let Ok(env) = shared_env() else {
@@ -175,12 +173,6 @@ fn probe_webgpu() -> bool {
             }
         }
     })
-}
-
-/// This build's ONNX Runtime has no WebGPU (Linux ARM): no graphics card option.
-#[cfg(not(webgpu))]
-fn probe_webgpu() -> bool {
-    false
 }
 
 #[cfg(target_os = "macos")]
@@ -396,17 +388,10 @@ pub fn build_session_builder(config: &SessionConfig, cache_dir: &Path) -> Result
     match config.provider {
         Provider::Cpu => {}
         Provider::WebGpu => {
-            #[cfg(webgpu)]
-            {
-                let ep = ort::ep::WebGPU::default().build().error_on_failure();
-                builder = builder.with_execution_providers([ep]).map_err(|e| {
-                    Error::ProviderUnavailable(format!("WebGPU execution provider failed: {e}"))
-                })?;
-            }
-            #[cfg(not(webgpu))]
-            return Err(Error::ProviderUnavailable(
-                "this build has no WebGPU (graphics card)".to_string(),
-            ));
+            let ep = ort::ep::WebGPU::default().build().error_on_failure();
+            builder = builder.with_execution_providers([ep]).map_err(|e| {
+                Error::ProviderUnavailable(format!("WebGPU execution provider failed: {e}"))
+            })?;
         }
         Provider::CoreMl => {
             #[cfg(target_os = "macos")]

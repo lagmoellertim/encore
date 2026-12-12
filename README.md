@@ -43,9 +43,9 @@ playback uses the FFmpeg build that ships with every release.
 
 ### macOS
 
-macOS 13 or newer, on Apple Silicon (M1 or newer). Intel Macs are not supported yet.
+macOS 13.4 or newer, on Apple Silicon or Intel.
 
-1. Download `encore-<version>-macos-arm64.dmg` and drag **Encore** into **Applications**.
+1. Download `encore-<version>-macos-universal.dmg` and drag **Encore** into **Applications**.
 2. Encore is not notarized yet, so macOS blocks it on the first start. Right-click the app and choose **Open**, or run
    ```sh
    xattr -dr com.apple.quarantine /Applications/Encore.app

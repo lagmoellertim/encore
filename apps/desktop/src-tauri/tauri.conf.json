@@ -47,7 +47,7 @@
     "license": "MIT",
     "macOS": {
       "signingIdentity": "-",
-      "minimumSystemVersion": "13.0",
+      "minimumSystemVersion": "13.4",
       "entitlements": "./Entitlements.plist",
       "infoPlist": "Info.plist"
     },
