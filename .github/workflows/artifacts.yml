@@ -594,8 +594,10 @@ jobs:
           done
           sha256sum -- * > sha256sums.txt
           ls -la
-      # release-please created the draft with its notes from CHANGELOG.md: only add the packages.
-      - name: Add the packages to the release draft
+      # release-please created the draft and its tag. Add the packages, and replace its notes with
+      # GitHub's generated ones: the PRs by category (.github/release.yml), with their authors, new
+      # contributors and the full diff. CHANGELOG.md keeps release-please's version of the list.
+      - name: Add the packages and notes to the release draft
         if: ${{ inputs.release_tag != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -604,16 +606,8 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           gh release upload "$RELEASE_TAG" release-artifacts/* --clobber
-          # release-please's notes don't thank first-time contributors; GitHub's generated notes
-          # do. Append only that section, and name the release like the earlier ones.
-          gh release view "$RELEASE_TAG" --json body -q .body > notes.md
-          gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$RELEASE_TAG" -q .body \
-            | awk '/^## New Contributors/ {on=1} on && /^\*\*Full Changelog\*\*/ {exit} on' > contributors.md
-          # (Not twice when the job is rerun.)
-          if grep -q 'made their first contribution' contributors.md && ! grep -q '^## New Contributors' notes.md; then
-            printf '\n' >> notes.md
-            cat contributors.md >> notes.md
-          fi
+          gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$RELEASE_TAG" -q .body > notes.md
+          cat notes.md
           gh release edit "$RELEASE_TAG" --title "Encore $VERSION" --notes-file notes.md
       - uses: softprops/action-gh-release@v3
         if: ${{ inputs.release_tag == '' }}
