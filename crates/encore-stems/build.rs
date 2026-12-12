@@ -80,6 +80,11 @@ fn output_dirs() -> Vec<PathBuf> {
 }
 
 fn copy_if_changed(src: &Path, dest: &Path) {
+    // ort's own `copy-dylibs` left symlinks here into its download cache, which a restored CI cache
+    // has without their targets; copying onto one would follow it into a missing folder.
+    if std::fs::symlink_metadata(dest).is_ok_and(|m| m.file_type().is_symlink()) {
+        let _ = std::fs::remove_file(dest);
+    }
     let same = match (std::fs::metadata(src), std::fs::metadata(dest)) {
         (Ok(a), Ok(b)) => a.len() == b.len() && a.modified().ok() <= b.modified().ok(),
         _ => false,
