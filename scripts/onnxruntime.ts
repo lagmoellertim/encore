@@ -65,8 +65,11 @@ async function download(url: string, dest: string): Promise<void> {
 function unpack(archive: string, dir: string, stamp: string): void {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
-  // tar is there on macOS, Linux and Windows 10+ (bsdtar); -C keeps the archive's paths inside dir.
-  execFileSync('tar', ['-xzf', archive, '-C', dir], { stdio: 'inherit' });
+  // tar is there on macOS, Linux and Windows 10+. On Windows the system's own (bsdtar): Git Bash's GNU
+  // tar, first on PATH there, reads `C:\...` as a remote host.
+  const tar =
+    process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+  execFileSync(tar, ['-xzf', archive, '-C', dir], { stdio: 'inherit' });
   fs.writeFileSync(path.join(dir, '.release'), stamp);
 }
 
