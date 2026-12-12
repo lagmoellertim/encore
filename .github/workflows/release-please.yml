@@ -1,0 +1,61 @@
+name: Release Please
+
+# On every push to main, release-please keeps one release PR up to date: the next version (from the
+# conventional commit titles since the last release), CHANGELOG.md, and the version in every file
+# (release-please-config.json). Merging that PR creates the release as a draft with its tag; this
+# workflow then builds every package into it (artifacts.yml). Publish the draft by hand after
+# trying a package or two: only then does the updater offer it.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-24.04
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+      pr: ${{ steps.rp.outputs.pr }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # release-please bumps the workspace version in Cargo.toml but not Cargo.lock, which lists every
+  # workspace crate's version; this brings the lock in step in the release PR.
+  cargo-lock:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.pr }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Update the workspace crates in Cargo.lock
+        run: |
+          cargo update --workspace
+          if git diff --quiet -- Cargo.lock; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'chore: update Cargo.lock for the release' -- Cargo.lock
+          git push
+
+  build:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/artifacts.yml
+    with:
+      macos: true
+      windows: true
+      linux: true
+      release_tag: ${{ needs.release-please.outputs.tag_name }}

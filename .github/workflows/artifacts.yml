@@ -18,6 +18,23 @@ on:
         description: 'Create a GitHub release draft'
         type: boolean
         default: false
+  # release-please.yml calls this once it has created a release draft and its tag; the packages are
+  # added to that draft.
+  workflow_call:
+    inputs:
+      macos:
+        type: boolean
+        default: true
+      windows:
+        type: boolean
+        default: true
+      linux:
+        type: boolean
+        default: true
+      release_tag:
+        description: 'The tag of an existing release draft to add the packages to'
+        type: string
+        default: ''
 
 env:
   FFMPEG_VERSION: '9.0.2'
@@ -40,7 +57,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: version
-        run: echo "version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          if [ -n "$RELEASE_TAG" ] && [ "$RELEASE_TAG" != "v$version" ]; then
+            echo "::error::The release is $RELEASE_TAG but tauri.conf.json says $version (release-please-config.json extra-files)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build-macos:
     needs: version
@@ -548,7 +573,7 @@ jobs:
     needs: [version, build-macos, macos-universal, build-windows, build-linux, package-flatpak, package-arch]
     # Runs when asked for, even if some platforms were switched off (skipped),
     # but never when a selected build failed.
-    if: ${{ !cancelled() && inputs.create_release && needs.version.result == 'success' && !contains(needs.*.result, 'failure') }}
+    if: ${{ !cancelled() && (inputs.create_release || inputs.release_tag != '') && needs.version.result == 'success' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -569,7 +594,16 @@ jobs:
           done
           sha256sum -- * > sha256sums.txt
           ls -la
+      # release-please created the draft with its notes from CHANGELOG.md: only add the packages.
+      - name: Add the packages to the release draft
+        if: ${{ inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: gh release upload "$RELEASE_TAG" release-artifacts/* --clobber
       - uses: softprops/action-gh-release@v3
+        if: ${{ inputs.release_tag == '' }}
         with:
           tag_name: v${{ needs.version.outputs.version }}
           name: Encore ${{ needs.version.outputs.version }}
