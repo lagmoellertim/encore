@@ -601,7 +601,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release_tag }}
-        run: gh release upload "$RELEASE_TAG" release-artifacts/* --clobber
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh release upload "$RELEASE_TAG" release-artifacts/* --clobber
+          # release-please's notes don't thank first-time contributors; GitHub's generated notes
+          # do. Append only that section, and name the release like the earlier ones.
+          gh release view "$RELEASE_TAG" --json body -q .body > notes.md
+          gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$RELEASE_TAG" -q .body \
+            | awk '/^## New Contributors/ {on=1} on && /^\*\*Full Changelog\*\*/ {exit} on' > contributors.md
+          # (Not twice when the job is rerun.)
+          if grep -q 'made their first contribution' contributors.md && ! grep -q '^## New Contributors' notes.md; then
+            printf '\n' >> notes.md
+            cat contributors.md >> notes.md
+          fi
+          gh release edit "$RELEASE_TAG" --title "Encore $VERSION" --notes-file notes.md
       - uses: softprops/action-gh-release@v3
         if: ${{ inputs.release_tag == '' }}
         with:
