@@ -30,5 +30,37 @@ fn main() {
     // Dawn and the other shared libraries the binary needs are copied next to it by
     // encore-stems' build script.
 
+    // tauri-build copies the sidecars and resources into target/[<triple>/]<profile>/, which with
+    // --target and a separate build-dir Cargo creates only at the end, so create it first.
+    if let Some(dir) = output_dir() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+
     tauri_build::build();
+}
+
+/// target/<profile>/, or target/<triple>/<profile>/ with --target (see encore-stems' build.rs).
+fn output_dir() -> Option<std::path::PathBuf> {
+    use std::path::{Path, PathBuf};
+    let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").ok()?);
+    let target_dir = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        // The workspace root, without `..`: apps/desktop/src-tauri/../../..
+        .unwrap_or_else(|| manifest.ancestors().nth(3).unwrap().join("target"));
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").ok()?);
+    let triple = std::env::var("TARGET").ok()?;
+    let profile = out_dir
+        .ancestors()
+        .find(|p| p.file_name().is_some_and(|n| n == "build"))
+        .and_then(Path::parent)?;
+    let cross = profile
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|n| n == triple.as_str());
+    let base = if cross {
+        target_dir.join(&triple)
+    } else {
+        target_dir
+    };
+    Some(base.join(profile.file_name()?))
 }

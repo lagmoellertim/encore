@@ -52,7 +52,8 @@ fn output_dirs() -> Vec<PathBuf> {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let target_dir = std::env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|| manifest.join("../../target"));
+        // The workspace root, without `..`: crates/encore-stems/../..
+        .unwrap_or_else(|| manifest.ancestors().nth(2).unwrap().join("target"));
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let triple = std::env::var("TARGET").unwrap();
     // OUT_DIR is <build-dir>[/<triple>]/<profile>/build/<pkg>[/<hash>]/out.
@@ -92,8 +93,11 @@ fn copy_if_changed(src: &Path, dest: &Path) {
     if same {
         return;
     }
+    // With --target and a separate build-dir, Cargo creates target/<triple>/<profile> only at the end.
     if let Some(parent) = dest.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        if let Err(err) = std::fs::create_dir_all(parent) {
+            println!("cargo:warning=could not create {}: {err}", parent.display());
+        }
     }
     // A running app keeps its copy open on Windows; the build still links, and the next one copies.
     if let Err(err) = std::fs::copy(src, dest) {

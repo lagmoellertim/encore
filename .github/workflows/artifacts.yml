@@ -229,14 +229,16 @@ jobs:
       - name: Build Windows Packages
         run: |
           # Dawn (webgpu_dawn.dll) and DXC (dxcompiler.dll, which Dawn loads from its own folder) go
-          # next to encore.exe, from this target's ONNX Runtime. tauri.windows.conf.json names the
-          # host's; null takes those out (the ARM64 build is cross-compiled).
+          # next to encore.exe, from this target's ONNX Runtime (paths from src-tauri).
+          # tauri.windows.conf.json names the host's; null takes those out when this target's are
+          # elsewhere (the ARM64 build is cross-compiled).
           node -e 'const path = require("node:path");
             const c = JSON.parse(process.env.TAURI_BUILD_CONFIG);
             const res = {};
+            const dir = "../../../target/onnxruntime/" + path.basename(process.env.ORT_LIB_PATH) + "/";
             for (const f of ["webgpu_dawn.dll", "dxcompiler.dll"]) {
               res["../../../target/onnxruntime/host/" + f] = null;
-              res[path.join(process.env.ORT_LIB_PATH, f)] = f;
+              res[dir + f] = f;
             }
             for (const f of c.bundle.resources) res[f] = f;
             c.bundle.resources = res;
