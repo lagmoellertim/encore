@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type CSSProperties, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type MouseEvent } from 'react';
 import type { SingLayout } from './singLayout';
 import type { SingSource } from './singSource';
 import type { SingSong, SingSongSummary, SingTimelineGap } from './singModel';
@@ -21,6 +21,78 @@ function time(ms: number): string {
 }
 
 const score = (n: number) => Math.round(n).toLocaleString('en-US');
+
+/** Sparkles from a box for a Perfect line with its golden notes sung through. */
+const GOLD_SPARKS = 10;
+
+/**
+ * A singer's box pops when a line of theirs is rated Perfect (as "Perfect!" shows): a flash of their colour and a small
+ * size pop; when the line's golden notes were all sung through, it flashes gold and throws a few sparkles. It never re-renders: it listens to source.perfect and starts browser
+ * animations on the box (transform and opacity only), and the sparkles remove themselves when done. With reduced
+ * motion only the flash shows.
+ */
+function PerfectPop({ source, mic }: { source: SingSource; mic: number }) {
+  const flashRef = useRef<HTMLSpanElement | null>(null);
+  useEffect(
+    () =>
+      source.perfect.subscribe(() => {
+        const pop = source.perfect.get();
+        const flash = flashRef.current;
+        const card = flash?.parentElement;
+        if (!pop || pop.mic !== mic || !flash || !card) return;
+        flash.classList.toggle('is-gold', pop.golden);
+        for (const a of flash.getAnimations()) a.cancel();
+        flash.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 0 }], {
+          duration: pop.golden ? 900 : 600,
+          easing: 'ease-out',
+        });
+        if (flash.closest('.is-still')) return;
+        for (const a of card.getAnimations()) a.cancel();
+        card.animate(
+          [
+            { transform: 'scale(1)' },
+            { transform: `scale(${pop.golden ? 1.07 : 1.045})`, offset: 0.3 },
+            { transform: 'scale(1)' },
+          ],
+          { duration: 380, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' }
+        );
+        if (pop.golden) sparkle(card);
+      }),
+    [source, mic]
+  );
+  return <span ref={flashRef} className="encs-card-flash" aria-hidden="true" />;
+}
+
+function sparkle(card: HTMLElement) {
+  const w = card.offsetWidth;
+  const h = card.offsetHeight;
+  for (let i = 0; i < GOLD_SPARKS; i++) {
+    const spark = document.createElement('span');
+    spark.className = 'encs-card-spark';
+    // From along the box, out past its edge in every direction.
+    const x = (0.1 + 0.8 * Math.random()) * w;
+    const y = (0.2 + 0.6 * Math.random()) * h;
+    const angle = (i / GOLD_SPARKS) * Math.PI * 2 + Math.random() * 0.6;
+    const dist = 24 + Math.random() * 30;
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist * 0.8;
+    spark.style.left = `${x}px`;
+    spark.style.top = `${y}px`;
+    card.appendChild(spark);
+    spark.animate(
+      [
+        { transform: 'translate(-50%, -50%) scale(0.3) rotate(0deg)', opacity: 1 },
+        { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1) rotate(90deg)`, opacity: 0 },
+      ],
+      {
+        duration: 550 + Math.random() * 350,
+        delay: Math.random() * 120,
+        easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)',
+        fill: 'backwards',
+      }
+    ).onfinish = () => spark.remove();
+  }
+}
 
 export function ScoreBar({
   layout,
@@ -59,6 +131,7 @@ export function ScoreBar({
                 } as CSSProperties
               }
             >
+              <PerfectPop source={source} mic={mic} />
               <span className="encs-chip">
                 {card.singer.emoji ? <span className="encs-chip-emoji">{card.singer.emoji}</span> : mic}
               </span>

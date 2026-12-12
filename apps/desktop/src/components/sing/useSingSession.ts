@@ -514,6 +514,8 @@ export function useSingSession(setup: SingSetup) {
     void listenSingLineEnd((event) => {
       if (!active) return;
       const r = event.rating ? (event.rating.toLowerCase() as Rating) : null;
+      // A Perfect line pops the singer's box (gold when its golden notes were all sung through).
+      if (r === 'perfect' && !event.silent) source.perfect.set({ mic: event.mic_number, golden: event.golden });
       const id = Date.now();
       setRatings((prev) => ({
         ...prev,
@@ -617,6 +619,10 @@ export function useSingSession(setup: SingSetup) {
       window.__singSimulateMicAutoPause = (micNumber: number, isBack = false) => {
         setAutoPauseState({ type: 'mic', micNumber, isBack });
         void pause();
+      };
+      // A Perfect line on this mic (golden: the gold pop with sparkles).
+      window.__singSimulatePerfectLine = (micNumber: number, golden = false) => {
+        source.perfect.set({ mic: micNumber, golden });
       };
       window.__singSimulateOutputAutoPause = () => {
         setAutoPauseState({ type: 'output' });

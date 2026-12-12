@@ -57,6 +57,8 @@ pub struct SingLineEndEvent {
     pub hit_ratio: f32,
     pub rating: Option<LineRating>,
     pub silent: bool,
+    /// The line had golden notes and all were sung perfectly: a Perfect line pops the singer's box in gold.
+    pub golden: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -226,6 +228,7 @@ impl SingSession {
                     hit_ratio: ended.hit_ratio,
                     rating: ended.rating,
                     silent: ended.silent,
+                    golden: ended.golden,
                 };
                 let _ = line_event.emit(&self.app_handle);
             }
@@ -334,6 +337,7 @@ impl SingSession {
                         hit_ratio: ended.hit_ratio,
                         rating: ended.rating,
                         silent: ended.silent,
+                        golden: ended.golden,
                     };
                     let _ = line_event.emit(&self.app_handle);
                 }

@@ -33,6 +33,7 @@ declare global {
     __settingsOpenVocalSplitting?: (open?: boolean) => void;
     __singSimulateMicAutoPause?: (micNumber: number, isBack?: boolean) => void;
     __singSimulateOutputAutoPause?: () => void;
+    __singSimulatePerfectLine?: (micNumber: number, golden?: boolean) => void;
     __setStemsOverview?: (ov: Record<string, unknown>) => void;
     __setCalibrateState?: (state: Record<string, unknown>) => void;
     __setLibraryFolders?: (folders: LibraryFolderInfo[]) => void;

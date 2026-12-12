@@ -29,6 +29,12 @@ export interface SingerRatingState {
 }
 export type SingRatings = Record<number, SingerRatingState>;
 
+/** The last line sung Perfect: whose mic, and whether its golden notes were all sung through. A new object each time, so each one is heard. */
+export interface PerfectLinePop {
+  mic: number;
+  golden: boolean;
+}
+
 export type AutoPauseState =
   | { type: 'mic'; micNumber: number; micName?: string; micColor?: MicColor; isBack: boolean }
   | { type: 'output' }
@@ -53,6 +59,8 @@ export interface SingSource {
   scores: Source<SingScores>;
   /** Ratings per mic, set when a line ends. */
   ratings: Source<SingRatings>;
+  /** Set when a line ends rated Perfect: the singer's box pops (ScoreBar). */
+  perfect: Source<PerfectLinePop | null>;
 }
 
 /**
@@ -94,6 +102,7 @@ export function createSingSource(clock: SingClock, durationMs = 0): SingSource {
     frames: createSingFrames(),
     scores: createSource<SingScores>({}),
     ratings: createSource<SingRatings>({}),
+    perfect: createSource<PerfectLinePop | null>(null),
   };
 }
 

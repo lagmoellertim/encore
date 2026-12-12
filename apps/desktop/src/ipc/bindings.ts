@@ -791,6 +791,10 @@ export type SingLineEndEvent = {
 	hit_ratio: number,
 	rating: LineRating | null,
 	silent: boolean,
+	/**
+	 *  The line had golden notes and all were sung perfectly: a Perfect line pops the singer's box in gold.
+	 */
+	golden: boolean,
 };
 
 export type SingScoreEvent = {

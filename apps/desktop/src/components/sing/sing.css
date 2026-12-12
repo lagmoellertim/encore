@@ -131,6 +131,37 @@
   backdrop-filter: blur(12px);
   transition: opacity 0.3s ease;
 }
+/* A Perfect line (PerfectPop): the box flashes its colour, or gold with sparkles when its golden notes were sung through. The flash
+   sits over the box's ground and under its text; only its opacity moves. */
+.encs-card {
+  isolation: isolate;
+}
+.encs-card-flash {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: color-mix(in srgb, var(--mic) 42%, transparent);
+  box-shadow:
+    0 0 0 2px var(--mic),
+    0 0 28px color-mix(in srgb, var(--mic) 70%, transparent);
+}
+.encs-card-flash.is-gold {
+  background: color-mix(in srgb, #ffc23d 48%, transparent);
+  box-shadow:
+    0 0 0 2px #ffc23d,
+    0 0 36px rgba(255, 194, 61, 0.8);
+}
+.encs-card-spark {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+  background: #ffe7a0;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
 .encs-card.is-narrow {
   flex-basis: 200px;
   gap: 12px;

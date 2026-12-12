@@ -9,6 +9,11 @@ pub const MAX_FRAME_GAP_MS: f64 = 100.0;
 /// A whole note is credited as a hit if at least 50% of its duration was sung on-pitch.
 pub const NOTE_HIT_THRESHOLD_RATIO: f64 = 0.50;
 
+/// A golden note sung on pitch for at least this much of its length counts as sung perfectly: a Perfect line whose
+/// golden notes all were makes the singer's box pop in gold. Credit comes frame by frame, so a note held all the way
+/// through still misses a few ms at its edges.
+pub const GOLDEN_PERFECT_RATIO: f64 = 0.90;
+
 /// A note's first credit span starts at the note's start when it begins this close after it. This
 /// is the active-note tail tolerance on short notes: credit earned up to this late after the note
 /// ends still fits inside the note.
@@ -79,6 +84,8 @@ pub struct LineEndResult {
     pub hit_ratio: f32,
     pub rating: Option<LineRating>,
     pub silent: bool,
+    /// The line has golden notes and every one was sung perfectly (GOLDEN_PERFECT_RATIO).
+    pub golden: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -143,6 +150,9 @@ pub struct TrackedLine {
     pub end_ms: f64,
     pub is_settled: bool,
     pub any_voicing: bool,
+    pub golden_notes: u32,
+    /// No golden note of the line has ended short of GOLDEN_PERFECT_RATIO so far.
+    pub golden_all_perfect: bool,
 }
 
 pub struct ScoreCalculator {
@@ -211,6 +221,12 @@ impl ScoreCalculator {
                 end_ms: line.end_ms,
                 is_settled: false,
                 any_voicing: false,
+                golden_notes: line
+                    .notes
+                    .iter()
+                    .filter(|n| n.note_type.is_golden())
+                    .count() as u32,
+                golden_all_perfect: true,
             });
         }
 
@@ -270,6 +286,11 @@ impl ScoreCalculator {
                             0.0
                         };
                         let is_hit = hit_ratio >= NOTE_HIT_THRESHOLD_RATIO;
+                        if note.note_type.is_golden() && hit_ratio < GOLDEN_PERFECT_RATIO {
+                            if let Some(line) = self.lines.get_mut(note.line_index) {
+                                line.golden_all_perfect = false;
+                            }
+                        }
                         if is_hit {
                             self.combo += 1;
                             if self.combo > self.max_combo {
@@ -402,6 +423,11 @@ impl ScoreCalculator {
                         0.0
                     };
                     let is_hit = hit_ratio >= NOTE_HIT_THRESHOLD_RATIO;
+                    if note.note_type.is_golden() && hit_ratio < GOLDEN_PERFECT_RATIO {
+                        if let Some(line) = self.lines.get_mut(note.line_index) {
+                            line.golden_all_perfect = false;
+                        }
+                    }
                     if is_hit {
                         self.combo += 1;
                         if self.combo > self.max_combo {
@@ -444,6 +470,7 @@ impl ScoreCalculator {
                         hit_ratio: ratio,
                         rating,
                         silent,
+                        golden: line.golden_notes > 0 && line.golden_all_perfect,
                     });
                 }
             }
@@ -464,6 +491,11 @@ impl ScoreCalculator {
                         0.0
                     };
                     let is_hit = hit_ratio >= NOTE_HIT_THRESHOLD_RATIO;
+                    if note.note_type.is_golden() && hit_ratio < GOLDEN_PERFECT_RATIO {
+                        if let Some(line) = self.lines.get_mut(note.line_index) {
+                            line.golden_all_perfect = false;
+                        }
+                    }
                     if is_hit {
                         self.combo += 1;
                         if self.combo > self.max_combo {
@@ -504,6 +536,7 @@ impl ScoreCalculator {
                         hit_ratio: ratio,
                         rating,
                         silent,
+                        golden: line.golden_notes > 0 && line.golden_all_perfect,
                     });
                 }
             }
@@ -1154,6 +1187,62 @@ mod tests {
         // A frame that earns nothing clears the span.
         scorer.process_frame(&make_test_frame(6200.0, false, None));
         assert_eq!(scorer.last_credit(), None);
+    }
+
+    #[test]
+    fn test_a_perfect_line_is_golden_when_its_golden_notes_were_sung_through() {
+        let note = |note_type, start_ms: f64, duration_ms: f64, beats: u32| Note {
+            note_type,
+            start_beat: 0,
+            duration_beats: beats,
+            pitch: 12,
+            lyric: "la".to_string(),
+            start_ms,
+            duration_ms,
+            end_ms: start_ms + duration_ms,
+        };
+        // Each line: a long regular note (38 beats), then a short golden one (2 beats).
+        let line = |start: f64| Line {
+            notes: vec![
+                note(NoteType::Regular, start, 1900.0, 38),
+                note(NoteType::Golden, start + 1900.0, 400.0, 2),
+            ],
+            start_beat: 0,
+            end_beat: 40,
+            start_ms: start,
+            end_ms: start + 2300.0,
+        };
+        let part = SongPart {
+            name: "Lead".to_string(),
+            is_name_from_file: false,
+            lines: vec![line(1000.0), line(4000.0)],
+        };
+        let mut scorer = ScoreCalculator::new(&part);
+        let mut ended = Vec::new();
+        let mut t = 990.0;
+        while t <= 6500.0 {
+            let mut active = None;
+            for (l, ln) in part.lines.iter().enumerate() {
+                for (n, nt) in ln.notes.iter().enumerate() {
+                    if (nt.start_ms..nt.end_ms).contains(&t) {
+                        active = Some(make_active_ref(nt, l, n));
+                    }
+                }
+            }
+            // The second line's golden note is sung for its first half only.
+            let hit = active.is_some() && !(6100.0..6300.0).contains(&t);
+            ended.extend(scorer.process_frame(&make_test_frame(t, hit, active)));
+            t += 10.0;
+        }
+        assert_eq!(ended.len(), 2);
+        assert_eq!(ended[0].rating, Some(LineRating::Perfect));
+        assert!(ended[0].golden, "golden note sung through");
+        assert_eq!(
+            ended[1].rating,
+            Some(LineRating::Perfect),
+            "half a short golden note still leaves a Perfect line"
+        );
+        assert!(!ended[1].golden, "but not a golden one");
     }
 
     #[test]
