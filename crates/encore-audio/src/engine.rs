@@ -3735,13 +3735,38 @@ impl AudioEngine {
         key_shift: Option<i32>,
         vocal_volume: Option<f32>,
     ) -> Result<()> {
+        self.play_reserved_preview(
+            self.reserve_preview(),
+            audio_path,
+            vocals_path,
+            start_ms,
+            key_shift,
+            vocal_volume,
+        )
+    }
+
+    /// Reserve before fetching a remote sample so a newer play or stop supersedes it.
+    pub fn reserve_preview(&self) -> u64 {
+        self.inner.preview_generation.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    pub fn play_reserved_preview(
+        &self,
+        generation: u64,
+        audio_path: String,
+        vocals_path: Option<String>,
+        start_ms: Option<f64>,
+        key_shift: Option<i32>,
+        vocal_volume: Option<f32>,
+    ) -> Result<()> {
+        if self.inner.preview_generation.load(Ordering::SeqCst) != generation {
+            return Ok(());
+        }
         let key = key_shift.unwrap_or(0);
         if !(-6..=6).contains(&key) {
             anyhow::bail!("key_shift must be between -6 and +6 semitones, got {}", key);
         }
         let start_ms = start_ms.unwrap_or(0.0);
-
-        let generation = self.inner.preview_generation.fetch_add(1, Ordering::SeqCst) + 1;
 
         let existing_source = {
             let guard = self.inner.preview_state.lock();
@@ -4949,6 +4974,19 @@ mod tests {
         assert!(engine
             .preview_play("/no/such/file.mp3".to_string(), None, None, None, None)
             .is_err());
+    }
+
+    #[test]
+    fn test_preview_stopped_before_download_finishes() {
+        let engine = AudioEngine::new_offline(44100, None);
+        let generation = engine.reserve_preview();
+        engine.preview_stop();
+        engine
+            .play_reserved_preview(generation, fixture_path(), None, None, None, None)
+            .unwrap();
+        let state = engine.inner.preview_state.lock();
+        assert!(state.current.is_none());
+        assert!(state.stream_path.is_none());
     }
 
     #[test]

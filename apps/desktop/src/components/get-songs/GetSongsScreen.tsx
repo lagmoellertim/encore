@@ -301,16 +301,17 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
     if (song && (song.hasPreview || (song as unknown as { preview?: boolean }).preview)) {
       const sourceId = song.sourceId;
       const resultId = song.versions?.[0]?.resultId ?? song.key;
-      previewTimerRef.current = setTimeout(() => {
+      const timer = setTimeout(() => {
+        previewPlayingRef.current = true;
         storePreviewPlay(sourceId, resultId)
           .then(() => {
-            previewPlayingRef.current = true;
-            setPreviewPlaying(true);
+            if (previewTimerRef.current === timer) setPreviewPlaying(true);
           })
           .catch((err) => {
             console.warn('Failed to play store preview:', err);
           });
       }, 150);
+      previewTimerRef.current = timer;
     }
   }, []);
 
@@ -319,6 +320,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
     return () => {
       if (previewTimerRef.current) {
         clearTimeout(previewTimerRef.current);
+        previewTimerRef.current = null;
       }
       if (previewPlayingRef.current) {
         previewStop().catch(console.warn);
