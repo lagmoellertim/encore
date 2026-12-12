@@ -1,0 +1,35 @@
+name: PR title
+
+# Pull requests are squash-merged with their title as the commit title, and release-please reads
+# those titles for the next version and the changelog, so the title has to be a conventional
+# commit: `fix: …`, `feat(sing): …`, `feat!: …`. Editing the title on GitHub reruns the check.
+# pull_request_target, so it also runs on release-please's own PRs; it checks out no code.
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  conventional:
+    name: Conventional title
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # The types release-please-config.json knows.
+          types: |
+            feat
+            fix
+            perf
+            revert
+            refactor
+            docs
+            test
+            build
+            ci
+            chore
+            style
