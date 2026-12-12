@@ -199,6 +199,7 @@ async function main() {
       'plugins',
       'plugins-ui',
       'get-songs',
+      'search-sources',
       'stems',
       'calibration',
       'vocal-splitting-ui',
