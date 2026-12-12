@@ -66,20 +66,26 @@ pub async fn sing_session_start(
     Ok(timeline)
 }
 
+/// Takes the music and its video to `position_ms`. The audio moves at once and can't fail; only the video can, when
+/// its ffmpeg can't be started again. That is logged, not returned: the scores must still follow the music. Returned,
+/// it stopped Restart song before the scorers were reset, so the music started again with the scores at 0 and the old
+/// scorers' furthest point still where the song was paused, and nothing sung before that point counted (issue #4).
+async fn seek_player(state: &AppState, position_ms: f64) {
+    let player_lock = state.media_player.lock().await;
+    if let Some(player) = player_lock.as_ref() {
+        if let Err(e) = player.seek(position_ms).await {
+            tracing::warn!("The video could not follow the seek to {position_ms:.0} ms: {e:#}");
+        }
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn sing_session_seek(
     state: State<'_, AppState>,
     position_ms: f64,
 ) -> Result<(), AppError> {
-    let player_lock = state.media_player.lock().await;
-    if let Some(player) = player_lock.as_ref() {
-        player
-            .seek(position_ms)
-            .await
-            .map_err(|e| AppError::internal(e.to_string()))?;
-    }
-    drop(player_lock);
+    seek_player(&state, position_ms).await;
 
     let mut session_guard = state.sing_session.lock();
     if let Some(ref mut session) = *session_guard {
@@ -156,14 +162,7 @@ pub async fn sing_session_restart(state: State<'_, AppState>) -> Result<(), AppE
     // The music goes back to the start first, and only then the scores: the mics keep sending while the pause menu is
     // open, stamped with the song's time. Reset first, a hop still stamped where the song was paused moved the new
     // scorers' furthest point there, and nothing sung before it counted.
-    let player_lock = state.media_player.lock().await;
-    if let Some(player) = player_lock.as_ref() {
-        player
-            .seek(0.0)
-            .await
-            .map_err(|e| AppError::internal(e.to_string()))?;
-    }
-    drop(player_lock);
+    seek_player(&state, 0.0).await;
 
     let mut session_guard = state.sing_session.lock();
     if let Some(ref mut session) = *session_guard {
