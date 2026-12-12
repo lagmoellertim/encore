@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
 import { EMOJIS, emojiOf, emojisIn, roundEmojis, searchEmojis, takenEmojis } from './emojis.ts';
+
+/** Runs one check now; the unit runner fails this file when one throws. */
+function test(name: string, run: () => void): void {
+  try {
+    run();
+  } catch (error) {
+    console.error(`failed: ${name}`);
+    throw error;
+  }
+}
 
 test('the list has no emoji twice, and each has words to find it by', () => {
   const seen = new Set<string>();

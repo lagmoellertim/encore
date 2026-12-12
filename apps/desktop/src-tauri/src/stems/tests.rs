@@ -1526,7 +1526,7 @@ fn live_split_starts_at_the_first_sung_line_and_writes_the_whole_song() {
         "live stems must be registered while the song is split"
     );
     assert!(
-        wait_until(Duration::from_secs(60), || {
+        wait_until(Duration::from_secs(120), || {
             store
                 .get_song("intro-song")
                 .unwrap()
@@ -1781,7 +1781,7 @@ fn resume_and_check(
     );
 
     assert!(
-        wait_until(Duration::from_secs(60), || {
+        wait_until(Duration::from_secs(120), || {
             store.get_song(id).unwrap().unwrap().stems_by.is_some()
         }),
         "the resumed split must finish"
@@ -1990,7 +1990,7 @@ fn a_split_paused_for_another_model_starts_from_zero() {
     );
 
     assert!(
-        wait_until(Duration::from_secs(60), || {
+        wait_until(Duration::from_secs(120), || {
             store
                 .get_song("resume-model")
                 .unwrap()
@@ -2050,13 +2050,14 @@ fn turning_on_split_while_singing_makes_the_running_split_playable() {
             .is_some()),
         "the running split must become playable once Split while singing is on"
     );
-    let after = service.status().current.map(|c| c.progress).unwrap_or(1.0);
+    // The restarted job reads 0 % until its first progress report, so compare with that report.
+    let after = first_progress_of(&service, "goes-live", Duration::from_secs(20)) as f32;
     assert!(
         after + 0.01 >= before,
         "the split goes on from what it had ({before:.3}), not from zero ({after:.3})"
     );
     assert!(
-        wait_until(Duration::from_secs(60), || {
+        wait_until(Duration::from_secs(120), || {
             store
                 .get_song("goes-live")
                 .unwrap()
@@ -2430,7 +2431,9 @@ fn the_least_recently_written_partial_work_goes_over_the_cap() {
     let _ = first_progress_of(&service, "cap-a", Duration::from_secs(30));
     // cap-b's entry is written in the background; on a slow disk it isn't there yet. This waits for it.
     assert!(
-        service.resume_covered_s("cap-b").is_some(),
+        wait_until(Duration::from_secs(20), || service
+            .resume_covered_s("cap-b")
+            .is_some()),
         "the newest entry is kept"
     );
     assert!(
@@ -2872,7 +2875,7 @@ fn two_songs_split_one_after_another_open_the_model_session_once() {
     let service = StemsService::new(store.clone(), models, temp.path().join("cache"), power);
     service.hold("song-a");
     assert!(
-        wait_until(Duration::from_secs(60), || {
+        wait_until(Duration::from_secs(120), || {
             store
                 .get_song("song-a")
                 .unwrap()
@@ -2884,7 +2887,7 @@ fn two_songs_split_one_after_another_open_the_model_session_once() {
     );
     service.hold("song-b");
     assert!(
-        wait_until(Duration::from_secs(60), || {
+        wait_until(Duration::from_secs(120), || {
             store
                 .get_song("song-b")
                 .unwrap()

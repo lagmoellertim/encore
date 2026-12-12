@@ -157,7 +157,7 @@ impl Store {
     pub fn event_active(&self) -> Result<Option<EventRecord>, StoreError> {
         self.with_conn(|conn| {
             let sql = format!(
-                "{EVENT_SELECT} WHERE e.ended_at IS NULL ORDER BY e.started_at DESC LIMIT 1;"
+                "{EVENT_SELECT} WHERE e.ended_at IS NULL ORDER BY e.started_at DESC, e.rowid DESC LIMIT 1;"
             );
             Ok(conn.query_row(&sql, [], row_to_event).optional()?)
         })
@@ -166,7 +166,7 @@ impl Store {
     /// Every event, the newest first (the running one included).
     pub fn event_list(&self) -> Result<Vec<EventRecord>, StoreError> {
         self.with_conn(|conn| {
-            let sql = format!("{EVENT_SELECT} ORDER BY e.started_at DESC, e.id ASC;");
+            let sql = format!("{EVENT_SELECT} ORDER BY e.started_at DESC, e.rowid DESC;");
             let mut stmt = conn.prepare(&sql)?;
             let rows = stmt.query_map([], row_to_event)?;
             let mut out = Vec::new();

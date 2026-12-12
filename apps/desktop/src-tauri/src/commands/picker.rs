@@ -179,18 +179,22 @@ pub fn sort_entries(entries: &mut [PickerEntry]) {
 // ---------------------------------------------------------------------------------------------
 
 fn is_hidden(entry: &std::fs::DirEntry) -> bool {
-    if entry.file_name().to_string_lossy().starts_with('.') {
-        return true;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const HIDDEN: u32 = 0x2;
-        const SYSTEM: u32 = 0x4;
-        if let Ok(meta) = entry.metadata() {
-            return meta.file_attributes() & (HIDDEN | SYSTEM) != 0;
-        }
-    }
+    entry.file_name().to_string_lossy().starts_with('.') || has_hidden_attribute(entry)
+}
+
+/// Windows marks hidden and system files with attributes rather than a leading dot.
+#[cfg(windows)]
+fn has_hidden_attribute(entry: &std::fs::DirEntry) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const HIDDEN: u32 = 0x2;
+    const SYSTEM: u32 = 0x4;
+    entry
+        .metadata()
+        .is_ok_and(|meta| meta.file_attributes() & (HIDDEN | SYSTEM) != 0)
+}
+
+#[cfg(not(windows))]
+fn has_hidden_attribute(_entry: &std::fs::DirEntry) -> bool {
     false
 }
 
