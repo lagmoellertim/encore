@@ -1588,6 +1588,48 @@ impl Store {
         })
     }
 
+    /// Every name that has an emoji, with it (names without one aren't listed).
+    pub fn names_emojis(&self) -> Result<Vec<(String, String)>, StoreError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT name, emoji FROM singer_names WHERE emoji IS NOT NULL AND emoji != '';",
+            )?;
+            let rows = stmt.query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?;
+            let mut list = Vec::new();
+            for r in rows {
+                list.push(r?);
+            }
+            Ok(list)
+        })
+    }
+
+    /// Gives a name its emoji, or takes it away (None or empty). A name not on the list yet is added. An emoji is a
+    /// few characters at most (a flag or a family is several code points).
+    pub fn names_set_emoji(&self, name: &str, emoji: Option<&str>) -> Result<(), StoreError> {
+        let name: String = name.trim().chars().take(24).collect();
+        if name.is_empty() {
+            return Ok(());
+        }
+        let emoji: Option<String> = emoji
+            .map(|e| e.trim().chars().take(16).collect::<String>())
+            .filter(|e| !e.is_empty());
+        self.with_conn(move |conn| {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as i64;
+            conn.execute(
+                "INSERT INTO singer_names (name, last_used_at, emoji)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(name) DO UPDATE SET emoji = ?3;",
+                params![name, now, emoji],
+            )?;
+            Ok(())
+        })
+    }
+
     /// Takes a name off the name list. Scores keep the name they were sung under.
     pub fn names_remove(&self, name: &str) -> Result<(), StoreError> {
         let name = name.to_string();
@@ -4469,6 +4511,30 @@ mod tests {
         // Sung again, it is back.
         store.names_add("Ana").unwrap();
         assert_eq!(store.names_list().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn test_names_keep_their_emoji() {
+        let store = Store::open_in_memory().unwrap();
+        store.names_add("Ana").unwrap();
+        store.names_add("Ben").unwrap();
+        assert!(store.names_emojis().unwrap().is_empty());
+
+        // Set, changed, and kept when the name is sung again
+        store.names_set_emoji("Ana", Some("🐸")).unwrap();
+        store.names_set_emoji("ana", Some("🦊")).unwrap();
+        store.names_add("Ana").unwrap();
+        assert_eq!(
+            store.names_emojis().unwrap(),
+            vec![("Ana".to_string(), "🦊".to_string())]
+        );
+
+        // A name not on the list yet is added with it; an empty emoji takes it away
+        store.names_set_emoji("Cleo", Some("🌵")).unwrap();
+        assert!(store.names_list().unwrap().contains(&"Cleo".to_string()));
+        store.names_set_emoji("Ana", Some("  ")).unwrap();
+        store.names_set_emoji("Cleo", None).unwrap();
+        assert!(store.names_emojis().unwrap().is_empty());
     }
 
     #[test]

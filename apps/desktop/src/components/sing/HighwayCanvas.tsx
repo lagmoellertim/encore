@@ -115,6 +115,35 @@ function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
 }
 
 /** A singer's pitch: a round dot in the mic's colour with an ink ring; an ivory halo while on the note. */
+const EMOJI_FONT = "'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif";
+// Colour emoji glyphs are slow to draw: each emoji is drawn once per size into a small canvas, then copied every frame.
+const emojiImages = new Map<string, HTMLCanvasElement>();
+function emojiImage(emoji: string, px: number): HTMLCanvasElement {
+  const key = `${emoji}|${px}`;
+  let img = emojiImages.get(key);
+  if (!img) {
+    const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+    const size = Math.ceil(px * 1.4);
+    img = document.createElement('canvas');
+    img.width = Math.ceil(size * dpr);
+    img.height = Math.ceil(size * dpr);
+    const c = img.getContext('2d')!;
+    c.scale(dpr, dpr);
+    c.font = `${px}px ${EMOJI_FONT}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(emoji, size / 2, size / 2 + px * 0.06);
+    emojiImages.set(key, img);
+  }
+  return img;
+}
+/** The emoji centred on (cx, y), about `px` tall. */
+function drawEmoji(ctx: CanvasRenderingContext2D, emoji: string, cx: number, y: number, px: number) {
+  const img = emojiImage(emoji, Math.round(px));
+  const size = Math.ceil(Math.round(px) * 1.4);
+  ctx.drawImage(img, cx - size / 2, y - size / 2, size, size);
+}
+
 function drawPointer(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -122,7 +151,8 @@ function drawPointer(
   R: number,
   color: string,
   lit: boolean,
-  idle: boolean
+  idle: boolean,
+  emoji?: string
 ) {
   ctx.save();
   if (lit) {
@@ -142,6 +172,13 @@ function drawPointer(
   ctx.lineWidth = 4;
   ctx.strokeStyle = INK;
   ctx.stroke();
+  if (emoji) {
+    // The singer's emoji, so shades of one colour tell apart; faded with the circle while the mic is quiet.
+    ctx.save();
+    if (idle) ctx.globalAlpha *= 0.55;
+    drawEmoji(ctx, emoji, cx, y, R * 1.25);
+    ctx.restore();
+  }
   if (lit) {
     ctx.beginPath();
     ctx.arc(cx, y, R + 2, 0, Math.PI * 2);
@@ -240,11 +277,15 @@ function drawLaneBadge(ctx: CanvasRenderingContext2D, lane: LaneLayout, isByMic:
       ctx.fillStyle = resolveColor(m.color);
       ctx.fill();
 
-      // Mic number inside chip
-      ctx.font = `800 ${chipFontSize}px ${DISPLAY}`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = INK;
-      ctx.fillText(String(m.micNumber), cx, centerY + 0.5);
+      // The singer's emoji inside the chip, else the mic number
+      if (m.emoji) {
+        drawEmoji(ctx, m.emoji, cx, centerY, chipR * 1.3);
+      } else {
+        ctx.font = `800 ${chipFontSize}px ${DISPLAY}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = INK;
+        ctx.fillText(String(m.micNumber), cx, centerY + 0.5);
+      }
 
       curX += chipR * 2 + 4;
     }
@@ -586,7 +627,7 @@ export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0,
               }
             }
 
-            drawPointer(ctx, lane.nowX + xOff, py, R, color, isHit, !isVoicing);
+            drawPointer(ctx, lane.nowX + xOff, py, R, color, isHit, !isVoicing, m.emoji);
           });
         }
 

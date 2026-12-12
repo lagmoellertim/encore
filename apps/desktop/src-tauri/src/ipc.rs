@@ -69,6 +69,8 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::get_ready::names_list,
             commands::get_ready::names_add,
             commands::get_ready::names_remove,
+            commands::get_ready::names_emojis,
+            commands::get_ready::names_set_emoji,
             commands::events::event_start,
             commands::events::event_active,
             commands::events::event_list,

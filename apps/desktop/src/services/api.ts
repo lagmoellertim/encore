@@ -1227,6 +1227,22 @@ export async function namesRemove(name: string): Promise<void> {
   }
 }
 
+/** Every name that has an emoji, with it. */
+export async function namesEmojis(): Promise<Record<string, string>> {
+  if (!isTauri()) return {};
+  const map = await unwrap(commands.namesEmojis());
+  const out: Record<string, string> = {};
+  for (const [name, emoji] of Object.entries(map)) if (emoji) out[name] = emoji;
+  return out;
+}
+
+/** Gives a name its emoji, or takes it away (null). */
+export async function namesSetEmoji(name: string, emoji: string | null): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.namesSetEmoji(name, emoji));
+  }
+}
+
 export async function namesImport(names: string[]): Promise<void> {
   if (isTauri()) {
     await unwrap(commands.namesImport(names));

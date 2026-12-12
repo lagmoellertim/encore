@@ -78,6 +78,33 @@ pub fn names_add(state: State<'_, AppState>, name: String) -> Result<(), AppErro
         .map_err(|e| AppError::internal(e.to_string()))
 }
 
+/// Every name that has an emoji, with it: the emoji shows in the player's mic circle.
+#[tauri::command]
+#[specta::specta]
+pub fn names_emojis(
+    state: State<'_, AppState>,
+) -> Result<std::collections::HashMap<String, String>, AppError> {
+    state
+        .store
+        .names_emojis()
+        .map(|list| list.into_iter().collect())
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
+/// Gives a name its emoji, or takes it away (None).
+#[tauri::command]
+#[specta::specta]
+pub fn names_set_emoji(
+    state: State<'_, AppState>,
+    name: String,
+    emoji: Option<String>,
+) -> Result<(), AppError> {
+    state
+        .store
+        .names_set_emoji(&name, emoji.as_deref())
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
 /// Takes a name off the name list (the name picker's Delete name).
 #[tauri::command]
 #[specta::specta]

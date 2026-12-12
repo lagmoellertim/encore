@@ -7,6 +7,8 @@ export interface LayoutSinger {
   partIndex: number;
   name: string;
   color?: MicColor | (string & {});
+  /** The singer's emoji: drawn in their colour circle (pointer, lane badge, score bar) instead of the mic number. */
+  emoji?: string;
 }
 
 export interface LayoutPart {

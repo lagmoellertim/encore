@@ -59,7 +59,9 @@ export function ScoreBar({
                 } as CSSProperties
               }
             >
-              <span className="encs-chip">{mic}</span>
+              <span className="encs-chip">
+                {card.singer.emoji ? <span className="encs-chip-emoji">{card.singer.emoji}</span> : mic}
+              </span>
               <span className="encs-card-text">
                 {/* A line rating pops in next to the name for a moment, in the mic's colour; the name stays */}
                 <span className="encs-card-line">

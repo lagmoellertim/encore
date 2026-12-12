@@ -79,6 +79,8 @@ export interface ResultsViewProps {
   event?: { name: string } | null;
   /** A name was taken off the name list (Delete name in the name picker). */
   onNameDeleted?: (name: string) => void;
+  /** Each name's emoji, shown in the singer's mic circle. */
+  emojis?: Record<string, string>;
 }
 
 /** Competition ranking within each part: equal scores share a rank, so 1, 1, 3. Unscored slots get none. */

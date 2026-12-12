@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNameEmojis } from '../../services/nameEmojis';
 import { useShell } from '../../shell/ShellContext';
 import { useSettings } from '../../hooks/useSettings';
 import {
@@ -28,6 +29,7 @@ export function ResultsScreen({ resultId, data }: { resultId: string; data: Resu
   const { settings } = useSettings();
   const [session, setSession] = useState<SingSessionResult | null>(null);
   const [players, setPlayers] = useState<string[]>([]);
+  const nameEmojis = useNameEmojis();
   const [detail, setDetail] = useState<SongDetail | null>(null);
   // The event running now: the round counts for it (a made-up debug round doesn't).
   const [eventName, setEventName] = useState<string | null>(null);
@@ -133,6 +135,7 @@ export function ResultsScreen({ resultId, data }: { resultId: string; data: Resu
             // A name given now counts the round for that singer in its event.
             if (!data.debug) eventNameSinger(resultId, mic, name).catch(console.warn);
           },
+          emojis: nameEmojis,
           onNameDeleted: (name) => {
             setPlayers((list) => list.filter((n) => n !== name));
             namesRemove(name).catch(console.warn);

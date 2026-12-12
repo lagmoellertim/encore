@@ -290,9 +290,12 @@ export function MicTag({
   label,
   size,
   className,
+  emoji,
 }: {
   mic: MicNumber;
   color?: MicColor;
+  /** The singer's emoji: shown in the dot instead of the mic (and in the number's place). */
+  emoji?: string;
   /** label: icon and "Mic n"; number: the round dot with the number (Settings); dot: the round dot with a mic. */
   variant?: 'label' | 'number' | 'dot';
   status?: 'connected' | 'missing' | 'needs_identifying';
@@ -316,7 +319,13 @@ export function MicTag({
         role="img"
         aria-label={label ?? `${micColorName(color)} mic`}
       >
-        <Icon name="mic" size={Math.round(px * 0.5)} strokeWidth={2.4} />
+        {emoji ? (
+          <span className="enck-micnum-emoji" style={{ fontSize: Math.round(px * 0.56) }} aria-hidden="true">
+            {emoji}
+          </span>
+        ) : (
+          <Icon name="mic" size={Math.round(px * 0.5)} strokeWidth={2.4} />
+        )}
       </span>
     );
   }
@@ -338,7 +347,7 @@ export function MicTag({
           } as CSSProperties
         }
       >
-        {mic}
+        {emoji ? <span className="enck-micnum-emoji">{emoji}</span> : mic}
       </span>
     );
   }

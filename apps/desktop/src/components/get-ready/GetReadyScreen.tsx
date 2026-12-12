@@ -21,6 +21,7 @@ import {
 } from '../../services/api';
 import { events, type GetReadyPart, type GetReadySlot, type Mic, type SongStemsState } from '../../ipc/bindings';
 import { useSettings } from '../../hooks/useSettings';
+import { setNameEmoji, useNameEmojis } from '../../services/nameEmojis';
 import { createSource } from '../../lib/source';
 import { getPartLabel } from './partLabel';
 import { useGetReadyPreview } from './useGetReadyPreview';
@@ -72,6 +73,7 @@ export function GetReadyScreen({ songId, summary: propSummary, song: propSong, f
   const [localLevels, setLocalLevels] = useState<Record<number, number>>({});
 
   const [names, setNames] = useState<string[]>([]);
+  const nameEmojis = useNameEmojis();
 
   const mics = configuredMics.length > 0 ? configuredMics : localMics;
   const levels = Object.keys(contextMicLevels).length > 0 ? contextMicLevels : localLevels;
@@ -718,6 +720,8 @@ export function GetReadyScreen({ songId, summary: propSummary, song: propSong, f
       onAddMic={handleAddMic}
       onNameUsed={handleNameUsed}
       onNameDeleted={handleNameDeleted}
+      emojis={nameEmojis}
+      onEmojiPick={(name, emoji) => void setNameEmoji(name, emoji)}
       onNotify={addToast}
       frame={frame}
       active={active}

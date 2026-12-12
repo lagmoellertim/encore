@@ -117,11 +117,20 @@ export interface NamePickerProps {
   continued?: boolean;
   /** When given, a third action, Change mic, hands this singer another mic (Get Ready). */
   onChangeMic?: () => void;
+  /** The current singer's emoji, shown in the mic's circle. */
+  emoji?: string;
+  /** When given (a named singer is on the mic), an Emoji action picks theirs (Get Ready). */
+  onEmoji?: () => void;
 }
 
-type Item = { kind: 'name'; name: string } | { kind: 'guest' } | { kind: 'type' } | { kind: 'mic' };
-type ActionKind = 'type' | 'guest' | 'mic';
-const ACTION_LABEL: Record<ActionKind, string> = { type: 'New name', guest: 'Guest', mic: 'Change mic' };
+type Item = { kind: 'name'; name: string } | { kind: 'guest' } | { kind: 'type' } | { kind: 'mic' } | { kind: 'emoji' };
+type ActionKind = 'type' | 'guest' | 'emoji' | 'mic';
+const ACTION_LABEL: Record<ActionKind, string> = {
+  type: 'New name',
+  guest: 'Guest',
+  emoji: 'Emoji',
+  mic: 'Change mic',
+};
 
 const PICK_COLS = 3;
 
@@ -150,12 +159,19 @@ export function NamePicker({
   onClose,
   continued,
   onChangeMic,
+  emoji,
+  onEmoji,
 }: NamePickerProps) {
   const { glyphDevice } = useInputDevice();
   const [typing, setTyping] = useState(startTyping);
   const [text, setText] = useState('');
-  // In the order namesGrid.ts counts them: the actions (New name, Guest, Change mic), then the names.
-  const actions: ActionKind[] = onChangeMic ? ['type', 'guest', 'mic'] : ['type', 'guest'];
+  // In the order namesGrid.ts counts them: the actions (New name, Guest, Emoji, Change mic), then the names.
+  const actions: ActionKind[] = [
+    'type',
+    'guest',
+    ...(onEmoji ? (['emoji'] as const) : []),
+    ...(onChangeMic ? (['mic'] as const) : []),
+  ];
   const items: Item[] = [
     ...actions.map((kind) => ({ kind })),
     ...names.map((name) => ({ kind: 'name' as const, name })),
@@ -171,6 +187,7 @@ export function NamePicker({
     if (item.kind === 'name') onPick(item.name);
     else if (item.kind === 'guest') onPick(null);
     else if (item.kind === 'mic') onChangeMic?.();
+    else if (item.kind === 'emoji') onEmoji?.();
     else setTyping(true);
   };
   // The list gets shorter by one; focus stays on the same place (the next name, or New name when none are left).
@@ -225,7 +242,7 @@ export function NamePicker({
     >
       <div className="enck-names" style={{ '--mic': micColor(color) } as CSSProperties}>
         <h2>
-          {mic ? <MicTag mic={mic} color={color} variant="dot" size={48} /> : null}
+          {mic ? <MicTag mic={mic} color={color} variant="dot" size={48} emoji={emoji} /> : null}
           {!mic ? 'New player' : typing ? 'Type a name' : `Who sings on ${theMic(color)}?`}
         </h2>
         {typing ? (
@@ -289,7 +306,15 @@ export function NamePicker({
                   onPointerEnter={() => setAt(i)}
                   onClick={() => choose(items[i])}
                 >
-                  {kind === 'type' ? <Plus /> : kind === 'mic' ? <Icon name="mic" size={20} strokeWidth={2.4} /> : null}
+                  {kind === 'type' ? (
+                    <Plus />
+                  ) : kind === 'mic' ? (
+                    <Icon name="mic" size={20} strokeWidth={2.4} />
+                  ) : kind === 'emoji' ? (
+                    <span className="enck-names-emoji" aria-hidden="true">
+                      {emoji ?? '🙂'}
+                    </span>
+                  ) : null}
                   <span className="enck-names-label">{ACTION_LABEL[kind]}</span>
                 </button>
               ))}

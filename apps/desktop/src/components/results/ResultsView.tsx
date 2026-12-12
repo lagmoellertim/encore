@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { roundEmojis } from '../../lib/emojis';
 import { useAction } from '../../input';
 import {
   Button,
@@ -175,7 +176,10 @@ function SingerRow({
   onName,
   withLine,
   compact,
+  emoji,
 }: {
+  /** The singer's emoji, in their mic's circle. */
+  emoji?: string;
   row: Row;
   /** The row's place in its part (CSS order): the rows stay in mic order in the DOM. */
   place: number;
@@ -212,7 +216,7 @@ function SingerRow({
   const content = (
     <>
       <span className="encr-rank">{row.scored ? rank : '–'}</span>
-      <MicTag mic={slot.mic_number} color={slot.color} variant="dot" size={compact ? 34 : 48} />
+      <MicTag mic={slot.mic_number} color={slot.color} variant="dot" size={compact ? 34 : 48} emoji={emoji} />
       <div className="encr-who">
         <div className="encr-name-line">
           <span className="encr-name">{row.name}</span>
@@ -292,6 +296,17 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
   const [givenNames, setGivenNames] = useState<number[]>([]);
   const [picker, setPicker] = useState<number | null>(null);
   const rows = useMemo(() => rowsOf(slots, named), [slots, named]);
+  // One emoji per round, as while singing (lib/emojis.ts); a guest's colour name has none.
+  const emojis = useMemo(
+    () =>
+      roundEmojis(
+        [...rows]
+          .sort((a, b) => a.slot.mic_number - b.slot.mic_number)
+          .map((r) => ({ mic: r.slot.mic_number, name: r.anonymous ? null : r.name })),
+        props.emojis ?? {}
+      ),
+    [rows, props.emojis]
+  );
   const partCount = Math.max(1, song.part_names.length);
   const parts = useMemo(
     () => Array.from({ length: partCount }, (_, p) => ranked(rows.filter((r) => r.slot.part_index === p))),
@@ -527,6 +542,7 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
                         rowRef={slideRef(row.slot.mic_number)}
                         withLine={partCount === 1}
                         compact={list.length > CROWDED}
+                        emoji={emojis[row.slot.mic_number]}
                         focused={current === row.slot.mic_number}
                         onName={() => {
                           setFocus(row.slot.mic_number);

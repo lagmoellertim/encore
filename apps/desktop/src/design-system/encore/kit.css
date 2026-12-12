@@ -558,6 +558,17 @@
   font-weight: 800;
   letter-spacing: -0.02em;
 }
+/* An emoji in the circle: its own colours, a touch of shadow so it stands off light mic colours. */
+.enck-micnum-emoji {
+  font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+  filter: drop-shadow(0 1px 1px rgba(20, 17, 15, 0.35));
+}
+.enck-micnum.is-missing .enck-micnum-emoji {
+  opacity: 0.5;
+}
 .enck-micnum.is-missing {
   background: transparent;
   border: 2px dashed var(--enc-line);
@@ -917,6 +928,12 @@
 .enck-names-list .enck-names-delete {
   right: 8px;
 }
+.enck-names-emoji {
+  font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1;
+}
 /* New name reads as an action, not a saved name: no tile, a dashed outline and a plus */
 .enck-names-actions .enck-names-item {
   justify-content: center;
@@ -934,6 +951,54 @@
   border-color: var(--enc-ivory);
   color: var(--enc-ink);
 }
+/* A player's emoji: eight to a row in 64 px tiles, scrolling past five rows like the names. The singer's emoji now has a
+   ring in the mic's colour; one another singer in the round has is faded and can't be picked. */
+.enck-names.enck-emojis {
+  gap: 20px;
+}
+.enck-emojis .enck-names-list.enck-emojis-grid {
+  grid-template-columns: repeat(8, 1fr);
+  max-height: calc(5 * 64px + 4 * 10px);
+}
+.enck-emoji {
+  height: 64px;
+  border-radius: var(--enc-r-l);
+  background: var(--enc-raised);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
+  font-size: 34px;
+  line-height: 1;
+  transition: background-color 0.12s ease;
+}
+.enck-emoji.is-current {
+  box-shadow: inset 0 0 0 3px var(--mic);
+}
+.enck-emoji.is-focus {
+  background: var(--enc-ivory);
+}
+.enck-emoji.is-taken {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+.enck-emoji.is-taken.is-focus {
+  opacity: 0.55;
+}
+.enck-emojis-note,
+.enck-emojis-empty {
+  margin: 0;
+  font-size: 18px;
+  color: var(--enc-text-2);
+}
+.enck-emojis-note {
+  margin-top: -8px;
+}
+.enck-emojis-empty {
+  padding: 24px 0;
+  text-align: center;
+}
+
 /* Which mic: a mic's colour name with a note under it (Now, Swap with Ben); a mic hearing a voice gets a ring in its
    colour; the singer's own mic is dimmed and can't be picked. */
 .enck-micpick-tip {

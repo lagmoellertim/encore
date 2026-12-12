@@ -25,6 +25,7 @@ import {
   theMic,
   MicPicker,
   NamePicker,
+  EmojiPicker,
   cx,
   InSlots,
   type ScreenSlots,
@@ -37,6 +38,7 @@ import {
 } from '../../design-system/encore';
 import { createPortal } from 'react-dom';
 import { withChangedMic } from './slotMics';
+import { emojiOf, roundEmojis, takenEmojis } from '../../lib/emojis';
 import './get-ready.css';
 
 /*
@@ -124,6 +126,10 @@ export interface GetReadyViewProps
   onSingersChange: (pct: number) => void;
   /** Called when the player chooses "Split vocals" on a not-queued song. */
   onSplitVocals?: () => void;
+  /** Each name's emoji, shown in their mic's circle. */
+  emojis?: Record<string, string>;
+  /** Gives a name its emoji (null takes it away). */
+  onEmojiPick?: (name: string, emoji: string | null) => void;
 }
 
 /** Imperative handle the container uses for its test and capture helpers. */
@@ -432,7 +438,23 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   // The mic whose singer is being handed another mic (Change mic), and whether it opened from the name picker.
   const [changingMic, setChangingMic] = useState<number | null>(null);
   const [changeContinued, setChangeContinued] = useState(false);
-  const overlayOpen = naming !== null || pickingMic !== null || changingMic !== null;
+  // The mic whose singer picks their emoji, and whether it opened from the name picker (Emoji, or right after New name).
+  const [emojiFor, setEmojiFor] = useState<number | null>(null);
+  const [emojiContinued, setEmojiContinued] = useState(false);
+  const overlayOpen =
+    naming !== null ||
+    pickingMic !== null ||
+    changingMic !== null ||
+    (emojiFor !== null && !!slots.find((s) => s.mic_number === emojiFor)?.singer);
+  const emojis = props.emojis ?? {};
+  const roundSingers = slots.map((s) => ({ mic: s.mic_number, name: s.singer }));
+  // Each mic's emoji in this round: one emoji per round, the first singer who has it keeps it (lib/emojis.ts).
+  const slotEmojis = roundEmojis(roundSingers, emojis);
+  const openEmoji = (mic: number, continued: boolean) => {
+    setNaming(null);
+    setEmojiContinued(continued);
+    setEmojiFor(mic);
+  };
   const allNames = useMemo(() => [...names, ...extraNames.filter((n) => !names.includes(n))], [names, extraNames]);
 
   const freeMics = mics.filter(
@@ -825,6 +847,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
     addMic: (_mic: number, part: number) => addSinger(part),
     closeOverlays: () => {
       setNaming(null);
+      setEmojiFor(null);
       setChangingMic(null);
       setPickingMic(null);
     },
@@ -997,6 +1020,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
             mic={slot.mic_number}
             color={mic?.color}
             variant="dot"
+            emoji={ghost ? emojiOf(emojis, slot.singer) : slotEmojis[slot.mic_number]}
             status={missing ? 'missing' : identify ? 'needs_identifying' : 'connected'}
           />
         </button>
@@ -1298,56 +1322,76 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
           return { number: m.number, color: m.color, ...(on ? { holder: on.singer } : {}) };
         })
     : [];
-  const picker =
-    pickingMic !== null ? (
-      <MicPicker
-        mics={freeMics.map((m) => ({ number: m.number, color: m.color }))}
-        voiced={props.voiced}
-        onPick={(mic) => addOnMic(pickingMic, mic)}
-        onClose={() => setPickingMic(null)}
-      />
-    ) : changingSlot ? (
-      <MicPicker
-        title={changingSlot.singer ? `Which mic for ${changingSlot.singer}?` : 'Which mic for the guest?'}
-        mics={changeChoices}
-        current={changingSlot.mic_number}
-        voiced={props.voiced}
-        onPick={(mic) => changeMic(changingSlot.mic_number, mic)}
-        onClose={() => setChangingMic(null)}
-        continued={changeContinued}
-      />
-    ) : namingSlot ? (
-      <NamePicker
-        mic={namingSlot.mic_number}
-        color={mics.find((m) => m.number === namingSlot.mic_number)?.color}
-        names={allNames}
-        current={namingSlot.singer}
-        takenBy={takenBy}
-        onPick={(name) => {
-          props.onSlotsCommit(
-            slots.map((s) =>
-              s.mic_number === namingSlot.mic_number
-                ? { ...s, singer: name }
-                : name && s.singer === name
-                  ? { ...s, singer: null }
-                  : s
-            )
-          );
-          if (name) {
-            if (!allNames.includes(name)) setExtraNames((n) => [name, ...n]);
-            props.onNameUsed(name);
-          }
-          setNaming(null);
-        }}
-        onDeleteName={(name) => {
-          setExtraNames((n) => n.filter((x) => x !== name));
-          props.onNameDeleted(name);
-        }}
-        onClose={() => setNaming(null)}
-        continued={namingContinued}
-        onChangeMic={() => openChangeMic(namingSlot.mic_number, true)}
-      />
-    ) : null;
+  const emojiSlot = emojiFor !== null ? slots.find((s) => s.mic_number === emojiFor) : undefined;
+  const picker = emojiSlot?.singer ? (
+    <EmojiPicker
+      name={emojiSlot.singer}
+      mic={emojiSlot.mic_number}
+      color={mics.find((m) => m.number === emojiSlot.mic_number)?.color}
+      current={emojiOf(emojis, emojiSlot.singer)}
+      taken={takenEmojis(roundSingers, emojis, emojiSlot.singer)}
+      onPick={(emoji) => {
+        props.onEmojiPick?.(emojiSlot.singer!, emoji);
+        setEmojiFor(null);
+      }}
+      onClose={() => setEmojiFor(null)}
+      continued={emojiContinued}
+    />
+  ) : pickingMic !== null ? (
+    <MicPicker
+      mics={freeMics.map((m) => ({ number: m.number, color: m.color }))}
+      voiced={props.voiced}
+      onPick={(mic) => addOnMic(pickingMic, mic)}
+      onClose={() => setPickingMic(null)}
+    />
+  ) : changingSlot ? (
+    <MicPicker
+      title={changingSlot.singer ? `Which mic for ${changingSlot.singer}?` : 'Which mic for the guest?'}
+      mics={changeChoices}
+      current={changingSlot.mic_number}
+      voiced={props.voiced}
+      onPick={(mic) => changeMic(changingSlot.mic_number, mic)}
+      onClose={() => setChangingMic(null)}
+      continued={changeContinued}
+    />
+  ) : namingSlot ? (
+    <NamePicker
+      mic={namingSlot.mic_number}
+      color={mics.find((m) => m.number === namingSlot.mic_number)?.color}
+      names={allNames}
+      current={namingSlot.singer}
+      takenBy={takenBy}
+      onPick={(name) => {
+        props.onSlotsCommit(
+          slots.map((s) =>
+            s.mic_number === namingSlot.mic_number
+              ? { ...s, singer: name }
+              : name && s.singer === name
+                ? { ...s, singer: null }
+                : s
+          )
+        );
+        if (name) {
+          if (!allNames.includes(name)) setExtraNames((n) => [name, ...n]);
+          props.onNameUsed(name);
+        }
+        setNaming(null);
+        // A new player picks their emoji next (Back skips it).
+        if (name && props.onEmojiPick && !allNames.includes(name) && !emojiOf(emojis, name)) {
+          openEmoji(namingSlot.mic_number, true);
+        }
+      }}
+      onDeleteName={(name) => {
+        setExtraNames((n) => n.filter((x) => x !== name));
+        props.onNameDeleted(name);
+      }}
+      onClose={() => setNaming(null)}
+      continued={namingContinued}
+      onChangeMic={() => openChangeMic(namingSlot.mic_number, true)}
+      emoji={slotEmojis[namingSlot.mic_number]}
+      onEmoji={namingSlot.singer && props.onEmojiPick ? () => openEmoji(namingSlot.mic_number, true) : undefined}
+    />
+  ) : null;
 
   if (props.frame) {
     const stage = props.frame.top.closest<HTMLElement>('.enc');

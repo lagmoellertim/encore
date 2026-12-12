@@ -74,6 +74,10 @@ export const commands = {
 	namesAdd: (name: string) => typedError<null, AppError>(__TAURI_INVOKE("names_add", { name })),
 	/**  Takes a name off the name list (the name picker's Delete name). */
 	namesRemove: (name: string) => typedError<null, AppError>(__TAURI_INVOKE("names_remove", { name })),
+	/**  Every name that has an emoji, with it: the emoji shows in the player's mic circle. */
+	namesEmojis: () => typedError<{ [key in string]: string }, AppError>(__TAURI_INVOKE("names_emojis")),
+	/**  Gives a name its emoji, or takes it away (None). */
+	namesSetEmoji: (name: string, emoji: string | null) => typedError<null, AppError>(__TAURI_INVOKE("names_set_emoji", { name, emoji })),
 	/**  Starts an event; refused while another runs or without a name. */
 	eventStart: (name: string) => typedError<EventRecord, AppError>(__TAURI_INVOKE("event_start", { name })),
 	/**  The event running now, if any. */

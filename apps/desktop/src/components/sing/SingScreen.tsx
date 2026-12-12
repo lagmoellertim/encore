@@ -3,6 +3,8 @@ import type { SingSetup } from '../../shell/types';
 import { useSettings } from '../../hooks/useSettings';
 import { setMediaVocalVolume } from '../../services/api';
 import { useSingSession } from './useSingSession';
+import { useNameEmojis } from '../../services/nameEmojis';
+import { roundEmojis } from '../../lib/emojis';
 import type { LayoutPart, LayoutSinger } from './singLayout';
 import { SingView } from './SingView';
 
@@ -20,9 +22,15 @@ export function SingScreen({ setup }: SingScreenProps) {
 
   const session = useSingSession(setup);
 
+  const nameEmojis = useNameEmojis();
   const layoutSingers: LayoutSinger[] = useMemo(() => {
     const numSongParts = setup.song.parts?.length || 1;
     if (setup.slots) {
+      // Each singer's emoji: one per round, the first singer who has it keeps it (lib/emojis.ts).
+      const emojis = roundEmojis(
+        setup.slots.map((s) => ({ mic: s.mic_number, name: s.singer.type === 'named' ? s.singer.name : null })),
+        nameEmojis
+      );
       return setup.slots.map((s) => {
         const matchingSinger = setup.singers?.find((si) => {
           const micNum = si.mic?.id?.match(/\d+/) ? parseInt(si.mic.id.match(/\d+/)![0], 10) : undefined;
@@ -36,6 +44,7 @@ export function SingScreen({ setup }: SingScreenProps) {
           partIndex,
           name,
           color,
+          emoji: emojis[s.mic_number],
         };
       });
     }
@@ -50,7 +59,7 @@ export function SingScreen({ setup }: SingScreenProps) {
         color: s.player?.color || s.mic?.color || 'cyan',
       };
     });
-  }, [setup.slots, setup.singers, setup.song.parts]);
+  }, [setup.slots, setup.singers, setup.song.parts, nameEmojis]);
 
   const layoutParts: LayoutPart[] = useMemo(() => {
     if (setup.song.parts && setup.song.parts.length > 0) {
