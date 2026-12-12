@@ -14,6 +14,7 @@
 import { execSync, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { ensureOnnxRuntime } from './onnxruntime.ts';
 import { pruneTarget } from './prune-target.ts';
 
 function releaseBinaryPath(): string {
@@ -137,6 +138,8 @@ async function main() {
 
   // Keeps the build folders from growing without bound across builds (see scripts/prune-target.ts).
   pruneTarget();
+  // Encore's ONNX Runtime, which every Rust build links (scripts/onnxruntime.ts).
+  await ensureOnnxRuntime();
 
   console.log('===> [1/4] Running Rust Workspace Tests...');
   execSync('cargo test --workspace', { stdio: 'inherit', env });

@@ -1,0 +1,5 @@
+# Encore links its own build of ONNX Runtime, unpacked here by scripts/onnxruntime.ts
+# (`just onnxruntime`; `just` recipes, `just verify` and the dev harness run it). CI sets
+# ORT_LIB_PATH itself for other targets, which wins over this.
+[env]
+ORT_LIB_PATH = { value = "target/onnxruntime/host", relative = true }

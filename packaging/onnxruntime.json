@@ -1,0 +1,12 @@
+{
+  "repository": "lagmoellertim/encore-onnxruntime",
+  "release": "v1.31.0-encore.1",
+  "sha256": {
+    "aarch64-apple-darwin": "34233be2f537e88cfb79bb4922757f36d56ec44e6097c38069e6a7e5a3ad4906",
+    "x86_64-apple-darwin": "0aea978eb6871462ae97718f7cd90254fc821f370cd35d8db9fcd341a6383ee9",
+    "aarch64-pc-windows-msvc": "78da87821f6b54c1c9c97c31da758381ec77fb6e7686ee548459694ae0f03014",
+    "x86_64-pc-windows-msvc": "865f5c3cdda0c4f4aa32f3058d7e5d6af1d5db495481f5bcd1615fc25edc88fe",
+    "aarch64-unknown-linux-gnu": "023245e64baa8db7c154f727cd28ce5a7b80e62ff4f203c34968e01d00353853",
+    "x86_64-unknown-linux-gnu": "0d4b996bef7d8b0ce6ac4f440d1d2c361ac14dbec9b88c95544078b5569a2371"
+  }
+}

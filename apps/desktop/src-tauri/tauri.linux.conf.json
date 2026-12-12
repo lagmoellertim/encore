@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "linux": {
+      "deb": {
+        "files": { "/usr/lib/encore/libwebgpu_dawn.so": "../../../target/onnxruntime/host/libwebgpu_dawn.so" }
+      },
+      "rpm": {
+        "files": { "/usr/lib/encore/libwebgpu_dawn.so": "../../../target/onnxruntime/host/libwebgpu_dawn.so" }
+      }
+    }
+  }
+}

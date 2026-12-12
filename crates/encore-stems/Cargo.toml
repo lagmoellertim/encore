@@ -12,7 +12,9 @@ default = []
 fake-model = []
 
 [dependencies]
-ort = { version = "=2.0.0-rc.15", default-features = true }
+# Encore's own ONNX Runtime build, with WebGPU (Dawn) on every target: ORT_LIB_PATH (.cargo/config.toml,
+# scripts/onnxruntime.ts), so no download features. build.rs links Dawn.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "tracing", "api-31", "webgpu"] }
 symphonia = { version = "0.5.4", features = ["mp3", "wav", "ogg", "flac", "pcm", "isomp4", "aac"] }
 vorbis_rs = "0.5.6"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
@@ -27,12 +29,7 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-ort = { version = "=2.0.0-rc.15", default-features = true, features = ["coreml", "webgpu"] }
-
-# WebGPU (Dawn) only where ort has a prebuilt ONNX Runtime with it: not on Linux ARM or Windows ARM,
-# which split on the processor. Keep in step with the `webgpu` cfg in build.rs.
-[target.'cfg(all(any(target_os = "windows", target_os = "linux"), target_arch = "x86_64"))'.dependencies]
-ort = { version = "=2.0.0-rc.15", default-features = true, features = ["webgpu"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["coreml"] }
 
 [dev-dependencies]
 encore-audio = { path = "../encore-audio" }

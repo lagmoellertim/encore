@@ -22,8 +22,13 @@ install:
 
 # Build the frontend and run the app (debug build)
 [group('run')]
-run: build-frontend
+run: onnxruntime build-frontend
     cargo run --bin encore
+
+# Download and unpack Encore's ONNX Runtime for this computer (or `just onnxruntime --target <triple>`)
+[group('run')]
+onnxruntime *args:
+    node scripts/onnxruntime.ts {{ args }}
 
 # Run a Tauri CLI command (e.g. `just tauri info`)
 [group('run')]
@@ -70,7 +75,7 @@ lint-fix:
 
 # Lint the Rust code with Clippy, warnings as errors
 [group('check')]
-clippy:
+clippy: onnxruntime
     cargo clippy --workspace --all-targets -- -D warnings
 
 # Type-check the frontend and the Node scripts
@@ -86,7 +91,7 @@ check-view-purity:
 
 # Check the release build strips every debug command and tool
 [group('check')]
-check-release:
+check-release: onnxruntime
     node scripts/check-release.ts
 
 # ==============================================================================
@@ -99,7 +104,7 @@ test: test-rust test-frontend
 
 # Run the Rust tests, or one crate's (e.g. `just test-rust encore-core`)
 [group('test')]
-test-rust crate="":
+test-rust crate="": onnxruntime
     cargo test {{ if crate == "" { "--workspace" } else { "-p " + crate } }}
 
 # Run the frontend unit tests (`*.test.ts` under apps/desktop/src)
@@ -134,33 +139,33 @@ build-frontend:
 
 # Build the production frontend and the release binary
 [group('build')]
-build: build-frontend
+build: onnxruntime build-frontend
     cargo build --release
 
 # Build installers (e.g. `just bundle`, `just bundle -b dmg`, `just bundle -t universal-apple-darwin`)
 [group('build')]
-bundle *args:
+bundle *args: onnxruntime
     pnpm --filter encore-desktop exec tauri build {{ args }}
 
 # Build the macOS app and pack it into the branded DMG at target/Encore.dmg (needs `pip install dmgbuild`)
 [group('build')]
-dmg:
+dmg: onnxruntime
     pnpm --filter encore-desktop exec tauri build --bundles app
     packaging/macos/make-dmg.sh target/release/bundle/macos/Encore.app target/Encore.dmg
 
 # Build the Flatpak bundle (Linux)
 [group('build')]
-flatpak:
+flatpak: onnxruntime
     node scripts/build-flatpak.ts
 
 # Regenerate the TypeScript IPC bindings in apps/desktop/src/ipc/
 [group('build')]
-bindings:
+bindings: onnxruntime
     cargo run --bin export_bindings
 
 # Regenerate the plugin protocol document protocol/plugin-protocol.openrpc.json
 [group('build')]
-plugin-protocol:
+plugin-protocol: onnxruntime
     cargo run --bin export_plugin_protocol
 
 # Delete old build artifacts once target/ is over its size limit (`just prune --force` deletes them now)

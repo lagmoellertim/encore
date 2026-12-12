@@ -52,11 +52,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Apple Silicon only: ort has no ONNX Runtime for Intel Macs (Microsoft stopped shipping it
-          # after 1.23). The universal DMG (packaging/macos/make-universal-dmg.sh) comes back with them.
           - label: arm64
             target: aarch64-apple-darwin
             ffmpeg_file: ffmpeg-osx-arm64.zip
+          # Cross-compiled on the Apple Silicon runner.
+          - label: x64
+            target: x86_64-apple-darwin
+            ffmpeg_file: ffmpeg-osx-x64.zip
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -75,6 +77,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+      # Encore's ONNX Runtime with Dawn (packaging/onnxruntime.json); sets ORT_LIB_PATH for the build.
+      - name: Setup ONNX Runtime
+        run: node scripts/onnxruntime.ts --target ${{ matrix.target }} --github-env
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Setup FFmpeg
@@ -101,14 +106,58 @@ jobs:
       - name: Build app and DMG
         run: |
           pip3 install --break-system-packages dmgbuild || pip3 install dmgbuild
-          echo "$TAURI_BUILD_CONFIG" > apps/desktop/tauri-build.json
+          # Dawn goes into Contents/Frameworks, from this target's ONNX Runtime (tauri.macos.conf.json
+          # names the host's).
+          node -e 'const c = JSON.parse(process.env.TAURI_BUILD_CONFIG);
+            c.bundle.macOS = { frameworks: [process.env.ORT_LIB_PATH + "/libwebgpu_dawn.dylib"] };
+            console.log(JSON.stringify(c));' > apps/desktop/tauri-build.json
           mkdir -p dist
           pnpm --filter encore-desktop exec tauri build --target ${{ matrix.target }} --bundles app --config tauri-build.json
           B=target/${{ matrix.target }}/release/bundle
-          packaging/macos/make-dmg.sh "$B/macos/Encore.app" "dist/encore-$VERSION-macos-${{ matrix.label }}.dmg"
+          APP="$B/macos/Encore.app"
+          if [ ! -f "$APP/Contents/Frameworks/libwebgpu_dawn.dylib" ]; then
+            echo "::error::Encore.app has no Contents/Frameworks/libwebgpu_dawn.dylib"; exit 1
+          fi
+          packaging/macos/make-dmg.sh "$APP" "dist/encore-$VERSION-macos-${{ matrix.label }}.dmg"
+          # The .app goes to the macos-universal job (tar keeps symlinks, modes and signatures).
+          tar -czf encore-app.tar.gz -C "$B/macos" Encore.app
       - uses: actions/upload-artifact@v7
         with:
           name: artifacts-macos-${{ matrix.label }}
+          path: dist/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-app-${{ matrix.label }}
+          path: encore-app.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  # Universal = the arm64 and x64 apps merged with lipo (Dawn in Contents/Frameworks too), so
+  # nothing is compiled a third time.
+  macos-universal:
+    needs: [version, build-macos]
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: macos-app-*
+      - name: Build universal DMG
+        run: |
+          pip3 install --break-system-packages dmgbuild || pip3 install dmgbuild
+          for a in arm64 x64; do
+            mkdir -p "apps-$a"
+            tar -xzf "macos-app-$a/encore-app.tar.gz" -C "apps-$a"
+          done
+          mkdir -p dist
+          packaging/macos/make-universal-dmg.sh apps-arm64/Encore.app apps-x64/Encore.app \
+            "dist/encore-$VERSION-macos-universal.dmg"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: artifacts-macos-universal
           path: dist/*
           if-no-files-found: error
 
@@ -152,6 +201,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+      # Encore's ONNX Runtime with Dawn (packaging/onnxruntime.json); sets ORT_LIB_PATH for the build.
+      - name: Setup ONNX Runtime
+        run: node scripts/onnxruntime.ts --target ${{ matrix.target }} --github-env
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Setup FFmpeg
@@ -176,7 +228,19 @@ jobs:
           curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/$UV_VERSION/LICENSE-MIT" -o "$BIN/LICENSE.uv.txt"
       - name: Build Windows Packages
         run: |
-          echo "$TAURI_BUILD_CONFIG" > apps/desktop/tauri-build.json
+          # Dawn (webgpu_dawn.dll) and DXC (dxcompiler.dll, which Dawn loads from its own folder) go
+          # next to encore.exe, from this target's ONNX Runtime. tauri.windows.conf.json names the
+          # host's; null takes those out (the ARM64 build is cross-compiled).
+          node -e 'const path = require("node:path");
+            const c = JSON.parse(process.env.TAURI_BUILD_CONFIG);
+            const res = {};
+            for (const f of ["webgpu_dawn.dll", "dxcompiler.dll"]) {
+              res["../../../target/onnxruntime/host/" + f] = null;
+              res[path.join(process.env.ORT_LIB_PATH, f)] = f;
+            }
+            for (const f of c.bundle.resources) res[f] = f;
+            c.bundle.resources = res;
+            console.log(JSON.stringify(c));' > apps/desktop/tauri-build.json
           mkdir -p dist
           target=${{ matrix.target }}
           label=${{ matrix.label }}
@@ -186,8 +250,24 @@ jobs:
           if [[ "${{ matrix.bundles }}" == *msi* ]]; then
             mv "$out"/bundle/msi/*.msi "dist/encore-$VERSION-windows-$label.msi"
           fi
+          # 7z reads NSIS installers.
+          for f in webgpu_dawn.dll dxcompiler.dll; do
+            if ! 7z l "dist/encore-$VERSION-windows-$label-setup.exe" | grep -qi "$f"; then
+              echo "::error::the installer has no $f"; exit 1
+            fi
+          done
           mkdir -p portable/encore
           cp "$out/encore.exe" portable/encore/encore.exe
+          # Dawn and DXC, and the Visual C++ runtime they and ONNX Runtime link (the installers
+          # bring it with bundleVCRuntime), so the zip runs without the VC++ Redistributable.
+          cp "$ORT_LIB_PATH/webgpu_dawn.dll" "$ORT_LIB_PATH/dxcompiler.dll" portable/encore/
+          vcarch=$([ "$label" = arm64 ] && echo arm64 || echo x64)
+          crt=$(ls -d "/c/Program Files/Microsoft Visual Studio"/*/*/VC/Redist/MSVC/*/"$vcarch"/Microsoft.VC*.CRT | sort -V | tail -n1)
+          if [ -z "$crt" ]; then echo "::error::no Visual C++ runtime for $vcarch"; exit 1; fi
+          echo "Visual C++ runtime from $crt"
+          cp "$crt"/*.dll portable/encore/
+          mkdir -p portable/encore/licenses
+          cp "$ORT_LIB_PATH"/licenses/* portable/encore/licenses/
           cp "apps/desktop/src-tauri/binaries/ffmpeg-$target.exe" portable/encore/ffmpeg.exe
           cp "apps/desktop/src-tauri/binaries/LICENSE.ffmpeg.txt" portable/encore/LICENSE.ffmpeg.txt
           cp "apps/desktop/src-tauri/binaries/uv-$target.exe" portable/encore/uv.exe
@@ -238,6 +318,9 @@ jobs:
           # No GStreamer plugins: the webview plays no media (video comes over a WebSocket
           # from FFmpeg, audio from Rust), so the AppImage doesn't bundle them.
           sudo apt-get install -y --no-install-recommends patchelf
+      # Encore's ONNX Runtime with Dawn (packaging/onnxruntime.json); sets ORT_LIB_PATH for the build.
+      - name: Setup ONNX Runtime
+        run: node scripts/onnxruntime.ts --target ${{ matrix.target }} --github-env
       - name: Setup FFmpeg
         run: |
           mkdir -p apps/desktop/src-tauri/binaries
@@ -264,10 +347,10 @@ jobs:
         run: |
           echo "$TAURI_BUILD_CONFIG" > apps/desktop/tauri-build.json
           pnpm --filter encore-desktop exec tauri build --no-bundle
-          # Dawn, the WebGPU library ONNX Runtime loads for vocal splitting on the graphics card. ort
-          # copies it next to the binary; Linux ARM has none (no WebGPU build of ONNX Runtime there).
+          # Dawn, the WebGPU library ONNX Runtime uses for vocal splitting on the graphics card.
+          # encore-stems' build script copies it next to the binary.
           DAWN=target/release/libwebgpu_dawn.so
-          if [ "${{ matrix.arch }}" = x86_64 ] && [ ! -f "$DAWN" ]; then
+          if [ ! -f "$DAWN" ]; then
             echo "::error::$DAWN is missing"; exit 1
           fi
           # The AppImage carries ffmpeg and uv as sidecars. deb and rpm get ffmpeg (and rpm uv)
@@ -286,23 +369,16 @@ jobs:
           # The .deb still carries uv: Debian 13 and Ubuntu 24.04 have no uv package. It goes in
           # /usr/lib/encore, where the app looks too (Platforms doc §3.2.1), not /usr/bin, which
           # a distro's own uv package owns.
-          # Dawn goes in /usr/lib/encore too, which the binary's rpath names. Paths are from src-tauri.
-          DAWN_FILE=""
-          if [ -f "$DAWN" ]; then DAWN_FILE='"/usr/lib/encore/libwebgpu_dawn.so": "../../../target/release/libwebgpu_dawn.so",'; fi
+          # Dawn goes in /usr/lib/encore too (tauri.linux.conf.json, deb and rpm), which the binary's
+          # rpath names. Paths are from src-tauri.
           cat > apps/desktop/tauri-deb.json << EOF
           {"bundle": {"linux": {"deb": {"files": {
-            $DAWN_FILE
             "/usr/lib/encore/uv": "binaries/uv-${{ matrix.target }}",
             "/usr/share/doc/encore/LICENSE.uv.txt": "binaries/LICENSE.uv.txt"
           }}}}}
           EOF
           bundle --bundles deb --config tauri-deb.json
-          cat > apps/desktop/tauri-rpm.json << EOF
-          {"bundle": {"linux": {"rpm": {"files": {
-            ${DAWN_FILE%,}
-          }}}}}
-          EOF
-          bundle --bundles rpm --config tauri-rpm.json
+          bundle --bundles rpm
           mkdir -p dist
           B=target/release/bundle
           mv "$B"/appimage/*.AppImage "dist/encore-$VERSION-linux-${{ matrix.arch }}.AppImage"
@@ -318,10 +394,10 @@ jobs:
           install -m644 apps/desktop/src-tauri/binaries/LICENSE.ffmpeg.txt "$STAGE/LICENSE.ffmpeg.txt"
           install -m755 apps/desktop/src-tauri/binaries/uv-${{ matrix.target }} "$STAGE/uv"
           install -m644 apps/desktop/src-tauri/binaries/LICENSE.uv.txt "$STAGE/LICENSE.uv.txt"
-          # Next to the binary, where its rpath ($ORIGIN) finds it. None on ARM.
-          if [ -f target/release/libwebgpu_dawn.so ]; then
-            install -m755 target/release/libwebgpu_dawn.so "$STAGE/libwebgpu_dawn.so"
-          fi
+          # Next to the binary, where its rpath ($ORIGIN) finds it.
+          install -m755 target/release/libwebgpu_dawn.so "$STAGE/libwebgpu_dawn.so"
+          mkdir -p "$STAGE/licenses"
+          cp "$ORT_LIB_PATH"/licenses/* "$STAGE/licenses/"
           cp packaging/flatpak/de.lagmoellertim.encore.desktop "$STAGE/de.lagmoellertim.encore.desktop"
           cp "$ICONS/icon.png" "$STAGE/icon.png"
           cp "$ICONS/icon.svg" "$STAGE/icon.svg"
@@ -335,8 +411,8 @@ jobs:
           Notes:
             - FFmpeg is bundled next to the executable and is detected automatically.
             - uv (for plugins written in Python) is bundled next to the executable too.
-            - libwebgpu_dawn.so (x86_64) lets vocal splitting use the graphics card; keep it
-              next to the executable.
+            - libwebgpu_dawn.so lets vocal splitting use the graphics card; keep it next to
+              the executable. Its licence and ONNX Runtime's are in licenses/.
             - Required system libraries: WebKitGTK 4.1 (libwebkit2gtk-4.1) and ALSA (libasound2).
             - To add Encore to your app menu, copy de.lagmoellertim.encore.desktop to
               ~/.local/share/applications/ (set Exec= to the full path of ./encore)
@@ -392,11 +468,9 @@ jobs:
           install -m644 "$RUNNER_TEMP/encore/LICENSE.ffmpeg.txt" "$F/LICENSE.ffmpeg.txt"
           install -m755 "$RUNNER_TEMP/encore/uv" "$F/uv"
           install -m644 "$RUNNER_TEMP/encore/LICENSE.uv.txt" "$F/LICENSE.uv.txt"
-          # Dawn for WebGPU, when the tarball has it (x86_64); the manifest installs lib/ into /app/lib.
+          # Dawn for WebGPU; the manifest installs lib/ into /app/lib.
           mkdir -p "$F/lib"
-          if [ -f "$RUNNER_TEMP/encore/libwebgpu_dawn.so" ]; then
-            install -m755 "$RUNNER_TEMP/encore/libwebgpu_dawn.so" "$F/lib/libwebgpu_dawn.so"
-          fi
+          install -m755 "$RUNNER_TEMP/encore/libwebgpu_dawn.so" "$F/lib/libwebgpu_dawn.so"
           cp "$ICONS/128x128.png" "$F/icon_128.png"
           cp "$ICONS/icon.png" "$F/icon_512.png"
           cp "$ICONS/icon.svg" "$F/icon.svg"
@@ -469,7 +543,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [version, build-macos, build-windows, build-linux, package-flatpak, package-arch]
+    needs: [version, build-macos, macos-universal, build-windows, build-linux, package-flatpak, package-arch]
     # Runs when asked for, even if some platforms were switched off (skipped),
     # but never when a selected build failed.
     if: ${{ !cancelled() && inputs.create_release && needs.version.result == 'success' && !contains(needs.*.result, 'failure') }}
@@ -481,7 +555,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          # Only release files.
+          # Only release files; macos-app-* are intermediate .app bundles.
           pattern: artifacts-*
           path: release-artifacts
           merge-multiple: true
