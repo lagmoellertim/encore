@@ -45,6 +45,23 @@ export interface FinaleLane {
   nowX: number;
 }
 
+/** How long the lane panel stays lit after the finale starts. */
+export const GLOW_MS = 1600;
+const GLOW_RISE_MS = 150;
+const GLOW_HOLD_MS = 500;
+
+/**
+ * How lit the lane panel is (0 to 1), `ms` after the finale started: up in 150 ms, held to half a second, then eased
+ * back out by GLOW_MS. Zero before and after.
+ */
+export function finaleGlow(ms: number): number {
+  if (!(ms >= 0) || ms >= GLOW_MS) return 0;
+  if (ms < GLOW_RISE_MS) return 1 - (1 - ms / GLOW_RISE_MS) ** 2;
+  if (ms < GLOW_HOLD_MS) return 1;
+  const t = (ms - GLOW_HOLD_MS) / (GLOW_MS - GLOW_HOLD_MS);
+  return 1 - t * t * (3 - 2 * t);
+}
+
 /** Stars per lane in the burst and in the second wave, twinkles in all, and at most this many lanes sparkle. */
 export const BURST_PER_LANE = 20;
 export const WAVE_PER_LANE = 10;

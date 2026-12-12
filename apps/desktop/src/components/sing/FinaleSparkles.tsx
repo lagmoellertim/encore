@@ -12,41 +12,18 @@ const SHOWN_MS = FINALE_SECONDS * 1000 + 100;
  */
 export function FinaleSparkles({ burst, lanes, colors }: { burst: number; lanes: FinaleLane[]; colors: string[] }) {
   const [sparks, setSparks] = useState<Spark[]>([]);
-  // The lanes light up with the burst: each lane's dark panel pops brighter for a moment, then settles back.
-  const [glows, setGlows] = useState<{ lane: FinaleLane; color: string }[]>([]);
   useEffect(() => {
     if (burst === 0) return;
     setSparks(spawnFinale(lanes, colors));
-    setGlows(lanes.map((lane, i) => ({ lane, color: colors[i % Math.max(1, colors.length)] ?? '#F4EFE6' })));
-    const done = window.setTimeout(() => {
-      setSparks([]);
-      setGlows([]);
-    }, SHOWN_MS);
+    const done = window.setTimeout(() => setSparks([]), SHOWN_MS);
     return () => window.clearTimeout(done);
     // Only a new burst sets sparkles off; the lanes and colours are read as they are then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [burst]);
 
-  if (sparks.length === 0 && glows.length === 0) return null;
+  if (sparks.length === 0) return null;
   return (
     <div className="encs-finale" aria-hidden="true">
-      {glows.map(({ lane, color }, i) => (
-        <span
-          key={`${burst}-glow-${i}`}
-          className="encs-finale-glow"
-          style={
-            {
-              left: lane.x,
-              top: lane.y,
-              width: lane.w,
-              height: lane.h,
-              borderRadius: lane.h < 120 ? 16 : 24,
-              '--c': color,
-              '--now': `${lane.nowX - lane.x}px`,
-            } as CSSProperties
-          }
-        />
-      ))}
       {sparks.map((s, i) => (
         <span
           key={`${burst}-${i}`}

@@ -7,6 +7,8 @@ import {
   crossedFinale,
   lastNoteEnd,
   spawnFinale,
+  GLOW_MS,
+  finaleGlow,
 } from './finale.ts';
 import type { SingSong } from './singModel.ts';
 
@@ -68,3 +70,14 @@ assert.strictEqual(
   3 * perLane + TWINKLES
 );
 assert.strictEqual(spawnFinale([], [], rand).length, 0);
+
+// The lane panel lights up with the finale: up fast, held, then eased back to its grey.
+assert.strictEqual(finaleGlow(-1), 0);
+assert.strictEqual(finaleGlow(0), 0);
+assert.ok(finaleGlow(75) > 0.5 && finaleGlow(75) < 1);
+assert.strictEqual(finaleGlow(150), 1);
+assert.strictEqual(finaleGlow(499), 1);
+assert.ok(finaleGlow(1000) > 0 && finaleGlow(1000) < 1);
+assert.ok(finaleGlow(1200) < finaleGlow(1000));
+assert.strictEqual(finaleGlow(GLOW_MS), 0);
+assert.strictEqual(finaleGlow(NaN), 0);

@@ -5,6 +5,7 @@ import type { SingLayout, LaneLayout } from './singLayout';
 import type { SingSource } from './singSource';
 import type { SingSong } from './singModel';
 import { displaySyllable } from './lyricText';
+import { finaleGlow } from './finale';
 import { MIC_COLORS, isMicColor, micColorName } from '../../design-system/encore';
 
 /*
@@ -27,6 +28,10 @@ export interface HighwayCanvasProps {
   missingMics?: Set<number>;
   keyShift?: number;
   reduceMotion?: boolean;
+  /** Counts up when the finale sparkles go off: the lane panel lights up for a moment (finaleGlow). */
+  finale?: number;
+  /** The light's tint: the singer's colour when one person sings; warm white when absent. */
+  finaleColor?: string;
 }
 
 /** The fewest semitones a lane shows top to bottom; a part with a wider range shows all of it. */
@@ -303,7 +308,21 @@ function drawLaneBadge(ctx: CanvasRenderingContext2D, lane: LaneLayout, isByMic:
   ctx.restore();
 }
 
-export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0, reduceMotion }: HighwayCanvasProps) {
+export function HighwayCanvas({
+  layout,
+  song,
+  source,
+  missingMics,
+  keyShift = 0,
+  reduceMotion,
+  finale = 0,
+  finaleColor,
+}: HighwayCanvasProps) {
+  // When the finale last went off (performance.now()), for the lane panel's light.
+  const finaleAtRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (finale > 0) finaleAtRef.current = performance.now();
+  }, [finale]);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const prefersReduced =
@@ -416,6 +435,22 @@ export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0,
         // A warm stage panel, see-through enough to keep the light (or the video) behind it
         ctx.fillStyle = 'rgba(27,23,20,0.3)';
         ctx.fill();
+        // With the finale the panel lights up: a warm light (tinted with the singer's colour), up fast and eased back
+        const glow =
+          finaleAtRef.current !== null && !isReducedMotion && lane.kind !== 'dim'
+            ? finaleGlow(performance.now() - finaleAtRef.current)
+            : 0;
+        if (glow > 0) {
+          ctx.globalAlpha = glow * 0.38;
+          ctx.fillStyle = IVORY;
+          ctx.fill();
+          if (finaleColor) {
+            ctx.globalAlpha = glow * 0.22;
+            ctx.fillStyle = finaleColor;
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
         ctx.clip();
 
         // Before the now line, what has been sung sits on a slightly deeper ground
@@ -641,7 +676,7 @@ export function HighwayCanvas({ layout, song, source, missingMics, keyShift = 0,
     },
     // Position and pitch frames are read inside, so the loop below is started once and never
     // torn down by playback updates (which used to add extra draws outside the display's frames).
-    [layout, song, source, missingMics, keyShift, isReducedMotion, windows]
+    [layout, song, source, missingMics, keyShift, isReducedMotion, windows, finaleColor]
   );
 
   // Hidden-window fallback loop: when document.hidden is true, requestAnimationFrame

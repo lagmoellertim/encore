@@ -248,6 +248,8 @@ export function SingView(props: SingViewProps) {
           missingMics={missingMics}
           keyShift={keyShift}
           reduceMotion={motionless}
+          finale={finale}
+          finaleColor={new Set(finaleColors).size === 1 ? finaleColors[0] : undefined}
         />
         <SingLyrics layout={layout} song={song} source={source} timeline={fullTimeline} />
         <SongOverview layout={layout} song={song} source={source} onSeek={onSeek} />
