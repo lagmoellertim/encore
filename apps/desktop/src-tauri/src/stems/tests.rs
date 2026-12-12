@@ -2426,14 +2426,20 @@ fn the_least_recently_written_partial_work_goes_over_the_cap() {
     );
     assert!(partial_folder(temp.path(), "cap-a").exists());
 
-    // cap-a interrupts cap-b: cap-b's entry needs room, so the older cap-a entry goes.
-    service.hold("cap-a");
-    let _ = first_progress_of(&service, "cap-a", Duration::from_secs(30));
-    // cap-b's entry is written in the background; on a slow disk it isn't there yet. This waits for it.
+    // Sing comes on screen and cap-b stops: its entry needs room, so the older cap-a entry goes.
+    // Nothing splits while Sing is on screen, so neither song goes on and uses up its entry before
+    // the checks (cap-a interrupting cap-b raced that way: cap-a finished, cap-b resumed and ended).
+    service.set_sing_on_screen(true, Some("cap-b".to_string()));
     assert!(
         wait_until(Duration::from_secs(20), || service
-            .resume_covered_s("cap-b")
-            .is_some()),
+            .status()
+            .current
+            .is_none()),
+        "cap-b must stop while Sing is on screen"
+    );
+    // The read waits for cap-b's save, which is written in the background.
+    assert!(
+        service.resume_covered_s("cap-b").is_some(),
         "the newest entry is kept"
     );
     assert!(
