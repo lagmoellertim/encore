@@ -10,3 +10,5 @@ protocol/plugin-protocol.openrpc.json
 apps/desktop/src/design-system/**/tokens*
 packaging/**/*.xml
 .prettierrc.json
+# Written by release-please (release-please-config.json).
+CHANGELOG.md

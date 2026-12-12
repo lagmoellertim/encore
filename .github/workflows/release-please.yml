@@ -27,9 +27,12 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  # release-please bumps the workspace version in Cargo.toml but not Cargo.lock, which lists every
-  # workspace crate's version; this brings the lock in step in the release PR.
-  cargo-lock:
+  # Tidies the release PR, which the repository's checks don't run on (GitHub starts no workflow for
+  # a PR that a workflow opened):
+  # - release-please bumps the workspace version in Cargo.toml but not Cargo.lock, which lists every
+  #   workspace crate's version.
+  # - It writes JSON files in its own layout; Prettier puts them back in the repository's.
+  release-pr:
     needs: release-please
     if: ${{ needs.release-please.outputs.pr }}
     runs-on: ubuntu-24.04
@@ -39,13 +42,20 @@ jobs:
           ref: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
-      - name: Update the workspace crates in Cargo.lock
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Update Cargo.lock and format the version files
         run: |
           cargo update --workspace
-          if git diff --quiet -- Cargo.lock; then exit 0; fi
+          # The Prettier version of pnpm-lock.yaml, and the repository's .prettierrc.json.
+          prettier=$(sed -nE 's/^  prettier@([0-9.]+):$/\1/p' pnpm-lock.yaml | head -n1)
+          npx --yes "prettier@$prettier" --write package.json apps/desktop/package.json \
+            tools/dev-harness/package.json apps/desktop/src-tauri/tauri.conf.json
+          if git diff --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'chore: update Cargo.lock for the release' -- Cargo.lock
+          git commit -am 'chore: update Cargo.lock and format the version files for the release'
           git push
 
   build:
