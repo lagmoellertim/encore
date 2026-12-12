@@ -60,6 +60,9 @@ pub enum StemsSpeed {
     Fast,
 }
 
+/// The preview volume to start with: about 13 dB under the song while singing (see preview_volume_to_gain).
+pub const DEFAULT_PREVIEW_VOLUME: f32 = 0.6;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "settings_changed")]
 #[serde(default)]
@@ -70,6 +73,9 @@ pub struct Settings {
     pub ui_sfx_volume: f32,
     pub line_ratings: bool,
     pub music_volume: f32,
+    /// How loud songs play while choosing one (Library and Get Ready previews), 0 to 1: quieter than singing by
+    /// default, so picking a song doesn't jump in at full volume.
+    pub preview_volume: f32,
     pub guide_vocal_volume: f32,
     pub voice_volume: f32,
     pub lane_mode: LaneMode,
@@ -93,6 +99,7 @@ impl Default for Settings {
             ui_sfx_volume: 0.8,
             line_ratings: true,
             music_volume: 1.0,
+            preview_volume: DEFAULT_PREVIEW_VOLUME,
             guide_vocal_volume: 0.5,
             voice_volume: 0.5,
             lane_mode: LaneMode::Part,
@@ -127,6 +134,9 @@ impl Settings {
         }
         if let Some(v) = patch.music_volume {
             self.music_volume = v;
+        }
+        if let Some(v) = patch.preview_volume {
+            self.preview_volume = v;
         }
         if let Some(v) = patch.guide_vocal_volume {
             self.guide_vocal_volume = v;
@@ -172,6 +182,7 @@ pub struct SettingsPatch {
     pub ui_sfx_volume: Option<f32>,
     pub line_ratings: Option<bool>,
     pub music_volume: Option<f32>,
+    pub preview_volume: Option<f32>,
     pub guide_vocal_volume: Option<f32>,
     pub voice_volume: Option<f32>,
     pub lane_mode: Option<LaneMode>,
@@ -197,6 +208,11 @@ impl SettingsPatch {
         if let Some(vol) = self.music_volume {
             if !(0.0..=1.0).contains(&vol) || vol.is_nan() {
                 return Err(format!("music_volume out of range (0.0..=1.0): {vol}"));
+            }
+        }
+        if let Some(vol) = self.preview_volume {
+            if !(0.0..=1.0).contains(&vol) || vol.is_nan() {
+                return Err(format!("preview_volume out of range (0.0..=1.0): {vol}"));
             }
         }
         if let Some(vol) = self.guide_vocal_volume {

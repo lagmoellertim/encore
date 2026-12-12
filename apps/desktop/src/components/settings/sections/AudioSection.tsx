@@ -13,7 +13,7 @@ export interface AudioSectionProps {
   adjustingRow?: number;
   onFocusRow: (index: number) => void;
   onEditRow?: (index: number) => void;
-  onSave: (patch: { music_volume?: number; ui_sfx_volume?: number }) => Promise<void>;
+  onSave: (patch: { music_volume?: number; preview_volume?: number; ui_sfx_volume?: number }) => Promise<void>;
 }
 
 export function AudioSection({
@@ -29,8 +29,10 @@ export function AudioSection({
 }: AudioSectionProps) {
   const musicVal = Math.round(settings.music_volume * 100);
   const uiVal = Math.round(settings.ui_sfx_volume * 100);
-  const singersRow = 1;
-  const uiRow = 2;
+  const previewVal = Math.round(settings.preview_volume * 100);
+  const previewRow = 1;
+  const singersRow = 2;
+  const uiRow = 3;
   const vocalSplittingRow = vocalSplittingSubtitle !== undefined ? uiRow + 1 : -1;
 
   const handleMusicChange = (val: number) => {
@@ -60,6 +62,26 @@ export function AudioSection({
           adjusting={adjustingRow === 0}
           format={(v) => `${v}%`}
           onChange={handleMusicChange}
+        />
+      </SettingRow>
+
+      <SettingRow
+        label="Choosing a song"
+        focused={focusedRow === previewRow}
+        adjusting={adjustingRow === previewRow}
+        onFocus={() => onFocusRow(previewRow)}
+        onClick={() => onEditRow?.(previewRow)}
+      >
+        <Slider
+          value={previewVal}
+          min={0}
+          max={100}
+          step={10}
+          label="Choosing a song"
+          focused={focusedRow === previewRow}
+          adjusting={adjustingRow === previewRow}
+          format={(v) => (v === 0 ? 'Off' : `${v}%`)}
+          onChange={(v) => void onSave({ preview_volume: v / 100 })}
         />
       </SettingRow>
 

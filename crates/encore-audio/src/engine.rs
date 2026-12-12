@@ -4002,6 +4002,13 @@ impl AudioEngine {
             .store(gain.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
     }
 
+    /// The preview bus (songs heard while choosing: Library, Get Ready), under the music gain.
+    pub fn set_preview_gain(&self, gain: f32) {
+        self.inner
+            .preview_gain
+            .store(gain.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+    }
+
     pub fn music_gain(&self) -> f32 {
         f32::from_bits(self.inner.music_gain.load(Ordering::Relaxed))
     }

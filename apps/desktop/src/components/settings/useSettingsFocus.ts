@@ -139,7 +139,7 @@ export interface SingersControl {
   onChange: (volume: number) => void;
 }
 
-type AudioRow = 'music' | 'singers' | 'ui' | 'vocal-splitting';
+type AudioRow = 'music' | 'preview' | 'singers' | 'ui' | 'vocal-splitting';
 
 export function useSettingsFocus({
   start,
@@ -168,6 +168,7 @@ export function useSettingsFocus({
   const { device } = useInputDevice();
   const audioRows: AudioRow[] = [
     'music',
+    'preview',
     'singers',
     'ui',
     ...(hasVocalSplitting ? (['vocal-splitting'] as const) : []),
@@ -308,6 +309,13 @@ export function useSettingsFocus({
             kind: 'slider',
           };
         }
+        if (id === 'preview') {
+          return {
+            label: 'Choosing a song',
+            help: 'How loud songs play while you choose one, in the Library and on Get Ready. Quieter than singing at first, so a song starts gently. At 100% as loud as while singing.',
+            kind: 'slider',
+          };
+        }
         if (id === 'singers') {
           return {
             label: 'Singers',
@@ -443,6 +451,10 @@ export function useSettingsFocus({
           const current = Math.round(settings.music_volume * 100);
           const next = Math.max(0, Math.min(100, current + delta * 10));
           if (next !== current) void onSave({ music_volume: next / 100 });
+        } else if (audioRow === 'preview') {
+          const current = Math.round(settings.preview_volume * 100);
+          const next = Math.max(0, Math.min(100, current + delta * 10));
+          if (next !== current) void onSave({ preview_volume: next / 100 });
         } else if (audioRow === 'singers' && singers) {
           const current = Math.round(singers.volume * 100);
           const next = Math.max(0, Math.min(100, current + delta * 10));
@@ -498,9 +510,9 @@ export function useSettingsFocus({
       return currentRowIndex === 1 || currentRowIndex === 2 || currentRowIndex === 3;
     }
     if (selectedSection === 1) {
-      // Audio: Music volume, Singers (when offered) and UI sounds are sliders; Vocal splitting opens a page
+      // Audio: Music volume, Choosing a song, Singers (when offered) and UI sounds are sliders; Vocal splitting opens a page
       const audioRow = audioRows[currentRowIndex];
-      return audioRow === 'music' || audioRow === 'singers' || audioRow === 'ui';
+      return audioRow === 'music' || audioRow === 'preview' || audioRow === 'singers' || audioRow === 'ui';
     }
     if (selectedSection === 2) {
       // Gameplay: row 0 (Lanes)
@@ -529,6 +541,8 @@ export function useSettingsFocus({
       const audioRow = audioRows[currentRowIndex];
       if (audioRow === 'music') {
         begin('music_volume', settings.music_volume);
+      } else if (audioRow === 'preview') {
+        begin('preview_volume', settings.preview_volume);
       } else if (audioRow === 'singers' && singers) {
         begin('singers_volume', singers.volume);
       } else if (audioRow === 'ui') {
@@ -564,6 +578,8 @@ export function useSettingsFocus({
         const audioRow = audioRows[index];
         if (audioRow === 'music') {
           begin('music_volume', settings.music_volume);
+        } else if (audioRow === 'preview') {
+          begin('preview_volume', settings.preview_volume);
         } else if (audioRow === 'singers') {
           begin('singers_volume', singers.volume);
         } else if (audioRow === 'ui') {
@@ -586,6 +602,8 @@ export function useSettingsFocus({
     (id: string, was: unknown) => {
       if (id === 'music_volume') {
         void onSave({ music_volume: was as number });
+      } else if (id === 'preview_volume') {
+        void onSave({ preview_volume: was as number });
       } else if (id === 'ui_sfx_volume') {
         void onSave({ ui_sfx_volume: was as number });
       } else if (id === 'singers_volume') {

@@ -36,6 +36,11 @@ pub async fn settings_update(
             .audio_engine
             .set_music_gain(encore_audio::volume_to_gain(vol));
     }
+    if let Some(vol) = patch.preview_volume {
+        state
+            .audio_engine
+            .set_preview_gain(encore_audio::preview_volume_to_gain(vol));
+    }
     if let Some(vol) = patch.voice_volume {
         state
             .audio_engine

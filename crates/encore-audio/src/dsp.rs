@@ -331,6 +331,12 @@ pub fn volume_to_gain(volume: f32) -> f32 {
     volume.clamp(0.0, 1.0).powi(3)
 }
 
+/// Maps the preview volume slider (0..=1) to the preview bus gain: the music taper, so at 100% a preview plays as loud
+/// as the song does while singing. The default slider (0.6) is about 13 dB quieter.
+pub fn preview_volume_to_gain(volume: f32) -> f32 {
+    volume_to_gain(volume)
+}
+
 /// Maximum linear voice bus gain: +6 dB. It was 0 dB (the voice at the song's level), but real
 /// masters are much louder than a mic, so a quiet singer could not be heard even at 100%. Raised
 /// Added together with the voice leveler and 5 dB of music headroom; the leveler

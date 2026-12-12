@@ -731,6 +731,9 @@ export type Settings = {
 	ui_sfx_volume?: number,
 	line_ratings?: boolean,
 	music_volume?: number,
+	/**  How loud songs play while choosing one (Library and Get Ready previews), 0 to 1: quieter than singing by
+	 * default, so picking a song doesn't jump in at full volume. */
+	preview_volume?: number,
 	guide_vocal_volume?: number,
 	voice_volume?: number,
 	lane_mode?: LaneMode,
@@ -752,6 +755,7 @@ export type SettingsPatch = {
 	ui_sfx_volume: number | null,
 	line_ratings: boolean | null,
 	music_volume: number | null,
+	preview_volume: number | null,
 	guide_vocal_volume: number | null,
 	voice_volume: number | null,
 	lane_mode: LaneMode | null,

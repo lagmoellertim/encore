@@ -162,6 +162,9 @@ pub fn run() {
         initial_settings.ui_sfx_volume,
     )));
     audio_engine.set_music_gain(encore_audio::volume_to_gain(initial_settings.music_volume));
+    audio_engine.set_preview_gain(encore_audio::preview_volume_to_gain(
+        initial_settings.preview_volume,
+    ));
     // Mics are heard only while a song or Get Ready's Preview plays.
     audio_engine.set_voice_paused(true);
     audio_engine.set_voice_gain(encore_audio::voice_volume_to_gain(
