@@ -165,6 +165,7 @@ export function GetSongsView(props: GetSongsViewProps) {
       Array.isArray(r.versions) ? r.versions.map((v) => v.resultId ?? (v as LegacyVersion).id) : []
     );
     return jobs.find((j) => {
+      if (j.song && j.song.sourceId !== r.sourceId) return false;
       const jKey = j.song ? songKey(j.song) : undefined;
       return jKey === key || versionIds.has(j.resultId) || j.resultId === key || (j as LegacyJob).id === key;
     });
@@ -303,12 +304,16 @@ export function GetSongsView(props: GetSongsViewProps) {
 
   /* ---- Actions ---- */
   const get = (r: StoreSong, versionId?: string) => {
+    const j = jobOf(r);
     const p = primary(r);
     if (p.kind === 'sing' && !versionId) {
-      onSing(r.inLibrary ?? songKey(r));
+      onSing(j?.songId ?? r.inLibrary ?? songKey(r));
       return;
     }
-    const j = jobOf(r);
+    if (!versionId && j?.state === 'failed') {
+      onRetry(j.id);
+      return;
+    }
     // While the song waits or comes in, the primary button is Cancel
     if (!versionId && (j?.state === 'running' || j?.state === 'waiting')) {
       onCancel(j.id);
@@ -883,22 +888,7 @@ export function GetSongsView(props: GetSongsViewProps) {
       primary={fp}
       sourceName={sourceName(focused.sourceId)}
       previewing={isPreviewing}
-      onPrimary={() => {
-        if (fp.kind === 'running' || fp.kind === 'waiting') {
-          const j = jobOf(focused);
-          if (j) onCancel(j.id);
-        } else if (tab === 'downloads' && fp.kind === 'sing') {
-          onSing(focused.inLibrary ?? songKey(focused));
-        } else if (fp.kind === 'sing') {
-          onSing(focused.inLibrary ?? songKey(focused));
-        } else if (fp.kind === 'retry') {
-          const j = jobOf(focused);
-          if (j) onRetry(j.id);
-          else get(focused);
-        } else {
-          get(focused);
-        }
-      }}
+      onPrimary={() => get(focused)}
       onVersions={() => openVersions(focused)}
     />
   ) : view.kind === 'home' && tab === 'discover' && !blocked && rows[rowAt] && col === rows[rowAt].results.length ? (
