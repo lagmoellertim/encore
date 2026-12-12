@@ -48,9 +48,15 @@ pub struct ParsedSongData {
 /// How long before the first note a fallback preview starts, so it opens on the singing, not only the intro.
 const PREVIEW_LEAD_IN_MS: f64 = 3000.0;
 
-/// Where the library preview starts: the song's #PREVIEW (seconds) if it has one, else a short lead-in before the
-/// first note.
+/// Where the preview starts (the Library, Get Ready, and the music under Results): where the most happens, the song's
+/// #MEDLEYSTARTBEAT (its chorus); else its #PREVIEW (seconds); else a short lead-in before the first note.
 fn preview_start_ms(song: &Song) -> Option<f64> {
+    if let Some(beat) = song.header.medley_start_beat {
+        let ms = song.beat_to_ms(beat);
+        if ms.is_finite() && ms >= 0.0 {
+            return Some(ms);
+        }
+    }
     if let Some(sec) = song.header.preview {
         return Some((sec * 1000.0).max(0.0));
     }
@@ -583,6 +589,31 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn song(tags: &str) -> Song {
+        let txt = format!(
+            "#TITLE:T\n#ARTIST:A\n#MP3:a.mp3\n#BPM:120\n#GAP:500\n{tags}: 0 4 60 la\n: 40 4 62 la\nE\n"
+        );
+        encore_core::ultrastar::parser::parse_from_str(&txt)
+            .expect("parse")
+            .0
+    }
+
+    #[test]
+    fn test_preview_starts_where_the_most_happens() {
+        // BPM 120 is 125 ms a beat (UltraStar counts quarter beats), after a 500 ms gap.
+        // The medley start (the chorus) wins over #PREVIEW.
+        assert_eq!(
+            preview_start_ms(&song(
+                "#PREVIEW:2\n#MEDLEYSTARTBEAT:24\n#MEDLEYENDBEAT:44\n"
+            )),
+            Some(3500.0)
+        );
+        // Without one, #PREVIEW (seconds).
+        assert_eq!(preview_start_ms(&song("#PREVIEW:2\n")), Some(2000.0));
+        // Neither: a lead-in before the first note, not before the song.
+        assert_eq!(preview_start_ms(&song("")), Some(0.0));
+    }
 
     fn dummy_parsed(title: &str, artist: &str, fp: &str) -> ParsedSongData {
         let meta_key = compute_meta_key(artist, title, None, 1);

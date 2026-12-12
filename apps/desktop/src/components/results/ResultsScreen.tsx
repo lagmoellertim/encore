@@ -9,6 +9,8 @@ import {
   namesAdd,
   namesList,
   namesRemove,
+  previewPlay,
+  previewStop,
   resultGet,
 } from '../../services/api';
 import { getMediaUrlSync } from '../../lib/mediaUrl';
@@ -23,6 +25,9 @@ import { rankSlots, type ResultSlot, type ResultsViewProps } from './resultsMode
  * opens Get Ready when the setup isn't known); a name given to an anonymous singer joins the name list.
  * Records and personal bests have no IPC yet, so none show.
  */
+
+/** The music under Results starts once the screen has faded in. */
+const RESULTS_MUSIC_DELAY_MS = 600;
 
 export function ResultsScreen({ resultId, data }: { resultId: string; data: ResultsData }) {
   const { back, singAgain, openGetReady, configuredMics = [] } = useShell();
@@ -104,6 +109,24 @@ export function ResultsScreen({ resultId, data }: { resultId: string; data: Resu
         : null,
     };
   }, [session, data.summary, data.progress, data.debug, configuredMics, players, detail]);
+
+  // The song plays on under Results from where the most happens (its preview start), at the level for choosing a
+  // song (the preview bus), once the screen has come in; leaving Results stops it.
+  useEffect(() => {
+    const audio = data.summary.mp3;
+    if (!audio || data.summary.broken_reason) return;
+    const duration = data.summary.duration_ms || 0;
+    const start = data.summary.preview_start_ms ?? (duration > 0 ? duration * 0.3 : 0);
+    let started = false;
+    const timer = window.setTimeout(() => {
+      started = true;
+      previewPlay(audio, null, null, start).catch((err) => console.warn('[results] music failed:', err));
+    }, RESULTS_MUSIC_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+      if (started) previewStop().catch(() => {});
+    };
+  }, [data.summary]);
 
   // data-result-id: the harness reads the saved result's id from the screen (test-score).
   if (!props) return <div className="enc" data-screen="results" data-result-id={resultId} />;

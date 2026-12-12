@@ -28,6 +28,10 @@ pub const MIGRATIONS: &[(i32, &str)] = &[
     (12, include_str!("../migrations/0012_pending_songs.sql")),
     (13, include_str!("../migrations/0013_events.sql")),
     (14, include_str!("../migrations/0014_name_emojis.sql")),
+    (
+        15,
+        include_str!("../migrations/0015_preview_start_medley.sql"),
+    ),
 ];
 
 /// Get current database user_version.
@@ -69,7 +73,7 @@ mod tests {
 
         // Run migrations
         run_migrations(&mut conn).expect("run migrations");
-        assert_eq!(get_user_version(&conn).unwrap(), 14);
+        assert_eq!(get_user_version(&conn).unwrap(), 15);
 
         // Verify tables exist
         let count: i32 = conn
@@ -93,7 +97,7 @@ mod tests {
 
         // Running again is idempotent
         run_migrations(&mut conn).expect("run migrations again");
-        assert_eq!(get_user_version(&conn).unwrap(), 14);
+        assert_eq!(get_user_version(&conn).unwrap(), 15);
     }
 
     #[test]
@@ -118,8 +122,8 @@ mod tests {
         )
         .unwrap();
 
-        run_migrations(&mut conn).expect("run migrations 0009 to 0014");
-        assert_eq!(get_user_version(&conn).unwrap(), 14);
+        run_migrations(&mut conn).expect("run migrations 0009 to 0015");
+        assert_eq!(get_user_version(&conn).unwrap(), 15);
 
         // Migration 0010 adds the per-provider speed column; existing rows keep NULL.
         let columns: Vec<String> = conn
@@ -149,6 +153,6 @@ mod tests {
 
         // Running again is idempotent.
         run_migrations(&mut conn).expect("run migrations again");
-        assert_eq!(get_user_version(&conn).unwrap(), 14);
+        assert_eq!(get_user_version(&conn).unwrap(), 15);
     }
 }

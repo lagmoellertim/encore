@@ -455,7 +455,9 @@ export function GetReadyScreen({ songId, summary: propSummary, song: propSong, f
       active = false;
     };
   }, [audioPath, vocalsPath, instrumentalPath]);
-  const previewStartMs = summary?.preview_start_ms ?? song?.header?.preview;
+  // The library's stored start (where the most happens); else the song's #PREVIEW, which is in seconds.
+  const previewStartMs =
+    summary?.preview_start_ms ?? (song?.header?.preview != null ? song.header.preview * 1000 : undefined);
   const durationMs = summary?.duration_ms || song?.total_duration_ms;
 
   const {
