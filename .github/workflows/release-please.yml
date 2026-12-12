@@ -1,8 +1,8 @@
 name: Release Please
 
 # On every push to main, release-please keeps one release PR up to date: the next version (from the
-# conventional commit titles since the last release), CHANGELOG.md, and the version in every file
-# (release-please-config.json). Merging that PR creates the release as a draft with its tag; this
+# conventional commit titles since the last release), its notes in CHANGELOG.md (GitHub's generated
+# notes, by category: .github/release.yml), and the version in every file (release-please-config.json). Merging that PR creates the release as a draft with its tag; this
 # workflow then builds every package into it (artifacts.yml). Publish the draft by hand after
 # trying a package or two: only then does the updater offer it.
 on:
