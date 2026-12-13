@@ -690,6 +690,18 @@
   backdrop-filter: blur(18px);
   animation: enck-fade 0.2s ease both;
 }
+/* The stage's grain on the veil too: the blur smooths the grain below away, and the cards' soft shadows then
+   band on the flat dark veil. The grain dithers them. Under the overlay's content (its own stacking context). */
+.enck-overlay::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--enc-grain);
+  background-size: 256px 256px;
+  opacity: var(--enc-grain-strength, 0.42);
+}
 @keyframes enck-fade {
   from {
     opacity: 0;

@@ -1,14 +1,5 @@
-import { useState, useMemo } from 'react';
-import {
-  SettingRow,
-  MicTag,
-  MicColorGrid,
-  Slider,
-  Stepper,
-  ConfirmDialog,
-  micColor,
-  type MicColor,
-} from '../../design-system/encore';
+import { useMemo } from 'react';
+import { SettingRow, MicTag, MicColorGrid, Slider, Stepper, micColor, type MicColor } from '../../design-system/encore';
 import type { Mic } from '../viewTypes';
 
 /**
@@ -37,9 +28,11 @@ export interface MicPageViewProps {
   onCloseColor?: () => void;
   onGainChange: (gain: number) => void;
   onLatencyChange: (ms: number) => void;
-  /** Removes this mic. The container calls micRemove and reports failures. */
-  onRemove: () => Promise<void>;
-  onMicRemoved: () => void;
+  /**
+   * Asks to remove this mic. The container shows the question over the whole screen: drawn here, inside the
+   * scrolled rows, it would be clipped to the panel and leave the side nav and help bright.
+   */
+  onAskRemove: () => void;
 }
 
 export function MicPageView({
@@ -55,11 +48,8 @@ export function MicPageView({
   onCloseColor,
   onGainChange,
   onLatencyChange,
-  onRemove,
-  onMicRemoved,
+  onAskRemove,
 }: MicPageViewProps) {
-  const [confirmOpen, setConfirmOpen] = useState(false);
-
   const takenColors = useMemo(() => {
     return allMics.filter((m) => m.number !== mic.number).map((m) => m.color);
   }, [allMics, mic.number]);
@@ -181,25 +171,8 @@ export function MicPageView({
         tone="danger"
         focused={focusedRow === 4}
         onFocus={() => onFocusRow(4)}
-        onClick={() => setConfirmOpen(true)}
+        onClick={onAskRemove}
       />
-
-      {confirmOpen && (
-        <ConfirmDialog
-          title="Remove mic"
-          message={`Remove Mic ${mic.number}? Its color and settings are lost; the input can be added again.`}
-          confirmLabel="Remove mic"
-          cancelLabel="Cancel"
-          onConfirm={() => {
-            void (async () => {
-              await onRemove();
-              setConfirmOpen(false);
-              onMicRemoved();
-            })();
-          }}
-          onCancel={() => setConfirmOpen(false)}
-        />
-      )}
     </>
   );
 }
