@@ -201,18 +201,15 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
     keepFocusIdRef.current = null;
 
     fetchingPagesRef.current.clear();
-    // A refresh replaces the rows once the new ones are here, so the shelf doesn't blink empty.
-    if (!keepId) setSongMap(new Map());
 
     try {
       let totalCount = 0;
       let initialSongs: SongSummary[] = [];
+      let newSections: LibrarySection[] = [];
 
       if (isSectioned) {
-        const secs = await getLibrarySections({ shelf: shelfId, sort: sortId, text: null }).catch(() => []);
-        setSections(secs || []);
-        totalCount = (secs || []).reduce((acc, s) => acc + s.count, 0);
-        setTotalSongs(totalCount);
+        newSections = (await getLibrarySections({ shelf: shelfId, sort: sortId, text: null }).catch(() => [])) || [];
+        totalCount = newSections.reduce((acc, s) => acc + s.count, 0);
 
         // Fetch first page
         if (totalCount > 0) {
@@ -226,7 +223,6 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
           initialSongs = res.songs || [];
         }
       } else {
-        setSections([]);
         const res = await queryLibrary({
           shelf: shelfId,
           sort: sortId,
@@ -236,21 +232,13 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
         });
         initialSongs = res.songs || [];
         totalCount = res.total;
-        setTotalSongs(totalCount);
       }
 
-      // Populate initial page into cache
-      if (keepId) {
-        setSongMap(new Map(initialSongs.map((s, idx) => [idx, s] as const)));
-      } else if (initialSongs.length > 0) {
-        setSongMap((prev) => {
-          const next = new Map(prev);
-          initialSongs.forEach((s, idx) => {
-            next.set(idx, s);
-          });
-          return next;
-        });
-      }
+      // The old rows stay until the new ones are here, so the shelf doesn't blink empty and the focused song
+      // never drops out for a moment: a new sort that lands on the same song keeps its preview playing.
+      setSections(newSections);
+      setTotalSongs(totalCount);
+      setSongMap(new Map(initialSongs.map((s, idx) => [idx, s] as const)));
 
       // Focus memory restoration
       const targetId =
@@ -280,6 +268,8 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       }
     } catch (e) {
       console.warn('Failed to query library:', e);
+      // Rows of another shelf or sort mustn't stay up as this one's; a refresh keeps what it had.
+      if (!keepId) setSongMap(new Map());
     }
   }, [activeShelf, currentSort, isSectioned, requestFocus]);
 
