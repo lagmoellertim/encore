@@ -178,18 +178,23 @@ pub async fn store_preview_play(
         });
 
     if let Some(url) = sample_url {
+        let generation = state.audio_engine.reserve_preview();
         if let Some(cached_file) = state.source_manager.covers().fetch_sample(&url).await {
-            let _ = state.audio_engine.preview_play(
-                cached_file.to_string_lossy().to_string(),
-                None,
-                None,
-                None,
-                None,
-            );
+            return state
+                .audio_engine
+                .play_reserved_preview(
+                    generation,
+                    cached_file.to_string_lossy().to_string(),
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .map_err(|e| AppError::internal(e.to_string()));
         }
     }
 
-    Ok(())
+    Err(AppError::internal("Preview unavailable"))
 }
 
 #[tauri::command]
