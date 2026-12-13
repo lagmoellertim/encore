@@ -135,12 +135,12 @@ export const commands = {
 	stemsResplit: () => typedError<number, AppError>(__TAURI_INVOKE("stems_resplit")),
 	stemsRemoveGenerated: () => typedError<RemoveGeneratedResult, AppError>(__TAURI_INVOKE("stems_remove_generated")),
 	updatesStatus: () => __TAURI_INVOKE<UpdateStatus>("updates_status"),
-	/**  Asks GitHub for the latest release now. Refused for development and managed copies. */
+	/**  Asks GitHub for the latest release now. Refused for development copies. */
 	updatesCheck: () => typedError<UpdateStatus, AppError>(__TAURI_INVOKE("updates_check")),
-	/**  Downloads and installs the update the last check found. Only for copies that update themselves. */
+	/**  Downloads and installs the update the last check found: itself, or through Flatpak or Homebrew. */
 	updatesInstall: () => typedError<UpdateStatus, AppError>(__TAURI_INVOKE("updates_install")),
-	/**  Restarts into the installed update. */
-	updatesRestart: () => __TAURI_INVOKE<void>("updates_restart"),
+	/**  Restarts into the installed update (a Flatpak copy started by Steam only quits). */
+	updatesRestart: () => typedError<null, AppError>(__TAURI_INVOKE("updates_restart")),
 	/**  Opens the release page of the version found (or the latest release) in the browser. */
 	updatesOpenReleasePage: () => typedError<null, AppError>(__TAURI_INVOKE("updates_open_release_page")),
 };
@@ -383,7 +383,10 @@ export type InspectZipResult = {
 export type InstallKind = 
 /**  A debug build: no checks. */
 { kind: "development" } | 
-/**  A package manager updates this copy; the app never checks. */
+/**
+ *  A package manager installed this copy (Flatpak, Homebrew). The app checks, and asks that
+ *  package manager to install the update, so it keeps knowing what is installed.
+ */
 { kind: "managed"; manager: string } | 
 /**  The DMG's `.app`, the NSIS installer or the AppImage: the updater replaces it. */
 { kind: "self_update" } | 
@@ -1140,8 +1143,11 @@ export type UpdateState =
 { state: "idle" } | { state: "checking" } | { state: "up_to_date" } | { state: "available"; version: string } | 
 /**  `percent` is missing while the size isn't known. */
 { state: "downloading"; version: string; percent: number | null } | 
-/**  Installed; it runs after a restart. */
-{ state: "ready_to_restart"; version: string } | 
+/**
+ *  Installed; it runs after a restart. `relaunch` false: Encore can only quit, and is opened
+ *  again by hand (a Flatpak copy started by Steam, which would lose track of a relaunched one).
+ */
+{ state: "ready_to_restart"; version: string; relaunch: boolean } | 
 /**  The last check or install failed. `version` is the update that was found, if any. */
 { state: "failed"; message: string; version: string | null };
 

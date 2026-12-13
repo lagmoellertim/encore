@@ -1,5 +1,5 @@
-//! App updates: how this copy was installed, and Tauri's updater for the copies that may update
-//! themselves.
+//! App updates: how this copy was installed, and how it updates: Tauri's updater for the copies
+//! that replace themselves, and the package manager for Flatpak and Homebrew copies.
 //!
 //! Three signals decide it (Platforms doc, "Updates"):
 //! - the bundle type Tauri's bundler writes into each package's copy of the binary
@@ -8,6 +8,10 @@
 //! - Flatpak's `FLATPAK_ID`, set for every app it runs;
 //! - Homebrew's `Caskroom/encore` folder, kept while the cask is installed (the cask installs the
 //!   same DMG as the download, so nothing inside the app tells them apart).
+//!
+//! Every copy that checks asks GitHub's `latest.json` for the newest version. Flatpak copies then
+//! install it through the Flatpak portal (`flatpak.rs`), Homebrew copies with `brew upgrade`
+//! (`homebrew.rs`), so the package manager keeps knowing what is installed.
 //!
 //! Debug builds never check, so tests and the dev harness never touch the network.
 
@@ -18,6 +22,11 @@ use std::time::Duration;
 use tauri::utils::config::BundleType;
 use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
+
+#[cfg(target_os = "linux")]
+mod flatpak;
+#[cfg(target_os = "macos")]
+mod homebrew;
 
 /// Where the release page of a version lives, for copies that can't update themselves.
 const RELEASES_URL: &str = "https://github.com/lagmoellertim/encore/releases";
@@ -32,7 +41,8 @@ const CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
 pub enum InstallKind {
     /// A debug build: no checks.
     Development,
-    /// A package manager updates this copy; the app never checks.
+    /// A package manager installed this copy (Flatpak, Homebrew). The app checks, and asks that
+    /// package manager to install the update, so it keeps knowing what is installed.
     Managed { manager: String },
     /// The DMG's `.app`, the NSIS installer or the AppImage: the updater replaces it.
     SelfUpdate,
@@ -43,8 +53,52 @@ pub enum InstallKind {
 
 impl InstallKind {
     pub fn checks(&self) -> bool {
-        matches!(self, InstallKind::SelfUpdate | InstallKind::NotifyOnly)
+        !matches!(self, InstallKind::Development)
     }
+
+    /// Whether Encore can install an update itself (or have its package manager install it).
+    pub fn installs(&self) -> bool {
+        matches!(self, InstallKind::SelfUpdate | InstallKind::Managed { .. })
+    }
+}
+
+/// The package managers Encore can ask to install an update.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PackageManager {
+    Flatpak,
+    Homebrew,
+}
+
+impl PackageManager {
+    const fn name(self) -> &'static str {
+        match self {
+            PackageManager::Flatpak => "Flatpak",
+            PackageManager::Homebrew => "Homebrew",
+        }
+    }
+
+    fn of(install: &InstallKind) -> Option<Self> {
+        match install {
+            InstallKind::Managed { manager } if manager == PackageManager::Flatpak.name() => {
+                Some(PackageManager::Flatpak)
+            }
+            InstallKind::Managed { manager } if manager == PackageManager::Homebrew.name() => {
+                Some(PackageManager::Homebrew)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// What a package manager did when asked to install the update.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
+enum ManagerOutcome {
+    /// The new version is installed and runs after a restart.
+    Installed,
+    /// The package manager doesn't have the new version yet: its repository is updated a little
+    /// after the GitHub release.
+    NotThereYet,
 }
 
 /// What the detection looks at, so it can be tested without the machine.
@@ -74,12 +128,12 @@ pub fn detect_install_kind(s: &InstallSignals) -> InstallKind {
     }
     if s.flatpak {
         return InstallKind::Managed {
-            manager: "Flatpak".into(),
+            manager: PackageManager::Flatpak.name().into(),
         };
     }
     if s.homebrew_cask {
         return InstallKind::Managed {
-            manager: "Homebrew".into(),
+            manager: PackageManager::Homebrew.name().into(),
         };
     }
     match s.bundle {
@@ -103,18 +157,7 @@ fn is_flatpak() -> bool {
 
 #[cfg(target_os = "macos")]
 fn is_homebrew_cask() -> bool {
-    // The cask token is `encore`; Homebrew lives in /opt/homebrew on Apple silicon and /usr/local
-    // on Intel, or wherever HOMEBREW_PREFIX says when the app was opened from a shell.
-    let mut prefixes = vec![
-        std::path::PathBuf::from("/opt/homebrew"),
-        std::path::PathBuf::from("/usr/local"),
-    ];
-    if let Some(p) = std::env::var_os("HOMEBREW_PREFIX") {
-        prefixes.push(std::path::PathBuf::from(p));
-    }
-    prefixes
-        .iter()
-        .any(|p| p.join("Caskroom").join("encore").is_dir())
+    homebrew::prefix().is_some()
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -138,9 +181,11 @@ pub enum UpdateState {
         version: String,
         percent: Option<u8>,
     },
-    /// Installed; it runs after a restart.
+    /// Installed; it runs after a restart. `relaunch` false: Encore can only quit, and is opened
+    /// again by hand (a Flatpak copy started by Steam, which would lose track of a relaunched one).
     ReadyToRestart {
         version: String,
+        relaunch: bool,
     },
     /// The last check or install failed. `version` is the update that was found, if any.
     Failed {
@@ -161,6 +206,7 @@ pub struct UpdateStatus {
 /// The app's updater, managed as Tauri state.
 pub struct UpdateService {
     install: InstallKind,
+    manager: Option<PackageManager>,
     current_version: String,
     state: Mutex<UpdateState>,
     pending: Mutex<Option<tauri_plugin_updater::Update>>,
@@ -171,6 +217,7 @@ pub struct UpdateService {
 impl UpdateService {
     pub fn new(install: InstallKind, current_version: String) -> Arc<Self> {
         Arc::new(Self {
+            manager: PackageManager::of(&install),
             install,
             current_version,
             state: Mutex::new(UpdateState::Idle),
@@ -201,7 +248,7 @@ impl UpdateService {
         match &*self.state.lock() {
             UpdateState::Available { version }
             | UpdateState::Downloading { version, .. }
-            | UpdateState::ReadyToRestart { version } => Some(version.clone()),
+            | UpdateState::ReadyToRestart { version, .. } => Some(version.clone()),
             UpdateState::Failed { version, .. } => version.clone(),
             _ => None,
         }
@@ -255,10 +302,13 @@ impl UpdateService {
     /// Downloads and installs the update the last check found. On Windows the installer closes
     /// the app itself; elsewhere the new version runs after `restart`.
     pub async fn install(&self, app: &AppHandle) -> Result<UpdateStatus, String> {
-        if self.install != InstallKind::SelfUpdate {
+        if !self.install.installs() {
             return Err("This copy can't update itself.".into());
         }
         let _busy = self.busy.lock().await;
+        if let Some(manager) = self.manager {
+            return self.install_with(manager, app).await;
+        }
         let Some(update) = self.pending.lock().clone() else {
             return Err("No update to install. Check for updates first.".into());
         };
@@ -302,7 +352,13 @@ impl UpdateService {
         match result {
             Ok(()) => {
                 *self.pending.lock() = None;
-                self.set_state(app, UpdateState::ReadyToRestart { version });
+                self.set_state(
+                    app,
+                    UpdateState::ReadyToRestart {
+                        version,
+                        relaunch: true,
+                    },
+                );
             }
             Err(e) => {
                 let message = e.to_string();
@@ -317,6 +373,94 @@ impl UpdateService {
             }
         }
         Ok(self.status())
+    }
+
+    /// Asks the package manager to install the update the last check found. Its progress shows as
+    /// `Downloading` (without a percentage for Homebrew, which doesn't report one).
+    async fn install_with(
+        &self,
+        manager: PackageManager,
+        app: &AppHandle,
+    ) -> Result<UpdateStatus, String> {
+        let Some(version) = self.pending.lock().as_ref().map(|u| u.version.clone()) else {
+            return Err("No update to install. Check for updates first.".into());
+        };
+        self.set_state(
+            app,
+            UpdateState::Downloading {
+                version: version.clone(),
+                percent: None,
+            },
+        );
+        let progress_app = app.clone();
+        let progress_version = version.clone();
+        let progress = move |percent: Option<u8>| {
+            if let Some(svc) = progress_app.try_state::<Arc<UpdateService>>() {
+                svc.set_state(
+                    &progress_app,
+                    UpdateState::Downloading {
+                        version: progress_version.clone(),
+                        percent,
+                    },
+                );
+            }
+        };
+        let result = run_manager(manager, &version, progress).await;
+        match result {
+            Ok(ManagerOutcome::Installed) => {
+                *self.pending.lock() = None;
+                self.set_state(
+                    app,
+                    UpdateState::ReadyToRestart {
+                        version,
+                        relaunch: can_relaunch(manager),
+                    },
+                );
+            }
+            Ok(ManagerOutcome::NotThereYet) => {
+                let message = format!(
+                    "{} doesn't have Encore {version} yet. Try again in a few minutes.",
+                    manager.name()
+                );
+                tracing::info!("{message}");
+                self.set_state(
+                    app,
+                    UpdateState::Failed {
+                        message,
+                        version: Some(version),
+                    },
+                );
+            }
+            Err(message) => {
+                tracing::warn!("{} update failed: {message}", manager.name());
+                self.set_state(
+                    app,
+                    UpdateState::Failed {
+                        message,
+                        version: Some(version),
+                    },
+                );
+            }
+        }
+        Ok(self.status())
+    }
+
+    /// Starts the installed update. A Flatpak copy asks Flatpak to start its newest version in a
+    /// new sandbox (restarting in place would run the old one again) and quits; when Steam
+    /// started it, it only quits. Everything else restarts in place: the updater or Homebrew
+    /// replaced the files this copy runs from.
+    pub async fn restart(&self, app: &AppHandle) -> Result<(), String> {
+        if self.manager == Some(PackageManager::Flatpak) {
+            #[cfg(target_os = "linux")]
+            {
+                if can_relaunch(PackageManager::Flatpak) {
+                    flatpak::spawn_latest().await?;
+                }
+                app.exit(0);
+                return Ok(());
+            }
+        }
+        app.restart();
     }
 
     /// The release page of the version found, or of all releases.
@@ -345,6 +489,38 @@ impl UpdateService {
             }
         });
     }
+}
+
+/// Asks the package manager to install `version`.
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+async fn run_manager(
+    manager: PackageManager,
+    version: &str,
+    progress: impl Fn(Option<u8>) + Send + 'static,
+) -> Result<ManagerOutcome, String> {
+    match manager {
+        #[cfg(target_os = "linux")]
+        PackageManager::Flatpak => flatpak::update(progress).await,
+        #[cfg(target_os = "macos")]
+        PackageManager::Homebrew => {
+            drop(progress); // brew reports no percentage
+            homebrew::upgrade(version).await
+        }
+        #[allow(unreachable_patterns)]
+        _ => Err(format!("{} isn't on this system.", manager.name())),
+    }
+}
+
+/// Whether Encore can start the installed update itself. A Flatpak copy that Steam started
+/// can't: Steam would see Encore quit, and Game Mode would hide the new window.
+fn can_relaunch(manager: PackageManager) -> bool {
+    manager != PackageManager::Flatpak || !started_by_steam()
+}
+
+fn started_by_steam() -> bool {
+    ["SteamGameId", "SteamAppId"]
+        .iter()
+        .any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty() && v != "0"))
 }
 
 #[cfg(test)]
@@ -376,13 +552,15 @@ mod tests {
             flatpak: true,
             ..signals(None)
         };
+        let kind = detect_install_kind(&s);
         assert_eq!(
-            detect_install_kind(&s),
+            kind,
             InstallKind::Managed {
                 manager: "Flatpak".into()
             }
         );
-        assert!(!detect_install_kind(&s).checks());
+        assert!(kind.checks() && kind.installs());
+        assert_eq!(PackageManager::of(&kind), Some(PackageManager::Flatpak));
     }
 
     #[test]
@@ -391,12 +569,15 @@ mod tests {
             homebrew_cask: true,
             ..signals(Some(BundleType::App))
         };
+        let kind = detect_install_kind(&s);
         assert_eq!(
-            detect_install_kind(&s),
+            kind,
             InstallKind::Managed {
                 manager: "Homebrew".into()
             }
         );
+        assert!(kind.checks() && kind.installs());
+        assert_eq!(PackageManager::of(&kind), Some(PackageManager::Homebrew));
     }
 
     #[test]
@@ -415,7 +596,7 @@ mod tests {
         for b in [Some(BundleType::Deb), Some(BundleType::Rpm), None] {
             let kind = detect_install_kind(&signals(b.clone()));
             assert_eq!(kind, InstallKind::NotifyOnly, "{b:?}");
-            assert!(kind.checks());
+            assert!(kind.checks() && !kind.installs());
         }
     }
 }

@@ -408,7 +408,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       if (announcedUpdateRef.current === version) return;
       announcedUpdateRef.current = version;
       const text =
-        status.install.kind === 'self_update'
+        status.install.kind === 'self_update' || status.install.kind === 'managed'
           ? `Encore ${version} is ready to install in Settings`
           : `Encore ${version} is out. Details in Settings`;
       addToast(text, {

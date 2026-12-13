@@ -11,7 +11,7 @@ pub fn updates_status(updates: State<'_, Arc<UpdateService>>) -> UpdateStatus {
     updates.status()
 }
 
-/// Asks GitHub for the latest release now. Refused for development and managed copies.
+/// Asks GitHub for the latest release now. Refused for development copies.
 #[tauri::command]
 #[specta::specta]
 pub async fn updates_check(
@@ -22,7 +22,7 @@ pub async fn updates_check(
     svc.check(&app).await.map_err(AppError::invalid_argument)
 }
 
-/// Downloads and installs the update the last check found. Only for copies that update themselves.
+/// Downloads and installs the update the last check found: itself, or through Flatpak or Homebrew.
 #[tauri::command]
 #[specta::specta]
 pub async fn updates_install(
@@ -33,11 +33,15 @@ pub async fn updates_install(
     svc.install(&app).await.map_err(AppError::invalid_argument)
 }
 
-/// Restarts into the installed update.
+/// Restarts into the installed update (a Flatpak copy started by Steam only quits).
 #[tauri::command]
 #[specta::specta]
-pub fn updates_restart(app: AppHandle) {
-    app.restart();
+pub async fn updates_restart(
+    app: AppHandle,
+    updates: State<'_, Arc<UpdateService>>,
+) -> Result<(), AppError> {
+    let svc = Arc::clone(&updates);
+    svc.restart(&app).await.map_err(AppError::internal)
 }
 
 /// Opens the release page of the version found (or the latest release) in the browser.
