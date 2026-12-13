@@ -107,7 +107,9 @@ async function main() {
     await tools.settle(300);
     const reverted = await formatShown();
     if (reverted.adjusting || (await optionValue('format')) !== 'json' || (await focusedTitle()) !== 'Format')
-      throw new Error(`Esc did not put the select back: ${JSON.stringify(reverted)} ${await optionValue('format')}`);
+      throw new Error(
+        `Esc did not put the select back: ${JSON.stringify(reverted)} ${JSON.stringify(await optionValue('format'))}`
+      );
     await keys('Enter', 'ArrowRight', 'Enter'); // adjust, JSON -> Plain Text, done
     if ((await formatShown()).adjusting) throw new Error('Enter did not finish adjusting');
     console.log('  ✓ The select changes only in the edit mode; Esc puts it back');
