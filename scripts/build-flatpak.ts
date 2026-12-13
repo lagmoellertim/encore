@@ -96,7 +96,17 @@ function main() {
   const buildDir = path.join(packagingDir, 'build-dir');
   const manifest = path.join(packagingDir, 'de.lagmoellertim.encore.yml');
 
-  execSync(`flatpak-builder --force-clean --repo="${repoDir}" "${buildDir}" "${manifest}"`, {
+  // The manifest's --device-if needs Flatpak 1.17+: Flathub's builder brings one, an older
+  // distribution flatpak-builder refuses the manifest.
+  let builder = 'flatpak-builder';
+  try {
+    execSync('flatpak info org.flatpak.Builder', { stdio: 'ignore' });
+    builder = 'flatpak run org.flatpak.Builder';
+  } catch {
+    console.log('     org.flatpak.Builder is not installed; using flatpak-builder (needs Flatpak 1.17+).');
+    console.log('     flatpak install flathub org.flatpak.Builder');
+  }
+  execSync(`${builder} --force-clean --repo="${repoDir}" "${buildDir}" "${manifest}"`, {
     stdio: 'inherit',
     cwd: packagingDir,
   });
