@@ -212,3 +212,37 @@ pub fn calculate_beat_to_ms(
     let ms_per_beat = 15000.0 / current_bpm.max(0.001);
     current_ms + (remaining_beats as f64) * ms_per_beat
 }
+
+#[cfg(test)]
+mod json_tests {
+    use super::*;
+
+    #[test]
+    fn note_times_come_back_from_json_unchanged() {
+        // A song goes to the screen and back to the Sing session as JSON. Note times off by one
+        // bit afterwards no longer matched the screen's own: those notes scored but never filled.
+        // At 276.26 BPM, 86 of one song's 487 notes came back changed without exact parsing.
+        let beat_ms = 60_000.0 / (276.26 * 4.0);
+        for beat in 0..4000u32 {
+            let ms = 21_840.0 + beat as f64 * beat_ms;
+            let back: f64 = serde_json::from_str(&serde_json::to_string(&ms).unwrap()).unwrap();
+            assert_eq!(
+                back.to_bits(),
+                ms.to_bits(),
+                "beat {beat}: {ms} came back as {back}"
+            );
+        }
+        let note = Note {
+            note_type: NoteType::Golden,
+            start_beat: 1935,
+            duration_beats: 4,
+            pitch: 26,
+            lyric: "real ".to_string(),
+            start_ms: 126904.07007891117,
+            duration_ms: 217.18682,
+            end_ms: 127121.25678708463,
+        };
+        let back: Note = serde_json::from_str(&serde_json::to_string(&note).unwrap()).unwrap();
+        assert_eq!(back.start_ms.to_bits(), note.start_ms.to_bits());
+    }
+}
