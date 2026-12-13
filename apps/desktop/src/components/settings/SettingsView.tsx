@@ -3,7 +3,7 @@ import { Screen, SideNav, Panel, ScreenColor, ConfirmDialog, useInputDevice } fr
 import { ScopeProvider } from '../../input';
 import './settings.css';
 import type { AudioDeviceInfo, FreeInputTarget, LibraryFolderInfo, Mic, MicColor } from '../viewTypes';
-import type { FullSettings, SettingsPatch, UpdateStatus } from '../viewTypes';
+import type { AboutInfo, Credits, FullSettings, Licences, SettingsPatch, UpdateStatus } from '../viewTypes';
 import { updateRowModel, type UpdateAction } from './updateRow';
 import { useSource, type Source } from '../../lib/source';
 import {
@@ -23,6 +23,10 @@ import { GameplaySection } from './sections/GameplaySection';
 import { DisplaySection } from './sections/DisplaySection';
 import { LibrarySection, formatFolderPath } from './sections/LibrarySection';
 import { AboutSection } from './sections/AboutSection';
+import type { AboutCard } from './about/aboutRows';
+import { WhatsNewCard } from './about/WhatsNewCard';
+import { CreditsCard } from './about/CreditsCard';
+import { LicencesCard } from './about/LicencesCard';
 import { MicPageView } from './MicPageView';
 import { InputChooserView } from './InputChooserView';
 import { CalibrateLatencyView } from './CalibrateLatencyView';
@@ -91,6 +95,10 @@ export interface SettingsViewProps extends PluginsSectionProps {
   updateStatus?: UpdateStatus;
   /** A on the Updates row: check, install, restart or open the release page. */
   onUpdateAction?: (action: Exclude<UpdateAction, null>) => void;
+  /** About's What's new and Credits. Missing: those rows open nothing (previews without them). */
+  about?: { info: AboutInfo; credits: Credits };
+  /** Reads the licences when Licences opens (they are large). */
+  onLoadLicences?: () => Promise<Licences>;
 }
 
 export function SettingsView({
@@ -130,13 +138,44 @@ export function SettingsView({
   vocalSplitting,
   updateStatus,
   onUpdateAction,
+  about,
+  onLoadLicences,
   ...pluginProps
 }: SettingsViewProps) {
   const { device } = useInputDevice();
   const updateRow = useMemo(() => (updateStatus ? updateRowModel(updateStatus) : null), [updateStatus]);
+  // About's cards. Install shows what the update brings before it installs; What's new can open from the
+  // "Encore is updated" toast (start.aboutCard).
+  // A card asked for at the start shows once its data is there (the container reads it after the first render).
+  const [aboutCard, setAboutCard] = useState<AboutCard | 'install' | null>(() => start?.aboutCard ?? null);
+  const [aboutFromUpdate, setAboutFromUpdate] = useState(start?.aboutCard === 'whats-new');
+  const [licences, setLicences] = useState<Licences | null>(null);
+  // A card open from the start must push its input scope after the screen's own: effects run child first, so the
+  // cards render from the second commit on.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const handleUpdateAction = useCallback(() => {
-    if (updateRow?.action && !updateRow.busy) onUpdateAction?.(updateRow.action);
-  }, [updateRow, onUpdateAction]);
+    if (!updateRow?.action || updateRow.busy) return;
+    if (updateRow.action === 'install' && about) setAboutCard('install');
+    else onUpdateAction?.(updateRow.action);
+  }, [updateRow, onUpdateAction, about]);
+  const openAbout = useCallback(
+    (card: AboutCard) => {
+      if (card === 'licences' && !licences) {
+        onLoadLicences?.()
+          .then(setLicences)
+          .catch((e) => {
+            console.warn('Failed to read the licences:', e);
+            setAboutCard(null);
+            onNotify("Couldn't read the licences.", 'warning');
+          });
+      }
+      if (card !== 'licences' && !about) return;
+      setAboutFromUpdate(false);
+      setAboutCard(card);
+    },
+    [about, licences, onLoadLicences, onNotify]
+  );
   const pluginsState = usePluginsSection(pluginProps, onNotify, start?.pluginId);
   const isMouseMode = device === 'mouse';
   const micLevels = useSource(micLevelsSource);
@@ -224,6 +263,7 @@ export function SettingsView({
     },
     updateRow,
     onUpdateAction: handleUpdateAction,
+    onOpenAbout: openAbout,
   });
 
   const vocalSplittingRowIndex = 3;
@@ -401,7 +441,12 @@ export function SettingsView({
 
   const activeMic = mics.find((m) => m.number === activeMicNumber);
   const isAnyOverlayOpen =
-    chooserOpen || calibrateOpen || confirmFolder !== null || confirmMic !== null || pluginsState.overlayOpen;
+    chooserOpen ||
+    calibrateOpen ||
+    confirmFolder !== null ||
+    confirmMic !== null ||
+    pluginsState.overlayOpen ||
+    aboutCard !== null;
   const effectiveFocusedRow = !isAnyOverlayOpen && zone === 'rows' ? currentRowIndex : -1;
   const effectiveNavIndex = !isAnyOverlayOpen && zone === 'nav' ? selectedSection : undefined;
   const vsSubtitle = vocalSplitting
@@ -577,6 +622,7 @@ export function SettingsView({
                       focusedRow={effectiveFocusedRow}
                       onFocusRow={handleFocusRow}
                       onUpdate={handleUpdateAction}
+                      onOpen={openAbout}
                     />
                   )}
                 </div>
@@ -651,6 +697,30 @@ export function SettingsView({
               }}
               onCancel={() => setConfirmMic(null)}
             />
+          )}
+
+          {/* About: What's new and the Install card, Credits, Licences */}
+          {mounted && (aboutCard === 'whats-new' || aboutCard === 'install') && about && (
+            <WhatsNewCard
+              mode={aboutCard === 'install' ? 'install' : 'browse'}
+              current={about.info.version}
+              releases={about.info.releases}
+              upcoming={updateStatus?.notes ?? []}
+              updateVersion={updateStatus && 'version' in updateStatus.state ? updateStatus.state.version : null}
+              updatedFrom={about.info.updated_from}
+              fromUpdate={aboutFromUpdate}
+              onInstall={() => {
+                setAboutCard(null);
+                onUpdateAction?.('install');
+              }}
+              onClose={() => setAboutCard(null)}
+            />
+          )}
+          {mounted && aboutCard === 'credits' && about && (
+            <CreditsCard credits={about.credits} onClose={() => setAboutCard(null)} />
+          )}
+          {mounted && aboutCard === 'licences' && (
+            <LicencesCard licences={licences} onClose={() => setAboutCard(null)} />
           )}
 
           {/* Confirm Remove Folder Modal */}

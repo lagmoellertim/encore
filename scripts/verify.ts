@@ -198,6 +198,7 @@ async function main() {
       'score',
       'plugins',
       'plugins-ui',
+      'about-ui',
       'get-songs',
       'search-sources',
       'stems',

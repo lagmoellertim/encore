@@ -1,3 +1,4 @@
+pub mod about;
 pub mod calibration;
 pub mod commands;
 pub mod error;
@@ -254,6 +255,14 @@ pub fn run() {
                 updates::UpdateService::new(install_kind, app.package_info().version.to_string());
             update_service.start_background_checks(app.handle().clone());
             app.manage(update_service);
+
+            // Before anything reads it: the version that ran before this one, when Encore was just updated.
+            let version = app.package_info().version.to_string();
+            let updated_from = about::record_run(&app.state::<state::AppState>().store, &version);
+            if let Some(from) = &updated_from {
+                tracing::info!("Updated from {from} to {version}");
+            }
+            app.manage(about::AboutState { updated_from });
             reg_setup.set_app_handle(app.handle().clone());
 
             let handle = app.handle();

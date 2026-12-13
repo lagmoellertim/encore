@@ -163,6 +163,12 @@ flatpak: onnxruntime
 bindings: onnxruntime
     cargo run --bin export_bindings
 
+# Regenerate the licence list Settings › About › Licences shows (apps/desktop/src-tauri/about/licences.json)
+[group('build')]
+licences:
+    cargo fetch --locked
+    node scripts/licences.ts
+
 # Regenerate the plugin protocol document protocol/plugin-protocol.openrpc.json
 [group('build')]
 plugin-protocol: onnxruntime

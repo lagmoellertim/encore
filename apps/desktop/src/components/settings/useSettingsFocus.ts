@@ -15,6 +15,7 @@ import { formatFolderPath } from './sections/LibrarySection';
 import { MIC_COLORS } from '../../design-system/lib';
 import type { SectionController } from './usePluginsSection';
 import type { UpdateRowModel } from './updateRow';
+import { ABOUT_ROWS, aboutRowIds, type AboutCard } from './about/aboutRows';
 
 export interface SectionDef {
   id: string;
@@ -64,7 +65,7 @@ export const SECTIONS: SectionDef[] = [
     id: 'about',
     label: 'About',
     icon: 'info',
-    help: "The app's version.",
+    help: "The app's version, what's new, and the people and software behind Encore.",
   },
 ];
 
@@ -101,6 +102,8 @@ export interface SettingsStart {
   pluginId?: string | null;
   /** Opens the Vocal splitting page (Audio section). */
   vocalSplitting?: boolean;
+  /** Opens one of About's cards (About section): What's new from the "Encore is updated" toast. */
+  aboutCard?: AboutCard;
 }
 
 export interface UseSettingsFocusOptions {
@@ -136,6 +139,8 @@ export interface UseSettingsFocusOptions {
   updateRow?: UpdateRowModel | null;
   /** A on the Updates row. */
   onUpdateAction?: () => void;
+  /** A on What's new, Credits or Licences. */
+  onOpenAbout?: (card: AboutCard) => void;
 }
 
 /** How loud the mics play through the speakers, 0 to 1 (0 is off), and how to change it. */
@@ -171,6 +176,7 @@ export function useSettingsFocus({
   onOpenVocalSplitting,
   updateRow,
   onUpdateAction,
+  onOpenAbout,
 }: UseSettingsFocusOptions) {
   const { device } = useInputDevice();
   const audioRows: AudioRow[] = [
@@ -414,8 +420,12 @@ export function useSettingsFocus({
         return rows;
       })(),
       [PLUGINS_SECTION]: plugins?.rows ?? [],
-      // Version is text; the Updates row is focusable when it has an action.
-      [ABOUT_SECTION]: updateRow?.action ? [{ label: updateRow.label, help: updateRow.help, kind: 'action' }] : [],
+      // Version is text; the Updates row is focusable when it has an action; the cards' rows open them.
+      [ABOUT_SECTION]: aboutRowIds(updateRow).map((id) =>
+        id === 'update'
+          ? { label: updateRow!.label, help: updateRow!.help, kind: 'action' as const }
+          : { label: ABOUT_ROWS[id].label, help: ABOUT_ROWS[id].help, kind: 'open' as const }
+      ),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -735,7 +745,10 @@ export function useSettingsFocus({
         }
       }
     } else if (selectedSection === ABOUT_SECTION) {
-      if (updateRow?.action && !updateRow.busy) onUpdateAction?.();
+      const id = aboutRowIds(updateRow)[currentRowIndex];
+      if (id === 'update') {
+        if (updateRow?.action && !updateRow.busy) onUpdateAction?.();
+      } else if (id) onOpenAbout?.(id);
     } else if (row.kind === 'toggle') {
       if (selectedSection === 2 && currentRowIndex === 1) {
         void onSave({ line_ratings: !settings.line_ratings });
@@ -768,6 +781,7 @@ export function useSettingsFocus({
     onOpenVocalSplitting,
     updateRow,
     onUpdateAction,
+    onOpenAbout,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     !!singers,
     // eslint-disable-next-line react-hooks/exhaustive-deps

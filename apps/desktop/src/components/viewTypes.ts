@@ -480,6 +480,55 @@ export type UpdateStatus = {
   install: InstallKind;
   current_version: string;
   state: UpdateState;
+  /** What the update found brings, newest first. */
+  notes: Release[];
+};
+
+// Settings › About: What's new, Licences and Credits. Structurally the generated types in ipc/bindings.ts.
+
+export type ChangeKind = 'breaking' | 'new' | 'improved' | 'fixed';
+
+export type ChangeGroup = {
+  kind: ChangeKind;
+  items: string[];
+};
+
+export type Release = {
+  version: string;
+  date: string | null;
+  groups: ChangeGroup[];
+};
+
+export type AboutInfo = {
+  version: string;
+  updated_from: string | null;
+  releases: Release[];
+};
+
+export type LicenceComponent = {
+  name: string;
+  version?: string | null;
+  copyright?: string | null;
+};
+
+export type LicenceGroup = {
+  id: string;
+  name: string;
+  components: LicenceComponent[];
+  texts: string[];
+};
+
+export type Licences = {
+  own_licence: string;
+  own_copyright: string;
+  groups: LicenceGroup[];
+};
+
+export type Credits = {
+  made_by: string[];
+  contributors: string[];
+  typefaces: { name: string; by: string }[];
+  thanks: { name: string; detail: string }[];
 };
 
 // Plugins: structurally the generated types in ipc/bindings.ts.

@@ -118,6 +118,9 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::updates::updates_install,
             commands::updates::updates_restart,
             commands::updates::updates_open_release_page,
+            commands::about::about_info,
+            commands::about::about_licences,
+            commands::about::about_credits,
         ])
         .events(tauri_specta::collect_events![
             crate::mics::MicPitchEvent,

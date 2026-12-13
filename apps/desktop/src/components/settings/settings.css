@@ -203,3 +203,10 @@
   min-width: 56px;
   text-align: right;
 }
+
+/* About splits its rows into two groups (the version, updates and What's new; Credits and Licences) with space
+   alone (workbench whats-new). With the rows' 10 px gap, 42 px between the groups. */
+.enck-about-gap {
+  height: 22px;
+  flex: none;
+}

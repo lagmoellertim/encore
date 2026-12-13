@@ -1,3 +1,4 @@
+pub mod about;
 pub mod calibration;
 #[cfg(debug_assertions)]
 pub mod debug;

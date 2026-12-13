@@ -143,6 +143,11 @@ export const commands = {
 	updatesRestart: () => __TAURI_INVOKE<void>("updates_restart"),
 	/**  Opens the release page of the version found (or the latest release) in the browser. */
 	updatesOpenReleasePage: () => typedError<null, AppError>(__TAURI_INVOKE("updates_open_release_page")),
+	/**  The version, the version Encore was just updated from (if it was), and the notes of every release. */
+	aboutInfo: () => __TAURI_INVOKE<AboutInfo>("about_info"),
+	/**  Every component Encore is built from, by licence, with the licence texts. */
+	aboutLicences: () => __TAURI_INVOKE<Licences>("about_licences"),
+	aboutCredits: () => __TAURI_INVOKE<Credits>("about_credits"),
 };
 
 /** Events */
@@ -173,6 +178,15 @@ export const events = {
 };
 
 /* Types */
+/**  What the About section knows besides updates, read once by the frontend. */
+export type AboutInfo = {
+	version: string,
+	/**  The version that ran before this one, when Encore was just updated from it. */
+	updated_from: string | null,
+	/**  Every release up to this one, newest first. */
+	releases: Release[],
+};
+
 export type ActiveNoteRef = {
 	part_index: number,
 	line_index: number,
@@ -222,6 +236,17 @@ export type BpmChange = {
 	bpm: number,
 };
 
+export type ChangeGroup = {
+	kind: ChangeKind,
+	items: string[],
+};
+
+/**
+ *  The kinds of change the app shows. Its own groups, not GitHub's release categories: Performance
+ *  becomes Improved; Reverts and uncategorised entries are left out.
+ */
+export type ChangeKind = "breaking" | "new" | "improved" | "fixed";
+
 export type ChoiceSpec = {
 	value: string,
 	label: string,
@@ -240,6 +265,14 @@ export type CreditSpan = {
 	note_start_ms: number,
 	from_ms: number,
 	to_ms: number,
+};
+
+export type Credits = {
+	made_by: string[],
+	/**  GitHub usernames, as of the release. */
+	contributors: string[],
+	typefaces: Typeface[],
+	thanks: Thanks[],
 };
 
 export type DeviceCalibrationResult = {
@@ -451,6 +484,28 @@ export type LibrarySectionArgs = {
 	shelf: string,
 	sort: string,
 	text: string | null,
+};
+
+export type LicenceComponent = {
+	name: string,
+	version?: string | null,
+	copyright?: string | null,
+};
+
+export type LicenceGroup = {
+	id: string,
+	name: string,
+	components: LicenceComponent[],
+	/**  The licence's text, or each of them for a choice of two ("MIT or Apache 2.0"). */
+	texts: string[],
+};
+
+export type Licences = {
+	/**  Encore's own licence's name. */
+	own_licence: string,
+	/**  Encore's copyright line, from its LICENSE file. */
+	own_copyright: string,
+	groups: LicenceGroup[],
 };
 
 export type Line = {
@@ -727,6 +782,15 @@ export type ProcessedPitchFrame = {
 };
 
 export type RatingGrade = "ToneDeaf" | "Amateur" | "Wannabe" | "Hopeful" | "RisingStar" | "LeadSinger" | "Superstar";
+
+/**  One version's notes. */
+export type Release = {
+	version: string,
+	/**  `YYYY-MM-DD`, when the changelog gives one. */
+	date: string | null,
+	/**  In the order breaking, new, improved, fixed; empty groups are left out. */
+	groups: ChangeGroup[],
+};
 
 /**  Outcome of [`StemsService::remove_generated`]. */
 export type RemoveGeneratedResult = {
@@ -1125,11 +1189,21 @@ export type StoreVersion = {
 	views?: number | null,
 };
 
+export type Thanks = {
+	name: string,
+	detail: string,
+};
+
 export type TimelineGap = {
 	kind: GapKind,
 	start_ms: number,
 	end_ms: number,
 	landing_ms: number | null,
+};
+
+export type Typeface = {
+	name: string,
+	by: string,
 };
 
 export type UiSoundKind = "navigate" | "confirm" | "cancel" | "tab" | "toggle" | "start";
@@ -1150,6 +1224,12 @@ export type UpdateStatus = {
 	install: InstallKind,
 	current_version: string,
 	state: UpdateState,
+	/**
+	 *  What the update found brings, newest first: every release after the current version up to it,
+	 *  from the notes that come with the update (latest.json's `notes`, the changelog). Empty when
+	 *  no update is found or it came without notes.
+	 */
+	notes: Release[],
 };
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
