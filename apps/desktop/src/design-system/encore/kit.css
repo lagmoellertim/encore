@@ -1040,20 +1040,66 @@
 .enck-emoji.is-taken.is-focus {
   opacity: 0.55;
 }
-.enck-emojis-note,
 .enck-emojis-empty {
   margin: 0;
   font-size: 18px;
   color: var(--enc-text-2);
 }
-/* One line kept free whether or not there is a note, so the panel doesn't grow when focus reaches a taken emoji */
-.enck-emojis-note {
-  margin-top: -8px;
-  height: 1.4em;
-  line-height: 1.4em;
+/* Who has a taken emoji: an ivory tip over the focused tile, pointing down at it. It sits outside the grid (whose scroll
+   and fade would clip it), so on the top row it goes under the tile instead of across the tabs. */
+.enck-emojis-gridwrap {
+  position: relative;
+}
+.enck-emojis-gridwrap .enck-emojis-grid {
+  position: relative;
+}
+.enck-emoji-tip {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, calc(-100% - 12px));
+  padding: 10px 16px;
+  border-radius: var(--enc-r-m);
+  background: var(--enc-ivory);
+  color: var(--enc-ink);
+  font-size: 18px;
+  font-weight: 700;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  pointer-events: none;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  animation: enck-emoji-tip-in 0.14s var(--enc-ease-out) both;
+}
+.enck-emoji-tip::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  margin-left: -8px;
+  border: 8px solid transparent;
+  border-top-color: var(--enc-ivory);
+  border-bottom: 0;
+}
+.enck-emoji-tip.is-below {
+  transform: translate(-50%, 12px);
+  animation-name: enck-emoji-tip-in-below;
+}
+.enck-emoji-tip.is-below::after {
+  top: auto;
+  bottom: 100%;
+  border-top: 0;
+  border-top-color: transparent;
+  border-bottom: 8px solid var(--enc-ivory);
+}
+@keyframes enck-emoji-tip-in-below {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
+@keyframes enck-emoji-tip-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 6px));
+  }
 }
 .enck-emojis-empty {
   height: calc(5 * 64px + 4 * 10px);

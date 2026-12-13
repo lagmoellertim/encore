@@ -113,12 +113,6 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
   }, [typing, keyboard]);
 
   const preview = typing && !keyboard ? current : (focusedEmoji ?? current);
-  const note =
-    focusedEmoji && taken[focusedEmoji]
-      ? `${taken[focusedEmoji]} has this one`
-      : !typing && query
-        ? `Found for “${query}”`
-        : null;
   const empty = query ? `No emoji found for “${query}”` : 'Type to find an emoji';
 
   return (
@@ -241,9 +235,6 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
               onChoose={choose}
               empty={empty}
             />
-            <p className="enck-emojis-note" aria-live="polite">
-              {note ?? ' '}
-            </p>
             <HintBar
               hints={[
                 { action: 'move', label: 'Move' },
@@ -284,39 +275,68 @@ function EmojiGrid({
   onChoose?: (k: number) => void;
   empty?: string;
 }) {
+  // Over a focused emoji another singer has: who has it, in a tip above the tile. The tip sits outside the grid, whose
+  // scroll and edge fade would clip it, at the tile's place in the grid less how far the grid has scrolled.
+  const holder = at >= 0 ? taken[results[at]] : undefined;
+  const [tip, setTip] = useState<{ left: number; top: number; below: boolean } | null>(null);
+  const place = () => {
+    const grid = list?.current;
+    const tile = holder ? grid?.querySelector<HTMLElement>('[data-focus]') : null;
+    if (!grid || !tile) return setTip(null);
+    const top = tile.offsetTop - grid.scrollTop;
+    // On the top row the tip goes under the tile, over the next row, rather than across the tabs.
+    const below = top < tile.offsetHeight;
+    setTip({ left: tile.offsetLeft + tile.offsetWidth / 2, top: below ? top + tile.offsetHeight : top, below });
+  };
+  useLayoutEffect(place, [holder, at, results, list]);
+
   if (results.length === 0) return <p className="enck-emojis-empty">{empty ?? 'No emoji found'}</p>;
   return (
-    <div
-      ref={list}
-      className={cx(
-        'enck-names-grid enck-names-list enck-emojis-grid',
-        more?.up && 'has-more-up',
-        more?.down && 'has-more-down'
-      )}
-      onScroll={onScroll}
-    >
-      {results.map((emoji, k) => {
-        const holder = taken[emoji];
-        return (
-          <button
-            key={emoji}
-            type="button"
-            className={cx(
-              'enc-btn enck-emoji',
-              k === at && 'is-focus',
-              emoji === current && 'is-current',
-              holder && 'is-taken'
-            )}
-            {...(k === at ? { 'data-focus': '' } : {})}
-            aria-label={holder ? `${emoji}, ${holder} has it` : emoji}
-            aria-disabled={holder ? true : undefined}
-            onPointerEnter={() => onHover?.(k)}
-            onClick={() => onChoose?.(k)}
-          >
-            <Emoji emoji={emoji} />
-          </button>
-        );
-      })}
+    <div className="enck-emojis-gridwrap">
+      <div
+        ref={list}
+        className={cx(
+          'enck-names-grid enck-names-list enck-emojis-grid',
+          more?.up && 'has-more-up',
+          more?.down && 'has-more-down'
+        )}
+        onScroll={() => {
+          onScroll?.();
+          place();
+        }}
+      >
+        {results.map((emoji, k) => {
+          const holder = taken[emoji];
+          return (
+            <button
+              key={emoji}
+              type="button"
+              className={cx(
+                'enc-btn enck-emoji',
+                k === at && 'is-focus',
+                emoji === current && 'is-current',
+                holder && 'is-taken'
+              )}
+              {...(k === at ? { 'data-focus': '' } : {})}
+              aria-label={holder ? `${emoji}, ${holder} has it` : emoji}
+              aria-disabled={holder ? true : undefined}
+              onPointerEnter={() => onHover?.(k)}
+              onClick={() => onChoose?.(k)}
+            >
+              <Emoji emoji={emoji} />
+            </button>
+          );
+        })}
+      </div>
+      {holder && tip ? (
+        <span
+          className={cx('enck-emoji-tip', tip.below && 'is-below')}
+          role="tooltip"
+          style={{ left: tip.left, top: tip.top }}
+        >
+          Already used by {holder}
+        </span>
+      ) : null}
     </div>
   );
 }
