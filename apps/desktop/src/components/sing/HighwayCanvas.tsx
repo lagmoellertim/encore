@@ -490,9 +490,9 @@ export function HighwayCanvas({
         const win = windows.get(lane.partIndex) ?? { center: 58 + keyShift, span: WINDOW_SEMITONES };
 
         // Draw notes
-        for (const line of lines) {
+        for (const [lineIndex, line] of lines.entries()) {
           if (line.end_ms < positionMs - 2000 || line.start_ms > positionMs + 6000) continue;
-          for (const note of line.notes) {
+          for (const [noteIndex, note] of line.notes.entries()) {
             const nStartSec = note.start_ms / 1000;
             const nEndSec = note.end_ms / 1000;
             const nx = lane.nowX + (nStartSec - posSec) * lane.pps;
@@ -507,7 +507,7 @@ export function HighwayCanvas({
             const isFree = note.note_type === 'Freestyle' || legacyType === 'F';
             const past = nEndSec < posSec;
 
-            const key = noteKey(lane.partIndex, note.start_ms);
+            const key = noteKey(lane.partIndex, lineIndex, noteIndex);
             const noteHits = hitsRef.current.get(key);
             const anyHit = lane.mics.some((m) => (noteHits?.get(m.micNumber) || []).length > 0);
 

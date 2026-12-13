@@ -11,9 +11,12 @@ export type NoteFills = Map<string, Map<number, Array<[number, number]>>>;
 /** Spans closer than this join into one, so neighbouring frames draw as one block. */
 const JOIN_SECONDS = 0.02;
 
-/** The key of a note on the highway: its part and start. */
-export function noteKey(partIndex: number, noteStartMs: number): string {
-  return `${partIndex}:${noteStartMs}`;
+/**
+ * The key of a note on the highway: its part, line and place in the line. Not its start time: a
+ * time that crossed the IPC twice could come back a bit off, and the note's fill was never found.
+ */
+export function noteKey(partIndex: number, lineIndex: number, noteIndex: number): string {
+  return `${partIndex}:${lineIndex}:${noteIndex}`;
 }
 
 /** Adds what each of a mic's frames earned. */
@@ -21,7 +24,7 @@ export function addCredits(fills: NoteFills, micNumber: number, frames: readonly
   for (const frame of frames) {
     const credit = frame.credit;
     if (!credit || credit.to_ms <= credit.from_ms) continue;
-    const key = noteKey(frame.active_note?.part_index ?? 0, credit.note_start_ms);
+    const key = noteKey(frame.active_note?.part_index ?? 0, credit.line_index, credit.note_index);
     let byMic = fills.get(key);
     if (!byMic) fills.set(key, (byMic = new Map<number, Array<[number, number]>>()));
     let spans = byMic.get(micNumber);

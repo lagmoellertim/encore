@@ -22,7 +22,9 @@ repository = "https://github.com/lagmoellertim/encore"
 
 [workspace.dependencies]
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+# float_roundtrip: parse floats exactly. Without it a song sent from the screen (note times like
+# 126904.07007891117 ms) came back a bit off, and anything matched by those times missed.
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
 thiserror = "2.0"
 anyhow = "1.0"
 tokio = { version = "1.43", features = ["full"] }
